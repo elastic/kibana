@@ -15,7 +15,6 @@ import {
   EuiDragDropContext,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHorizontalRule,
   EuiPanel,
   EuiSpacer,
   EuiText,
@@ -26,37 +25,22 @@ import {
 import { css } from '@emotion/react';
 
 import { i18n } from '@kbn/i18n';
-import {
-  agentBuilderDefaultAgentId,
-  AGENT_BUILDER_EVENT_TYPES,
-  AGENT_BUILDER_UI_EBT,
-} from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_EVENT_TYPES, AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { appPaths } from '../../../../../utils/app_paths';
-import {
-  getAgentIdFromPath,
-  getAgentSettingsNavItems,
-  getConversationIdFromPath,
-} from '../../../../../route_config';
+import { getChatAgentIdFromPath, getConversationIdFromPath } from '../../../../../route_config';
 import { useKibana } from '../../../../../hooks/use_kibana';
-import { useRouteAccessConfig } from '../../../../../hooks/use_route_access_config';
 import { useNavigation } from '../../../../../hooks/use_navigation';
 import { useValidateAgentId } from '../../../../../hooks/agents/use_validate_agent_id';
 import { useAgentBuilderAgents } from '../../../../../hooks/agents/use_agents';
-import { useLastAgentId } from '../../../../../hooks/use_last_agent_id';
+import { getLastAgentId, useLastAgentId } from '../../../../../hooks/use_last_agent_id';
 import { useConversationList } from '../../../../../hooks/use_conversation_list';
 import { useConversationListMutations } from '../../../../../hooks/use_conversation_list_mutations';
-import { SidebarNavList } from '../../shared/sidebar_nav_list';
 
-import { ConversationFooter } from './conversation_footer';
 import { ConversationList } from './conversation_list';
 import { PinnedConversationList } from './pinned_conversation_list';
 import { ConversationSearchModal } from '../../../../conversations/conversation_search_modal';
 import { DROPPABLE_IDS } from './droppable_ids';
-
-const customizeLabel = i18n.translate('xpack.agentBuilder.sidebar.conversation.customize', {
-  defaultMessage: 'Customize',
-});
 
 const newLabel = i18n.translate('xpack.agentBuilder.sidebar.conversation.new', {
   defaultMessage: 'New',
@@ -102,9 +86,16 @@ const sectionLabelCss = (euiThemeContext: UseEuiTheme) => css`
   padding: ${euiThemeContext.euiTheme.size.xs} ${euiThemeContext.euiTheme.size.s};
 `;
 
+const panelCss = css`
+  padding-block-start: 0;
+`;
+
 export const ConversationSidebarView: React.FC = () => {
   const { pathname } = useLocation();
-  const agentId = getAgentIdFromPath(pathname) ?? agentBuilderDefaultAgentId;
+  const agentIdFromPath = getChatAgentIdFromPath(pathname);
+  // Off a chat, on the Agents pages and a hosted app's pages, the sidebar lists the last used
+  // agent's chats. Read on every render, as the sidebar header does, so both show the same agent.
+  const agentId = agentIdFromPath ?? getLastAgentId();
   const conversationId = getConversationIdFromPath(pathname);
   const { euiTheme } = useEuiTheme();
   const {
@@ -114,7 +105,6 @@ export const ConversationSidebarView: React.FC = () => {
   const validateAgentId = useValidateAgentId();
   const { isFetched: isAgentsFetched } = useAgentBuilderAgents();
   const { agentId: lastAgentId, isReady: isLastAgentIdReady } = useLastAgentId();
-  const routeAccessConfig = useRouteAccessConfig();
 
   // Pinned and unpinned conversations are fetched via separate server-side filtered queries.
   const {
@@ -189,15 +179,7 @@ export const ConversationSidebarView: React.FC = () => {
     [analytics, markAsPinned, markAsUnpinned]
   );
 
-  const isNewConversationRoute =
-    conversationId === 'new' || pathname === appPaths.agent.root({ agentId });
-
-  const navItems = useMemo(
-    () => getAgentSettingsNavItems(agentId, routeAccessConfig),
-    [agentId, routeAccessConfig]
-  );
-
-  const isActive = (path: string) => pathname === path;
+  const isNewConversationRoute = conversationId === 'new';
 
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
 
@@ -215,18 +197,20 @@ export const ConversationSidebarView: React.FC = () => {
     // (see useLastAgentId contract). Redirecting to the pre-ready value would send
     // restricted users to their localStorage id and then bounce them via AgentRouteGuard.
     if (
+      agentIdFromPath &&
       isLastAgentIdReady &&
       isAgentsFetched &&
       !conversationId &&
       !validateAgentId(agentId) &&
       validateAgentId(lastAgentId)
     ) {
-      navigateToAgentBuilderUrl(appPaths.agent.root({ agentId: lastAgentId }));
+      navigateToAgentBuilderUrl(appPaths.agent.conversations.new({ agentId: lastAgentId }));
     }
   }, [
     isLastAgentIdReady,
     isAgentsFetched,
     conversationId,
+    agentIdFromPath,
     agentId,
     lastAgentId,
     validateAgentId,
@@ -259,6 +243,7 @@ export const ConversationSidebarView: React.FC = () => {
               hasShadow={false}
               paddingSize="m"
               className="eui-fullHeight"
+              css={panelCss}
             >
               <EuiFlexGroup
                 direction="column"
@@ -266,17 +251,6 @@ export const ConversationSidebarView: React.FC = () => {
                 responsive={false}
                 className="eui-fullHeight"
               >
-                <EuiFlexItem grow={false}>
-                  <EuiText size="s" color="subdued" css={sectionLabelCss}>
-                    {customizeLabel}
-                  </EuiText>
-                  <SidebarNavList items={navItems} isActive={isActive} />
-                </EuiFlexItem>
-
-                <EuiFlexItem grow={false}>
-                  <EuiHorizontalRule margin="s" />
-                </EuiFlexItem>
-
                 <EuiFlexItem grow className="eui-fullHeight">
                   <EuiDragDropContext
                     onDragEnd={onDragEnd}
@@ -388,10 +362,6 @@ export const ConversationSidebarView: React.FC = () => {
                 </EuiFlexItem>
               </EuiFlexGroup>
             </EuiPanel>
-          </EuiFlexItem>
-
-          <EuiFlexItem grow={false}>
-            <ConversationFooter />
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiFlexItem>

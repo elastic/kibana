@@ -8,10 +8,12 @@
 import { useEffect, useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import type { Location } from 'history';
-import { searchParamNames } from '../search_param_names';
+
+/** URL param that collapses the sidebar once. Links into Arc set it. */
+const SIDEBAR_COLLAPSED_PARAM = 'sidebarCollapsed';
 
 const hasCollapsedHint = (search: string): boolean =>
-  new URLSearchParams(search).get(searchParamNames.sidebarCollapsed) === 'true';
+  new URLSearchParams(search).get(SIDEBAR_COLLAPSED_PARAM) === 'true';
 
 /**
  * Keeps the sidebar collapsed state. A `sidebarCollapsed=true` URL param collapses it once,
@@ -19,20 +21,19 @@ const hasCollapsedHint = (search: string): boolean =>
  */
 export const useSidebarCollapsed = (): [boolean, React.Dispatch<React.SetStateAction<boolean>>] => {
   const history = useHistory();
-  const [isCondensed, setIsCondensed] = useState(() => hasCollapsedHint(history.location.search));
+  const [isCollapsed, setIsCollapsed] = useState(() => hasCollapsedHint(history.location.search));
 
   useEffect(() => {
-    // `consumeHint` reads the URL param, collapses the sidebar, and removes the param.
-    // It runs once on mount, and again on each in-app URL change (the layout stays mounted).
+    // Runs once on mount, and again on each in-app URL change (the layout stays mounted).
     const consumeHint = ({ pathname, search, hash, state }: Location) => {
       const searchParams = new URLSearchParams(search);
-      if (!searchParams.has(searchParamNames.sidebarCollapsed)) {
+      if (!searchParams.has(SIDEBAR_COLLAPSED_PARAM)) {
         return;
       }
       if (hasCollapsedHint(search)) {
-        setIsCondensed(true);
+        setIsCollapsed(true);
       }
-      searchParams.delete(searchParamNames.sidebarCollapsed);
+      searchParams.delete(SIDEBAR_COLLAPSED_PARAM);
       history.replace({ pathname, search: searchParams.toString(), hash, state });
     };
 
@@ -40,5 +41,5 @@ export const useSidebarCollapsed = (): [boolean, React.Dispatch<React.SetStateAc
     return history.listen(consumeHint);
   }, [history]);
 
-  return [isCondensed, setIsCondensed];
+  return [isCollapsed, setIsCollapsed];
 };

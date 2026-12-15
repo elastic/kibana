@@ -1,0 +1,17 @@
+{
+  "type": "plugin",
+  "id": "@kbn/arc-plugin",
+  // Proof of concept. No owner has been named for the Arc shell.
+  "owner": "@elastic/workchat-eng",
+  "group": "platform",
+  "visibility": "shared",
+  "description": "Owns the Arc app at /app/arc: its frame, its router and the hook other plugins register their pages into.",
+  "plugin": {
+    "id": "arc",
+    "browser": true,
+    "server": false,
+    "requiredPlugins": [],
+    "optionalPlugins": [],
+    "requiredBundles": []
+  }
+}

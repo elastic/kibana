@@ -37,7 +37,7 @@ export const useBreadcrumb = (breadcrumbs: AgentBuilderBreadcrumb[]) => {
     return [
       {
         text: i18n.translate('xpack.agentBuilder.breadcrumb.agentBuilder', {
-          defaultMessage: 'Agent Builder',
+          defaultMessage: 'Arc',
         }),
         href: appUrl,
       },

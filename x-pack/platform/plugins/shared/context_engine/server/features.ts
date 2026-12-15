@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
@@ -24,11 +25,11 @@ export const registerFeatures = ({ features }: { features: FeaturesPluginSetup }
     minimumLicense: 'enterprise',
     order: 1002,
     category: DEFAULT_APP_CATEGORIES.kibana,
-    app: [CONTEXT_ENGINE_APP_ID],
+    app: [CONTEXT_ENGINE_APP_ID, AGENT_BUILDER_APP_ID],
     catalogue: [],
     privileges: {
       all: {
-        app: [CONTEXT_ENGINE_APP_ID],
+        app: [CONTEXT_ENGINE_APP_ID, AGENT_BUILDER_APP_ID],
         api: [apiPrivileges.readContextEngine, apiPrivileges.writeContextEngine],
         catalogue: [],
         savedObject: {
@@ -38,7 +39,7 @@ export const registerFeatures = ({ features }: { features: FeaturesPluginSetup }
         ui: [uiPrivileges.show, uiPrivileges.write],
       },
       read: {
-        app: [CONTEXT_ENGINE_APP_ID],
+        app: [CONTEXT_ENGINE_APP_ID, AGENT_BUILDER_APP_ID],
         api: [apiPrivileges.readContextEngine],
         catalogue: [],
         savedObject: {

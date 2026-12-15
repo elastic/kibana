@@ -12,7 +12,12 @@ import { Router } from '@kbn/shared-ux-router';
 import React from 'react';
 import ReactDOM from 'react-dom';
 import type { ContextEngineAppChromeAdapter } from '../app_chrome_adapter';
-import type { AgentBuilderIntegration, ChatOpener, ContextEngineStartDependencies } from '../types';
+import type {
+  AgentBuilderIntegration,
+  ChatOpener,
+  ContextEngineHost,
+  ContextEngineStartDependencies,
+} from '../types';
 import type { ContextEngineServices } from './hooks/use_kibana';
 import { ContextEngineRoutes } from './routes';
 
@@ -27,6 +32,7 @@ export const mountApp = async ({
   plugins,
   element,
   history,
+  host,
   getChatOpener,
   appChrome,
   getAgentBuilderIntegration,
@@ -35,6 +41,7 @@ export const mountApp = async ({
   plugins: ContextEngineStartDependencies;
   element: HTMLElement;
   history: ScopedHistory;
+  host: ContextEngineHost;
   getChatOpener?: () => ChatOpener | undefined;
   appChrome?: ContextEngineAppChromeAdapter;
   getAgentBuilderIntegration?: () => AgentBuilderIntegration | undefined;
@@ -50,6 +57,7 @@ export const mountApp = async ({
     getChatOpener,
     appChrome,
     history,
+    host,
     getAgentBuilderIntegration,
   };
 

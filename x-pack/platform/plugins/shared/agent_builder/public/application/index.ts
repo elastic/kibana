@@ -5,4 +5,4 @@
  * 2.0.
  */
 
-export { mountApp } from './mount';
+export { loadAgentBuilderArcApp } from './arc_app';

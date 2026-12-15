@@ -11,8 +11,10 @@ import React, { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { TrackApplicationView } from '@kbn/usage-collection-plugin/public';
 
-import { AppLayout } from './components/layout/app_layout';
+import { AgentsHeader } from './components/layout/agents_header';
 import { RootRedirect } from './components/redirects/root_redirect';
+import { LegacyManageRedirect } from './components/redirects/legacy_manage_redirect';
+import { DroppedAgentPageRedirect } from './components/redirects/dropped_agent_page_redirect';
 import { LegacyConversationRedirect } from './components/redirects/legacy_conversation_redirect';
 import { AgentRouteGuard } from './components/redirects/agent_route_guard';
 import { getEnabledRoutes, getViewIdForPathname } from './route_config';
@@ -36,7 +38,8 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
   useExecutionContext(executionContext, { type: 'application', page: viewId });
 
   return (
-    <AppLayout>
+    <>
+      <AgentsHeader />
       {/* Redirects restricted users off any agent that isn't their space
           default. No-op for admins, unconfigured spaces, and non-agent routes. */}
       <AgentRouteGuard>
@@ -52,17 +55,22 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
             <LegacyConversationRedirect />
           </Route>
 
-          {/* Redirect /agents to /agents/:lastAgentId */}
-          <Route path="/agents" exact>
-            <RootRedirect />
+          {/* Per-agent pages that no longer exist - redirect to the agent page */}
+          <Route path="/agents/:agentId/:page(overview|skills|plugins|connectors|tools)" exact>
+            <DroppedAgentPageRedirect />
           </Route>
 
-          {/* Root route - redirect to last used agent */}
-          <Route path="/" exact>
+          {/* Old /manage/* paths reached through links built from the app id */}
+          <Route path="/manage">
+            <LegacyManageRedirect />
+          </Route>
+
+          {/* Root and unknown paths - redirect to the last used agent's new chat */}
+          <Route>
             <RootRedirect />
           </Route>
         </Routes>
       </AgentRouteGuard>
-    </AppLayout>
+    </>
   );
 };

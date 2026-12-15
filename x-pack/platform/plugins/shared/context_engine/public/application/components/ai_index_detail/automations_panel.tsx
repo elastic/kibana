@@ -27,7 +27,6 @@ import React, { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { css } from '@emotion/react';
-import { CONTEXT_ENGINE_APP_ID } from '../../../../common/features';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import { MAX_AI_INDEX_AUTOMATIONS } from '../../../../common/constants';
 import type { GetAiIndexResponse } from '../../../../common/http_api/ai_indices';
@@ -49,11 +48,8 @@ import { AUTOMATIONS_HEADING_ID, AUTOMATIONS_PANEL_ID } from './automations_pane
  * Builds the query string that tells the Workflows app to send its back button
  * to `returnPath` (the AI index tab the user came from) instead of the Workflows list.
  */
-const getWorkflowReturnSearch = (returnPath: string): string =>
-  new URLSearchParams({
-    returnApp: CONTEXT_ENGINE_APP_ID,
-    returnPath,
-  }).toString();
+const getWorkflowReturnSearch = (returnApp: string, returnPath: string): string =>
+  new URLSearchParams({ returnApp, returnPath }).toString();
 
 interface AutomationsPanelProps {
   isLoading: boolean;
@@ -75,7 +71,10 @@ export const AutomationsPanel = ({
   headerAction,
 }: AutomationsPanelProps) => {
   const {
-    services: { application },
+    services: {
+      application,
+      host: { appId, basePath },
+    },
   } = useKibana();
   const { automations, isCreating, isBusy, deleteAutomation, createAndAttach } =
     useAutomationsEditor({ aiIndex, onSaved });
@@ -105,7 +104,9 @@ export const AutomationsPanel = ({
   const canCreateWorkflow = application.capabilities.workflowsManagement?.createWorkflow === true;
 
   const { pathname } = useLocation();
-  const returnSearch = aiIndex ? `?${getWorkflowReturnSearch(pathname)}` : '';
+  const returnSearch = aiIndex
+    ? `?${getWorkflowReturnSearch(appId, `${basePath}${pathname}`)}`
+    : '';
 
   const handleCreate = async () => {
     setIsAddMenuOpen(false);

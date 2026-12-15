@@ -49,7 +49,7 @@ export const LegacyConversationRedirect: React.FC = () => {
   }, [conversation, conversationId, isError, lastAgentId, history]);
 
   if (isNewConversation) {
-    return <Redirect to={appPaths.agent.root({ agentId: lastAgentId })} />;
+    return <Redirect to={appPaths.agent.conversations.new({ agentId: lastAgentId })} />;
   }
 
   if (isLoading || !isLastAgentIdReady) {

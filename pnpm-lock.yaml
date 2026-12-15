@@ -827,6 +827,9 @@ importers:
       '@kbn/application-usage-test-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/test_plugins/usage_collection/application_usage_test
+      '@kbn/arc-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/arc
       '@kbn/as-code-dashboard-schema':
         specifier: workspace:*
         version: link:src/platform/packages/shared/as-code/dashboard-schema
@@ -9653,6 +9656,8 @@ importers:
   x-pack/platform/plugins/shared/anonymization: {}
 
   x-pack/platform/plugins/shared/apm_sources_access: {}
+
+  x-pack/platform/plugins/shared/arc: {}
 
   x-pack/platform/plugins/shared/automatic_import: {}
 

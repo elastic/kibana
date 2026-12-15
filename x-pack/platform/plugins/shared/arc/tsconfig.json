@@ -1,0 +1,21 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types"
+  },
+  "include": ["../../../../../typings/**/*", "public/**/*"],
+  "exclude": ["target/**/*"],
+  "kbn_references": [
+    "@kbn/core",
+    "@kbn/core-application-browser",
+    "@kbn/core-application-common",
+    "@kbn/core-chrome-browser",
+    "@kbn/deeplinks-agent-builder",
+    "@kbn/i18n",
+    "@kbn/app-header",
+    "@kbn/shared-ux-page-kibana-template",
+    "@kbn/shared-ux-utility",
+    "@kbn/shared-ux-router",
+    "@kbn/shared-ux-link-redirect-app"
+  ]
+}

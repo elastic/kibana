@@ -298,6 +298,7 @@
     "@kbn/app-link-test-plugin": "workspace:*",
     "@kbn/app-menu": "workspace:*",
     "@kbn/application-usage-test-plugin": "workspace:*",
+    "@kbn/arc-plugin": "workspace:*",
     "@kbn/as-code-dashboard-schema": "workspace:*",
     "@kbn/as-code-data-views-schema": "workspace:*",
     "@kbn/as-code-data-views-transforms": "workspace:*",

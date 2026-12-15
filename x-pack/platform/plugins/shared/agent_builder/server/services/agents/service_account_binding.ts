@@ -172,7 +172,7 @@ export const resolveAgentWorkloads = async ({
         ...(typeof source.name === 'string' && source.name.trim() !== ''
           ? { title: source.name }
           : {}),
-        path: `${AGENTBUILDER_PATH}/agents/${encodeURIComponent(source.id)}/overview`,
+        path: `${AGENTBUILDER_PATH}/agents/${encodeURIComponent(source.id)}`,
       });
     }
   }

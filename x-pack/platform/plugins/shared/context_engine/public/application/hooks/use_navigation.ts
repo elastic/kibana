@@ -6,7 +6,6 @@
  */
 
 import { useCallback } from 'react';
-import { CONTEXT_ENGINE_APP_ID } from '../../../common/features';
 import type { AiIndexCreatedLocationState } from '../ai_index_created_location_state';
 import { useKibana } from './use_kibana';
 
@@ -19,23 +18,26 @@ const buildPath = (path: string, params?: Record<string, string>): string => {
 
 export const useNavigation = () => {
   const {
-    services: { application },
+    services: {
+      application,
+      host: { appId, basePath },
+    },
   } = useKibana();
 
   const createContextEngineUrl = useCallback(
     (path: string, params?: Record<string, string>): string =>
-      application.getUrlForApp(CONTEXT_ENGINE_APP_ID, { path: buildPath(path, params) }),
-    [application]
+      application.getUrlForApp(appId, { path: `${basePath}${buildPath(path, params)}` }),
+    [application, appId, basePath]
   );
 
   const navigateToContextEngine = useCallback(
     (path: string, params?: Record<string, string>, state?: ContextEngineLocationState): void => {
-      application.navigateToApp(CONTEXT_ENGINE_APP_ID, {
-        path: buildPath(path, params),
+      application.navigateToApp(appId, {
+        path: `${basePath}${buildPath(path, params)}`,
         ...(state !== undefined ? { state } : {}),
       });
     },
-    [application]
+    [application, appId, basePath]
   );
 
   return { createContextEngineUrl, navigateToContextEngine };
