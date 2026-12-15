@@ -40,6 +40,8 @@ function getReportStatus(src: Job): JobSummary {
     maxSizeReached: src.max_size_reached,
     csvContainsFormulas: src.csv_contains_formulas,
     errorCode: src.error_code,
+    attempts: src.attempts,
+    maxAttempts: src.max_attempts,
   };
 }
 
@@ -60,7 +62,10 @@ function handleError(core: CoreStart, err: Error): Rx.Observable<JobSummarySet> 
 export class ReportingNotifierStreamHandler {
   private jobCompletionNotifications = jobCompletionNotifications();
 
-  constructor(private apiClient: ReportingAPIClient, private core: CoreStart) {}
+  constructor(
+    private apiClient: ReportingAPIClient,
+    private core: CoreStart
+  ) {}
 
   public startPolling(interval: number, stop$: Rx.Observable<void>) {
     Rx.timer(0, interval)

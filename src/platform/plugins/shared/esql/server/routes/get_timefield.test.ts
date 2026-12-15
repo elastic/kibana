@@ -18,8 +18,8 @@ jest.mock('@kbn/esql-utils', () => ({
 }));
 
 jest.mock('@elastic/esql', () => ({
+  ...jest.requireActual('@elastic/esql'),
   Parser: { parse: jest.fn().mockReturnValue({ root: { commands: [] } }) },
-  isSubQuery: jest.fn().mockReturnValue(false),
 }));
 
 const {
@@ -27,7 +27,8 @@ const {
   getIndexPatternFromESQLQuery,
   getProjectRoutingFromEsqlQuery,
 } = jest.requireMock('@kbn/esql-utils');
-const { Parser, isSubQuery } = jest.requireMock('@elastic/esql');
+const { Parser } = jest.requireMock('@elastic/esql');
+const { Parser: ActualParser } = jest.requireActual('@elastic/esql');
 
 const describeResponse = (role: string | null) => ({
   columns: [{ name: 'name' }, { name: 'type' }, { name: 'role' }],
@@ -82,7 +83,6 @@ describe('registerGetTimeFieldRoute', () => {
     jest.clearAllMocks();
     // a value queued for a call that never happens must not reach the next test
     Parser.parse.mockReset().mockReturnValue({ root: { commands: [] } });
-    isSubQuery.mockReset().mockReturnValue(false);
     getIndexPatternFromESQLQuery.mockReset().mockReturnValue('logs-*');
     getProjectRoutingFromEsqlQuery.mockReset().mockReturnValue(undefined);
     parseTimeFieldFromESQLQuery.mockReset().mockReturnValue(undefined);
@@ -112,10 +112,11 @@ describe('registerGetTimeFieldRoute', () => {
         projectRouting,
       }: { sources?: string; subquery?: boolean; projectRouting?: string } = {}
     ) => {
-      Parser.parse.mockReturnValueOnce({
-        root: { commands: [{ name: 'from', args: subquery ? [{}, {}] : [] }] },
-      });
-      if (subquery) isSubQuery.mockReturnValueOnce(true);
+      Parser.parse.mockReturnValueOnce(
+        subquery
+          ? ActualParser.parse('FROM (FROM logs-a), (FROM logs-b)')
+          : { root: { commands: [{ name: 'from', args: [] }] } }
+      );
       getIndexPatternFromESQLQuery.mockReturnValueOnce(sources);
       return handler(
         requestHandlerContext,
@@ -280,6 +281,38 @@ describe('registerGetTimeFieldRoute', () => {
         expect.anything()
       );
     });
+  });
+
+  it('checks the indices of a referenced LET separately', async () => {
+    const mocks = buildMocks();
+    const query = 'LET a = (FROM logs, ecommerce); FROM a';
+    Parser.parse.mockReturnValueOnce(ActualParser.parse(query));
+    getIndexPatternFromESQLQuery.mockReturnValueOnce('logs,ecommerce');
+    mocks.client.esql.query
+      .mockResolvedValueOnce(describeResponse('time'))
+      .mockRejectedValueOnce(unknownColumn());
+    registerGetTimeFieldRoute(mocks.router, mocks.context);
+
+    await mocks.handler(mocks.requestHandlerContext, { body: { query } }, mocks.response);
+
+    expect(mocks.client.esql.query.mock.calls.map(([{ query: sent }]) => sent)).toEqual([
+      'FROM logs | KEEP @timestamp | DESCRIBE',
+      'FROM ecommerce | KEEP @timestamp | DESCRIBE',
+    ]);
+    expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
+  });
+
+  it('does not ask ES|QL for a LET without indices', async () => {
+    const mocks = buildMocks();
+    const query = 'LET a = (ROW x = 1); FROM a';
+    Parser.parse.mockReturnValueOnce(ActualParser.parse(query));
+    getIndexPatternFromESQLQuery.mockReturnValueOnce('');
+    registerGetTimeFieldRoute(mocks.router, mocks.context);
+
+    await mocks.handler(mocks.requestHandlerContext, { body: { query } }, mocks.response);
+
+    expect(mocks.client.esql.query).not.toHaveBeenCalled();
+    expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
   });
 
   describe('nesting-depth guard', () => {

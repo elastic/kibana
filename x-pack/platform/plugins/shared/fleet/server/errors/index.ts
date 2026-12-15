@@ -32,7 +32,11 @@ export {
 export class FleetErrorWithStatusCode<TMeta = unknown> extends FleetError<TMeta> {
   public readonly statusCode: number | undefined;
 
-  constructor(message?: string, statusCode?: number, public readonly meta?: TMeta) {
+  constructor(
+    message?: string,
+    statusCode?: number,
+    public readonly meta?: TMeta
+  ) {
     super(message, meta);
 
     if (statusCode) {
@@ -64,7 +68,10 @@ export class RegistryConnectionError extends RegistryError {
   }
 }
 export class RegistryResponseError extends RegistryError {
-  constructor(message?: string, public readonly status?: number) {
+  constructor(
+    message?: string,
+    public readonly status?: number
+  ) {
     super(message);
     if (status) {
       this.attributes = { type: 'http', reason: String(status) };
@@ -77,6 +84,11 @@ export class RegistryResponseError extends RegistryError {
 export class PackageInvalidDeploymentMode extends FleetError {}
 export class PackageFipsIncompatibleError extends FleetError {}
 export class PackageOutdatedError extends FleetError {}
+/**
+ * An update by query stopped before it went through all of its documents: it was cancelled for
+ * running too long, or it timed out. The documents it did update stay updated.
+ */
+export class UpdateByQueryIncompleteError extends FleetError {}
 export class PackageBreakingChangesNotAcknowledgedError extends FleetError {
   constructor(message: string, breakingChanges: BreakingChangesLog) {
     super(message);
@@ -116,6 +128,13 @@ export class PackageAssetsVerificationError extends FleetError<
     };
   }
 }
+/**
+ * Thrown when ES assets went missing during the install, compared to a pre-install baseline.
+ * Its name (unlike the one recorded by 9.6.0, which also failed on stale references) is what
+ * Fleet setup backs off on.
+ */
+export class PackageAssetsMissingDuringInstallError extends PackageAssetsVerificationError {}
+export class PackageInstallBackoffError extends FleetError {}
 export class ConcurrentInstallOperationError extends FleetError {}
 export class PackageSavedObjectConflictError extends FleetError {}
 export class KibanaSOReferenceError extends FleetError {}
@@ -177,6 +196,13 @@ export class CloudConnectorGetListError extends FleetError {
   }
 }
 
+/** The cloud connector does not exist (deleted, or never created). */
+export class CloudConnectorNotFoundError extends CloudConnectorGetListError {
+  constructor(cloudConnectorId: string) {
+    super(`cloud connector ${cloudConnectorId} not found`);
+  }
+}
+
 export class CloudConnectorInvalidVarsError extends FleetError {
   constructor(message: string) {
     super(`Error validating cloud connector vars in Fleet, ${message}`);
@@ -222,7 +248,10 @@ export class IacProvisionerRequestError extends FleetError {
  * than a contract rejection.
  */
 export class IacProvisionerUnavailableError extends FleetError {
-  constructor(message: string, public readonly statusCode?: number) {
+  constructor(
+    message: string,
+    public readonly statusCode?: number
+  ) {
     super(`IaC Provisioner unavailable, ${message}`);
   }
 }

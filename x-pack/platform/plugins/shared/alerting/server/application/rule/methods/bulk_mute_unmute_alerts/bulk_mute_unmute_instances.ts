@@ -92,6 +92,7 @@ async function bulkMuteUnmuteInstancesWithOCC(
         consumers: [rule.attributes.consumer],
       });
     });
+    const authorizedRuleIds = new Set(rulesSavedObjects.map(({ id }) => id));
     const indices = context.getAlertIndicesAlias(Array.from(ruleTypeIds), context.spaceId);
 
     await context.authorization.bulkEnsureAuthorized({
@@ -128,8 +129,11 @@ async function bulkMuteUnmuteInstancesWithOCC(
 
     if (indices && indices.length > 0) {
       const options = {
-        targets: transformParamsRulesToAlertInstances(params.rules),
+        targets: transformParamsRulesToAlertInstances(
+          params.rules.filter(({ id }) => authorizedRuleIds.has(id))
+        ),
         indices,
+        spaceId: context.spaceId,
         logger: context.logger,
       };
       if (mute) {

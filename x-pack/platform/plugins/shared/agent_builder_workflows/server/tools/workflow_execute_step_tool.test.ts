@@ -6,6 +6,7 @@
  */
 
 import { AgentExecutionMode } from '@kbn/agent-builder-common';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type {
   ConfirmPromptDefinition,
   ConfirmationPrompt,
@@ -136,11 +137,9 @@ interface MockContextOptions {
 }
 
 const createMockContext = (yaml?: string, options: MockContextOptions = {}) => {
-  const askForConfirmation = jest.fn(
-    (def: ConfirmPromptDefinition): ToolHandlerPromptReturn => ({
-      prompt: { type: AgentPromptType.confirmation, ...def },
-    })
-  );
+  const askForConfirmation = jest.fn((def: ConfirmPromptDefinition): ToolHandlerPromptReturn => ({
+    prompt: { type: AgentPromptType.confirmation, ...def },
+  }));
   const checkConfirmationStatus = jest.fn().mockReturnValue({
     status: options.promptStatus ?? ConfirmationStatus.unprompted,
   });
@@ -183,6 +182,8 @@ const createMockContext = (yaml?: string, options: MockContextOptions = {}) => {
   };
 };
 
+const getActions = () => ({}) as ActionsPluginStart;
+
 describe('registerWorkflowExecuteStepTool', () => {
   let registeredTool: BuiltinToolDefinition;
   const getSecurity = jest.fn<SecurityPluginStart | undefined, []>();
@@ -205,7 +206,7 @@ describe('registerWorkflowExecuteStepTool', () => {
       },
     } as any;
 
-    registerWorkflowExecuteStepTool(agentBuilder, mockApi, getSecurity);
+    registerWorkflowExecuteStepTool(agentBuilder, mockApi, getSecurity, getActions);
   });
 
   afterEach(() => {

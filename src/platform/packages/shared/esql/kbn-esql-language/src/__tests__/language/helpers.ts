@@ -15,7 +15,7 @@ import type {
   InferenceEndpointAutocompleteItem,
   EsqlDataset,
 } from '@kbn/esql-types';
-import { METADATA_FIELDS } from '../../..';
+import { METADATA_FIELDS } from '../../commands/registry/options/metadata/fields';
 
 export const metadataFields: ESQLFieldWithMetadata[] = METADATA_FIELDS.map((field) => ({
   name: field,
@@ -50,6 +50,20 @@ export const conflictingFields: ESQLFieldWithMetadata[] = [
     type: 'unsupported',
     hasConflict: true,
     originalTypes: ['text', 'keyword'],
+    userDefined: false,
+  },
+  {
+    name: 'metricConflictField',
+    type: 'unsupported',
+    hasConflict: true,
+    originalTypes: ['aggregate_metric_double', 'double'],
+    userDefined: false,
+  },
+  {
+    name: 'metricKeywordConflictField',
+    type: 'unsupported',
+    hasConflict: true,
+    originalTypes: ['aggregate_metric_double', 'keyword'],
     userDefined: false,
   },
 ];

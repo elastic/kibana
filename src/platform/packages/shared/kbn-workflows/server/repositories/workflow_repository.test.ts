@@ -482,7 +482,7 @@ describe('WorkflowRepository.getWorkflow', () => {
                 ...baseSource,
                 templateSlug: 'triage-alerts',
                 templateVersion: '1.2.0',
-                templateOrigin: 'install',
+                templateOrigin: 'catalog',
                 created_at: '2024-01-02T03:04:05.000Z',
                 updated_at: '2024-06-07T08:09:10.000Z',
               },
@@ -500,7 +500,7 @@ describe('WorkflowRepository.getWorkflow', () => {
     expect(wf).toMatchObject({
       templateSlug: 'triage-alerts',
       templateVersion: '1.2.0',
-      templateOrigin: 'install',
+      templateOrigin: 'catalog',
     });
   });
 
@@ -645,6 +645,32 @@ describe('WorkflowRepository.isWorkflowEnabledRealtime', () => {
     const error = new Error('storage unavailable');
     esClient.get.mockRejectedValueOnce(error);
     await expect(repository.isWorkflowEnabledRealtime('workflow', 'default')).rejects.toBe(error);
+  });
+});
+
+describe('WorkflowRepository.isGlobalWorkflowRealtime', () => {
+  const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  const repository = new WorkflowRepository({ esClient, logger: loggingSystemMock.create().get() });
+
+  it.each([
+    [GLOBAL_WORKFLOW_SPACE_ID, true],
+    ['default', false],
+    [undefined, false],
+  ])('a workflow in the space %s is global: %s', async (spaceId, expected) => {
+    esClient.get.mockResolvedValue({ _source: { spaceId } } as never);
+
+    await expect(repository.isGlobalWorkflowRealtime('workflow')).resolves.toBe(expected);
+    expect(esClient.get).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'workflow', realtime: true })
+    );
+  });
+
+  it('treats a deleted workflow as not global but propagates storage errors', async () => {
+    esClient.get.mockRejectedValueOnce({ statusCode: 404 });
+    await expect(repository.isGlobalWorkflowRealtime('workflow')).resolves.toBe(false);
+    const error = new Error('storage unavailable');
+    esClient.get.mockRejectedValueOnce(error);
+    await expect(repository.isGlobalWorkflowRealtime('workflow')).rejects.toBe(error);
   });
 });
 

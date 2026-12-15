@@ -42,7 +42,10 @@ interface GetWorkflowExecutionOptions {
 }
 
 export class WorkflowsApiService {
-  constructor(private readonly spaceId: string, private readonly kbnClient: KbnClient) {}
+  constructor(
+    private readonly spaceId: string,
+    private readonly kbnClient: KbnClient
+  ) {}
 
   /** POST /api/workflows/workflow — create a single workflow from YAML. */
   async create(yaml: string, id?: string): Promise<WorkflowDetailDto> {
@@ -161,6 +164,26 @@ export class WorkflowsApiService {
       path: `/s/${this.spaceId}/api/workflows/workflow/${id}/run`,
       body: { inputs },
       headers,
+    });
+    return response.data;
+  }
+
+  /** POST /api/workflows/test — run a workflow in test or debug mode. */
+  async test(params: {
+    workflowId?: string;
+    workflowYaml?: string;
+    inputs: Record<string, unknown>;
+    debug?: {
+      enabled: boolean;
+      breakpoints?: string[];
+    };
+  }): Promise<{ workflowExecutionId: string }> {
+    const response = await this.kbnClient.request<{ workflowExecutionId: string }>({
+      method: 'POST',
+      path: `/s/${this.spaceId}/api/workflows/test`,
+      body: params,
+      headers: { 'elastic-api-version': '2023-10-31' },
+      retries: 0,
     });
     return response.data;
   }

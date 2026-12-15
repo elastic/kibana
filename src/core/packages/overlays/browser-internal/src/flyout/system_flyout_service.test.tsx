@@ -446,13 +446,12 @@ describe('SystemFlyoutService', () => {
     /** Minimal content component: a `FlyoutTemplate` with header and body zones. */
     const content =
       (title: string, body: React.ReactNode = 'content') =>
-      ({ onClose }: { onClose: () => void }) =>
-        (
-          <FlyoutTemplate onClose={onClose}>
-            <FlyoutTemplate.Header title={title} />
-            <FlyoutTemplate.Body>{body}</FlyoutTemplate.Body>
-          </FlyoutTemplate>
-        );
+      ({ onClose }: { onClose: () => void }) => (
+        <FlyoutTemplate onClose={onClose}>
+          <FlyoutTemplate.Header title={title} />
+          <FlyoutTemplate.Body>{body}</FlyoutTemplate.Body>
+        </FlyoutTemplate>
+      );
 
     /** The contract handed to the content subtree: resolved root props plus `close`. */
     const managedValue = (call = 0) =>
@@ -467,6 +466,18 @@ describe('SystemFlyoutService', () => {
 
       const { getByRole } = render(mockReactDomRender.mock.calls[0][0]);
       expect(getByRole('heading', { level: 2, name: 'My Flyout Title' })).toBeInTheDocument();
+    });
+
+    it('forwards the ref option to the flyout element', () => {
+      const ref = React.createRef<HTMLElement>();
+      systemFlyouts.openTemplate(
+        { session: 'never', ref, 'data-test-subj': 'refFlyout' },
+        content('With a ref')
+      );
+
+      const { getByTestId } = render(mockReactDomRender.mock.calls[0][0]);
+
+      expect(ref.current).toBe(getByTestId('refFlyout'));
     });
 
     it('runs content hooks inside React, so state updates re-render the zones', () => {

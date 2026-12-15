@@ -81,7 +81,8 @@ export const ConnectedSeverityPicker: React.FC<SeveritySlotRenderProps> = ({
     <SeverityPicker
       severity={severity}
       onChange={handleChange}
-      isLoading={isLoading}
+      // The pick stays pending until the refetch lands, which is the slow part after the request.
+      isLoading={isLoading || pendingSeverity !== undefined}
       isDisabled={!canManage}
       data-test-subj="connectedSeverityPicker"
     />

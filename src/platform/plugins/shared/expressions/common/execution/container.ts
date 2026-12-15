@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { StateContainer } from '@kbn/kibana-utils-plugin/common/state_containers';
-import { createStateContainer } from '@kbn/kibana-utils-plugin/common/state_containers';
+import type { StateContainer } from '@kbn/kibana-utils-common';
+import { createStateContainer } from '@kbn/kibana-utils-common';
 import type { ExecutorState } from '../executor';
 import { defaultState as executorDefaultState } from '../executor';
 import type { ExpressionAstExpression } from '../ast';

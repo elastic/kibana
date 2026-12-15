@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { clearPendingLensAttach, getPendingLensAttach, setPendingLensAttach } from './storage';
 import { PENDING_LENS_ATTACH_STORAGE_ID } from './constants';
 

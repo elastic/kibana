@@ -30,8 +30,8 @@ export const INITIAL_LIST_RESPONSE: ListResponse = {
     processingMs: 0,
     totalMs: 0,
   },
-  errors: [],
   unavailableColumns: [],
+  unsupportedMetrics: [],
 };
 
 export type EntityListResult = FetchResult<ListResponse>;
@@ -49,7 +49,10 @@ interface FetchInputs {
   refreshToken: ReturnType<typeof useEntityInventorySearch>['refreshToken'];
 }
 
-/** Loads the entities of the type with id `entityType` for the committed time range. */
+/**
+ * Loads the entities of the type with id `entityType` for the committed time range, with their
+ * active alert counts.
+ */
 export const useEntityList = (
   entityType: string,
   { enabled = true }: UseEntityListOptions = {}
@@ -85,7 +88,11 @@ export const useEntityList = (
           `Invalid time range: ${fetchInputs.dateRange.from} to ${fetchInputs.dateRange.to}`
         );
       }
-      return inventoryApi.getEntities(entityType, range, { signal });
+      return inventoryApi.getEntities(
+        entityType,
+        { ...range, includeAlertCounts: true },
+        { signal }
+      );
     },
     // `refreshToken` is intentionally included to fetch again when the same relative range is
     // submitted again.

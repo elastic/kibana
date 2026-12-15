@@ -13,6 +13,7 @@ import {
   getStoredPage,
   pageDefinition,
   pageRef,
+  verifyPage,
   WORKFLOW_CREATED_AT,
 } from './fake_page_store.mock';
 import { getWorkflowPageSavedObjectId, WORKFLOW_PAGE_SAVED_OBJECT_TYPE } from './page_saved_object';
@@ -138,8 +139,9 @@ describe('WorkflowPagesClient', () => {
       const rotated = await client.rotateSecret(key);
 
       expect(rotated).not.toBe(secret);
-      await expect(systemClient.verifyPageSecret(ref, secret)).resolves.toHaveProperty('reason');
-      await expect(systemClient.verifyPageSecret(ref, rotated)).resolves.toEqual({
+      await expect(verifyPage(systemClient, ref, secret)).resolves.toHaveProperty('reason');
+      await expect(verifyPage(systemClient, ref, rotated)).resolves.toEqual({
+        ref,
         workflowCreatedAt: WORKFLOW_CREATED_AT,
       });
       await expect(client.getSecret(key)).resolves.toBe(rotated);
@@ -168,13 +170,15 @@ describe('WorkflowPagesClient', () => {
 
       // The invalid save unpublishes the page, and the fixed save keeps its trigger.
       await systemClient.unpublishWorkflowPages(ref);
-      await expect(systemClient.verifyPageSecret(ref, secret)).resolves.toEqual({
+      await expect(verifyPage(systemClient, ref, secret)).resolves.toEqual({
         reason: 'page_offline',
+        ref,
       });
       await systemClient.retireRemovedPages({ ...ref, definition: pageDefinition() });
 
       await client.setAccess(key, { level: 'secret_link' });
-      await expect(systemClient.verifyPageSecret(ref, secret)).resolves.toEqual({
+      await expect(verifyPage(systemClient, ref, secret)).resolves.toEqual({
+        ref,
         workflowCreatedAt: WORKFLOW_CREATED_AT,
       });
     });
@@ -185,10 +189,11 @@ describe('WorkflowPagesClient', () => {
       const secret = await client.getSecret(key);
 
       await client.setEnabled(key, false);
-      await expect(systemClient.verifyPageSecret(ref, secret)).resolves.toHaveProperty('reason');
+      await expect(verifyPage(systemClient, ref, secret)).resolves.toHaveProperty('reason');
 
       await client.setEnabled(key, true);
-      await expect(systemClient.verifyPageSecret(ref, secret)).resolves.toEqual({
+      await expect(verifyPage(systemClient, ref, secret)).resolves.toEqual({
+        ref,
         workflowCreatedAt: WORKFLOW_CREATED_AT,
       });
     });
@@ -277,6 +282,11 @@ describe('WorkflowPagesClient', () => {
       await expect(client.rotateSecret(key)).rejects.toBeInstanceOf(WorkflowPagesUnavailableError);
     });
 
+    it('explains a page missing because there is no encryption key', async () => {
+      const { client } = await setup({ canEncrypt: false, withPage: false });
+      await expect(client.get(key)).rejects.toBeInstanceOf(WorkflowPagesUnavailableError);
+    });
+
     it('reports a page as offline without an encryption key, even with an access level', async () => {
       const { client } = await setup({ canEncrypt: false });
       await client.setAccess(key, { level: 'secret_link' });
@@ -299,7 +309,8 @@ describe('WorkflowPagesClient', () => {
         expect.objectContaining({ online: true, enabled: true })
       );
       await expect(client.getSecret(key)).resolves.toBe(rotated);
-      await expect(systemClient.verifyPageSecret(teamRef, rotated)).resolves.toEqual({
+      await expect(verifyPage(systemClient, teamRef, rotated)).resolves.toEqual({
+        ref: teamRef,
         workflowCreatedAt: WORKFLOW_CREATED_AT,
       });
     });

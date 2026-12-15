@@ -18,7 +18,6 @@ import { TimelineEventType } from './timeline_events';
 import type { ExecutionAbortReason, SerializedExecutionError } from '../agents/execution_status';
 import type { ToolOrigin, ToolType } from '../tools/definition';
 import type { ToolResult } from '../tools/tool_result';
-import type { SurfacePayload } from './surface_payload';
 import type {
   CompactionSummary,
   ConversationInternalState,
@@ -76,7 +75,7 @@ export enum ChatEventType {
 
 export type ChatEventBase<
   TEventType extends ChatEventType,
-  TData extends Record<string, any>
+  TData extends Record<string, any>,
 > = AgentBuilderEvent<TEventType, TData>;
 
 // Tool call
@@ -142,7 +141,7 @@ export interface ToolUiEventData<TEvent = string, TData extends object = object>
 
 export type ToolUiEvent<
   TEvent extends string = string,
-  TData extends object = object
+  TData extends object = object,
 > = ChatEventBase<ChatEventType.toolUi, ToolUiEventData<TEvent, TData>>;
 
 export const isToolUiEvent = <TEvent extends string = string, TData extends object = object>(
@@ -415,13 +414,7 @@ export interface RoundCompleteEventData {
   workspace_id?: string;
 }
 
-export type RoundCompleteEvent = ChatEventBase<
-  ChatEventType.roundComplete,
-  RoundCompleteEventData
-> & {
-  /** The response message rendered for the round's surface, added at callback delivery. */
-  surface_payload?: SurfacePayload;
-};
+export type RoundCompleteEvent = ChatEventBase<ChatEventType.roundComplete, RoundCompleteEventData>;
 
 export const isRoundCompleteEvent = (
   event: AgentBuilderEvent<string, any>

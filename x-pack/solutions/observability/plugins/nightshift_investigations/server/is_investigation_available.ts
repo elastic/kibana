@@ -17,7 +17,6 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import { getNightshiftBoundInvestigationWorkflowId } from '@kbn/workflows/managed';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isEntryPointReady } from './lib/service_account/constants';
 
 export interface InvestigationInfrastructureAvailabilityDependencies {
@@ -47,7 +46,6 @@ export const isInvestigationInfrastructureAvailable = async ({
   inference,
   logger,
   spaceId,
-  spaces,
   workflowsExtensions,
   workflowsManagement,
   isServiceAccountExecutionEnabled,
@@ -77,8 +75,7 @@ export const isInvestigationInfrastructureAvailable = async ({
   }
 
   try {
-    const resolvedSpaceId =
-      spaceId ?? spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+    const resolvedSpaceId = spaceId ?? request.spaceId;
     const workflow = await workflowsManagement.management
       .getClient(request)
       .getWorkflow(getNightshiftBoundInvestigationWorkflowId(resolvedSpaceId), resolvedSpaceId);

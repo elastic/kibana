@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { useMemo } from 'react';
 import { useHistory } from 'react-router-dom';
 import { useFetchSloTemplate } from '../../../hooks/use_fetch_slo_template';
