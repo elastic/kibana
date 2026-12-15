@@ -16,6 +16,7 @@ import {
   getBulkOperationError,
   getCurrentTime,
   getSavedObjectFromSource,
+  isMgetDoc,
   normalizeNamespace,
   rawDocExistsInNamespace,
   rawDocExistsInNamespaces,
@@ -480,5 +481,29 @@ describe('#setManaged', () => {
     expect(setManaged({ optionsManaged: true, objectManaged: false })).toEqual(true);
     expect(setManaged({ optionsManaged: false, objectManaged: false })).toEqual(false);
     expect(setManaged({ optionsManaged: true, objectManaged: true })).toEqual(true);
+  });
+});
+describe('#isMgetDoc', () => {
+  it('returns true for a found document', () => {
+    const doc = { _id: 'a', _index: 'idx', found: true, _source: { type: 'foo' } };
+    expect(isMgetDoc(doc)).toBe(true);
+  });
+
+  it('returns true for a document that was not found', () => {
+    const doc = { _id: 'a', _index: 'idx', found: false };
+    expect(isMgetDoc(doc)).toBe(true);
+  });
+
+  it('returns false for an error item', () => {
+    const doc = {
+      _id: 'a',
+      _index: 'idx',
+      error: { type: 'index_not_found_exception', reason: 'no such index' },
+    };
+    expect(isMgetDoc(doc)).toBe(false);
+  });
+
+  it('returns false for undefined', () => {
+    expect(isMgetDoc(undefined)).toBe(false);
   });
 });
