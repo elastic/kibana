@@ -1,5 +1,5 @@
 {
-  "sha1": "de2723d3e5d60c0cabf7142d55be9ffede6059e1",
+  "sha1": "2984f6d1b3955a2d5f6b17aa4723a2384487984d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -40,7 +40,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/controls/test/scout/ui/parallel_tests/controls_a11y.spec.ts",
-        "line": 32,
+        "line": 31,
         "column": 51
       }
     },
@@ -60,8 +60,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/controls/test/scout/ui/parallel_tests/controls_a11y.spec.ts",
-        "line": 77,
-        "column": 24
+        "line": 65,
+        "column": 16
       }
     }
   ]
