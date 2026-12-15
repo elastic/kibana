@@ -109,7 +109,5 @@ export const withEntityAnalyticsLinks = (
   isNewNavigationEnabled: boolean
 ): AppLinkItems =>
   isNewNavigationEnabled
-    ? links.map((link) =>
-        link.id === entityAnalyticsLinks.id ? newEntityAnalyticsLinks : link
-      )
+    ? links.map((link) => (link.id === entityAnalyticsLinks.id ? newEntityAnalyticsLinks : link))
     : links;
