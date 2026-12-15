@@ -42,6 +42,26 @@ const getSharedFields = () => ({
         .array(z.record(z.string().max(256), z.unknown()))
         .max(100)
         .optional(),
+      dashboard_attachment_id: z.string().max(512).optional(),
+      panel_id: z.string().max(256).optional(),
+      controls: z
+        .array(z.record(z.string().max(256), z.unknown()))
+        .max(100)
+        .optional(),
+      esql_variables: z
+        .array(
+          z.object({
+            key: z.string().max(256),
+            value: z.union([
+              z.string().max(1024),
+              z.number(),
+              z.array(z.union([z.string().max(1024), z.number()])).max(1000),
+            ]),
+            type: z.string().max(64).optional(),
+          })
+        )
+        .max(100)
+        .optional(),
     })
     .optional(),
   request_id: z.string().max(256).optional(),
@@ -61,6 +81,7 @@ const chartVisualizationSchema = lazySchema(() =>
       visualization: z.record(z.string().max(1024), z.unknown()),
       chart_type: z.string().max(256).optional(),
       esql: z.string().max(4096).optional(),
+      panel_settings: z.record(z.string().max(256), z.unknown()).optional(),
       ...getSharedFields(),
     })
     .check((ctx) => {

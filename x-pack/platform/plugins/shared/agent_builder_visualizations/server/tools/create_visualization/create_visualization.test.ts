@@ -435,6 +435,42 @@ describe('createVisualizationTool handler', () => {
     expect(data.time_range).toBeUndefined();
   });
 
+  it("updates a copied panel's own time range to the requested one", async () => {
+    const attachments = createAttachments();
+    attachments.getAttachmentRecord.mockReturnValue({
+      id: 'copy',
+      type: VISUALIZATION_ATTACHMENT_TYPE,
+      current_version: 1,
+      versions: [
+        {
+          version: 1,
+          data: {
+            renderer: 'lens',
+            query: 'old query',
+            visualization: { type: 'xy' },
+            esql: 'FROM old',
+            time_range: { from: 'now-1h', to: 'now' },
+            panel_settings: { hide_title: true, time_range: { from: 'now-1h', to: 'now' } },
+          },
+        },
+      ],
+    });
+
+    await runHandler(
+      { query: 'last week', target: attachmentTarget('copy'), time_range: { from: 'now-7d', to: 'now' } },
+      { attachments }
+    );
+
+    expect(attachments.update).toHaveBeenCalledWith(
+      'copy',
+      expect.objectContaining({
+        data: expect.objectContaining({
+          panel_settings: { hide_title: true, time_range: { from: 'now-7d', to: 'now' } },
+        }),
+      })
+    );
+  });
+
   it('treats an attachment with no renderer as Lens when updating', async () => {
     const attachments = createAttachments();
     attachments.getAttachmentRecord.mockReturnValue({

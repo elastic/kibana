@@ -31,6 +31,7 @@
     "@kbn/embeddable-plugin",
     "@kbn/es-query",
     "@kbn/esql-utils",
+    "@kbn/esql-types",
     "@kbn/expressions-plugin",
     "@kbn/field-types",
     "@kbn/i18n",

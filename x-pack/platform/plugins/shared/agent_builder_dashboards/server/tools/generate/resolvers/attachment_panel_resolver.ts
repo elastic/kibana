@@ -60,7 +60,7 @@ const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
     return { type, config: { ...vegaConfig, spec: toHjsonSpec(spec) } };
   }
 
-  return { type, config: data.visualization };
+  return { type, config: { ...data.visualization, ...data.panel_settings } };
 };
 
 /**

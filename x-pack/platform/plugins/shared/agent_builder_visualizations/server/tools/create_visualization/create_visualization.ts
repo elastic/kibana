@@ -451,12 +451,20 @@ Ground first: make sure the target index exists and every field you reference is
             visualization: validatedConfig,
             chart_type: selectedChartType,
             esql: esqlQuery,
+            ...(existingData &&
+              'panel_settings' in existingData && { panel_settings: existingData.panel_settings }),
           };
           selectedChartTypeForResult = selectedChartType;
         }
 
         if (requestedTimeRange) {
           visualizationData.time_range = requestedTimeRange;
+          if ('panel_settings' in visualizationData && visualizationData.panel_settings?.time_range) {
+            visualizationData.panel_settings = {
+              ...visualizationData.panel_settings,
+              time_range: requestedTimeRange,
+            };
+          }
         } else if (existingData?.time_range) {
           visualizationData.time_range = existingData.time_range;
         } else if (!existingData) {

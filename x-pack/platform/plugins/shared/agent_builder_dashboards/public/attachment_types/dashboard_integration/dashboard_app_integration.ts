@@ -13,6 +13,8 @@ import {
   map,
   merge,
   Observable,
+  Subject,
+  finalize,
   takeWhile,
   tap,
 } from 'rxjs';
@@ -61,6 +63,16 @@ export interface ShownAttachmentVersion {
   version: number;
 }
 
+/** The open dashboard, which panel copies added to the chat link to. */
+export interface LinkedDashboard {
+  api: DashboardApi;
+  /**
+   * Adds the dashboard to the chat unless the conversation has it already, resolving to the id of
+   * its attachment, or `undefined` when panel copies can't link to it.
+   */
+  attach: () => Promise<string | undefined>;
+}
+
 export interface DashboardAppIntegrationParams {
   agentBuilder: AgentBuilderPluginStart;
   api: DashboardApi;
@@ -72,6 +84,7 @@ export interface DashboardAppIntegrationParams {
   checkSavedDashboardExist: (dashboardId: string) => Promise<boolean>;
   /** Called with the attachment version the open dashboard shows, `undefined` when it shows none. */
   setShownAttachmentVersion: (shown: ShownAttachmentVersion | undefined) => void;
+  setLinkedDashboard: (linked: LinkedDashboard | undefined) => void;
   /**
    * Lookup for the framework-provided `updateOrigin` callback bound to a specific
    * attachment id. Returns `undefined` when the attachment has not been rendered yet
@@ -101,6 +114,7 @@ export const registerDashboardAppIntegration = ({
   draftAttachmentId,
   checkSavedDashboardExist,
   setShownAttachmentVersion,
+  setLinkedDashboard,
   getUpdateOrigin,
 }: DashboardAppIntegrationParams): (() => void) => {
   const chat = createChatAdapter({ agentBuilder, draftAttachmentId, getUpdateOrigin });
@@ -111,11 +125,17 @@ export const registerDashboardAppIntegration = ({
   // the user can't edit open in a new dashboard, which the origin then follows on save. One per
   // conversation started here, so switching back to an earlier conversation still finds its own.
   const unlinkedStagedAttachmentIds = new Set<string>();
+  // an existing conversation gets the dashboard only when asked, until it is sent
+  let attachRequest: { conversationId: string; draftAttachmentId: string } | undefined;
+  const isAttachRequested = () =>
+    attachRequest?.conversationId === conversationId &&
+    attachRequest?.draftAttachmentId === draftAttachmentId.current;
 
   // a dashboard that can't be linked, e.g. a managed one, is staged as a new attachment every time
   const isLinkable = () => canWriteDashboards && canApplyAgentChangesInPlace(api);
 
-  const stageOpenDashboard = async () => {
+  /** Stages the open dashboard, returning the attachment id panel copies link to. */
+  const stageOpenDashboard = async (): Promise<string | undefined> => {
     const linkable = isLinkable();
     const dashboardId = linkable ? api.savedObjectId$.getValue() : undefined;
     const dashboardAttachment = linkable
@@ -123,9 +143,10 @@ export const registerDashboardAppIntegration = ({
       : undefined;
     const attachmentId = reconcileStaging({
       dashboardAttachmentId: dashboardAttachment?.id,
-      isNewConversation: !conversationId,
+      isNewConversation: !conversationId || isAttachRequested(),
       draftAttachmentId: draftAttachmentId.current,
     });
+    const linkedAttachmentId = linkable ? attachmentId : undefined;
     const { attributes: dashboardState } = api.getSerializedState();
     const isShown = dashboardAttachment
       ? await isAttachmentShownInDashboard({
@@ -140,12 +161,12 @@ export const registerDashboardAppIntegration = ({
         : undefined
     );
     if (!attachmentId) {
-      return;
+      return linkedAttachmentId;
     }
     // the conversation already has what the dashboard shows, e.g. the agent's applied changes
     if (isShown) {
       chat.unstage(attachmentId);
-      return;
+      return linkedAttachmentId;
     }
     if (!linkable) {
       unlinkedStagedAttachmentIds.add(attachmentId);
@@ -155,17 +176,49 @@ export const registerDashboardAppIntegration = ({
       origin: dashboardId,
       data: dashboardStateToAttachmentData(dashboardState),
     });
+    return linkedAttachmentId;
   };
 
   // never throws, since a throw would end the integration
-  const reconcile = async (): Promise<JobOutcome> => {
+  const tryStageOpenDashboard = async (): Promise<string | undefined> => {
     try {
-      await stageOpenDashboard();
+      return await stageOpenDashboard();
     } catch (error) {
       toasts.addError(error, { title: STAGE_DASHBOARD_ERROR_TITLE });
+      return undefined;
     }
+  };
+
+  const reconcile = async (): Promise<JobOutcome> => {
+    await tryStageOpenDashboard();
     return undefined;
   };
+
+  type AttachResolver = (attachmentId: string | undefined) => void;
+  const attachRequests$ = new Subject<AttachResolver>();
+  // requests still queued when the integration ends resolve without a link instead of hanging
+  const pendingAttaches = new Set<AttachResolver>();
+  let isEnded = false;
+  const requestAttach = () =>
+    new Promise<string | undefined>((resolve) => {
+      if (isEnded) {
+        resolve(undefined);
+        return;
+      }
+      pendingAttaches.add(resolve);
+      attachRequests$.next(resolve);
+    });
+  const attachJobs$ = attachRequests$.pipe(
+    map((resolve) => async (): Promise<JobOutcome> => {
+      if (conversationId) {
+        attachRequest = { conversationId, draftAttachmentId: draftAttachmentId.current };
+      }
+      const attachmentId = await tryStageOpenDashboard();
+      pendingAttaches.delete(resolve);
+      resolve(attachmentId);
+      return undefined;
+    })
+  );
 
   const otherDashboardUpdateNotifier = createOtherDashboardUpdateNotifier({
     toasts,
@@ -228,6 +281,8 @@ export const registerDashboardAppIntegration = ({
     tap((change) => {
       attachments = change?.attachments;
       conversationId = change?.conversationId;
+      // a closed chat has no conversation to link panel copies to until it reopens
+      if (!change) setLinkedDashboard(undefined);
     }),
     // a new conversation is published again while its first message is sent, before it gets its
     // id, so it needs the dashboard only once
@@ -237,7 +292,9 @@ export const registerDashboardAppIntegration = ({
     filter(Boolean),
     // the chat can only stage attachments once the change of the conversation has propagated
     debounceTime(0),
-    map(() => reconcile)
+    map(() => reconcile),
+    // panel copies can link to the dashboard once the conversation it is staged in is known
+    tap(() => setLinkedDashboard({ api, attach: requestAttach }))
   );
 
   const dashboardChangeReconciles$ = api.anyStateChange$.pipe(
@@ -258,12 +315,18 @@ export const registerDashboardAppIntegration = ({
   const integrationSubscription = merge(
     conversationReconciles$,
     dashboardChangeReconciles$,
-    agentUpdates$
+    agentUpdates$,
+    attachJobs$
   )
     .pipe(
       concatMap((job) => job()),
       // the new dashboard replaces this one
-      takeWhile((outcome) => outcome !== 'opened-new-dashboard')
+      takeWhile((outcome) => outcome !== 'opened-new-dashboard'),
+      finalize(() => {
+        isEnded = true;
+        pendingAttaches.forEach((resolve) => resolve(undefined));
+        pendingAttaches.clear();
+      })
     )
     .subscribe();
 
@@ -278,6 +341,7 @@ export const registerDashboardAppIntegration = ({
     integrationSubscription.unsubscribe();
     originSyncSubscription.unsubscribe();
     setShownAttachmentVersion(undefined);
+    setLinkedDashboard(undefined);
     otherDashboardUpdateNotifier.removeAll();
   };
 };
