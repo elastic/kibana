@@ -241,9 +241,12 @@ const getEqlTimestampField = (commands: ESQLCommand[]): string | undefined => {
     ({ key }) => isStringLiteral(key) && key.valueUnquoted.toLowerCase() === 'timestamp_field'
   );
 
-  return timestampEntry && isStringLiteral(timestampEntry.value)
-    ? timestampEntry.value.valueUnquoted
-    : EQL_DEFAULT_TIMESTAMP_FIELD;
+  if (!timestampEntry) {
+    return EQL_DEFAULT_TIMESTAMP_FIELD;
+  }
+
+  // A parameter or an incomplete value can't tell the field, and the default would be a guess.
+  return isStringLiteral(timestampEntry.value) ? timestampEntry.value.valueUnquoted : undefined;
 };
 
 /**

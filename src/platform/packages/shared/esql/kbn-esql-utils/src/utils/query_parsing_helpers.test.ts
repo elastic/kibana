@@ -254,6 +254,12 @@ describe('esql query helpers', () => {
       expect(parseTimeFieldFromESQLQuery('EQL logs "any where true" | KEEP a')).toBe('@timestamp');
     });
 
+    it('should not guess the time field when the EQL timestamp field is a parameter', () => {
+      expect(
+        parseTimeFieldFromESQLQuery('EQL logs "any where true" WITH { "timestamp_field": ?tf }')
+      ).toBeUndefined();
+    });
+
     it('should prefer the time param field over the EQL timestamp field', () => {
       expect(
         parseTimeFieldFromESQLQuery(
