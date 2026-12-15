@@ -40,7 +40,7 @@ import {
 import { privateChannelLabels } from '../../../../components/ui/channel_label';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 
-const failureCopy = ({ reason, message }: BindFailure): string => {
+export const failureCopy = ({ reason, message }: BindFailure): string => {
   switch (reason) {
     case 'not_a_member':
       return i18n.translate('xpack.nightshift.settings.apps.bindNotMember', {

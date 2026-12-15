@@ -108,6 +108,22 @@ export interface RelayAvailableChannelsPage {
   truncated: boolean;
 }
 
+export interface RelayChannelRule {
+  pattern: string;
+  autojoin: boolean;
+}
+
+export interface RelayChannelRules {
+  rules: RelayChannelRule[];
+  revision: string;
+  can_autojoin: boolean;
+}
+
+export interface RelaySaveChannelRulesInput {
+  rules: RelayChannelRule[];
+  revision: string;
+}
+
 /**
  * The Relay resolves `channel` to a bound Slack conversation. Accepts a conversation id (`C…` /
  * `G…` / `D…`) or a connected channel name (`#general`, `general`).
@@ -201,6 +217,9 @@ export interface RelayClientContract {
   bind(tenantKey: string, channelId: string, options?: { autojoin?: boolean }): Promise<void>;
   /** Release a channel binding owned by this deployment (404 if none; 403 if owned by another). */
   unbindChannel(tenantKey: string, channelId: string): Promise<void>;
+  getChannelRules(tenantKey: string): Promise<RelayChannelRules>;
+  /** Replace the rules (`[]` clears them). 409 if `revision` is stale. */
+  putChannelRules(tenantKey: string, input: RelaySaveChannelRulesInput): Promise<RelayChannelRules>;
   /** Post to a bound channel. `channel` is an id or a connected name. 403 if not bound; 409 if uninstalled; 429 if Slack throttled the lookup. */
   trigger(input: RelayTriggerInput): Promise<RelayTriggerResponse>;
   /** Read a window of a bound public channel. 403 `not_readable` on any denial; 429 if Slack throttled it. */

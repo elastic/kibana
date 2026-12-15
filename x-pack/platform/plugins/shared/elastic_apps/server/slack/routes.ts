@@ -9,9 +9,12 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { badGateway, conflict, forbidden, notFound, tooManyRequests } from '@hapi/boom';
 import { RelayRequestError } from '@kbn/actions-plugin/server';
 import {
+  SLACK_CHANNEL_RULES_MAX,
+  SLACK_CHANNEL_RULE_PATTERN_REGEX,
   type SlackAppAvailableChannelsResponse,
   type SlackAppBindChannelResponse,
   type SlackAppBindingsResponse,
+  type SlackAppChannelRulesResponse,
   type SlackAppConfirmResponse,
   type SlackAppConnectResponse,
   type SlackAppDisconnectResponse,
@@ -28,16 +31,32 @@ const autojoinQuery = () =>
     .default('false')
     .transform((value) => value === 'true');
 
-function throwRelayError(error: RelayRequestError): never {
+function throwRelayError(error: RelayRequestError, conflictReason = 'channel_taken'): never {
   const msg = error.relayMessage ?? error.message;
   // Boom `data` becomes the response's `attributes.data`, where the UI reads `reason`.
   const data = error.reason ? { reason: error.reason } : undefined;
-  if (error.statusCode === 409) throw conflict(msg, data ?? { reason: 'channel_taken' });
+  if (error.statusCode === 409) throw conflict(msg, data ?? { reason: conflictReason });
   if (error.statusCode === 403) throw forbidden(msg, data);
   if (error.statusCode === 404) throw notFound(msg, data);
   if (error.statusCode === 429) throw tooManyRequests(msg, data);
   throw badGateway(msg, data);
 }
+
+const channelRulesBody = () =>
+  z.object({
+    rules: z
+      .array(
+        z.object({
+          pattern: z.string().max(80).regex(SLACK_CHANNEL_RULE_PATTERN_REGEX),
+          autojoin: z.boolean(),
+        })
+      )
+      .max(SLACK_CHANNEL_RULES_MAX)
+      .refine((rules) => new Set(rules.map(({ pattern }) => pattern)).size === rules.length, {
+        message: 'Channel rule patterns must be distinct',
+      }),
+    revision: z.string().max(256),
+  });
 
 /** Built once the providing solution names the privileges its users need. */
 export const createSlackRoutes = ({
@@ -265,6 +284,54 @@ export const createSlackRoutes = ({
     },
   });
 
+  const getChannelRulesSlackAppRoute = createServerRoute({
+    endpoint: 'GET /internal/elastic_apps/slack/channel_rules',
+    options: {
+      access: 'internal',
+      summary: 'Get the Slack channel rules',
+      description:
+        "Returns this deployment's channel rules for the connected workspace, as stored by the Relay, with the revision to send back on save. A Relay without channel rules answers with `unsupported`.",
+    },
+    security: {
+      authz: {
+        requiredPrivileges: [manage, configure],
+      },
+    },
+    params: lazySchema(() => z.object({})),
+    handler: async ({ request, server }): Promise<SlackAppChannelRulesResponse> => {
+      try {
+        return await new SlackAppService(server).getChannelRules(request);
+      } catch (error) {
+        if (error instanceof RelayRequestError) throwRelayError(error);
+        throw error;
+      }
+    },
+  });
+
+  const saveChannelRulesSlackAppRoute = createServerRoute({
+    endpoint: 'PUT /internal/elastic_apps/slack/channel_rules',
+    options: {
+      access: 'internal',
+      summary: 'Replace the Slack channel rules',
+      description:
+        "Replaces this deployment's channel rules for the connected workspace; an empty list clears them. Returns 409 if `revision` is stale, so another admin's edit is never overwritten.",
+    },
+    security: {
+      authz: {
+        requiredPrivileges: [manage, configure],
+      },
+    },
+    params: lazySchema(() => z.object({ body: channelRulesBody() })),
+    handler: async ({ params, request, server }): Promise<SlackAppChannelRulesResponse> => {
+      try {
+        return await new SlackAppService(server).saveChannelRules(request, params.body);
+      } catch (error) {
+        if (error instanceof RelayRequestError) throwRelayError(error, 'stale_revision');
+        throw error;
+      }
+    },
+  });
+
   return {
     ...connectSlackAppRoute,
     ...statusSlackAppRoute,
@@ -274,5 +341,7 @@ export const createSlackRoutes = ({
     ...availableChannelsSlackAppRoute,
     ...bindChannelSlackAppRoute,
     ...unbindChannelSlackAppRoute,
+    ...getChannelRulesSlackAppRoute,
+    ...saveChannelRulesSlackAppRoute,
   };
 };

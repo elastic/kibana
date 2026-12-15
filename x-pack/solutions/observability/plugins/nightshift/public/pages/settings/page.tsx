@@ -70,7 +70,9 @@ export function SettingsPage({ headerProps }: { headerProps: SettingsPageHeaderP
   const visibleTabs = getVisibleSettingsTabs({ isAppsEnabled });
 
   if (!tab || !isSettingsTabId(tab) || !visibleTabs.includes(tab)) {
-    return <Redirect to={`/settings/${getDefaultSettingsTab(visibleTabs)}`} />;
+    return (
+      <Redirect to={{ pathname: `/settings/${getDefaultSettingsTab(visibleTabs)}`, search }} />
+    );
   }
 
   const tabs = visibleTabs.map((id) => ({

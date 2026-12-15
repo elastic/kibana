@@ -25,6 +25,8 @@ import {
   RELAY_APP_CONNECTION_STATUS,
   type SlackAppAvailableChannelsResponse,
   type SlackAppBindingsResponse,
+  type SlackAppChannelRulesResponse,
+  type SlackAppSaveChannelRulesBody,
   type SlackAppConfirmResponse,
   type SlackAppConnectResponse,
   type SlackAppDisconnectResponse,
@@ -97,6 +99,20 @@ const toWorkspaceDetails = (
     ...(createdAt ? { createdAt } : {}),
   };
 };
+
+// A 404 or 405 without a `reason` is a missing route, not a refusal.
+const isMissingRelayRoute = (error: unknown): boolean =>
+  error instanceof RelayRequestError &&
+  (error.statusCode === 404 || error.statusCode === 405) &&
+  error.reason === undefined;
+
+type RelayChannelRules = Awaited<ReturnType<RelayClientContract['getChannelRules']>>;
+
+const toChannelRulesResponse = ({
+  rules,
+  revision,
+  can_autojoin: canAutojoin,
+}: RelayChannelRules): SlackAppChannelRulesResponse => ({ rules, revision, canAutojoin });
 
 /** Pagination options for a single page of connected channels. */
 export interface ListBindingsOptions {
@@ -596,6 +612,27 @@ export class SlackAppService {
   async unbindChannel(request: KibanaRequest, channelId: string): Promise<void> {
     const { relayClient, tenantKey } = await this.requireConnectedTenant(request);
     await relayClient.unbindChannel(tenantKey, channelId);
+  }
+
+  async getChannelRules(request: KibanaRequest): Promise<SlackAppChannelRulesResponse> {
+    const { relayClient, tenantKey } = await this.requireConnectedTenant(request);
+    try {
+      return toChannelRulesResponse(await relayClient.getChannelRules(tenantKey));
+    } catch (error) {
+      if (isMissingRelayRoute(error)) {
+        return { rules: [], revision: '', canAutojoin: false, unsupported: true };
+      }
+      this.logger.warn(`Failed to get channel rules from Relay: ${toErrorMessage(error)}`);
+      throw error;
+    }
+  }
+
+  async saveChannelRules(
+    request: KibanaRequest,
+    input: SlackAppSaveChannelRulesBody
+  ): Promise<SlackAppChannelRulesResponse> {
+    const { relayClient, tenantKey } = await this.requireConnectedTenant(request);
+    return toChannelRulesResponse(await relayClient.putChannelRules(tenantKey, input));
   }
 
   /** With `tenantKey`, refuses to tear down any workspace other than the one the caller was shown. */

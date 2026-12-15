@@ -24,6 +24,8 @@ describe('Slack app route privileges', () => {
     'GET /internal/elastic_apps/slack/available_channels',
     'POST /internal/elastic_apps/slack/bindings/{channelId}/bind',
     'POST /internal/elastic_apps/slack/bindings/{channelId}/unbind',
+    'GET /internal/elastic_apps/slack/channel_rules',
+    'PUT /internal/elastic_apps/slack/channel_rules',
   ] as const)('%s requires manage and configure', (endpoint) => {
     expect(slackAppRouteRepository[endpoint].security.authz).toEqual({
       requiredPrivileges: [manage, configure],
@@ -118,5 +120,95 @@ describe('Slack app writes outside the default space', () => {
   it('allows them in the default space', async () => {
     jest.mocked(SlackAppService.prototype.bindChannel).mockResolvedValue();
     await expect(callHandler('default')).resolves.toEqual({ status: 'bound' });
+  });
+});
+
+describe('Slack app channel rules routes', () => {
+  const getRoute = slackAppRouteRepository['GET /internal/elastic_apps/slack/channel_rules'];
+  const putRoute = slackAppRouteRepository['PUT /internal/elastic_apps/slack/channel_rules'];
+  const { body } = putRoute.params.shape;
+  const rule = { pattern: 'inc-*', autojoin: false };
+  const manyRules = Array.from({ length: 21 }, (_, index) => ({
+    pattern: `p${index}-*`,
+    autojoin: false,
+  }));
+
+  it.each([
+    ['empty rules', { rules: [], revision: '' }, true],
+    ['a prefix rule', { rules: [rule], revision: 'r1' }, true],
+    ['a missing revision', { rules: [] }, false],
+    ['a bare wildcard', { rules: [{ pattern: '*', autojoin: false }], revision: '' }, false],
+    [
+      'an unprefixed pattern',
+      { rules: [{ pattern: 'inc', autojoin: false }], revision: '' },
+      false,
+    ],
+    ['uppercase', { rules: [{ pattern: 'INC-*', autojoin: false }], revision: '' }, false],
+    ['a missing autojoin', { rules: [{ pattern: 'inc-*' }], revision: '' }, false],
+    ['duplicate patterns', { rules: [rule, { ...rule, autojoin: true }], revision: '' }, false],
+    ['more than 20 rules', { rules: manyRules, revision: '' }, false],
+  ])('validates the body: %s', (_, value, valid) => {
+    expect(body.safeParse(value).success).toBe(valid);
+  });
+
+  const callPut = (spaceId = 'default') =>
+    putRoute.handler({
+      request: { spaceId },
+      server: {},
+      params: { body: { rules: [rule], revision: 'r1' } },
+    } as unknown as Parameters<typeof putRoute.handler>[0]);
+
+  it('refuses a save outside the default space before reaching the service', async () => {
+    jest.mocked(SlackAppService.prototype.saveChannelRules).mockClear();
+
+    await expect(callPut('other')).rejects.toMatchObject({ output: { statusCode: 400 } });
+    expect(SlackAppService.prototype.saveChannelRules).not.toHaveBeenCalled();
+  });
+
+  it('reports a stale revision as a 409 with a stale_revision reason', async () => {
+    jest
+      .mocked(SlackAppService.prototype.saveChannelRules)
+      .mockRejectedValue(new RelayRequestError('/channel-rules', 409, 'stale'));
+
+    await expect(callPut()).rejects.toMatchObject({
+      output: { statusCode: 409 },
+      data: { reason: 'stale_revision' },
+    });
+  });
+
+  it('keeps a Relay reason on a 409', async () => {
+    jest
+      .mocked(SlackAppService.prototype.saveChannelRules)
+      .mockRejectedValue(new RelayRequestError('/channel-rules', 409, 'taken', 'channel_taken'));
+
+    await expect(callPut()).rejects.toMatchObject({ data: { reason: 'channel_taken' } });
+  });
+
+  it('passes the body to the service and returns its response', async () => {
+    const response = { rules: [rule], revision: 'r2', canAutojoin: true };
+    jest.mocked(SlackAppService.prototype.saveChannelRules).mockResolvedValue(response);
+
+    await expect(callPut()).resolves.toEqual(response);
+    expect(SlackAppService.prototype.saveChannelRules).toHaveBeenCalledWith(expect.anything(), {
+      rules: [rule],
+      revision: 'r1',
+    });
+  });
+
+  it('returns the rules from GET and maps a Relay 403 to a 403', async () => {
+    const response = { rules: [rule], revision: 'r2', canAutojoin: false };
+    const call = () =>
+      getRoute.handler({
+        request: {},
+        server: {},
+        params: {},
+      } as unknown as Parameters<typeof getRoute.handler>[0]);
+    jest.mocked(SlackAppService.prototype.getChannelRules).mockResolvedValueOnce(response);
+    await expect(call()).resolves.toEqual(response);
+
+    jest
+      .mocked(SlackAppService.prototype.getChannelRules)
+      .mockRejectedValueOnce(new RelayRequestError('/channel-rules', 403, 'no', 'forbidden'));
+    await expect(call()).rejects.toMatchObject({ output: { statusCode: 403 } });
   });
 });

@@ -27,6 +27,12 @@ jest.mock('../../../../data/relay_apps/use_relay_app_bindings', () => ({
   useUnbindChannel: jest.fn(),
   useUnbindChannels: jest.fn(),
 }));
+jest.mock('./slack_approval_modal', () => ({ SlackApprovalModal: () => null }));
+const mockUseChannelRules = jest.fn();
+jest.mock('../../../../data/relay_apps/use_channel_rules', () => ({
+  useChannelRules: () => mockUseChannelRules(),
+  useSaveChannelRules: () => ({ save: jest.fn(), isLoading: false }),
+}));
 const mockUseFetchAutomations = jest.fn();
 const mockUseAllRelayAppBindings = jest.fn();
 jest.mock('../../../../data/automations/use_automations', () => ({
@@ -130,12 +136,23 @@ const enterChannel = (input: HTMLElement, value: string) => {
   fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
 };
 
+const noRules = {
+  rules: [],
+  revision: '',
+  canAutojoin: false,
+  isUnsupported: false,
+  isLoading: false,
+  isError: false,
+  refetch: jest.fn(),
+};
+
 describe('SlackChannelsSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     availableChannels([]);
     mockUseRelayAppConnection.mockReturnValue(connected());
     mockUseFetchAutomations.mockReturnValue({ data: undefined });
+    mockUseChannelRules.mockReturnValue({ ...noRules, isUnsupported: true });
     makeBindings([]);
   });
 
@@ -973,5 +990,15 @@ describe('SlackChannelsSection', () => {
     mockUseRelayAppConnection.mockReturnValue(connected());
     rerenderSection();
     expect(screen.queryByTestId('streamsSlackAppConnectChannelModal')).not.toBeInTheDocument();
+  });
+
+  it('shows the channel rules only for a connected workspace', () => {
+    mockUseChannelRules.mockReturnValue(noRules);
+    const { rerenderSection } = setup();
+    expect(screen.getByTestId('nightshiftSlackChannelRulesSection')).toBeInTheDocument();
+
+    mockUseRelayAppConnection.mockReturnValue({ ...connected(), status: 'not_connected' });
+    rerenderSection();
+    expect(screen.queryByTestId('nightshiftSlackChannelRulesSection')).not.toBeInTheDocument();
   });
 });

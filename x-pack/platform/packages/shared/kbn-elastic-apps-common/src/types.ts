@@ -100,6 +100,24 @@ export interface SlackAppAvailableChannelsResponse {
   truncated: boolean;
 }
 
+export interface SlackChannelRule {
+  pattern: string;
+  /** Join a matching public channel; it is never bound. Needs `canAutojoin`. */
+  autojoin: boolean;
+}
+
+export interface SlackAppChannelRulesResponse {
+  rules: SlackChannelRule[];
+  revision: string;
+  canAutojoin: boolean;
+  unsupported?: true;
+}
+
+export interface SlackAppSaveChannelRulesBody {
+  rules: SlackChannelRule[];
+  revision: string;
+}
+
 /** Response from the per-channel bind route. */
 export interface SlackAppBindChannelResponse {
   status: 'bound';

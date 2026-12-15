@@ -18,6 +18,9 @@ import type {
   RelayBinding,
   RelayBindingsPage,
   RelayCallbackResponse,
+  RelayChannelRule,
+  RelayChannelRules,
+  RelaySaveChannelRulesInput,
   RelayClaimResponse,
   RelayClientContract,
   RelayApiKeyInstallRequest,
@@ -97,6 +100,27 @@ interface RelayReadResponseBody {
 const parseRetryAfterSeconds = (value: unknown): number | undefined => {
   const seconds = Number(Array.isArray(value) ? value[0] : value);
   return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
+};
+
+const channelRulesPath = (tenantKey: string): string =>
+  `/v1/slack/tenants/${encodeURIComponent(tenantKey)}/channel-rules`;
+
+const toChannelRules = (path: string, response: AxiosResponse): RelayChannelRules => {
+  const body = response.data as
+    | { rules?: RelayChannelRule[]; revision?: string; can_autojoin?: boolean }
+    | undefined;
+  if (!Array.isArray(body?.rules) || typeof body.revision !== 'string') {
+    throw new RelayRequestError(
+      path,
+      response.status,
+      'Relay invalid response format missing expected `rules` or `revision`'
+    );
+  }
+  return {
+    rules: body.rules.map(({ pattern, autojoin }) => ({ pattern, autojoin: autojoin === true })),
+    revision: body.revision,
+    can_autojoin: body.can_autojoin === true,
+  };
 };
 
 const toHeaders = (axiosHeaders: Record<string, unknown> = {}): Headers => {
@@ -291,6 +315,19 @@ export class RelayClient implements RelayClientContract {
         channelId
       )}/unbind`
     );
+  }
+
+  async getChannelRules(tenantKey: string): Promise<RelayChannelRules> {
+    const path = channelRulesPath(tenantKey);
+    return toChannelRules(path, await this.get(path));
+  }
+
+  async putChannelRules(
+    tenantKey: string,
+    { rules, revision }: RelaySaveChannelRulesInput
+  ): Promise<RelayChannelRules> {
+    const path = channelRulesPath(tenantKey);
+    return toChannelRules(path, await this.put(path, { rules, revision }));
   }
 
   /** Post to a bound channel. One this deployment does not own is rejected with a 403, not delivered. */

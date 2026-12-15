@@ -1817,6 +1817,105 @@ describe('SlackAppService', () => {
     });
   });
 
+  describe('channel rules', () => {
+    const getChannelRules = jest.fn();
+    const putChannelRules = jest.fn();
+    const relayRules = {
+      rules: [{ pattern: 'inc-*', autojoin: true }],
+      revision: 'r1',
+      can_autojoin: true,
+    };
+
+    const connectedService = () => {
+      const { server, soClient } = createHarness();
+      (server as unknown as { relayClient: unknown }).relayClient = {
+        getChannelRules,
+        putChannelRules,
+      };
+      soClient.get.mockResolvedValue({
+        attributes: { status: RELAY_APP_CONNECTION_STATUS.connected, tenantKey: 'tenant-A' },
+      });
+      return { service: new SlackAppService(server), server, soClient };
+    };
+
+    beforeEach(() => {
+      getChannelRules.mockReset();
+      putChannelRules.mockReset();
+    });
+
+    it('maps the Relay rules to camelCase', async () => {
+      getChannelRules.mockResolvedValue(relayRules);
+
+      await expect(connectedService().service.getChannelRules(request)).resolves.toEqual({
+        rules: relayRules.rules,
+        revision: 'r1',
+        canAutojoin: true,
+      });
+      expect(getChannelRules).toHaveBeenCalledWith('tenant-A');
+    });
+
+    it.each([404, 405])(
+      'reports a Relay answering %i without a reason as unsupported',
+      async (status) => {
+        getChannelRules.mockRejectedValue(new RelayRequestError('/channel-rules', status));
+
+        await expect(connectedService().service.getChannelRules(request)).resolves.toEqual({
+          rules: [],
+          revision: '',
+          canAutojoin: false,
+          unsupported: true,
+        });
+      }
+    );
+
+    it.each([
+      [new RelayRequestError('/channel-rules', 404, 'gone', 'tenant_not_found')],
+      [new RelayRequestError('/channel-rules', 403, 'no')],
+      [new RelayRequestError('/channel-rules', 502)],
+    ])('rethrows %p', async (error) => {
+      getChannelRules.mockRejectedValue(error);
+
+      await expect(connectedService().service.getChannelRules(request)).rejects.toBe(error);
+    });
+
+    it('saves the rules and revision against the connected tenant', async () => {
+      putChannelRules.mockResolvedValue({ ...relayRules, revision: 'r2' });
+      const input = { rules: [{ pattern: 'inc-*', autojoin: false }], revision: 'r1' };
+
+      await expect(connectedService().service.saveChannelRules(request, input)).resolves.toEqual({
+        rules: relayRules.rules,
+        revision: 'r2',
+        canAutojoin: true,
+      });
+      expect(putChannelRules).toHaveBeenCalledWith('tenant-A', input);
+    });
+
+    it('lets a stale revision reach the caller as the Relay 409', async () => {
+      const stale = new RelayRequestError('/channel-rules', 409, 'stale');
+      putChannelRules.mockRejectedValue(stale);
+
+      await expect(
+        connectedService().service.saveChannelRules(request, { rules: [], revision: 'old' })
+      ).rejects.toBe(stale);
+    });
+
+    it('refuses both calls without a connected workspace', async () => {
+      const { service, soClient } = connectedService();
+      soClient.get.mockResolvedValue({
+        attributes: { status: RELAY_APP_CONNECTION_STATUS.notConnected },
+      });
+
+      await expect(service.getChannelRules(request)).rejects.toThrow(
+        'Connection is not in a connected state'
+      );
+      await expect(service.saveChannelRules(request, { rules: [], revision: '' })).rejects.toThrow(
+        'Connection is not in a connected state'
+      );
+      expect(getChannelRules).not.toHaveBeenCalled();
+      expect(putChannelRules).not.toHaveBeenCalled();
+    });
+  });
+
   describe('elastic slack connector registration', () => {
     const connectorFor = (tenantKey: string) =>
       expect.objectContaining({
