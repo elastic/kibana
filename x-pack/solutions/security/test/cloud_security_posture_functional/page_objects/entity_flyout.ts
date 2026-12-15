@@ -17,8 +17,16 @@ const {
   GROUPED_ITEM_TITLE_TEST_ID_LINK,
 } = testSubjectIds;
 
+const ENTITY_PANEL_HEADER_TEST_IDS = {
+  generic: GENERIC_ENTITY_PANEL_HEADER_TEST_ID,
+  host: HOST_PANEL_HEADER_TEST_ID,
+  user: USER_PANEL_HEADER_TEST_ID,
+  service: SERVICE_PANEL_HEADER_TEST_ID,
+} as const;
+
 export class EntityFlyoutPageObject extends FtrService {
   private readonly testSubjects = this.ctx.getService('testSubjects');
+  private readonly retry = this.ctx.getService('retry');
 
   async assertEntityPanelIsOpen(
     entityType: 'generic' | 'host' | 'user' | 'service'
@@ -39,6 +47,27 @@ export class EntityFlyoutPageObject extends FtrService {
         break;
     }
     await this.testSubjects.existOrFail(testId, { timeout: 10000 });
+  }
+
+  /**
+   * Asserts how many panels of the entity type are open. Flyouts stacked on top of each other
+   * (e.g. an entity flyout opened from the graph tool) all stay in the DOM.
+   */
+  async assertEntityPanelCount(
+    entityType: keyof typeof ENTITY_PANEL_HEADER_TEST_IDS,
+    expected: number
+  ): Promise<void> {
+    await this.retry.try(async () => {
+      expect(await this.getEntityPanelCount(entityType)).to.be(expected);
+    });
+  }
+
+  /** Counts the open panels of the entity type, 0 when none is rendered. */
+  async getEntityPanelCount(
+    entityType: keyof typeof ENTITY_PANEL_HEADER_TEST_IDS
+  ): Promise<number> {
+    const headers = await this.testSubjects.findAll(ENTITY_PANEL_HEADER_TEST_IDS[entityType]);
+    return headers.length;
   }
 
   async assertEntityPanelHeader(

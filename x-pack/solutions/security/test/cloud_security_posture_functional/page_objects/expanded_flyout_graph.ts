@@ -14,6 +14,7 @@ import type { SecurityTelemetryFtrProviderContext } from '../config.base';
 import { testSubjectIds } from '../constants/test_subject_ids';
 
 const {
+  GRAPH_PREVIEW_CONTENT_TEST_ID,
   GRAPH_PREVIEW_TITLE_LINK_TEST_ID,
   GRAPH_INVESTIGATION_TEST_ID,
   GRAPH_NODE_POPOVER_EXPLORE_RELATED_TEST_ID,
@@ -33,7 +34,10 @@ const {
   GRAPH_IPS_POPOVER_IP_ID,
   GRAPH_IPS_POPOVER_IP_LINK_ID,
   GRAPH_GROUPED_NODE_TEST_ID,
+  GRAPH_ENTITY_NODE_TEST_ID,
   GRAPH_NODE_ENTITY_DETAILS_ID,
+  GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
+  GRAPH_NODE_ENTITY_AI_SUMMARY_VIEW_DETAILS_ID,
   GRAPH_NODE_ENTITY_TAG_TEXT_ID,
   GRAPH_NODE_ENTITY_TAG_COUNT_ID,
   GROUPED_ITEM_TITLE_TEST_ID_TEXT,
@@ -383,6 +387,56 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
       const detailsText = await fullTextElement.getVisibleText();
       expect(detailsText).to.be(expectedDetails);
     });
+  }
+
+  /** Asserts the entity card of the node shows an AI summary containing the expected text. */
+  async assertNodeAiSummary(nodeId: string, expectedText: string): Promise<void> {
+    await this.retry.try(async () => {
+      const node = await this.selectNode(nodeId);
+      const aiSummary = await node.findByTestSubject(GRAPH_NODE_ENTITY_AI_SUMMARY_ID);
+      expect(await aiSummary.getVisibleText()).to.contain(expectedText);
+    });
+  }
+
+  /** Asserts the entity card of the node renders without an AI summary. */
+  async assertNodeHasNoAiSummary(nodeId: string): Promise<void> {
+    // The card has to be rendered before its missing summary means anything.
+    const node = await this.retry.try(async () => await this.selectNode(nodeId));
+    const aiSummaries = await node.findAllByTestSubject(
+      GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
+      TOOLBAR_FIND_TIMEOUT
+    );
+    expect(aiSummaries.length).to.be(0);
+  }
+
+  /** Clicks the "View full summary" link of the AI summary on the entity card of the node. */
+  async clickNodeAiSummaryViewDetails(nodeId: string): Promise<void> {
+    await this.retry.try(async () => {
+      const node = await this.selectNode(nodeId);
+      const viewDetails = await node.findByTestSubject(
+        GRAPH_NODE_ENTITY_AI_SUMMARY_VIEW_DETAILS_ID
+      );
+      await viewDetails.click();
+    });
+    await this.pageObjects.header.waitUntilLoadingHasFinished();
+  }
+
+  /**
+   * Asserts the non-interactive graph preview of the entity flyout rendered entity cards, none of
+   * which shows an AI summary.
+   */
+  async assertPreviewHasNoAiSummary(): Promise<void> {
+    await this.retry.try(async () => {
+      const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
+      const entityCards = await preview.findAllByTestSubject(GRAPH_ENTITY_NODE_TEST_ID);
+      expect(entityCards.length).to.be.greaterThan(0);
+    });
+    const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
+    const aiSummaries = await preview.findAllByTestSubject(
+      GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
+      TOOLBAR_FIND_TIMEOUT
+    );
+    expect(aiSummaries.length).to.be(0);
   }
 
   async assertPreviewPanelGroupedItemTitleTextNumber(expected: number): Promise<void> {

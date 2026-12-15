@@ -37,18 +37,7 @@ export type IndexEntityStoreEntryOptions = (
   risk?: EntityStoreEntryRisk;
   /** The entity id of the entity this one resolves to, e.g. `host:<name>`. */
   resolvedTo?: string;
-  /** Outgoing relationships by type, e.g. `{ communicates_with: ['host:other'] }`. */
-  relationships?: Readonly<Record<string, readonly string[]>>;
 };
-
-export interface EntityAiSummaryDocument {
-  /** The `entity.id` the summary was generated for. */
-  entityId: string;
-  /** Highlights of the summary; the graph shows the first one's text. */
-  highlights: ReadonlyArray<{ title: string; text: string }>;
-  /** Marks a summary generated over the entity's whole resolution group. */
-  variantId?: string;
-}
 
 export interface EntityAnalyticsApiService {
   installEntityStoreV2: (entityTypes?: string[]) => Promise<void>;
@@ -60,10 +49,6 @@ export interface EntityAnalyticsApiService {
   ) => Promise<void>;
   /** Removes entries from the space's latest entities index, by entity id. */
   deleteEntityStoreEntries: (entityIds: string[]) => Promise<void>;
-  /** Appends a persisted AI summary doc to the space's entity metadata data stream. */
-  indexEntityAiSummary: (summary: EntityAiSummaryDocument) => Promise<void>;
-  /** Removes the AI summary docs of the given entities from the metadata data stream. */
-  deleteEntityAiSummaries: (entityIds: string[]) => Promise<void>;
   deleteEntityStoreEngines: () => Promise<void>;
   getEntityStoreStatus: () => Promise<GetEntityStoreStatusResponse>;
   waitForEntityStoreStatus: (
@@ -176,17 +161,10 @@ export const getEntityAnalyticsApiService = ({
           const entityNamespace =
             options.entityType === 'user' ? { namespace: options.namespace } : {};
           const now = new Date().toISOString();
-          const { risk, resolvedTo, relationships } = options;
-          const entityRelationships = {
-            ...Object.fromEntries(
-              Object.entries(relationships ?? {}).map(([type, ids]) => [type, { ids }])
-            ),
-            ...(resolvedTo ? { resolution: { resolved_to: resolvedTo } } : {}),
-          };
-          const entityResolution =
-            Object.keys(entityRelationships).length > 0
-              ? { relationships: entityRelationships }
-              : {};
+          const { risk, resolvedTo } = options;
+          const entityResolution = resolvedTo
+            ? { relationships: { resolution: { resolved_to: resolvedTo } } }
+            : {};
           const entityRisk = risk
             ? {
                 lifecycle: { first_seen: now },
@@ -225,50 +203,6 @@ export const getEntityAnalyticsApiService = ({
         index: `entities-latest-${spaceId}`,
         query: { terms: { 'entity.id': entityIds } },
         refresh: true,
-      });
-    },
-
-    indexEntityAiSummary: async ({ entityId, highlights, variantId }: EntityAiSummaryDocument) => {
-      if (!esClient) {
-        throw new Error('esClient is required to index entity AI summaries');
-      }
-      const now = new Date();
-      await esClient.index({
-        // Data streams only accept `create` operations.
-        index: `.entities.v2.metadata.${spaceId}`,
-        op_type: 'create',
-        document: {
-          '@timestamp': now.toISOString(),
-          'event.kind': 'event',
-          'event.action': 'ai_summary_generated',
-          'entity.id': entityId,
-          'entity.type': 'host',
-          'Ai_summary.generated_by': 'scout',
-          'Ai_summary.generated_at': now.getTime(),
-          'Ai_summary.highlights': highlights,
-          'Ai_summary.staleness': { enabled_signals: [], snapshot: {} },
-          ...(variantId ? { 'Ai_summary.variant_id': variantId } : {}),
-        },
-        refresh: true,
-      });
-    },
-
-    deleteEntityAiSummaries: async (entityIds: string[]) => {
-      if (!esClient) {
-        throw new Error('esClient is required to delete entity AI summaries');
-      }
-      await esClient.deleteByQuery({
-        index: `.entities.v2.metadata.${spaceId}`,
-        query: {
-          bool: {
-            filter: [
-              { term: { 'event.action': 'ai_summary_generated' } },
-              { terms: { 'entity.id': entityIds } },
-            ],
-          },
-        },
-        refresh: true,
-        ignore_unavailable: true,
       });
     },
 
