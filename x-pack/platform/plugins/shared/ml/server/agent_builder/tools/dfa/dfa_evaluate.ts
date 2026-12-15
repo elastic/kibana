@@ -141,9 +141,7 @@ export const createDfaEvaluateTool = (
       } as Parameters<MlClient['evaluateDataFrame']>[0]);
       return dataResults({
         test_split_only: testSplitOnly,
-        ...(params.evaluation_type === 'regression'
-          ? {}
-          : { auc_roc: aucNote ?? 'included' }),
+        ...(params.evaluation_type === 'regression' ? {} : { auc_roc: aucNote ?? 'included' }),
         metrics,
       });
     } catch (error) {
