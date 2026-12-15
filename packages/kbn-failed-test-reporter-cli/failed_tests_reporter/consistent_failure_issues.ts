@@ -26,7 +26,7 @@ import {
   withPreviouslyTracked,
 } from '../flaky_test_issues/replace_per_test_issues';
 import { FLAKY_TEST_SUITE_METADATA_PREFIX } from '../flaky_test_issues/issue_body';
-import { plural } from '../flaky_test_issues/markdown';
+import { isPullRequestRef, plural } from '../flaky_test_issues/markdown';
 import {
   candidateIssues,
   describeIssue,
@@ -475,6 +475,7 @@ export const reportConsistentFailureIssues = async (
     const title = failingSuiteIssueTitle(suite);
     const body = renderFailingSuiteIssueBody(suite, {
       ...build,
+      ...(kibanaCommits && !isPullRequestRef(build.branch) ? { fileBranch: build.branch } : {}),
       relatedIssues: related,
       previousIssues: new Map(
         [...perTest].map(([testId, testIssues]) => [testId, testIssues.map(({ number }) => number)])

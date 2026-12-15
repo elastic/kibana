@@ -28,7 +28,7 @@ import {
   FRAMEWORK_LABELS,
   inlineCode,
   issueList,
-  KIBANA_BLOB_URL,
+  kibanaFileUrl,
   plural,
   scopeEnvironment,
   table,
@@ -84,6 +84,11 @@ export interface FailingSuiteIssueContext {
   branch: string;
   /** The run scope the failing builds share, when the history was read for one. */
   runScope?: string;
+  /**
+   * The Kibana branch to link the suite's files on, `main` when absent: the builds of another
+   * repository run on a branch Kibana doesn't have.
+   */
+  fileBranch?: string;
   /** Numbers of issues that mention the suite's file or are about some of its tests. */
   relatedIssues?: number[];
   /** The per-test issues of its tests closed as its duplicates once it is filed. */
@@ -189,8 +194,8 @@ export const breakSuiteMetadata = (
   };
 };
 
-const blobLink = (repoRelativePath: string): string =>
-  `[${inlineCode(repoRelativePath)}](${KIBANA_BLOB_URL}/${repoRelativePath})`;
+const fileLink = (repoRelativePath: string, branch?: string): string =>
+  `[${inlineCode(repoRelativePath)}](${kibanaFileUrl(repoRelativePath, branch)})`;
 
 const buildLink = ({ build, buildUrl }: BuildRun): string =>
   buildUrl ? `[#${build}](${buildUrl})` : `#${build}`;
@@ -258,9 +263,10 @@ const breakDetails = (suite: FailingSuite, ctx: FailingSuiteIssueContext) => {
  * attempts did, and the commits between the last pass and the first failure when both are known.
  */
 const opening = (suite: FailingSuite, ctx: FailingSuiteIssueContext): string => {
-  const file = `[${inlineCode(Path.basename(suite.filePath))}](${KIBANA_BLOB_URL}/${
-    suite.filePath
-  })`;
+  const file = `[${inlineCode(Path.basename(suite.filePath))}](${kibanaFileUrl(
+    suite.filePath,
+    ctx.fileBranch
+  )})`;
   const { where, before, builds, compare } = breakDetails(suite, ctx);
   const cause = compare
     ? `; the changes between the last passing and the first failing build are ${compare}.`
@@ -286,7 +292,7 @@ const testsList = (suite: FailingSuite, { previousIssues }: FailingSuiteIssueCon
     }),
   ].join('\n');
 
-const suiteDetails = (suite: FailingSuite): string => {
+const suiteDetails = (suite: FailingSuite, { fileBranch }: FailingSuiteIssueContext): string => {
   const category = suite.configCategory ? CATEGORY_LABELS[suite.configCategory] : undefined;
   const targets = suite.targets.map(
     (target) => `${inlineCode(target.mode)} · ${targetEnvironment(target)}`
@@ -294,8 +300,8 @@ const suiteDetails = (suite: FailingSuite): string => {
   const rows: string[][] = [
     ['**Framework**', FRAMEWORK_LABELS[suite.framework].long],
     ...(category ? [['**Category**', `${category} test`]] : []),
-    ['**File**', blobLink(suite.filePath)],
-    ...(suite.configPath ? [['**Config**', blobLink(suite.configPath)]] : []),
+    ['**File**', fileLink(suite.filePath, fileBranch)],
+    ...(suite.configPath ? [['**Config**', fileLink(suite.configPath, fileBranch)]] : []),
     ...(targets.length > 0
       ? [[`**${targets.length > 1 ? 'Targets' : 'Target'}**`, targets.join(', ')]]
       : []),
@@ -347,7 +353,7 @@ export const renderFailingSuiteIssueBody = (
     [
       opening(suite, ctx),
       testsList(suite, ctx),
-      suiteDetails(suite),
+      suiteDetails(suite, ctx),
       lastFailure(suite),
       relatedIssues(ctx),
       SKIP_TIP,
