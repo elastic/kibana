@@ -17,13 +17,14 @@ import {
   type RuleCreateSearchSectionResult,
 } from '../components/rule_create_search';
 import { useClassicRuleTypes } from './use_classic_rule_types';
+import { useIsClassicRulesAppAccessible } from './use_is_classic_rules_app_accessible';
 
 export interface ClassicSearchSectionHandlers {
   /** Called after navigating to the classic create rule page, to close the create rule flyout. */
   readonly onClose: () => void;
 }
 
-/** Searches the authorized classic rule types for the "Classic rule types" create rule search section. */
+/** Searches the authorized classic rule types, while the classic `rules` app is accessible, for the "Classic rule types" create rule search section. */
 export const useClassicSearchSection = (
   query: string,
   { onClose }: ClassicSearchSectionHandlers
@@ -31,12 +32,13 @@ export const useClassicSearchSection = (
   const { navigateToApp } = useService(CoreStart('application'));
 
   const trimmedQuery = query.trim();
-  const hasQuery = trimmedQuery !== '';
+  const isClassicRulesAppAccessible = useIsClassicRulesAppAccessible();
+  const canSearch = isClassicRulesAppAccessible && trimmedQuery !== '';
 
-  const { ruleTypeIndex, isLoading } = useClassicRuleTypes({ enabled: hasQuery });
+  const { ruleTypeIndex, isLoading } = useClassicRuleTypes({ enabled: canSearch });
 
   return useMemo<RuleCreateSearchSectionResult>(() => {
-    if (!hasQuery) {
+    if (!canSearch) {
       return EMPTY_SECTION_RESULT;
     }
 
@@ -59,5 +61,5 @@ export const useClassicSearchSection = (
       }));
 
     return { items, isLoading: false };
-  }, [hasQuery, isLoading, navigateToApp, onClose, ruleTypeIndex, trimmedQuery]);
+  }, [canSearch, isLoading, navigateToApp, onClose, ruleTypeIndex, trimmedQuery]);
 };

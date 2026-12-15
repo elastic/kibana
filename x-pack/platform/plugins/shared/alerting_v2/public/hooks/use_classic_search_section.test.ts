@@ -11,10 +11,15 @@ import type { RuleTypeIndexWithDescriptions } from '@kbn/response-ops-rule-form'
 import { MAX_RESULTS_PER_SECTION } from '../components/rule_create_search';
 import { useClassicSearchSection } from './use_classic_search_section';
 import { useClassicRuleTypes } from './use_classic_rule_types';
+import { useIsClassicRulesAppAccessible } from './use_is_classic_rules_app_accessible';
 
 jest.mock('@kbn/core-di-browser', () => ({
   ...jest.requireActual('@kbn/core-di-browser'),
   useService: jest.fn(),
+}));
+
+jest.mock('./use_is_classic_rules_app_accessible', () => ({
+  useIsClassicRulesAppAccessible: jest.fn(),
 }));
 
 jest.mock('./use_classic_rule_types', () => ({
@@ -37,6 +42,7 @@ describe('useClassicSearchSection', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(useIsClassicRulesAppAccessible).mockReturnValue(true);
     jest
       .mocked(useService)
       .mockImplementation((token: unknown) =>
@@ -63,6 +69,15 @@ describe('useClassicSearchSection', () => {
 
   it('returns an empty section and defers loading while the query is blank', () => {
     const { result } = renderHook(() => useClassicSearchSection('   ', { onClose }));
+
+    expect(result.current).toEqual({ items: [], isLoading: false });
+    expect(useClassicRuleTypes).toHaveBeenCalledWith({ enabled: false });
+  });
+
+  it('returns an empty section and defers loading when the classic rules app is not accessible', () => {
+    jest.mocked(useIsClassicRulesAppAccessible).mockReturnValue(false);
+
+    const { result } = renderHook(() => useClassicSearchSection('threshol', { onClose }));
 
     expect(result.current).toEqual({ items: [], isLoading: false });
     expect(useClassicRuleTypes).toHaveBeenCalledWith({ enabled: false });
