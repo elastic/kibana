@@ -13,7 +13,6 @@ import type {
   KibanaRole,
   ScoutTestConfig,
 } from '@kbn/scout-security';
-import { tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { ExecutionStatus } from '@kbn/workflows/types/latest';
 import type { ActionDetails } from '../../../../common/endpoint/types';
@@ -186,7 +185,7 @@ export const describeResponseActionStep = (spec: ResponseActionStepTestSpec): vo
       outcomes,
     });
 
-  apiTest.describe(spec.stepType, { tag: tags.stateful.classic }, () => {
+  apiTest.describe(spec.stepType, { tag: ['@local-stateful-classic'] }, () => {
     apiTest.setTimeout(CASE_TIMEOUT_MS);
 
     apiTest.afterEach(async () => {
