@@ -16,22 +16,22 @@ import type { SpacesManager } from '../../spaces_manager';
 export { SPACES_QUERY_KEY };
 
 export const useSpacesInfo = (spacesManager: SpacesManager) => {
-  const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
+  const [activeSpace, setActiveSpace] = useState<Space | null>(null);
   const queryClient = useQueryClient();
-  const { data: spaces, isLoading, refetch, isRefetching } = useSpaces(spacesManager);
+  const { data: spaces, isLoading, refetch } = useSpaces(spacesManager);
 
   useEffect(() => {
-    const sub = spacesManager.onActiveSpaceChange$.subscribe((activeSpace) => {
+    const sub = spacesManager.onActiveSpaceChange$.subscribe((space) => {
       queryClient.setQueryData<Space[]>(SPACES_QUERY_KEY, (cachedSpaces) => {
         if (!cachedSpaces) {
           return cachedSpaces;
         }
 
-        const exists = cachedSpaces.some((space) => space.id === activeSpace.id);
-        return exists ? cachedSpaces : [...cachedSpaces, activeSpace];
+        const exists = cachedSpaces.some((cached) => cached.id === space.id);
+        return exists ? cachedSpaces : [...cachedSpaces, space];
       });
 
-      setActiveSpaceId(activeSpace.id);
+      setActiveSpace(space);
     });
 
     return () => sub.unsubscribe();
@@ -39,8 +39,8 @@ export const useSpacesInfo = (spacesManager: SpacesManager) => {
 
   return {
     spaces,
-    isLoading: isLoading || isRefetching,
-    activeSpaceId,
+    isLoading,
+    activeSpace,
     refetch,
   };
 };

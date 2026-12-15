@@ -41,25 +41,22 @@ export const ContextSwitcherTriggerButton = ({
   const { euiTheme } = useEuiTheme();
   const styles = useMemo(() => createStyles({ euiTheme }), [euiTheme]);
   const state = useContextSwitcherState();
-
-  const activeSpace = useMemo(() => {
-    return state.spaces.find((space) => space.id === state.activeSpaceId);
-  }, [state.spaces, state.activeSpaceId]);
+  const { activeSpace } = state;
 
   const solutionIcon = useMemo<IconType>(() => {
-    return activeSpace?.solutionIcon ?? 'logoElastic';
+    return activeSpace.solutionIcon ?? 'logoElastic';
   }, [activeSpace]);
 
   const label = useMemo(() => {
     if (!state.environmentContext) {
-      return activeSpace?.name ?? '';
+      return activeSpace.name;
     }
 
     if (state.spaces.length <= 1) {
       return state.environmentContext.name;
     }
 
-    return `${state.environmentContext.name}: ${activeSpace?.name ?? ''}`;
+    return `${state.environmentContext.name}: ${activeSpace.name}`;
   }, [activeSpace, state.environmentContext, state.spaces]);
 
   return (
@@ -70,7 +67,7 @@ export const ContextSwitcherTriggerButton = ({
       iconType="chevronSingleDown"
       iconSide="right"
       isSelected={isSelected}
-      data-space-name={activeSpace?.name ?? ''}
+      data-space-name={activeSpace.name}
       data-test-subj="contextSwitcherTriggerButton"
       css={styles.button}
     >

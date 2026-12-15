@@ -15,7 +15,7 @@ import type { SpaceItem, ContextSwitcherEnvironmentConfig } from '../types';
 export interface ContextSwitcherState {
   readonly allowSpaceSolutionVisibility: boolean;
   readonly spaces: SpaceItem[];
-  readonly activeSpaceId: string;
+  readonly activeSpace: SpaceItem;
   readonly environmentContext?: ContextSwitcherEnvironmentConfig;
 }
 

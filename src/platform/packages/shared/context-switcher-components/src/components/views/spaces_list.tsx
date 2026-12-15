@@ -16,6 +16,7 @@ import {
   EuiFlexItem,
   EuiHorizontalRule,
   EuiPopoverTitle,
+  EuiSpacer,
   useEuiTheme,
   type UseEuiTheme,
 } from '@elastic/eui';
@@ -105,45 +106,49 @@ export const SpacesListView = ({
         onSelect={onSelect}
       >
         {({ list, search: searchNode }) => (
-          <EuiFlexGroup direction="column" gutterSize="s">
-            <EuiFlexItem>
-              {(!hideTitle || searchNode) && (
-                <EuiPopoverTitle css={styles.spacesListTitle}>
-                  <EuiFlexGroup direction="column" gutterSize="none">
-                    {!hideTitle && (
-                      <EuiFlexItem>
-                        <EuiFlexGroup
-                          alignItems="center"
-                          justifyContent="spaceBetween"
-                          gutterSize="s"
-                          responsive={false}
-                        >
-                          <EuiFlexItem grow={false} css={styles.spacesListTitlePaddingLeft}>
-                            {title}
-                          </EuiFlexItem>
-                          {headerAction && (
-                            <EuiFlexItem grow={false}>
-                              <EuiButtonEmpty
-                                size="s"
-                                onClick={headerAction.onClick}
-                                data-test-subj={headerAction['data-test-subj']}
-                                isDisabled={headerAction.disabled}
-                                target={headerAction.external ? '_blank' : undefined}
-                              >
-                                {headerAction.label}
-                              </EuiButtonEmpty>
-                            </EuiFlexItem>
-                          )}
-                        </EuiFlexGroup>
-                      </EuiFlexItem>
-                    )}
-                    {searchNode && <EuiFlexItem>{searchNode}</EuiFlexItem>}
-                  </EuiFlexGroup>
-                </EuiPopoverTitle>
-              )}
-            </EuiFlexItem>
-            <EuiFlexItem>{list}</EuiFlexItem>
-          </EuiFlexGroup>
+          <>
+            {!hideTitle ? (
+              <EuiPopoverTitle css={styles.spacesListTitle}>
+                <EuiFlexGroup
+                  alignItems="center"
+                  justifyContent="spaceBetween"
+                  gutterSize="s"
+                  responsive={false}
+                >
+                  <EuiFlexItem grow={false} css={styles.spacesListTitlePaddingLeft}>
+                    {title}
+                  </EuiFlexItem>
+                  {headerAction && (
+                    <EuiFlexItem grow={false}>
+                      <EuiButtonEmpty
+                        size="s"
+                        onClick={headerAction.onClick}
+                        data-test-subj={headerAction['data-test-subj']}
+                        isDisabled={headerAction.disabled}
+                        target={headerAction.external ? '_blank' : undefined}
+                      >
+                        {headerAction.label}
+                      </EuiButtonEmpty>
+                    </EuiFlexItem>
+                  )}
+                </EuiFlexGroup>
+                {searchNode && (
+                  <>
+                    <EuiSpacer size="s" />
+                    {searchNode}
+                  </>
+                )}
+              </EuiPopoverTitle>
+            ) : (
+              searchNode && (
+                <>
+                  {searchNode}
+                  <EuiSpacer size="s" />
+                </>
+              )
+            )}
+            {list}
+          </>
         )}
       </SelectableList>
 

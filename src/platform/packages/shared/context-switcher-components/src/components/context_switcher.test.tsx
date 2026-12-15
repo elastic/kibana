@@ -487,4 +487,24 @@ describe('ContextSwitcher', () => {
       );
     });
   });
+
+  it('renders a separator before environment links when footerLinks is empty', async () => {
+    const user = userEvent.setup();
+    render(
+      <ContextSwitcher
+        {...buildProps({
+          footerLinks: [],
+          environmentContext: buildEnvironmentContext({
+            submenuItems: [{ id: 'manage', label: 'Manage project' }],
+            submenuFooterAction: [],
+          }),
+        })}
+      />
+    );
+
+    await user.click(screen.getByTestId('contextSwitcherTriggerButton'));
+    await waitForEuiPopoverOpen();
+
+    expect(screen.getByRole('separator')).toBeInTheDocument();
+  });
 });

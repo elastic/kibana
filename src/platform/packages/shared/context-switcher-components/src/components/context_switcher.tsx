@@ -48,7 +48,7 @@ export const ContextSwitcher = ({
   return (
     <ContextSwitcherStateProvider
       spaces={spaces.items}
-      activeSpaceId={spaces.active.id}
+      activeSpace={spaces.active}
       environmentContext={environmentContext}
       allowSpaceSolutionVisibility={allowSpaceSolutionVisibility}
     >

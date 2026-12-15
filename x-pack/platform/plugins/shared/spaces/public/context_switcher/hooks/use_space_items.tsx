@@ -7,7 +7,7 @@
 
 import { EuiSkeletonCircle } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
-import React, { lazy, Suspense, useMemo } from 'react';
+import React, { lazy, Suspense, useCallback, useMemo } from 'react';
 
 import type { SpaceItem } from '@kbn/context-switcher-components';
 import { i18n } from '@kbn/i18n';
@@ -70,7 +70,7 @@ const getSolutionViewInfo = (solution?: SolutionKey) => {
 
 interface UseSpaceItemsProps {
   spaces?: Space[];
-  activeSpaceId: string | null;
+  activeSpace: Space | null;
   isServerless?: boolean;
   serverlessProjectType?: SolutionKey;
 }
@@ -82,40 +82,45 @@ interface UseSpaceItemsResult {
 
 export const useSpaceItems = ({
   spaces,
-  activeSpaceId,
+  activeSpace,
   isServerless,
   serverlessProjectType,
 }: UseSpaceItemsProps): UseSpaceItemsResult => {
-  const spaceItems = useMemo<SpaceItem[]>(
-    () =>
-      (spaces || []).map((space) => {
-        // On serverless the solution is defined by the project type rather than by the space.
-        const solutionInfo =
-          isServerless && serverlessProjectType
-            ? getSolutionViewInfo(serverlessProjectType)
-            : getSolutionViewInfo(space.solution);
+  const toSpaceItem = useCallback(
+    (space: Space): SpaceItem => {
+      // On serverless the solution is defined by the project type rather than by the space.
+      const solutionInfo =
+        isServerless && serverlessProjectType
+          ? getSolutionViewInfo(serverlessProjectType)
+          : getSolutionViewInfo(space.solution);
 
-        return {
-          id: space.id,
-          name: space.name,
-          avatar: (size) => (
-            <span>
-              <Suspense fallback={<EuiSkeletonCircle size={size} />}>
-                <LazySpaceAvatar space={space} size={size} />
-              </Suspense>
-            </span>
-          ),
-          badge: <SpaceSolutionBadge solution={space.solution} />,
-          solution: solutionInfo?.label,
-          solutionIcon: solutionInfo?.iconType,
-        };
-      }),
-    [spaces, isServerless, serverlessProjectType]
+      return {
+        id: space.id,
+        name: space.name,
+        avatar: (size) => (
+          <span>
+            <Suspense fallback={<EuiSkeletonCircle size={size} />}>
+              <LazySpaceAvatar space={space} size={size} />
+            </Suspense>
+          </span>
+        ),
+        badge: <SpaceSolutionBadge solution={space.solution} />,
+        solution: solutionInfo?.label,
+        solutionIcon: solutionInfo?.iconType,
+      };
+    },
+    [isServerless, serverlessProjectType]
+  );
+
+  const spaceItems = useMemo<SpaceItem[]>(
+    () => (spaces || []).map(toSpaceItem),
+    [spaces, toSpaceItem]
   );
 
   const activeSpaceItem = useMemo<SpaceItem | undefined>(() => {
-    return spaceItems.find((s) => s.id === activeSpaceId);
-  }, [activeSpaceId, spaceItems]);
+    if (!activeSpace) return undefined;
+    return spaceItems.find((s) => s.id === activeSpace.id) ?? toSpaceItem(activeSpace);
+  }, [activeSpace, spaceItems, toSpaceItem]);
 
   return { spaceItems, activeSpaceItem };
 };

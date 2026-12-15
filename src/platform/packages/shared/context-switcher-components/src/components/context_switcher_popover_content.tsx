@@ -171,8 +171,11 @@ const ContextSwitcherContextMenu = ({
       </EuiContextMenuItem>,
     ];
 
-    if (footerLinks?.length) {
+    if (footerLinks?.length || environmentLinks.length) {
       items.push(<EuiHorizontalRule key="footer-links-separator" margin="xs" role="separator" />);
+    }
+
+    if (footerLinks?.length) {
       items.push(...footerLinks.map(renderLinkItem));
     }
 
@@ -274,12 +277,8 @@ export const ContextSwitcherPopoverContent = ({
   footerLinks,
   spacesConfig,
 }: ContextSwitcherPopoverContentProps) => {
-  const { environmentContext, spaces, activeSpaceId, allowSpaceSolutionVisibility } =
+  const { environmentContext, spaces, activeSpace, allowSpaceSolutionVisibility } =
     useContextSwitcherState();
-  const activeSpace = useMemo(
-    () => spaces.find((space) => space.id === activeSpaceId),
-    [spaces, activeSpaceId]
-  );
 
   const isDeployment = isDeploymentType(environmentContext);
 
@@ -288,9 +287,9 @@ export const ContextSwitcherPopoverContent = ({
   const selectableItems = useMemo(
     () =>
       spaces.map((space) =>
-        mapSpaceToSelectableItem(space, activeSpaceId, allowSpaceSolutionVisibility)
+        mapSpaceToSelectableItem(space, activeSpace.id, allowSpaceSolutionVisibility)
       ),
-    [spaces, activeSpaceId, allowSpaceSolutionVisibility]
+    [spaces, activeSpace.id, allowSpaceSolutionVisibility]
   );
 
   const handleSpaceSelect = useCallback<SpacesListViewProps['onSelect']>(
@@ -387,9 +386,7 @@ export const ContextSwitcherPopoverContent = ({
     ]
   );
 
-  const spacesRow = useMemo<ContextRowModel | undefined>(() => {
-    if (!activeSpace) return undefined;
-
+  const spacesRow = useMemo<ContextRowModel>(() => {
     const description =
       isDeployment && allowSpaceSolutionVisibility && activeSpace.solution ? (
         <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false} component="span">
@@ -422,7 +419,7 @@ export const ContextSwitcherPopoverContent = ({
     };
   }, [activeSpace, isDeployment, allowSpaceSolutionVisibility]);
 
-  return environmentContext && spacesRow ? (
+  return environmentContext ? (
     <ContextSwitcherContextMenu
       spacesRow={spacesRow}
       footerLinks={footerLinksWithClose}
