@@ -7,6 +7,7 @@
 
 import type {
   AttributeValuesResponse,
+  DetailsResponse,
   GetTypesResponse,
   ListResponse,
 } from '@kbn/entity-inventory-plugin/common';
@@ -35,4 +36,12 @@ export interface EntityInventoryApiClient {
     >['params']['body'],
     options: EntityInventoryRequestOptions
   ): Promise<AttributeValuesResponse>;
+  getEntityDetails(
+    type: string,
+    request: ClientRequestParamsOf<
+      EntityInventoryRouteRepository,
+      'POST /internal/entity_inventory/entities/{type}/_details'
+    >['params']['body'],
+    options: EntityInventoryRequestOptions
+  ): Promise<DetailsResponse>;
 }

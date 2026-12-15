@@ -34,6 +34,7 @@ import type { GetAxiosInstanceWithAuthFn, GetCredentialFn } from '../get_axios_i
 import type { LeasePool } from '../lease_pool';
 import { buildClientLeaseKey } from './build_client_lease_key';
 import { AllowlistDeniedError } from './connector_network_errors';
+import { createSessionCache } from './create_session_cache';
 
 type RecordUnknown = Record<string, unknown>;
 interface FetchOptions {
@@ -162,9 +163,12 @@ export const generateExecutorFunction = ({
   platform,
   clientTypes = defaultClientTypes,
   getJwtSigner,
+  declaredTokenUrls = {},
 }: {
   connectorTypeId?: string;
   actions: ConnectorSpec['actions'];
+  /** The spec's declared token URLs, by auth type id, from `getDeclaredTokenUrls`. */
+  declaredTokenUrls?: Readonly<Record<string, readonly string[]>>;
   getJwtSigner?: (connectorId: string) => ActionContext['signJwt'];
   getAxiosInstanceWithAuth: GetAxiosInstanceWithAuthFn;
   getCredential: GetCredentialFn;
@@ -194,6 +198,15 @@ export const generateExecutorFunction = ({
       fetchOptions?: FetchOptions;
     };
 
+    // Shared by getClient (authMode) and the Relay gate. Specs that route through the Relay
+    // (isRelayAuth) read this same secrets.authType, so the two cannot disagree: the discriminated
+    // union makes authType mandatory on saved connectors and buildConnector sets it on the
+    // in-memory one. We read the auth type from `secrets` rather than the connector's persisted
+    // `authMode`, which is inferred once when the connector is created and so can be absent (no
+    // `authType` field, an auth type unknown at creation time, or an in-memory connector) and
+    // would then fall back to `shared`.
+    const authTypeId = (secrets as { authType?: string }).authType ?? 'none';
+
     const axiosInstance = await getAxiosInstanceWithAuth({
       connectorId,
       connectorTypeId,
@@ -205,6 +218,9 @@ export const generateExecutorFunction = ({
       profileUid,
       ...(fetchOptions?.max_content_length
         ? { maxContentLength: fetchOptions.max_content_length }
+        : {}),
+      ...(declaredTokenUrls[authTypeId]
+        ? { declaredTokenUrls: declaredTokenUrls[authTypeId] }
         : {}),
     });
 
@@ -244,14 +260,7 @@ export const generateExecutorFunction = ({
       );
     };
 
-    // Shared by getClient (authMode) and the Relay gate. Specs that route through the Relay
-    // (isRelayAuth) read this same secrets.authType, so the two cannot disagree: the discriminated
-    // union makes authType mandatory on saved connectors and buildConnector sets it on the
-    // in-memory one. We read the auth type from `secrets` rather than the connector's persisted
-    // `authMode`, which is inferred once when the connector is created and so can be absent (no
-    // `authType` field, an auth type unknown at creation time, or an in-memory connector) and
-    // would then fall back to `shared`.
-    const authTypeId = (secrets as { authType?: string }).authType ?? 'none';
+    const derivedAuthMode = getAuthModeForAuthTypeId(authTypeId);
     const getClient = async (id: string): Promise<unknown> => {
       const clientType = clientTypes[id];
       if (!clientType) {
@@ -260,7 +269,6 @@ export const generateExecutorFunction = ({
       // The lease key uses this derived mode, not the persisted `authMode`: a per-user credential
       // leased under a `shared` identity would serve one user's warm client, and its captured
       // credential accessor, to every other user.
-      const derivedAuthMode = getAuthModeForAuthTypeId(authTypeId);
 
       if (derivedAuthMode === 'per-user' && authMode !== 'per-user') {
         throw createTaskRunError(
@@ -318,7 +326,15 @@ export const generateExecutorFunction = ({
       }
     };
 
-    const actionContext = {
+    const sessionCache =
+      connectorId &&
+      connectorTokenClient &&
+      authMode !== 'per-user' &&
+      derivedAuthMode !== 'per-user'
+        ? createSessionCache({ connectorId, connectorTokenClient, logger })
+        : undefined;
+
+    const actionContext: ActionContext = {
       log: logger,
       client: axiosInstance,
       secrets,
@@ -326,6 +342,7 @@ export const generateExecutorFunction = ({
       getClient: getClient as ActionContext['getClient'],
       relay: authTypeUsesRelay(authTypeId) ? getRelayClient?.() : undefined,
       signJwt: getJwtSigner?.(connectorId),
+      sessionCache,
     };
 
     try {

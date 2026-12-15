@@ -16,10 +16,8 @@
     "@kbn/saved-objects-tagging-oss-plugin",
     "@kbn/saved-objects-finder-plugin",
     "@kbn/usage-collection-plugin",
-    "@kbn/content-management-plugin",
     "@kbn/presentation-publishing",
     "@kbn/analytics",
-    "@kbn/content-management-utils",
     "@kbn/std",
     "@kbn/licensing-types",
     "@kbn/licensing-plugin",
@@ -40,7 +38,8 @@
     "@kbn/zod",
     "@kbn/esql-browser",
     "@kbn/kibana-utils-browser",
-    "@kbn/kibana-utils-common"
+    "@kbn/kibana-utils-common",
+    "@kbn/controls-transforms"
   ],
   "exclude": ["target/**/*"]
 }

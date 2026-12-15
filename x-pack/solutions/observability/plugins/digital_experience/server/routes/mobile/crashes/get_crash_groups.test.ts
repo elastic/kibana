@@ -15,7 +15,8 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_crash_groups';
+import { getCrashFilterOptions, getCrashGroups } from './get_crash_groups';
+import { LOCAL_INDICES } from '../../../../common/indices';
 
 const DAY = 24 * 60 * 60 * 1000;
 const START = Date.parse('2026-12-08T12:00:00.000Z');
@@ -58,12 +59,39 @@ const filtersOf = (request: { filter?: unknown }): unknown[] =>
 const fromOf = ({ query }: { query: string }): string | undefined =>
   query.match(/(?:^|;\s*)FROM (\S+)/)?.[1];
 
+type Rows = ReadonlyArray<Record<string, unknown>>;
+
+type CrashGroupsQuery = 'groups' | 'history' | 'latest' | 'labels';
+
+/** Which of `getCrashGroups`' queries a request is, whatever order they are issued in. */
+const queryOf = ({ query }: { query: string }): CrashGroupsQuery => {
+  const from = fromOf({ query });
+  if (from === MOBILE_SESSIONS_READ_PATTERN) return 'latest';
+  if (from === MOBILE_CRASH_GROUPS_READ_PATTERN) {
+    return query.includes('WHERE fingerprint IN') ? 'history' : 'groups';
+  }
+  return 'labels';
+};
+
+/** Answers each query with its rows, and the ones given none with no rows. */
+const answerWith = (
+  client: ReturnType<typeof createClient>['client'],
+  answers: Partial<Record<CrashGroupsQuery, Rows>>
+) => {
+  client.esql.query.mockImplementation(((request: { query: string }) =>
+    Promise.resolve(esqlResponse(answers[queryOf(request)] ?? []))) as never);
+};
+
+/** The requests of one of the queries, in the order they were issued. */
+const requestsOf = (client: ReturnType<typeof createClient>['client'], kind: CrashGroupsQuery) =>
+  client.esql.query.mock.calls.flatMap(([request]) => (queryOf(request) === kind ? [request] : []));
+
 /** The groups, their history and their labels, without the newest release's sessions. */
-const WITHOUT_LATEST_RELEASE = [
-  MOBILE_CRASH_GROUPS_READ_PATTERN,
-  MOBILE_CRASH_GROUPS_READ_PATTERN,
-  expect.stringContaining('logs'),
-];
+const WITHOUT_LATEST_RELEASE = ['groups', 'history', 'labels'];
+
+/** The kinds of queries issued, sorted, as the history and the labels are issued together. */
+const queriesOf = (client: ReturnType<typeof createClient>['client']) =>
+  client.esql.query.mock.calls.map(([request]) => queryOf(request)).sort();
 
 describe('getCrashGroups', () => {
   it('has no groups, and runs no other query, without crash group summaries', async () => {
@@ -73,6 +101,7 @@ describe('getCrashGroups', () => {
     const groups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -84,45 +113,165 @@ describe('getCrashGroups', () => {
 
   it('reads the summaries, and the logs only for the messages of the groups listed', async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
-      .mockResolvedValueOnce(esqlResponse([historyRow('npe')]))
-      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
+    answerWith(client, {
+      groups: [groupRow('npe')],
+      history: [historyRow('npe')],
+      latest: [{ latest_release: '4.2.0' }],
+    });
 
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
     });
 
-    expect(client.esql.query.mock.calls.map(([request]) => fromOf(request))).toEqual([
-      MOBILE_CRASH_GROUPS_READ_PATTERN,
-      MOBILE_CRASH_GROUPS_READ_PATTERN,
-      MOBILE_SESSIONS_READ_PATTERN,
-      expect.stringContaining('logs'),
-    ]);
+    const froms = client.esql.query.mock.calls.map(([request]) => fromOf(request) ?? '');
+    expect(froms.filter((from) => !from.includes('logs')).sort()).toEqual(
+      [
+        MOBILE_CRASH_GROUPS_READ_PATTERN,
+        MOBILE_CRASH_GROUPS_READ_PATTERN,
+        MOBILE_SESSIONS_READ_PATTERN,
+      ].sort()
+    );
+    expect(froms.filter((from) => from.includes('logs'))).toHaveLength(1);
+  });
+
+  it('fails without an unhandled rejection when the labels fail while the history is pending', async () => {
+    const { client, esClient } = createClient();
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+    client.esql.query.mockImplementation(((request: { query: string }) => {
+      const kind = queryOf(request);
+      if (kind === 'groups') return Promise.resolve(esqlResponse([groupRow('npe')]));
+      if (kind === 'history') return new Promise(() => {});
+      return Promise.reject(new Error('labels failed'));
+    }) as never);
+
+    const pending = getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
+      esClient,
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'trailmap-android' },
+      start: START,
+      end: END,
+    });
+    pending.catch(() => undefined);
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+    process.off('unhandledRejection', unhandled);
+
+    expect(requestsOf(client, 'labels')).toHaveLength(1);
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it('fails when the labels fail', async () => {
+    const { client, esClient } = createClient();
+    client.esql.query.mockImplementation(((request: { query: string }) => {
+      const kind = queryOf(request);
+      if (kind === 'groups') return Promise.resolve(esqlResponse([groupRow('npe')]));
+      if (kind === 'history') return Promise.resolve(esqlResponse([historyRow('npe')]));
+      if (kind === 'latest') return Promise.resolve(esqlResponse([{ latest_release: '4.2.0' }]));
+      return Promise.reject(new Error('labels failed'));
+    }) as never);
+
+    await expect(
+      getCrashGroups({
+        summariesFrom: SUMMARIES_FROM,
+        esClient,
+        indices: LOCAL_INDICES,
+        filters: { serviceName: 'trailmap-android' },
+        start: START,
+        end: END,
+      })
+    ).rejects.toThrow('labels failed');
+  });
+
+  it('asks for the labels before the history has answered', async () => {
+    const { client, esClient } = createClient();
+    let resolveHistory: (response: never) => void = () => {};
+    client.esql.query.mockImplementation(((request: { query: string }) => {
+      const kind = queryOf(request);
+      if (kind === 'groups') return Promise.resolve(esqlResponse([groupRow('npe')]));
+      if (kind === 'history') {
+        return new Promise((resolve) => {
+          resolveHistory = resolve;
+        });
+      }
+      return Promise.resolve(
+        esqlResponse([{ fingerprint: 'npe', message: 'TrackRecorder is null' }])
+      );
+    }) as never);
+
+    const pending = getCrashGroups({
+      summariesFrom: SUMMARIES_FROM,
+      esClient,
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'trailmap-android' },
+      start: START,
+      end: END,
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(requestsOf(client, 'history')).toHaveLength(1);
+    expect(requestsOf(client, 'labels')).toHaveLength(1);
+    expect(requestsOf(client, 'latest')).toHaveLength(0);
+
+    resolveHistory(esqlResponse([historyRow('npe')]));
+    const [group] = await pending;
+    expect(group.message).toBe('TrackRecorder is null');
+  });
+
+  it('fails with the history, leaving no failure of the labels unhandled', async () => {
+    const { client, esClient } = createClient();
+    client.esql.query.mockImplementation(((request: { query: string }) => {
+      const kind = queryOf(request);
+      if (kind === 'groups') return Promise.resolve(esqlResponse([groupRow('npe')]));
+      if (kind === 'history') return Promise.reject(new Error('history failed'));
+      // The labels fail after the history, once nothing awaits them any more.
+      return new Promise((_, reject) => setTimeout(() => reject(new Error('labels failed')), 10));
+    }) as never);
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+
+    try {
+      await expect(
+        getCrashGroups({
+          summariesFrom: SUMMARIES_FROM,
+          esClient,
+          indices: LOCAL_INDICES,
+          filters: { serviceName: 'trailmap-android' },
+          start: START,
+          end: END,
+        })
+      ).rejects.toThrow('history failed');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(requestsOf(client, 'labels')).toHaveLength(1);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
   });
 
   it("reads each group's message and frame from its latest crash, in the session the summaries name", async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(
-        esqlResponse([
-          groupRow('npe', { session_id: 'abc-1', last_seen: '2026-12-08T12:30:00.000Z' }),
-          groupRow('oom', { session_id: 'def-2', last_seen: '2026-12-08T12:55:00.000Z' }),
-        ])
-      )
-      .mockResolvedValueOnce(esqlResponse([historyRow('npe'), historyRow('oom')]))
-      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]))
-      .mockResolvedValueOnce(
-        esqlResponse([{ fingerprint: 'npe', message: 'TrackRecorder is null' }])
-      );
+    answerWith(client, {
+      groups: [
+        groupRow('npe', { session_id: 'abc-1', last_seen: '2026-12-08T12:30:00.000Z' }),
+        groupRow('oom', { session_id: 'def-2', last_seen: '2026-12-08T12:55:00.000Z' }),
+      ],
+      history: [historyRow('npe'), historyRow('oom')],
+      latest: [{ latest_release: '4.2.0' }],
+      labels: [{ fingerprint: 'npe', message: 'TrackRecorder is null' }],
+    });
 
     const groups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -132,7 +281,7 @@ describe('getCrashGroups', () => {
       ['npe', 'TrackRecorder is null'],
       ['oom', null],
     ]);
-    const [, , , [labelsRequest]] = client.esql.query.mock.calls;
+    const [labelsRequest] = requestsOf(client, 'labels');
     // Only the listed groups' latest sessions, in either case EDOT iOS may send the id in
     expect(labelsRequest.query).toContain('IN ("abc-1", "ABC-1", "def-2", "DEF-2")');
     // Each group's crashes in its own latest session, up to its latest one
@@ -155,18 +304,18 @@ describe('getCrashGroups', () => {
 
   it("reads the freezes' labels only up to their latest one, of the groups that name a session", async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(
-        esqlResponse([
-          groupRow('anr', { session_id: 'abc-1', last_seen: '2026-12-08T12:30:00.000Z' }),
-          groupRow('hang', { session_id: null, last_seen: '2026-12-08T11:00:00.000Z' }),
-        ])
-      )
-      .mockResolvedValueOnce(esqlResponse([historyRow('anr'), historyRow('hang')]));
+    answerWith(client, {
+      groups: [
+        groupRow('anr', { session_id: 'abc-1', last_seen: '2026-12-08T12:30:00.000Z' }),
+        groupRow('hang', { session_id: null, last_seen: '2026-12-08T11:00:00.000Z' }),
+      ],
+      history: [historyRow('anr'), historyRow('hang')],
+    });
 
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -193,6 +342,7 @@ describe('getCrashGroups', () => {
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -208,9 +358,7 @@ describe('getCrashGroups', () => {
     expect(query).toContain(
       'EVAL whole = (first_time >= TO_DATETIME(?crashes_from) AND last_time < TO_DATETIME(?crashes_to))'
     );
-    expect(query).toContain('EVAL times = CASE(whole, MV_MIN(times), times)');
-    expect(query).toContain('count = CASE(is_whole, TO_LONG(stored_count), expanded)');
-    expect(query).toContain('last_time = CASE(is_whole, stored_last, range_last)');
+    expect(query).toContain('FORK (WHERE whole');
     expect(params).toEqual(
       expect.arrayContaining([
         { crashes_from: new Date(START).toISOString() },
@@ -233,39 +381,36 @@ describe('getCrashGroups', () => {
 
   it('marks new the groups only the newest release crashed on, in their order', async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(
-        esqlResponse([
-          groupRow('npe'),
-          groupRow('oom', {
-            users: 2,
-            events: 10,
-            exception_type: 'java.lang.OutOfMemoryError',
-            first_release: '4.1.0',
-          }),
-        ])
-      )
-      .mockResolvedValueOnce(
-        esqlResponse([
-          historyRow('npe'),
-          historyRow('oom', {
-            releases: ['4.1.0', '4.2.0'],
-            first_seen: '2026-11-20T09:00:00.000Z',
-            first_release: '4.1.0',
-          }),
-        ])
-      )
-      .mockResolvedValueOnce(
-        esqlResponse([{ 'service.name': 'trailmap-android', latest_release: '4.2.0' }])
-      )
-      .mockResolvedValueOnce(
-        esqlResponse([{ fingerprint: 'npe', message: 'TrackRecorder is null' }])
-      );
+    answerWith(client, {
+      groups: [
+        groupRow('npe'),
+        groupRow('oom', {
+          users: 2,
+          events: 10,
+          exception_type: 'java.lang.OutOfMemoryError',
+          first_release: '4.1.0',
+        }),
+      ],
+      history: [
+        historyRow('npe'),
+        historyRow('oom', {
+          releases: ['4.1.0', '4.2.0'],
+          first_seen: '2026-11-20T09:00:00.000Z',
+          first_release: '4.1.0',
+        }),
+      ],
+      latest: [{ 'service.name': 'trailmap-android', latest_release: '4.2.0' }],
+      labels: [{ fingerprint: 'npe', message: 'TrackRecorder is null' }],
+    });
 
     const groups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
-      filters: { serviceName: 'trailmap-android', release: '4.2.0' },
+      indices: LOCAL_INDICES,
+      filters: {
+        serviceName: 'trailmap-android',
+        filters: { release: [{ value: '4.2.0', exclude: false }] },
+      },
       start: START,
       end: END,
       environment: 'production',
@@ -295,49 +440,70 @@ describe('getCrashGroups', () => {
     ]);
   });
 
-  it("filters the groups by the crash's own release and OS, and the history by neither release", async () => {
+  it("filters the groups by the crash's own release and OS, and the history by the environment and OS alone", async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
-      .mockResolvedValueOnce(esqlResponse([historyRow('npe')]))
-      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
+    answerWith(client, {
+      groups: [groupRow('npe')],
+      history: [historyRow('npe')],
+      latest: [{ latest_release: '4.2.0' }],
+    });
+    const kuery = { match: { 'device.model.identifier': 'Pixel 8' } };
 
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
-      filters: { serviceName: 'trailmap-android', osName: 'Android', release: '4.2.0' },
+      indices: LOCAL_INDICES,
+      filters: {
+        serviceName: 'trailmap-android',
+        filters: {
+          os: [{ value: 'Android', exclude: false }],
+          release: [{ value: '4.2.0', exclude: false }],
+          country: [{ value: 'ES', exclude: false }],
+        },
+        kuery,
+      },
       start: START,
       end: END,
+      environment: 'production',
     });
 
-    const [[groupsRequest], [historyRequest], [latestRequest]] = client.esql.query.mock.calls;
+    const [groupsRequest] = requestsOf(client, 'groups');
+    const [historyRequest] = requestsOf(client, 'history');
+    const [latestRequest] = requestsOf(client, 'latest');
     expect(filtersOf(groupsRequest)).toEqual(
       expect.arrayContaining([
         { term: { 'service.name': 'trailmap-android' } },
         { terms: { kind: ['crash'] } },
-        { term: { 'os.name': 'Android' } },
-        { term: { release: '4.2.0' } },
+        { terms: { 'os.name': ['Android'] } },
+        { terms: { release: ['4.2.0'] } },
+        kuery,
         { range: { times: { gte: START, lt: END, format: 'epoch_millis' } } },
       ])
     );
-    // The first crash and the new check look 30 days back on every release, whatever the filter.
+    // The first crash and the new check look 30 days back on the selected OS, whose builds can
+    // number their releases apart, whatever the other page filters and the query, so a group is
+    // never new for a device or country it only now reached.
     expect(historyRequest.query).toContain('WHERE fingerprint IN ("npe")');
     expect(filtersOf(historyRequest)).toEqual(
       expect.arrayContaining([
-        { term: { 'os.name': 'Android' } },
+        { term: { 'service.name': 'trailmap-android' } },
+        { terms: { 'os.name': ['Android'] } },
         { range: { times: { gte: END - 30 * DAY, lt: END, format: 'epoch_millis' } } },
       ])
     );
-    expect(filtersOf(historyRequest)).not.toContainEqual({ term: { release: '4.2.0' } });
-    // The newest release is the sessions' that started in the lookback, on any release.
+    // The newest release is the sessions' of the selected OS that started in the lookback.
     expect(filtersOf(latestRequest)).toEqual(
       expect.arrayContaining([
         { term: { 'service.name': 'trailmap-android' } },
-        { term: { 'os.name': 'Android' } },
+        { terms: { 'os.name': ['Android'] } },
         { range: { start_time: { gte: END - 30 * DAY, lt: END, format: 'epoch_millis' } } },
       ])
     );
-    expect(filtersOf(latestRequest)).not.toContainEqual({ term: { 'app.version': '4.2.0' } });
+    for (const request of [historyRequest, latestRequest]) {
+      const filter = JSON.stringify(request.filter);
+      expect(filter).toContain('production');
+      expect(filter).not.toMatch(/4\.2\.0|"ES"|Pixel 8/);
+    }
   });
 
   it.each([
@@ -347,13 +513,12 @@ describe('getCrashGroups', () => {
     'marks nothing new, nor reads the newest release, when the summaries %s',
     async (_, summariesFrom) => {
       const { client, esClient } = createClient();
-      client.esql.query
-        .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
-        .mockResolvedValueOnce(esqlResponse([historyRow('npe')]));
+      answerWith(client, { groups: [groupRow('npe')], history: [historyRow('npe')] });
 
       const [group] = await getCrashGroups({
         summariesFrom,
         esClient,
+        indices: LOCAL_INDICES,
         filters: { serviceName: 'trailmap-android' },
         start: START,
         end: END,
@@ -361,24 +526,55 @@ describe('getCrashGroups', () => {
 
       // The group's crashes on an older release could be in weeks the summaries no longer hold
       expect(group.newInRelease).toBeNull();
-      expect(client.esql.query.mock.calls.map(([request]) => fromOf(request))).toEqual(
-        WITHOUT_LATEST_RELEASE
-      );
+      expect(queriesOf(client)).toEqual(WITHOUT_LATEST_RELEASE);
     }
   );
 
+  it.each([
+    ['ends yesterday', END - DAY, START - DAY, SUMMARIES_FROM + 75 * DAY, '4.2.0'],
+    ['ends 3 days ago', END - 3 * DAY, START - 3 * DAY, SUMMARIES_FROM + 75 * DAY, '4.2.0'],
+    ['is 60 days long, summaries cover its lookback', END, END - 60 * DAY, END - 65 * DAY, '4.2.0'],
+    [
+      'is 60 days long, summaries start inside its lookback',
+      END,
+      END - 60 * DAY,
+      END - 40 * DAY,
+      null,
+    ],
+  ])('for a range that %s', async (_, end, start, summariesFrom, expected) => {
+    const { client, esClient } = createClient();
+    answerWith(client, {
+      groups: [groupRow('npe')],
+      history: [historyRow('npe')],
+      latest: [{ latest_release: '4.2.0' }],
+    });
+
+    const [group] = await getCrashGroups({
+      summariesFrom,
+      esClient,
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'trailmap-android' },
+      start,
+      end,
+    });
+
+    expect(group.newInRelease).toBe(expected);
+    if (expected === null) {
+      expect(queriesOf(client)).toEqual(WITHOUT_LATEST_RELEASE);
+    }
+  });
+
   it('marks nothing new without a newest release', async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(esqlResponse([groupRow('npe', { first_release: null })]))
-      .mockResolvedValueOnce(
-        esqlResponse([historyRow('npe', { releases: null, first_release: null })])
-      )
-      .mockResolvedValueOnce(esqlResponse([]));
+    answerWith(client, {
+      groups: [groupRow('npe', { first_release: null })],
+      history: [historyRow('npe', { releases: null, first_release: null })],
+    });
 
     const [group] = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -390,21 +586,23 @@ describe('getCrashGroups', () => {
 
   it('looks for older releases over the whole range when it is longer than the lookback', async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
-      .mockResolvedValueOnce(esqlResponse([historyRow('npe')]))
-      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
+    answerWith(client, {
+      groups: [groupRow('npe')],
+      history: [historyRow('npe')],
+      latest: [{ latest_release: '4.2.0' }],
+    });
     const start = END - 90 * DAY;
 
     await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start,
       end: END,
     });
 
-    const [, [historyRequest]] = client.esql.query.mock.calls;
+    const [historyRequest] = requestsOf(client, 'history');
     expect(filtersOf(historyRequest)).toContainEqual({
       range: { times: { gte: start, lt: END, format: 'epoch_millis' } },
     });
@@ -412,24 +610,19 @@ describe('getCrashGroups', () => {
 
   it('never marks new a group of EDOT iOS reports, whose fingerprint changes with every build', async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(
-        esqlResponse([
-          groupRow('sigsegv', { exception_type: 'SIGSEGV', ios_reports: 2 }),
-          groupRow('npe'),
-        ])
-      )
-      .mockResolvedValueOnce(
-        esqlResponse([
-          historyRow('sigsegv', { first_seen: '2026-12-01T08:00:00.000Z' }),
-          historyRow('npe'),
-        ])
-      )
-      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
+    answerWith(client, {
+      groups: [groupRow('sigsegv', { exception_type: 'SIGSEGV', ios_reports: 2 }), groupRow('npe')],
+      history: [
+        historyRow('sigsegv', { first_seen: '2026-12-01T08:00:00.000Z' }),
+        historyRow('npe'),
+      ],
+      latest: [{ latest_release: '4.2.0' }],
+    });
 
     const groups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'transit-companion' },
       start: START,
       end: END,
@@ -447,21 +640,19 @@ describe('getCrashGroups', () => {
       { fingerprint: 'sigsegv', firstSeen: '2026-12-01T08:00:00.000Z', newInRelease: null },
       { fingerprint: 'npe', firstSeen: '2026-12-08T12:05:00.000Z', newInRelease: '4.2.0' },
     ]);
-    const [, [historyRequest]] = client.esql.query.mock.calls;
+    const [historyRequest] = requestsOf(client, 'history');
     expect(historyRequest.query).toContain('WHERE fingerprint IN ("sigsegv", "npe")');
     expect(historyRequest.query).toContain('ios_reports = COUNT(*) WHERE ios_report');
   });
 
   it("keeps the range's first crash of a group the lookback misses", async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
-      .mockResolvedValueOnce(esqlResponse([]))
-      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
+    answerWith(client, { groups: [groupRow('npe')], latest: [{ latest_release: '4.2.0' }] });
 
     const [group] = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -473,13 +664,15 @@ describe('getCrashGroups', () => {
 
   it('never marks new a group with crashes without a release, which could be older', async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
-      .mockResolvedValueOnce(esqlResponse([historyRow('npe', { unversioned: 2 })]));
+    answerWith(client, {
+      groups: [groupRow('npe')],
+      history: [historyRow('npe', { unversioned: 2 })],
+    });
 
     const [group] = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
@@ -487,89 +680,83 @@ describe('getCrashGroups', () => {
 
     expect(group.newInRelease).toBeNull();
     // No group can be new, so the newest release isn't looked for.
-    expect(client.esql.query.mock.calls.map(([request]) => fromOf(request))).toEqual(
-      WITHOUT_LATEST_RELEASE
-    );
+    expect(queriesOf(client)).toEqual(WITHOUT_LATEST_RELEASE);
   });
 
   it('never marks new a group whose EDOT iOS reports are only in the lookback', async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(esqlResponse([groupRow('sigkill', { exception_type: 'SIGKILL' })]))
-      .mockResolvedValueOnce(esqlResponse([historyRow('sigkill', { ios_reports: 1 })]));
+    answerWith(client, {
+      groups: [groupRow('sigkill', { exception_type: 'SIGKILL' })],
+      history: [historyRow('sigkill', { ios_reports: 1 })],
+    });
 
     const [group] = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'transit-companion' },
       start: START,
       end: END,
     });
 
     expect(group.newInRelease).toBeNull();
-    expect(client.esql.query.mock.calls.map(([request]) => fromOf(request))).toEqual(
-      WITHOUT_LATEST_RELEASE
-    );
+    expect(queriesOf(client)).toEqual(WITHOUT_LATEST_RELEASE);
   });
 
   it('looks for the newest release only once a group crashed on one release alone', async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(esqlResponse([groupRow('npe'), groupRow('oom')]))
-      .mockResolvedValueOnce(
-        esqlResponse([
-          historyRow('npe', { releases: ['4.1.0', '4.2.0'] }),
-          historyRow('oom', { releases: '4.2.0' }),
-        ])
-      )
-      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
+    answerWith(client, {
+      groups: [groupRow('npe'), groupRow('oom')],
+      history: [
+        historyRow('npe', { releases: ['4.1.0', '4.2.0'] }),
+        historyRow('oom', { releases: '4.2.0' }),
+      ],
+      latest: [{ latest_release: '4.2.0' }],
+    });
 
     const groups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'trailmap-android' },
       start: START,
       end: END,
     });
 
     expect(groups.map(({ newInRelease }) => newInRelease)).toEqual([null, '4.2.0']);
-    const [, , [latestRequest]] = client.esql.query.mock.calls;
+    const [latestRequest] = requestsOf(client, 'latest');
     expect(latestRequest.query).toContain('latest_release');
   });
 
   it('groups the freezes by their kinds, with the top frame of each, none for a freeze without frames', async () => {
     const { client, esClient } = createClient();
-    client.esql.query
-      .mockResolvedValueOnce(
-        esqlResponse([
-          groupRow('hang', { exception_type: 'AppHang' }),
-          groupRow('bare', { exception_type: 'AppHang' }),
-        ])
-      )
-      .mockResolvedValueOnce(esqlResponse([]))
-      .mockResolvedValueOnce(
-        esqlResponse([
-          { fingerprint: 'hang', top_frame: 'RideIos PricingCache.recompute()' },
-          { fingerprint: 'bare', top_frame: '' },
-        ])
-      )
-      .mockResolvedValueOnce(esqlResponse([groupRow('crash')]))
-      .mockResolvedValueOnce(esqlResponse([]))
-      .mockResolvedValueOnce(
-        esqlResponse([{ fingerprint: 'crash', top_frame: 'com.example.Feed.load(Feed.java)' }])
-      );
-
+    answerWith(client, {
+      groups: [
+        groupRow('hang', { exception_type: 'AppHang' }),
+        groupRow('bare', { exception_type: 'AppHang' }),
+      ],
+      labels: [
+        { fingerprint: 'hang', top_frame: 'RideIos PricingCache.recompute()' },
+        { fingerprint: 'bare', top_frame: '' },
+      ],
+    });
     const freezeGroups = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       start: START,
       end: END,
       kind: 'freezes',
     });
+    answerWith(client, {
+      groups: [groupRow('crash')],
+      labels: [{ fingerprint: 'crash', top_frame: 'com.example.Feed.load(Feed.java)' }],
+    });
     const [crashGroup] = await getCrashGroups({
       summariesFrom: SUMMARIES_FROM,
       esClient,
+      indices: LOCAL_INDICES,
       filters: { serviceName: 'ride-ios' },
       start: START,
       end: END,
@@ -581,52 +768,21 @@ describe('getCrashGroups', () => {
     ]);
     // A crash group is subtitled with its message
     expect(crashGroup.topFrame).toBeNull();
-    const [[freezesRequest], , , [crashesRequest]] = client.esql.query.mock.calls;
+    const [freezesRequest, crashesRequest] = requestsOf(client, 'groups');
     expect(filtersOf(freezesRequest)).toContainEqual({ terms: { kind: ['anr', 'hang'] } });
     expect(filtersOf(crashesRequest)).toContainEqual({ terms: { kind: ['crash'] } });
   });
 });
 
-describe('getCrashReleases', () => {
-  it('counts the crashes per release that crashed, whatever the release filter', async () => {
-    const { client, esClient } = createClient();
-    client.esql.query.mockResolvedValue(
-      esqlResponse([
-        { release: '8.5.0', events: 2 },
-        { release: '8.4.0', events: 1 },
-        { release: null, events: 4 },
-      ])
-    );
-
-    const releases = await getCrashReleases({
-      esClient,
-      filters: { serviceName: 'ride-ios', osName: 'iOS', release: '8.4.0' },
-      start: START,
-      end: END,
-    });
-
-    expect(releases).toEqual([
-      { key: '8.5.0', count: 2 },
-      { key: '8.4.0', count: 1 },
-    ]);
-    const [[request]] = client.esql.query.mock.calls;
-    expect(fromOf(request)).toBe(MOBILE_CRASH_GROUPS_READ_PATTERN);
-    expect(request.query).toContain('STATS events = SUM(count) BY release = release');
-    expect(request.query).toContain('SORT events DESC, release DESC');
-    expect(filtersOf(request)).toContainEqual({ term: { 'os.name': 'iOS' } });
-    expect(filtersOf(request)).not.toContainEqual({ term: { release: '8.4.0' } });
-  });
-});
-
 describe('getCrashFilterOptions', () => {
-  it('lists the OS names and environments that crashed, whatever their own filters', async () => {
+  it('lists the values of every filter and the environments that crashed, each filter whatever its own', async () => {
     const { client, esClient } = createClient();
     client.esql.query.mockImplementation(async ({ query }) =>
       esqlResponse(
-        query.includes('BY os_name')
+        query.includes('STATS count = SUM(count) BY value')
           ? [
-              { os_name: 'iOS', events: 3 },
-              { os_name: null, events: 1 },
+              { value: query.includes('EVAL value = release |') ? '8.4.0' : 'iOS', count: 3 },
+              { value: null, count: 1 },
             ]
           : [
               {
@@ -637,26 +793,33 @@ describe('getCrashFilterOptions', () => {
             ]
       )
     );
+    const os = [{ value: 'iPadOS', exclude: false }];
+    const release = [{ value: '8.4.0', exclude: false }];
 
-    const options = await getCrashFilterOptions({
+    const { filterOptions, environments } = await getCrashFilterOptions({
       esClient,
-      filters: { serviceName: 'ride-ios', osName: 'iPadOS', release: '8.4.0' },
+      indices: LOCAL_INDICES,
+      filters: { serviceName: 'ride-ios', filters: { os, release } },
       start: START,
       end: END,
       environment: 'staging',
     });
 
-    expect(options).toEqual({ osNames: [{ key: 'iOS', count: 3 }], environments: ['production'] });
-    const [[osRequest], [environmentsRequest]] = client.esql.query.mock.calls;
-    expect(osRequest.query).toContain('STATS events = SUM(count) BY os_name = os.name');
-    [osRequest, environmentsRequest].forEach((request) => {
-      expect(fromOf(request)).toBe(MOBILE_CRASH_GROUPS_READ_PATTERN);
-      // On any OS and release
-      expect(filtersOf(request)).not.toContainEqual({ term: { 'os.name': 'iPadOS' } });
-      expect(filtersOf(request)).not.toContainEqual({ term: { release: '8.4.0' } });
-    });
-    // The OS picker follows the environment filter; the environment picker lists every environment.
-    expect(JSON.stringify(osRequest.filter)).toContain('staging');
-    expect(JSON.stringify(environmentsRequest.filter)).not.toContain('staging');
+    expect(filterOptions.release).toEqual([{ key: '8.4.0', count: 3 }]);
+    expect(filterOptions.os).toEqual([{ key: 'iOS', count: 3 }]);
+    expect(environments).toEqual(['production']);
+    const requests = client.esql.query.mock.calls.map(([request]) => request);
+    const releaseRequest = requests.find(({ query }) => query.includes('EVAL value = release |'));
+    const osRequest = requests.find(({ query }) => query.includes('EVAL value = `os.name`'));
+    const environmentsRequest = requests.find(({ query }) => query.includes('STATS docs ='));
+    requests.forEach((request) => expect(fromOf(request)).toBe(MOBILE_CRASH_GROUPS_READ_PATTERN));
+    // Each filter's options follow the other filters and the environment, but not its own
+    expect(filtersOf(releaseRequest ?? {})).toContainEqual({ terms: { 'os.name': ['iPadOS'] } });
+    expect(filtersOf(releaseRequest ?? {})).not.toContainEqual({ terms: { release: ['8.4.0'] } });
+    expect(filtersOf(osRequest ?? {})).toContainEqual({ terms: { release: ['8.4.0'] } });
+    expect(filtersOf(osRequest ?? {})).not.toContainEqual({ terms: { 'os.name': ['iPadOS'] } });
+    expect(JSON.stringify(osRequest?.filter)).toContain('staging');
+    // The environment picker lists every environment, on any OS and release
+    expect(JSON.stringify(environmentsRequest?.filter)).not.toMatch(/staging|iPadOS|8\.4\.0/);
   });
 });

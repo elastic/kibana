@@ -32,8 +32,11 @@ export const SESSIONS_INDEX_TEMPLATE_NAME = BROWSER_SESSIONS_BASE_NAME;
 export const SESSIONS_TASK_TYPE = 'digital_experience:sessions-summaries';
 export const SESSIONS_TASK_ID = 'digital_experience:sessions-summaries';
 
-/** Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. */
-export const MOBILE_SESSIONS_VERSION = 2;
+/**
+ * Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. Kept at 1
+ * while mobile is behind the feature flag, bump only after release.
+ */
+export const MOBILE_SESSIONS_VERSION = 1;
 const MOBILE_SESSIONS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}mobile`;
 /** The EDOT Android and EDOT iOS session summaries, React Native apps' included. */
 export const MOBILE_SESSIONS_INDEX_BASE = `${MOBILE_SESSIONS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
@@ -169,6 +172,16 @@ export const sessionsSummariesFrom = (oldestWeekStart: number, now: number = Dat
   );
 
 /**
+ * The earliest a time range may start for the summaries to hold all of it, from where the task
+ * started summarizing and the oldest week still kept. The oldest week's start alone overstates the
+ * reach: a task first run, or rebuilt, later than that week's start has summarized nothing before
+ * it, however far back the week begins. Unlike `sessionsSummariesFrom` it has no floor at the
+ * lookback, since a task that has run for longer holds the older summaries too.
+ */
+export const sessionsSummarizedFrom = (oldestWeekStart: number, summarizedFrom: number): number =>
+  Math.max(oldestWeekStart + SESSIONS_MAX_SESSION_MS, summarizedFrom);
+
+/**
  * How many days of sessions are kept, for readers to compare a range against. Taken from the
  * oldest week that is there rather than from the period that should have left it, so a period
  * raised, or retention turned off, reaches no further than the weeks already dropped and grows
@@ -218,6 +231,8 @@ export const SESSIONS_JOURNEY_SIZE = 10;
  * URLs that differ only in their query or hash collapse into one page.
  */
 export const SESSIONS_JOURNEY_URL_CANDIDATES = 3 * SESSIONS_JOURNEY_SIZE;
+/** Latest timestamps per issue type retained for attribution to page visits. */
+export const SESSIONS_ISSUE_TIMES = 20;
 /** Frustrated element selectors and page paths kept per session, the ones with the most signals. */
 export const SESSIONS_FRUSTRATION_VALUES = 20;
 /** Frustrated URLs collected per session, as URLs that differ in their query or hash share a page. */
@@ -262,6 +277,7 @@ export const SESSIONS_LIST_MAX_FACET_LENGTHS = {
   browser: 256,
   os: 256,
   country: 16,
+  appVersion: 256,
   entryPage: 1024,
 } as const;
 /** The longest frustrated element selector or page path the list filters by: the summaries' keyword `ignore_above`. */
@@ -335,6 +351,11 @@ export interface SessionsStatus {
   summarizedUntil: string | null;
   lastRunAt: string | null;
   lastSuccessAt: string | null;
+  /**
+   * When a run last wrote a session summary, or `null` before any did. The app lists the sessions
+   * again when it changes, rather than on every run, most of which write none.
+   */
+  lastWriteAt: string | null;
   /** The last run's failure, until a run succeeds. */
   lastError: SessionsRunError | null;
   /**
@@ -416,11 +437,14 @@ export const validateSessionsConcurrency = (value: number): string | undefined =
     : `must be a whole number between 1 and ${SESSIONS_MAX_CONCURRENCY}`;
 
 /**
- * Lag after which the summaries count as lagging: three missed runs plus the sync delay, and never
- * less than five minutes.
+ * Lag after which the summaries count as lagging: three missed runs plus how far behind the task
+ * may wait for events (the sync delay, or longer for a lagging ingest pipeline), and never less
+ * than five minutes.
  */
-export const sessionsLagThresholdSeconds = (frequency: string | null | undefined): number =>
-  Math.max(300, 3 * (timeValueSeconds(frequency) ?? 60) + SESSIONS_SYNC_DELAY_SECONDS);
+export const sessionsLagThresholdSeconds = (
+  frequency: string | null | undefined,
+  waitSeconds: number = SESSIONS_SYNC_DELAY_SECONDS
+): number => Math.max(300, 3 * (timeValueSeconds(frequency) ?? 60) + waitSeconds);
 
 export interface SessionUserAgent {
   browser: string | null;
@@ -456,7 +480,23 @@ export interface SessionSummary {
   entryPage: string | null;
   exitPage: string | null;
   journey: string[];
+  /**
+   * The journey pages where a problem happened, for the markers. Empty for a summary written
+   * before they were kept, which says nothing about whether there were problems.
+   */
+  jsErrorPages: string[];
+  failedRequestPages: string[];
+  frustrationPages: string[];
   environment: string | null;
+  /** The application's version, e.g. its release. */
+  release: string | null;
+  /**
+   * The alias of the remote cluster the session lives on, or null for this cluster's own. Its
+   * events and replay are read from there.
+   */
+  cluster: string | null;
+  /** The public base URL of the Kibana that built the summary, when it has one. */
+  kibanaUrl: string | null;
   user: string | null;
   userAgent: SessionUserAgent;
   geo: SessionGeo;
@@ -472,24 +512,39 @@ export interface SessionListFacets {
   browsers: FacetBucket[];
   os: FacetBucket[];
   countries: FacetBucket[];
+  appVersions: FacetBucket[];
   entryPages: FacetBucket[];
 }
 
-export interface SessionListKpis {
+/** The sessions the KPI tiles count: all of them, and those with each kind of issue. */
+export interface SessionListKpiCounts {
   totalSessions: number;
-  medianDurationMs: number | null;
-  avgPageViews: number | null;
-  bounceRate: number | null;
   sessionsWithJsErrors: number;
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
-  sessionsWithReplay: number;
-  sessionsWithoutUser: number;
-  webVitals: SessionWebVitals;
+}
+
+export interface SessionListKpis extends SessionListKpiCounts {
+  /** The same counts for the period before the range, as long as it. */
+  previous: SessionListKpiCounts | null;
+}
+
+export interface SessionsHistogramBucket {
+  /** Start of the bucket, in milliseconds since the epoch. */
+  timestamp: number;
+  sessions: number;
+  /** Sessions matching all selected issues, or JS errors or failed requests by default. */
+  withIssues: number;
+}
+
+export interface SessionsHistogramResponse {
+  intervalMs: number;
+  buckets: SessionsHistogramBucket[];
 }
 
 export interface SessionListResponse {
   sessions: SessionSummary[];
+  environments: string[];
   total: number;
   page: number;
   perPage: number;
