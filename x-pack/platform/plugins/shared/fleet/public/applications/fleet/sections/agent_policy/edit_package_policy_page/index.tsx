@@ -420,9 +420,11 @@ export const EditPackagePolicyForm = memo<{
         getHref,
         returnTarget,
         pkgkey: packageInfo ? pkgKeyFromPackageInfo(packageInfo) : undefined,
-        agentPolicyId: policyId,
+        // The Integrations route has no agent policy, for example for an agentless policy opened
+        // from its agent policy, so fall back to the policy's own.
+        agentPolicyId: policyId ?? originalPackagePolicy?.policy_ids?.[0],
       }),
-    [getHref, packageInfo, policyId, returnTarget]
+    [getHref, originalPackagePolicy?.policy_ids, packageInfo, policyId, returnTarget]
   );
   const cancelUrl = returnUrl;
   const successRedirectPath = returnUrl;

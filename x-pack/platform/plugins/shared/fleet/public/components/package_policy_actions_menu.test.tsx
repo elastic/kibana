@@ -463,7 +463,7 @@ describe('PackagePolicyActionsMenu', () => {
       // agentless API instead of the package-policy API.
       expect(editButton).toHaveAttribute(
         'href',
-        '/mock/app/integrations/edit-integration/some-uuid2?isAgentless=true'
+        '/mock/app/integrations/edit-integration/some-uuid2?from=fleet-policy-list&isAgentless=true'
       );
     });
   });
@@ -486,7 +486,7 @@ describe('PackagePolicyActionsMenu', () => {
       // back to the legacy package-policy APIs.
       expect(editButton).toHaveAttribute(
         'href',
-        '/mock/app/integrations/edit-integration/some-uuid2'
+        '/mock/app/integrations/edit-integration/some-uuid2?from=fleet-policy-list'
       );
     });
     jest.mocked(ExperimentalFeaturesService.get).mockRestore();

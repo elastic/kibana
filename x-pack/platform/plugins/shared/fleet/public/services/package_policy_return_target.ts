@@ -55,8 +55,8 @@ export const getReturnTargetQuery = (returnTarget: PackagePolicyReturnTarget): s
 
 /**
  * The link to the edit or copy page of an integration policy. The page opens in the app of its
- * return target. Policies without an agent policy (orphaned or agentless) always open in
- * Integrations, since the Fleet routes need an agent policy, and return to the integration.
+ * return target. Orphaned and agentless policies always open in Integrations. An agentless policy
+ * opened from its agent policy still returns there.
  */
 export const getPackagePolicyFormHref = ({
   getHref,
@@ -88,13 +88,14 @@ export const getPackagePolicyFormHref = ({
         packagePolicyId,
       });
 
-  // Each route already defaults to its own app's page, so the param is only needed otherwise. The
-  // Integrations route has no agent policy to return to, so it returns to the integration instead.
+  // Each route already defaults to its own app's page, so the param is only needed otherwise.
+  // Without an agent policy there is nothing to return to in Fleet, so the page returns to the
+  // integration instead.
   const routeDefault: PackagePolicyReturnTarget = inIntegrations
     ? 'integration-policies'
     : 'agent-policy';
   const omitParam =
-    returnTarget === routeDefault || (inIntegrations && returnTarget === 'agent-policy');
+    returnTarget === routeDefault || (returnTarget === 'agent-policy' && !agentPolicyId);
   const params = new URLSearchParams(omitParam ? '' : getReturnTargetQuery(returnTarget));
   if (isAgentless) {
     params.set(IS_AGENTLESS_QUERY_PARAM, 'true');

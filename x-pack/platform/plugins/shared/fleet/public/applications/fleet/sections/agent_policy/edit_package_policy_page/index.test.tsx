@@ -465,6 +465,24 @@ describe('edit package policy page', () => {
     });
   });
 
+  it("returns to the policy's own agent policy when the route has none", async () => {
+    (useLink as MockFn).mockReturnValue({
+      getHref: jest.fn((page: string, values?: { policyId?: string }) =>
+        values?.policyId ? `/${page}/${values.policyId}` : `/${page}`
+      ),
+    });
+    renderResult = testRenderer.render(
+      <EditPackagePolicyForm packagePolicyId="nginx-1" returnTarget="agent-policy" />,
+      { legacyRoot: true }
+    );
+
+    await waitFor(() => {
+      renderResult.getAllByRole('link', { name: 'Cancel' }).forEach((link) => {
+        expect(link).toHaveAttribute('href', `/policy_details/${mockPackagePolicy.policy_ids[0]}`);
+      });
+    });
+  });
+
   it('returns to the integration policies when upgrading from there', async () => {
     (useLink as MockFn).mockReturnValue({
       getHref: jest.fn((page: string) => `/${page}`),

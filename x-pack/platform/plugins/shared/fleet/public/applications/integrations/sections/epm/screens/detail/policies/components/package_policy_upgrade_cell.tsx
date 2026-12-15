@@ -25,11 +25,11 @@ export const PackagePolicyUpgradeCell: React.FC<{
   packagePolicy: InMemoryPackagePolicy;
   agentPolicies: AgentPolicy[];
   /** The page the upgrade page returns to. */
-  returnTarget?: PackagePolicyReturnTarget;
+  returnTarget: PackagePolicyReturnTarget;
   // Refetch callback used only for the agentless upgrade path (agentless row +
   // `disableAgentlessLegacyAPI`), so the deployments table refreshes after the upgrade.
   onUpgraded?: () => void;
-}> = ({ packagePolicy, agentPolicies, returnTarget = 'integration-policies', onUpgraded }) => {
+}> = ({ packagePolicy, agentPolicies, returnTarget, onUpgraded }) => {
   const { getHref } = useLink();
   const canWriteIntegrationPolicies = useAuthz().integrations.writeIntegrationPolicies;
   const { isAgentlessUpgrade, openModal, confirmModal } = useAgentlessPolicyUpgrade({

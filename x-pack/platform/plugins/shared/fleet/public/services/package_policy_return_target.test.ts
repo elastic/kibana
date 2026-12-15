@@ -80,7 +80,7 @@ describe('getPackagePolicyFormHref', () => {
     ).toBe('integration_policy_edit/pp-1');
   });
 
-  it('adds the agentless hint', () => {
+  it('opens an agentless policy in Integrations, returning to its agent policy', () => {
     expect(
       getPackagePolicyFormHref({
         ...base,
@@ -89,7 +89,7 @@ describe('getPackagePolicyFormHref', () => {
         isAgentless: true,
         useIntegrationsRoute: true,
       })
-    ).toBe('integration_policy_edit/pp-1?isAgentless=true');
+    ).toBe('integration_policy_edit/pp-1?from=fleet-policy-list&isAgentless=true');
   });
 });
 
