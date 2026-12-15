@@ -607,7 +607,7 @@ describe('Sentry', () => {
                 },
               ],
               actions: [
-                { id: 30, type: 'email', config: { targetType: 'issue_owners' }, data: {} },
+                { id: '30', type: 'email', config: { targetType: 'issue_owners' }, data: {} },
               ],
             },
           ],
@@ -641,7 +641,7 @@ describe('Sentry', () => {
               logicType: 'all',
               conditions: [],
               actions: [
-                { id: 30, type: 'email', config: { targetType: 'issue_owners' }, data: {} },
+                { id: '30', type: 'email', config: { targetType: 'issue_owners' }, data: {} },
               ],
             },
           ],
@@ -656,8 +656,36 @@ describe('Sentry', () => {
 
       await expect(
         Sentry.actions.updateAlert.handler(mockContext, { alertId: '1', filters: [] })
-      ).rejects.toThrow('The alert has several groups of actions');
+      ).rejects.toThrow('The alert has 2 groups of actions');
       expect(mockClient.put).not.toHaveBeenCalled();
+    });
+
+    it('should pass back action IDs and data unchanged', async () => {
+      const actions = [{ id: '30', type: 'webhook', config: {}, data: { id: '00123' } }];
+      mockClient.get.mockResolvedValue({
+        data: { ...current, actionFilters: [{ ...current.actionFilters[0], actions }] },
+      });
+      mockClient.put.mockResolvedValue({ data: { id: '1' } });
+
+      await Sentry.actions.updateAlert.handler(mockContext, { alertId: '1', name: 'Renamed' });
+
+      expect(mockClient.put).toHaveBeenCalledWith(
+        'https://sentry.io/api/0/organizations/my-org/workflows/1/',
+        expect.objectContaining({ actionFilters: [expect.objectContaining({ id: 20, actions })] })
+      );
+    });
+
+    it('should update an alert without triggers or action groups', async () => {
+      mockClient.get.mockResolvedValue({
+        data: { ...current, triggers: null, actionFilters: null },
+      });
+      mockClient.put.mockResolvedValue({ data: { id: '1' } });
+
+      await Sentry.actions.updateAlert.handler(mockContext, { alertId: '1', name: 'Renamed' });
+
+      const [, body] = mockClient.put.mock.calls[0];
+      expect(body).toMatchObject({ name: 'Renamed', actionFilters: [] });
+      expect(body).not.toHaveProperty('triggers');
     });
 
     it('should report a missing alert with its status', async () => {

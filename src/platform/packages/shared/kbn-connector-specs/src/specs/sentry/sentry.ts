@@ -72,14 +72,19 @@ const buildWorkflowsUrl = (ctx: ActionContext): string =>
   `${buildBaseUrl(ctx)}/organizations/${getOrgSlug(ctx)}/workflows/`;
 
 interface SentryAlertCondition {
+  id?: string | number;
   type: string;
   comparison: unknown;
   conditionResult?: unknown;
 }
 
-interface SentryAlertActionFilter {
+interface SentryConditionGroup {
+  id?: string | number;
   logicType: string;
   conditions: SentryAlertCondition[];
+}
+
+interface SentryAlertActionFilter extends SentryConditionGroup {
   actions: unknown[];
 }
 
@@ -89,8 +94,8 @@ interface SentryAlert {
   detectorIds?: string[] | null;
   config?: Record<string, unknown>;
   environment?: string | null;
-  triggers: unknown;
-  actionFilters: SentryAlertActionFilter[];
+  triggers?: SentryConditionGroup | null;
+  actionFilters?: SentryAlertActionFilter[] | null;
   owner?: string | null;
 }
 
@@ -107,20 +112,18 @@ const findIssueStreamMonitor = async (ctx: ActionContext, project: string): Prom
   return String(monitor.id);
 };
 
+const withNumericId = <T extends { id?: string | number }>(value: T): T =>
+  typeof value.id === 'string' && /^\d+$/.test(value.id)
+    ? { ...value, id: Number(value.id) }
+    : value;
+
 // Alerts return the IDs of their condition groups and conditions as strings, but take them
 // back as integers. Keeping them updates the groups in place rather than recreating them.
-const withNumericIds = <T>(value: T): T => {
-  if (Array.isArray(value)) return value.map(withNumericIds) as T;
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([key, field]) => [
-      key,
-      key === 'id' && typeof field === 'string' && /^\d+$/.test(field)
-        ? Number(field)
-        : withNumericIds(field),
-    ])
-  ) as T;
-};
+// Action IDs stay strings, and action data is passed back untouched.
+const withNumericIds = <T extends SentryConditionGroup>(group: T): T => ({
+  ...withNumericId(group),
+  conditions: group.conditions.map(withNumericId),
+});
 
 const toTriggers = (triggers: readonly string[]) => ({
   logicType: 'any-short',
@@ -558,20 +561,17 @@ export const Sentry: ConnectorSpec = {
           // The update replaces the whole alert, so every field the caller leaves out is
           // backfilled from the current alert, or it would be reset.
           const { data: current } = await ctx.client.get<SentryAlert>(alertUrl);
+          const currentActionFilters = current.actionFilters ?? [];
           const replacesActions =
             input.actions !== undefined ||
             input.filters !== undefined ||
             input.filterMatch !== undefined;
-          if (
-            replacesActions &&
-            input.actions === undefined &&
-            current.actionFilters.length !== 1
-          ) {
+          if (replacesActions && input.actions === undefined && currentActionFilters.length !== 1) {
             throw new Error(
-              'The alert has several groups of actions: give actions to replace them along with the filters'
+              `The alert has ${currentActionFilters.length} groups of actions: give actions to replace them along with the filters`
             );
           }
-          const [group] = current.actionFilters;
+          const [group] = currentActionFilters;
           const actionFilters = replacesActions
             ? [
                 toActionFilter({
@@ -580,7 +580,10 @@ export const Sentry: ConnectorSpec = {
                   actions: input.actions ?? group?.actions ?? [],
                 }),
               ]
-            : current.actionFilters;
+            : currentActionFilters;
+          const triggers = input.triggers
+            ? toTriggers(input.triggers)
+            : current.triggers && withNumericIds(current.triggers);
 
           const response = await ctx.client.put(alertUrl, {
             name: input.name ?? current.name,
@@ -591,9 +594,7 @@ export const Sentry: ConnectorSpec = {
               ...(input.frequency !== undefined ? { frequency: input.frequency } : {}),
             },
             environment: input.environment === undefined ? current.environment : input.environment,
-            triggers: input.triggers
-              ? toTriggers(input.triggers)
-              : withNumericIds(current.triggers),
+            ...(triggers ? { triggers } : {}),
             actionFilters: actionFilters.map(withNumericIds),
             ...(current.owner ? { owner: current.owner } : {}),
           });
