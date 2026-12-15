@@ -102,4 +102,52 @@ apiTest.describe('response action step fixtures', { tag: ['@local-stateful-class
       });
     }
   );
+
+  apiTest(
+    'respondToAction: a host that is not in the action throws and writes nothing',
+    async ({ apiClient, esClient, kbnClient, config, responseActionSteps: env }) => {
+      const [hostA] = env.hosts;
+      const actionId = await isolate(apiClient, env, [hostA.agentId], 'dropped host');
+      const notInAction = randomUUID();
+
+      await expect(
+        respondToAction({
+          esClient,
+          kbnClient,
+          config,
+          spaceId: env.spaceId,
+          actionId,
+          outcomes: { [hostA.agentId]: 'success', [notInAction]: 'success' },
+        })
+      ).rejects.toThrow(`Agent ${notInAction} is not part of action ${actionId}`);
+
+      // The check runs before any write, so not even the valid host was answered.
+      await env.systemEs.indices.refresh(
+        { index: [AGENT_ACTIONS_RESULTS_INDEX, ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN] },
+        { ignore: [404] }
+      );
+      const fleetResponses = await env.systemEs.count({
+        index: AGENT_ACTIONS_RESULTS_INDEX,
+        ignore_unavailable: true,
+        query: { term: { action_id: actionId } },
+      });
+      const endpointResponses = await env.systemEs.count({
+        index: ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
+        ignore_unavailable: true,
+        query: { term: { 'EndpointActions.action_id': actionId } },
+      });
+      expect(fleetResponses.count).toBe(0);
+      expect(endpointResponses.count).toBe(0);
+      expect((await actionDetails(apiClient, env, actionId)).isCompleted).toBe(false);
+
+      await respondToAction({
+        esClient,
+        kbnClient,
+        config,
+        spaceId: env.spaceId,
+        actionId,
+        outcomes: { [hostA.agentId]: 'failure' },
+      });
+    }
+  );
 });
