@@ -586,6 +586,36 @@ describe('aiPromptStepDefinition', () => {
         );
       });
 
+      it('should explain a structured reply without the structured-response tool call', async () => {
+        const contextWithSchema = {
+          ...mockContext,
+          input: { ...mockContext.input, schema: { type: 'object', properties: {} } },
+        };
+        mockRunnable.invoke.mockResolvedValue({
+          parsed: null,
+          raw: { content: 'I cannot answer in that format.', tool_calls: [] },
+        });
+
+        await expect(handler(contextWithSchema)).rejects.toThrow(
+          'The model returned no structured response: it called no tool; text reply: "I cannot answer in that format."'
+        );
+      });
+
+      it('should name the tools a structured reply called instead', async () => {
+        const contextWithSchema = {
+          ...mockContext,
+          input: { ...mockContext.input, schema: { type: 'object', properties: {} } },
+        };
+        mockRunnable.invoke.mockResolvedValue({
+          parsed: null,
+          raw: { content: '', tool_calls: [{ name: 'other_tool', args: {} }] },
+        });
+
+        await expect(handler(contextWithSchema)).rejects.toThrow(
+          'The model returned no structured response: it called other_tool instead of extract_structured_response'
+        );
+      });
+
       it('should handle abortion via abortSignal', async () => {
         mockAbortController.abort();
 

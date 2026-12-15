@@ -62,6 +62,29 @@ const buildMetadata = (
   };
 };
 
+const STRUCTURED_RESPONSE_PREVIEW_LENGTH = 200;
+
+/**
+ * Explains why a structured-output reply has no parsed response: which tools the model called and
+ * the start of any text it returned instead.
+ */
+export const describeMissingStructuredResponse = (raw: {
+  content?: unknown;
+  tool_calls?: Array<{ name: string }>;
+}): string => {
+  const toolNames = (raw.tool_calls ?? []).map(({ name }) => name);
+  const text = typeof raw.content === 'string' ? raw.content.trim() : '';
+  const calls = toolNames.length
+    ? `it called ${toolNames.join(', ')} instead of extract_structured_response`
+    : 'it called no tool';
+  const preview = text
+    ? `; text reply: "${text.slice(0, STRUCTURED_RESPONSE_PREVIEW_LENGTH)}${
+        text.length > STRUCTURED_RESPONSE_PREVIEW_LENGTH ? '…' : ''
+      }"`
+    : '';
+  return `The model returned no structured response: ${calls}${preview}`;
+};
+
 /**
  * Parses a `max-step-size` value (e.g. `"10mb"` or a raw byte count) into bytes, the same way the
  * ai.agent step does. Returns `undefined` for empty or malformed values so the limit is not changed.
@@ -304,6 +327,11 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         const invocationResult = await runnable.invoke(modelInput, {
           signal: context.abortSignal,
         });
+        // With includeRaw, a reply without the extract_structured_response tool call parses to null
+        // instead of throwing.
+        if (!invocationResult.parsed) {
+          throw new Error(describeMissingStructuredResponse(invocationResult.raw));
+        }
         return {
           // We modify the output to match the expected schema
           // For now, structured output flow does not output response_metadata,
