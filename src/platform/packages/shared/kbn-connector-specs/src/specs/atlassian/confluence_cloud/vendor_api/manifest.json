@@ -72,7 +72,7 @@
   "sources": {
     "v2": {
       "apiVersion": "2.0.0",
-      "fetchedAt": "2026-10-07T20:20:30.853Z",
+      "fetchedAt": "2026-12-14T11:16:28.837Z",
       "format": "openapi",
       "url": "https://dac-static.atlassian.com/cloud/confluence/openapi-v2.v3.json"
     }

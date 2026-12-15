@@ -49,6 +49,9 @@ const setEpisodes = (data: Array<ReturnType<typeof episode>>) => {
     data,
     dataView: { timeFieldName: '@timestamp' },
     isLoading: false,
+    error: null,
+    sourceErrors: [],
+    refetch: jest.fn(),
   });
 };
 
@@ -194,6 +197,39 @@ describe('EpisodesTable', () => {
     renderTable();
 
     expect(screen.getByTestId('alertEpisodesItemCount')).toBeInTheDocument();
+  });
+
+  it('does not show the error callout when the alerts load fine', () => {
+    renderTable();
+
+    expect(screen.queryByTestId('alertingV2EpisodesListFetchError')).not.toBeInTheDocument();
+  });
+
+  it('shows the error callout above the loaded alerts when a source fails', () => {
+    const mockRefetch = jest.fn();
+    jest.mocked(useFetchAlertingEpisodesQuery).mockReturnValue({
+      data: [episode('1')],
+      dataView: { timeFieldName: '@timestamp' },
+      isLoading: false,
+      error: null,
+      sourceErrors: [
+        {
+          sourceId: 'v1',
+          error: Object.assign(new Error('classic failed'), { response: { status: 500 } }),
+        },
+      ],
+      refetch: mockRefetch,
+    } as unknown as ReturnType<typeof useFetchAlertingEpisodesQuery>);
+
+    renderTable();
+
+    expect(screen.getByTestId('alertingV2EpisodesListFetchError')).toHaveTextContent(
+      'Unable to load alerts'
+    );
+    expect(lastGridProps().rows).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('alertingV2EpisodesListFetchError-retry'));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
   });
 
   it('renders no extra toolbar controls when the host supplies none', () => {
@@ -427,6 +463,9 @@ describe('EpisodesTable', () => {
         data: [],
         dataView: {},
         isLoading: false,
+        error: null,
+        sourceErrors: [],
+        refetch: jest.fn(),
       });
       renderTable({ visibleColumns: [], onVisibleColumnsChange: jest.fn() });
 
