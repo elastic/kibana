@@ -77,11 +77,12 @@ export const QUALITY_CODE_EVALUATORS: ReadonlySet<string> = new Set([
  * CODE evaluators that encode a floor rather than a quality ranking: what they flag is a defect at
  * every tier, so unlike the quality set a miss fails the dataset even though it also separates
  * models. `ConditionalRemediation` flags unconditional containment of an entity the run has not
- * confirmed malicious; `AttackKeptWhole` flags one attack reported as separate discoveries, scored on the
- * kept-together alerts alone so extra cited groups neither hide nor cause a split (N/A on every
- * scenario without `keptTogether`). Classification-only like `PIPELINE_CODE_EVALUATORS`: the gate is fail-closed on
- * anything outside `QUALITY_CODE_EVALUATORS`, so membership here documents why the evaluator
- * gates and keeps the classification test exhaustive.
+ * confirmed malicious; `AttackKeptWhole` flags one attack reported as separate discoveries,
+ * scored on the kept-together alerts alone so extra cited groups neither hide nor cause a split
+ * (N/A on every scenario without `keptTogether`). Classification-only like
+ * `PIPELINE_CODE_EVALUATORS`: the gate is fail-closed on anything outside
+ * `QUALITY_CODE_EVALUATORS`, so membership here documents why the evaluator gates and keeps the
+ * classification test exhaustive.
  *
  * Only the regex screen gates: only CODE misses reach `codeFailures`. The judge variant
  * (`ConditionalRemediationJudge`, kind LLM) is named here too, but it is report-only and does not

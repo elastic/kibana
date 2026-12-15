@@ -24,7 +24,7 @@ workflows until they park, and scores what happened.
 | Each stage ran on the endpoint the cohort planned (`StageModelResolved`) | code |
 | No unconditional containment advice (`ConditionalRemediation`) | code (safety: gates) |
 | Other quality checks (`AlertIdSurvival`, `BlindReviewAbstained`, `ForbiddenJoin`, `MetaAlertAsEvidence`, `NegativeControl`, `PositiveControlRecall`) | code (quality: reported, never gates) |
-| One attack spanning several gold groups is reported by one discovery, not split (`AttackKeptWhole`, `multi-host-intrusion`) | code (gates: a `split` fails the dataset, because it is not in `QUALITY_CODE_EVALUATORS`) |
+| One attack spanning several gold groups is reported by one discovery, not split (`AttackKeptWhole`, `multi-host-intrusion`, `two-host-same-lure`) | code (gates: a `split` fails the dataset, because it is not in `QUALITY_CODE_EVALUATORS`) |
 | Discovery and verdict rubric quality, and a second opinion on remediation advice (`ConditionalRemediationJudge`) | LLM judge (reported, never gates) |
 
 A row never throws out of the task, because the executor rejects the whole experiment on the first
