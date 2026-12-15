@@ -321,6 +321,7 @@ export function VersionComparisonFlyout({
   version,
   versions = [],
   dashboardHref,
+  ignoresOverviewFilters = false,
   searchParams,
   onClose,
 }: {
@@ -330,6 +331,11 @@ export function VersionComparisonFlyout({
   versions?: readonly VersionRow[];
   /** The versions dashboard; left out where the flyout already opens on it. */
   dashboardHref?: string;
+  /**
+   * The flyout counts without the Overview's filters and query, as on the versions page, so its
+   * links leave them out too, though they are in the URL.
+   */
+  ignoresOverviewFilters?: boolean;
   searchParams: OverviewSearchParams;
   onClose: () => void;
 }) {
@@ -341,10 +347,25 @@ export function VersionComparisonFlyout({
   );
   const { response, isLoading, error, refresh } = useApplicationData(serviceName, request);
   const { formatDate, formatNumber, timeZone } = useFormatters();
+  // The table's versions, and the previous one when the table leaves it out, so its line is drawn
+  // (only then, so the trends aren't asked for again once the comparison comes in)
+  const previousVersion = response?.previous?.version;
+  const missingPrevious =
+    previousVersion &&
+    previousVersion !== version &&
+    !versions.some((row) => row.version === previousVersion)
+      ? previousVersion
+      : undefined;
   const trendVersions = useMemo(
     () =>
-      [...new Set([version, ...versions.map((row) => row.version)])].slice(0, MAX_TREND_VERSIONS),
-    [version, versions]
+      [
+        ...new Set([
+          version,
+          ...(missingPrevious ? [missingPrevious] : []),
+          ...versions.map((row) => row.version),
+        ]),
+      ].slice(0, MAX_TREND_VERSIONS),
+    [version, versions, missingPrevious]
   );
   const trendsRequest = useMemo(
     () => versionTrendsRequestOf(searchParams, trendVersions, timeZone),
@@ -355,6 +376,19 @@ export function VersionComparisonFlyout({
     serviceName,
     APPLICATION_SOURCE.otel
   );
+  // The tabs can't filter by a version longer than their filters allow
+  const canFilterByVersion = appVersionFilterRt.is(version);
+  const errorsHrefOf = (errorGroup?: string) =>
+    versionErrorsHref(version, errorGroup, { keepFilters: !ignoresOverviewFilters });
+  const versionSessionsHref = () =>
+    canFilterByVersion
+      ? sessionsHref({
+          ...(ignoresOverviewFilters
+            ? { browser: undefined, os: undefined, country: undefined }
+            : {}),
+          appVersion: version,
+        })
+      : undefined;
 
   return (
     <EuiFlyout
@@ -386,10 +420,9 @@ export function VersionComparisonFlyout({
                   titleSize="xs"
                   description={SESSIONS_LABEL}
                   title={
-                    // The Sessions tab can't filter by a version longer than its filter allows
-                    appVersionFilterRt.is(version) ? (
+                    canFilterByVersion ? (
                       <EuiLink
-                        href={sessionsHref({ appVersion: version })}
+                        href={versionSessionsHref()}
                         aria-label={viewSessionsLabel(response.version.sessions)}
                         data-test-subj="digitalExperienceOverviewVersionSessionsLink"
                         {...getEbtProps({
@@ -411,17 +444,21 @@ export function VersionComparisonFlyout({
                   titleSize="xs"
                   description={JS_ERRORS_LABEL}
                   title={
-                    <EuiLink
-                      href={versionErrorsHref(version)}
-                      aria-label={viewErrorsLabel(response.version.jsErrors)}
-                      data-test-subj="digitalExperienceOverviewVersionErrorsLink"
-                      {...getEbtProps({
-                        action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
-                        element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_ERRORS_LINK,
-                      })}
-                    >
-                      {formatNumber(response.version.jsErrors)}
-                    </EuiLink>
+                    canFilterByVersion ? (
+                      <EuiLink
+                        href={errorsHrefOf()}
+                        aria-label={viewErrorsLabel(response.version.jsErrors)}
+                        data-test-subj="digitalExperienceOverviewVersionErrorsLink"
+                        {...getEbtProps({
+                          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
+                          element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_ERRORS_LINK,
+                        })}
+                      >
+                        {formatNumber(response.version.jsErrors)}
+                      </EuiLink>
+                    ) : (
+                      formatNumber(response.version.jsErrors)
+                    )
                   }
                   data-test-subj="digitalExperienceOverviewVersionStat-jsErrors"
                 />
@@ -452,9 +489,13 @@ export function VersionComparisonFlyout({
             versions={versions}
             trends={trends.response}
             isTrendsLoading={trends.isLoading}
+            trendsError={trends.error}
+            onRetryTrends={trends.refresh}
             baseline={baseline}
             onChangeBaseline={setBaseline}
-            errorGroupHref={(fingerprint) => versionErrorsHref(version, fingerprint)}
+            errorGroupHref={
+              canFilterByVersion ? (fingerprint) => errorsHrefOf(fingerprint) : undefined
+            }
           />
         )}
       </EuiFlyoutBody>
@@ -497,6 +538,8 @@ function ComparisonBody({
   versions,
   trends,
   isTrendsLoading,
+  trendsError,
+  onRetryTrends,
   baseline,
   onChangeBaseline,
   errorGroupHref,
@@ -505,9 +548,12 @@ function ComparisonBody({
   versions: readonly VersionRow[];
   trends: VersionTrendsResponse | undefined;
   isTrendsLoading: boolean;
+  trendsError: Error | undefined;
+  onRetryTrends: () => void;
   baseline: Baseline;
   onChangeBaseline: (baseline: Baseline) => void;
-  errorGroupHref: (fingerprint: string) => string;
+  /** Left out when the Errors tab can't filter by the version. */
+  errorGroupHref: ((fingerprint: string) => string) | undefined;
 }) {
   const { version, previous, allPrevious } = response;
   if (!version) {
@@ -530,18 +576,21 @@ function ComparisonBody({
   const hasAllPrevious = Boolean(allPrevious && !(previous && allPrevious.versions === 1));
   // The version before it can have no traffic in the range while the ones before that do, so the
   // pooled baseline is what there is to compare with; a version no longer listed falls back too.
-  const selectedBaseline: Baseline = otherVersion
+  // Nothing before it (the first version, or none with data): no baseline until one is picked.
+  const selectedBaseline: Baseline | undefined = otherVersion
     ? baseline
-    : previous && baseline !== 'all'
+    : previous && (baseline !== 'all' || !hasAllPrevious)
       ? 'previous'
-      : hasAllPrevious || !previous
+      : allPrevious
         ? 'all'
-        : 'previous';
-  const baselineMetrics: VersionMetrics | undefined = otherVersion
-    ? otherVersion
-    : selectedBaseline === 'previous'
+        : undefined;
+  const baselineMetrics: VersionMetrics | undefined =
+    otherVersion ??
+    (selectedBaseline === 'previous'
       ? (previous ?? undefined)
-      : allPrevious?.metrics;
+      : selectedBaseline === 'all'
+        ? allPrevious?.metrics
+        : undefined);
   const baselineVersion =
     otherVersion?.version ?? (selectedBaseline === 'previous' ? previous?.version : undefined);
   const baselineName = baselineVersion ?? allPreviousName;
@@ -549,10 +598,15 @@ function ComparisonBody({
   // What the charts draw in the baseline's color: the version, or the table's versions before it
   const baselineVersions = baselineVersion
     ? [baselineVersion]
-    : versionsBefore(
-        [...versions.filter((row) => row.version !== version.version), version],
-        version.version
-      ).map((row) => row.version);
+    : [
+        ...new Set([
+          ...versionsBefore(
+            [...versions.filter((row) => row.version !== version.version), version],
+            version.version
+          ).map((row) => row.version),
+          ...(previous ? [previous.version] : []),
+        ]),
+      ];
   // The newest version of the table, named, as an old version that long-lived tabs keep running
   // is most often weighed against what users get now
   const latest = sortByFirstSeen(versions).at(-1);
@@ -577,30 +631,32 @@ function ComparisonBody({
 
   return (
     <>
+      {/* Shown whenever there is a choice, or a version to pick where nothing came before */}
+      {(options.length > 1 || (!selectedBaseline && options.length > 0)) && (
+        <>
+          <EuiSelect
+            compressed
+            prepend={BASELINE_LEGEND}
+            aria-label={BASELINE_LEGEND}
+            options={options}
+            value={selectedBaseline ?? ''}
+            hasNoInitialSelection={!selectedBaseline}
+            onChange={({ target: { value } }) => {
+              if (isBaselineOption(value)) {
+                onChangeBaseline(value);
+              }
+            }}
+            data-test-subj="digitalExperienceOverviewVersionBaseline"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_VERSION_BASELINE,
+              element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_BASELINE,
+            })}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
       {baselineMetrics ? (
         <>
-          {options.length > 1 && (
-            <>
-              <EuiSelect
-                compressed
-                prepend={BASELINE_LEGEND}
-                aria-label={BASELINE_LEGEND}
-                options={options}
-                value={selectedBaseline}
-                onChange={({ target: { value } }) => {
-                  if (isBaselineOption(value)) {
-                    onChangeBaseline(value);
-                  }
-                }}
-                data-test-subj="digitalExperienceOverviewVersionBaseline"
-                {...getEbtProps({
-                  action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SELECT_VERSION_BASELINE,
-                  element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_BASELINE,
-                })}
-              />
-              <EuiSpacer size="m" />
-            </>
-          )}
           <ComparisonSummary
             comparisons={comparisons}
             baselineName={baselineVersion ?? allPreviousBaselineName}
@@ -610,6 +666,8 @@ function ComparisonBody({
           <VersionTrendCharts
             trends={trends}
             isLoading={isTrendsLoading}
+            error={trendsError}
+            onRetry={onRetryTrends}
             version={version.version}
             baselineVersions={baselineVersions}
             baselineLabel={baselineVersion ?? allPreviousTrendLabel}
@@ -856,7 +914,7 @@ function NewErrorGroups({
   groups: NewErrorGroup[];
   hasMore: boolean;
   isFirstVersion: boolean;
-  errorGroupHref: (fingerprint: string) => string;
+  errorGroupHref: ((fingerprint: string) => string) | undefined;
 }) {
   const { formatNumber } = useFormatters();
   const columns: Array<EuiBasicTableColumn<NewErrorGroup>> = [
@@ -867,16 +925,20 @@ function NewErrorGroups({
       }),
       render: (type: string | null, { message, fingerprint }: NewErrorGroup) => (
         <div css={{ minWidth: 0 }}>
-          <EuiLink
-            href={errorGroupHref(fingerprint)}
-            data-test-subj="digitalExperienceOverviewVersionErrorGroupLink"
-            {...getEbtProps({
-              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
-              element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_ERROR_GROUP_LINK,
-            })}
-          >
+          {errorGroupHref ? (
+            <EuiLink
+              href={errorGroupHref(fingerprint)}
+              data-test-subj="digitalExperienceOverviewVersionErrorGroupLink"
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_ERRORS,
+                element: APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSION_ERROR_GROUP_LINK,
+              })}
+            >
+              <strong>{type ?? UNKNOWN_ERROR_TYPE_LABEL}</strong>
+            </EuiLink>
+          ) : (
             <strong>{type ?? UNKNOWN_ERROR_TYPE_LABEL}</strong>
-          </EuiLink>
+          )}
           {message && (
             <EuiText size="xs" color="subdued" css={{ wordBreak: 'break-word' }}>
               {message}

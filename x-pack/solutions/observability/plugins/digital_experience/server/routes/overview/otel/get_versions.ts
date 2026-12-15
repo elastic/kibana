@@ -261,13 +261,16 @@ export const getVersionComparison = async (
           pooled: true,
         })
       : undefined,
-    runEsql<NewErrorGroupRow>(
-      esClient,
-      'get_application_version_new_error_groups',
-      newErrorGroupsQuery(filters, indices, { version, previousVersions, rangeStart: start }),
-      // The lookback too, so a group an earlier version had before the range isn't new.
-      periodFilter(search, start - VERSION_FIRST_SEEN_LOOKBACK_MS, search.end)
-    ),
+    // Every group of the first version is new to it, which is no news
+    previousVersions.length > 0
+      ? runEsql<NewErrorGroupRow>(
+          esClient,
+          'get_application_version_new_error_groups',
+          newErrorGroupsQuery(filters, indices, { version, previousVersions, rangeStart: start }),
+          // The lookback too, so a group an earlier version had before the range isn't new.
+          periodFilter(search, start - VERSION_FIRST_SEEN_LOOKBACK_MS, search.end)
+        )
+      : [],
   ]);
 
   const previousVersionStats = previous ? previousStats?.get(previous.version) : undefined;

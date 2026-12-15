@@ -53,7 +53,14 @@ export interface ApplicationLinks {
    * the group open when `errorGroup` is given. The other filters stay; a selected app version
    * is replaced.
    */
-  versionErrorsHref: (version: string, errorGroup?: string) => string;
+  versionErrorsHref: (
+    version: string,
+    errorGroup?: string,
+    options?: {
+      /** False leaves out the Overview's filters and query, for a view that ignores them. */
+      keepFilters?: boolean;
+    }
+  ) => string;
   crashesHref: string;
   alertsHref: string;
   scorecardReportHref: string;
@@ -125,20 +132,22 @@ export const useApplicationLinks = (
       versionsHref: toHref(
         router.link('/{serviceName}/versions', { path: { serviceName }, query: tabQuery })
       ),
-      versionErrorsHref: (version, errorGroup) =>
-        toHref(
+      versionErrorsHref: (version, errorGroup, { keepFilters = true } = {}) => {
+        const { kuery, ...unfiltered } = tabQuery;
+        return toHref(
           router.link('/{serviceName}/errors', {
             path: { serviceName },
             query: {
-              ...tabQuery,
+              ...(keepFilters ? tabQuery : unfiltered),
               filters: encodeOverviewFilters({
-                ...readOverviewFilters(tabQuery.filters),
+                ...(keepFilters ? readOverviewFilters(tabQuery.filters) : {}),
                 appVersion: [{ value: version, exclude: false }],
               }),
               ...(errorGroup ? { errorGroup } : {}),
             },
           })
-        ),
+        );
+      },
       crashesHref: toHref(
         router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
       ),

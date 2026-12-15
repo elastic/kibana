@@ -392,7 +392,10 @@ describe('getVersionComparison', () => {
     mockVersionRows(client, (request) =>
       request.query.includes('IN ("1.0.0")')
         ? { counts: [COUNTS('1.0.0')] }
-        : { firstSeen: FIRST_SEEN, newErrorGroups: [] }
+        : {
+            firstSeen: FIRST_SEEN,
+            newErrorGroups: [{ fingerprint: 'abc', events: 3, type: 'TypeError', message: 'x' }],
+          }
     );
 
     const comparison = await getVersionComparison(search(esClient), '1.0.0');
@@ -400,10 +403,9 @@ describe('getVersionComparison', () => {
     expect(comparison.version).toMatchObject({ version: '1.0.0' });
     expect(comparison.previous).toBeNull();
     expect(comparison.allPrevious).toBeNull();
-    // Every group of the first version is new to it, which is no news
-    expect(queriesOf(client).find(({ query }) => query.includes('earlier = COUNT'))?.query).toMatch(
-      /earlier = COUNT\(\*\) WHERE false/i
-    );
+    // Every group of the first version is new to it, which is no news: none are asked for
+    expect(comparison.newErrorGroups).toEqual([]);
+    expect(queriesOf(client).some(({ query }) => query.includes('earlier = COUNT'))).toBe(false);
   });
 
   it('tells that earlier versions exist when none of them has data in the range', async () => {
@@ -456,9 +458,7 @@ describe('getVersionComparison', () => {
     expect(comparison.version).toMatchObject({ version: 'old-and-active' });
     expect(comparison.earlierVersions).toBe(0);
     expect(comparison.previous).toBeNull();
-    expect(queriesOf(client).find(({ query }) => query.includes('earlier = COUNT'))?.query).toMatch(
-      /earlier = COUNT\(\*\) WHERE false/i
-    );
+    expect(queriesOf(client).some(({ query }) => query.includes('earlier = COUNT'))).toBe(false);
   });
 
   it('has nothing for a version that was never seen', async () => {

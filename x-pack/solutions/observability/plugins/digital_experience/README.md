@@ -1070,7 +1070,7 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   browser, country, app version and entry page. The flyout also includes OS. A session's app version
   is the one its latest event reports (`service.version` of the summary), so a session that spans a
   release counts for the newer version, and the Overview's app version filter carries over like the
-  other shared filters. The toolbar includes a debounced
+  other shared filters (the Network tab leaves it out: its HTTP spans carry no app version). The toolbar includes a debounced
   search (session ID, user, pages, browser, OS, location) and a **Replay** toggle
   (sessions with a recording; `withReplay`, which
   reads the summary's `has_replay`, so it

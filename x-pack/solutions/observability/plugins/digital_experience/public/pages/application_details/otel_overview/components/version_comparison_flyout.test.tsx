@@ -18,6 +18,7 @@ import { useApplicationData } from '../../../../hooks/use_application_data';
 import { useApplicationLinks } from '../../../../hooks/use_application_links';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
+import { versionTrendsRequestOf } from '../utils/versions_request';
 import { VersionComparisonFlyout } from './version_comparison_flyout';
 
 jest.mock('../../../../hooks/use_kibana_services');
@@ -26,7 +27,7 @@ jest.mock('../../../../hooks/use_application_links');
 // Tells the two requests apart, so each answers with its own response
 jest.mock('../utils/versions_request', () => ({
   versionComparisonRequestOf: () => 'comparison',
-  versionTrendsRequestOf: () => 'trends',
+  versionTrendsRequestOf: jest.fn(() => 'trends'),
 }));
 // The charts draw on a canvas; what they are given is what matters here
 jest.mock('./version_trend_charts', () => ({
@@ -187,13 +188,74 @@ describe('VersionComparisonFlyout', () => {
     ]);
   });
 
-  it('has no sessions link for a version the Sessions tab cannot filter by', () => {
+  it('links neither tab for a version longer than their filters allow, but shows its numbers', () => {
     mockData({ response: RESPONSE });
 
     renderFlyout('v'.repeat(300));
 
     expect(screen.queryByTestId('digitalExperienceOverviewVersionSessionsLink')).toBeNull();
-    expect(screen.getByTestId('digitalExperienceOverviewVersionErrorsLink')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceOverviewVersionErrorsLink')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceOverviewVersionErrorGroupLink')).toBeNull();
+    expect(screen.getByTestId('digitalExperienceOverviewVersionStat-jsErrors')).toHaveTextContent(
+      '100'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewVersionNewErrors')).toHaveTextContent(
+      'TypeError'
+    );
+  });
+
+  it('leaves the Overview filters out of its links where it ignores them', () => {
+    mockData({ response: RESPONSE });
+
+    renderFlyout('4.13.0', { ignoresOverviewFilters: true });
+
+    expect(sessionsHref).toHaveBeenCalledWith({
+      browser: undefined,
+      os: undefined,
+      country: undefined,
+      appVersion: '4.13.0',
+    });
+    expect(versionErrorsHref).toHaveBeenCalledWith('4.13.0', undefined, { keepFilters: false });
+    expect(versionErrorsHref).toHaveBeenCalledWith('4.13.0', 'abc', { keepFilters: false });
+  });
+
+  it('lets the first version be compared with a later one', () => {
+    mockData({
+      response: {
+        ...RESPONSE,
+        previous: null,
+        allPrevious: null,
+        earlierVersions: 0,
+        newErrorGroups: [],
+      },
+    });
+    renderFlyout('4.13.0', {
+      versions: [rowOf('4.14.0', Date.UTC(2026, 11, 9)), rowOf('4.13.0', Date.UTC(2026, 11, 8))],
+    });
+
+    // Nothing is picked: it says that it's the first version, and offers the later one
+    expect(screen.getByTestId('digitalExperienceOverviewVersionFirst')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Latest version (4.14.0)' })).toBeInTheDocument();
+
+    fireEvent.change(baselinePicker(), { target: { value: 'version:4.14.0' } });
+
+    expect(screen.getByTestId('digitalExperienceOverviewVersionComparisonTable')).toHaveTextContent(
+      '4.14.0'
+    );
+  });
+
+  it('asks for the trends of the previous version when the table leaves it out', () => {
+    mockData({ response: RESPONSE });
+
+    renderFlyout('4.13.0', {
+      versions: [rowOf('4.13.0', Date.UTC(2026, 11, 8)), rowOf('4.11.0', Date.UTC(2026, 10, 20))],
+    });
+
+    expect(jest.mocked(versionTrendsRequestOf).mock.calls.at(-1)?.[1]).toEqual([
+      '4.13.0',
+      '4.12.0',
+      '4.11.0',
+    ]);
   });
 
   describe('summary', () => {

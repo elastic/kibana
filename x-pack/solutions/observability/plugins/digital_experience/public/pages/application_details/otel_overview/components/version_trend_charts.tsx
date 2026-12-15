@@ -19,6 +19,7 @@ import {
 import {
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLink,
   EuiSkeletonRectangle,
   EuiText,
   EuiTitle,
@@ -26,6 +27,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useElasticChartsTheme } from '@kbn/charts-theme';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import { groupBy, sortBy } from 'lodash';
 import type {
   VersionTrendPoint,
@@ -47,6 +49,14 @@ const OTHER_VERSIONS_LABEL = i18n.translate(
   'xpack.digitalExperience.overview.versions.trends.otherVersions',
   { defaultMessage: 'Other versions' }
 );
+
+const ERROR_TITLE = i18n.translate('xpack.digitalExperience.overview.versions.trends.errorTitle', {
+  defaultMessage: 'Could not load the trends',
+});
+
+const RETRY_LABEL = i18n.translate('xpack.digitalExperience.overview.versions.trends.retry', {
+  defaultMessage: 'Try again',
+});
 
 const NO_DATA_LABEL = i18n.translate('xpack.digitalExperience.overview.versions.trends.noData', {
   defaultMessage: 'No data in the time range',
@@ -164,12 +174,17 @@ function TrendChart({
 export function VersionTrendCharts({
   trends,
   isLoading,
+  error,
+  onRetry,
   version,
   baselineVersions,
   baselineLabel,
 }: {
   trends: VersionTrendsResponse | undefined;
   isLoading: boolean;
+  /** Only the charts fail with it: the comparison above them stands. */
+  error?: Error;
+  onRetry?: () => void;
   version: string;
   /** The versions the comparison is against, drawn in the baseline's color. */
   baselineVersions: readonly string[];
@@ -228,7 +243,25 @@ export function VersionTrendCharts({
           </EuiFlexItem>
         ))}
       </EuiFlexGroup>
-      {isLoading && !trends ? (
+      {error && !trends ? (
+        <KbnWarningCallout
+          size="s"
+          title={ERROR_TITLE}
+          text={
+            onRetry ? (
+              <p>
+                <EuiLink
+                  onClick={onRetry}
+                  data-test-subj="digitalExperienceOverviewVersionTrendsRetry"
+                >
+                  {RETRY_LABEL}
+                </EuiLink>
+              </p>
+            ) : undefined
+          }
+          data-test-subj="digitalExperienceOverviewVersionTrendsError"
+        />
+      ) : isLoading && !trends ? (
         <EuiSkeletonRectangle width="100%" height={CHART_HEIGHT} />
       ) : trends ? (
         <EuiFlexGroup gutterSize="l" wrap>

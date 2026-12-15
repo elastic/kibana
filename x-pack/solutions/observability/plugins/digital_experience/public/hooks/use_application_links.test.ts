@@ -80,6 +80,20 @@ describe('useApplicationLinks versionErrorsHref', () => {
     expect(queryOf(href).get('rangeFrom')).toBe('now-15m');
   });
 
+  it('leaves the Overview filters and query out when asked to', () => {
+    const filters = encodeOverviewFilters({ browser: [{ value: 'Chrome', exclude: false }] }) ?? '';
+    mockSearch(`?source=otel&filters=${filters}&kuery=user.id:1`);
+    mockRouteQuery({ source: 'otel', filters, kuery: 'user.id:1' });
+
+    const { result } = renderHook(() => useApplicationLinks('storefront-web', 'otel'));
+    const href = result.current.versionErrorsHref('2.0.0', undefined, { keepFilters: false });
+
+    expect(readOverviewFilters(queryOf(href).get('filters') ?? undefined)).toEqual({
+      appVersion: [{ value: '2.0.0', exclude: false }],
+    });
+    expect(queryOf(href).get('kuery')).toBeNull();
+  });
+
   it('opens the error group of the version when given one', () => {
     mockSearch('?source=otel');
     mockRouteQuery({ source: 'otel' });

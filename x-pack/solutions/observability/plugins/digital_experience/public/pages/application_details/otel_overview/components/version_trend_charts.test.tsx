@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { VersionTrendsResponse } from '../../../../../common/types/versions';
@@ -71,6 +71,18 @@ describe('VersionTrendCharts', () => {
     expect(
       screen.getByTestId('digitalExperienceOverviewVersionTrend-jsErrorsPerLoad')
     ).toHaveTextContent('No data in the time range');
+  });
+
+  it('says that the trends failed, with a way to try again, and leaves the charts out', () => {
+    const onRetry = jest.fn();
+    renderCharts({ trends: undefined, error: new Error('boom'), onRetry });
+
+    expect(screen.getByTestId('digitalExperienceOverviewVersionTrendsError')).toHaveTextContent(
+      'Could not load the trends'
+    );
+    expect(screen.queryByTestId('digitalExperienceOverviewVersionTrend-lcp')).toBeNull();
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewVersionTrendsRetry'));
+    expect(onRetry).toHaveBeenCalled();
   });
 
   it('shows a placeholder while the trends load', () => {

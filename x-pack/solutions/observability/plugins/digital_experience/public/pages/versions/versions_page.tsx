@@ -151,6 +151,7 @@ function VersionsBody({
             serviceName={serviceName}
             version={comparedVersion}
             versions={versions.response?.versions}
+            ignoresOverviewFilters
             searchParams={noSearchParams}
             onClose={() => setComparedVersion(undefined)}
           />
