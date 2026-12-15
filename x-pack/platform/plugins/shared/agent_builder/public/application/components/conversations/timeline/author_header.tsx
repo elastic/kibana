@@ -37,8 +37,18 @@ const labels = {
     }),
 };
 
+const formatMonthAndDay = (m: moment.Moment): string => {
+  try {
+    return new Intl.DateTimeFormat(i18n.getLocale(), { month: 'short', day: 'numeric' }).format(
+      m.toDate()
+    );
+  } catch {
+    return m.format('MMM D');
+  }
+};
+
 /**
- * Formats a message time as "Today at 10:48 AM", "Yesterday at 10:48 AM" or "Nov 29th at 04:32 PM",
+ * Formats a message time as "Today at 10:48 AM", "Yesterday at 10:48 AM" or "Nov 29 at 04:32 PM",
  * with the year added for another year. Locales with a 24-hour clock keep it.
  */
 export const formatMessageTime = (startedAt: string): string => {
@@ -47,7 +57,7 @@ export const formatMessageTime = (startedAt: string): string => {
   const time = uses12HourClock ? m.format('hh:mm A') : m.format('LT');
   if (m.isSame(moment(), 'day')) return labels.today(time);
   if (m.isSame(moment().subtract(1, 'day'), 'day')) return labels.yesterday(time);
-  const date = m.isSame(moment(), 'year') ? m.format('MMM Do') : m.format('ll');
+  const date = m.isSame(moment(), 'year') ? formatMonthAndDay(m) : m.format('ll');
   return labels.otherDay(date, time);
 };
 

@@ -134,7 +134,7 @@ describe('AuthorHeader', () => {
       jest.useFakeTimers().setSystemTime(new Date('2026-06-15T12:00:00'));
 
       expect(formatMessageTime(moment('2026-03-04T16:32:00').toISOString())).toBe(
-        'Mar 4th at 04:32 PM'
+        'Mar 4 at 04:32 PM'
       );
 
       jest.useRealTimers();

@@ -135,6 +135,7 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
       gutterSize="xs"
       alignItems="center"
       responsive={false}
+      wrap
       css={actionsStyles(isVisible || isOpeningThreadHere)}
     >
       <EuiFlexItem grow={false}>
