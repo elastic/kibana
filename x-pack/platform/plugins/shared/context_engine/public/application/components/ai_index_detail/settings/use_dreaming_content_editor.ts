@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isEqual } from 'lodash';
 import { useCallback, useMemo, useState } from 'react';
 import type { AiIndexDreamingConfig, DreamingEntities } from '../../../../../common/dreaming';
 import {
@@ -18,14 +19,15 @@ import type { BudgetTier } from '../../../../../common/run_settings_model';
 import { useRunSettingsActions } from '../../../hooks/use_run_settings_actions';
 import { useSaveDreamingConfig } from '../../../hooks/use_save_dreaming_config';
 import {
-  draftBuildsAnything,
+  draftErrorOf,
   draftOf,
+  isDraftValid,
   typesOfDraft,
   type DreamingConfigDraft,
 } from '../../dreaming_config/dreaming_config_editor';
 
 const sameTypes = (a: DreamingConfigDraft, b: DreamingConfigDraft): boolean =>
-  JSON.stringify(typesOfDraft(a)) === JSON.stringify(typesOfDraft(b));
+  isEqual(typesOfDraft(a), typesOfDraft(b)) && isDraftValid(a) === isDraftValid(b);
 
 export interface DreamingContentEditor {
   draft: DreamingConfigDraft;
@@ -40,6 +42,8 @@ export interface DreamingContentEditor {
   startingPoint: string | undefined;
   pickStartingPoint: (id: string) => void;
   dirtyCount: number;
+  /** Why the types can't be saved, or `undefined` when they can. */
+  draftError: string | undefined;
   canSave: boolean;
   isSaving: boolean;
   save: () => Promise<boolean>;
@@ -106,7 +110,8 @@ export const useDreamingContentEditor = (
     : startingPoint !== undefined || typesChanged || instructionsChanged
       ? 1
       : 0;
-  const canSave = draftBuildsAnything(draft);
+  const draftError = draftErrorOf(draft);
+  const canSave = draftError === undefined;
 
   const discard = useCallback(() => {
     setDraft(undefined);
@@ -160,6 +165,7 @@ export const useDreamingContentEditor = (
     startingPoint,
     pickStartingPoint,
     dirtyCount,
+    draftError,
     canSave,
     isSaving,
     save,

@@ -36,7 +36,7 @@ import { useRunSettings } from '../../../../hooks/use_run_settings';
 import { useRunSettingsActions } from '../../../../hooks/use_run_settings_actions';
 import { getAiIndexSettingsPath } from '../../../../paths';
 import { isDreamingSetUp, typesOfDraft } from '../../../dreaming_config/dreaming_config_editor';
-import { applyDisabledTitle, loadErrorTitle } from '../../../dreaming_setup/translations';
+import { loadErrorTitle } from '../../../dreaming_setup/translations';
 import { DreamingLearnsRows } from '../../settings/dreaming_learns_rows';
 import { tierLabels } from '../../settings/run_settings_labels';
 import { StartingPointSelect } from '../../settings/starting_point_select';
@@ -92,11 +92,11 @@ const SettingsDescription = ({ aiIndexId }: { aiIndexId: string }) => {
   );
 };
 
-const LearnsNothingHint = () => (
+const DraftErrorHint = ({ message }: { message: string }) => (
   <>
     <EuiSpacer size="m" />
     <EuiText size="s" color="subdued" data-test-subj="contextSetupWizardDreamingLearnsNothing">
-      <p>{applyDisabledTitle}</p>
+      <p>{message}</p>
     </EuiText>
   </>
 );
@@ -302,7 +302,7 @@ const DreamingForm = ({ aiIndex, layout, dreaming, isSetUp }: DreamingFormProps)
           data-test-subj="contextSetupWizardDreamingBudget"
         />
       </EuiFormRow>
-      {hasContent && !editor.canSave && <LearnsNothingHint />}
+      {hasContent && editor.draftError && <DraftErrorHint message={editor.draftError} />}
     </SetupWizardStepLayout>
   );
 };

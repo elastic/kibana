@@ -85,6 +85,8 @@ describe('the settings model', () => {
       'maintenance.neighbors',
       'maintenance.sweep_size',
       'maintenance.conflict_resolution',
+      'maintenance.max_stale_removals_percent',
+      'maintenance.max_model_removals_percent',
     ];
     expect(Object.keys(DREAMING_CONFIG_MODEL).sort()).toEqual([...everyKey].sort());
     for (const [key, entry] of Object.entries(DREAMING_CONFIG_MODEL)) {

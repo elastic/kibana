@@ -393,6 +393,43 @@ describe('DreamingPanel', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('has no changes after a relationship type is saved unchanged', () => {
+      renderPanel({
+        ...factsOnly,
+        entities: { nodes: [{ type: 'issue' }, { type: 'product_area' }] },
+        relationships: [
+          {
+            type: 'affects',
+            description: 'An issue affects a product area.',
+            from: ['issue'],
+            to: ['product_area'],
+          },
+        ],
+      });
+
+      fireEvent.click(screen.getByTestId('contextDreamingConfigRelationship-affects-edit'));
+      fireEvent.click(screen.getByTestId('contextDreamingTypeModalSave'));
+
+      expect(screen.queryByTestId('contextAiIndexSettingsSaveBarSave')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextAiIndexDreamingDraftError')).not.toBeInTheDocument();
+    });
+
+    it('says why the types cannot be saved while a relationship end names no entity type', () => {
+      renderPanel({
+        ...factsOnly,
+        entities: { nodes: [{ type: 'issue' }, { type: 'product_area' }] },
+        relationships: [{ type: 'affects', from: ['issue'], to: ['product_area'] }],
+      });
+
+      fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-issue-delete'));
+      fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-product_area-delete'));
+
+      expect(screen.getByTestId('contextAiIndexDreamingDraftError')).toHaveTextContent(
+        'A relationship type has an end with no entity types'
+      );
+      expect(screen.getByTestId('contextAiIndexSettingsSaveBarSave')).toBeDisabled();
+    });
+
     it('saves edited instructions with the tab save bar, keeping everything else of the config', async () => {
       renderPanel(factsOnly);
 

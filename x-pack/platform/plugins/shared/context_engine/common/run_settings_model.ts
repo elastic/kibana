@@ -309,6 +309,20 @@ export const DREAMING_CONFIG_MODEL: Record<DreamingConfigKey, RunSettingModelEnt
     intent: 'dreaming.maintenance.conflict_resolution',
     targets: ['tidy_up'],
   },
+  'maintenance.max_stale_removals_percent': {
+    key: 'maintenance.max_stale_removals_percent',
+    group: 'effort_and_cost',
+    level: 'api_only',
+    intent: 'dreaming.maintenance.max_stale_removals_percent',
+    targets: ['tidy_up'],
+  },
+  'maintenance.max_model_removals_percent': {
+    key: 'maintenance.max_model_removals_percent',
+    group: 'effort_and_cost',
+    level: 'api_only',
+    intent: 'dreaming.maintenance.max_model_removals_percent',
+    targets: ['tidy_up'],
+  },
   'maintenance.sweep_size': {
     key: 'maintenance.sweep_size',
     group: 'effort_and_cost',

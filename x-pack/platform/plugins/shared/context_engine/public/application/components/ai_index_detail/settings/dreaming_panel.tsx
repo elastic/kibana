@@ -113,6 +113,14 @@ const DreamingContent = ({ aiIndexId, dreaming, isSetUp, shownTier }: DreamingCo
         isDisabled={editor.isSaving || isSaving}
         {...(editor.suggestedEntities && { suggestedEntities: editor.suggestedEntities })}
       />
+      {editor.draftError && (
+        <>
+          <EuiSpacer size="m" />
+          <EuiText size="s" color="subdued" data-test-subj="contextAiIndexDreamingDraftError">
+            <p>{editor.draftError}</p>
+          </EuiText>
+        </>
+      )}
     </>
   );
 };
