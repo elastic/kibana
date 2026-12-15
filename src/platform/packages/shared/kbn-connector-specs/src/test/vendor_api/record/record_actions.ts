@@ -74,6 +74,8 @@ export interface RecordedFieldUse {
   readonly read: readonly string[];
   readonly copied: readonly string[];
   readonly returned: readonly string[];
+  /** Containers a copy took that the result doesn't hold, e.g. overwritten keys; left out when none. */
+  readonly dropped?: readonly string[];
   /** Fields of the JSON request bodies it sent, and query parameters as `?name`; left out when none. */
   readonly sent?: readonly string[];
   /** GraphQL only: the fields its queries select; left out when none. */

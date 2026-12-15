@@ -36,13 +36,14 @@ const createTracker = (initial: DriftIssue[] = []) => {
   const comments: Array<[number, string]> = [];
   const tracker: IssueTracker = {
     list: jest.fn(async () => issues),
-    create: jest.fn(async ({ title, body }) => {
+    create: jest.fn(async ({ title, body, labels }) => {
       const issue: DriftIssue = {
         number: 100 + issues.length,
         state: 'open',
         title,
         body,
         url: 'url',
+        labels,
       };
       issues.push(issue);
       return issue;
@@ -53,6 +54,10 @@ const createTracker = (initial: DriftIssue[] = []) => {
     }),
     comment: jest.fn(async (number, body) => {
       comments.push([number, body]);
+    }),
+    addLabels: jest.fn(async (number, labels) => {
+      const index = issues.findIndex((issue) => issue.number === number);
+      issues[index] = { ...issues[index], labels: [...issues[index].labels, ...labels] };
     }),
   };
   return { tracker, issues, comments };
@@ -83,6 +88,7 @@ const issueOf = (drift: ConnectorDrift, number: number, state: 'open' | 'closed'
     buildUrl: 'https://buildkite.com/build/1',
   }),
   url: `url/${number}`,
+  labels: [DRIFT_ISSUE_LABEL],
 });
 
 describe('surfaceDrift', () => {
@@ -101,6 +107,50 @@ describe('surfaceDrift', () => {
     );
     expect(issues[0].body).toContain('cc @elastic/response-ops');
     expect(issues[0].body).toContain('([build](https://buildkite.com/build/1))');
+  });
+
+  it("labels a new issue with its owners' team labels", async () => {
+    const { tracker } = createTracker();
+    await surface([drifted], tracker, { teamLabelsOf: () => ['Team:ResponseOps'] });
+
+    expect(tracker.create).toHaveBeenCalledWith(
+      expect.objectContaining({ labels: [DRIFT_ISSUE_LABEL, 'Team:ResponseOps'] })
+    );
+    expect(tracker.addLabels).not.toHaveBeenCalled();
+  });
+
+  it('adds the team labels an existing issue lacks, keeping the labels it has', async () => {
+    const labelled = { ...issueOf(drifted, 7, 'open'), labels: [DRIFT_ISSUE_LABEL, 'Team:A'] };
+    const { tracker, issues } = createTracker([labelled]);
+
+    await surface([drifted], tracker, { teamLabelsOf: () => ['Team:A', 'Team:B'] });
+    expect(tracker.addLabels).toHaveBeenCalledWith(7, ['Team:B']);
+    expect(issues[0].labels).toEqual([DRIFT_ISSUE_LABEL, 'Team:A', 'Team:B']);
+
+    await surface([drifted], tracker, { teamLabelsOf: () => ['Team:A', 'Team:B'] });
+    expect(tracker.addLabels).toHaveBeenCalledTimes(1);
+  });
+
+  it('mentions and labels new owners without reporting new findings', async () => {
+    const { tracker, issues, comments } = createTracker([issueOf(drifted, 7, 'open')]);
+    const { actions } = await surface([drifted], tracker, {
+      ownersOf: () => ['elastic/workchat-eng'],
+      teamLabelsOf: () => ['Team:agent-builder'],
+    });
+
+    expect(actions[0]).toMatchObject({ action: 'unchanged', issue: { number: 7 } });
+    expect(comments).toEqual([]);
+    expect(issues[0].body).toContain('cc @elastic/workchat-eng');
+    expect(issues[0].body).not.toContain('@elastic/response-ops');
+    expect(issues[0].labels).toEqual([DRIFT_ISSUE_LABEL, 'Team:agent-builder']);
+  });
+
+  it('labels nothing in a dry run, and an issue it closes not at all', async () => {
+    const { tracker } = createTracker([issueOf(drifted, 7, 'open')]);
+    await surface([drifted], tracker, { dryRun: true, teamLabelsOf: () => ['Team:A'] });
+    await surface([healthy], tracker, { teamLabelsOf: () => ['Team:A'] });
+
+    expect(tracker.addLabels).not.toHaveBeenCalled();
   });
 
   it('files no duplicate on the next run with the same findings', async () => {
@@ -458,6 +508,7 @@ describe('surfaceDrift', () => {
       number: 7,
       state: 'open',
       url: 'url',
+      labels: [DRIFT_ISSUE_LABEL],
       ...renderNewerVersionIssue(
         {
           ...healthy,
@@ -524,7 +575,14 @@ describe('surfaceDrift', () => {
 
   it('ignores labelled issues without a marker and closed issues of removed connectors', async () => {
     const { tracker } = createTracker([
-      { number: 3, state: 'open', title: 'By hand', body: 'Filed by hand', url: 'url' },
+      {
+        number: 3,
+        state: 'open',
+        title: 'By hand',
+        body: 'Filed by hand',
+        url: 'url',
+        labels: [DRIFT_ISSUE_LABEL],
+      },
       issueOf({ ...drifted, connector: '.removed' }, 7, 'closed'),
     ]);
     const { actions } = await surface([], tracker);

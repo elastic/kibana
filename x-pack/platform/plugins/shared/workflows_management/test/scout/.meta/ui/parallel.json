@@ -1,5 +1,5 @@
 {
-  "sha1": "2ca8c45ae5c5cbfeb915bfb0ea0667dff20463e7",
+  "sha1": "0a83fc92b675957f51bccc164bbf3ba89f0de6de",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -387,21 +387,21 @@
     {
       "id": "2b217a37de97646-773061bd6f9afcd",
       "title": "Event autocomplete should be dynamic based on triggers manual trigger: event.* should only suggest spaceId",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_editor_event_autocomplete.spec.ts",
-        "line": 28,
+        "line": 27,
         "column": 58
       }
     },
     {
       "id": "2b217a37de97646-e10677c4ab18791",
       "title": "Event autocomplete should be dynamic based on triggers alert trigger: event.* should suggest alerts, rule, params, and spaceId",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
@@ -409,7 +409,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_editor_event_autocomplete.spec.ts",
         "line": 39,
-        "column": 29
+        "column": 20
       }
     },
     {

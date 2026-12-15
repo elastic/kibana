@@ -9,6 +9,7 @@
 
 import type { SafeLiquidEngine, SafeLiquidEngineOptions } from '@kbn/liquid-engine';
 import { createSafeLiquidEngine } from '@kbn/liquid-engine';
+import { registerDigestFilters } from './digest';
 import { registerJwtFilters } from './jwt';
 import { pickObjectFields } from '../pick_object_fields/pick_object_fields';
 
@@ -106,6 +107,7 @@ const fromBase64Url = (value: string): string => {
  * eliminates the risk of divergence (e.g. a no-op stub instead of the real function).
  */
 export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void => {
+  registerDigestFilters(engine);
   registerJwtFilters(engine);
 
   engine.registerFilter('base64url_encode', function (value: unknown): string {
