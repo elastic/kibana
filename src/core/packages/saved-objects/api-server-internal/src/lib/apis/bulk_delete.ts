@@ -103,15 +103,13 @@ export const performBulkDelete = async <T>(
       const { type, id } = element.value;
       const preflightResult =
         index !== undefined ? multiNamespaceDocsResponse?.body.docs[index] : undefined;
+      const preflightDoc = isMgetDoc(preflightResult) ? preflightResult : undefined;
 
-      // @ts-expect-error MultiGetHit._source is optional
-      const accessControl = preflightResult?._source?.accessControl;
+      const accessControl = preflightDoc?._source?.accessControl;
       const name = preflightResult
-        ? SavedObjectsUtils.getName(
-            registry.getNameAttribute(type),
-            // @ts-expect-error MultiGetHit._source is optional
-            { attributes: preflightResult?._source?.[type] }
-          )
+        ? SavedObjectsUtils.getName(registry.getNameAttribute(type), {
+            attributes: preflightDoc?._source?.[type],
+          })
         : undefined;
 
       return {
@@ -119,8 +117,7 @@ export const performBulkDelete = async <T>(
         id,
         name,
         ...(accessControl ? { accessControl } : {}),
-        // @ts-expect-error MultiGetHit._source is optional
-        existingNamespaces: preflightResult?._source?.namespaces ?? [],
+        existingNamespaces: preflightDoc?._source?.namespaces ?? [],
       };
     });
 
