@@ -23,6 +23,7 @@ import {
   useRuntimeStateManager,
 } from '../../state_management/redux';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
+import { MAX_AGGREGATE_FILTER_VALUES } from '../layout/cascaded_documents/cascaded_documents_provider';
 import { useCopyLocatorLink } from '../../../../components/discover_grid_flyout';
 
 /**
@@ -55,6 +56,9 @@ export const useCopyExpandedDocLink = ({
         esqlVariables: currentTab.esqlVariables,
         nodeType: 'leaf',
         ...currentTab.expandedDocCascadePath,
+        operationConfiguration: {
+          maxAggregateFilterValues: MAX_AGGREGATE_FILTER_VALUES,
+        },
       });
       if (!cascadeQuery) {
         return undefined;

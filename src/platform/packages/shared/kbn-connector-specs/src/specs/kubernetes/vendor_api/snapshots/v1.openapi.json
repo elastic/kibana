@@ -4019,6 +4019,61 @@
       "io.k8s.apimachinery.pkg.util.intstr.IntOrString": {
         "format": "int-or-string",
         "type": "string"
+      },
+      "io.k8s.apimachinery.pkg.version.Info": {
+        "properties": {
+          "buildDate": {
+            "type": "string"
+          },
+          "compiler": {
+            "type": "string"
+          },
+          "emulationMajor": {
+            "type": "string"
+          },
+          "emulationMinor": {
+            "type": "string"
+          },
+          "gitCommit": {
+            "type": "string"
+          },
+          "gitTreeState": {
+            "type": "string"
+          },
+          "gitVersion": {
+            "type": "string"
+          },
+          "goVersion": {
+            "type": "string"
+          },
+          "major": {
+            "type": "string"
+          },
+          "minCompatibilityMajor": {
+            "type": "string"
+          },
+          "minCompatibilityMinor": {
+            "type": "string"
+          },
+          "minor": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "major",
+          "minor",
+          "gitVersion",
+          "gitCommit",
+          "gitTreeState",
+          "buildDate",
+          "goVersion",
+          "compiler",
+          "platform"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -4176,10 +4231,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       }
     },
     "/api/v1/namespaces": {
@@ -4324,10 +4376,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       }
     },
     "/api/v1/namespaces/{namespace}/events": {
@@ -4481,10 +4530,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       }
     },
     "/api/v1/namespaces/{namespace}/pods": {
@@ -4638,10 +4684,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       }
     },
     "/api/v1/namespaces/{namespace}/pods/{name}/log": {
@@ -4778,10 +4821,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       }
     },
     "/apis/apps/v1/namespaces/{namespace}/deployments": {
@@ -4935,10 +4975,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       },
       "post": {
         "operationId": "createAppsV1NamespacedDeployment",
@@ -5069,10 +5106,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       }
     },
     "/apis/apps/v1/namespaces/{namespace}/deployments/{name}": {
@@ -5206,10 +5240,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       },
       "get": {
         "operationId": "readAppsV1NamespacedDeployment",
@@ -5267,10 +5298,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       },
       "patch": {
         "operationId": "patchAppsV1NamespacedDeployment",
@@ -5414,10 +5442,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       }
     },
     "/apis/apps/v1/namespaces/{namespace}/deployments/{name}/scale": {
@@ -5563,10 +5588,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       }
     },
     "/apis/apps/v1/namespaces/{namespace}/replicasets/{name}/scale": {
@@ -5712,10 +5734,7 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
       }
     },
     "/apis/apps/v1/namespaces/{namespace}/statefulsets/{name}/scale": {
@@ -5861,10 +5880,25 @@
             }
           },
           "401": {}
-        },
-        "schemes": [
-          "https"
-        ]
+        }
+      }
+    },
+    "/version/": {
+      "get": {
+        "operationId": "getCodeVersion",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/io.k8s.apimachinery.pkg.version.Info"
+                }
+              }
+            }
+          },
+          "401": {}
+        }
       }
     }
   },

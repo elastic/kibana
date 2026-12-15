@@ -13,6 +13,7 @@ import {
 } from './artifact_tabs_suite';
 import type { ArtifactTabCase } from './artifact_tabs_test_data';
 import { mockEmptyArtifactList } from './empty_artifact_list_mock';
+import { hideGlobalArtifactItems } from './global_artifact_items';
 import { getArtifactRole } from './roles';
 
 const STATEFUL_ONLY_REASON =
@@ -28,13 +29,14 @@ const STATEFUL_ONLY_REASON =
  * `mockEmptyArtifactList`, which makes only the browser see the list as
  * empty, because another spec file may have items on it.
  *
- * Precondition: the list holds no global (`policy:all`) item while this suite
- * runs. The policy tab lists global items as assigned to every policy
- * (`policy_artifacts_layout.tsx` queries `[policyId, 'all']`), so one
- * leftover global item breaks every "unassigned" and `toHaveCount(1)`
- * assertion here. The shared-list suite wiped the list first; this one
- * cannot. Both item-scoped suites create per-policy items only, so they can
- * run in separate spec files on separate workers.
+ * The policy tab lists global (`policy:all`) items as assigned to every policy
+ * (`policy_artifacts_layout.tsx` queries `[policyId, 'all']`), so one global
+ * item on the list would break every "unassigned" and `toHaveCount(1)`
+ * assertion here. The shared-list suite wiped the list first; this one hides
+ * global items from the browser with `hideGlobalArtifactItems` instead, since
+ * they may belong to someone else on a shared deployment. Both item-scoped
+ * suites create per-policy items only, so they can run in separate spec files
+ * on separate workers.
  *
  * The list must already exist: items cannot be created through the API
  * before that, and `global.setup.ts` creates it once so workers do not race
@@ -62,6 +64,10 @@ export const describeArtifactTabPolicyDetailsItemScoped = (
           await apiServices.endpointArtifacts.optInEndpointExceptionsPerPolicy();
         });
       }
+
+      spaceTest.beforeEach(async ({ page }) => {
+        await hideGlobalArtifactItems(page, listId);
+      });
 
       spaceTest(
         `Tab is hidden when the user has no artifact privilege`,

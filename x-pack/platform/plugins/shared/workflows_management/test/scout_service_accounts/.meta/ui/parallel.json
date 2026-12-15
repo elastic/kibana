@@ -43,7 +43,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/service_account_editor.spec.ts",
         "line": 57,
-        "column": 21
+        "column": 15
       }
     },
     {
@@ -57,7 +57,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_service_accounts/ui/parallel_tests/service_account_editor.spec.ts",
         "line": 57,
-        "column": 21
+        "column": 15
       }
     },
     {

@@ -1,5 +1,5 @@
 {
-  "sha1": "913bd65c654d515dd6424a33c337ec648c0e188f",
+  "sha1": "f8a93370e16dcccbc9b8af4bbc016c13773f4fb8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -3141,8 +3141,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/risk_score/entity_calculation_privileges.spec.ts",
-        "line": 187,
-        "column": 4
+        "line": 180,
+        "column": 7
       }
     },
     {
@@ -3157,24 +3157,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/risk_score/entity_calculation_privileges.spec.ts",
-        "line": 216,
-        "column": 20
-      }
-    },
-    {
-      "id": "635d9d2633f6320-31b44204e66e95e",
-      "title": "Entity risk score calculation privileges a user without read access to the risk score lookup index is rejected with a 403",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/risk_score/entity_calculation_privileges.spec.ts",
-        "line": 244,
-        "column": 35
+        "line": 193,
+        "column": 24
       }
     },
     {
@@ -3189,8 +3173,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/risk_score/entity_calculation_privileges.spec.ts",
-        "line": 244,
-        "column": 35
+        "line": 217,
+        "column": 20
       }
     },
     {
@@ -3205,8 +3189,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/risk_score/entity_calculation_privileges.spec.ts",
-        "line": 244,
-        "column": 35
+        "line": 217,
+        "column": 20
       }
     },
     {
@@ -3221,13 +3205,13 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/risk_score/entity_calculation_privileges.spec.ts",
-        "line": 276,
-        "column": 32
+        "line": 224,
+        "column": 29
       }
     },
     {
-      "id": "ff1db85b2923667-8512a3f54433c1f",
-      "title": "Risk score maintainer resolution inputs scores only the group's members, stamped or not, with each alert's own timestamp",
+      "id": "ff1db85b2923667-0571d50f5279240",
+      "title": "Risk score maintainer resolution inputs scores only the group's members, with each alert's own timestamp",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -3242,8 +3226,8 @@
       }
     },
     {
-      "id": "386fddb37521d8c-18e56c2f2bde0ae",
-      "title": "Risk score maintainer resolution reassignment ignores the previous run's lookup row for a target whose only alias has moved",
+      "id": "386fddb37521d8c-527089a6803614c",
+      "title": "Risk score maintainer resolution reassignment does not score a target again after its only alias has moved to another target",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -3253,7 +3237,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/api/tests/risk_score/resolution_reassignment.spec.ts",
-        "line": 211,
+        "line": 210,
         "column": 7
       }
     },

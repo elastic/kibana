@@ -447,10 +447,10 @@ apiTest.describe(
           expect(proxy.interceptedRequests).toHaveLength(1);
         });
 
-        await apiTest.step('recall in a fresh request returns the dreamed fact', async () => {
+        await apiTest.step('recall without user_id returns the dreamed fact', async () => {
+          // No `user_id`: an API key caller recalls for itself without looking up its profile UID.
           const { result } = await flow.pollRecall({
             query: scenario.recallQuery,
-            userId: profileUid,
             aiIndexId: scenario.aiIndexId,
             matches: scenario.containsFact,
             timeoutMs: RECALL_TIMEOUT_MS,

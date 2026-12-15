@@ -111,7 +111,10 @@ steps:
     if: '${{ inputs.skipFeatures == false and inputs.sourceType != "metrics" }}'
     with:
       method: GET
-      path: '/s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard'
+      path: |-
+        /s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard?
+        {%- if inputs.featuresStart %}start={{ inputs.featuresStart }}&{% endif -%}
+        {%- if inputs.featuresEnd %}end={{ inputs.featuresEnd }}{% endif -%}
       headers:
         x-elastic-internal-origin: 'kibana'
         x-nightshift-source-revision: "{{ inputs.sourceRevision }}"
@@ -123,10 +126,29 @@ steps:
     type: if
     condition: '${{ steps.check_source.output.canOnboard == false }}'
     steps:
-      - name: fail_cannot_onboard
-        type: workflow.fail
+      # Cancelled, not failed: nothing broke, the source cannot be sampled yet.
+      - name: output_cannot_onboard
+        type: workflow.output
+        status: cancelled
         with:
-          message: '{{ steps.check_source.output.reason }}'
+          sourceId: '${{ inputs.sourceId }}'
+          featuresSkipped: true
+          featuresConnectorUsed: ''
+          discoveredFeatures: []
+          featuresTokensUsed: { prompt: 0, completion: 0, total: 0 }
+          queriesSkipped: true
+          queriesConnectorUsed: ''
+          persistedQueries: []
+          queriesTokensUsed: { prompt: 0, completion: 0, total: 0 }
+          metricsEntitiesCount: 0
+          metricsEntitiesUncoveredDatasetsCount: 0
+          metricsEntitiesExcludedSkipped: 0
+          metricsEntitiesDroppedOverflow: 0
+          metricsEntitiesHandled: false
+          metricsEntitiesSkipReason: ''
+          keepAliveRefreshed: 0
+          reason: '{{ steps.check_source.output.code }}'
+          detail: '{{ steps.check_source.output.reason }}'
 
   # Metrics sources are gated later, only when they fall back to the LLM path.
   - name: check_budget
