@@ -34,8 +34,6 @@ export interface CanvasHistory<Extra = unknown> {
   redo: () => void;
   /** Clear the stacks, e.g. when the underlying data is reloaded. */
   reset: () => void;
-  /** Apply a change saved outside the stacks to every stored snapshot. */
-  rebase: (update: (extra: Extra) => Extra) => void;
   canUndo: boolean;
   canRedo: boolean;
   /** Changes on every Undo and Redo, so the graph sync runs even when the unit stays the same. */
@@ -128,21 +126,11 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, E
     setFuture([]);
   }, []);
 
-  const rebase = useCallback((update: (extra: Extra) => Extra) => {
-    const apply = (snapshot: Snapshot<NodeType, EdgeType, Extra>) => ({
-      ...snapshot,
-      extra: update(snapshot.extra),
-    });
-    setPast((stack) => stack.map(apply));
-    setFuture((stack) => stack.map(apply));
-  }, []);
-
   return {
     record,
     undo,
     redo,
     reset,
-    rebase,
     canUndo: past.length > 0,
     canRedo: future.length > 0,
     restoreCount,

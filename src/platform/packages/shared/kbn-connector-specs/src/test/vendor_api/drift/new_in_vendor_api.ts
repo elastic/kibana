@@ -8,6 +8,7 @@
  */
 
 import type { ActionDrift, ConnectorDrift, SpecChange } from './detect_drift';
+import { passesAlong } from '../field_use';
 import { within } from './field_path';
 import { usesCoordinate } from './graphql_drift';
 import type { ParsedAddition } from './oasdiff_text';
@@ -52,9 +53,7 @@ const reaches = (
     return false;
   }
   if (kind === 'response-field') {
-    return [...use.copied, ...use.returned].some(
-      (passed) => passed === '' || within(field, passed)
-    );
+    return passesAlong(use, field);
   }
   const sent = kind === 'query-parameter' ? `?${field}` : field;
   return (use.sent ?? []).some((name) => within(name, sent));

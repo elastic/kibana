@@ -74,12 +74,14 @@ apiTest.describe('Search boost simulate API', { tag: ['@local-serverless-vectord
     const response = await simulate(apiClient, { rule: patternRule });
 
     expect(response).toHaveStatusCode(200);
-    const { periodSizes, storageSizes } = response.body as SimulateBoostResponse;
+    const { periodSizes, storageSizes, outrankedByRuleNames } =
+      response.body as SimulateBoostResponse;
     expect(periodSizes).toBeUndefined();
     // The exact rule outranks the pattern on the products index.
     expect(Object.keys(storageSizes).sort()).toStrictEqual(
       [testData.reviewsIndex, testData.hiddenIndex].sort()
     );
+    expect(outrankedByRuleNames).toStrictEqual({ [testData.productsIndex]: testData.exactRule });
   });
 
   apiTest('simulates a rule that is not saved', async ({ apiClient }) => {
@@ -88,11 +90,12 @@ apiTest.describe('Search boost simulate API', { tag: ['@local-serverless-vectord
     });
 
     expect(response).toHaveStatusCode(200);
-    const { storageSizes } = response.body as SimulateBoostResponse;
+    const { storageSizes, outrankedByRuleNames } = response.body as SimulateBoostResponse;
     // The draft outranks the exact rule on the products index.
     expect(Object.keys(storageSizes).sort()).toStrictEqual(
       [testData.productsIndex, testData.reviewsIndex, testData.hiddenIndex].sort()
     );
+    expect(outrankedByRuleNames).toStrictEqual({});
   });
 
   apiTest('sizes for a user without index privileges', async ({ apiClient, requestAuth }) => {
@@ -108,6 +111,22 @@ apiTest.describe('Search boost simulate API', { tag: ['@local-serverless-vectord
     expect(response).toHaveStatusCode(200);
     const { storageSizes } = response.body as SimulateBoostResponse;
     expect(Object.keys(storageSizes)).toHaveLength(2);
+  });
+
+  apiTest('names the rule that a draft rule ties with', async ({ apiClient }) => {
+    const response = await simulate(apiClient, {
+      rule: {
+        ...patternRule,
+        name: `${testData.namespace}-draft`,
+        index_pattern: `${testData.namespace}-boost-p*`,
+      },
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.attributes).toStrictEqual({
+      code: 'priority_tie',
+      tiedRuleName: testData.patternRule,
+    });
   });
 
   apiTest('returns the Elasticsearch error for a definition it rejects', async ({ apiClient }) => {
