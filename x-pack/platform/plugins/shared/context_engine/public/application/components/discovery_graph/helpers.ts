@@ -23,6 +23,10 @@ export const hashToUnit = (text: string): number => murmurhash.v3(text) / UINT32
 export const toScreenLength = (length: CSSProperties['width']): string =>
   `calc(${mathWithUnits(length, (value) => value)} / var(${ZOOM_CSS_VARIABLE}))`;
 
+/** Converts a horizontal size in flow px to the unscaled units of a zoom-compensated label. */
+export const toLabelLength = (flowPx: number): string =>
+  `calc(${flowPx}px * var(${ZOOM_CSS_VARIABLE}))`;
+
 /** Top-left corner of the circle's bounding box. */
 export const getBoundingBoxOrigin = ({
   cx,

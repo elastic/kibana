@@ -17,7 +17,7 @@ import { FormattedNumber } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
 import React from 'react';
 import { kiLabelCapitalizeCss } from '../../../../ki/shared/ki_type_display';
-import { toScreenLength } from '../../../helpers';
+import { ZOOM_CSS_VARIABLE } from '../../../constants';
 import type { ShapeStyle } from './shape_node_base';
 
 export interface ShapeLabelProps {
@@ -47,13 +47,17 @@ export const ShapeLabel = ({
     position: 'absolute',
     top,
     left: '50%',
-    transform: 'translateX(-50%)',
-    marginTop: '0.5em',
+    transformOrigin: '0 0',
+    // Scale first so translateX(-50%) centers the visual width.
+    transform: `scale(calc(1 / var(${ZOOM_CSS_VARIABLE}))) translateX(-50%)`,
+    paddingTop: '0.5em',
+    // The space left in the node box is in flow units, so it must not cap the width.
+    width: 'max-content',
     maxWidth,
-    fontSize: toScreenLength(fontSize),
+    fontSize,
     fontWeight: euiTheme.font.weight.semiBold,
     color: euiTheme.colors.textHeading,
-    // In em so it follows the zoom-compensated font; EuiFlexGroup gutters are fixed rem.
+    // In em so it follows the label font; EuiFlexGroup gutters are fixed rem.
     gap: '0.5em',
   });
 

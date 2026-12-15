@@ -21,7 +21,7 @@ export const MAX_TYPES_PER_GROUP = MAX_KI_PAGE_SIZE;
 export const WORLD_SIZE = 2000;
 
 export const MIN_ZOOM = 0.1;
-export const MAX_ZOOM = 40;
+export const MAX_ZOOM = 100;
 
 /** Camera position on load, and where the reset control and zooming out to the top level return to. */
 export const INITIAL_VIEWPORT = { x: 0, y: 0, zoom: 0.2 };
@@ -43,6 +43,9 @@ export const PACK_PADDING = 170;
  * the same size on screen at every zoom, without re-rendering the nodes.
  */
 export const ZOOM_CSS_VARIABLE = '--discoveryGraphZoom';
+
+/** Smallest on-screen radius, in px, of a type cell with room for its label. */
+export const TYPE_LABEL_MIN_RADIUS_PX = 40;
 
 /** Smallest on-screen radius, in px, of a KI cell with room for its label. */
 export const KI_LABEL_MIN_RADIUS_PX = 44;

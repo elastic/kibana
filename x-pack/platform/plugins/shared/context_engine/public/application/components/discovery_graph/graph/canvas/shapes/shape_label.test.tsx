@@ -9,6 +9,8 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
+import { ZOOM_CSS_VARIABLE } from '../../../constants';
+import { toLabelLength } from '../../../helpers';
 import { ShapeLabel } from './shape_label';
 
 const renderShapeLabel = (props: React.ComponentProps<typeof ShapeLabel>) =>
@@ -20,13 +22,21 @@ const renderShapeLabel = (props: React.ComponentProps<typeof ShapeLabel>) =>
     </EuiProvider>
   );
 
+const getLabelGroup = (name: string): HTMLElement => {
+  const group = screen.getByText(name).parentElement?.parentElement;
+  if (!group) {
+    throw new Error(`Label group for "${name}" not found`);
+  }
+  return group;
+};
+
 describe('ShapeLabel', () => {
   it('renders the name and count', () => {
     renderShapeLabel({
       label: 'Facts',
       count: 12,
       fontScale: 's',
-      maxWidth: '160px',
+      maxWidth: toLabelLength(160),
       isAriaHidden: false,
     });
 
@@ -39,7 +49,7 @@ describe('ShapeLabel', () => {
       label: 'Facts',
       count: undefined,
       fontScale: 's',
-      maxWidth: '160px',
+      maxWidth: toLabelLength(160),
       isAriaHidden: false,
     });
 
@@ -47,12 +57,44 @@ describe('ShapeLabel', () => {
     expect(screen.queryByText('0')).not.toBeInTheDocument();
   });
 
+  it('counter-scales the label and sizes max-width in flow units', () => {
+    renderShapeLabel({
+      label: 'Facts',
+      count: 12,
+      fontScale: 's',
+      maxWidth: toLabelLength(160),
+      isAriaHidden: false,
+    });
+
+    const group = getLabelGroup('Facts');
+    expect(group).toHaveStyle({
+      transform: `scale(calc(1 / var(${ZOOM_CSS_VARIABLE}))) translateX(-50%)`,
+      transformOrigin: '0 0',
+      maxWidth: `calc(160px * var(${ZOOM_CSS_VARIABLE}))`,
+    });
+    expect(window.getComputedStyle(group).fontSize).not.toContain('calc');
+  });
+
+  it('applies max-width from callers', () => {
+    const maxWidth = `max(${toLabelLength(40)}, 16em)`;
+    renderShapeLabel({
+      label: 'Facts',
+      count: undefined,
+      fontScale: 's',
+      maxWidth,
+      isAriaHidden: false,
+    });
+
+    const group = getLabelGroup('Facts');
+    expect(group).toHaveStyle({ maxWidth });
+  });
+
   it('truncates the name on an element that is not a flex container', () => {
     renderShapeLabel({
       label: 'A very long label',
       count: undefined,
       fontScale: 's',
-      maxWidth: '160px',
+      maxWidth: toLabelLength(160),
       isAriaHidden: false,
     });
 
@@ -66,7 +108,7 @@ describe('ShapeLabel', () => {
       label: 'learning goal',
       count: undefined,
       fontScale: 'xs',
-      maxWidth: '160px',
+      maxWidth: toLabelLength(160),
       isCapitalized: true,
       isAriaHidden: false,
     });
@@ -77,7 +119,7 @@ describe('ShapeLabel', () => {
       label: 'a KI title',
       count: undefined,
       fontScale: 'xs',
-      maxWidth: '160px',
+      maxWidth: toLabelLength(160),
       isAriaHidden: false,
     });
     expect(screen.getByText('a KI title')).not.toHaveStyle({ textTransform: 'capitalize' });
@@ -88,7 +130,7 @@ describe('ShapeLabel', () => {
       label: 'Facts',
       count: 5,
       fontScale: 's',
-      maxWidth: '160px',
+      maxWidth: toLabelLength(160),
       isAriaHidden: true,
     });
 

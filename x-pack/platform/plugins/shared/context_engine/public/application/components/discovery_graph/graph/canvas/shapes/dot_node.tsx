@@ -9,9 +9,8 @@ import { EuiFlexGroup, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
-import { KI_LABEL_MIN_RADIUS_PX } from '../../../constants';
-import { toScreenLength } from '../../../helpers';
-import { GROUP_COLORS } from '../../levels';
+import { toLabelLength, toScreenLength } from '../../../helpers';
+import { GROUP_COLORS, LEVELS } from '../../levels';
 import type { DiscoveryFlowNode } from '../to_flow_node';
 import { useCanvasColors } from '../use_canvas_colors';
 import { useIsLargeOnScreen } from '../use_is_large_on_screen';
@@ -20,8 +19,8 @@ import { ShapeLabel } from './shape_label';
 const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const { background: canvasBackgroundColor } = useCanvasColors();
-  const { groupId, label, r, dotR = 0, isLabelVisible } = data;
-  const isLargeEnough = useIsLargeOnScreen(r, KI_LABEL_MIN_RADIUS_PX);
+  const { level, groupId, label, r, dotR = 0, isLabelVisible } = data;
+  const isLargeEnough = useIsLargeOnScreen(r, LEVELS[level].labelMinRadiusPx);
   const showLabel = isLabelVisible && isLargeEnough;
 
   return (
@@ -44,7 +43,7 @@ const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactEl
           flexShrink: 0,
           borderRadius: '50%',
           backgroundColor: GROUP_COLORS[groupId](euiTheme),
-          border: `${toScreenLength(euiTheme.border.width.thin)} solid ${canvasBackgroundColor}`,
+          boxShadow: `0 0 0 ${toScreenLength(euiTheme.border.width.thin)} ${canvasBackgroundColor}`,
           pointerEvents: 'auto',
         })}
       />
@@ -53,7 +52,7 @@ const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactEl
           label={label}
           count={undefined}
           fontScale="xs"
-          maxWidth={`${2 * r}px`}
+          maxWidth={toLabelLength(2 * r)}
           top={`calc(50% + ${dotR}px)`}
           isAriaHidden
         />

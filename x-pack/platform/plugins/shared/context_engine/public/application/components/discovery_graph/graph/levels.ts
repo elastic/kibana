@@ -8,6 +8,7 @@
 import type { EuiThemeComputed } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
+import { KI_LABEL_MIN_RADIUS_PX, TYPE_LABEL_MIN_RADIUS_PX } from '../constants';
 
 export type LevelId = 'group' | 'type' | 'ki';
 export type GroupId = 'fact' | 'entity';
@@ -25,6 +26,8 @@ interface LevelConfig {
   isLabelCapitalized: boolean;
   /** Opacity while the focus is elsewhere. */
   dimmedOpacity: number;
+  /** On-screen radius the node needs before its label shows. */
+  labelMinRadiusPx: number;
 }
 
 export const LEVELS: Record<LevelId, LevelConfig> = {
@@ -35,6 +38,7 @@ export const LEVELS: Record<LevelId, LevelConfig> = {
     isLabeledWhenFocused: false,
     isLabelCapitalized: true,
     dimmedOpacity: 0.3,
+    labelMinRadiusPx: 0,
   },
   type: {
     shape: 'diamond',
@@ -43,6 +47,7 @@ export const LEVELS: Record<LevelId, LevelConfig> = {
     isLabeledWhenFocused: true,
     isLabelCapitalized: true,
     dimmedOpacity: 0.4,
+    labelMinRadiusPx: TYPE_LABEL_MIN_RADIUS_PX,
   },
   ki: {
     shape: 'dot',
@@ -51,6 +56,7 @@ export const LEVELS: Record<LevelId, LevelConfig> = {
     isLabeledWhenFocused: false,
     isLabelCapitalized: false,
     dimmedOpacity: 1,
+    labelMinRadiusPx: KI_LABEL_MIN_RADIUS_PX,
   },
 };
 

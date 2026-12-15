@@ -10,9 +10,16 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import React from 'react';
+import { TYPE_LABEL_MIN_RADIUS_PX } from '../../../constants';
 import { LEVELS } from '../../levels';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 import { DiamondNode } from './diamond_node';
+
+const mockUseIsLargeOnScreen = jest.fn<boolean, [number, number]>();
+
+jest.mock('../use_is_large_on_screen', () => ({
+  useIsLargeOnScreen: (r: number, minRadiusPx: number) => mockUseIsLargeOnScreen(r, minRadiusPx),
+}));
 
 const baseNodeProps: Omit<NodeProps<DiscoveryFlowNode>, 'data' | 'selected' | 'type' | 'id'> = {
   dragging: false,
@@ -56,6 +63,10 @@ const renderDiamondNode = (props: NodeProps<DiscoveryFlowNode>) =>
   );
 
 describe('DiamondNode', () => {
+  beforeEach(() => {
+    mockUseIsLargeOnScreen.mockReturnValue(true);
+  });
+
   it('renders a focusable non-container node as a button with an accessible name', () => {
     const label = 'Preference';
     renderDiamondNode(
@@ -161,5 +172,50 @@ describe('DiamondNode', () => {
     if (wrapper instanceof HTMLElement) {
       expect(window.getComputedStyle(wrapper).opacity).toBe(String(LEVELS.type.dimmedOpacity));
     }
+  });
+
+  it('hides the type label when r times zoom is below TYPE_LABEL_MIN_RADIUS_PX', () => {
+    const label = 'Preference';
+    const r = 60;
+    const simulatedZoom = TYPE_LABEL_MIN_RADIUS_PX / r - 0.01;
+    mockUseIsLargeOnScreen.mockImplementation(
+      (nodeR, minRadiusPx) => nodeR * simulatedZoom >= minRadiusPx
+    );
+
+    renderDiamondNode(
+      createNodeProps('diamond', {
+        ...baseData,
+        level: 'type',
+        label,
+        count: 10,
+        r,
+        isLabelVisible: true,
+      })
+    );
+
+    expect(mockUseIsLargeOnScreen).toHaveBeenCalledWith(r, LEVELS.type.labelMinRadiusPx);
+    expect(screen.queryByText(label)).not.toBeInTheDocument();
+  });
+
+  it('shows the type label when r times zoom is at least TYPE_LABEL_MIN_RADIUS_PX', () => {
+    const label = 'Preference';
+    const r = 60;
+    const simulatedZoom = TYPE_LABEL_MIN_RADIUS_PX / r;
+    mockUseIsLargeOnScreen.mockImplementation(
+      (nodeR, minRadiusPx) => nodeR * simulatedZoom >= minRadiusPx
+    );
+
+    renderDiamondNode(
+      createNodeProps('diamond', {
+        ...baseData,
+        level: 'type',
+        label,
+        count: 10,
+        r,
+        isLabelVisible: true,
+      })
+    );
+
+    expect(screen.getByText(label)).toBeInTheDocument();
   });
 });

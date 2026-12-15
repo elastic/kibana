@@ -14,6 +14,12 @@ import { LEVELS } from '../../levels';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 import { CircleNode } from './circle_node';
 
+const mockUseIsLargeOnScreen = jest.fn<boolean, [number, number]>();
+
+jest.mock('../use_is_large_on_screen', () => ({
+  useIsLargeOnScreen: (r: number, minRadiusPx: number) => mockUseIsLargeOnScreen(r, minRadiusPx),
+}));
+
 const baseNodeProps: Omit<NodeProps<DiscoveryFlowNode>, 'data' | 'selected' | 'type' | 'id'> = {
   dragging: false,
   zIndex: 1,
@@ -56,6 +62,10 @@ const renderCircleNode = (props: NodeProps<DiscoveryFlowNode>) =>
   );
 
 describe('CircleNode', () => {
+  beforeEach(() => {
+    mockUseIsLargeOnScreen.mockReturnValue(true);
+  });
+
   it('renders a focusable non-container node as a button with an accessible name', () => {
     const label = 'Facts';
     renderCircleNode(
@@ -146,5 +156,43 @@ describe('CircleNode', () => {
     if (wrapper instanceof HTMLElement) {
       expect(window.getComputedStyle(wrapper).opacity).toBe(String(LEVELS.group.dimmedOpacity));
     }
+  });
+
+  it('shows the group label at any on-screen size (labelMinRadiusPx is zero)', () => {
+    const label = 'Facts';
+    const r = 80;
+    const simulatedZoom = 0.25;
+    mockUseIsLargeOnScreen.mockImplementation(
+      (nodeR, minRadiusPx) => nodeR * simulatedZoom >= minRadiusPx
+    );
+
+    renderCircleNode(
+      createNodeProps('circle', {
+        ...baseData,
+        level: 'group',
+        label,
+        count: 7,
+        r,
+      })
+    );
+
+    expect(mockUseIsLargeOnScreen).toHaveBeenCalledWith(r, LEVELS.group.labelMinRadiusPx);
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it('styles the shape with inset box-shadow instead of border', () => {
+    renderCircleNode(
+      createNodeProps('circle', {
+        ...baseData,
+        level: 'group',
+        label: 'Facts',
+        r: 80,
+      })
+    );
+
+    const button = screen.getByRole('button', { name: 'Facts' });
+    expect(window.getComputedStyle(button).boxShadow).toMatch(
+      /inset 0 0 0 calc\(1px \/ var\(--discoveryGraphZoom\)\)/
+    );
   });
 });

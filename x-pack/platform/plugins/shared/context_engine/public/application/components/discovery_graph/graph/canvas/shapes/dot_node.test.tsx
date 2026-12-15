@@ -9,7 +9,7 @@ import { EuiProvider } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import React from 'react';
-import { KI_LABEL_MIN_RADIUS_PX } from '../../../constants';
+import { LEVELS } from '../../levels';
 import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 import { DotNode } from './dot_node';
 
@@ -93,7 +93,7 @@ describe('DotNode', () => {
     const img = screen.getByRole('img', { name: KI_DATA.label });
     expect(img).not.toHaveAttribute('title');
     expect(screen.getByText(KI_DATA.label)).toBeInTheDocument();
-    expect(mockUseIsLargeOnScreen).toHaveBeenCalledWith(KI_DATA.r, KI_LABEL_MIN_RADIUS_PX);
+    expect(mockUseIsLargeOnScreen).toHaveBeenCalledWith(KI_DATA.r, LEVELS.ki.labelMinRadiusPx);
   });
 
   it('does not show the visible label when isLabelVisible is false, even if useIsLargeOnScreen is true', () => {
@@ -119,6 +119,17 @@ describe('DotNode', () => {
       pointerEvents: 'auto',
     });
     expect(dot.parentElement).toHaveStyle({ pointerEvents: 'none' });
+  });
+
+  it('outlines the dot with box-shadow instead of border', () => {
+    mockUseIsLargeOnScreen.mockReturnValue(false);
+
+    renderDotNode(KI_DATA);
+
+    const dot = screen.getByRole('img', { name: KI_DATA.label });
+    expect(window.getComputedStyle(dot).boxShadow).toMatch(
+      /0 0 0 calc\(1px \/ var\(--discoveryGraphZoom\)\)/
+    );
   });
 
   it('uses the same dot width for different label-room radii when dotR matches', () => {
