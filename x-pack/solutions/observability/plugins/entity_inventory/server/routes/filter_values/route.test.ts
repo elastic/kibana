@@ -151,6 +151,32 @@ describe(ENDPOINT, () => {
     });
   });
 
+  describe('query', () => {
+    it.each(['kuery', 'lucene'])('accepts a %s query', (language) => {
+      const body = { ...VALID, query: { language, query: 'kubernetes.namespace: default' } };
+
+      expect(parseRequest(body)).toMatchObject({ success: true, data: { body } });
+    });
+
+    it('accepts an empty query, which means no query', () => {
+      expect(parseRequest({ ...VALID, query: { language: 'kuery', query: '' } })?.success).toBe(
+        true
+      );
+    });
+
+    it.each([
+      ['an unknown language', { language: 'sql', query: 'a' }],
+      ['no language', { query: 'a' }],
+      ['no query text', { language: 'kuery' }],
+      ['a query text that is not text', { language: 'kuery', query: 5 }],
+      ['an over-long query text', { language: 'kuery', query: 'a'.repeat(2049) }],
+      ['an unknown key', { language: 'kuery', query: 'a', dsl: {} }],
+      ['a query that is only text', 'kubernetes.namespace: default'],
+    ])('rejects %s', (_label, query) => {
+      expect(parseRequest({ ...VALID, query })?.success).toBe(false);
+    });
+  });
+
   describe('limit and window', () => {
     it.each([1, 9999])('accepts limit %i', (limit) => {
       expect(parseRequest({ ...VALID, limit })?.success).toBe(true);
