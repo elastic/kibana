@@ -12,13 +12,13 @@ import { loggingSystemMock, savedObjectsClientMock } from '@kbn/core/server/mock
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { UserConnectorTokenClient } from './user_connector_token_client';
 import { EarsRequestError } from './ears/ears_request_error';
-import { revokeEarsCredentials } from './ears/revoke_ears_credentials';
+import { revokeEarsCredentialsBatch } from './ears/revoke_ears_credentials';
 import { actionsConfigMock } from '../actions_config.mock';
 import type { Logger } from '@kbn/core/server';
 import type { UserConnectorToken } from '../types';
 
-const mockRevokeEarsCredentials = revokeEarsCredentials as jest.MockedFunction<
-  typeof revokeEarsCredentials
+const mockRevokeEarsCredentialsBatch = revokeEarsCredentialsBatch as jest.MockedFunction<
+  typeof revokeEarsCredentialsBatch
 >;
 
 const logger = loggingSystemMock.create().get() as jest.Mocked<Logger>;
@@ -46,7 +46,9 @@ beforeEach(() => {
   clock.reset();
   jest.resetAllMocks();
   jest.restoreAllMocks();
-  mockRevokeEarsCredentials.mockResolvedValue({ earsRequestIds: [], errors: [] });
+  mockRevokeEarsCredentialsBatch.mockImplementation(async ({ credentialsList }) =>
+    credentialsList.map(() => ({ earsRequestIds: [], errors: [] }))
+  );
   userClient = new UserConnectorTokenClient({
     unsecuredSavedObjectsClient,
     encryptedSavedObjectsClient,
@@ -566,17 +568,14 @@ describe('UserConnectorTokenClient', () => {
         provider: 'test-provider',
       });
 
-      expect(mockRevokeEarsCredentials).toHaveBeenCalledTimes(2);
-      expect(mockRevokeEarsCredentials).toHaveBeenCalledWith(
+      expect(mockRevokeEarsCredentialsBatch).toHaveBeenCalledTimes(1);
+      expect(mockRevokeEarsCredentialsBatch).toHaveBeenCalledWith(
         expect.objectContaining({
           provider: 'test-provider',
-          credentials: { accessToken: 'access-token-1', refreshToken: 'refresh-token-1' },
-        })
-      );
-      expect(mockRevokeEarsCredentials).toHaveBeenCalledWith(
-        expect.objectContaining({
-          provider: 'test-provider',
-          credentials: { accessToken: 'access-token-2' },
+          credentialsList: [
+            { accessToken: 'access-token-1', refreshToken: 'refresh-token-1' },
+            { accessToken: 'access-token-2' },
+          ],
         })
       );
       expect(
@@ -616,7 +615,7 @@ describe('UserConnectorTokenClient', () => {
         provider: 'test-provider',
       });
 
-      expect(mockRevokeEarsCredentials).not.toHaveBeenCalled();
+      expect(mockRevokeEarsCredentialsBatch).not.toHaveBeenCalled();
       expect(logger.error).toHaveBeenCalledWith(
         expect.stringContaining('Invalid OAuth credentials shape')
       );
@@ -655,9 +654,10 @@ describe('UserConnectorTokenClient', () => {
       ]);
       mockEmptyDeletion();
 
-      mockRevokeEarsCredentials
-        .mockRejectedValueOnce(new Error('provider timeout'))
-        .mockResolvedValueOnce({ earsRequestIds: [], errors: [] });
+      mockRevokeEarsCredentialsBatch.mockResolvedValueOnce([
+        { earsRequestIds: [], errors: [new Error('provider timeout')] },
+        { earsRequestIds: [], errors: [] },
+      ]);
 
       await userClient.deleteAllConnectorTokens({
         connectorId: '123',
@@ -665,13 +665,16 @@ describe('UserConnectorTokenClient', () => {
         provider: 'test-provider',
       });
 
-      expect(mockRevokeEarsCredentials).toHaveBeenCalledTimes(2);
+      expect(mockRevokeEarsCredentialsBatch).toHaveBeenCalledTimes(1);
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('user-profile-1'));
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('provider timeout'));
-      // second user was still attempted
-      expect(mockRevokeEarsCredentials).toHaveBeenCalledWith(
-        expect.objectContaining({ credentials: { accessToken: 'access-token-2' } })
+      // the second user's tokens were part of the same revoke and are not reported as failed
+      expect(mockRevokeEarsCredentialsBatch).toHaveBeenCalledWith(
+        expect.objectContaining({
+          credentialsList: [{ accessToken: 'access-token-1' }, { accessToken: 'access-token-2' }],
+        })
       );
+      expect(logger.error).not.toHaveBeenCalledWith(expect.stringContaining('user-profile-2'));
     });
 
     test('logs a tagged revoke line per user with the EARS request ids', async () => {
@@ -692,15 +695,19 @@ describe('UserConnectorTokenClient', () => {
       mockOAuthTokensFinder([tokenFor('token-id-1', 'user-1'), tokenFor('token-id-2', 'user-2')]);
       mockEmptyDeletion();
 
-      mockRevokeEarsCredentials
-        .mockResolvedValueOnce({ earsRequestIds: ['req-a', 'req-b'], errors: [] })
-        .mockRejectedValueOnce(
-          new EarsRequestError({
-            message: 'Failed to revoke token via auth redirect service',
-            status: 502,
-            earsRequestId: 'req-502',
-          })
-        );
+      mockRevokeEarsCredentialsBatch.mockResolvedValueOnce([
+        { earsRequestIds: ['req-a', 'req-b'], errors: [] },
+        {
+          earsRequestIds: ['req-502'],
+          errors: [
+            new EarsRequestError({
+              message: 'Failed to batch revoke tokens via auth redirect service',
+              status: 502,
+              earsRequestId: 'req-502',
+            }),
+          ],
+        },
+      ]);
 
       await userClient.deleteAllConnectorTokens({
         connectorId: '123',
@@ -736,10 +743,9 @@ describe('UserConnectorTokenClient', () => {
         },
       ]);
       mockEmptyDeletion();
-      mockRevokeEarsCredentials.mockResolvedValueOnce({
-        earsRequestIds: ['req-a'],
-        errors: [new Error('provider timeout')],
-      });
+      mockRevokeEarsCredentialsBatch.mockResolvedValueOnce([
+        { earsRequestIds: ['req-a'], errors: [new Error('provider timeout')] },
+      ]);
 
       await userClient.deleteAllConnectorTokens({
         connectorId: '123',
@@ -779,10 +785,9 @@ describe('UserConnectorTokenClient', () => {
         status: 502,
         earsRequestId: 'req-502',
       });
-      mockRevokeEarsCredentials.mockResolvedValueOnce({
-        earsRequestIds: ['req-a', 'req-502'],
-        errors: [failure],
-      });
+      mockRevokeEarsCredentialsBatch.mockResolvedValueOnce([
+        { earsRequestIds: ['req-a', 'req-502'], errors: [failure] },
+      ]);
 
       await userClient.deleteAllConnectorTokens({
         connectorId: '123',
@@ -813,11 +818,11 @@ describe('UserConnectorTokenClient', () => {
         provider: 'test-provider',
       });
 
-      expect(mockRevokeEarsCredentials).not.toHaveBeenCalled();
+      expect(mockRevokeEarsCredentialsBatch).not.toHaveBeenCalled();
       expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('Failed to fetch/decrypt'));
     });
 
-    test('skipRevocation: true deletes all local tokens without calling revokeEarsCredentials', async () => {
+    test('skipRevocation: true deletes all local tokens without calling revokeEarsCredentialsBatch', async () => {
       unsecuredSavedObjectsClient.find
         .mockResolvedValueOnce({
           total: 2,
@@ -861,7 +866,7 @@ describe('UserConnectorTokenClient', () => {
         skipRevocation: true,
       });
 
-      expect(mockRevokeEarsCredentials).not.toHaveBeenCalled();
+      expect(mockRevokeEarsCredentialsBatch).not.toHaveBeenCalled();
       expect(
         encryptedSavedObjectsClient.createPointInTimeFinderDecryptedAsInternalUser
       ).not.toHaveBeenCalled();
@@ -1240,9 +1245,11 @@ describe('UserConnectorTokenClient', () => {
           connectorId: '123',
         });
 
-        expect(mockRevokeEarsCredentials).toHaveBeenCalledWith({
+        expect(mockRevokeEarsCredentialsBatch).toHaveBeenCalledWith({
           provider: 'google',
-          credentials: { accessToken: 'Bearer access-token-1', refreshToken: 'refresh-token-1' },
+          credentialsList: [
+            { accessToken: 'Bearer access-token-1', refreshToken: 'refresh-token-1' },
+          ],
           configurationUtilities,
           logger,
         });
@@ -1342,15 +1349,10 @@ describe('UserConnectorTokenClient', () => {
 
         await userClient.deleteAllConnectorTokens({ connectorId: '123' });
 
-        expect(mockRevokeEarsCredentials).toHaveBeenCalledWith({
+        expect(mockRevokeEarsCredentialsBatch).toHaveBeenCalledTimes(1);
+        expect(mockRevokeEarsCredentialsBatch).toHaveBeenCalledWith({
           provider: 'google',
-          credentials: { accessToken: 'Bearer token-a' },
-          configurationUtilities,
-          logger,
-        });
-        expect(mockRevokeEarsCredentials).toHaveBeenCalledWith({
-          provider: 'google',
-          credentials: { accessToken: 'Bearer token-b' },
+          credentialsList: [{ accessToken: 'Bearer token-a' }, { accessToken: 'Bearer token-b' }],
           configurationUtilities,
           logger,
         });
@@ -1376,7 +1378,7 @@ describe('UserConnectorTokenClient', () => {
           connectorId: '123',
         });
 
-        expect(mockRevokeEarsCredentials).not.toHaveBeenCalled();
+        expect(mockRevokeEarsCredentialsBatch).not.toHaveBeenCalled();
         expect(logger.debug).toHaveBeenCalledWith(
           expect.stringContaining('No revoke endpoint available')
         );
@@ -1425,7 +1427,7 @@ describe('UserConnectorTokenClient', () => {
           connectorId: '123',
         });
 
-        expect(mockRevokeEarsCredentials).toHaveBeenCalledWith(
+        expect(mockRevokeEarsCredentialsBatch).toHaveBeenCalledWith(
           expect.objectContaining({ provider: 'google' })
         );
       });
@@ -1446,7 +1448,7 @@ describe('UserConnectorTokenClient', () => {
           userClient.deleteConnectorTokens({ profileUid: 'user-profile-123', connectorId: '123' })
         ).resolves.toBeUndefined();
 
-        expect(mockRevokeEarsCredentials).not.toHaveBeenCalled();
+        expect(mockRevokeEarsCredentialsBatch).not.toHaveBeenCalled();
       });
 
       test('throws when SO deletion fails after successful revocation', async () => {
@@ -1491,7 +1493,7 @@ describe('UserConnectorTokenClient', () => {
           userClient.deleteConnectorTokens({ profileUid: 'user-profile-123', connectorId: '123' })
         ).rejects.toThrow('SO delete failed');
 
-        expect(mockRevokeEarsCredentials).toHaveBeenCalledTimes(1);
+        expect(mockRevokeEarsCredentialsBatch).toHaveBeenCalledTimes(1);
         expect(logger.error).toHaveBeenCalledWith(
           expect.stringContaining('Failed to delete user_connector_token records')
         );
@@ -1534,7 +1536,7 @@ describe('UserConnectorTokenClient', () => {
             updatedAt: new Date().toISOString(),
           },
         });
-        mockRevokeEarsCredentials.mockRejectedValueOnce(new Error('revoke failed'));
+        mockRevokeEarsCredentialsBatch.mockRejectedValueOnce(new Error('revoke failed'));
 
         await userClient.deleteConnectorTokens({
           profileUid: 'user-profile-123',
@@ -1547,7 +1549,7 @@ describe('UserConnectorTokenClient', () => {
         );
       });
 
-      test('skipRevocation: true deletes the local token without calling revokeEarsCredentials', async () => {
+      test('skipRevocation: true deletes the local token without calling revokeEarsCredentialsBatch', async () => {
         unsecuredSavedObjectsClient.delete.mockResolvedValue({});
         unsecuredSavedObjectsClient.find.mockResolvedValueOnce({
           total: 1,
@@ -1579,7 +1581,7 @@ describe('UserConnectorTokenClient', () => {
           skipRevocation: true,
         });
 
-        expect(mockRevokeEarsCredentials).not.toHaveBeenCalled();
+        expect(mockRevokeEarsCredentialsBatch).not.toHaveBeenCalled();
         expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
         expect(unsecuredSavedObjectsClient.delete).toHaveBeenCalledWith(
           'user_connector_token',

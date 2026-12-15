@@ -27,6 +27,7 @@ export interface EarsEndpoints {
   tokenEndpoint: string;
   refreshEndpoint: string;
   revokeEndpoint: string;
+  revokeBatchEndpoint: string;
 }
 
 export function getEarsEndpointsForProvider(provider: string | undefined): EarsEndpoints {
@@ -42,5 +43,6 @@ export function getEarsEndpointsForProvider(provider: string | undefined): EarsE
     tokenEndpoint: `${EARS_API_VERSION}/${provider}/oauth/token`,
     refreshEndpoint: `${EARS_API_VERSION}/${provider}/oauth/refresh`,
     revokeEndpoint: `${EARS_API_VERSION}/${provider}/oauth/revoke`,
+    revokeBatchEndpoint: `${EARS_API_VERSION}/${provider}/oauth/revoke-batch`,
   };
 }
