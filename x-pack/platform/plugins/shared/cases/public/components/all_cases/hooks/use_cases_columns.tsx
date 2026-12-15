@@ -69,7 +69,7 @@ export interface GetCasesColumn {
   isLoadingDisabledCases?: boolean;
 }
 
-export interface UseCasesColumnsReturnValue {
+interface UseCasesColumnsReturnValue {
   columns: CasesColumns[];
   isLoadingColumns: boolean;
   rowHeader: string;

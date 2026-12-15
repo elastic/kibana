@@ -21,7 +21,7 @@ interface MarkdownEditorProps extends EditorBaseProps {
   value: string;
 }
 
-export type EuiMarkdownEditorRef = ElementRef<typeof EuiMarkdownEditor>;
+type EuiMarkdownEditorRef = ElementRef<typeof EuiMarkdownEditor>;
 
 const MarkdownEditorComponent = forwardRef<MarkdownEditorRef, MarkdownEditorProps>(
   (

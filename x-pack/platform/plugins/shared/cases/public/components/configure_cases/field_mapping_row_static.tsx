@@ -15,7 +15,7 @@ import type {
   ConnectorMappingTarget,
 } from '../../containers/configure/types';
 
-export interface RowProps {
+interface RowProps {
   isLoading: boolean;
   casesField: ConnectorMappingSource;
   selectedActionType: ConnectorMappingActionType;

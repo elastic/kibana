@@ -7,10 +7,6 @@
 
 import { i18n } from '@kbn/i18n';
 
-export const BACK_TO_ALL = i18n.translate('xpack.cases.caseView.backLabel', {
-  defaultMessage: 'Back to cases',
-});
-
 export const CANCEL = i18n.translate('xpack.cases.caseView.cancel', {
   defaultMessage: 'Cancel',
 });
@@ -87,14 +83,6 @@ export const CLOSED_ON = i18n.translate('xpack.cases.caseView.closedOn', {
   defaultMessage: 'Closed on',
 });
 
-export const REPORTER = i18n.translate('xpack.cases.caseView.reporterLabel', {
-  defaultMessage: 'Reporter',
-});
-
-export const PARTICIPANTS = i18n.translate('xpack.cases.caseView.particpantsLabel', {
-  defaultMessage: 'Participants',
-});
-
 export const CREATE_CASE_TITLE = i18n.translate('xpack.cases.caseView.create', {
   defaultMessage: 'Create case',
 });
@@ -107,20 +95,6 @@ export const DESCRIPTION_REQUIRED = i18n.translate(
   'xpack.cases.createCase.descriptionFieldRequiredError',
   {
     defaultMessage: 'A description is required.',
-  }
-);
-
-export const SOLUTION_REQUIRED = i18n.translate(
-  'xpack.cases.createCase.solutionFieldRequiredError',
-  {
-    defaultMessage: 'A solution is required',
-  }
-);
-
-export const ARIA_KEYPAD_LEGEND = i18n.translate(
-  'xpack.cases.createCase.ariaKeypadSolutionSelection',
-  {
-    defaultMessage: 'Single solution select',
   }
 );
 
@@ -211,21 +185,6 @@ export const ACTIONS_BUTTON_ARIA_LABEL = (title: string) =>
     },
   });
 
-export const NO_TAGS_AVAILABLE = i18n.translate('xpack.cases.allCases.noTagsAvailable', {
-  defaultMessage: 'No tags available',
-});
-
-export const NO_REPORTERS_AVAILABLE = i18n.translate('xpack.cases.caseView.noReportersAvailable', {
-  defaultMessage: 'No reporters available.',
-});
-
-export const NO_CATEGORIES_AVAILABLE = i18n.translate(
-  'xpack.cases.allCases.noCategoriesAvailable',
-  {
-    defaultMessage: 'No categories available',
-  }
-);
-
 export const COMMENTS = i18n.translate('xpack.cases.allCases.comments', {
   defaultMessage: 'Comments',
 });
@@ -236,14 +195,6 @@ export const TAGS_HELP = i18n.translate('xpack.cases.createCase.fieldTagsHelpTex
 
 export const TAGS_EMPTY_ERROR = i18n.translate('xpack.cases.createCase.fieldTagsEmptyError', {
   defaultMessage: 'A tag must contain at least one non-space character.',
-});
-
-export const NO_TAGS = i18n.translate('xpack.cases.caseView.noTags', {
-  defaultMessage: 'No tags are added',
-});
-
-export const NO_CATEGORIES = i18n.translate('xpack.cases.caseView.noCategories', {
-  defaultMessage: 'No category is added',
 });
 
 export const TITLE_REQUIRED = i18n.translate('xpack.cases.createCase.titleFieldRequiredError', {
@@ -364,16 +315,8 @@ export const EXTRACT_OBSERVABLES_HELP = i18n.translate(
   }
 );
 
-export const ALERT = i18n.translate('xpack.cases.common.alertLabel', {
-  defaultMessage: 'Alert',
-});
-
 export const ALERTS = i18n.translate('xpack.cases.common.alertsLabel', {
   defaultMessage: 'Alerts',
-});
-
-export const ALERT_ADDED_TO_CASE = i18n.translate('xpack.cases.common.alertAddedToCase', {
-  defaultMessage: 'added to case',
 });
 
 export const EVENTS = i18n.translate('xpack.cases.common.eventsLabel', {
@@ -473,7 +416,7 @@ export const ADD_TAG_CUSTOM_OPTION_LABEL = (searchValue: string) =>
     values: { searchValue },
   });
 
-export const ADD_CATEGORY_CUSTOM_OPTION_LABEL = (searchValue: string) =>
+const ADD_CATEGORY_CUSTOM_OPTION_LABEL = (searchValue: string) =>
   i18n.translate('xpack.cases.configure.addCategoryCustomOptionLabel', {
     defaultMessage: 'Add {searchValue} as a category',
     values: { searchValue },

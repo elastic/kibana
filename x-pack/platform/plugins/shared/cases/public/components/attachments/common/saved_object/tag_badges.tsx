@@ -16,7 +16,7 @@ type Tag = NonNullable<ReturnType<SavedObjectsTaggingApi['ui']['getTag']>>;
 /** Max number of tags shown inline before collapsing the rest into a "+N" badge. */
 const MAX_INLINE_TAGS = 4;
 
-export interface TagBadgesProps {
+interface TagBadgesProps {
   references: SavedObjectReference[] | undefined;
   taggingApi: SavedObjectsTaggingApi | undefined;
   /** Used to namespace `data-test-subj` attributes so multiple cards don't collide. */

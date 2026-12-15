@@ -9,7 +9,7 @@ import type { ObservableType } from '../../common/types/domain';
 import { OBSERVABLE_TYPES_BUILTIN } from '../../common/constants';
 import type { CasesClient } from './client';
 
-export const getAvailableObservableTypes = async (casesClient: CasesClient, owner: string) => {
+const getAvailableObservableTypes = async (casesClient: CasesClient, owner: string) => {
   const configurations = await casesClient.configure.get({
     owner,
   });

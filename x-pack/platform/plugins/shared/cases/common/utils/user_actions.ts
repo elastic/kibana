@@ -7,15 +7,10 @@
 
 import type { SnakeToCamelCase } from '../types';
 import type {
-  CategoryUserAction,
   CommentUserAction,
   ConnectorUserAction,
   CreateCaseUserAction,
-  DescriptionUserAction,
   PushedUserAction,
-  StatusUserAction,
-  TagsUserAction,
-  TitleUserAction,
   UserActionType,
 } from '../types/domain';
 import { UserActionTypes } from '../types/domain';
@@ -40,25 +35,9 @@ export const isPushedUserAction = <T extends 'snakeCase' | 'camelCase' = 'snakeC
   (userAction as PushedUserAction)?.type === UserActionTypes.pushed &&
   (userAction as PushedUserAction)?.payload?.externalService != null;
 
-export const isTitleUserAction = (userAction: unknown): userAction is TitleUserAction =>
-  (userAction as TitleUserAction)?.type === UserActionTypes.title &&
-  (userAction as TitleUserAction)?.payload?.title != null;
-
-export const isStatusUserAction = (userAction: unknown): userAction is StatusUserAction =>
-  (userAction as StatusUserAction)?.type === UserActionTypes.status &&
-  (userAction as StatusUserAction)?.payload?.status != null;
-
-export const isTagsUserAction = (userAction: unknown): userAction is TagsUserAction =>
-  (userAction as TagsUserAction)?.type === UserActionTypes.tags &&
-  (userAction as TagsUserAction)?.payload?.tags != null;
-
 export const isCommentUserAction = (userAction: unknown): userAction is CommentUserAction =>
   (userAction as CommentUserAction)?.type === UserActionTypes.comment &&
   (userAction as CommentUserAction)?.payload?.comment != null;
-
-export const isDescriptionUserAction = (userAction: unknown): userAction is DescriptionUserAction =>
-  (userAction as DescriptionUserAction)?.type === UserActionTypes.description &&
-  (userAction as DescriptionUserAction)?.payload?.description != null;
 
 export const isCreateCaseUserAction = (userAction: unknown): userAction is CreateCaseUserAction =>
   (userAction as CreateCaseUserAction)?.type === UserActionTypes.create_case &&
@@ -72,7 +51,3 @@ export const isCreateCaseUserAction = (userAction: unknown): userAction is Creat
 
 export const isUserActionType = (field: string): field is UserActionType =>
   UserActionTypes[field as UserActionType] != null;
-
-export const isCategoryUserAction = (userAction: unknown): userAction is CategoryUserAction =>
-  (userAction as CategoryUserAction)?.type === UserActionTypes.category &&
-  (userAction as CategoryUserAction)?.payload?.category !== undefined;

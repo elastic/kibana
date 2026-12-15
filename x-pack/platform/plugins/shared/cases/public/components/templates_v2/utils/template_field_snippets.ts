@@ -14,7 +14,7 @@ import { FIELD_TYPE_TITLES } from './field_type_titles';
  * offers as a completion. `body` is serialized to YAML with `${n:placeholder}` tab stops the author
  * tabs through. See jsonSchema.d.ts in yaml-language-server.
  */
-export interface DefaultSnippet {
+interface DefaultSnippet {
   label: string;
   description?: string;
   body: unknown;

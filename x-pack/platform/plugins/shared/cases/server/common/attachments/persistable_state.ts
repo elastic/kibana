@@ -74,18 +74,14 @@ const getStateFromUnifiedData = (
 };
 
 // ---- Request layer (API / DTO) ----
-export function isLegacyPayloadPersistableStateAttachment(
-  attachment: AttachmentRequestV2
-): boolean {
+function isLegacyPayloadPersistableStateAttachment(attachment: AttachmentRequestV2): boolean {
   return (
     isLegacyPersistableState(attachment) &&
     isPersistableType(attachment.persistableStateAttachmentTypeId)
   );
 }
 
-export function isUnifiedPayloadPersistableStateAttachment(
-  attachment: AttachmentRequestV2
-): boolean {
+function isUnifiedPayloadPersistableStateAttachment(attachment: AttachmentRequestV2): boolean {
   return (
     isRecord(attachment) &&
     typeof attachment.type === 'string' &&
@@ -94,7 +90,7 @@ export function isUnifiedPayloadPersistableStateAttachment(
   );
 }
 
-export function toUnifiedPayloadPersistableStateAttachment(
+function toUnifiedPayloadPersistableStateAttachment(
   attachment: AttachmentRequestV2
 ): UnifiedAttachmentPayload {
   if (
@@ -115,7 +111,7 @@ export function toUnifiedPayloadPersistableStateAttachment(
   return attachment as unknown as UnifiedAttachmentPayload;
 }
 
-export function toLegacyPayloadPersistableStateAttachment(
+function toLegacyPayloadPersistableStateAttachment(
   unifiedPayload: AttachmentRequestV2
 ): AttachmentRequest {
   if (isRecord(unifiedPayload) && typeof unifiedPayload.type === 'string') {

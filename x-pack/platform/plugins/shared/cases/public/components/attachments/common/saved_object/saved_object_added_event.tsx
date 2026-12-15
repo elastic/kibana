@@ -11,7 +11,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { useSavedObjectInAppUrl } from './use_saved_object_in_app_url';
 import { UNTITLED } from './translations';
 
-export interface SavedObjectAddedEventProps {
+interface SavedObjectAddedEventProps {
   soType: string;
   /** Foreign SO id (matches the `attachmentId` field on the SO attachment payload). */
   attachmentId: string;

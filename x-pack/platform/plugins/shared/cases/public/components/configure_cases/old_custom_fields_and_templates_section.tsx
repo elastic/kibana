@@ -83,7 +83,7 @@ const addNewCustomFieldToTemplates = ({
   });
 };
 
-export interface OldCustomFieldsAndTemplatesSectionProps {
+interface OldCustomFieldsAndTemplatesSectionProps {
   configurationId: string;
   configurationVersion: string;
   closureType: ClosureType;

@@ -34,7 +34,7 @@ import type { CasesAnalyticsV2WriterContract } from '../writer';
 
 const PAGE_SIZE = 250;
 
-export interface RunIncrementalIdBackfillDeps {
+interface RunIncrementalIdBackfillDeps {
   esClient: ElasticsearchClient;
   savedObjectsClient: SavedObjectsClientContract;
   writer: CasesAnalyticsV2WriterContract;
@@ -54,7 +54,7 @@ export interface RunIncrementalIdBackfillDeps {
   startAfter?: string;
 }
 
-export interface RunIncrementalIdBackfillResult {
+interface RunIncrementalIdBackfillResult {
   repaired: number;
   completed: boolean;
   /** Set when `completed` is false: the `case.id` to pass as `startAfter` next run. */

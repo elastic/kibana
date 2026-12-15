@@ -195,5 +195,3 @@ export const useStatusAction = ({
     isUpdatingStatus,
   };
 };
-
-export type UseStatusAction = ReturnType<typeof useStatusAction>;

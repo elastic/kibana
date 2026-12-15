@@ -43,7 +43,7 @@ import {
  */
 
 /** Matches the persisted case customFields shape (`CasePersistedCustomFields`). */
-export interface LegacyCaseCustomField {
+interface LegacyCaseCustomField {
   key: string;
   type: string;
   value: unknown;
@@ -107,7 +107,7 @@ export const buildActiveLinkMaps = (
   return maps;
 };
 
-export interface PairedFieldsResult {
+interface PairedFieldsResult {
   /**
    * The full customFields array to persist, or `undefined` when pairing did
    * not change the v1 side (callers keep persisting their own base array).

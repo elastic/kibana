@@ -26,5 +26,3 @@ export const useGetCaseUsers = (caseId: string) => {
     }
   );
 };
-
-export type UseGetCaseUsers = ReturnType<typeof useGetCaseUsers>;

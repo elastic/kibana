@@ -32,5 +32,3 @@ export const CommentAttachmentPayloadSchema = z
     data: CommentAttachmentDataSchema,
   })
   .strict();
-
-export type CommentAttachmentPayload = z.infer<typeof CommentAttachmentPayloadSchema>;

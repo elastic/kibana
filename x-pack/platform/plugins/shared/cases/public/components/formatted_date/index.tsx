@@ -28,11 +28,7 @@ export const PreferenceFormattedDate = React.memo<{
 
 PreferenceFormattedDate.displayName = 'PreferenceFormattedDate';
 
-export const PreferenceFormattedDateFromPrimitive = ({
-  value,
-}: {
-  value?: string | number | null;
-}) => {
+const PreferenceFormattedDateFromPrimitive = ({ value }: { value?: string | number | null }) => {
   if (value == null) {
     return getOrEmptyTagFromValue(value);
   }
@@ -51,7 +47,7 @@ PreferenceFormattedDateFromPrimitive.displayName = 'PreferenceFormattedDateFromP
  * configuration (sub) setting, a string array that contains two entries
  * like the following example: `['P1DT', 'YYYY-MM-DD']`.
  */
-export const isP1DTFormatterSetting = (formatNameFormatterPair?: string[]) =>
+const isP1DTFormatterSetting = (formatNameFormatterPair?: string[]) =>
   Array.isArray(formatNameFormatterPair) &&
   formatNameFormatterPair[0] === 'P1DT' &&
   formatNameFormatterPair.length === 2;
@@ -63,7 +59,7 @@ export const isP1DTFormatterSetting = (formatNameFormatterPair?: string[]) =>
  * If the `P1DT` format is not specified in the `dateFormat:scaled` setting,
  * the fallback format `YYYY-MM-DD` will be applied
  */
-export const PreferenceFormattedP1DTDate = React.memo<{ value: Date }>(({ value }) => {
+const PreferenceFormattedP1DTDate = React.memo<{ value: Date }>(({ value }) => {
   /**
    * A fallback "format name / formatter" 2-tuple for the `P1DT` formatter, which is
    * one of many such pairs expected to be contained in the `dateFormat:scaled`
@@ -160,7 +156,7 @@ FormattedRelativePreferenceDate.displayName = 'FormattedRelativePreferenceDate';
  * Renders a preceding label according to under/over one hour
  */
 
-export const FormattedRelativePreferenceLabel = ({
+const FormattedRelativePreferenceLabel = ({
   value,
   preferenceLabel,
   relativeLabel,

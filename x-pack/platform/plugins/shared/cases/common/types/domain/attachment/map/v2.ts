@@ -5,12 +5,12 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { MAP_ATTACHMENT_TYPE, MAP_SO_TYPE } from '../../../../constants/attachments';
 import { MAX_TITLE_LENGTH } from '../../../../constants';
 import { buildSavedObjectMetadataSchema, TimeRangeSchema } from '../saved_object/v2';
 
-export const MapAttachmentMetadataSchema = buildSavedObjectMetadataSchema(MAP_SO_TYPE);
+const MapAttachmentMetadataSchema = buildSavedObjectMetadataSchema(MAP_SO_TYPE);
 
 /**
  * Structural subset of `MapAttributes` (the CM/REST format the maps content
@@ -32,27 +32,31 @@ export const MapAttachmentMetadataSchema = buildSavedObjectMetadataSchema(MAP_SO
  * maps types are reachable) and fails typecheck if maps drops or renames any
  * of the fields we forward here.
  */
-export const MapAttributesSnapshotSchema = z
-  .object({
-    title: z.string().max(MAX_TITLE_LENGTH).optional(),
-    layers: z.array(z.unknown()).optional(),
-    center: z.object({ lat: z.number(), lon: z.number() }).strict().optional(),
-    zoom: z.number().optional(),
-    settings: z.record(z.string(), z.unknown()).optional(),
-    isLayerTOCOpen: z.boolean().optional(),
-  })
-  .loose();
+const MapAttributesSnapshotSchema = lazySchema(() =>
+  z
+    .object({
+      title: z.string().max(MAX_TITLE_LENGTH).optional(),
+      layers: z.array(z.unknown()).optional(),
+      center: z.object({ lat: z.number(), lon: z.number() }).strict().optional(),
+      zoom: z.number().optional(),
+      settings: z.record(z.string(), z.unknown()).optional(),
+      isLayerTOCOpen: z.boolean().optional(),
+    })
+    .loose()
+);
 
 /**
  * `attributes` is required when `data` is present so the renderer can always
  * embed inline; `timeRange` is an optional override on top of the snapshot.
  */
-export const MapAttachmentDataSchema = z
-  .object({
-    attributes: MapAttributesSnapshotSchema,
-    timeRange: TimeRangeSchema.optional(),
-  })
-  .strict();
+const MapAttachmentDataSchema = lazySchema(() =>
+  z
+    .object({
+      attributes: MapAttributesSnapshotSchema,
+      timeRange: TimeRangeSchema.optional(),
+    })
+    .strict()
+);
 
 export const MapAttachmentPayloadSchema = z
   .object({

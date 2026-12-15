@@ -49,5 +49,3 @@ export const useGetIssueTypes = ({ http, connector }: Props) => {
     }
   );
 };
-
-export type UseGetIssueTypes = ReturnType<typeof useGetIssueTypes>;

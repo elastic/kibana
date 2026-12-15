@@ -67,5 +67,3 @@ export const useGetIssues = ({ http, actionConnector, query, onDebounce = noop }
     }
   );
 };
-
-export type UseGetIssues = ReturnType<typeof useGetIssues>;

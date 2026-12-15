@@ -26,7 +26,7 @@ import { UserPicker } from './controls/user_picker';
 import { MarkdownDisplay } from './controls/markdown_display';
 
 // NOTE: this guarantees the control will receive props aligned with the schema plus condition render props
-export type FieldMap = {
+type FieldMap = {
   [K in FieldType]: FC<Extract<z.infer<typeof FieldSchema>, { control: K }> & ConditionRenderProps>;
 };
 

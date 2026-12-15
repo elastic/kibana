@@ -73,13 +73,6 @@ export const findCasesContainingAllDocumentsRoute = createCasesRoute({
   },
 });
 
-export const isStringOrArray = (value: unknown): value is string | string[] => {
-  return (
-    typeof value === 'string' ||
-    (Array.isArray(value) && value.every((item) => typeof item === 'string'))
-  );
-};
-
 export const processCase = async (
   casesClient: CasesClient,
   caseId: string,

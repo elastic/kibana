@@ -31,8 +31,6 @@ const OutputSchema = z.object({
 type BulkDeleteObservablesStepInputSchema = typeof InputSchema;
 type BulkDeleteObservablesStepOutputSchema = typeof OutputSchema;
 
-export type BulkDeleteObservablesStepInput = z.infer<typeof InputSchema>;
-
 export const bulkDeleteObservablesStepCommonDefinition: CommonStepDefinition<
   BulkDeleteObservablesStepInputSchema,
   BulkDeleteObservablesStepOutputSchema

@@ -9,7 +9,7 @@ import type { SavedObjectReference } from '@kbn/core-saved-objects-common/src/se
 import type { SavedObjectAttachmentType, SupportedSavedObjectType } from './helpers';
 import type { AttachmentUIV2 } from '../../../../../common/ui/types';
 
-export interface SavedObjectMeta {
+interface SavedObjectMeta {
   icon?: string;
   title?: string;
   inAppUrl?: { path: string; uiCapabilitiesPath: string };

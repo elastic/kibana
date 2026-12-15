@@ -19,5 +19,3 @@ const transformConfiguration = (data: CasesConfigurationUI[] | null): CasesConfi
 
 export const useGetAllCaseConfigurations = () =>
   useGetCaseConfigurationsQuery<CasesConfigurationUI[]>({ select: transformConfiguration });
-
-export type UseGetAllCaseConfigurations = ReturnType<typeof useGetAllCaseConfigurations>;

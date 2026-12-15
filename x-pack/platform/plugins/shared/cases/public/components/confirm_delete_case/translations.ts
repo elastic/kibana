@@ -8,12 +8,6 @@
 import { i18n } from '@kbn/i18n';
 export * from '../../common/translations';
 
-export const DELETE_TITLE = (caseTitle: string) =>
-  i18n.translate('xpack.cases.confirmDeleteCase.deleteTitle', {
-    values: { caseTitle },
-    defaultMessage: 'Delete "{caseTitle}"',
-  });
-
 export const CONFIRM_QUESTION = (quantity: number) =>
   i18n.translate('xpack.cases.confirmDeleteCase.confirmQuestion', {
     values: { quantity },

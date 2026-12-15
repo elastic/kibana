@@ -147,7 +147,7 @@ export const registerRepairedLegacyKey = (
   push(indexes.byLegacyKey, legacyKey, linkable);
 };
 
-export type LegacyFieldResolution =
+type LegacyFieldResolution =
   | {
       status: 'resolved';
       link: LinkableFieldDefinition;

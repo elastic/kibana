@@ -17,7 +17,7 @@ import { useCasesContext } from '../cases_context/use_cases_context';
 import { ObservablesBulkActions } from './observables_bulk_actions';
 import * as i18n from './translations';
 
-export interface ObservablesUtilityBarProps {
+interface ObservablesUtilityBarProps {
   caseData: CaseUI;
   isLoading: boolean;
   onExtractObservablesChanged: (isOn: boolean) => void;

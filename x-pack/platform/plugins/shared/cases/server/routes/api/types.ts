@@ -30,11 +30,6 @@ export interface RegisterRoutesDeps {
   telemetryUsageCounter?: TelemetryUsageCounter;
 }
 
-export interface TotalCommentByCase {
-  caseId: string;
-  totalComments: number;
-}
-
 interface CaseRouteHandlerArguments<P, Q, B> {
   request: KibanaRequest<P, Q, B>;
   context: CasesRequestHandlerContext;

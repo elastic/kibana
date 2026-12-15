@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { UseQueryResult } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import type { UserProfile } from '@kbn/security-plugin/common';
 import * as i18n from '../translations';
@@ -41,5 +40,3 @@ export const useGetCurrentUserProfile = () => {
     }
   );
 };
-
-export type UseGetCurrentUserProfile = UseQueryResult<UserProfile, ServerError>;

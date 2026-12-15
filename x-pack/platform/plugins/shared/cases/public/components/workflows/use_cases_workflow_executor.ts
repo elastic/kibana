@@ -15,7 +15,7 @@ import { runCaseWorkflow } from './api';
 import { buildViewExecutionText, getWorkflowExecutionPath } from './use_run_workflow_on_cases';
 import * as i18n from './translations';
 
-export interface CasesWorkflowExecutorDeps {
+interface CasesWorkflowExecutorDeps {
   http: ReturnType<typeof useHttp>;
   toasts: ReturnType<typeof useToasts>;
   getAppUrl: ReturnType<typeof useAppUrl>['getAppUrl'];
@@ -23,7 +23,7 @@ export interface CasesWorkflowExecutorDeps {
   refreshCaseViewPage: () => void;
 }
 
-export interface UseCasesWorkflowExecutorParams {
+interface UseCasesWorkflowExecutorParams {
   caseId: string;
   origin: CaseWorkflowRunOrigin;
 }

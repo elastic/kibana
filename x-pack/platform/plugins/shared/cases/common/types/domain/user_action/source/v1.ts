@@ -18,18 +18,20 @@ export const ActionSourceTypes = {
   user: 'user',
 } as const;
 
-export const ActionSourceTypeSchema = z.enum([
-  ActionSourceTypes.agent,
-  ActionSourceTypes.workflow,
-  ActionSourceTypes.rule,
-  ActionSourceTypes.attack,
-  ActionSourceTypes.api,
-  ActionSourceTypes.user,
-]);
+const ActionSourceTypeSchema = lazySchema(() =>
+  z.enum([
+    ActionSourceTypes.agent,
+    ActionSourceTypes.workflow,
+    ActionSourceTypes.rule,
+    ActionSourceTypes.attack,
+    ActionSourceTypes.api,
+    ActionSourceTypes.user,
+  ])
+);
 export type ActionSourceType = z.infer<typeof ActionSourceTypeSchema>;
 
 /** Source types shown as "via …" on the activity header. `user` is filter-only. */
-export const ACTION_SOURCE_HEADER_TYPES: ReadonlySet<ActionSourceType> = new Set([
+const ACTION_SOURCE_HEADER_TYPES: ReadonlySet<ActionSourceType> = new Set([
   ActionSourceTypes.agent,
   ActionSourceTypes.workflow,
   ActionSourceTypes.rule,

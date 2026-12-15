@@ -36,8 +36,6 @@ const OutputSchema = z.object({
 type GetAllAttachmentsStepInputSchema = typeof InputSchema;
 type GetAllAttachmentsStepOutputSchema = typeof OutputSchema;
 
-export type GetAllAttachmentsStepInput = z.infer<typeof InputSchema>;
-
 export const getAllAttachmentsStepCommonDefinition: CommonStepDefinition<
   GetAllAttachmentsStepInputSchema,
   GetAllAttachmentsStepOutputSchema

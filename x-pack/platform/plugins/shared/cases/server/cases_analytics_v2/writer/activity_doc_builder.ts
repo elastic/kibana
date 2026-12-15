@@ -40,7 +40,7 @@ import type { UserActionPersistedAttributes } from '../../common/types/user_acti
  *     confusing in queries).
  *   - `attributes.source` → `source`, same shape; omitted when absent.
  */
-export interface ActivityAnalyticsDoc {
+interface ActivityAnalyticsDoc {
   '@timestamp': string;
   // Top-level scoping fields for implicit-privileges DLS, matching the cases
   // surface. `space_id` is singular — a user action lives in one space. See

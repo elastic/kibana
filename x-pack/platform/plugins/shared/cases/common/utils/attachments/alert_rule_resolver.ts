@@ -9,7 +9,7 @@ import { get } from 'lodash';
 import { ALERT_RULE_NAME, ALERT_RULE_UUID } from '@kbn/rule-data-utils';
 import { getNonEmptyField } from './string_utils';
 
-export interface AlertRulePathOverrides {
+interface AlertRulePathOverrides {
   /**
    * Additional alert field paths to consult when resolving the rule id, before
    * the default ECS path (`kibana.alert.rule.uuid`). Use this to support
@@ -45,7 +45,7 @@ const resolveFromPaths = (
  * 2) any solution-specific extra alert paths,
  * 3) the ECS `kibana.alert.rule.uuid` path on the fetched alert.
  */
-export const getRuleId = (
+const getRuleId = (
   attachmentRuleId: string | null | undefined,
   alertData?: unknown,
   options?: AlertRulePathOverrides
@@ -59,7 +59,7 @@ export const getRuleId = (
  * 2) any solution-specific extra alert paths,
  * 3) the ECS `kibana.alert.rule.name` path on the fetched alert.
  */
-export const getRuleName = (
+const getRuleName = (
   attachmentRuleName: string | null | undefined,
   alertData?: unknown,
   options?: AlertRulePathOverrides
@@ -67,12 +67,12 @@ export const getRuleName = (
   getNonEmptyField(attachmentRuleName) ??
   resolveFromPaths(alertData, options?.extraNamePaths, ALERT_RULE_NAME);
 
-export interface ResolvedRuleInfo {
+interface ResolvedRuleInfo {
   ruleId: string | null;
   ruleName: string | null;
 }
 
-export interface GetRuleInfoArgs extends AlertRulePathOverrides {
+interface GetRuleInfoArgs extends AlertRulePathOverrides {
   ruleId: string | null | undefined;
   ruleName: string | null | undefined;
   alertId?: string;

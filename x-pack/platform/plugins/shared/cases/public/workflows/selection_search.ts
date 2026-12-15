@@ -10,7 +10,7 @@ import type { SelectionOption } from '@kbn/workflows/types/latest';
 /** Maximum number of source rows scanned in browse mode (empty query) for selection search. */
 export const SELECTION_SEARCH_MAX_BROWSE_RESULTS = 15;
 
-export interface CollectSelectionSearchOptionsParams<TItem> {
+interface CollectSelectionSearchOptionsParams<TItem> {
   readonly items: readonly TItem[];
   /** True when the trimmed search string is empty (browse mode). */
   hasEmptyQuery: boolean;

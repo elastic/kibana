@@ -24,7 +24,7 @@ interface Props {
   }: Pick<CasesConfigurationUITemplate, 'caseFields' | 'key'>) => void;
 }
 
-export const TemplateSelectorComponent: React.FC<Props> = ({
+const TemplateSelectorComponent: React.FC<Props> = ({
   isLoading,
   templates,
   initialTemplate,

@@ -16,7 +16,7 @@ import { NO_ACTION_SOURCE_FILTERING_KEYWORD } from '../../../../../common/consta
 import { getActionSourceKindLabel } from '../../../user_actions/translations';
 import * as i18n from './translations';
 
-export const SOURCE_FILTER_ID = 'userActionsSource';
+const SOURCE_FILTER_ID = 'userActionsSource';
 
 const EMPTY_SOURCES: UserActionFindRequestSources[] = [];
 

@@ -34,7 +34,7 @@ import { useRegisterActivityCollapseControls } from '../user_actions/activity_co
 
 export type { DescriptionMarkdownRefObject } from './types';
 
-export interface DescriptionProps {
+interface DescriptionProps {
   caseData: CaseUI;
   isLoadingDescription: boolean;
   onUpdateField: ({ key, value, onSuccess, onError }: OnUpdateFields) => void;

@@ -10,8 +10,6 @@ import type { MakeSchemaFrom } from '@kbn/usage-collection-plugin/server';
 import type { Owner } from '../../common/constants/types';
 import type { TelemetrySavedObjectsClient } from './telemetry_saved_objects_client';
 
-export type BucketKeyString = Omit<Bucket, 'key'> & { key: string };
-
 export interface Bucket<T extends string | number = string | number> {
   doc_count: number;
   key: T;
@@ -25,11 +23,11 @@ export interface Buckets<T extends string | number = string | number> {
   buckets: Array<Bucket<T>>;
 }
 
-export interface Cardinality {
+interface Cardinality {
   value: number;
 }
 
-export type ValueCount = Cardinality;
+type ValueCount = Cardinality;
 
 export interface MaxBucketOnCaseAggregation {
   references: { cases: { max: { value: number } } };
@@ -52,14 +50,14 @@ export interface TypeString {
   type: 'keyword';
 }
 
-export interface Count {
+interface Count {
   total: number;
   monthly: number;
   weekly: number;
   daily: number;
 }
 
-export interface AssigneesFilters {
+interface AssigneesFilters {
   buckets: {
     zero: { doc_count: number };
     atLeastOne: { doc_count: number };
@@ -150,7 +148,7 @@ export type CaseAggregationResult = Record<
   totalWithMaxObservables: TotalWithMaxObservablesAggregationResult;
 };
 
-export interface Assignees {
+interface Assignees {
   total: number;
   totalWithZero: number;
   totalWithAtLeastOne: number;
@@ -167,7 +165,7 @@ export interface AttachmentTypeStats {
   average: number;
 }
 
-export type AttachmentsByType = Record<string, AttachmentTypeStats>;
+type AttachmentsByType = Record<string, AttachmentTypeStats>;
 
 /**
  * Legacy (`cases-comments`) vs unified (`cases-attachments`) attachment
@@ -188,7 +186,7 @@ export interface FileAttachmentStats {
   }>;
 }
 
-export interface AttachmentFramework {
+interface AttachmentFramework {
   attachmentFramework: {
     attachmentsByType: AttachmentsByType;
     bySavedObject: BySavedObjectStats;
@@ -204,7 +202,7 @@ export interface SolutionTelemetry extends Count, AttachmentFramework {
   totalWithMaxObservables: number;
 }
 
-export interface Status {
+interface Status {
   open: number;
   inProgress: number;
   closed: number;
@@ -228,7 +226,7 @@ export interface CustomFieldsTelemetry {
   required: number;
 }
 
-export interface CustomFieldsSolutionTelemetry {
+interface CustomFieldsSolutionTelemetry {
   customFields: CustomFieldsTelemetry;
 }
 
@@ -242,14 +240,14 @@ export interface TemplatesVersionPercentiles {
  * Sourced from `fieldCount`, counted before `$ref` resolution. Not comparable with the
  * `fieldDefinitions` totals, which drop unresolvable refs.
  */
-export interface TemplatesFieldCountTelemetry {
+interface TemplatesFieldCountTelemetry {
   total: number;
   max: number;
   average: number;
 }
 
 /** Read from the indexed `fieldDefinitions` nested field, never from the YAML definition. */
-export interface TemplatesFieldTypesTelemetry {
+interface TemplatesFieldTypesTelemetry {
   totalsByControl: Record<string, number>;
   totalsByType: Record<string, number>;
 }
@@ -258,7 +256,7 @@ export interface TemplatesFieldTypesTelemetry {
  * A case's template reference is mutable after creation, so these are current-state
  * counts rather than created-from-a-template counts.
  */
-export interface TemplatesCasesTelemetry {
+interface TemplatesCasesTelemetry {
   withTemplate: Count;
   withoutTemplate: Count;
 }
@@ -347,7 +345,7 @@ export interface UserActionsBySourceRow {
   total: number;
 }
 
-export interface UserActionsSourceTelemetry {
+interface UserActionsSourceTelemetry {
   bySource: UserActionsBySourceRow[];
 }
 
@@ -358,7 +356,7 @@ export interface DisabledDefaultFieldRow {
   count: number;
 }
 
-export interface ObservableTypeSettingsTelemetry {
+interface ObservableTypeSettingsTelemetry {
   configurationsWithSettings: number;
   customFieldsAdded: number;
   disabledDefaultFields: DisabledDefaultFieldRow[];

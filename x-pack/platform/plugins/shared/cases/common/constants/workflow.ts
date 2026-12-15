@@ -21,11 +21,3 @@ export const OBSERVABLE_WORKFLOW_ORIGIN_TYPE = 'cases.observable' as const;
 export const OBSERVABLES_WORKFLOW_ORIGIN_TYPE = 'cases.observables' as const;
 export const ATTACHMENT_WORKFLOW_ORIGIN_TYPE = 'cases.attachment' as const;
 export const ATTACHMENTS_WORKFLOW_ORIGIN_TYPE = 'cases.attachments' as const;
-
-export const CASE_WORKFLOW_RUN_ORIGIN_TYPES = [
-  CASE_WORKFLOW_ORIGIN_TYPE,
-  OBSERVABLE_WORKFLOW_ORIGIN_TYPE,
-  OBSERVABLES_WORKFLOW_ORIGIN_TYPE,
-  ATTACHMENT_WORKFLOW_ORIGIN_TYPE,
-  ATTACHMENTS_WORKFLOW_ORIGIN_TYPE,
-] as const;

@@ -74,10 +74,6 @@ export const UPDATE_INCIDENT = i18n.translate('xpack.cases.caseView.actionLabel.
   defaultMessage: 'updated incident',
 });
 
-export const ADDED_DESCRIPTION = i18n.translate('xpack.cases.caseView.actionLabel.addDescription', {
-  defaultMessage: 'added description',
-});
-
 export const EDIT_DESCRIPTION = i18n.translate('xpack.cases.caseView.edit.description', {
   defaultMessage: 'Edit description',
 });
@@ -104,10 +100,6 @@ export const DELETE_COMMENT = i18n.translate('xpack.cases.caseView.delete.commen
 
 export const DELETE_COMMENT_TITLE = i18n.translate('xpack.cases.caseView.deleteTitle.comment', {
   defaultMessage: 'Delete this comment?',
-});
-
-export const ON = i18n.translate('xpack.cases.caseView.actionLabel.on', {
-  defaultMessage: 'on',
 });
 
 export const STATUS = i18n.translate('xpack.cases.caseView.statusLabel', {
@@ -138,10 +130,6 @@ export const CASE_REFRESH = i18n.translate('xpack.cases.caseView.caseRefresh', {
   defaultMessage: 'Refresh case',
 });
 
-export const ACTIVITY = i18n.translate('xpack.cases.caseView.activity', {
-  defaultMessage: 'Activity',
-});
-
 export const CASE_SETTINGS = i18n.translate('xpack.cases.caseView.caseSettings', {
   defaultMessage: 'Case settings',
 });
@@ -157,10 +145,6 @@ export const EMAIL_BODY = (caseUrl: string) =>
     values: { caseUrl },
     defaultMessage: 'Case reference: {caseUrl}',
   });
-
-export const CHANGED_CONNECTOR_FIELD = i18n.translate('xpack.cases.caseView.fieldChanged', {
-  defaultMessage: `changed connector field`,
-});
 
 export const SYNC_ALERTS = i18n.translate('xpack.cases.caseView.syncAlertsLabel', {
   defaultMessage: `Sync detections`,
@@ -246,12 +230,6 @@ export const ADDED_OBSERVABLES = (totalObservables: number): string =>
       'added {totalObservables, plural, =1 {an} other {{totalObservables}}} {totalObservables, plural, =1 {observable} other {observables}}',
   });
 
-export const EDIT_FIELD_ARIA_LABEL = (fieldName: string) =>
-  i18n.translate('xpack.cases.caseView.editFieldAriaLabel', {
-    values: { fieldName },
-    defaultMessage: 'Edit {fieldName}',
-  });
-
 export const DELETED_OBSERVABLES = (totalObservables: number): string =>
   i18n.translate('xpack.cases.caseView.observables.deletedObservables', {
     values: { totalObservables },
@@ -259,27 +237,12 @@ export const DELETED_OBSERVABLES = (totalObservables: number): string =>
       'deleted {totalObservables, plural, =1 {an} other {{totalObservables}}} {totalObservables, plural, =1 {observable} other {observables}}',
   });
 
-export const FIELD_NOT_DEFINED = i18n.translate('xpack.cases.caseView.fieldNotDefined', {
-  defaultMessage: 'Field not defined',
-});
-
 export const UPDATED_OBSERVABLES = (totalObservables: number): string =>
   i18n.translate('xpack.cases.caseView.observables.updatedObservables', {
     values: { totalObservables },
     defaultMessage:
       'updated {totalObservables, plural, =1 {an} other {{totalObservables}}} {totalObservables, plural, =1 {observable} other {observables}}',
   });
-
-export const FIELD_SUBMISSION_ERROR = i18n.translate('xpack.cases.caseView.fieldSubmissionError', {
-  defaultMessage: 'Error submitting field',
-});
-
-export const TEMPLATE_CHANGED_SUCCESSFULLY = i18n.translate(
-  'xpack.cases.caseView.changeAppliedTemplate.successToast',
-  {
-    defaultMessage: 'Template changed successfully.',
-  }
-);
 
 export const ERROR_CHANGING_TEMPLATE = i18n.translate(
   'xpack.cases.caseView.changeAppliedTemplate.errorToast',
@@ -312,12 +275,6 @@ export const RELOAD_PAGE = i18n.translate(
 export const EXTENDED_FIELDS_TITLE = i18n.translate('xpack.cases.caseView.extendedFieldsTitle', {
   defaultMessage: 'Extended fields',
 });
-
-export const VIEWING_CASE = (caseId: string) =>
-  i18n.translate('xpack.cases.details.viewingCase', {
-    defaultMessage: 'Viewing case: {caseId}. This page is under construction.',
-    values: { caseId },
-  });
 
 export const SHOW_METRICS = i18n.translate('xpack.cases.details.showMetrics', {
   defaultMessage: 'Show metrics',
@@ -462,24 +419,6 @@ export const LEGACY_CUSTOM_FIELDS_TITLE = i18n.translate(
 
 export const RESIZE_SIDEBAR = i18n.translate('xpack.cases.details.resizeSidebar', {
   defaultMessage: 'Resize the case details panel',
-});
-
-export const NO_VALUE = i18n.translate('xpack.cases.details.noValue', {
-  defaultMessage: 'No value',
-});
-
-export const UNSAVED_CHANGES_COUNT = (count: number) =>
-  i18n.translate('xpack.cases.details.unsavedChangesCount', {
-    values: { count },
-    defaultMessage: '{count} unsaved',
-  });
-
-export const REVERT_FIELD = i18n.translate('xpack.cases.details.revertField', {
-  defaultMessage: 'Revert',
-});
-
-export const FIELD_MODIFIED = i18n.translate('xpack.cases.details.fieldModified', {
-  defaultMessage: 'Modified',
 });
 
 export const CHANGE_TEMPLATE = i18n.translate('xpack.cases.details.changeTemplate', {

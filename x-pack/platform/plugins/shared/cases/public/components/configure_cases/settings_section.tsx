@@ -9,7 +9,7 @@ import React from 'react';
 import type { ReactNode } from 'react';
 import { EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 
-export interface SettingsSectionProps {
+interface SettingsSectionProps {
   title: string;
   description: ReactNode;
   children: ReactNode;

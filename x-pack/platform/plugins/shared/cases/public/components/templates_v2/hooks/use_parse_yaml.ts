@@ -101,7 +101,7 @@ export interface ParseYamlError {
   message: string;
 }
 
-export interface ParseYamlResult {
+interface ParseYamlResult {
   templates: ParsedTemplateEntry[];
   errors: ParseYamlError[];
 }

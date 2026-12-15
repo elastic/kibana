@@ -44,7 +44,7 @@ export interface UploadFinishedState {
   placeholder: string;
 }
 
-export interface UploadErrorState {
+interface UploadErrorState {
   phase: UploadPhase.ERROR;
   errors: Array<string | Error>;
 }

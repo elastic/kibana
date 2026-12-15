@@ -42,14 +42,14 @@ interface OwnedAttachment extends AttachmentForDeletion {
   owner: string;
 }
 
-export interface DecodedAttachment extends OwnedAttachment {
+interface DecodedAttachment extends OwnedAttachment {
   attributes: AttachmentAttributesV2;
   /** The attachment fields recorded in the deletion user action. */
   requestAttributes: AttachmentRequestV2;
 }
 
 /** Records the deletion in place of the default user action per attachment. */
-export type RecordUserActions = (args: { attachments: DecodedAttachment[] }) => Promise<void>;
+type RecordUserActions = (args: { attachments: DecodedAttachment[] }) => Promise<void>;
 
 export const doNotExistOnCaseMessage = (ids: string[], caseId: string): string =>
   ids.length === 1
@@ -332,7 +332,7 @@ interface UpdateCaseAttachmentStats {
   user: CasesClientArgs['user'];
 }
 
-export const updateCaseAttachmentStats = async ({
+const updateCaseAttachmentStats = async ({
   caseService,
   attachmentService,
   caseId,

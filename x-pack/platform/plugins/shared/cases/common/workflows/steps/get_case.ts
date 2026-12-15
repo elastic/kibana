@@ -11,7 +11,7 @@ import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import * as i18n from '../translations';
 import { CasesStepCaseIdSchema, CasesStepSingleCaseOutputSchema } from './shared';
 
-export const GetCaseStepTypeId = 'cases.getCase';
+const GetCaseStepTypeId = 'cases.getCase';
 
 const InputSchema = CasesStepCaseIdSchema.extend({
   // Deprecated. Behavior is unchanged (comments are still returned when true) so existing

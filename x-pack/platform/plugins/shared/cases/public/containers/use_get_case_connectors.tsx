@@ -30,5 +30,3 @@ export const useGetCaseConnectors = (caseId: string) => {
     }
   );
 };
-
-export type UseGetCaseConnectors = ReturnType<typeof useGetCaseConnectors>;

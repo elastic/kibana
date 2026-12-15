@@ -12,7 +12,7 @@ import { REF_FIELD_COMPLETION_DETAIL, REF_FIELD_COMPLETION_GLOBAL } from '../tra
  * The 1-based column span an accepted `$ref` suggestion should replace (the partial the author has
  * already typed after `$ref:`), so completing never duplicates characters.
  */
-export interface RefCompletionContext {
+interface RefCompletionContext {
   replaceStartColumn: number;
   replaceEndColumn: number;
 }
@@ -21,7 +21,7 @@ export interface RefCompletionContext {
  * A `$ref` autocomplete entry derived from a field-library definition, kept free of Monaco types so
  * it can be unit tested; the hook maps it onto a Monaco `CompletionItem`.
  */
-export interface RefFieldSuggestion {
+interface RefFieldSuggestion {
   name: string;
   detail: string;
   description?: string;

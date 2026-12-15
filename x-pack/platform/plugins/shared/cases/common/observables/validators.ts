@@ -41,13 +41,13 @@ const DOMAIN_REGEX =
   /^(?=.{1,253}$)((?!.*--)([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)\.)+[a-zA-Z]{2,63}\.?$/;
 const GENERIC_REGEX = /^[a-zA-Z0-9._:/\\-]+$/;
 
-export interface ValidationError {
+interface ValidationError {
   code: string;
 }
 
 export type SharedValidationFunction = (value: unknown) => ValidationError | undefined;
 
-export const createStringValidationFunction =
+const createStringValidationFunction =
   (stringValidator: (value: string) => ValidationError | undefined): SharedValidationFunction =>
   (value: unknown): ValidationError | undefined => {
     if (!isString(value)) {
@@ -91,7 +91,7 @@ export const validateIp = (kind: 'ipv6' | 'ipv4') =>
     }
   });
 
-export const validateUrl = createStringValidationFunction((value) => {
+const validateUrl = createStringValidationFunction((value) => {
   try {
     new URL(value);
   } catch (error) {

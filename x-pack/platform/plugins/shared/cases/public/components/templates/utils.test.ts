@@ -9,14 +9,8 @@ import { CaseSeverity, ConnectorTypes } from '../../../common';
 import { CustomFieldTypes } from '../../../common/types/domain';
 import { casesConfigurationsMock } from '../../containers/configure/mock';
 import { connectorsMock, customFieldsConfigurationMock } from '../../containers/mock';
-import type { CaseUI } from '../../containers/types';
 import { userProfiles } from '../../containers/user_profiles/api.mock';
-import {
-  convertTemplateCustomFields,
-  removeEmptyFields,
-  templateDeserializer,
-  templateSerializer,
-} from './utils';
+import { removeEmptyFields, templateDeserializer, templateSerializer } from './utils';
 
 describe('utils', () => {
   describe('getTemplateSerializedData', () => {
@@ -357,42 +351,6 @@ describe('utils', () => {
           urgency: '1',
         },
       });
-    });
-  });
-
-  describe('convertTemplateCustomFields', () => {
-    it('converts data correctly', () => {
-      const data = [
-        {
-          key: customFieldsConfigurationMock[0].key,
-          type: CustomFieldTypes.TEXT,
-          value: 'this is first custom field value',
-        },
-        {
-          key: customFieldsConfigurationMock[1].key,
-          type: CustomFieldTypes.TOGGLE,
-          value: true,
-        },
-      ] as CaseUI['customFields'];
-
-      const res = convertTemplateCustomFields(data);
-
-      expect(res).toEqual({
-        [customFieldsConfigurationMock[0].key]: 'this is first custom field value',
-        [customFieldsConfigurationMock[1].key]: true,
-      });
-    });
-
-    it('returns null when customFields empty', () => {
-      const res = convertTemplateCustomFields([]);
-
-      expect(res).toEqual(null);
-    });
-
-    it('returns null when customFields undefined', () => {
-      const res = convertTemplateCustomFields(undefined);
-
-      expect(res).toEqual(null);
     });
   });
 });

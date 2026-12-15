@@ -8,7 +8,7 @@
 import { useCallback, useState } from 'react';
 import { useKibana } from './lib/kibana';
 
-export interface UseNewFeatureSeenResult {
+interface UseNewFeatureSeenResult {
   /** Whether the feature is still "new" (the user hasn't dismissed the indicator yet). */
   isNew: boolean;
   /** Marks the feature as seen and persists it, so the indicator won't show again. */

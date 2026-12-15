@@ -15,16 +15,16 @@ import { useKibana } from '../../common/lib/kibana';
 import { useCasesContext } from '../../components/cases_context/use_cases_context';
 import { getEbtOwner } from '../get_ebt_owner';
 
-export type TemplateEntryPoint = 'template_editor' | 'templates_list';
-export type TemplateCreationMode = 'blank' | 'clone';
-export type TemplateDeleteScope = 'single' | 'bulk';
+type TemplateEntryPoint = 'template_editor' | 'templates_list';
+type TemplateCreationMode = 'blank' | 'clone';
+type TemplateDeleteScope = 'single' | 'bulk';
 
 /**
  * Delete exists only on the templates list (a row action and the bulk menu); the editor has no
  * delete. Narrowed so the reporter cannot send an entry point the UI has no way to reach. Widen this
  * to `TemplateEntryPoint` if a delete is ever added to the editor.
  */
-export type TemplateDeleteEntryPoint = Extract<TemplateEntryPoint, 'templates_list'>;
+type TemplateDeleteEntryPoint = Extract<TemplateEntryPoint, 'templates_list'>;
 
 /**
  * Events Based Tracking for a template created from the templates UI. Report this only once the

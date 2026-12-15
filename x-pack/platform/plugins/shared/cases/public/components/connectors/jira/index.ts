@@ -10,7 +10,6 @@ import { lazy } from 'react';
 import type { CaseConnector } from '../types';
 import type { JiraFieldsType } from '../../../../common/types/domain';
 import { ConnectorTypes } from '../../../../common/types/domain';
-import * as i18n from './translations';
 
 export type * from './types';
 
@@ -19,9 +18,3 @@ export const getCaseConnector = (): CaseConnector<JiraFieldsType> => ({
   fieldsComponent: lazy(() => import('./case_fields')),
   previewComponent: lazy(() => import('./case_fields_preview')),
 });
-
-export const fieldLabels = {
-  issueType: i18n.ISSUE_TYPE,
-  priority: i18n.PRIORITY,
-  parent: i18n.PARENT_ISSUE,
-};

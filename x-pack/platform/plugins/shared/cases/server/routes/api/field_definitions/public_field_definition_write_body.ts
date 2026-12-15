@@ -41,6 +41,3 @@ export const PublicFieldDefinitionPutBodySchema = z.strictObject({
   name: z.string().min(1).max(1_000).optional(),
   definition: z.string().max(1_000_000),
 });
-
-export type PublicFieldDefinitionWriteBody = z.infer<typeof PublicFieldDefinitionWriteBodySchema>;
-export type PublicFieldDefinitionPutBody = z.infer<typeof PublicFieldDefinitionPutBodySchema>;

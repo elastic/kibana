@@ -19,7 +19,7 @@ interface DefinitionValidationFailure {
   message: string;
 }
 
-export type DefinitionValidationResult = DefinitionValidationSuccess | DefinitionValidationFailure;
+type DefinitionValidationResult = DefinitionValidationSuccess | DefinitionValidationFailure;
 
 type StructuralParseResult =
   | { valid: true; data: ParsedTemplateDefinition }

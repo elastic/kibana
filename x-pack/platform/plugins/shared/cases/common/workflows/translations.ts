@@ -531,18 +531,6 @@ export const TEMPLATE_NOT_FOUND_MESSAGE = (template: string) =>
     values: { template },
   });
 
-export const CASE_CAN_BE_USED_MESSAGE = (caseTitle: string) =>
-  i18n.translate('xpack.cases.workflowSteps.shared.caseCanBeUsedMessage', {
-    defaultMessage: 'Case "{caseTitle}" can be used as input.',
-    values: { caseTitle },
-  });
-
-export const CASE_NOT_FOUND_MESSAGE = (caseId: string) =>
-  i18n.translate('xpack.cases.workflowSteps.shared.caseNotFoundMessage', {
-    defaultMessage: 'Case "{caseId}" was not found.',
-    values: { caseId },
-  });
-
 export const CASE_TRIGGER_EVENT_SCHEMA_CASE_ID_DESCRIPTION = i18n.translate(
   'xpack.cases.workflowTriggers.eventSchema.caseId',
   {

@@ -39,8 +39,6 @@ const OutputSchema = z.object({
 type DeleteAttachmentsStepInputSchema = typeof InputSchema;
 type DeleteAttachmentsStepOutputSchema = typeof OutputSchema;
 
-export type DeleteAttachmentsStepInput = z.infer<typeof InputSchema>;
-
 export const deleteAttachmentsStepCommonDefinition: CommonStepDefinition<
   DeleteAttachmentsStepInputSchema,
   DeleteAttachmentsStepOutputSchema

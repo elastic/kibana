@@ -10,14 +10,14 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Assignee } from '../../../../user_profiles/types';
 import type { CurrentUserProfile } from '../../../../types';
 
-export interface UseAssigneesPickerArgs {
+interface UseAssigneesPickerArgs {
   allAssignees: Assignee[];
   assigneesWithoutProfiles: Assignee[];
   currentUserProfile: CurrentUserProfile;
   onAssigneesChanged: (assignees: Assignee[]) => void;
 }
 
-export interface UseAssigneesPickerResult {
+interface UseAssigneesPickerResult {
   isPopoverOpen: boolean;
   togglePopover: () => void;
   openPopover: () => void;

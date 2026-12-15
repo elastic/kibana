@@ -15,7 +15,7 @@ import {
 } from '@elastic/eui';
 import * as i18n from '../translations';
 
-export interface TemplateFlyoutFooterProps {
+interface TemplateFlyoutFooterProps {
   isFirstStep: boolean;
   isLastStep: boolean;
   isNextDisabled: boolean;

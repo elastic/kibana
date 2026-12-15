@@ -16,8 +16,6 @@ import CasesProvider from '../../../cases_context';
 import { getCaseOwnerByAppId } from '../../../../../common/utils/owner';
 import { canUseCases } from '../../../../client/helpers/can_use_cases';
 
-export const DEFAULT_DARK_MODE = 'theme:darkMode' as const;
-
 interface Props {
   casesActionContextProps: CasesActionContextProps;
   currentAppId?: string;

@@ -13,7 +13,7 @@ import type { FieldHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_
 
 const STORAGE_DEBOUNCE_TIME = 500;
 
-export interface SessionStorageType {
+interface SessionStorageType {
   field: FieldHook<string>;
   sessionKey: string;
   initialValue: string | undefined;

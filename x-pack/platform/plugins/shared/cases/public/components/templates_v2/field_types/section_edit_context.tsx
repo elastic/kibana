@@ -14,7 +14,7 @@ import React, { createContext, useCallback, useContext, useMemo, useRef, useStat
  * owns edit mode, and Save merges every form's changes into a single case update. Saving them
  * separately would mean two PATCHes racing on the same case version.
  */
-export interface SectionEditFormApi {
+interface SectionEditFormApi {
   changedCount: number;
   /** Validates and returns only the changed values, or `null` when the form is invalid. */
   collect: () => Promise<Record<string, unknown> | null>;

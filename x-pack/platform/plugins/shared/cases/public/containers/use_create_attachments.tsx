@@ -13,7 +13,7 @@ import type { CaseAttachmentsWithoutOwner, ServerError } from '../types';
 import { useCasesToast } from '../common/use_cases_toast';
 import { casesMutationsKeys } from './constants';
 
-export interface PostComment {
+interface PostComment {
   caseId: string;
   caseOwner: string;
   attachments: CaseAttachmentsWithoutOwner;

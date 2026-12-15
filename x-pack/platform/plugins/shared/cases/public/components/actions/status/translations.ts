@@ -54,18 +54,3 @@ export const MARK_IN_PROGRESS_CASES = ({
     defaultMessage:
       'Marked {totalCases, plural, =1 {"{caseTitle}"} other {{totalCases} cases}} as in progress',
   });
-
-export const BULK_ACTION_STATUS_CLOSE = i18n.translate('xpack.cases.actions.status.close', {
-  defaultMessage: 'Close selected',
-});
-
-export const BULK_ACTION_STATUS_OPEN = i18n.translate('xpack.cases.actions.status.open', {
-  defaultMessage: 'Open selected',
-});
-
-export const BULK_ACTION_STATUS_IN_PROGRESS = i18n.translate(
-  'xpack.cases.actions.status.inProgress',
-  {
-    defaultMessage: 'Mark in progress',
-  }
-);

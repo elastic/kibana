@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { CaseStatuses } from '@kbn/cases-components/src/status/types';
 import { Settings } from '../../../bundled-types.gen';
 import {
@@ -37,14 +37,16 @@ export const CaseStatusSchema = z.nativeEnum(CaseStatuses);
 
 export const caseStatuses = Object.values(CaseStatuses);
 
-export const DefaultCloseReasonSchema = z.union([
-  z.literal('false_positive'),
-  z.literal('duplicate'),
-  z.literal('true_positive'),
-  z.literal('benign_positive'),
-  z.literal('automated_closure'),
-  z.literal('other'),
-]);
+const DefaultCloseReasonSchema = lazySchema(() =>
+  z.union([
+    z.literal('false_positive'),
+    z.literal('duplicate'),
+    z.literal('true_positive'),
+    z.literal('benign_positive'),
+    z.literal('automated_closure'),
+    z.literal('other'),
+  ])
+);
 
 /**
  * Close reason
@@ -174,11 +176,13 @@ export const CaseSchema = CaseAttributesSchema.extend({
 
 export const CasesSchema = z.array(CaseSchema);
 
-export const AttachmentTotalsSchema = z.object({
-  alerts: z.number(),
-  events: z.number(),
-  userComments: z.number(),
-});
+const AttachmentTotalsSchema = lazySchema(() =>
+  z.object({
+    alerts: z.number(),
+    events: z.number(),
+    userComments: z.number(),
+  })
+);
 
 export const RelatedCaseSchema = z.object({
   id: z.string(),
@@ -189,11 +193,13 @@ export const RelatedCaseSchema = z.object({
   totals: AttachmentTotalsSchema,
 });
 
-export const SimilaritySchema = z.object({
-  typeKey: z.string(),
-  typeLabel: z.string(),
-  value: z.string(),
-});
+const SimilaritySchema = lazySchema(() =>
+  z.object({
+    typeKey: z.string(),
+    typeLabel: z.string(),
+    value: z.string(),
+  })
+);
 
 export const SimilarCaseSchema = CaseSchema.extend({
   similarities: z.object({ observables: z.array(SimilaritySchema) }),
@@ -205,6 +211,5 @@ export type CaseAttributes = z.infer<typeof CaseAttributesSchema>;
 export type CaseSettings = z.infer<typeof CaseSettingsSchema>;
 export type RelatedCase = z.infer<typeof RelatedCaseSchema>;
 export type AttachmentTotals = z.infer<typeof AttachmentTotalsSchema>;
-export type CaseBaseOptionalFields = z.infer<typeof CaseBaseOptionalFieldsSchema>;
 export type SimilarCase = z.infer<typeof SimilarCaseSchema>;
 export type SimilarCases = SimilarCase[];

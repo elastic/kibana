@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { LENS_ATTACHMENT_TYPE, LENS_SO_TYPE } from '../../../../constants/attachments';
 import {
   MAX_ATTACHMENT_ID_LENGTH,
@@ -17,18 +17,22 @@ import { buildSavedObjectMetadataSchema, TimeRangeSchema } from '../saved_object
 
 // --- Persistable shape from legacy lens attachment ---
 /** `state` shape is owned by the lens plugin; kept permissive to round-trip what lens persists. */
-export const LensPersistableAttachmentDataSchema = z.object({
-  state: z.record(z.string().max(MAX_TITLE_LENGTH), z.unknown()),
-});
+const LensPersistableAttachmentDataSchema = lazySchema(() =>
+  z.object({
+    state: z.record(z.string().max(MAX_TITLE_LENGTH), z.unknown()),
+  })
+);
 export type LensPersistableAttachmentData = z.infer<typeof LensPersistableAttachmentDataSchema>;
 
-export const LensPersistableAttachmentPayloadSchema = z
-  .object({
-    type: z.literal(LENS_ATTACHMENT_TYPE),
-    owner: z.string().max(MAX_OWNER_LENGTH),
-    data: LensPersistableAttachmentDataSchema,
-  })
-  .strict();
+const LensPersistableAttachmentPayloadSchema = lazySchema(() =>
+  z
+    .object({
+      type: z.literal(LENS_ATTACHMENT_TYPE),
+      owner: z.string().max(MAX_OWNER_LENGTH),
+      data: LensPersistableAttachmentDataSchema,
+    })
+    .strict()
+);
 
 // --- Reference shape from saved object lens attachment ---
 // Snapshot of the Lens SO `attributes` at attach time. Intentionally opaque:
@@ -36,12 +40,14 @@ export const LensPersistableAttachmentPayloadSchema = z
 // as JSON. The renderer reads only `attributes` and `references` from it.
 const LensSavedObjectAttributesSchema = z.record(z.string(), jsonValueSchema);
 export type LensSavedObjectAttributes = z.infer<typeof LensSavedObjectAttributesSchema>;
-export const LensSavedObjectAttachmentDataSchema = z
-  .object({
-    attributes: LensSavedObjectAttributesSchema,
-    timeRange: TimeRangeSchema.optional(),
-  })
-  .strict();
+const LensSavedObjectAttachmentDataSchema = lazySchema(() =>
+  z
+    .object({
+      attributes: LensSavedObjectAttributesSchema,
+      timeRange: TimeRangeSchema.optional(),
+    })
+    .strict()
+);
 export type LensSavedObjectAttachmentData = z.infer<typeof LensSavedObjectAttachmentDataSchema>;
 export type LensAttachmentData = LensPersistableAttachmentData | LensSavedObjectAttachmentData;
 
@@ -67,8 +73,6 @@ export const LensAttachmentPayloadSchema = z.union([
   LensPersistableAttachmentPayloadSchema,
   LensSavedObjectAttachmentPayloadSchema,
 ]);
-
-export type LensAttachmentPayload = z.infer<typeof LensAttachmentPayloadSchema>;
 
 /**
  * Narrows a lens attachment `data` to the persistable arm. The saved-object

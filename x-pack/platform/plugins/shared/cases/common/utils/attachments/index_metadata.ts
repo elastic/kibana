@@ -7,7 +7,7 @@
 
 import { isStringArray } from './string_utils';
 
-export interface IndexMetadata {
+interface IndexMetadata {
   index?: string | string[];
 }
 

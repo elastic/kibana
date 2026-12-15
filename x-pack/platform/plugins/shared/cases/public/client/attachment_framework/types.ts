@@ -51,11 +51,11 @@ export interface AttachmentCreationActivity<Props = {}> {
   css?: EuiCommentProps['css'];
 }
 
-export interface AttachmentRemovalActivity<Props = {}> {
+interface AttachmentRemovalActivity<Props = {}> {
   event?: EuiCommentProps['event'];
 }
 
-export interface AttachmentList<Props = {}> {
+interface AttachmentList<Props = {}> {
   children?: React.ComponentType<Props>;
 }
 
@@ -86,7 +86,7 @@ export interface CommonAttachmentListViewProps {
   isRemoving?: boolean;
 }
 
-export interface RowContext {
+interface RowContext {
   manageMarkdownEditIds: string[];
   selectedOutlineCommentId: string;
   loadingCommentIds: string[];
@@ -150,11 +150,11 @@ export interface WorkflowActivityLabelProps {
   count?: number;
 }
 
-export interface AttachmentWorkflow {
+interface AttachmentWorkflow {
   getActivityLabel: (props: WorkflowActivityLabelProps) => React.ReactNode;
 }
 
-export interface CountProps {
+interface CountProps {
   count: number;
 }
 

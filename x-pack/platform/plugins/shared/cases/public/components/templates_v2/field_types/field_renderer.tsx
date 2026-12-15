@@ -27,7 +27,7 @@ import * as i18n from '../translations';
 
 type ParsedTemplateDefinition = z.infer<typeof ParsedTemplateDefinitionSchema>;
 
-export interface TemplateFieldRendererProps {
+interface TemplateFieldRendererProps {
   parsedTemplate: ParsedTemplateDefinition;
   owner?: string;
   onFieldDefaultChange?: (fieldName: string, value: string, control: string) => void;

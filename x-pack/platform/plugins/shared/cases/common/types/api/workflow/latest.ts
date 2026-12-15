@@ -5,16 +5,6 @@
  * 2.0.
  */
 
-export type {
-  CasesWorkflowExecutionMetadata,
-  CaseWorkflowRunOrigin,
-  RunCaseWorkflowRequest,
-  RunCaseWorkflowResponse,
-} from './v1';
+export type { CaseWorkflowRunOrigin, RunCaseWorkflowRequest, RunCaseWorkflowResponse } from './v1';
 
-export {
-  CaseWorkflowRunOriginSchema,
-  CasesWorkflowExecutionMetadataSchema,
-  RunCaseWorkflowRequestSchema,
-  RunCaseWorkflowResponseSchema,
-} from './v1';
+export { CasesWorkflowExecutionMetadataSchema, RunCaseWorkflowRequestSchema } from './v1';

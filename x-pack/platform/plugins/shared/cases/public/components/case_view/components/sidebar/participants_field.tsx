@@ -17,7 +17,7 @@ import {
   UserAvatarList,
 } from './user_picker_field/user_picker_field_layout';
 
-export interface ParticipantsFieldProps {
+interface ParticipantsFieldProps {
   title: string;
   dataTestSubj: string;
   isLoading: boolean;

@@ -9,24 +9,11 @@ import type { YAMLMap } from 'yaml';
 import { parse as parseYaml, parseDocument, isMap } from 'yaml';
 import type { CaseConnectorWithoutName } from '../../../../common/types/domain/connector/v1';
 import { ConnectorTypes } from '../../../../common/types/domain';
-import { NONE_CONNECTOR_ID } from '../../../../common/constants';
 import type { TemplateSettings } from '../../../../common/types/domain/template/v1';
 import { TemplateSettingsSchema } from '../../../../common/types/domain/template/v1';
 
 const CONNECTOR_KEY = 'connector';
 const SETTINGS_KEY = 'settings';
-
-/**
- * The `.none` connector block. `connector` is an always-present block in the template YAML, so a
- * template with no default connector is written as this explicit `.none` shape rather than omitting
- * the key. `normalizeTemplateConnector` collapses it back to `undefined` for the Settings form and
- * for unsaved-change detection.
- */
-export const NONE_TEMPLATE_CONNECTOR: CaseConnectorWithoutName = {
-  type: ConnectorTypes.none,
-  id: NONE_CONNECTOR_ID,
-  fields: null,
-};
 
 /** Both settings keys, defaulting to `false` — the always-present `settings` block shape. */
 export const getExplicitTemplateSettings = (settings?: TemplateSettings): TemplateSettings => ({
@@ -34,7 +21,7 @@ export const getExplicitTemplateSettings = (settings?: TemplateSettings): Templa
   extractObservables: settings?.extractObservables ?? false,
 });
 
-export interface TemplateSettingsAndConnector {
+interface TemplateSettingsAndConnector {
   connector?: CaseConnectorWithoutName;
   settings?: TemplateSettings;
 }

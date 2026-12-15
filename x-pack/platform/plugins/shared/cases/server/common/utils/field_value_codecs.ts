@@ -29,7 +29,7 @@ import { CustomFieldTypes } from '../../../common/types/domain';
 
 export type LegacyFieldValue = string | number | boolean | null;
 
-export type CodecResult<T> = { ok: true; value: T } | { ok: false; error: string };
+type CodecResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
 /** Canonical base-10 integer: optional minus, no leading zeros, no `-0`. */
 const CANONICAL_INTEGER = /^-?(0|[1-9][0-9]*)$/;

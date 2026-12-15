@@ -11,9 +11,6 @@ import React from 'react';
 import type { DocLinksStart } from '@kbn/core/public';
 
 import * as i18n from './translations';
-import type { ActionLicense } from '../../containers/types';
-import type { ErrorMessage } from './callout/types';
-import { CLOSED_CASE_PUSH_ERROR_ID } from './callout/types';
 
 export const getLicenseError = (docLinks: DocLinksStart) => ({
   id: 'license-error',
@@ -56,20 +53,6 @@ export const getKibanaConfigError = (docLinks: DocLinksStart) => ({
   ),
 });
 
-export const getActionLicenseError = (
-  actionLicense: ActionLicense | null,
-  docLinks: DocLinksStart
-): ErrorMessage[] => {
-  let errors: ErrorMessage[] = [];
-  if (actionLicense != null && !actionLicense.enabledInLicense) {
-    errors = [...errors, getLicenseError(docLinks)];
-  }
-  if (actionLicense != null && !actionLicense.enabledInConfig) {
-    errors = [...errors, getKibanaConfigError(docLinks)];
-  }
-  return errors;
-};
-
 export const getConnectorMissingInfo = () => ({
   id: 'connector-missing-error',
   title: '',
@@ -93,15 +76,4 @@ export const getDeletedConnectorError = (docLinks: DocLinksStart) => ({
     />
   ),
   errorType: 'danger',
-});
-
-export const getCaseClosedInfo = () => ({
-  id: CLOSED_CASE_PUSH_ERROR_ID,
-  title: '',
-  description: (
-    <FormattedMessage
-      defaultMessage="Closed cases cannot be sent to external systems. Reopen the case if you want to open or update it in an external system."
-      id="xpack.cases.caseView.pushToServiceDisableBecauseCaseClosedDescription"
-    />
-  ),
 });

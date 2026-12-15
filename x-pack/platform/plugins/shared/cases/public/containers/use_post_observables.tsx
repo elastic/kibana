@@ -34,5 +34,3 @@ export const usePostObservable = (caseId: string) => {
     }
   );
 };
-
-export type UsePostObservables = ReturnType<typeof usePostObservable>;

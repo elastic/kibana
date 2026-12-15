@@ -6,45 +6,7 @@
  */
 
 import type { CaseConnector, ConnectorTypeFields } from '../../../common/types/domain';
-import type {
-  ConnectorMappingSource,
-  ConnectorMappingActionType,
-  ConnectorMappingTarget,
-  CaseConnectorMapping,
-} from '../../containers/configure/types';
 import type { CaseActionConnector } from '../types';
-
-export const setActionTypeToMapping = (
-  caseField: ConnectorMappingSource,
-  newActionType: ConnectorMappingActionType,
-  mapping: CaseConnectorMapping[]
-): CaseConnectorMapping[] => {
-  const findItemIndex = mapping.findIndex((item) => item.source === caseField);
-
-  if (findItemIndex >= 0) {
-    return [
-      ...mapping.slice(0, findItemIndex),
-      { ...mapping[findItemIndex], actionType: newActionType },
-      ...mapping.slice(findItemIndex + 1),
-    ];
-  }
-
-  return [...mapping];
-};
-
-export const setThirdPartyToMapping = (
-  caseField: ConnectorMappingSource,
-  newThirdPartyField: ConnectorMappingTarget,
-  mapping: CaseConnectorMapping[]
-): CaseConnectorMapping[] =>
-  mapping.map((item) => {
-    if (item.source !== caseField && item.target === newThirdPartyField) {
-      return { ...item, target: 'not_mapped' };
-    } else if (item.source === caseField) {
-      return { ...item, target: newThirdPartyField };
-    }
-    return item;
-  });
 
 export const normalizeActionConnector = (
   actionConnector: CaseActionConnector,

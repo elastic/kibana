@@ -40,15 +40,3 @@ export function getExternalReferenceStorage(
     }
   );
 }
-
-/**
- * Returns true when the legacy type id is known to persist via `savedObject`
- * storage. Callers converting legacy → unified can use this to extract the
- * `soType` into `metadata` so nothing is lost in the round-trip.
- */
-export function isSavedObjectBackedExternalReference(
-  externalReferenceAttachmentTypeId: string
-): boolean {
-  const storage = EXTERNAL_REFERENCE_STORAGE_BY_TYPE_ID[externalReferenceAttachmentTypeId];
-  return storage?.type === ExternalReferenceStorageType.savedObject;
-}

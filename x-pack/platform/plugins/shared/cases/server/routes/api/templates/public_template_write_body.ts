@@ -30,5 +30,3 @@ export const PublicTemplateWriteBodySchema = z.strictObject({
   /** Disabled templates are hidden from the case creation flow. Defaults to enabled. */
   isEnabled: TemplateSchema.shape.isEnabled,
 });
-
-export type PublicTemplateWriteBody = z.infer<typeof PublicTemplateWriteBodySchema>;

@@ -10,7 +10,7 @@ import type { ConfigurationAttributes } from '../../../common/types/domain';
 import type { IndexRefresh } from '../types';
 import type { SavedObjectFindOptionsKueryNode } from '../../common/types';
 
-export interface ClientArgs {
+interface ClientArgs {
   unsecuredSavedObjectsClient: SavedObjectsClientContract;
 }
 
