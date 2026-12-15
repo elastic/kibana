@@ -585,6 +585,90 @@ evaluate('the model should answer truthfully', async ({ inferenceClient, executo
 | `minimize` | Lower is better (latency)            |
 | `neutral`  | No clear better direction            |
 
+### Writing multi-turn evaluations
+
+A multi-turn example is one or more conversations with the agent. `createConversationTask` runs them, so a suite doesn't write its own loop, and returns a transcript that the executor grades turn by turn.
+
+```ts
+import {
+  agentBuilderTarget,
+  createConversationTask,
+  evaluate,
+  withScope,
+} from '@kbn/evals';
+
+evaluate('remembers the earlier session', async ({ executorClient, agentBuilderClient, evaluators }) => {
+  await executorClient.runExperiment(
+    {
+      datasets: [
+        {
+          name: 'memory: sessions then a question',
+          description: 'Earlier sessions followed by a final question',
+          examples: [
+            {
+              input: {
+                conversations: [
+                  { id: 'session-1', turns: [{ id: 's1-t1', message: 'My name is Ana and I work on checkout.' }] },
+                  { id: 'question', turns: [{ id: 'q1', message: 'Who works on checkout?' }] },
+                ],
+              },
+              output: {
+                expected: 'Ana works on checkout.',
+                rubrics: ['Uses the name the user gave in the earlier session'],
+                turns: [{ id: 'q1', expected: 'Ana' }],
+              },
+            },
+          ],
+        },
+      ],
+      task: createConversationTask({
+        target: agentBuilderTarget({ client: agentBuilderClient, agentId: 'elastic-ai-agent' }),
+        hooks: {
+          beforeExample: ({ runKey }) => loadSessions(runKey),
+          afterExample: ({ runKey }) => cleanUp(runKey),
+        },
+      }),
+    },
+    [
+      evaluators.criteria([]), // final turn, with the example's rubrics
+      withScope(evaluators.criteria([]), 'turn'), // every turn: "criteria (per turn)"
+      ...Object.values(evaluators.traceBasedEvaluators), // summed over every turn
+    ]
+  );
+});
+```
+
+**Dataset.** Set `input.turns` for one conversation or `input.conversations` for several. Turn ids must be unique across the example, because scores, expected answers and seeding data are keyed by them. `input.turns[].reference_reply` is the reply shown as history in fixed-history mode, `input.seeding_data` (`history_ref`, `turns[]`) is passed to the hooks, `output.expected` is the answer for the example, `output.turns[]` holds per-turn answers, and `output.rubrics` are the criteria the criteria judge reads when it is given none.
+
+**Targets.**
+
+| Target                 | Use for                                                                                                                                                                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agentBuilderTarget`   | An Agent Builder agent. Each turn runs through `converse/async` with its own execution id and is never sent twice: a dropped connection or an "already exists" rejection follows the original turn, and a turn past its deadline is aborted. |
+| `modelConnectorTarget` | A model connector. Supports `mode: 'live'` (the agent's replies are the history) and `mode: 'fixed_history'` (each turn is answered against the reference replies, so per-turn expected answers stay valid).                             |
+| `customTarget`         | Any other system, such as an external agent.                                                                                                                                                                                             |
+
+**User policies.** `scripted()` (the default) sends the example's messages in order. `reactive(fn)` picks the next message from what the agent did; it never sees expected answers or reference replies, and must return stable turn ids. Confirmations are approved automatically (`prompts: { autoConfirm: false }` turns that off), and a question from the agent is answered with the next scripted message, which keeps its turn id.
+
+**Hooks and deadlines.** `beforeExample`, `beforeConversation`, `beforeTurn` (with the turn's `seeding_data.turns` entry) and `afterExample` (always runs) receive the run key. `maxTurns`, `turnTimeoutMs` and `exampleTimeoutMs` bound a run. A failure in setup, the agent call or choosing the next message is recorded in the transcript with the turns that completed; evaluators still run and the failure is stored with the results.
+
+**Scopes and score names.** Each evaluator grades at a scope:
+
+| Scope          | Default for                                   | What it grades                                                                 |
+| -------------- | --------------------------------------------- | ------------------------------------------------------------------------------ |
+| `final_turn`   | Judges                                        | The last reply, with that turn's expected answer (or `output.expected`)        |
+| `summed`       | Token, latency, tool-call and cost evaluators | Every turn, added up into one score                                            |
+| `conversation` | Conversation evaluators such as coherence     | The whole transcript once, with `output.expected`                              |
+| `turn`         | Opt in with `withScope`                       | Every turn (or `withScope(e, 'turn', { turns: ['q1'] })`), combined by average |
+
+An evaluator at its default scope keeps its name. Changing the scope, combining by the lowest (`{ combine: 'min' }`) or choosing turns gives a derived name, such as `groundedness (per turn)`, `groundedness (per turn, lowest)` or `groundedness (turns q1, q3)`, so a changed run is never compared with a baseline graded differently. The scores index keeps one score per example, repetition and evaluator; per-turn values go to the turn-scores stream, and the transcript is stored once per example and repetition. Open an example in the evals UI to see its transcript and drill down from a combined score to its turns.
+
+Kibana-run evaluators from `evaluatorClient.toEvaluators()` grade the whole transcript in one `_evaluate` call and apply the same rules on the server. Pass `defaultScope: 'summed'` for trace metrics such as `latency`.
+
+**Isolating runs.** Every task and hook gets a run key (`execution_id`, `model`, `example_id`, `repetition`). Map it to your own index name or memory scope so concurrent runs, models and repetitions don't share state. A suite that can't isolate runs sets `concurrency: 1` on `runExperiment` and `workers: 1` in `createPlaywrightEvalsConfig`. Warm-up shared by several examples belongs in `evaluate.beforeAll`.
+
+A run fails its coverage check when a multi-turn example produced no result or no score; examples whose transcript records a failure are reported instead.
+
 ### Tagging datasets
 
 Datasets can declare `tags` and a `maturity` level, which the dataset list in Kibana filters on. Declaring them alongside the examples keeps them current on every run:

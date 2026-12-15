@@ -39,6 +39,10 @@ import { EvaluationScoreService } from './storage/scores/evaluation_score_servic
 import { evaluationsDataStreamDefinition } from './storage/scores/scores_index_template';
 import { OnlineScoreService } from './storage/scores/online_score_service';
 import { onlineScoresDataStreamDefinition } from './storage/scores/online_scores_index_template';
+import { TurnScoreService } from './storage/turn_scores/turn_score_service';
+import { turnScoresDataStreamDefinition } from './storage/turn_scores/turn_scores_data_stream';
+import { TranscriptService } from './storage/transcripts/transcript_service';
+import { transcriptsDataStreamDefinition } from './storage/transcripts/transcripts_data_stream';
 import { createTaskProviderRegistry } from './task_providers/registry';
 import type { TaskProviderRegistry } from './task_providers/types';
 import { registerEvalsWorkflowSteps } from './workflows';
@@ -57,6 +61,8 @@ export class EvalsPlugin implements Plugin<
   private evaluationScoreService?: EvaluationScoreService;
   private evaluatorDefinitionService?: EvaluatorDefinitionService;
   private onlineScoreService?: OnlineScoreService;
+  private turnScoreService?: TurnScoreService;
+  private transcriptService?: TranscriptService;
   private started = false;
 
   constructor(context: PluginInitializerContext<EvalsConfig>) {
@@ -156,6 +162,8 @@ export class EvalsPlugin implements Plugin<
   ) {
     coreSetup.dataStreams.registerDataStream(evaluationsDataStreamDefinition);
     coreSetup.dataStreams.registerDataStream(onlineScoresDataStreamDefinition);
+    coreSetup.dataStreams.registerDataStream(turnScoresDataStreamDefinition);
+    coreSetup.dataStreams.registerDataStream(transcriptsDataStreamDefinition);
 
     coreSetup.savedObjects.registerType(evalsRemoteKibanaConfigSavedObjectType);
     encryptedSavedObjects.registerType({
@@ -171,6 +179,8 @@ export class EvalsPlugin implements Plugin<
           !this.datasetService ||
           !this.evaluationScoreService ||
           !this.onlineScoreService ||
+          !this.turnScoreService ||
+          !this.transcriptService ||
           !this.evaluatorDefinitionService
         ) {
           throw new Error('Evals storage services have not been initialized');
@@ -180,6 +190,8 @@ export class EvalsPlugin implements Plugin<
           datasetService: this.datasetService,
           evaluationScoreService: this.evaluationScoreService,
           onlineScoreService: this.onlineScoreService,
+          turnScoreService: this.turnScoreService,
+          transcriptService: this.transcriptService,
           evaluatorDefinitionService: this.evaluatorDefinitionService,
           evaluatorRegistry,
         };
@@ -319,6 +331,8 @@ export class EvalsPlugin implements Plugin<
       evaluatorRegistry.isBuiltIn
     );
     this.onlineScoreService = new OnlineScoreService(this.logger, coreStart.dataStreams);
+    this.turnScoreService = new TurnScoreService(this.logger, coreStart.dataStreams);
+    this.transcriptService = new TranscriptService(this.logger, coreStart.dataStreams);
 
     return {
       datasetService: this.datasetService,

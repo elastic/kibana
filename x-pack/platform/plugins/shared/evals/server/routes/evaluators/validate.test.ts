@@ -269,6 +269,57 @@ describe('POST /internal/evals/evaluators/_validate', () => {
     expect(payload.evaluators[0].unmet).toContain('response.message');
   });
 
+  describe('multi-turn subjects', () => {
+    const multiTurnSubject = (scope?: Record<string, unknown>) => ({
+      mode: 'multi-turn',
+      turns: [
+        { turn_id: 't1', conversation_id: 'default', trace_ids: [REDACTED_TRACE_ID] },
+        { turn_id: 't2', conversation_id: 'default', trace_ids: [FULL_TRACE_ID] },
+      ],
+      ...(scope ? { scope } : {}),
+    });
+
+    const validate = async (subject: Record<string, unknown>) => {
+      const { handler } = setup();
+      const response = await handler(
+        buildContext() as unknown as Parameters<typeof handler>[0],
+        {
+          body: { subject, evaluators: [{ name: 'groundedness' }, { name: 'latency' }] },
+        } as unknown as Parameters<typeof handler>[1],
+        kibanaResponseFactory
+      );
+      return response;
+    };
+
+    it('checks only the final turn by default', async () => {
+      const response = await validate(multiTurnSubject());
+
+      expect(response.status).toBe(200);
+      expect((response.payload as ValidateResponse).evaluators).toEqual([
+        { name: 'groundedness', version: '1.0.0', ready: true, unmet: [] },
+        { name: 'latency', version: '1.0.0', ready: true, unmet: [] },
+      ]);
+    });
+
+    it('checks every turn graded per turn and names the turn that falls short', async () => {
+      const response = await validate(multiTurnSubject({ scope: 'turn' }));
+
+      const [groundedness] = (response.payload as ValidateResponse).evaluators;
+      expect(groundedness).toMatchObject({
+        name: 'groundedness',
+        ready: false,
+        remediation: 'enable includeLlmResponses',
+      });
+      expect(groundedness.unmet).toContain('t1: response.message');
+      expect(groundedness.unmet.some((path) => path.startsWith('t2:'))).toBe(false);
+    });
+
+    it('refuses a chosen turn that is not in the subject', async () => {
+      const response = await validate(multiTurnSubject({ scope: 'turn', turn_ids: ['t9'] }));
+      expect(response.status).toBe(400);
+    });
+  });
+
   it('marks evaluators without evidence schema as ready', async () => {
     const { handler } = setup();
 

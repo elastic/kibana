@@ -127,7 +127,7 @@ describe('EvalsPlugin modes', () => {
       expect(features.registerKibanaFeature).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'evals' })
       );
-      expect(coreSetup.dataStreams.registerDataStream).toHaveBeenCalledTimes(2);
+      expect(coreSetup.dataStreams.registerDataStream).toHaveBeenCalledTimes(4);
       expect(coreSetup.savedObjects.registerType).toHaveBeenCalled();
       expect(encryptedSavedObjects.registerType).toHaveBeenCalled();
       expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalled();

@@ -208,6 +208,46 @@ describe('compileUserDefinedEvaluator', () => {
       );
     });
 
+    it('passes the conversation so far to judges that opt in to the transcript', async () => {
+      const prompt = jest.fn().mockResolvedValue({
+        toolCalls: [{ function: { arguments: { tone: { score: 1, explanation: 'Fine.' } } } }],
+      });
+      const definition = compileUserDefinedEvaluator(
+        document({
+          ...NUMERIC_JUDGE,
+          evidence: ['response', 'transcript'],
+          prompt: '{{{transcript}}}',
+        })
+      );
+
+      await definition.evaluate({
+        round: round(),
+        conversation: [
+          round({ input: { message: 'Hi' }, response: { message: 'Hello.' } }),
+          round(),
+        ],
+        inferenceClient: { prompt } as unknown as BoundInferenceClient,
+        log: loggingSystemMock.createLogger(),
+      });
+
+      expect(prompt.mock.calls[0][0]?.input).toEqual({
+        agent_response: 'Yes, it is healthy.',
+        transcript:
+          'Turn 1\nUser: Hi\nAgent: Hello.\n\nTurn 2\nUser: Is the payment service healthy?\nAgent: Yes, it is healthy.',
+      });
+    });
+
+    it('renders a single-turn subject as a one-turn transcript', async () => {
+      const { prompt } = await runJudge({
+        judge: { ...NUMERIC_JUDGE, evidence: ['transcript'], prompt: '{{{transcript}}}' },
+        output: { tone: { score: 1, explanation: 'Professional.' } },
+      });
+
+      expect(prompt.mock.calls[0][0]?.input).toEqual({
+        transcript: 'Turn 1\nUser: Is the payment service healthy?\nAgent: Yes, it is healthy.',
+      });
+    });
+
     it('withholds evidence the judge did not declare', async () => {
       const { prompt } = await runJudge({
         judge: { ...NUMERIC_JUDGE, evidence: ['response'], prompt: '{{{agent_response}}}' },
