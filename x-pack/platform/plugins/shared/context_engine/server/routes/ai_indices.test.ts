@@ -3441,7 +3441,7 @@ describe('ai indices routes', () => {
         const written = {
           ...light,
           dreaming,
-          run_automations: { budget: 'light' as const, link_relationships: false },
+          run_automations: { budget: 'light' as const, link_relationships: true },
         };
         aiIndexService.updateRunSettings.mockResolvedValue(written);
 
@@ -3452,7 +3452,7 @@ describe('ai indices routes', () => {
 
         expect(dreamingScheduleService.getWorkflowIds).toHaveBeenCalledWith({
           aiIndex: expect.objectContaining({
-            run_automations: { budget: 'light', link_relationships: false },
+            run_automations: { budget: 'light', link_relationships: true },
           }),
           spaceId: defaultSpaceId,
         });

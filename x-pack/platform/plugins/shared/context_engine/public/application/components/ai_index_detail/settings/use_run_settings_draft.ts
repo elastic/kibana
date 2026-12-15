@@ -87,7 +87,6 @@ const presetKnobs = (
   return {
     ...(canSet('dreaming') && !saved.dreaming.value && { dreaming: true }),
     ...(canSet('learn_every') && { learn_every: preset.learnEvery }),
-    ...(canSet('link_relationships') && { link_relationships: preset.linkRelationships }),
     ...(canSet('tidy_up') && {
       tidy_up: {
         enabled: preset.tidyUp.enabled,
@@ -127,14 +126,19 @@ export const useRunSettingsDraft = (
   const { knobs: saved } = runSettings;
   const knobs = useMemo<DraftKnobs>(
     () => ({
-      dreaming: edits.knobs.dreaming ?? saved.dreaming.value,
+      // A tier picked while Dreaming is off turns it on when saved.
+      dreaming:
+        edits.knobs.dreaming ??
+        (edits.tier !== undefined && saved.dreaming.available === 'available'
+          ? true
+          : saved.dreaming.value),
       learnEvery: edits.knobs.learn_every ?? saved.learn_every.value,
       linkRelationships: edits.knobs.link_relationships ?? saved.link_relationships.value,
       tidyUp: mergeTidyUp(saved.tidy_up.value, edits.knobs.tidy_up),
       analyzeFeedbackEvery:
         edits.knobs.analyze_feedback_every ?? saved.analyze_feedback_every.value,
     }),
-    [edits.knobs, saved]
+    [edits.knobs, edits.tier, saved]
   );
 
   const savedTier: BudgetTier =

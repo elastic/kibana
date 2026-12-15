@@ -328,7 +328,7 @@ describe('EffortAndCostPanel', () => {
       );
       expect(screen.getByTestId('contextRunSettingsLearnEvery')).toHaveValue('6h');
       expect(screen.getByTestId('contextRunSettingsTidyUpSwitch')).toBeChecked();
-      expect(screen.getByTestId('contextRunSettingsLinkSwitch')).toBeChecked();
+      expect(screen.queryByTestId('contextRunSettingsLinkSwitch')).not.toBeInTheDocument();
       expect(screen.getByTestId('contextRunSettingsFeedbackEvery')).toHaveValue('12h');
       await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
       await waitFor(() =>
@@ -336,7 +336,7 @@ describe('EffortAndCostPanel', () => {
           expect.objectContaining({
             budget: 'custom',
             based_on: 'heavy',
-            knobs: expect.objectContaining({ learn_every: '6h', link_relationships: true }),
+            knobs: expect.objectContaining({ learn_every: '6h' }),
           })
         )
       );
@@ -417,9 +417,12 @@ describe('EffortAndCostPanel', () => {
         })
       );
 
+      // The budget waits for Dreaming, which is turned on first.
+      await userEvent.click(screen.getByTestId('contextRunSettingsDreamingSwitch'));
       chooseBudget(2);
       const modal = await screen.findByTestId('contextRunSettingsSwitchModal');
       await userEvent.click(within(modal).getByRole('button', { name: 'Switch to Heavy' }));
+      expect(screen.getByTestId('contextRunSettingsBudgetRange')).toBeEnabled();
       chooseBudget(3);
 
       await screen.findByTestId('contextRunSettingsKnobs');
@@ -582,7 +585,6 @@ describe('EffortAndCostPanel', () => {
       );
 
       expect(screen.getByTestId('contextRunSettingsLearnEvery')).toBeDisabled();
-      expect(screen.getByTestId('contextRunSettingsLinkSwitch')).toBeDisabled();
       expect(screen.getByTestId('contextRunSettingsTidyUpSwitch')).toBeDisabled();
     });
 
@@ -599,7 +601,6 @@ describe('EffortAndCostPanel', () => {
         })
       );
 
-      expect(screen.getByTestId('contextRunSettingsLinkSwitch')).toBeDisabled();
       expect(screen.getByTestId('contextRunSettingsTidyUpSwitch')).toBeDisabled();
       expect(screen.getByTestId('contextRunSettingsLearnEvery')).toBeDisabled();
     });
@@ -647,7 +648,6 @@ describe('EffortAndCostPanel', () => {
       expect(screen.getByTestId('contextRunSettingsBudgetRange')).toBeDisabled();
       expect(screen.getByTestId('contextRunSettingsResetToTier')).toBeDisabled();
       expect(screen.getByTestId('contextRunSettingsLearnEvery')).toBeDisabled();
-      expect(screen.getByTestId('contextRunSettingsLinkSwitch')).toBeDisabled();
       expect(screen.getByTestId('contextRunSettingsTidyUpSwitch')).toBeDisabled();
       expect(screen.getByTestId('contextRunSettingsReadOnly')).toHaveTextContent(reason);
     });
@@ -680,5 +680,81 @@ describe('EffortAndCostPanel', () => {
 
     expect(screen.queryByTestId('contextRunSettingsReadOnly')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextRunSettingsRunAutomations')).toBeEnabled();
+  });
+
+  describe('while dreaming is not on', () => {
+    const notSetUp = () =>
+      normalRunSettings({
+        budget: 'normal',
+        dreaming_status: 'not_set_up',
+        knobs: {
+          ...normalRunSettings().knobs,
+          dreaming: { value: false, available: 'disabled', reason: 'Dreaming is not set up yet.' },
+          learn_every: { value: '24h', available: 'disabled' },
+          link_relationships: { value: true, available: 'disabled' },
+          tidy_up: {
+            value: { enabled: false, every: '24h', mode: 'report' },
+            available: 'disabled',
+          },
+        },
+      });
+
+    it('holds the budget still and says to set dreaming up', () => {
+      renderPanel(notSetUp());
+
+      expect(screen.getByTestId('contextRunSettingsBudgetRange')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsBudgetLocked')).toHaveTextContent(
+        'Set up dreaming to change the budget'
+      );
+    });
+
+    it('sends no request for a budget tried while locked', () => {
+      renderPanel(notSetUp());
+
+      chooseBudget(2);
+
+      expect(mockActions.dryRun).not.toHaveBeenCalled();
+      expect(mockActions.save).not.toHaveBeenCalled();
+    });
+
+    it('holds the budget and the settings still while dreaming is off, but lets Dreaming be turned on', async () => {
+      renderPanel(
+        normalRunSettings({
+          budget: 'custom',
+          based_on: 'normal',
+          dreaming_status: 'paused',
+          knobs: {
+            ...normalRunSettings().knobs,
+            dreaming: { value: false, available: 'available' },
+            learn_every: { value: '24h', available: 'disabled', reason: 'Dreaming is off.' },
+            tidy_up: {
+              value: { enabled: true, every: '24h', mode: 'report' },
+              available: 'disabled',
+            },
+          },
+        })
+      );
+
+      expect(screen.getByTestId('contextRunSettingsBudgetRange')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsResetToTier')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsBudgetLocked')).toHaveTextContent(
+        'Dreaming is off'
+      );
+      expect(screen.getByTestId('contextRunSettingsLearnEvery')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsDreamingSwitch')).toBeEnabled();
+
+      await userEvent.click(screen.getByTestId('contextRunSettingsDreamingSwitch'));
+
+      expect(screen.getByTestId('contextRunSettingsBudgetRange')).toBeEnabled();
+      expect(screen.queryByTestId('contextRunSettingsBudgetLocked')).not.toBeInTheDocument();
+      expect(screen.getByTestId('contextRunSettingsLearnEvery')).toBeEnabled();
+    });
+
+    it('leaves the budget open while dreaming is on', () => {
+      renderPanel();
+
+      expect(screen.getByTestId('contextRunSettingsBudgetRange')).toBeEnabled();
+      expect(screen.queryByTestId('contextRunSettingsBudgetLocked')).not.toBeInTheDocument();
+    });
   });
 });

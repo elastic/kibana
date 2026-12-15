@@ -34,7 +34,7 @@ describe('tier presets', () => {
         return [tier, learnEvery, linkRelationships, tidyUp, analyzeFeedbackEvery, depth];
       })
     ).toEqual([
-      ['light', '48h', false, { enabled: false }, '7d', undefined],
+      ['light', '48h', true, { enabled: false }, '7d', undefined],
       [
         'normal',
         '24h',
@@ -163,6 +163,30 @@ describe('overwritesOfTier and matchTier', () => {
     expect(
       overwritesOfTier('normal', normalValues(), { mixedLearnEvery: 'Mixed (6h, 24h)' })
     ).toEqual([{ knob: 'learn_every', now: 'Mixed (6h, 24h)', after: '24h' }]);
+  });
+});
+
+describe('Link relationships', () => {
+  it('is on in every tier', () => {
+    for (const tier of BUDGET_TIERS) {
+      expect(TIER_PRESETS[tier].linkRelationships).toBe(true);
+    }
+  });
+
+  it('is neither listed as an overwrite nor a reason a tier does not match', () => {
+    const values = knobValuesOf({
+      dreaming: {
+        enabled: true,
+        facts: [{ type: 'preference' }],
+        schedule: { interval: '24h' },
+        maintenance: { enabled: true, schedule: { interval: '24h' } },
+      },
+      run_automations: { link_relationships: false },
+    });
+
+    expect(values.linkRelationships).toBe(false);
+    expect(overwritesOfTier('normal', values)).toEqual([]);
+    expect(matchTier(values)).toBe('normal');
   });
 });
 

@@ -152,17 +152,38 @@ describe('planRunSettings', () => {
       ).toBeDefined();
     });
 
+    it('turns relationships back on with any tier, although it is not listed as a change', () => {
+      const off = {
+        ...configured,
+        run_automations: {
+          budget: 'custom' as const,
+          based_on: 'normal' as const,
+          link_relationships: false,
+        },
+      };
+
+      for (const tier of ['light', 'normal', 'heavy'] as const) {
+        expect(planRunSettings(off, { budget: tier }).patch.run_automations).toMatchObject({
+          budget: tier,
+          link_relationships: true,
+        });
+      }
+      expect(overwritesOf(off, 'light', undefined).map(({ knob }) => knob)).not.toContain(
+        'link_relationships'
+      );
+    });
+
     it('keeps the Tidy up mode the user chose', () => {
       const { patch } = planRunSettings(configured, { budget: 'light' });
       expect(patch.dreaming?.maintenance).toMatchObject({ enabled: false, mode: 'apply' });
     });
 
-    it('writes Light with the default depth and relationships off', () => {
+    it('writes Light with the default depth, and relationships on like every tier', () => {
       const { patch } = planRunSettings(configured, { budget: 'light' });
       expect(patch.dreaming?.schedule).toEqual({ interval: '48h' });
       expect(patch.dreaming?.maintenance).not.toHaveProperty('neighbors');
       expect(patch.dreaming?.maintenance).not.toHaveProperty('sweep_size');
-      expect(patch.run_automations?.link_relationships).toBe(false);
+      expect(patch.run_automations?.link_relationships).toBe(true);
       expect(patch.feedback_analysis?.schedule).toEqual({ interval: '7d' });
     });
 

@@ -93,7 +93,7 @@ export interface TierPreset {
 export const TIER_PRESETS: Record<BudgetTier, TierPreset> = {
   light: {
     learnEvery: '48h',
-    linkRelationships: false,
+    linkRelationships: true,
     tidyUp: { enabled: false },
     analyzeFeedbackEvery: '7d',
   },
@@ -373,8 +373,6 @@ export interface OverwriteRow {
   after: string;
 }
 
-const onOff = (value: boolean): string => (value ? 'On' : 'Off');
-
 const tidyText = (tidy: { enabled: boolean; every?: string }): string =>
   tidy.enabled ? `Every ${tidy.every ?? DEFAULT_MAINTENANCE_INTERVAL}` : 'Off';
 
@@ -396,13 +394,8 @@ export const overwritesOfTier = (
       after: preset.learnEvery,
     });
   }
-  if (values.linkRelationships !== preset.linkRelationships) {
-    rows.push({
-      knob: 'link_relationships',
-      now: onOff(values.linkRelationships),
-      after: onOff(preset.linkRelationships),
-    });
-  }
+  // Link relationships is part of every tier, and a tier switch turns it on, but it is not a
+  // setting the user compares or edits, so it is neither listed nor a reason for Custom.
   const tidyDiffers =
     values.tidyUp.enabled !== preset.tidyUp.enabled ||
     (preset.tidyUp.enabled && !sameInterval(values.tidyUp.every, preset.tidyUp.every));

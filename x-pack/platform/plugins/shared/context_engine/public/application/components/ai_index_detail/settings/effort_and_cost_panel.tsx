@@ -78,8 +78,7 @@ const knobTitles: Record<KnobId, string> = {
 
 const tierBlurbs: Record<BudgetTier, string> = {
   light: i18n.translate('xpack.contextEngine.runSettings.tierBlurb.light', {
-    defaultMessage:
-      'The least background AI work. Learns slowly, and does not link relationships or tidy up memory.',
+    defaultMessage: 'The least background AI work. Learns slowly, and does not tidy up memory.',
   }),
   normal: i18n.translate('xpack.contextEngine.runSettings.tierBlurb.normal', {
     defaultMessage: 'A balance of freshness and cost for most AI indices.',
@@ -274,20 +273,6 @@ const Knobs = ({ runSettings, draft, isDisabled }: KnobProps) => {
               data-test-subj="contextRunSettingsLearnEvery"
             />
           )}
-        </EuiFormRow>
-      )}
-      {shown('link_relationships') && (
-        <EuiFormRow label={knobTitles.link_relationships} fullWidth hasChildLabel={false}>
-          <EuiSwitch
-            compressed
-            label={i18n.translate('xpack.contextEngine.runSettings.knob.linkLabel', {
-              defaultMessage: 'Build links between entities',
-            })}
-            checked={knobs.linkRelationships}
-            disabled={isDisabled || isOff('link_relationships') || !knobs.dreaming}
-            onChange={(event) => setKnobs({ link_relationships: event.target.checked })}
-            data-test-subj="contextRunSettingsLinkSwitch"
-          />
         </EuiFormRow>
       )}
       {shown('tidy_up') && (
@@ -598,6 +583,18 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
   const hasNoAutomations = status === 'no_automations';
   const isPaused = pauseState.paused;
   const budgetTickIndex = BUDGET_TICKS.indexOf(draft.budget);
+  // The budget sets how often dreaming and the automations that follow it run, so it waits for
+  // dreaming to be on. A dreaming that is set up but off can still be turned on from here.
+  const budgetLocked = !draft.knobs.dreaming;
+  const lockedHint =
+    runSettings.knobs.dreaming.available === 'available'
+      ? i18n.translate('xpack.contextEngine.runSettings.budget.lockedOff', {
+          defaultMessage: 'Dreaming is off. Turn it on, under Custom, to change the budget.',
+        })
+      : i18n.translate('xpack.contextEngine.runSettings.budget.lockedNotSetUp', {
+          defaultMessage:
+            'Set up dreaming to change the budget. Saving the first dreaming setup stores Normal.',
+        });
 
   return (
     <EuiPanel hasBorder paddingSize="l" data-test-subj="contextAiIndexEffortAndCostPanel">
@@ -794,14 +791,19 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
             value: index,
           }))}
           value={budgetTickIndex}
-          disabled={draft.isCheckingSwitch || isSaving || !canEdit}
+          disabled={draft.isCheckingSwitch || isSaving || !canEdit || budgetLocked}
           onChange={(event) => {
-            if (canEdit) {
+            if (canEdit && !budgetLocked) {
               draft.chooseBudget(BUDGET_TICKS[Number(event.currentTarget.value)] ?? 'normal');
             }
           }}
           data-test-subj="contextRunSettingsBudgetRange"
         />
+        {budgetLocked && (
+          <EuiText size="xs" color="subdued" data-test-subj="contextRunSettingsBudgetLocked">
+            <p>{lockedHint}</p>
+          </EuiText>
+        )}
         <EuiSpacer size="s" />
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
           <EuiFlexItem grow={false}>
@@ -822,7 +824,7 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty
                 size="xs"
-                isDisabled={isSaving || !canEdit}
+                isDisabled={isSaving || !canEdit || budgetLocked}
                 onClick={() => draft.chooseBudget(draft.basedOn ?? 'normal')}
                 data-test-subj="contextRunSettingsResetToTier"
               >
