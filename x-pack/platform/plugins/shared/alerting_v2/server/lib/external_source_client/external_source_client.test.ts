@@ -279,8 +279,9 @@ describe('ExternalSourceClient', () => {
 
       await client.createExternalSource({ data: createData() }).catch((e) => e);
 
-      const [, meta] = mockLogger.error.mock.calls[0];
-      expect(meta.labels).not.toHaveProperty('external_source_id');
+      const labels = mockLogger.error.mock.calls[0]?.[1]?.labels;
+      expect(labels).toEqual(expect.objectContaining({ connector_id: 'connector-1' }));
+      expect(labels).not.toHaveProperty('external_source_id');
     });
 
     it('labels the rollback log with the supplied external source id', async () => {
