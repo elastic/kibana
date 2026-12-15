@@ -282,8 +282,8 @@ const isOnlyResolveExecutionRecorded = (
  *
  * The decision itself is written by the gate workflow rather than here, because
  * every resume surface funnels through the gate — so a single write behind it
- * covers the API, the workflows resume route, the Inbox and Agent Builder at
- * once. The routes only release the gate.
+ * covers the API, the workflows resume route and Agent Builder at once. The
+ * routes only release the gate.
  */
 const PRIORITY_SORT: SortCombinations[] = [
   { [IMPACT_RANK_FIELD]: { order: 'asc' } },

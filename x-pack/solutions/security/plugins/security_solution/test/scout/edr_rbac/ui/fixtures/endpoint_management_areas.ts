@@ -30,6 +30,8 @@ export interface EndpointManagementArea {
   readonly pagePath: string;
   /** Test subject the page renders when the role may open it; a denied role gets `noPrivilegesPage`. */
   readonly readyTestSubj: string;
+  /** Test subject prefix of an artifact list page, e.g. `blocklistPage`. Absent for non-artifact areas. */
+  readonly artifactTestSubjPrefix?: string;
 }
 
 /**
@@ -55,36 +57,42 @@ export const ENDPOINT_MANAGEMENT_AREAS: readonly EndpointManagementArea[] = [
     privilegePrefix: 'trusted_applications_',
     pagePath: TRUSTED_APPS_PATH,
     readyTestSubj: 'trustedAppsListPage-container',
+    artifactTestSubjPrefix: 'trustedAppsListPage',
   },
   {
     linkId: SecurityPageName.artifacts,
     privilegePrefix: 'trusted_devices_',
     pagePath: TRUSTED_DEVICES_PATH,
     readyTestSubj: 'trustedDevicesList-container',
+    artifactTestSubjPrefix: 'trustedDevicesList',
   },
   {
     linkId: SecurityPageName.artifacts,
     privilegePrefix: 'event_filters_',
     pagePath: EVENT_FILTERS_PATH,
     readyTestSubj: 'EventFiltersListPage-container',
+    artifactTestSubjPrefix: 'EventFiltersListPage',
   },
   {
     linkId: SecurityPageName.artifacts,
     privilegePrefix: 'blocklist_',
     pagePath: BLOCKLIST_PATH,
     readyTestSubj: 'blocklistPage-container',
+    artifactTestSubjPrefix: 'blocklistPage',
   },
   {
     linkId: SecurityPageName.artifacts,
     privilegePrefix: 'host_isolation_exceptions_',
     pagePath: HOST_ISOLATION_EXCEPTIONS_PATH,
     readyTestSubj: 'hostIsolationExceptionsListPage-container',
+    artifactTestSubjPrefix: 'hostIsolationExceptionsListPage',
   },
   {
     linkId: SecurityPageName.artifacts,
     privilegePrefix: 'endpoint_exceptions_',
     pagePath: ENDPOINT_EXCEPTIONS_PATH,
     readyTestSubj: 'endpointExceptionsListPage-container',
+    artifactTestSubjPrefix: 'endpointExceptionsListPage',
   },
   {
     linkId: SecurityPageName.responseActionsHistory,
@@ -97,3 +105,17 @@ export const ENDPOINT_MANAGEMENT_AREAS: readonly EndpointManagementArea[] = [
 export const ENDPOINT_MANAGEMENT_LINK_IDS: readonly string[] = [
   ...new Set(ENDPOINT_MANAGEMENT_AREAS.map(({ linkId }) => linkId)),
 ];
+
+/** Resolves privilege prefixes to their areas, throwing on an unknown prefix so a rename fails at load time. */
+export const getEndpointManagementAreas = (
+  privilegePrefixes: readonly string[]
+): EndpointManagementArea[] =>
+  privilegePrefixes.map((prefix) => {
+    const area = ENDPOINT_MANAGEMENT_AREAS.find(
+      ({ privilegePrefix }) => privilegePrefix === prefix
+    );
+    if (!area) {
+      throw new Error(`No Endpoint management area has the privilege prefix ${prefix}`);
+    }
+    return area;
+  });
