@@ -138,6 +138,21 @@ describe('AlertDeletionTaskRunner', () => {
     expect(result).toEqual({ state: { cleanup: null } });
   });
 
+  it('resumes in a minute after a transient Elasticsearch error while checking whether the space is busy', async () => {
+    taskManager.fetch.mockRejectedValueOnce(
+      new errors.ResponseError({ statusCode: 503 } as DiagnosticResult)
+    );
+
+    const result = await run();
+
+    expect(result).toEqual({
+      state: { cleanup: null },
+      runAt: new Date(NOW.getTime() + 60_000),
+    });
+    expect(esClient.search).not.toHaveBeenCalled();
+    expect(security.audit.withoutRequest.log).not.toHaveBeenCalled();
+  });
+
   it('deletes alert actions then rule events for each selected alert and completes', async () => {
     esClient.search
       .mockResolvedValueOnce(

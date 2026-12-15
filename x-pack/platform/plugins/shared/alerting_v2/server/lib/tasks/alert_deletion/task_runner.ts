@@ -108,7 +108,24 @@ export class AlertDeletionTaskRunner implements AlertingTaskRunner {
 
     let cleanup = state.cleanup;
     if (cleanup === null) {
-      if (await this.isSpaceBusy(spaceId, taskInstance.id)) {
+      let busy: boolean;
+      try {
+        busy = await this.isSpaceBusy(spaceId, taskInstance.id);
+      } catch (error) {
+        if (!isTransientEsError(error)) {
+          throw error;
+        }
+        logger.warn({
+          message: 'Alert deletion hit a transient Elasticsearch error and will resume in a minute',
+          error,
+          code: ALERTING_LOG_CODES.TASKS_ALERT_DELETION_STEP_FAILED,
+        });
+        return {
+          state: { cleanup: null },
+          runAt: new Date(Date.now() + TRANSIENT_ERROR_RETRY_MS),
+        };
+      }
+      if (busy) {
         return {
           state: { cleanup: null },
           runAt: new Date(Date.now() + BUSY_SPACE_RETRY_MS),
