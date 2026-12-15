@@ -231,6 +231,11 @@ describe('expandWithImplicitConsumers — saved object types', () => {
       'core.savedObjects.registerType(entityEngineDescriptorType);',
     ],
     [
+      'a saved object type registration on the setup contract',
+      'src/platform/plugins/shared/files/server/file_service/file_service_factory.ts',
+      'savedObjectsSetup.registerType<FileMetadata<{}>>(fileObjectType);',
+    ],
+    [
       'a model version adding mappings',
       'src/platform/packages/shared/content-management/favorites/favorites_server/src/favorites_saved_object.ts',
       "changes: [{ type: 'mappings_addition', addedMappings: { favoriteMetadata: {} } }]",
@@ -259,6 +264,33 @@ describe('expandWithImplicitConsumers — saved object types', () => {
     );
 
     expect(expanded.has(CORE_MODULE)).toBe(true);
+  });
+
+  it.each([
+    [
+      'rule types',
+      'x-pack/solutions/security/plugins/security_solution/server/plugin.ts',
+      'plugins.alerting.registerType(securityRuleTypeWrapper(createEqlAlertType()));',
+    ],
+    [
+      'connector types',
+      'x-pack/platform/plugins/shared/stack_connectors/server/connector_types/index.ts',
+      'actions.registerType(getSlackConnectorType());',
+    ],
+    [
+      'agent builder attachment types',
+      'x-pack/platform/plugins/shared/cases/server/agent_builder/index.ts',
+      'attachments.registerType(caseAttachmentType);',
+    ],
+  ])('does not add core when a change only registers %s', (_, file, content) => {
+    const expanded = expandWithImplicitConsumers(
+      new Set(),
+      [file],
+      createMockLog(),
+      createChangedContent({ files: { [file]: content } })
+    );
+
+    expect(expanded.has(CORE_MODULE)).toBe(false);
   });
 
   it('does not add core for unrelated server changes', () => {

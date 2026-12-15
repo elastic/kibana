@@ -113,7 +113,13 @@ const IMPLICIT_REGISTRY_CONSUMERS: readonly ImplicitConsumerRule[] = [
     reason:
       'Saved object types are registered into core at runtime, from files without a common path convention. Changes to these files would not select the saved objects field count capture in the core Scout API tests by default.',
     patterns: ['**/*.ts'],
-    contentPattern: 'SavedObjectsType|registerType|addedMappings|mappings_addition',
+    // `registerType` on its own is not specific to saved objects: alerting registers rule types,
+    // actions registers connector types, and agent_builder registers attachment types with the
+    // same method name. Those are high-churn plugins, so the receiver is matched too. It is
+    // spelled loosely because the setup contract is bound under several names, `savedObjects`,
+    // `savedObjectsSetup` and `encryptedSavedObjects`.
+    contentPattern:
+      'SavedObjectsType|[sS]avedObjects[A-Za-z]*\\.registerType|addedMappings|mappings_addition',
     consumers: ['@kbn/core'],
   },
 ];
