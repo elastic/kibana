@@ -232,8 +232,8 @@ export function convertTimeseriesCommandToFrom(esql?: string): string {
  * `@timestamp` without named params. Returns `undefined` when the query contains no time filter.
  *
  * Use this for synchronous/server-side contexts where only local parsing is needed.
- * For client-side code with HTTP access that also needs `fieldCaps` fallback,
- * use `getESQLTimeField` instead.
+ * For client-side code with HTTP access that also needs the `@timestamp` detection
+ * of the sources, use `getESQLTimeField` instead.
  */
 export const parseTimeFieldFromESQLQuery = (esql: string) => {
   const { root } = Parser.parse(esql);
