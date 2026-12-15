@@ -47,8 +47,13 @@ const readFromStorage = (): Record<string, string> => {
   try {
     for (const dim of VARIATION_DIMENSIONS) {
       const raw = localStorage.getItem(`${STORAGE_PREFIX}${dim.id}`);
-      if (raw && dim.options.some((opt) => opt.id === raw)) {
-        map[dim.id] = raw;
+      // The accessibility palette was briefly stored as `severity`.
+      const stored = dim.id === 'colorPalette' && raw === 'severity' ? 'accessibility' : raw;
+      if (stored && dim.options.some((opt) => opt.id === stored)) {
+        map[dim.id] = stored;
+        if (stored !== raw) {
+          localStorage.setItem(`${STORAGE_PREFIX}${dim.id}`, stored);
+        }
       }
     }
   } catch {
@@ -105,8 +110,7 @@ interface VariationContextValue {
   dimensions: readonly VariationDimension[];
 }
 
-const defaultGet = (dimensionId: string): string =>
-  resolveVariationDefaultOption(dimensionId, {});
+const defaultGet = (dimensionId: string): string => resolveVariationDefaultOption(dimensionId, {});
 
 const VariationContext = createContext<VariationContextValue>({
   get: defaultGet,
@@ -143,57 +147,54 @@ export const VariationProvider = ({ children }: PropsWithChildren<{}>) => {
     [selections]
   );
 
-  const set = useCallback(
-    (dimensionId: string, optionId: string) => {
-      setSelections((prev) => {
-        const next = { ...prev };
-        const effectiveDefault = resolveVariationDefaultOption(dimensionId, {
-          ...prev,
-          ...(dimensionId === 'phase' ? { phase: optionId } : {}),
-        });
-        if (optionId === effectiveDefault) {
-          delete next[dimensionId];
-        } else {
-          next[dimensionId] = optionId;
-        }
-        writeToStorage(dimensionId, optionId, prev);
-        if (dimensionId === 'navBadges') {
-          void import('./entity_nav_counts').then(({ refreshEntityNavCounts }) => {
-            refreshEntityNavCounts();
-          });
-        }
-        if (dimensionId === 'awsReinvent') {
-          void import('./aws_nav_variant').then(({ publishAwsNavVariant }) => {
-            publishAwsNavVariant();
-          });
-          void import('./entity_nav_counts').then(({ refreshEntityNavCounts }) => {
-            refreshEntityNavCounts();
-          });
-        }
-        // When the phase changes, clear persisted state that is
-        // phase-specific so the UI re-defaults cleanly:
-        //   - bucket metric selections (Alerts vs Health default)
-        //   - group-by (phase1 has 'alerts' field, phase3 has 'health')
-        //   - dashboard style (Phase 1 → list + flyout preview)
-        //   - data profile (Phase 1 → Default demo dataset)
-        if (dimensionId === 'phase') {
-          try {
-            localStorage.removeItem('entityCentricLab.bucketMetricSelection.v4');
-            localStorage.removeItem(GROUP_BY_STORAGE_KEY);
-            localStorage.removeItem(GROUP_BY_BY_SCOPE_STORAGE_KEY);
-            localStorage.removeItem(`${STORAGE_PREFIX}dashboardStyle`);
-            localStorage.removeItem(`${STORAGE_PREFIX}data`);
-          } catch {
-            // ignore
-          }
-          delete next.dashboardStyle;
-          delete next.data;
-        }
-        return next;
+  const set = useCallback((dimensionId: string, optionId: string) => {
+    setSelections((prev) => {
+      const next = { ...prev };
+      const effectiveDefault = resolveVariationDefaultOption(dimensionId, {
+        ...prev,
+        ...(dimensionId === 'phase' ? { phase: optionId } : {}),
       });
-    },
-    []
-  );
+      if (optionId === effectiveDefault) {
+        delete next[dimensionId];
+      } else {
+        next[dimensionId] = optionId;
+      }
+      writeToStorage(dimensionId, optionId, prev);
+      if (dimensionId === 'navBadges') {
+        void import('./entity_nav_counts').then(({ refreshEntityNavCounts }) => {
+          refreshEntityNavCounts();
+        });
+      }
+      if (dimensionId === 'awsReinvent') {
+        void import('./aws_nav_variant').then(({ publishAwsNavVariant }) => {
+          publishAwsNavVariant();
+        });
+        void import('./entity_nav_counts').then(({ refreshEntityNavCounts }) => {
+          refreshEntityNavCounts();
+        });
+      }
+      // When the phase changes, clear persisted state that is
+      // phase-specific so the UI re-defaults cleanly:
+      //   - bucket metric selections (Alerts vs Health default)
+      //   - group-by (phase1 has 'alerts' field, phase3 has 'health')
+      //   - dashboard style (Phase 1 → list + flyout preview)
+      //   - data profile (Phase 1 → Default demo dataset)
+      if (dimensionId === 'phase') {
+        try {
+          localStorage.removeItem('entityCentricLab.bucketMetricSelection.v4');
+          localStorage.removeItem(GROUP_BY_STORAGE_KEY);
+          localStorage.removeItem(GROUP_BY_BY_SCOPE_STORAGE_KEY);
+          localStorage.removeItem(`${STORAGE_PREFIX}dashboardStyle`);
+          localStorage.removeItem(`${STORAGE_PREFIX}data`);
+        } catch {
+          // ignore
+        }
+        delete next.dashboardStyle;
+        delete next.data;
+      }
+      return next;
+    });
+  }, []);
 
   const isAtDefault = useCallback(
     (dimensionId: string): boolean => {
@@ -211,9 +212,7 @@ export const VariationProvider = ({ children }: PropsWithChildren<{}>) => {
     [get, set, isAtDefault]
   );
 
-  return (
-    <VariationContext.Provider value={value}>{children}</VariationContext.Provider>
-  );
+  return <VariationContext.Provider value={value}>{children}</VariationContext.Provider>;
 };
 
 // ---------------------------------------------------------------------------
@@ -227,5 +226,4 @@ export const useVariation = (dimensionId: string): string => {
 };
 
 /** Full context value (used by the switcher popover). */
-export const useVariationContext = (): VariationContextValue =>
-  useContext(VariationContext);
+export const useVariationContext = (): VariationContextValue => useContext(VariationContext);

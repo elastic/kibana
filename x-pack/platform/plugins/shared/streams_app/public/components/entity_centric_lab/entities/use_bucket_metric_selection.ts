@@ -21,7 +21,7 @@
  * sync (the user is always in one tab when they click around).
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   STAT_OPTIONS,
   findMetric,
@@ -29,7 +29,8 @@ import {
   type BucketKey,
   type StatId,
 } from './bucket_metrics';
-import { DEFAULT_COLORING, normalizeColoring, type ColoringConfig } from './palette_coloring';
+import { defaultColoring, normalizeColoring, type ColoringConfig } from './palette_coloring';
+import { useVariation } from './variation_context';
 
 // Bumped to v4 to drop persisted Custom/Steps colouring that was seeded
 // by picker mount (wrong thresholds / a Gradient ramp). v3 had already
@@ -44,7 +45,7 @@ export interface BucketSelection {
   readonly statId: StatId;
   /**
    * Optional value-ramp coloring config (ElasticOn only). Defaults to
-   * `DEFAULT_COLORING` (severity tones) so older persisted selections
+   * the active Color palette variant so older persisted selections
    * without this field keep their previous behavior.
    */
   readonly coloring: ColoringConfig;
@@ -60,9 +61,9 @@ const isStatId = (value: unknown): value is StatId =>
 const isStoredSelection = (value: unknown): value is BucketSelection =>
   Boolean(
     value &&
-      typeof value === 'object' &&
-      typeof (value as BucketSelection).metricId === 'string' &&
-      isStatId((value as BucketSelection).statId)
+    typeof value === 'object' &&
+    typeof (value as BucketSelection).metricId === 'string' &&
+    isStatId((value as BucketSelection).statId)
   );
 
 const readStorage = (): StoredSelectionMap => {
@@ -98,7 +99,7 @@ const writeStorage = (map: StoredSelectionMap): void => {
 export const getDefaultBucketSelection = (bucketKey: BucketKey): BucketSelection => ({
   metricId: getDefaultMetricId(bucketKey),
   statId: DEFAULT_STAT,
-  coloring: DEFAULT_COLORING,
+  coloring: defaultColoring(),
 });
 
 const hydrate = (bucketKey: BucketKey): BucketSelection => {
@@ -125,7 +126,19 @@ export const useBucketMetricSelection = (
   readonly setStatId: (statId: StatId) => void;
   readonly setSelection: (next: BucketSelection) => void;
 } => {
+  const colorPalette = useVariation('colorPalette');
   const [selection, setSelectionState] = useState<BucketSelection>(() => hydrate(bucketKey));
+
+  // Automatic tiles read the variant at render time. Custom palette id is
+  // stored, so re-normalize in memory when the variant flips. Don't persist:
+  // the variant, not a saved Display options choice, owns that default.
+  useEffect(() => {
+    setSelectionState((current) => {
+      const coloring = normalizeColoring(current.coloring);
+      if (coloring.paletteId === current.coloring.paletteId) return current;
+      return { ...current, coloring };
+    });
+  }, [colorPalette]);
 
   const persist = useCallback(
     (next: BucketSelection) => {

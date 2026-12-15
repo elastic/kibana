@@ -74,10 +74,7 @@ import {
 } from './fake_entities';
 import { labThings } from '../lab_terminology';
 import { CLOUD_PROVIDERS, type CloudProviderDescriptor } from './cloud_providers';
-import {
-  CLOUD_PROVIDER_FILTER_ALL,
-  filterEntitiesByProvider,
-} from './cloud_provider_filter';
+import { CLOUD_PROVIDER_FILTER_ALL, filterEntitiesByProvider } from './cloud_provider_filter';
 import {
   ENTITY_HEALTH_METRIC,
   STAT_OPTIONS,
@@ -113,10 +110,7 @@ import {
   type MetricTone,
   type StatId,
 } from './bucket_metrics';
-import {
-  hexMapLegendDescription,
-  hexMapLegendMetricLabel,
-} from './column_header_info';
+import { hexMapLegendDescription, hexMapLegendMetricLabel } from './column_header_info';
 import {
   getDefaultBucketSelection,
   useBucketMetricSelection,
@@ -128,11 +122,7 @@ import {
   type EntityGroupNode,
   type GroupByFieldDef,
 } from './entity_group_by';
-import {
-  DEFAULT_LIST_DENSITY,
-  getHexPanelPadding,
-  type ListDensity,
-} from './list_density';
+import { DEFAULT_LIST_DENSITY, getHexPanelPadding, type ListDensity } from './list_density';
 import {
   MAX_RULES,
   MAX_STEPS,
@@ -150,6 +140,7 @@ import {
   type PaletteType,
   type StepRule,
 } from './palette_coloring';
+import { useVariation } from './variation_context';
 import {
   CATEGORY_RESOURCE_TYPE_ALL,
   CategoryResourceTypeFilter,
@@ -251,10 +242,7 @@ interface Props {
   /** Hex tile tooltip “Filter for” (entity name or K8s facet when scoped). */
   readonly onHexTileFilterFor?: (entity: Entity, bucketKey: BucketKey | undefined) => void;
   /** Hex tile “See related resources” footer (K8s facet + resource type). */
-  readonly onHexTileRelatedFilter?: (
-    entity: Entity,
-    apply: HexTileRelatedFilterApplyArgs
-  ) => void;
+  readonly onHexTileRelatedFilter?: (entity: Entity, apply: HexTileRelatedFilterApplyArgs) => void;
   /** Full K8s inventory for related-action counts (unfiltered base set). */
   readonly k8sRelatedInventory?: readonly Entity[];
 }
@@ -318,12 +306,7 @@ const HexPanel = ({
 }) => {
   const density = useContext(InventoryDensityContext);
   return (
-    <EuiPanel
-      hasBorder
-      hasShadow={false}
-      paddingSize={getHexPanelPadding(density)}
-      {...rest}
-    >
+    <EuiPanel hasBorder hasShadow={false} paddingSize={getHexPanelPadding(density)} {...rest}>
       {children}
     </EuiPanel>
   );
@@ -462,10 +445,10 @@ const effectiveStepRules = (
 const hasCustomStepRules = (coloring: ColoringConfig, metricId: string): boolean =>
   Boolean(
     coloring.mode === 'palette' &&
-      coloring.type === 'steps' &&
-      coloring.rules &&
-      coloring.rules.length > 0 &&
-      coloring.rulesMetricId === metricId
+    coloring.type === 'steps' &&
+    coloring.rules &&
+    coloring.rules.length > 0 &&
+    coloring.rulesMetricId === metricId
   );
 
 // ---------------------------------------------------------------------------
@@ -518,7 +501,7 @@ const isPointerOnHexTileTooltipSurface = (x: number, y: number): boolean => {
   }
   return Boolean(
     topEl.closest(HEX_TILE_TOOLTIP_CORRIDOR_SELECTOR) ||
-      topEl.closest(HEX_TILE_TOOLTIP_CARD_SELECTOR)
+    topEl.closest(HEX_TILE_TOOLTIP_CARD_SELECTOR)
   );
 };
 
@@ -540,13 +523,7 @@ const RelatedActionInventoryBadge = ({
         values: { alerting, total },
       }
     );
-    return (
-      <AlertStatusBadge
-        color="danger"
-        label={label}
-        tooltip={tooltip}
-      />
-    );
+    return <AlertStatusBadge color="danger" label={label} tooltip={tooltip} />;
   }
   const tooltip = i18n.translate(
     'xpack.streams.entityCentricLab.entities.tileTooltip.related.inventoryTooltip',
@@ -688,8 +665,9 @@ const MetricTile = ({
         corners so the shape reads unambiguously as a single hexagon.
       */
       transition: transform 120ms ease;
-      ${showHexHighlight
-        ? `
+      ${
+        showHexHighlight
+          ? `
         z-index: 2;
         position: relative;
         /*
@@ -713,7 +691,8 @@ const MetricTile = ({
           pointer-events: none;
         }
       `
-        : ''}
+          : ''
+      }
       &:hover,
       &:focus-visible {
         transform: scale(${Math.min(1, HEX_GAP_SCALE + 0.06)});
@@ -1051,10 +1030,9 @@ const MetricTileTooltip = ({
           iconType="cross"
           size="s"
           color="text"
-          aria-label={i18n.translate(
-            'xpack.streams.entityCentricLab.entities.tileTooltip.close',
-            { defaultMessage: 'Close' }
-          )}
+          aria-label={i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.close', {
+            defaultMessage: 'Close',
+          })}
           data-test-subj="entityCentricLabHealthTileTooltipClose"
           onClick={(event) => {
             event.stopPropagation();
@@ -1211,7 +1189,9 @@ const MetricTileTooltip = ({
                 style={{
                   ...relatedLinkStyle,
                   borderTop:
-                    index > 0 ? `${euiTheme.border.width.thin} solid ${euiTheme.border.color}` : undefined,
+                    index > 0
+                      ? `${euiTheme.border.width.thin} solid ${euiTheme.border.color}`
+                      : undefined,
                 }}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -1242,14 +1222,13 @@ const MetricTileTooltip = ({
                       )
                 }
               >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+                <span
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}
+                >
                   <EuiIcon type="chevronSingleRight" size="m" color="text" aria-hidden />
                   <span style={{ flex: 1, minWidth: 0 }}>{action.label}</span>
                 </span>
-                <RelatedActionInventoryBadge
-                  total={action.total}
-                  alerting={action.alerting}
-                />
+                <RelatedActionInventoryBadge total={action.total} alerting={action.alerting} />
               </button>
             ))}
           </div>
@@ -1356,9 +1335,9 @@ const BucketTileRow = ({
   // visually shuffle when the user changes stat.
   const sortByValue = Boolean(
     coloring &&
-      coloring.mode === 'palette' &&
-      metric.kind === 'numeric' &&
-      (coloring.type === 'gradient' || hasCustomStepRules(coloring, metric.id))
+    coloring.mode === 'palette' &&
+    metric.kind === 'numeric' &&
+    (coloring.type === 'gradient' || hasCustomStepRules(coloring, metric.id))
   );
   // `sortReverse` (prop) flips the default worst → best ordering to
   // best → worst, for both the value-based (palette) and severity-tone sorts.
@@ -1472,11 +1451,7 @@ const BucketTileRow = ({
   }, [ordered, tilesPerRow]);
 
   const anchorHoverFromTile = useCallback(
-    (
-      entity: Entity,
-      reading: MetricReading,
-      tileEl: HTMLElement
-    ): void => {
+    (entity: Entity, reading: MetricReading, tileEl: HTMLElement): void => {
       const tileRect = tileEl.getBoundingClientRect();
       const scrollEl = document.getElementById(APP_MAIN_SCROLL_CONTAINER_ID);
       const scrollRect = scrollEl?.getBoundingClientRect();
@@ -1569,11 +1544,7 @@ const BucketTileRow = ({
     }
     const underPointer = resolveTileUnderPointer();
     if (underPointer) {
-      commitHoverFromTile(
-        underPointer.entity,
-        underPointer.reading,
-        underPointer.tileEl
-      );
+      commitHoverFromTile(underPointer.entity, underPointer.reading, underPointer.tileEl);
     }
   }, [clearHideHoverTimer, commitHoverFromTile, resolveTileUnderPointer]);
 
@@ -1581,14 +1552,8 @@ const BucketTileRow = ({
     clearTileSwitchDefer();
     const current = hoverRef.current;
     if (current) {
-      const tooltipHeightEst = estimateHexTileTooltipHeight(
-        current.entity,
-        k8sRelatedInventory
-      );
-      transitGuardRef.current = computeHexTileTooltipTransitRect(
-        current,
-        tooltipHeightEst
-      );
+      const tooltipHeightEst = estimateHexTileTooltipHeight(current.entity, k8sRelatedInventory);
+      transitGuardRef.current = computeHexTileTooltipTransitRect(current, tooltipHeightEst);
     }
     clearHideHoverTimer();
     hideHoverTimerRef.current = window.setTimeout(() => {
@@ -1684,7 +1649,7 @@ const BucketTileRow = ({
 
 /** Format a range bound for the palette legend, honouring unit/precision. */
 const formatRangeValue = (metric: MetricDescriptor, value: number): string => {
-  const precision = metric.kind === 'numeric' ? metric.precision ?? 0 : 0;
+  const precision = metric.kind === 'numeric' ? (metric.precision ?? 0) : 0;
   const rounded = precision > 0 ? value.toFixed(precision) : `${Math.round(value)}`;
   const unit = metric.kind === 'numeric' ? metric.unit : undefined;
   return unit ? `${rounded}${unit}` : rounded;
@@ -1706,9 +1671,7 @@ const LegendMetricPrefix = ({
       <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
         <EuiFlexItem grow={false}>
           <EuiText size="xs" color="subdued">
-            <strong>
-              {metricLabel}
-            </strong>
+            <strong>{metricLabel}</strong>
           </EuiText>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
@@ -1941,13 +1904,16 @@ const BucketMetricLegend = ({
       <LegendMetricPrefix metric={metric} statId={effectiveStat} />
       {entries.map((entry) => {
         const count =
-          categoryCounts && entry.id != null ? categoryCounts.get(entry.id) ?? 0 : null;
+          categoryCounts && entry.id != null ? (categoryCounts.get(entry.id) ?? 0) : null;
         const label =
           count != null
-            ? i18n.translate('xpack.streams.entityCentricLab.entities.bucket.legend.entryWithCount', {
-                defaultMessage: '{label} ({count})',
-                values: { label: entry.label, count },
-              })
+            ? i18n.translate(
+                'xpack.streams.entityCentricLab.entities.bucket.legend.entryWithCount',
+                {
+                  defaultMessage: '{label} ({count})',
+                  values: { label: entry.label, count },
+                }
+              )
             : entry.label;
         return (
           <EuiFlexItem grow={false} key={`${entry.label}-${entry.tone}`}>
@@ -2207,10 +2173,7 @@ const ColorByPopover = ({
   const [draftLabel, setDraftLabel] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  const builtInMetrics = useMemo(
-    () => metrics.filter((m) => !isCustomMetricId(m.id)),
-    [metrics]
-  );
+  const builtInMetrics = useMemo(() => metrics.filter((m) => !isCustomMetricId(m.id)), [metrics]);
   const customMetrics = useMemo(
     () => loadCustomMetrics(bucketKey),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2261,12 +2224,24 @@ const ColorByPopover = ({
     onCustomMetricsChange?.();
     setMode('select');
     resetDraft();
-  }, [bucketKey, draftAggregation, draftField, draftLabel, editingId, onMetricChange, onCustomMetricsChange, resetDraft]);
+  }, [
+    bucketKey,
+    draftAggregation,
+    draftField,
+    draftLabel,
+    editingId,
+    onMetricChange,
+    onCustomMetricsChange,
+    resetDraft,
+  ]);
 
   const handleDeleteCustom = useCallback(
     (metricId: string) => {
       const existing = loadCustomMetrics(bucketKey);
-      saveCustomMetrics(bucketKey, existing.filter((m) => m.id !== metricId));
+      saveCustomMetrics(
+        bucketKey,
+        existing.filter((m) => m.id !== metricId)
+      );
       if (activeMetricId === metricId) {
         onMetricChange(builtInMetrics[0]?.id ?? 'status');
       }
@@ -2275,16 +2250,13 @@ const ColorByPopover = ({
     [bucketKey, activeMetricId, builtInMetrics, onMetricChange, onCustomMetricsChange]
   );
 
-  const handleEditCustom = useCallback(
-    (def: CustomMetricDefinition) => {
-      setDraftAggregation(def.aggregation);
-      setDraftField(def.field);
-      setDraftLabel(def.label ?? '');
-      setEditingId(def.id);
-      setMode('add');
-    },
-    []
-  );
+  const handleEditCustom = useCallback((def: CustomMetricDefinition) => {
+    setDraftAggregation(def.aggregation);
+    setDraftField(def.field);
+    setDraftLabel(def.label ?? '');
+    setEditingId(def.id);
+    setMode('add');
+  }, []);
 
   const canSave = draftField.length > 0;
 
@@ -2408,7 +2380,9 @@ const ColorByPopover = ({
               </EuiFlexItem>
             </EuiFlexGroup>
             <EuiSpacer size="m" />
-            <EuiText size="xs"><strong>Metric</strong></EuiText>
+            <EuiText size="xs">
+              <strong>Metric</strong>
+            </EuiText>
             <EuiSpacer size="xs" />
             <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
               <EuiFlexItem grow={false}>
@@ -2421,7 +2395,9 @@ const ColorByPopover = ({
                 />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
-                <EuiText size="xs" color="subdued">of</EuiText>
+                <EuiText size="xs" color="subdued">
+                  of
+                </EuiText>
               </EuiFlexItem>
               <EuiFlexItem>
                 <EuiSelect
@@ -2434,11 +2410,13 @@ const ColorByPopover = ({
               </EuiFlexItem>
             </EuiFlexGroup>
             <EuiSpacer size="m" />
-            <EuiText size="xs"><strong>Label (optional)</strong></EuiText>
+            <EuiText size="xs">
+              <strong>Label (optional)</strong>
+            </EuiText>
             <EuiSpacer size="xs" />
             <EuiFieldText
               compressed
-              placeholder="Choose a name to appear in the &quot;Metric&quot; dropdown"
+              placeholder='Choose a name to appear in the "Metric" dropdown'
               value={draftLabel}
               onChange={(e) => setDraftLabel(e.target.value)}
               data-test-subj="entityCentricLabColorByLabel"
@@ -2476,7 +2454,11 @@ const ColorByPopover = ({
               {builtInMetrics.map((m) => (
                 <EuiListGroupItem
                   key={m.id}
-                  label={<EuiText size="s" color="subdued">{m.label}</EuiText>}
+                  label={
+                    <EuiText size="s" color="subdued">
+                      {m.label}
+                    </EuiText>
+                  }
                   size="s"
                   isDisabled
                 />
@@ -2550,8 +2532,8 @@ const ColorByPopover = ({
         title="Color by what matters"
         content={
           <p>
-            Change coloring and group by options depending on your use case, then click
-            a hexagon or entity name in the table view to drill down.
+            Change coloring and group by options depending on your use case, then click a hexagon or
+            entity name in the table view to drill down.
           </p>
         }
         onFinish={tourConfig.onClose}
@@ -2601,14 +2583,12 @@ const BucketMetricControls = ({
   const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
 
   const editLabel = enablePaletteColoring
-    ? i18n.translate(
-        'xpack.streams.entityCentricLab.entities.bucket.controls.displayOptions',
-        { defaultMessage: 'Display options' }
-      )
-    : i18n.translate(
-        'xpack.streams.entityCentricLab.entities.bucket.controls.editDisplay',
-        { defaultMessage: 'Edit display' }
-      );
+    ? i18n.translate('xpack.streams.entityCentricLab.entities.bucket.controls.displayOptions', {
+        defaultMessage: 'Display options',
+      })
+    : i18n.translate('xpack.streams.entityCentricLab.entities.bucket.controls.editDisplay', {
+        defaultMessage: 'Edit display',
+      });
 
   const iconButton = (
     <EuiToolTip content={editLabel} disableScreenReaderOutput>
@@ -2628,6 +2608,14 @@ const BucketMetricControls = ({
     <>
       {enablePaletteColoring ? (
         <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs">
+              {i18n.translate(
+                'xpack.streams.entityCentricLab.entities.bucket.controls.colorByLabel',
+                { defaultMessage: 'Color by:' }
+              )}
+            </EuiText>
+          </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <ColorByPopover
               bucketKey={bucketKey}
@@ -2683,6 +2671,7 @@ const BucketMetricControlsFlyout = ({
   onClose,
 }: BucketMetricControlsFlyoutProps) => {
   const { euiTheme } = useEuiTheme();
+  const colorPalette = useVariation('colorPalette');
   const titleId = useGeneratedHtmlId({ prefix: 'entityCentricLabBucketControlsFlyout' });
   const colorModeGroupId = useGeneratedHtmlId({ prefix: 'entityCentricLabBucketColorMode' });
   const paletteTypeGroupId = useGeneratedHtmlId({ prefix: 'entityCentricLabBucketPaletteType' });
@@ -2722,13 +2711,15 @@ const BucketMetricControlsFlyout = ({
   // the swatch matches the grid (gradient mode only shows the picker).
   const palettePickerPalettes = useMemo<EuiColorPalettePickerPaletteProps[]>(
     () =>
-      PALETTE_OPTIONS.map((option) => ({
+      PALETTE_OPTIONS.filter(
+        (option) => option.id !== 'accessibility' || colorPalette === 'accessibility'
+      ).map((option) => ({
         value: option.id,
         title: option.label,
         palette: getPaletteColors(option.id, 8, draftColoring.reverse),
         type: 'gradient',
       })),
-    [draftColoring.reverse]
+    [colorPalette, draftColoring.reverse]
   );
 
   // Default Steps rules seeded from the metric's own warn/crit thresholds
@@ -2883,9 +2874,7 @@ const BucketMetricControlsFlyout = ({
               disabled={statSelectionLocked}
               options={statOptions}
               value={
-                statSelectionLocked
-                  ? effectiveStatForMetric(draftMetric, draftStatId)
-                  : draftStatId
+                statSelectionLocked ? effectiveStatForMetric(draftMetric, draftStatId) : draftStatId
               }
               onChange={(event) => setDraftStatId(event.target.value as StatId)}
               aria-label={i18n.translate(
@@ -3219,8 +3208,7 @@ const AlertCountBadge = ({ entities }: { readonly entities: readonly Entity[] })
   );
   if (alertCount === 0) return null;
   const tooltip = i18n.translate('xpack.streams.entityCentricLab.hexMap.alertCountTooltip', {
-    defaultMessage:
-      '{count} {count, plural, one {entity} other {entities}} with active alerts',
+    defaultMessage: '{count} {count, plural, one {entity} other {entities}} with active alerts',
     values: { count: alertCount },
   });
   return (
@@ -3533,7 +3521,9 @@ const KubernetesCard = ({
   // On the All Resources page only resource type + cluster are shown.
   // For deeper filtering (namespace, deployment, node) the user
   // navigates to the dedicated Kubernetes section.
-  const [resourceType, setResourceType] = useState<KubernetesResourceType>(KUBERNETES_RESOURCE_TYPE_ALL);
+  const [resourceType, setResourceType] = useState<KubernetesResourceType>(
+    KUBERNETES_RESOURCE_TYPE_ALL
+  );
   const [clusterFilter, setClusterFilter] = useState<string>(KUBERNETES_FILTER_ALL);
   const [groupBy, setGroupBy] = useState<KubernetesGroupBy>('subType');
   const [isOpen, setIsOpen] = useState(true);
@@ -3583,9 +3573,7 @@ const KubernetesCard = ({
       orderedGroups.map((group, index) => (
         <div
           key={group.label}
-          className={
-            index === 0 ? undefined : group.typeGroupLabel ? subRowClass : subRowRuleClass
-          }
+          className={index === 0 ? undefined : group.typeGroupLabel ? subRowClass : subRowRuleClass}
         >
           {group.typeGroupLabel ? (
             <>
@@ -3645,7 +3633,11 @@ const KubernetesCard = ({
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <CategoryHeader category="kubernetes" total={visibleEntities.length} entities={visibleEntities} />
+          <CategoryHeader
+            category="kubernetes"
+            total={visibleEntities.length}
+            entities={visibleEntities}
+          />
         </EuiFlexItem>
       </EuiFlexGroup>
       {isOpen && (
@@ -3735,7 +3727,11 @@ const MultiTypeCategoryCard = ({
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <CategoryHeader category={category} total={visibleEntities.length} entities={visibleEntities} />
+          <CategoryHeader
+            category={category}
+            total={visibleEntities.length}
+            entities={visibleEntities}
+          />
         </EuiFlexItem>
       </EuiFlexGroup>
       {isOpen && (
@@ -3913,11 +3909,13 @@ const CloudGroupedCards = ({
     const result: Array<{ label: string; entityType: string; rows: Entity[] }> = [];
     for (const group of providerGroups) {
       for (const service of group.provider.services) {
-        const serviceEntities = group.rows.filter(
-          (entity) => entity.type === service.entityType
-        );
+        const serviceEntities = group.rows.filter((entity) => entity.type === service.entityType);
         if (serviceEntities.length > 0) {
-          result.push({ label: service.label, entityType: service.entityType, rows: serviceEntities });
+          result.push({
+            label: service.label,
+            entityType: service.entityType,
+            rows: serviceEntities,
+          });
         }
       }
     }
@@ -3959,8 +3957,7 @@ const CloudGroupedCards = ({
                   (entity) => entity.type === service.entityType
                 );
                 return (
-                  <HexPanel
-                    key={service.entityType}>
+                  <HexPanel key={service.entityType}>
                     <SubTypeRow
                       bucketKey={bucketKeyFor('cloud', service.entityType)}
                       label={service.label}
@@ -3992,64 +3989,68 @@ const CloudGroupedCards = ({
             />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <CategoryHeader category="cloud" total={visibleEntities.length} entities={visibleEntities} />
+            <CategoryHeader
+              category="cloud"
+              total={visibleEntities.length}
+              entities={visibleEntities}
+            />
           </EuiFlexItem>
         </EuiFlexGroup>
         {isOpen && (
-        <>
-        <EuiSpacer size="m" />
-        <div className={nestedContentClass}>
-          {providerGroups.map((group, index) => (
-            <React.Fragment key={group.provider.id}>
-              {index > 0 && providerFilter === CLOUD_PROVIDER_FILTER_ALL ? (
-                <>
-                  <EuiSpacer size="m" />
-                  <EuiHorizontalRule margin="none" />
-                  <EuiSpacer size="m" />
-                </>
-              ) : index > 0 ? (
-                <div style={{ padding: `${euiTheme.size.m} 0` }} />
-              ) : null}
-              {providerFilter === CLOUD_PROVIDER_FILTER_ALL ? (
-                <>
-                  <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                    <EuiFlexItem grow={false}>
-                      <EuiIcon type={group.provider.icon} size="m" />
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>
-                      <EuiText size="xs" color="subdued">
-                        <strong>{group.provider.label}</strong>
-                      </EuiText>
-                    </EuiFlexItem>
-                  </EuiFlexGroup>
-                  <EuiSpacer size="s" />
-                </>
-              ) : null}
-              {group.provider.services
-                .filter((service) =>
-                  group.rows.some((entity) => entity.type === service.entityType)
-                )
-                .map((service, serviceIndex) => {
-                  const serviceRows = group.rows.filter(
-                    (entity) => entity.type === service.entityType
-                  );
-                  return (
-                    <React.Fragment key={service.entityType}>
-                      {serviceIndex > 0 ? <EuiSpacer size="m" /> : null}
-                      <SubTypeRow
-                        bucketKey={bucketKeyFor('cloud', service.entityType)}
-                        label={service.label}
-                        icon={group.provider.icon}
-                        entities={serviceRows}
-                        onSelectEntity={onSelectEntity}
-                      />
-                    </React.Fragment>
-                  );
-                })}
-            </React.Fragment>
-          ))}
-        </div>
-        </>
+          <>
+            <EuiSpacer size="m" />
+            <div className={nestedContentClass}>
+              {providerGroups.map((group, index) => (
+                <React.Fragment key={group.provider.id}>
+                  {index > 0 && providerFilter === CLOUD_PROVIDER_FILTER_ALL ? (
+                    <>
+                      <EuiSpacer size="m" />
+                      <EuiHorizontalRule margin="none" />
+                      <EuiSpacer size="m" />
+                    </>
+                  ) : index > 0 ? (
+                    <div style={{ padding: `${euiTheme.size.m} 0` }} />
+                  ) : null}
+                  {providerFilter === CLOUD_PROVIDER_FILTER_ALL ? (
+                    <>
+                      <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                        <EuiFlexItem grow={false}>
+                          <EuiIcon type={group.provider.icon} size="m" />
+                        </EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiText size="xs" color="subdued">
+                            <strong>{group.provider.label}</strong>
+                          </EuiText>
+                        </EuiFlexItem>
+                      </EuiFlexGroup>
+                      <EuiSpacer size="s" />
+                    </>
+                  ) : null}
+                  {group.provider.services
+                    .filter((service) =>
+                      group.rows.some((entity) => entity.type === service.entityType)
+                    )
+                    .map((service, serviceIndex) => {
+                      const serviceRows = group.rows.filter(
+                        (entity) => entity.type === service.entityType
+                      );
+                      return (
+                        <React.Fragment key={service.entityType}>
+                          {serviceIndex > 0 ? <EuiSpacer size="m" /> : null}
+                          <SubTypeRow
+                            bucketKey={bucketKeyFor('cloud', service.entityType)}
+                            label={service.label}
+                            icon={group.provider.icon}
+                            entities={serviceRows}
+                            onSelectEntity={onSelectEntity}
+                          />
+                        </React.Fragment>
+                      );
+                    })}
+                </React.Fragment>
+              ))}
+            </div>
+          </>
         )}
       </HexPanel>
     </EuiFlexItem>
@@ -4219,7 +4220,12 @@ const CategoryCardInner = ({
         </>
       ) : (
         <EuiFlexItem grow={false}>
-          <CategoryHeader category={category} total={entities.length} label={labelOverride} entities={entities} />
+          <CategoryHeader
+            category={category}
+            total={entities.length}
+            label={labelOverride}
+            entities={entities}
+          />
         </EuiFlexItem>
       )}
       <EuiFlexItem />
@@ -4265,8 +4271,7 @@ const CategoryCardInner = ({
 
   if (hideHeader) {
     return (
-      <HexPanel
-        data-test-subj={`entityCentricLabBucket-${bucketKey}`}>
+      <HexPanel data-test-subj={`entityCentricLabBucket-${bucketKey}`}>
         {headerRow}
         {isOpen && (
           <>
@@ -4279,8 +4284,7 @@ const CategoryCardInner = ({
   }
 
   return (
-    <HexPanel
-      data-test-subj={`entityCentricLabBucket-${bucketKey}`}>
+    <HexPanel data-test-subj={`entityCentricLabBucket-${bucketKey}`}>
       {headerRow}
       {isOpen && (
         <>
@@ -4311,12 +4315,13 @@ const CustomGroupTiles = ({
 }) => {
   const fallbackMetric = useMemo(() => {
     try {
-      const raw = typeof window !== 'undefined'
-        ? window.localStorage.getItem('elasticOn_v_phase')
-        : null;
+      const raw =
+        typeof window !== 'undefined' ? window.localStorage.getItem('elasticOn_v_phase') : null;
       const phase = raw ?? 'phase1';
       if (phase === 'phase1') return ENTITY_ALERTS_METRIC;
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     return ENTITY_HEALTH_METRIC;
   }, []);
 
@@ -4346,22 +4351,22 @@ const GroupBucketHeader = ({
 }) => {
   const logo = entityTypeLogo(label);
   return (
-  <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-    {logo ? (
+    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+      {logo ? (
+        <EuiFlexItem grow={false}>
+          <EuiIcon type={logo} size="m" aria-hidden />
+        </EuiFlexItem>
+      ) : null}
       <EuiFlexItem grow={false}>
-        <EuiIcon type={logo} size="m" aria-hidden />
+        <EuiTitle size={size}>
+          <h4>{label}</h4>
+        </EuiTitle>
       </EuiFlexItem>
-    ) : null}
-    <EuiFlexItem grow={false}>
-      <EuiTitle size={size}>
-        <h4>{label}</h4>
-      </EuiTitle>
-    </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <EuiBadge color="hollow">{total.toLocaleString()}</EuiBadge>
-    </EuiFlexItem>
-    {entities ? <AlertCountBadge entities={entities} /> : null}
-  </EuiFlexGroup>
+      <EuiFlexItem grow={false}>
+        <EuiBadge color="hollow">{total.toLocaleString()}</EuiBadge>
+      </EuiFlexItem>
+      {entities ? <AlertCountBadge entities={entities} /> : null}
+    </EuiFlexGroup>
   );
 };
 
@@ -4383,7 +4388,8 @@ const inferBucketKey = (entities: readonly Entity[]): BucketKey | undefined => {
   const typeKeys = new Set<BucketKey>();
   for (const entity of entities) {
     if (entity.category !== category) return undefined;
-    const subType = entity.category === 'kubernetes' ? entity.subType ?? entity.type : entity.type;
+    const subType =
+      entity.category === 'kubernetes' ? (entity.subType ?? entity.type) : entity.type;
     typeKeys.add(bucketKeyFor(category, subType));
   }
   const sorted = [...typeKeys].sort();
@@ -4427,12 +4433,13 @@ const CustomGroupBucketContent = ({
   // used by `CustomGroupTiles` so the legend explains the actual colors.
   const fallbackMetric = useMemo(() => {
     try {
-      const raw = typeof window !== 'undefined'
-        ? window.localStorage.getItem('elasticOn_v_phase')
-        : null;
+      const raw =
+        typeof window !== 'undefined' ? window.localStorage.getItem('elasticOn_v_phase') : null;
       const phase = raw ?? 'phase1';
       if (phase === 'phase1') return ENTITY_ALERTS_METRIC;
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     return ENTITY_HEALTH_METRIC;
   }, []);
 
@@ -4716,14 +4723,8 @@ const CustomGroupCard = ({
               <EuiSpacer size="m" />
               <div className={nestedChildClass}>
                 {node.children.map((child, index) => (
-                  <div
-                    key={child.key}
-                    className={index === 0 ? undefined : childDividerClass}
-                  >
-                    <CustomGroupLevel2
-                      child={child}
-                      onSelectEntity={onSelectEntity}
-                    />
+                  <div key={child.key} className={index === 0 ? undefined : childDividerClass}>
+                    <CustomGroupLevel2 child={child} onSelectEntity={onSelectEntity} />
                   </div>
                 ))}
               </div>
@@ -4806,6 +4807,8 @@ export const GroupedGridView = ({
   // is a no-op for everything outside the storyline, so the rest of
   // the grid still honours dataset-defined health.
   const chaosOn = useChaosModeEnabled();
+  // Tile colours read the Color palette variant during render.
+  useVariation('colorPalette');
   const effectiveEntities = useMemo<Entity[]>(() => {
     const withHealth = entities.map((entity) => {
       const effective = getEffectiveEntityHealth(entity.name, entity.health, chaosOn);
@@ -4890,53 +4893,53 @@ export const GroupedGridView = ({
   return (
     <SelectedEntityContext.Provider value={selectedEntityName}>
       <HexTileFilterForContext.Provider value={onHexTileFilterFor}>
-      <HexTileOpenEntityContext.Provider value={onSelectEntity}>
-      <HexTileRelatedInventoryContext.Provider value={k8sRelatedInventory}>
-      <HexTileRelatedFilterContext.Provider value={onHexTileRelatedFilter}>
-      <PaletteColoringEnabledContext.Provider value={enablePaletteColoring}>
-        <HideCategoryHeaderContext.Provider value={hideCategoryHeader}>
-        <RefreshTickContext.Provider value={refreshTick}>
-        <InventoryDensityContext.Provider value={density}>
-        <ColorByTourContext.Provider value={colorByTourStep}>
-        <ColorByTourClaimedContext.Provider value={tourClaimedRef}>
-          <EuiFlexGroup direction="column" gutterSize="s">
-            {useCustomGrouping
-              ? customGroups.map((node) => (
-                  <EuiFlexItem key={node.key} grow={false}>
-                    <CustomGroupCard
-                      node={node}
-                      hasSubLevel={hasCustomSubLevel}
-                      onSelectEntity={onSelectEntity}
-                    />
-                  </EuiFlexItem>
-                ))
-              : grouped.map((section) =>
-                  section.category === 'cloud' && groupCloudByProvider ? (
-                    <CloudGroupedCards
-                      key={section.category}
-                      entities={section.rows}
-                      onSelectEntity={onSelectEntity}
-                    />
-                  ) : (
-                    <EuiFlexItem key={section.category} grow={false}>
-                      <CategoryCard
-                        category={section.category}
-                        entities={section.rows}
-                        onSelectEntity={onSelectEntity}
-                      />
-                    </EuiFlexItem>
-                  )
-                )}
-          </EuiFlexGroup>
-        </ColorByTourClaimedContext.Provider>
-        </ColorByTourContext.Provider>
-        </InventoryDensityContext.Provider>
-        </RefreshTickContext.Provider>
-        </HideCategoryHeaderContext.Provider>
-      </PaletteColoringEnabledContext.Provider>
-      </HexTileRelatedFilterContext.Provider>
-      </HexTileRelatedInventoryContext.Provider>
-      </HexTileOpenEntityContext.Provider>
+        <HexTileOpenEntityContext.Provider value={onSelectEntity}>
+          <HexTileRelatedInventoryContext.Provider value={k8sRelatedInventory}>
+            <HexTileRelatedFilterContext.Provider value={onHexTileRelatedFilter}>
+              <PaletteColoringEnabledContext.Provider value={enablePaletteColoring}>
+                <HideCategoryHeaderContext.Provider value={hideCategoryHeader}>
+                  <RefreshTickContext.Provider value={refreshTick}>
+                    <InventoryDensityContext.Provider value={density}>
+                      <ColorByTourContext.Provider value={colorByTourStep}>
+                        <ColorByTourClaimedContext.Provider value={tourClaimedRef}>
+                          <EuiFlexGroup direction="column" gutterSize="s">
+                            {useCustomGrouping
+                              ? customGroups.map((node) => (
+                                  <EuiFlexItem key={node.key} grow={false}>
+                                    <CustomGroupCard
+                                      node={node}
+                                      hasSubLevel={hasCustomSubLevel}
+                                      onSelectEntity={onSelectEntity}
+                                    />
+                                  </EuiFlexItem>
+                                ))
+                              : grouped.map((section) =>
+                                  section.category === 'cloud' && groupCloudByProvider ? (
+                                    <CloudGroupedCards
+                                      key={section.category}
+                                      entities={section.rows}
+                                      onSelectEntity={onSelectEntity}
+                                    />
+                                  ) : (
+                                    <EuiFlexItem key={section.category} grow={false}>
+                                      <CategoryCard
+                                        category={section.category}
+                                        entities={section.rows}
+                                        onSelectEntity={onSelectEntity}
+                                      />
+                                    </EuiFlexItem>
+                                  )
+                                )}
+                          </EuiFlexGroup>
+                        </ColorByTourClaimedContext.Provider>
+                      </ColorByTourContext.Provider>
+                    </InventoryDensityContext.Provider>
+                  </RefreshTickContext.Provider>
+                </HideCategoryHeaderContext.Provider>
+              </PaletteColoringEnabledContext.Provider>
+            </HexTileRelatedFilterContext.Provider>
+          </HexTileRelatedInventoryContext.Provider>
+        </HexTileOpenEntityContext.Provider>
       </HexTileFilterForContext.Provider>
     </SelectedEntityContext.Provider>
   );

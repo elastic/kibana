@@ -31,6 +31,7 @@
 
 import type { EuiThemeComputed } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { isAccessibilityColorPalette } from './variation_registry';
 
 // ---------------------------------------------------------------------------
 // Tones (the four colors a tile can take)
@@ -93,24 +94,39 @@ export const toneToBadgeColor = (tone: MetricTone): string => {
   }
 };
 
-export const toneColor = (tone: MetricTone, _euiTheme: EuiThemeComputed): string => {
-  switch (tone) {
-    case 'good':
-      return '#88E3C3'; // green40
-    case 'warning':
-      return '#FCD883'; // yellow30
-    case 'danger':
-      return '#FFB5AD'; // red40
-    case 'accent':
-      return '#D1BAFC'; // purple40
-    case 'neutral':
-      return '#D6DDEA'; // blueGrey25
-    case 'subdued':
-      return '#77E5E0'; // teal40
-    case 'info':
-      return '#A3CBFF'; // blue40
-  }
+const MUTED_TONE_COLOR: Record<MetricTone, string> = {
+  good: '#88E3C3', // green40
+  warning: '#FCD883', // yellow30
+  danger: '#FFB5AD', // red40
+  accent: '#D1BAFC', // purple40
+  info: '#A3CBFF', // blue40
+  neutral: '#D6DDEA', // blueGrey25
+  subdued: '#77E5E0', // teal40
 };
+
+/**
+ * Accessibility palette. Healthy stays the light muted green; danger is the
+ * darker severity red. Warning is a darker gold — the pale yellow is about
+ * the same brightness as the green, so it would disappear in grayscale
+ * (monochromacy / achromatopsia). Lightness steps, light → dark:
+ * neutral 0.81, good 0.64, warning 0.48, info 0.36, accent 0.28, danger 0.24.
+ */
+const ACCESSIBILITY_TONE_COLOR: Record<MetricTone, string> = {
+  good: '#88E3C3', // green40, light
+  warning: '#EAAE01', // vis.series8, mid
+  danger: '#EE4C48', // severity.danger, dark
+  accent: '#ED6723', // filled risk, between warning and danger
+  info: '#61A2FF', // vis.series2
+  neutral: '#E3E8F2', // lightest, empty / unknown
+  subdued: '#8A97AD', // mid grey
+};
+
+/**
+ * Automatic hex tiles, the legend, and the default Steps rules all read
+ * from here. Muted is the default; Accessibility follows the Color palette variant.
+ */
+export const toneColor = (tone: MetricTone, _euiTheme: EuiThemeComputed): string =>
+  (isAccessibilityColorPalette() ? ACCESSIBILITY_TONE_COLOR : MUTED_TONE_COLOR)[tone];
 
 // ---------------------------------------------------------------------------
 // Stat options

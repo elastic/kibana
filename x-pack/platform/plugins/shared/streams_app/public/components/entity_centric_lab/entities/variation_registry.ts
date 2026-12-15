@@ -320,6 +320,36 @@ export const DASHBOARD_THUMBNAILS_DIMENSION: VariationDimension = {
   ],
 };
 
+/** Hex-map tile colors and the matching Display options ramp. */
+export type ColorPaletteVariation = 'muted' | 'accessibility';
+
+export const COLOR_PALETTE_DIMENSION: VariationDimension = {
+  id: 'colorPalette',
+  label: 'Color palette',
+  defaultOption: 'muted',
+  options: [
+    {
+      id: 'muted',
+      label: 'Muted',
+      description: 'Pale green, yellow, and red on the hex map',
+    },
+    {
+      id: 'accessibility',
+      label: 'Accessibility',
+      description: 'Light muted green and dark red, separated by brightness',
+    },
+  ],
+};
+
+/** True when the Color palette variant is Accessibility. Default (Muted) is not stored. */
+export const isAccessibilityColorPalette = (): boolean => {
+  try {
+    return localStorage.getItem('elasticOn_v_colorPalette') === 'accessibility';
+  } catch {
+    return false;
+  }
+};
+
 /** All registered dimensions, in display order. */
 export const VARIATION_DIMENSIONS: readonly VariationDimension[] = [
   PHASE_DIMENSION,
@@ -328,6 +358,7 @@ export const VARIATION_DIMENSIONS: readonly VariationDimension[] = [
   DETAIL_DIMENSION,
   FLYOUT_PRESENTATION_DIMENSION,
   TABLE_STYLE_DIMENSION,
+  COLOR_PALETTE_DIMENSION,
   NAV_BADGES_DIMENSION,
   SUMMARY_CARDS_DIMENSION,
   DENSITY_PICKER_DIMENSION,

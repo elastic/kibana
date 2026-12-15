@@ -34,6 +34,7 @@ import {
   euiPaletteGray,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { isAccessibilityColorPalette } from './variation_registry';
 
 export type ColorMode = 'severity' | 'palette';
 export type PaletteType = 'gradient' | 'steps';
@@ -64,8 +65,9 @@ export const MAX_RULES = 18;
  * from an earlier build. Rules the user edits are re-stamped with this
  * version and persist normally.
  */
-export const STEP_RULES_VERSION = 3;
+export const STEP_RULES_VERSION = 4;
 export type PaletteId =
+  | 'accessibility'
   | 'cool'
   | 'warm'
   | 'temperature'
@@ -138,7 +140,20 @@ export const DEFAULT_COLORING: ColoringConfig = {
   sortReverse: false,
 };
 
+/**
+ * Factory coloring for the active Color palette variant. Automatic mode
+ * keeps semantic tones; the stored palette id only feeds the Custom picker,
+ * and follows Accessibility only while that variant is on.
+ */
+export const defaultColoring = (): ColoringConfig => ({
+  ...DEFAULT_COLORING,
+  paletteId: isAccessibilityColorPalette() ? 'accessibility' : 'cool',
+});
+
 const PALETTE_FNS: Record<PaletteId, (steps: number) => string[]> = {
+  // Same stops as Automatic tiles, light → dark: muted green, gold, risk, severity red.
+  accessibility: (steps) =>
+    colorPaletteGenerator(['#88E3C3', '#EAAE01', '#ED6723', '#EE4C48'], steps),
   cool: (steps) => euiPaletteCool(steps),
   warm: (steps) => euiPaletteWarm(steps),
   temperature: (steps) => euiPaletteForTemperature(steps),
@@ -152,6 +167,12 @@ const PALETTE_FNS: Record<PaletteId, (steps: number) => string[]> = {
 };
 
 export const PALETTE_OPTIONS: ReadonlyArray<{ readonly id: PaletteId; readonly label: string }> = [
+  {
+    id: 'accessibility',
+    label: i18n.translate('xpack.streams.entityCentricLab.entities.bucket.palette.accessibility', {
+      defaultMessage: 'Accessibility',
+    }),
+  },
   {
     id: 'cool',
     label: i18n.translate('xpack.streams.entityCentricLab.entities.bucket.palette.cool', {
@@ -306,8 +327,24 @@ export const isColoringConfig = (value: unknown): value is ColoringConfig => {
 
 /** Coerce an untrusted persisted blob into a valid config. */
 export const normalizeColoring = (value: unknown): ColoringConfig => {
-  if (!isColoringConfig(value)) return DEFAULT_COLORING;
-  const paletteValid = PALETTE_OPTIONS.some((option) => option.id === value.paletteId);
+  if (!isColoringConfig(value)) return defaultColoring();
+  const accessibilityOn = isAccessibilityColorPalette();
+  // The Accessibility ramp belongs to the Color palette variant. Automatic mode
+  // always shows that variant's matching palette in Display options. Custom
+  // mode keeps an explicit choice, except Accessibility itself, which turns off
+  // with the variant. `severity` was the previous id for this ramp.
+  const rawPaletteId = String(value.paletteId);
+  const knownPalette = PALETTE_OPTIONS.find((option) => option.id === rawPaletteId);
+  let paletteId: PaletteId =
+    rawPaletteId === 'severity' || rawPaletteId === 'accessibility'
+      ? 'accessibility'
+      : (knownPalette?.id ?? DEFAULT_COLORING.paletteId);
+  if (!accessibilityOn && paletteId === 'accessibility') {
+    paletteId = 'cool';
+  }
+  if (value.mode !== 'palette' && accessibilityOn) {
+    paletteId = 'accessibility';
+  }
   // Only honour persisted rules stamped with the current schema version —
   // older (or unversioned) rules carry stale seed colours from an earlier
   // build, so we drop them and let the bucket fall back to the current
@@ -326,7 +363,7 @@ export const normalizeColoring = (value: unknown): ColoringConfig => {
       : undefined;
   return {
     mode: value.mode,
-    paletteId: paletteValid ? value.paletteId : DEFAULT_COLORING.paletteId,
+    paletteId,
     type: value.type,
     steps: clampSteps(value.steps),
     reverse: value.reverse,

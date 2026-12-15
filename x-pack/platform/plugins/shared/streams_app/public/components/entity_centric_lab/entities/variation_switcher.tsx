@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.36';
+export const PROTOTYPE_VERSION = '1.37';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,13 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-15',
+    summary:
+      'Color palette is a variation: Muted by default, or Accessibility with brightness steps.',
+    details:
+      'Color by: sits to the left of the picker. Color palette in the variant selector defaults to Muted, the pale green, yellow, and red. Accessibility keeps healthy tiles on that light green and uses the darker severity red for danger, with a darker gold for warning so the steps still separate in grayscale. Display options follows the same ramp. Bump to v1.37.',
+  },
   {
     date: '2026-12-14',
     summary:
