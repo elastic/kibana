@@ -135,7 +135,7 @@ export type FlakyTestCheck =
       /** Builds in its breakages, to take off its counts. */
       breakageBuilds: number;
       /** Builds it failed in on infrastructure only, to take off its failed builds. */
-      infraFailures: number;
+      infraFailures: readonly InfraFailure[];
       /** The branch it qualifies on without them. */
       flakiestBranch: FlakyTestFlakiestBranch;
     };
@@ -152,7 +152,7 @@ const breakagesReason = (breakages: readonly Breakage[]): string => {
 };
 
 /** A build the test failed in on infrastructure only, with the branch it ran on. */
-interface InfraFailure extends JudgedScope {
+export interface InfraFailure extends JudgedScope {
   buildNumber: number;
 }
 
@@ -180,7 +180,7 @@ const findInfraFailures = (
  * The per-branch counts without the infra failures: each is a build that no longer counts as
  * failed. It still counts as a build of its branch, or of its pipeline when judged on its own.
  */
-const branchCountsWithoutInfraFailures = <T extends BranchCounts>(
+export const branchCountsWithoutInfraFailures = <T extends BranchCounts>(
   counts: readonly T[],
   infraFailures: readonly InfraFailure[]
 ): T[] => {
@@ -194,6 +194,21 @@ const branchCountsWithoutInfraFailures = <T extends BranchCounts>(
     failedBuilds: row.failedBuilds - (failuresByScope.get(scopeKey(row)) ?? 0),
   }));
 };
+
+/**
+ * The per-branch stats of a test without its infra failures, the way it was judged, so the issue
+ * shows what it was reported for. The builds of its breakages stay in, as documented on the schema.
+ */
+export const branchStatsWithoutInfraFailures = (
+  stats: readonly FlakyTestBranchStats[],
+  infraFailures: readonly InfraFailure[]
+): FlakyTestBranchStats[] =>
+  infraFailures.length === 0
+    ? [...stats]
+    : branchCountsWithoutInfraFailures(stats, infraFailures).map((row) => ({
+        ...row,
+        buildFailRate: row.builds > 0 ? row.failedBuilds / row.builds : 0,
+      }));
 
 const infraFailuresReason = (infraFailures: readonly InfraFailure[]): string => {
   const builds = infraFailures
@@ -275,7 +290,7 @@ export const checkFlakyTest = (
     : {
         outcome: 'kept',
         breakageBuilds: breakageBuildIds.size,
-        infraFailures: infraFailures.length,
+        infraFailures,
         flakiestBranch: qualifying[0],
       };
 };
@@ -520,7 +535,8 @@ const buildReport = async (
         log.info(`Dropped ${name} from the report: ${check.reason}`);
       } else if (check.outcome === 'kept') {
         keptWithBreakages.set(row.testId, check);
-        const { breakageBuilds, infraFailures } = check;
+        const { breakageBuilds } = check;
+        const infraFailures = check.infraFailures.length;
         const takenOff = [
           breakageBuilds > 0 && `the ${breakageBuilds} builds of its breakages off its counts`,
           infraFailures > 0 &&
@@ -558,7 +574,7 @@ const buildReport = async (
           {
             ...row,
             builds: row.builds - kept.breakageBuilds,
-            failedBuilds: row.failedBuilds - kept.breakageBuilds - kept.infraFailures,
+            failedBuilds: row.failedBuilds - kept.breakageBuilds - kept.infraFailures.length,
           },
           kept.flakiestBranch,
           metadata.get(row.testId)
@@ -604,7 +620,10 @@ const buildReport = async (
   }
 
   const withUnrecoveredDays = (testId: string): FlakyTestBranchStats[] => {
-    const rows = branchStats.get(testId) ?? [];
+    const rows = branchStatsWithoutInfraFailures(
+      branchStats.get(testId) ?? [],
+      keptWithBreakages.get(testId)?.infraFailures ?? []
+    );
     const days = unrecoveredDays.get(testId);
     return days
       ? rows.map((row) => ({ ...row, unrecoveredDaysAgo: days.get(scopeKey(row)) ?? [] }))

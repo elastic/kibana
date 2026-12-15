@@ -13,6 +13,7 @@ import path from 'node:path';
 import { ToolingLog } from '@kbn/tooling-log';
 import type { BuildOutcome, SetupBuilds } from './breakages';
 import {
+  branchStatsWithoutInfraFailures,
   checkFlakyTest,
   classifyTest,
   flakiestQualifyingBranch,
@@ -231,7 +232,7 @@ describe('checkFlakyTest', () => {
     const kept = {
       outcome: 'kept',
       breakageBuilds: 12,
-      infraFailures: 0,
+      infraFailures: [],
       flakiestBranch: { branch: 'main', builds: 170, failedBuilds: 8, buildFailRate: 8 / 170 },
     };
 
@@ -272,7 +273,7 @@ describe('checkFlakyTest', () => {
       const kept = {
         outcome: 'kept',
         breakageBuilds: 0,
-        infraFailures: 1,
+        infraFailures: [{ branch: 'main', buildNumber: 46 }],
         flakiestBranch: { branch: 'main', builds: 55, failedBuilds: 2, buildFailRate: 2 / 55 },
       };
       const flakyCounts = [branchCounts('main', 55, 3)];
@@ -299,7 +300,7 @@ describe('checkFlakyTest', () => {
       ).toEqual({
         outcome: 'kept',
         breakageBuilds: 0,
-        infraFailures: 1,
+        infraFailures: [{ branch: 'main', buildNumber: 6 }],
         flakiestBranch: { branch: 'main', builds: 10, failedBuilds: 2, buildFailRate: 2 / 10 },
       });
     });
@@ -320,7 +321,10 @@ describe('checkFlakyTest', () => {
       ).toEqual({
         outcome: 'kept',
         breakageBuilds: 0,
-        infraFailures: 2,
+        infraFailures: [
+          { branch: 'main', pipeline: cloud, buildNumber: 46 },
+          { branch: 'main', pipeline: cloud, buildNumber: 51 },
+        ],
         flakiestBranch: { branch: 'main', builds: 200, failedBuilds: 10, buildFailRate: 10 / 200 },
       });
     });
@@ -346,7 +350,7 @@ describe('checkFlakyTest', () => {
       ).toEqual({
         outcome: 'kept',
         breakageBuilds: 12,
-        infraFailures: 0,
+        infraFailures: [],
         flakiestBranch: { branch: 'main', builds: 170, failedBuilds: 8, buildFailRate: 8 / 170 },
       });
     });
@@ -457,10 +461,42 @@ describe('checkFlakyTest', () => {
       ).toEqual({
         outcome: 'kept',
         breakageBuilds: 12,
-        infraFailures: 0,
+        infraFailures: [],
         flakiestBranch: { branch: 'main', builds: 145, failedBuilds: 10, buildFailRate: 10 / 145 },
       });
     });
+  });
+});
+
+describe('branchStatsWithoutInfraFailures', () => {
+  const stats = (failedBuilds: number, pipeline?: string) => ({
+    branch: 'main',
+    ...(pipeline ? { pipeline } : {}),
+    builds: 10,
+    failedBuilds,
+    buildFailRate: failedBuilds / 10,
+    lastFailedBuildUrl: 'https://buildkite.com/elastic/kibana-on-merge/builds/6',
+  });
+
+  it('takes them off the failed builds of their branch and pipeline, keeping the builds', () => {
+    const cloud = 'appex-qa-serverless-kibana-scout-tests';
+    expect(
+      branchStatsWithoutInfraFailures(
+        [stats(3), stats(4, cloud)],
+        [
+          { branch: 'main', buildNumber: 6 },
+          { branch: 'main', pipeline: cloud, buildNumber: 7 },
+          { branch: 'main', pipeline: cloud, buildNumber: 8 },
+        ]
+      )
+    ).toEqual([
+      { ...stats(3), failedBuilds: 2, buildFailRate: 0.2 },
+      { ...stats(4, cloud), failedBuilds: 2, buildFailRate: 0.2 },
+    ]);
+  });
+
+  it('leaves the stats as they are without them', () => {
+    expect(branchStatsWithoutInfraFailures([stats(3)], [])).toEqual([stats(3)]);
   });
 });
 
@@ -1242,6 +1278,15 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
       failedBuilds: 2,
       flakiestBranch: { branch: 'main', builds: 55, failedBuilds: 2, buildFailRate: 2 / 55 },
     });
+    // its issue shows the same counts as it was judged on
+    expect(report.flaky[0].byBranch).toEqual([
+      expect.objectContaining({
+        branch: 'main',
+        builds: 100,
+        failedBuilds: 9,
+        buildFailRate: 0.09,
+      }),
+    ]);
     // the dropped test is gone before any further lookup
     expect(fetchBranchStats).toHaveBeenCalledWith(es, expect.anything(), [
       expect.objectContaining({ testId: 'infra-once' }),
