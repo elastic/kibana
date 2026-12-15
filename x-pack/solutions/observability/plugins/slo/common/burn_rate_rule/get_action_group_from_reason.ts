@@ -12,7 +12,6 @@ import {
   MEDIUM_PRIORITY_ACTION_ID,
 } from '../constants';
 
-/** Recovers the fired action group from a burn rate alert reason, e.g. `SUPPRESSED - HIGH: …`. */
 export const getActionGroupFromReason = (reason: string): string => {
   switch (reason.split(':')[0].split(' - ').at(-1)?.toLowerCase()) {
     case 'critical':

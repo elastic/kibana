@@ -63,7 +63,6 @@ const toNotGoodExpression = (query: KqlQuery | undefined): string => {
   return filters.length > 0 ? `(NOT (${good}) OR (${filters}) IS NULL)` : `NOT (${good})`;
 };
 
-// Untranslatable filters (custom DSL, scripted) cannot be dropped without changing which events are bad.
 const isTranslatable = (query: KqlQuery | undefined): boolean =>
   !is(kqlWithFiltersSchema, query) ||
   convertFiltersToESQLExpression(query.filters).untranslatableFilters.length === 0;

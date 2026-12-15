@@ -42,7 +42,6 @@ interface SummaryResult {
 }
 
 export interface SummaryClient {
-  /** `options.signal` cancels the Elasticsearch requests. */
   computeSummary(params: Params, options?: { signal?: AbortSignal }): Promise<SummaryResult>;
   computeSummaries(paramsList: Params[]): Promise<SummaryResult[]>;
 }

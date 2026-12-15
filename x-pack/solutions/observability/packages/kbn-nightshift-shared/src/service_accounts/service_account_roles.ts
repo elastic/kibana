@@ -55,8 +55,6 @@ export const NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES: Readonly<Record<string, 
     cluster: ['monitor_inference'],
     indices: [
       {
-        // Investigations of SLO burn rate alerts read the SLO's burn rates and summary as this
-        // account, like the SLO routes read them as the user.
         names: ['.slo-observability.*'],
         privileges: ['read', 'view_index_metadata'],
         allow_restricted_indices: false,
@@ -70,7 +68,6 @@ export const NIGHTSHIFT_STATEFUL_SERVICE_ACCOUNT_ROLES: Readonly<Record<string, 
           'feature_agenticInvestigations.investigations_all',
           'feature_alerting_v2_rules.read',
           'feature_alerting_v2_alerts.read',
-          // Reads classic SLO burn rate alerts and the SLO behind them for investigations.
           'feature_slo.read',
           'feature_agentBuilder.minimal_all',
           // Running an agent bound to a service account needs this sub-feature privilege;

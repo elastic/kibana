@@ -168,7 +168,6 @@ describe('createSloAlertContextProvider', () => {
       signal,
     });
 
-    // 3 minutes of delay: 1m fixed interval + 1m sync delay + 1m frequency.
     expect(text).toContain(
       '`@timestamp` >= TO_DATETIME("2026-12-07T13:14:00.000Z") AND `@timestamp` <= TO_DATETIME("2026-12-07T14:14:00.000Z")'
     );

@@ -46,7 +46,6 @@ interface CalculateBatchParams {
 export interface CalculateOptions {
   /** The instant the lookback ends at, minus the SLO delay. Defaults to now. */
   at?: Date;
-  /** Cancels the Elasticsearch request. */
   signal?: AbortSignal;
 }
 

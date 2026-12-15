@@ -21,7 +21,6 @@ interface RegisterAlertContextProviderParams {
   logger: Logger;
 }
 
-/** Registers the SLO burn rate context provider with Nightshift investigations, when enabled. */
 export const registerAlertContextProvider = ({
   core,
   nightshiftInvestigations,
@@ -34,8 +33,6 @@ export const registerAlertContextProvider = ({
       logger,
       getClients: async ({ spaceId, request }) => {
         const [coreStart] = await core.getStartServices();
-        // Read with the caller's privileges, like the SLO routes: an investigation started by a
-        // user or by the Nightshift service account only sees SLOs and data that identity can read.
         const esClient = coreStart.elasticsearch.client.asScoped(request).asCurrentUser;
         const burnRatesClient = new DefaultBurnRatesClient(esClient);
         return {

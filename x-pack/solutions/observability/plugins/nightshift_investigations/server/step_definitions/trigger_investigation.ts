@@ -122,7 +122,6 @@ const resolveAlertWithContext = async ({
   logger: Pick<Logger, 'warn'>;
 }): Promise<{ index: number; alert: InvestigationAlertSnapshot } | undefined> => {
   if (!alertContextProviders || !Array.isArray(suppliedAlerts)) return undefined;
-  // The subject alert may sit at any position of the supplied alerts.
   const index = suppliedAlerts.findIndex((alert) => {
     if ((alert as { id?: unknown } | null)?.id !== subjectId) return false;
     const supplied = alertSnapshotSchema.safeParse(alert);
@@ -238,8 +237,6 @@ export const triggerInvestigationStepDefinition = (
             input.automation_id,
             dailyDispatchLimit
           );
-          // Read-only peek: the budget is only charged by `client.start`, after the alert context
-          // is computed, so an automation past its limit would pay for context it never uses.
           isDailyLimitReached =
             dailyDispatchLimit !== undefined &&
             (await readAutomationUsage(soClient, input.automation_id)) >= dailyDispatchLimit;
@@ -251,8 +248,6 @@ export const triggerInvestigationStepDefinition = (
       const subjectId = toSubjectId(input);
       const client = getInvestigationsClient(request, spaceId);
       const inputAlerts = input.context?.alerts;
-      // Past its daily limit, an automation only skips: it does not need the context. A follow-up
-      // round of an existing investigation is not charged and misses the context in that case.
       const contextProviders = isDailyLimitReached ? undefined : alertContextProviders;
       const fetchedAlerts =
         input.subject_type === 'alert' && !inputAlerts
@@ -314,7 +309,6 @@ export const triggerInvestigationStepDefinition = (
         });
       const buildStartContext = () => {
         if (enrichedSuppliedAlert && Array.isArray(inputAlerts)) {
-          // Only the subject alert is enriched; the rest of the supplied context is kept.
           return {
             ...input.context,
             alerts: inputAlerts.map((alert, index) =>

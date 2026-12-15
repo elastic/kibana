@@ -190,14 +190,12 @@ const RENDER_STEPS = [
   { withSample: false, withDefinition: false },
 ] as const;
 
-/** Renders the `<slo_context>` block of an SLO burn rate alert, bounded to the rule type context limit. */
 export const renderSloContext = (params: RenderSloContextParams): string => {
   let text = '';
   for (const step of RENDER_STEPS) {
     text = render(params, step);
     if (text.length <= MAX_RULE_TYPE_CONTEXT_LENGTH) return text;
   }
-  // Still too long (e.g. long indicator queries in the evidence): cut it, but keep the block closed.
   const closing = `\n${CLOSING_TAG}`;
   return `${text.slice(0, MAX_RULE_TYPE_CONTEXT_LENGTH - closing.length)}${closing}`;
 };
