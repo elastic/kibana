@@ -5,13 +5,20 @@
  * 2.0.
  */
 
-import { EuiBreadcrumbs, type EuiBreadcrumb } from '@elastic/eui';
+import {
+  EuiBreadcrumbs,
+  EuiPanel,
+  EuiText,
+  useEuiPaddingCSS,
+  type EuiBreadcrumb,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
 import { kiLabelCapitalizeCss } from '../../ki/shared/ki_type_display';
+import { useFloatingShadow } from '../graph/canvas/use_floating_shadow';
 import { getFocusPath } from '../graph/focus/focus';
 import { LEVELS } from '../graph/levels';
-import type { DiscoveryFocus, DiscoveryLayout } from '../types';
+import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from '../types';
 
 const rootCrumbLabel = i18n.translate('xpack.contextEngine.discoveryGraph.breadcrumbs.all', {
   defaultMessage: 'All',
@@ -28,42 +35,67 @@ interface DiscoveryBreadcrumbsProps {
   onFocusChange: (focus: DiscoveryFocus) => void;
 }
 
+interface Crumb {
+  label: React.ReactNode;
+  /** Where clicking the crumb moves the focus. */
+  focus: DiscoveryFocus;
+}
+
+const getNodeLabel = ({ level, label }: DiscoveryNode): React.ReactNode =>
+  LEVELS[level].isLabelCapitalized ? <span css={kiLabelCapitalizeCss}>{label}</span> : label;
+
+const toBreadcrumbs = (
+  path: DiscoveryNode[],
+  onFocusChange: (focus: DiscoveryFocus) => void
+): EuiBreadcrumb[] => {
+  const crumbs: Crumb[] = [
+    { label: rootCrumbLabel, focus: undefined },
+    ...path.map((node) => ({ label: getNodeLabel(node), focus: node.id })),
+  ];
+  const lastIndex = crumbs.length - 1;
+
+  return crumbs.map(({ label, focus }, index) => {
+    const isLast = index === lastIndex;
+    return {
+      text: (
+        <EuiText size="xs" component="span">
+          {label}
+        </EuiText>
+      ),
+      onClick: isLast ? undefined : () => onFocusChange(focus),
+    };
+  });
+};
+
 export const DiscoveryBreadcrumbs = ({
   layout,
   focus,
   onFocusChange,
 }: DiscoveryBreadcrumbsProps): React.ReactElement => {
-  const breadcrumbs = useMemo((): EuiBreadcrumb[] => {
-    const path = getFocusPath(layout, focus);
-    const labels = [
-      rootCrumbLabel,
-      ...path.map(({ level, label }) =>
-        LEVELS[level].isLabelCapitalized ? <span css={kiLabelCapitalizeCss}>{label}</span> : label
-      ),
-    ];
-    return labels.map((text, index) => {
-      const isLast = index === labels.length - 1;
-      return {
-        text,
-        onClick: isLast
-          ? undefined
-          : () => {
-              if (index === 0) {
-                onFocusChange(undefined);
-                return;
-              }
-              onFocusChange(path[index - 1].id);
-            },
-      };
-    });
-  }, [focus, layout, onFocusChange]);
+  const horizontalPadding = useEuiPaddingCSS('horizontal');
+  const verticalPadding = useEuiPaddingCSS('vertical');
+  const floatingShadow = useFloatingShadow();
+
+  const breadcrumbs = useMemo(
+    () => toBreadcrumbs(getFocusPath(layout, focus), onFocusChange),
+    [layout, focus, onFocusChange]
+  );
 
   return (
-    <EuiBreadcrumbs
-      breadcrumbs={breadcrumbs}
-      aria-label={breadcrumbsAriaLabel}
-      truncate={false}
-      data-test-subj="contextDiscoveryGraphBreadcrumbs"
-    />
+    <EuiPanel
+      hasBorder
+      paddingSize="none"
+      borderRadius="m"
+      grow={false}
+      css={[horizontalPadding.s, verticalPadding.xs, floatingShadow]}
+    >
+      <EuiBreadcrumbs
+        breadcrumbs={breadcrumbs}
+        aria-label={breadcrumbsAriaLabel}
+        truncate
+        data-test-subj="contextDiscoveryGraphBreadcrumbs"
+        lastBreadcrumbIsCurrentPage
+      />
+    </EuiPanel>
   );
 };

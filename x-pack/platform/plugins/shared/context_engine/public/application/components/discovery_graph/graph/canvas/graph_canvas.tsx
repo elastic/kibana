@@ -86,6 +86,8 @@ export interface DiscoveryGraphCanvasProps {
    * animation ends. Not called for other programmatic camera flights.
    */
   onUserMove: (viewport: Viewport) => void;
+  /** Floats at the top left of the canvas. */
+  breadcrumbs?: React.ReactNode;
   /** Floats at the top center of the canvas, so showing or hiding it never shifts the layout. */
   notices?: React.ReactNode;
 }
@@ -97,6 +99,7 @@ export const DiscoveryGraphCanvas = ({
   onFocusChange,
   onFocusUp,
   onUserMove,
+  breadcrumbs,
   notices,
 }: DiscoveryGraphCanvasProps): React.ReactElement => {
   const { colorMode } = useEuiTheme();
@@ -183,6 +186,7 @@ export const DiscoveryGraphCanvas = ({
           backgroundSize: `${GRID_GAP_PX}px ${GRID_GAP_PX}px`,
         }}
       >
+        <Panel position="top-left">{breadcrumbs}</Panel>
         <Panel position="top-center">{notices}</Panel>
         <Panel position="bottom-right">
           <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
