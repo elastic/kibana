@@ -56,6 +56,8 @@ export interface MobileRequestOptions {
   cancelledErrorTypes?: readonly string[];
   /** Metadata fields read with the spans, e.g. `_index`, which names the cluster of a span. */
   metadataFields?: readonly string[];
+  /** A KQL query on the spans' fields, e.g. the Network tab's in its Discover link. */
+  kuery?: string;
 }
 
 /** The `network.connection.type` of a cellular connection, as OpenTelemetry names it. */
@@ -76,11 +78,12 @@ export const mobileHttpRequests = (
     indices,
     cancelledErrorTypes = HTTP_CANCELLED_ERROR_TYPES,
     metadataFields,
+    kuery,
   }: MobileRequestOptions
 ): ComposerQuery =>
   classifyMobileHttpRequests(
     withEnvironment(
-      mobilePanelQuery(filters, mobileDocuments({ indices, metadataFields })),
+      mobilePanelQuery(filters, mobileDocuments({ indices, metadataFields, kuery })),
       environment
     ),
     cancelledErrorTypes

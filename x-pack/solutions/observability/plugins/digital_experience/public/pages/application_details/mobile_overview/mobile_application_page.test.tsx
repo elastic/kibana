@@ -256,6 +256,18 @@ describe('MobileApplicationPage', () => {
     expect(screen.queryByText(/Discover filters each event/)).not.toBeInTheDocument();
   });
 
+  it('has no KQL note on the Network tab, whose Discover link keeps its KQL query', async () => {
+    jest
+      .mocked(useMobileKuery)
+      .mockReturnValue({ kuery: 'attributes.url.path : "/api/search"', setKuery: jest.fn() });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="network" />);
+    await openAppMenuOverflow();
+
+    fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
+
+    expect(screen.queryByText(/without the KQL query/)).not.toBeInTheDocument();
+  });
+
   it('has no Discover note without a network or country filter', async () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
     await openAppMenuOverflow();

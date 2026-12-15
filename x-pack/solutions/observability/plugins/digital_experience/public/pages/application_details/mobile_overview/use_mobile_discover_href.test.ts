@@ -37,7 +37,13 @@ const mockUrl = ({
   environment,
   filters = {},
   crashKind,
-}: { environment?: string; filters?: MobileFilters; crashKind?: 'freezes' } = {}) => {
+  networkKuery,
+}: {
+  environment?: string;
+  filters?: MobileFilters;
+  crashKind?: 'freezes';
+  networkKuery?: string;
+} = {}) => {
   jest.mocked(useTimeRange).mockReturnValue({
     timeRange: { rangeFrom: 'now-2h', rangeTo: 'now' },
     isTimeRangeInUrl: true,
@@ -55,7 +61,7 @@ const mockUrl = ({
   jest.mocked(useQueryParam).mockImplementation(
     (key) =>
       ({
-        value: key === 'crashKind' ? crashKind : undefined,
+        value: { crashKind, networkKuery }[key as 'crashKind' | 'networkKuery'],
         setValue: jest.fn(),
       }) as ReturnType<typeof useQueryParam>
   );
@@ -170,6 +176,22 @@ describe('useMobileDiscoverHref', () => {
     expect(esql).toContain('NOT (`attributes.network.connection.type` IN ("cell"))');
     expect(esql).toContain('SORT @timestamp DESC');
     expect(timeRange).toEqual({ from: 'now-2h', to: 'now' });
+  });
+
+  it("keeps the Network tab's KQL query, which is on the spans Discover lists", () => {
+    const networkKuery = 'attributes.url.path : "/api/search"';
+    mockUrl({ networkKuery });
+
+    renderHook(() => useMobileDiscoverHref('shop-mobile', 'network'));
+
+    const [esql] = jest.mocked(useDiscoverHref).mock.calls.at(-1) ?? [];
+    expect(esql).toBe(
+      mobileNetworkDiscoverEsql(
+        { serviceName: 'shop-mobile', filters: {} },
+        { kuery: networkKuery }
+      )
+    );
+    expect(esql).toContain('KQL(');
   });
 
   it("carries the space's project routing under cross-project search, and none otherwise", () => {

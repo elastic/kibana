@@ -15,12 +15,13 @@ import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useProjectRouting } from '../../../hooks/use_project_routing';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
+import { MOBILE_KUERY_PARAMS } from './use_mobile_kuery';
 
 /**
  * The Discover link of a mobile application's tab, `undefined` without access to Discover. Built
  * from the URL's filters and time range, so it matches what the tab shows: the Crashes tab's lists
  * its crashes, or freezes, by when they happened and the release that crashed, and the Network tab's
- * its HTTP requests. Under cross-project search the query carries the space's routing, as Discover
+ * its HTTP requests with its KQL query. Under cross-project search the query carries the space's routing, as Discover
  * would otherwise restore its own picker's. Classic remote clusters aren't searched: the link reads
  * this cluster's events.
  */
@@ -32,6 +33,8 @@ export const useMobileDiscoverHref = (
   const { environment } = useEnvironment();
   const { filters } = useMobileFilters();
   const { value: crashKind } = useQueryParam('crashKind');
+  // Only the Network tab's KQL query is on the events Discover lists; the others are on summaries.
+  const { value: networkKuery } = useQueryParam(MOBILE_KUERY_PARAMS.network);
   const { isCrossProjectSearch } = useIndices();
   const spaceRouting = useProjectRouting();
   const projectRouting = isCrossProjectSearch ? spaceRouting : undefined;
@@ -41,9 +44,9 @@ export const useMobileDiscoverHref = (
       mobileTabDiscoverEsql(
         tab,
         { serviceName, filters },
-        { environment, crashKind, projectRouting }
+        { environment, crashKind, projectRouting, networkKuery }
       ),
-    [tab, serviceName, filters, environment, crashKind, projectRouting]
+    [tab, serviceName, filters, environment, crashKind, projectRouting, networkKuery]
   );
   // The range as the URL has it, so Discover resolves "now" when the link is opened.
   const discoverTimeRange = useMemo(

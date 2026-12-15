@@ -170,4 +170,18 @@ describe('mobileTabDiscoverEsql', () => {
       mobileTabDiscoverEsql(tab, filters, { environment: 'production', crashKind: 'freezes' })
     ).toBe(expected);
   });
+
+  it("filters the Network tab's requests by its KQL query, right after reading the spans", () => {
+    const query = mobileTabDiscoverEsql('network', filters, {
+      networkKuery: 'attributes.url.path : "/api/search"',
+    });
+
+    const [, from, kql] = query.split('\n');
+    expect(from).toBe('FROM traces-*.otel-*');
+    expect(kql.trim()).toBe('| WHERE KQL("attributes.url.path : \\"/api/search\\"")');
+  });
+
+  it.each(['overview', 'crashes'] as const)('leaves the %s tab without the KQL query', (tab) => {
+    expect(mobileTabDiscoverEsql(tab, filters, { networkKuery: 'x : "y"' })).not.toContain('KQL(');
+  });
 });

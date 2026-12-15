@@ -71,14 +71,15 @@ export const mobileCrashesDiscoverEsql = (
 /**
  * The ES|QL that Discover opens for the Network tab: the HTTP requests it counts, with their
  * method, host, endpoint and failure classes, newest first, over Discover's time range, with the
- * values written into the text. It reads this cluster's traces, as Discover's other links do.
+ * values written into the text. It reads this cluster's traces, as Discover's other links do, and
+ * the tab's KQL query, which is on the same span fields.
  */
 export const mobileNetworkDiscoverEsql = (
   filters: MobilePanelFilters,
-  { environment, projectRouting }: DiscoverOptions
+  { environment, projectRouting, kuery }: DiscoverOptions & { kuery?: string }
 ): string =>
   printForDiscover(
-    mobileHttpRequests(filters, { environment, indices: [OTEL_TRACES_INDEX] })
+    mobileHttpRequests(filters, { environment, indices: [OTEL_TRACES_INDEX], kuery })
       .pipe`WHERE ${inDiscoverTimeRange()}`.pipe`SORT @timestamp DESC`,
     projectRouting
   );
@@ -90,13 +91,22 @@ export const mobileNetworkDiscoverEsql = (
 export const mobileTabDiscoverEsql = (
   tab: MobileApplicationTabId,
   filters: MobilePanelFilters,
-  { environment, crashKind, projectRouting }: DiscoverOptions & { crashKind?: CrashGroupKind }
+  {
+    environment,
+    crashKind,
+    projectRouting,
+    networkKuery,
+  }: DiscoverOptions & { crashKind?: CrashGroupKind; networkKuery?: string }
 ): string => {
   switch (tab) {
     case 'crashes':
       return mobileCrashesDiscoverEsql(filters, { environment, kind: crashKind, projectRouting });
     case 'network':
-      return mobileNetworkDiscoverEsql(filters, { environment, projectRouting });
+      return mobileNetworkDiscoverEsql(filters, {
+        environment,
+        projectRouting,
+        kuery: networkKuery,
+      });
     case 'overview':
     case 'alerts':
       return mobilePanelDiscoverEsql(filters, { environment, projectRouting });

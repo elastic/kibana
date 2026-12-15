@@ -58,7 +58,7 @@ const DISCOVER_KUERY_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.mobile.openInDiscoverKueryTooltip',
   {
     defaultMessage:
-      'Discover lists the events without the KQL query, which is on the fields of the summaries or request spans the tab reads.',
+      'Discover lists the events without the KQL query, which is on the fields of the summaries the tab reads.',
   }
 );
 
@@ -124,7 +124,8 @@ export function MobileApplicationPage({
   const { filters } = useMobileFilters();
   const { kuery } = useMobileKuery(tab);
   const discoverTooltip = [
-    kuery !== undefined ? DISCOVER_KUERY_TOOLTIP : undefined,
+    // The Network tab's KQL query is on the request spans, which Discover keeps.
+    tab !== 'network' && kuery !== undefined ? DISCOVER_KUERY_TOOLTIP : undefined,
     // The Network tab filters each request by its own network and country, as Discover does.
     tab !== 'network' && (filters.network || filters.country) ? DISCOVER_EVENTS_TOOLTIP : undefined,
   ]
