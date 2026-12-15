@@ -18,7 +18,7 @@ import type { UnitDraftUiEventData } from '../../../common/unit_copilot';
 import { StreamsUnitService } from '../../lib/saved_objects/streams_unit_service';
 import { StatusError } from '../../lib/streams/errors/status_error';
 import { designUnit, UnitDesignError } from '../../lib/unit_copilot/design_unit';
-import type { ValidateUnitDraft } from '../../lib/unit_copilot/design_unit';
+import type { DesignUnitProgress, ValidateUnitDraft } from '../../lib/unit_copilot/design_unit';
 import {
   findCredentialsNeedingSecret,
   placeholderSecretsFor,
@@ -41,6 +41,7 @@ import { findConversationUnit } from './unit_attachment_type';
 
 const MAX_INSTRUCTION_LENGTH = 4000;
 const MAX_REJECTION_LENGTH = 400;
+const MAX_PROGRESS_PROBLEM_LENGTH = 140;
 
 const designUnitSchema = lazySchema(() =>
   z.object({
@@ -87,6 +88,31 @@ const describeRejection = (problems: StreamsUnit.Diagnostic[]): string =>
     .map(({ code, message }) => `[${code}] ${message}`)
     .join(' ')
     .slice(0, MAX_REJECTION_LENGTH);
+
+/** The first sentence of a problem, which says what is wrong. The rest tells the model how to fix it. */
+const summarizeProblem = (message: string): string => {
+  const [sentence] = message.split(/(?<=\.)\s/);
+  return sentence.length > MAX_PROGRESS_PROBLEM_LENGTH
+    ? `${sentence.slice(0, MAX_PROGRESS_PROBLEM_LENGTH - 1).trimEnd()}…`
+    : sentence;
+};
+
+/** The line the chat shows while a step of the design runs, so a retry does not look like a hang. */
+export const describeProgress = (progress: DesignUnitProgress): string => {
+  switch (progress.step) {
+    case 'drafting':
+      return 'Drafting the pipeline';
+    case 'checking':
+      return progress.attempt === 1
+        ? 'Checking the draft'
+        : `Checking the draft again (attempt ${progress.attempt})`;
+    case 'fixing': {
+      const others = progress.problemCount - 1;
+      const more = others > 0 ? ` (and ${others} more)` : '';
+      return `Fixing the draft: ${summarizeProblem(progress.problem.message)}${more}`;
+    }
+  }
+};
 
 const toErrorResult = (message: string, data: Record<string, unknown> = {}) => ({
   results: [
@@ -249,7 +275,6 @@ export const createDesignUnitTool = (
         modelProvider.getDefaultModel(),
       ]);
 
-      events.reportProgress('Designing the pipeline and checking it');
       const signal = abortSignalFromRequest(request);
       const design = await designUnit({
         instruction,
@@ -258,6 +283,7 @@ export const createDesignUnitTool = (
         inferenceClient: model.inferenceClient,
         validate: createDraftValidator({ unitId, savedUnit, clients, deps }),
         signal,
+        onProgress: (progress) => events.reportProgress(describeProgress(progress)),
       });
 
       const changes = summarizeUnitChanges(currentUnit, design.unit);

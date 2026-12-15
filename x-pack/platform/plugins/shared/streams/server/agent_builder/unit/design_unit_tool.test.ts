@@ -14,7 +14,7 @@ import type { StreamsUnitAttachmentData } from '../../../common/unit_copilot';
 import { StatusError } from '../../lib/streams/errors/status_error';
 import { COMMIT_UNIT_TOOL } from '../../lib/unit_copilot/design_unit_prompt';
 import { createMockToolContext, invokeHandler } from '../utils/test_helpers';
-import { createDesignUnitTool } from './design_unit_tool';
+import { createDesignUnitTool, describeProgress } from './design_unit_tool';
 import { createUnitToolDeps, draftUnit, savedUnit, unitAttachment } from './test_helpers';
 
 const mockGetUnitOrEmpty = jest.fn();
@@ -231,6 +231,46 @@ describe('design unit tool', () => {
       'Index name [logs-a-b-c] is not valid.'
     );
     expect(events.sendUiEvent).toHaveBeenCalledTimes(1);
+    // The chat shows each step, so the second draft does not look like a hang.
+    expect(events.reportProgress.mock.calls.map(([message]) => message)).toEqual([
+      'Drafting the pipeline',
+      'Checking the draft',
+      'Fixing the draft: Index name [logs-a-b-c] is not valid.',
+      'Checking the draft again (attempt 2)',
+    ]);
+  });
+
+  describe('progress lines', () => {
+    const problem: StreamsUnit.Diagnostic = {
+      severity: 'error',
+      code: 'unused_processor',
+      message:
+        'No pipeline and no route runs the processors "drop-debug". List each in a pipeline, or remove it.',
+    };
+
+    it('says what is wrong and leaves out how the model should fix it', () => {
+      expect(describeProgress({ step: 'fixing', attempt: 2, problem, problemCount: 1 })).toBe(
+        'Fixing the draft: No pipeline and no route runs the processors "drop-debug".'
+      );
+    });
+
+    it('counts the other problems of the same draft', () => {
+      expect(describeProgress({ step: 'fixing', attempt: 3, problem, problemCount: 3 })).toBe(
+        'Fixing the draft: No pipeline and no route runs the processors "drop-debug". (and 2 more)'
+      );
+    });
+
+    it('cuts a problem that is one long sentence', () => {
+      const line = describeProgress({
+        step: 'fixing',
+        attempt: 2,
+        problem: { ...problem, message: 'x'.repeat(500) },
+        problemCount: 1,
+      });
+
+      expect(line).toHaveLength('Fixing the draft: '.length + 140);
+      expect(line.endsWith('…')).toBe(true);
+    });
   });
 
   describe('when the config distributor cannot be reached', () => {

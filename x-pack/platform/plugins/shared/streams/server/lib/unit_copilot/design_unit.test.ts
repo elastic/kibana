@@ -10,7 +10,7 @@ import { MessageRole } from '@kbn/inference-common';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { ComponentCatalogue, StreamsUnit } from '@kbn/streams-schema';
 import { designUnit, UnitDesignError } from './design_unit';
-import type { UnitDraftVerdict } from './design_unit';
+import type { DesignUnitProgress, UnitDraftVerdict } from './design_unit';
 import { COMMIT_UNIT_TOOL } from './design_unit_prompt';
 
 type UnitConfiguration = StreamsUnit.Configuration;
@@ -111,7 +111,13 @@ const setup = ({
     }
   }
   const inferenceClient = { prompt } as unknown as BoundInferenceClient;
-  const run = (overrides: { maxAttempts?: number; current?: UnitConfiguration } = {}) =>
+  const run = (
+    overrides: {
+      maxAttempts?: number;
+      current?: UnitConfiguration;
+      onProgress?: (progress: DesignUnitProgress) => void;
+    } = {}
+  ) =>
     designUnit({
       instruction: 'Send the OTLP logs to a new index for checkout',
       currentUnit: overrides.current ?? currentUnit,
@@ -119,6 +125,7 @@ const setup = ({
       inferenceClient,
       validate,
       maxAttempts: overrides.maxAttempts,
+      onProgress: overrides.onProgress,
     });
   return { prompt, validate, histories, run };
 };
@@ -244,6 +251,67 @@ describe('designUnit', () => {
       attempts: 2,
     });
     expect(prompt).toHaveBeenCalledTimes(2);
+  });
+
+  describe('progress', () => {
+    const diagnostic: StreamsUnit.Diagnostic = {
+      severity: 'error',
+      code: 'E020_INVALID_OTTL',
+      message: 'route when: invalid OTTL',
+    };
+
+    it('reports the draft and its check as each starts', async () => {
+      const { run } = setup({ turns: [modelTurn(commitCall(YAML.stringify(draftUnit)))] });
+      const onProgress = jest.fn();
+
+      await run({ onProgress });
+
+      expect(onProgress.mock.calls.map(([progress]) => progress)).toEqual([
+        { step: 'drafting', attempt: 1 },
+        { step: 'checking', attempt: 1 },
+      ]);
+    });
+
+    it('reports what a retry is fixing', async () => {
+      const { run } = setup({
+        turns: [
+          modelTurn(commitCall(YAML.stringify(draftUnit), 'One.', 'call-1')),
+          modelTurn(commitCall(YAML.stringify(draftUnit), 'Two.', 'call-2')),
+        ],
+        verdicts: [
+          { valid: false, diagnostics: [diagnostic, { ...diagnostic, code: 'E021' }] },
+          VALID,
+        ],
+      });
+      const onProgress = jest.fn();
+
+      await run({ onProgress });
+
+      expect(onProgress.mock.calls.map(([progress]) => progress)).toEqual([
+        { step: 'drafting', attempt: 1 },
+        { step: 'checking', attempt: 1 },
+        { step: 'fixing', attempt: 2, problem: diagnostic, problemCount: 2 },
+        { step: 'checking', attempt: 2 },
+      ]);
+    });
+
+    it('does not report a check for a turn without a unit', async () => {
+      const { run } = setup({
+        turns: [
+          { content: 'Here is what I would do.', toolCalls: [] },
+          modelTurn(commitCall(YAML.stringify(draftUnit))),
+        ],
+      });
+      const onProgress = jest.fn();
+
+      await run({ onProgress });
+
+      expect(onProgress.mock.calls.map(([{ step, attempt }]) => `${step} ${attempt}`)).toEqual([
+        'drafting 1',
+        'fixing 2',
+        'checking 2',
+      ]);
+    });
   });
 
   it('treats a valid verdict that carries errors as a rejection', async () => {

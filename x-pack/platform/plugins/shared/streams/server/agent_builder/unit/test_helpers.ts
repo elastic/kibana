@@ -80,7 +80,11 @@ export const createUnitToolDeps = ({
   const core = coreMock.createSetup();
   core.getStartServices.mockResolvedValue([coreMock.createStart(), { security }, undefined]);
 
-  const unitStatsClient = { getUnitLiveness: jest.fn() };
+  const unitStatsClient = {
+    getUnitLiveness: jest.fn(),
+    getStats: jest.fn(),
+    getDestinationCollections: jest.fn(),
+  };
   const clients = {
     unitSoClient: {},
     encryptedSavedObjectsClient: {},

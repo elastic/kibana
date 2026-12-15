@@ -47,44 +47,84 @@ export const buildUnitAttachment = ({
   },
 });
 
-const getConversationStarters = (canEdit: boolean): ChatConfig['conversationStarters'] =>
-  canEdit
-    ? [
-        {
-          label: i18n.translate('xpack.streams.canvas.copilot.starter.storeLogs', {
-            defaultMessage: 'Store OTLP logs',
-          }),
-          prompt: i18n.translate('xpack.streams.canvas.copilot.starter.storeLogsPrompt', {
-            defaultMessage: 'Receive OTLP logs and store them in Elasticsearch.',
-          }),
-        },
-        {
-          label: i18n.translate('xpack.streams.canvas.copilot.starter.dropDebug', {
-            defaultMessage: 'Drop debug logs',
-          }),
-          prompt: i18n.translate('xpack.streams.canvas.copilot.starter.dropDebugPrompt', {
-            defaultMessage: 'Drop debug logs before they are stored.',
-          }),
-        },
-        {
-          label: i18n.translate('xpack.streams.canvas.copilot.starter.explain', {
-            defaultMessage: 'Explain this Map',
-          }),
-          prompt: i18n.translate('xpack.streams.canvas.copilot.starter.explainPrompt', {
-            defaultMessage: 'Explain what this Map does, from each source to where its data ends.',
-          }),
-        },
-      ]
-    : [
-        {
-          label: i18n.translate('xpack.streams.canvas.copilot.starter.explain', {
-            defaultMessage: 'Explain this Map',
-          }),
-          prompt: i18n.translate('xpack.streams.canvas.copilot.starter.explainPrompt', {
-            defaultMessage: 'Explain what this Map does, from each source to where its data ends.',
-          }),
-        },
-      ];
+type ConversationStarters = NonNullable<ChatConfig['conversationStarters']>;
+
+const getExplainStarter = (): ConversationStarters[number] => ({
+  label: i18n.translate('xpack.streams.canvas.copilot.starter.explain', {
+    defaultMessage: 'Explain this Map',
+  }),
+  prompt: i18n.translate('xpack.streams.canvas.copilot.starter.explainPrompt', {
+    defaultMessage: 'Explain what this Map does, from each source to where its data ends.',
+  }),
+});
+
+const getStoreLogsStarter = (): ConversationStarters[number] => ({
+  label: i18n.translate('xpack.streams.canvas.copilot.starter.storeLogs', {
+    defaultMessage: 'Store OTLP logs',
+  }),
+  prompt: i18n.translate('xpack.streams.canvas.copilot.starter.storeLogsPrompt', {
+    defaultMessage: 'Receive OTLP logs and store them in Elasticsearch.',
+  }),
+});
+
+/** Starters for a Map with nothing on it: each one asks for a whole first pipeline. */
+const getFirstPipelineStarters = (): ConversationStarters => [
+  getStoreLogsStarter(),
+  {
+    label: i18n.translate('xpack.streams.canvas.copilot.starter.logsAndMetrics', {
+      defaultMessage: 'Logs and metrics apart',
+    }),
+    prompt: i18n.translate('xpack.streams.canvas.copilot.starter.logsAndMetricsPrompt', {
+      defaultMessage:
+        'Receive OTLP logs and metrics and store each in its own Elasticsearch destination.',
+    }),
+  },
+  {
+    label: i18n.translate('xpack.streams.canvas.copilot.starter.logsWithoutDebug', {
+      defaultMessage: 'Logs without debug',
+    }),
+    prompt: i18n.translate('xpack.streams.canvas.copilot.starter.logsWithoutDebugPrompt', {
+      defaultMessage: 'Receive OTLP logs, drop the debug ones and store the rest in Elasticsearch.',
+    }),
+  },
+];
+
+/** Whether the Map draws nothing: the placeholder it starts from does not count. */
+export const isMapEmpty = (unit: Unit): boolean => {
+  const { sources, destinations, pipelines } = withoutMapPlaceholder(unit.unit);
+  return sources.length === 0 && destinations.length === 0 && pipelines.length === 0;
+};
+
+/**
+ * The starters that fit the Map. An empty Map has nothing to explain or to change, so it offers
+ * first pipelines, and none to a user who cannot edit it: the chat then shows its own.
+ */
+export const getConversationStarters = ({
+  canEdit,
+  isEmpty,
+}: {
+  canEdit: boolean;
+  isEmpty: boolean;
+}): ConversationStarters | undefined => {
+  if (isEmpty) {
+    return canEdit ? getFirstPipelineStarters() : undefined;
+  }
+  if (!canEdit) {
+    return [getExplainStarter()];
+  }
+  return [
+    getStoreLogsStarter(),
+    {
+      label: i18n.translate('xpack.streams.canvas.copilot.starter.dropDebug', {
+        defaultMessage: 'Drop debug logs',
+      }),
+      prompt: i18n.translate('xpack.streams.canvas.copilot.starter.dropDebugPrompt', {
+        defaultMessage: 'Drop debug logs before they are stored.',
+      }),
+    },
+    getExplainStarter(),
+  ];
+};
 
 /**
  * What the chat is given while the Map is on screen. One session per unit, so the sidebar
@@ -100,7 +140,10 @@ export const buildUnitChatConfig = (state: UnitChatState): ChatConfig => ({
     : i18n.translate('xpack.streams.canvas.copilot.readOnlyGreeting', {
         defaultMessage: 'What do you want to know about this Map?',
       }),
-  conversationStarters: getConversationStarters(state.canEdit),
+  conversationStarters: getConversationStarters({
+    canEdit: state.canEdit,
+    isEmpty: isMapEmpty(state.unit),
+  }),
   attachments: [buildUnitAttachment(state)],
 });
 

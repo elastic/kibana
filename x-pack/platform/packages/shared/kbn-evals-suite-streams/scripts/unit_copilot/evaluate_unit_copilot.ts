@@ -13,8 +13,9 @@
  * request for an empty Map calls the design tool directly; a request that starts from a unit,
  * or takes several messages, runs through the Agent Builder chat with the unit attached, as it
  * does from the Map. The report says how often a request ends in a valid draft, how many
- * attempts that takes, whether the draft holds what was asked for, and whether an edit left the
- * rest of the unit alone. Nothing is saved: the tool only drafts.
+ * attempts that takes, whether the draft holds what was asked for, whether an edit left the
+ * rest of the unit alone, and whether the agent called the tools a request needs. Nothing is
+ * saved: the tool only drafts.
  *
  * Usage, from the repo root, with Kibana running, the Streams Map enabled and
  * `xpack.streams.distributor.url` set:
@@ -34,7 +35,7 @@ import type { KibanaClient } from '@kbn/kibana-api-cli';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { streamsUnitSchema } from '@kbn/streams-schema';
 import { UNIT_COPILOT_EVALUATION_CASES } from './evaluation_cases';
-import type { UnitCopilotEvaluationCase } from './evaluation_cases';
+import type { ExpectedToolCall, UnitCopilotEvaluationCase } from './evaluation_cases';
 import {
   everyProcessorIsUsed,
   findUnaskedChanges,
@@ -80,9 +81,19 @@ interface ToolExecuteResponse {
   results: ToolResult[];
 }
 
+interface ToolCall {
+  toolId: string;
+  params: Record<string, unknown>;
+}
+
 interface ConverseResponse {
   conversation_id: string;
-  steps: Array<{ type: string; tool_id?: string; results?: ToolResult[] }>;
+  steps: Array<{
+    type: string;
+    tool_id?: string;
+    params?: ToolCall['params'];
+    results?: ToolResult[];
+  }>;
   response?: {
     message?: string;
     /** Questions the agent asks back in place of an answer. */
@@ -106,6 +117,8 @@ interface CaseRun {
   /** The unit on the Map after the last message. */
   unit: EvaluatedUnit;
   designCalls: ToolResult[];
+  /** Every tool the agent called, in order. Empty when the tool was called directly. */
+  toolCalls: ToolCall[];
   /** The last thing the agent said. Empty when the tool was called directly. */
   answer: string;
 }
@@ -122,6 +135,7 @@ interface RunOutcome {
   /** What the design tool sent back to the model before it accepted a unit. */
   retries: string[];
   durationMs: number;
+  toolCalls?: ToolCall[];
   answer?: string;
   unitYaml?: string;
 }
@@ -162,6 +176,7 @@ const runWithTool = async ({
   return {
     unit: (yaml ? parseUnit(YAML.parse(yaml)) : undefined) ?? EMPTY_UNIT,
     designCalls: result ? [result] : [],
+    toolCalls: [],
     answer: '',
   };
 };
@@ -182,6 +197,7 @@ const runWithChat = async ({
   let conversationId: string | undefined;
   let answer = '';
   const designCalls: ToolResult[] = [];
+  const toolCalls: ToolCall[] = [];
 
   for (const input of turns) {
     const round = await kibanaClient.fetch<ConverseResponse>('/api/agent_builder/converse', {
@@ -220,6 +236,11 @@ const runWithChat = async ({
         type === 'tool_call' && toolId === DESIGN_UNIT_TOOL_ID ? results.slice(0, 1) : []
       )
     );
+    toolCalls.push(
+      ...round.steps.flatMap(({ type, tool_id: toolId, params = {} }) =>
+        type === 'tool_call' && toolId ? [{ toolId, params }] : []
+      )
+    );
 
     // A draft replaces the attachment, which is where the Map would read it from.
     const conversation = await kibanaClient.fetch<ConversationResponse>(
@@ -233,8 +254,34 @@ const runWithChat = async ({
     unit = parseUnit(current?.data.unit) ?? unit;
   }
 
-  return { unit, designCalls, answer };
+  return { unit, designCalls, toolCalls, answer };
 };
+
+/** What is missing of the tool calls a case expects, in words. */
+const findToolCallProblems = (
+  expectToolCalls: readonly ExpectedToolCall[],
+  forbidToolCalls: readonly string[],
+  toolCalls: ToolCall[]
+): string[] => [
+  ...expectToolCalls.flatMap(({ tool, params: checkParams }) => {
+    const calls = toolCalls.filter(({ toolId }) => toolId === tool);
+    if (calls.length === 0) {
+      const called = toolCalls.map(({ toolId }) => toolId).join(', ') || 'no tool';
+      return [`the agent did not call ${tool} (it called ${called})`];
+    }
+    if (!checkParams) {
+      return [];
+    }
+    // One call that is right is enough: an agent may look twice.
+    const complaints = calls.map(({ params }) => checkParams(params));
+    return complaints.every((complaint) => complaint !== undefined)
+      ? [`${tool}: ${complaints[0]}, called with ${JSON.stringify(calls[0].params)}`]
+      : [];
+  }),
+  ...forbidToolCalls
+    .filter((tool) => toolCalls.some(({ toolId }) => toolId === tool))
+    .map((tool) => `the agent called ${tool}`),
+];
 
 const describeFailedCall = ({ data: { message, diagnostics = [] } }: ToolResult): string =>
   [
@@ -253,8 +300,10 @@ const findProblems = (
     mayRemove,
     leftOutTypes = [],
     answerIncludes = [],
+    expectToolCalls = [],
+    forbidToolCalls = [],
   }: UnitCopilotEvaluationCase,
-  { unit, designCalls, answer }: CaseRun,
+  { unit, designCalls, toolCalls, answer }: CaseRun,
   transport: Transport
 ): string[] => {
   const leftOut = new Set(
@@ -275,6 +324,9 @@ const findProblems = (
       ? answerIncludes
           .filter((text) => !lowerAnswer.includes(text.toLowerCase()))
           .map((text) => `the answer does not mention "${text}"`)
+      : []),
+    ...(transport === 'chat'
+      ? findToolCallProblems(expectToolCalls, forbidToolCalls, toolCalls)
       : []),
   ];
 };
@@ -355,6 +407,7 @@ const runCase = async ({
     attempts: caseRun.designCalls.reduce((sum, { data }) => sum + (data.attempts ?? 0), 0),
     retries: caseRun.designCalls.flatMap(({ data }) => data.retried_for ?? []),
     durationMs: Date.now() - startedAt,
+    ...(caseRun.toolCalls.length > 0 ? { toolCalls: caseRun.toolCalls } : {}),
     ...(caseRun.answer ? { answer: caseRun.answer } : {}),
     unitYaml: YAML.stringify(caseRun.unit),
   };

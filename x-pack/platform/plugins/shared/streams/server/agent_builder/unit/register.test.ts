@@ -18,6 +18,7 @@ import { createUnitToolAvailability, registerStreamsUnitAgentBuilder } from './r
 import { createUnitToolDeps } from './test_helpers';
 import {
   STREAMS_DESIGN_UNIT_TOOL_ID,
+  STREAMS_GET_UNIT_STATS_TOOL_ID,
   STREAMS_GET_UNIT_TOOL_ID,
   STREAMS_UNIT_SKILL_ID,
 } from './tool_ids';
@@ -30,7 +31,7 @@ const availabilityContext = (canvasEnabled: boolean): ToolAvailabilityContext =>
   }) as unknown as ToolAvailabilityContext;
 
 describe('Streams Map Agent Builder registration', () => {
-  it('registers two read-only tools, the attachment type and the skill, all gated the same way', () => {
+  it('registers three read-only tools, the attachment type and the skill, all gated the same way', () => {
     const agentBuilder = agentBuilderMocks.createSetup();
     const { deps } = createUnitToolDeps();
 
@@ -40,6 +41,7 @@ describe('Streams Map Agent Builder registration', () => {
     expect(tools.map(({ id }) => id)).toEqual([
       STREAMS_DESIGN_UNIT_TOOL_ID,
       STREAMS_GET_UNIT_TOOL_ID,
+      STREAMS_GET_UNIT_STATS_TOOL_ID,
     ]);
     for (const tool of tools) {
       expect(tool).toMatchObject({
@@ -58,6 +60,7 @@ describe('Streams Map Agent Builder registration', () => {
   it('uses ids the Agent Builder allow lists know', () => {
     expect(isAllowedBuiltinTool(STREAMS_DESIGN_UNIT_TOOL_ID)).toBe(true);
     expect(isAllowedBuiltinTool(STREAMS_GET_UNIT_TOOL_ID)).toBe(true);
+    expect(isAllowedBuiltinTool(STREAMS_GET_UNIT_STATS_TOOL_ID)).toBe(true);
     expect(isAllowedBuiltinSkill(STREAMS_UNIT_SKILL_ID)).toBe(true);
     expect(isAllowedBuiltinAttachment(STREAMS_UNIT_ATTACHMENT_TYPE)).toBe(true);
   });

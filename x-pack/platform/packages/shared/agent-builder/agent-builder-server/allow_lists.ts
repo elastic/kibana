@@ -130,6 +130,7 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   `${internalNamespaces.streams}.delete_stream`,
   `${internalNamespaces.streams}.design_unit`,
   `${internalNamespaces.streams}.get_unit`,
+  `${internalNamespaces.streams}.get_unit_stats`,
 
   // Custom content panels
   'custom_content_update_panel',

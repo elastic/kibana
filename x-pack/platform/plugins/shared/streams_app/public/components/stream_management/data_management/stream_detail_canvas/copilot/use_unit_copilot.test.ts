@@ -256,6 +256,38 @@ describe('useUnitCopilot', () => {
     );
   });
 
+  it('opens a new conversation with a question that is sent at once', async () => {
+    const { result, agentBuilder } = setup();
+    await whenAvailable(result);
+
+    act(() => result.current.ask({ message: 'Explain the source "OTLP".', send: true }));
+
+    expect(agentBuilder.openChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionTag: 'streams-map:default',
+        attachments: [expect.objectContaining({ id: 'streams-unit-default' })],
+        newConversation: true,
+        initialMessage: 'Explain the source "OTLP".',
+        autoSendInitialMessage: true,
+      })
+    );
+  });
+
+  it('leaves a request the user has to finish in the input', async () => {
+    const { result, agentBuilder } = setup();
+    await whenAvailable(result);
+
+    act(() => result.current.ask({ message: 'For the source "OTLP": ', send: false }));
+
+    expect(agentBuilder.openChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        newConversation: true,
+        initialMessage: 'For the source "OTLP": ',
+        autoSendInitialMessage: false,
+      })
+    );
+  });
+
   it('takes the unit out of the chat when the Map goes away', async () => {
     const { result, unmount, agentBuilder, emit, stageDraft } = setup();
     await whenAvailable(result);
@@ -282,6 +314,7 @@ describe('useUnitCopilot', () => {
 
     emit(draft);
     act(() => result.current.open());
+    act(() => result.current.ask({ message: 'Explain this.', send: true }));
 
     expect(result.current.isAvailable).toBe(false);
     expect(agentBuilder.setChatConfig).not.toHaveBeenCalled();

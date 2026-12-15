@@ -31,6 +31,17 @@ import {
   type UnitCheck,
 } from './unit_checks';
 
+/** A tool the agent has to call somewhere in the conversation of a case. */
+export interface ExpectedToolCall {
+  /** The id of the tool, as the conversation records it. */
+  readonly tool: string;
+  /**
+   * What is wrong with the params of a call, if anything. Several calls of the tool are fine as
+   * long as one of them has nothing wrong.
+   */
+  readonly params?: (params: Record<string, unknown>) => string | undefined;
+}
+
 export interface UnitCopilotEvaluationCase {
   readonly id: string;
   /** What a user would type in the chat beside the Streams Map, one message per turn. */
@@ -54,7 +65,15 @@ export interface UnitCopilotEvaluationCase {
   readonly expectUnchanged?: boolean;
   /** Text the last answer of the agent has to contain, in any case. */
   readonly answerIncludes?: readonly string[];
+  /** Tools the agent has to call. Only a case that runs through the chat can have them. */
+  readonly expectToolCalls?: readonly ExpectedToolCall[];
+  /** Ids of tools the agent must not call. */
+  readonly forbidToolCalls?: readonly string[];
 }
+
+// Tool ids as a conversation records them.
+const DESIGN_UNIT_TOOL = 'platform.streams.design_unit';
+const GET_UNIT_STATS_TOOL = 'platform.streams.get_unit_stats';
 
 const SEVERITY_ERROR = 'SEVERITY_NUMBER_ERROR';
 const SERVICE_NAME = 'service.name';
@@ -690,6 +709,7 @@ const EDIT_CASES: readonly UnitCopilotEvaluationCase[] = [
     startingUnit: SHOP_UNIT,
     turns: ['Where do logs of the payments service end up, and what happens to them on the way?'],
     expectUnchanged: true,
+    forbidToolCalls: [GET_UNIT_STATS_TOOL],
     answerIncludes: ['payments', 'mask', 'debug', 'error'],
   },
   {
@@ -734,6 +754,49 @@ const CONVERSATION_CASES: readonly UnitCopilotEvaluationCase[] = [
   },
 ];
 
+/** Stats for "right now" are of the whole unit over the shortest window. */
+const readsTheWholeUnitNow: ExpectedToolCall['params'] = ({ window, components }) => {
+  if (window !== undefined && window !== 'last_15_minutes') {
+    return `"right now" is not ${String(window)}`;
+  }
+  return components === undefined ? undefined : 'it reads only some components';
+};
+
+/** Questions about the running unit, and what the menu of a node sends. */
+const NODE_AND_STATS_CASES: readonly UnitCopilotEvaluationCase[] = [
+  {
+    // Nothing is saved under the unit of the evaluation, so there are no numbers: the agent has
+    // to look before it answers, and not answer from the unit on the Map.
+    id: 'stats-anything-failing',
+    startingUnit: SHOP_UNIT,
+    turns: ['Is anything failing right now?'],
+    expectUnchanged: true,
+    expectToolCalls: [{ tool: GET_UNIT_STATS_TOOL, params: readsTheWholeUnitNow }],
+    forbidToolCalls: [DESIGN_UNIT_TOOL],
+  },
+  {
+    // What "Explain with AI" on a processing node sends.
+    id: 'node-menu-explain',
+    startingUnit: CASH_UNIT,
+    turns: [
+      'Explain the processing node of pipeline "cash-logs": what reaches it, what it does with it, and where the data goes next.',
+    ],
+    expectUnchanged: true,
+    forbidToolCalls: [DESIGN_UNIT_TOOL, GET_UNIT_STATS_TOOL],
+    answerIncludes: ['cash-endpoint', 'add-team-field', 'CashTeam'],
+  },
+  {
+    // What "Edit with AI" on a processing node puts in the input, finished by the user.
+    id: 'node-menu-edit',
+    startingUnit: CASH_UNIT,
+    turns: [
+      'For the processing node of pipeline "cash-logs": also add the field region with the value eu.',
+    ],
+    checks: [hasPipelineCount(1), yamlIncludes('region', 'eu', 'CashTeam'), everyDestinationIsFed],
+    mayChange: ['cash-logs', 'add-team-field'],
+  },
+];
+
 /**
  * Instructions for the Streams Map copilot, using only what the config distributor's catalogue
  * offers: OTLP, bulk and Prometheus sources, the field and OTTL processors, and local and
@@ -744,4 +807,5 @@ export const UNIT_COPILOT_EVALUATION_CASES: readonly UnitCopilotEvaluationCase[]
   ...COMPLEX_CASES,
   ...EDIT_CASES,
   ...CONVERSATION_CASES,
+  ...NODE_AND_STATS_CASES,
 ];

@@ -16,6 +16,7 @@ import type { StreamsUnitAttachmentData } from '../../../common/unit_copilot';
 import { serializeUnitYaml } from '../../lib/unit_config/unit_yaml';
 import {
   STREAMS_DESIGN_UNIT_TOOL_ID as DESIGN_UNIT,
+  STREAMS_GET_UNIT_STATS_TOOL_ID as GET_UNIT_STATS,
   STREAMS_GET_UNIT_TOOL_ID as GET_UNIT,
   STREAMS_UNIT_TOOL_IDS,
 } from './tool_ids';
@@ -88,6 +89,7 @@ const describeUnit = ({
     '',
     editing,
     `Call \`${GET_UNIT}\` with unit_id "${unitId}" for the saved unit and whether it is up.`,
+    `Call \`${GET_UNIT_STATS}\` with unit_id "${unitId}" when the user asks how the saved unit runs: whether data flows, how much arrives and what fails. This YAML does not say that, and a question about how the pipeline is built does not need it.`,
   ].join('\n');
 };
 

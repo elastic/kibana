@@ -79,6 +79,8 @@ Pattern generation uses `@kbn/grok-heuristics` and `@kbn/dissect-heuristics`.
 
 Runs the `platform.streams.design_unit` Agent Builder tool for the instructions in `scripts/unit_copilot/evaluation_cases.ts` and reports how often the draft passes validation, how many attempts it takes, and whether the draft holds what was asked for. The tool only drafts, so nothing is saved or deployed.
 
+A case that starts from a unit, or takes several messages, runs through the chat as it does from the Streams Map, with the unit attached. Such a case can also name the tools the agent has to call (`expectToolCalls`, with a check of the params) and the ones it must not (`forbidToolCalls`).
+
 It does not use the Scout server: it needs a running Kibana with the Streams Map enabled, an AI connector, and a config distributor (`xpack.streams.distributor.url`).
 
 ```bash

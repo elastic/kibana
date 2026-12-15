@@ -44,6 +44,15 @@ export type ValidateUnitDraft = (params: {
   signal?: AbortSignal;
 }) => Promise<UnitDraftVerdict>;
 
+/**
+ * A step of the design as it starts, for whoever tells the user what is happening. `fixing` is a
+ * draft after a rejected one, with the first of the problems the model was sent back with.
+ */
+export type DesignUnitProgress =
+  | { step: 'drafting'; attempt: number }
+  | { step: 'checking'; attempt: number }
+  | { step: 'fixing'; attempt: number; problem: UnitDiagnostic; problemCount: number };
+
 export interface DesignUnitParams {
   /** What the user asked for, in their words. */
   instruction: string;
@@ -54,6 +63,7 @@ export interface DesignUnitParams {
   validate: ValidateUnitDraft;
   signal?: AbortSignal;
   maxAttempts?: number;
+  onProgress?: (progress: DesignUnitProgress) => void;
 }
 
 export interface DesignUnitResult {
@@ -281,6 +291,7 @@ export const designUnit = async ({
   validate,
   signal,
   maxAttempts = DEFAULT_MAX_DESIGN_ATTEMPTS,
+  onProgress,
 }: DesignUnitParams): Promise<DesignUnitResult> => {
   const input = {
     catalogue: renderCatalogue(catalogue),
@@ -292,6 +303,12 @@ export const designUnit = async ({
   let lastProblems: UnitDiagnostic[] = [];
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const [problem] = lastProblems;
+    onProgress?.(
+      problem
+        ? { step: 'fixing', attempt, problem, problemCount: lastProblems.length }
+        : { step: 'drafting', attempt }
+    );
     const response = await inferenceClient.prompt({
       prompt: DesignUnitPrompt,
       input,
@@ -313,6 +330,7 @@ export const designUnit = async ({
       continue;
     }
 
+    onProgress?.({ step: 'checking', attempt });
     const check = await checkDraft({
       submitted: commitCall.function.arguments,
       currentUnit,

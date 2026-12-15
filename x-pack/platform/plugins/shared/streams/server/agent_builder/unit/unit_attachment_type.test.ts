@@ -10,7 +10,11 @@ import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachmen
 import { STREAMS_UNIT_ATTACHMENT_TYPE } from '../../../common/unit_copilot';
 import type { StreamsUnitAttachmentData } from '../../../common/unit_copilot';
 import { draftUnit, unitAttachment } from './test_helpers';
-import { STREAMS_DESIGN_UNIT_TOOL_ID, STREAMS_GET_UNIT_TOOL_ID } from './tool_ids';
+import {
+  STREAMS_DESIGN_UNIT_TOOL_ID,
+  STREAMS_GET_UNIT_STATS_TOOL_ID,
+  STREAMS_GET_UNIT_TOOL_ID,
+} from './tool_ids';
 import { createUnitAttachmentType, findConversationUnit } from './unit_attachment_type';
 
 const data: StreamsUnitAttachmentData = {
@@ -64,6 +68,7 @@ describe('Streams Map attachment type', () => {
     expect(text).toContain('id: es-checkout');
     expect(text).toContain(STREAMS_DESIGN_UNIT_TOOL_ID);
     expect(text).toContain(STREAMS_GET_UNIT_TOOL_ID);
+    expect(text).toContain(`\`${STREAMS_GET_UNIT_STATS_TOOL_ID}\``);
   });
 
   it('tells the agent not to draft for a user who cannot edit', async () => {
@@ -73,10 +78,11 @@ describe('Streams Map attachment type', () => {
     expect(text).toContain(`do not call \`${STREAMS_DESIGN_UNIT_TOOL_ID}\``);
   });
 
-  it('brings its two tools into the conversation', async () => {
+  it('brings its three tools into the conversation', async () => {
     expect(await createUnitAttachmentType().getTools?.()).toEqual([
       STREAMS_DESIGN_UNIT_TOOL_ID,
       STREAMS_GET_UNIT_TOOL_ID,
+      STREAMS_GET_UNIT_STATS_TOOL_ID,
     ]);
   });
 

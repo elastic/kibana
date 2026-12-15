@@ -9,6 +9,7 @@ import type { AgentBuilderPluginSetup, ToolAvailabilityConfig } from '@kbn/agent
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
 import { getStreamsToolAvailability } from '../utils/get_streams_tool_availability';
 import { createDesignUnitTool } from './design_unit_tool';
+import { createGetUnitStatsTool } from './get_unit_stats_tool';
 import { createGetUnitTool } from './get_unit_tool';
 import type { UnitToolDependencies } from './unit_access';
 import { createUnitAttachmentType } from './unit_attachment_type';
@@ -40,6 +41,7 @@ export const registerStreamsUnitAgentBuilder = ({
 
   agentBuilder.tools.register({ ...createDesignUnitTool(deps), availability });
   agentBuilder.tools.register({ ...createGetUnitTool(deps), availability });
+  agentBuilder.tools.register({ ...createGetUnitStatsTool(deps), availability });
   agentBuilder.attachments.registerType(createUnitAttachmentType());
   agentBuilder.skills.register({ ...streamsUnitSkill, availability });
 };

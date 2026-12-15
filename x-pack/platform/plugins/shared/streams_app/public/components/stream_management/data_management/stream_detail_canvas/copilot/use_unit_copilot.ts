@@ -33,11 +33,22 @@ export interface UseUnitCopilotParams {
   stageDraft: (next: Unit) => void;
 }
 
+export interface UnitCopilotRequest {
+  message: string;
+  /** Whether to send the message at once, or to leave it in the input for the user to finish. */
+  send: boolean;
+}
+
 export interface UnitCopilot {
   /** Whether the user can chat about the Map: Agent Builder is on, licensed and has a model. */
   isAvailable: boolean;
   /** Opens the chat with the Map's unit attached. */
   open: () => void;
+  /**
+   * Opens the chat on a new conversation that starts with `message`. The chat takes a first
+   * message only for a new conversation, so this does not continue the one that is open.
+   */
+  ask: (request: UnitCopilotRequest) => void;
 }
 
 /**
@@ -199,5 +210,21 @@ export const useUnitCopilot = ({
     agentBuilder.openChat(chatConfig);
   }, [agentBuilder, chatConfig, isAvailable]);
 
-  return { isAvailable, open };
+  const ask = useCallback(
+    ({ message, send }: UnitCopilotRequest) => {
+      if (!agentBuilder || !isAvailable) {
+        return;
+      }
+      registerUnitAttachmentUi(agentBuilder);
+      agentBuilder.openChat({
+        ...chatConfig,
+        newConversation: true,
+        initialMessage: message,
+        autoSendInitialMessage: send,
+      });
+    },
+    [agentBuilder, chatConfig, isAvailable]
+  );
+
+  return { isAvailable, open, ask };
 };

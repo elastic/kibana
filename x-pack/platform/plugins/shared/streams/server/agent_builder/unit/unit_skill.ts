@@ -9,12 +9,13 @@ import { defineSkillType } from '@kbn/agent-builder-server/skills/type_definitio
 import dedent from 'dedent';
 import {
   STREAMS_DESIGN_UNIT_TOOL_ID as DESIGN_UNIT,
+  STREAMS_GET_UNIT_STATS_TOOL_ID as GET_UNIT_STATS,
   STREAMS_GET_UNIT_TOOL_ID as GET_UNIT,
   STREAMS_UNIT_SKILL_ID,
   STREAMS_UNIT_TOOL_IDS,
 } from './tool_ids';
 
-/** Skill for the Streams Map: how to read its unit and how to draft changes to it. */
+/** Skill for the Streams Map: how to read its unit, draft changes to it and read how it runs. */
 export const streamsUnitSkill = defineSkillType({
   id: STREAMS_UNIT_SKILL_ID,
   name: STREAMS_UNIT_SKILL_ID,
@@ -72,6 +73,19 @@ export const streamsUnitSkill = defineSkillType({
     A source of type nop and a destination of type debug are placeholders that the Map does not draw. Leave them and the pipeline between them out of an explanation unless the user asks about them. When nothing else is configured, the Map is empty: say so in one sentence and offer to draft a first pipeline.
     Keep answers short. Do not print the whole unit as YAML unless the user asks for it.
     </explaining>
+
+    <running_pipeline>
+    The attachment and ${GET_UNIT} say how the pipeline is built. ${GET_UNIT_STATS} says how it runs: what each source accepts, what each processor handles and fails, what each destination receives, fails and writes to, and whether the unit is up. Call it when the user asks about the pipeline as it runs: whether data is flowing or arriving, how much, which data streams were written, why a destination is empty, or whether anything is failing or slow. Never answer such a question from the unit alone: a valid pipeline says nothing about whether data flows.
+    A question about how the pipeline is built (where data goes, what a node does, what a rule matches) is answered from the unit and needs no numbers. Do not call ${GET_UNIT_STATS} for it. You may offer, in one sentence, to check whether data is flowing.
+
+    Rules:
+    - Start from findings: each one is something the numbers show, with the components it is about. Give the findings that answer the question first, in plain words with the numbers, then only the rates the user asked for. With no findings, say that nothing is failing and give the one or two rates that show data is flowing.
+    - "no data" means the component reported nothing in the window. Do not call it zero and do not call it a failure: say that it reported nothing, and that it may receive nothing or may not be running yet.
+    - A finding with severity "note" is not a failure. A destination that receives nothing while its source accepts records can simply have a condition that matches no record right now: say what the conditions on the way are, from the unit, and let the user judge.
+    - The numbers are of the saved unit. When the Map has unsaved changes, say that the draft is not running and that its new components have no numbers yet.
+    - Do not guess at a cause the numbers do not show, and do not offer a fix the user did not ask for. When they ask for one, it is a change: ${DESIGN_UNIT}. A destination refused for its credentials is fixed by the user in the destination's own form, never by you.
+    - Name the components of a finding by their ids, since those are the labels on the Map.
+    </running_pipeline>
   `),
   getRegistryTools: () => [...STREAMS_UNIT_TOOL_IDS],
 });
