@@ -9,7 +9,7 @@ import type { ApplicationNetworkResponse } from '../../../common/types/network';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
   APPLICATION_TAB_ROUTE_SECURITY,
-  applicationTabRouteParams,
+  networkApplicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
 import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
@@ -24,11 +24,12 @@ export const networkRouteRepository = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_NETWORK_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: applicationTabRouteParams,
+  params: networkApplicationTabRouteParams,
   handler: async (resources): Promise<ApplicationNetworkResponse> => {
     const { context, logger, plugins } = resources;
     return getOtelNetwork({
       ...(await toApplicationSearch(resources)),
+      facets: resources.params.query.networkFacets,
       logger,
       getBackendIndices: async () => {
         const { savedObjects } = await context.core;

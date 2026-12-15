@@ -5,17 +5,18 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { type ReactNode } from 'react';
 import { css } from '@emotion/react';
-import { EuiFieldSearch, useEuiTheme } from '@elastic/eui';
+import { EuiFieldSearch, EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 interface CanvasSearchBarProps {
   query: string;
   onQueryChange: (query: string) => void;
+  append?: ReactNode;
 }
 
-export function CanvasSearchBar({ query, onQueryChange }: CanvasSearchBarProps) {
+export function CanvasSearchBar({ query, onQueryChange, append }: CanvasSearchBarProps) {
   const { euiTheme } = useEuiTheme();
 
   return (
@@ -25,18 +26,23 @@ export function CanvasSearchBar({ query, onQueryChange }: CanvasSearchBarProps) 
         padding: ${euiTheme.size.m} ${euiTheme.size.m} ${euiTheme.size.s};
       `}
     >
-      <EuiFieldSearch
-        fullWidth
-        value={query}
-        onChange={(event) => onQueryChange(event.target.value)}
-        placeholder={i18n.translate('xpack.streams.canvas.searchPlaceholder', {
-          defaultMessage: 'Search streams — e.g. nginx, otel, archive',
-        })}
-        aria-label={i18n.translate('xpack.streams.canvas.searchAriaLabel', {
-          defaultMessage: 'Search streams on the map',
-        })}
-        data-test-subj="streamsCanvasSearch"
-      />
+      <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
+        <EuiFlexItem>
+          <EuiFieldSearch
+            fullWidth
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            placeholder={i18n.translate('xpack.streams.canvas.searchPlaceholder', {
+              defaultMessage: 'Search streams — e.g. nginx, otel, archive',
+            })}
+            aria-label={i18n.translate('xpack.streams.canvas.searchAriaLabel', {
+              defaultMessage: 'Search streams on the map',
+            })}
+            data-test-subj="streamsCanvasSearch"
+          />
+        </EuiFlexItem>
+        {append ? <EuiFlexItem grow={false}>{append}</EuiFlexItem> : null}
+      </EuiFlexGroup>
     </div>
   );
 }

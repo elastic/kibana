@@ -6,9 +6,9 @@
  */
 
 import { InboundAdmission, InboundRateLimiter } from '@kbn/inbound-rate-limiter';
-import type { WorkflowPageRef } from './page_secret';
-import type { PageResponse } from './page_submission';
-import { notFoundPage, rateLimitedPage } from './page_submission';
+import type { WorkflowPageObjectRef, WorkflowPageRef } from './page_secret';
+import type { PageResult } from './page_submission';
+import { pageNotFound, pageRateLimited } from './page_submission';
 import type { WorkflowsManagementConfig } from '../config';
 
 // Each budget keeps at most this many keys. A full map refuses a new key until old windows end.
@@ -41,28 +41,31 @@ export const createPageRateLimits = ({
   }),
 });
 
-/** One key per page. The ids are what the URL claims until the secret matches. */
+/** One key per page, for the submit budget. */
 export const getPageKey = ({ spaceId, workflowId, pageId }: WorkflowPageRef): string =>
   `${spaceId}\0${workflowId}\0${pageId}`;
 
-/** Runs one page request inside the in-flight cap. A thrown error answers the same 404 as a miss. */
+/**
+ * Runs one page request inside the in-flight cap. The cap counts per page the link id names, not per
+ * secret, so a new secret does not get a new budget. A thrown error answers the same 404 as a miss.
+ */
 export const limitPageRequest = async ({
   limits: { admission },
-  ref,
+  page: { spaceId, pageObjectId },
   run,
 }: {
   limits: PageRateLimits;
-  ref: WorkflowPageRef;
-  run: () => Promise<PageResponse>;
-}): Promise<PageResponse> => {
-  const admitted = admission.tryAdmit(getPageKey(ref));
+  page: WorkflowPageObjectRef;
+  run: () => Promise<PageResult>;
+}): Promise<PageResult> => {
+  const admitted = admission.tryAdmit(`${spaceId}\0${pageObjectId}`);
   if (!admitted.allowed) {
-    return rateLimitedPage('in_flight_limit', admitted.retryAfterSeconds);
+    return pageRateLimited('in_flight_limit', admitted.retryAfterSeconds);
   }
   try {
     return await run();
   } catch (error) {
-    return { ...notFoundPage('unexpected_error'), outcome: 'error', error };
+    return pageNotFound('unexpected_error', error);
   } finally {
     admitted.release();
   }

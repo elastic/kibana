@@ -14,6 +14,7 @@ import {
   EuiIcon,
   EuiListGroup,
   EuiListGroupItem,
+  EuiMark,
   EuiPanel,
   EuiPopover,
   EuiSpacer,
@@ -47,6 +48,8 @@ export interface TargetListProps {
   pattern: string;
   targets: readonly MatchedTarget[];
   isDisabled?: boolean;
+  /** Set when what the rule applies to is unknown, as when simulating it fails. */
+  isUnresolved?: boolean;
   onSelect: (name: string) => void;
 }
 
@@ -59,6 +62,11 @@ const getListStyles = ({ base }: EuiThemeComputed) => css`
 
 const outrankedNameStyles = css`
   text-decoration: line-through;
+`;
+
+// A highlight keeps the color of its name, such as an exact match's primary color.
+const inheritColor = css`
+  color: inherit;
 `;
 
 const getTitle = (type: BoostProfileType, pattern: string, targets: readonly MatchedTarget[]) => {
@@ -143,7 +151,12 @@ const ListOptionSwitch = ({
   );
 };
 
-const TargetName = ({ target }: { target: MatchedTarget }) => {
+interface TargetProps {
+  target: MatchedTarget;
+  isUnresolved: boolean;
+}
+
+const TargetName = ({ target, isUnresolved }: TargetProps) => {
   const { euiTheme } = useEuiTheme();
   const { nameParts, matchType, outrankedByRuleName } = target;
 
@@ -151,24 +164,40 @@ const TargetName = ({ target }: { target: MatchedTarget }) => {
     if (outrankedByRuleName) {
       return euiTheme.colors.textDisabled;
     }
-    return matchType === 'exact' ? euiTheme.colors.textPrimary : undefined;
+    if (matchType !== 'exact') {
+      return undefined;
+    }
+    return isUnresolved ? euiTheme.colors.textSubdued : euiTheme.colors.textPrimary;
   };
+
+  const color = getColor();
 
   return (
     <EuiText
       size="s"
-      color={getColor()}
+      color={color}
       css={outrankedByRuleName ? outrankedNameStyles : undefined}
       data-test-subj="searchBoostRuleTargetName"
     >
       {nameParts.map(({ text, isTyped }, index) =>
-        isTyped ? <strong key={index}>{text}</strong> : <span key={index}>{text}</span>
+        isTyped ? (
+          // The name already says what matched, so screen readers skip the highlight.
+          <EuiMark
+            key={index}
+            hasScreenReaderHelpText={false}
+            css={color ? inheritColor : undefined}
+          >
+            {text}
+          </EuiMark>
+        ) : (
+          <span key={index}>{text}</span>
+        )
       )}
     </EuiText>
   );
 };
 
-const TargetLabel = ({ target }: { target: MatchedTarget }) => {
+const TargetLabel = ({ target, isUnresolved }: TargetProps) => {
   const { euiTheme } = useEuiTheme();
   const { outrankedByRuleName } = target;
 
@@ -181,7 +210,7 @@ const TargetLabel = ({ target }: { target: MatchedTarget }) => {
       responsive={false}
     >
       <EuiFlexItem component="span" grow={false}>
-        <TargetName target={target} />
+        <TargetName target={target} isUnresolved={isUnresolved} />
       </EuiFlexItem>
       {outrankedByRuleName ? (
         <EuiFlexItem component="span" grow={false}>
@@ -201,7 +230,14 @@ const TargetLabel = ({ target }: { target: MatchedTarget }) => {
 };
 
 /** Lists the indices or data streams a rule can target, narrowing them down as a pattern is typed. */
-export const TargetList = ({ type, pattern, targets, isDisabled, onSelect }: TargetListProps) => {
+export const TargetList = ({
+  type,
+  pattern,
+  targets,
+  isDisabled,
+  isUnresolved = false,
+  onSelect,
+}: TargetListProps) => {
   const { euiTheme } = useEuiTheme();
   const titleId = useGeneratedHtmlId({ prefix: 'searchBoostRuleTargetsTitle' });
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -271,9 +307,10 @@ export const TargetList = ({ type, pattern, targets, isDisabled, onSelect }: Tar
                 <EuiListGroupItem
                   key={name}
                   wrapText
-                  label={<TargetLabel target={target} />}
+                  label={<TargetLabel target={target} isUnresolved={isUnresolved} />}
                   icon={
-                    matchType ? (
+                    // Unresolved, an exact match may not apply, so it shows without its check.
+                    matchType && !(isUnresolved && matchType === 'exact') ? (
                       <EuiIcon
                         type={MATCH_ICONS[matchType]}
                         aria-label={MATCH_LABELS[matchType]}

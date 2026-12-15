@@ -44,10 +44,14 @@ export class DefaultSLOGlobalSettingsRepository implements SLOGlobalSettingsRepo
   }
 
   /** Writes the given setting blocks stamped with the current date, leaving the other stored blocks untouched. */
-  async save({ sliRetention }: SLOGlobalSettingsUpdate): Promise<SLOGlobalSettings> {
+  async save({
+    sliRetention,
+    sliIndexRounding,
+  }: SLOGlobalSettingsUpdate): Promise<SLOGlobalSettings> {
     const updatedAt = new Date();
     const settings: SLOGlobalSettings = {
       ...(sliRetention && { sliRetention: { ...sliRetention, updatedAt } }),
+      ...(sliIndexRounding && { sliIndexRounding: { ...sliIndexRounding, updatedAt } }),
     };
     const toStore = sloGlobalSettingsSchema.encode(settings);
 
