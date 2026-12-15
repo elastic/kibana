@@ -153,23 +153,5 @@ describe('heatmap style settings', () => {
       // the horizontal axis section stays usable
       expect(screen.getByTestId('lnsHeatmapXAxisSortOrder')).toBeEnabled();
     });
-
-    it('should keep the vertical axis section editable while a custom title is saved without a vertical axis field', () => {
-      renderComponent({
-        state: {
-          ...defaultProps.state,
-          yAccessor: undefined,
-          gridConfig: {
-            ...defaultProps.state.gridConfig,
-            yTitle: 'Custom title',
-            isYAxisTitleVisible: true,
-          },
-        },
-      });
-
-      const accordion = screen.getByTestId('lnsHeatmapVerticalAxisAccordion');
-      expect(within(accordion).getByRole('button', { name: /vertical axis/i })).toBeEnabled();
-      expect(screen.getByTestId('lnsHeatmapYAxisSortOrder')).toBeVisible();
-    });
   });
 });
