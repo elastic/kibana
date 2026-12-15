@@ -67,25 +67,26 @@ describe('processVersionedRouter', () => {
     );
   });
 
-  it('adds x-space-agnostic only to space agnostic routes', async () => {
-    const spaceAgnosticRoute = createTestRoute();
-    spaceAgnosticRoute.options.spaceAgnostic = true;
+  it.each([
+    [false, false],
+    [true, true],
+    [undefined, undefined],
+  ])('when spaceIsolated is %s, sets x-space-isolated to %s', async (spaceIsolated, expected) => {
+    const route = createTestRoute();
+    route.options.spaceIsolated = spaceIsolated;
 
-    const spaceAgnosticResult = await processVersionedRouter({
-      appRouter: { getRoutes: () => [spaceAgnosticRoute] } as unknown as CoreVersionedRouter,
+    const result = await processVersionedRouter({
+      appRouter: { getRoutes: () => [route] } as unknown as CoreVersionedRouter,
       converter: new OasConverter(),
       getOpId: createOpIdGenerator(),
       filters: { version: '2023-10-31', access: 'public' },
     });
-    expect(spaceAgnosticResult.paths['/foo']?.get).toHaveProperty('x-space-agnostic', true);
 
-    const spaceAwareResult = await processVersionedRouter({
-      appRouter: { getRoutes: () => [createTestRoute()] } as unknown as CoreVersionedRouter,
-      converter: new OasConverter(),
-      getOpId: createOpIdGenerator(),
-      filters: { version: '2023-10-31', access: 'public' },
-    });
-    expect(spaceAwareResult.paths['/foo']?.get).not.toHaveProperty('x-space-agnostic');
+    if (expected === undefined) {
+      expect(result.paths['/foo']?.get).not.toHaveProperty('x-space-isolated');
+    } else {
+      expect(result.paths['/foo']?.get).toHaveProperty('x-space-isolated', expected);
+    }
   });
 
   it('calls setXState with correct arguments', async () => {

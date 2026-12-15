@@ -506,16 +506,22 @@ export interface RouteConfigOptions<Method extends RouteMethod> {
   discontinued?: string;
 
   /**
-   * Set to `true` if this route ignores the space in the URL (`/s/{spaceId}`).
-   * A space agnostic route behaves the same whether or not it is called with a
-   * space prefix, for example because it manages global resources.
+   * Whether the resources this route reads or changes are isolated to the current
+   * Kibana space (the space in the `/s/{spaceId}` URL prefix, or the default space).
    *
-   * Routes are assumed to be space aware when this is not set.
+   * Set to `false` when the route can act on resources that are global, shared
+   * across spaces, or belong to other spaces. Set to `true` when callers can
+   * assume the resources are exclusive to the current space. Leave it unset when
+   * neither is always true, for example when it depends on configuration or on
+   * the request.
    *
-   * @remarks This will be surfaced in OAS documentation as `x-space-agnostic`.
-   * @default false
+   * This does not change how the route is called or authorized: callers still
+   * use the space prefix, and privileges are still checked in that space.
+   *
+   * @remarks When set, this is surfaced in OAS documentation as `x-space-isolated`.
+   * @default undefined
    */
-  spaceAgnostic?: boolean;
+  spaceIsolated?: boolean;
 
   /**
    * Whether this endpoint is being used to serve generated or static HTTP resources
