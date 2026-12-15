@@ -38,10 +38,13 @@ import {
 } from '../../ebt_constants';
 import { MobileSummariesCallout } from '../application_details/mobile_overview/mobile_summaries_callout';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
+import { useCreateAlert } from '../alerts/create_alert_context';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useApplicationType } from '../../hooks/use_application_type';
 import { useEnvironment } from '../../hooks/use_environment';
+import { RemoteClustersCallout } from '../../components/remote_clusters/remote_clusters_callout';
 import { useFormatters } from '../../hooks/use_formatters';
+import { useRemoteClustersSettingsMenu } from '../../hooks/use_remote_clusters_settings_menu';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { usePlatformFilter } from '../../hooks/use_platform_filter';
 import { useSourceFilter } from '../../hooks/use_source_filter';
@@ -269,6 +272,7 @@ export function ApplicationsListPage() {
   const { timeRange, setTimeRange } = useTimeRange();
   const { start: rangeStart } = useDateRange();
   const formatters = useFormatters();
+  const remoteClustersSettings = useRemoteClustersSettingsMenu();
   const { timeZone } = formatters;
   const { environment, setEnvironment } = useEnvironment();
   const { sourceFilter, setSourceFilter } = useSourceFilter();
@@ -390,11 +394,23 @@ export function ApplicationsListPage() {
   // place of the setup docs or the environment's empty state, and of the partial access warning.
   const showsMobileUnreadableDataPrompt =
     mobileAvailability === 'partial' && !hasMobileApplications;
+  const { canReadAlerts } = useCreateAlert();
+  const { value: activeAlertsResponse, refresh: refreshActiveAlerts } = useAbortableAsync(
+    async ({ signal }) =>
+      canReadAlerts
+        ? apiClient.fetch('GET /internal/digital_experience/alerts/active', { signal })
+        : undefined,
+    [apiClient, canReadAlerts],
+    { unsetValueOnError: true }
+  );
+  const activeAlertCounts = activeAlertsResponse?.countsByServiceName;
+
   const refreshAll = useCallback(() => {
     refresh();
     refreshIngest();
+    refreshActiveAlerts();
     refreshSessionsStatus();
-  }, [refresh, refreshIngest, refreshSessionsStatus]);
+  }, [refresh, refreshIngest, refreshActiveAlerts, refreshSessionsStatus]);
   // A filter in the URL is ignored where its control isn't shown, so it can't hide rows, narrow the
   // other tab's count or follow its links: the source only on the Web tab (and not on serverless),
   // the platform only on the Mobile tab, whatever a shared link or a link back carries.
@@ -593,7 +609,14 @@ export function ApplicationsListPage() {
 
   return (
     <>
-      <AppHeader title={APPLICATIONS_LABEL} tabs={tabs} />
+      <AppHeader
+        title={APPLICATIONS_LABEL}
+        tabs={tabs}
+        menu={
+          remoteClustersSettings.menuItem ? { items: [remoteClustersSettings.menuItem] } : undefined
+        }
+      />
+      {remoteClustersSettings.flyout}
       <EuiPageSection paddingSize="m" restrictWidth={false}>
         {/* The environment and the source or platform narrow the summary and charts too. */}
         <ApplicationTabToolbar
@@ -611,6 +634,7 @@ export function ApplicationsListPage() {
           }
         />
         <EuiSpacer size="m" />
+        <RemoteClustersCallout />
         {showsSessionsStatus && (
           <SessionsSourceStatus
             status={sessionsStatus}
@@ -705,6 +729,7 @@ export function ApplicationsListPage() {
             isLoading={isLoading}
             noItemsMessage={getMobileNoItemsMessage()}
             ingest={ingestState}
+            activeAlertCounts={activeAlertCounts}
           />
         ) : (
           <WebApplicationsTable
@@ -715,6 +740,7 @@ export function ApplicationsListPage() {
             visibleColumns={visibleColumns}
             onShowClassicData={showClassicData}
             ingest={ingestState}
+            activeAlertCounts={activeAlertCounts}
           />
         )}
       </EuiPageSection>

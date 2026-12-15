@@ -105,6 +105,41 @@ export const MAINTENANCE_MODES = ['report', 'apply'] as const;
 /** `report` lists the changes maintenance would make; `apply` makes them. */
 export type MaintenanceMode = (typeof MAINTENANCE_MODES)[number];
 
+export const MAINTENANCE_CONFLICT_RESOLUTIONS = [
+  'review_all',
+  'conservative',
+  'balanced',
+  'auto',
+] as const;
+/** Preset positions on the maintenance conflict resolution slider, from manual review to full auto. */
+export type MaintenanceConflictResolution = (typeof MAINTENANCE_CONFLICT_RESOLUTIONS)[number];
+
+export const DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION: MaintenanceConflictResolution = 'auto';
+
+export const MAINTENANCE_CONFLICT_POLICIES = ['none', 'changed_only', 'both'] as const;
+/** Which contradiction labels maintenance may settle without human review. */
+export type MaintenanceConflictPolicy = (typeof MAINTENANCE_CONFLICT_POLICIES)[number];
+
+export const MAINTENANCE_CONFIDENCE_LEVELS = ['low', 'medium', 'high'] as const;
+/** How confident the maintenance model is that two facts contradict each other. */
+export type MaintenanceConfidence = (typeof MAINTENANCE_CONFIDENCE_LEVELS)[number];
+
+export const MAINTENANCE_TIE_POLICIES = ['needs_review', 'auto'] as const;
+/** What maintenance does when two contradicting facts tie on sightings and recency. */
+export type MaintenanceTiePolicy = (typeof MAINTENANCE_TIE_POLICIES)[number];
+
+/** What one maintenance run may override: the preset, or single dimensions of it. */
+export interface MaintenanceConflictOverrides {
+  /** Slider preset from `review_all` (all conflicts go to review) to `auto` (settle all). */
+  conflict_resolution?: MaintenanceConflictResolution;
+  /** Which contradiction labels auto-settle. */
+  conflict_policy?: MaintenanceConflictPolicy;
+  /** The minimum model confidence required to auto-settle. */
+  min_confidence?: MaintenanceConfidence;
+  /** How exact ties are handled. */
+  on_tie?: MaintenanceTiePolicy;
+}
+
 /** How an AI index's memory is kept tidy: duplicates merged, contradictions and stale items fixed. */
 export interface DreamingMaintenanceConfig {
   /** Whether maintenance runs on its schedule. */
@@ -117,11 +152,15 @@ export interface DreamingMaintenanceConfig {
   neighbors?: number;
   /** How many unchanged items each run also reviews, so every item is reviewed in time. */
   sweep_size?: number;
+  /** Slider preset. Defaults to {@link DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION}. */
+  conflict_resolution?: MaintenanceConflictResolution;
 }
 
-export type ResolvedMaintenanceConfig = Required<Omit<DreamingMaintenanceConfig, 'schedule'>> & {
+export type ResolvedMaintenanceConfig = Required<
+  Pick<DreamingMaintenanceConfig, 'enabled' | 'mode' | 'neighbors' | 'sweep_size'>
+> & {
   schedule: { interval: string };
-};
+} & Pick<DreamingMaintenanceConfig, 'conflict_resolution'>;
 
 /** The maintenance config with its defaults filled in. */
 export const maintenanceConfigOf = (
@@ -132,7 +171,57 @@ export const maintenanceConfigOf = (
   schedule: { interval: maintenance?.schedule?.interval ?? DEFAULT_MAINTENANCE_INTERVAL },
   neighbors: maintenance?.neighbors ?? DEFAULT_MAINTENANCE_NEIGHBORS,
   sweep_size: maintenance?.sweep_size ?? DEFAULT_MAINTENANCE_SWEEP_SIZE,
+  ...(maintenance?.conflict_resolution !== undefined && {
+    conflict_resolution: maintenance.conflict_resolution,
+  }),
 });
+
+export interface ResolvedMaintenanceConflictSettings {
+  conflict_policy: MaintenanceConflictPolicy;
+  min_confidence: MaintenanceConfidence;
+  on_tie: MaintenanceTiePolicy;
+}
+
+const CONFLICT_PRESETS: Readonly<
+  Record<MaintenanceConflictResolution, ResolvedMaintenanceConflictSettings>
+> = {
+  review_all: {
+    conflict_policy: 'none',
+    min_confidence: 'high',
+    on_tie: 'needs_review',
+  },
+  conservative: {
+    conflict_policy: 'changed_only',
+    min_confidence: 'high',
+    on_tie: 'needs_review',
+  },
+  balanced: {
+    conflict_policy: 'both',
+    min_confidence: 'high',
+    on_tie: 'needs_review',
+  },
+  auto: {
+    conflict_policy: 'both',
+    min_confidence: 'low',
+    on_tie: 'auto',
+  },
+};
+
+/** Expands the saved preset, or the one a run overrides it with, and applies the run's other overrides. */
+export const conflictSettingsOf = (
+  saved?: MaintenanceConflictResolution,
+  overrides: MaintenanceConflictOverrides = {}
+): ResolvedMaintenanceConflictSettings => {
+  const preset =
+    CONFLICT_PRESETS[
+      overrides.conflict_resolution ?? saved ?? DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION
+    ];
+  return {
+    conflict_policy: overrides.conflict_policy ?? preset.conflict_policy,
+    min_confidence: overrides.min_confidence ?? preset.min_confidence,
+    on_tie: overrides.on_tie ?? preset.on_tie,
+  };
+};
 
 /**
  * What an AI index learns from its memories: facts, entities, and the relationships between them.

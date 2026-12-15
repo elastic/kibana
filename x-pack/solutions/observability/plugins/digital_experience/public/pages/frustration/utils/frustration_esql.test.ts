@@ -35,6 +35,7 @@ import {
   DEVICE_MOBILE_LABEL,
 } from '../../../../common/otel_source_fields';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../../common/session_attribute_fields';
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import {
   errorClicksQuery,
@@ -55,6 +56,7 @@ const params: FrustrationQueryParams = {
   serviceName: 'media-portal-web',
   environment: ENVIRONMENT_ALL_VALUE,
   sessionSource: 'events',
+  indices: LOCAL_INDICES,
 };
 
 const summaries: FrustrationQueryParams = { ...params, sessionSource: 'summaries' };
@@ -181,6 +183,22 @@ describe('frustration ES|QL', () => {
         expect(query.trimEnd().split('\n').pop()).toBe(`| SORT per_session DESC, ${column}`);
       }
     );
+  });
+
+  describe('on remote clusters', () => {
+    const remote: FrustrationQueryParams = {
+      ...params,
+      indices: resolveIndices(['eu-west']),
+    };
+
+    it('reads the remote cluster logs with the local ones', () => {
+      expect(frustrationBase(remote)).toContain('FROM logs-*.otel-*,eu-west:logs-*.otel-*\n');
+    });
+
+    it('reads the remote cluster summaries with the local ones', () => {
+      const query = frustratedSessionsQuery({ ...remote, sessionSource: 'summaries' });
+      expect(query).toContain(`FROM ${SESSIONS_INDEX_PATTERN},eu-west:${SESSIONS_INDEX_PATTERN}\n`);
+    });
   });
 
   describe('frustrationBase', () => {

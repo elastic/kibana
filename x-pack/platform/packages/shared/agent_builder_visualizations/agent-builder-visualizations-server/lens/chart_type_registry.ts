@@ -175,7 +175,11 @@ export const chartTypeRegistry: ChartTypeRegistry = {
         'Structured table with sortable columns. Choose when precise values, sortable columns, or multi-dimensional breakdowns matter more than visual patterns (e.g. "list top 20 hosts by CPU usage").',
       rules: [
         panelTitleRule,
-        'Color only where it adds meaning (status, severity, magnitude), and only as badges. Numeric columns use `apply_color_to: "badge"` with `color: { type: "auto" }` so Lens computes stops from table data. Categorical columns use `color: { mode: "categorical", palette: "<palette id>", mapping: [] }` so Lens assigns colors to actual values. Do not color cell backgrounds or text unless the user asks.',
+        'Keep every column plain: omit `apply_color_to` and `color`. When the user asks for a decoration, apply it only to the columns they name, as a badge (`apply_color_to: "badge"`) unless they ask for colored text, a background or a progress bar. Otherwise, add at most one badge per table on your own, never on a column the query groups by (`BY`) or one that only identifies the row.',
+        'A numeric column earns that badge when the user, the query or the context gives a threshold for it, or when higher is inherently worse or better. When several qualify, pick the measure the request is about, else the one the query sorts by.',
+        'With a threshold, use "Status" `steps` with `range: "absolute"` and the given limits as the only band edges: green on the good side, red past the worst limit, yellow between two limits. Leave the first band without `gte` and the last without `lt` or `lte` so outliers keep a color. This overrides the color mechanics: the limits set the band count, and the outer bands stay open.',
+        'Without a threshold, use `color: { type: "distributed_palette", palette }`: "negative" when higher is worse, "positive" when higher is better. Both put the deepest color on the highest values.',
+        'Use the Lens default `color: { type: "auto" }` only for a column the user asks to color that has no threshold and no better or worse direction. Never otherwise, and never set `apply_color_to` without `color`: Lens then colors without knowing which direction is worse.',
       ],
       coloring: {
         dynamic: { recommendedStepCount: 5 },

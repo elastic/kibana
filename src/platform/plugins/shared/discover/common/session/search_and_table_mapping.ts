@@ -48,32 +48,42 @@ export type StoredTableSettings = Partial<
   >
 > & { sort?: StoredSort };
 
-/** Search and table state of a complete stored tab, including the defaults a tab needs. */
-interface StoredSearchAndTable extends StoredTableSettings {
+/** Table settings with defaults for sort, columns, and grid. */
+interface StoredTableState extends StoredTableSettings {
   sort: StoredSort;
   columns: string[];
   grid: DiscoverSessionTabAttributes['grid'];
-  isTextBasedQuery: boolean;
   viewMode?: DiscoverSessionTabAttributes['viewMode'];
+}
+
+/** Table settings and search fields for a stored tab. */
+interface StoredSearchAndTable extends StoredTableState {
+  isTextBasedQuery: boolean;
   serializedSearchSource: SerializedSearchSourceFields;
 }
 
 type StoredSort = DiscoverSessionTabAttributes['sort'] & DiscoverSessionTab['sort'];
 
-/** Converts an API tab to complete search and table state, keeping the SearchSource an object. */
-export const toStoredSearchAndTable = (apiTab: DiscoverSessionApiTabBase): StoredSearchAndTable => {
-  const serializedSearchSource = toStoredSearchSource(apiTab);
+/** Fills in missing table settings and keeps the tab's view mode. */
+export const toStoredTableState = (apiTab: DiscoverSessionApiTabBase): StoredTableState => {
   const tableSettings = toStoredTableSettings(apiTab);
   return {
     ...tableSettings,
     sort: tableSettings.sort ?? [],
     columns: tableSettings.columns ?? [],
     grid: tableSettings.grid ?? {},
-    isTextBasedQuery: isDiscoverSessionEsqlTab(apiTab),
-    serializedSearchSource,
     ...('view_mode' in apiTab && { viewMode: apiTab.view_mode }),
   };
 };
+
+/** Gets the table settings and search fields without turning the SearchSource into JSON. */
+export const toStoredSearchAndTable = (
+  apiTab: DiscoverSessionApiTabBase
+): StoredSearchAndTable => ({
+  ...toStoredTableState(apiTab),
+  isTextBasedQuery: isDiscoverSessionEsqlTab(apiTab),
+  serializedSearchSource: toStoredSearchSource(apiTab),
+});
 
 /** Stored search and table fields, with the SearchSource serialized and its references extracted. */
 type StoredSearchAndTableAttributes = Omit<StoredSearchAndTable, 'serializedSearchSource'> &
@@ -95,18 +105,30 @@ export const toStoredSearchAndTableAttributes = (
   };
 };
 
-/** Converts only an API tab's query, filters, and Data View, leaving references inline. */
-export const toStoredSearchSource = (
+/** Converts an API tab's query and filters to SearchSource fields. */
+export const toStoredQueryAndFilters = (
   apiTab: DiscoverSessionApiTabBase
-): SerializedSearchSourceFields => {
+): Pick<SerializedSearchSourceFields, 'query' | 'filter'> => {
   const query = isDiscoverSessionEsqlTab(apiTab)
     ? { esql: apiTab.data_source.query }
     : toStoredClassicQuery(apiTab.query);
   return {
     ...(query && { query }),
     ...('filters' in apiTab && { filter: toStoredFilters(apiTab.filters) }),
-    ...(!isDiscoverSessionEsqlTab(apiTab) && { index: toStoredDataView(apiTab.data_source) }),
   };
+};
+
+/** Converts only an API tab's query, filters, and Data View, leaving references inline. */
+export const toStoredSearchSource = (
+  apiTab: DiscoverSessionApiTabBase
+): SerializedSearchSourceFields => {
+  const queryAndFilters = toStoredQueryAndFilters(apiTab);
+  if (isDiscoverSessionEsqlTab(apiTab)) {
+    return queryAndFilters;
+  }
+
+  const index = toStoredDataView(apiTab.data_source);
+  return { ...queryAndFilters, index };
 };
 
 /** Converts search and table state to API fields without applying session-specific policies. */
@@ -131,12 +153,22 @@ export const fromStoredSearchAndTable = (
     : {
         ...apiTab,
         ...(sampleSize && { sample_size: Math.max(10, sampleSize) }),
-        // Skip a missing query (undefined) and a null one from imported objects, but keep a legacy ''
-        ...(query != null && { query: fromStoredClassicQuery(migrateLegacyQuery(query)) }),
+        ...fromStoredQueryField(query),
         filters: fromStoredFilters(filter) ?? [],
         data_source: fromStoredDataView(index),
         view_mode: viewMode ?? VIEW_MODE.DOCUMENT_LEVEL,
       };
+};
+
+/** Builds the query field for a Classic tab. */
+export const fromStoredQueryField = (query: Query | null | undefined): { query?: AsCodeQuery } => {
+  // Skip null and undefined. Older searches can use '' for an empty Lucene query.
+  if (query == null) {
+    return {};
+  }
+
+  const classicQuery = migrateLegacyQuery(query);
+  return { query: fromStoredClassicQuery(classicQuery) };
 };
 
 /** Converts the stored table settings that are set to API fields, without adding defaults. */

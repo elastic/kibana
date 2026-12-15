@@ -479,9 +479,10 @@ export class SearchSource {
         last(undefined, null),
         tap((finalResponse) => {
           if (finalResponse) {
-            const resp = finalResponse.rawResponse as estypes.SearchResponse<unknown>;
+            const { isCached, ...json } = finalResponse;
+            const resp = json.rawResponse as estypes.SearchResponse<unknown>;
             requestResponder?.stats(getResponseInspectorStats(resp, this));
-            requestResponder?.ok({ json: finalResponse });
+            requestResponder?.ok({ json, isCached });
           }
         }),
         finalize(() => {

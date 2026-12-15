@@ -18,6 +18,8 @@ import { count, keyword, sessionsMetaOf } from './sessions_index';
 /** One mobile session's summary, as the mobile summaries task writes it. */
 export interface MobileSessionDocument {
   session: { id: string };
+  /** The public base URL of the Kibana that built the summary, when it has one. */
+  kibana_url?: string;
   service: { name: string };
   /** Of the session's events; a crash's is when it happened, not when the next launch sent it. */
   start_time: string;
@@ -45,9 +47,11 @@ export interface MobileSessionDocument {
   screen_view_count: number;
   /** `app.widget.click` events, from any SDK or app that records them. */
   tap_count: number;
-  /** HTTP requests the app made with a known outcome, and the failed ones. */
+  /** HTTP requests the app made with a known outcome, and the failed ones, as the Network tab classifies them. */
   http_request_count: number;
   http_failed_request_count: number;
+  /** The duration of the HTTP request spans that report one, each span once, as `app_start.<type>` holds starts. */
+  http_request_duration: { sum_ms: number; count: number };
   /** From the OS name, which both SDKs send. */
   platform: MobilePlatform | null;
   environment: string | null;
@@ -91,8 +95,10 @@ export const mobileSessionsIndexMappings = {
     tap_count: count,
     http_request_count: count,
     http_failed_request_count: count,
+    http_request_duration: { properties: { sum_ms: { type: 'double' }, count } },
     platform: keyword,
     environment: keyword,
+    kibana_url: keyword,
     user: { properties: { key: keyword } },
     app: { properties: { version: keyword, build_id: keyword, installation_id: keyword } },
     device: { properties: { model: keyword, manufacturer: keyword } },
