@@ -12,13 +12,16 @@ export {
   SERVICE_ACCOUNT_LIST_MAX_PAGE_SIZE,
   SERVICE_ACCOUNT_MAX_STRING_FIELD_LENGTH,
   SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
+  SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_MAX_LENGTH,
   SERVICE_ACCOUNT_NAME_REGEX,
   SERVICE_ACCOUNT_TOKEN_MAX_LENGTH,
 } from './constants';
+export { getServiceAccountLabel, getServiceAccountSecondaryName } from './label';
 export {
   getCreateServiceAccountParamsSchema,
   getServiceAccountRolesSchema,
+  serviceAccountFullNameSchema,
   serviceAccountIdSchema,
   serviceAccountNameSchema,
 } from './schemas';

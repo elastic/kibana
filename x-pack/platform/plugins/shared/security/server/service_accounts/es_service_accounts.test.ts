@@ -180,6 +180,42 @@ describe('EsServiceAccounts', () => {
       );
     });
 
+    it('sends the trimmed full name as `full_name` and reports it back', async () => {
+      mockHappyPath();
+
+      await expect(
+        serviceAccounts.create(request, { ...createParams, fullName: ' Night Operator ' })
+      ).resolves.toEqual({ ...createdAccount, fullName: 'Night Operator' });
+
+      const calls = esClient.asCurrentUser.transport.request.mock.calls;
+      expect(calls[1][0]).toEqual({
+        method: 'PUT',
+        path: ACCOUNT_PATH,
+        body: { roles: ['viewer', 'editor'], full_name: 'Night Operator' },
+        querystring: { refresh: 'wait_for' },
+      });
+    });
+
+    it('leaves `full_name` out of the account write when there is no full name', async () => {
+      mockHappyPath();
+
+      const created = await serviceAccounts.create(request, createParams);
+
+      expect(created).not.toHaveProperty('fullName');
+      const calls = esClient.asCurrentUser.transport.request.mock.calls;
+      expect(calls[1][0].body).toStrictEqual({ roles: ['viewer', 'editor'] });
+    });
+
+    it.each([
+      ['blank', '   '],
+      ['over-long', 'x'.repeat(101)],
+    ])('rejects a %s full name before creating an account', async (_, fullName) => {
+      await expect(
+        serviceAccounts.create(request, { ...createParams, fullName })
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(esClient.asCurrentUser.transport.request).not.toHaveBeenCalled();
+    });
+
     it('rejects platform assumers, which only UIAM supports', async () => {
       await expect(
         serviceAccounts.create(request, { ...createParams, platformAssumers: ['relay'] })
@@ -1445,6 +1481,24 @@ describe('EsServiceAccounts', () => {
       expect(undescribed).not.toHaveProperty('description');
     });
 
+    it('reports the full name of each account that has one', async () => {
+      esClient.asCurrentUser.transport.request.mockResolvedValueOnce({
+        service_accounts: [
+          queried('kibana/a', { full_name: 'Night Operator' }),
+          queried('kibana/b'),
+          queried('kibana/c', { full_name: '' }),
+        ],
+      });
+
+      const {
+        serviceAccounts: [named, unnamed, blank],
+      } = await serviceAccounts.list(request);
+
+      expect(named.fullName).toBe('Night Operator');
+      expect(unnamed).not.toHaveProperty('fullName');
+      expect(blank).not.toHaveProperty('fullName');
+    });
+
     it('omits an empty or null description', async () => {
       esClient.asCurrentUser.transport.request.mockResolvedValueOnce({
         service_accounts: [
@@ -1869,6 +1923,36 @@ describe('EsServiceAccounts', () => {
       expect(await serviceAccounts.get(request, ACCOUNT_ID)).not.toHaveProperty('description');
     });
 
+    it('reports the full name Elasticsearch holds for the account', async () => {
+      esClient.asCurrentUser.transport.request.mockResolvedValueOnce(
+        accountEntry({ full_name: 'Night Operator' })
+      );
+
+      await expect(serviceAccounts.get(request, ACCOUNT_ID)).resolves.toMatchObject({
+        name: 'nightshift-relay',
+        fullName: 'Night Operator',
+      });
+    });
+
+    it('omits the full name when Elasticsearch reports none, or an empty one', async () => {
+      esClient.asCurrentUser.transport.request
+        .mockResolvedValueOnce(accountEntry())
+        .mockResolvedValueOnce(accountEntry({ full_name: '' }));
+
+      expect(await serviceAccounts.get(request, ACCOUNT_ID)).not.toHaveProperty('fullName');
+      expect(await serviceAccounts.get(request, ACCOUNT_ID)).not.toHaveProperty('fullName');
+    });
+
+    it('answers 502 for a full name that is not a string', async () => {
+      esClient.asCurrentUser.transport.request.mockResolvedValueOnce(
+        accountEntry({ full_name: 42 })
+      );
+
+      await expect(serviceAccounts.get(request, ACCOUNT_ID)).rejects.toMatchObject({
+        output: { statusCode: 502 },
+      });
+    });
+
     it('answers 502 for a description that is not a string', async () => {
       esClient.asCurrentUser.transport.request.mockResolvedValueOnce(
         accountEntry({ description: 42 })
@@ -1909,6 +1993,22 @@ describe('EsServiceAccounts', () => {
       expect(clusterClient.asInternalUser.transport.request).toHaveBeenCalledWith(READ_ACCOUNT, {});
       expect(credentialStore.getCreatedAt).toHaveBeenCalledWith(ACCOUNT_ID);
       expect(credentialStore.getDecrypted).not.toHaveBeenCalled();
+    });
+
+    it('reports the full name of the account, and omits it when there is none', async () => {
+      clusterClient.asInternalUser.transport.request
+        .mockResolvedValueOnce(accountEntry({ full_name: 'Night Operator' }))
+        .mockResolvedValueOnce(accountEntry());
+      credentialStore.getCreatedAt.mockResolvedValue('2026-08-21T00:00:00.000Z');
+
+      await expect(serviceAccounts.getSummary(ACCOUNT_ID, BINDING)).resolves.toEqual({
+        id: ACCOUNT_ID,
+        name: 'nightshift-relay',
+        fullName: 'Night Operator',
+        enabled: true,
+        assumable: true,
+      });
+      expect(await serviceAccounts.getSummary(ACCOUNT_ID, BINDING)).not.toHaveProperty('fullName');
     });
 
     // The token exchange refuses a binding made to an earlier account with the same id, so a

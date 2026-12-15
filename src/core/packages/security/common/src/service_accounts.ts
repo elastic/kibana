@@ -24,6 +24,12 @@ export const SERVICE_ACCOUNT_ID_MAX_LENGTH = 1024;
 export interface CreateServiceAccountParams {
   name: string;
   /**
+   * The name people read wherever the account is shown. Free text of up to 100 characters. Kibana
+   * trims it. On Elasticsearch it is stored as `full_name` and is not unique. On UIAM it is the
+   * account's `name`.
+   */
+  fullName?: string;
+  /**
    * Free text of up to 1,000 characters that describes the account. Kibana trims leading and
    * trailing whitespace, and treats a blank description as no description.
    */
@@ -224,6 +230,8 @@ export interface ServiceAccount {
   id: string;
   /** The name the account was created with. */
   name: string;
+  /** The account's full name. It is absent when the account has none. */
+  fullName?: string;
   /** The description the account was created with. It is absent when the account has none. */
   description?: string;
   /** The role names the account was created with. See {@link CreateServiceAccountParams.roles}. */
@@ -242,6 +250,8 @@ export interface ServiceAccountSummary {
   id: string;
   /** See {@link ServiceAccount.name}. */
   name: string;
+  /** See {@link ServiceAccount.fullName}. */
+  fullName?: string;
   /**
    * Whether the account can authenticate. Always `true` on Serverless for now, because UIAM does
    * not yet report whether an account is disabled.

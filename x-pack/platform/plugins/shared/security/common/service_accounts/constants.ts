@@ -14,6 +14,14 @@ export const SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH = 1000;
 export const SERVICE_ACCOUNT_NAME_MAX_LENGTH = 128;
 
 /**
+ * Maximum length of a service account's full name, as the product requirements set it. UIAM's
+ * `name` accepts 100. NOTE: Elasticsearch accepted at most 50 characters when `full_name` shipped
+ * (elasticsearch#164905). Verify that it accepts 100 before this ships, and lower this constant if
+ * it refuses more than 50.
+ */
+export const SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH = 100;
+
+/**
  * Generic cap for identifier/name-like string fields on the service account
  * management API.
  */

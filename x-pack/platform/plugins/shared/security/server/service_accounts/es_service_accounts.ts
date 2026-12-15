@@ -51,6 +51,7 @@ import type {
   ServiceAccountMintedToken,
 } from './fake_requests';
 import { SERVICE_ACCOUNT_TOKEN_RETRY_REUSE_MS, ServiceAccountFakeRequests } from './fake_requests';
+import { toFullNameField } from './full_name_field';
 import { getOperationErrorType, serviceAccountsMetrics } from './metrics';
 import { ServiceAccountTokenExchangeError } from './token_exchange_error';
 import type {
@@ -112,14 +113,18 @@ const userManagedEntrySchema = z.object({ type: z.literal('user_managed') });
  * account written outside Kibana can hold that much, and it must still read as "taken" rather
  * than as unreadable. The description is left unbounded for the same reason.
  */
-const accountEntrySchema = z.object({
-  roles: z
-    .array(z.string().min(1).max(ES_SERVICE_ACCOUNT_ROLE_NAME_MAX_LENGTH))
-    .max(ES_SERVICE_ACCOUNT_MAX_ROLES),
-  enabled: z.boolean(),
-  // codeql[js/kibana/unbounded-string-in-schema] Elasticsearch caps it at 1,000 characters on write.
-  description: z.string().optional(),
-});
+const accountEntrySchema = lazySchema(() =>
+  z.object({
+    roles: z
+      .array(z.string().min(1).max(ES_SERVICE_ACCOUNT_ROLE_NAME_MAX_LENGTH))
+      .max(ES_SERVICE_ACCOUNT_MAX_ROLES),
+    enabled: z.boolean(),
+    // codeql[js/kibana/unbounded-string-in-schema] Elasticsearch caps it at 1,000 characters on write.
+    description: z.string().optional(),
+    // codeql[js/kibana/unbounded-string-in-schema] Elasticsearch caps it on write.
+    full_name: z.string().optional(),
+  })
+);
 
 /**
  * The longest name Kibana reads from a recorded creator. Elasticsearch allows 1,024 characters
@@ -158,6 +163,7 @@ interface QueriedServiceAccount {
   username: string;
   roles: string[];
   enabled: boolean;
+  full_name?: string;
   description?: string;
   created_by?: unknown;
   created_by_profile_uid?: unknown;
@@ -170,6 +176,7 @@ interface ElasticsearchServiceAccount {
   namespace: string;
   roles: string[];
   enabled: boolean;
+  fullName?: string;
   description?: string;
   createdBy?: ElasticsearchServiceAccountCreator;
 }
@@ -220,12 +227,13 @@ const UNREADABLE_CREATORS_LOGGED = 10;
 
 /** Narrows an account to the directory entry. */
 const toDirectoryEntry = (
-  { id, name, roles, enabled, description, createdBy }: ElasticsearchServiceAccount,
+  { id, name, fullName, roles, enabled, description, createdBy }: ElasticsearchServiceAccount,
   assumable: boolean,
   fullNames: ReadonlyMap<string, string>
 ): ServiceAccountDirectoryEntry => ({
   id,
   name,
+  ...toFullNameField(fullName),
   roles,
   ...toDescriptionField(description),
   enabled,
@@ -398,10 +406,8 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
     }
 
     const namespace = ES_SERVICE_ACCOUNT_NAMESPACE;
-    const { name, roles, description, platformAssumers } = parseCreateServiceAccountParams(
-      params,
-      ES_SERVICE_ACCOUNT_ROLE_LIMITS
-    );
+    const { name, fullName, roles, description, platformAssumers } =
+      parseCreateServiceAccountParams(params, ES_SERVICE_ACCOUNT_ROLE_LIMITS);
     // Elasticsearch service accounts cannot be assumed by anything outside this Kibana. Dropping
     // the assumers would hand back an account the platform service cannot use.
     if (platformAssumers?.length) {
@@ -427,7 +433,11 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
       await esClient.transport.request({
         method: 'PUT',
         path: `/_security/service/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
-        body: { roles, ...toDescriptionField(description) },
+        body: {
+          roles,
+          ...(fullName !== undefined ? { full_name: fullName } : {}),
+          ...toDescriptionField(description),
+        },
         querystring: { refresh: 'wait_for' },
       });
     } catch (e) {
@@ -490,6 +500,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
     return {
       id: serviceAccountId,
       name,
+      ...toFullNameField(fullName),
       roles,
       ...toDescriptionField(description),
     };
@@ -549,7 +560,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
     const accounts = rawAccounts
       .slice(0, limit)
       .flatMap((rawAccount): ElasticsearchServiceAccount[] => {
-        const { username, roles, enabled, description } = rawAccount;
+        const { username, roles, enabled, description, full_name: fullName } = rawAccount;
         const principal = parseEsServiceAccountId(username);
         if (!principal) {
           this.logger.warn(
@@ -565,6 +576,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
             ...principal,
             roles,
             enabled,
+            ...toFullNameField(fullName),
             description,
             ...(createdBy && { createdBy }),
           },
@@ -767,7 +779,13 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
       this.canEncrypt &&
       credentialCreatedAt !== null &&
       !(binding && isBoundBeforeCredential(binding.boundAt, credentialCreatedAt));
-    return { id: account.id, name: account.name, enabled: account.enabled, assumable };
+    return {
+      id: account.id,
+      name: account.name,
+      ...toFullNameField(account.fullName),
+      enabled: account.enabled,
+      assumable,
+    };
   }
 
   async lookupAccountAsInternalUser(
@@ -1348,6 +1366,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
       namespace,
       roles: parsed.data.roles,
       enabled: parsed.data.enabled,
+      ...toFullNameField(parsed.data.full_name),
       ...toDescriptionField(parsed.data.description),
       ...(createdBy && { createdBy }),
     };

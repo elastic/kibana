@@ -10,7 +10,10 @@ import Boom from '@hapi/boom';
 import type { CreateServiceAccountServerParams } from '@kbn/core-security-server';
 
 import { parseCreateServiceAccountParams } from './create_params';
-import { SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH } from '../../common/service_accounts';
+import {
+  SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH,
+  SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH,
+} from '../../common/service_accounts';
 
 /** Each backend passes its own limits. Small ones keep the boundary cases readable. */
 const limits = { maxRoles: 3, maxRoleNameLength: 8 };
@@ -37,6 +40,26 @@ describe('parseCreateServiceAccountParams', () => {
         limits
       )
     ).toEqual({ name: 'nightshift-relay', roles: ['viewer', 'editor'] });
+  });
+
+  it('trims a valid full name', () => {
+    expect(
+      parseCreateServiceAccountParams(
+        { name: 'nightshift-relay', fullName: ' Night Operator ', roles: ['viewer'] },
+        limits
+      )
+    ).toEqual({ name: 'nightshift-relay', fullName: 'Night Operator', roles: ['viewer'] });
+  });
+
+  it.each([
+    ['blank', '   '],
+    ['over-long', 'a'.repeat(SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH + 1)],
+  ])('rejects a %s full name', (_, fullName) => {
+    const error = expectRejection({ name: 'nightshift-relay', fullName, roles: ['viewer'] });
+
+    expect(error.output.statusCode).toBe(400);
+    expect(error.message).toMatch(/^Cannot create a service account: /);
+    expect(error.message).toContain('`fullName`');
   });
 
   it('drops duplicate roles, keeping first occurrences in order', () => {

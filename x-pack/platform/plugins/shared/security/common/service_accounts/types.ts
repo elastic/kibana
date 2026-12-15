@@ -27,6 +27,8 @@ export interface ServiceAccountDirectoryEntry {
   /** Opaque identifier. Its structure differs between backends and must not be parsed. */
   id: string;
   name: string;
+  /** The account's full name. It is absent when the account has none. */
+  fullName?: string;
   /** The account's description. It is absent when the account has none. */
   description?: string;
   /**
