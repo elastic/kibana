@@ -20,6 +20,7 @@ import { registerGetExperimentTracesRoute } from './experiments/get_experiment_t
 import { registerGetExperimentScoresRoute } from './experiments/get_experiment_scores';
 import { registerGetExperimentDatasetExamplesRoute } from './experiments/get_experiment_dataset_examples';
 import { registerGetExperimentExampleDetailsRoute } from './experiments/get_experiment_example_details';
+import { registerGetExperimentExampleTranscriptRoute } from './experiments/get_experiment_example_transcript';
 import { registerCompareExperimentsRoute } from './experiments/compare_experiments';
 import { registerGetExampleScoresRoute } from './examples/get_example_scores';
 import { registerGetTraceRoute } from './traces/get_trace';
@@ -81,6 +82,7 @@ export const registerRoutes = (dependencies: RouteDependencies) => {
   registerGetExperimentScoresRoute(dependencies);
   registerGetExperimentDatasetExamplesRoute(dependencies);
   registerGetExperimentExampleDetailsRoute(dependencies);
+  registerGetExperimentExampleTranscriptRoute(dependencies);
   registerCompareExperimentsRoute(dependencies);
   registerGetExampleScoresRoute(dependencies);
   registerGetTraceRoute(dependencies);

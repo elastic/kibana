@@ -106,7 +106,7 @@ export interface DatasetWithId {
   }>;
 }
 
-interface IngestScoresResult {
+interface IngestWriteResult {
   ingested: number;
   conflicted: number;
   failed: Array<{
@@ -114,6 +114,11 @@ interface IngestScoresResult {
     status: number;
     reason: string;
   }>;
+}
+
+interface IngestScoresResult extends IngestWriteResult {
+  turn_scores?: IngestWriteResult;
+  transcripts?: IngestWriteResult;
 }
 
 export interface IngestScoresError extends Error {

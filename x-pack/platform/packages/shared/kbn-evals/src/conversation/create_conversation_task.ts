@@ -1,0 +1,387 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type {
+  MultiTurnExampleInput,
+  MultiTurnSeedingData,
+  MultiTurnSeedingTurn,
+  RunKey,
+  Transcript,
+  TranscriptConversation,
+  TranscriptFailure,
+  TranscriptFailurePhase,
+  TranscriptTurn,
+} from '@kbn/evals-common';
+import { getExampleConversations } from '@kbn/evals-runner';
+import type { ToolingLog } from '@kbn/tooling-log';
+import type { Example, ExperimentTaskContext } from '../types';
+import { withTurnSpan } from '../utils/tracing';
+import { buildPromptResponses, needsUserMessage, type PromptPolicy } from './prompts';
+import type {
+  AgentPrompt,
+  ConversationSession,
+  ConversationTarget,
+  ConversationTurnResult,
+  ConversationTurnUsage,
+} from './targets/types';
+import { scripted, type UserPolicy, type UserTurn } from './user_policies';
+
+interface HookContext {
+  runKey: RunKey;
+  example: Example;
+}
+
+export interface ConversationHooks {
+  /** Before the first conversation, for example to load `seeding_data.history_ref`. */
+  beforeExample?: (context: HookContext & { seedingData?: MultiTurnSeedingData }) => unknown;
+  beforeConversation?: (context: HookContext & { conversationId: string }) => unknown;
+  /** Before each turn, with the turn's entry in `seeding_data.turns` when it has one. */
+  beforeTurn?: (
+    context: HookContext & {
+      conversationId: string;
+      turnId: string;
+      seeding?: MultiTurnSeedingTurn;
+    }
+  ) => unknown;
+  /** After the example, whether or not it failed. Always runs. */
+  afterExample?: (context: HookContext & { transcript: Transcript }) => unknown;
+}
+
+export interface ConversationTaskOptions {
+  target: ConversationTarget;
+  /** Defaults to {@link scripted}. */
+  userPolicy?: UserPolicy;
+  hooks?: ConversationHooks;
+  prompts?: PromptPolicy;
+  /** Most turns sent across every conversation of an example. Defaults to 50. */
+  maxTurns?: number;
+  /** Most automatic confirmations within one turn. Defaults to 3. */
+  maxPromptContinuations?: number;
+  /** Time limit of one turn, including automatic confirmations. Defaults to 10 minutes. */
+  turnTimeoutMs?: number;
+  /** Time limit of the whole example. Defaults to 60 minutes. */
+  exampleTimeoutMs?: number;
+  log?: ToolingLog;
+}
+
+const DEFAULT_MAX_TURNS = 50;
+const DEFAULT_MAX_PROMPT_CONTINUATIONS = 3;
+const DEFAULT_TURN_TIMEOUT_MS = 10 * 60 * 1000;
+const DEFAULT_EXAMPLE_TIMEOUT_MS = 60 * 60 * 1000;
+
+class ConversationFailure extends Error {
+  constructor(
+    public readonly phase: TranscriptFailurePhase,
+    message: string,
+    public readonly location: { conversationId?: string; turnId?: string } = {}
+  ) {
+    super(message);
+  }
+}
+
+const getErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+
+const runPhase = async <T>(
+  phase: TranscriptFailurePhase,
+  location: { conversationId?: string; turnId?: string },
+  fn: () => T | Promise<T>
+): Promise<T> => {
+  try {
+    return await fn();
+  } catch (error) {
+    throw error instanceof ConversationFailure
+      ? error
+      : new ConversationFailure(phase, getErrorMessage(error), location);
+  }
+};
+
+const addUsage = (
+  total: ConversationTurnUsage | undefined,
+  usage: ConversationTurnUsage | undefined
+): ConversationTurnUsage | undefined => {
+  if (!usage) return total;
+  if (!total) return usage;
+  const add = (a?: number, b?: number) =>
+    a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+  return {
+    inputTokens: add(total.inputTokens, usage.inputTokens),
+    outputTokens: add(total.outputTokens, usage.outputTokens),
+    cachedInputTokens: add(total.cachedInputTokens, usage.cachedInputTokens),
+  };
+};
+
+/**
+ * Creates a task that runs the conversations of a multi-turn example against a target and
+ * returns the transcript.
+ *
+ * Turns are sent in order with the conversation's context. Prompts the agent asks are
+ * answered: confirmations automatically, questions with the next user message, which keeps
+ * its turn id. Hooks run before the example, each conversation and each turn, and after the
+ * example. Failures are recorded in the transcript with the turns that completed, so the
+ * task never throws and evaluators still run.
+ */
+export const createConversationTask = ({
+  target,
+  userPolicy = scripted(),
+  hooks = {},
+  prompts: promptPolicy = {},
+  maxTurns = DEFAULT_MAX_TURNS,
+  maxPromptContinuations = DEFAULT_MAX_PROMPT_CONTINUATIONS,
+  turnTimeoutMs = DEFAULT_TURN_TIMEOUT_MS,
+  exampleTimeoutMs = DEFAULT_EXAMPLE_TIMEOUT_MS,
+  log,
+}: ConversationTaskOptions) => {
+  const { autoConfirm = true, answer = buildPromptResponses } = promptPolicy;
+
+  const runTurn = async ({
+    session,
+    turn,
+    index,
+    conversationId,
+    pendingPrompts,
+    history,
+    referenceReplies,
+    deadline,
+  }: {
+    session: ConversationSession;
+    turn: UserTurn;
+    index: number;
+    conversationId: string;
+    pendingPrompts: AgentPrompt[];
+    history: TranscriptTurn[];
+    referenceReplies: Map<string, string | undefined>;
+    deadline: number;
+  }): Promise<{ transcriptTurn: TranscriptTurn; prompts: AgentPrompt[] }> =>
+    withTurnSpan(
+      `turn ${turn.id}`,
+      {
+        attributes: {
+          'evals.conversation.id': conversationId,
+          'evals.turn.id': turn.id,
+          'evals.turn.index': index,
+        },
+      },
+      async () => {
+        const startedAt = Date.now();
+        const controller = new AbortController();
+        const timer = setTimeout(
+          () => controller.abort(),
+          Math.max(0, Math.min(turnTimeoutMs, deadline - startedAt))
+        );
+        const request = {
+          turnId: turn.id,
+          message: turn.message,
+          history: history.map((previous) => ({
+            turnId: previous.id,
+            message: previous.message,
+            reply: previous.reply,
+            referenceReply: referenceReplies.get(previous.id),
+          })),
+          signal: controller.signal,
+        };
+        const send = async (
+          promptResponses?: Record<string, unknown>
+        ): Promise<ConversationTurnResult> => {
+          try {
+            return await session.sendTurn({ ...request, promptResponses });
+          } catch (error) {
+            return {
+              status: controller.signal.aborted ? 'aborted' : 'failed',
+              steps: [],
+              traceIds: [],
+              prompts: [],
+              error: getErrorMessage(error),
+            };
+          }
+        };
+
+        try {
+          let result = await send(
+            pendingPrompts.length > 0 ? answer(pendingPrompts, turn.message) : undefined
+          );
+          const steps = [...result.steps];
+          const traceIds = [...result.traceIds];
+          let usage = result.usage;
+
+          for (
+            let continuation = 0;
+            autoConfirm &&
+            result.status === 'completed' &&
+            result.prompts.length > 0 &&
+            !needsUserMessage(result.prompts) &&
+            continuation < maxPromptContinuations;
+            continuation++
+          ) {
+            log?.debug(
+              `[conversation] Approving ${result.prompts.length} prompt(s) in turn ${turn.id}`
+            );
+            result = await send(answer(result.prompts, undefined));
+            steps.push(...result.steps);
+            traceIds.push(...result.traceIds);
+            usage = addUsage(usage, result.usage);
+          }
+
+          const metadata = {
+            ...result.metadata,
+            ...(usage ? { usage } : {}),
+            ...(result.prompts.length > 0 ? { pending_prompts: result.prompts } : {}),
+            ...(result.error ? { error: result.error } : {}),
+          };
+          const transcriptTurn: TranscriptTurn = {
+            id: turn.id,
+            index,
+            conversation_id: conversationId,
+            message: turn.message,
+            ...(result.reply !== undefined ? { reply: result.reply } : {}),
+            steps,
+            trace_ids: [...new Set(traceIds)],
+            status: result.status,
+            started_at: new Date(startedAt).toISOString(),
+            duration_ms: Date.now() - startedAt,
+            ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
+          };
+          return { transcriptTurn, prompts: result.prompts };
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+    );
+
+  return async (example: Example, context?: ExperimentTaskContext): Promise<Transcript> => {
+    const runKey: RunKey = context?.runKey ?? {
+      execution_id: 'unknown',
+      model: target.name,
+      example_id: example.id ?? 'unknown',
+      repetition: context?.repetition ?? 0,
+    };
+    const hookContext: HookContext = { runKey, example };
+    const deadline = Date.now() + exampleTimeoutMs;
+    const conversations: TranscriptConversation[] = [];
+    const transcript = (): Transcript => ({ conversations, ...(failure ? { failure } : {}) });
+    let failure: TranscriptFailure | undefined;
+    let turnCount = 0;
+    const usedTurnIds = new Set<string>();
+
+    try {
+      const input = (example.input ?? {}) as MultiTurnExampleInput;
+      const exampleConversations = await runPhase('setup', {}, () =>
+        getExampleConversations(input)
+      );
+      const { seeding_data: seedingData } = input;
+      await runPhase('setup', {}, () => hooks.beforeExample?.({ ...hookContext, seedingData }));
+
+      for (const exampleConversation of exampleConversations) {
+        const conversationId = exampleConversation.id;
+        const transcriptConversation: TranscriptConversation = { id: conversationId, turns: [] };
+        conversations.push(transcriptConversation);
+
+        await runPhase('setup', { conversationId }, () =>
+          hooks.beforeConversation?.({ ...hookContext, conversationId })
+        );
+        const session = await runPhase('agent_call', { conversationId }, () =>
+          target.startConversation({ runKey, conversationId })
+        );
+        const scriptedTurns = exampleConversation.turns.map(({ id, message }) => ({ id, message }));
+        const referenceReplies = new Map(
+          exampleConversation.turns.map(({ id, reference_reply: referenceReply }) => [
+            id,
+            referenceReply,
+          ])
+        );
+        let pendingPrompts: AgentPrompt[] = [];
+
+        while (turnCount < maxTurns) {
+          if (Date.now() >= deadline) {
+            throw new ConversationFailure('agent_call', 'The example passed its deadline', {
+              conversationId,
+            });
+          }
+          const nextTurn = await runPhase('next_message', { conversationId }, async () => {
+            const turn = await userPolicy.nextTurn({
+              runKey,
+              conversationId,
+              history: transcriptConversation.turns,
+              pendingPrompts,
+              scriptedTurns,
+            });
+            if (turn && (!turn.id || usedTurnIds.has(turn.id))) {
+              throw new Error(
+                `The user policy returned a missing or repeated turn id "${turn.id}"`
+              );
+            }
+            return turn;
+          });
+          if (!nextTurn) break;
+          usedTurnIds.add(nextTurn.id);
+
+          await runPhase('setup', { conversationId, turnId: nextTurn.id }, () =>
+            hooks.beforeTurn?.({
+              ...hookContext,
+              conversationId,
+              turnId: nextTurn.id,
+              seeding: seedingData?.turns?.find(({ id }) => id === nextTurn.id),
+            })
+          );
+
+          const { transcriptTurn, prompts } = await runTurn({
+            session,
+            turn: nextTurn,
+            index: turnCount,
+            conversationId,
+            pendingPrompts,
+            history: transcriptConversation.turns,
+            referenceReplies,
+            deadline,
+          });
+          transcriptConversation.turns.push(transcriptTurn);
+          if (session.targetConversationId) {
+            transcriptConversation.target_conversation_id = session.targetConversationId;
+          }
+          turnCount += 1;
+          pendingPrompts = prompts;
+
+          if (transcriptTurn.status !== 'completed') {
+            throw new ConversationFailure(
+              'agent_call',
+              String(transcriptTurn.metadata?.error ?? `The turn ${transcriptTurn.status}`),
+              { conversationId, turnId: nextTurn.id }
+            );
+          }
+        }
+      }
+    } catch (error) {
+      const conversationFailure =
+        error instanceof ConversationFailure
+          ? error
+          : new ConversationFailure('agent_call', getErrorMessage(error));
+      failure = {
+        phase: conversationFailure.phase,
+        message: conversationFailure.message.slice(0, 4096),
+        ...(conversationFailure.location.conversationId
+          ? { conversation_id: conversationFailure.location.conversationId }
+          : {}),
+        ...(conversationFailure.location.turnId
+          ? { turn_id: conversationFailure.location.turnId }
+          : {}),
+      };
+      log?.warning(
+        `[conversation] Example ${runKey.example_id} failed during ${failure.phase}: ${failure.message}`
+      );
+    } finally {
+      try {
+        await hooks.afterExample?.({ ...hookContext, transcript: transcript() });
+      } catch (error) {
+        const message = getErrorMessage(error);
+        log?.warning(`[conversation] afterExample failed for ${runKey.example_id}: ${message}`);
+        failure ??= { phase: 'teardown', message: message.slice(0, 4096) };
+      }
+    }
+
+    return transcript();
+  };
+};

@@ -230,7 +230,7 @@ export const EvaluatorEditorFlyout: React.FC<EvaluatorEditorFlyoutProps> = ({
     [connectors]
   );
   const evidenceMap = Object.fromEntries(
-    ['input', 'response', 'steps'].map((key) => [
+    ['input', 'response', 'steps', 'transcript'].map((key) => [
       key,
       evidence.includes(key as JudgeEvidence[number]),
     ])
@@ -415,7 +415,11 @@ export const EvaluatorEditorFlyout: React.FC<EvaluatorEditorFlyoutProps> = ({
           // declared `steps` must not take it on trust: pick a profile that supplies
           // everything this draft asks for.
           resolvedProfile = instrumentation.profiles.find((profile) =>
-            evidence.every((key) => profile.evidence[EVIDENCE_PROFILE_KEYS[key]].status === 'found')
+            evidence.every(
+              (key) =>
+                key === 'transcript' ||
+                profile.evidence[EVIDENCE_PROFILE_KEYS[key]].status === 'found'
+            )
           )?.profile;
         } catch (error) {
           probeError = error;
@@ -595,6 +599,7 @@ export const EvaluatorEditorFlyout: React.FC<EvaluatorEditorFlyoutProps> = ({
                   { id: 'input', label: i18n.INPUT_EVIDENCE },
                   { id: 'response', label: i18n.RESPONSE_EVIDENCE },
                   { id: 'steps', label: i18n.STEPS_EVIDENCE },
+                  { id: 'transcript', label: i18n.TRANSCRIPT_EVIDENCE },
                 ]}
                 idToSelectedMap={evidenceMap}
                 onChange={(id) =>

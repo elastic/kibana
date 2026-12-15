@@ -208,7 +208,7 @@ const getMessageSearchParams = (spec: EvidenceMessageItemSpec): TraceSearchParam
     // mappings (e.g. body.structured) are omitted from the index past ignore_above
     // but remain available in `_source`.
     filter: toTraceFilters(spec),
-    fields: ['@timestamp', spec.contentField],
+    fields: ['@timestamp', 'span_id', spec.contentField],
     sort: [
       { field: '@timestamp', order },
       { field: 'span_id', order, unmappedType: 'keyword' },
@@ -271,7 +271,10 @@ const getGenAiMessageText = (
   messages: Array<Record<string, unknown>>,
   role: 'user' | 'assistant'
 ): string | undefined => {
-  for (const message of messages) {
+  // Input messages include the earlier turns of the conversation; the current question is
+  // the last user message.
+  const ordered = role === 'user' ? [...messages].reverse() : messages;
+  for (const message of ordered) {
     if (message.role !== role) {
       continue;
     }
@@ -344,12 +347,32 @@ const parseMessageFromDocument = (
   return getGenAiMessageText(messages, role);
 };
 
+/**
+ * A follow-up turn's trace carries the earlier turns' messages too, so the current question
+ * is the last user message of the turn's first model call: the candidates from the first
+ * document's span, newest first. Without a span id the calls can't be told apart, so the
+ * documents keep their order.
+ */
+const getCurrentQuestionCandidates = (documents: TraceSearchDocument[]): TraceSearchDocument[] => {
+  const firstSpanId = documents[0] ? getFieldValue(documents[0].source, 'span_id') : undefined;
+  if (typeof firstSpanId !== 'string') {
+    return documents;
+  }
+  return documents
+    .filter(({ source }) => getFieldValue(source, 'span_id') === firstSpanId)
+    .reverse();
+};
+
 const parseMessageValue = (
   itemKey: typeof EVIDENCE_ITEM_KEYS.userQuery | typeof EVIDENCE_ITEM_KEYS.agentResponse,
   itemSpec: EvidenceMessageItemSpec,
   documents: TraceSearchDocument[]
 ): string | undefined => {
-  for (const { source } of documents) {
+  const candidates =
+    itemKey === EVIDENCE_ITEM_KEYS.userQuery && itemSpec.select === 'first'
+      ? getCurrentQuestionCandidates(documents)
+      : documents;
+  for (const { source } of candidates) {
     const value = parseMessageFromDocument(itemKey, itemSpec, source);
     if (typeof value === 'string' && value.trim()) {
       return value;
