@@ -170,15 +170,8 @@ import {
   resolveHexTileRelatedFilterActions,
   type HexTileRelatedFilterApplyArgs,
 } from './hex_tile_related_filters';
-import {
-  computeHexTileTooltipTransitRect,
-  HEX_TILE_TOOLTIP_BRIDGE_PX,
-  HEX_TILE_TOOLTIP_GAP_PX,
-  HEX_TILE_TOOLTIP_WIDTH,
-  rectsIntersect,
-} from './hex_tile_tooltip_geometry';
+import { HEX_TILE_TOOLTIP_GAP_PX, HEX_TILE_TOOLTIP_WIDTH } from './hex_tile_tooltip_geometry';
 import { HexTileK8sContextActions } from './hex_tile_k8s_context_badges';
-import { getK8sPopoverContext } from './kubernetes_hierarchy';
 
 interface Props {
   readonly entities: readonly Entity[];
@@ -477,14 +470,19 @@ const TONE_RANK: Record<MetricTone, number> = {
 
 /** Base tooltip height for flip-above placement (footer actions add more). */
 const TILE_TOOLTIP_HEIGHT_BASE = 260;
-const TILE_TOOLTIP_HIDE_DELAY_MS = 550;
-/** When crossing the tile→tooltip path, wait briefly before swapping hex tooltips. */
-const TILE_TOOLTIP_TILE_SWITCH_DEFER_MS = 48;
+/** Long enough to cross the hairline gap between hexes without flickering. */
+const TILE_TOOLTIP_HIDE_DELAY_MS = 80;
+/** Rest on one hex before its card starts taking clicks. */
+const TILE_TOOLTIP_ACTIONS_DELAY_MS = 320;
+/** Time to move from the hex onto the card once actions are open. */
+const TILE_TOOLTIP_ACTIONS_HIDE_DELAY_MS = 280;
 
-const HEX_TILE_TOOLTIP_CORRIDOR_SELECTOR =
-  '[data-test-subj="entityCentricLabHealthTileTooltipCorridor"]';
-const HEX_TILE_TOOLTIP_CARD_SELECTOR = '[data-test-subj="entityCentricLabHealthTileTooltip"]';
-const HEX_TILE_BUTTON_SELECTOR = '[data-test-subj^="entityCentricLabHealthTile-"]';
+const forwardTooltipWheel = (event: React.WheelEvent<HTMLElement>) => {
+  const scrollEl = document.getElementById(APP_MAIN_SCROLL_CONTAINER_ID);
+  if (!scrollEl) return;
+  scrollEl.scrollBy({ left: event.deltaX, top: event.deltaY });
+  event.preventDefault();
+};
 
 const estimateHexTileTooltipHeight = (
   entity: Entity,
@@ -492,17 +490,6 @@ const estimateHexTileTooltipHeight = (
 ): number => {
   const relatedActionCount = resolveHexTileRelatedFilterActions(entity, k8sRelatedInventory).length;
   return TILE_TOOLTIP_HEIGHT_BASE + relatedActionCount * 44;
-};
-
-const isPointerOnHexTileTooltipSurface = (x: number, y: number): boolean => {
-  const topEl = document.elementFromPoint(x, y);
-  if (!topEl) {
-    return false;
-  }
-  return Boolean(
-    topEl.closest(HEX_TILE_TOOLTIP_CORRIDOR_SELECTOR) ||
-    topEl.closest(HEX_TILE_TOOLTIP_CARD_SELECTOR)
-  );
 };
 
 /** Left-nav-style hollow total or danger alerting/total for related-resource rows. */
@@ -612,7 +599,7 @@ interface MetricTileProps {
   readonly onHover: TileHoverHandler;
   readonly onFocusHover: TileFocusHandler;
   readonly onHoverEnd: () => void;
-  /** True while this tile’s tooltip card is open (includes pointer on the card). */
+  /** True while this tile’s tooltip card is showing. */
   readonly isTooltipTarget?: boolean;
 }
 
@@ -786,6 +773,7 @@ const MetricTileTooltip = ({
   euiTheme,
   fillColor,
   bucketKey,
+  actionsOpen,
   onDismiss,
   onPointerEnter,
   onPointerLeave,
@@ -796,14 +784,14 @@ const MetricTileTooltip = ({
   euiTheme: EuiThemeComputed;
   fillColor?: string;
   bucketKey?: BucketKey;
+  /** After a rest on the hex, the card and a one-hex bridge take clicks. */
+  actionsOpen: boolean;
   onDismiss: () => void;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
 }) => {
   const { entity, reading, anchorCenterX, tileCenterX, anchorTop, anchorBottom, placeAbove } =
     hover;
-  const tooltipRef = useRef<HTMLDivElement | null>(null);
-  const [measuredTooltipHeight, setMeasuredTooltipHeight] = useState(TILE_TOOLTIP_HEIGHT_BASE);
   const displayName = useEntityDisplayName(entity.name, entity.type);
   const onFilterFor = useContext(HexTileFilterForContext);
   const onRelatedFilter = useContext(HexTileRelatedFilterContext);
@@ -815,7 +803,6 @@ const MetricTileTooltip = ({
   );
 
   const showK8sContext = useContext(PaletteColoringEnabledContext);
-  const contextEntryCount = showK8sContext ? getK8sPopoverContext(entity).length : 0;
   const effectiveStat = effectiveStatForMetric(metric, statId);
   const metricTitle = hexMapLegendMetricLabel(metric, effectiveStat);
   const typeLabel = inventoryEntityTypeLabel(entity);
@@ -831,23 +818,6 @@ const MetricTileTooltip = ({
   const copyValue = entity.name;
   const CARD_WIDTH = HEX_TILE_TOOLTIP_WIDTH;
   const gap = HEX_TILE_TOOLTIP_GAP_PX;
-
-  useLayoutEffect(() => {
-    const el = tooltipRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') {
-      return undefined;
-    }
-    const syncHeight = () => {
-      const nextHeight = el.getBoundingClientRect().height;
-      if (nextHeight > 0) {
-        setMeasuredTooltipHeight(nextHeight);
-      }
-    };
-    syncHeight();
-    const observer = new ResizeObserver(syncHeight);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [entity.name, relatedFilterActions.length, contextEntryCount, Boolean(sparkline)]);
 
   const handleOpenContextEntity = useCallback(
     (entityName: string) => {
@@ -905,26 +875,15 @@ const MetricTileTooltip = ({
     boxSizing: 'border-box',
   };
 
-  const transitRect = computeHexTileTooltipTransitRect(
-    { anchorCenterX, tileCenterX, anchorTop, anchorBottom, placeAbove },
-    measuredTooltipHeight
-  );
-
-  const tooltipBridgeClassName = css({
-    '&::before': {
-      content: '""',
-      position: 'absolute',
-      left: 0,
-      width: '100%',
-      height: HEX_TILE_TOOLTIP_BRIDGE_PX,
-      pointerEvents: 'auto',
-      ...(placeAbove
-        ? { bottom: -HEX_TILE_TOOLTIP_BRIDGE_PX }
-        : { top: -HEX_TILE_TOOLTIP_BRIDGE_PX }),
-    },
-  });
-
   const tooltipClassName = css({
+    // Until the pointer rests, the card is not a hit target, so a sweep
+    // across a row updates it and the page still scrolls. After the rest,
+    // the card itself takes clicks. Descendants must follow, because EUI
+    // buttons set their own pointer-events.
+    pointerEvents: actionsOpen ? 'auto' : 'none',
+    '& *': {
+      pointerEvents: actionsOpen ? 'auto' : 'none',
+    },
     color: tooltipTextColor,
     '[data-test-subj="entityCentricLabHealthTileTooltipActions"] button': {
       color: `${tooltipTextColor} !important`,
@@ -946,32 +905,17 @@ const MetricTileTooltip = ({
 
   const tooltipLayerZ = euiTheme.levels.flyout + 1;
 
-  const hoverCorridor = (
-    <div
-      aria-hidden
-      data-test-subj="entityCentricLabHealthTileTooltipCorridor"
-      onMouseEnter={onPointerEnter}
-      onMouseLeave={onPointerLeave}
-      style={{
-        position: 'fixed',
-        left: transitRect.left,
-        top: transitRect.top,
-        width: transitRect.width,
-        height: transitRect.height,
-        pointerEvents: 'auto',
-        zIndex: tooltipLayerZ,
-      }}
-    />
-  );
-
+  const bridgeTop = placeAbove ? anchorTop - gap - 10 : anchorBottom - ROW_VERTICAL_OVERLAP;
+  const bridgeHeight = gap + 10 + ROW_VERTICAL_OVERLAP;
   const tooltip = (
     <div
-      ref={tooltipRef}
-      role="dialog"
+      role="tooltip"
       aria-label={displayName}
-      className={`${tooltipClassName} ${tooltipBridgeClassName}`}
+      className={tooltipClassName}
+      inert={actionsOpen ? undefined : true}
       onMouseEnter={onPointerEnter}
       onMouseLeave={onPointerLeave}
+      onWheel={forwardTooltipWheel}
       style={{
         position: 'fixed',
         left: anchorCenterX,
@@ -979,7 +923,7 @@ const MetricTileTooltip = ({
         transform: placeAbove
           ? `translate(-50%, calc(-100% - ${gap}px))`
           : `translate(-50%, ${gap}px)`,
-        pointerEvents: 'auto',
+        pointerEvents: actionsOpen ? 'auto' : 'none',
         zIndex: tooltipLayerZ,
         width: CARD_WIDTH,
         borderRadius: euiTheme.border.radius.medium,
@@ -1240,9 +1184,29 @@ const MetricTileTooltip = ({
   if (typeof document === 'undefined') {
     return null;
   }
+  // One hex wide, only after the rest, so the pointer can drop onto the
+  // actions without the card covering the rest of the row.
+  const bridge = actionsOpen ? (
+    <div
+      aria-hidden
+      data-test-subj="entityCentricLabHealthTileTooltipBridge"
+      onMouseEnter={onPointerEnter}
+      onMouseLeave={onPointerLeave}
+      onWheel={forwardTooltipWheel}
+      style={{
+        position: 'fixed',
+        left: tileCenterX - HEX_W / 2,
+        top: bridgeTop,
+        width: HEX_W,
+        height: bridgeHeight,
+        pointerEvents: 'auto',
+        zIndex: tooltipLayerZ,
+      }}
+    />
+  ) : null;
   return createPortal(
     <>
-      {hoverCorridor}
+      {bridge}
       {tooltip}
     </>,
     document.body
@@ -1400,22 +1364,10 @@ const BucketTileRow = ({
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [hover, setHover] = useState<TileHover | null>(null);
-  const hoverRef = useRef<TileHover | null>(null);
-  hoverRef.current = hover;
-  const pointerRef = useRef({ x: 0, y: 0 });
-  const transitGuardRef = useRef<ReturnType<typeof computeHexTileTooltipTransitRect> | null>(null);
-  const tileSwitchDeferRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!hover) {
-      return undefined;
-    }
-    const trackPointer = (event: MouseEvent) => {
-      pointerRef.current = { x: event.clientX, y: event.clientY };
-    };
-    window.addEventListener('mousemove', trackPointer);
-    return () => window.removeEventListener('mousemove', trackPointer);
-  }, [hover]);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const actionsOpenRef = useRef(false);
+  const hoverFrameRef = useRef<number | null>(null);
+  const dwellTimerRef = useRef<number | null>(null);
 
   // How many hexagons fit in one row at the current container width.
   // Measured with a ResizeObserver so the layout stays responsive when
@@ -1485,10 +1437,17 @@ const BucketTileRow = ({
     [k8sRelatedInventory]
   );
 
-  const clearTileSwitchDefer = useCallback(() => {
-    if (tileSwitchDeferRef.current !== null) {
-      window.clearTimeout(tileSwitchDeferRef.current);
-      tileSwitchDeferRef.current = null;
+  const cancelHoverFrame = useCallback(() => {
+    if (hoverFrameRef.current !== null) {
+      window.cancelAnimationFrame(hoverFrameRef.current);
+      hoverFrameRef.current = null;
+    }
+  }, []);
+
+  const clearDwell = useCallback(() => {
+    if (dwellTimerRef.current !== null) {
+      window.clearTimeout(dwellTimerRef.current);
+      dwellTimerRef.current = null;
     }
   }, []);
 
@@ -1499,103 +1458,75 @@ const BucketTileRow = ({
     }
   }, []);
 
+  const closeActions = useCallback(() => {
+    if (!actionsOpenRef.current) return;
+    actionsOpenRef.current = false;
+    setActionsOpen(false);
+  }, []);
+
   const hideHover = useCallback(() => {
-    clearTileSwitchDefer();
-    transitGuardRef.current = null;
+    cancelHoverFrame();
+    clearDwell();
     clearHideHoverTimer();
+    closeActions();
     setHover(null);
-  }, [clearHideHoverTimer, clearTileSwitchDefer]);
+  }, [cancelHoverFrame, clearDwell, clearHideHoverTimer, closeActions]);
 
   const commitHoverFromTile = useCallback(
     (entity: Entity, reading: MetricReading, tileEl: HTMLElement) => {
-      clearTileSwitchDefer();
-      transitGuardRef.current = null;
       clearHideHoverTimer();
-      anchorHoverFromTile(entity, reading, tileEl);
+      cancelHoverFrame();
+      clearDwell();
+      closeActions();
+      // One paint per frame, using the latest hex, so a fast sweep does not
+      // queue a tooltip update for every tile the pointer crosses.
+      hoverFrameRef.current = window.requestAnimationFrame(() => {
+        hoverFrameRef.current = null;
+        anchorHoverFromTile(entity, reading, tileEl);
+        dwellTimerRef.current = window.setTimeout(() => {
+          dwellTimerRef.current = null;
+          actionsOpenRef.current = true;
+          setActionsOpen(true);
+        }, TILE_TOOLTIP_ACTIONS_DELAY_MS);
+      });
     },
-    [anchorHoverFromTile, clearHideHoverTimer, clearTileSwitchDefer]
+    [anchorHoverFromTile, cancelHoverFrame, clearDwell, clearHideHoverTimer, closeActions]
   );
 
-  const resolveTileUnderPointer = useCallback((): {
-    entity: Entity;
-    reading: MetricReading;
-    tileEl: HTMLElement;
-  } | null => {
-    const { x, y } = pointerRef.current;
-    const topEl = document.elementFromPoint(x, y);
-    const tileButton = topEl?.closest(HEX_TILE_BUTTON_SELECTOR);
-    if (!(tileButton instanceof HTMLElement)) {
-      return null;
-    }
-    const testSubj = tileButton.getAttribute('data-test-subj') ?? '';
-    const name = testSubj.replace('entityCentricLabHealthTile-', '');
-    const match = ordered.find(({ entity }) => entity.name === name);
-    if (!match) {
-      return null;
-    }
-    return { entity: match.entity, reading: match.reading, tileEl: tileButton };
-  }, [ordered]);
-
-  const trySwitchTileAfterTransit = useCallback(() => {
-    const { x, y } = pointerRef.current;
-    if (isPointerOnHexTileTooltipSurface(x, y)) {
-      clearHideHoverTimer();
-      return;
-    }
-    const underPointer = resolveTileUnderPointer();
-    if (underPointer) {
-      commitHoverFromTile(underPointer.entity, underPointer.reading, underPointer.tileEl);
-    }
-  }, [clearHideHoverTimer, commitHoverFromTile, resolveTileUnderPointer]);
-
   const scheduleHideHover = useCallback(() => {
-    clearTileSwitchDefer();
-    const current = hoverRef.current;
-    if (current) {
-      const tooltipHeightEst = estimateHexTileTooltipHeight(current.entity, k8sRelatedInventory);
-      transitGuardRef.current = computeHexTileTooltipTransitRect(current, tooltipHeightEst);
-    }
+    cancelHoverFrame();
+    clearDwell();
     clearHideHoverTimer();
+    const delay = actionsOpenRef.current
+      ? TILE_TOOLTIP_ACTIONS_HIDE_DELAY_MS
+      : TILE_TOOLTIP_HIDE_DELAY_MS;
     hideHoverTimerRef.current = window.setTimeout(() => {
-      transitGuardRef.current = null;
+      hideHoverTimerRef.current = null;
+      closeActions();
       setHover(null);
-    }, TILE_TOOLTIP_HIDE_DELAY_MS);
-  }, [clearHideHoverTimer, clearTileSwitchDefer, k8sRelatedInventory]);
+    }, delay);
+  }, [cancelHoverFrame, clearDwell, clearHideHoverTimer, closeActions]);
+
+  const keepTooltipHover = useCallback(() => {
+    clearHideHoverTimer();
+  }, [clearHideHoverTimer]);
+
+  useEffect(
+    () => () => {
+      cancelHoverFrame();
+      clearDwell();
+      clearHideHoverTimer();
+    },
+    [cancelHoverFrame, clearDwell, clearHideHoverTimer]
+  );
 
   const showFromEvent: TileHoverHandler = (entity, reading, event) => {
-    pointerRef.current = { x: event.clientX, y: event.clientY };
-    const tileEl = event.currentTarget;
-    clearTileSwitchDefer();
-
-    const currentHover = hoverRef.current;
-    if (
-      hideHoverTimerRef.current !== null &&
-      currentHover !== null &&
-      currentHover.entity.name !== entity.name
-    ) {
-      const guard = transitGuardRef.current;
-      const tileRect = tileEl.getBoundingClientRect();
-      if (guard && rectsIntersect(guard, tileRect)) {
-        tileSwitchDeferRef.current = window.setTimeout(() => {
-          tileSwitchDeferRef.current = null;
-          trySwitchTileAfterTransit();
-        }, TILE_TOOLTIP_TILE_SWITCH_DEFER_MS);
-        return;
-      }
-    }
-
-    commitHoverFromTile(entity, reading, tileEl);
+    commitHoverFromTile(entity, reading, event.currentTarget);
   };
 
   const showFromFocus: TileFocusHandler = (entity, reading, event) => {
     commitHoverFromTile(entity, reading, event.currentTarget);
   };
-
-  const keepTooltipHover = useCallback(() => {
-    clearTileSwitchDefer();
-    transitGuardRef.current = null;
-    clearHideHoverTimer();
-  }, [clearHideHoverTimer, clearTileSwitchDefer]);
 
   return (
     <div ref={wrapperRef} className={containerClass} role="list">
@@ -1638,6 +1569,7 @@ const BucketTileRow = ({
           euiTheme={euiTheme}
           fillColor={fillFor(hover.reading)}
           bucketKey={bucketKey}
+          actionsOpen={actionsOpen}
           onDismiss={hideHover}
           onPointerEnter={keepTooltipHover}
           onPointerLeave={scheduleHideHover}
