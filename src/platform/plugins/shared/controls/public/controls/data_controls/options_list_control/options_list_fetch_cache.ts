@@ -12,6 +12,7 @@ import hash from 'object-hash';
 
 import dateMath from '@kbn/datemath';
 
+import type { KibanaExecutionContext } from '@kbn/core/public';
 import type { TimeRange } from '@kbn/es-query';
 
 import type {
@@ -112,7 +113,8 @@ export class OptionsListFetchCache {
 
   public async runFetchRequest(
     request: OptionsListUnifiedFetchBody,
-    abortSignal: AbortSignal
+    abortSignal: AbortSignal,
+    executionContext?: KibanaExecutionContext
   ): Promise<OptionsListResponse> {
     const requestHash = this.getRequestHash(request);
     if (!request.isReload && this.cache.has(requestHash)) {
@@ -125,6 +127,7 @@ export class OptionsListFetchCache {
         version: '1',
         body: JSON.stringify(request),
         signal: abortSignal,
+        context: executionContext,
         method: 'POST',
       }
     );

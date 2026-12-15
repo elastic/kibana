@@ -18,7 +18,12 @@ import {
   withLatestFrom,
 } from 'rxjs';
 
-import { fetch$, type PublishingSubject } from '@kbn/presentation-publishing';
+import type { KibanaExecutionContext } from '@kbn/core/public';
+import {
+  apiHasExecutionContext,
+  fetch$,
+  type PublishingSubject,
+} from '@kbn/presentation-publishing';
 import type {
   OptionsListSearchTechnique,
   OptionsListSelection,
@@ -39,6 +44,29 @@ import { OptionsListFetchCache } from './options_list_fetch_cache';
 import type { DSLOptionsListComponentApi, OptionsListControlApi } from './types';
 import type { DataControlStateManager } from '../data_control_manager';
 
+/**
+ * Execution context sent in `x-opaque-id`. `name` is a fixed kind so metrics can be grouped on
+ * `type:name`; the dynamic control title goes in `description`. Nested under the parent (e.g. dashboard)
+ * context so the parent is not overwritten.
+ */
+const getOptionsListExecutionContext = (api: {
+  parentApi?: unknown;
+  uuid: string;
+  title$?: PublishingSubject<string | undefined>;
+  defaultTitle$?: PublishingSubject<string | undefined>;
+}): KibanaExecutionContext => {
+  const { parentApi, uuid, title$, defaultTitle$ } = api;
+  const child: KibanaExecutionContext = {
+    type: 'control',
+    name: 'optionsList',
+    id: uuid,
+    description: title$?.getValue() ?? defaultTitle$?.getValue() ?? '',
+  };
+  return apiHasExecutionContext(parentApi) && parentApi.executionContext
+    ? { ...parentApi.executionContext, child }
+    : child;
+};
+
 export function fetchAndValidate$({
   api,
   requestSize$,
@@ -49,6 +77,7 @@ export function fetchAndValidate$({
 }: {
   api: DataControlStateManager['api'] &
     Pick<OptionsListControlApi, 'parentApi' | 'uuid'> &
+    Partial<Pick<OptionsListControlApi, 'title$' | 'defaultTitle$'>> &
     Pick<DSLOptionsListComponentApi, 'loadMoreSubject'> & {
       loadingSuggestions$: BehaviorSubject<boolean>;
       debouncedSearchString: Observable<string>;
@@ -159,7 +188,11 @@ export function fetchAndValidate$({
         const newAbortController = new AbortController();
         abortController = newAbortController;
         try {
-          const result = await requestCache.runFetchRequest(built.body, newAbortController.signal);
+          const result = await requestCache.runFetchRequest(
+            built.body,
+            newAbortController.signal,
+            getOptionsListExecutionContext(api)
+          );
           if ('error' in result) {
             const err = (result as OptionsListFailureResponse).error;
             if (err === 'aborted') {
