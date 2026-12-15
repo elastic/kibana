@@ -7,6 +7,8 @@
 
 import { expect } from '@kbn/scout/ui';
 import { deleteBoostItems, getBoostItem, getBoostTestData } from '../../common/boost_test_data';
+import type { ValidBoosts } from '../../common/elasticsearch';
+import { getEsBoostLimits, getValidBoosts } from '../../common/elasticsearch';
 import { SEARCH_BOOST_MANAGE_ROLE } from '../../common/roles';
 import { test } from '../fixtures';
 
@@ -29,8 +31,18 @@ const indexPatternOf = (name: string) => `${name}-*`;
 const profileSavedToast = (name: string) => `Saved boost profile "${name}"`;
 
 test.describe('Search boost create and edit', { tag: ['@local-serverless-vectordb'] }, () => {
+  let indicesBoosts: ValidBoosts;
+
+  const getIndicesProfileForm = (name: string) => ({
+    name,
+    minBoost: indicesBoosts.minBoost,
+    maxBoost: indicesBoosts.maxBoost,
+  });
+
   test.beforeAll(async ({ esClient }) => {
     await testData.setUp(esClient);
+    const limits = await getEsBoostLimits(esClient);
+    indicesBoosts = getValidBoosts(limits.indices);
   });
 
   test.beforeEach(async ({ browserAuth }) => {
@@ -65,11 +77,7 @@ test.describe('Search boost create and edit', { tag: ['@local-serverless-vectord
     });
 
     await test.step('creates the profile, leaving out the fields that are hidden', async () => {
-      await searchBoost.fillIndicesProfile({
-        name: names.indicesProfile,
-        minBoost: '1',
-        maxBoost: '2',
-      });
+      await searchBoost.fillIndicesProfile(getIndicesProfileForm(names.indicesProfile));
       await profileFlyout.getByTestId('searchBoostProfileFlyoutSave-save').click();
 
       await expect(profileFlyout).toBeHidden();
@@ -81,8 +89,8 @@ test.describe('Search boost create and edit', { tag: ['@local-serverless-vectord
       // `availability` on Vector DB.
       expect(await getBoostItem(esClient, 'profile', names.indicesProfile)).toMatchObject({
         type: 'indices',
-        min_boost: 1,
-        max_boost: 2,
+        min_boost: indicesBoosts.minBoost,
+        max_boost: indicesBoosts.maxBoost,
         prewarm: expect.stringMatching(/^true$/),
         pinned: expect.stringMatching(/^true$/),
       });
@@ -197,11 +205,7 @@ test.describe('Search boost create and edit', { tag: ['@local-serverless-vectord
 
     await test.step('saves the profile and opens the rule form with it chosen', async () => {
       await page.getByTestId('searchBoostCreateProfile').click();
-      await searchBoost.fillIndicesProfile({
-        name: names.profileThenRule,
-        minBoost: '1',
-        maxBoost: '2',
-      });
+      await searchBoost.fillIndicesProfile(getIndicesProfileForm(names.profileThenRule));
       await profileFlyout.getByTestId('searchBoostProfileFlyoutSave-saveAndCreateRule').click();
 
       await expect(profileFlyout).toBeHidden();
@@ -241,11 +245,7 @@ test.describe('Search boost create and edit', { tag: ['@local-serverless-vectord
     });
 
     await test.step('saves the profile and returns to the rule with it chosen', async () => {
-      await searchBoost.fillIndicesProfile({
-        name: names.profileForRule,
-        minBoost: '1',
-        maxBoost: '2',
-      });
+      await searchBoost.fillIndicesProfile(getIndicesProfileForm(names.profileForRule));
       await page.getByTestId('searchBoostProfileFlyoutSave-saveAndUse').click();
 
       await expect(ruleFlyout.getByTestId('searchBoostProfileFlyoutName')).toBeHidden();
