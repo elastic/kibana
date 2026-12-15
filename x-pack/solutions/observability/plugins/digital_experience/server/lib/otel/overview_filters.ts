@@ -189,10 +189,11 @@ const LISTED_FILTER_NAMES = OVERVIEW_FILTER_NAMES.filter(
  */
 export const filterOptionsAggs = (
   filters: OverviewFilters,
-  environment: string | undefined
+  environment: string | undefined,
+  names: readonly ListedFilterName[] = LISTED_FILTER_NAMES
 ): Record<string, estypes.AggregationsAggregationContainer> =>
   Object.fromEntries(
-    LISTED_FILTER_NAMES.map((name) => [
+    names.map((name) => [
       optionsKeyOf(name),
       {
         filter: {

@@ -11,7 +11,7 @@ import { pick } from 'lodash';
 import qs from 'query-string';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../common/feature';
 import type { OverviewFilters } from '../../common/overview_filters';
-import { encodeOverviewFilters } from '../../common/overview_filters_param';
+import { encodeOverviewFilters, readOverviewFilters } from '../../common/overview_filters_param';
 import { decodeSessionFacets } from '../../common/session_facets';
 import { APPLICATION_TYPE } from '../../common/application_source';
 import { MOBILE_FILTERS_URL_PARAM } from '../../common/mobile/mobile_filters';
@@ -46,6 +46,21 @@ export interface ApplicationLinks {
    * filters and query, which it doesn't apply but its back link restores.
    */
   frustrationHref: string;
+  /** The versions dashboard, in the selected time range and environment. */
+  versionsHref: string;
+  /**
+   * The Errors tab narrowed to one app version, in the selected time range and environment, with
+   * the group open when `errorGroup` is given. The other filters stay; a selected app version
+   * is replaced.
+   */
+  versionErrorsHref: (
+    version: string,
+    errorGroup?: string,
+    options?: {
+      /** False leaves out the Overview's filters and query, for a view that ignores them. */
+      keepFilters?: boolean;
+    }
+  ) => string;
   crashesHref: string;
   alertsHref: string;
   scorecardReportHref: string;
@@ -114,6 +129,25 @@ export const useApplicationLinks = (
       frustrationHref: toHref(
         router.link('/{serviceName}/frustration', { path: { serviceName }, query: tabQuery })
       ),
+      versionsHref: toHref(
+        router.link('/{serviceName}/versions', { path: { serviceName }, query: tabQuery })
+      ),
+      versionErrorsHref: (version, errorGroup, { keepFilters = true } = {}) => {
+        const { kuery, ...unfiltered } = tabQuery;
+        return toHref(
+          router.link('/{serviceName}/errors', {
+            path: { serviceName },
+            query: {
+              ...(keepFilters ? tabQuery : unfiltered),
+              filters: encodeOverviewFilters({
+                ...(keepFilters ? readOverviewFilters(tabQuery.filters) : {}),
+                appVersion: [{ value: version, exclude: false }],
+              }),
+              ...(errorGroup ? { errorGroup } : {}),
+            },
+          })
+        );
+      },
       crashesHref: toHref(
         router.link('/{serviceName}/crashes', { path: { serviceName }, query: tabQuery })
       ),

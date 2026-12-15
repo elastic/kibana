@@ -63,6 +63,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   VIEW_ALL: 'viewAll',
   /** The user opens a dashboard of an application from its Overview. */
   VIEW_DASHBOARD: 'viewDashboard',
+  VIEW_ERRORS: 'viewErrors',
   /** The user saves a page's panels as a Kibana dashboard. */
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
@@ -109,6 +110,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   TOGGLE_SESSIONS_LIST: 'toggleSessionsList',
   /** The user turns the comparison with the previous period on or off. */
   TOGGLE_COMPARE: 'toggleCompare',
+  /** The user opens a version of the application to compare it with the versions before it. */
+  OPEN_VERSION_COMPARISON: 'openVersionComparison',
+  /** The user picks what a version is compared with: the version before it, or all before it. */
+  SELECT_VERSION_BASELINE: 'selectVersionBaseline',
   /** The user moves to another page of a list. */
   CHANGE_PAGE: 'changePage',
   /** The user opens the flyout to schedule a report. */
@@ -196,6 +201,15 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
   ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',
   ENTRIES_RETRY: 'overviewEntryPagesRetry',
+  VERSIONS_RETRY: 'overviewVersionsRetry',
+  VERSIONS_DASHBOARD_LINK: 'overviewVersionsDashboardLink',
+  VERSION_COMPARISON_LINK: 'overviewVersionComparisonLink',
+  VERSION_COMPARISON_RETRY: 'overviewVersionComparisonRetry',
+  VERSION_COMPARISON_DASHBOARD_LINK: 'overviewVersionComparisonDashboardLink',
+  VERSION_ERRORS_LINK: 'overviewVersionErrorsLink',
+  VERSION_SESSIONS_LINK: 'overviewVersionSessionsLink',
+  VERSION_ERROR_GROUP_LINK: 'overviewVersionErrorGroupLink',
+  VERSION_BASELINE: 'overviewVersionBaseline',
   DISCOVER_LINK: 'overviewDiscoverLink',
   FRUSTRATION_DASHBOARD_LINK: 'overviewFrustrationDashboardLink',
   BROWSER_FILTER: 'overviewBrowserFilter',
@@ -302,6 +316,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   BROWSER_FILTER: 'sessionsBrowserFilter',
   OS_FILTER: 'sessionsOsFilter',
   COUNTRY_FILTER: 'sessionsCountryFilter',
+  APP_VERSION_FILTER: 'sessionsAppVersionFilter',
   ENTRY_PAGE_FILTER: 'sessionsEntryPageFilter',
   ALL_FILTERS: 'sessionsAllFilters',
   ALL_FILTERS_APPLY: 'sessionsAllFiltersApply',
