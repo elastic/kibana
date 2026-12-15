@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { OutputParserException } from '@langchain/core/output_parsers';
 import { INVALID_SPAN_CONTEXT, TraceFlags, trace } from '@opentelemetry/api';
 import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
@@ -271,15 +272,11 @@ describe('aiPromptStepDefinition', () => {
           },
         };
 
-        const mockStructuredResponse = {
-          response: {
+        mockRunnable.invoke.mockResolvedValue({
+          parsed: {
             summary: 'This is a summary',
             sentiment: 'positive',
           },
-        };
-
-        mockRunnable.invoke.mockResolvedValue({
-          parsed: mockStructuredResponse,
           raw: {
             response_metadata: { tokens_used: 150 },
           },
@@ -291,13 +288,8 @@ describe('aiPromptStepDefinition', () => {
           {
             type: 'object',
             properties: {
-              response: {
-                type: 'object',
-                properties: {
-                  summary: { type: 'string' },
-                  sentiment: { type: 'string' },
-                },
-              },
+              summary: { type: 'string' },
+              sentiment: { type: 'string' },
             },
           },
           {
@@ -331,7 +323,7 @@ describe('aiPromptStepDefinition', () => {
           input: { ...mockContext.input, schema: { type: 'object', properties: {} } },
         };
         mockRunnable.invoke.mockResolvedValue({
-          parsed: { response: {} },
+          parsed: {},
           raw: {
             response_metadata: { model: 'm' },
             usage_metadata: {
@@ -403,6 +395,7 @@ describe('aiPromptStepDefinition', () => {
                 items: { type: 'string' },
               },
             },
+            required: ['response'],
           },
           {
             name: 'extract_structured_response',
@@ -415,6 +408,54 @@ describe('aiPromptStepDefinition', () => {
           output: expect.objectContaining({
             content: ['item1', 'item2', 'item3'],
           }),
+        });
+      });
+
+      describe('when the model returns output that does not match the schema', () => {
+        const contextWithSchema = () => ({
+          ...mockContext,
+          input: {
+            ...mockContext.input,
+            schema: { type: 'object', properties: { verdict: { type: 'string' } } },
+          },
+        });
+
+        it('retries once after a parse error', async () => {
+          mockRunnable.invoke
+            .mockRejectedValueOnce(new OutputParserException('invalid tool call arguments'))
+            .mockResolvedValueOnce({ parsed: { verdict: 'tp' }, raw: { response_metadata: {} } });
+
+          const result = await handler(contextWithSchema());
+
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
+          expect(result.output.content).toEqual({ verdict: 'tp' });
+        });
+
+        it('retries once when no structured response was parsed', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({ parsed: null, raw: { response_metadata: {} } })
+            .mockResolvedValueOnce({ parsed: { verdict: 'fp' }, raw: { response_metadata: {} } });
+
+          const result = await handler(contextWithSchema());
+
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
+          expect(result.output.content).toEqual({ verdict: 'fp' });
+        });
+
+        it('fails the step when the retry does not match either', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({ parsed: null, raw: { response_metadata: {} } })
+            .mockRejectedValueOnce(new OutputParserException('invalid tool call arguments'));
+
+          await expect(handler(contextWithSchema())).rejects.toThrow('invalid tool call arguments');
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
+        });
+
+        it('fails the step without a retry on other errors', async () => {
+          mockRunnable.invoke.mockRejectedValueOnce(new Error('connector unavailable'));
+
+          await expect(handler(contextWithSchema())).rejects.toThrow('connector unavailable');
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(1);
         });
       });
     });

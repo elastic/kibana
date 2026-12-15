@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { OutputParserException } from '@langchain/core/output_parsers';
 import { isSpanContextValid, trace } from '@opentelemetry/api';
 import { ByteSizeValue } from '@kbn/config-schema';
 import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
@@ -61,6 +62,11 @@ const buildMetadata = (
     },
   };
 };
+
+const STRUCTURED_OUTPUT_ATTEMPTS = 2;
+
+const isObjectSchema = (schema: unknown): schema is Record<string, unknown> =>
+  typeof schema === 'object' && schema !== null && (schema as { type?: unknown }).type === 'object';
 
 /**
  * Parses a `max-step-size` value (e.g. `"10mb"` or a raw byte count) into bytes, the same way the
@@ -284,16 +290,15 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
       ];
 
       if (context.input.schema) {
+        const { schema } = context.input;
+        // withStructuredOutput needs an object schema, so other schemas (an array, for example) are
+        // wrapped in `response` and unwrapped below. Object schemas are sent as is: models often
+        // drop an optional wrapper around an object and return its fields at the top level.
+        const wrapped = !isObjectSchema(schema);
         const runnable = chatModel.withStructuredOutput(
-          {
-            type: 'object',
-            properties: {
-              // withStructuredOutput fails if outputSchema is not an object.
-              // for example, if the user expects an array, we wrap it into an object here
-              // and then unwrap it below
-              response: context.input.schema,
-            },
-          },
+          wrapped
+            ? { type: 'object', properties: { response: schema }, required: ['response'] }
+            : schema,
           {
             name: 'extract_structured_response',
             includeRaw: true,
@@ -301,19 +306,32 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
           }
         );
 
-        const invocationResult = await runnable.invoke(modelInput, {
-          signal: context.abortSignal,
-        });
-        return {
-          // We modify the output to match the expected schema
-          // For now, structured output flow does not output response_metadata,
-          // so we only return the content here, but looking ahead we might have response_metadata returned,
-          // so we keep the same output structure with potential response_metadata addition in the future.
-          output: {
-            content: invocationResult.parsed.response,
-            metadata: buildMetadata(invocationResult.raw, resolvedConnectorId),
-          },
-        };
+        for (let attempt = 1; attempt <= STRUCTURED_OUTPUT_ATTEMPTS; attempt++) {
+          let invocationResult: { parsed: Record<string, unknown> | null; raw: MessageWithUsage };
+          try {
+            invocationResult = await runnable.invoke(modelInput, {
+              signal: context.abortSignal,
+            });
+          } catch (error) {
+            if (
+              !(error instanceof OutputParserException) ||
+              attempt === STRUCTURED_OUTPUT_ATTEMPTS
+            ) {
+              throw error;
+            }
+            continue;
+          }
+          const { parsed, raw } = invocationResult;
+          if (parsed) {
+            return {
+              output: {
+                content: wrapped ? parsed.response : parsed,
+                metadata: buildMetadata(raw, resolvedConnectorId),
+              },
+            };
+          }
+        }
+        throw new Error('The model did not return a response that matches the schema');
       }
 
       const invocationResult = await chatModel.invoke(modelInput, {
