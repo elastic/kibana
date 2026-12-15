@@ -180,6 +180,7 @@ describe('WorkflowExecutionDetails', () => {
       hasWorkflowsExecute: true,
       hasWorkflowsRead: true,
       missingPrivileges: EMPTY_MISSING_PRIVILEGES,
+      missingReadPrivileges: EMPTY_MISSING_PRIVILEGES,
     });
   });
 
@@ -233,7 +234,11 @@ describe('WorkflowExecutionDetails', () => {
         hasWorkflowsExecute: false,
         hasWorkflowsRead: false,
         missingPrivileges: {
-          featurePrivileges: [['workflowsManagement', ['read', 'execute']]],
+          featurePrivileges: [['workflowsManagement', ['execute']]],
+          indexPrivileges: [],
+        },
+        missingReadPrivileges: {
+          featurePrivileges: [['workflowsManagement', ['read']]],
           indexPrivileges: [],
         },
       });
@@ -252,7 +257,11 @@ describe('WorkflowExecutionDetails', () => {
         hasWorkflowsExecute: false,
         hasWorkflowsRead: false,
         missingPrivileges: {
-          featurePrivileges: [['workflowsManagement', ['read', 'execute']]],
+          featurePrivileges: [['workflowsManagement', ['execute']]],
+          indexPrivileges: [],
+        },
+        missingReadPrivileges: {
+          featurePrivileges: [['workflowsManagement', ['read']]],
           indexPrivileges: [],
         },
       });
