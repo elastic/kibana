@@ -212,7 +212,9 @@ describe('createRecallService', () => {
         memory({ id: 'memory-2' }),
       ]);
 
-      const { results } = await recall({ include: ['session_memory'] });
+      const {
+        response: { results },
+      } = await recall({ include: ['session_memory'] });
 
       expect(results[0]).toEqual(
         expect.objectContaining({
