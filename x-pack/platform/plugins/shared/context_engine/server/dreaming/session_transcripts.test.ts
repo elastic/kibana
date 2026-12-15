@@ -206,9 +206,10 @@ describe('readSessionTranscripts', () => {
         {
           id: 'session:session-1/turn-1',
           type: 'session.turn',
-          title: 'Agent conversation, turn ending 2026-11-16T09:00:00.000Z',
+          title: 'Agent conversation, turn ending 2026-11-16T08:59:00.000Z',
           content: 'User: I always want vegetarian meals.\nAssistant: Noted.',
           updated_at: '2026-11-16T09:00:00.000Z',
+          occurred_at: '2026-11-16T08:59:00.000Z',
           attributes: { 'session.id': 'session-1', 'session.turn_id': 'turn-1' },
           permissions: { kibana: { privileges: [{ space: 'team-a' }] } },
         },
@@ -216,6 +217,73 @@ describe('readSessionTranscripts', () => {
       resume_from: params.until,
       skipped: 0,
     });
+  });
+
+  it('falls back to when the turn was saved when no event has a usable event_at', async () => {
+    given(
+      [position('turn-1', 'turn-1-u')],
+      [
+        {
+          ...turnOf('turn-1', 'I visited MoMA yesterday.'),
+          events: [
+            event({
+              type: 'user',
+              id: 'turn-1-u',
+              content: 'I visited MoMA yesterday.',
+              turn_id: 'turn-1',
+              event_at: 'not a date',
+            }),
+          ],
+        },
+      ]
+    );
+
+    const { memories } = await readSessionTranscripts(params);
+
+    expect(memories[0]).toEqual(
+      expect.objectContaining({
+        title: 'Agent conversation, turn ending 2026-11-16T09:00:00.000Z',
+        updated_at: '2026-11-16T09:00:00.000Z',
+      })
+    );
+    expect(memories[0]).not.toHaveProperty('occurred_at');
+  });
+
+  it('tells when a turn happened by its latest event_at, apart from when it was saved', async () => {
+    given(
+      [position('turn-1', 'turn-1-u')],
+      [
+        {
+          ...turnOf('turn-1', 'I visited MoMA yesterday.'),
+          events: [
+            event({
+              type: 'user',
+              id: 'turn-1-u',
+              content: 'I visited MoMA yesterday.',
+              turn_id: 'turn-1',
+              event_at: '2023-01-08T10:00:00+01:00',
+            }),
+            event({
+              type: 'assistant',
+              id: 'turn-1-a',
+              content: 'Noted.',
+              turn_id: 'turn-1',
+              event_at: '2023-01-08T10:30:00+01:00',
+            }),
+          ],
+        },
+      ]
+    );
+
+    const { memories } = await readSessionTranscripts(params);
+
+    expect(memories[0]).toEqual(
+      expect.objectContaining({
+        title: 'Agent conversation, turn ending 2023-01-08T09:30:00.000Z',
+        updated_at: '2026-11-16T09:00:00.000Z',
+        occurred_at: '2023-01-08T09:30:00.000Z',
+      })
+    );
   });
 
   it('counts turns nobody spoke in as skipped', async () => {

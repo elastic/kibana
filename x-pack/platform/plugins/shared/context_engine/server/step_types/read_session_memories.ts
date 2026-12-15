@@ -23,7 +23,7 @@ const titleOf = (content: string): string => labelOf(content) ?? '';
 
 /** A session memory shaped as the memories dreaming reads, visible in the space. */
 export const toMemory = (
-  { id, sessionId, content, attributes, revisedAt }: SessionMemory,
+  { id, sessionId, content, attributes, occurredAt, revisedAt }: SessionMemory,
   spaceId: string
 ): ReadSessionMemoriesOutput['memories'][number] => ({
   id: `${SESSION_MEMORY_ID_PREFIX}${id}`,
@@ -31,6 +31,7 @@ export const toMemory = (
   title: titleOf(content),
   content,
   updated_at: revisedAt,
+  ...(occurredAt !== undefined && { occurred_at: occurredAt }),
   attributes: { ...attributes, 'session.id': sessionId },
   permissions: { kibana: { privileges: [{ space: spaceId }] } },
 });

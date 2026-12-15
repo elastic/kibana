@@ -1,5 +1,5 @@
 {
-  "sha1": "a0988768bf6b9558dde677ad85d98418b55ecd79",
+  "sha1": "8a6519defea688e4c6a7d1092e936142714b76d9",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -184,6 +184,71 @@
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_outranked.spec.ts",
         "line": 38,
         "column": 11
+      }
+    },
+    {
+      "id": "6e61113a6ce98c2-05a6ab0d06a60f7",
+      "title": "Search boost create and edit creates and edits an indices profile",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
+        "line": 53,
+        "column": 61
+      }
+    },
+    {
+      "id": "6e61113a6ce98c2-24f654bb186f5a6",
+      "title": "Search boost create and edit creates and edits a data streams profile",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
+        "line": 95,
+        "column": 13
+      }
+    },
+    {
+      "id": "6e61113a6ce98c2-5f99df00a5fa8f9",
+      "title": "Search boost create and edit creates and edits a rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
+        "line": 127,
+        "column": 34
+      }
+    },
+    {
+      "id": "6e61113a6ce98c2-595e515f3bf1183",
+      "title": "Search boost create and edit creates a rule for the profile it just created with \"Save and create rule\"",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
+        "line": 156,
+        "column": 24
+      }
+    },
+    {
+      "id": "6e61113a6ce98c2-7b79b6ba703dd86",
+      "title": "Search boost create and edit creates a profile from the rule form and uses it in the rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
+        "line": 189,
+        "column": 8
       }
     },
     {

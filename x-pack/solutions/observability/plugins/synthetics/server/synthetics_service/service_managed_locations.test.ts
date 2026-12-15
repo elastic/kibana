@@ -1788,4 +1788,39 @@ describe('ServiceManagedLocations', () => {
       expect(logger.debug).not.toHaveBeenCalled();
     });
   });
+
+  describe('inspectMonitor', () => {
+    beforeEach(() => {
+      mockLicense();
+    });
+
+    it('uses a redacted placeholder for output.api_key without reading the live service key', async () => {
+      const { service, locations } = getMockedService();
+      const getApiKeySpy = jest.spyOn(apiKeys, 'getAPIKeyForSyntheticsService');
+      (service.getOutput as jest.Mock).mockClear();
+
+      const result = await service.inspectMonitor(
+        {
+          monitor: getFakePayload([locations[0]]) as any,
+          configId: 'cfg-1',
+          spaceId: 'default',
+          params: {},
+        },
+        []
+      );
+
+      expect(service.getOutput).not.toHaveBeenCalled();
+      expect(getApiKeySpy).not.toHaveBeenCalled();
+      expect(result).toHaveLength(1);
+      expect(result?.[0].output.api_key).toBe('********');
+      expect(JSON.stringify(result)).not.toContain('i:k');
+    });
+
+    it('returns null for null or empty config', async () => {
+      const { service } = getMockedService();
+
+      expect(await service.inspectMonitor(null, [])).toBeNull();
+      expect(await service.inspectMonitor({} as any, [])).toBeNull();
+    });
+  });
 });
