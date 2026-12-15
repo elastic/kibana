@@ -219,6 +219,13 @@ describe('createMonitorRequestBody', () => {
 });
 
 describe('editMonitorRequestBody', () => {
+  it('accepts a cron schedule as the API returns it, with the derived number and unit', () => {
+    const fromGet = {
+      schedule: { number: '1440', unit: 'm', cron: '0 9 * * *', timezone: 'Asia/Kolkata' },
+    };
+    expect(editMonitorRequestBody.parse(fromGet)).toEqual(fromGet);
+  });
+
   it('accepts a partial patch without type or name', () => {
     expect(editMonitorRequestBody.parse({ enabled: false })).toEqual({ enabled: false });
   });
