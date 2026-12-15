@@ -8,23 +8,19 @@
 import React from 'react';
 import { Redirect, useParams } from 'react-router-dom';
 import { AI_INDEX_CREATED_LOCATION_STATE } from '../ai_index_created_location_state';
-import { useSetupWizardEnabled } from '../hooks/use_setup_wizard_enabled';
-import { getAiIndexDetailPath, getAiIndexSettingsPath } from '../paths';
+import { getAiIndexDetailPath } from '../paths';
 
 /**
  * The page that used to set up dreaming for a new AI index. Dreaming is now set up in the setup
- * wizard, which a new AI index opens on its Overview, or in Settings, where dreaming starts as not
- * set up. The old link lands on the same place the create flow does.
+ * wizard, which a new AI index opens on its Overview. The old link lands on the same place the
+ * create flow does.
  */
 export const DreamingTemplateRedirect = () => {
   const { id: aiIndexId } = useParams<{ id: string }>();
-  const isSetupWizardEnabled = useSetupWizardEnabled();
 
-  return isSetupWizardEnabled ? (
+  return (
     <Redirect
       to={{ pathname: getAiIndexDetailPath(aiIndexId), state: AI_INDEX_CREATED_LOCATION_STATE }}
     />
-  ) : (
-    <Redirect to={getAiIndexSettingsPath(aiIndexId)} />
   );
 };

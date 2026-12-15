@@ -79,7 +79,6 @@ export const MSearchTable = ({
           },
         },
         contentTypes: [
-          { contentTypeId: 'map' },
           { contentTypeId: 'visualization' },
           { contentTypeId: 'lens' },
           { contentTypeId: 'search' },

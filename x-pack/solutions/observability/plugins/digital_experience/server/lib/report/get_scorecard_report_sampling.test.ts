@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../common/indices';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -34,6 +35,7 @@ describe('getScorecardReport with sampled sessions', () => {
 
     const report = await getScorecardReport({
       esClient,
+      indices: LOCAL_INDICES,
       serviceName: 'shop',
       start: 10 * HOUR,
       end: 12 * HOUR,

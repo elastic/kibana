@@ -53,7 +53,6 @@ export class ProposalsPlugin implements Plugin<
   // read only from start() onwards; the getter asserts that ordering.
   private proposalsService?: ProposalsService;
   private proposalPrivileges?: ProposalPrivilegesChecker;
-  private spaces?: ProposalsStartDependencies['spaces'];
   private resolveUser?: ResolveProposalUser;
   private resolveWorkerUser?: ResolveWorkerUser;
 
@@ -150,7 +149,6 @@ export class ProposalsPlugin implements Plugin<
   }
 
   start(coreStart: CoreStart, plugins: ProposalsStartDependencies): ProposalsPluginStart {
-    this.spaces = plugins.spaces;
     this.resolveUser = createProposalUserResolver({
       userProfile: coreStart.userProfile,
       security: coreStart.security,
@@ -252,7 +250,7 @@ export class ProposalsPlugin implements Plugin<
   }
 
   private getSpaceId(request: KibanaRequest): string {
-    return this.spaces?.spacesService.getSpaceId(request) ?? 'default';
+    return request.spaceId;
   }
 
   /**

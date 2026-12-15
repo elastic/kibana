@@ -45,9 +45,14 @@ const getSummariesWebVitals = ({
   environment,
   filters = {},
   kuery,
+  indices,
 }: GetOtelOverviewParams) =>
   canReadSummaries(filters, kuery) && summariesCoverPeriod(start, end, summaries)
-    ? getSessionsWebVitals(esClient, { serviceName, start, end, environment, filters }, signal)
+    ? getSessionsWebVitals(
+        esClient,
+        { serviceName, start, end, environment, filters, indices },
+        signal
+      )
     : undefined;
 
 const searchOtelOverview = async (

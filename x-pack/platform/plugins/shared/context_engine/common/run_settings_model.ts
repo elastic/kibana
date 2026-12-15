@@ -301,6 +301,13 @@ export const DREAMING_CONFIG_MODEL: Record<DreamingConfigKey, RunSettingModelEnt
       heavy: TIER_PRESETS.heavy.depth?.neighbors,
     },
   },
+  'maintenance.conflict_resolution': {
+    key: 'maintenance.conflict_resolution',
+    group: 'effort_and_cost',
+    level: 'api_only',
+    intent: 'dreaming.maintenance.conflict_resolution',
+    targets: ['tidy_up'],
+  },
   'maintenance.sweep_size': {
     key: 'maintenance.sweep_size',
     group: 'effort_and_cost',

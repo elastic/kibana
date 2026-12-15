@@ -64,7 +64,6 @@ describe('run settings routes', () => {
       } as unknown as IRouter,
       logger: loggingSystemMock.createLogger(),
       getRunSettingsService: () => service,
-      getSpaces: async () => undefined,
       isMemoryEnabled: async () => true,
     });
   });

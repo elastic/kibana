@@ -96,9 +96,18 @@ describe('countsTowardRetryBound', () => {
 describe('writeHuntEvidence', () => {
   const logger = loggingSystemMock.createLogger();
   const makeEsClient = (
-    stored?: Array<{ space_id: string; coverage_pending: boolean; hunt_retry_count?: number }>
+    stored?: Array<{
+      space_id: string;
+      coverage_pending: boolean;
+      hunt_retry_count?: number;
+      last_hunt_status?: string;
+    }>,
+    result?: 'updated' | 'noop'
   ) => ({
-    update: jest.fn().mockResolvedValue(stored ? { get: { _source: { evidence: stored } } } : {}),
+    update: jest.fn().mockResolvedValue({
+      ...(result ? { result } : {}),
+      ...(stored ? { get: { _source: { evidence: stored } } } : {}),
+    }),
   });
   const write = (esClient: ReturnType<typeof makeEsClient>, params: WriteHuntEvidenceParams) =>
     writeHuntEvidence(esClient as never, params, logger);
@@ -252,7 +261,7 @@ describe('writeHuntEvidence', () => {
   it('writes nothing for a retryable run with no hit that searched nothing', async () => {
     const esClient = makeEsClient();
 
-    await write(esClient, {
+    const result = await write(esClient, {
       spaceId: 'default',
       reportId: 'report-1',
       runId: 'run-1',
@@ -263,6 +272,7 @@ describe('writeHuntEvidence', () => {
     });
 
     expect(esClient.update).not.toHaveBeenCalled();
+    expect(result).toEqual({ settledByCap: false, keptHit: false, recorded: false });
   });
 
   it('unions the searched ids into the ledger rather than replacing it, within the cap', async () => {
@@ -560,6 +570,173 @@ describe('writeHuntEvidence', () => {
     });
   });
 
+  describe('a hunt child that gave up waiting for the coordinator', () => {
+    const gaveUp = {
+      spaceId: 'default',
+      reportId: 'report-1',
+      runId: 'run-1',
+      hasConfirmedHit: false,
+      completeness: 'incomplete_retryable' as const,
+      totalHits: 0,
+      gaveUp: true,
+    };
+
+    it('records the attempt even though it searched nothing and left nothing pending', async () => {
+      const esClient = makeEsClient();
+
+      await write(esClient, gaveUp);
+
+      expect(esClient.update).toHaveBeenCalledTimes(1);
+      expect(esClient.update.mock.calls[0][0].script.params).toEqual(
+        expect.objectContaining({
+          stamp: false,
+          coverage_pending: true,
+          count_run: true,
+          searched_technique_ids: [],
+          pending_technique_ids: null,
+          last_hunt_status: 'incomplete',
+          max_retries: MAX_HUNT_RETRY_ATTEMPTS,
+        })
+      );
+    });
+
+    it('leaves the report eligible while it is under the retry bound', async () => {
+      const esClient = makeEsClient([
+        { space_id: 'default', coverage_pending: true, hunt_retry_count: 1 },
+      ]);
+
+      expect(await write(esClient, gaveUp)).toEqual({
+        settledByCap: false,
+        keptHit: false,
+        recorded: true,
+      });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('reports the retirement once the attempt reaches the retry bound', async () => {
+      const esClient = makeEsClient([
+        { space_id: 'default', coverage_pending: false, hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS },
+      ]);
+
+      expect(await write(esClient, gaveUp)).toEqual({
+        settledByCap: true,
+        keptHit: false,
+        recorded: true,
+      });
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('retired as incomplete'));
+    });
+
+    it('says the report keeps a hit an earlier run recorded when the attempt retired it', async () => {
+      const esClient = makeEsClient([
+        {
+          space_id: 'default',
+          coverage_pending: false,
+          hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
+          last_hunt_status: 'hit',
+        },
+      ]);
+
+      expect(await write(esClient, gaveUp)).toEqual({
+        settledByCap: true,
+        keptHit: true,
+        recorded: true,
+      });
+    });
+
+    it('ignores the result fields a give-up sends, and records only the attempt', async () => {
+      const esClient = makeEsClient([
+        { space_id: 'default', coverage_pending: true, last_hunt_status: 'hit' },
+      ]);
+
+      const result = await write(esClient, {
+        ...gaveUp,
+        hasConfirmedHit: true,
+        completeness: 'complete',
+        totalHits: 5,
+        searchedTechniqueIds: ['T1001'],
+        pendingTechniqueIds: ['T1002'],
+        replayedWholeReport: true,
+        retryableReasons: ['index_unavailable'],
+      });
+
+      expect(esClient.update.mock.calls[0][0].script.params).toEqual(
+        expect.objectContaining({
+          stamp: false,
+          coverage_pending: true,
+          count_run: true,
+          gave_up: true,
+          last_hunt_status: 'incomplete',
+          last_hunt_event_hit_count: 0,
+          searched_technique_ids: [],
+          pending_technique_ids: null,
+          replayed_whole_report: false,
+        })
+      );
+      expect(result).toEqual({ settledByCap: false, keptHit: true, recorded: true });
+    });
+
+    it('tells the script it is a give-up, and only for a give-up', async () => {
+      const gaveUpClient = makeEsClient();
+      await write(gaveUpClient, gaveUp);
+      const finishedClient = makeEsClient();
+      await write(finishedClient, { ...gaveUp, gaveUp: false, searchedTechniqueIds: ['T1001'] });
+
+      expect(gaveUpClient.update.mock.calls[0][0].script.params.gave_up).toBe(true);
+      expect(finishedClient.update.mock.calls[0][0].script.params.gave_up).toBe(false);
+    });
+
+    it('says nothing was recorded when the report was already settled, so the write changed nothing', async () => {
+      const esClient = makeEsClient(
+        [
+          {
+            space_id: 'default',
+            coverage_pending: false,
+            hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
+          },
+        ],
+        'noop'
+      );
+
+      expect(await write(esClient, gaveUp)).toEqual({
+        settledByCap: false,
+        keptHit: false,
+        recorded: false,
+      });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('says the attempt was recorded when it counted on a report that is not settled', async () => {
+      const esClient = makeEsClient(
+        [{ space_id: 'default', coverage_pending: true, hunt_retry_count: 1 }],
+        'updated'
+      );
+
+      expect(await write(esClient, gaveUp)).toEqual({
+        settledByCap: false,
+        keptHit: false,
+        recorded: true,
+      });
+    });
+  });
+
+  it('does not call a hit the run confirmed itself a kept hit', async () => {
+    const esClient = makeEsClient([
+      { space_id: 'default', coverage_pending: true, last_hunt_status: 'hit' },
+    ]);
+
+    const result = await write(esClient, {
+      spaceId: 'default',
+      reportId: 'report-1',
+      runId: 'run-1',
+      hasConfirmedHit: true,
+      completeness: 'incomplete_retryable',
+      totalHits: 2,
+      searchedTechniqueIds: ['T1001'],
+    });
+
+    expect(result).toEqual({ settledByCap: false, keptHit: false, recorded: true });
+  });
+
   it('warns when the cap settled a run that wanted to continue', async () => {
     const esClient = makeEsClient([{ space_id: 'default', coverage_pending: false }]);
 
@@ -574,7 +751,7 @@ describe('writeHuntEvidence', () => {
     });
 
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('coverage was settled'));
-    expect(result).toEqual({ settledByCap: true });
+    expect(result).toEqual({ settledByCap: true, keptHit: false, recorded: true });
   });
 
   it('does not warn when the run is still pending, or when it never wanted to continue', async () => {
@@ -601,7 +778,7 @@ describe('writeHuntEvidence', () => {
     });
 
     expect(logger.warn).not.toHaveBeenCalled();
-    expect(stillPending).toEqual({ settledByCap: false });
-    expect(finished).toEqual({ settledByCap: false });
+    expect(stillPending).toEqual({ settledByCap: false, keptHit: false, recorded: true });
+    expect(finished).toEqual({ settledByCap: false, keptHit: false, recorded: true });
   });
 });

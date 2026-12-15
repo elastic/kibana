@@ -13,6 +13,7 @@ export const CONTEXT_ENGINE_PATHS = {
   /** A selected Knowledge document: backing index in the path, document id in `?doc=`. */
   detailKnowledgeDocument: '/ai_index/:id/knowledge_documents/:index',
   detailSettings: '/ai_index/:id/settings',
+  /** The page that used to set up dreaming; it redirects to the AI index Overview. */
   dreamingTemplate: '/ai_index/:id/dreaming_template',
 } as const;
 

@@ -10,8 +10,8 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { action } from '@storybook/addon-actions';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
 
-import type { BoostLimits } from '../../../common/profile_validation';
 import type {
+  BoostLimitsByType,
   BoostRuleMatch,
   DataStreamsBoostProfile,
   IndicesBoostProfile,
@@ -33,7 +33,10 @@ import {
 
 const GIB = 1024 ** 3;
 
-const BOOST_LIMITS: Readonly<BoostLimits> = { minBoost: 1, maxBoost: 19, integersOnly: true };
+const BOOST_LIMITS: BoostLimitsByType = {
+  indices: { minBoost: 1, maxBoost: 19, integersOnly: true },
+  data_streams: { minBoost: 1, maxBoost: 19, integersOnly: true },
+};
 
 const INDICES_PROFILE: IndicesBoostProfile = {
   name: 'storefront-search',
@@ -138,7 +141,7 @@ type Story = StoryObj<ProfileFlyoutProps>;
 export const Create: Story = {};
 
 export const CreateWithRatioLimit: Story = {
-  args: { limits: { ...BOOST_LIMITS, maxRatio: 4 } },
+  args: { limits: { ...BOOST_LIMITS, indices: { ...BOOST_LIMITS.indices, maxRatio: 4 } } },
 };
 
 /** From the rule flyout's "Create profile" link, with the type of the rule's selected profile. */

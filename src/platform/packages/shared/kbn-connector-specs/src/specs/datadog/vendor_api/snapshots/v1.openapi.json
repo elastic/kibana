@@ -5,7 +5,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/APIErrorResponse"
+              "$ref": "#/components/schemas/JSONAPIErrorResponse"
             }
           }
         },
@@ -50,6 +50,15 @@
         "required": [
           "errors"
         ],
+        "type": "object"
+      },
+      "AuthenticationValidationResponse": {
+        "properties": {
+          "valid": {
+            "readOnly": true,
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "Creator": {
@@ -201,6 +210,58 @@
         ],
         "nullable": true,
         "type": "string"
+      },
+      "JSONAPIErrorItem": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "source": {
+            "$ref": "#/components/schemas/JSONAPIErrorItemSource"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "JSONAPIErrorItemSource": {
+        "properties": {
+          "header": {
+            "type": "string"
+          },
+          "parameter": {
+            "type": "string"
+          },
+          "pointer": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "JSONAPIErrorResponse": {
+        "properties": {
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/JSONAPIErrorItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "errors"
+        ],
+        "type": "object"
       },
       "MatchingDowntime": {
         "properties": {
@@ -2320,6 +2381,39 @@
             "AuthZ": [
               "timeseries_query"
             ]
+          }
+        ]
+      }
+    },
+    "/api/v1/validate": {
+      "get": {
+        "operationId": "Validate",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationValidationResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/APIErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsResponse"
+          }
+        },
+        "security": [
+          {
+            "apiKeyAuth": []
           }
         ]
       }

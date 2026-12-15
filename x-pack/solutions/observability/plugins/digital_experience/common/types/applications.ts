@@ -32,6 +32,7 @@ export const APPLICATION_TAB_IDS = [
   'network',
   'reports',
   'crashes',
+  'alerts',
 ] as const;
 
 export type ApplicationTabId = (typeof APPLICATION_TAB_IDS)[number];
@@ -43,6 +44,7 @@ export const WEB_APPLICATION_TAB_IDS = [
   'errors',
   'network',
   'reports',
+  'alerts',
 ] as const satisfies readonly ApplicationTabId[];
 
 export type WebApplicationTabId = (typeof WEB_APPLICATION_TAB_IDS)[number];
@@ -51,6 +53,7 @@ export type WebApplicationTabId = (typeof WEB_APPLICATION_TAB_IDS)[number];
 export const MOBILE_APPLICATION_TAB_IDS = [
   'overview',
   'crashes',
+  'alerts',
 ] as const satisfies readonly ApplicationTabId[];
 
 export type MobileApplicationTabId = (typeof MOBILE_APPLICATION_TAB_IDS)[number];

@@ -14,7 +14,6 @@ import type {
 } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { isResponseError } from '@kbn/es-errors';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import {
   AI_INDEX_INTERNAL_API_VERSION,
@@ -104,13 +103,11 @@ export const registerRunSettingsRoutes = ({
   router,
   logger,
   getRunSettingsService,
-  getSpaces,
   isMemoryEnabled,
 }: {
   router: IRouter;
   logger: Logger;
   getRunSettingsService: () => RunSettingsService;
-  getSpaces: () => Promise<SpacesPluginStart | undefined>;
   isMemoryEnabled: (request: KibanaRequest) => Promise<boolean>;
 }) => {
   router.versioned
@@ -129,7 +126,7 @@ export const registerRunSettingsRoutes = ({
       },
       withContextEngineFeatureFlag(async (_ctx, request, response) => {
         const { aiIndexId } = request.params;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const body = await getRunSettingsService().get({
             aiIndexId,
@@ -168,7 +165,7 @@ export const registerRunSettingsRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         const memoryEnabled = await isMemoryEnabled(request);
         const isDryRun = request.query.dry_run === true;
         try {
@@ -220,7 +217,7 @@ export const registerRunSettingsRoutes = ({
         withContextEngineFeatureFlag(async (ctx, request, response) => {
           const auditLogger = (await ctx.core).security.audit.logger;
           const { aiIndexId } = request.params;
-          const spaceId = resolveSpaceId(await getSpaces(), request);
+          const spaceId = resolveSpaceId(request);
           try {
             const body = await getRunSettingsService()[action]({
               aiIndexId,
@@ -278,7 +275,7 @@ export const registerRunSettingsRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, workflowId } = request.params;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         try {
           const body = await getRunSettingsService().setWorkflowSchedule({
             aiIndexId,

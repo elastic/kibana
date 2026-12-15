@@ -1650,7 +1650,10 @@ export class AlertsClient {
     return ruleTypeIds;
   }
 
-  public async getAlertFields(ruleTypeIds: string[]): Promise<GetAlertFieldsResponseV1> {
+  public async getAlertFields(
+    ruleTypeIds: string[],
+    { includeEmptyFields = false }: { includeEmptyFields?: boolean } = {}
+  ): Promise<GetAlertFieldsResponseV1> {
     const allRuleTypesIds = this.getRuleTypeIds(ruleTypeIds);
 
     const authorizedRuleTypes = await this.authorization.getAllAuthorizedRuleTypesFindOperation({
@@ -1669,8 +1672,12 @@ export class AlertsClient {
     const indexPatternsFetcherAsScoped = new IndexPatternsFetcher(this.esClientScoped);
 
     const [specFields, descriptorFields] = await Promise.all([
-      getAlertFieldsFromIndexFetcher(indexPatternsFetcherAsScoped, siemIndices),
-      getAlertFieldsFromIndexFetcher(indexPatternsFetcherAsInternalUser, otherIndices),
+      getAlertFieldsFromIndexFetcher(indexPatternsFetcherAsScoped, siemIndices, includeEmptyFields),
+      getAlertFieldsFromIndexFetcher(
+        indexPatternsFetcherAsInternalUser,
+        otherIndices,
+        includeEmptyFields
+      ),
     ]);
 
     const uniqueFields = mergeUniqueFieldsByName(descriptorFields, specFields);
