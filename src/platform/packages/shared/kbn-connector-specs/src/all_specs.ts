@@ -127,3 +127,5 @@ export * from './specs/microsoft_entra_id/microsoft_entra_id';
 export * from './specs/cato/cato';
 export * from './specs/tenable_vm/tenable_vm';
 export * from './specs/netskope/netskope';
+export * from './specs/supabase/supabase';
+export * from './specs/cortex_xdr/cortex_xdr';

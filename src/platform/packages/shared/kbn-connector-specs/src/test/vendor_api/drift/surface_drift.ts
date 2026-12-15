@@ -28,6 +28,7 @@ export interface DriftIssue {
   readonly title: string;
   readonly body: string;
   readonly url: string;
+  readonly labels: readonly string[];
 }
 
 /** The GitHub calls surfacing needs, against one repository. */
@@ -44,6 +45,8 @@ export interface IssueTracker {
     changes: { title?: string; body?: string; state?: 'open' | 'closed' }
   ) => Promise<void>;
   readonly comment: (number: number, body: string) => Promise<void>;
+  /** Adds labels to an issue, keeping those it has. */
+  readonly addLabels: (number: number, labels: readonly string[]) => Promise<void>;
 }
 
 export type SurfaceActionKind =
@@ -90,6 +93,11 @@ export interface SurfaceDriftOptions {
   readonly dryRun: boolean;
   /** The teams owning a connector's folder, without the `@`, mentioned in its issue. */
   readonly ownersOf: (connector: string) => readonly string[];
+  /**
+   * The `Team:` labels of those teams, given to its issue so the repository's triage doesn't
+   * have to guess the team. Labels an issue already has are kept.
+   */
+  readonly teamLabelsOf?: (connector: string) => readonly string[];
   /** The connectors with vendor API artifacts; open issues of any other are closed. */
   readonly knownConnectors: ReadonlySet<string>;
   /** The build that ran the check, linked from comments. */
@@ -122,6 +130,7 @@ export const surfaceDrift = async ({
   repo,
   dryRun,
   ownersOf,
+  teamLabelsOf = () => [],
   knownConnectors,
   buildUrl,
   coverageDocuments,
@@ -198,10 +207,15 @@ export const surfaceDrift = async ({
       // version: what fails against it, or that the version it sends needs moving too.
       const render = outcome === 'issue' ? renderDriftIssue : renderNewerVersionIssue;
       const { title, body } = render(entry, { owners: ownersOf(connector), buildUrl });
+      const teamLabels = teamLabelsOf(connector);
       if (!existing) {
         let created: DriftIssue | undefined;
         await write(`create an issue for ${connector}: ${title}`, async () => {
-          created = await tracker.create({ title, body, labels: [DRIFT_ISSUE_LABEL] });
+          created = await tracker.create({
+            title,
+            body,
+            labels: [DRIFT_ISSUE_LABEL, ...teamLabels],
+          });
         });
         actions.push({ connector, action: 'created', ...(created ? { issue: created } : {}) });
       } else if (existing.state === 'closed') {
@@ -230,6 +244,15 @@ export const surfaceDrift = async ({
           );
         }
         actions.push({ connector, action: 'unchanged', issue: existing });
+      }
+      // An issue filed before its owners' labels were added, or since moved to another team.
+      const missing = existing
+        ? teamLabels.filter((label) => !existing.labels.includes(label))
+        : [];
+      if (existing && missing.length > 0) {
+        await write(`label #${existing.number} for ${connector}: ${missing.join(', ')}`, () =>
+          tracker.addLabels(existing.number, missing)
+        );
       }
     } catch (error) {
       log.warning(`${connector}: ${errorMessage(error)}`);

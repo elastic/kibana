@@ -304,6 +304,9 @@ export const SECTION_TITLES = {
   probes: i18n.translate('xpack.entityInventoryApp.performanceOverlay.section.probes', {
     defaultMessage: 'Probes',
   }),
+  alertCounts: i18n.translate('xpack.entityInventoryApp.performanceOverlay.section.alertCounts', {
+    defaultMessage: 'Alert counts',
+  }),
 } as const;
 
 export const ROW_PARTIAL_TITLE = i18n.translate(
