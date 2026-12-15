@@ -521,7 +521,7 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
 
     if (!credentials) {
       return {
-        error: `Export provider [${exportProviderId}] has no storage account key. Set the key on the Storage providers tab of the Elastic Defend policy`,
+        error: `Export provider [${exportProviderId}] has no usable storage account key. Set the key on the Storage providers tab of the Elastic Defend policy`,
       };
     }
 

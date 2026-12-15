@@ -281,7 +281,7 @@ export default function ({ getService }: FtrProviderContext) {
         .expect(400);
 
       expect(body.message).to.be(
-        `Export provider [${PROVIDER_WITHOUT_KEY.id}] has no storage account key. Set the key on the Storage providers tab of the Elastic Defend policy`
+        `Export provider [${PROVIDER_WITHOUT_KEY.id}] has no usable storage account key. Set the key on the Storage providers tab of the Elastic Defend policy`
       );
     });
 

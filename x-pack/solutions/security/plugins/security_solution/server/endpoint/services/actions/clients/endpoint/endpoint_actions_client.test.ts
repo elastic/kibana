@@ -430,12 +430,12 @@ describe('EndpointActionsClient', () => {
         );
       });
 
-      it('rejects with a 400 and the exact message when the provider has no stored account key, dispatching nor writing anything', async () => {
+      it('rejects with a 400 and the exact message when the provider has no usable account key, dispatching nor writing anything', async () => {
         setupExportProviderPolicy(PROVIDER, { hasAccountKey: false });
 
         await expect(callWithExport()).rejects.toMatchObject({
           statusCode: 400,
-          message: `Export provider [${PROVIDER.id}] has no storage account key. Set the key on the Storage providers tab of the Elastic Defend policy`,
+          message: `Export provider [${PROVIDER.id}] has no usable storage account key. Set the key on the Storage providers tab of the Elastic Defend policy`,
         });
 
         const fleetActionsClient =
