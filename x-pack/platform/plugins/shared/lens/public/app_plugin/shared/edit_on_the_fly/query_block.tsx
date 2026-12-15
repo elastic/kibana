@@ -8,10 +8,20 @@ import React from 'react';
 import { css } from '@emotion/react';
 
 import type { UseEuiTheme } from '@elastic/eui';
-import { EuiButtonIcon, EuiCodeBlock, EuiCopy, EuiToolTip } from '@elastic/eui';
+import { EuiButtonIcon, EuiCodeBlock, EuiCopy, EuiTitle, EuiToolTip } from '@elastic/eui';
 import { esql } from '@elastic/esql';
 import { i18n } from '@kbn/i18n';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
+
+export const QueryHeading: React.FunctionComponent<{ id?: string; children: React.ReactNode }> = ({
+  id,
+  children,
+}) => (
+  <EuiTitle size="xxs">
+    {/* A span, not an h*: the modal body is an EuiText, which restyles h1-h6. */}
+    <span id={id}>{children}</span>
+  </EuiTitle>
+);
 
 /** Long queries scroll inside the card so the modal keeps both options and its buttons in view. */
 const QUERY_MAX_HEIGHT = 160;

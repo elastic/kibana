@@ -19,7 +19,6 @@ import {
   EuiLink,
   EuiScreenReaderOnly,
   EuiSpacer,
-  EuiText,
   EuiToolTip,
   useEuiTheme,
 } from '@elastic/eui';
@@ -34,7 +33,7 @@ import {
 import { layerTypes } from '../../..';
 
 import type { ConvertibleLayer, QueryChoiceByLayerId, LayerType } from './esql_conversion_types';
-import { QueryBlock } from './query_block';
+import { QueryBlock, QueryHeading } from './query_block';
 import { DEFAULT_QUERY_CHOICE, hasQueryChoice, QueryChoice } from './query_choice';
 
 const typeLabels: Record<LayerType, (count: number) => string> = {
@@ -248,13 +247,19 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
         defaultMessage: 'Convert to ES|QL',
       })}
       confirmButtonDisabled={!isConfirmButtonEnabled}
+      // EUI's default maximum modal width: keeps it as wide with or without the query choice.
+      style={{ minInlineSize: euiTheme.breakpoint.m }}
       data-test-subj="lnsConvertToEsqlModal"
     >
       <p>
-        {i18n.translate('xpack.lens.config.queryModeWithAnnotationsDescription', {
-          defaultMessage:
-            'All data layers and query-based annotations in this visualization will be converted to ES|QL. Static annotations and reference lines will remain unchanged.',
-        })}{' '}
+        {layers.length === 1
+          ? i18n.translate('xpack.lens.config.queryModeSingleLayerDescription', {
+              defaultMessage: 'This visualization will be converted to use an ES|QL query.',
+            })
+          : i18n.translate('xpack.lens.config.queryModeMultiLayerDescription', {
+              defaultMessage:
+                'All data layers and query-based annotations in this visualization will be converted to use ES|QL queries. Static annotations and reference lines will remain unchanged.',
+            })}{' '}
         {/* TODO: Add link to docs */}
         <EuiLink href="" target="_blank" external={false}>
           {i18n.translate('xpack.lens.config.readMoreLinkText', {
@@ -266,7 +271,7 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
       <KbnWarningCallout
         size="s"
         title={i18n.translate('xpack.lens.config.queryModeWarningDescription', {
-          defaultMessage: `Once you save the chart after converting to ES|QL, you can't switch back.`,
+          defaultMessage: `Once you save this visualization, it can't be converted back.`,
         })}
       />
 
@@ -285,7 +290,7 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
         </>
       ) : null}
 
-      <EuiSpacer size="l" />
+      <EuiSpacer size={layers.length === 1 ? 'm' : 'l'} />
 
       {layers.length > 1 ? (
         <EuiBasicTable
@@ -309,15 +314,11 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
       ) : layers.length === 1 && layers[0].isConvertibleToEsql ? (
         <EuiFlexGroup direction="column" gutterSize="s">
           <EuiFlexItem grow={false}>
-            <EuiText size="xs" component="div">
-              <p>
-                <strong>
-                  {i18n.translate('xpack.lens.config.queryPreviewDescription', {
-                    defaultMessage: 'Query preview',
-                  })}
-                </strong>
-              </p>
-            </EuiText>
+            <QueryHeading>
+              {i18n.translate('xpack.lens.config.queryPreviewDescription', {
+                defaultMessage: 'Query preview',
+              })}
+            </QueryHeading>
           </EuiFlexItem>
           <EuiFlexItem>
             <QueryBlock query={layers[0].query} />

@@ -17,8 +17,10 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
-import { QueryBlock } from './query_block';
+import { QueryBlock, QueryHeading } from './query_block';
 import type { ConvertibleLayer, EsqlQueryChoice } from './esql_conversion_types';
+
+const HEADING_ID = 'lnsEsqlQueryChoiceHeading';
 
 /** The query selected when the modal opens. */
 export const DEFAULT_QUERY_CHOICE: EsqlQueryChoice = 'optimized';
@@ -31,7 +33,7 @@ export const hasQueryChoice = (layer: ConvertibleLayer): layer is LayerWithQuery
 
 interface ChoiceDisplay {
   title: string;
-  badge: { label: string; color: 'success' | 'hollow' };
+  badge?: { label: string; color: 'success' };
   explanation: string;
 }
 
@@ -48,21 +50,16 @@ const choiceDisplay: Record<EsqlQueryChoice, ChoiceDisplay> = {
     },
     explanation: i18n.translate('xpack.lens.config.optimizedQueryExplanation', {
       defaultMessage:
-        'Faster and easier to read, but shows all values instead of the top N, so the chart changes slightly.',
+        'This query skips the top values calculation, so it can perform better and is easier to read. The visualization changes slightly: it shows every value instead of only the top ones.',
     }),
   },
   exact: {
     title: i18n.translate('xpack.lens.config.exactQueryTitle', {
-      defaultMessage: 'Exact match',
+      defaultMessage: 'Exact query',
     }),
-    badge: {
-      label: i18n.translate('xpack.lens.config.exactQueryBadge', {
-        defaultMessage: 'Slower',
-      }),
-      color: 'hollow',
-    },
     explanation: i18n.translate('xpack.lens.config.exactQueryExplanation', {
-      defaultMessage: 'Matches the current chart exactly, but is much slower than the original.',
+      defaultMessage:
+        'Matches the current visualization exactly by calculating the top values, which can make it slower to run.',
     }),
   },
 };
@@ -79,49 +76,54 @@ export const QueryChoice: React.FunctionComponent<{
   ];
 
   return (
-    <EuiFormFieldset
-      legend={{
-        children: i18n.translate('xpack.lens.config.queryChoiceLegend', {
-          defaultMessage: 'ES|QL query options',
-        }),
-        display: 'hidden',
-      }}
-    >
-      {options.map(({ id, query }, index) => {
-        const { title, badge, explanation } = choiceDisplay[id];
-        return (
-          <React.Fragment key={id}>
-            {index > 0 ? <EuiSpacer size="s" /> : null}
-            <EuiCheckableCard
-              id={`lnsEsqlQueryChoice-${layer.id}-${id}`}
-              data-test-subj={`lnsEsqlQueryChoice-${id}`}
-              checkableType="radio"
-              name={`lnsEsqlQueryChoice-${layer.id}`}
-              value={id}
-              checked={id === selectedChoice}
-              onChange={() => onChange(id)}
-              label={
-                <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                  <EuiFlexItem grow={false}>{title}</EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <EuiBadge color={badge.color}>{badge.label}</EuiBadge>
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              }
-            >
-              {id === selectedChoice ? (
-                <>
-                  <QueryBlock query={query} />
-                  <EuiSpacer size="s" />
-                </>
-              ) : null}
-              <EuiText size="s" color="subdued">
-                <p>{explanation}</p>
-              </EuiText>
-            </EuiCheckableCard>
-          </React.Fragment>
-        );
-      })}
-    </EuiFormFieldset>
+    <>
+      <QueryHeading id={HEADING_ID}>
+        {i18n.translate('xpack.lens.config.queryChoiceLabel', {
+          defaultMessage: 'Choose the query to use',
+        })}
+      </QueryHeading>
+      <EuiSpacer size="s" />
+      <EuiFormFieldset aria-labelledby={HEADING_ID}>
+        {options.map(({ id, query }, index) => {
+          const { title, badge, explanation } = choiceDisplay[id];
+          return (
+            <React.Fragment key={id}>
+              {index > 0 ? <EuiSpacer size="s" /> : null}
+              <EuiCheckableCard
+                id={`lnsEsqlQueryChoice-${layer.id}-${id}`}
+                data-test-subj={`lnsEsqlQueryChoice-${id}`}
+                checkableType="radio"
+                name={`lnsEsqlQueryChoice-${layer.id}`}
+                value={id}
+                checked={id === selectedChoice}
+                onChange={() => onChange(id)}
+                label={
+                  <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                    <EuiFlexItem grow={false}>
+                      <strong>{title}</strong>
+                    </EuiFlexItem>
+                    {badge ? (
+                      <EuiFlexItem grow={false}>
+                        <EuiBadge color={badge.color}>{badge.label}</EuiBadge>
+                      </EuiFlexItem>
+                    ) : null}
+                  </EuiFlexGroup>
+                }
+              >
+                {id === selectedChoice ? (
+                  <>
+                    <QueryBlock query={query} />
+                    <EuiSpacer size="m" />
+                  </>
+                ) : null}
+                <EuiText size="s" color="subdued">
+                  <p>{explanation}</p>
+                </EuiText>
+              </EuiCheckableCard>
+            </React.Fragment>
+          );
+        })}
+      </EuiFormFieldset>
+    </>
   );
 };

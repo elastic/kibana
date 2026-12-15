@@ -105,6 +105,13 @@ describe('ConvertToEsqlModal', () => {
       expect(screen.getByText(/FROM datacommerce/)).toBeInTheDocument();
     });
 
+    it('describes the conversion of a single layer', () => {
+      renderComponent({ layers: [mockLayers[0]] });
+
+      expect(screen.getByText(/will be converted to use an ES\|QL query/)).toBeInTheDocument();
+      expect(screen.queryByText(/All data layers/)).not.toBeInTheDocument();
+    });
+
     it('calls onConfirm callback', () => {
       renderComponent({ layers: [mockLayers[0]] });
 
@@ -125,9 +132,9 @@ describe('ConvertToEsqlModal', () => {
       renderComponent({ layers: [layerWithChoice] });
 
       expect(screen.getByRole('radio', { name: /optimized query/i })).toBeChecked();
-      expect(screen.getByRole('radio', { name: /exact match/i })).not.toBeChecked();
+      expect(screen.getByRole('radio', { name: /exact query/i })).not.toBeChecked();
       expect(screen.getByText('Recommended')).toBeInTheDocument();
-      expect(screen.getByText('Slower')).toBeInTheDocument();
+      expect(screen.queryByText('Slower')).not.toBeInTheDocument();
       expect(screen.queryByText('Query preview')).not.toBeInTheDocument();
     });
 
@@ -137,17 +144,17 @@ describe('ConvertToEsqlModal', () => {
       expect(screen.getAllByText(/FROM datacommerce/)).toHaveLength(1);
       expect(screen.queryByText(/LIMIT 3/)).not.toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole('radio', { name: /exact match/i }));
+      await userEvent.click(screen.getByRole('radio', { name: /exact query/i }));
 
       expect(screen.getAllByText(/FROM datacommerce/)).toHaveLength(1);
       expect(screen.getByText(/LIMIT 3/)).toBeInTheDocument();
     });
 
-    it('keeps the existing description and warning', () => {
+    it('shows the heading of the choice and the warning', () => {
       renderComponent({ layers: [layerWithChoice] });
 
-      expect(screen.getByText(/All data layers and query-based annotations/)).toBeInTheDocument();
-      expect(screen.getByText(/you can't switch back/)).toBeInTheDocument();
+      expect(screen.getByText('Choose the query to use')).toBeInTheDocument();
+      expect(screen.getByText(/it can't be converted back/)).toBeInTheDocument();
     });
 
     it('confirms with the optimized query by default', async () => {
@@ -161,8 +168,8 @@ describe('ConvertToEsqlModal', () => {
     it('confirms with the exact query after switching', async () => {
       renderComponent({ layers: [layerWithChoice] });
 
-      await userEvent.click(screen.getByRole('radio', { name: /exact match/i }));
-      expect(screen.getByRole('radio', { name: /exact match/i })).toBeChecked();
+      await userEvent.click(screen.getByRole('radio', { name: /exact query/i }));
+      expect(screen.getByRole('radio', { name: /exact query/i })).toBeChecked();
 
       await userEvent.click(screen.getByRole('button', { name: /convert to es\|ql/i }));
 
@@ -204,6 +211,13 @@ describe('ConvertToEsqlModal', () => {
   });
 
   describe('multiple layers', () => {
+    it('describes the conversion of all layers', () => {
+      renderComponent();
+
+      expect(screen.getByText(/All data layers and query-based annotations/)).toBeInTheDocument();
+      expect(screen.getByText(/Static annotations and reference lines/)).toBeInTheDocument();
+    });
+
     it('renders table with all layers', () => {
       renderComponent();
 
