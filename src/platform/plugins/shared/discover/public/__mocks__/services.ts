@@ -190,6 +190,7 @@ export function createDiscoverServicesMock(): DiscoverServices {
   const { profilesManagerMock } = createContextAwarenessMocks();
   const savedSearch = savedSearchPluginMock.createStartContract();
   const discoverSessionClient: jest.Mocked<DiscoverSessionClient> = {
+    search: jest.fn(),
     create: jest.fn(),
     get: jest.fn(),
     upsert: jest.fn(),

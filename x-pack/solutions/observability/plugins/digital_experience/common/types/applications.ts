@@ -53,6 +53,7 @@ export type WebApplicationTabId = (typeof WEB_APPLICATION_TAB_IDS)[number];
 export const MOBILE_APPLICATION_TAB_IDS = [
   'overview',
   'crashes',
+  'network',
   'alerts',
 ] as const satisfies readonly ApplicationTabId[];
 

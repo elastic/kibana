@@ -22,19 +22,24 @@ import {
 import {
   sendBulkInstallPackages,
   sendCreateAgentPolicy,
+  sendCreatePackagePolicyForRq,
   sendGetPackagePolicies,
   useConfig,
 } from '../../../../../hooks';
 import { SelectedPolicyTab } from '../../components';
+import { useConfirmForceInstall } from '../../../../../../integrations/hooks';
 
-import {
-  createAgentPolicyIfNeeded,
-  useOnSubmit,
-  updateAgentlessCloudConnectorConfig,
-} from './form';
+import { createAgentPolicyIfNeeded } from '../../services/create_package_policy';
+
+import { useOnSubmit, updateAgentlessCloudConnectorConfig } from './form';
 import { useAwsOnboardingTelemetry } from './aws_onboarding_telemetry';
 
 type MockFn = jest.MockedFunction<any>;
+
+jest.mock('../../../../../../integrations/hooks', () => ({
+  ...jest.requireActual('../../../../../../integrations/hooks'),
+  useConfirmForceInstall: jest.fn(),
+}));
 
 jest.mock('./aws_onboarding_telemetry', () => ({
   useAwsOnboardingTelemetry: jest.fn(() => ({
@@ -73,6 +78,9 @@ jest.mock('../../../../../hooks', () => {
     useConfig: jest.fn(),
     sendBulkInstallPackages: jest.fn().mockResolvedValue({}),
     sendCreateAgentPolicy: jest.fn(),
+    sendCreatePackagePolicyForRq: jest
+      .fn()
+      .mockRejectedValue(new Error('mocked package policy api')),
   };
 });
 
@@ -121,7 +129,6 @@ describe('useOnSubmit', () => {
         withSysMonitoring: false,
         selectedPolicyTab: SelectedPolicyTab.NEW,
         newAgentPolicy: { name: 'test', namespace: '' },
-        queryParamsPolicyId: undefined,
         hasFleetAddAgentsPrivileges: true,
         setNewAgentPolicy: jest.fn(),
         setSelectedPolicyTab: jest.fn(),
@@ -236,7 +243,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '' },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),
@@ -268,6 +274,150 @@ describe('useOnSubmit', () => {
 
       // Only after attempting to save does submitAttempted flip to true.
       expect(renderResult.result.current.submitAttempted).toBe(true);
+    });
+  });
+
+  it('keeps the form loading while the package policy saves after creating the agent policy', async () => {
+    jest.mocked(sendCreateAgentPolicy).mockResolvedValueOnce({
+      data: { item: { id: 'new-policy', name: 'test' } as AgentPolicy },
+      error: null,
+    });
+    // The package policy save never completes, so the form stays mid-save
+    jest.mocked(sendCreatePackagePolicyForRq).mockReturnValueOnce(new Promise(() => {}));
+    await render();
+    act(() => {
+      renderResult.result.current.setValidationResults({
+        name: null,
+        description: null,
+        namespace: null,
+        additional_datastreams_permissions: null,
+        condition: null,
+        inputs: null,
+      });
+    });
+
+    act(() => {
+      renderResult.result.current.onSubmit();
+    });
+
+    await waitFor(() => expect(sendCreatePackagePolicyForRq).toHaveBeenCalled());
+    expect(renderResult.result.current.packagePolicy.policy_ids).toEqual(['new-policy']);
+    expect(renderResult.result.current.formState).toBe('LOADING');
+  });
+
+  describe('unverified package', () => {
+    const confirmForceInstall = jest.fn();
+    const verificationError = {
+      message: 'Package apache-1.0.0 failed verification',
+      attributes: { type: 'verification_failed' },
+    };
+
+    const renderAndSubmit = async (props: Partial<Parameters<typeof useOnSubmit>[0]> = {}) => {
+      renderResult = testRenderer.renderHook(() =>
+        useOnSubmit({
+          agentCount: 0,
+          packageInfo,
+          withSysMonitoring: false,
+          selectedPolicyTab: SelectedPolicyTab.NEW,
+          newAgentPolicy: { name: 'test', namespace: 'default' },
+          hasFleetAddAgentsPrivileges: true,
+          setNewAgentPolicy: jest.fn(),
+          setSelectedPolicyTab: jest.fn(),
+          ...props,
+        })
+      );
+      await waitFor(() => expect(renderResult.result.current.isInitialized).toBe(true));
+      act(() => {
+        renderResult.result.current.setValidationResults({
+          name: null,
+          description: null,
+          namespace: null,
+          additional_datastreams_permissions: null,
+          condition: null,
+          inputs: null,
+        });
+      });
+
+      await act(async () => {
+        await renderResult.result.current.onSubmit();
+      });
+    };
+
+    beforeEach(() => {
+      jest.mocked(useConfirmForceInstall).mockReturnValue(confirmForceInstall);
+      // mockReset, not mockClear: queued ...Once implementations must not carry over between tests
+      jest.mocked(sendCreateAgentPolicy).mockReset();
+      jest.mocked(sendCreatePackagePolicyForRq).mockReset();
+      jest.mocked(sendCreateAgentPolicy).mockResolvedValue({
+        data: { item: { id: 'new-policy', name: 'test' } as AgentPolicy },
+        error: null,
+      });
+      jest
+        .mocked(sendCreatePackagePolicyForRq)
+        .mockRejectedValueOnce(verificationError)
+        .mockImplementationOnce(async (body) => ({
+          item: { id: 'package-policy-1', ...body, package: packageInfo } as any,
+        }));
+    });
+
+    afterEach(() => {
+      confirmForceInstall.mockReset();
+      jest.mocked(sendCreateAgentPolicy).mockReset();
+      // Restore the module mock's default for the tests after this block
+      jest
+        .mocked(sendCreatePackagePolicyForRq)
+        .mockReset()
+        .mockRejectedValue(new Error('mocked package policy api'));
+    });
+
+    it('retries with force on the agent policy created by the first attempt once confirmed', async () => {
+      confirmForceInstall.mockResolvedValue(true);
+
+      await renderAndSubmit();
+
+      await waitFor(() => expect(sendCreatePackagePolicyForRq).toHaveBeenCalledTimes(2));
+      expect(confirmForceInstall).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'apache', version: '1.0.0' })
+      );
+      // The agent policy is not created again on retry
+      expect(sendCreateAgentPolicy).toHaveBeenCalledTimes(1);
+      expect(jest.mocked(sendCreatePackagePolicyForRq).mock.calls[1][0]).toEqual(
+        expect.objectContaining({ policy_ids: ['new-policy'], force: true })
+      );
+      // Saved on a new agent policy, so the page prompts to enroll agents
+      await waitFor(() =>
+        expect(renderResult.result.current.formState).toBe('SUBMITTED_NO_AGENTS')
+      );
+    });
+
+    it('does not retry when the force install is cancelled', async () => {
+      confirmForceInstall.mockResolvedValue(false);
+
+      await renderAndSubmit();
+
+      expect(confirmForceInstall).toHaveBeenCalled();
+      expect(sendCreatePackagePolicyForRq).toHaveBeenCalledTimes(1);
+      expect(renderResult.result.current.formState).toBe('VALID');
+      expect(renderResult.result.current.savedPackagePolicy).toBeUndefined();
+    });
+
+    it('keeps skipping the post-save modals on retry for embedded callers', async () => {
+      confirmForceInstall.mockResolvedValue(true);
+      const onSaved = jest.fn();
+
+      await renderAndSubmit({ skipPostSaveModals: true, onSaved });
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+      // Saved through the force-install retry, not the first attempt
+      expect(confirmForceInstall).toHaveBeenCalled();
+      expect(sendCreatePackagePolicyForRq).toHaveBeenCalledTimes(2);
+      expect(sendCreateAgentPolicy).toHaveBeenCalledTimes(1);
+      expect(onSaved).toHaveBeenCalledWith(
+        expect.objectContaining({
+          createdAgentPolicy: expect.objectContaining({ id: 'new-policy' }),
+        })
+      );
+      expect(renderResult.result.current.formState).not.toMatch(/^SUBMITTED/);
     });
   });
 
@@ -326,7 +476,6 @@ describe('useOnSubmit', () => {
             withSysMonitoring: false,
             selectedPolicyTab: SelectedPolicyTab.NEW,
             newAgentPolicy: { name: 'test', namespace: '' },
-            queryParamsPolicyId: undefined,
             hasFleetAddAgentsPrivileges: true,
             setNewAgentPolicy: jest.fn(),
             setSelectedPolicyTab: jest.fn(),
@@ -353,7 +502,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '' },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),
@@ -388,7 +536,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '' },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),
@@ -461,7 +608,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '', supports_agentless: true },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),
@@ -566,7 +712,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '', supports_agentless: true },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),
@@ -629,7 +774,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '' },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),
@@ -697,7 +841,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '' },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),
@@ -772,7 +915,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '', supports_agentless: true },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),
@@ -866,7 +1008,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '', supports_agentless: true },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),
@@ -1425,7 +1566,6 @@ describe('useOnSubmit', () => {
             withSysMonitoring: false,
             selectedPolicyTab: SelectedPolicyTab.NEW,
             newAgentPolicy,
-            queryParamsPolicyId: undefined,
             hasFleetAddAgentsPrivileges: true,
             setNewAgentPolicy,
             setSelectedPolicyTab: jest.fn(),
@@ -1452,7 +1592,6 @@ describe('useOnSubmit', () => {
 
     it.each([
       [{}, false],
-      [{ skipConfirmModal: true }, false],
       [{ force: true }, false],
       [{}, true],
     ])(
@@ -1489,7 +1628,6 @@ describe('useOnSubmit', () => {
             withSysMonitoring: false,
             selectedPolicyTab: SelectedPolicyTab.NEW,
             newAgentPolicy,
-            queryParamsPolicyId: undefined,
             hasFleetAddAgentsPrivileges: true,
             setNewAgentPolicy,
             setSelectedPolicyTab: jest.fn(),
@@ -1554,7 +1692,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy,
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy,
           setSelectedPolicyTab: jest.fn(),
@@ -1626,10 +1763,10 @@ describe('useOnSubmit', () => {
             withSysMonitoring: false,
             selectedPolicyTab: SelectedPolicyTab.NEW,
             newAgentPolicy,
-            queryParamsPolicyId: undefined,
             hasFleetAddAgentsPrivileges: true,
             setNewAgentPolicy,
             setSelectedPolicyTab: jest.fn(),
+            skipPostSaveModals: true,
           });
         });
         await waitFor(() => expect(renderResult.result.current.isInitialized).toBe(true));
@@ -1674,7 +1811,7 @@ describe('useOnSubmit', () => {
         await renderReadyIdentity();
 
         await act(async () => {
-          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+          await renderResult.result.current.onSubmit();
         });
 
         expect(sendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', recordedTemplate);
@@ -1708,7 +1845,7 @@ describe('useOnSubmit', () => {
         });
 
         await act(async () => {
-          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+          await renderResult.result.current.onSubmit();
         });
 
         expect(sendUpdateCloudConnector).toHaveBeenCalledTimes(1);
@@ -1742,7 +1879,7 @@ describe('useOnSubmit', () => {
         });
 
         await act(async () => {
-          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+          await renderResult.result.current.onSubmit();
         });
 
         expect(sendUpdateCloudConnector).toHaveBeenCalledTimes(1);
@@ -1770,7 +1907,7 @@ describe('useOnSubmit', () => {
         });
 
         await act(async () => {
-          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+          await renderResult.result.current.onSubmit();
         });
 
         expect(sendCreateAgentlessPolicy).toHaveBeenCalled();
@@ -1781,7 +1918,7 @@ describe('useOnSubmit', () => {
         await renderReadyIdentity();
 
         await act(async () => {
-          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+          await renderResult.result.current.onSubmit();
         });
 
         expect(sendCreateAgentlessPolicy).toHaveBeenCalled();
@@ -1797,7 +1934,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '', supports_agentless: true },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),
@@ -1826,7 +1962,6 @@ describe('useOnSubmit', () => {
           withSysMonitoring: false,
           selectedPolicyTab: SelectedPolicyTab.NEW,
           newAgentPolicy: { name: 'test', namespace: '' },
-          queryParamsPolicyId: undefined,
           hasFleetAddAgentsPrivileges: true,
           setNewAgentPolicy: jest.fn(),
           setSelectedPolicyTab: jest.fn(),

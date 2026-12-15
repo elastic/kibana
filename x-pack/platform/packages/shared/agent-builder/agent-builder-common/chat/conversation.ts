@@ -736,11 +736,19 @@ export enum ConversationParentRelation {
 export interface ConversationParentLink {
   id: string;
   relation: ConversationParentRelation;
+  user?: UserIdAndName;
 }
 
 /** Whether the conversation is a thread of another conversation. */
-export const isThread = (conversation?: Pick<Conversation, 'parent_conversation'>): boolean =>
+export const isThread = (
+  conversation?: Pick<Conversation, 'parent_conversation'>
+): conversation is Required<Pick<Conversation, 'parent_conversation'>> =>
   conversation?.parent_conversation?.relation === ConversationParentRelation.thread;
+
+export interface ConversationGetOptions {
+  /** Leaves out the history a thread copied from its parent. */
+  excludeThreadParentHistory?: boolean;
+}
 
 export interface ConversationRoundOrigin {
   /** External system the round input came from. */
@@ -1013,6 +1021,7 @@ export interface ConversationPermissions {
   rename: boolean;
   delete: boolean;
   update_access_control: boolean;
+  feedback: boolean;
 }
 
 export type ConversationWithPermissions = Conversation & {
@@ -1030,8 +1039,8 @@ export interface ConversationListResult {
 }
 
 export type Thread = Pick<
-  Conversation,
-  'id' | 'user' | 'title' | 'created_at' | 'updated_at' | 'read' | 'status'
+  ConversationWithPermissions,
+  'id' | 'user' | 'title' | 'created_at' | 'updated_at' | 'read' | 'status' | 'permissions'
 > & {
   /** The thread's first user message after `thread_started`, absent until someone writes in it. */
   user_message?: UserMessageEvent;
