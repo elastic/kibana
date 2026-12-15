@@ -153,12 +153,12 @@ function makeQueryKI(opts: {
     query: {
       id: opts.id,
       title: opts.title ?? opts.id,
-      esql: 'FROM logs',
+      esql: { query: 'FROM logs' },
       description: '',
     },
     rule: { backed: opts.backed ?? false, id: opts.id },
     source_id: opts.source_id,
-  } as KnowledgeIndicator;
+  };
 }
 
 describe('getKnowledgeIndicatorTitle', () => {
