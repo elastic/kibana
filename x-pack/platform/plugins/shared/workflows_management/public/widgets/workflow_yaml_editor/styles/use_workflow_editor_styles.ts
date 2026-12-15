@@ -91,6 +91,19 @@ const editorStyleMap = {
         lineHeight: '1.4',
       },
 
+      // After-decoration badge
+      '.workflow-managed-badge': {
+        display: 'inline-block',
+        border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain}`,
+        color: euiTheme.colors.textSubdued,
+        padding: '0 6px',
+        borderRadius: '4px',
+        marginLeft: '8px',
+        fontSize: '12px',
+        fontWeight: 500,
+        lineHeight: '1.4',
+      },
+
       // Step highlighting
       '.step-highlight': {
         backgroundColor: euiTheme.colors.backgroundBaseAccent,
