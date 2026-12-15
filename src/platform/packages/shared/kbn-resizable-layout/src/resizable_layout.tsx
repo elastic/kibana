@@ -8,9 +8,10 @@
  */
 
 import type { ReactNode } from 'react';
-import React from 'react';
+import React, { useRef } from 'react';
 import { PanelsResizable } from './panels_resizable';
 import { PanelsStatic } from './panels_static';
+import { RestoreFocusOnModeChange } from './restore_focus_on_mode_change';
 import type { ResizableLayoutDirection, ResizableLayoutOrder } from '../types';
 import { ResizableLayoutMode } from '../types';
 
@@ -81,25 +82,30 @@ export const ResizableLayout = ({
   ['data-test-subj']: dataTestSubj,
   onFixedPanelSizeChange,
 }: ResizableLayoutProps) => {
-  const panelsProps = { className, fixedPanel, flexPanel };
+  const containerRef = useRef<HTMLDivElement>(null);
+  const panelsProps = { className, fixedPanel, flexPanel, containerRef };
 
-  return staticModes.includes(mode) ? (
-    <PanelsStatic
-      direction={direction}
-      hideFixedPanel={mode === ResizableLayoutMode.Single}
-      {...panelsProps}
-    />
-  ) : (
-    <PanelsResizable
-      direction={direction}
-      fixedPanelSize={fixedPanelSize}
-      minFixedPanelSize={minFixedPanelSize}
-      minFlexPanelSize={minFlexPanelSize}
-      fixedPanelOrder={fixedPanelOrder}
-      resizeButtonClassName={resizeButtonClassName}
-      data-test-subj={dataTestSubj}
-      onFixedPanelSizeChange={onFixedPanelSizeChange}
-      {...panelsProps}
-    />
+  return (
+    <RestoreFocusOnModeChange mode={mode} containerRef={containerRef}>
+      {staticModes.includes(mode) ? (
+        <PanelsStatic
+          direction={direction}
+          hideFixedPanel={mode === ResizableLayoutMode.Single}
+          {...panelsProps}
+        />
+      ) : (
+        <PanelsResizable
+          direction={direction}
+          fixedPanelSize={fixedPanelSize}
+          minFixedPanelSize={minFixedPanelSize}
+          minFlexPanelSize={minFlexPanelSize}
+          fixedPanelOrder={fixedPanelOrder}
+          resizeButtonClassName={resizeButtonClassName}
+          data-test-subj={dataTestSubj}
+          onFixedPanelSizeChange={onFixedPanelSizeChange}
+          {...panelsProps}
+        />
+      )}
+    </RestoreFocusOnModeChange>
   );
 };

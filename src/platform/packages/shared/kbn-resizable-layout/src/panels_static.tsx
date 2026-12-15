@@ -9,7 +9,7 @@
 
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { css } from '@emotion/react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import React from 'react';
 import { ResizableLayoutDirection } from '../types';
 
@@ -19,12 +19,14 @@ export const PanelsStatic = ({
   hideFixedPanel,
   fixedPanel,
   flexPanel,
+  containerRef,
 }: {
   className?: string;
   direction: ResizableLayoutDirection;
   hideFixedPanel?: boolean;
   fixedPanel: ReactNode;
   flexPanel: ReactNode;
+  containerRef?: Ref<HTMLDivElement>;
 }) => {
   const mode = hideFixedPanel ? 'Single' : 'Static';
 
@@ -39,6 +41,7 @@ export const PanelsStatic = ({
 
   return (
     <EuiFlexGroup
+      ref={containerRef}
       className={className}
       direction={direction === ResizableLayoutDirection.Vertical ? 'column' : 'row'}
       alignItems="stretch"
