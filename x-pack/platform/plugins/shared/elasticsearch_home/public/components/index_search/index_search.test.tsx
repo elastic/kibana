@@ -112,6 +112,7 @@ describe('IndexSearch', () => {
     const apiExample = screen.getByTestId('elasticsearchHomeUploadFileSearchApiExample');
     expect(apiExample).toHaveTextContent('POST /national-parks/_search');
     expect(apiExample).toHaveTextContent('"content": ""');
+    expect(apiExample).not.toHaveTextContent('"size"');
 
     await userEvent.type(
       screen.getByTestId('elasticsearchHomeUploadFileSearchInput'),

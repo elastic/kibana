@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { RESULTS_SIZE } from '../components/index_search/search_utils';
 import type { SearchOption } from '../components/index_search/search_utils';
 import type { Language } from './languages';
 import {
@@ -29,7 +28,6 @@ interface QuerySnippetParams {
   index: string;
   field: string;
   queryText: string;
-  size: number;
 }
 
 interface HybridSnippetParams {
@@ -38,7 +36,6 @@ interface HybridSnippetParams {
   textField: string;
   semanticField: string;
   queryText: string;
-  size: number;
 }
 
 interface LanguageSnippets {
@@ -48,13 +45,7 @@ interface LanguageSnippets {
 }
 
 const PYTHON_SNIPPETS: LanguageSnippets = {
-  match: ({
-    elasticsearchUrl,
-    index,
-    field,
-    queryText,
-    size,
-  }) => `from elasticsearch import Elasticsearch
+  match: ({ elasticsearchUrl, index, field, queryText }) => `from elasticsearch import Elasticsearch
 
 client = Elasticsearch(
     "${elasticsearchUrl}",
@@ -64,17 +55,10 @@ client = Elasticsearch(
 result = client.search(
     index="${index}",
     query={"match": {${quote(field)}: ${quote(queryText)}}},
-    size=${size},
 )
 print(result["hits"]["hits"])
 `,
-  term: ({
-    elasticsearchUrl,
-    index,
-    field,
-    queryText,
-    size,
-  }) => `from elasticsearch import Elasticsearch
+  term: ({ elasticsearchUrl, index, field, queryText }) => `from elasticsearch import Elasticsearch
 
 client = Elasticsearch(
     "${elasticsearchUrl}",
@@ -84,7 +68,6 @@ client = Elasticsearch(
 result = client.search(
     index="${index}",
     query={"term": {${quote(field)}: ${quote(queryText)}}},
-    size=${size},
 )
 print(result["hits"]["hits"])
 `,
@@ -94,7 +77,6 @@ print(result["hits"]["hits"])
     textField,
     semanticField,
     queryText,
-    size,
   }) => `from elasticsearch import Elasticsearch
 
 client = Elasticsearch(
@@ -111,7 +93,6 @@ result = client.search(
             "normalizer": "minmax",
         }
     },
-    size=${size},
 )
 print(result["hits"]["hits"])
 `,
@@ -123,7 +104,6 @@ const JAVASCRIPT_SNIPPETS: LanguageSnippets = {
     index,
     field,
     queryText,
-    size,
   }) => `import { Client } from "@elastic/elasticsearch";
 
 const client = new Client({
@@ -134,7 +114,6 @@ const client = new Client({
 const result = await client.search({
   index: "${index}",
   query: { match: { ${quote(field)}: ${quote(queryText)} } },
-  size: ${size},
 });
 console.log(result.hits.hits);
 `,
@@ -143,7 +122,6 @@ console.log(result.hits.hits);
     index,
     field,
     queryText,
-    size,
   }) => `import { Client } from "@elastic/elasticsearch";
 
 const client = new Client({
@@ -154,7 +132,6 @@ const client = new Client({
 const result = await client.search({
   index: "${index}",
   query: { term: { ${quote(field)}: ${quote(queryText)} } },
-  size: ${size},
 });
 console.log(result.hits.hits);
 `,
@@ -164,7 +141,6 @@ console.log(result.hits.hits);
     textField,
     semanticField,
     queryText,
-    size,
   }) => `import { Client } from "@elastic/elasticsearch";
 
 const client = new Client({
@@ -181,7 +157,6 @@ const result = await client.search({
       normalizer: "minmax",
     },
   },
-  size: ${size},
 });
 console.log(result.hits.hits);
 `,
@@ -193,7 +168,6 @@ const JAVA_SNIPPETS: LanguageSnippets = {
     index,
     field,
     queryText,
-    size,
   }) => `import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.json.JsonData;
@@ -210,8 +184,7 @@ public class Search {
                 .index("${index}")
                 .query(q -> q
                     .match(m -> m.field(${quote(field)}).query(${quote(queryText)}))
-                )
-                .size(${size}),
+                ),
                 JsonData.class);
             result.hits().hits().forEach(h -> System.out.println(h.score() + " | " + h.source()));
         }
@@ -223,7 +196,6 @@ public class Search {
     index,
     field,
     queryText,
-    size,
   }) => `import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.json.JsonData;
@@ -240,8 +212,7 @@ public class Search {
                 .index("${index}")
                 .query(q -> q
                     .term(t -> t.field(${quote(field)}).value(${quote(queryText)}))
-                )
-                .size(${size}),
+                ),
                 JsonData.class);
             result.hits().hits().forEach(h -> System.out.println(h.score() + " | " + h.source()));
         }
@@ -254,7 +225,6 @@ public class Search {
     textField,
     semanticField,
     queryText,
-    size,
   }) => `import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.ScoreNormalizer;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
@@ -276,8 +246,7 @@ public class Search {
                         .fields(${quote(textField)}, ${quote(semanticField)})
                         .normalizer(ScoreNormalizer.Minmax)
                     )
-                )
-                .size(${size}),
+                ),
                 JsonData.class);
             result.hits().hits().forEach(h -> System.out.println(h.score() + " | " + h.source()));
         }
@@ -287,7 +256,7 @@ public class Search {
 };
 
 const GO_SNIPPETS: LanguageSnippets = {
-  match: ({ elasticsearchUrl, index, field, queryText, size }) => `package main
+  match: ({ elasticsearchUrl, index, field, queryText }) => `package main
 
 import (
 	"context"
@@ -312,7 +281,6 @@ func main() {
 	response, err := es.Search().
 		Index("${index}").
 		Query(esdsl.NewMatchQuery(${quote(field)}, ${quote(queryText)})).
-		Size(${size}).
 		Do(ctx)
 	if err != nil {
 		log.Fatalf("search failed: %s", err)
@@ -323,7 +291,7 @@ func main() {
 	}
 }
 `,
-  term: ({ elasticsearchUrl, index, field, queryText, size }) => `package main
+  term: ({ elasticsearchUrl, index, field, queryText }) => `package main
 
 import (
 	"context"
@@ -348,7 +316,6 @@ func main() {
 	response, err := es.Search().
 		Index("${index}").
 		Query(esdsl.NewTermQuery(${quote(field)}, esdsl.NewFieldValue().String(${quote(queryText)}))).
-		Size(${size}).
 		Do(ctx)
 	if err != nil {
 		log.Fatalf("search failed: %s", err)
@@ -359,7 +326,7 @@ func main() {
 	}
 }
 `,
-  hybrid: ({ elasticsearchUrl, index, textField, semanticField, queryText, size }) => `package main
+  hybrid: ({ elasticsearchUrl, index, textField, semanticField, queryText }) => `package main
 
 import (
 	"context"
@@ -388,7 +355,6 @@ func main() {
 			Query(${quote(queryText)}).
 			Fields(${quote(textField)}, ${quote(semanticField)}).
 			Normalizer(scorenormalizer.Minmax)).
-		Size(${size}).
 		Do(ctx)
 	if err != nil {
 		log.Fatalf("search failed: %s", err)
@@ -407,7 +373,6 @@ const RUST_SNIPPETS: LanguageSnippets = {
     index,
     field,
     queryText,
-    size,
   }) => `use elasticsearch::{Elasticsearch, SearchParts, auth::Credentials, http::transport::Transport};
 use serde_json::json;
 
@@ -420,8 +385,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let response = client.search(SearchParts::Index(&["${index}"]))
         .body(json!({
-            "query": { "match": { ${quote(field)}: ${quote(queryText)} } },
-            "size": ${size}
+            "query": { "match": { ${quote(field)}: ${quote(queryText)} } }
         }))
         .send().await?
         .error_for_status_code()?;
@@ -436,7 +400,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     index,
     field,
     queryText,
-    size,
   }) => `use elasticsearch::{Elasticsearch, SearchParts, auth::Credentials, http::transport::Transport};
 use serde_json::json;
 
@@ -449,8 +412,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let response = client.search(SearchParts::Index(&["${index}"]))
         .body(json!({
-            "query": { "term": { ${quote(field)}: ${quote(queryText)} } },
-            "size": ${size}
+            "query": { "term": { ${quote(field)}: ${quote(queryText)} } }
         }))
         .send().await?
         .error_for_status_code()?;
@@ -466,7 +428,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     textField,
     semanticField,
     queryText,
-    size,
   }) => `use elasticsearch::{Elasticsearch, SearchParts, auth::Credentials, http::transport::Transport};
 use serde_json::json;
 
@@ -485,8 +446,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "fields": [${quote(textField)}, ${quote(semanticField)}],
                     "normalizer": "minmax"
                 }
-            },
-            "size": ${size}
+            }
         }))
         .send().await?
         .error_for_status_code()?;
@@ -499,13 +459,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 };
 
 const CSHARP_SNIPPETS: LanguageSnippets = {
-  match: ({
-    elasticsearchUrl,
-    index,
-    field,
-    queryText,
-    size,
-  }) => `using Elastic.Clients.Elasticsearch;
+  match: ({ elasticsearchUrl, index, field, queryText }) => `using Elastic.Clients.Elasticsearch;
 using Elastic.Transport;
 
 var settings = new ElasticsearchClientSettings(new Uri("${elasticsearchUrl}"))
@@ -518,7 +472,6 @@ var response = await client.SearchAsync<object>(s => s
         .Field(${quote(field)})
         .Query(${quote(queryText)})
     ))
-    .Size(${size})
 );
 
 if (!response.IsValidResponse)
@@ -532,13 +485,7 @@ foreach (var hit in response.Hits)
 
 return 0;
 `,
-  term: ({
-    elasticsearchUrl,
-    index,
-    field,
-    queryText,
-    size,
-  }) => `using Elastic.Clients.Elasticsearch;
+  term: ({ elasticsearchUrl, index, field, queryText }) => `using Elastic.Clients.Elasticsearch;
 using Elastic.Transport;
 
 var settings = new ElasticsearchClientSettings(new Uri("${elasticsearchUrl}"))
@@ -551,7 +498,6 @@ var response = await client.SearchAsync<object>(s => s
         .Field(${quote(field)})
         .Value(${quote(queryText)})
     ))
-    .Size(${size})
 );
 
 if (!response.IsValidResponse)
@@ -571,7 +517,6 @@ return 0;
     textField,
     semanticField,
     queryText,
-    size,
   }) => `using Elastic.Clients.Elasticsearch;
 using Elastic.Transport;
 
@@ -588,7 +533,6 @@ var response = await client.SearchAsync<object>(s => s
             .Normalizer(ScoreNormalizer.Minmax)
         )
     )
-    .Size(${size})
 );
 
 if (!response.IsValidResponse)
@@ -605,7 +549,7 @@ return 0;
 };
 
 const RUBY_SNIPPETS: LanguageSnippets = {
-  match: ({ elasticsearchUrl, index, field, queryText, size }) => `require 'elasticsearch'
+  match: ({ elasticsearchUrl, index, field, queryText }) => `require 'elasticsearch'
 
 client = Elasticsearch::Client.new(
   url: '${elasticsearchUrl}',
@@ -615,13 +559,12 @@ client = Elasticsearch::Client.new(
 result = client.search(
   index: "${index}",
   body: {
-    query: { match: { ${rubyQuote(field)} => ${rubyQuote(queryText)} } },
-    size: ${size}
+    query: { match: { ${rubyQuote(field)} => ${rubyQuote(queryText)} } }
   }
 )
 puts result['hits']['hits']
 `,
-  term: ({ elasticsearchUrl, index, field, queryText, size }) => `require 'elasticsearch'
+  term: ({ elasticsearchUrl, index, field, queryText }) => `require 'elasticsearch'
 
 client = Elasticsearch::Client.new(
   url: '${elasticsearchUrl}',
@@ -631,8 +574,7 @@ client = Elasticsearch::Client.new(
 result = client.search(
   index: "${index}",
   body: {
-    query: { term: { ${rubyQuote(field)} => ${rubyQuote(queryText)} } },
-    size: ${size}
+    query: { term: { ${rubyQuote(field)} => ${rubyQuote(queryText)} } }
   }
 )
 puts result['hits']['hits']
@@ -643,7 +585,6 @@ puts result['hits']['hits']
     textField,
     semanticField,
     queryText,
-    size,
   }) => `require 'elasticsearch'
 
 client = Elasticsearch::Client.new(
@@ -660,8 +601,7 @@ result = client.search(
         fields: [${rubyQuote(textField)}, ${rubyQuote(semanticField)}],
         normalizer: 'minmax'
       }
-    },
-    size: ${size}
+    }
   }
 )
 puts result['hits']['hits']
@@ -669,36 +609,27 @@ puts result['hits']['hits']
 };
 
 const CURL_SNIPPETS: LanguageSnippets = {
-  match: ({ elasticsearchUrl, index, field, queryText, size }) => `${curlRequest({
+  match: ({ elasticsearchUrl, index, field, queryText }) => `${curlRequest({
     url: elasticsearchUrl,
     method: 'POST',
     path: `${encodeURIComponent(index)}/_search?pretty`,
     contentType: 'application/json',
     body: `{
-  "query": { "match": { ${curlQuote(field)}: ${curlQuote(queryText)} } },
-  "size": ${size}
+  "query": { "match": { ${curlQuote(field)}: ${curlQuote(queryText)} } }
 }`,
   })}
 `,
-  term: ({ elasticsearchUrl, index, field, queryText, size }) => `${curlRequest({
+  term: ({ elasticsearchUrl, index, field, queryText }) => `${curlRequest({
     url: elasticsearchUrl,
     method: 'POST',
     path: `${encodeURIComponent(index)}/_search?pretty`,
     contentType: 'application/json',
     body: `{
-  "query": { "term": { ${curlQuote(field)}: ${curlQuote(queryText)} } },
-  "size": ${size}
+  "query": { "term": { ${curlQuote(field)}: ${curlQuote(queryText)} } }
 }`,
   })}
 `,
-  hybrid: ({
-    elasticsearchUrl,
-    index,
-    textField,
-    semanticField,
-    queryText,
-    size,
-  }) => `${curlRequest({
+  hybrid: ({ elasticsearchUrl, index, textField, semanticField, queryText }) => `${curlRequest({
     url: elasticsearchUrl,
     method: 'POST',
     path: `${encodeURIComponent(index)}/_search?pretty`,
@@ -710,8 +641,7 @@ const CURL_SNIPPETS: LanguageSnippets = {
       "fields": [${curlQuote(textField)}, ${curlQuote(semanticField)}],
       "normalizer": "minmax"
     }
-  },
-  "size": ${size}
+  }
 }`,
   })}
 `,
@@ -734,7 +664,6 @@ export const getSearchCodeSnippet = (
   { elasticsearchUrl, index, option, field, queryText }: SearchSnippetParams
 ): string => {
   const snippets = SEARCH_CODE_SNIPPETS[language];
-  const size = RESULTS_SIZE;
   if (option.type === 'hybrid') {
     const textField = option.sourceFields[field];
     return snippets.hybrid({
@@ -743,9 +672,8 @@ export const getSearchCodeSnippet = (
       textField,
       semanticField: field,
       queryText,
-      size,
     });
   }
-  const params = { elasticsearchUrl, index, field, queryText, size };
+  const params = { elasticsearchUrl, index, field, queryText };
   return option.type === 'exactMatch' ? snippets.term(params) : snippets.match(params);
 };

@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { omit } from 'lodash';
 import { getSearchCodeSnippet } from '../../code_examples/search';
 import { URL_PLACEHOLDER } from '../../utils/code_snippets';
 import { useElasticsearchUrl } from '../../hooks/use_elasticsearch_url';
@@ -38,7 +39,7 @@ export const SearchRequestExample = ({
 
   return (
     <RequestExample
-      apiExample={`POST /${index}/_search\n${JSON.stringify(requestBody, null, 2)}`}
+      apiExample={`POST /${index}/_search\n${JSON.stringify(omit(requestBody, 'size'), null, 2)}`}
       getCodeExample={(language) =>
         getSearchCodeSnippet(language, {
           elasticsearchUrl: url ?? URL_PLACEHOLDER,

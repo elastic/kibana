@@ -54,7 +54,7 @@ const getFullTextSnippet = (language: Language, queryText: string): string =>
 describe('getSearchCodeSnippet', () => {
   describe.each(LANGUAGES.map(({ id }) => id))('%s', (language) => {
     it.each(searchCases.map((searchCase) => [searchCase.option.type, searchCase] as const))(
-      'includes the URL, index, fields, query text and size for %s search',
+      'includes the URL, index, fields and query text, but not the size, for %s search',
       (_type, { option, field, fields }) => {
         const snippet = getSearchCodeSnippet(language, {
           elasticsearchUrl,
@@ -68,7 +68,7 @@ describe('getSearchCodeSnippet', () => {
         expect(snippet).toContain(index);
         fields.forEach((name) => expect(snippet).toContain(`"${name}"`));
         expect(snippet).toContain('"headphones"');
-        expect(snippet).toMatch(/size[^\n]*3/i);
+        expect(snippet).not.toMatch(/size/i);
       }
     );
   });
