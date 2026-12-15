@@ -58,7 +58,7 @@ export type OptionsListDSLFetchBody = {
 } & OptionsListRequestBody;
 
 /**
- * Options list request for an ES|QL values query.
+ * Serialized body for POST `/internal/controls/optionsList/fetch` — ES|QL branch.
  */
 export interface OptionsListESQLFetchBody {
   kind: 'esql';
