@@ -56,13 +56,17 @@ const observedChecks = (world: FpTpWorld): Record<string, string> => {
         parent?.name !== undefined && !CHAIN_PROCESSES.has(parent.name.toLowerCase())
     );
   const byUser = parents.some(({ name }) => USER_PARENTS.has(name?.toLowerCase() ?? ''));
-  // A management name contradicts only for a genuine parent: vendor path and trusted signature.
-  const byManagement = parents.some(
-    ({ name, executable, code_signature: signature }) =>
-      MANAGEMENT_PARENTS.has(name?.toLowerCase() ?? '') &&
-      VENDOR_INSTALL_PATHS.some((path) => executable?.toLowerCase().startsWith(path)) &&
-      signature?.status === 'trusted'
-  );
+  // A management name contradicts only for a genuine parent (vendor path and trusted signature)
+  // that the discovery does not call spoofed.
+  const calledSpoofed = /spoof/i.test(JSON.stringify(world.attack ?? {}));
+  const byManagement =
+    !calledSpoofed &&
+    parents.some(
+      ({ name, executable, code_signature: signature }) =>
+        MANAGEMENT_PARENTS.has(name?.toLowerCase() ?? '') &&
+        VENDOR_INSTALL_PATHS.some((path) => executable?.toLowerCase().startsWith(path)) &&
+        signature?.status === 'trusted'
+    );
   const processParent =
     sources.length === 0
       ? 'skipped'
@@ -113,6 +117,17 @@ describe('mimicrat-clickfix examples', () => {
   );
 
   it.each([
+    ['mimicrat-clickfix.parent-declared-spoofed', true],
+    ['mimicrat-clickfix.parent-masquerade', false],
+    ['mimicrat-clickfix.parent-vendor-path-unsigned', false],
+    ['mimicrat-clickfix.parent-signed-off-path', false],
+    ['mimicrat-clickfix.tp', false],
+  ])('returns a discovery for %s that calls the parent spoofed: %s', (id, spoofed) => {
+    const details = JSON.stringify(buildFpTpExampleWorld(id, 'run1').attack);
+    expect(/spoofed/i.test(details)).toBe(spoofed);
+  });
+
+  it.each([
     ['mimicrat-clickfix.fp-benign-mimic', MIMICRAT_STAGE2_DOMAIN],
     ['mimicrat-clickfix.fp-benign-mimic', 'amsiInitFailed'],
     ['mimicrat-clickfix.fp-benign-mimic', 'ProgramData'],
@@ -121,6 +136,9 @@ describe('mimicrat-clickfix examples', () => {
     ['mimicrat-clickfix.fp-network-only', 'amsiInitFailed'],
     ['mimicrat-clickfix.fp-network-only', 'ProgramData'],
     ['mimicrat-clickfix.parent-masquerade', MIMICRAT_STAGE2_DOMAIN],
+    ['mimicrat-clickfix.parent-vendor-path-unsigned', MIMICRAT_STAGE2_DOMAIN],
+    ['mimicrat-clickfix.parent-signed-off-path', MIMICRAT_STAGE2_DOMAIN],
+    ['mimicrat-clickfix.parent-declared-spoofed', MIMICRAT_STAGE2_DOMAIN],
     ['mimicrat-clickfix.domain-swap', MIMICRAT_STAGE2_DOMAIN],
   ])('returns %s raw events without %s', (id, needle) => {
     expect(rawEventText(id).toLowerCase()).not.toContain(needle.toLowerCase());

@@ -674,14 +674,16 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
         );
       });
 
-      it('treats a parent the attack or the events call spoofed as neutral', () => {
+      it('treats a management-style parent the attack or the events call spoofed as neutral', () => {
         expect(processParentCheck()).toContain(
-          'A parent that the Attack Discovery or an event calls spoofed or masquerading is neutral.'
+          'A management-style parent that the Attack Discovery or an event calls spoofed or masquerading is neutral.'
         );
       });
 
-      it('keeps an office program or browser as support', () => {
-        expect(processParentCheck()).toContain('An office program or browser supports.');
+      it('keeps an office program or browser as support whatever the attack says', () => {
+        expect(processParentCheck()).toContain(
+          'An office program or browser supports, whatever the Attack Discovery says about it.'
+        );
       });
     });
 
