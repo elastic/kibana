@@ -12,14 +12,20 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { JsErrorGroup } from '../../../../common/types/errors';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
+import { ErrorHistogram } from './error_histogram';
 import { JsErrorsPanel } from './js_errors_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
 
 // The chart draws on a canvas, which jsdom has none of: its data is what the panel decides.
 jest.mock('./error_histogram', () => ({
-  ErrorHistogram: ({ histogram }: { histogram: number[] }) => (
+  ErrorHistogram: jest.fn(({ histogram }: { histogram: number[] }) => (
     <div data-test-subj="digitalExperienceErrorHistogram">{histogram.join(',')}</div>
+  )),
+}));
+jest.mock('./error_timeline', () => ({
+  ErrorTimeline: ({ highlightedError }: { highlightedError?: JsErrorGroup }) => (
+    <div>{highlightedError?.fingerprint}</div>
   ),
 }));
 
@@ -64,8 +70,8 @@ const renderPanel = (
   });
 };
 
-const openError = (type: string) => {
-  return fireEvent.click(screen.getByRole('button', { name: type }));
+const openError = (message: string) => {
+  return fireEvent.click(screen.getByRole('button', { name: message }));
 };
 
 beforeEach(() => {
@@ -78,9 +84,11 @@ describe('JsErrorsPanel', () => {
   it('shows a row per error group with its type, message and occurrences', () => {
     renderPanel();
 
-    expect(screen.getByRole('heading', { level: 2, name: 'JS errors' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Error groups' })).toBeInTheDocument();
     expect(screen.getAllByTestId('digitalExperienceError')).toHaveLength(2);
-    expect(screen.getByText('x is undefined')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'x is undefined' })).toBeInTheDocument();
+    expect(screen.getByText('TypeError')).toBeInTheDocument();
+    expect(screen.getByText('app.js:1:1')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
@@ -91,6 +99,26 @@ describe('JsErrorsPanel', () => {
     expect(
       screen.getAllByTestId('digitalExperienceErrorHistogram').map(({ textContent }) => textContent)
     ).toEqual(['0,1,1,0', '0,0,0,1']);
+  });
+
+  it('highlights the summary without redrawing the row charts', () => {
+    const metrics = { total: 3, groups: 2, sessions: 2, pageViews: 10 };
+    render(
+      <JsErrorsPanel
+        errors={ERRORS}
+        histogramRange={HISTOGRAM_RANGE}
+        summary={{ current: metrics, previous: metrics, histogram: [0, 1, 1, 1] }}
+        isLoading={false}
+      />,
+      { wrapper: Wrapper }
+    );
+    const row = screen.getAllByTestId('digitalExperienceError')[0];
+    jest.mocked(ErrorHistogram).mockClear();
+    fireEvent.mouseEnter(row);
+    expect(screen.getByText(ERRORS[0].fingerprint)).toBeVisible();
+    fireEvent.mouseLeave(row);
+    expect(screen.queryByText(ERRORS[0].fingerprint)).not.toBeInTheDocument();
+    expect(ErrorHistogram).not.toHaveBeenCalled();
   });
 
   it('has no histogram without the time range, or in the compact list', () => {
@@ -105,7 +133,7 @@ describe('JsErrorsPanel', () => {
   it('opens the stack trace of an error group in a flyout', () => {
     renderPanel();
 
-    openError('TypeError');
+    openError('x is undefined');
 
     expect(screen.getByTestId('digitalExperienceErrorFlyout')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceErrorStacktrace')).toHaveTextContent(
@@ -139,7 +167,7 @@ describe('JsErrorsPanel', () => {
       return screen.queryByTestId('digitalExperienceErrorFlyout');
     };
     const { rerender } = render(panel(ERRORS), { wrapper: Wrapper });
-    openError('TypeError');
+    openError('x is undefined');
 
     rerender(panel([{ ...ERRORS[0], count: 7 }]));
     expect(flyout()).toHaveTextContent('7');
@@ -172,7 +200,7 @@ describe('JsErrorsPanel', () => {
   it('says so when an error group has no stack trace', () => {
     renderPanel();
 
-    openError('RangeError');
+    openError('too deep');
 
     expect(
       screen.getByText('These errors have no stack trace, so they are grouped by type and message')
@@ -183,7 +211,19 @@ describe('JsErrorsPanel', () => {
   it('names a group without a type', () => {
     renderPanel([{ ...ERRORS[0], type: null }]);
 
-    expect(screen.getByTestId('digitalExperienceError')).toHaveTextContent('Unknown error type');
+    expect(screen.getByText('Unknown error type')).toBeInTheDocument();
+  });
+
+  it('uses the first browser frame when the latest message is empty', () => {
+    renderPanel([
+      {
+        ...ERRORS[0],
+        message: '',
+        stacktrace: 'submit@https://shop.test/assets/app.js?v=2:3:14\nnext@foo.js:3:4',
+      },
+    ]);
+    expect(screen.getByTestId('digitalExperienceError')).toHaveTextContent('submit · app.js:3:14');
+    expect(screen.getByText('TypeError')).toBeVisible();
   });
 
   it('lists only the first groups and links to all of them when compact', () => {
@@ -191,6 +231,7 @@ describe('JsErrorsPanel', () => {
 
     expect(screen.getByRole('heading', { level: 2, name: 'Top JS errors' })).toBeInTheDocument();
     expect(screen.getAllByTestId('digitalExperienceError')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'TypeError' })).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceErrorsViewAll')).toHaveAttribute('href', '/errors');
   });
 

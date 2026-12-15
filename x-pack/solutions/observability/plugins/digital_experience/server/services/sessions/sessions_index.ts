@@ -114,6 +114,13 @@ export interface SessionDocument {
   frustration_targets?: string[];
   /** Paths of the pages where the session was frustrated, capped the same way. */
   frustration_pages?: string[];
+  /**
+   * Paths of the journey pages where a JS error, or a failed request, happened: the page viewed
+   * last before it. Read from `_source` only, so they are not mapped (`dynamic: false`) and need
+   * no `SESSIONS_VERSION` bump; a summary written before them has none.
+   */
+  js_error_pages?: string[];
+  failed_request_pages?: string[];
   entry_page: string | null;
   exit_page: string | null;
   journey: string[];

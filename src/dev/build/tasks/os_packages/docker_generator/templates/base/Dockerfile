@@ -78,9 +78,13 @@ RUN mkdir -p /usr/share/fonts/local && \
 COPY {{filebeatTarball}} /tmp/filebeat.tar.gz
 COPY {{metricbeatTarball}} /tmp/metricbeat.tar.gz
 
+# Pass -z explicitly: BusyBox tar guesses at compression by checking whether the
+# first 512 bytes of the file look like a tar header, and a gzip stream that
+# happens to hold five NUL bytes at offset 257 is read as an uncompressed
+# archive, which fails with "corrupted octal value in tar header".
 RUN mkdir -p /opt/filebeat /opt/metricbeat && \
-  tar xf /tmp/filebeat.tar.gz -C /opt/filebeat --strip-components=1 && \
-  tar xf /tmp/metricbeat.tar.gz -C /opt/metricbeat --strip-components=1
+  tar -xzf /tmp/filebeat.tar.gz -C /opt/filebeat --strip-components=1 && \
+  tar -xzf /tmp/metricbeat.tar.gz -C /opt/metricbeat --strip-components=1
 {{/cloud}}
 
 ################################################################################
