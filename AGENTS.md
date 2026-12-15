@@ -40,11 +40,9 @@ Run `node scripts/check.js --scope=local|staged|branch` to validate changes (Jes
 - For Scout tests, follow the `scout-*` skills and run `scout-best-practices-reviewer` on the diff before opening the PR.
 
 ### Test quality
-- A new test must fail without the change: for every new branch, guard, limit, error path or multi-step write, add a test that fails if that line is removed or inverted. A bug-fix test must fail on the pre-fix code.
-- Test the registered listener, route or form, not only the helper it calls; do not mock the path you changed.
-- Assert concrete values: status and error `code` rather than message text, exact sets rather than `arrayContaining`, real contents rather than only `toBeDefined()`, key lists or call counts. Do not compare a value to a copy of itself.
-- No conditionals in tests and no wall-clock time (use fake timers with a fixed `now`). Restore globals, spies and shared settings to their prior value, and clean up only data the test created.
-- Cover boundary values (at, below and above a limit) and, for data stored per space, a second space.
+- A new test must fail without the change: cover every new branch, guard, limit (at, below, and above), error path, multi-step write, and a second space for space-scoped data. A bug-fix test must fail on the pre-fix code.
+- Test the registered listener, route, or form rather than only the helper it calls; do not mock the path you changed.
+- Assert concrete values: status and error `code` over message text, exact sets over `arrayContaining`, real contents over `toBeDefined()` or call counts; never compare a value to a copy of itself. Avoid conditionals and wall-clock time (use fake timers with a fixed `now`), restore globals, spies, and shared settings, and clean up only data the test created.
 
 ## Code Style Guidelines
 Follow existing patterns in the target area first; below are common defaults.
@@ -99,17 +97,14 @@ Follow existing patterns in the target area first; below are common defaults.
 - Style with Emotion (`@emotion/react`) and EUI design tokens; reserve inline styles for runtime-computed values.
 
 ### Schema validation
-- When adding `schema.string()` / `schema.arrayOf()` / `schema.recordOf()` / `schema.mapOf()` (`@kbn/config-schema`) or `z.string()` / `z.array()` (`zod`) for HTTP request input, always bound them (`maxLength` / `maxSize` / `.max()`) to prevent unbounded-input DoS.
+- When adding `schema.string()` / `schema.arrayOf()` / `schema.recordOf()` / `schema.mapOf()` (`@kbn/config-schema`) or `z.string()` / `z.array()` (`zod`) for HTTP request input, always bound them (`maxLength` / `maxSize` / `.max()`) to prevent unbounded-input DoS. Apply the same bounds — plus numbers (`min` / `max`), page sizes (`<= index.max_result_window`), intervals, and combined serialized payload size in UTF-8 bytes (`Buffer.byteLength`) — to workflow steps, connector specs, tasks, and agent tools.
 - For semantic string fields, prefer the built-in helpers from `@kbn/config-schema` / `@kbn/zod` (`savedObjectId`, `savedObjectType`, `savedObjectVersion`, `spaceId`, `displayName`, `description`, `searchFilter`, `aggregation`, `querySortField`, `urlString`, `pemCertificate`, `version`) over ad-hoc limits; override with `{ maxLength }` only to keep an existing stricter contract. When no semantic helper fits the field, use `boundedString({ maxLength })`. On existing routes with unknown real-world lengths, use `.warn({ label })` (static label only) to report instead of reject. If a field truly can't be bounded, use `unboundedString({ reason })` instead of a CodeQL suppression. See `docs/extend/key-concepts/security/bounded-string-schemas.md`.
-- Bounds are not only for HTTP request strings and arrays. Also bound numbers (`min` / `max`), page sizes (not above `index.max_result_window`), intervals, and the inputs of workflow steps, connector specs, tasks and agent tools. Bound the combined payload, not only each value; use bytes for size limits.
 
 ## Data and Privilege Safety
 - Check the Elasticsearch response, not only the throw: `timed_out`, `_shards.failed`, bulk `errors`, and `failures` / `version_conflicts` from `updateByQuery` and `deleteByQuery`. Stop destructive steps on a partial result, and do not present a truncated total as exact.
-- Code that runs as the internal user (`asInternalUser`, unscoped saved object clients, task, event and cascade handlers) must re-check the caller's privilege and space, or state why a lower-privileged caller cannot trigger it. Authorize before validating against stored data, and never take identity from a header, request id or workflow context the caller can set.
-- Do not return raw upstream or ES error text to users, and do not store, log or return secrets or sensitive fields (credentials, tokens, prompts, personal data) in metadata, execution history or read paths.
-- For multi-step writes, decide what happens when each step fails: make handlers idempotent on terminal states, do destructive steps last, and on a 409 re-read before retrying so the retry does not overwrite or recreate concurrent changes. Forward the abort signal in loops and tasks.
-- When you add or change a stored index, stream, cursor, message ID, validation or default, keep existing data, configurations and valid inputs working, and say how delete cascades, retention and multi-node startup behave.
-- For aggregations, time windows, units and time zones, state the semantics (inclusive or exclusive bounds, unit, zone) and test a boundary.
+- Code that runs as the internal user (`asInternalUser`, unscoped saved object clients, task, event, and cascade handlers) must re-check the caller's privilege and space, or state why a lower-privileged caller cannot trigger it. Authorize before validating against stored data, and never take identity from a header, request id, or workflow context the caller can set.
+- Do not return raw upstream or ES error text to users, and do not store, log, or return secrets or sensitive fields (credentials, tokens, prompts, personal data) in metadata, execution history, or read paths.
+- For multi-step writes, decide what happens when each step fails: make handlers idempotent on terminal states, do destructive steps last, and on a 409 re-read before retrying so concurrent changes are not overwritten. Forward the abort signal in loops and tasks.
 
 ## Internationalization (i18n)
 - Guidelines are found in src/platform/packages/shared/kbn-i18n/GUIDELINE.md
@@ -122,10 +117,9 @@ Follow existing patterns in the target area first; below are common defaults.
 - Unsure: read more code; if still stuck, ask w/ short options. Never guess.
 - Fix root cause (not band-aid).
 - Make focused changes; avoid unrelated refactors.
-- Update docs and tests when behavior or usage changes. Search `docs/`, READMEs, OpenAPI text, JSDoc, tests and the PR description for the old claim, and state only what the code guarantees.
-- Before adding a helper, constant, regex, type, limit or component, search the repo (including the owning plugin's `common/`) for an existing one and import it. Define each value once.
-- Before finishing, re-read your diff for unused exports, parameters and constants, branches an earlier check made unreachable, names left over from a rename, and plugin dependencies left behind in `kibana.jsonc`, `tsconfig.json` or `moon.yml`. Do not add defensive checks for states the types or callers already rule out.
+- Update docs and tests when behavior or usage changes. Search `docs/`, READMEs, OpenAPI text, JSDoc, tests, and the PR description for the old claim, and state only what the code guarantees.
+- Before adding a helper, constant, regex, type, limit, or component, search the repo (including the owning plugin's `common/`) for an existing one and import it. Define each value once.
 - When you fix or change one code path, check the sibling paths that do the same thing (other routes, consumers, registries, generated clients) and update them in the same PR or say why not.
-- Before opening a PR, re-read the diff against "Test quality", "Data and Privilege Safety" and this section, and apply the review skill for the area you touched (for example `review-connector`, `api-authz`, `task-manager-registration`, `saved-objects-style-review`, `agent-builder-tool-review`, `nightshift-review`).
+- Before opening a PR, re-read your diff against "Test quality", "Data and Privilege Safety", and this section: remove unused exports, parameters, constants, unreachable branches, leftover rename artifacts, defensive checks for states the types or callers already rule out, and stale dependencies in `kibana.jsonc`, `tsconfig.json`, or `moon.yml`. Apply the matching area skill when available (for example `api-authz`, `task-manager-registration`, `saved-objects-style-review`, `agent-builder-tool-review`), and declare `availability` / `x-state` on public HTTP route changes per `docs/extend/contributing/api-design/guidelines-for-http-api-design-in-kibana.md`.
 - Never remove, skip, or comment out tests to make them pass; fix the underlying code.
 - Only comment exported functions with one concise sentence and non-trivial code paths.

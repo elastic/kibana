@@ -12,7 +12,7 @@ Review changes to connector specs and auth types for concrete correctness, safet
 
 ## Canonical guidance
 
-Before reviewing, read and apply `src/platform/packages/shared/kbn-connector-specs/AGENTS.md` (hard rules) and `src/platform/packages/shared/kbn-connector-specs/.claude/skills/review-connector/SKILL.md` (checklist). For changes under `src/lib/clients/`, also read `src/platform/packages/shared/kbn-connector-specs/src/lib/clients/AGENTS.md`. Ignore the skill's output and follow-up sections; report findings only through Libra's review tools. Do not review backport pull requests (a version-prefixed title such as `[9.x]` is the available signal).
+Before reviewing, read and apply `src/platform/packages/shared/kbn-connector-specs/AGENTS.md` (hard rules) and `src/platform/packages/shared/kbn-connector-specs/.claude/skills/review-connector/SKILL.md` (checklist). For changes under `src/lib/clients/`, also read `src/platform/packages/shared/kbn-connector-specs/src/lib/clients/AGENTS.md`. Leave markdown page review under `docs/` to the `docs` specialist (still check icons and spec-side parity), and ignore the skill's output and follow-up sections. Report findings only through Libra's review tools. Do not review backport pull requests (a version-prefixed title such as `[9.x]` is the available signal).
 
 ## Evidence gate
 
