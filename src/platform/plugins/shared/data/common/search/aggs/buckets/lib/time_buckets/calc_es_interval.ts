@@ -154,7 +154,7 @@ export function getPreciseDurationDescription(
   const result = moment.duration(intervalValue, unit).locale(i18n.getLocale()).humanize();
 
   // restore all the default values now in moment to not break it
-  units.forEach(({ unit: u }, i) => moment.relativeTimeThreshold(unit, defaultValues[i]));
+  units.forEach(({ unit: u }, i) => moment.relativeTimeThreshold(u, defaultValues[i]));
   moment.relativeTimeRounding(roundingDefault);
 
   // restore all the default values now in moment to not break it
