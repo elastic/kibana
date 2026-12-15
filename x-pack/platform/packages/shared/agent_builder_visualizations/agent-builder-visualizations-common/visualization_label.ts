@@ -6,7 +6,11 @@
  */
 
 import type { VisualizationAttachmentData } from './visualization_types';
-import { getEffectiveRenderer, readAttachmentQueries } from './visualization_types';
+import {
+  getEffectiveRenderer,
+  isEmbeddableVisualization,
+  readAttachmentQueries,
+} from './visualization_types';
 
 const MAX_QUERY_LABEL_LENGTH = 50;
 
@@ -95,6 +99,9 @@ const getQueryLabel = (data: VisualizationAttachmentData): string | undefined =>
  * around, else its first ES|QL query shortened to fit a pill. Undefined when none applies.
  */
 export const getVisualizationLabel = (data: VisualizationAttachmentData): string | undefined => {
+  if (isEmbeddableVisualization(data)) {
+    return nonEmptyString(data.title) ?? data.visualization.type;
+  }
   const config: UnknownRecord = isRecord(data.visualization) ? data.visualization : {};
   return (
     nonEmptyString(config.title) ??

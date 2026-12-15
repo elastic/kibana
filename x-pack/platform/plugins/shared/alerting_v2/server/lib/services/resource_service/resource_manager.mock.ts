@@ -14,6 +14,7 @@ export function createMockResourceManager() {
     startInitialization: jest.fn(),
     waitForResources: jest.fn(),
     isReady: jest.fn(),
+    getInitializationError: jest.fn(),
     ensureResourceReady: jest.fn(),
   } satisfies ResourceManagerMock;
 

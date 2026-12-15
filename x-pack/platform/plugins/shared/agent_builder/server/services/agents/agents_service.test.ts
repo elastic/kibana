@@ -49,7 +49,6 @@ const createStartDeps = (): AgentsServiceStartDeps => {
     elasticsearch: elasticsearchServiceMock.createStart(),
     uiSettings: uiSettingsServiceMock.createStartContract(),
     savedObjects: savedObjectsServiceMock.createStartContract(),
-    spaces: undefined,
     toolsService: createToolsServiceStartMock(),
     getPrincipalKey: () => undefined,
   };

@@ -82,8 +82,11 @@ export interface ContextEngineDreamingWorkflowTemplateValues extends ManagedWork
   instructions: string;
   factTypes: Array<{ type: string; description?: string }>;
   entityTypes: Array<{ type: string; description?: string; attributes?: string[] }>;
-  /** The relationship types to link; when empty, the relationships step is skipped. */
-  relationshipTypes: Array<{ type: string; description?: string }>;
+  /**
+   * The relationship types to link, each with the entity types its ends may have; when empty, the
+   * relationships step is skipped.
+   */
+  relationshipTypes: Array<{ type: string; description?: string; from?: string[]; to?: string[] }>;
 }
 
 /** Keep equal to the default of the `context-engine.readSessionTranscripts` step's `settle_minutes`. */
@@ -136,7 +139,7 @@ export type ContextEngineDreamingBatchWorkflowTemplateValues =
 export const CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 2,
+  version: 3,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(DREAMING_BATCH_YAML, {
@@ -165,7 +168,7 @@ export type ContextEngineTranscriptDreamingWorkflowTemplateValues =
 export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW = {
   id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 11,
+  version: 12,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(TRANSCRIPT_DREAMING_YAML, {
@@ -193,7 +196,7 @@ export type ContextEngineTranscriptDreamingBatchWorkflowTemplateValues =
 export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 8,
+  version: 10,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(TRANSCRIPT_DREAMING_BATCH_YAML, {
@@ -248,7 +251,7 @@ export type ContextEngineRelationshipsBatchWorkflowTemplateValues =
 export const CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 2,
+  version: 3,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(RELATIONSHIPS_BATCH_YAML, {
@@ -288,7 +291,7 @@ export interface ContextEngineMaintenanceWorkflowTemplateValues
 export const CONTEXT_ENGINE_MAINTENANCE_WORKFLOW = {
   id: CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 4,
+  version: 5,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(MAINTENANCE_YAML, {

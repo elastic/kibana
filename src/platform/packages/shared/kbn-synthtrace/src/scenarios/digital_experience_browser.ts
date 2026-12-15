@@ -165,6 +165,9 @@
  * - geo (boolean, default: true): write the location of the visitors, and make their language, devices,
  *   hours and the speed of the app those of their country, as described above. Set to false to match
  *   data without GeoIP, which shows no countries
+ * - geoFieldNames (ecs | otel, default: ecs): write the location as an Elasticsearch ingest pipeline
+ *   with GeoIP does (`attributes.client.geo.*`), or as the `geoip` processor of an OTel Collector does
+ *   (`resource.attributes.geo.country.iso_code`, `geo.region_name`, `geo.city_name` and so on)
  * - edgeCases (boolean, default: false): add the edge cases listed above. Use a `scale` of 3 for an
  *   hour, or run for several hours, to see all the stack traces of support-center-web.
  * - backendSpans (boolean, default: false): give each app a backend that continues the trace of its
@@ -213,6 +216,7 @@
  *   node scripts/synthtrace digital_experience_browser --live --scenarioOpts withSessionId=false
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts environments=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts geo=false
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts geoFieldNames=otel
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts edgeCases=true,scale=3
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts backendSpans=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts replayRate=0.3,errorReplayRate=0.5

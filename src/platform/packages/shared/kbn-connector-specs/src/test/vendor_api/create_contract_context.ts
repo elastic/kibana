@@ -29,6 +29,9 @@ import { getSchemaForAuthType } from '../../lib';
 import { sampleAuthSecrets } from '../sample_auth_secrets';
 import type { FieldUse } from './field_use';
 import { markReturned, recordSentFields, trackFieldUse } from './field_use';
+import { trackGraphQLFieldUse } from './graphql_field_use';
+import { isGraphQLOperation, matchedOperationOf } from './matched_operation';
+import { recordedActionsOf } from './recorded_actions';
 
 export interface ContractContextOptions extends EmulatorOptions {
   readonly connector: ConnectorSpec;
@@ -101,6 +104,20 @@ const parseJsonBody = (data: unknown): unknown => {
   }
 };
 
+// A GraphQL request carries its query in the body of a POST, and in the URL of a GET, with the
+// variables as JSON.
+const graphQLRequestOf = (method: string | undefined, body: unknown, url: URL): unknown => {
+  if (method?.toLowerCase() !== 'get') {
+    return body;
+  }
+  const variables = url.searchParams.get('variables');
+  return {
+    query: url.searchParams.get('query') ?? undefined,
+    operationName: url.searchParams.get('operationName') ?? undefined,
+    variables: variables === null ? undefined : parseJsonBody(variables),
+  };
+};
+
 // Not a jest mock, so the vendor API recorder can run outside jest.
 const silentLogger: Logger = {
   trace: () => {},
@@ -114,15 +131,14 @@ const silentLogger: Logger = {
   get: () => silentLogger,
 };
 
-const createAuthContext = (mockFetch: typeof fetch): AuthContext => ({
+const AUTH_CONTEXT: AuthContext = {
   getCustomHostSettings: () => undefined,
   // A token the mock issued for the requested scopes, so it can check them. Like the actions
   // plugin's getToken, it includes the token type, as auth types use it as the header value.
   getToken: async (opts) => `Bearer ${issueAccessToken('scope' in opts ? opts.scope : undefined)}`,
   logger: silentLogger,
   sslSettings: {},
-  fetchTestOnly: mockFetch,
-});
+};
 
 // Auth types sign with Web Crypto, which jest environments leave out.
 const ensureWebCrypto = () => {
@@ -223,6 +239,16 @@ export const createContractContext = async ({
   // ties a response to its own operation even when several requests are in flight at once, which
   // their order in `mock.calls` would not.
   const matchedOf = new WeakMap<Request, OperationRef | NamedOperationRef>();
+  // The field uses responses were tracked into, so a result can be checked against what was copied.
+  const trackedUses = new Set<FieldUse>();
+  const useFor = (
+    track: NonNullable<ContractContextOptions['trackFields']>,
+    operation: Parameters<NonNullable<ContractContextOptions['trackFields']>>[0]
+  ): FieldUse => {
+    const use = track(operation);
+    trackedUses.add(use);
+    return use;
+  };
   const mock = createEmulatorFetch({
     ...mockOptions,
     onCall: (call, request) => {
@@ -273,12 +299,27 @@ export const createContractContext = async ({
       return response;
     }
     // The operation this very request matched, recorded while it was in flight.
-    const matched =
-      response.request instanceof Request ? matchedOf.get(response.request) : undefined;
-    if (!matched || !('method' in matched)) {
+    const matched = matchedOperationOf(
+      response.request instanceof Request ? matchedOf.get(response.request) : undefined
+    );
+    if (!matched) {
       return response;
     }
-    const use = trackFields(matched);
+    // A GraphQL response answers each root field the query selects, under its alias.
+    if (isGraphQLOperation(matched)) {
+      const request = graphQLRequestOf(
+        response.config.method,
+        parseJsonBody(response.config.data),
+        new URL(client.getUri(response.config))
+      );
+      return {
+        ...response,
+        data: trackGraphQLFieldUse(response.data, request, (field) =>
+          useFor(trackFields, { ...field, source: matched.source })
+        ),
+      };
+    }
+    const use = useFor(trackFields, matched);
     recordSentFields(parseJsonBody(response.config.data), use);
     // Query parameters, from `params` or the URL, recorded as `?name`.
     const url = new URL(client.getUri(response.config));
@@ -291,9 +332,7 @@ export const createContractContext = async ({
     client.defaults.headers.common[name] = value;
   }
   ensureWebCrypto();
-  await withoutGlobalFetch(() =>
-    findAuthType(id).configure(createAuthContext(mock.fetch), client, authSecrets)
-  );
+  await withoutGlobalFetch(() => findAuthType(id).configure(AUTH_CONTEXT, client, authSecrets));
 
   const ctx: ActionContext = {
     client,
@@ -303,18 +342,17 @@ export const createContractContext = async ({
     getClient: async (clientType) => {
       throw new Error(`Client ${String(clientType)} is not available in contract tests`);
     },
-    fetchTestOnly: mock.fetch,
   };
 
   const runAction = async (name: string, input: unknown): Promise<unknown> => {
-    const action = connector.actions[name];
+    const action = recordedActionsOf(connector)[name];
     if (!action) {
       throw new Error(`${connector.metadata.id} has no action ${name}`);
     }
     const parsed = await action.input.parseAsync(input);
     const result = await withoutGlobalFetch(() => action.handler(ctx, parsed));
     if (trackFields) {
-      markReturned(result);
+      markReturned(result, trackedUses);
     }
     return result;
   };

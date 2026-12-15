@@ -49,7 +49,6 @@ import { SETUP_WIZARD_STORAGE_KEY } from '../utils/setup_wizard_storage';
 import { SETUP_WIZARD_STEPS } from '../components/ai_index_detail/setup_wizard';
 import { RECENT_KNOWLEDGE_DOCUMENTS_QUERY } from '../components/ai_index_detail';
 import { useMemoryEnabled } from '../hooks/use_memory_enabled';
-import { useSetupWizardEnabled } from '../hooks/use_setup_wizard_enabled';
 import { useAiIndexDreaming } from '../hooks/use_ai_index_dreaming';
 import type { LatestWorkflowExecution } from '../hooks/use_latest_workflow_execution';
 
@@ -117,9 +116,23 @@ jest.mock('../hooks/use_list_ki', () => ({
   useListKi: (...args: unknown[]) => mockUseListKi(...args),
 }));
 
+// The page count reads the type counts; the fixtures below drive it through the same mock.
+jest.mock('../hooks/use_knowledge_documents_count', () => ({
+  useKnowledgeDocumentsCount: (aiIndexId: string) => {
+    const result = mockUseListKi({ aiIndexId, purpose: 'count' });
+    return {
+      total: result.total,
+      isLoading: result.isLoading || (result.isPreviousData === true && !result.error),
+      error: result.error,
+      refetch: result.refetch,
+    };
+  },
+}));
+
 const defaultListKiMock = {
   kis: [],
-  total: 25,
+  // Without relationships; the summary counts every type.
+  total: 20,
   summary: {
     total: 25,
     countsByType: [
@@ -156,10 +169,6 @@ jest.mock('../hooks/use_setup_poll', () => ({
   useSetupPoll: (...args: unknown[]) => mockUseSetupPoll(...args),
 }));
 
-jest.mock('../hooks/use_setup_wizard_enabled', () => ({
-  useSetupWizardEnabled: jest.fn(() => true),
-}));
-
 jest.mock('../hooks/use_ai_index_dreaming', () => ({
   useAiIndexDreaming: jest.fn(),
 }));
@@ -187,7 +196,6 @@ jest.mock('../hooks/use_agent_builder_agents', () => ({
 }));
 
 const mockUseMemoryEnabled = jest.mocked(useMemoryEnabled);
-const mockUseSetupWizardEnabled = jest.mocked(useSetupWizardEnabled);
 const mockUseAiIndexDreaming = jest.mocked(useAiIndexDreaming);
 const preferenceDreaming = { enabled: true, facts: [{ type: 'preference' }] };
 
@@ -377,7 +385,6 @@ describe('AiIndexDetailPage', () => {
     mockUseListKi.mockImplementation(() => defaultListKiMock);
     mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult());
     mockUseMemoryEnabled.mockReturnValue(true);
-    mockUseSetupWizardEnabled.mockReturnValue(true);
     mockUseAiIndexDreaming.mockReturnValue({
       dreaming: undefined,
       workflowIds: [],
@@ -580,18 +587,6 @@ describe('AiIndexDetailPage', () => {
       await waitFor(() =>
         expect(screen.queryByTestId('contextAiIndexOverviewLoading')).not.toBeInTheDocument()
       );
-      expect(screen.queryByTestId('contextSetupWizard')).not.toBeInTheDocument();
-    });
-
-    it('shows the normal Overview while the setup wizard setting is off', async () => {
-      mockUseSetupWizardEnabled.mockReturnValue(false);
-      const services = createServices();
-      services.http.get.mockResolvedValue({ ...aiIndex, sources: [] });
-
-      renderWithProviders(services);
-      await waitForAiIndexDetailLoaded();
-
-      expect(screen.queryByTestId('contextAiIndexOverviewLoading')).not.toBeInTheDocument();
       expect(screen.queryByTestId('contextSetupWizard')).not.toBeInTheDocument();
     });
 
@@ -1032,8 +1027,9 @@ describe('AiIndexDetailPage', () => {
 
     await waitForAiIndexDetailLoaded();
 
+    // The count leaves out relationships, as the Knowledge documents tab does.
     expect(screen.getByTestId('contextOverviewStatCardValue-knowledgeDocuments')).toHaveTextContent(
-      '25'
+      '20'
     );
     expect(screen.getByTestId('contextOverviewStatCardValue-sources')).toHaveTextContent('1');
     expect(screen.getByTestId('contextOverviewStatCardValue-automations')).toHaveTextContent('1');
@@ -1110,7 +1106,7 @@ describe('AiIndexDetailPage', () => {
     expect(screen.getByTestId('contextOverviewStatCardValue-automations')).toHaveTextContent('1');
   });
 
-  it('asks for the counts with the same request as Recent documents, so it is sent once', async () => {
+  it('reads the count for the AI index in the URL, and lists recent documents on the Overview', async () => {
     const services = createServices();
     services.http.get.mockResolvedValue(aiIndex);
 
@@ -1118,15 +1114,10 @@ describe('AiIndexDetailPage', () => {
 
     await waitForAiIndexDetailLoaded();
 
-    const requests = mockUseListKi.mock.calls.map(([args]) => ({
-      ...args,
-      notifyOnError: undefined,
-    }));
-    expect(requests).toContainEqual({
-      aiIndexId: aiIndex.id,
-      ...RECENT_KNOWLEDGE_DOCUMENTS_QUERY,
-    });
-    expect(new Set(requests.map((request) => JSON.stringify(request))).size).toBe(1);
+    expect(mockUseListKi).toHaveBeenCalledWith({ aiIndexId: aiIndex.id, purpose: 'count' });
+    expect(mockUseListKi).toHaveBeenCalledWith(
+      expect.objectContaining({ aiIndexId: aiIndex.id, ...RECENT_KNOWLEDGE_DOCUMENTS_QUERY })
+    );
   });
 
   it('keeps the chart next to the empty recent documents panel for a managed AI index with no documents', async () => {
@@ -1233,9 +1224,8 @@ describe('AiIndexDetailPage', () => {
     expect(screen.getByTestId('contextOverviewRecentDocuments')).toBeInTheDocument();
     expect(screen.getByTestId('contextOverviewDocumentsChart')).toBeInTheDocument();
     expect(screen.getByTestId('contextAiIndexDetailTab-sources')).toHaveTextContent(/^Sources$/);
-    expect(mockUseListKi).toHaveBeenCalledWith(
-      expect.objectContaining({ aiIndexId: aiIndex.id, notifyOnError: false })
-    );
+    // The count loads in parallel with the AI index.
+    expect(mockUseListKi).toHaveBeenCalledWith({ aiIndexId: aiIndex.id, purpose: 'count' });
 
     resolveAiIndexGet(aiIndex);
 
@@ -2124,7 +2114,7 @@ describe('AiIndexDetailPage', () => {
       expect(screen.getByTestId('contextOverviewLearnMore')).toBeInTheDocument();
     });
 
-    it('templates the onboarding prompt with the AI index id and dest', async () => {
+    it('templates the onboarding prompts with the AI index id', async () => {
       withEmptyKi();
       const services = createServices();
       services.http.get.mockResolvedValue({
@@ -2139,10 +2129,11 @@ describe('AiIndexDetailPage', () => {
 
       const codeBlock = screen.getByTestId('contextOnboardingPromptCodeBlock');
       expect(codeBlock).toHaveTextContent(`"${aiIndex.id}" AI index`);
-      expect(codeBlock).toHaveTextContent(aiIndex.dest.value);
-      expect(codeBlock).toHaveTextContent(
-        `GET /api/context_engine/ai_index/${aiIndex.id}/_describe`
-      );
+
+      fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
+
+      expect(codeBlock).toHaveTextContent(`connecting yourself to the "${aiIndex.id}" AI index`);
+      expect(codeBlock).toHaveTextContent(`GET /api/context_engine/ai_index/${aiIndex.id}`);
     });
 
     it('copies the prompt and shows EuiCopy feedback when the copy button is clicked', async () => {
@@ -2184,8 +2175,9 @@ describe('AiIndexDetailPage', () => {
         await waitForAiIndexDetailLoaded();
 
         expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toHaveTextContent(
-          'ask the user for one thing about this project'
+          'Ask the user for one thing about this project'
         );
         expect(
           screen.queryByTestId('contextOnboardingAgentConnectedBadge')
@@ -2221,7 +2213,7 @@ describe('AiIndexDetailPage', () => {
 
         expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).not.toHaveTextContent(
-          'ask the user for one thing about this project'
+          'Ask the user for one thing about this project'
         );
         expect(
           screen.queryByTestId('contextOnboardingAgentConnectedBadge')
