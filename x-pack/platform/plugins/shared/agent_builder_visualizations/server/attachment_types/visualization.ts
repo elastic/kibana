@@ -11,6 +11,7 @@ import {
   isAgentEditableVisualization,
   isEmbeddableVisualization,
   type ChartVisualizationAttachmentData,
+  type VisualizationContext,
   type VisualizationAttachmentData,
   readAttachmentQueries,
 } from '@kbn/agent-builder-visualizations-common';
@@ -49,6 +50,18 @@ const describeQueries = (data: VisualizationAttachmentData): string[] => {
         position === 0 ? 'rows' : `queries[${position}].rows`
       }: ${query}`
   );
+};
+
+/** The query and filters stored on the panel itself, which apply on top of the page ones. */
+const getPanelSearchContext = (
+  data: VisualizationAttachmentData
+): VisualizationContext | undefined => {
+  if (isCustomContentVisualization(data)) return undefined;
+  const { query, filters } = (
+    isEmbeddableVisualization(data) ? data.visualization.config : data.visualization
+  ) as VisualizationContext;
+  if (!query && !filters?.length) return undefined;
+  return { ...(query && { query }), ...(filters?.length && { filters }) };
 };
 
 const describeKind = (data: VisualizationAttachmentData): string => {
@@ -128,6 +141,7 @@ export const createVisualizationAttachmentType = (): AttachmentTypeDefinition<
     format: (attachment) => ({
       getRepresentation: () => {
         const { data } = attachment;
+        const panelSearchContext = getPanelSearchContext(data);
         return {
           type: 'text',
           value: [
@@ -138,6 +152,9 @@ export const createVisualizationAttachmentType = (): AttachmentTypeDefinition<
               ? [`Time range: ${data.time_range.from} to ${data.time_range.to}`]
               : []),
             ...(data.context ? [`Page query and filters: ${JSON.stringify(data.context)}`] : []),
+            ...(panelSearchContext
+              ? [`Panel query and filters: ${JSON.stringify(panelSearchContext)}`]
+              : []),
             ...describeQueries(data),
           ].join('\n'),
         };
