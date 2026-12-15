@@ -11,10 +11,7 @@ import type { ConnectorAdapterRegistry } from '../connector_adapters/connector_a
 import { getSystemActionKibanaPrivileges } from '../connector_adapters/get_system_action_kibana_privileges';
 import { bulkValidateConnectorAdapterActionParams } from '../connector_adapters/validate_rule_action_params';
 import type { NormalizedSystemAction } from '../rules_client';
-import {
-  getConnectorsForIds,
-  type ConnectorsById,
-} from '../rules_client/lib/prefetch_connectors';
+import { getConnectorsForIds, type ConnectorsById } from '../rules_client/lib/prefetch_connectors';
 import type { RuleSystemAction } from '../types';
 interface Params {
   actionsClient: ActionsClient;
