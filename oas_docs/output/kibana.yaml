@@ -169616,6 +169616,7 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 number:
@@ -169624,6 +169625,7 @@ components:
                       type: string
                     - type: number
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
                 unit:
@@ -169639,16 +169641,21 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
               required:
                 - cron
               title: Cron
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only. When `cron` is set, `number` and `unit` are ignored and derived from the expression, so a monitor read from the API can be sent back unchanged.
         service.name:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: The APM service name.
@@ -170733,6 +170740,7 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 number:
@@ -170741,6 +170749,7 @@ components:
                       type: string
                     - type: number
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
                 unit:
@@ -170756,16 +170765,21 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
               required:
                 - cron
               title: Cron
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only. When `cron` is set, `number` and `unit` are ignored and derived from the expression, so a monitor read from the API can be sent back unchanged.
         screenshots:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: 'The screenshot option: `on`, `off`, or `only-on-failure`. Defaults to `on`.'
@@ -174793,6 +174807,7 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 number:
@@ -174801,6 +174816,7 @@ components:
                       type: string
                     - type: number
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
                 unit:
@@ -174816,16 +174832,21 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
               required:
                 - cron
               title: Cron
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only. When `cron` is set, `number` and `unit` are ignored and derived from the expression, so a monitor read from the API can be sent back unchanged.
         screenshots:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: 'The screenshot option: `on`, `off`, or `only-on-failure`. Defaults to `on`.'
@@ -177466,6 +177487,7 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 number:
@@ -177474,6 +177496,7 @@ components:
                       type: string
                     - type: number
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
                 unit:
@@ -177489,16 +177512,21 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
               required:
                 - cron
               title: Cron
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only. When `cron` is set, `number` and `unit` are ignored and derived from the expression, so a monitor read from the API can be sent back unchanged.
         service.name:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: The APM service name.
@@ -177702,6 +177730,7 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 number:
@@ -177710,6 +177739,7 @@ components:
                       type: string
                     - type: number
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
                 unit:
@@ -177725,16 +177755,21 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
               required:
                 - cron
               title: Cron
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only. When `cron` is set, `number` and `unit` are ignored and derived from the expression, so a monitor read from the API can be sent back unchanged.
         service.name:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: The APM service name.
@@ -198643,6 +198678,7 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 number:
@@ -198651,6 +198687,7 @@ components:
                       type: string
                     - type: number
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
                 unit:
@@ -198666,16 +198703,21 @@ components:
             - additionalProperties: false
               properties:
                 cron:
+                  description: 'A 5 field cron expression: minute, hour, day of month, month and day of week, for example `30 9 * * 1-5`. Fields take numbers, `*`, ranges, steps and lists. Day of week is 0-6 with 0 as Sunday, and day of month and day of week cannot both be restricted. Private locations only.'
                   maxLength: 100
                   type: string
                 timezone:
+                  description: The IANA time zone of `cron`, for example `Asia/Kolkata`. Defaults to `UTC`.
                   maxLength: 64
                   type: string
               required:
                 - cron
               title: Cron
               type: object
-          description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+          description: |-
+            The monitor's schedule: a number of minutes, an object with `number` and `unit`, or a cron schedule. Supported intervals in minutes are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
+
+            A cron schedule, `cron` with an optional `timezone`, runs the monitor at fixed times instead of at an interval from when it started. It is supported on private locations only. When `cron` is set, `number` and `unit` are ignored and derived from the expression, so a monitor read from the API can be sent back unchanged.
         service.name:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_syntheticsJsonValue'
           description: The APM service name.
