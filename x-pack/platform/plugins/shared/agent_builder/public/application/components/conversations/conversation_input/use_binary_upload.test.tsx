@@ -6,6 +6,7 @@
  */
 
 import { act, renderHook } from '@testing-library/react';
+import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { uploadBinary, type UploadBinaryResult } from './upload_binary';
 import { useBinaryUpload } from './use_binary_upload';
@@ -15,6 +16,10 @@ jest.mock('../../../hooks/use_agent_builder_service', () => ({
   useAgentBuilderServices: () => ({ binaryFilesClient: mockBinaryFilesClient }),
 }));
 jest.mock('../../../hooks/use_conversation', () => ({ useAgentId: () => 'agent-1' }));
+const mockReportEvent = jest.fn();
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: { analytics: { reportEvent: mockReportEvent } } }),
+}));
 jest.mock('../../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
 }));
@@ -304,6 +309,49 @@ describe('useBinaryUpload', () => {
     });
   });
 
+  describe('telemetry', () => {
+    const fileInfo = { mime_type: 'application/pdf', file_size: 4 };
+
+    it('reports the added PDF and the successful upload, without the file name', async () => {
+      const { result } = renderBinaryUpload();
+      paste(result);
+      await act(async () => {});
+
+      expect(mockReportEvent.mock.calls).toEqual([
+        [AGENT_BUILDER_EVENT_TYPES.FileAdded, fileInfo],
+        [AGENT_BUILDER_EVENT_TYPES.FileUploadFinished, { ...fileInfo, outcome: 'success' }],
+      ]);
+      expect(JSON.stringify(mockReportEvent.mock.calls)).not.toContain('invoice');
+    });
+
+    it('reports a failed upload', async () => {
+      mockUploadBinary.mockResolvedValue({ status: 'failed', message: 'Could not upload.' });
+      const { result } = renderBinaryUpload();
+      paste(result);
+      await act(async () => {});
+
+      expect(mockReportEvent).toHaveBeenLastCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+        { ...fileInfo, outcome: 'failed', reason: 'upload_error' }
+      );
+    });
+
+    it('reports a PDF removed while it uploads as cancelled, even when the upload ended', async () => {
+      const upload = deferUpload();
+      const { result } = renderBinaryUpload();
+      const name = paste(result);
+
+      act(() => result.current.handleRemoveBinary(name));
+      await upload.resolve(doneResult);
+
+      expect(mockReportEvent).toHaveBeenCalledTimes(2);
+      expect(mockReportEvent).toHaveBeenLastCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+        { ...fileInfo, outcome: 'cancelled' }
+      );
+    });
+  });
+
   describe('leaving', () => {
     it('aborts the uploads in flight when the conversation changes', async () => {
       const upload = deferUpload();
@@ -318,6 +366,10 @@ describe('useBinaryUpload', () => {
       // The upload finished on the server before the abort arrived.
       await upload.resolve(doneResult);
       expect(upsertAttachments).not.toHaveBeenCalled();
+      expect(mockReportEvent).toHaveBeenLastCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+        { mime_type: 'application/pdf', file_size: 4, outcome: 'cancelled' }
+      );
     });
 
     it('forgets the PDFs it added, so the next conversation keeps its attachments', async () => {

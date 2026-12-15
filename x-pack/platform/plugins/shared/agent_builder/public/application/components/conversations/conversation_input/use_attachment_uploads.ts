@@ -7,7 +7,6 @@
 
 import { useCallback, useMemo, useRef } from 'react';
 import type { ToastInput } from '@kbn/core/public';
-import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import {
   AttachmentType,
   isSupportedBinaryMimeType,
@@ -24,6 +23,7 @@ import {
 } from './file_type';
 import { rejectIfTooManyFiles, rejectInvalidFile, showUnsupportedFileToast } from './file_checks';
 import { getUniqueName } from './upload_image';
+import { reportFileRejected } from './file_events';
 import { useImageUpload } from './use_image_upload';
 import { useBinaryUpload } from './use_binary_upload';
 import { useTextFileUpload } from './use_text_file_upload';
@@ -114,7 +114,8 @@ export const useAttachmentUploads = ({
 
       const isBinary = isSupportedBinaryMimeType(mimeType);
       if (isBinary ? !handlePasteBinary : !handlePasteTextFile) return undefined;
-      if (rejectInvalidFile({ file, addErrorToast })) return undefined;
+      const { reportEvent } = services.analytics;
+      if (rejectInvalidFile({ file, addErrorToast, reportEvent })) return undefined;
 
       // Read from refs and the editor, not from state: React can re-render between the files of
       // one batch, and a finished file is in the state only after the next render.
@@ -128,9 +129,12 @@ export const useAttachmentUploads = ({
       const defaultName = getFileName(file, mimeType);
       if (
         rejectIfTooManyFiles({
+          file,
+          mimeType,
           currentFileCount: namesInUse.size,
           fileName: defaultName,
           addErrorToast,
+          reportEvent,
         })
       ) {
         return undefined;
@@ -140,12 +144,13 @@ export const useAttachmentUploads = ({
       if (isBinary) {
         handlePasteBinary?.(file, name, mimeType);
       } else {
-        handlePasteTextFile?.(file, name);
+        handlePasteTextFile?.(file, name, mimeType);
       }
       return name;
     },
     [
       addErrorToast,
+      services.analytics,
       messageEditorController,
       getUploadingBinaryNames,
       getReadingTextFileNames,
@@ -204,11 +209,7 @@ export const useAttachmentUploads = ({
   const handleUnsupportedFile = useCallback(
     (file: File) => {
       showUnsupportedFileToast(addErrorToast, file);
-      // The image event also counts the other file types, so one query shows what users try to attach.
-      services.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-        reason: 'invalid_type',
-        mime_type: file.type,
-      });
+      reportFileRejected(services.analytics.reportEvent, { file, reason: 'invalid_type' });
     },
     [addErrorToast, services.analytics]
   );

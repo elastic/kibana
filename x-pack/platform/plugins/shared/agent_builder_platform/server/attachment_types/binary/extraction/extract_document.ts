@@ -94,10 +94,12 @@ export const extractDocument = ({
         );
 
         const content = response.document_extraction?.[0]?.content;
-        if (!content) {
+        if (content === undefined) {
           logger.error('The document extraction response has no content.');
           throw binaryErrors.extractionFailed();
         }
+        // The read worked but found no text, for example in a scanned PDF.
+        if (content.trim() === '') throw binaryErrors.noText();
         return content;
       } catch (error) {
         if (timedOut || (error as Error).name === 'TimeoutError') throw binaryErrors.timeout();

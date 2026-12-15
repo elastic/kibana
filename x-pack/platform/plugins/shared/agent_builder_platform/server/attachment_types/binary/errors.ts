@@ -33,6 +33,10 @@ export const binaryErrors = {
     createInternalError('Could not read the file. Try again later.', {
       binaryErrorCode: 'extraction_failed',
     }),
+  noText: () =>
+    createAttachmentInvalidError('This PDF has no readable text.', {
+      binaryErrorCode: 'no_text',
+    }),
   textTooLong: () =>
     createAttachmentInvalidError('The text of the file is too long. Try a smaller file.', {
       binaryErrorCode: 'text_too_long',

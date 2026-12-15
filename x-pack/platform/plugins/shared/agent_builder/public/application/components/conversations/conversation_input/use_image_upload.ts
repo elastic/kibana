@@ -16,6 +16,7 @@ import {
   rejectIfTooManyImages,
   rejectInvalidImage,
 } from './upload_image';
+import { reportFileAdded } from './file_events';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
@@ -81,6 +82,7 @@ export const useImageUpload = ({
 
       if (
         rejectIfTooManyImages({
+          file,
           currentImageCount: existingImageNames.size,
           addErrorToast,
           reportEvent: services.analytics.reportEvent,
@@ -94,6 +96,7 @@ export const useImageUpload = ({
       uploadControllers.current.set(name, controller);
 
       setUploadingNames((prev) => new Set([...prev, name]));
+      reportFileAdded(services.analytics.reportEvent, file);
       processImageFile({
         file,
         name,

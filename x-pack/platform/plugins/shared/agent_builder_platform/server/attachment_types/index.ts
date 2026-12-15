@@ -20,6 +20,7 @@ import { createConnectorSetupAttachmentType } from './connector_setup';
 import { createSkillAttachmentType } from './skill';
 import { createImageAttachmentType } from './image';
 import { createBinaryAttachmentType } from './binary/binary';
+import { createReportDocumentRead } from './binary/document_events';
 import type { BinaryConverters } from './binary/converters';
 import type {
   AgentBuilderPlatformPluginStart,
@@ -76,7 +77,11 @@ export const registerAttachmentTypes = ({
     }),
     createSkillAttachmentType(),
     createImageAttachmentType({ getFilesPlugin }),
-    createBinaryAttachmentType({ getFilesPlugin, binaryConverters }),
+    createBinaryAttachmentType({
+      getFilesPlugin,
+      binaryConverters,
+      reportDocumentRead: createReportDocumentRead({ analytics: coreSetup.analytics, logger }),
+    }),
   ];
 
   attachmentTypes.forEach((attachmentType) => {

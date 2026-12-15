@@ -65,12 +65,28 @@ describe('extractDocument', () => {
   it.each([
     ['has no result', {}],
     ['has an empty result list', { document_extraction: [] }],
-    ['has empty content', { document_extraction: [{ content: '' }] }],
+    ['has a result without content', { document_extraction: [{ format: 'markdown' }] }],
   ])('fails when the response %s', async (_name, response) => {
     request.mockResolvedValue(response);
 
-    await expect(run()).rejects.toThrow('Could not read the file. Try again later.');
+    await expect(run()).rejects.toMatchObject({
+      message: 'Could not read the file. Try again later.',
+      meta: { binaryErrorCode: 'extraction_failed' },
+    });
     expect(logger.error).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['empty', ''],
+    ['only white space', ' \n\n '],
+  ])('fails with no_text when the content is %s', async (_name, content) => {
+    request.mockResolvedValue({ document_extraction: [{ content, format: 'markdown' }] });
+
+    await expect(run()).rejects.toMatchObject({
+      message: 'This PDF has no readable text.',
+      meta: { binaryErrorCode: 'no_text' },
+    });
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('logs the real cause and fails with a plain message when ES fails', async () => {

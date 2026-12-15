@@ -10,6 +10,7 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
+import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import { FakeConversationProvider } from '../../../__storybook__/fake_conversation_provider';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import type { PlaceholderKind } from './message_editor/attachment_placeholder';
@@ -24,8 +25,9 @@ jest.mock('../../../hooks/use_agent_builder_service', () => ({
     binaryFilesClient: {},
   }),
 }));
+const mockReportEvent = jest.fn();
 jest.mock('../../../hooks/use_kibana', () => ({
-  useKibana: () => ({ services: { analytics: { reportEvent: jest.fn() } } }),
+  useKibana: () => ({ services: { analytics: { reportEvent: mockReportEvent } } }),
 }));
 jest.mock('../../../hooks/use_conversation', () => ({ useAgentId: () => 'agent-1' }));
 jest.mock('../../../hooks/use_supported_binary_types', () => ({
@@ -206,6 +208,54 @@ describe('useAttachmentUploads', () => {
         title: 'You can attach up to 10 files per message.',
         text: 'n10.md',
       });
+    });
+  });
+
+  describe('telemetry', () => {
+    it('reports an added image, PDF and text file with their types', async () => {
+      const { result } = renderUploads();
+
+      paste(result, [
+        createFile('a.png', 'image/png'),
+        createFile('b.pdf', 'application/pdf'),
+        createFile('c.md'),
+      ]);
+      await waitFor(() => expect(result.current.attachments).toHaveLength(3));
+
+      const added = mockReportEvent.mock.calls.filter(
+        ([type]) => type === AGENT_BUILDER_EVENT_TYPES.FileAdded
+      );
+      expect(added).toEqual([
+        [AGENT_BUILDER_EVENT_TYPES.FileAdded, { mime_type: 'image/png', file_size: 1 }],
+        [AGENT_BUILDER_EVENT_TYPES.FileAdded, { mime_type: 'application/pdf', file_size: 1 }],
+        [AGENT_BUILDER_EVENT_TYPES.FileAdded, { mime_type: 'text/markdown', file_size: 1 }],
+      ]);
+    });
+
+    it('reports the 11th file as too many', () => {
+      const { result } = renderUploads();
+      const pdfs = Array.from({ length: 11 }, (_, i) => createFile(`${i}.pdf`, 'application/pdf'));
+
+      paste(result, pdfs);
+
+      expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileRejected, {
+        reason: 'too_many',
+        mime_type: 'application/pdf',
+        file_size: 1,
+      });
+    });
+
+    it('reports an unsupported file', () => {
+      const { result } = renderUploads();
+
+      act(() => result.current.uploads.handleUnsupportedFile(createFile('a.docx', 'x/docx')));
+
+      expect(mockReportEvent.mock.calls).toEqual([
+        [
+          AGENT_BUILDER_EVENT_TYPES.FileRejected,
+          { reason: 'invalid_type', mime_type: 'x/docx', file_size: 1 },
+        ],
+      ]);
     });
   });
 

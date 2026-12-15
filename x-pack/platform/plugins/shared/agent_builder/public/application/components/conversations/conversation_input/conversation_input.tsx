@@ -62,7 +62,9 @@ import { useSlashCommands } from './slash_commands/use_slash_commands';
 import { FileDropZone } from './file_drop/file_drop_zone';
 import { attachFiles } from './message_editor/attach_files';
 import { ATTACHMENT_KINDS } from './message_editor/attachment_placeholder';
-import { getFilePickerAccept } from './file_type';
+import { getFileMimeType, getFilePickerAccept } from './file_type';
+import { reportFileRejected } from './file_events';
+import { useKibana } from '../../../hooks/use_kibana';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -363,6 +365,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   }, [agentId, conversationId, saveDraft]);
 
   const { addErrorToast } = useToasts();
+  const { services } = useKibana();
   const hasActiveConversation = useHasActiveConversation();
   const isAwaitingPrompt = useIsAwaitingPrompt();
   const { isReadOnly: isConversationReadOnly, isLoading: isConversationReadOnlyLoading } =
@@ -400,8 +403,13 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     addErrorToast,
     messageEditorController,
   });
-  const refuseFilePaste = (): undefined => {
+  const refuseFilePaste = (file: File): undefined => {
     addErrorToast(filePasteWhileRunningMessage);
+    reportFileRejected(services.analytics.reportEvent, {
+      file,
+      mimeType: getFileMimeType(file) ?? file.type,
+      reason: 'agent_running',
+    });
     return undefined;
   };
   const onPasteFile = shouldRefuseFiles ? refuseFilePaste : handlePasteFile;

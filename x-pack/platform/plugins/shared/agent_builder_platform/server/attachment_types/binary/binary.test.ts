@@ -72,11 +72,13 @@ describe('binary attachment type', () => {
   };
   const binaryConverters: BinaryConverters = converterMocks;
   const pdfConverter = converterMocks['application/pdf'];
+  const reportDocumentRead = jest.fn();
 
   const createDefinition = (plugin: FilesStart) =>
     createBinaryAttachmentType({
       getFilesPlugin: async () => plugin,
       binaryConverters,
+      reportDocumentRead,
     });
 
   const createResolveContext = (request: KibanaRequest): AttachmentResolveContext => ({
@@ -86,6 +88,7 @@ describe('binary attachment type', () => {
   });
 
   beforeEach(() => {
+    reportDocumentRead.mockReset();
     Object.values(converterMocks).forEach((converter) => {
       converter.isAvailable.mockReset().mockReturnValue(true);
       converter.toText.mockReset().mockResolvedValue('# Invoice\n\nHello');
@@ -275,6 +278,104 @@ describe('binary attachment type', () => {
         createDefinition(plugin).resolve!('file-abc', createResolveContext(request))
       ).rejects.toThrow('Reading the file took too long. Try a smaller file.');
       expect(deleteFile).not.toHaveBeenCalled();
+    });
+
+    describe('read event', () => {
+      const bytes = Buffer.from('%PDF-1.7 fake');
+
+      it('reports a successful read with the size and the text length', async () => {
+        const { plugin } = createFilesPluginStub({ bytes });
+
+        await createDefinition(plugin).resolve!('file-abc', createResolveContext(request));
+
+        expect(reportDocumentRead).toHaveBeenCalledTimes(1);
+        expect(reportDocumentRead).toHaveBeenCalledWith({
+          outcome: 'success',
+          mime_type: 'application/pdf',
+          file_size: bytes.length,
+          duration_ms: expect.any(Number),
+          text_length: '# Invoice\n\nHello'.length,
+        });
+      });
+
+      it.each([
+        ['not_available', binaryErrors.notAvailable()],
+        ['no_text', binaryErrors.noText()],
+        ['extraction_failed', binaryErrors.extractionFailed()],
+        ['timeout', binaryErrors.timeout()],
+      ])('reports %s with no text when the read fails', async (outcome, error) => {
+        pdfConverter.toText.mockRejectedValue(error);
+        const { plugin } = createFilesPluginStub({ bytes });
+
+        await expect(
+          createDefinition(plugin).resolve!('file-abc', createResolveContext(request))
+        ).rejects.toBe(error);
+
+        expect(reportDocumentRead).toHaveBeenCalledTimes(1);
+        expect(reportDocumentRead).toHaveBeenCalledWith(
+          expect.objectContaining({ outcome, file_size: bytes.length, text_length: 0 })
+        );
+      });
+
+      it('reports not_available with the stored file size and no time when there is no reader', async () => {
+        pdfConverter.isAvailable.mockReturnValue(false);
+        const { plugin } = createFilesPluginStub({ size: 123 });
+
+        await expect(
+          createDefinition(plugin).resolve!('file-abc', createResolveContext(request))
+        ).rejects.toThrow('Reading this file type is not available on this deployment.');
+
+        expect(reportDocumentRead.mock.calls).toEqual([
+          [
+            {
+              outcome: 'not_available',
+              mime_type: 'application/pdf',
+              file_size: 123,
+              text_length: 0,
+            },
+          ],
+        ]);
+      });
+
+      it('reports text_too_long with the text length', async () => {
+        const text = 'a'.repeat(MAX_BINARY_TEXT_LENGTH + 1);
+        pdfConverter.toText.mockResolvedValue(text);
+        const { plugin } = createFilesPluginStub();
+
+        await expect(
+          createDefinition(plugin).resolve!('file-abc', createResolveContext(request))
+        ).rejects.toThrow('The text of the file is too long.');
+
+        expect(reportDocumentRead).toHaveBeenCalledWith(
+          expect.objectContaining({ outcome: 'text_too_long', text_length: text.length })
+        );
+      });
+
+      it.each([
+        ['the file is damaged', binaryErrors.invalidContent()],
+        ['the request is aborted', new Error('aborted')],
+      ])('reports nothing when %s', async (_name, error) => {
+        pdfConverter.toText.mockRejectedValue(error);
+        const { plugin } = createFilesPluginStub();
+
+        await expect(
+          createDefinition(plugin).resolve!('file-abc', createResolveContext(request))
+        ).rejects.toBe(error);
+
+        expect(reportDocumentRead).not.toHaveBeenCalled();
+      });
+
+      it('reports nothing when the file is not read', async () => {
+        const { plugin } = createFilesPluginStub({
+          size: MAX_BINARY_BYTES['application/pdf'] + 1,
+        });
+
+        await expect(
+          createDefinition(plugin).resolve!('file-abc', createResolveContext(request))
+        ).rejects.toThrow('The file is larger than 10 MB.');
+
+        expect(reportDocumentRead).not.toHaveBeenCalled();
+      });
     });
 
     describe('when the client disconnects', () => {

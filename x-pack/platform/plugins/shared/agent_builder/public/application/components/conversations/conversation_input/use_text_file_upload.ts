@@ -13,9 +13,11 @@ import type { Conversation } from '@kbn/agent-builder-common';
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import type { MessageEditorController } from './message_editor/use_message_editor';
-import { getTextFileName } from './file_type';
+import { getTextFileName, type TextFileMimeType } from './file_type';
 import { readTextFile } from './read_text_file';
 import { findStoredTextFileId } from './find_stored_text_file';
+import { reportFileAdded, reportFileUploadFinished } from './file_events';
+import { useKibana } from '../../../hooks/use_kibana';
 import { queryKeys } from '../../../query_keys';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 
@@ -28,7 +30,7 @@ export interface UseTextFileUploadResult {
   loadingTextFileNames: Set<string>;
   /** Names of the reads in flight, up to date before the state shows them. */
   getReadingNames: () => string[];
-  handlePasteTextFile?: (file: File, name: string) => void;
+  handlePasteTextFile?: (file: File, name: string, mimeType: TextFileMimeType) => void;
   handleAfterInput: () => void;
   handleRemoveTextFile: (name: string) => void;
   /** Makes this hook the owner of text files that came back into the composer with their chips, so the chips drive them again. */
@@ -42,6 +44,7 @@ export const useTextFileUpload = ({
   const { attachments, conversationId, upsertAttachments, removeAttachments } =
     useConversationContext();
   const queryClient = useQueryClient();
+  const { services } = useKibana();
   const [
     loadingTextFileNames,
     { add: addLoadingName, remove: removeLoadingName, clear: clearLoadingNames },
@@ -90,13 +93,21 @@ export const useTextFileUpload = ({
   );
 
   const handlePasteTextFile = useCallback(
-    (file: File, name: string) => {
+    (file: File, name: string, mimeType: TextFileMimeType) => {
       if (!upsertAttachments) return;
       const controller = new AbortController();
       readControllers.current.set(name, controller);
       addLoadingName(name);
+      const { reportEvent } = services.analytics;
+      reportFileAdded(reportEvent, file, mimeType);
 
       readTextFile(file).then((result) => {
+        reportFileUploadFinished(reportEvent, {
+          file,
+          mimeType,
+          aborted: controller.signal.aborted,
+          failureReason: result.status === 'failed' ? result.reason : undefined,
+        });
         // The chip was deleted meanwhile, and its name may belong to a new read by now.
         if (readControllers.current.get(name) !== controller) return;
         readControllers.current.delete(name);
@@ -123,6 +134,7 @@ export const useTextFileUpload = ({
     [
       upsertAttachments,
       addLoadingName,
+      services.analytics,
       removeLoadingName,
       addErrorToast,
       messageEditorController,

@@ -11,6 +11,7 @@ import type { ToastInput } from '@kbn/core/public';
 import { MAX_BINARY_BYTES, isSupportedBinaryMimeType } from '@kbn/agent-builder-common/attachments';
 import { getFileMimeType, MAX_TEXT_FILE_BYTES } from './file_type';
 import { textTooLongMessage } from './read_text_file';
+import { reportFileRejected, type ReportEvent } from './file_events';
 
 export const MAX_FILES_PER_MESSAGE = 10;
 
@@ -37,44 +38,59 @@ export const showUnsupportedFileToast = (
   addErrorToast({ title: labels.invalidType, text: file.name || undefined });
 };
 
-/** Shows a toast and returns true when the file type is not supported or the file is too large. */
+/**
+ * Shows a toast and returns true when the file type is not supported or the file is too large.
+ * Reports the rejection.
+ */
 export const rejectInvalidFile = ({
   file,
   addErrorToast,
+  reportEvent,
 }: {
   file: File;
   addErrorToast: (input: ToastInput) => void;
+  reportEvent: ReportEvent;
 }): boolean => {
   const mimeType = getFileMimeType(file);
   if (!mimeType) {
     showUnsupportedFileToast(addErrorToast, file);
+    reportFileRejected(reportEvent, { file, reason: 'invalid_type' });
     return true;
   }
   if (!isSupportedBinaryMimeType(mimeType)) {
     // The byte limit of text files is only a pre-check, so the toast names the real limit: the text length.
     if (file.size <= MAX_TEXT_FILE_BYTES) return false;
     addErrorToast({ title: textTooLongMessage, text: file.name || undefined });
+    reportFileRejected(reportEvent, { file, mimeType, reason: 'text_too_long' });
     return true;
   }
   const maxBytes = MAX_BINARY_BYTES[mimeType];
   if (file.size > maxBytes) {
     addErrorToast({ title: labels.tooLarge(maxBytes), text: file.name || undefined });
+    reportFileRejected(reportEvent, { file, mimeType, reason: 'too_large' });
     return true;
   }
   return false;
 };
 
-/** Blocks adding another file once `currentFileCount` has reached the per-message limit. */
+/** Blocks adding another file once `currentFileCount` has reached the per-message limit. Reports the rejection. */
 export const rejectIfTooManyFiles = ({
+  file,
+  mimeType,
   currentFileCount,
   fileName,
   addErrorToast,
+  reportEvent,
 }: {
+  file: File;
+  mimeType: string;
   currentFileCount: number;
   fileName: string;
   addErrorToast: (input: ToastInput) => void;
+  reportEvent: ReportEvent;
 }): boolean => {
   if (currentFileCount < MAX_FILES_PER_MESSAGE) return false;
   addErrorToast({ title: labels.tooMany, text: fileName });
+  reportFileRejected(reportEvent, { file, mimeType, reason: 'too_many' });
   return true;
 };

@@ -15,6 +15,8 @@ import type {
 } from '@kbn/agent-builder-common/attachments';
 import type { MessageEditorController } from './message_editor/use_message_editor';
 import { uploadBinary } from './upload_binary';
+import { reportFileAdded, reportFileUploadFinished } from './file_events';
+import { useKibana } from '../../../hooks/use_kibana';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { useAgentId } from '../../../hooks/use_conversation';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
@@ -41,6 +43,7 @@ export const useBinaryUpload = ({
   messageEditorController,
 }: UseBinaryUploadParams): UseBinaryUploadResult => {
   const { binaryFilesClient } = useAgentBuilderServices();
+  const { services } = useKibana();
   const agentId = useAgentId();
   const { attachments, conversationId, upsertAttachments, removeAttachments } =
     useConversationContext();
@@ -102,9 +105,17 @@ export const useBinaryUpload = ({
       const controller = new AbortController();
       controllers.current.set(name, controller);
       addLoadingName(name);
+      const { reportEvent } = services.analytics;
+      reportFileAdded(reportEvent, file, mimeType);
 
       uploadBinary({ file, name, mimeType, binaryFilesClient, signal: controller.signal }).then(
         (result) => {
+          reportFileUploadFinished(reportEvent, {
+            file,
+            mimeType,
+            aborted: controller.signal.aborted,
+            failureReason: result.status === 'failed' ? 'upload_error' : undefined,
+          });
           // The chip was deleted meanwhile, and its name may belong to a new upload by now.
           if (controllers.current.get(name) !== controller) return;
           if (result.status === 'aborted') return;
@@ -126,6 +137,7 @@ export const useBinaryUpload = ({
     [
       upsertAttachments,
       addLoadingName,
+      services.analytics,
       binaryFilesClient,
       removeLoadingName,
       addErrorToast,
