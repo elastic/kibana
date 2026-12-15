@@ -36,7 +36,7 @@ export const getPanelTransforms = (
   return embeddableService?.getTransforms(transformType);
 };
 
-/** The panel to read in place of an API-format panel, validated with its target type's schema, or undefined to keep it; throws when the hook or the validation fails. */
+/** Calls the panel type's `getReplacementPanel` hook and parses its result with the target type's schema, if any. */
 export const getReplacementDashboardPanel = async (
   panel: DashboardPanel,
   { isDashboardAppRequest, ...context }: ReplacePanelOptions
