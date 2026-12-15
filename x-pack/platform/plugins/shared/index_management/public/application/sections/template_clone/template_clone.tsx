@@ -97,10 +97,9 @@ export const TemplateClone: React.FunctionComponent<RouteComponentProps<MatchPar
     );
   }
 
-  const templateData = getClonedTemplate(
-    templateToClone as TemplateDeserialized,
-    `${decodedTemplateName}-copy`
-  );
+  const templateData = templateToClone
+    ? getClonedTemplate(templateToClone, `${decodedTemplateName}-copy`)
+    : undefined;
 
   return (
     <TemplateForm

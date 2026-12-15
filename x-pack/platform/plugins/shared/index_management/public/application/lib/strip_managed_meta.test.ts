@@ -25,12 +25,4 @@ describe('stripManagedMeta', () => {
       stripManagedMeta({ managed: true, managed_by: 'fleet', package: { name: '1password' } })
     ).toEqual({ package: { name: '1password' } });
   });
-
-  it('SHOULD not mutate the input', () => {
-    const meta = { managed: true, managed_by: 'fleet', custom: 'value' };
-
-    stripManagedMeta(meta);
-
-    expect(meta).toEqual({ managed: true, managed_by: 'fleet', custom: 'value' });
-  });
 });

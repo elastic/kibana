@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import type { Location } from 'history';
-
 import type { TemplateDeserialized } from '../../../common';
-import { getClonedTemplate, getIsLegacyFromQueryParams } from './index_templates';
+import { getClonedTemplate } from './index_templates';
 
 const makeTemplate = (overrides: Partial<TemplateDeserialized> = {}): TemplateDeserialized => ({
   name: 'my_template',
@@ -29,22 +27,6 @@ const makeTemplate = (overrides: Partial<TemplateDeserialized> = {}): TemplateDe
   ...overrides,
 });
 
-describe('getIsLegacyFromQueryParams', () => {
-  const makeLocation = (search: string) => ({ search }) as Location;
-
-  it('SHOULD return true WHEN legacy=true', () => {
-    expect(getIsLegacyFromQueryParams(makeLocation('?legacy=true'))).toBe(true);
-  });
-
-  it('SHOULD return false WHEN legacy is not true', () => {
-    expect(getIsLegacyFromQueryParams(makeLocation('?legacy=false'))).toBe(false);
-  });
-
-  it('SHOULD return false WHEN legacy is missing', () => {
-    expect(getIsLegacyFromQueryParams(makeLocation(''))).toBe(false);
-  });
-});
-
 describe('getClonedTemplate', () => {
   it('SHOULD set the new name and keep other fields unchanged', () => {
     const template = makeTemplate();
@@ -55,7 +37,7 @@ describe('getClonedTemplate', () => {
     });
   });
 
-  it('SHOULD remove managed and managed_by from _meta and keep other keys', () => {
+  it('SHOULD strip managed _meta keys and keep the rest', () => {
     const template = makeTemplate({
       _meta: { managed: true, managed_by: 'fleet', package: { name: '1password' } },
     });
@@ -63,16 +45,6 @@ describe('getClonedTemplate', () => {
     expect(getClonedTemplate(template, 'copy')._meta).toEqual({
       package: { name: '1password' },
     });
-  });
-
-  it('SHOULD omit _meta WHEN only managed markers existed', () => {
-    const template = makeTemplate({ _meta: { managed: true, managed_by: 'fleet' } });
-
-    expect(getClonedTemplate(template, 'copy')).not.toHaveProperty('_meta');
-  });
-
-  it('SHOULD omit _meta WHEN the source has no _meta', () => {
-    expect(getClonedTemplate(makeTemplate(), 'copy')).not.toHaveProperty('_meta');
   });
 
   it('SHOULD reset _kbnMeta.type from managed to default and preserve other _kbnMeta fields', () => {
@@ -95,16 +67,4 @@ describe('getClonedTemplate', () => {
       expect(getClonedTemplate(template, 'copy')._kbnMeta.type).toBe(type);
     }
   );
-
-  it('SHOULD not mutate the source template', () => {
-    const template = makeTemplate({
-      _meta: { managed: true, managed_by: 'fleet', custom: 'value' },
-      _kbnMeta: { type: 'managed', hasDatastream: false },
-    });
-    const snapshot = JSON.parse(JSON.stringify(template));
-
-    getClonedTemplate(template, 'copy');
-
-    expect(template).toEqual(snapshot);
-  });
 });

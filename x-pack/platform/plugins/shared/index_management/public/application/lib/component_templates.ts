@@ -25,6 +25,7 @@ export const getClonedComponentTemplate = (
     ...(remainingMeta ? { _meta: remainingMeta } : {}),
     _kbnMeta: {
       ..._kbnMeta,
+      usedBy: [],
       isManaged: false,
     },
   };
