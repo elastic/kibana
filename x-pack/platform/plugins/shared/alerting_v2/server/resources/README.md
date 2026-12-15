@@ -20,6 +20,15 @@ If you change stored document shape, retention behavior, or ES|QL views, this fo
 
 `register_resources.ts` registers datastreams and ES|QL views, then asks `ResourceManager` to start initialization during plugin start.
 
+Initialization runs in the background and retries transient Elasticsearch errors with `STARTUP_RETRY_POLICY` (`lib/services/retry_service/retry_policies.ts`): full jitter backoff from 1s, capped at 30s, for 12 retries. That is about 2 minutes on average and 4 at most, enough to survive the Elasticsearch unavailability seen during rollouts. Permanent errors (e.g. an invalid mapping) fail the resource at once. While a resource initializes:
+
+- the rule executor and the dispatcher wait for it, and stop waiting when Task Manager cancels the run or the dispatcher tick deadline passes;
+- the alert action and alert event clients do not wait: they fail at once with a retryable 503 `ALERTING_NOT_READY`. The alert event client waits only when the caller passes an abort signal, as the Create Alert and Create Signal workflow steps do, so the caller can stop the wait.
+
+A resource that failed does not answer with `ALERTING_NOT_READY`: the clients and the wait fail with the error it failed with.
+
+Writes require a data stream (`require_data_stream`), so a write that arrives before the index template exists is rejected instead of creating a plain index.
+
 ## Design principles
 
 | Topic | Behavior |
@@ -55,7 +64,7 @@ This stream is the durable history of rule evaluation.
 | `alert.status_count` | `long` | Consecutive count within the current alert status. |
 | `episode.id`, `episode.status`, `episode.status_count` | `alias` | Aliases of the `alert.*` fields, so queries on the pre-v8 names keep working. Aliases are not stored in `_source` and cannot be written. |
 | `severity` | `keyword` | Optional. Best-effort severity extracted from the ES\|QL `severity` column on breached events. One of `info`, `low`, `medium`, `high`, `critical`. |
-| `routing.tags` | `keyword` | Optional, `ignore_above: 128`. Action-policy routing tags, nested under `routing`. Top-level so events with no `rule` object can set it. Mapped in v11. `createAlertEvent` writes them when the caller sends `routing.tags`. The rule executor does not yet, and the dispatcher still matches tags from the rule. |
+| `routing.tags` | `keyword` | Optional, `ignore_above: 128`. Action-policy routing tags, nested under `routing`. Top-level so events with no `rule` object can set it. Mapped in v11. `createAlertEvent` writes them when the caller sends `routing.tags`. The rule executor copies `metadata.routing_tags` onto new alert-kind events when the rule has routing tags. The dispatcher still matches tags from the rule. |
 | `reason` | `keyword` | Optional, `ignore_above: 1024`. The rule's `reason` template rendered against the query row. Only set on `breached` events built from a query row, at most 1,024 characters (`MAX_REASON_TEMPLATE_LENGTH`), so every reason is indexed and ES\|QL reads it in full. The `ignore_above` only guards against a longer value making Elasticsearch reject the whole event. |
 | `reason.text` | `text` | Sub-field of `reason` for full-text search by words (`match`, or `MATCH(reason.text, "...")` in ES\|QL). Mapped in v12. |
 

@@ -29,6 +29,7 @@ import {
   PackageFipsIncompatibleError,
   PackageInvalidArchiveError,
   PackageNotFoundError,
+  PackageAssetsVerificationError,
 } from '../../../errors';
 import { isAgentlessEnabled, isOnlyAgentlessIntegration } from '../../utils/agentless';
 
@@ -1923,6 +1924,97 @@ describe('handleInstallPackageFailure', () => {
       });
 
       expect(installStateMachine._stateMachineInstallPackage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('when the error is PackageAssetsVerificationError', () => {
+    const verificationError = new PackageAssetsVerificationError([
+      { type: 'ingest_pipeline', id: 'logs-test-2.0.0' },
+    ]);
+    const getInstalledPkg = (version: string): SavedObject<Installation> =>
+      ({
+        id: pkgName,
+        references: [],
+        attributes: {
+          name: pkgName,
+          version,
+          install_version: version,
+          latest_install_failed_attempts: [],
+        },
+      }) as any;
+
+    it('should keep a failed fresh install from the registry instead of uninstalling it', async () => {
+      await handleInstallPackageFailure({
+        savedObjectsClient,
+        error: verificationError,
+        esClient: {} as ElasticsearchClient,
+        installedPkg: undefined,
+        pkgName,
+        pkgVersion: '2.0.0',
+        spaceId: 'default',
+        installSource: 'registry',
+      });
+
+      expect(mockedLogger.error).toHaveBeenCalledWith(
+        expect.stringContaining('keeping the failed installation')
+      );
+      expect(mockedLogger.error).not.toHaveBeenCalledWith(expect.stringMatching(/^Uninstalling/));
+      expect(mockedLogger.error).not.toHaveBeenCalledWith(
+        expect.stringMatching(/Failed to uninstall or rollback/)
+      );
+    });
+
+    it('should uninstall a failed fresh install of an uploaded package', async () => {
+      await handleInstallPackageFailure({
+        savedObjectsClient,
+        error: verificationError,
+        esClient: {} as ElasticsearchClient,
+        installedPkg: undefined,
+        pkgName,
+        pkgVersion: '2.0.0',
+        spaceId: 'default',
+        installSource: 'upload',
+      });
+
+      expect(mockedLogger.error).toHaveBeenCalledWith(expect.stringMatching(/^Uninstalling/));
+    });
+
+    it('should not retry a reinstall from the last state', async () => {
+      await handleInstallPackageFailure({
+        savedObjectsClient,
+        error: verificationError,
+        esClient: {} as ElasticsearchClient,
+        installedPkg: getInstalledPkg('2.0.0'),
+        pkgName,
+        pkgVersion: '2.0.0',
+        spaceId: 'default',
+      });
+
+      expect(installStateMachine._stateMachineInstallPackage).not.toHaveBeenCalled();
+    });
+
+    it('should roll back an update with asset verification downgraded to warn', async () => {
+      jest.mocked(getInstallationObject).mockResolvedValueOnce(getInstalledPkg('1.0.0'));
+
+      await handleInstallPackageFailure({
+        savedObjectsClient,
+        error: verificationError,
+        esClient: {} as ElasticsearchClient,
+        installedPkg: getInstalledPkg('1.0.0'),
+        pkgName,
+        pkgVersion: '2.0.0',
+        spaceId: 'default',
+      });
+
+      expect(installStateMachine._stateMachineInstallPackage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skipAssetVerification: true,
+          packageInstallContext: expect.objectContaining({
+            packageInfo: expect.objectContaining({ name: pkgName, version: '1.0.0' }),
+          }),
+        })
+      );
+      jest.mocked(getInstallationObject).mockReset();
     });
   });
 });

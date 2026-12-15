@@ -307,9 +307,14 @@
             "enum": [
               "User",
               "Group",
+              "Team",
               "EscalationPolicy",
               "Service",
-              "Functionality"
+              "Functionality",
+              "Integrations::SlackAccount::SlackChannel",
+              "Integrations::SlackAccount::Channel",
+              "Integrations::MicrosoftTeams::Channel",
+              "Integrations::GoogleChat::Space"
             ],
             "nullable": true,
             "type": "string"
@@ -3532,10 +3537,12 @@
             "type": "string"
           },
           "alerts_email_address": {
+            "deprecated": true,
             "nullable": true,
             "type": "string"
           },
           "alerts_email_enabled": {
+            "deprecated": true,
             "nullable": true,
             "type": "boolean"
           },
@@ -3718,6 +3725,9 @@
           "slug": {
             "readOnly": true,
             "type": "string"
+          },
+          "sync_members_with_slack_aliases": {
+            "type": "boolean"
           },
           "updated_at": {
             "type": "string"

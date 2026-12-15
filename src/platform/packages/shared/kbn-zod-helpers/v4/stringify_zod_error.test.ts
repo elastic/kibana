@@ -50,6 +50,32 @@ describe('stringifyZodError', () => {
     expect(message.length).toBeGreaterThan(0);
   });
 
+  it('prefixes nested union errors with the path to the union', () => {
+    const schema = z.object({
+      threshold: z.object({ field: z.union([z.string(), z.array(z.string()).max(1)]) }),
+    });
+    const result = schema.safeParse({ threshold: { field: ['a', 'b'] } });
+    assert(!result.success);
+
+    expect(stringifyZodError(result.error)).toBe(
+      'threshold.field: Invalid input: expected string, received array, threshold.field: Too big: expected array to have <=1 items'
+    );
+  });
+
+  it('prefixes errors of unions nested in unions with the full path', () => {
+    const schema = z.object({
+      items: z.array(
+        z.union([z.object({ value: z.union([z.number(), z.boolean()]) }), z.string()])
+      ),
+    });
+    const result = schema.safeParse({ items: [{ value: 'x' }] });
+    assert(!result.success);
+
+    const message = stringifyZodError(result.error);
+    expect(message).toContain('items.0.value: Invalid input: expected number, received string');
+    expect(message).toContain('items.0: Invalid input: expected string, received object');
+  });
+
   it('truncates when there are more than 5 errors', () => {
     const schema = z.object({
       a: z.string(),
