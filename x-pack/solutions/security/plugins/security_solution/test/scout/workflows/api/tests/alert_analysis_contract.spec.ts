@@ -116,10 +116,11 @@ apiTest.describe(
                 return;
               }
               const expected = expectedFor(key);
-              expect(
-                expected,
-                `No expected result for ${key}; run with UPDATE_ALERT_ANALYSIS_CONTRACT=1`
-              ).toBeDefined();
+              if (!expected) {
+                throw new Error(
+                  `No expected result for ${key}; run with UPDATE_ALERT_ANALYSIS_CONTRACT=1`
+                );
+              }
               expect(sortKeys(result)).toStrictEqual(sortKeys(expectedForTarget(expected, target)));
             }
           );
