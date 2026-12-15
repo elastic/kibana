@@ -30,7 +30,10 @@ export const useAttachmentPlaceholderStyles = () => {
       color: ${euiTheme.colors.textPrimary};
       background-color: ${euiTheme.colors.backgroundBasePrimary};
       border-radius: ${euiTheme.size.xs};
-      margin: 0 ${euiTheme.size.xs};
+      margin: 0;
+      border: 0 solid transparent;
+      border-inline-width: ${euiTheme.size.xs};
+      background-clip: padding-box;
       max-width: 24ch;
       padding: 0 ${euiTheme.size.s} 0 ${euiTheme.size.xs};
       cursor: default;
