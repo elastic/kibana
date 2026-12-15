@@ -32,6 +32,7 @@ import { markReturned, recordSentFields, trackFieldUse } from './field_use';
 import { trackGraphQLFieldUse } from './graphql_field_use';
 import { isGraphQLOperation, matchedOperationOf } from '../common/matched_operation';
 import { recordedActionsOf } from './recorded_actions';
+import { connectorOAuthEndpoints } from '../emulate/connector_oauth_endpoints';
 
 export interface ContractContextOptions extends EmulatorOptions {
   readonly connector: ConnectorSpec;
@@ -249,6 +250,9 @@ export const createContractContext = async ({
     return use;
   };
   const mock = createEmulatorFetch({
+    // As the emulator does, so a handler that exchanges a token itself, at a token URL the user
+    // enters, gets one, as Azure Monitor's runLogQuery does for Log Analytics.
+    oauth: connectorOAuthEndpoints(connector),
     ...mockOptions,
     onCall: (call, request) => {
       mockOptions.onCall?.(call, request);

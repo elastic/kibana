@@ -220,6 +220,63 @@ const toSecuritySchemes = (definitions: unknown): Record<string, unknown> =>
  * Parameter and response refs are inlined; schema refs keep pointing at the converted
  * `components.schemas`, and security definitions become `components.securitySchemes`.
  */
+interface ServerVariable {
+  default: string;
+  enum?: string[];
+}
+
+const SCHEME_PREFIX = /^([a-z][a-z\d+.-]*):\/\//i;
+
+/**
+ * The servers of AutoRest's `x-ms-parameterized-host`, which Azure data-plane specs use in place
+ * of `host`: its `hostTemplate` with each parameter as a server variable, as in
+ * `{endpoint}/{apiVersion}`. Without `useSchemePrefix`, the first parameter holds the scheme
+ * too, as `https://api.loganalytics.io` does; it becomes the URL's scheme, so the variable holds
+ * just the host, which a server variable can match.
+ */
+const toParameterizedHost = (
+  document: Node,
+  resolve: (node: unknown) => Node
+):
+  | ((schemes: readonly string[], basePath: string) => Array<Record<string, unknown>>)
+  | undefined => {
+  const extension = document['x-ms-parameterized-host'];
+  if (!isRecord(extension) || typeof extension.hostTemplate !== 'string') {
+    return undefined;
+  }
+  const { hostTemplate } = extension;
+  const parameters = Array.isArray(extension.parameters) ? extension.parameters.map(resolve) : [];
+  const variables: Record<string, ServerVariable> = {};
+  for (const { name, default: fallback, enum: values } of parameters) {
+    if (typeof name !== 'string') continue;
+    const options = asStrings(values);
+    variables[name] = {
+      default: typeof fallback === 'string' ? fallback : (options?.[0] ?? ''),
+      ...(options ? { enum: options } : {}),
+    };
+  }
+  const withVariables = (url: string) =>
+    Object.keys(variables).length > 0 ? { url, variables } : { url };
+  if (extension.useSchemePrefix !== false) {
+    return (schemes, basePath) =>
+      schemes.map((scheme) => withVariables(`${scheme}://${hostTemplate}${basePath}`));
+  }
+  const [, first] = /^\{([^}]+)\}/.exec(hostTemplate) ?? [];
+  const firstVariable = first === undefined ? undefined : variables[first];
+  if (firstVariable === undefined) {
+    return (_schemes, basePath) => [withVariables(`${hostTemplate}${basePath}`)];
+  }
+  const scheme = SCHEME_PREFIX.exec(firstVariable.default)?.[1];
+  variables[first] = {
+    ...firstVariable,
+    default: firstVariable.default.replace(SCHEME_PREFIX, ''),
+  };
+  return (schemes, basePath) =>
+    (scheme ? [scheme] : schemes).map((each) =>
+      withVariables(`${each}://${hostTemplate}${basePath}`)
+    );
+};
+
 export const convertSwagger2 = (source: OpenApiDocument): OpenApiDocument => {
   const document = structuredClone(source);
   const resolve = (node: unknown): Node => {
@@ -233,11 +290,12 @@ export const convertSwagger2 = (source: OpenApiDocument): OpenApiDocument => {
   const rootConsumes = asStrings(document.consumes) ?? ['application/json'];
   const basePath =
     typeof document.basePath === 'string' ? document.basePath.replace(/\/+$/, '') : '';
+  const rootSchemes = asStrings(document.schemes) ?? ['https'];
+  const parameterizedHost = toParameterizedHost(document, resolve);
   const toServers = (schemes: readonly string[]) =>
     typeof document.host === 'string'
       ? schemes.map((scheme) => ({ url: `${scheme}://${document.host}${basePath}` }))
-      : [{ url: basePath || '/' }];
-  const rootSchemes = asStrings(document.schemes) ?? ['https'];
+      : (parameterizedHost?.(schemes, basePath) ?? [{ url: basePath || '/' }]);
   const servers = toServers(rootSchemes);
 
   const convertPaths = (items: unknown) =>

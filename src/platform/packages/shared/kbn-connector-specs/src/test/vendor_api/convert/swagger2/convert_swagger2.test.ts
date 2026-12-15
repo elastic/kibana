@@ -253,6 +253,56 @@ describe('convertSwagger2', () => {
     ]);
   });
 
+  it("serves Azure's x-ms-parameterized-host as a server with variables", () => {
+    const parameterized = (extension: Record<string, unknown>) =>
+      convertSwagger2({
+        swagger: '2.0',
+        schemes: ['https'],
+        'x-ms-parameterized-host': extension,
+        parameters: {
+          Url: { name: 'url', in: 'path', required: true, type: 'string' },
+        },
+        paths: {},
+      }).servers;
+
+    // Log Analytics: the endpoint holds the scheme, which the URL takes over
+    expect(
+      parameterized({
+        hostTemplate: '{endpoint}/{apiVersion}',
+        useSchemePrefix: false,
+        parameters: [
+          { name: 'endpoint', in: 'path', type: 'string', default: 'https://api.loganalytics.io' },
+          { name: 'apiVersion', in: 'path', type: 'string', enum: ['v1'] },
+        ],
+      })
+    ).toEqual([
+      {
+        url: 'https://{endpoint}/{apiVersion}',
+        variables: {
+          endpoint: { default: 'api.loganalytics.io' },
+          apiVersion: { default: 'v1', enum: ['v1'] },
+        },
+      },
+    ]);
+    // Blob storage: a URL the user enters, with no default, so any host
+    expect(
+      parameterized({
+        hostTemplate: '{url}',
+        useSchemePrefix: false,
+        parameters: [{ $ref: '#/parameters/Url' }],
+      })
+    ).toEqual([{ url: 'https://{url}', variables: { url: { default: '' } } }]);
+    // The template is a host the schemes prefix
+    expect(
+      parameterized({
+        hostTemplate: '{account}.vault.azure.net',
+        parameters: [{ name: 'account', in: 'path', type: 'string' }],
+      })
+    ).toEqual([
+      { url: 'https://{account}.vault.azure.net', variables: { account: { default: '' } } },
+    ]);
+  });
+
   it('converts security definitions to security schemes', () => {
     const [operation] = loadConverted({
       swagger: '2.0',
