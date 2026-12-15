@@ -129,15 +129,22 @@ export function runReportFlakyTestIssuesCli() {
       Fs.writeFileSync(summaryPath, JSON.stringify(summary, null, 2));
 
       const { created, updated, skipped, failed } = summary.counts;
+      const shared = summary.sharedFailures;
       log.info(
         `${summary.suites} flaky suites: ${created} issues created, ${updated} updated, ` +
           `${skipped} skipped, ${failed} failed, ${summary.omittedTests} skipped tests left out` +
+          (shared
+            ? `; ${shared.actions.length} shared failures: ${shared.counts.created} issues ` +
+              `created, ${shared.counts.updated} updated, ${shared.counts.skipped} skipped, ` +
+              `${shared.counts.failed} failed`
+            : '') +
           `${dryRun ? ' (dry run, nothing was written)' : ''} (summary in ${summaryPath})`
       );
       log.success(`Finished in ${((performance.now() - startedAt) / 1000).toFixed(2)}s`);
-      if (failed > 0) {
+      const allFailed = failed + (shared?.counts.failed ?? 0);
+      if (allFailed > 0) {
         throw createFailError(
-          `${failed} GitHub issues could not be created or updated, see the log above`
+          `${allFailed} GitHub issues could not be created or updated, see the log above`
         );
       }
     },
@@ -158,7 +165,9 @@ export function runReportFlakyTestIssuesCli() {
         --reopen-grace-hours of the close. The body's text stays as filed. With
         --replace-per-test-issues, open per-test issues in --github-repo don't count, and those
         about a suite's flaky tests are closed as duplicates of its issue once it is filed or
-        refreshed.
+        refreshed. The report's shared failures, builds where many files of one team failed
+        together, get one issue each, filed first and within --max-new-issues, and a comment on
+        it with the builds it doesn't name yet.
 
         Examples:
           GITHUB_TOKEN=... node scripts/report_flaky_test_issues --input .scout/flaky_tests.json --dry-run

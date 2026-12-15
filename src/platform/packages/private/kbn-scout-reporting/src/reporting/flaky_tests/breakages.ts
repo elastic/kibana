@@ -106,22 +106,31 @@ export interface BranchCounts extends JudgedScope {
   failedBuilds: number;
 }
 
+/** A build that failed the test, to take off its counts on the branch it ran on. */
+export interface ExcludedBuild extends JudgedScope {
+  buildId: string;
+}
+
+/** The builds of the breakages, each with the branch, and pipeline judged on its own, it ran on. */
+export const breakageBuilds = (breakages: readonly Breakage[]): ExcludedBuild[] =>
+  breakages.flatMap(({ branch, pipeline, builds }) =>
+    builds.map(({ buildId }) => ({ branch, ...(pipeline ? { pipeline } : {}), buildId }))
+  );
+
 /**
- * The per-branch counts leaving out the breakages. Every build in a breakage failed the test, so
- * each one is taken off both counts of its branch, once however many setups it broke in. A
- * breakage in a pipeline judged on its own is taken off that pipeline's counts.
+ * The per-branch counts leaving out the given builds. Every one of them failed the test, so each
+ * is taken off both counts of its branch, once however many setups or reasons name it. A build of
+ * a pipeline judged on its own is taken off that pipeline's counts.
  */
-export const branchCountsWithout = <T extends BranchCounts>(
+export const branchCountsExcluding = <T extends BranchCounts>(
   counts: readonly T[],
-  breakages: readonly Breakage[]
+  excludedBuilds: readonly ExcludedBuild[]
 ): T[] => {
   const excludedByScope = new Map<string, Set<string>>();
-  for (const breakage of breakages) {
-    const key = scopeKey(breakage);
+  for (const build of excludedBuilds) {
+    const key = scopeKey(build);
     const excluded = excludedByScope.get(key) ?? new Set();
-    for (const { buildId } of breakage.builds) {
-      excluded.add(buildId);
-    }
+    excluded.add(build.buildId);
     excludedByScope.set(key, excluded);
   }
   return counts.map((row) => {
@@ -129,6 +138,12 @@ export const branchCountsWithout = <T extends BranchCounts>(
     return { ...row, builds: row.builds - excluded, failedBuilds: row.failedBuilds - excluded };
   });
 };
+
+/** The per-branch counts leaving out the builds of the breakages (`branchCountsExcluding`). */
+export const branchCountsWithout = <T extends BranchCounts>(
+  counts: readonly T[],
+  breakages: readonly Breakage[]
+): T[] => branchCountsExcluding(counts, breakageBuilds(breakages));
 
 /** `12 builds in a row failing every attempt on main (#113410 to #113421) in kibana-on-merge …` */
 export const describeBreakage = ({ branch, setup, builds }: Breakage): string =>
