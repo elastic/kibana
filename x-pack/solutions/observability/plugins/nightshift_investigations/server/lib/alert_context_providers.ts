@@ -7,6 +7,7 @@
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { MAX_RULE_TYPE_CONTEXT_LENGTH, type AlertSnapshot } from '../../common';
+import { withTimeout } from '../step_definitions/with_timeout';
 import type { AlertContextProvider } from '../types';
 
 export interface AlertContextProviderRegistry {
@@ -22,25 +23,6 @@ export interface AlertContextProviderRegistry {
 }
 
 export const ALERT_CONTEXT_PROVIDER_TIMEOUT_MS = 10_000;
-
-const withTimeout = async <T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  onTimeout: () => void
-): Promise<T> => {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      onTimeout();
-      reject(new Error(`timed out after ${timeoutMs} ms`));
-    }, timeoutMs);
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-};
 
 const truncate = (context: string): string =>
   context.length > MAX_RULE_TYPE_CONTEXT_LENGTH
@@ -67,12 +49,11 @@ export const createAlertContextProviderRegistry = (
       const { rule_type_id: ruleTypeId } = snapshot;
       const provider = providers.get(ruleTypeId);
       if (!provider) return snapshot;
-      const controller = new AbortController();
       try {
         const context = await withTimeout(
-          provider.provide({ alert, spaceId, request, signal: controller.signal }),
+          (signal) => provider.provide({ alert, spaceId, request, signal }),
           ALERT_CONTEXT_PROVIDER_TIMEOUT_MS,
-          () => controller.abort()
+          `timed out after ${ALERT_CONTEXT_PROVIDER_TIMEOUT_MS} ms`
         );
         return context ? { ...snapshot, rule_type_context: truncate(context) } : snapshot;
       } catch (error) {

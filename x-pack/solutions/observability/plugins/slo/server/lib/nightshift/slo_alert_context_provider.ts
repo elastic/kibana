@@ -19,18 +19,13 @@ import {
 import { ALL_VALUE } from '@kbn/slo-schema';
 import { z, lazySchema } from '@kbn/zod';
 import { getBadEventsEsql } from '../../../common/bad_events/get_bad_events_esql';
+import { getActionGroupFromReason } from '../../../common/burn_rate_rule/get_action_group_from_reason';
 import {
   SLO_ID_FIELD,
   SLO_INSTANCE_ID_FIELD,
   SLO_REVISION_FIELD,
 } from '../../../common/burn_rate_rule/field_names';
-import {
-  ALERT_ACTION_ID,
-  HIGH_PRIORITY_ACTION_ID,
-  LOW_PRIORITY_ACTION_ID,
-  MEDIUM_PRIORITY_ACTION_ID,
-  SUPPRESSED_PRIORITY_ACTION_ID,
-} from '../../../common/constants';
+import { SUPPRESSED_PRIORITY_ACTION_ID } from '../../../common/constants';
 import type { SLODefinition } from '../../domain/models';
 import { Duration, toDurationUnit } from '../../domain/models';
 import { getDelayInSecondsFromSLO } from '../../domain/services/get_delay_in_seconds_from_slo';
@@ -88,19 +83,6 @@ const sloAlertSchema = lazySchema(() =>
 
 const toDuration = ({ value, unit }: z.infer<typeof durationSchema>): Duration =>
   new Duration(value, toDurationUnit(unit));
-
-const getActionGroupFromReason = (reason: string): string => {
-  switch (reason.split(':')[0].split(' - ').at(-1)?.toLowerCase()) {
-    case 'critical':
-      return ALERT_ACTION_ID;
-    case 'high':
-      return HIGH_PRIORITY_ACTION_ID;
-    case 'medium':
-      return MEDIUM_PRIORITY_ACTION_ID;
-    default:
-      return LOW_PRIORITY_ACTION_ID;
-  }
-};
 
 const getFiredActionGroup = (actionGroup: string | undefined, reason: string | undefined) =>
   actionGroup === SUPPRESSED_PRIORITY_ACTION_ID && reason !== undefined
@@ -215,6 +197,10 @@ export const createSloAlertContextProvider = ({
         groupings: Object.fromEntries(groups.map(({ field, value }) => [field, value])),
         groupBy: [slo.groupBy].flat(),
       });
+    const evidence =
+      evidenceRange && queries
+        ? { from: evidenceRange.from.toISOString(), to: evidenceRange.to.toISOString(), queries }
+        : undefined;
 
     return renderSloContext({
       slo,
@@ -237,14 +223,7 @@ export const createSloAlertContextProvider = ({
         isCurrentActionGroup: window.actionGroup === actionGroup,
       })),
       summaryNow: summaryResult?.summary,
-      evidence:
-        evidenceRange && queries
-          ? {
-              from: evidenceRange.from.toISOString(),
-              to: evidenceRange.to.toISOString(),
-              queries,
-            }
-          : undefined,
+      evidence,
     });
   },
 });

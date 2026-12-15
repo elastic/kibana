@@ -124,12 +124,9 @@ const resolveAlertWithContext = async ({
   if (!alertContextProviders || !Array.isArray(suppliedAlerts)) return undefined;
   // The subject alert may sit at any position of the supplied alerts.
   const index = suppliedAlerts.findIndex((alert) => {
+    if ((alert as { id?: unknown } | null)?.id !== subjectId) return false;
     const supplied = alertSnapshotSchema.safeParse(alert);
-    return (
-      supplied.success &&
-      supplied.data.id === subjectId &&
-      alertContextProviders.has(supplied.data.rule_type_id)
-    );
+    return supplied.success && alertContextProviders.has(supplied.data.rule_type_id);
   });
   if (index === -1) return undefined;
   try {
