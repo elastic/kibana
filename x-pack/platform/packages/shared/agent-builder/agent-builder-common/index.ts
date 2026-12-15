@@ -368,6 +368,7 @@ export {
   isThread,
   canStartThreadAt,
   type ConversationParentLink,
+  type ConversationGetOptions,
   type ChatEventBase,
   type ChatEvent,
   type ConversationAction,

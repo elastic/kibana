@@ -63,7 +63,7 @@
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/APIErrorResponse"
+              "$ref": "#/components/schemas/JSONAPIErrorResponse"
             }
           }
         },
@@ -216,6 +216,9 @@
           },
           "notify_end_types": {
             "$ref": "#/components/schemas/DowntimeNotifyEndTypes"
+          },
+          "run_as": {
+            "$ref": "#/components/schemas/DowntimeRunAs"
           },
           "schedule": {
             "$ref": "#/components/schemas/DowntimeScheduleCreateRequest"
@@ -504,42 +507,26 @@
         "items": {
           "$ref": "#/components/schemas/DowntimeRunAsItem"
         },
-        "readOnly": true,
+        "maxItems": 1,
+        "minItems": 1,
         "type": "array"
       },
       "DowntimeRunAsItem": {
         "properties": {
           "principals": {
             "items": {
-              "$ref": "#/components/schemas/DowntimeRunAsPrincipal"
+              "pattern": "^user:",
+              "type": "string"
             },
+            "maxItems": 1,
+            "minItems": 1,
             "type": "array"
           }
         },
-        "type": "object"
-      },
-      "DowntimeRunAsPrincipal": {
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "type": {
-            "$ref": "#/components/schemas/DowntimeRunAsPrincipalType"
-          }
-        },
         "required": [
-          "id",
-          "type"
+          "principals"
         ],
         "type": "object"
-      },
-      "DowntimeRunAsPrincipalType": {
-        "enum": [
-          "user",
-          "role",
-          "team"
-        ],
-        "type": "string"
       },
       "DowntimeScheduleCreateRequest": {
         "oneOf": [
@@ -834,8 +821,17 @@
           "attributes": {
             "$ref": "#/components/schemas/EventAttributes"
           },
+          "host": {
+            "type": "string"
+          },
           "message": {
             "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EventStatusType"
           },
           "tags": {
             "items": {
@@ -1625,6 +1621,58 @@
         ],
         "type": "string"
       },
+      "JSONAPIErrorItem": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "source": {
+            "$ref": "#/components/schemas/JSONAPIErrorItemSource"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "JSONAPIErrorItemSource": {
+        "properties": {
+          "header": {
+            "type": "string"
+          },
+          "parameter": {
+            "type": "string"
+          },
+          "pointer": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "JSONAPIErrorResponse": {
+        "properties": {
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/JSONAPIErrorItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "errors"
+        ],
+        "type": "object"
+      },
       "Log": {
         "properties": {
           "attributes": {
@@ -2407,6 +2455,8 @@
               "data_observability_catalog_write": "Create, update, and delete Data Observability catalog resources and manage owners.",
               "data_scanner_read": "View Data Scanner configurations.",
               "data_scanner_write": "Edit Data Scanner configurations.",
+              "dem_journey_read": "List and view DEM Journeys.",
+              "dem_journey_write": "Create, edit and delete DEM Journeys.",
               "embeddable_graphs_share": "Generate public links to share embeddable graphs externally.",
               "error_tracking_read": "Read Error Tracking data.",
               "error_tracking_write": "Edit Error Tracking issues.",
@@ -2449,8 +2499,6 @@
               "repo_info_read": "View data from Git repositories.",
               "rum_apps_read": "View RUM Applications data.",
               "security_comments_read": "Read comments of vulnerabilities.",
-              "security_monitoring_critical_assets_read": "Read Critical Assets.",
-              "security_monitoring_critical_assets_write": "Write Critical Assets.",
               "security_monitoring_filters_read": "Read Security Filters.",
               "security_monitoring_filters_write": "Create, edit, and delete Security Filters.",
               "security_monitoring_findings_read": "View a list of findings that include both misconfigurations and identity risks.",
@@ -2461,6 +2509,7 @@
               "security_monitoring_suppressions_write": "Write Rule Suppressions.",
               "security_pipelines_read": "View Security Pipelines.",
               "security_pipelines_write": "Create, edit, and delete CSM Security Pipelines.",
+              "siem_entities_admin": "Read and write Cloud SIEM Entity Risks, including Entity Packs.",
               "siem_entities_read": "View Cloud SIEM entities.",
               "slos_corrections": "Apply, edit, and delete SLO status corrections. A user with this permission can make status corrections, even if they do not have permission to edit those SLOs.",
               "slos_read": "View SLOs and status corrections.",
@@ -2473,6 +2522,8 @@
               "synthetics_write": "Create, edit, and delete Synthetic tests.",
               "teams_manage": "Manage Teams. Create, delete, rename, and edit metadata of all Teams. To control Team membership across all Teams, use the User Access Manage permission.",
               "teams_read": "Read Teams data. A User with this permission can view Team names, metadata, and which Users are on each Team.",
+              "telemetry_rules_activate": "Activate and manage Telemetry Rules.",
+              "telemetry_rules_read": "View Telemetry Rule configurations.",
               "test_optimization_read": "View Test Optimization.",
               "test_optimization_settings_write": "Update service settings in Test Optimization.",
               "test_optimization_write": "Update flaky tests from Flaky Tests Management of Test Optimization.",

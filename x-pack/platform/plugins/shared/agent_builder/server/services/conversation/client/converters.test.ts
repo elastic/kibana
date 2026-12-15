@@ -8,6 +8,7 @@
 import type {
   Conversation,
   ConversationEvent,
+  ConversationWithoutRounds,
   PreExecutionWorkflowStep,
   CurrentUser,
   ExecutionFailedEvent,
@@ -47,6 +48,7 @@ import {
   toConversationResponseFromDocument,
   createRequestToEs,
   updateConversation,
+  withThreadPermissions,
   type Document as ConversationDocument,
 } from './converters';
 
@@ -2830,6 +2832,98 @@ describe('conversation model converters', () => {
       });
 
       expect(result.active_execution).toEqual(activeExecution);
+    });
+  });
+
+  describe('withThreadPermissions', () => {
+    const user: CurrentUser = {
+      id: 'user-profile-id',
+      username: 'alice',
+      isAdmin: false,
+    };
+
+    const parentConversation = (
+      overrides: Partial<ConversationWithoutRounds> = {}
+    ): ConversationWithoutRounds => ({
+      id: 'parent-1',
+      agent_id: 'agent-1',
+      user: {
+        id: 'owner-profile-id',
+        username: 'owner',
+      },
+      title: 'Parent conversation',
+      created_at: '2026-06-29T00:00:00.000Z',
+      updated_at: '2026-06-29T00:00:00.000Z',
+      ...overrides,
+    });
+
+    const ownedParent = parentConversation({ user: { id: user.id, username: user.username } });
+    const otherUsersPublicParent = parentConversation({
+      access_control: { access_mode: ConversationAccessControlMode.Public, entries: [] },
+    });
+
+    it('grants rename and feedback when the caller owns both parent and thread', () => {
+      expect(
+        withThreadPermissions({
+          conversation: { id: 'thread-1', user: { id: user.id, username: user.username } },
+          parent: ownedParent,
+          user,
+        })
+      ).toEqual({
+        id: 'thread-1',
+        user: { id: user.id, username: user.username },
+        permissions: {
+          rename: true,
+          delete: false,
+          update_access_control: false,
+          feedback: true,
+        },
+      });
+    });
+
+    it('grants rename from the parent but denies feedback on another user thread', () => {
+      expect(
+        withThreadPermissions({
+          conversation: { id: 'thread-1', user: { id: 'other-id', username: 'other' } },
+          parent: ownedParent,
+          user,
+        }).permissions
+      ).toEqual({
+        rename: true,
+        delete: false,
+        update_access_control: false,
+        feedback: false,
+      });
+    });
+
+    it('denies rename on another user parent while granting feedback to the thread creator', () => {
+      expect(
+        withThreadPermissions({
+          conversation: { id: 'thread-1', user: { id: user.id, username: user.username } },
+          parent: otherUsersPublicParent,
+          user,
+        }).permissions
+      ).toEqual({
+        rename: false,
+        delete: false,
+        update_access_control: false,
+        feedback: true,
+      });
+    });
+
+    it('grants rename to an admin on a public parent without granting delete or update_access_control', () => {
+      expect(
+        withThreadPermissions({
+          conversation: { id: 'thread-1', user: { id: 'other-id', username: 'other' } },
+          parent: otherUsersPublicParent,
+          user: { ...user, isAdmin: true },
+        }).permissions
+      ).toEqual({
+        rename: true,
+        delete: false,
+        update_access_control: false,
+        feedback: false,
+      });
     });
   });
 });

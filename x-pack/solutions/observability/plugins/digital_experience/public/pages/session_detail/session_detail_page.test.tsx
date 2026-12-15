@@ -276,7 +276,11 @@ const detail = (overrides: Partial<Fixture> = {}): Fixture => ({
     entryPage: '/',
     exitPage: '/cart',
     journey: ['/', '/cart'],
+    jsErrorPages: [],
+    failedRequestPages: [],
+    frustrationPages: [],
     environment: 'production',
+    release: null,
     user: 'jane@example.com',
     userAgent: { browser: 'Firefox', browserVersion: '131', os: 'Linux', device: null },
     geo: { countryIso: 'NL', region: 'North Holland', city: 'Amsterdam' },
@@ -699,7 +703,7 @@ describe('SessionDetailPage', () => {
     );
     expect(screen.queryByTestId('digitalExperienceSessionBadge-bounced')).not.toBeInTheDocument();
 
-    expect(mockGetRedirectUrl).toHaveBeenLastCalledWith({
+    expect(mockGetRedirectUrl).toHaveBeenCalledWith({
       query: {
         esql: [
           'FROM traces-*.otel-*, logs-*.otel-*',
@@ -727,16 +731,14 @@ describe('SessionDetailPage', () => {
     renderPage();
 
     await screen.findByTestId('digitalExperienceSessionStarted');
-    await waitFor(() =>
-      expect(mockGetRedirectUrl).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          query: {
-            esql: expect.stringContaining('FROM eu-west:traces-*.otel-*, eu-west:logs-*.otel-*'),
-          },
-        })
-      )
+    expect(mockGetRedirectUrl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          esql: expect.stringContaining('FROM eu-west:traces-*.otel-*, eu-west:logs-*.otel-*'),
+        },
+      })
     );
-    expect(mockGetRedirectUrl).not.toHaveBeenLastCalledWith(
+    expect(mockGetRedirectUrl).not.toHaveBeenCalledWith(
       expect.objectContaining({
         query: { esql: expect.stringContaining('us-east:') },
       })

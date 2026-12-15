@@ -1,4 +1,7 @@
 {
+  "_test": {
+    "queries": [{ "source": "dynamodb", "method": "POST", "path": "/ListTables" }]
+  },
   "describeTable": {
     "queries": [{ "source": "dynamodb", "method": "POST", "path": "/DescribeTable" }]
   },

@@ -22,7 +22,11 @@ import {
 } from '../../../../../common/endpoint/service/artifacts';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { WithContextMenu } from '../../artifact_entry_card/components/effect_scope';
-import { POLICY_DETAILS_NOT_ACCESSIBLE_IN_ACTIVE_SPACE } from '../../artifact_entry_card/components/translations';
+import {
+  GLOBAL_EFFECT_SCOPE,
+  POLICY_DETAILS_NOT_ACCESSIBLE_IN_ACTIVE_SPACE,
+  POLICY_EFFECT_SCOPE,
+} from '../../artifact_entry_card/components/translations';
 import type { MenuItemPropsByPolicyId } from '../../artifact_entry_card';
 import type { ContextMenuItemNavByRouterProps } from '../../context_menu_with_router_support';
 import { useTestIdGenerator } from '../../../hooks/use_test_id_generator';
@@ -43,7 +47,7 @@ export const PolicyAssignmentCell = memo<PolicyAssignmentCellProps>(
     if (isArtifactGlobal(item)) {
       return (
         <EuiText size="s" data-test-subj={getTestId('global')}>
-          {labels.tablePolicyAssignmentGlobalLabel}
+          {GLOBAL_EFFECT_SCOPE}
         </EuiText>
       );
     }
@@ -78,7 +82,7 @@ export const PolicyAssignmentCellWithAssignedPolicies = memo<PolicyAssignmentCel
     if (firstPolicy === undefined) {
       return (
         <EuiText size="s" data-test-subj={getTestId('none')}>
-          {labels.tablePolicyAssignmentNoneLabel}
+          {POLICY_EFFECT_SCOPE(0)}
         </EuiText>
       );
     }

@@ -48,6 +48,7 @@ export class ConversationsService {
     perPage,
     sortOrder,
     pinned,
+    includeThreads,
   }: ConversationListOptions): Promise<ListConversationsResponse> {
     return await this.http.get<ListConversationsResponse>(
       buildPath(`${publicApiPath}/conversations`),
@@ -58,6 +59,7 @@ export class ConversationsService {
           per_page: perPage,
           sort_order: sortOrder,
           pinned,
+          include_threads: includeThreads || undefined,
         },
       }
     );

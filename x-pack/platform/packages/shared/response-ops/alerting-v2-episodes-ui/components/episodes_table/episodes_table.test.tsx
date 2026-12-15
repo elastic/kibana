@@ -14,7 +14,7 @@ import { createEpisodeActions } from '../../actions';
 import { useFetchAlertingEpisodesQuery } from '../../hooks/use_fetch_alerting_episodes_query';
 import { useAlertingRulesCache } from '../../hooks/use_alerting_rules_cache';
 import { AlertHostProvider, type AlertHostContextValue } from '../../context/alert_host_context';
-import { EpisodeRuleCell } from '../episodes_table_cell_renderers';
+import { EpisodeGroupingCell, EpisodeRuleCell } from '../episodes_table_cell_renderers';
 import { ClassicAlertDetailsFlyoutContent } from '../classic_alert_details_flyout';
 import { AlertEpisodeDetailsFlyoutContent } from '../details/details_flyout';
 import { AlertDetailsFrame } from '../details/alert_details_frame';
@@ -49,6 +49,9 @@ const setEpisodes = (data: Array<ReturnType<typeof episode>>) => {
     data,
     dataView: { timeFieldName: '@timestamp' },
     isLoading: false,
+    error: null,
+    sourceErrors: [],
+    refetch: jest.fn(),
   });
 };
 
@@ -117,7 +120,11 @@ jest.mock('../../actions', () => ({
 
 jest.mock('../episodes_table_cell_renderers', () => {
   const actual = jest.requireActual('../episodes_table_cell_renderers');
-  return { ...actual, EpisodeRuleCell: jest.fn(() => null) };
+  return {
+    ...actual,
+    EpisodeRuleCell: jest.fn(() => null),
+    EpisodeGroupingCell: jest.fn(() => null),
+  };
 });
 
 jest.mock('../classic_alert_details_flyout', () => ({
@@ -196,6 +203,39 @@ describe('EpisodesTable', () => {
     expect(screen.getByTestId('alertEpisodesItemCount')).toBeInTheDocument();
   });
 
+  it('does not show the error callout when the alerts load fine', () => {
+    renderTable();
+
+    expect(screen.queryByTestId('alertingV2EpisodesListFetchError')).not.toBeInTheDocument();
+  });
+
+  it('shows the error callout above the loaded alerts when a source fails', () => {
+    const mockRefetch = jest.fn();
+    jest.mocked(useFetchAlertingEpisodesQuery).mockReturnValue({
+      data: [episode('1')],
+      dataView: { timeFieldName: '@timestamp' },
+      isLoading: false,
+      error: null,
+      sourceErrors: [
+        {
+          sourceId: 'v1',
+          error: Object.assign(new Error('classic failed'), { response: { status: 500 } }),
+        },
+      ],
+      refetch: mockRefetch,
+    } as unknown as ReturnType<typeof useFetchAlertingEpisodesQuery>);
+
+    renderTable();
+
+    expect(screen.getByTestId('alertingV2EpisodesListFetchError')).toHaveTextContent(
+      'Unable to load alerts'
+    );
+    expect(lastGridProps().rows).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('alertingV2EpisodesListFetchError-retry'));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
   it('renders no extra toolbar controls when the host supplies none', () => {
     renderTable();
 
@@ -238,6 +278,33 @@ describe('EpisodesTable', () => {
     render(<I18nProvider>{renderRuleCell({ row: { flattened: {} } })}</I18nProvider>);
 
     expect(ruleCellProps().getRuleDetailsHref).toBe(fromProp);
+  });
+
+  it('wires the grouping column as a non-sortable column with EpisodeGroupingCell', () => {
+    const cachedRule = { id: 'rule-1', metadata: { name: 'Cached rule' } };
+    setRulesCache({ 'rule-1': cachedRule });
+    renderTable();
+
+    const column = lastGridProps().customGridColumnsConfiguration.grouping({
+      column: { id: 'grouping', isSortable: true },
+    });
+    expect(column).toEqual({
+      id: 'grouping',
+      displayAsText: 'Grouping',
+      isSortable: false,
+    });
+
+    const renderGroupingCell = lastGridProps().externalCustomRenderers.grouping;
+    render(<I18nProvider>{renderGroupingCell({ row: { flattened: {} } })}</I18nProvider>);
+
+    const { calls } = (EpisodeGroupingCell as unknown as jest.Mock).mock;
+    expect(calls[calls.length - 1][0]).toEqual(
+      expect.objectContaining({
+        rulesCache: { 'rule-1': cachedRule },
+        isLoadingRules: false,
+        sourceDataViewsByRule: expect.any(Map),
+      })
+    );
   });
 
   it('uses the supplied row height when controlled', () => {
@@ -427,6 +494,9 @@ describe('EpisodesTable', () => {
         data: [],
         dataView: {},
         isLoading: false,
+        error: null,
+        sourceErrors: [],
+        refetch: jest.fn(),
       });
       renderTable({ visibleColumns: [], onVisibleColumnsChange: jest.fn() });
 
