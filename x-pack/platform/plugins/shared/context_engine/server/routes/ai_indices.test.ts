@@ -3436,7 +3436,10 @@ describe('ai indices routes', () => {
       });
 
       it('derives the workflow ids from the Link relationships intent the first setup wrote', async () => {
-        const light = { ...aiIndexItem, run_automations: { budget: 'light' as const } };
+        const light = {
+          ...aiIndexItem,
+          run_automations: { budget: 'light' as const, link_relationships: false },
+        };
         aiIndexService.get.mockResolvedValue(light);
         const written = {
           ...light,

@@ -593,7 +593,12 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
         })
       : i18n.translate('xpack.contextEngine.runSettings.budget.lockedNotSetUp', {
           defaultMessage:
-            'Set up dreaming to change the budget. Saving the first dreaming setup stores Normal.',
+            'Set up dreaming to change the budget. Saving the first dreaming setup stores {tier}.',
+          values: {
+            tier: tierLabels[
+              draft.budget === 'custom' ? (draft.basedOn ?? 'normal') : draft.budget
+            ],
+          },
         });
 
   return (
