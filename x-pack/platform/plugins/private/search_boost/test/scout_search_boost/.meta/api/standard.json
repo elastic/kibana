@@ -1,5 +1,5 @@
 {
-  "sha1": "4f8546861f8cd39e2bc2fdc29c2fe3828582ae7f",
+  "sha1": "5e265d99b189b266f0818f54f815268d3fd9bf88",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -221,8 +221,21 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 63,
-        "column": 21
+        "line": 67,
+        "column": 7
+      }
+    },
+    {
+      "id": "b69e8064ce26083-09b62b90802e3ce",
+      "title": "Search boost profile saving creates an indices profile without the optional settings, which Elasticsearch defaults",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
+        "line": 90,
+        "column": 67
       }
     },
     {
@@ -234,8 +247,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 87,
-        "column": 47
+        "line": 105,
+        "column": 18
       }
     },
     {
@@ -247,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 108,
-        "column": 18
+        "line": 125,
+        "column": 36
       }
     },
     {
@@ -260,8 +273,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 123,
-        "column": 32
+        "line": 136,
+        "column": 5
       }
     },
     {
@@ -273,8 +286,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 141,
-        "column": 27
+        "line": 158,
+        "column": 15
       }
     },
     {
@@ -286,8 +299,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 155,
-        "column": 95
+        "line": 169,
+        "column": 23
       }
     },
     {
@@ -299,8 +312,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 165,
-        "column": 27
+        "line": 179,
+        "column": 7
       }
     },
     {
@@ -312,8 +325,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
-        "line": 181,
-        "column": 7
+        "line": 195,
+        "column": 72
       }
     },
     {

@@ -64,6 +64,7 @@ export const facetPatch = (filters: SessionFacetFilters) => ({
   browser: undefined,
   os: undefined,
   country: undefined,
+  appVersion: undefined,
   entryPage: undefined,
   facets: undefined,
   ...encodeSessionFacets(filters),
@@ -73,6 +74,7 @@ export const sessionOptions = (facets: SessionListFacets) => ({
   browser: facets.browsers,
   os: facets.os,
   country: facets.countries,
+  appVersion: facets.appVersions,
   entryPage: facets.entryPages,
 });
 

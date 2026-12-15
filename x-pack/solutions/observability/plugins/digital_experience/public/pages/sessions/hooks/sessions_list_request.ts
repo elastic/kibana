@@ -38,6 +38,7 @@ export const sessionsListRequestQuery = ({
       browser: state.browser,
       os: state.os,
       country: state.country,
+      appVersion: state.appVersion,
       entryPage: state.entryPage,
       facets: state.facets,
       environment,

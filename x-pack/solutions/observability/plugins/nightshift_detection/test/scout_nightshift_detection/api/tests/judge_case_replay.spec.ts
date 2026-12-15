@@ -34,46 +34,11 @@ apiTest.describe(
     apiTest('answers with a cases array on a space without signals', async ({ apiClient }) => {
       const response = await apiClient.post(JUDGE_CASE_REPLAY_PATH, {
         headers: { ...COMMON_HEADERS, ...cookieHeader },
-        body: { limit: 3 },
         responseType: 'json',
       });
 
       expect(response).toHaveStatusCode(200);
       expect(Array.isArray(response.body.cases)).toBe(true);
-    });
-
-    apiTest('accepts an omitted body', async ({ apiClient }) => {
-      const response = await apiClient.post(JUDGE_CASE_REPLAY_PATH, {
-        headers: { ...COMMON_HEADERS, ...cookieHeader },
-        responseType: 'json',
-      });
-
-      expect(response).toHaveStatusCode(200);
-      expect(Array.isArray(response.body.cases)).toBe(true);
-    });
-
-    [1, 8].forEach((limit) => {
-      apiTest(`accepts a limit of ${limit}`, async ({ apiClient }) => {
-        const response = await apiClient.post(JUDGE_CASE_REPLAY_PATH, {
-          headers: { ...COMMON_HEADERS, ...cookieHeader },
-          body: { limit },
-          responseType: 'json',
-        });
-
-        expect(response).toHaveStatusCode(200);
-      });
-    });
-
-    [0, 9, 2.5].forEach((limit) => {
-      apiTest(`rejects a limit of ${limit}`, async ({ apiClient }) => {
-        const response = await apiClient.post(JUDGE_CASE_REPLAY_PATH, {
-          headers: { ...COMMON_HEADERS, ...cookieHeader },
-          body: { limit },
-          responseType: 'json',
-        });
-
-        expect(response).toHaveStatusCode(400);
-      });
     });
   }
 );

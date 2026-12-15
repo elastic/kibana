@@ -31,6 +31,7 @@ export interface ListAttributeValuesRequest {
   selected: string[];
   window: TimeWindow;
   limit: number;
+  search?: string;
   /** Aborts the probes and values queries, for example when the client disconnects. */
   signal?: AbortSignal;
 }

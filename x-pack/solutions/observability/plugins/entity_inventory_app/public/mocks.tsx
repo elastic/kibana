@@ -5,13 +5,14 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import type { History } from 'history';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import { coreMock } from '@kbn/core/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { ObservabilitySharedPluginStart } from '@kbn/observability-shared-plugin/public';
 import { Router } from '@kbn/shared-ux-router';
 import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
@@ -83,14 +84,19 @@ export const MockEntityInventoryProvider = ({
   services: React.ComponentProps<typeof KibanaContextProvider>['services'];
   history: History;
   children?: React.ReactNode;
-}) => (
-  <KibanaContextProvider services={services}>
-    <Router history={history}>
-      <EntityInventoryDateRangeProvider>
-        <EntityInventorySearchProvider entityCategory={entityCategory}>
-          {children}
-        </EntityInventorySearchProvider>
-      </EntityInventoryDateRangeProvider>
-    </Router>
-  </KibanaContextProvider>
-);
+}) => {
+  const [queryClient] = useState(() => new QueryClient());
+  return (
+    <KibanaContextProvider services={services}>
+      <QueryClientProvider client={queryClient}>
+        <Router history={history}>
+          <EntityInventoryDateRangeProvider>
+            <EntityInventorySearchProvider entityCategory={entityCategory}>
+              {children}
+            </EntityInventorySearchProvider>
+          </EntityInventoryDateRangeProvider>
+        </Router>
+      </QueryClientProvider>
+    </KibanaContextProvider>
+  );
+};
