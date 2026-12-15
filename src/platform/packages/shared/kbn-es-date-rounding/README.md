@@ -57,6 +57,16 @@ The rounding functions take a branded `IanaTimeZone`. Use `ianaTimeZoneOrUtc` fo
 
 `pickDateRounding(maxBuckets, { from, to, timeZone })` picks the finest interval that gives at most `maxBuckets` buckets over `[from, to)`, like `DateRoundingPicker` behind ES|QL `BUCKET(field, maxBuckets, from, to)` and `TBUCKET(maxBuckets)`. The same range and target give the same interval in DSL and ES|QL. `fitsInBuckets` checks a given interval, such as a manual one, against the same count.
 
+## References
+
+The rounding and picking rules mirror these Elasticsearch sources. Check them when Elasticsearch changes how it buckets dates:
+
+- `Rounding.java`: [`TimeUnitRounding`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/server/src/main/java/org/elasticsearch/common/Rounding.java#L731) is the calendar rounding, [`TimeIntervalRounding`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/server/src/main/java/org/elasticsearch/common/Rounding.java#L1269) the fixed-width one, and [`getInterval()`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/server/src/main/java/org/elasticsearch/common/Rounding.java#L1815) builds the interval reported in the column metadata.
+- `Bucket.java`: [`getIntervalMetadata`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/expression/function/grouping/Bucket.java#L1172) writes the `bucket` metadata of an ES|QL `BUCKET` column, and [`DateRoundingPicker`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/expression/function/grouping/Bucket.java#L139) picks the interval for a target number of buckets.
+- `DateTrunc.java`: [`createRounding`](https://github.com/elastic/elasticsearch/blob/b9e5931bc2f42f3290c2a4f1701b1c120b2f6fed/x-pack/plugin/esql/src/main/java/org/elasticsearch/xpack/esql/expression/function/scalar/date/DateTrunc.java#L284) turns a `BUCKET` interval literal into a rounding, for example `7 days` into a calendar week.
+
+User docs: ES|QL [`BUCKET`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/grouping-functions/bucket) and [`TBUCKET`](https://www.elastic.co/docs/reference/query-languages/esql/functions-operators/grouping-functions/tbucket), and the [`date_histogram` aggregation](https://www.elastic.co/docs/reference/aggregations/search-aggregations-bucket-datehistogram-aggregation).
+
 ## Tests
 
 Unit tests live next to the source. Two Scout API specs compare the package with real Elasticsearch across DST changes, so run them after changing the rounding or picking rules:

@@ -391,7 +391,7 @@ describe('pollBackfill', () => {
   it('reports a vanished task rather than treating it as finished', async () => {
     // The node running it restarted, or someone cancelled it. Alerts it had not reached are still
     // unstamped, so the request has to be reissued rather than the space marked done.
-    esClient.tasks.get.mockRejectedValue({ meta: { statusCode: 404 } });
+    esClient.tasks.get.mockRejectedValue(new errors.ResponseError({ statusCode: 404 } as never));
 
     await expect(poll()).resolves.toMatchObject({ vanished: true, completed: false });
   });
@@ -440,7 +440,7 @@ describe('pollBackfill', () => {
   });
 
   it('rethrows anything that is not a missing task', async () => {
-    esClient.tasks.get.mockRejectedValue({ meta: { statusCode: 500 } });
+    esClient.tasks.get.mockRejectedValue(new errors.ResponseError({ statusCode: 500 } as never));
 
     await expect(poll()).rejects.toBeDefined();
   });

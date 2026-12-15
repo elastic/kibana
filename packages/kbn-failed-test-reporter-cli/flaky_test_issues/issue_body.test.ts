@@ -730,6 +730,8 @@ describe('renderFlakySuiteIssueBody', () => {
         { generatedAt: '2026-09-09T09:04:41.000Z', builds: 509, failedBuilds: 49 },
       ],
       'report.shownTestIds': [suite.tests[0].testId],
+      // 49 failed builds on `main`
+      'report.highImpactAt': '2026-09-09T09:04:41.000Z',
     });
     expect(readFlakySuiteIssueMetadata('no metadata here')).toBeUndefined();
   });
@@ -861,6 +863,8 @@ describe('refreshing a suite issue', () => {
         ...previous['report.history'],
         { generatedAt: '2026-09-09T09:04:41.000Z', builds: 509, failedBuilds: 49 },
       ],
+      // high impact for the first time, with 49 failed builds on `main`
+      'report.highImpactAt': '2026-09-09T09:04:41.000Z',
     });
   });
 

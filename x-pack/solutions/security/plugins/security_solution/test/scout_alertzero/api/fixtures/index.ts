@@ -43,12 +43,23 @@ export {
 export { type SupplyWorkflowKey } from './supply_workflow_ids';
 export { findStepOutput, runWorkflow, waitForExecution } from './workflow_runs';
 export {
+  createWorkerServiceAccount,
+  driveReview,
+  findStepOutputObject,
+  pinModelToEndpoint,
+  pinModelToProxy,
+  setWorker,
+  startReviewHarness,
+  startScriptedModel,
+  STEP_TIMEOUT_MS,
+  type ReviewCaseFixtures,
+  type ReviewScenario,
+  type ScriptedModel,
+} from './review_harness';
+export {
   ACKNOWLEDGED_TAG,
   APPLIED_TAG,
-  cleanUpReviewCase,
-  createWorkerServiceAccount,
   DISMISSED_TAG,
-  driveReview,
   EXCEPTION_ENTRY,
   EXCEPTION_PROPOSAL,
   EXPECTED_BACKTEST_COUNTS,
@@ -58,8 +69,6 @@ export {
   hasBacktestRun,
   NARROWED_QUERY,
   OVERBROAD_QUERY,
-  pinModelToEndpoint,
-  pinModelToProxy,
   QUERY_PROPOSAL,
   readBacktest,
   readRule,
@@ -69,17 +78,11 @@ export {
   runScriptedReviewCase,
   SEEDED_EVENT_COUNT,
   seedRuleWithFalsePositives,
-  setRuleTuningWorker,
-  startReviewHarness,
-  STEP_TIMEOUT_MS,
   TEST_TIMEOUT_MS,
   TP_EVENT_COUNT,
   waitForAlertTag,
   type BacktestOutcome,
-  type ReviewCaseFixtures,
   type ReviewCaseResult,
-  type ReviewScenario,
   type RuleState,
   type SeededRule,
 } from './rule_tuning';
-export { startScriptedModel, type ScriptedModel } from './scripted_model';
