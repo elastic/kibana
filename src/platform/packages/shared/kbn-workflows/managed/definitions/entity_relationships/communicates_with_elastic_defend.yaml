@@ -318,32 +318,23 @@ steps:
                     | LIMIT {{ consts.page_size }}
                     | KEEP actorUserId, communicates_with
 
-              # ---- Postprocess: one record per actor ----
-              # A row is [actorUserId, communicates_with], with the targets of each relationship as
-              # one list. VALUES() returns no targets as null and a single target as a string;
-              # `concat` turns both into a list. The update step leaves a relationship without
-              # targets as it is.
-              - name: postprocess
-                type: data.map
-                items: '${{ steps.query_targets.output.values }}'
-                with:
-                  fields:
-                    entity_id: '${{ item[0] }}'
-                    relationships:
-                      communicates_with: '${{ item[1] | concat }}'
-
               # ---- Update: the relationships of the actors that are in the Entity Store ----
               - name: update
                 type: entityStore.updateRelationships
                 with:
                   entity_source: '{{ consts.integration_id }}'
                   lookback_window: '{{ consts.lookback_window }}'
-                  records: '${{ steps.postprocess.output }}'
+                  # A row is [actorUserId, communicates_with]. VALUES() returns the targets of a
+                  # relationship as a list, a single target as a string and none as null; the step
+                  # reads the relationship of each column from its name and leaves a relationship
+                  # without targets as it is.
+                  columns: '${{ steps.query_targets.output.columns }}'
+                  values: '${{ steps.query_targets.output.values }}'
 
               - name: count_writes
                 type: data.set
                 with:
-                  qualified: '${{ variables.qualified | plus: steps.postprocess.output.size }}'
+                  qualified: '${{ variables.qualified | plus: steps.query_targets.output.values.size }}'
                   applied: '${{ variables.applied | plus: steps.update.output.updated }}'
                   dropped_not_in_store: '${{ variables.dropped_not_in_store | plus: steps.update.output.not_found }}'
                   failed: '${{ variables.failed | plus: steps.update.output.errors }}'

@@ -8,7 +8,7 @@
  */
 
 import { defineRelationshipWorkflow } from './define_relationship_workflow';
-import { PAGE_VALUE_PLACEHOLDERS } from './generator/build_relationship_workflow_yaml';
+import { PAGE_SIZE, PAGE_VALUE_PLACEHOLDERS } from './generator/build_relationship_workflow_yaml';
 import { getAnyFieldNonEmptyFilter, USER_TARGET_OF_ANY_DOCUMENT } from './generator/query_parts';
 import type { RelationshipWorkflowConfig } from './generator/types';
 
@@ -53,7 +53,7 @@ export const SUPERVISES_WORKDAY_CONFIG: RelationshipWorkflowConfig = {
 | DROP managerKey`,
     pageValuesAsParams: true,
     rowLimit: {
-      rows: 7000,
+      rows: PAGE_SIZE * 2,
       reason:
         'A page returns one row per manager email and manager id it holds, so at most twice the page size.',
     },

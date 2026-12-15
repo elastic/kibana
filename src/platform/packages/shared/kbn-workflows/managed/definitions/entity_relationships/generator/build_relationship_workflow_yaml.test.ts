@@ -10,6 +10,7 @@
 import { parse } from 'yaml';
 import {
   buildRelationshipWorkflowYaml,
+  PAGE_SIZE,
   PAGE_VALUE_PLACEHOLDERS,
 } from './build_relationship_workflow_yaml';
 import type { RelationshipWorkflowConfig } from './types';
@@ -22,6 +23,7 @@ interface WorkflowStep {
   with?: Record<string, unknown>;
   steps?: WorkflowStep[];
   else?: WorkflowStep[];
+  'max-iterations'?: { limit: number; 'on-limit': string };
 }
 
 interface Workflow {
@@ -129,12 +131,22 @@ describe('buildRelationshipWorkflowYaml', () => {
         maintainer_id: 'visits',
         integration_id: 'example',
         lookback_window: 'now-7d',
-        page_size: 3500,
+        page_size: PAGE_SIZE,
         actor_sources: [
           { user_name: { terms: { field: 'user.name', missing_bucket: true } } },
           { user_id: { terms: { field: 'user.id', missing_bucket: true } } },
         ],
         source_filter: { bool: { filter: EVENTS.source.filters } },
+      });
+    });
+
+    it('pages until it has read as many actors as the engine reads in a run', () => {
+      const pages = steps.find(({ name }) => name === 'pages');
+
+      expect(PAGE_SIZE).toBe(3500);
+      expect(pages?.['max-iterations']).toEqual({
+        limit: Math.ceil(3_500_000 / PAGE_SIZE),
+        'on-limit': 'continue',
       });
     });
 
@@ -148,7 +160,6 @@ describe('buildRelationshipWorkflowYaml', () => {
         'count_actors',
         'has_actors',
         'query_targets',
-        'postprocess',
         'update',
         'count_writes',
         'nothing_to_read',
@@ -217,7 +228,8 @@ describe('buildRelationshipWorkflowYaml', () => {
       expect(getInput('update')).toEqual({
         entity_source: '{{ consts.integration_id }}',
         lookback_window: '{{ consts.lookback_window }}',
-        records: '${{ steps.postprocess.output }}',
+        columns: '${{ steps.query_targets.output.columns }}',
+        values: '${{ steps.query_targets.output.values }}',
       });
       expect(workflow.outputs.map(({ name }) => name)).not.toContain('target_ids_not_in_store');
     });
@@ -262,14 +274,9 @@ describe('buildRelationshipWorkflowYaml', () => {
       expect(getInput('query_targets')).toMatchObject({
         commands: expect.stringContaining('| KEEP actorUserId, visits_often, visits_rarely\n'),
       });
-      expect(getInput('postprocess')).toMatchObject({
-        fields: {
-          entity_id: '${{ item[0] }}',
-          relationships: {
-            visits_often: '${{ item[1] | concat }}',
-            visits_rarely: '${{ item[2] | concat }}',
-          },
-        },
+      expect(getInput('update')).toMatchObject({
+        columns: '${{ steps.query_targets.output.columns }}',
+        values: '${{ steps.query_targets.output.values }}',
       });
     });
   });
@@ -478,11 +485,11 @@ FROM logs-example.events-{{ workflow.spaceId }}
   describe('rowLimit', () => {
     const { workflow, getInput } = build({
       ...EVENTS,
-      targets: { ...EVENTS.targets, rowLimit: { rows: 7000, reason: 'Two rows per actor.' } },
+      targets: { ...EVENTS.targets, rowLimit: { rows: 2000, reason: 'Two rows per actor.' } },
     });
 
     it('limits the rows of the targets query on its own', () => {
-      expect(workflow.consts).toMatchObject({ page_size: 3500, targets_limit: 7000 });
+      expect(workflow.consts).toMatchObject({ page_size: PAGE_SIZE, targets_limit: 2000 });
       expect(getInput('query_targets')).toMatchObject({
         commands: expect.stringContaining('| LIMIT {{ consts.targets_limit }}\n'),
       });

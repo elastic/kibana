@@ -19,8 +19,15 @@ const MAX_LINE_WIDTH = 100;
 const SPACE_ID = '{{ workflow.spaceId }}';
 const PAGE_BUCKETS = 'steps.query_actors.output.aggregations.actors.buckets';
 
-/** Actors read per page, as the engine reads them. */
+/**
+ * Actors read per page, as in the engine. The targets of a page are the output of a step, which is
+ * limited in size (10 MB by default), so a page whose actors have many targets can fail the run.
+ */
 export const PAGE_SIZE = 3500;
+
+/** Actors a run reads before it ends as `partial`, as in the engine. */
+const MAX_ACTORS_PER_RUN = 3_500_000;
+const MAX_PAGES = Math.ceil(MAX_ACTORS_PER_RUN / PAGE_SIZE);
 
 /** One `?` per actor value of the page, for the commands of a query that takes them as parameters. */
 export const PAGE_VALUE_PLACEHOLDERS =
@@ -74,7 +81,7 @@ const getCounters = ({ validateTargetIds }: RelationshipWorkflowConfig): string[
 
 /** What each page adds to a counter. */
 const getWriteCounters = ({ validateTargetIds }: RelationshipWorkflowConfig): string[][] => [
-  ['qualified', 'steps.postprocess.output.size'],
+  ['qualified', 'steps.query_targets.output.values.size'],
   ['applied', 'steps.update.output.updated'],
   ['dropped_not_in_store', 'steps.update.output.not_found'],
   ...(validateTargetIds
@@ -494,25 +501,6 @@ ${toComment(targets.comment, 14)}
 ${indent(getTargetsFilter(config), 18)}
 ${indent(getTargetsQuery(config), 18)}
 
-              # ---- Postprocess: one record per actor ----
-${toComment(
-  `A row is [${row}], with the targets of each relationship as one list. VALUES() returns no targets as null and a single target as a string; \`concat\` turns both into a list. The update step leaves a relationship without targets as it is.`,
-  14
-)}
-              - name: postprocess
-                type: data.map
-                items: '\${{ steps.query_targets.output.values }}'
-                with:
-                  fields:
-                    entity_id: '\${{ item[0] }}'
-                    relationships:
-${relationships
-  .map(
-    (relationship, position) =>
-      `                      ${relationship}: '\${{ item[${position + 1}] | concat }}'`
-  )
-  .join('\n')}
-
               # ---- Update: the relationships of the actors that are in the Entity Store ----${
                 config.validateTargetIds
                   ? `
@@ -536,7 +524,12 @@ ${relationships
                   validate_target_ids: true`
                       : ''
                   }
-                  records: '\${{ steps.postprocess.output }}'
+${toComment(
+  `A row is [${row}]. VALUES() returns the targets of a relationship as a list, a single target as a string and none as null; the step reads the relationship of each column from its name and leaves a relationship without targets as it is.`,
+  18
+)}
+                  columns: '\${{ steps.query_targets.output.columns }}'
+                  values: '\${{ steps.query_targets.output.values }}'
 
               - name: count_writes
                 type: data.set
@@ -561,7 +554,7 @@ ${resetStep ? `${resetStep}\n\n` : ''}      # One pass per page of actors. A run
         type: while
         condition: '\${{ variables.has_more }}'
         max-iterations:
-          limit: 1000
+          limit: ${MAX_PAGES}
           on-limit: continue
         steps:
           # ---- Query: a page of actors ----
