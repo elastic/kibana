@@ -107,6 +107,7 @@ Catalog of fields the dispatcher passes as \`inputs.payload\`. In Liquid:
 | \`alert_url\` | string | required | Absolute URL of the alert details page in Kibana, in the alert space |
 | \`alert_status\` | \\"inactive\\" \\\\| \\"pending\\" \\\\| \\"active\\" \\\\| \\"recovering\\" | required | Current lifecycle status of the alert (enum: inactive \\\\| pending \\\\| active \\\\| recovering) |
 | \`severity\` | \\"info\\" \\\\| \\"low\\" \\\\| \\"medium\\" \\\\| \\"high\\" \\\\| \\"critical\\" | optional | Severity of the alert (enum: info \\\\| low \\\\| medium \\\\| high \\\\| critical) |
+| \`routing_tags\` | string[] | optional | Routing tags from the latest alert event. Omitted when that event has none. |
 | \`data\` | object | optional | Data of the alert |
 
 ### \`data\`
@@ -203,6 +204,13 @@ the dispatch payload schema. Without it, invalid field paths are only caught at 
               \\"high\\",
               \\"critical\\"
             ]
+          },
+          \\"routing_tags\\": {
+            \\"type\\": \\"array\\",
+            \\"description\\": \\"Routing tags from the latest alert event. Omitted when that event has none.\\",
+            \\"items\\": {
+              \\"type\\": \\"string\\"
+            }
           },
           \\"data\\": {
             \\"type\\": \\"object\\",

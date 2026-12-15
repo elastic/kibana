@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EsqlQueryResponse } from '@elastic/elasticsearch/lib/api/types';
+import type { EsqlQueryResponse, FieldValue } from '@elastic/elasticsearch/lib/api/types';
 import type {
   Alert,
   AlertSuppressionRow,
@@ -41,7 +41,8 @@ export const createDispatchableAlertEventsResponse = (
       alert.alert_id,
       alert.alert_status,
       alert.severity ?? null,
-      alert.routing_tags ?? null,
+      // A multi-value keyword comes back as an array, which `FieldValue` does not list.
+      (alert.routing_tags ?? null) as FieldValue,
     ]),
   };
 };

@@ -43,6 +43,13 @@ Object {
             "format": "date-time",
             "type": "string",
           },
+          "routing_tags": Object {
+            "description": "Routing tags from the latest alert event. Omitted when that event has none.",
+            "items": Object {
+              "type": "string",
+            },
+            "type": "array",
+          },
           "rule_id": Object {
             "description": "Identifier of the rule that produced this alert",
             "type": Array [

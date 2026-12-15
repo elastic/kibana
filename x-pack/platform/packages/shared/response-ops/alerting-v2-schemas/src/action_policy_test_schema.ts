@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MAX_TAG_LENGTH, MAX_TAGS } from '@kbn/alerting-v2-constants';
 import { isoDateTime, lazySchema, spaceId, z } from '@kbn/zod/v4';
 import { alertEpisodeStatusSchema } from './alert_episode_schema';
 import {
@@ -84,6 +85,12 @@ const actionPolicyWorkflowPayloadAlertSchema = lazySchema(() =>
         .describe('Absolute URL of the alert details page in Kibana, in the alert space'),
       alert_status: alertEpisodeStatusSchema.describe('Current lifecycle status of the alert'),
       severity: alertEventSeveritySchema.optional().describe('Severity of the alert'),
+      routing_tags: z
+        .array(z.string().min(1).max(MAX_TAG_LENGTH))
+        .min(1)
+        .max(MAX_TAGS)
+        .optional()
+        .describe('Routing tags from the latest alert event. Omitted when that event has none.'),
       data: openRecordSchema().optional().describe('Data of the alert'),
     })
     .strict()

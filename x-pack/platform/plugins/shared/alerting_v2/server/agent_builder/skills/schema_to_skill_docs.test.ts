@@ -71,6 +71,7 @@ const alertKeyGuard: Record<keyof ActionPolicyWorkflowPayloadAlert, true> = {
   alert_url: true,
   alert_status: true,
   severity: true,
+  routing_tags: true,
   data: true,
 };
 

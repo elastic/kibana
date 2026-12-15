@@ -10,11 +10,12 @@
  * rule's routing tags have changed. The event is left as written; the rule is
  * disabled before the change so a later execution cannot replace it.
  *
- * `beforeAll` and `afterAll` only seed and remove fixtures, so they have no
- * `apiClient` call for `@kbn/eslint/scout_require_api_client_in_api_test`.
+ * The breach event is removed before the policies are created and written back
+ * only after both exist. A tick with no matching policy records a terminal
+ * `unmatched` action, and a tick that sees only one policy can fire that policy
+ * and consume the event. The rewritten `@timestamp` is later than the original,
+ * so an `unmatched` recorded before the removal does not block the new copy.
  */
-
-/* eslint-disable @kbn/eslint/scout_require_api_client_in_api_test */
 
 import { expect } from '@kbn/scout/api';
 import { tags } from '@kbn/scout';
@@ -30,8 +31,18 @@ import {
 const SOURCE_INDEX = 'test-alerting-v2-event-routing-source';
 const HOST = 'host-event-routing';
 const RULE_NAME = 'event-routing-tags-rule';
-const PAYMENTS_POLICY_ID = 'event-routing-payments';
-const SRE_POLICY_ID = 'event-routing-sre';
+const RUN_ID = Date.now().toString(36);
+const EVENT_TAG = `event-routing-${RUN_ID}-kept`;
+const RULE_TAG = `event-routing-${RUN_ID}-next`;
+const EVENT_POLICY_ID = `event-routing-${RUN_ID}-kept`;
+const RULE_POLICY_ID = `event-routing-${RUN_ID}-next`;
+
+const requireWorkflowId = (workflowId: string | undefined): string => {
+  if (workflowId == null) {
+    throw new Error('Expected the workflow fixture to exist');
+  }
+  return workflowId;
+};
 
 apiTest.describe(
   'Dispatcher matches event routing tags',
@@ -45,8 +56,8 @@ apiTest.describe(
         filter: `metadata.name: "${RULE_NAME}"`,
         force: true,
       });
-      await apiServices.alertingV2.actionPolicies.delete(PAYMENTS_POLICY_ID);
-      await apiServices.alertingV2.actionPolicies.delete(SRE_POLICY_ID);
+      await apiServices.alertingV2.actionPolicies.delete(EVENT_POLICY_ID);
+      await apiServices.alertingV2.actionPolicies.delete(RULE_POLICY_ID);
 
       await apiServices.alertingV2.sourceIndex.create({
         index: SOURCE_INDEX,
@@ -67,8 +78,8 @@ apiTest.describe(
         filter: `metadata.name: "${RULE_NAME}"`,
         force: true,
       });
-      await apiServices.alertingV2.actionPolicies.delete(PAYMENTS_POLICY_ID);
-      await apiServices.alertingV2.actionPolicies.delete(SRE_POLICY_ID);
+      await apiServices.alertingV2.actionPolicies.delete(EVENT_POLICY_ID);
+      await apiServices.alertingV2.actionPolicies.delete(RULE_POLICY_ID);
       if (workflowId) {
         await apiServices.alertingV2.workflows.bulkDelete([workflowId]);
       }
@@ -93,11 +104,11 @@ apiTest.describe(
           ],
         });
 
-        // One execution writes `payments`. A day-long schedule plus disable keeps
-        // a later run from replacing that event after the rule changes to `sre`.
+        // One execution writes the event tag. A day-long schedule plus disable keeps
+        // a later run from replacing that event after the rule changes.
         const rule = await apiServices.alertingV2.rules.create(
           buildCreateRuleData({
-            metadata: { name: RULE_NAME, routing_tags: ['payments'] },
+            metadata: { name: RULE_NAME, routing_tags: [EVENT_TAG] },
             schedule: { every: '1d', lookback: '1d' },
             query: {
               base: `FROM ${SOURCE_INDEX} | WHERE host.name == "${HOST}" | STATS count = COUNT(*) BY host.name`,
@@ -109,43 +120,56 @@ apiTest.describe(
         await apiServices.alertingV2.ruleRunner.waitForEvents(rule.id, 1, { status: 'breached' });
         await apiServices.alertingV2.rules.disable(rule.id);
         const updated = await apiServices.alertingV2.rules.update(rule.id, {
-          metadata: { routing_tags: ['sre'] },
+          metadata: { routing_tags: [RULE_TAG] },
         });
-        expect(updated.metadata.routing_tags).toStrictEqual(['sre']);
+        expect(updated.metadata.routing_tags).toStrictEqual([RULE_TAG]);
 
         const breachEvents = await apiServices.alertingV2.ruleEvents.find(rule.id, {
           status: 'breached',
         });
         expect(breachEvents.length).toBeGreaterThan(0);
         for (const event of breachEvents) {
-          expect(event.routing).toStrictEqual({ tags: ['payments'] });
+          expect(event.routing).toStrictEqual({ tags: [EVENT_TAG] });
         }
+
+        // Hold the event out of the scan until both policies exist.
+        await apiServices.alertingV2.ruleEvents.cleanUp({ ruleId: rule.id });
+
+        const destinationWorkflowId = requireWorkflowId(workflowId);
 
         const { cookieHeader } = await samlAuth.asInteractiveUser(
           ALERTING_V2_ACTION_POLICY_CONNECTOR_DISPATCH_ROLE
         );
         for (const [id, tag] of [
-          [PAYMENTS_POLICY_ID, 'payments'],
-          [SRE_POLICY_ID, 'sre'],
+          [EVENT_POLICY_ID, EVENT_TAG],
+          [RULE_POLICY_ID, RULE_TAG],
         ] as const) {
           const response = await apiClient.put(`${testData.ACTION_POLICY_API_PATH}/${id}`, {
             headers: { ...testData.COMMON_HEADERS, ...cookieHeader },
             body: buildCreateActionPolicyData({
               name: id,
               description: `Matches routing tag ${tag}`,
-              destinations: [{ type: 'workflow', id: workflowId }],
+              destinations: [{ type: 'workflow', id: destinationWorkflowId }],
               matcher: { tags: [tag] },
             }),
           });
           expect(response).toHaveStatusCode(201);
         }
 
+        const visibleAt = new Date().toISOString();
+        await apiServices.alertingV2.ruleEvents.seed(
+          breachEvents.map((event) => ({
+            ...event,
+            '@timestamp': visibleAt,
+          }))
+        );
+
         await apiServices.alertingV2.alertActionsEvents.waitForAtLeast(1, {
           ruleId: rule.id,
           actionTypes: ['fire'],
         });
-        // The first fire can land before both policies exist. One more tick
-        // gives the `sre` policy a chance to match the rule's new tags.
+        // Both policies are visible to the tick that first sees the event.
+        // One more tick lets a second fire land before the assertion.
         await apiServices.alertingV2.dispatcher.waitForDispatcherTick();
 
         const fires = await apiServices.alertingV2.alertActionsEvents.find({
@@ -153,7 +177,7 @@ apiTest.describe(
           actionTypes: ['fire'],
         });
         expect(fires.map((fire) => fire.reason)).toStrictEqual([
-          `dispatched by policy ${PAYMENTS_POLICY_ID}`,
+          `dispatched by policy ${EVENT_POLICY_ID}`,
         ]);
       }
     );
