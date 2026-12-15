@@ -59,18 +59,24 @@ import { SIGNAL_TEMPLATES } from '../../../../lib/significant_events/metrics/sig
 const getSerializedByteLength = (value: unknown) =>
   Buffer.byteLength(JSON.stringify(value), 'utf8');
 
+const formatIdentificationFailure = (
+  kind: 'Inferred' | 'Computed',
+  sourceId: string,
+  error: unknown
+): string =>
+  `${kind} feature identification failed for source [${sourceId}]: ${
+    error instanceof Error ? error.message : String(error)
+  }`;
+
 const logIdentificationFailure = (
   logger: Logger,
   kind: 'Inferred' | 'Computed',
   sourceId: string,
   error: unknown
 ): void => {
-  const message = `${kind} feature identification failed for source [${sourceId}]: ${
-    error instanceof Error ? error.message : String(error)
-  }`;
-  // A refused source write is the expected outcome of a concurrent write or a source edit, and a
-  // missing index means the data behind the source was removed after it was created.
-  if (getSourceWriteConflictReason(error) || isIndexNotFoundError(error)) {
+  const message = formatIdentificationFailure(kind, sourceId, error);
+  // A refused source write is the expected outcome of a concurrent write or a source edit.
+  if (getSourceWriteConflictReason(error)) {
     logger.warn(message);
     return;
   }
@@ -454,12 +460,13 @@ const identifyComputedFeaturesRoute = createServerRoute({
         errors,
       };
     } catch (error) {
-      logIdentificationFailure(routeLogger, 'Computed', sourceId, error);
-      // The data behind the source is gone or not there yet: there is nothing to compute, and a
-      // thrown error would be logged as a 500 and retried by the workflow.
+      // The data behind the source was removed or is not there yet: there is nothing to compute,
+      // and a thrown error would be logged as a 500 and retried by the workflow.
       if (isIndexNotFoundError(error)) {
+        routeLogger.warn(formatIdentificationFailure('Computed', sourceId, error));
         return { computedFeatures: [], computedFeaturesCount: 0, errors: [] };
       }
+      logIdentificationFailure(routeLogger, 'Computed', sourceId, error);
       throw error;
     }
   },
