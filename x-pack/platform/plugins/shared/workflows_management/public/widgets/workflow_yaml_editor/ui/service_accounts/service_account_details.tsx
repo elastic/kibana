@@ -21,7 +21,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import {
   getServiceAccountLabel,
   getServiceAccountSecondaryName,
-} from '@kbn/security-plugin/common';
+} from '@kbn/security-plugin/public';
 import type { WorkflowServiceAccount } from '../../../../entities/service_accounts';
 
 export interface ServiceAccountEnvironment {

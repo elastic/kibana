@@ -9,7 +9,7 @@ import { useEffect } from 'react';
 import { isMap, isScalar, parseDocument } from 'yaml';
 import { monaco } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
-import { getServiceAccountLabel } from '@kbn/security-plugin/common';
+import { getServiceAccountLabel } from '@kbn/security-plugin/public';
 import type {
   ServiceAccountDirectory,
   WorkflowServiceAccount,

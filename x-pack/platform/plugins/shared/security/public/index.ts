@@ -28,6 +28,7 @@ export type {
 } from './ui_api';
 
 export { ALL_SPACES_ID } from '../common/constants';
+export { getServiceAccountLabel, getServiceAccountSecondaryName } from '../common/service_accounts';
 
 // Re-export types from the plugin directly to enhance the developer experience for consumers of the Security plugin.
 export type {
