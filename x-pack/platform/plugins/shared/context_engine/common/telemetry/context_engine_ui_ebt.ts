@@ -66,6 +66,7 @@ const ebtAction = {
   onboarding: {
     COPY_PROMPT: 'copy_prompt',
     SELECT_AGENT_TAB: 'select_agent_tab',
+    SAVE_CHAT_AGENTS: 'save_chat_agents',
   },
   setupWizard: {
     CONTINUE: 'setup_wizard_continue',
@@ -134,7 +135,7 @@ const ebtAction = {
     DISCOVER_LINK: 'open_ki_discover',
     VIEW_MODE_LIST: 'view_mode_list',
     VIEW_MODE_GRAPH: 'view_mode_graph',
-    FILTER_TYPE: 'filter_type',
+    TOGGLE_TYPE: 'toggle_ki_type',
     FILTER_STATUS: 'filter_status',
     SORT: 'sort_ki',
     SEARCH: 'search_ki',

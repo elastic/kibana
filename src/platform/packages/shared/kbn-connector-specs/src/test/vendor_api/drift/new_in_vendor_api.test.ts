@@ -116,4 +116,26 @@ describe('newInVendorApi', () => {
 
     expect(addition).toMatchObject({ reachedBy: [], unknownFor: ['scrape'] });
   });
+
+  it("doesn't count a field under what a copy dropped as reaching consumers", () => {
+    const flattening = (name: string, dropped: string[]) =>
+      action(name, {
+        fieldUse: {
+          'v2 POST /scrape': { read: [], copied: ['data/attributes'], returned: [], dropped },
+        },
+      });
+    const [addition] = newInVendorApi(
+      driftWith(
+        [
+          added(
+            'response-optional-property-added',
+            'added the optional property `data/attributes/groups/items/slack` to the response with the `200` status'
+          ),
+        ],
+        [flattening('summarizing', ['data/attributes/groups']), flattening('copying', [])]
+      )
+    );
+
+    expect(addition).toMatchObject({ reachedBy: ['copying'] });
+  });
 });

@@ -79,6 +79,7 @@ export const executeRecoveryQuery = async ({
       rows,
       scheduledTimestamp: input.scheduledAt,
       type: resolveAlertEventType(rule),
+      routingTags: rule.metadata.routing_tags,
     });
   } catch (error) {
     tagFailureReason(error, RULE_EXECUTION_REASONS.RECOVERY_QUERY_FAILED);

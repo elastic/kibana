@@ -24,6 +24,11 @@ export interface UserRealm {
    * Type of the security realm (file, native, saml etc.).
    */
   type: string;
+
+  /**
+   * Security domain the realm belongs to, when configured.
+   */
+  domain?: string;
 }
 
 /**
