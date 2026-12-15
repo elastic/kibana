@@ -302,6 +302,8 @@ it('flags a finished investigation whose conversation never finished persisting'
       execution_error: UNPERSISTED_CONVERSATION_ERROR,
       conversation_round_count: 1,
       traceId: 'partial-trace',
+      // The last round is not saved yet, so summed metrics such as cost go unscored.
+      tracesIncomplete: true,
     });
   } finally {
     clock.mockRestore();

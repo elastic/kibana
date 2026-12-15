@@ -334,6 +334,28 @@ describe('createEstimatedCostEvaluator', () => {
       });
     });
 
+    it('loads the table once per evaluator and prices every evaluation with it', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000 })]);
+      const loadPrices = jest.fn(fromCatalog);
+      const evaluator = createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices,
+      });
+      const run = () =>
+        evaluator.evaluate({
+          input: {},
+          output: { traceId: VALID_TRACE_ID },
+          expected: {},
+          metadata: {},
+        });
+
+      const results = await Promise.all([run(), run()]);
+
+      expect(loadPrices).toHaveBeenCalledTimes(1);
+      expect(results.map(({ score }) => score)).toEqual([10, 10]);
+    });
+
     it('leaves a model the table does not list unpriced', async () => {
       mockResponse([chat(FLASH_LITE, { input: 1_000 })]);
 

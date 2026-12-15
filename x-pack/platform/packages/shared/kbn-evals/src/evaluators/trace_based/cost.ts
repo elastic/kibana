@@ -264,7 +264,9 @@ export function createEstimatedCostEvaluator({
   /** The price table to use; defaults to the live catalog, fetched once per process. */
   loadPrices?: (log: ToolingLog) => Promise<EisModelPrices>;
 }): Evaluator {
-  // Set by buildQuery, which runs before the response is parsed, so every parse below has it.
+  // Loaded once per evaluator, so concurrent evaluations build their query and price their usage
+  // with the same table. Set by buildQuery, which runs before the response is parsed.
+  let pricesLoad: Promise<EisModelPrices> | undefined;
   let prices: EisModelPrices | undefined;
   const table = (): ModelPriceTable => {
     if (!prices) {
@@ -284,7 +286,8 @@ export function createEstimatedCostEvaluator({
       nullWhenIncomplete: true,
       // Sums every trace the task reported, so multi-round tasks are priced in full.
       buildQuery: async (_traceId, traceIds) => {
-        prices = await loadPrices(log);
+        pricesLoad ??= loadPrices(log);
+        prices = await pricesLoad;
         return buildCostQuery(traceIds, await getCacheColumns(traceEsClient), prices.prices);
       },
       // A partial sum would understate the cost, so one unpriced model leaves the trace unscored.
