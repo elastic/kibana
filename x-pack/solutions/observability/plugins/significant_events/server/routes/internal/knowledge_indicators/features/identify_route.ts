@@ -455,6 +455,11 @@ const identifyComputedFeaturesRoute = createServerRoute({
       };
     } catch (error) {
       logIdentificationFailure(routeLogger, 'Computed', sourceId, error);
+      // The data behind the source is gone or not there yet: there is nothing to compute, and a
+      // thrown error would be logged as a 500 and retried by the workflow.
+      if (isIndexNotFoundError(error)) {
+        return { computedFeatures: [], computedFeaturesCount: 0, errors: [] };
+      }
       throw error;
     }
   },
