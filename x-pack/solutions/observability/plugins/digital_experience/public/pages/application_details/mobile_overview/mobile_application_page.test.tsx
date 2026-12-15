@@ -246,6 +246,16 @@ describe('MobileApplicationPage', () => {
     expect(useMobileKuery).toHaveBeenLastCalledWith('overview');
   });
 
+  it('has no Discover note on the Network tab, which filters each request as Discover does', async () => {
+    mockFilters({ network: [{ value: 'cell', exclude: false }] });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="network" />);
+    await openAppMenuOverflow();
+
+    fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
+
+    expect(screen.queryByText(/Discover filters each event/)).not.toBeInTheDocument();
+  });
+
   it('has no Discover note without a network or country filter', async () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
     await openAppMenuOverflow();

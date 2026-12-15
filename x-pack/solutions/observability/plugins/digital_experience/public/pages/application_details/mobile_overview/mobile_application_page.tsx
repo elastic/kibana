@@ -125,7 +125,8 @@ export function MobileApplicationPage({
   const { kuery } = useMobileKuery(tab);
   const discoverTooltip = [
     kuery !== undefined ? DISCOVER_KUERY_TOOLTIP : undefined,
-    filters.network || filters.country ? DISCOVER_EVENTS_TOOLTIP : undefined,
+    // The Network tab filters each request by its own network and country, as Discover does.
+    tab !== 'network' && (filters.network || filters.country) ? DISCOVER_EVENTS_TOOLTIP : undefined,
   ]
     .filter(Boolean)
     .join(' ');
