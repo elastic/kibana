@@ -17,9 +17,11 @@ export const getAllObservablesStepDefinition = (
   createServerStepDefinition({
     ...getAllObservablesStepCommonDefinition,
     handler: async (context) => {
-      const { case_id: caseId, type_keys: typeKeys } = context.input;
-
       try {
+        // The engine renders templates without checking the input schema, so a type_keys
+        // template that renders to an empty list would otherwise read every type.
+        const { case_id: caseId, type_keys: typeKeys } =
+          getAllObservablesStepCommonDefinition.inputSchema.parse(context.input);
         const casesClient = await getCasesClientFromStepsContext(context, getCasesClient);
         const observables = await casesClient.cases.getAllObservables({ caseId, typeKeys });
 

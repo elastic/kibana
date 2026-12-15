@@ -76,6 +76,18 @@ describe('getAllObservablesStepDefinition', () => {
     expect(result).toEqual({ output: { observables: [] } });
   });
 
+  it('returns an error without reading the case when type_keys renders to an empty list', async () => {
+    const getAllObservables = jest.fn();
+    const { definition, getCasesClient } = setup(getAllObservables);
+
+    const result = await definition.handler(createContext({ case_id: 'case-1', type_keys: [] }));
+
+    expect(result).toHaveProperty('error');
+    expect(result).not.toHaveProperty('output');
+    expect(getCasesClient).not.toHaveBeenCalled();
+    expect(getAllObservables).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['cannot read the case', Boom.forbidden('Unauthorized to find case observables')],
     ['the case does not exist', Boom.notFound('Saved object [cases/case-1] not found')],
