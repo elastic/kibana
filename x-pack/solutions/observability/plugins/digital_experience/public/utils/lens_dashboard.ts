@@ -28,6 +28,16 @@ export interface LensPanelGrid {
   h: number;
 }
 
+/** What clicking a row of a table panel opens: a URL, built from the row's cell values. */
+export interface LensPanelUrlDrilldown {
+  type: 'url_drilldown';
+  trigger: 'on_click_row';
+  label: string;
+  url: string;
+  encode_url: boolean;
+  open_in_new_tab: boolean;
+}
+
 export interface LensPanelDefinition {
   id: string;
   title: string;
@@ -36,6 +46,8 @@ export interface LensPanelDefinition {
   /** The position in the section, below its text. */
   grid: LensPanelGrid;
   config: LensPanelConfig;
+  /** What clicking a row of a table opens. */
+  drilldowns?: [LensPanelUrlDrilldown];
 }
 
 export interface LensSectionDefinition {
@@ -119,13 +131,21 @@ export const buildDashboardSections = (sections: LensSectionDefinition[]): Dashb
       panels: [
         ...(text ? [textPanel(`${id}-text`, text)] : []),
         ...panels.map(
-          ({ id: panelId, title: panelTitle, description, grid, config }): DashboardPanel => ({
+          ({
+            id: panelId,
+            title: panelTitle,
+            description,
+            grid,
+            config,
+            drilldowns,
+          }): DashboardPanel => ({
             type: 'lens',
             grid: { ...grid, y: grid.y + top },
             id: panelId,
             config: {
               title: panelTitle,
               ...(description ? { description } : {}),
+              ...(drilldowns ? { drilldowns } : {}),
               attributes: keepPartialTimeBuckets(builder.fromAPIFormat(config)),
             },
           })

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { toFindRuleTemplatesRequest } from './rule_templates_data_source';
+import { toFindRuleTemplatesRequest } from './to_find_rule_templates_request';
 
 describe('toFindRuleTemplatesRequest', () => {
   it('maps included and excluded tags to the API request', () => {
