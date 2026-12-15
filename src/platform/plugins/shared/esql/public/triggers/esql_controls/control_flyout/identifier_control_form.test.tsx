@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { render, within, fireEvent } from '@testing-library/react';
+import { render, within, fireEvent, waitFor } from '@testing-library/react';
 import { coreMock } from '@kbn/core/public/mocks';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
@@ -103,6 +103,33 @@ describe('IdentifierControlForm', () => {
       // values dropdown should be rendered
       const valuesOptionsDropdown = await findByTestId('esqlValuesOptions');
       expect(valuesOptionsDropdown).toBeInTheDocument();
+    });
+
+    it('should explain the variable and show a help text that follows the name prefix', async () => {
+      const { findByTestId, findByText } = render(
+        <IntlProvider locale="en">
+          <KibanaContextProvider services={services}>
+            <ESQLControlsFlyout {...defaultProps} />
+          </KibanaContextProvider>
+        </IntlProvider>
+      );
+      expect(
+        await findByText(/Create a variable that you can insert in your ES\|QL queries/)
+      ).toBeInTheDocument();
+
+      // The prefixes are rendered in separate elements, so read the text of the whole help text.
+      const variableNameInput = await findByTestId('esqlVariableName');
+      const getHelpText = () =>
+        document.getElementById(variableNameInput.getAttribute('aria-describedby') ?? '');
+
+      expect(getHelpText()).toHaveTextContent(
+        /Variables starting with \?\? stand for field or function names/
+      );
+
+      fireEvent.change(variableNameInput, { target: { value: '?value' } });
+      await waitFor(() =>
+        expect(getHelpText()).toHaveTextContent(/Variables starting with \? stand for values/)
+      );
     });
 
     it('should call the onCreateControl callback, if no initialState is given', async () => {

@@ -36,7 +36,7 @@ const buildItem = (
   title,
   created_at: '2020-01-01T00:00:00.000Z',
   updated_at: '2020-01-01T00:00:00.000Z',
-  permissions: { rename: true, delete: true, update_access_control: true },
+  permissions: { rename: true, delete: true, update_access_control: true, feedback: true },
   ...extra,
 });
 

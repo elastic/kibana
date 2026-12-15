@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { SecurityParallelWorkerFixtures } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest } from '.';
 import type { ArtifactTabTestFixtures } from '.';
@@ -26,7 +27,8 @@ const WRITE_FLOW_TIMEOUT_MS = 120_000;
 type WriteFlowFixtures = Pick<
   ArtifactTabTestFixtures,
   'page' | 'pageObjects' | 'endpointArtifactItems'
->;
+> &
+  Pick<SecurityParallelWorkerFixtures, 'apiServices'>;
 
 /**
  * Administration list-page RBAC for one artifact type whose agnostic list is
@@ -138,7 +140,7 @@ export const describeArtifactListPageItemScoped = (
        * and passes nothing.
        */
       const assertWriteFlow = async (
-        { page, pageObjects, endpointArtifactItems }: WriteFlowFixtures,
+        { page, pageObjects, endpointArtifactItems, apiServices }: WriteFlowFixtures,
         login: () => Promise<void>,
         selectPerPolicy?: () => Promise<void>
       ): Promise<void> => {
@@ -195,20 +197,31 @@ export const describeArtifactListPageItemScoped = (
         });
 
         await spaceTest.step('delete the artifact', async () => {
-          await pageObjects.artifactListPage.deleteArtifactByName(pagePrefix, editedName);
-          await expect(pageObjects.artifactListPage.cardByName(pagePrefix, editedName)).toHaveCount(
-            0
-          );
+          await pageObjects.artifactListPage
+            .cardActionsButtonByName(pagePrefix, editedName)
+            .click();
+          await pageObjects.artifactListPage.cardDeleteAction(pagePrefix).click();
+          // Deleting the last item shows the empty state again. Other spec files
+          // may still have items on the list, so the mock makes the refetch after
+          // the delete empty, and the API confirms the item is really gone.
+          const stopEmptyListMockAfterDelete = await mockEmptyArtifactList(page, listId);
+          await pageObjects.artifactListPage.deleteModalSubmit(pagePrefix).click();
+
+          await expect(pageObjects.artifactListPage.emptyState(pagePrefix)).toBeVisible();
+          await stopEmptyListMockAfterDelete();
+          expect(
+            await apiServices.endpointArtifacts.findItemIds({ listId, name: editedName })
+          ).toHaveLength(0);
         });
       };
 
       spaceTest(
         `WRITE user can create, update, and delete`,
-        async ({ browserAuth, page, pageObjects, endpointArtifactItems }) => {
+        async ({ browserAuth, page, pageObjects, endpointArtifactItems, apiServices }) => {
           spaceTest.setTimeout(WRITE_FLOW_TIMEOUT_MS);
 
           await assertWriteFlow(
-            { page, pageObjects, endpointArtifactItems },
+            { page, pageObjects, endpointArtifactItems, apiServices },
             () => browserAuth.loginAsEndpointPolicyManager(),
             () => pageObjects.policyArtifactsPage.selectPerPolicyAssignment()
           );
@@ -218,11 +231,18 @@ export const describeArtifactListPageItemScoped = (
       if (options?.minimalWriteRole) {
         spaceTest(
           `WRITE user with only Security read and artifact all can create, update, and delete`,
-          async ({ browserAuth, page, pageObjects, endpointArtifactItems, config }) => {
+          async ({
+            browserAuth,
+            page,
+            pageObjects,
+            endpointArtifactItems,
+            apiServices,
+            config,
+          }) => {
             spaceTest.skip(Boolean(config.serverless), MINIMAL_WRITE_STATEFUL_ONLY_REASON);
             spaceTest.setTimeout(WRITE_FLOW_TIMEOUT_MS);
 
-            await assertWriteFlow({ page, pageObjects, endpointArtifactItems }, () =>
+            await assertWriteFlow({ page, pageObjects, endpointArtifactItems, apiServices }, () =>
               browserAuth.loginWithCustomRole(getArtifactMinimalWriteRole(artifact.privilegePrefix))
             );
           }

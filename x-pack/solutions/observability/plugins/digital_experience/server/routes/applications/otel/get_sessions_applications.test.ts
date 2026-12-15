@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { WebApplicationSummary } from '../../../../common/types/applications';
@@ -57,6 +58,7 @@ const setup = (aggregations: unknown, vitalsAggregations: unknown = undefined) =
 };
 
 const PARAMS = {
+  indices: LOCAL_INDICES,
   start: 1,
   end: 2,
   histogram: { interval: { value: 1, unit: 's' as const }, timeZone: 'UTC' },

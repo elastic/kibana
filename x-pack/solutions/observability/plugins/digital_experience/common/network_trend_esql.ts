@@ -15,13 +15,20 @@ import {
 import { escapeStringValue } from '@kbn/esql-utils';
 import { applicationConditions, type ApplicationQueryParams } from './application_esql';
 import { TIME_BUCKETS } from './esql_values';
+import { partitionFilterValues, type FilterValue } from './filter_values';
 import {
   OTEL_TRACES_INDEX,
   SPAN_KIND_CLIENT,
   SPAN_STATUS_ERROR,
   attributeField,
 } from './otel_data';
-import { NULLIFY_UNMAPPED_FIELDS } from './otel_source_fields';
+import { NULLIFY_UNMAPPED_FIELDS, SOURCE_URL_FIELD } from './otel_source_fields';
+import { esqlDocumentConditions, esqlFilterEvals } from './overview_filters_esql';
+import { networkDomainPattern, NETWORK_STATUS_CODE, type NetworkFilterName } from './tab_facets';
+
+export interface NetworkTrendQueryParams extends ApplicationQueryParams {
+  filters?: Partial<Record<NetworkFilterName, FilterValue[]>>;
+}
 
 /** The columns of the Network trend queries' rows. */
 export const NETWORK_TREND_COLUMNS = {
@@ -41,6 +48,7 @@ const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
 const STATUS_FIELD = attributeField(HTTP_RESPONSE_STATUS_CODE);
 const METHOD_FIELD = attributeField(HTTP_REQUEST_METHOD);
+const DOMAIN_PATTERN = networkDomainPattern('grok');
 
 const ERROR_STATUS = `${STATUS_CODE} == ${escapeStringValue(SPAN_STATUS_ERROR)}`;
 // A request without a response (e.g. a network error) has no status code, or the status 0 that an
@@ -58,23 +66,62 @@ const statusClass = (from: number, to?: number): string =>
 
 const TIME_BUCKET = `${NETWORK_TREND_COLUMNS.time} = BUCKET(@timestamp, ${TIME_BUCKETS}, ?_tstart, ?_tend)`;
 
+const exactConditions = (field: string, values: FilterValue[] = []): string[] => {
+  const { include, exclude } = partitionFilterValues(
+    field === STATUS_FIELD ? values.filter(({ value }) => NETWORK_STATUS_CODE.test(value)) : values
+  );
+  const literal = (value: string): string => {
+    if (field === STATUS_FIELD) {
+      return String(Number(value));
+    }
+    return escapeStringValue(field === 'filter_domain' ? value.toLowerCase() : value);
+  };
+  const matching = (items: string[]) => `${field} IN (${items.map(literal).join(', ')})`;
+  return [
+    ...(include.length ? [matching(include)] : []),
+    ...(exclude.length ? [`(${field} IS NULL OR NOT ${matching(exclude)})`] : []),
+  ];
+};
+
 /**
  * The HTTP requests of an application the Network trends count: the client spans with a method,
  * as the Overview's request KPIs do. Lens keeps the time range and fills `?_tstart` and `?_tend`.
  */
-const requestLines = ({ serviceName, environment }: ApplicationQueryParams): string[] => [
-  // OTel attributes that some index doesn't map read as null instead of failing the query.
-  NULLIFY_UNMAPPED_FIELDS,
-  `FROM ${OTEL_TRACES_INDEX}`,
-  `| WHERE ${[
+const requestLines = ({
+  serviceName,
+  environment,
+  filters = {},
+}: NetworkTrendQueryParams): string[] => {
+  const { browser, os, country, method, statusCode, domain, requestUrl } = filters;
+  const shared = { browser, os, country };
+  const conditions = [
     ...applicationConditions({ serviceName, environment }),
     `${KIND} == ${escapeStringValue(SPAN_KIND_CLIENT)}`,
     `${METHOD_FIELD} IS NOT NULL`,
-  ].join(' AND ')}`,
-];
+    ...exactConditions(METHOD_FIELD, method),
+    ...exactConditions(STATUS_FIELD, statusCode),
+    ...exactConditions(SOURCE_URL_FIELD, requestUrl),
+  ];
+  const evals = esqlFilterEvals(shared);
+  if (domain?.length) {
+    evals.push(`filter_url = TO_LOWER(TO_STRING(${SOURCE_URL_FIELD}))`);
+  }
+  const derivedConditions = [
+    ...esqlDocumentConditions(shared),
+    ...exactConditions('filter_domain', domain),
+  ];
+  return [
+    NULLIFY_UNMAPPED_FIELDS,
+    `FROM ${OTEL_TRACES_INDEX}`,
+    `| WHERE ${conditions.join(' AND ')}`,
+    ...(evals.length ? [`| EVAL ${evals.join(', ')}`] : []),
+    ...(domain?.length ? [`| GROK filter_url ${escapeStringValue(DOMAIN_PATTERN)}`] : []),
+    ...(derivedConditions.length ? [`| WHERE ${derivedConditions.join(' AND ')}`] : []),
+  ];
+};
 
 /** The median, 95th percentile and average duration of the HTTP requests per bucket, in milliseconds. */
-export const requestLatencyTrendQuery = (params: ApplicationQueryParams): string => {
+export const requestLatencyTrendQuery = (params: NetworkTrendQueryParams): string => {
   const { time, p50, p95, average } = NETWORK_TREND_COLUMNS;
   return [
     ...requestLines(params),
@@ -89,7 +136,7 @@ export const requestLatencyTrendQuery = (params: ApplicationQueryParams): string
  * The share of the HTTP requests with a known outcome that failed per bucket, from 0 to 1: an HTTP
  * error status (4xx or 5xx), or an error span status. A bucket without such a request has no point.
  */
-export const requestFailureRateTrendQuery = (params: ApplicationQueryParams): string => {
+export const requestFailureRateTrendQuery = (params: NetworkTrendQueryParams): string => {
   const { time, failureRate } = NETWORK_TREND_COLUMNS;
   return [
     ...requestLines(params),
@@ -101,7 +148,7 @@ export const requestFailureRateTrendQuery = (params: ApplicationQueryParams): st
 };
 
 /** The HTTP requests per bucket by the class of their response status, or no response. */
-export const requestStatusTrendQuery = (params: ApplicationQueryParams): string => {
+export const requestStatusTrendQuery = (params: NetworkTrendQueryParams): string => {
   const { time, success, redirect, clientError, serverError, noResponse } = NETWORK_TREND_COLUMNS;
   return [
     ...requestLines(params),
