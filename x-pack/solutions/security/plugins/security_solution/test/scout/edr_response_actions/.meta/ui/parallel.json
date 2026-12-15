@@ -1,5 +1,5 @@
 {
-  "sha1": "7a0b5175be43b711ac9ef9c2a29ec902cd43bb3c",
+  "sha1": "347279112068425b7c14f6b6c597e2ed6f6f52cb",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -67,6 +67,19 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_platform_engineer_endpoint_policy_manager.spec.ts",
         "line": 39,
         "column": 22
+      }
+    },
+    {
+      "id": "3c70b1db5735a2a-5763622e4b272fc",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as rule_author does not offer Respond in the row actions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_rule_author.spec.ts",
+        "line": 29,
+        "column": 9
       }
     },
     {
