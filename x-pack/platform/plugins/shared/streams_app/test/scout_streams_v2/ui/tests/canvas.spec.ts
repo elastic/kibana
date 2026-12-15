@@ -8,6 +8,8 @@
 import { tags, type ScoutPage } from '@kbn/scout';
 import { OBSERVABILITY_STREAMS_ENABLE_CANVAS } from '@kbn/management-settings-ids';
 import { expect } from '@kbn/scout/ui';
+import type { StreamsUnit } from '@kbn/streams-schema';
+import { mockUnitValidate } from '../../../scout/common/ui/fixtures/unit_validate_mocks';
 import { test } from '../fixtures';
 
 const SOURCE_NAME = 'OTLP';
@@ -71,6 +73,7 @@ const mockUnitDefinition = async (page: ScoutPage) => {
       body: JSON.stringify({ destinations: {} }),
     });
   });
+  await mockUnitValidate(page);
   // The unit is only a mock, so the real stats route would answer 404 for it and raise a toast.
   await page.route('**/internal/streams/unit/*/_stats', async (route) => {
     await route.fulfill({
@@ -219,19 +222,18 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     await expect(streams.canvasUndo).toBeDisabled();
   });
 
-  test('warns before leaving the map with unsaved changes, but not for a flyout', async ({
+  test('asks before leaving the map with unsaved changes, but not for a flyout', async ({
     page,
     pageObjects: { streams },
   }) => {
-    const saveChanges = page.testSubj.locator('streamsCanvasSaveChanges');
-    const leaveModal = page.testSubj.locator('navigationBlockConfirmModal');
+    const { canvasSaveChanges: saveChanges, canvasLeaveModal: leaveModal } = streams;
 
     // Shift-click selects the node without opening its flyout, and Delete only stages the removal.
     await streams.clickCanvasNode(streams.getCanvasSourceNode(SOURCE_NAME), {
       modifiers: ['Shift'],
     });
     await page.keyboard.press('Delete');
-    await expect(saveChanges).toBeVisible();
+    await expect(saveChanges).toBeEnabled();
 
     // A flyout only changes the query string, so opening and closing one stays on the page.
     await streams.clickCanvasNode(streams.getCanvasDestinationNode(DESTINATION_NAME));
@@ -241,14 +243,66 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     await expect(leaveModal).toHaveCount(0);
 
     await streams.clickStreamsLayoutTab('sources');
-    await expect(leaveModal).toBeVisible();
-    await leaveModal.getByTestId('confirmModalCancelButton').click();
+    await expect(leaveModal).toContainText('You have 1 unsaved change');
+    await streams.canvasLeaveStay.click();
     await expect(leaveModal).toHaveCount(0);
     await expect(page).toHaveURL(/\/v2\/unit\/default\/map(\?|$)/);
-    await expect(saveChanges).toBeVisible();
+    await expect(saveChanges).toBeEnabled();
 
     await streams.clickStreamsLayoutTab('sources');
-    await leaveModal.getByTestId('confirmModalConfirmButton').click();
+    await streams.canvasLeaveSave.click();
+    await expect(leaveModal).toHaveCount(0);
+    await streams.canvasReviewCancel.click();
+    await expect(streams.canvasReviewModal).toHaveCount(0);
+    await expect(page).toHaveURL(/\/v2\/unit\/default\/map(\?|$)/);
+
+    // Nothing was created on the map, so Discard needs no request before leaving.
+    await streams.clickStreamsLayoutTab('sources');
+    await streams.canvasLeaveDiscard.click();
     await expect(page).toHaveURL(/\/v2\/unit\/default\/sources(\?|$)/);
+  });
+
+  test('leaves the map once Save in the leave modal has saved the changes', async ({
+    page,
+    pageObjects: { streams },
+  }) => {
+    const writes: StreamsUnit.GetResponse[] = [];
+    // Registered after the GET mock, so it answers the PUT and hands every other request back.
+    await page.route('**/internal/streams/unit/default', async (route) => {
+      if (route.request().method() !== 'PUT') {
+        await route.fallback();
+        return;
+      }
+      writes.push(route.request().postDataJSON());
+      await route.fulfill({ json: { acknowledged: true } });
+    });
+    // Registered after the shared mock, so only a review that ran the check shows this warning.
+    const checkWarning = 'Checked by the review in the leave-and-save test';
+    await mockUnitValidate(page, {
+      valid: true,
+      diagnostics: [{ severity: 'warning', code: 'W000', message: checkWarning }],
+    });
+
+    await streams.clickCanvasNode(streams.getCanvasSourceNode(SOURCE_NAME), {
+      modifiers: ['Shift'],
+    });
+    await page.keyboard.press('Delete');
+    await expect(streams.canvasSaveChanges).toBeEnabled();
+
+    await streams.clickStreamsLayoutTab('sources');
+    await streams.canvasLeaveSave.click();
+    await expect(streams.canvasLeaveModal).toHaveCount(0);
+    await expect(streams.canvasReviewModal).toBeVisible();
+    await expect(streams.canvasReviewCheckWarnings).toContainText(checkWarning);
+    await expect(streams.canvasReviewSave).toBeEnabled();
+    expect(writes).toHaveLength(0);
+
+    await streams.canvasReviewSave.click();
+    await expect(page).toHaveURL(/\/v2\/unit\/default\/sources(\?|$)/);
+    expect(writes).toHaveLength(1);
+    const [{ unit }] = writes;
+    expect(unit.sources).toStrictEqual([]);
+    expect(unit.pipelines).toStrictEqual([]);
+    expect(unit.destinations).toStrictEqual(MOCK_UNIT.unit.destinations);
   });
 });

@@ -51,6 +51,7 @@ dependsOn:
   - '@kbn/esql-browser'
   - '@kbn/kibana-utils-browser'
   - '@kbn/kibana-utils-common'
+  - '@kbn/controls-transforms'
 tags:
   - plugin
   - prod
