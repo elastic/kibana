@@ -85,7 +85,9 @@ After excluding agreed "no data" tokens, re-evaluate distinct counts.
 
 - `FROM <dataset>`, then `KEEP` only the columns the chart uses, then `WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend`.
 - When `settings.partition_spec` maps `@timestamp`: do not filter on time partition columns (`year`, `month`, `day`, `hour`). `@timestamp` prunes automatically.
-- When `partition_spec` is absent: `@timestamp` does not prune — every folder is opened. Inspect `resource` for Hive `key=*` segments or `settings.partition_path` for `{name}` placeholders; include those keys as `WHERE` equalities alongside the `@timestamp` range. For chart queries, tell the user queries are slower without a `partition_spec`. [TODO #310972: remove once Data Federation docs are bundled into generate_esql]
+- When `partition_spec` is absent: `@timestamp` does not prune — every folder is opened. For discovery queries (probe, sample, profile), inspect `resource` for Hive `key=*` segments or `settings.partition_path` for `{name}` placeholders; include those keys as `WHERE` equalities alongside the `@timestamp` range.
+- Do not add fixed partition-key filters to chart queries. Chart queries use `?_tstart`/`?_tend` bound by the dashboard time picker; a hardcoded `year == 2026` breaks when the range moves.
+- When `partition_spec` is absent and charts are requested: tell the user queries are slower and suggest adding a spec that maps `@timestamp` when the folder layout encodes the date (Hive `year=`/`month=` keys or `partition_path` with date placeholders). [TODO #310972: remove once Data Federation docs are bundled into generate_esql]
 - When neither Hive keys nor `partition_path` exist: no partition keys. Every query scans all files. Use `KEEP` and `LIMIT` to reduce reads. Note this to the user.
 - Do not `EVAL` or rename `@timestamp`.
 - `EVAL` an alias before `STATS BY`, and group by the alias.
