@@ -522,12 +522,8 @@ export class TimePickerPageObject extends FtrService {
     };
   }
 
-  /**
-   * Opens the DateRangePicker on its main panel. The picker reopens on the
-   * Calendar or Custom range panel it was last closed on, so this goes back
-   * from there.
-   */
-  private async openNewPickerMainPanel() {
+  /** Opens the DateRangePicker and goes back to the main panel if a subpanel was restored. */
+  public async openNewPickerMainPanel(): Promise<void> {
     await this.testSubjects.click('dateRangePickerControlButton');
     const shown = await this.testSubjects.waitForFirst(
       ['dateRangePickerMainPanel', 'dateRangePickerSubPanelBackButton'],
