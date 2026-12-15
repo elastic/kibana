@@ -28,6 +28,8 @@ interface EvaluateBaseOptions {
   /** Space the evaluators are resolved in. */
   spaceId: string;
   evaluators: EvaluatorSelection[];
+  /** Sent as the `X-Elastic-Inference-Interaction-Id` header on every judge model call. */
+  interactionId?: string;
 }
 
 interface EvaluateTraceOptions extends EvaluateBaseOptions {
@@ -66,7 +68,7 @@ export const createEvaluationService = ({
   getInferenceStart,
 }: EvaluationServiceDependencies): EvaluationService => ({
   evaluate: async (options) => {
-    const { request, spaceId, evaluators } = options;
+    const { request, spaceId, evaluators, interactionId } = options;
     const duplicateEvaluatorNames = findDuplicateEvaluatorNames(evaluators);
     if (duplicateEvaluatorNames.length > 0) {
       throw new EvaluationExecutionError(
@@ -88,7 +90,13 @@ export const createEvaluationService = ({
       resolvedEvaluators.push({ definition, connectorId });
     }
 
-    const baseOptions = { request, evaluators: resolvedEvaluators, logger, getInferenceStart };
+    const baseOptions = {
+      request,
+      evaluators: resolvedEvaluators,
+      logger,
+      getInferenceStart,
+      interactionId,
+    };
     return options.evidence
       ? executeEvaluators({ ...baseOptions, evidence: options.evidence })
       : executeEvaluators({

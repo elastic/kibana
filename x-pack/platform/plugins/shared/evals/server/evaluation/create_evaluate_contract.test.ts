@@ -105,6 +105,21 @@ describe('createEvaluateContract', () => {
       });
     });
 
+    it('passes the interaction id through for the judge calls', async () => {
+      const { evaluate, evaluationService } = setup();
+
+      await evaluate({
+        request,
+        evaluators: [{ name: 'groundedness', connector_id: 'judge-connector' }],
+        evidence: { round: ROUND },
+        interactionId: 'scoring-exec-1',
+      });
+
+      expect(evaluationService.evaluate).toHaveBeenCalledWith(
+        expect.objectContaining({ interactionId: 'scoring-exec-1' })
+      );
+    });
+
     it("keeps the agent's note on a tool call", async () => {
       const { evaluate, evaluationService } = setup();
       const round = {

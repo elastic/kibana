@@ -173,6 +173,7 @@ describe('scoreMemoryOnlineEvalsStepDefinition', () => {
         { name: READ_JUDGE_EVALUATOR_NAME, version: MEMORY_READ_JUDGE_VERSION },
         { name: WRITE_JUDGE_EVALUATOR_NAME, version: MEMORY_WRITE_JUDGE_VERSION },
       ],
+      interactionId: 'optimize-exec-1',
       evidence: {
         round: {
           input: { message: 'Why did the checkout alert fire?' },

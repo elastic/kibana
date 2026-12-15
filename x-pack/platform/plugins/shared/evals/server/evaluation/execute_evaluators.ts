@@ -74,6 +74,8 @@ interface ExecuteEvaluatorsBaseOptions {
   evaluators: ResolvedEvaluator[];
   logger: Logger;
   getInferenceStart?: () => Promise<InferenceServerStart>;
+  /** Bound to every judge's inference client, which sends it on each model call. */
+  interactionId?: string;
 }
 
 /** Grades the round reconstructed from a trace, once the trace has finished exporting. */
@@ -127,7 +129,7 @@ const readRoundFromTrace = async ({
 export const executeEvaluators = async (
   options: ExecuteEvaluatorsOptions
 ): Promise<EvaluateResponse['results']> => {
-  const { request, evaluators, logger, getInferenceStart } = options;
+  const { request, evaluators, logger, getInferenceStart, interactionId } = options;
   if (options.subject?.mode === 'multi-turn') {
     throw new EvaluationExecutionError('multi-turn evaluation is not yet supported', 'badRequest');
   }
@@ -179,13 +181,17 @@ export const executeEvaluators = async (
     return inferenceStartPromise;
   };
 
+  // Bound metadata is merged under each call's own, so a judge's usage tags keep the interaction id.
+  const boundMetadata = interactionId
+    ? { metadata: { connectorTelemetry: { interactionId } } }
+    : {};
   // One client per evaluator run, so its callbacks count only that evaluator's model calls.
   const getInferenceClient = (
     connectorId: string,
     callbacks: InferenceCallbacks
   ): Promise<BoundInferenceClient> | undefined =>
     getInference()?.then((inference) =>
-      inference.getClient({ request, bindTo: { connectorId }, callbacks })
+      inference.getClient({ request, bindTo: { connectorId, ...boundMetadata }, callbacks })
     );
 
   const modelByConnectorId = new Map<string, Promise<Model | undefined>>();

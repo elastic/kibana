@@ -173,6 +173,7 @@ describe('scoreOnlineEvalsRoundStepDefinition', () => {
         { name: 'conclusion_quality', connector_id: 'judge-connector' },
         { name: 'rca_reward', version: '1.0.0', connector_id: 'judge-connector' },
       ],
+      interactionId: 'scoring-exec-1',
     });
     expect(reportOnlineEvalScore).toHaveBeenCalledWith(
       expect.objectContaining({

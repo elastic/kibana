@@ -38,6 +38,11 @@ interface EvaluateBaseParams {
    */
   spaceId?: string;
   evaluators: EvaluateRequestBodyInput['evaluators'];
+  /**
+   * Sent as the `X-Elastic-Inference-Interaction-Id` header on every judge model call, so the
+   * caller can attribute judge spend in usage metering to the run it scored.
+   */
+  interactionId?: string;
 }
 
 /**
@@ -85,7 +90,7 @@ const parseOrThrow = <T>(result: z.ZodSafeParseResult<T>): T => {
 export const createEvaluateContract =
   ({ evaluationService, getSpaceId, getTraceReader }: EvaluateContractDependencies): EvaluateFn =>
   async (params) => {
-    const { request } = params;
+    const { request, interactionId } = params;
     if (params.evidence && params.subject) {
       throw new EvaluationExecutionError(
         'Invalid evaluation input: pass either subject or evidence, not both',
@@ -93,6 +98,7 @@ export const createEvaluateContract =
       );
     }
     const spaceId = params.spaceId ?? getSpaceId(request);
+    const attribution = interactionId ? { interactionId } : {};
 
     if (params.evidence) {
       const { evaluators, evidence } = parseOrThrow(
@@ -106,6 +112,7 @@ export const createEvaluateContract =
         spaceId,
         evaluators,
         evidence: { round: evidence.round, referenceData: evidence.reference_data },
+        ...attribution,
       });
     }
 
@@ -118,5 +125,6 @@ export const createEvaluateContract =
       subject,
       evaluators,
       traceReader: getTraceReader(request),
+      ...attribution,
     });
   };

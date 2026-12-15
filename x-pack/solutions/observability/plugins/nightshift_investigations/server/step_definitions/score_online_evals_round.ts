@@ -137,6 +137,7 @@ const runJudges = async ({
   evaluate,
   request,
   spaceId,
+  workflowExecutionId,
   logger,
 }: {
   input: ScoreInput;
@@ -145,6 +146,8 @@ const runJudges = async ({
   evaluate: EvaluateFn;
   request: KibanaRequest;
   spaceId: string;
+  /** Sent as each judge call's interaction id, so its EIS charge joins this score event. */
+  workflowExecutionId: string;
   logger: { warn(message: string): void };
 }): Promise<{ results: EvaluateResult[]; failedEvaluators: ScoreInput['evaluators'] }> => {
   try {
@@ -156,6 +159,7 @@ const runJudges = async ({
         ...evaluator,
         connector_id: judgeConnectorId,
       })),
+      interactionId: workflowExecutionId,
     });
     return { results, failedEvaluators: [] };
   } catch (error) {
@@ -257,6 +261,7 @@ export const scoreOnlineEvalsRoundStepDefinition = ({
               evaluate,
               request,
               spaceId: workflow.spaceId,
+              workflowExecutionId: execution.id,
               logger: context.logger,
             })
         );
