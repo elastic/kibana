@@ -5,24 +5,34 @@
  * 2.0.
  */
 
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type {
   CompactionSummary,
   Conversation,
   ConversationEvent,
   ConversationRound,
   ConversationWithPermissions,
+  ConversationWithoutRounds,
+  CurrentUser,
   EventActor,
+  Thread,
   ThreadCreatedEvent,
   ThreadCreatedEventData,
   ThreadStartedEvent,
 } from '@kbn/agent-builder-common';
 import {
+  ConversationParentRelation,
   TimelineEventType,
   canStartThreadAt,
   createBadRequestError,
+  isExecutionTerminatedEvent,
+  isThread,
   isThreadStartedEvent,
+  isUserMessageEvent,
 } from '@kbn/agent-builder-common';
 import { eventsToRounds } from './events_to_rounds';
+import type { ConversationProperties } from './storage';
+import { isReadBy } from './read_by';
 
 /** When and by whom a thread event was written. */
 export interface ThreadEventEnvelope {
@@ -52,16 +62,40 @@ export const threadCreatedEvent = (
   ...envelope,
 });
 
-/** Threads store no access control of their own: their parent's decides. */
-export const threadAccessControlError = (conversationId: string) =>
-  createBadRequestError(
-    `Conversation ${conversationId} is a thread: its access control follows its parent`
-  );
+/** Refuses an operation a thread does not support. */
+export const assertIsNotThread = (conversation: ConversationWithoutRounds): void => {
+  if (isThread(conversation)) {
+    throw createBadRequestError(
+      `Conversation ${conversation.id} is a thread: this operation is not supported on threads`
+    );
+  }
+};
 
-/** Threads store no template or metadata of their own: their parent's apply. */
-export const threadMetadataError = (conversationId: string) =>
+/** The most threads a parent lists, and so the most it can have. */
+export const THREADS_PER_PARENT_MAX = 100;
+
+/** How many of its threads a conversation list row carries: the newest ones, newest first. */
+export const THREADS_PER_LIST_ROW_MAX = 5;
+
+/** Matches the threads of parent conversations the caller has already checked access to. */
+export const buildThreadsOfParentConversationsFilter = (
+  parentConversationIds: string[]
+): QueryDslQueryContainer[] => [
+  { terms: { 'parent_conversation.id': parentConversationIds } },
+  { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+];
+
+/** Matches every conversation except threads. */
+export const excludeThreadsFilter: QueryDslQueryContainer = {
+  bool: {
+    must_not: [{ term: { 'parent_conversation.relation': ConversationParentRelation.thread } }],
+  },
+};
+
+/** A parent lists at most `THREADS_PER_PARENT_MAX` threads, so it cannot have more. */
+export const threadLimitError = (conversationId: string) =>
   createBadRequestError(
-    `Conversation ${conversationId} is a thread: its template and metadata follow its parent`
+    `Conversation ${conversationId} already has ${THREADS_PER_PARENT_MAX} threads`
   );
 
 export interface ThreadCopy {
@@ -126,6 +160,10 @@ export const copyForThread = (parent: Conversation, cutEventId?: string): Thread
   };
 };
 
+/** A thread's own events, from `thread_started` on, without those copied from its parent. */
+const ownThreadEvents = (events: ConversationEvent[]): ConversationEvent[] =>
+  events.slice(Math.max(events.findIndex(isThreadStartedEvent), 0));
+
 /**
  * A thread as its readers see it: its own history from `thread_started` on, without the events
  * copied from the parent, their rounds or the compaction summary of them.
@@ -134,13 +172,12 @@ export const threadWithoutParentHistory = (
   thread: ConversationWithPermissions
 ): ConversationWithPermissions => {
   const events = thread.events ?? [];
-  const start = events.findIndex(isThreadStartedEvent);
+  const ownEvents = ownThreadEvents(events);
 
-  if (start <= 0) {
+  if (ownEvents.length === events.length) {
     return thread;
   }
 
-  const ownEvents = events.slice(start);
   const ownRoundIds = new Set(eventsToRounds(ownEvents).map(({ id }) => id));
   const { compaction_summary: _compactionSummary, ...state } = thread.state ?? {};
 
@@ -149,5 +186,76 @@ export const threadWithoutParentHistory = (
     events: ownEvents,
     rounds: thread.rounds.filter(({ id }) => ownRoundIds.has(id)),
     ...(thread.state ? { state } : {}),
+  };
+};
+
+/** `_source` allowlist of a thread summary: no step data, only what the first message and the count need. */
+export const THREAD_SOURCE_FIELDS = [
+  'title',
+  'created_at',
+  'updated_at',
+  'status',
+  'read_by',
+  'user_id',
+  'user_name',
+  'user_type',
+];
+
+export const THREAD_SUMMARY_SOURCE_FIELDS = [
+  ...THREAD_SOURCE_FIELDS,
+  'events.id',
+  'events.type',
+  'events.created_at',
+  'events.actor',
+  'events.data.message',
+  'events.data.outcome.type',
+];
+
+const isMessage = (event: ConversationEvent): boolean =>
+  isUserMessageEvent(event) ||
+  (isExecutionTerminatedEvent(event) && event.data.outcome.type === 'responded');
+
+/** The number of distinct users who wrote a message among the given events. */
+const countParticipants = (events: ConversationEvent[]): number =>
+  new Set(
+    events.filter(({ type }) => type === TimelineEventType.userMessage).map(({ actor }) => actor.id)
+  ).size;
+
+export const toThread = ({
+  id,
+  source,
+  user,
+}: {
+  id: string;
+  source: ConversationProperties;
+  user: CurrentUser;
+}): Thread => ({
+  id,
+  user: { id: source.user_id, username: source.user_name, type: source.user_type },
+  title: source.title,
+  created_at: source.created_at,
+  updated_at: source.updated_at,
+  read: isReadBy({ source, user }),
+  ...(source.status ? { status: source.status } : {}),
+});
+
+/** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
+export const toThreadSummary = ({
+  id,
+  source,
+  user,
+}: {
+  id: string;
+  source: ConversationProperties;
+  user: CurrentUser;
+}): Thread => {
+  const ownEvents = ownThreadEvents(source.events ?? []);
+  const firstMessage = ownEvents.find(isUserMessageEvent);
+
+  return {
+    ...toThread({ id, source, user }),
+    ...(firstMessage ? { user_message: firstMessage } : {}),
+    message_count: ownEvents.filter(isMessage).length,
+    participant_count: countParticipants(ownEvents),
   };
 };

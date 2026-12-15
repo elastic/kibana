@@ -138,6 +138,12 @@ export class BrowserUnexpectedlyClosedError extends ReportingError {
   public get code(): string {
     return BrowserUnexpectedlyClosedError.code;
   }
+
+  public humanFriendlyMessage() {
+    return i18n.translate('reporting.common.browserUnexpectedlyClosedErrorMessage', {
+      defaultMessage: `Can't generate this report because the browser closed unexpectedly. Try reducing the amount of data in the report.`,
+    });
+  }
 }
 
 export class BrowserScreenshotError extends ReportingError {

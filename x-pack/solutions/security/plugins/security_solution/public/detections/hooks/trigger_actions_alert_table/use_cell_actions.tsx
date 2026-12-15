@@ -7,7 +7,6 @@
 
 import { useCallback, useMemo } from 'react';
 import { TableId } from '@kbn/securitysolution-data-table';
-import type { Alert } from '@kbn/alerting-types';
 import type { RenderContext } from '@kbn/response-ops-alerts-table/types';
 import { SECURITY_CELL_ACTIONS_DEFAULT } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { PageScope } from '../../../data_view_manager/constants';
@@ -19,6 +18,7 @@ import type {
   SecurityAlertsTableContext,
 } from '../../components/alerts_table/types';
 import { useDataView } from '../../../data_view_manager/hooks/use_data_view';
+import { getNestedFieldValues } from '../../../common/utils/get_nested_field_values';
 
 export const useCellActionsOptions = (
   tableId: TableId,
@@ -56,34 +56,25 @@ export const useCellActionsOptions = (
     [columns, dataView.fields]
   );
 
-  const finalData = useMemo(
-    () =>
-      (data as Alert[]).map((alert) =>
-        Object.entries(alert).map(([field, value]) => {
-          if (['_id', '_index'].includes(field)) {
-            const strValue = (value as string) ?? '';
-            return {
-              field,
-              value: [strValue],
-            };
-          }
-          const arrValue = Array.isArray(value)
-            ? (value as string[])
-            : value != null
-              ? [String(value)]
-              : [];
-          return { field, value: arrValue };
-        })
-      ),
-    [data]
-  );
-
   const getCellValue = useCallback<UseDataGridColumnsSecurityCellActionsProps['getCellValue']>(
     (fieldName, rowIndex) => {
-      const pageRowIndex = rowIndex - pageSize * pageIndex;
-      return finalData[pageRowIndex]?.find((rowData) => rowData.field === fieldName)?.value ?? [];
+      const alert = data[rowIndex - pageSize * pageIndex];
+      if (!alert) {
+        return [];
+      }
+      if (!Object.hasOwn(alert, fieldName)) {
+        return getNestedFieldValues(alert, fieldName) ?? [];
+      }
+      const value = alert[fieldName];
+      if (fieldName === '_id' || fieldName === '_index') {
+        return [(value as string) ?? ''];
+      }
+      if (Array.isArray(value)) {
+        return value as string[];
+      }
+      return value != null ? [String(value)] : [];
     },
-    [finalData, pageIndex, pageSize]
+    [data, pageIndex, pageSize]
   );
 
   const disabledActionTypes =

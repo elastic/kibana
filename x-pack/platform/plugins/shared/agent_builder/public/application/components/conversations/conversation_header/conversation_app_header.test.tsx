@@ -136,7 +136,7 @@ const baseConversation = {
   access_control: { access_mode: ConversationAccessControlMode.Private, entries: [] },
 } as unknown as Conversation;
 
-const permissions = { rename: true, delete: true, update_access_control: true };
+const permissions = { rename: true, delete: true, update_access_control: true, feedback: true };
 
 // EUI disables pointer events on closed popover anchors; the app-menu test helper skips that check too.
 const setUpUser = () => userEvent.setup({ pointerEventsCheck: 0 });
@@ -256,7 +256,7 @@ describe('ConversationAppHeader', () => {
   });
 
   it('hides Share and Delete without the permissions for them', async () => {
-    setUp({ can: { rename: false, delete: false, update_access_control: false } });
+    setUp({ can: { rename: false, delete: false, update_access_control: false, feedback: false } });
     renderHeader();
 
     await openAppMenuOverflow();
@@ -266,7 +266,7 @@ describe('ConversationAppHeader', () => {
 
   it('shows Share to members of a chat shared with them', async () => {
     setUp({
-      can: { rename: false, delete: false, update_access_control: false },
+      can: { rename: false, delete: false, update_access_control: false, feedback: false },
       conversation: {
         ...baseConversation,
         access_control: {
@@ -386,7 +386,7 @@ describe('ConversationAppHeader', () => {
   it('shows the read-only badge and a plain title on a read-only chat', () => {
     setUp({
       isReadOnly: true,
-      can: { rename: false, delete: false, update_access_control: false },
+      can: { rename: false, delete: false, update_access_control: false, feedback: false },
     });
     renderHeader();
 
@@ -519,7 +519,12 @@ describe('ConversationAppHeader', () => {
       title: 'Polishing ESQL Query',
       href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
     };
-    const threadPermissions = { rename: true, delete: true, update_access_control: false };
+    const threadPermissions = {
+      rename: true,
+      delete: true,
+      update_access_control: false,
+      feedback: false,
+    };
 
     it('links back to the parent, labelled with its title', () => {
       setUp({ isThread: true, threadParent, can: threadPermissions });

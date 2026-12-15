@@ -7,7 +7,8 @@
 
 import type { FindFileStructureResponse } from '@kbn/file-upload-common';
 import { roundToDecimalPlace } from '@kbn/ml-number-utils';
-import { getFieldNames, getSupportedFieldType } from './get_field_names';
+import { getSupportedFieldType } from '@kbn/file-upload-common';
+import { getFieldNames } from './get_field_names';
 import type { FileBasedFieldVisConfig } from '../stats_table/types';
 import { SUPPORTED_FIELD_TYPES } from '../../../../../common/constants';
 
