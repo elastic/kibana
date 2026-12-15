@@ -11,6 +11,20 @@ import { groupServiceNodes } from './group_service_nodes';
 import { createEdgeMarker, getEdgeId } from './utils';
 import { DEFAULT_EDGE_STYLE, GROUP_BOX_DRAG_HANDLE_CLASS_NAME } from './constants';
 
+/** Not read by these tests: any score will do. */
+const scoring = {
+  score: 0,
+  metrics: {
+    coverage: 0,
+    locality: 0,
+    modularity: 0,
+    balance: 0,
+    groupCount: 0,
+    largestGroupShare: 0,
+    singletonShare: 0,
+  },
+};
+
 /** Illustration payload (service.namespace strategy). */
 const ILLUSTRATION_GROUPING: ServiceMapGrouping = {
   services: [
@@ -29,6 +43,7 @@ const ILLUSTRATION_GROUPING: ServiceMapGrouping = {
     {
       source: 'service.namespace',
       passes: true,
+      ...scoring,
       groups: [
         { id: 'shared', kind: 'shared' },
         {
@@ -170,6 +185,7 @@ describe('groupServiceNodes', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...scoring,
           groups: [
             {
               id: 'namePrefix:app',
@@ -230,6 +246,7 @@ describe('groupServiceNodes', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...scoring,
           groups: [
             {
               id: 'namePrefix:app',
@@ -343,6 +360,7 @@ describe('groupServiceNodes', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...scoring,
           groups: [
             {
               id: 'namePrefix:service.namespace:svc',
@@ -378,12 +396,14 @@ describe('groupServiceNodes', () => {
         {
           source: 'calls',
           passes: true,
+          ...scoring,
           groups: [{ id: 'calls:a', kind: 'calls', busiestService: 'a' }],
           assignment: [0, 0, 0],
         },
         {
           source: 'namePrefix',
           passes: true,
+          ...scoring,
           groups: [
             { id: 'namePrefix:x', kind: 'attribute', attribute: 'namePrefix', value: 'x' },
             { id: 'namePrefix:y', kind: 'attribute', attribute: 'namePrefix', value: 'y' },

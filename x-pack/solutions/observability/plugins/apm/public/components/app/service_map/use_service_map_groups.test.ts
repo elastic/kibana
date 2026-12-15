@@ -48,6 +48,20 @@ function edge(source: string, target: string): ServiceMapEdge {
   };
 }
 
+/** Not read by these tests: any score will do. */
+const scoring = {
+  score: 0,
+  metrics: {
+    coverage: 0,
+    locality: 0,
+    modularity: 0,
+    balance: 0,
+    groupCount: 0,
+    largestGroupShare: 0,
+    singletonShare: 0,
+  },
+};
+
 describe('useServiceMapGroups', () => {
   const nodes = [serviceNode('a'), serviceNode('b')];
   const edges = [edge('a', 'b')];
@@ -60,6 +74,7 @@ describe('useServiceMapGroups', () => {
       {
         source: 'namePrefix',
         passes: true,
+        ...scoring,
         groups: [
           { id: 'namePrefix:app', kind: 'attribute', attribute: 'namePrefix', value: 'app' },
         ],
@@ -109,6 +124,7 @@ describe('useServiceMapGroups', () => {
         {
           source: 'namePrefix',
           passes: true,
+          ...scoring,
           groups: [
             { id: 'namePrefix:a', kind: 'attribute', attribute: 'namePrefix', value: 'a' },
             { id: 'namePrefix:b', kind: 'attribute', attribute: 'namePrefix', value: 'b' },

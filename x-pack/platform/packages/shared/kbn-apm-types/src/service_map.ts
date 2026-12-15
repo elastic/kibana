@@ -180,13 +180,19 @@ export interface ServiceGroupingMetrics {
 export interface ServiceGroupingStrategy extends ServiceGroupingPartition {
   /** Whether this grouping passed the readability checks. */
   passes: boolean;
+  /** How well the groups read, higher is better. Only comparable between strategies of one map. */
+  score: number;
+  /** What the score and the readability checks were worked out from. */
+  metrics: ServiceGroupingMetrics;
 }
 
 /** Every grouping the map can show, and the one shown automatically. */
 export interface ServiceMapGrouping {
   /** Every service on the map, sorted. */
   services: string[];
-  /** The strategy shown automatically. Always one of `strategies`. */
+  /**
+   * The strategy shown automatically. Always one of `strategies`
+   */
   automatic: ServiceGroupingSource;
   strategies: ServiceGroupingStrategy[];
 }

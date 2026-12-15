@@ -118,12 +118,27 @@ beforeEach(() => {
   buildServiceGroupingMock.mockReturnValue(builtGrouping);
 });
 
+/** Not read by these tests: any score will do. */
+const scoring = {
+  score: 0,
+  metrics: {
+    coverage: 0,
+    locality: 0,
+    modularity: 0,
+    balance: 0,
+    groupCount: 0,
+    largestGroupShare: 0,
+    singletonShare: 0,
+  },
+};
+
 const builtGrouping: Omit<ServiceMapGrouping, 'services'> = {
   automatic: 'calls',
   strategies: [
     {
       source: 'calls',
       passes: true,
+      ...scoring,
       groups: [{ id: 'notConnected', kind: 'notConnected' }],
       assignment: groupedServices.map(() => 0),
     },

@@ -117,6 +117,27 @@ describe('scoreGroupingStrategy', () => {
     );
   });
 
+  it('counts the shared group as a group, its calls included', () => {
+    const { groupOf, edges } = teams([3, 3, 3, 3, 3, 3]);
+    groupOf.set('hub', { id: 'shared', kind: 'shared' });
+    edges.push(
+      { source: 't0-s0', target: 'hub', weight: 1 },
+      { source: 't1-s0', target: 'hub', weight: 1 }
+    );
+
+    const { metrics } = score({ groupOf, edges });
+
+    expect(metrics).toEqual(
+      expect.objectContaining({
+        coverage: 1,
+        // 12 calls inside the teams, 2 into the shared group
+        locality: 12 / 14,
+        groupCount: 7,
+        singletonShare: 1 / 19,
+      })
+    );
+  });
+
   it('divides the largest group and the singletons by the covered services, not the whole map', () => {
     const { groupOf, edges } = teams([4, 2, 2, 1, 1]);
     idle(10, noValue).forEach(([service, group]) => groupOf.set(service, group));
@@ -135,7 +156,7 @@ describe('scoreGroupingStrategy', () => {
   });
 
   it('takes a share off the score for every doubling above 50 groups', () => {
-    const { score: total, metrics } = score(teams(new Array(51).fill(2)));
+    const { score: total, metrics } = score(teams(Array.from({ length: 51 }, () => 2)));
 
     expect(total).toBeCloseTo(expectedScore(metrics, Math.log2(51 / 50)), 10);
   });
@@ -200,8 +221,8 @@ describe('scoreGroupingStrategy', () => {
     });
 
     it('allows at most 67 groups', () => {
-      expect(score(teams(new Array(67).fill(2))).passes).toBe(true);
-      expect(score(teams(new Array(68).fill(2))).passes).toBe(false);
+      expect(score(teams(Array.from({ length: 67 }, () => 2))).passes).toBe(true);
+      expect(score(teams(Array.from({ length: 68 }, () => 2))).passes).toBe(false);
     });
 
     it('allows a largest group of at most 40% of the covered services', () => {
