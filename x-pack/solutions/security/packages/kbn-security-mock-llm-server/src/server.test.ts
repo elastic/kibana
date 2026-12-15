@@ -218,6 +218,33 @@ describe('createMockLlmServer', () => {
     expect(mock.stats()).toMatchObject({ maxInFlight: 1, rejectedOverCapacity: 1 });
   });
 
+  it('keeps the in-flight count when stats are reset mid-request', async () => {
+    const mock = await start({ maxConcurrent: 1, latency: { p50Ms: 200, p95Ms: 200 } });
+
+    const pending = post(mock, forcedToolRequest);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    mock.resetStats();
+    expect(mock.stats().inFlight).toBe(1);
+    expect((await post(mock, forcedToolRequest)).status).toBe(429);
+
+    await pending;
+    expect(mock.stats().inFlight).toBe(0);
+  });
+
+  it('closes without waiting for pending response delays', async () => {
+    const mock = await createMockLlmServer({ latency: { p50Ms: 60_000, p95Ms: 60_000 } });
+
+    const pending = post(mock, forcedToolRequest).catch(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(mock.stats().inFlight).toBe(1);
+
+    await mock.close();
+    await pending;
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(mock.stats().inFlight).toBe(0);
+  });
+
   it('returns 400 for malformed requests and 404 for unknown routes', async () => {
     const mock = await start();
 

@@ -97,6 +97,46 @@ describe('generateValue', () => {
     }
   });
 
+  it('keeps numbers inside exclusive and narrow bounds', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        positive: { type: 'integer', exclusiveMinimum: 0, maximum: 1 },
+        below: { type: 'integer', minimum: 0, exclusiveMaximum: 1 },
+        narrow: { type: 'number', minimum: 0.001, maximum: 0.002 },
+        open: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 0.01 },
+      },
+    };
+
+    for (let seed = 0; seed < 20; seed++) {
+      const value = generateValue(schema, { ids: [], random: createRandomSource(seed) });
+      expect(validate(schema, value).success).toBe(true);
+      expect(value).toMatchObject({ positive: 1, below: 0 });
+    }
+  });
+
+  it('repeats prompt ids to reach minItems', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: {
+        alert_ids: { type: 'array', minItems: 2, items: { type: 'string' } },
+        verdicts: {
+          type: 'array',
+          minItems: 2,
+          items: { type: 'object', properties: { id: { type: 'string' } } },
+        },
+      },
+    };
+
+    const value = generateValue(schema, { ids: ['alert-1'], random: createRandomSource(1) });
+
+    expect(validate(schema, value).success).toBe(true);
+    expect(value).toMatchObject({
+      alert_ids: ['alert-1', 'alert-1'],
+      verdicts: [{ id: 'alert-1' }, { id: 'alert-1' }],
+    });
+  });
+
   it('handles const, anyOf with null, allOf and booleans', () => {
     const schema: JsonSchema = {
       type: 'object',

@@ -64,14 +64,29 @@ const generateString = (schema: JsonSchema, key: string | undefined, ctx: Genera
   return fitLength(`Mock ${key ?? 'value'} from the mock LLM server.`, schema);
 };
 
-const generateNumber = (schema: JsonSchema, integer: boolean, ctx: GenerateContext) => {
-  const min = schema.minimum ?? schema.exclusiveMinimum ?? 0;
-  const max = schema.maximum ?? schema.exclusiveMaximum ?? Math.max(min, 1) * 10;
-  const value = min + ctx.random() * (max - min);
+const generateNumber = (schema: JsonSchema, integer: boolean, ctx: GenerateContext): number => {
+  const { minimum, maximum, exclusiveMinimum, exclusiveMaximum } = schema;
+  const lowExclusive =
+    exclusiveMinimum !== undefined && exclusiveMinimum >= (minimum ?? Number.NEGATIVE_INFINITY);
+  const highExclusive =
+    exclusiveMaximum !== undefined && exclusiveMaximum <= (maximum ?? Number.POSITIVE_INFINITY);
+  const lowBound = lowExclusive ? exclusiveMinimum : minimum;
+  const highBound = highExclusive ? exclusiveMaximum : maximum;
+  const low = lowBound ?? Math.min(0, (highBound ?? 0) - 10);
+  const high = highBound ?? Math.max(low, 1) * 10;
+
   if (integer) {
-    return Math.min(Math.max(Math.round(value), Math.ceil(min)), Math.floor(max));
+    const first = lowExclusive ? Math.floor(low) + 1 : Math.ceil(low);
+    const last = highExclusive ? Math.ceil(high) - 1 : Math.floor(high);
+    return last < first ? first : first + Math.floor(ctx.random() * (last - first + 1));
   }
-  return Math.round(value * 100) / 100;
+
+  const isInRange = (value: number) =>
+    (lowExclusive ? value > low : value >= low) && (highExclusive ? value < high : value <= high);
+  // Kept off both endpoints so an exclusive bound is never hit.
+  const value = low + (high - low) * (0.1 + 0.8 * ctx.random());
+  const rounded = Math.round(value * 100) / 100;
+  return isInRange(rounded) ? rounded : value;
 };
 
 const getArrayLength = (schema: JsonSchema, fromIds: number | undefined): number => {
@@ -80,6 +95,10 @@ const getArrayLength = (schema: JsonSchema, fromIds: number | undefined): number
   const wanted = fromIds ?? Math.max(min, 1);
   return Math.max(min, Math.min(wanted, max));
 };
+
+/** Repeats the prompt ids when the schema needs more items than the prompt has. */
+const takeIds = (ids: readonly string[], length: number): string[] =>
+  Array.from({ length }, (_, index) => ids[index % ids.length]);
 
 const generateArray = (
   schema: JsonSchema,
@@ -91,17 +110,16 @@ const generateArray = (
   const itemType = getType(items);
 
   if (itemType === 'string' && isIdListKey(key) && ctx.ids.length > 0) {
-    return ctx.ids.slice(0, getArrayLength(schema, ctx.ids.length));
+    return takeIds(ctx.ids, getArrayLength(schema, ctx.ids.length));
   }
 
   // One object per alert when the items carry an id, such as a verdict per alert in a batch.
   const itemsHaveId =
     itemType === 'object' && Object.keys(items.properties ?? {}).some((name) => isIdKey(name));
   if (itemsHaveId && ctx.ids.length > 0) {
-    const length = getArrayLength(schema, ctx.ids.length);
-    return ctx.ids
-      .slice(0, length)
-      .map((id) => generateValue(items, { ...ctx, ids: [id] }, undefined, depth + 1));
+    return takeIds(ctx.ids, getArrayLength(schema, ctx.ids.length)).map((id) =>
+      generateValue(items, { ...ctx, ids: [id] }, undefined, depth + 1)
+    );
   }
 
   return Array.from({ length: getArrayLength(schema, undefined) }, () =>

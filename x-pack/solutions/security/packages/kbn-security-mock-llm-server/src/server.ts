@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -134,16 +134,20 @@ const isChatCompletionRequest = (value: unknown): value is ChatCompletionRequest
   value !== null &&
   Array.isArray((value as { messages?: unknown }).messages);
 
-const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
-
-const matchesKey = (candidate: string | string[] | undefined, expected: Buffer): boolean =>
-  typeof candidate === 'string' && timingSafeEqual(digest(candidate), expected);
+// The length check leaks only the key's length; the comparison itself is constant time.
+const matchesKey = (candidate: string | string[] | undefined, expected: Buffer): boolean => {
+  if (typeof candidate !== 'string') {
+    return false;
+  }
+  const actual = Buffer.from(candidate);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+};
 
 const isAuthorized = (req: http.IncomingMessage, apiKey: string | undefined): boolean => {
   if (!apiKey) {
     return true;
   }
-  const expected = digest(apiKey);
+  const expected = Buffer.from(apiKey);
   const { authorization, 'api-key': headerKey } = req.headers;
   const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
   return matchesKey(bearer, expected) || matchesKey(headerKey, expected);
@@ -165,6 +169,23 @@ export const createMockLlmServer = async ({
   let stats = createStats();
   let recentRequests: RecentRequest[] = [];
   let responseCount = 0;
+  const shutdown = new AbortController();
+
+  // Requests still in flight decrement `inFlight` when they finish, so a reset keeps their count.
+  const resetStats = () => {
+    stats = { ...createStats(), inFlight: stats.inFlight, maxInFlight: stats.inFlight };
+    recentRequests = [];
+  };
+
+  /** Resolves false when the server closes first, so `close()` does not wait out the delay. */
+  const wait = async (ms: number): Promise<boolean> => {
+    try {
+      await sleep(ms, undefined, { signal: shutdown.signal });
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   const handleCompletion = async (req: http.IncomingMessage, res: http.ServerResponse) => {
     let closed = false;
@@ -209,8 +230,7 @@ export const createMockLlmServer = async ({
     );
 
     if (!request.stream) {
-      await sleep(delayMs);
-      if (!closed) {
+      if ((await wait(delayMs)) && !closed) {
         sendJson(res, 200, buildCompletionBody(meta, planned, usage));
       }
       return;
@@ -225,13 +245,15 @@ export const createMockLlmServer = async ({
       'cache-control': 'no-cache',
       connection: 'keep-alive',
     });
-    await sleep(firstChunkDelayMs);
+    if (!(await wait(firstChunkDelayMs))) {
+      return;
+    }
     for (const [index, chunk] of chunks.entries()) {
       if (closed) {
         return;
       }
-      if (index > 0 && chunkDelayMs > 0) {
-        await sleep(chunkDelayMs);
+      if (index > 0 && chunkDelayMs > 0 && !(await wait(chunkDelayMs))) {
+        return;
       }
       res.write(`data: ${JSON.stringify(chunk)}\n\n`);
     }
@@ -259,8 +281,7 @@ export const createMockLlmServer = async ({
       return;
     }
     if (req.method === 'POST' && pathname === '/_mock/reset') {
-      stats = createStats();
-      recentRequests = [];
+      resetStats();
       sendJson(res, 200, { reset: true });
       return;
     }
@@ -314,11 +335,9 @@ export const createMockLlmServer = async ({
     url: `http://${urlHost}:${address.port}`,
     stats: () => structuredClone(stats),
     recentRequests: () => structuredClone(recentRequests),
-    resetStats: () => {
-      stats = createStats();
-      recentRequests = [];
-    },
+    resetStats,
     close: async () => {
+      shutdown.abort();
       server.closeAllConnections();
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve()))
