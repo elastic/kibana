@@ -15,6 +15,7 @@ import {
 import { FILTERS_PARAM_MAX_LENGTH, type FiltersParamCodec } from '../../common/filters_param';
 import { overviewFiltersParam } from '../../common/overview_filters_param';
 import { environmentParam, serviceNameParam } from '../../common/param_schemas';
+import { decodeTabFacets, TAB_FACETS_MAX_LENGTH, type FilterTab } from '../../common/tab_facets';
 import { toElasticsearchTimeZone } from '../../common/time_zone';
 
 const MAX_TIME_ZONE_LENGTH = 64;
@@ -102,11 +103,42 @@ export const filteredTimeRangeShape = (unsupported: readonly OverviewFilterName[
 export const filteredTimeRangeQuery = () =>
   z.object(filteredTimeRangeShape()).refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
 
-/**
- * The query of a route whose documents carry no URL (e.g. the errors): the filters of
- * `filteredTimeRangeQuery` but the URL text, which is rejected, not applied.
- */
+const tabFacetsParam = (tab: FilterTab) =>
+  z
+    .string()
+    .max(TAB_FACETS_MAX_LENGTH)
+    .transform((raw, ctx) => {
+      const facets = decodeTabFacets(tab, raw);
+      if (!facets) {
+        ctx.addIssue({ code: 'custom', message: `Invalid ${tab} facets` });
+        return z.NEVER;
+      }
+      return facets;
+    })
+    .optional();
+
 export const documentFilteredTimeRangeQuery = () =>
   z
     .object(filteredTimeRangeShape(URL_FILTER_NAMES))
+    .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
+
+export const errorsTimeRangeQuery = () =>
+  documentFilteredTimeRangeQuery().safeExtend({
+    errorFacets: tabFacetsParam('errors'),
+    includeFilterOptions: z.enum(['true', 'false']).optional(),
+    includeImpact: z.union([z.boolean(), z.stringbool()]).optional(),
+  });
+
+export const networkTimeRangeQuery = () =>
+  z
+    .strictObject({
+      ...timeRangeShape(),
+      filters: filtersParam(overviewFiltersParam, [
+        'device',
+        'appVersion',
+        'pageUrl',
+        'pageContains',
+      ]),
+      networkFacets: tabFacetsParam('network'),
+    })
     .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);

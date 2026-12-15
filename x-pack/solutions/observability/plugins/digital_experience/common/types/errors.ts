@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import type { FacetBucket } from '../sessions';
+import type { ErrorFilterName } from '../tab_facets';
+
 /** How many buckets the time range is split into for each group's histogram. */
 export const JS_ERROR_HISTOGRAM_BUCKETS = 24;
 
@@ -104,6 +107,7 @@ export interface JsErrorGroup {
 /** The Errors tab of one EDOT Browser application over the time range and environment. */
 export interface ApplicationErrorsResponse {
   serviceName: string;
+  filterOptions?: Record<ErrorFilterName, FacetBucket[]>;
   summary?: JsErrorSummary;
   /** Grouped by fingerprint (type and stack trace frames), by count, descending; up to `ERROR_GROUPS_ROWS`. */
   errors: JsErrorGroup[];

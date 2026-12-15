@@ -2966,15 +2966,31 @@ export const labels = {
             'e.g., Prioritize concise answers. Focus on logs and metrics for payment services. Include ES|QL queries when helpful and end with clear next steps.',
         }
       ),
-      tagsTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsTitle', {
-        defaultMessage: 'Tags',
+      labelsLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.labelsLabel', {
+        defaultMessage: 'Labels',
       }),
-      tagsDescription: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsDescription', {
+      labelsPlaceholder: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsDescription', {
         defaultMessage: 'Add labels to organize and quickly find this agent.',
       }),
-      tagsLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.tagsLabel', {
-        defaultMessage: 'Enter a tag',
+      labelsAriaLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.labelsAriaLabel', {
+        defaultMessage: 'Enter a label',
       }),
+      agentIdLabel: i18n.translate('xpack.agentBuilder.agents.form.idLabel', {
+        defaultMessage: 'Agent ID',
+      }),
+      agentIdPlaceholder: i18n.translate('xpack.agentBuilder.agents.form.idPlaceholder', {
+        defaultMessage: 'Enter agent ID',
+      }),
+      agentIdAriaLabel: i18n.translate('xpack.agentBuilder.agents.form.idAriaLabel', {
+        defaultMessage: 'Agent ID input field',
+      }),
+      agentIdHelpText: i18n.translate('xpack.agentBuilder.overview.editDetails.agentIdHelpText', {
+        defaultMessage: "Can't be changed after saving.",
+      }),
+      accessControlModeDefaultAgentReason: i18n.translate(
+        'xpack.agentBuilder.agents.form.accessControlModeDefaultAgentReason',
+        { defaultMessage: 'The default agent is always accessible to all users.' }
+      ),
       cancelButton: i18n.translate('xpack.agentBuilder.overview.editDetails.cancelButton', {
         defaultMessage: 'Cancel',
       }),
@@ -2984,18 +3000,6 @@ export const labels = {
     },
   },
   aiIndices: {
-    sectionTitle: i18n.translate('xpack.agentBuilder.aiIndices.sectionTitle', {
-      defaultMessage: 'AI Indices',
-    }),
-    sectionDescription: i18n.translate('xpack.agentBuilder.aiIndices.sectionDescription', {
-      defaultMessage: 'Choose which AI Indices this agent retrieves from.',
-    }),
-    notAffectedByElasticCapabilities: i18n.translate(
-      'xpack.agentBuilder.aiIndices.notAffectedByElasticCapabilities',
-      {
-        defaultMessage: 'Not affected by Elastic capabilities; retrieval is configured only here.',
-      }
-    ),
     defaultIndicesLabel: i18n.translate('xpack.agentBuilder.aiIndices.defaultIndicesLabel', {
       defaultMessage: 'Default indices',
     }),
