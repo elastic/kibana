@@ -47,6 +47,7 @@ test.describe(
     test.beforeEach(async ({ browserAuth, pageObjects }) => {
       await browserAuth.loginAsAdmin();
       await pageObjects.actionPoliciesList.goto();
+      await pageObjects.actionPoliciesList.search(POLICY_NAME);
       await expect(pageObjects.actionPoliciesList.detailsLink(POLICY_NAME)).toBeVisible();
     });
 
