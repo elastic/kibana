@@ -69,7 +69,7 @@ const statusSchema = lazySchema(() =>
   z.enum(SLO_STATUS).meta({
     id: 'SLOSummaryStatus',
     description:
-      'The SLO status. `HEALTHY`: The SLI meets or exceeds the target. `DEGRADING`: The SLI is below the target, but some error budget remains. `VIOLATED`: The SLI is below the target, and the error budget is used up. `NO_DATA`: The source has no events in the time window.',
+      'The SLO status. `HEALTHY`: The SLI meets or exceeds the target. `DEGRADING`: The SLI is below the target, but some error budget remains. `VIOLATED`: The SLI is below the target, and the error budget is used up. `NO_DATA`: The SLO has no data to compute from.',
   })
 );
 
@@ -80,23 +80,23 @@ const summarySchema = lazySchema(() =>
       sliValue: z
         .number()
         .describe(
-          'The SLI value over the time window, as a ratio from 0 to 1. The value is -1 when the source has no events in the time window.'
+          'The SLI value over the time window, as a ratio from 0 to 1. The value is -1 when there is no data to compute the SLI from.'
         ),
       errorBudget: errorBudgetSchema,
       fiveMinuteBurnRate: z
         .number()
         .describe(
-          'The burn rate over the last 5 minutes. A burn rate of 1 uses up the error budget exactly at the end of the SLO time window. The value is 0 when the source has no events in that period.'
+          'The burn rate over the last 5 minutes. A burn rate of 1 uses up the error budget exactly at the end of the SLO time window.'
         ),
       oneHourBurnRate: z
         .number()
         .describe(
-          'The burn rate over the last hour. A burn rate of 1 uses up the error budget exactly at the end of the SLO time window. The value is 0 when the source has no events in that period.'
+          'The burn rate over the last hour. A burn rate of 1 uses up the error budget exactly at the end of the SLO time window.'
         ),
       oneDayBurnRate: z
         .number()
         .describe(
-          'The burn rate over the last day. A burn rate of 1 uses up the error budget exactly at the end of the SLO time window. The value is 0 when the source has no events in that period.'
+          'The burn rate over the last day. A burn rate of 1 uses up the error budget exactly at the end of the SLO time window.'
         ),
       summaryUpdatedAt: z.string().meta({ format: 'date-time' }).nullable().optional(),
     })
