@@ -73992,6 +73992,10 @@ paths:
                 configOverrideGlobalSettingsResponse:
                   summary: Saved settings overridden in kibana.yml
                   value:
+                    sliIndexRounding:
+                      rounding: weekly
+                      source: settings
+                      updatedAt: '2026-11-21T10:00:00.000Z'
                     sliRetention:
                       effective:
                         enabled: true
@@ -74003,6 +74007,10 @@ paths:
                 defaultGlobalSettingsResponse:
                   summary: Global SLO settings that were never saved
                   value:
+                    sliIndexRounding:
+                      rounding: monthly
+                      source: default
+                      updatedAt: null
                     sliRetention:
                       effective:
                         enabled: false
@@ -74091,7 +74099,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. You must also have the `delete_index` index privilege on `.slo-observability.sli-*`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is replaced as a whole. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed.<br/><br/>[Required authorization] Route required privileges: slo_write.
+        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. To update `sliRetention`, you must also have the `delete_index` index privilege on `.slo-observability.sli-*`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed. A saved `sliIndexRounding` is not applied to SLI data yet.<br/><br/>[Required authorization] Route required privileges: slo_write.
       operationId: updateSloGlobalSettingsOp
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -74111,10 +74119,29 @@ paths:
                   sliRetention:
                     enabled: true
                     periodDays: 365
+              setSliIndexRounding:
+                summary: Save weekly as the requested SLI index rounding
+                value:
+                  sliIndexRounding:
+                    rounding: weekly
             schema:
               additionalProperties: false
               type: object
               properties:
+                sliIndexRounding:
+                  additionalProperties: false
+                  description: The SLI index rounding settings. The request replaces the whole block. The saved rounding is not applied to SLI data yet.
+                  type: object
+                  properties:
+                    rounding:
+                      description: The period covered by each dated SLI index
+                      enum:
+                        - monthly
+                        - weekly
+                        - daily
+                      type: string
+                  required:
+                    - rounding
                 sliRetention:
                   additionalProperties: false
                   description: The SLI retention settings. The request replaces the whole block.
@@ -74131,8 +74158,6 @@ paths:
                   required:
                     - enabled
                     - periodDays
-              required:
-                - sliRetention
       responses:
         '200':
           content:
@@ -74141,6 +74166,10 @@ paths:
                 updateGlobalSettingsResponse:
                   summary: Saved global SLO settings
                   value:
+                    sliIndexRounding:
+                      rounding: monthly
+                      source: default
+                      updatedAt: null
                     sliRetention:
                       effective:
                         enabled: true
@@ -74172,6 +74201,19 @@ paths:
                             "periodDays"
                           ],
                           "message": "Too small: expected number to be >=180"
+                        }
+                      ]
+                    statusCode: 400
+                missingSettingsBlockExample:
+                  summary: No settings block in the request body
+                  value:
+                    error: Bad Request
+                    message: |-
+                      [
+                        {
+                          "code": "custom",
+                          "path": [],
+                          "message": "At least one settings block is required"
                         }
                       ]
                     statusCode: 400
@@ -154623,7 +154665,7 @@ paths:
                     workflowId: workflow-a1b2c3d4-e5f6-7890-abcd-ef1234567890
                     workflowRunId: exec-a1b2c3d4-e5f6-7890
                 getWaitForInputStepExecutionResponseExample:
-                  description: Example response for a Human-In-The-Loop `wait_for_input` step. Once a responder submits via any client (Kibana Inbox UI, Slack, Agent Builder, raw API/MCP), the `hitl` envelope is populated synchronously — before Task Manager runs the resume — so every reader can detect the "responded but not yet resumed" state from this single doc.
+                  description: Example response for a Human-In-The-Loop `wait_for_input` step. Once a responder submits via any client (Kibana UI, Slack, Agent Builder, raw API/MCP), the `hitl` envelope is populated synchronously — before Task Manager runs the resume — so every reader can detect the "responded but not yet resumed" state from this single doc.
                   value:
                     error: null
                     executionTimeMs: 329000
@@ -156572,7 +156614,7 @@ paths:
             application/json:
               examples:
                 getWorkflowStepExecutionsResponseExample:
-                  description: 'Example response returning step execution records for a workflow. The second entry shows a Human-In-The-Loop `wait_for_input` step that has been responded to: the `hitl` envelope is populated synchronously by the inbox respond path so every reader (Kibana Inbox UI, Slack, Agent Builder, raw API/MCP) sees a single canonical responder for the step.'
+                  description: 'Example response returning step execution records for a workflow. The second entry shows a Human-In-The-Loop `wait_for_input` step that has been responded to: the `hitl` envelope is populated synchronously by the resume path so every reader (Kibana UI, Slack, Agent Builder, raw API/MCP) sees a single canonical responder for the step.'
                   value:
                     results:
                       - executionTimeMs: 1000
@@ -179812,6 +179854,61 @@ components:
               default: true
               description: When true, the panel uses the dashboard filters, query, and ES|QL variables. When false, it uses static_context.
               type: boolean
+            configuration:
+              description: Optional Dashboard form configuration used to reopen the change point editor.
+              oneOf:
+                - additionalProperties: false
+                  type: object
+                  properties:
+                    aggregation_function:
+                      description: The aggregation function used to calculate the metric values.
+                      enum:
+                        - avg
+                        - sum
+                        - min
+                        - max
+                      type: string
+                    data_view_id:
+                      description: The data view ID used to generate the change point query.
+                      maxLength: 512
+                      minLength: 1
+                      type: string
+                    metric_field:
+                      description: The metric field used by the aggregation function.
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                    mode:
+                      enum:
+                        - form
+                      type: string
+                    partitions:
+                      description: Optional split field values included in the query.
+                      items:
+                        maxLength: 2048
+                        minLength: 1
+                        type: string
+                      maxItems: 100
+                      type: array
+                    split_field:
+                      description: The optional field used to split change point results.
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                  required:
+                    - mode
+                    - data_view_id
+                    - aggregation_function
+                    - metric_field
+                - additionalProperties: false
+                  type: object
+                  properties:
+                    mode:
+                      enum:
+                        - esql
+                      type: string
+                  required:
+                    - mode
             description:
               description: A short description of the panel.
               type: string
@@ -195875,6 +195972,34 @@ components:
       description: The saved global SLO settings, the date they were last saved, and the resolved settings
       type: object
       properties:
+        sliIndexRounding:
+          additionalProperties: true
+          description: '`rounding` holds the saved value, or the default when nothing was saved.'
+          type: object
+          properties:
+            rounding:
+              description: The period covered by each dated SLI index
+              enum:
+                - monthly
+                - weekly
+                - daily
+              type: string
+            source:
+              description: 'Where the rounding comes from: `default` is the value Elastic chooses when nothing is saved, and `settings` is the saved value'
+              enum:
+                - default
+                - settings
+              type: string
+            updatedAt:
+              description: When the SLI index rounding was last saved, or null when it was never saved
+              format: date-time
+              maxLength: 128
+              nullable: true
+              type: string
+          required:
+            - rounding
+            - source
+            - updatedAt
         sliRetention:
           additionalProperties: true
           description: '`enabled` and `periodDays` hold the saved values, or the defaults when nothing was saved.'
@@ -195904,6 +196029,7 @@ components:
             - effective
       required:
         - sliRetention
+        - sliIndexRounding
     Kibana_HTTP_APIs_SLOGroupBy:
       anyOf:
         - anyOf:

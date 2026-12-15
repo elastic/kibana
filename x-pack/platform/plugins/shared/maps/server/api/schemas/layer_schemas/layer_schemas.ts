@@ -8,6 +8,7 @@
 import { z, lazySchema } from '@kbn/zod';
 import { querySchema } from '@kbn/es-query-server';
 import { LAYER_TYPE } from '../../../../common';
+import { zoomSchema } from '../zoom_schema';
 import {
   EMSFileSourceSchema,
   EMSTMSSourceSchema,
@@ -49,11 +50,11 @@ const layerSchema = lazySchema(() =>
       label: z.string().optional().meta({
         description: 'Layer name displayed in UI',
       }),
-      maxZoom: z.number().min(0).max(24).optional().meta({
+      maxZoom: zoomSchema.optional().meta({
         description:
           'Layer visibility max zoom level. Layer displayed when map zoom level is less than or equal to maxZoom. When both maxZoom and minZoom are provided, layer is displayed when map zoom level is between maxZoom and minZoom.',
       }),
-      minZoom: z.number().min(0).max(24).optional().meta({
+      minZoom: zoomSchema.optional().meta({
         description:
           'Layer visibility min zoom level. Layer displayed when map zoom level is greater than or equal to minZoom.  When both maxZoom and minZoom are provided, layer is displayed when map zoom level is between maxZoom and minZoom.',
       }),
