@@ -47,9 +47,7 @@ export class AgentChatPage {
 
   /** The user's message in the side chat that contains `text`. */
   sidebarUserMessageContaining(text: string): Locator {
-    return this.chatSidebar
-      .locator('[data-test-subj="agentBuilderUserMessageContent"]')
-      .filter({ hasText: text });
+    return this.chatSidebar.getByTestId('agentBuilderUserMessageContent').filter({ hasText: text });
   }
 
   async goto() {
