@@ -13,11 +13,13 @@ import type { SourceNode as SourceNodeType } from '../types';
 import { SOURCE_NODE_WIDTH } from '../canvas_constants';
 import { NodeCardLayout } from './node_card_layout';
 import { getCompactCardPaddingStyles, getNodeCardStyles } from './node_card_styles';
+import { useIsUnsaved } from '../canvas_unsaved_marks';
 import { SourceNodeStats } from './source_node_stats';
 import { SOURCE_TYPES_WITH_STATS } from './source_stats_status';
 
-export function SourceNode({ data, selected, dragging }: NodeProps<SourceNodeType>) {
+export function SourceNode({ id, data, selected, dragging }: NodeProps<SourceNodeType>) {
   const { euiTheme } = useEuiTheme();
+  const unsaved = useIsUnsaved(id, 'node');
 
   return (
     <>
@@ -26,11 +28,12 @@ export function SourceNode({ data, selected, dragging }: NodeProps<SourceNodeTyp
         // on the card, so Shift+click multi-select stays stable.
         className="nokey"
         hasShadow={false}
-        hasBorder
+        hasBorder={!unsaved}
         paddingSize="m"
         data-test-subj="streamsCanvasSourceNode"
+        data-unsaved={unsaved || undefined}
         css={[
-          getNodeCardStyles(euiTheme, { width: SOURCE_NODE_WIDTH, selected, dragging }),
+          getNodeCardStyles(euiTheme, { width: SOURCE_NODE_WIDTH, selected, dragging, unsaved }),
           getCompactCardPaddingStyles(euiTheme),
         ]}
       >

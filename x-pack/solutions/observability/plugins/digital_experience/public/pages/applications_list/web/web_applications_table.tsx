@@ -40,6 +40,7 @@ import { useFormatters } from '../../../hooks/use_formatters';
 import { useVisibleColumns } from '../../../hooks/use_visible_columns';
 import { APPLICATIONS_LABEL, LAST_SEEN_LABEL, SOURCE_LABELS } from '../../../labels';
 import type { ApplicationRow } from '../utils/filter_applications';
+import { ApplicationAlerts } from '../components/application_alerts';
 import type { IngestColumnState } from '../components/ingest_column';
 import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
 import { renderLastSeen } from '../components/render_last_seen';
@@ -297,25 +298,12 @@ export function WebApplicationsTable({
               </EuiToolTip>
             </EuiFlexItem>
           )}
-          {source === 'otel' && (activeAlertCounts?.[serviceName] ?? 0) > 0 && (
-            <EuiFlexItem grow={false}>
-              <EuiBadge
-                data-test-subj="digitalExperienceApplicationActiveAlerts"
-                color="danger"
-                iconType="bell"
-                href={application.getUrlForApp(DIGITAL_EXPERIENCE_FEATURE_ID, {
-                  path: router.link('/{serviceName}/alerts', {
-                    path: { serviceName },
-                    query: { ...listQuery, source },
-                  }),
-                })}
-              >
-                {i18n.translate('xpack.digitalExperience.applications.activeAlertsBadge', {
-                  defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
-                  values: { count: activeAlertCounts?.[serviceName] ?? 0 },
-                })}
-              </EuiBadge>
-            </EuiFlexItem>
+          {source === 'otel' && (
+            <ApplicationAlerts
+              serviceName={serviceName}
+              listQuery={listQuery}
+              activeAlertCount={activeAlertCounts?.[serviceName]}
+            />
           )}
         </EuiFlexGroup>
       ),

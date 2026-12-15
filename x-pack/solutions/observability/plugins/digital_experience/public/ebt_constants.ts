@@ -67,8 +67,17 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
   VIEW_SESSION: 'viewSession',
-  /** The user opens a session's replay from the sessions list. */
+  COPY_ERROR_LINK: 'copyErrorLink',
+  SELECT_TAB: 'selectTab',
   PLAY_REPLAY: 'playReplay',
+  HIDE_REPLAY: 'hideReplay',
+  /** The user copies a session's ID from the sessions list. */
+  COPY_SESSION_ID: 'copySessionId',
+  /** The user collapses or expands the sessions chart. */
+  TOGGLE_SESSIONS_CHART: 'toggleSessionsChart',
+  TOGGLE_SESSION_JOURNEY: 'toggleSessionJourney',
+  /** The user goes back from a zoomed-in sessions chart to the range before. */
+  CLEAR_CHART_ZOOM: 'clearChartZoom',
   /** The user jumps from the session timeline to one of its page visits. */
   SELECT_PAGE_VISIT: 'selectPageVisit',
   /** The user opens or closes a page visit of a session's journey. */
@@ -87,6 +96,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   BACK_TO_SESSIONS: 'backToSessions',
   /** The user clears the list's search and filters. */
   CLEAR_FILTERS: 'clearFilters',
+  TOGGLE_AUTO_APPLY: 'toggleAutoApply',
   /** The user closes the filters flyout without applying what they picked. */
   CANCEL_FILTERS: 'cancelFilters',
   /** The user opens the details of a request, an error or folded requests in a page visit. */
@@ -137,7 +147,15 @@ export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {
   RELEASE_FILTER: 'mobileReleaseFilter',
   OS_FILTER: 'mobileOsFilter',
+  OS_VERSION_FILTER: 'mobileOsVersionFilter',
+  NETWORK_FILTER: 'mobileNetworkFilter',
+  DEVICE_FILTER: 'mobileDeviceFilter',
+  COUNTRY_FILTER: 'mobileCountryFilter',
   RETRY: 'mobileRetry',
+  ALL_FILTERS: 'mobileAllFilters',
+  ALL_FILTERS_APPLY: 'mobileAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'mobileAllFiltersCancel',
+  ALL_FILTERS_RESET: 'mobileAllFiltersReset',
   CLEAR_FILTERS: 'mobileClearFilters',
   COMPARE_TOGGLE: 'mobileCompareToggle',
 } as const;
@@ -207,8 +225,24 @@ export const FRUSTRATION_EBT_ELEMENTS = {
 export const ERRORS_EBT_ELEMENTS = {
   RETRY: 'errorsRetry',
   ERROR: 'errorsError',
+  SAMPLE_SESSION: 'errorsSampleSession',
+  RETRY_DETAILS: 'errorsRetryDetails',
+  RETRY_OCCURRENCE: 'errorsRetryOccurrence',
+  OVERVIEW_TAB: 'errorsOverviewTab',
+  OCCURRENCES_TAB: 'errorsOccurrencesTab',
+  OCCURRENCE_STEP: 'errorsOccurrenceStep',
+  OCCURRENCE_REPLAY: 'errorsOccurrenceReplay',
+  OCCURRENCE_TRACE: 'errorsOccurrenceTrace',
+  OCCURRENCE_SESSION: 'errorsOccurrenceSession',
+  COPY_LINK: 'errorsCopyLink',
+  CLEAR_SELECTION: 'errorsClearSelection',
   VIEW_ALL: 'errorsViewAll',
-  CLEAR_KUERY: 'errorsClearKuery',
+  ERROR_TYPE_FILTER: 'errorsTypeFilter',
+  ALL_FILTERS: 'errorsAllFilters',
+  ALL_FILTERS_APPLY: 'errorsAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'errorsAllFiltersCancel',
+  ALL_FILTERS_RESET: 'errorsAllFiltersReset',
+  CLEAR_FILTERS: 'errorsClearFilters',
 } as const;
 
 export const REPORTS_EBT_ELEMENTS = {
@@ -229,6 +263,15 @@ export const REPORTS_EBT_ELEMENTS = {
 
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
+  METHOD_FILTER: 'networkMethodFilter',
+  STATUS_CODE_FILTER: 'networkStatusCodeFilter',
+  DOMAIN_FILTER: 'networkDomainFilter',
+  REQUEST_URL_FILTER: 'networkRequestUrlFilter',
+  ALL_FILTERS: 'networkAllFilters',
+  ALL_FILTERS_APPLY: 'networkAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'networkAllFiltersCancel',
+  ALL_FILTERS_RESET: 'networkAllFiltersReset',
+  CLEAR_FILTERS: 'networkClearFilters',
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',
   TRACE_LINK: 'networkTraceLink',
   TRACE_DISCOVER_LINK: 'networkTraceDiscoverLink',
@@ -244,6 +287,8 @@ export const SESSIONS_EBT_ELEMENTS = {
   RETRY: 'sessionsRetry',
   SESSION_RETRY: 'sessionRetry',
   SESSION_LINK: 'sessionLink',
+  JOURNEY_TOGGLE: 'sessionJourneyToggle',
+  CLEAR_ISSUES: 'sessionsClearIssueFilters',
   ERRORS_FILTER: 'sessionsErrorsFilter',
   FAILED_REQUESTS_FILTER: 'sessionsFailedRequestsFilter',
   FRUSTRATION_FILTER: 'sessionsFrustrationFilter',
@@ -258,12 +303,20 @@ export const SESSIONS_EBT_ELEMENTS = {
   OS_FILTER: 'sessionsOsFilter',
   COUNTRY_FILTER: 'sessionsCountryFilter',
   ENTRY_PAGE_FILTER: 'sessionsEntryPageFilter',
+  ALL_FILTERS: 'sessionsAllFilters',
+  ALL_FILTERS_APPLY: 'sessionsAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'sessionsAllFiltersCancel',
+  ALL_FILTERS_RESET: 'sessionsAllFiltersReset',
   CLEAR_FILTERS: 'sessionsClearFilters',
   WATERFALL_PAGE: 'sessionWaterfallPage',
   VISIT_TOGGLE: 'sessionVisitToggle',
   JOURNEY_TOOLBAR: 'sessionJourneyToolbar',
   DOCS_LINK: 'sessionsDocsLink',
   COLUMN_SELECTOR: 'sessionsColumnSelector',
+  CHART_TOGGLE: 'sessionsChartToggle',
+  CHART_RETRY: 'sessionsChartRetry',
+  CLEAR_ZOOM: 'sessionsClearZoom',
+  COPY_SESSION_ID: 'sessionsCopySessionId',
   SESSION_NOT_FOUND_BACK: 'sessionNotFoundBack',
   ACTIVITY_KIND_FILTER: 'sessionActivityKindFilter',
   ACTIVITY_SEARCH: 'sessionActivitySearch',

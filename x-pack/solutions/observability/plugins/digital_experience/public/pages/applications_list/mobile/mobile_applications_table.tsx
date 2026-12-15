@@ -9,14 +9,7 @@ import React, { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { omit } from 'lodash';
 import { css } from '@emotion/react';
-import {
-  EuiBadge,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiHighlight,
-  EuiInMemoryTable,
-  EuiLink,
-} from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiHighlight, EuiInMemoryTable, EuiLink } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
@@ -49,6 +42,7 @@ import {
   metricColumnPreset,
   timeColumnPreset,
 } from '../../../utils/column_presets';
+import { ApplicationAlerts } from '../components/application_alerts';
 import { renderLastSeen } from '../components/render_last_seen';
 import type { IngestColumnState } from '../components/ingest_column';
 import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
@@ -154,30 +148,12 @@ export function MobileApplicationsTable({
                 platforms={platforms}
               />
             </EuiFlexItem>
-            {(activeAlertCounts?.[serviceName] ?? 0) > 0 && (
-              <EuiFlexItem grow={false}>
-                <EuiBadge
-                  data-test-subj="digitalExperienceApplicationActiveAlerts"
-                  color="danger"
-                  iconType="bell"
-                  href={application.getUrlForApp(DIGITAL_EXPERIENCE_FEATURE_ID, {
-                    path: router.link('/{serviceName}/alerts', {
-                      path: { serviceName },
-                      query: {
-                        ...listQuery,
-                        source: APPLICATION_SOURCE.otel,
-                        applicationType: APPLICATION_TYPE.mobile,
-                      },
-                    }),
-                  })}
-                >
-                  {i18n.translate('xpack.digitalExperience.applications.mobile.activeAlertsBadge', {
-                    defaultMessage: '{count, plural, one {# alert} other {# alerts}}',
-                    values: { count: activeAlertCounts?.[serviceName] ?? 0 },
-                  })}
-                </EuiBadge>
-              </EuiFlexItem>
-            )}
+            <ApplicationAlerts
+              serviceName={serviceName}
+              platforms={platforms}
+              listQuery={listQuery}
+              activeAlertCount={activeAlertCounts?.[serviceName]}
+            />
           </EuiFlexGroup>
         ),
       },
