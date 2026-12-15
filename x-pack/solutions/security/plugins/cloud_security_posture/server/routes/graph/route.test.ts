@@ -62,7 +62,6 @@ const setup = ({
     csp: Promise.resolve({
       logger,
       esClient: { asCurrentUser, asInternalUser },
-      spacesService: { getSpaceId: jest.fn().mockResolvedValue('my-space') },
       entityStore: { createEntityMetadataClient },
       security: {
         authz: {
@@ -75,12 +74,16 @@ const setup = ({
     core: Promise.resolve({ uiSettings: { client: { get: jest.fn().mockResolvedValue(false) } } }),
   };
 
-  const request = httpServerMock.createKibanaRequest({
-    body: {
-      ...(aiSummaryMode ? { aiSummaryMode } : {}),
-      query: { start: 'now-1d', end: 'now', ...(entityIds ? { entityIds } : {}) },
-    },
-  });
+  // The route resolves the active space from `request.spaceId`, not from the spaces plugin.
+  const request = Object.assign(
+    httpServerMock.createKibanaRequest({
+      body: {
+        ...(aiSummaryMode ? { aiSummaryMode } : {}),
+        query: { start: 'now-1d', end: 'now', ...(entityIds ? { entityIds } : {}) },
+      },
+    }),
+    { spaceId: Promise.resolve('my-space') }
+  );
   const response = httpServerMock.createResponseFactory();
 
   const invoke = () => handler(context as any, request as any, response);
