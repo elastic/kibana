@@ -8,7 +8,7 @@
 import type { IRouter, Logger } from '@kbn/core/server';
 import { ApiPrivileges } from '@kbn/core-security-server';
 import { schema } from '@kbn/config-schema';
-import { PLUGIN_ID, ROUTE_VERSIONS } from '../../common/constants';
+import { FEATURE_ID, ROUTE_VERSIONS } from '../../common/constants';
 import { APIRoutes } from '../../common/types';
 import { errorHandler } from '../utils/error_handler';
 import { getRegionPolicy, putRegionPolicy, deleteRegionPolicy } from '../lib/region_policy';
@@ -26,7 +26,7 @@ export const defineRegionPolicyRoutes = ({
       path: APIRoutes.REGION_POLICY,
       security: {
         authz: {
-          requiredPrivileges: [ApiPrivileges.read(PLUGIN_ID)],
+          requiredPrivileges: [ApiPrivileges.read(FEATURE_ID)],
         },
       },
     })
@@ -35,7 +35,7 @@ export const defineRegionPolicyRoutes = ({
         version: ROUTE_VERSIONS.v1,
         security: {
           authz: {
-            requiredPrivileges: [ApiPrivileges.read(PLUGIN_ID)],
+            requiredPrivileges: [ApiPrivileges.read(FEATURE_ID)],
           },
         },
         validate: {},
@@ -56,7 +56,7 @@ export const defineRegionPolicyRoutes = ({
       path: APIRoutes.REGION_POLICY,
       security: {
         authz: {
-          requiredPrivileges: [ApiPrivileges.manage(PLUGIN_ID)],
+          requiredPrivileges: [ApiPrivileges.manage(FEATURE_ID)],
         },
       },
     })
@@ -65,7 +65,7 @@ export const defineRegionPolicyRoutes = ({
         version: ROUTE_VERSIONS.v1,
         security: {
           authz: {
-            requiredPrivileges: [ApiPrivileges.manage(PLUGIN_ID)],
+            requiredPrivileges: [ApiPrivileges.manage(FEATURE_ID)],
           },
         },
         validate: {
@@ -115,7 +115,7 @@ export const defineRegionPolicyRoutes = ({
       path: APIRoutes.REGION_POLICY,
       security: {
         authz: {
-          requiredPrivileges: [ApiPrivileges.manage(PLUGIN_ID)],
+          requiredPrivileges: [ApiPrivileges.manage(FEATURE_ID)],
         },
       },
     })
@@ -124,7 +124,7 @@ export const defineRegionPolicyRoutes = ({
         version: ROUTE_VERSIONS.v1,
         security: {
           authz: {
-            requiredPrivileges: [ApiPrivileges.manage(PLUGIN_ID)],
+            requiredPrivileges: [ApiPrivileges.manage(FEATURE_ID)],
           },
         },
         validate: {},

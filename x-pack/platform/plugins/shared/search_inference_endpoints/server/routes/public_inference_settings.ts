@@ -17,7 +17,7 @@ import {
   FEATURE_SETTINGS_API_VERSION,
   INFERENCE_SETTINGS_ID,
   INFERENCE_SETTINGS_SO_TYPE,
-  PLUGIN_ID,
+  FEATURE_ID,
 } from '../../common/constants';
 import type { InferenceEndpointSetting, InferenceSettingsAttributes } from '../../common/types';
 import { APIRoutes } from '../../common/types';
@@ -32,13 +32,13 @@ import {
 
 const FEATURE_SETTINGS_READ_SECURITY: RouteSecurity = {
   authz: {
-    requiredPrivileges: [ApiPrivileges.read(PLUGIN_ID)],
+    requiredPrivileges: [ApiPrivileges.read(FEATURE_ID)],
   },
 };
 
 const FEATURE_SETTINGS_MANAGE_SECURITY: RouteSecurity = {
   authz: {
-    requiredPrivileges: [ApiPrivileges.manage(PLUGIN_ID)],
+    requiredPrivileges: [ApiPrivileges.manage(FEATURE_ID)],
   },
 };
 

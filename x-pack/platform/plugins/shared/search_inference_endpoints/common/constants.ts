@@ -7,7 +7,7 @@
 
 import type { InferenceTaskType } from '@elastic/elasticsearch/lib/api/types';
 
-export const PLUGIN_ID = 'searchInferenceEndpoints';
+export const FEATURE_ID = 'searchInferenceEndpoints';
 export const PLUGIN_NAME = 'Inference Endpoints';
 export const INFERENCE_ENDPOINTS_APP_ID = 'inference_endpoints';
 export const MODEL_SETTINGS_APP_ID = 'model_settings';

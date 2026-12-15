@@ -28,10 +28,10 @@ import { createInferenceSettingsSavedObjectType } from './saved_objects/inferenc
 import type {
   GetForFeatureOptions,
   InferenceTaskType,
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginSetupDependencies,
-  SearchInferenceEndpointsPluginStart,
-  SearchInferenceEndpointsPluginStartDependencies,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginSetupDependencies,
+  InferenceManagementPluginStart,
+  InferenceManagementPluginStartDependencies,
 } from './types';
 import {
   ELASTIC_INFERENCE_SERVICE_APP_ID,
@@ -39,7 +39,7 @@ import {
   INFERENCE_SETTINGS_SO_TYPE,
   INFERENCE_UI_CAPABILITIES,
   MODEL_SETTINGS_APP_ID,
-  PLUGIN_ID,
+  FEATURE_ID,
   PLUGIN_NAME,
 } from '../common/constants';
 
@@ -57,11 +57,11 @@ const getInferenceSettingsClient = (
   return namespace ? internalClient.asScopedToNamespace(namespace) : internalClient;
 };
 
-export class SearchInferenceEndpointsPlugin implements Plugin<
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
-  SearchInferenceEndpointsPluginSetupDependencies,
-  SearchInferenceEndpointsPluginStartDependencies
+export class InferenceManagementPlugin implements Plugin<
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
+  InferenceManagementPluginSetupDependencies,
+  InferenceManagementPluginStartDependencies
 > {
   private readonly logger: Logger;
   private readonly featureRegistry: InferenceFeatureRegistry;
@@ -72,11 +72,8 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
   }
 
   public setup(
-    core: CoreSetup<
-      SearchInferenceEndpointsPluginStartDependencies,
-      SearchInferenceEndpointsPluginStart
-    >,
-    plugins: SearchInferenceEndpointsPluginSetupDependencies
+    core: CoreSetup<InferenceManagementPluginStartDependencies, InferenceManagementPluginStart>,
+    plugins: InferenceManagementPluginSetupDependencies
   ) {
     this.logger.debug('searchInferenceEndpoints: Setup');
     const router = core.http.createRouter();
@@ -172,7 +169,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
     });
 
     plugins.features.registerKibanaFeature({
-      id: PLUGIN_ID,
+      id: FEATURE_ID,
       minimumLicense: 'enterprise',
       name: PLUGIN_NAME,
       order: 4000,
@@ -189,7 +186,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
       privileges: {
         all: {
           app: [],
-          api: [ApiPrivileges.manage(PLUGIN_ID), ApiPrivileges.read(PLUGIN_ID)],
+          api: [ApiPrivileges.manage(FEATURE_ID), ApiPrivileges.read(FEATURE_ID)],
           catalogue: [],
           management: {
             modelManagement: [
@@ -206,7 +203,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
         },
         read: {
           app: [],
-          api: [ApiPrivileges.read(PLUGIN_ID)],
+          api: [ApiPrivileges.read(FEATURE_ID)],
           catalogue: [],
           management: {
             modelManagement: [
@@ -231,7 +228,7 @@ export class SearchInferenceEndpointsPlugin implements Plugin<
     };
   }
 
-  public start(core: CoreStart, plugins: SearchInferenceEndpointsPluginStartDependencies) {
+  public start(core: CoreStart, plugins: InferenceManagementPluginStartDependencies) {
     const featureRegistry = this.featureRegistry;
 
     return {
