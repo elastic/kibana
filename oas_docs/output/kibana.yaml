@@ -957,6 +957,7 @@ paths:
       summary: Get connector types
       tags:
         - connectors
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -1012,6 +1013,7 @@ paths:
       summary: Handle OAuth callback
       tags:
         - connectors
+      x-space-isolated: false
       x-state: Added in 9.4.0
       x-metaTags:
         - content: Kibana
@@ -1034,6 +1036,7 @@ paths:
       summary: Get OAuth callback script
       tags:
         - connectors
+      x-space-isolated: false
       x-state: Added in 9.4.0
       x-metaTags:
         - content: Kibana
@@ -150259,6 +150262,7 @@ paths:
       summary: Get the task manager health
       tags:
         - task manager
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
