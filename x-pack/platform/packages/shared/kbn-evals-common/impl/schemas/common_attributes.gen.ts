@@ -356,12 +356,12 @@ export const MultiTurnEvaluationSubject = lazySchema(() =>
   z.object({
     mode: z.literal('multi-turn'),
     /**
-     * Whether the run reached the end of the example with a completed final turn. When false, the final-turn and conversation scopes are unavailable, and turns chosen with `scope.turn_ids` that never ran are left out.
+     * Whether the run reached the end of the example with a completed final turn. When false, the final-turn and conversation scopes are unavailable, and turns chosen with `scope.turn_ids` that never ran are left out. The run also counts as incomplete when `transcript` records a failure outside teardown, whatever this says.
      */
     completed: z
       .boolean()
       .describe(
-        'Whether the run reached the end of the example with a completed final turn. When false, the final-turn and conversation scopes are unavailable, and turns chosen with `scope.turn_ids` that never ran are left out.'
+        'Whether the run reached the end of the example with a completed final turn. When false, the final-turn and conversation scopes are unavailable, and turns chosen with `scope.turn_ids` that never ran are left out. The run also counts as incomplete when `transcript` records a failure outside teardown, whatever this says.'
       ),
     turns: z.array(MultiTurnEvaluationSubjectTurn).min(1).max(200),
     /**
