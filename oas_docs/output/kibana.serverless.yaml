@@ -163201,35 +163201,22 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
                     - s
                   type: string
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
               required:
                 - number
                 - unit
@@ -163237,28 +163224,15 @@ components:
               type: object
             - additionalProperties: false
               properties:
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
+                cron:
+                  maxLength: 100
+                  type: string
+                timezone:
+                  maxLength: 64
+                  type: string
               required:
-                - wall_clock
-              title: Wall clock
+                - cron
+              title: Cron
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         service.name:
@@ -164344,35 +164318,22 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
                     - s
                   type: string
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
               required:
                 - number
                 - unit
@@ -164380,28 +164341,15 @@ components:
               type: object
             - additionalProperties: false
               properties:
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
+                cron:
+                  maxLength: 100
+                  type: string
+                timezone:
+                  maxLength: 64
+                  type: string
               required:
-                - wall_clock
-              title: Wall clock
+                - cron
+              title: Cron
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         screenshots:
@@ -168430,35 +168378,22 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
                     - s
                   type: string
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
               required:
                 - number
                 - unit
@@ -168466,28 +168401,15 @@ components:
               type: object
             - additionalProperties: false
               properties:
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
+                cron:
+                  maxLength: 100
+                  type: string
+                timezone:
+                  maxLength: 64
+                  type: string
               required:
-                - wall_clock
-              title: Wall clock
+                - cron
+              title: Cron
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         screenshots:
@@ -171129,35 +171051,22 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
                     - s
                   type: string
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
               required:
                 - number
                 - unit
@@ -171165,28 +171074,15 @@ components:
               type: object
             - additionalProperties: false
               properties:
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
+                cron:
+                  maxLength: 100
+                  type: string
+                timezone:
+                  maxLength: 64
+                  type: string
               required:
-                - wall_clock
-              title: Wall clock
+                - cron
+              title: Cron
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         service.name:
@@ -171391,35 +171287,22 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
                     - s
                   type: string
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
               required:
                 - number
                 - unit
@@ -171427,28 +171310,15 @@ components:
               type: object
             - additionalProperties: false
               properties:
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
+                cron:
+                  maxLength: 100
+                  type: string
+                timezone:
+                  maxLength: 64
+                  type: string
               required:
-                - wall_clock
-              title: Wall clock
+                - cron
+              title: Cron
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         service.name:
@@ -192332,35 +192202,22 @@ components:
               type: number
             - additionalProperties: false
               properties:
+                cron:
+                  maxLength: 100
+                  type: string
                 number:
                   anyOf:
                     - maxLength: 32
                       type: string
                     - type: number
+                timezone:
+                  maxLength: 64
+                  type: string
                 unit:
                   enum:
                     - m
                     - s
                   type: string
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
               required:
                 - number
                 - unit
@@ -192368,28 +192225,15 @@ components:
               type: object
             - additionalProperties: false
               properties:
-                wall_clock:
-                  additionalProperties: false
-                  type: object
-                  properties:
-                    every_minutes:
-                      type: number
-                    time:
-                      maxLength: 5
-                      type: string
-                    timezone:
-                      maxLength: 64
-                      type: string
-                    type:
-                      enum:
-                        - every_minutes
-                        - daily
-                      type: string
-                  required:
-                    - type
+                cron:
+                  maxLength: 100
+                  type: string
+                timezone:
+                  maxLength: 64
+                  type: string
               required:
-                - wall_clock
-              title: Wall clock
+                - cron
+              title: Cron
               type: object
           description: The monitor's schedule in minutes. Supported values are `1`, `3`, `5`, `10`, `15`, `30`, `60`, `120`, and `240`. The default value is `3` minutes for HTTP, TCP, and ICMP monitors, and `10` minutes for browser monitors.
         service.name:
