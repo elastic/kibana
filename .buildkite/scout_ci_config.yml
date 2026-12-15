@@ -120,6 +120,7 @@ plugins:
     - synthetics
     - task_manager
     - telemetry
+    - telemetry_collection_xpack
     - transform
     - triggers_actions_ui
     - unified_search
