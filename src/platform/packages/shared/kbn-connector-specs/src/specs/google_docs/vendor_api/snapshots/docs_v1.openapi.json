@@ -2950,18 +2950,36 @@
           },
           {
             "in": "query",
-            "name": "$.xgafv",
+            "name": "uploadType",
             "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
               "type": "string"
             }
           },
           {
             "in": "query",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
             "schema": {
               "type": "string"
             }
@@ -2988,8 +3006,12 @@
           },
           {
             "in": "query",
-            "name": "oauth_token",
+            "name": "$.xgafv",
             "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
               "type": "string"
             }
           },
@@ -3002,7 +3024,7 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -3011,41 +3033,6 @@
             "in": "query",
             "name": "access_token",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploadType",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "suggestionsViewMode",
-            "schema": {
-              "enum": [
-                "DEFAULT_FOR_CURRENT_ACCESS",
-                "SUGGESTIONS_INLINE",
-                "PREVIEW_SUGGESTIONS_ACCEPTED",
-                "PREVIEW_WITHOUT_SUGGESTIONS"
-              ],
               "type": "string"
             }
           },
@@ -3065,6 +3052,19 @@
                 "COMMENTS_VIEW_MODE_DEFAULT_FOR_CURRENT_ACCESS",
                 "COMMENTS_VIEW_MODE_OMITTED",
                 "COMMENTS_VIEW_MODE_INCLUDED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "suggestionsViewMode",
+            "schema": {
+              "enum": [
+                "DEFAULT_FOR_CURRENT_ACCESS",
+                "SUGGESTIONS_INLINE",
+                "PREVIEW_SUGGESTIONS_ACCEPTED",
+                "PREVIEW_WITHOUT_SUGGESTIONS"
               ],
               "type": "string"
             }

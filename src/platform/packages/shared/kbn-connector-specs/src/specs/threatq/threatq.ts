@@ -67,6 +67,9 @@ const tokenUrlSchema = lazySchema(() =>
     }, 'Enter an HTTPS ThreatQ token URL ending in /api/token, without credentials, query parameters, or a fragment.')
 );
 
+// ThreatQ sends the API password as client_id, so it stays required for this connector.
+const apiPasswordSchema = lazySchema(() => z.string().min(1).max(4096));
+
 const configSchema = lazySchema(() =>
   z.object({
     url: UISchemas.url('https://threatq.example.com')
@@ -176,7 +179,7 @@ export const ThreatQ: ConnectorSpec = {
         type: 'oauth_password',
         defaults: { usernameField: 'email', requestBodyFormat: 'json', tokenType: 'Bearer' },
         overrides: {
-          fields: { tokenUrl: tokenUrlSchema },
+          fields: { tokenUrl: tokenUrlSchema, clientId: apiPasswordSchema },
           label: i18n.translate('connectorSpecs.threatq.auth.userLabel', {
             defaultMessage: 'User authentication',
           }),

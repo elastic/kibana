@@ -39,6 +39,7 @@ import {
   receiveProvisioningCallbackHandler,
   renderIacTemplateHandler,
 } from './handlers';
+import { withReportShapeTelemetry } from './report_body_validation';
 
 const IAC_PROVISIONER_ROUTE_SECURITY = {
   authz: {
@@ -251,7 +252,12 @@ export const registerPublicRoutes = (router: FleetRouter) => {
             path.join(__dirname, 'examples/post_provisioning_callback.yaml'),
         },
         validate: {
-          request: ReceiveProvisioningCallbackRequestSchema,
+          request: {
+            params: ReceiveProvisioningCallbackRequestSchema.params,
+            // Validated here rather than by the router alone, so a body the router would refuse
+            // unseen is still counted as a report.
+            body: withReportShapeTelemetry(ReceiveProvisioningCallbackRequestSchema.body),
+          },
           response: {
             200: {
               description: 'OK: the values were stored, or were already stored.',

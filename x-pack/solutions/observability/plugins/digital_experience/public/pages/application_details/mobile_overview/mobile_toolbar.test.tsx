@@ -6,14 +6,16 @@
  */
 
 import React from 'react';
-import type { ReactNode } from 'react';
 import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { MobileFilters } from '../../../../common/mobile/mobile_filters';
+import {
+  MOBILE_FILTER_MAX_LENGTHS,
+  type MobileFilters,
+} from '../../../../common/mobile/mobile_filters';
 import type { MobileFilterOptions } from '../../../../common/types/mobile';
 import { MultiFacetFilter } from '../../../components/multi_facet_filter';
 import { useEnvironment } from '../../../hooks/use_environment';
-import { useFormatters } from '../../../hooks/use_formatters';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import { OverviewSearchBar } from '../otel_overview/components/overview_search_bar';
@@ -21,7 +23,9 @@ import { MOBILE_KUERY_SOURCES, MobileToolbar, useMobileFilterState } from './mob
 import { useMobileKuery } from './use_mobile_kuery';
 
 jest.mock('../../../hooks/use_environment');
-jest.mock('../../../hooks/use_formatters');
+jest.mock('../../../hooks/use_formatters', () => ({
+  useFormatters: () => ({ formatNumber: String }),
+}));
 jest.mock('../../../hooks/use_mobile_filters');
 jest.mock('./use_mobile_kuery', () => ({
   ...jest.requireActual('./use_mobile_kuery'),
@@ -33,24 +37,9 @@ jest.mock('../otel_overview/components/overview_search_bar', () => ({
 }));
 jest.mock('../../../components/multi_facet_filter', () => ({
   MultiFacetFilter: jest.fn(() => null),
-  NO_COUNTRY_VALUES: 'No countries',
 }));
-jest.mock('../../../components/application_tab_toolbar', () => ({
-  ApplicationTabToolbar: ({
-    searchBar,
-    filters,
-    clearFilters,
-  }: {
-    searchBar: ReactNode;
-    filters: ReactNode;
-    clearFilters: ReactNode;
-  }) => (
-    <>
-      {searchBar}
-      {filters}
-      {clearFilters}
-    </>
-  ),
+jest.mock('../../../components/time_range_picker', () => ({
+  TimeRangePicker: () => null,
 }));
 
 const OPTIONS: MobileFilterOptions = {
@@ -63,6 +52,8 @@ const OPTIONS: MobileFilterOptions = {
 };
 
 const setFilter = jest.fn();
+const setFilters = jest.fn();
+const setEnvironment = jest.fn();
 const setKuery = jest.fn();
 const clearFilters = jest.fn();
 const updateUrlQuery = jest.fn();
@@ -74,16 +65,16 @@ const filterProps = (testSubj: string) =>
     .filter((props) => props['data-test-subj'] === testSubj)
     .at(-1);
 
-const releaseFilterProps = () => filterProps('digitalExperienceMobileReleaseFilter');
+const releaseFilterProps = () => filterProps('digitalExperienceMobileFilter-release');
 
 const mockFilters = (filters: MobileFilters, environment?: string, kuery?: string) => {
-  jest.mocked(useEnvironment).mockReturnValue({ environment } as ReturnType<typeof useEnvironment>);
+  jest.mocked(useEnvironment).mockReturnValue({ environment, setEnvironment });
   jest.mocked(useMobileKuery).mockReturnValue({ kuery, setKuery });
   jest.mocked(useMobileFilters).mockReturnValue({
     filters,
     param: undefined,
     setFilter,
-    setFilters: jest.fn(),
+    setFilters,
     clearFilters,
     hasActiveFilters: Object.keys(filters).length > 0,
   });
@@ -91,7 +82,6 @@ const mockFilters = (filters: MobileFilters, environment?: string, kuery?: strin
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(useFormatters).mockReturnValue({} as ReturnType<typeof useFormatters>);
   jest.mocked(useUpdateUrlQuery).mockReturnValue(updateUrlQuery);
   mockFilters({});
 });
@@ -107,7 +97,8 @@ const renderToolbar = ({
       environments={['production']}
       isLoading={isLoading}
       onRefresh={jest.fn()}
-    />
+    />,
+    { wrapper: EuiProvider }
   );
 
 describe('MobileToolbar', () => {
@@ -142,17 +133,17 @@ describe('MobileToolbar', () => {
     expect(releaseFilterProps()).toEqual(
       expect.objectContaining({ buckets: OPTIONS.release, isLoading: false })
     );
-    expect(filterProps('digitalExperienceMobileOsFilter')?.buckets).toBe(OPTIONS.os);
-    expect(filterProps('digitalExperienceMobileOsVersionFilter')?.buckets).toBe(OPTIONS.osVersion);
-    expect(filterProps('digitalExperienceMobileDeviceFilter')?.buckets).toBe(OPTIONS.device);
-    expect(filterProps('digitalExperienceMobileNetworkFilter')?.buckets).toBe(OPTIONS.network);
-    expect(filterProps('digitalExperienceMobileCountryFilter')?.buckets).toBe(OPTIONS.country);
+    expect(filterProps('digitalExperienceMobileFilter-os')?.buckets).toBe(OPTIONS.os);
+    expect(filterProps('digitalExperienceMobileFilter-osVersion')?.buckets).toBe(OPTIONS.osVersion);
+    expect(filterProps('digitalExperienceMobileFilter-device')?.buckets).toBe(OPTIONS.device);
+    expect(filterProps('digitalExperienceMobileFilter-network')?.buckets).toBe(OPTIONS.network);
+    expect(filterProps('digitalExperienceMobileFilter-country')?.buckets).toBe(OPTIONS.country);
   });
 
   it('notes how the network filter counts a session, and only that one', () => {
     renderToolbar();
 
-    expect(filterProps('digitalExperienceMobileNetworkFilter')?.note).toContain('last one');
+    expect(filterProps('digitalExperienceMobileFilter-network')?.note).toContain('last one');
     expect(releaseFilterProps()?.note).toBeUndefined();
   });
 
@@ -162,13 +153,13 @@ describe('MobileToolbar', () => {
     renderToolbar();
 
     expect(releaseFilterProps()?.values).toBe(release);
-    expect(filterProps('digitalExperienceMobileOsFilter')?.values).toEqual([]);
+    expect(filterProps('digitalExperienceMobileFilter-os')?.values).toEqual([]);
 
     const excluded = [{ value: 'cell', exclude: true }];
-    filterProps('digitalExperienceMobileNetworkFilter')?.onChange(excluded);
+    filterProps('digitalExperienceMobileFilter-network')?.onChange(excluded);
     expect(setFilter).toHaveBeenCalledWith('network', excluded);
     const device = [{ value: 'Pixel 8', exclude: false }];
-    filterProps('digitalExperienceMobileDeviceFilter')?.onChange(device);
+    filterProps('digitalExperienceMobileFilter-device')?.onChange(device);
     expect(setFilter).toHaveBeenCalledWith('device', device);
   });
 
@@ -184,7 +175,7 @@ describe('MobileToolbar', () => {
     );
     expect(releaseFilterProps()).toEqual(expect.objectContaining({ buckets: [], isLoading: true }));
     // The country shows while it isn't known whether any session has one
-    expect(filterProps('digitalExperienceMobileCountryFilter')).toBeDefined();
+    expect(filterProps('digitalExperienceMobileFilter-country')).toBeDefined();
 
     rerender(
       <MobileToolbar
@@ -200,19 +191,74 @@ describe('MobileToolbar', () => {
     );
   });
 
-  it('shows the country without a session that has one, saying it needs GeoIP', () => {
+  it('explains missing countries in All filters instead of pinning an empty button', async () => {
     renderToolbar({ filterOptions: { ...OPTIONS, country: [] } });
 
-    expect(filterProps('digitalExperienceMobileCountryFilter')).toEqual(
-      expect.objectContaining({ buckets: [], emptyMessage: 'No countries' })
+    expect(filterProps('digitalExperienceMobileFilter-country')).toBeUndefined();
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileToolbarAllFilters'));
+    fireEvent.change(
+      await screen.findByTestId('digitalExperienceMobileToolbarFiltersFlyoutSearch'),
+      { target: { value: 'country' } }
     );
-    expect(releaseFilterProps()?.emptyMessage).toBeUndefined();
+    expect(await screen.findByText(/GeoIP processing/)).toBeInTheDocument();
   });
 
-  it('keeps Clear filters in the row, disabled without a filter', () => {
+  it('shows Views but no Clear filters without a selection', () => {
     renderToolbar();
 
-    expect(screen.getByTestId('digitalExperienceMobileToolbarClearFilters')).toBeDisabled();
+    expect(screen.getByTestId('digitalExperienceMobileOverviewSavedViews')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceMobileToolbarClearFilters')
+    ).not.toBeInTheDocument();
+  });
+
+  it('removes a single environment or exclusion without clearing other filters', () => {
+    mockFilters({ os: [{ value: 'iOS', exclude: true }] }, 'production');
+    renderToolbar();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Environment: production' }));
+    expect(setEnvironment).toHaveBeenCalledWith(undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove NOT OS: iOS' }));
+    expect(setFilter).toHaveBeenCalledWith('os', []);
+    expect(clearFilters).not.toHaveBeenCalled();
+  });
+
+  it('can remove the environment even when it is the only selection', () => {
+    mockFilters({}, 'production');
+    renderToolbar();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Environment: production' }));
+    expect(setEnvironment).toHaveBeenCalledWith(undefined);
+    expect(
+      screen.queryByTestId('digitalExperienceMobileToolbarClearFilters')
+    ).not.toBeInTheDocument();
+  });
+
+  it('applies a reset and a new selection together without restoring the old values', async () => {
+    mockFilters({ release: [{ value: '8.5.0', exclude: false }] });
+    renderToolbar();
+    const prefix = 'digitalExperienceMobileToolbarFilters';
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileToolbarAllFilters'));
+    fireEvent.click(await screen.findByTestId(`${prefix}FlyoutOverlay`));
+    fireEvent.click(await screen.findByTestId(`${prefix}Reset`));
+    fireEvent.click(screen.getByTestId(`${prefix}Flyout-osOption-iOS`));
+    expect(setFilters).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId(`${prefix}Apply`));
+    expect(setFilters).toHaveBeenCalledWith(
+      expect.objectContaining({ release: [], os: [{ value: 'iOS', exclude: false }] })
+    );
+  });
+
+  it('blocks an oversized draft without losing the applied release', async () => {
+    const os = 'x'.repeat(MOBILE_FILTER_MAX_LENGTHS.os + 1);
+    mockFilters({ release: [{ value: '8.5.0', exclude: false }] });
+    renderToolbar({ filterOptions: { ...OPTIONS, os: [{ key: os, count: 1 }] } });
+    const prefix = 'digitalExperienceMobileToolbarFilters';
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileToolbarAllFilters'));
+    fireEvent.click(await screen.findByTestId(`${prefix}FlyoutOverlay`));
+    fireEvent.click(await screen.findByTestId(`${prefix}Flyout-osOption-${os}`));
+    expect(screen.getByText(/too long for a URL/)).toBeInTheDocument();
+    expect(screen.getByTestId(`${prefix}Apply`)).toBeDisabled();
+    expect(screen.getByTestId(`${prefix}Flyout-releaseOption-8.5.0`)).toBeChecked();
+    expect(setFilters).not.toHaveBeenCalled();
   });
 
   it('clears the filters and keeps the environment', () => {

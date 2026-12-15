@@ -1,0 +1,76 @@
+{
+  "listActivity": {
+    "input": [
+      {
+        "type": "dns",
+        "from": "-1days",
+        "to": "now",
+        "domains": "example.com",
+        "threats": "Trojan"
+      },
+      {
+        "type": "proxy",
+        "from": "-1days",
+        "to": "now",
+        "urls": "https://example.com/a"
+      },
+      {
+        "type": "firewall",
+        "from": "-1days",
+        "to": "now",
+        "ip": "192.0.2.1"
+      }
+    ]
+  },
+  "removeDestination": {
+    "input": {
+      "destinationListId": 42,
+      "destinationIds": [
+        11,
+        12
+      ]
+    }
+  },
+  "addDestination": {
+    "input": {
+      "destinationListId": 42,
+      "destinations": [
+        "new.example.com",
+        "known.example.com"
+      ],
+      "comment": "case 12"
+    }
+  },
+  "createDestinationList": {
+    "input": {
+      "name": "soar-test-block",
+      "access": "block"
+    }
+  },
+  "disconnectVpnUser": {
+    "input": {
+      "usernames": [
+        "a@example.com",
+        "b@example.com"
+      ]
+    },
+    "responses": [
+      {
+        "source": "sse",
+        "method": "PUT",
+        "path": "/admin/v2/vpn/userConnections",
+        "status": 207,
+        "body": {
+          "message": "Some users could not be disconnected",
+          "statusCode": "207",
+          "failed": {
+            "usernames": [
+              "b@example.com"
+            ],
+            "sessions": []
+          }
+        }
+      }
+    ]
+  }
+}

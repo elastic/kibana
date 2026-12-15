@@ -26,6 +26,7 @@ import { toMobileSessionDocuments } from './mobile_summary_documents';
 import {
   MOBILE_REBUILD_HOURS,
   mobileSessionEvents,
+  mobileSessionRequestDurationQuery,
   mobileSessionSummaryQuery,
 } from './mobile_summary_queries';
 import { sessionsIndexTemplate, type SessionsIndex } from './sessions_index';
@@ -36,6 +37,7 @@ import {
   type CompanionQueryOf,
   type SessionEvents,
   type SummaryQueryOf,
+  type SupplementQueryOf,
 } from './summary_queries';
 
 /**
@@ -176,6 +178,13 @@ export interface SessionsPlatform extends SessionsIndex {
   version: number;
   events: SessionEvents;
   summaryQuery: SummaryQueryOf;
+  /**
+   * Queries with at most one row per session, by `service` and `session`, whose other columns join
+   * the summary query's rows before `toDocuments`: for what one pass over the events can't count,
+   * such as each request once. Read for the sessions the summary query returned. None for most
+   * platforms.
+   */
+  supplementQueries?: readonly SupplementQueryOf[];
   toDocuments: (rows: EsqlRow[]) => SummaryDocument[];
   taskType: string;
   taskId: string;
@@ -236,6 +245,7 @@ export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
   indexTemplate: mobileSessionsIndexTemplate,
   events: mobileSessionEvents,
   summaryQuery: mobileSessionSummaryQuery,
+  supplementQueries: [mobileSessionRequestDurationQuery],
   toDocuments: toMobileSessionDocuments,
   taskType: MOBILE_SESSIONS_TASK_TYPE,
   taskId: MOBILE_SESSIONS_TASK_ID,

@@ -35,6 +35,10 @@ jest.mock('@kbn/file-upload', () => ({
   ),
 }));
 
+jest.mock('../hooks/use_elasticsearch_url', () => ({
+  useElasticsearchUrl: () => ({ url: 'https://my-project.es.example.com', isLoading: false }),
+}));
+
 const indexManagementLocator = sharePluginMock.createLocator();
 const { navigate: navigateToIndexManagement } = indexManagementLocator;
 const share = sharePluginMock.createStartContract();

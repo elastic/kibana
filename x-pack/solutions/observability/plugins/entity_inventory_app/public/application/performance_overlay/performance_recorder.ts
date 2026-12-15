@@ -7,7 +7,7 @@
 
 import { BehaviorSubject } from 'rxjs';
 import type { Observable } from 'rxjs';
-import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
+import type { ListQueryDiagnostic, ListResponse } from '@kbn/entity-inventory-plugin/common';
 
 export const PERFORMANCE_RECORDER_CAPACITY = 20;
 
@@ -15,13 +15,15 @@ export type RecordedCallStatus = 'ok' | 'error' | 'aborted';
 
 /**
  * The diagnostics of one `_list` or `_details` response, without its rows or series;
- * `rowCount` and `unavailableColumns` are set for `_list` only.
+ * `rowCount`, `unavailableColumns` and `alertCountsQuery` are set for `_list` only.
  */
 export type ListCallDiagnostics = Pick<
   ListResponse,
   'queries' | 'probes' | 'timings' | 'truncated'
 > &
   Partial<Pick<ListResponse, 'unavailableColumns'>> & {
+    /** The alert count query of the call; null when the call did not ask for counts or none could be built. */
+    alertCountsQuery?: ListQueryDiagnostic | null;
     rowCount?: number;
   };
 
