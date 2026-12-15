@@ -33,6 +33,7 @@
     ".cisco_fmc",
     ".cisco_ise",
     ".confluence-cloud",
+    ".cortex_xdr",
     ".crowdstrike2",
     ".d3security",
     ".databricks",
@@ -120,6 +121,7 @@
     ".solarwinds_platform",
     ".sophos_central",
     ".sublime_security",
+    ".supabase",
     ".swimlane",
     ".tavily_mcp",
     ".teams",
@@ -575,6 +577,20 @@
     "context-engine.setDreamingCursor",
     "context-engine.updateKi",
     "context-engine.verifyKi",
+    "cortex_xdr.getAuditLogs",
+    "cortex_xdr.getCaseArtifacts",
+    "cortex_xdr.getCaseDetails",
+    "cortex_xdr.getCases",
+    "cortex_xdr.getDeviceControlViolations",
+    "cortex_xdr.getEndpoints",
+    "cortex_xdr.getIndicators",
+    "cortex_xdr.getIssues",
+    "cortex_xdr.getPolicy",
+    "cortex_xdr.getQuarantineStatus",
+    "cortex_xdr.getRiskyUsers",
+    "cortex_xdr.getScripts",
+    "cortex_xdr.getXqlResults",
+    "cortex_xdr.runXqlQuery",
     "crowdstrike2.addCaseTags",
     "crowdstrike2.addHostGroupMembers",
     "crowdstrike2.applyQuarantineFileAction",
@@ -634,6 +650,7 @@
     "data.find",
     "data.map",
     "data.parseJson",
+    "data.parseYaml",
     "data.regexExtract",
     "data.regexReplace",
     "data.set",
@@ -1685,6 +1702,19 @@
     "sublime_security.restoreMessageGroups",
     "sublime_security.searchMessageGroups",
     "sublime_security.trashMessageGroups",
+    "supabase.callTool",
+    "supabase.executeSql",
+    "supabase.getEdgeFunction",
+    "supabase.getIssues",
+    "supabase.getProject",
+    "supabase.listEdgeFunctions",
+    "supabase.listMigrations",
+    "supabase.listOrganizations",
+    "supabase.listProjects",
+    "supabase.listTables",
+    "supabase.listTools",
+    "supabase.queryLogs",
+    "supabase.searchDocs",
     "swimlane.pushToService",
     "switch",
     "tavily_mcp.callTool",
@@ -1950,16 +1980,19 @@
     "slack2.reaction_added",
     "slack2.slash_command",
     "slack2.team_join",
+    "supabase.row_deleted",
+    "supabase.row_inserted",
+    "supabase.row_updated",
     "workflows.failed"
   ],
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "af27f4f85286095512261cf56705222b403bd953f3a23a5f812dd0f65d6b1081"
+      "sha256": "b189e866582e66ac9fcc6484ac2db924d53ba96dedc98de32b775e4f9b71a7c7"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "a198a1fc26c9d926aed4e1b15e6973300f6fa69d6634465749e8d70eb18221cd"
+      "sha256": "aff024a50919fb7d678d9618941ec80d85785c7156dbbdaf0235538a53dd8802"
     }
   }
 }

@@ -153,4 +153,33 @@ describe('requestOAuthPasswordToken', () => {
 
     expect(mockLogger.warn).toHaveBeenCalledWith('OAuth password token request failed (HTTP 401).');
   });
+
+  test('sends the token request with the connector TLS settings', async () => {
+    axiosInstanceMock.mockResolvedValueOnce({
+      status: 200,
+      data: { token_type: 'Bearer', access_token: 'token' },
+    });
+    const ca = Buffer.from('-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----', 'utf8');
+    await requestOAuthPasswordToken(
+      'https://test/api/token',
+      mockLogger,
+      { username: 'user', password: 'password', sslOverrides: { ca } },
+      actionsConfigMock.create()
+    );
+    expect(axiosInstanceMock.mock.calls[0][1].httpsAgent.options.ca).toBe(ca);
+  });
+
+  test('keeps the global TLS settings when the connector sets none', async () => {
+    axiosInstanceMock.mockResolvedValueOnce({
+      status: 200,
+      data: { token_type: 'Bearer', access_token: 'token' },
+    });
+    await requestOAuthPasswordToken(
+      'https://test/api/token',
+      mockLogger,
+      { username: 'user', password: 'password' },
+      actionsConfigMock.create()
+    );
+    expect(axiosInstanceMock.mock.calls[0][1].httpsAgent?.options?.ca).toBeUndefined();
+  });
 });

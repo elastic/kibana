@@ -18,7 +18,7 @@ import {
 
 export const DEFAULT_DATA_GRID_ROW_HEIGHT = 34;
 
-const CELL_PADDING_PROPERTY = '--kbn-data-grid-cell-padding';
+export const CELL_PADDING_PROPERTY = '--kbn-data-grid-cell-padding';
 const LINE_HEIGHT_PROPERTY = '--kbn-data-grid-line-height';
 
 export const getDataGridStyles = (themeContext: UseEuiTheme) => {

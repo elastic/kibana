@@ -552,14 +552,14 @@ export class AgentBuilderApp {
 
   async setEditDetailsInstructions(instructions: string) {
     await this.page.testSubj
-      .locator('editDetailsInstructionsInput')
+      .locator('agentSettingsInstructionsInput')
       .locator('[data-test-subj="euiMarkdownEditorTextArea"]')
       .fill(instructions);
   }
 
   async getEditDetailsInstructions() {
     return this.page.testSubj
-      .locator('editDetailsInstructionsInput')
+      .locator('agentSettingsInstructionsInput')
       .locator('[data-test-subj="euiMarkdownEditorTextArea"]')
       .inputValue();
   }

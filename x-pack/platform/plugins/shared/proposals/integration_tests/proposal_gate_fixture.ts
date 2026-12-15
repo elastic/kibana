@@ -189,7 +189,7 @@ export interface ProposalGateFixture {
   /**
    * The same answer, arriving after the deadline. Reachable because the step
    * only treats a wake as expired when it carries no `resumeInput`, so a
-   * resume through the platform API or the Inbox is accepted past the
+   * resume through the platform API is accepted past the
    * deadline where the HTTP routes would refuse it. That is the only reason
    * `settle_expired_after_gate` exists.
    */
