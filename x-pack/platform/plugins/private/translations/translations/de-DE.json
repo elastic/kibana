@@ -15619,7 +15619,6 @@
     "xpack.agentBuilder.attachmentReferences.added": "Hinzugefügt",
     "xpack.agentBuilder.attachmentReferences.attachments": "Anhänge",
     "xpack.agentBuilder.attachments.renderErrorBoundary.title": "Dieser Anhang konnte nicht gerendert werden",
-    "xpack.agentBuilder.authorHeader.agentBadge": "Agent",
     "xpack.agentBuilder.authorHeader.viaSlack": "über Slack",
     "xpack.agentBuilder.authorizationPrompt.authorize": "Autorisieren",
     "xpack.agentBuilder.authorizationPrompt.authorized": "Autorisiert",

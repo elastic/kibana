@@ -180,7 +180,7 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
         <EuiFlexGroup direction="column" gutterSize="xs">
           {agent && (
             <EuiFlexItem grow={false}>
-              <AuthorHeader name={agent.name} showAgentBadge origin={origin} isActive={isActive} />
+              <AuthorHeader name={agent.name} origin={origin} isActive={isActive} />
             </EuiFlexItem>
           )}
           {content && <EuiFlexItem grow={false}>{content}</EuiFlexItem>}

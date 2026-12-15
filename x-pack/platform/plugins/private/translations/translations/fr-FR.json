@@ -15606,7 +15606,6 @@
     "xpack.agentBuilder.attachmentReferences.added": "Ajouté",
     "xpack.agentBuilder.attachmentReferences.attachments": "Pièces jointes",
     "xpack.agentBuilder.attachments.renderErrorBoundary.title": "Impossible d'afficher cette liaison",
-    "xpack.agentBuilder.authorHeader.agentBadge": "Agent",
     "xpack.agentBuilder.authorHeader.viaSlack": "via Slack",
     "xpack.agentBuilder.authorizationPrompt.authorize": "Autoriser",
     "xpack.agentBuilder.authorizationPrompt.authorized": "Autorisé",

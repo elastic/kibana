@@ -15669,7 +15669,6 @@
     "xpack.agentBuilder.attachmentReferences.added": "Adicionado",
     "xpack.agentBuilder.attachmentReferences.attachments": "Anexos",
     "xpack.agentBuilder.attachments.renderErrorBoundary.title": "Não consegui renderizar esse anexo",
-    "xpack.agentBuilder.authorHeader.agentBadge": "Agente",
     "xpack.agentBuilder.authorHeader.viaSlack": "pelo Slack",
     "xpack.agentBuilder.authorizationPrompt.authorize": "Autorizar",
     "xpack.agentBuilder.authorizationPrompt.authorized": "Autorizado",

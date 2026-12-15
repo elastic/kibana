@@ -15641,7 +15641,6 @@
     "xpack.agentBuilder.attachmentReferences.added": "已添加",
     "xpack.agentBuilder.attachmentReferences.attachments": "附件",
     "xpack.agentBuilder.attachments.renderErrorBoundary.title": "无法渲染此附件",
-    "xpack.agentBuilder.authorHeader.agentBadge": "智能体",
     "xpack.agentBuilder.authorHeader.viaSlack": "通过 Slack",
     "xpack.agentBuilder.authorizationPrompt.authorize": "授权",
     "xpack.agentBuilder.authorizationPrompt.authorized": "已授权",

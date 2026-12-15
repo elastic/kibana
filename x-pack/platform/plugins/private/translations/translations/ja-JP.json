@@ -15648,7 +15648,6 @@
     "xpack.agentBuilder.attachmentReferences.added": "追加",
     "xpack.agentBuilder.attachmentReferences.attachments": "添付ファイル",
     "xpack.agentBuilder.attachments.renderErrorBoundary.title": "この添付ファイルをレンダリングできませんでした",
-    "xpack.agentBuilder.authorHeader.agentBadge": "エージェント",
     "xpack.agentBuilder.authorHeader.viaSlack": "Slack経由",
     "xpack.agentBuilder.authorizationPrompt.authorize": "承認",
     "xpack.agentBuilder.authorizationPrompt.authorized": "承認済み",
