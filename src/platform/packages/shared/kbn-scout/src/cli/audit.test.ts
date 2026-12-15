@@ -486,4 +486,73 @@ describe('config set audit, pure parts', () => {
       { set: '`big` (stateful)', of: '`bigger` (stateful)' },
     ]);
   });
+
+  describe('sets with more than one config file', () => {
+    const search = { flavor: 'serverless', file: 'search.serverless.config.ts' } as const;
+
+    it('does not report a set as covered when the other set cannot host all of its config files', () => {
+      const report = summarizeConfigSets(
+        [
+          set('small', { 'server.foo': '1' }),
+          set('small', { 'server.foo': '1' }, search),
+          set('stateful_only', { 'server.foo': '1', 'server.bar': '2' }),
+        ],
+        []
+      );
+
+      expect(report.subsets).toEqual([]);
+    });
+
+    it('reports it again once the other set can host all of them', () => {
+      const report = summarizeConfigSets(
+        [
+          set('small', { 'server.foo': '1' }),
+          set('small', { 'server.foo': '1' }, search),
+          set('both', { 'server.foo': '1', 'server.bar': '2' }),
+          set('both', { 'server.foo': '1', 'server.bar': '2' }, search),
+        ],
+        []
+      );
+
+      expect(report.subsets).toEqual([
+        { set: '`small` (stateful)', of: '`both` (stateful)' },
+        { set: '`small` (serverless/search)', of: '`both` (serverless/search)' },
+      ]);
+    });
+
+    it('does not report a covering set whose other config file differs', () => {
+      const report = summarizeConfigSets(
+        [
+          set('small', { 'server.foo': '1' }),
+          set('small', { 'server.foo': '1' }, search),
+          set('both', { 'server.foo': '1', 'server.bar': '2' }),
+          set('both', { 'server.baz': '3' }, search),
+        ],
+        []
+      );
+
+      expect(report.subsets).toEqual([]);
+    });
+
+    it('reports identical sets only when one can host all config files of the other', () => {
+      const twins = [set('twin_a', { 'server.foo': '1' }), set('twin_b', { 'server.foo': '1' })];
+
+      // Each twin also runs on a target the other has no config for, so neither can move.
+      expect(
+        summarizeConfigSets(
+          [
+            ...twins,
+            set('twin_a', { 'server.foo': '1' }, search),
+            set('twin_b', { 'server.foo': '1' }, { ...search, file: 'es.serverless.config.ts' }),
+          ],
+          []
+        ).identical
+      ).toEqual([]);
+
+      // twin_b only has the stateful file, so its tests could run on twin_a.
+      expect(
+        summarizeConfigSets([...twins, set('twin_a', { 'server.foo': '1' }, search)], []).identical
+      ).toEqual([['`twin_a` (stateful)', '`twin_b` (stateful)']]);
+    });
+  });
 });
