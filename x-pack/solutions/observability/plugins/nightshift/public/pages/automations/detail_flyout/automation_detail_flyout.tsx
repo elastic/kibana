@@ -558,7 +558,7 @@ export const AutomationDetailFlyout = ({
                                 action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_AUTOMATION,
                                 element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
                                 detail: automation.isEnabled
-                                  ? NIGHTSHIFT_EBT_DETAILS.DISABLE
+                                  ? NIGHTSHIFT_EBT_DETAILS.PAUSE
                                   : NIGHTSHIFT_EBT_DETAILS.ENABLE,
                               })}
                               disabled={

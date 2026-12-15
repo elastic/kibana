@@ -251,6 +251,7 @@ export const NIGHTSHIFT_EBT_DETAILS = {
   FEATURES: 'features',
   NEW_CONVERSATION: 'newConversation',
   NEEDS_ACTION: 'needsAction',
+  PAUSE: 'pause',
   QUERIES: 'queries',
   RESOLVED: 'resolved',
   UNASSIGNED_ENTITIES: 'unassigned',
