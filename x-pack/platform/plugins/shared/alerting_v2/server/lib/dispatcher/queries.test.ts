@@ -136,7 +136,7 @@ describe('getDispatchableAlertEventsQuery', () => {
 
   it('aggregates routing.tags using LAST by timestamp scoped to rule-event rows', () => {
     expect(queryOf()).toContain(
-      'routing_tags = LAST(routing.tags, @timestamp) WHERE type IS NOT NULL'
+      '`routing.tags` = LAST(routing.tags, @timestamp) WHERE type IS NOT NULL'
     );
   });
 
@@ -144,7 +144,7 @@ describe('getDispatchableAlertEventsQuery', () => {
     const query = queryOf();
 
     expect(query).toContain(
-      'KEEP last_event_timestamp, rule_id, source, space_id, group_hash, alert_id, last_alert_status, severity, routing_tags'
+      'KEEP last_event_timestamp, rule_id, source, space_id, group_hash, alert_id, last_alert_status, severity, `routing.tags`'
     );
     expect(query).not.toContain('data_json');
     expect(query).toContain('RENAME last_alert_status AS alert_status');

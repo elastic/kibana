@@ -39,7 +39,7 @@ export interface Alert {
   alert_status: AlertEpisodeStatus;
   severity?: AlertEventSeverity;
   /** `routing.tags` from the latest event. Absent when that event has none. */
-  routing_tags?: string[];
+  routing?: { tags: string[] };
   data?: AlertData;
   alert_url: string;
 }

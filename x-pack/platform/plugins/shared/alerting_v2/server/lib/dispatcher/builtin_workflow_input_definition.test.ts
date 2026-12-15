@@ -47,7 +47,7 @@ const exampleAlert: Required<ActionPolicyWorkflowPayloadAlert> = {
   alert_url: 'https://kibana.example.com/app/observability/alerting/alerts/alert-1',
   alert_status: 'active',
   severity: 'critical',
-  routing_tags: ['payments'],
+  routing: { tags: ['payments'] },
   data: {},
 };
 

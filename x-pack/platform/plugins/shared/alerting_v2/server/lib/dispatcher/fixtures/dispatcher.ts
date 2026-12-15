@@ -30,7 +30,7 @@ export const createDispatchableAlertEventsResponse = (
       { name: 'alert_id', type: 'keyword' },
       { name: 'alert_status', type: 'keyword' },
       { name: 'severity', type: 'keyword' },
-      { name: 'routing_tags', type: 'keyword' },
+      { name: 'routing.tags', type: 'keyword' },
     ],
     values: alerts.map((alert) => [
       alert.last_event_timestamp,
@@ -42,7 +42,7 @@ export const createDispatchableAlertEventsResponse = (
       alert.alert_status,
       alert.severity ?? null,
       // A multi-value keyword comes back as an array, which `FieldValue` does not list.
-      (alert.routing_tags ?? null) as FieldValue,
+      (alert.routing?.tags ?? null) as FieldValue,
     ]),
   };
 };

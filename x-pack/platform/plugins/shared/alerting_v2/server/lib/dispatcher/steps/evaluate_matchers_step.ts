@@ -66,7 +66,7 @@ export class EvaluateMatchersStep implements DispatcherStep {
         }
 
         // Event tags win. Events written before `routing.tags` existed fall back to the rule.
-        const routingTags = alert.routing_tags ?? rule?.routingTags;
+        const routingTags = alert.routing?.tags ?? rule?.routingTags;
         if (!policyMatcher.matchesRoutingTags(routingTags)) continue;
 
         const expression = policyMatcher.expressionKql();

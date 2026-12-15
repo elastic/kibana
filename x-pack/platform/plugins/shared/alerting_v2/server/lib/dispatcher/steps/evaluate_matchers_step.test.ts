@@ -304,7 +304,7 @@ describe('EvaluateMatchersStep', () => {
 
   describe('tag-based matching', () => {
     it('matches event routing tags ahead of the rule', async () => {
-      const alert = createAlert({ rule_id: 'r1', routing_tags: ['payments'] });
+      const alert = createAlert({ rule_id: 'r1', routing: { tags: ['payments'] } });
       const rule = createRule({ id: 'r1', routingTags: ['sre'] });
       const policy = createActionPolicy({
         id: 'p1',
@@ -317,7 +317,7 @@ describe('EvaluateMatchersStep', () => {
     });
 
     it('does not fall back to the rule when the event routing tags miss the policy', async () => {
-      const alert = createAlert({ rule_id: 'r1', routing_tags: ['payments'] });
+      const alert = createAlert({ rule_id: 'r1', routing: { tags: ['payments'] } });
       const rule = createRule({ id: 'r1', routingTags: ['sre'] });
       const policy = createActionPolicy({
         id: 'p1',
@@ -346,7 +346,7 @@ describe('EvaluateMatchersStep', () => {
       const alert = createAlert({
         source: 'datadog',
         rule_id: null,
-        routing_tags: ['payments'],
+        routing: { tags: ['payments'] },
       });
       const policy = createActionPolicy({
         id: 'p1',

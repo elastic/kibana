@@ -40,7 +40,7 @@ interface RawAlert {
   alert_status: AlertEpisodeStatus;
   severity: AlertEventSeverity | null;
   /** `LAST(routing.tags)` is one keyword or the winning event's whole array. Null when absent. */
-  routing_tags?: string | readonly string[] | null;
+  'routing.tags'?: string | readonly string[] | null;
 }
 
 @injectable()
@@ -125,12 +125,12 @@ export class FetchAlertsStep implements DispatcherStep {
 }
 
 export function parseAlerts(raw: RawAlert[], kibanaBaseUrl: string): Alert[] {
-  return raw.map(({ severity, routing_tags: routingTags, ...rest }) => {
+  return raw.map(({ severity, 'routing.tags': routingTags, ...rest }) => {
     const eventRoutingTags = routingTagsFromEvent(routingTags);
     return {
       ...rest,
       ...(severity ? { severity } : {}),
-      ...(eventRoutingTags ? { routing_tags: eventRoutingTags } : {}),
+      ...(eventRoutingTags ? { routing: { tags: eventRoutingTags } } : {}),
       alert_url: buildAlertDetailsUrl({
         baseUrl: kibanaBaseUrl,
         spaceId: rest.space_id,

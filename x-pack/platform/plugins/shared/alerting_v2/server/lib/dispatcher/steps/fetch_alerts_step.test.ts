@@ -448,17 +448,17 @@ describe('parseAlerts', () => {
 
     const [withTags, withOneTag, withoutTags, withEmptyTags] = parseAlerts(
       [
-        { ...base, routing_tags: ['sre', 'payments'] },
-        { ...base, alert_id: 'e2', routing_tags: 'sre' },
-        { ...base, alert_id: 'e3', routing_tags: null },
-        { ...base, alert_id: 'e4', routing_tags: [] },
+        { ...base, 'routing.tags': ['sre', 'payments'] },
+        { ...base, alert_id: 'e2', 'routing.tags': 'sre' },
+        { ...base, alert_id: 'e3', 'routing.tags': null },
+        { ...base, alert_id: 'e4', 'routing.tags': [] },
       ],
       MOCK_KIBANA_BASE_URL
     );
 
-    expect(withTags.routing_tags).toEqual(['sre', 'payments']);
-    expect(withOneTag.routing_tags).toEqual(['sre']);
-    expect(withoutTags).not.toHaveProperty('routing_tags');
-    expect(withEmptyTags).not.toHaveProperty('routing_tags');
+    expect(withTags.routing).toEqual({ tags: ['sre', 'payments'] });
+    expect(withOneTag.routing).toEqual({ tags: ['sre'] });
+    expect(withoutTags).not.toHaveProperty('routing');
+    expect(withEmptyTags).not.toHaveProperty('routing');
   });
 });
