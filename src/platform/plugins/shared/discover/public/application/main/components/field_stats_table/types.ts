@@ -13,24 +13,11 @@ import type { Filter, Query, AggregateQuery, TimeRange } from '@kbn/es-query';
 import type { SavedSearch } from '@kbn/saved-search-plugin/public';
 import type { DataVisualizerTableState } from '@kbn/data-visualizer-plugin/common/types';
 
-export interface RandomSamplingOption {
-  mode: 'random_sampling';
-  seed: string;
-  probability: number;
-}
-
 export interface NormalSamplingOption {
   mode: 'normal_sampling';
   seed: string;
   shardSize: number;
 }
-
-export interface NoSamplingOption {
-  mode: 'no_sampling';
-  seed: string;
-}
-
-export type SamplingOption = RandomSamplingOption | NormalSamplingOption | NoSamplingOption;
 
 export interface FieldStatisticsTableProps {
   /**
