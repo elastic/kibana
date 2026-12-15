@@ -246,6 +246,60 @@ describe('kill process step', () => {
     expect(posts()).toHaveLength(1);
   });
 
+  it('reports partial when one host confirms and the other fails, with process fields only where reported', async () => {
+    const state = await startDispatched();
+    callKibanaApi.mockResolvedValueOnce(
+      reply({
+        agents: ['a', 'b'],
+        agentType: 'endpoint',
+        agentState: {
+          a: { isCompleted: true, wasSuccessful: true },
+          b: { isCompleted: true, wasSuccessful: false, errors: ['process not found'] },
+        },
+        outputs: { a: { content: { code: 'ok', pid: 1234, entity_id: 'e-1' } } },
+      })
+    );
+    const result = await poll(state);
+    expect(result).toMatchObject({ output: { status: 'partial' } });
+    expect(result?.output?.results).toEqual([
+      { endpoint_id: 'a', agent_type: 'endpoint', status: 'success', pid: 1234, entity_id: 'e-1' },
+      expect.objectContaining({ endpoint_id: 'b', status: 'failed' }),
+    ]);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('returns timed_out without a second POST when hosts are still pending at the deadline', async () => {
+    const state = await startDispatched();
+    jest.setSystemTime(Date.parse(state.deadline_at) + 1);
+    callKibanaApi.mockResolvedValueOnce(
+      reply({
+        agents: ['a', 'b'],
+        agentType: 'endpoint',
+        agentState: { a: { isCompleted: false }, b: { isCompleted: false } },
+      })
+    );
+    expect(await poll(state)).toMatchObject({
+      output: {
+        status: 'timed_out',
+        action_ids: ['action-1'],
+        results: [
+          expect.objectContaining({ endpoint_id: 'a', status: 'pending' }),
+          expect.objectContaining({ endpoint_id: 'b', status: 'pending' }),
+        ],
+      },
+    });
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('keeps polling after a transient status read error before the deadline', async () => {
+    const state = await startDispatched();
+    callKibanaApi.mockRejectedValueOnce(apiError(503));
+    const result = await poll(state);
+    expect(result).toHaveProperty('nextPollDelayMs');
+    expect(result).not.toHaveProperty('output');
+    expect(posts()).toHaveLength(1);
+  });
+
   it('uses shared confirm polling settings', () => {
     expect(definition.policy).toEqual(RESPONSE_ACTION_STEP_POLL_POLICY);
     expect(definition.ceilings).toEqual(RESPONSE_ACTION_STEP_POLL_CEILINGS.confirm);

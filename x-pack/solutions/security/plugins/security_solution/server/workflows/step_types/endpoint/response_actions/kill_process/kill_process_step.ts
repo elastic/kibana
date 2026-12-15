@@ -9,6 +9,7 @@ import type { z } from '@kbn/zod/v4';
 import type { ServerPollStepDefinition } from '@kbn/workflows-extensions/server';
 import { ExecutionError } from '@kbn/workflows/server';
 import { createPollServerStepDefinition } from '@kbn/workflows-extensions/server';
+import type { KillProcessRequestBody } from '../../../../../../common/api/endpoint/actions/response_actions/kill_process/kill_process';
 import { KILL_PROCESS_ROUTE } from '../../../../../../common/endpoint/constants';
 import { killProcessStepCommonDefinition } from '../../../../../../common/workflows/step_types/endpoint/response_actions/kill_process/kill_process_step_common';
 import {
@@ -20,10 +21,7 @@ import { toProcessTargetParameters } from '../../../../../../common/workflows/st
 import { toProcessResultFields } from '../shared/process_result_fields';
 import type { DispatchErrorRule } from '../shared/errors';
 import { UNSUPPORTED_AGENT_CAPABILITY_RULE } from '../shared/errors';
-import type {
-  ResponseActionRequestParameters,
-  ValidatedResponseActionInput,
-} from '../shared/validate_input';
+import type { ValidatedResponseActionInput } from '../shared/validate_input';
 import { validateResponseActionInput } from '../shared/validate_input';
 import { dispatchResponseAction, responseActionStepStateSchema } from '../shared/dispatch';
 import { firstPollDelayMs, pollResponseAction } from '../shared/poll';
@@ -33,10 +31,13 @@ const KILL_ERROR_RULES = [
   UNSUPPORTED_AGENT_CAPABILITY_RULE,
 ] as const satisfies readonly DispatchErrorRule[];
 
-/** Maps a validated process target and optional descendants flag to route parameters. */
+/**
+ * Maps a validated process target and optional descendants flag to route parameters. Typed against the route
+ * body, so a renamed or mistyped key fails the type check instead of the route at run time.
+ */
 export const toKillProcessParameters = (
   input: KillProcessInput
-): ResponseActionRequestParameters => ({
+): Extract<KillProcessRequestBody['parameters'], { pid: number } | { entity_id: string }> => ({
   ...toProcessTargetParameters(input),
   ...(input.kill_descendants === true ? { kill_descendants: true } : {}),
 });

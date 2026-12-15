@@ -99,6 +99,32 @@ describe('result fields seam', () => {
   });
 });
 
+describe('result fields mapper that throws', () => {
+  const throwingMapper = jest.fn(() => {
+    throw new Error('bad agent content');
+  });
+
+  it('should keep polling while the deadline has not passed and not drop the action state', async () => {
+    callKibanaApi.mockResolvedValue(reply(data));
+    const result = await pollResponseAction(context, {
+      stepId: 'test',
+      toResultFields: throwingMapper,
+    });
+    expect(result).toHaveProperty('nextPollDelayMs');
+    expect(result).not.toHaveProperty('output');
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('bad agent content'));
+  });
+
+  it('should end with a terminal output instead of throwing once the deadline has passed', async () => {
+    callKibanaApi.mockResolvedValue(reply(data));
+    const result = await pollResponseAction(
+      { ...context, state: { ...state, deadline_at: '2000-01-01T00:00:00.000Z' } },
+      { stepId: 'test', toResultFields: throwingMapper }
+    );
+    expect(result).toMatchObject({ output: { action_ids: ['action-1'] } });
+  });
+});
+
 describe('dispatch error rules seam', () => {
   it('should forward rules after the history probe and make exactly one POST', async () => {
     callKibanaApi.mockResolvedValueOnce(reply({})).mockRejectedValueOnce(
