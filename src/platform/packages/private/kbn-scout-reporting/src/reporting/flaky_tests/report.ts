@@ -12,18 +12,16 @@ import path from 'node:path';
 import type { Client as ESClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
-  branchCountsExcluding,
   branchCountsWithout,
-  breakageBuilds,
   describeBreakage,
   findBreakages,
   unrecoveredDaysByScope,
+  type BranchCounts,
   type Breakage,
-  type ExcludedBuild,
   type SetupBuilds,
 } from './breakages';
 import { ESQL_ROW_LIMIT } from './esql';
-import { describeScope, scopeKey } from './judged_scope';
+import { describeScope, scopeKey, type JudgedScope } from './judged_scope';
 import { describeFix, lastFailures, looksFixed } from './recently_fixed';
 import {
   fetchBranchCounts,
@@ -126,16 +124,18 @@ export const flakiestQualifyingBranch = (
 export type DropCause = 'broken' | 'breakages' | 'infra' | 'fixed';
 
 /**
- * What the history of a flaky test means for it: dropped, kept without the builds of its
- * breakages and infra failures, or nothing.
+ * What the history of a flaky test means for it: dropped, kept without its breakages and infra
+ * failures, or nothing.
  */
 export type FlakyTestCheck =
   | { outcome: 'none' }
   | { outcome: 'dropped'; cause: DropCause; reason: string }
   | {
       outcome: 'kept';
-      /** Builds of its breakages and infra failures, to take off its counts. */
-      excludedBuilds: number;
+      /** Builds in its breakages, to take off its counts. */
+      breakageBuilds: number;
+      /** Builds it failed in on infrastructure only, to take off its failed builds. */
+      infraFailures: number;
       /** The branch it qualifies on without them. */
       flakiestBranch: FlakyTestFlakiestBranch;
     };
@@ -151,28 +151,59 @@ const breakagesReason = (breakages: readonly Breakage[]): string => {
   );
 };
 
-/** The builds the test failed in on infrastructure only, with the branch each ran on. */
-const infraFailureBuilds = (
-  setups: readonly SetupBuilds[],
-  infraBuildIds: ReadonlySet<string>
-): Array<ExcludedBuild & { buildNumber: number }> =>
-  setups.flatMap(({ branch, pipeline, builds }) =>
-    builds
-      .filter(({ buildId, outcome }) => outcome !== 'passed' && infraBuildIds.has(buildId))
-      .map(({ buildId, buildNumber }) => ({
-        branch,
-        ...(pipeline ? { pipeline } : {}),
-        buildId,
-        buildNumber,
-      }))
-  );
+/** A build the test failed in on infrastructure only, with the branch it ran on. */
+interface InfraFailure extends JudgedScope {
+  buildNumber: number;
+}
 
-const infraFailuresReason = (builds: ReadonlyArray<{ buildNumber: number }>): string => {
-  const numbers = [...new Set(builds.map(({ buildNumber }) => buildNumber))].sort((a, b) => a - b);
-  return (
-    `below the thresholds without the ${numbers.length === 1 ? 'build' : `${numbers.length} builds`} ` +
-    `where it failed on infrastructure only (${numbers.map((number) => `#${number}`).join(', ')})`
-  );
+/**
+ * The builds the test failed in on infrastructure only, each once however many setups it failed
+ * in. The builds of a breakage are left out: those are taken off the counts altogether.
+ */
+const findInfraFailures = (
+  setups: readonly SetupBuilds[],
+  infraBuildIds: ReadonlySet<string>,
+  breakageBuildIds: ReadonlySet<string>
+): InfraFailure[] => {
+  const failures = new Map<string, InfraFailure>();
+  for (const { branch, pipeline, builds } of setups) {
+    for (const { buildId, buildNumber, outcome } of builds) {
+      if (outcome !== 'passed' && infraBuildIds.has(buildId) && !breakageBuildIds.has(buildId)) {
+        failures.set(buildId, { branch, ...(pipeline ? { pipeline } : {}), buildNumber });
+      }
+    }
+  }
+  return [...failures.values()];
+};
+
+/**
+ * The per-branch counts without the infra failures: each is a build that no longer counts as
+ * failed. It still counts as a build of its branch, or of its pipeline when judged on its own.
+ */
+const branchCountsWithoutInfraFailures = <T extends BranchCounts>(
+  counts: readonly T[],
+  infraFailures: readonly InfraFailure[]
+): T[] => {
+  const failuresByScope = new Map<string, number>();
+  for (const failure of infraFailures) {
+    const key = scopeKey(failure);
+    failuresByScope.set(key, (failuresByScope.get(key) ?? 0) + 1);
+  }
+  return counts.map((row) => ({
+    ...row,
+    failedBuilds: row.failedBuilds - (failuresByScope.get(scopeKey(row)) ?? 0),
+  }));
+};
+
+const infraFailuresReason = (infraFailures: readonly InfraFailure[]): string => {
+  const builds = infraFailures
+    .map(({ buildNumber }) => buildNumber)
+    .sort((a, b) => a - b)
+    .map((number) => `#${number}`)
+    .join(', ');
+  return infraFailures.length === 1
+    ? `below the thresholds without its infra failure (build ${builds})`
+    : `below the thresholds without its ${infraFailures.length} infra failures (builds ${builds})`;
 };
 
 /**
@@ -181,9 +212,9 @@ const infraFailuresReason = (builds: ReadonlyArray<{ buildNumber: number }>): st
  * one cause rather than being flakiness: a test in one up to its latest build is broken right now,
  * and one that clears the thresholds only with its past breakages is not flaky. Neither is one that
  * clears them only with its infra failures, the builds where every failure matches an infra
- * failure rule (`infraBuildIds`). A test that stopped failing on every branch it qualifies on, for
- * long enough to tell, is fixed. All four are dropped; any other test with breakages or infra
- * failures is kept, counted without their builds.
+ * failure rule (`infraBuildIds`): those don't count as failed builds. A test that stopped failing
+ * on every branch it qualifies on, for long enough to tell, is fixed. All four are dropped; any
+ * other test with breakages or infra failures is kept, counted without them.
  */
 export const checkFlakyTest = (
   setups: readonly SetupBuilds[],
@@ -201,23 +232,25 @@ export const checkFlakyTest = (
       reason: `broken right now, ${describeBreakage(ongoing)}`,
     };
   }
-  const infra = infraFailureBuilds(setups, infraBuildIds);
-  const excluded = [...breakageBuilds(breakages), ...infra];
-  const qualifying = qualifyingBranches(branchCountsExcluding(branchCounts, excluded), thresholds);
+  const breakageBuildIds = new Set(
+    breakages.flatMap(({ builds }) => builds.map(({ buildId }) => buildId))
+  );
+  const infraFailures = findInfraFailures(setups, infraBuildIds, breakageBuildIds);
+  const withoutBreakages = branchCountsWithout(branchCounts, breakages);
+  const qualifying = qualifyingBranches(
+    branchCountsWithoutInfraFailures(withoutBreakages, infraFailures),
+    thresholds
+  );
   if (qualifying.length === 0) {
-    if (excluded.length === 0) {
-      return { outcome: 'none' };
-    }
     // Flaky without its breakages alone: the infra failures are what it clears the thresholds with
-    const infraCause =
-      infra.length > 0 &&
-      qualifyingBranches(branchCountsWithout(branchCounts, breakages), thresholds).length > 0;
-    return infraCause
-      ? { outcome: 'dropped', cause: 'infra', reason: infraFailuresReason(infra) }
+    if (infraFailures.length > 0 && qualifyingBranches(withoutBreakages, thresholds).length > 0) {
+      return { outcome: 'dropped', cause: 'infra', reason: infraFailuresReason(infraFailures) };
+    }
+    return breakages.length === 0
+      ? { outcome: 'none' }
       : { outcome: 'dropped', cause: 'breakages', reason: breakagesReason(breakages) };
   }
 
-  const excludedBuildIds = new Set(excluded.map(({ buildId }) => buildId));
   const lastFailureByScope = new Map(
     lastFailures(setups).map((lastFailure) => [scopeKey(lastFailure), lastFailure])
   );
@@ -237,9 +270,14 @@ export const checkFlakyTest = (
     };
   }
 
-  return excludedBuildIds.size === 0
+  return breakages.length === 0 && infraFailures.length === 0
     ? { outcome: 'none' }
-    : { outcome: 'kept', excludedBuilds: excludedBuildIds.size, flakiestBranch: qualifying[0] };
+    : {
+        outcome: 'kept',
+        breakageBuilds: breakageBuildIds.size,
+        infraFailures: infraFailures.length,
+        flakiestBranch: qualifying[0],
+      };
 };
 
 /**
@@ -482,9 +520,16 @@ const buildReport = async (
         log.info(`Dropped ${name} from the report: ${check.reason}`);
       } else if (check.outcome === 'kept') {
         keptWithBreakages.set(row.testId, check);
+        const { breakageBuilds, infraFailures } = check;
+        const takenOff = [
+          breakageBuilds > 0 && `the ${breakageBuilds} builds of its breakages off its counts`,
+          infraFailures > 0 &&
+            `${infraFailures} infra ${infraFailures === 1 ? 'failure' : 'failures'} ` +
+              `off its failed builds`,
+        ].filter(Boolean);
         log.info(
           `Kept ${name}, flaky even without its breakages and infra failures; ` +
-            `took their ${check.excludedBuilds} builds off its counts`
+            `took ${takenOff.join(' and ')}`
         );
       }
     }
@@ -498,7 +543,7 @@ const buildReport = async (
         `${dropped.infra} flaky only because of their infra failures, ` +
         `${dropped.fixed} fixed: no failures in enough builds since their last one); ` +
         `kept ${keptWithBreakages.size} that are flaky even without their breakages and infra ` +
-        `failures, with those builds taken off their counts; ` +
+        `failures, counted without them; ` +
         `${unchanged} unchanged`
     );
   }
@@ -512,8 +557,8 @@ const buildReport = async (
       ? toEntry(
           {
             ...row,
-            builds: row.builds - kept.excludedBuilds,
-            failedBuilds: row.failedBuilds - kept.excludedBuilds,
+            builds: row.builds - kept.breakageBuilds,
+            failedBuilds: row.failedBuilds - kept.breakageBuilds - kept.infraFailures,
           },
           kept.flakiestBranch,
           metadata.get(row.testId)
