@@ -639,4 +639,13 @@ export const ConnectorIconsMap: Map<
     '.cortex_xdr',
     lazy(() => import(/* webpackChunkName: "connectorIconCortexXdr" */ './specs/cortex_xdr/icon')),
   ],
+  [
+    '.cisco_secure_access',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconciscosecureaccess" */ './specs/cisco_secure_access/icon'
+        )
+    ),
+  ],
 ]);

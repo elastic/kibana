@@ -14,6 +14,10 @@ import type { FileUploadResults } from '@kbn/file-upload-common';
 import { renderWithHomeContext } from '../../../test_utils';
 import { UploadFileSearch } from './upload_file_search';
 
+jest.mock('../../../hooks/use_elasticsearch_url', () => ({
+  useElasticsearchUrl: () => ({ url: 'https://my-project.es.example.com', isLoading: false }),
+}));
+
 const uploadResults: FileUploadResults = {
   index: 'national-parks',
   files: [
@@ -62,6 +66,30 @@ const renderSearch = (results: FileUploadResults = uploadResults) =>
 describe('UploadFileSearch', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    window.localStorage.clear();
+  });
+
+  it('shows the search as client code in the picked language', async () => {
+    renderSearch();
+
+    await userEvent.type(screen.getByTestId('elasticsearchHomeUploadFileSearchInput'), 'geysers');
+    expect(screen.queryByTestId('elasticsearchHomeUploadFileSearchLanguagePicker')).toBeNull();
+    await userEvent.click(screen.getByTestId('elasticsearchHomeUploadFileSearchCodeViewButton'));
+
+    const codeExample = screen.getByTestId('elasticsearchHomeUploadFileSearchCodeExample');
+    expect(codeExample).toHaveTextContent('"https://my-project.es.example.com"');
+    expect(codeExample).toHaveTextContent('index="national-parks"');
+    expect(codeExample).toHaveTextContent('"content": "geysers"');
+
+    await userEvent.click(screen.getByTestId('elasticsearchHomeUploadFileSearchLanguagePicker'));
+    await userEvent.click(
+      screen.getByTestId('elasticsearchHomeUploadFileSearchLanguageOption-curl')
+    );
+
+    expect(codeExample).toHaveTextContent(
+      'curl -X POST "https://my-project.es.example.com/national-parks/_search?pretty"'
+    );
+    expect(codeExample).toHaveTextContent('"content": "geysers"');
   });
 
   it('keeps the match query in the API example in sync with the search field', async () => {
@@ -82,6 +110,18 @@ describe('UploadFileSearch', () => {
       'summary'
     );
     expect(apiExample).toHaveTextContent('"summary": "best park for hiking"');
+  });
+
+  it('keeps the code view when switching search types', async () => {
+    renderSearch();
+
+    await userEvent.click(screen.getByTestId('elasticsearchHomeUploadFileSearchCodeViewButton'));
+    await userEvent.click(screen.getByTestId('elasticsearchHomeUploadFileSearchTab-exactMatch'));
+
+    expect(screen.getByTestId('elasticsearchHomeUploadFileSearchCodeExample')).toHaveTextContent(
+      'query={"term": {"name": ""}}'
+    );
+    expect(screen.queryByTestId('elasticsearchHomeUploadFileSearchApiExample')).toBeNull();
   });
 
   it('runs the match query and lists the ranked results', async () => {

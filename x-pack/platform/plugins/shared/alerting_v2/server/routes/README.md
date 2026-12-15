@@ -28,6 +28,6 @@ exhaustive to pin down directly than through a running stack:
   them, but they instantiate no route and mock no client.
 - the base route (`base_alerting_route.ts`) and request-validation helpers
   (`compute_route_validate.ts`, `zod_request_validation.ts`,
-  `deep_merge_route_options.ts`, `derive_error_code.ts`, `route_access.ts`);
+  `deep_merge_route_options.ts`, `route_access.ts`);
 - the OAS example payloads (`*_oas_examples.test.ts`), which assert the
   documented examples stay valid against their schemas.
