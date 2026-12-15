@@ -6,7 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { RuleCreateSearchSectionId } from './types';
+import type { RuleCreateSearchSectionId, RuleCreateSearchSectionResult } from './types';
 
 /** Sections in the order they are rendered in the dropdown. */
 export const RULE_CREATE_SEARCH_SECTION_IDS = [
@@ -16,6 +16,18 @@ export const RULE_CREATE_SEARCH_SECTION_IDS = [
 ] as const;
 
 export const MAX_RESULTS_PER_SECTION = 10;
+
+/** Section result for a section with nothing to show (hidden). */
+export const EMPTY_SECTION_RESULT: RuleCreateSearchSectionResult = {
+  items: [],
+  isLoading: false,
+};
+
+/** Section result for a section whose items are still loading. */
+export const LOADING_SECTION_RESULT: RuleCreateSearchSectionResult = {
+  items: [],
+  isLoading: true,
+};
 
 export const RULE_CREATE_SEARCH_SECTION_TITLES: Readonly<
   Record<RuleCreateSearchSectionId, string>
