@@ -636,6 +636,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconSupabase" */ './specs/supabase/icon')),
   ],
   [
+    '.cortex_xdr',
+    lazy(() => import(/* webpackChunkName: "connectorIconCortexXdr" */ './specs/cortex_xdr/icon')),
+  ],
+  [
     '.check_point_firewall',
     lazy(
       () =>
