@@ -5,11 +5,14 @@
  * 2.0.
  */
 
+import YAML from 'yaml';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
+import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { spaceTest as test } from '../../fixtures';
+import type { WorkflowDocument } from '../../fixtures/graph_rebuild/compare_rebuilt_workflow';
+import { flattenSteps } from '../../fixtures/graph_rebuild/compare_rebuilt_workflow';
 
-const EXPERIMENTAL_FEATURES_SETTING = 'workflows:experimentalFeatures';
 const INDEX_NAME = 'scout-national-parks-authoring';
 
 test.describe(
@@ -24,7 +27,7 @@ test.describe(
   () => {
     test.beforeAll(async ({ scoutSpace }) => {
       await scoutSpace.uiSettings.set({
-        [EXPERIMENTAL_FEATURES_SETTING]: true,
+        [WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID]: true,
       });
     });
 
@@ -33,7 +36,7 @@ test.describe(
     });
 
     test.afterAll(async ({ scoutSpace }) => {
-      await scoutSpace.uiSettings.unset(EXPERIMENTAL_FEATURES_SETTING);
+      await scoutSpace.uiSettings.unset(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID);
     });
 
     // Builds the "🏔️ National Parks Demo" shape entirely through graph
@@ -189,21 +192,24 @@ test.describe(
           .toContain('name: process_item');
         const yaml = await workflowEditor.getYamlEditorValue();
 
-        expect(yaml).toContain('type: manual');
-        for (const [name, type] of [
-          ['get_index', 'elasticsearch.indices.exists'],
-          ['check_if_index_exists', 'if'],
-          ['delete_index', 'elasticsearch.indices.delete'],
-          ['no_index_found', 'elasticsearch.indices.exists'],
-          ['create_parks_index', 'elasticsearch.indices.create'],
-          ['bulk_index_park_data', 'elasticsearch.bulk'],
-          ['search_park_data', 'elasticsearch.search'],
-          ['loop_over_results', 'foreach'],
-          ['process_item', 'elasticsearch.indices.exists'],
-        ]) {
-          expect(yaml).toContain(`name: ${name}`);
-          expect(yaml).toContain(`type: ${type}`);
-        }
+        // Each step has the type it was given, and is where it was inserted: a step on the wrong branch, or outside
+        // the loop, has another path.
+        const workflow: WorkflowDocument = YAML.parse(yaml);
+        const typeOfPath = Object.fromEntries(
+          flattenSteps(workflow.steps).map(({ path, step }) => [path, step.type])
+        );
+        expect(typeOfPath).toStrictEqual({
+          get_index: 'elasticsearch.indices.exists',
+          check_if_index_exists: 'if',
+          'check_if_index_exists > delete_index': 'elasticsearch.indices.delete',
+          'check_if_index_exists > else > no_index_found': 'elasticsearch.indices.exists',
+          create_parks_index: 'elasticsearch.indices.create',
+          bulk_index_park_data: 'elasticsearch.bulk',
+          search_park_data: 'elasticsearch.search',
+          loop_over_results: 'foreach',
+          'loop_over_results > process_item': 'elasticsearch.indices.exists',
+        });
+        expect(workflow.triggers?.map(({ type }) => type)).toStrictEqual(['manual']);
         // The optional field added-then-removed mid-flow must not have left
         // a `pipeline:` key behind on the bulk step.
         expect(yaml).not.toContain('pipeline:');
