@@ -187,6 +187,24 @@ describe('parseEisPriceCatalog', () => {
     ]);
   });
 
+  it("reads each row's unit and converts its price to USD per 1M tokens", () => {
+    const prices = parseEisPriceCatalog(
+      [
+        { ...row('input_google-gemini-4-neon', 0.002), unit: '1K Token' },
+        { ...row('output_google-gemini-4-neon', 10), unit: '1M Tokens' },
+        { ...row('cache-read_google-gemini-4-neon', 0.0000005), unit: '1 Token' },
+      ],
+      { effectiveAt }
+    );
+
+    expect(prices['google-gemini-4-neon']).toEqual({
+      input: 2,
+      cachedInput: 0.5,
+      cacheWrite: null,
+      output: 10,
+    });
+  });
+
   it('skips models without input or output prices, rows of other products and invalid rows', () => {
     const warnings: string[] = [];
     const prices = parseEisPriceCatalog(
@@ -194,7 +212,7 @@ describe('parseEisPriceCatalog', () => {
         row('input_openai-gpt-6-sol', 3),
         row('output_openai-gpt-6-sol', 14),
         row('input_input-only-model', 1),
-        { ...row('input_bad-unit-model', 1), unit: '1K Token' },
+        { ...row('input_bad-unit-model', 1), unit: '1 Image' },
         { id: 'global.inference-decide_typesafe-jev-1-13', product_type: 'inference' },
         { id: 'global.elasticsearch-ram', product_type: 'elasticsearch' },
       ],

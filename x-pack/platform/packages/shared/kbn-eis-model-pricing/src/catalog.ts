@@ -13,8 +13,13 @@ export const EIS_PRICE_CATALOG_URL = 'https://cloud.elastic.co/api/v1/prices/bas
 /** Upper bound on catalog rows read, so a malformed catalog cannot exhaust memory. */
 export const MAX_CATALOG_ROWS = 20_000;
 
-const TOKEN_UNIT = '1M Token';
+/** Prices in the table are USD per this many tokens, whatever unit a catalog row uses. */
+const TOKENS_PER_PRICE = 1_000_000;
 const MAX_ID_LENGTH = 512;
+const MAX_UNIT_LENGTH = 32;
+/** A catalog `unit` counting tokens, such as `1M Token`, `1K Token` or `1000 Tokens`. */
+const TOKEN_UNIT = /^(\d+(?:\.\d+)?)\s*([KM]?)\s+Tokens?$/i;
+const UNIT_MULTIPLIERS: Record<string, number> = { '': 1, K: 1_000, M: 1_000_000 };
 const MAX_DATE_LENGTH = 64;
 
 /**
@@ -85,6 +90,19 @@ const parseTier = (from: string | undefined, to: string | undefined): Tier | nul
   return null;
 };
 
+/** How many tokens a catalog `unit` prices, or null when it is not a token count. */
+const parseTokenUnit = (unit: unknown): number | null => {
+  if (typeof unit !== 'string' || unit.length > MAX_UNIT_LENGTH) {
+    return null;
+  }
+  const match = unit.trim().match(TOKEN_UNIT);
+  if (!match) {
+    return null;
+  }
+  const tokens = Number(match[1]) * UNIT_MULTIPLIERS[match[2].toUpperCase()];
+  return tokens > 0 ? tokens : null;
+};
+
 const parseRow = (row: unknown, effectiveMs: number, warn: (message: string) => void) => {
   if (!isRecord(row) || row.product_type !== 'inference' || typeof row.id !== 'string') {
     return null;
@@ -100,15 +118,16 @@ const parseRow = (row: unknown, effectiveMs: number, warn: (message: string) => 
   const tier = parseTier(from, to);
   const startMs = parseDate(row.start);
   const endMs = row.end === null ? null : parseDate(row.end);
-  const amount = row.unit_amount;
+  const unitTokens = parseTokenUnit(row.unit);
+  const unitAmount = row.unit_amount;
   if (
     tier === null ||
     startMs === null ||
     (row.end !== null && endMs === null) ||
-    row.unit !== TOKEN_UNIT ||
-    typeof amount !== 'number' ||
-    !Number.isFinite(amount) ||
-    amount < 0
+    unitTokens === null ||
+    typeof unitAmount !== 'number' ||
+    !Number.isFinite(unitAmount) ||
+    unitAmount < 0
   ) {
     warn(`Skipping catalog row "${row.id}": unexpected tier, dates, unit or amount`);
     return null;
@@ -116,6 +135,7 @@ const parseRow = (row: unknown, effectiveMs: number, warn: (message: string) => 
   if (startMs > effectiveMs || (endMs !== null && effectiveMs >= endMs)) {
     return null;
   }
+  const amount = unitAmount * (TOKENS_PER_PRICE / unitTokens);
   return { modelKey, operation: OPERATIONS[operationName], tier, amount, startMs };
 };
 
