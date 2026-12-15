@@ -15,7 +15,7 @@ import type {
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import { License } from '@kbn/license-api-guard-plugin/server';
-import { MINIMUM_LICENSE_TYPE, PLUGIN_ID, PLUGIN_NAME } from '../common';
+import { MINIMUM_LICENSE_TYPE, PLUGIN_ID, PLUGIN_NAME, QUERY_LOG_DATA_STREAM } from '../common';
 import { registerDataSetsRoutes } from './routes/register_routes';
 import { registerUiSettings } from './ui_settings';
 import type { DataFederationConfigType } from './config';
@@ -38,7 +38,7 @@ export class DataFederationServerPlugin implements Plugin<
   }
 
   public setup(
-    { http, uiSettings, docLinks }: CoreSetup,
+    { http, uiSettings, docLinks, getStartServices }: CoreSetup,
     { features }: { features: FeaturesPluginSetup }
   ) {
     if (!this.config.enabled) {
@@ -58,10 +58,19 @@ export class DataFederationServerPlugin implements Plugin<
           requiredClusterPrivileges: ['manage'],
           ui: ['manageFederatedData'],
         },
+        {
+          // Also requires `manage` so read access to the query log alone does not grant the app.
+          requiredClusterPrivileges: ['manage'],
+          requiredIndexPrivileges: { [QUERY_LOG_DATA_STREAM]: ['read'] },
+          ui: ['queryLogAccess'],
+        },
       ],
     });
 
-    registerDataSetsRoutes(http.createRouter(), this.license, this.config);
+    registerDataSetsRoutes(http.createRouter(), this.license, this.config, {
+      logger: this.logger,
+      getSavedObjects: async () => (await getStartServices())[0].savedObjects,
+    });
   }
 
   public start(_core: CoreStart, { licensing }: { licensing: LicensingPluginStart }) {

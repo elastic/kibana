@@ -183,6 +183,34 @@
         "line": 27,
         "column": 9
       }
+    },
+    {
+      "id": "1326b60dc3b5f1e-76cb19f465341ac",
+      "title": "ES|QL Data Federation — usage stats dashboard hides the Usage stats button without read access to the query log",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/ui/tests/data_federation_usage_dashboard.spec.ts",
+        "line": 20,
+        "column": 91
+      }
+    },
+    {
+      "id": "1326b60dc3b5f1e-1f3ae9433b8a4cc",
+      "title": "ES|QL Data Federation — usage stats dashboard opens the usage dashboard from the Usage stats button",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/data_federation/test/scout_data_federation/ui/tests/data_federation_usage_dashboard.spec.ts",
+        "line": 27,
+        "column": 18
+      }
     }
   ]
 }

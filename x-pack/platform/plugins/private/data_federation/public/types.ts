@@ -15,6 +15,8 @@ import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 import type { FederatedIdentityClusterInfo } from './create_data_source_flyout/federated_identity_cluster_info';
 import type { DataSourcesClient } from './data_sources_client';
 import type { DiscoverEsqlLinkParams } from './get_discover_locator';
+import type { DashboardLinkParams } from './get_dashboard_locator';
+import type { UsageDashboardClient } from './usage_dashboard_client';
 import type { DatasetsClient } from './datasets_client';
 import type { ServiceRegistry } from './service_registry';
 import type { ReportUiCounter } from './ui_counters';
@@ -44,6 +46,9 @@ export interface DataFederationKibanaServices {
   toasts: ToastsStart;
   docLinks: DocLinksStart;
   discoverLocator?: LocatorPublic<DiscoverEsqlLinkParams>;
+  dashboardLocator?: LocatorPublic<DashboardLinkParams>;
+  usageDashboardClient: UsageDashboardClient;
+  queryLogAccess: boolean;
   cloudInfo?: FederatedIdentityClusterInfo;
   featureFlags?: FederatedDataFeatureFlags;
   serviceRegistry: ServiceRegistry;

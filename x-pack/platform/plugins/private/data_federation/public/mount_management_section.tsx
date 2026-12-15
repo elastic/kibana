@@ -14,12 +14,15 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 
+import { PLUGIN_ID } from '../common';
 import { Main } from './main';
 import type { FederatedIdentityClusterInfo } from './create_data_source_flyout/federated_identity_cluster_info';
 import type { DataFederationKibanaServices, FederatedDataFeatureFlags } from './types';
 import { DataSourcesClient } from './data_sources_client';
 import { DatasetsClient } from './datasets_client';
 import { getDiscoverLocator } from './get_discover_locator';
+import { getDashboardLocator } from './get_dashboard_locator';
+import { UsageDashboardClient } from './usage_dashboard_client';
 import { createServiceRegistry } from './service_registry';
 import { createReportUiCounter } from './ui_counters';
 
@@ -52,6 +55,9 @@ export const mountManagementSection = (
     toasts: coreStart.notifications.toasts,
     docLinks: coreStart.docLinks,
     discoverLocator: getDiscoverLocator(coreStart.application.capabilities, share),
+    dashboardLocator: getDashboardLocator(coreStart.application.capabilities, share),
+    usageDashboardClient: new UsageDashboardClient(coreStart.http),
+    queryLogAccess: coreStart.application.capabilities[PLUGIN_ID]?.queryLogAccess === true,
     cloudInfo,
     featureFlags: {
       enableGoogleCloudStorageDataSourceType,
