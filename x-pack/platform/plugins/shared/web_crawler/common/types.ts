@@ -68,6 +68,8 @@ export interface WebCrawlIndicesResponse {
 
 export interface WebCrawlListResponse {
   crawls: WebCrawl[];
+  /** False when the server has no `webCrawl.run` workflow step for a schedule to run */
+  canSchedule: boolean;
 }
 
 export type WebCrawlScheduleUnit = 'h' | 'd';

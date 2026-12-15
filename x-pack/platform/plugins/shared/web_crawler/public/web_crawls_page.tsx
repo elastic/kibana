@@ -38,6 +38,7 @@ export const WebCrawlsPage = () => {
   const { docLinks, share } = useKibana<WebCrawlerServices>().services;
   const {
     crawls,
+    canSchedule: hasCrawlStep,
     isLoading,
     listErrorMessage,
     startCrawl,
@@ -51,7 +52,7 @@ export const WebCrawlsPage = () => {
   } = useWebCrawls();
   const {
     canRead: canReadSchedules,
-    canCreate: canSchedule,
+    canCreate: canCreateWorkflows,
     schedules,
     listErrorMessage: schedulesErrorMessage,
     createSchedule,
@@ -142,7 +143,7 @@ export const WebCrawlsPage = () => {
         <WebCrawlsTable
           crawls={crawls}
           isLoading={isLoading}
-          canSchedule={canSchedule}
+          canSchedule={hasCrawlStep && canCreateWorkflows}
           isActing={isActing}
           getIndexUrl={getIndexUrl}
           getWorkflowUrl={getWorkflowUrl}

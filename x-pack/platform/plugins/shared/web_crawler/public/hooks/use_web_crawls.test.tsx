@@ -40,7 +40,8 @@ describe('useWebCrawls', () => {
 
   const renderWebCrawls = () => renderHook(() => useWebCrawls(), { wrapper: createWrapper() });
 
-  const mockList = (...crawls: WebCrawl[]) => http.get.mockResolvedValue({ crawls });
+  const mockList = (...crawls: WebCrawl[]) =>
+    http.get.mockResolvedValue({ crawls, canSchedule: true });
 
   const renderLoadedWebCrawls = async (...crawls: WebCrawl[]) => {
     mockList(...crawls);

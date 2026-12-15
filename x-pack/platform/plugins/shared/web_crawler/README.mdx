@@ -23,7 +23,7 @@ Elasticsearch and vector database serverless project types set it.
 The crawler is still in development, so everything it offers is also behind the
 `webCrawler.enabled` feature flag, which is off by default. While it is off the page and its
 navigation link are hidden and the routes answer 404. The workflow step is only registered when the
-flag is on at startup. To turn it on locally:
+flag is on at startup, and the page only offers scheduling when the step is registered. To turn it on locally:
 
 ```yaml
 xpack.webCrawler.enabled: true

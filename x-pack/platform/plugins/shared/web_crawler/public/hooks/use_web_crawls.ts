@@ -78,6 +78,7 @@ export const useWebCrawls = () => {
 
   return {
     crawls: data?.crawls ?? [],
+    canSchedule: data?.canSchedule ?? false,
     isLoading,
     listErrorMessage: getWebCrawlErrorMessage(listError),
     startCrawl: start.mutate,

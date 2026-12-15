@@ -88,7 +88,8 @@ describe('getWebCrawlStepDefinition', () => {
   let definition: StepDefinition;
 
   const createStartContext = (
-    input: StepInput = { url: CRAWL_URL, inference_id: '.jina-reader' }
+    input: StepInput = { url: CRAWL_URL, inference_id: '.jina-reader' },
+    abortSignal: AbortSignal = new AbortController().signal
   ) =>
     ({
       input,
@@ -104,7 +105,7 @@ describe('getWebCrawlStepDefinition', () => {
         renderInputTemplate: jest.fn(),
       },
       logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
-      abortSignal: new AbortController().signal,
+      abortSignal,
       stepId: 'crawl',
       stepType: WEB_CRAWL_STEP_ID,
     }) as unknown as StartContext;
@@ -117,11 +118,11 @@ describe('getWebCrawlStepDefinition', () => {
 
   const getExpectedDeps = () => ({ esClient: scopedEsClient, storage, taskManager, logger });
 
-  const start = (input?: StepInput) => {
+  const start = (input?: StepInput, abortSignal?: AbortSignal) => {
     if (!definition.start) {
       throw new Error('Expected the step to define a start phase');
     }
-    return definition.start(createStartContext(input));
+    return definition.start(createStartContext(input, abortSignal));
   };
 
   const poll = (state: StepState = { crawl_id: CRAWL_ID }) =>
@@ -237,6 +238,18 @@ describe('getWebCrawlStepDefinition', () => {
       mockStartCrawl.mockRejectedValue(error);
 
       await expect(start()).rejects.toBe(error);
+    });
+
+    it('stops the crawl when the workflow was canceled while it started', async () => {
+      const controller = new AbortController();
+      mockStartCrawl.mockImplementation(async () => {
+        controller.abort();
+        return RUNNING;
+      });
+
+      await start(undefined, controller.signal);
+
+      expect(mockCancelCrawl).toHaveBeenCalledWith(getExpectedDeps(), CRAWL_ID);
     });
   });
 

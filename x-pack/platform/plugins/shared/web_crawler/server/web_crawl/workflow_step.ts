@@ -50,9 +50,10 @@ export const getWebCrawlStepDefinition = ({ getStartServices, logger }: WebCrawl
   return createPollServerStepDefinition({
     ...webCrawlStepCommonDefinition,
     stateSchema,
-    start: async ({ input, contextManager }) => {
+    start: async ({ input, contextManager, abortSignal }) => {
       const { workflow, execution } = contextManager.getContext();
-      const crawl = await startCrawl(await getServiceDeps(contextManager), {
+      const deps = await getServiceDeps(contextManager);
+      const crawl = await startCrawl(deps, {
         request: contextManager.getFakeRequest(),
         url: input.url,
         maxDepth: input.max_depth ?? WEB_CRAWL_DEFAULT_MAX_DEPTH,
@@ -67,6 +68,10 @@ export const getWebCrawlStepDefinition = ({ getStartServices, logger }: WebCrawl
         startedBy: execution.executedBy,
         workflowId: workflow.id,
       });
+      // `onCancel` has no crawl to stop when the workflow is canceled while the crawl starts
+      if (abortSignal.aborted) {
+        await cancelCrawl(deps, crawl.id);
+      }
       return { state: { crawl_id: crawl.id } };
     },
     poll: async ({ state, contextManager }) => {

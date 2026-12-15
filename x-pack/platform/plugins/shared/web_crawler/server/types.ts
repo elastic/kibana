@@ -10,7 +10,10 @@ import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
-import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
+import type {
+  WorkflowsExtensionsServerPluginSetup,
+  WorkflowsExtensionsServerPluginStart,
+} from '@kbn/workflows-extensions/server';
 
 export interface WebCrawlerServerSetupDependencies {
   features: FeaturesPluginSetup;
@@ -20,4 +23,5 @@ export interface WebCrawlerServerSetupDependencies {
 
 export interface WebCrawlerServerStartDependencies {
   taskManager: TaskManagerStartContract;
+  workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
 }
