@@ -59,8 +59,18 @@ const unwrap = <T>(body: unknown): T =>
     : body) as T;
 
 interface InsertBody {
-  reply?: true | { success?: boolean; validation_errors?: unknown[] };
+  reply?: { success?: boolean; validation_errors?: unknown[] };
 }
+
+/** Why Cortex XDR did not confirm an insert: the refused indicators, or the answer itself. */
+const insertRefusal = (body: InsertBody | undefined): string => {
+  const reply = body?.reply;
+  if (reply?.validation_errors?.length) {
+    return JSON.stringify(reply.validation_errors).slice(0, 500);
+  }
+  if (typeof reply === 'object' && reply !== null) return 'no indicator was accepted';
+  return JSON.stringify(body ?? null).slice(0, 500);
+};
 
 const toVendorIndicator = (indicator: IndicatorInput) =>
   Object.fromEntries(
@@ -259,12 +269,9 @@ export const investigationActions: ConnectorSpec['actions'] = {
         stateChanging: { action: 'insertIndicators', check: 'getIndicators' },
       });
       const reply = body?.reply;
-      if (reply === true) return { success: true, validation_errors: [] };
       if (reply?.success !== true) {
         throw new Error(
-          `insertIndicators: Cortex XDR did not confirm the change: ${JSON.stringify(
-            reply?.validation_errors ?? body ?? null
-          ).slice(0, 500)}`
+          `insertIndicators: Cortex XDR did not confirm the change: ${insertRefusal(body)}`
         );
       }
       return { success: true, validation_errors: reply.validation_errors ?? [] };

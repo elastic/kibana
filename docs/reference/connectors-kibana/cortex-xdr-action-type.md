@@ -177,7 +177,7 @@ List actions return one page of up to `maxResults` rows (1 to 100, default 100).
 :   Update the status, severity, assignee, or notes of one case. To resolve a case, set `status` to `Resolved` and give `resolveReason`. An empty `userSeverity` clears the manual severity. Parameters: `caseId` (required), `status`, `resolveReason`, `resolveComment`, `userSeverity`, `assignedUser`, `notes` (at least one).
 
 `updateIssue`
-:   Update the status, severity, or resolution of issues. The action updates the issues in the order given. At the first failed update, it stops and returns the IDs in `succeeded`, `failed`, and `notAttempted`. When the first update fails, nothing changed and the action fails. To resolve issues, set `status` to `Resolved` and give `resolutionReason`. Parameters: `issueIds` (required, 1 to 50), `status`, `severity`, `resolutionReason`, `resolutionComment` (at least one).
+:   Update the status, severity, or resolution of issues. The action updates the issues in the order given. At the first failed update, it stops and returns the IDs in `succeeded`, `failed`, `uncertain`, and `notAttempted`. An ID in `failed` got an HTTP 4xx answer and didn't change. An ID in `uncertain` got an HTTP 5xx answer or no answer, so the update might have been applied: check it with `getIssues` before you send it again. When the first update fails, the action fails. After an HTTP 4xx answer, nothing changed. After an HTTP 5xx answer or no answer, the update might have been applied, and the error message says so. To resolve issues, set `status` to `Resolved` and give `resolutionReason`. Parameters: `issueIds` (required, 1 to 50), `status`, `severity`, `resolutionReason`, `resolutionComment` (at least one).
 
 ### XQL, indicators, audit logs, and users [cortex-xdr-investigation-actions]
 
@@ -191,7 +191,7 @@ List actions return one page of up to `maxResults` rows (1 to 100, default 100).
 :   List IOCs by value, type, or severity. Severities use the API names `SEV_010_INFO`, `SEV_020_LOW`, `SEV_030_MEDIUM`, `SEV_040_HIGH`, and `SEV_050_CRITICAL`. Parameters: `indicator`, `type`, `severity`, `extendedView`, `searchFrom`, `maxResults`.
 
 `insertIndicators` _(Not exposed to agents)_
-:   Insert IOCs. Returns `success` and `validation_errors`, the indicators that Cortex XDR refused. The action fails when Cortex XDR rejects all the indicators. Parameters: `indicators` (required, 1 to 1,000, each with `indicator`, `type`, and `severity`: `INFO`, `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL`).
+:   Insert IOCs. Returns `success` and `validation_errors`, the indicators that Cortex XDR refused. The action fails when Cortex XDR rejects all the indicators. Parameters: `indicators` (required, 1 to 1,000, each with `indicator`, `type`, and `severity`: `INFO`, `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL`). The optional `expirationDate` of an indicator takes epoch milliseconds. Cortex XDR also accepts `Never`, which this connector doesn't offer.
 
 `getAuditLogs`
 :   Read the management audit log (what users and API keys did) or the agent audit log (reports from endpoint agents). Parameters: `logType` (required: `management` or `agent`), `timestampFrom`, `timestampTo`, `types`, `subTypes`, `results`, `emails` (management log only), `endpointIds` (agent log only), `searchFrom`, `maxResults`.

@@ -287,6 +287,20 @@ describe('Cortex XDR investigation actions', () => {
       );
     });
 
+    it('says no indicator was accepted when Cortex XDR refuses without validation errors', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce({ data: { reply: { success: false, validation_errors: [] } } });
+      await expect(
+        runAction(ctx, 'insertIndicators', {
+          indicators: [{ indicator: '1.2.3.4', type: 'IP', severity: 'LOW' }],
+        })
+      ).rejects.toThrow(
+        new Error(
+          'insertIndicators: Cortex XDR did not confirm the change: no indicator was accepted'
+        )
+      );
+    });
+
     it('refuses an indicator without severity or with a type insert_jsons does not take', () => {
       const parse = (indicator: unknown) =>
         CortexXdr.actions.insertIndicators.input.parse({ indicators: [indicator] });

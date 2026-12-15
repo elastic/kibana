@@ -91,15 +91,23 @@ const updateCase = async (ctx: ActionContext, input: UpdateCaseInput) => {
 
 interface IssueResult {
   issueId: number;
-  outcome: 'updated' | 'failed' | 'notAttempted';
+  outcome: 'updated' | 'failed' | 'uncertain' | 'notAttempted';
   status?: number;
   error?: string;
 }
 
+/** An HTTP 5xx or a request without an answer may already have been applied; a 4xx was refused. */
+const mayHaveApplied = (error: unknown): boolean => {
+  const status = (error as { response?: { status?: number } }).response?.status;
+  return status === undefined || status >= 500;
+};
+
 /**
  * One request per issue id, one after another (the API has no bulk route). The first failure
- * stops the loop and the results so far are returned; when the first request fails nothing was
- * changed, so its error is thrown.
+ * stops the loop and the results so far are returned: an HTTP 4xx is failed (not changed), an
+ * HTTP 5xx or no answer is uncertain (it may have been applied). When the first request fails its
+ * error is thrown: after a 4xx nothing was changed; after a 5xx or no answer the update may have
+ * been applied, and the message says so.
  */
 const updateIssues = async (ctx: ActionContext, input: UpdateIssueInput) => {
   const updateData = definedFields({
@@ -111,7 +119,7 @@ const updateIssues = async (ctx: ActionContext, input: UpdateIssueInput) => {
   const ids = [...new Set(input.issueIds)];
   const results: IssueResult[] = [];
   for (const issueId of ids) {
-    if (results.some((result) => result.outcome === 'failed')) {
+    if (results.some((result) => result.outcome === 'failed' || result.outcome === 'uncertain')) {
       results.push({ issueId, outcome: 'notAttempted' });
       continue;
     }
@@ -127,7 +135,7 @@ const updateIssues = async (ctx: ActionContext, input: UpdateIssueInput) => {
       const status = (error as { response?: { status?: number } }).response?.status;
       results.push({
         issueId,
-        outcome: 'failed',
+        outcome: mayHaveApplied(error) ? 'uncertain' : 'failed',
         ...(status !== undefined ? { status } : {}),
         error: (error as Error).message,
       });
@@ -139,6 +147,7 @@ const updateIssues = async (ctx: ActionContext, input: UpdateIssueInput) => {
     results,
     succeeded: idsWith('updated'),
     failed: idsWith('failed'),
+    uncertain: idsWith('uncertain'),
     notAttempted: idsWith('notAttempted'),
   };
 };
@@ -225,7 +234,7 @@ export const caseActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'destroy',
     description:
-      'Update the status, severity or resolution of 1 to 50 issues, one request per id in order. Stops at the first failure and returns succeeded, failed and notAttempted ids; throws when the first update fails.',
+      'Update the status, severity or resolution of 1 to 50 issues, one request per id in order. Stops at the first failure and returns succeeded, failed (HTTP 4xx, not changed), uncertain (HTTP 5xx or no answer, may have been applied: check getIssues before sending it again) and notAttempted ids; throws when the first update fails.',
     input: UpdateIssueInputSchema,
     handler: async (ctx, input: UpdateIssueInput) => updateIssues(ctx, input),
   },

@@ -268,9 +268,55 @@ describe('Cortex XDR case actions', () => {
         ],
         succeeded: [11],
         failed: [12],
+        uncertain: [],
         notAttempted: [13],
       });
     });
+
+    it.each([
+      [
+        'an HTTP 500',
+        httpError(500, { reply: { err_msg: 'boom' } }),
+        {
+          status: 500,
+          error:
+            'Cortex XDR request to /issue/12 failed (HTTP 500): boom. The request may already have been dispatched: check getIssues before sending it again.',
+        },
+      ],
+      [
+        'no answer',
+        Object.assign(new Error('timeout of 1000ms exceeded'), {
+          isAxiosError: true,
+          code: 'ECONNABORTED',
+        }),
+        {
+          error:
+            'updateIssue may already have been dispatched: Cortex XDR did not answer (ECONNABORTED). Check getIssues before sending it again.',
+        },
+      ],
+    ])(
+      'returns a later id that gets %s as uncertain, not failed',
+      async (_label, failure, detail) => {
+        const { ctx, request } = createContext();
+        request.mockResolvedValueOnce({ status: 204, data: '' }).mockRejectedValueOnce(failure);
+        const result = await runAction(ctx, 'updateIssue', {
+          issueIds: [11, 12, 13],
+          status: 'New',
+        });
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(result).toEqual({
+          results: [
+            { issueId: 11, outcome: 'updated' },
+            { issueId: 12, outcome: 'uncertain', ...detail },
+            { issueId: 13, outcome: 'notAttempted' },
+          ],
+          succeeded: [11],
+          failed: [],
+          uncertain: [12],
+          notAttempted: [13],
+        });
+      }
+    );
 
     it('throws when the first update fails, so nothing changed', async () => {
       const { ctx, request } = createContext();
