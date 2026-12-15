@@ -14,6 +14,7 @@ import { requiresDelegatedIdentity, toWorkflowExecutionEngineModel } from '@kbn/
 import {
   getManagedWorkflowDefinition,
   getManagedWorkflowDefinitions,
+  getManagedWorkflowSelectorVisibilityContext,
   getManagedWorkflowVisibilityContexts,
   type ManagedWorkflowDefinition,
   type ManagedWorkflowId,
@@ -1583,6 +1584,11 @@ export class ManagedWorkflowsService {
   }
 
   private getManagedVisibilityContexts(definition: ManagedWorkflowDefinition): string[] {
-    return getManagedWorkflowVisibilityContexts(definition.visibility);
+    return [
+      ...getManagedWorkflowVisibilityContexts(definition.visibility),
+      ...(definition.callableFromUnmanaged
+        ? [getManagedWorkflowSelectorVisibilityContext('workflow_execute')]
+        : []),
+    ];
   }
 }
