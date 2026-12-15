@@ -8,9 +8,18 @@
  */
 
 import { of } from 'rxjs';
+import type { Observable } from 'rxjs';
+import { coreMock } from '@kbn/core/public/mocks';
+import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
+import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
+import type { ESQLSearchResponse } from '@kbn/es-types';
+import type { ESQLControlVariable } from '@kbn/esql-types';
 import { ESQLVariableType } from '@kbn/esql-types';
 import { getESQLTimeField } from '@kbn/esql-utils';
 import { EsqlQueryParser } from './esql_query_parser';
+import { SearchAPI } from './search_api';
+import { TimeCache } from './time_cache';
+import type { Bool, Data, EsqlUrlObject, UrlObject } from './types';
 
 jest.mock('@kbn/esql-utils', () => ({
   ...jest.requireActual('@kbn/esql-utils'),
@@ -27,34 +36,60 @@ const mockFilters = {
   },
 };
 
-function createParser(min = rangeStart, max = rangeEnd, dashboardCtx = {}, esqlVariables) {
-  const timeCache = {
-    getTimeBounds: () => ({ min, max }),
-  };
+type EsqlRequests = Parameters<EsqlQueryParser['populateData']>[0];
 
-  const searchAPI = {
-    searchEsql: jest.fn(() => of([])),
-  };
+function createParser(
+  min = rangeStart,
+  max = rangeEnd,
+  dashboardCtx: Bool = {},
+  esqlVariables?: ESQLControlVariable[]
+) {
+  const dataPluginStart = dataPluginMock.createStartContract();
+
+  const timeCache = new TimeCache(dataPluginStart.query.timefilter.timefilter, 0);
+  jest.spyOn(timeCache, 'getTimeBounds').mockImplementation(() => ({ min, max }));
+
+  const searchAPI = new SearchAPI({
+    search: dataPluginStart.search,
+    indexPatterns: dataViewPluginMocks.createStartContract(),
+    uiSettings: coreMock.createStart().uiSettings,
+  });
+  // searchEsql declares DSL raw responses, but ES|QL ones come back and the parser reads them untyped.
+  const searchEsql: jest.SpyInstance<
+    Observable<Array<{ name: string; rawResponse: unknown }>>,
+    Parameters<SearchAPI['searchEsql']>
+  > = jest.spyOn(searchAPI, 'searchEsql').mockImplementation(() => of([]));
 
   const onWarning = jest.fn();
 
-  const parser = new EsqlQueryParser(timeCache, searchAPI, dashboardCtx, onWarning, esqlVariables);
-  parser.$$$warnCount = 0;
-  parser._onWarning = (...args) => {
-    parser.$$$warnCount++;
-    onWarning(...args);
-  };
+  const parser = Object.assign(
+    new EsqlQueryParser(
+      timeCache,
+      searchAPI,
+      dashboardCtx,
+      (...args: string[]) => {
+        parser.$$$warnCount++;
+        onWarning(...args);
+      },
+      esqlVariables
+    ),
+    { $$$warnCount: 0 }
+  );
 
-  return { parser, searchAPI, onWarning };
+  return { parser, searchAPI: { searchEsql }, onWarning };
 }
+
+// Vega specs are untyped JSON, so parseUrl validates `query` at runtime.
+const parseUntypedUrl = (parser: EsqlQueryParser, dataObject: Data, url: UrlObject) =>
+  parser.parseUrl(dataObject, url as EsqlUrlObject);
 
 jest.mock('../services', () => ({
   getHttp: jest.fn(() => ({})),
 }));
 
 beforeEach(() => {
-  getESQLTimeField.mockReset();
-  getESQLTimeField.mockResolvedValue(undefined);
+  jest.mocked(getESQLTimeField).mockReset();
+  jest.mocked(getESQLTimeField).mockResolvedValue(undefined);
 });
 
 describe('EsqlQueryParser.parseUrl', () => {
@@ -80,7 +115,7 @@ describe('EsqlQueryParser.parseUrl', () => {
       '%type%': 'esql',
     };
 
-    expect(() => parser.parseUrl(dataObject, url)).toThrow(/requires a.*query.*parameter/);
+    expect(() => parseUntypedUrl(parser, dataObject, url)).toThrow(/requires a.*query.*parameter/);
   });
 
   test('should throw error when query is not a string', () => {
@@ -91,7 +126,7 @@ describe('EsqlQueryParser.parseUrl', () => {
       query: { invalid: 'object' },
     };
 
-    expect(() => parser.parseUrl(dataObject, url)).toThrow(/requires a.*query.*parameter/);
+    expect(() => parseUntypedUrl(parser, dataObject, url)).toThrow(/requires a.*query.*parameter/);
   });
 
   test('should throw error when query is empty', () => {
@@ -183,7 +218,7 @@ describe('EsqlQueryParser.populateData', () => {
 
     searchAPI.searchEsql.mockReturnValue(of(mockResponse));
 
-    const requests = [
+    const requests: EsqlRequests = [
       {
         url: { query: 'FROM logs-* | STATS count=COUNT() BY country' },
         dataObject: { name: 'test_query' },
@@ -221,7 +256,7 @@ describe('EsqlQueryParser.populateData', () => {
 
     searchAPI.searchEsql.mockReturnValue(of(mockResponse));
 
-    const requests = [
+    const requests: EsqlRequests = [
       {
         url: { query: 'FROM logs-* | STATS total=COUNT()' },
         dataObject: { name: 'query1' },
@@ -324,7 +359,7 @@ describe('EsqlQueryParser.populateData', () => {
 
     searchAPI.searchEsql.mockReturnValue(of(mockResponse));
 
-    const requests = [
+    const requests: EsqlRequests = [
       {
         url: {
           query: 'FROM logs-* | STATS count=COUNT()',
@@ -341,7 +376,7 @@ describe('EsqlQueryParser.populateData', () => {
   });
 
   test('applies both time params and a DSL time filter for BUCKET queries', async () => {
-    getESQLTimeField.mockResolvedValue('timestamp');
+    jest.mocked(getESQLTimeField).mockResolvedValue('timestamp');
 
     const { parser, searchAPI } = createParser(rangeStart, rangeEnd);
     const dataObject = { name: 'bucket_query' };
@@ -392,7 +427,7 @@ describe('EsqlQueryParser.populateData', () => {
   });
 
   test('applies a DSL time filter on the default time field when %timefield% is absent', async () => {
-    getESQLTimeField.mockResolvedValue('timestamp');
+    jest.mocked(getESQLTimeField).mockResolvedValue('timestamp');
 
     const { parser, searchAPI } = createParser(rangeStart, rangeEnd);
     const dataObject = { name: 'default_time_query' };
@@ -437,7 +472,7 @@ describe('EsqlQueryParser.populateData', () => {
   });
 
   test('does not apply a time filter when no default time field exists', async () => {
-    getESQLTimeField.mockResolvedValue(undefined);
+    jest.mocked(getESQLTimeField).mockResolvedValue(undefined);
 
     const { parser, searchAPI } = createParser(rangeStart, rangeEnd);
     const dataObject = { name: 'no_time_query' };
@@ -562,7 +597,7 @@ describe('EsqlQueryParser.populateData', () => {
   test('should handle empty results', async () => {
     const { parser, searchAPI } = createParser();
 
-    const mockResponse = [
+    const mockResponse: Array<{ name: string; rawResponse: ESQLSearchResponse }> = [
       {
         name: 'empty_query',
         rawResponse: {
@@ -574,7 +609,7 @@ describe('EsqlQueryParser.populateData', () => {
 
     searchAPI.searchEsql.mockReturnValue(of(mockResponse));
 
-    const requests = [
+    const requests: EsqlRequests = [
       {
         url: { query: 'FROM logs-* | STATS count=COUNT() | WHERE count > 999999' },
         dataObject: { name: 'empty_query' },
@@ -601,7 +636,7 @@ describe('EsqlQueryParser.populateData', () => {
 
     searchAPI.searchEsql.mockReturnValue(of(mockResponse));
 
-    const requests = [
+    const requests: EsqlRequests = [
       {
         url: { query: 'FROM logs-*', dropNullColumns: false },
         dataObject: { name: 'test' },
@@ -622,7 +657,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     const query = 'FROM logs-* | WHERE @timestamp >= ?_tstart';
     const url = { query };
 
-    const result = parser._injectNamedParams(query, url);
+    const result = parser['_injectNamedParams'](query, url);
 
     expect(result.query).toBe(query);
     expect(result.params).toHaveLength(1);
@@ -636,7 +671,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     const query = 'FROM logs-* | WHERE @timestamp <= ?_tend';
     const url = { query };
 
-    const result = parser._injectNamedParams(query, url);
+    const result = parser['_injectNamedParams'](query, url);
 
     expect(result.query).toBe(query);
     expect(result.params).toHaveLength(1);
@@ -650,7 +685,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     const query = 'FROM logs-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend';
     const url = { query };
 
-    const result = parser._injectNamedParams(query, url);
+    const result = parser['_injectNamedParams'](query, url);
 
     expect(result.params).toHaveLength(2);
     expect(result.params[0]._tstart).toBe(new Date(1000000).toISOString());
@@ -663,7 +698,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     const query = 'FROM logs-* | STATS count=COUNT()';
     const url = { query };
 
-    const result = parser._injectNamedParams(query, url);
+    const result = parser['_injectNamedParams'](query, url);
 
     expect(result.params).toHaveLength(0);
   });
@@ -677,7 +712,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
       query: 'FROM logs-* | STATS count=COUNT()',
     });
 
-    parser._injectNamedParams(url.query, url);
+    parser['_injectNamedParams'](url.query, url);
 
     expect(parser.$$$warnCount).toBe(0);
   });
@@ -691,7 +726,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
       params: [{ level: 'ERROR' }],
     };
 
-    const result = parser._injectNamedParams(query, url);
+    const result = parser['_injectNamedParams'](query, url);
 
     expect(result.params).toHaveLength(1);
     expect(result.params[0]).toEqual({ level: 'ERROR' });
@@ -706,7 +741,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
       params: [{ level: 'ERROR' }],
     };
 
-    const result = parser._injectNamedParams(query, url);
+    const result = parser['_injectNamedParams'](query, url);
 
     expect(result.params).toHaveLength(2);
     expect(result.params[0]).toHaveProperty('_tstart');
@@ -719,7 +754,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     const query = 'FROM logs-* | WHERE @timestamp >= ?_TSTART AND @timestamp <= ?_TEND';
     const url = { query };
 
-    const result = parser._injectNamedParams(query, url);
+    const result = parser['_injectNamedParams'](query, url);
 
     expect(result.params).toHaveLength(2);
     expect(result.params[0]).toHaveProperty('_tstart');
@@ -732,7 +767,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     ]);
 
     const query = 'FROM logs-* | WHERE machine.os.keyword == ?fizzbuzz';
-    const result = parser._injectNamedParams(query, { query });
+    const result = parser['_injectNamedParams'](query, { query });
 
     expect(result.query).toBe(query);
     expect(result.params).toEqual([{ fizzbuzz: 'ios' }]);
@@ -745,7 +780,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     ]);
 
     const query = 'FROM logs-* | WHERE machine.os.keyword == ?fizzbuzz';
-    const result = parser._injectNamedParams(query, { query });
+    const result = parser['_injectNamedParams'](query, { query });
 
     expect(result.params).toEqual([{ fizzbuzz: 'ios' }]);
   });
@@ -756,7 +791,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     ]);
 
     const query = 'FROM logs-* | STATS COUNT(??field)';
-    const result = parser._injectNamedParams(query, { query });
+    const result = parser['_injectNamedParams'](query, { query });
 
     expect(result.query).toBe(query);
     expect(result.params).toEqual([{ field: 'host.name' }]);
@@ -768,7 +803,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     ]);
 
     const query = 'FROM logs-* | WHERE machine.os.keyword == ?fizzbuzz';
-    const result = parser._injectNamedParams(query, {
+    const result = parser['_injectNamedParams'](query, {
       query,
       params: [{ fizzbuzz: 'hardcoded' }],
     });
@@ -780,7 +815,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     const { parser } = createParser();
 
     const query = 'FROM logs-* | WHERE level == ?level';
-    const result = parser._injectNamedParams(query, {
+    const result = parser['_injectNamedParams'](query, {
       query,
       params: [{ level: 'ERROR' }],
     });
@@ -794,7 +829,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     ]);
 
     const query = 'FROM logs-* | WHERE @timestamp >= ?_tstart AND machine.os.keyword == ?fizzbuzz';
-    const result = parser._injectNamedParams(query, { query });
+    const result = parser['_injectNamedParams'](query, { query });
 
     expect(result.params).toHaveLength(2);
     expect(result.params[0]).toEqual({ _tstart: new Date(1000000).toISOString() });
@@ -807,7 +842,7 @@ describe('EsqlQueryParser._injectNamedParams', () => {
     const { parser } = createParser(Date.parse(dashboardStart), Date.parse(dashboardEnd));
 
     const query = 'FROM logs-* | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend';
-    const result = parser._injectNamedParams(query, {
+    const result = parser['_injectNamedParams'](query, {
       query,
       params: [{ _tstart: '2020-01-01T00:00:00.000Z' }, { _tend: '2020-06-30T23:59:59.999Z' }],
     });
@@ -832,7 +867,7 @@ describe('EsqlQueryParser._transformEsqlRowsToVegaRows', () => {
       ],
     };
 
-    const result = parser._transformEsqlRowsToVegaRows(response);
+    const result = parser['_transformEsqlRowsToVegaRows'](response);
 
     expect(result).toEqual([
       { country: 'US', count: 100 },
@@ -844,12 +879,12 @@ describe('EsqlQueryParser._transformEsqlRowsToVegaRows', () => {
   test('should handle empty values array', () => {
     const { parser } = createParser();
 
-    const response = {
+    const response: ESQLSearchResponse = {
       columns: [{ name: 'count', type: 'long' }],
       values: [],
     };
 
-    const result = parser._transformEsqlRowsToVegaRows(response);
+    const result = parser['_transformEsqlRowsToVegaRows'](response);
 
     expect(result).toEqual([]);
   });
@@ -869,7 +904,7 @@ describe('EsqlQueryParser._transformEsqlRowsToVegaRows', () => {
       ],
     };
 
-    const result = parser._transformEsqlRowsToVegaRows(response);
+    const result = parser['_transformEsqlRowsToVegaRows'](response);
 
     expect(result).toEqual([
       { country: 'US', count: 100 },
@@ -886,7 +921,7 @@ describe('EsqlQueryParser._transformEsqlRowsToVegaRows', () => {
       values: [[42]],
     };
 
-    const result = parser._transformEsqlRowsToVegaRows(response);
+    const result = parser['_transformEsqlRowsToVegaRows'](response);
 
     expect(result).toEqual([{ total: 42 }]);
   });
@@ -905,7 +940,7 @@ describe('EsqlQueryParser._transformEsqlRowsToVegaRows', () => {
       values: [['val1', 1, 1.5, true, 'val2']],
     };
 
-    const result = parser._transformEsqlRowsToVegaRows(response);
+    const result = parser['_transformEsqlRowsToVegaRows'](response);
 
     expect(result).toEqual([{ a: 'val1', b: 1, c: 1.5, d: true, e: 'val2' }]);
   });
@@ -918,7 +953,7 @@ describe('EsqlQueryParser._transformEsqlRowsToVegaRows', () => {
       values: [['US', 100]],
     };
 
-    const result = parser._transformEsqlRowsToVegaRows(response);
+    const result = parser['_transformEsqlRowsToVegaRows'](response as ESQLSearchResponse);
 
     expect(result).toEqual([]);
     expect(parser.$$$warnCount).toBe(1);
@@ -938,7 +973,7 @@ describe('EsqlQueryParser._transformEsqlRowsToVegaRows', () => {
       ],
     };
 
-    const result = parser._transformEsqlRowsToVegaRows(response);
+    const result = parser['_transformEsqlRowsToVegaRows'](response);
 
     expect(result).toEqual([
       { tags: ['tag1', 'tag2'], count: 100 },
@@ -960,7 +995,7 @@ describe('EsqlQueryParser._transformEsqlRowsToVegaRows', () => {
       ],
     };
 
-    const result = parser._transformEsqlRowsToVegaRows(response);
+    const result = parser['_transformEsqlRowsToVegaRows'](response);
 
     expect(result).toEqual([
       { location: { lat: 40.7128, lon: -74.006 }, count: 100 },

@@ -30,7 +30,7 @@ import type { VegaRenderDescriptor } from '../data_model/types';
 import type { VegaPluginStartDependencies, VegaVisualizationDependencies } from '../plugin';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { VEGA_EVENT_APPLY_FILTER } from '../constants';
-import type { VegaEvent, VegaEventHandler } from '../types';
+import type { VegaEventHandler } from '../types';
 import { extractIndexPatternsFromSpec } from '../lib/extract_index_pattern';
 import { reportVegaRender } from '../lib/vega_render_telemetry';
 import { setDataViews } from '../services';
@@ -485,21 +485,6 @@ describe('vegaEmbeddableFactory', () => {
       embeddable: api,
       filters: [{ meta: {}, query: { match_all: {} } }],
     });
-  });
-
-  it('ignores events that are not Vega filter events', async () => {
-    const { Component: PanelComponent } = await buildEmbeddable();
-    render(<PanelComponent />);
-
-    await waitFor(() => expect(mockVegaVisComponentProps).toBeDefined());
-    // Cast because the emitter is untyped JavaScript: the guard exists for exactly this case, which
-    // the types alone cannot rule out.
-    mockVegaVisComponentProps?.fireEvent({
-      name: 'someOtherEvent',
-      data: { filters: [] },
-    } as unknown as VegaEvent);
-
-    expect(executeTriggerActions).not.toHaveBeenCalled();
   });
 
   it('gives the flyout the focus targets to restore when it closes', async () => {

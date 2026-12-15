@@ -8,34 +8,88 @@
  */
 
 import { of } from 'rxjs';
+import type { ObservedValueOf } from 'rxjs';
 import { cloneDeep } from 'lodash';
 import 'jest-canvas-mock';
+import { coreMock } from '@kbn/core/public/mocks';
+import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
+import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { TimeCache } from './time_cache';
+import { SearchAPI } from './search_api';
 import { VegaParser } from './vega_parser';
 import { VegaThemeColors, getDefaultAreaGradientFill } from './utils';
 import { DEFAULT_EMS_DARKMAP_ID } from '@kbn/maps-ems-plugin/common';
+import type { TooltipConfig, VegaSpec } from './types';
+import type {
+  FileLayer,
+  IServiceSettings,
+} from '../vega_view/vega_map_view/service_settings/service_settings_types';
 
 jest.mock('../services');
 
 const theme = { name: 'borealis', darkMode: false };
 
+const dataStart = dataPluginMock.createStartContract();
+const { timefilter } = dataStart.query.timefilter;
+
+// `VegaSpec` requires `$schema` and `config`, but the parser validates arbitrary user specs at runtime.
+const toVegaSpec = (spec: object): VegaSpec => spec as VegaSpec;
+
+type SearchResults = ObservedValueOf<ReturnType<SearchAPI['search']>>;
+
+// The parsers copy `rawResponse` verbatim into the spec, so fixtures use plain values instead of full search responses.
+const createSearchApiStub = (results: Array<{ name: string; rawResponse: unknown }>): SearchAPI => {
+  const searchApi = new SearchAPI({
+    search: dataStart.search,
+    indexPatterns: dataViewPluginMocks.createStartContract(),
+    uiSettings: coreMock.createStart().uiSettings,
+  });
+  jest.spyOn(searchApi, 'search').mockImplementation(() => of(results as SearchResults));
+  jest.spyOn(searchApi, 'resetSearchStats').mockImplementation(() => {});
+  return searchApi;
+};
+
+const serviceSettingsStub: Omit<IServiceSettings, 'getFileLayers' | 'getUrlForRegionLayer'> = {
+  getTMSServices: jest.fn(),
+  getAttributesForTMSLayer: jest.fn(),
+  getDefaultTmsLayer: jest.fn(),
+  getTmsService: jest.fn(),
+  getMapConfig: jest.fn(),
+  getTileMapConfig: jest.fn(),
+  getAttributionsFromTMSServce: jest.fn(),
+};
+
+const createFileLayer = (name: string, url: string): FileLayer => ({
+  name,
+  url,
+  id: name,
+  origin: 'elastic_maps_service',
+  format: 'geojson',
+  fields: [],
+});
+
 describe(`VegaParser.parseAsync`, () => {
-  function check(spec, useResize, expectedSpec, warnCount) {
+  function check(spec: object, useResize: boolean, expectedSpec?: object, warnCount?: number) {
     return async () => {
-      const searchApiStub = {
-        search: jest.fn(() => of({})),
-        resetSearchStats: jest.fn(),
-      };
+      const searchApiStub = createSearchApiStub([]);
       expectedSpec = expectedSpec || cloneDeep(spec);
-      const mockGetServiceSettings = async () => {
+      const mockGetServiceSettings = async (): Promise<IServiceSettings> => {
         return {
+          ...serviceSettingsStub,
           getFileLayers: async () => [],
           getUrlForRegionLayer: async (layer) => {
             return layer.url;
           },
         };
       };
-      const vp = new VegaParser(spec, searchApiStub, 0, 0, mockGetServiceSettings, theme);
+      const vp = new VegaParser(
+        toVegaSpec(spec),
+        searchApiStub,
+        undefined,
+        undefined,
+        mockGetServiceSettings,
+        theme
+      );
       await vp.parseAsync();
       expect(vp.warnings).toHaveLength(warnCount || 0);
       expect(vp.useResize).toEqual(useResize);
@@ -90,11 +144,11 @@ describe(`VegaParser.parseAsync`, () => {
 
   test(`should return a specific error in case of $schema URL not valid`, async () => {
     const vp = new VegaParser(
-      {
+      toVegaSpec({
         $schema: 'https://vega.github.io/schema/vega-lite/v4.jsonanythingtobreakthis',
         mark: 'circle',
         encoding: { row: { field: 'a' } },
-      },
+      }),
       undefined,
       undefined,
       undefined,
@@ -111,9 +165,20 @@ describe(`VegaParser.parseAsync`, () => {
 });
 
 describe(`VegaParser._setDefaultValue`, () => {
-  function check(spec, expected, ...params) {
+  function check(
+    spec: object,
+    expected: object,
+    ...params: Parameters<VegaParser['_setDefaultValue']>
+  ) {
     return () => {
-      const vp = new VegaParser(spec, undefined, undefined, undefined, undefined, theme);
+      const vp = new VegaParser(
+        toVegaSpec(spec),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        theme
+      );
       vp._setDefaultValue(...params);
       expect(vp.spec).toEqual(expected);
       expect(vp.warnings).toHaveLength(0);
@@ -126,9 +191,16 @@ describe(`VegaParser._setDefaultValue`, () => {
 });
 
 describe(`VegaParser._setDefaultColors`, () => {
-  function check(spec, isVegaLite, expected) {
+  function check(spec: object, isVegaLite: boolean, expected: object) {
     return () => {
-      const vp = new VegaParser(spec, undefined, undefined, undefined, undefined, theme);
+      const vp = new VegaParser(
+        toVegaSpec(spec),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        theme
+      );
       vp.isVegaLite = isVegaLite;
       vp._setDefaultColors();
       expect(vp.spec).toEqual(expected);
@@ -220,7 +292,7 @@ describe(`VegaParser._setDefaultColors`, () => {
 });
 
 describe('VegaParser._resolveEsQueries', () => {
-  let searchApiStub;
+  let searchApiStub: SearchAPI;
   const data = [
     {
       name: 'requestId',
@@ -229,19 +301,15 @@ describe('VegaParser._resolveEsQueries', () => {
   ];
 
   beforeEach(() => {
-    searchApiStub = {
-      search: jest.fn(() => ({
-        toPromise: jest.fn(() => Promise.resolve(data)),
-      })),
-      resetSearchStats: jest.fn(),
-    };
+    searchApiStub = createSearchApiStub(data);
   });
 
-  function check(spec, expected, warnCount) {
+  function check(spec: object, expected: object, warnCount?: number) {
     return async () => {
-      const mockGetServiceSettings = async () => {
+      const mockGetServiceSettings = async (): Promise<IServiceSettings> => {
         return {
-          getFileLayers: async () => [{ name: 'file1', url: 'url1' }],
+          ...serviceSettingsStub,
+          getFileLayers: async () => [createFileLayer('file1', 'url1')],
           getUrlForRegionLayer: async (layer) => {
             return layer.url;
           },
@@ -251,8 +319,15 @@ describe('VegaParser._resolveEsQueries', () => {
         getTimeBounds() {
           return { min: 123456, max: 654321 };
         }
-      })();
-      const vp = new VegaParser(spec, searchApiStub, tc, 0, mockGetServiceSettings, theme);
+      })(timefilter, 0);
+      const vp = new VegaParser(
+        toVegaSpec(spec),
+        searchApiStub,
+        tc,
+        undefined,
+        mockGetServiceSettings,
+        theme
+      );
       await vp._resolveDataUrls();
 
       expect(vp.spec).toEqual(expected);
@@ -305,17 +380,17 @@ describe('VegaParser._resolveEsQueries', () => {
 });
 
 describe('VegaParser.parseSchema', () => {
-  function check(schema, isVegaLite) {
+  function check(schema: string, isVegaLite: boolean, _warnCount: number) {
     return () => {
       const vp = new VegaParser(
-        { $schema: schema },
+        toVegaSpec({ $schema: schema }),
         undefined,
         undefined,
         undefined,
         undefined,
         theme
       );
-      expect(vp.parseSchema(vp.spec).isVegaLite).toBe(isVegaLite);
+      expect(vp['parseSchema'](vp.spec).isVegaLite).toBe(isVegaLite);
     };
   }
 
@@ -343,10 +418,16 @@ describe('VegaParser.parseSchema', () => {
 });
 
 describe('VegaParser._parseTooltips', () => {
-  function check(tooltips, position, padding, centerOnMark, textTruncate = false) {
+  function check(
+    tooltips: unknown,
+    position?: TooltipConfig['position'] | false,
+    padding?: number,
+    centerOnMark?: number,
+    textTruncate = false
+  ) {
     return () => {
       const vp = new VegaParser(
-        tooltips !== undefined ? { config: { kibana: { tooltips } } } : {},
+        toVegaSpec(tooltips !== undefined ? { config: { kibana: { tooltips } } } : {}),
         undefined,
         undefined,
         undefined,
@@ -385,7 +466,7 @@ describe('VegaParser._parseTooltips', () => {
 });
 
 describe('VegaParser._parseMapConfig', () => {
-  function check(config, expected, warnCount) {
+  function check(config: Record<string, unknown>, expected: object, warnCount: number) {
     return () => {
       const vp = new VegaParser(undefined, undefined, undefined, undefined, undefined, theme);
       vp._config = config;
@@ -457,10 +538,17 @@ describe('VegaParser._parseMapConfig', () => {
 });
 
 describe('VegaParser._parseConfig', () => {
-  function check(spec, expectedConfig, expectedSpec, warnCount) {
+  function check(spec: object, expectedConfig: object, expectedSpec?: object, warnCount?: number) {
     return async () => {
       expectedSpec = expectedSpec || cloneDeep(spec);
-      const vp = new VegaParser(spec, undefined, undefined, undefined, undefined, theme);
+      const vp = new VegaParser(
+        toVegaSpec(spec),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        theme
+      );
       const config = await vp._parseConfig();
       expect(config).toEqual(expectedConfig);
       expect(vp.spec).toEqual(expectedSpec);
@@ -475,11 +563,18 @@ describe('VegaParser._parseConfig', () => {
 });
 
 describe('VegaParser._compileWithAutosize', () => {
-  function check(spec, useResize, expectedSpec, warnCount) {
+  function check(spec: object, useResize: boolean, expectedSpec?: object, warnCount?: number) {
     return async () => {
       expectedSpec = expectedSpec || cloneDeep(spec);
-      const vp = new VegaParser(spec, undefined, undefined, undefined, undefined, theme);
-      vp._compileWithAutosize();
+      const vp = new VegaParser(
+        toVegaSpec(spec),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        theme
+      );
+      vp['_compileWithAutosize']();
       expect(vp.useResize).toEqual(useResize);
       expect(vp.spec).toEqual(expectedSpec);
       expect(vp.warnings).toHaveLength(warnCount || 0);
@@ -568,18 +663,24 @@ describe('VegaParser._compileWithAutosize', () => {
 });
 
 describe('VegaParser.toRenderDescriptor', () => {
-  const searchApiStub = {
-    search: jest.fn(() => of([{ name: 'requestId', rawResponse: [42] }])),
-    resetSearchStats: jest.fn(),
-  };
-  const timeCache = { getTimeBounds: () => ({ min: 123456, max: 654321 }) };
-  const mockGetServiceSettings = async () => ({
-    getFileLayers: async () => [{ name: 'file1', url: 'https://ems.example/file1.geojson' }],
+  const searchApiStub = createSearchApiStub([{ name: 'requestId', rawResponse: [42] }]);
+  const timeCache = new TimeCache(timefilter, 0);
+  jest.spyOn(timeCache, 'getTimeBounds').mockImplementation(() => ({ min: 123456, max: 654321 }));
+  const mockGetServiceSettings = async (): Promise<IServiceSettings> => ({
+    ...serviceSettingsStub,
+    getFileLayers: async () => [createFileLayer('file1', 'https://ems.example/file1.geojson')],
     getUrlForRegionLayer: async (layer) => layer.url,
   });
 
-  async function parse(spec) {
-    const vp = new VegaParser(spec, searchApiStub, timeCache, {}, mockGetServiceSettings, theme);
+  async function parse(spec: object) {
+    const vp = new VegaParser(
+      toVegaSpec(spec),
+      searchApiStub,
+      timeCache,
+      {},
+      mockGetServiceSettings,
+      theme
+    );
     await vp.parseAsync();
     return vp;
   }

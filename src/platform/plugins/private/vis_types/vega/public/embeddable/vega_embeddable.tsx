@@ -68,7 +68,6 @@ import {
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { getEsqlQueriesFromSpec } from '@kbn/vega-utils';
 import { VEGA_SUPPORTED_TRIGGERS } from '../../common/constants';
-import { VEGA_EVENT_APPLY_FILTER } from '../constants';
 import type { VegaEvent } from '../types';
 import type { VegaPluginStartDependencies, VegaVisualizationDependencies } from '../plugin';
 import type { VegaRenderDescriptor } from '../data_model/types';
@@ -432,9 +431,7 @@ export const vegaEmbeddableFactory = (
     // Identities must be stable: `VegaVisComponent` rebuilds its Vega view whenever `fireEvent`
     // changes and re-renders whenever `renderComplete` changes.
     const fireEvent = (event: VegaEvent) => {
-      // `VegaEvent` narrows `name` to the filter event, but the emitter (`vega_base_view.js`) is
-      // untyped JavaScript, so the compiler cannot enforce that on the calling side.
-      if (event.name !== VEGA_EVENT_APPLY_FILTER || areTriggersDisabled(api)) {
+      if (areTriggersDisabled(api)) {
         return;
       }
       deps.uiActions.executeTriggerActions(ON_APPLY_FILTER, {
