@@ -29,7 +29,7 @@ import type {
   OptionsListSelection,
   OptionsListSortingType,
 } from '@kbn/controls-schemas';
-import { DEFAULT_DSL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
+import { DEFAULT_DSL_OPTIONS_LIST_STATE, OPTIONS_LIST_CONTROL } from '@kbn/controls-constants';
 
 import type {
   OptionsListFailureResponse,
@@ -45,9 +45,7 @@ import type { DSLOptionsListComponentApi, OptionsListControlApi } from './types'
 import type { DataControlStateManager } from '../data_control_manager';
 
 /**
- * Execution context sent in `x-opaque-id`. `name` is a fixed kind so metrics can be grouped on
- * `type:name`; the dynamic control title goes in `description`. Nested under the parent (e.g. dashboard)
- * context so the parent is not overwritten.
+ * Execution context for the options list fetch header
  */
 const getOptionsListExecutionContext = (api: {
   parentApi?: unknown;
@@ -58,7 +56,7 @@ const getOptionsListExecutionContext = (api: {
   const { parentApi, uuid, title$, defaultTitle$ } = api;
   const child: KibanaExecutionContext = {
     type: 'control',
-    name: 'optionsList',
+    name: OPTIONS_LIST_CONTROL, // stays fixed so metrics can group on `type:name`
     id: uuid,
     description: title$?.getValue() ?? defaultTitle$?.getValue() ?? '',
   };
