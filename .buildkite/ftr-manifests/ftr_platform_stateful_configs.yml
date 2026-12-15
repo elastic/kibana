@@ -14,7 +14,6 @@ disabled:
   - x-pack/platform/test/fleet_api_integration/config.base.ts
   - x-pack/platform/test/functional_basic/apps/ml/config.base.ts
   - x-pack/platform/test/api_integration_basic/config.basic_license.ts
-  - x-pack/platform/test/ui_capabilities/common/config.ts
 
   # QA suites that are run out-of-band
   - x-pack/platform/test/stack_functional_integration/configs/config.stack_functional_integration_base.js
@@ -285,8 +284,6 @@ enabled:
   - x-pack/platform/test/spaces_api_integration/spaces_only/config.ts
   - x-pack/platform/test/spaces_api_integration/access_control_objects/config.ts
   - x-pack/platform/test/spaces_api_integration/access_control_objects/feature_disabled.config.ts
-  - x-pack/platform/test/ui_capabilities/security_and_spaces/config.ts
-  - x-pack/platform/test/ui_capabilities/spaces_only/config.ts
   - x-pack/platform/test/usage_collection/config.ts
   - x-pack/performance/journeys_e2e/aiops_log_rate_analysis.ts
   - x-pack/performance/journeys_e2e/ecommerce_dashboard_map_only.ts
