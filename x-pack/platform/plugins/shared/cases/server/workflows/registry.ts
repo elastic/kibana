@@ -30,6 +30,7 @@ import { deleteObservableStepDefinition } from './steps/delete_observable';
 import { deleteAttachmentsStepDefinition } from './steps/delete_attachments';
 import { bulkDeleteObservablesStepDefinition } from './steps/bulk_delete_observables';
 import { getObservablesStepDefinition } from './steps/get_observables';
+import { getAllObservablesStepDefinition } from './steps/get_all_observables';
 import { getCasesStepDefinition } from './steps/get_cases';
 import { setCustomFieldStepDefinition } from './steps/set_custom_field';
 import { removeTagsStepDefinition } from './steps/remove_tags';
@@ -79,6 +80,7 @@ export const casesStepRegistry: CasesStepFactory[] = [
   deleteObservableStepDefinition,
   bulkDeleteObservablesStepDefinition,
   getObservablesStepDefinition,
+  getAllObservablesStepDefinition,
   getCasesStepDefinition,
   setCustomFieldStepDefinition,
   removeTagsStepDefinition,

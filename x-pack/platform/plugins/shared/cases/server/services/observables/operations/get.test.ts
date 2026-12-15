@@ -643,6 +643,82 @@ describe('ObservableGetter', () => {
     );
   });
 
+  describe('findOldestForCase', () => {
+    it('reads the oldest objects of the case in one search, with how many it holds', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
+        searchResponse({
+          hits: [rawHit('observable-1', { value: '10.0.0.1' }), rawHit('observable-2')],
+          total: 12_000,
+        })
+      );
+
+      const result = await getter.findOldestForCase({ caseId: CASE_ID, size: MAX_DOCS_PER_PAGE });
+
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledTimes(1);
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        namespaces: [NAMESPACE],
+        size: MAX_DOCS_PER_PAGE,
+        track_total_hits: true,
+        sort: OLDEST_FIRST,
+        query: { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
+      });
+      expect(result).toEqual({
+        observables: [
+          expect.objectContaining({ id: 'observable-1', value: '10.0.0.1' }),
+          expect.objectContaining({ id: 'observable-2' }),
+        ],
+        total: 12_000,
+      });
+    });
+
+    it('matches only the objects of the type keys', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
+
+      await getter.findOldestForCase({
+        caseId: CASE_ID,
+        size: 10,
+        typeKeys: ['observable-type-ipv4'],
+      });
+
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [
+                caseReferenceQuery([CASE_ID]),
+                { terms: { 'cases-observables.type_key': ['observable-type-ipv4'] } },
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('matches every type when the type keys are empty', async () => {
+      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(searchResponse({}));
+
+      await getter.findOldestForCase({ caseId: CASE_ID, size: 10, typeKeys: [] });
+
+      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
+        })
+      );
+    });
+
+    it.each([0, MAX_DOCS_PER_PAGE + 1])(
+      'rejects a size of %s with a 400 without searching',
+      async (size) => {
+        await expect(getter.findOldestForCase({ caseId: CASE_ID, size })).rejects.toMatchObject({
+          message: `size must be from 1 to ${MAX_DOCS_PER_PAGE}, got ${size}`,
+          output: { statusCode: 400 },
+        });
+        expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   describe('findCaseIdsByValuePrefix', () => {
     const caseIdsAggregations = {
       refs: {

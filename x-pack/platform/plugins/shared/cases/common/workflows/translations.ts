@@ -171,7 +171,7 @@ export const GET_CASE_STEP_DOCUMENTATION_DETAILS = i18n.translate(
   'xpack.cases.workflowSteps.getCase.documentation.details',
   {
     defaultMessage:
-      'This step retrieves a complete case object from the cases system using its ID. The `include_comments` parameter is deprecated; use the `cases.getAllAttachments` step to retrieve case attachments.',
+      'This step retrieves a case object from the cases system using its ID. The case lists at most 50 of its observables; use the `cases.getAllObservables` step to read all of them. The `include_comments` parameter is deprecated; use the `cases.getAllAttachments` step to retrieve case attachments.',
   }
 );
 
@@ -845,6 +845,28 @@ export const GET_OBSERVABLES_STEP_DOCUMENTATION_DETAILS = i18n.translate(
   {
     defaultMessage:
       'This step returns up to 1,000 observables of a case by their IDs, with their type keys, values, descriptions, and dates. A cases.getCase step lists at most 50 observables of a case, so use this step to read any other observable, such as the ones a cases.observablesAdded event reports. Pass event.observableIds as is: an event carries at most 1,000 IDs. The observables are returned in the order of the IDs. IDs that the case does not hold are left out. The step fails if the case does not exist or the workflow cannot read it.',
+  }
+);
+
+export const GET_ALL_OBSERVABLES_STEP_LABEL = i18n.translate(
+  'xpack.cases.workflowSteps.getAllObservables.label',
+  {
+    defaultMessage: 'Cases - Get all observables',
+  }
+);
+
+export const GET_ALL_OBSERVABLES_STEP_DESCRIPTION = i18n.translate(
+  'xpack.cases.workflowSteps.getAllObservables.description',
+  {
+    defaultMessage: 'Retrieves all observables of a case in a single call',
+  }
+);
+
+export const GET_ALL_OBSERVABLES_STEP_DOCUMENTATION_DETAILS = i18n.translate(
+  'xpack.cases.workflowSteps.getAllObservables.documentation.details',
+  {
+    defaultMessage:
+      'This step returns every observable of a case without pagination, up to 10,000, with their type keys, values, descriptions, and dates. A cases.getCase step lists at most 50 observables of a case. The observables are returned oldest first, then by type key, value, and ID. Set type_keys to return only the observables of those types. A step fails when its output is larger than its max-step-size, 10mb by default. 10,000 short observables, such as IP addresses without a description, take about 2 MB, but 10,000 with values and descriptions at their maximum lengths take more than 30 MB. If a case holds many long observables, set type_keys or raise max-step-size on the step or the workflow. The step fails if the case does not exist or the workflow cannot read it.',
   }
 );
 

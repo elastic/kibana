@@ -24,6 +24,7 @@ import { getCaseStepCommonDefinition } from '../../common/workflows/steps/get_ca
 import { getCasesByAlertIdStepCommonDefinition } from '../../common/workflows/steps/get_cases_by_alert_id';
 import { getCasesStepCommonDefinition } from '../../common/workflows/steps/get_cases';
 import { getObservablesStepCommonDefinition } from '../../common/workflows/steps/get_observables';
+import { getAllObservablesStepCommonDefinition } from '../../common/workflows/steps/get_all_observables';
 import { pushCasesStepCommonDefinition } from '../../common/workflows/steps/push_cases';
 import { setDescriptionStepCommonDefinition } from '../../common/workflows/steps/set_description';
 import { setExtendedFieldsStepCommonDefinition } from '../../common/workflows/steps/set_extended_fields';
@@ -138,6 +139,10 @@ export const bulkDeleteObservablesStepDefinition = createPublicCaseStepDefinitio
 
 export const getObservablesStepDefinition = createPublicCaseStepDefinition({
   ...getObservablesStepCommonDefinition,
+});
+
+export const getAllObservablesStepDefinition = createPublicCaseStepDefinition({
+  ...getAllObservablesStepCommonDefinition,
 });
 
 export const getCasesStepDefinition = createPublicCaseStepDefinition({

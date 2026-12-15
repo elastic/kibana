@@ -113,6 +113,18 @@ export const BulkGetObservablesRequestSchema = lazySchema(() =>
   })
 );
 
+/** Only observables of these types; none or an empty list means every type. */
+const ObservableTypeKeysFilterSchema = lazySchema(() =>
+  z.array(z.string().max(MAX_OBSERVABLE_TYPE_KEY_LENGTH)).max(MAX_OBSERVABLES_FIND_TYPE_KEYS)
+);
+
+export const GetAllObservablesRequestSchema = lazySchema(() =>
+  z.object({
+    caseId: z.string(),
+    typeKeys: ObservableTypeKeysFilterSchema.optional(),
+  })
+);
+
 export const ObservableSortFieldSchema = lazySchema(() => z.enum(OBSERVABLE_SORT_FIELDS));
 
 export const FindObservablesRequestSchema = lazySchema(() =>
@@ -122,11 +134,7 @@ export const FindObservablesRequestSchema = lazySchema(() =>
     cursor: z.string().max(MAX_OBSERVABLES_CURSOR_LENGTH).optional(),
     sortField: ObservableSortFieldSchema.optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
-    /** Only observables of these types; none or an empty list means every type. */
-    typeKeys: z
-      .array(z.string().max(MAX_OBSERVABLE_TYPE_KEY_LENGTH))
-      .max(MAX_OBSERVABLES_FIND_TYPE_KEYS)
-      .optional(),
+    typeKeys: ObservableTypeKeysFilterSchema.optional(),
     /** Only observables whose value starts with it, ignoring case. */
     search: z.string().max(MAX_OBSERVABLE_VALUE_LENGTH).optional(),
   })
@@ -151,6 +159,7 @@ export type BulkCreateObservablesRequest = z.infer<typeof BulkCreateObservablesR
 export type BulkCreateObservablesResponse = z.infer<typeof BulkCreateObservablesResponseSchema>;
 export type BulkDeleteObservablesRequest = z.infer<typeof BulkDeleteObservablesRequestSchema>;
 export type BulkGetObservablesRequest = z.infer<typeof BulkGetObservablesRequestSchema>;
+export type GetAllObservablesRequest = z.infer<typeof GetAllObservablesRequestSchema>;
 export type ObservableSortField = z.infer<typeof ObservableSortFieldSchema>;
 export type FindObservablesRequest = z.infer<typeof FindObservablesRequestSchema>;
 export type FindObservablesResponse = z.infer<typeof FindObservablesResponseSchema>;

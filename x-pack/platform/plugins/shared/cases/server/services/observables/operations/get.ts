@@ -293,6 +293,46 @@ export class ObservableGetter {
     );
   }
 
+  /**
+   * The oldest `size` objects of a case in one search, with how many the case holds. `size` must
+   * be from 1 to `MAX_DOCS_PER_PAGE`, the index's `max_result_window`. Only objects of `typeKeys`
+   * match when it is given and not empty.
+   */
+  public async findOldestForCase({
+    caseId,
+    size,
+    typeKeys,
+  }: {
+    caseId: string;
+    size: number;
+    typeKeys?: string[];
+  }): Promise<{ observables: Observable[]; total: number }> {
+    assertSizeInRange('size', size, { min: 1, max: MAX_DOCS_PER_PAGE });
+
+    return logged(
+      this.context.log,
+      `get the oldest ${size} observables of case ${caseId}`,
+      async () => {
+        const filters: estypes.QueryDslQueryContainer[] =
+          typeKeys != null && typeKeys.length > 0
+            ? [{ terms: { [observableField('type_key')]: typeKeys } }]
+            : [];
+
+        const response = await this.search({
+          size,
+          track_total_hits: true,
+          sort: OLDEST_FIRST,
+          query: caseObservablesQuery([caseId], filters),
+        });
+
+        return {
+          observables: response.hits.hits.map((hit) => this.toObservableFromRaw(hit)),
+          total: getTotal(response.hits.total),
+        };
+      }
+    );
+  }
+
   /** ES|QL can page by the real `_id`, including for imported objects with no sortable ID attribute. */
   private async findTiedItems(
     query: estypes.QueryDslQueryContainer,
