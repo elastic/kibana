@@ -82,7 +82,7 @@ describe('SelectModelAndInstallKnowledgeBase', () => {
     await waitFor(() => nextSelection);
     fireEvent.click(nextSelection);
 
-    expect(nextSelection).toBeInTheDocument();
+    expect(screen.getByText('Label2')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Install Knowledge Base/i }));
     expect(onInstall).toHaveBeenCalledWith('id2');

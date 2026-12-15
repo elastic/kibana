@@ -8,7 +8,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
-import { EuiPopover } from '@elastic/eui';
+import type { EuiPopoverRef } from '@elastic/eui';
 
 import { Assignees } from './assignees';
 import { TestProviders } from '../../../../common/mock';
@@ -30,10 +30,23 @@ import { ATTACK_ASSIGNEE_ACTION_IDS } from '../../../../common/constants/action_
 import type { DataTableRecord } from '@kbn/discover-utils';
 
 let mockOnContextMenuResize: (() => void) | undefined;
+let mockPopoverHandle: EuiPopoverRef | null = null;
 jest.mock('@elastic/eui', () => {
   const actual = jest.requireActual('@elastic/eui');
+  const react = jest.requireActual('react');
   return {
     ...actual,
+    // Captures the popover's ref handle to assert on `positionPopoverFluid`
+    EuiPopover: react.forwardRef((props: object, ref: React.ForwardedRef<EuiPopoverRef>) =>
+      react.createElement(actual.EuiPopover, {
+        ...props,
+        ref: (handle: EuiPopoverRef | null) => {
+          mockPopoverHandle = handle;
+          if (typeof ref === 'function') ref(handle);
+          else if (ref) ref.current = handle;
+        },
+      })
+    ),
     // Captures the resize callback of the context menu wrapper, since jsdom has no layout
     EuiResizeObserver: ({
       onResize,
@@ -167,27 +180,18 @@ describe('<Assignees /> (v2)', () => {
   });
 
   it('re-fits the popover in the viewport when the context menu resizes', async () => {
-    const popovers: EuiPopover[] = [];
-    const componentDidMount = EuiPopover.prototype.componentDidMount;
-    const componentDidMountSpy = jest
-      .spyOn(EuiPopover.prototype, 'componentDidMount')
-      .mockImplementation(function (this: EuiPopover) {
-        popovers.push(this);
-        componentDidMount.call(this);
-      });
-
     renderAssignees();
     fireEvent.click(screen.getByTestId(HEADER_ASSIGNEES_ADD_BUTTON_TEST_ID));
     await waitForEuiPopoverOpen();
 
-    expect(popovers).toHaveLength(1);
-    const positionPopoverFluidSpy = jest.spyOn(popovers[0], 'positionPopoverFluid');
+    const popoverHandle = mockPopoverHandle;
+    if (!popoverHandle) throw new Error('Expected the popover ref handle to be set');
+    const positionPopoverFluidSpy = jest.spyOn(popoverHandle, 'positionPopoverFluid');
 
     // e.g. going from the menu to the taller "Assign attack" panel
     mockOnContextMenuResize?.();
 
     expect(positionPopoverFluidSpy).toHaveBeenCalledTimes(1);
-    componentDidMountSpy.mockRestore();
   });
 
   it('passes attacksWithAssignees and onSuccess to useAttackAssigneesContextMenuItems', () => {

@@ -8,20 +8,16 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 /**
- * Best-effort close for the common "View" filter popover.
- *
- * - This helper encodes a deterministic close mechanism for a known popover (toggle by viewButton
- *   and panel state represented by filterList + data-popover-open).
+ * Closes the "View" filter popover if it is open. EUI unmounts a popover as soon as it closes,
+ * so rendered filter items mean the popover is open.
  */
 export const closeViewFilterPopoverIfOpen = async () => {
-  const filterList = screen.queryByTestId('filterList');
   const viewButton = screen.queryByTestId('viewButton');
 
-  if (!filterList || !viewButton) return;
-  if (filterList.getAttribute('data-popover-open') !== 'true') return;
+  if (!screen.queryAllByTestId('filterItem').length || !viewButton) return;
 
   fireEvent.click(viewButton);
   await waitFor(() => {
-    expect(screen.queryByTestId('filterList')?.getAttribute('data-popover-open')).not.toBe('true');
+    expect(screen.queryAllByTestId('filterItem')).toHaveLength(0);
   });
 };

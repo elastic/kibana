@@ -480,6 +480,9 @@ describe('Trusted devices form', () => {
     it('should show performance warning when operator is matches and value contains "**"', async () => {
       await userEvent.click(getEntryOperatorSelect());
       await userEvent.click(screen.getByRole('option', { name: OPERATOR_TITLES.matches }));
+      // The select returns focus to its toggle on the next frame; wait for it so it can't steal
+      // focus from the value field below
+      await waitFor(() => expect(getEntryOperatorSelect()).toHaveFocus());
 
       // ensure the component receives the updated item with type: 'wildcard'
       rerenderWithLatestProps();

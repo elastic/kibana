@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act, fireEvent, screen, waitForElementToBeRemoved } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { useIsWithinMinBreakpoint } from '@elastic/eui';
 import { DISCOVER_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import { INDEX_MANAGEMENT_LOCATOR_ID } from '@kbn/index-management-shared-types';
@@ -193,7 +193,7 @@ describe('HomePageStatPanel', () => {
       const item = screen.getByTestId('manageDashboardsAction');
       fireEvent.click(item);
 
-      await waitForElementToBeRemoved(item);
+      expect(screen.queryByTestId('manageDashboardsAction')).not.toBeInTheDocument();
     });
   });
 

@@ -150,15 +150,17 @@ export const MultipleAgentPoliciesSummaryLine = memo<{
                   )}
                   {policies.length > 1 && (
                     <EuiFlexItem grow={false}>
-                      <EuiBadge
-                        color="hollow"
-                        data-test-subj="agentPoliciesNumberBadge"
-                        onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-                        onClickAriaLabel="Open agent policies popover"
-                      >
-                        +{policies.length - 1}
-                      </EuiBadge>
                       <EuiPopover
+                        button={
+                          <EuiBadge
+                            color="hollow"
+                            data-test-subj="agentPoliciesNumberBadge"
+                            onClick={() => setIsPopoverOpen(!isPopoverOpen)}
+                            onClickAriaLabel="Open agent policies popover"
+                          >
+                            +{policies.length - 1}
+                          </EuiBadge>
+                        }
                         aria-labelledby={popoverTitleId}
                         data-test-subj="agentPoliciesPopover"
                         isOpen={isPopoverOpen}

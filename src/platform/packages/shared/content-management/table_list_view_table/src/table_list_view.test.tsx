@@ -698,9 +698,6 @@ describe('TableListView', () => {
         ['a-foo', yesterdayToString],
       ]);
 
-      act(() => {
-        openSortSelect();
-      });
       component.update();
       filterOptions = find('sortSelect').find('li');
 
@@ -902,9 +899,6 @@ describe('TableListView', () => {
         ['Item 1', 'Lens', yesterdayToString],
       ]);
 
-      act(() => {
-        openSortSelect();
-      });
       component.update();
 
       filterOptions = find('sortSelect').find('li');
