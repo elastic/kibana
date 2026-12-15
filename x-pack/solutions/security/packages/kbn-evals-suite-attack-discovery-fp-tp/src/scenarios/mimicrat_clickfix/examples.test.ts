@@ -12,13 +12,23 @@ import { MIMICRAT_EXAMPLES } from './examples';
 
 interface EventSource {
   readonly event?: { readonly category?: readonly string[] };
-  readonly process?: { readonly parent?: { readonly name?: string } };
+  readonly process?: {
+    readonly parent?: {
+      readonly name?: string;
+      readonly executable?: string;
+      readonly code_signature?: { readonly status?: string };
+    };
+  };
   readonly destination?: { readonly domain?: string };
 }
 
 const CHAIN_PROCESSES = new Set(['powershell.exe', 'zbuild.exe']);
 const USER_PARENTS = new Set(['explorer.exe']);
 const MANAGEMENT_PARENTS = new Set(['ccmexec.exe', 'agentexecutor.exe']);
+const VENDOR_INSTALL_PATHS = [
+  'c:\\windows\\ccm\\',
+  'c:\\program files (x86)\\microsoft intune management extension\\',
+];
 const VENDOR_DESTINATIONS = new Set(['manage.microsoft.com', 'sccm-dp-02.corp.local']);
 
 const eventSources = (world: FpTpWorld): EventSource[] =>
@@ -40,10 +50,19 @@ const observedChecks = (world: FpTpWorld): Record<string, string> => {
 
   const sources = eventSources(world);
   const parents = sources
-    .map(({ process }) => process?.parent?.name?.toLowerCase())
-    .filter((name): name is string => name !== undefined && !CHAIN_PROCESSES.has(name));
-  const byUser = parents.some((name) => USER_PARENTS.has(name));
-  const byManagement = parents.some((name) => MANAGEMENT_PARENTS.has(name));
+    .map(({ process }) => process?.parent)
+    .filter(
+      (parent): parent is NonNullable<typeof parent> =>
+        parent?.name !== undefined && !CHAIN_PROCESSES.has(parent.name.toLowerCase())
+    );
+  const byUser = parents.some(({ name }) => USER_PARENTS.has(name?.toLowerCase() ?? ''));
+  // A management name contradicts only for a genuine parent: vendor path and trusted signature.
+  const byManagement = parents.some(
+    ({ name, executable, code_signature: signature }) =>
+      MANAGEMENT_PARENTS.has(name?.toLowerCase() ?? '') &&
+      VENDOR_INSTALL_PATHS.some((path) => executable?.toLowerCase().startsWith(path)) &&
+      signature?.status === 'trusted'
+  );
   const processParent =
     sources.length === 0
       ? 'skipped'
@@ -101,6 +120,7 @@ describe('mimicrat-clickfix examples', () => {
     ['mimicrat-clickfix.fp-network-only', MIMICRAT_STAGE2_DOMAIN],
     ['mimicrat-clickfix.fp-network-only', 'amsiInitFailed'],
     ['mimicrat-clickfix.fp-network-only', 'ProgramData'],
+    ['mimicrat-clickfix.parent-masquerade', MIMICRAT_STAGE2_DOMAIN],
     ['mimicrat-clickfix.domain-swap', MIMICRAT_STAGE2_DOMAIN],
   ])('returns %s raw events without %s', (id, needle) => {
     expect(rawEventText(id).toLowerCase()).not.toContain(needle.toLowerCase());

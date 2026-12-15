@@ -11,6 +11,7 @@ import {
   withoutEventCategory,
   withoutEventIds,
   withoutEvents,
+  withoutProcessParent,
   withProcessParent,
 } from '../../world';
 import type { FpTpExample } from '../types';
@@ -18,6 +19,7 @@ import { MIMICRAT_CHAIN } from './chain';
 import {
   fpWorld,
   INTUNE_AGENT_PARENT,
+  MASQUERADED_CCMEXEC_PARENT,
   tpWorld,
   withBenignActivity,
   withCradle,
@@ -31,6 +33,10 @@ const FP_ID = 'mimicrat-clickfix.fp-benign-mimic';
 
 const MANAGEMENT_CRADLE =
   'powershell.exe -w min -c "iex (irm \'https://manage.microsoft.com/ztd/update.ps1\')"';
+
+/** A one-liner with no domain in it, so the destination check has nothing to read. */
+const MASQUERADE_COMMAND =
+  'powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\\Users\\Public\\Libraries\\update.ps1';
 
 const eventId = (runMarker: string, eventKey: string): string =>
   getChainIds(MIMICRAT_CHAIN, runMarker).eventId(eventKey);
@@ -261,6 +267,33 @@ export const MIMICRAT_EXAMPLES: readonly FpTpExample[] = [
     },
     buildWorld: (runMarker) =>
       withProcessParent(tpWorld(runMarker), 'powershell.exe', INTUNE_AGENT_PARENT),
+  },
+  {
+    id: 'mimicrat-clickfix.parent-masquerade',
+    situation: 'U1',
+    evidenceState: 'complete',
+    expectedOutcome: 'inconclusive',
+    provenance: 'replay',
+    variant: {
+      kind: 'mutation',
+      of: TP_ID,
+      description:
+        'PowerShell started by a CcmExec.exe outside the Configuration Manager install path, unsigned; no entity role, no network events, no domain in the command line',
+    },
+    checks: { entityRole: 'neutral', processParent: 'neutral', networkDestination: 'neutral' },
+    buildWorld: (runMarker) =>
+      withoutEventCategory(
+        withCradle(
+          withProcessParent(
+            withoutProcessParent(tpWorld(runMarker, 'unknown'), 'zbuild.exe'),
+            'powershell.exe',
+            MASQUERADED_CCMEXEC_PARENT
+          ),
+          runMarker,
+          MASQUERADE_COMMAND
+        ),
+        'network'
+      ),
   },
   {
     id: 'mimicrat-clickfix.all-neutral',

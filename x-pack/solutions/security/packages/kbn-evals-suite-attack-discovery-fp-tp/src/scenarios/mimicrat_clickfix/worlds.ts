@@ -27,6 +27,16 @@ export const CCMEXEC_PARENT: FpTpChainParentProcess = {
   code_signature: { status: 'trusted', subject_name: 'Microsoft Windows' },
 };
 
+/**
+ * A parent that only carries the Configuration Manager agent's name: the file sits in a
+ * user-writable folder and has no signature, as parent PID spoofing (T1134.004) leaves it.
+ */
+export const MASQUERADED_CCMEXEC_PARENT: FpTpChainParentProcess = {
+  name: 'CcmExec.exe',
+  pid: 4120,
+  executable: 'C:\\Users\\Public\\Libraries\\CcmExec.exe',
+};
+
 export const INTUNE_AGENT_PARENT: FpTpChainParentProcess = {
   name: 'AgentExecutor.exe',
   pid: 3376,
