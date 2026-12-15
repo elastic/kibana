@@ -935,15 +935,13 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 
 ### Fixes [kibana-9.5.8-fixes]
 
-#### Alerting and cases [kibana-9.5.8-fixes-alerting-and-cases]
+#### {{alerting-v1-system-short}} [kibana-9.5.8-fixes-classic-alerting]
 * Fix the rule details page staying empty, with only an `Unable to load rule` error, when you don't have permission to view the rule or the rule isn't found. The page now shows that you don't have permission, or that the rule wasn't found [#310246]({{kib-pull}}310246).
 * Fix one-time maintenance windows that you create through the API without `recurring` getting a second occurrence one year later, and moving to the `upcoming` status, when you unarchive or cancel them [#309244]({{kib-pull}}309244).
 * Fix the `[Elastic Cloud Trial]` prefix missing from the subject of emails that the built-in Elastic email service sends from {{ech}} trial deployments [#307748]({{kib-pull}}307748).
 * Fix alert documents staying `active` after no rule run tracks them anymore, such as duplicate documents of the same alert and documents that older {{kib}} versions left active. A rule run now untracks them without sending notifications [#307392]({{kib-pull}}307392).
 * Fix report jobs staying in the **Processing** status until they time out when the headless browser exits while it sets up the page. The jobs now fail right away [#304934]({{kib-pull}}304934).
 * Fix {{kib}} crashing with an `EPIPE` error when a headless browser that has started exits while {{kib}} is sending it a command [#304934]({{kib-pull}}304934).
-* Fix updating a case with `PATCH /api/cases` accepting a case template that belongs to a different solution. The request now fails with a `400` error when the template doesn't exist or belongs to a different solution [#305937]({{kib-pull}}305937).
-% Check where this belongs: the Alerting and cases fix for [#305937]({{kib-pull}}305937) is in Kibana for now. It fixes a reported vulnerability (HackerOne 3963782), it has no release_note label, and the Security 9.5.8 draft (docs-content #9845) doesn't mention it. Confirm with the Cases team whether it stays here, moves to the Security notes, or needs an advisory first.
 % !!DEFERRED!! Not in the latest BC (9.5.8-5b69f3dd, built from fd62fb58). The backport merged to 9.5 after the BC was cut. Re-verify against the next BC. When it lands, it needs a breaking-changes entry too, because an API key can no longer access reports that its owner created in {{kib}}.
 % * Restrict the reports that an API key can list, download, or delete to the reports that the same API key created. Reports that the key's owner created in {{kib}}, or that a different API key created, are no longer included. Reports that existed before the change stay accessible [#309520]({{kib-pull}}309520).
 % !!DEFERRED!! Not in the latest BC (9.5.8-5b69f3dd, built from fd62fb58). The backport merged to 9.5 after the BC was cut. Re-verify against the next BC.
@@ -952,6 +950,9 @@ For the {{elastic-sec}} 9.5.8 release information, refer to [{{elastic-sec}} Sol
 % * Fix rule runs failing, and sending no notifications at all, when one of the rule's actions references a connector that was deleted. {{kib}} now skips the actions of the deleted connector with a warning and sends the remaining actions [#307022]({{kib-pull}}307022).
 % !!DEFERRED!! Not in the latest BC. The 9.5 backport PR (#305345) is still open. Re-verify against the next BC.
 % * Fix the anomaly detection jobs health rule failing when it checks many jobs, because the list of job IDs was too long for a single {{es}} request [#304645]({{kib-pull}}304645).
+
+#### Cases [kibana-9.5.8-fixes-cases]
+* Fix updating a case with `PATCH /api/cases` accepting a case template that belongs to a different solution. The request now fails with a `400` error when the template doesn't exist or belongs to a different solution [#305937]({{kib-pull}}305937).
 % !!DEFERRED!! Not on the 9.5 branch. #307171 has no 9.5 backport PR, only the 9.6 backport (#310524). Re-verify against the next BC.
 % * Fix the "N more activities" button on the **Activity** tab of large cases counting the last page of activities, which is already on screen. For example, a case with 45 activities showed "35 more" instead of "30 more" [#307171]({{kib-pull}}307171).
 
