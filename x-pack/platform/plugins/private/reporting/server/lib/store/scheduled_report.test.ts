@@ -181,3 +181,57 @@ test('ScheduledReport should throw an error if scheduled_report saved object is 
     `"Invalid scheduled_report saved object - no id"`
   );
 });
+
+describe('ScheduledReport ownership', () => {
+  const createScheduledReport = (ownership: {
+    createdById?: string[];
+    createdByApiKeyId?: string;
+  }) =>
+    new ScheduledReport({
+      runAt: new Date('2023-10-01T00:00:00Z'),
+      kibanaId: 'instance-uuid',
+      kibanaName: 'kibana',
+      queueTimeout: 120000,
+      spaceId: 'a-space',
+      scheduledReport: {
+        id: 'report-so-id-111',
+        attributes: {
+          createdAt: new Date().toISOString(),
+          createdBy: 'test-user',
+          ...ownership,
+          enabled: true,
+          jobType: 'test1',
+          meta: { objectType: 'test' },
+          migrationVersion: '8.0.0',
+          payload: JSON.stringify(payload),
+          schedule: { rrule: { freq: Frequency.DAILY, interval: 2, tzid: 'UTC' } },
+          title: 'Test Report',
+        },
+        references: [],
+        type: 'scheduled-report',
+      },
+    });
+
+  test('copies the schedule owner IDs onto each run', () => {
+    const report = createScheduledReport({
+      createdById: ['u_profile_0', 'realm:["file","default_file","test-user"]'],
+      createdByApiKeyId: 'key1',
+    });
+
+    expect(report.toReportSource()).toEqual(
+      expect.objectContaining({
+        created_by: 'test-user',
+        created_by_id: ['u_profile_0', 'realm:["file","default_file","test-user"]'],
+        created_by_api_key_id: 'key1',
+      })
+    );
+  });
+
+  test('leaves runs of schedules without owner IDs owned by username', () => {
+    const source = createScheduledReport({}).toReportSource();
+
+    expect(source.created_by).toBe('test-user');
+    expect(source).not.toHaveProperty('created_by_id');
+    expect(source).not.toHaveProperty('created_by_api_key_id');
+  });
+});

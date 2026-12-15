@@ -126,20 +126,18 @@ describe('SamplePreviewPane', () => {
   });
 
   it('shows the columns of a signal after a column of another one was hidden', async () => {
-    renderPane('records');
+    renderPane('budget');
 
-    const severity = await screen.findByRole('columnheader', { name: /log\.severity_text/ });
-    fireEvent.click(within(severity).getByRole('button'));
-    fireEvent.click(await screen.findByText('Hide column'));
+    fireEvent.click(await screen.findByTestId('dataGridHeaderCellActionButton-log.severity_text'));
+    const actions = await screen.findByTestId('dataGridHeaderCellActionGroup-log.severity_text');
+    fireEvent.click(within(actions).getByText('Hide column'));
     await waitFor(() =>
-      expect(
-        screen.queryByRole('columnheader', { name: /log\.severity_text/ })
-      ).not.toBeInTheDocument()
+      expect(screen.queryByTestId('dataGridHeaderCell-log.severity_text')).not.toBeInTheDocument()
     );
 
     fireEvent.click(screen.getByTestId('streamsSamplePreviewSignal-traces'));
 
-    expect(await screen.findByRole('columnheader', { name: /span\.name/ })).toBeInTheDocument();
+    expect(await screen.findByTestId('dataGridHeaderCell-span.name')).toBeInTheDocument();
   });
 
   it('shows the errors on the way when no record arrives', async () => {
