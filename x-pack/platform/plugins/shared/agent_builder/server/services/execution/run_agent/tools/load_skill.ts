@@ -76,7 +76,6 @@ export const createLoadSkillTool = ({
         toolProvider,
         request,
         skillLoads,
-        toolCallId: ctx.callContext.toolCallId,
         logger,
         runContext,
         analyticsService,

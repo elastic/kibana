@@ -62,7 +62,6 @@ export const createLoadSkillToolsAfterRead = ({
       toolProvider,
       request,
       skillLoads,
-      toolCallId: context.toolCallId,
       logger,
       runContext,
       analyticsService,

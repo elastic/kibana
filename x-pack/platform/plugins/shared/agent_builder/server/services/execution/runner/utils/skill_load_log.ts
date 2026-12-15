@@ -13,6 +13,11 @@ export const createSkillLoadLog = (): SkillLoadLog => {
     record: (load) => {
       loads.push(load);
     },
+    forToolCall: (toolCallId) => ({
+      record: (skillId) => {
+        loads.push({ skill_id: skillId, tool_call_id: toolCallId });
+      },
+    }),
     drain: (filter = () => true) => {
       const drained = loads.filter(filter);
       loads = loads.filter((load) => !filter(load));

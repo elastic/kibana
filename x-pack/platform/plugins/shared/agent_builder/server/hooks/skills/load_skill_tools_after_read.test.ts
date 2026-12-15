@@ -180,7 +180,7 @@ describe('createLoadSkillToolsAfterRead', () => {
     const executableTool = (id: string) =>
       ({ id, description: `${id} tool`, getSchema: () => z.object({}) }) as any;
 
-    const recordedLoad = { skill_id: 'test-skill', tool_call_id: 'call-1' };
+    const recordedSkillId = 'test-skill';
 
     it('records the load of a skill with inline tools, checking they convert', async () => {
       const inlineTool = { id: 'inline-1', type: ToolType.builtin } as SkillBoundedTool;
@@ -201,7 +201,7 @@ describe('createLoadSkillToolsAfterRead', () => {
 
       expect(skill.getInlineTools).toHaveBeenCalled();
       expect(toolHandlerContext.skills.convertSkillTool).toHaveBeenCalledWith(inlineTool);
-      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedLoad);
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedSkillId);
     });
 
     it('records the load of a skill with registry tools', async () => {
@@ -220,7 +220,7 @@ describe('createLoadSkillToolsAfterRead', () => {
       await loadSkillToolsAfterRead(context);
 
       expect(skill.getRegistryTools).toHaveBeenCalled();
-      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedLoad);
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedSkillId);
     });
 
     it('records the load once for a skill with both inline and registry tools', async () => {
@@ -243,7 +243,7 @@ describe('createLoadSkillToolsAfterRead', () => {
       await loadSkillToolsAfterRead(context);
 
       expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledTimes(1);
-      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedLoad);
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedSkillId);
     });
 
     it('records the load of a skill with no getInlineTools method and no tools', async () => {
@@ -259,7 +259,7 @@ describe('createLoadSkillToolsAfterRead', () => {
 
       await loadSkillToolsAfterRead(context);
 
-      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedLoad);
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith(recordedSkillId);
     });
 
     it('uses the skill_id from file entry metadata to look up the skill', async () => {
@@ -558,10 +558,7 @@ describe('createLoadSkillToolsAfterRead', () => {
       await expect(loadSkillToolsAfterRead(context)).resolves.toBeUndefined();
 
       expect(context.toolReturn).toEqual({ results: [fileResult] });
-      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith({
-        skill_id: 'test-skill',
-        tool_call_id: 'call-1',
-      });
+      expect(toolHandlerContext.skillLoads.record).toHaveBeenCalledWith('test-skill');
       expect(toolHandlerContext.toolManager.addTools).not.toHaveBeenCalled();
     });
 

@@ -212,15 +212,12 @@ describe('load_skill tool', () => {
       ctx.toolProvider.list.mockResolvedValue([registryTool]);
     });
 
-    it('records the load under its tool call and returns only the skill: no definitions, no registration', async () => {
+    it('records the load on its recorder and returns only the skill: no definitions, no registration', async () => {
       const tool = createLoadSkillTool();
       const result = await callHandler(tool, { skill: 'my-skill' }, ctx);
 
       expect(ctx.skillLoads.record).toHaveBeenCalledTimes(1);
-      expect(ctx.skillLoads.record).toHaveBeenCalledWith({
-        skill_id: 'test-skill',
-        tool_call_id: ctx.callContext.toolCallId,
-      });
+      expect(ctx.skillLoads.record).toHaveBeenCalledWith('test-skill');
       expect(ctx.toolManager.addTools).not.toHaveBeenCalled();
       expect(result.results).toHaveLength(1);
       expect(result.results[0]).toMatchObject({
@@ -237,10 +234,7 @@ describe('load_skill tool', () => {
       const tool = createLoadSkillTool();
       const result = await callHandler(tool, { skill: 'my-skill' }, ctx);
 
-      expect(ctx.skillLoads.record).toHaveBeenCalledWith({
-        skill_id: 'test-skill',
-        tool_call_id: ctx.callContext.toolCallId,
-      });
+      expect(ctx.skillLoads.record).toHaveBeenCalledWith('test-skill');
       expect(result.results).toHaveLength(1);
       expect(result.results[0]).toMatchObject({
         type: ToolResultType.other,

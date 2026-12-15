@@ -340,7 +340,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     }),
     resultStore: resultStore.asReadonly(),
     skillsStore: skillsStore.asReadonly(),
-    skillLoads,
+    skillLoads: skillLoads.forToolCall(toolCallId),
     attachments: attachmentStateManager.forToolCall(toolCallId),
     skills: await createSkillsService({
       skillServiceStart,

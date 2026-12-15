@@ -14,7 +14,11 @@ import type {
   AgentBuilderTracking,
   ToolProvider,
 } from '@kbn/agent-builder-server';
-import type { RunContext, SkillLoadLog, SkillsService } from '@kbn/agent-builder-server/runner';
+import type {
+  RunContext,
+  SkillLoadRecorder,
+  SkillsService,
+} from '@kbn/agent-builder-server/runner';
 import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
 import { renderDynamicToolDefinition } from '@kbn/agent-builder-genai-utils/langchain';
 import { pickTools } from '../execution/run_agent/utils/select_tools';
@@ -27,10 +31,11 @@ export interface LoadSkillToolsParams {
   skillsService: SkillsService;
   toolProvider: ToolProvider;
   request: KibanaRequest;
-  /** The run's log of skill loads, drained into `skill_loaded` timeline events. */
-  skillLoads: SkillLoadLog;
-  /** The tool call loading the skill: `load_skill`, or a read of its SKILL.md. */
-  toolCallId: string;
+  /**
+   * The recorder of the tool call loading the skill (`load_skill`, or a read of its SKILL.md). The
+   * run drains what it records into `skill_loaded` timeline events.
+   */
+  skillLoads: SkillLoadRecorder;
   logger: Logger;
   runContext: RunContext;
   analyticsService?: AgentBuilderAnalytics;
@@ -55,7 +60,6 @@ export const loadSkillTools = async ({
   toolProvider,
   request,
   skillLoads,
-  toolCallId,
   logger,
   runContext,
   analyticsService,
@@ -99,7 +103,7 @@ export const loadSkillTools = async ({
   // Rendered before recording: a definition that fails to render fails the load, which must then
   // leave the run's skills as they were.
   await Promise.all(tools.map(renderDynamicToolDefinition));
-  skillLoads.record({ skill_id: skill.id, tool_call_id: toolCallId });
+  skillLoads.record(skill.id);
 
   try {
     const agentContext = getAgentFromRunContext(runContext);

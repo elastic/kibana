@@ -45,7 +45,6 @@ describe('loadSkillTools', () => {
       toolProvider: ctx.toolProvider,
       request: ctx.request,
       skillLoads: ctx.skillLoads,
-      toolCallId: 'call-1',
       logger: ctx.logger,
       runContext: ctx.runContext,
       ...extra,
@@ -122,14 +121,11 @@ describe('loadSkillTools', () => {
       ctx.toolProvider.list.mockResolvedValue([registryTool]);
     });
 
-    it('records the skill and the tool call that loaded it', async () => {
-      await loadSkill(skill, { toolCallId: 'call-7' });
+    it('records the skill id, once', async () => {
+      await loadSkill(skill);
 
       expect(ctx.skillLoads.record).toHaveBeenCalledTimes(1);
-      expect(ctx.skillLoads.record).toHaveBeenCalledWith({
-        skill_id: 'test-skill',
-        tool_call_id: 'call-7',
-      });
+      expect(ctx.skillLoads.record).toHaveBeenCalledWith('test-skill');
     });
 
     it('returns no definitions and registers no tools: the skill_loaded event does both', async () => {
@@ -142,10 +138,7 @@ describe('loadSkillTools', () => {
     it('records the load of a skill without tools', async () => {
       await loadSkill(createMockSkill());
 
-      expect(ctx.skillLoads.record).toHaveBeenCalledWith({
-        skill_id: 'test-skill',
-        tool_call_id: 'call-1',
-      });
+      expect(ctx.skillLoads.record).toHaveBeenCalledWith('test-skill');
     });
 
     it('records the load of a skill with no getInlineTools method', async () => {

@@ -11,6 +11,7 @@ import type {
   AgentBuilderToolEvent,
   ToolHandlerFn,
   HooksServiceStart,
+  AfterToolCallHookContext,
 } from '@kbn/agent-builder-server';
 import type { ScopedRunnerRunInternalToolParams } from '@kbn/agent-builder-server/runner';
 import { getToolResultId } from '@kbn/agent-builder-server/tools/utils';
@@ -26,7 +27,7 @@ import {
 } from '../../../test_utils';
 import type { AnalyticsService } from '../../../telemetry';
 import { RunnerManager } from './runner';
-import { forkContextForAgentRun } from './utils';
+import { createSkillLoadLog, forkContextForAgentRun } from './utils';
 import { runTool, runInternalTool } from './run_tool';
 import {
   ToolResultType,
@@ -1253,5 +1254,71 @@ describe('runInternalTool - sub-agent HITL blocking', () => {
         type: AgentPromptType.confirmation,
       })
     );
+  });
+});
+
+describe('runInternalTool - skill loads', () => {
+  let runnerDeps: CreateScopedRunnerDepsMock;
+  let tool: MockedTool;
+  let toolHandler: jest.MockedFunction<ToolHandlerFn>;
+
+  beforeEach(() => {
+    runnerDeps = createScopedRunnerDepsMock();
+
+    (getToolResultId as jest.Mock).mockReturnValue('some-result-id');
+
+    toolHandler = jest.fn().mockReturnValue({ results: [] });
+
+    tool = createMockedTool({});
+    tool.getSchema.mockReturnValue(z.object({ foo: z.string() }));
+    tool.getHandler.mockReturnValue(toolHandler);
+  });
+
+  it('records a skill the tool handler loads under its tool call id', async () => {
+    const skillLoads = createSkillLoadLog();
+    const manager = new RunnerManager({ ...runnerDeps, skillLoads });
+
+    toolHandler.mockImplementation(async (_params, context) => {
+      context.skillLoads.record('skill-1');
+      return { results: [] };
+    });
+
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-42',
+        source: 'agent',
+      },
+      parentManager: manager,
+    });
+
+    expect(skillLoads.drain()).toEqual([{ skill_id: 'skill-1', tool_call_id: 'call-42' }]);
+  });
+
+  it('records a skill an afterToolCall hook loads under the id of the tool call it ran after', async () => {
+    const skillLoads = createSkillLoadLog();
+    const manager = new RunnerManager({ ...runnerDeps, skillLoads });
+
+    (runnerDeps.hooks.run as jest.MockedFunction<HooksServiceStart['run']>).mockImplementation(
+      async (lifecycle, context) => {
+        if (lifecycle === HookLifecycle.afterToolCall) {
+          (context as AfterToolCallHookContext).toolHandlerContext.skillLoads.record('skill-1');
+        }
+        return context;
+      }
+    );
+
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-42',
+        source: 'agent',
+      },
+      parentManager: manager,
+    });
+
+    expect(skillLoads.drain()).toEqual([{ skill_id: 'skill-1', tool_call_id: 'call-42' }]);
   });
 });

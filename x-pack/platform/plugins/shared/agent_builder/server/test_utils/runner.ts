@@ -41,6 +41,7 @@ import type {
   ToolStateManager,
   WritableSkillsStore,
   SkillLoadLog,
+  SkillLoadRecorder,
 } from '@kbn/agent-builder-server/runner';
 import type { AttachmentsService } from '@kbn/agent-builder-server/runner/attachments_service';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools/handler';
@@ -69,6 +70,7 @@ export const createDeploymentInfoMock = (): DeploymentInfo => ({
 export type ToolResultStoreMock = jest.Mocked<WritableToolResultStore>;
 export type SkillsStoreMock = jest.Mocked<WritableSkillsStore>;
 export type SkillLoadLogMock = jest.Mocked<SkillLoadLog>;
+export type SkillLoadRecorderMock = jest.Mocked<SkillLoadRecorder>;
 export type SkillRegistryMock = jest.Mocked<SkillRegistry>;
 export type AttachmentsServiceStartMock = jest.Mocked<AttachmentServiceStart>;
 export type ToolProviderMock = jest.Mocked<ToolProvider>;
@@ -148,8 +150,13 @@ export const createToolResultStoreMock = (): ToolResultStoreMock => {
   } as unknown as ToolResultStoreMock;
 };
 
+export const createSkillLoadRecorderMock = (): SkillLoadRecorderMock => ({
+  record: jest.fn(),
+});
+
 export const createSkillLoadLogMock = (): SkillLoadLogMock => ({
   record: jest.fn(),
+  forToolCall: jest.fn().mockImplementation(() => createSkillLoadRecorderMock()),
   drain: jest.fn().mockReturnValue([]),
 });
 
@@ -459,7 +466,7 @@ export interface ToolHandlerContextMock extends ToolHandlerContext {
   toolProvider: ToolProviderMock;
   resultStore: ToolResultStoreMock;
   skillsStore: SkillsStoreMock;
-  skillLoads: SkillLoadLogMock;
+  skillLoads: SkillLoadRecorderMock;
   attachments: AttachmentStateManagerMock;
   prompts: ToolPromptManagerMock;
   stateManager: ToolStateManagerMock;
@@ -486,7 +493,7 @@ export const createToolHandlerContextMock = (): ToolHandlerContextMock => {
     runner: createScopedRunnerMock(),
     resultStore: createToolResultStoreMock(),
     skillsStore: createSkillsStoreMock(),
-    skillLoads: createSkillLoadLogMock(),
+    skillLoads: createSkillLoadRecorderMock(),
     events: {
       reportProgress: jest.fn(),
       sendUiEvent: jest.fn(),
