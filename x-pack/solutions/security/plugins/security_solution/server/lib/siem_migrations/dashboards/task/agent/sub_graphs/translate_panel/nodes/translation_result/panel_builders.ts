@@ -89,22 +89,23 @@ export const buildGrid = (parsedPanel: ParsedPanel): GridData => ({
 
 /**
  * Column roles used by the XY builders.
- * The first column is the metric, the last is the x axis, and the second-to-last is the
- * breakdown when more than two columns are present. A stacked chart with exactly two columns
- * uses the last column as the breakdown and leaves the x axis unset.
+ * The first column is the metric and the last is the x axis. The second-to-last column is the
+ * breakdown only for stacked and line charts with more than two columns.
  */
 export const assignXyColumnRoles = (
   columnNames: string[],
-  stacked: boolean
+  vizType: string
 ): { metric?: string; x?: string; breakdown?: string } => {
   const metric = columnNames[0];
-  if (stacked && columnNames.length === 2) {
-    return { metric, breakdown: columnNames[1] };
-  }
+  const x = columnNames.length > 1 ? columnNames[columnNames.length - 1] : undefined;
+  const breakdown =
+    columnNames.length > 2 && (vizType.includes('stacked') || vizType.includes('line'))
+      ? columnNames[columnNames.length - 2]
+      : undefined;
   return {
     metric,
-    x: columnNames.length > 1 ? columnNames[columnNames.length - 1] : undefined,
-    breakdown: columnNames.length > 2 ? columnNames[columnNames.length - 2] : undefined,
+    ...(x ? { x } : {}),
+    ...(breakdown ? { breakdown } : {}),
   };
 };
 
@@ -117,12 +118,12 @@ const lensPanel = (parsedPanel: ParsedPanel, config: LensPanelConfig): Migration
 
 const buildXyPanel = (
   seriesType: XySeriesType,
-  stacked: boolean,
+  vizType: string,
   query: string,
   columnNames: string[],
   parsedPanel: ParsedPanel
 ): MigrationDashboardPanel => {
-  const { metric, x, breakdown } = assignXyColumnRoles(columnNames, stacked);
+  const { metric, x, breakdown } = assignXyColumnRoles(columnNames, vizType);
   const config: XYConfigInput = {
     type: 'xy',
     title: parsedPanel.title,
@@ -171,6 +172,7 @@ const buildGaugePanel = (
     title: parsedPanel.title,
     data_source: esqlDataSource(query),
     metric: columnRef(metric),
+    styling: { shape: { type: 'semi_circle' } },
   };
   return lensPanel(parsedPanel, config);
 };
@@ -228,7 +230,8 @@ const buildTreemapPanel = (
   if (!metric) {
     throw new Error('Treemap visualization requires at least one column');
   }
-  const groups = columnNames.slice(1);
+  // The last column is not a group level. More than two non-collapsed groups fail the treemap schema.
+  const groups = columnNames.slice(1, -1);
   const config: TreemapConfigInput = {
     type: 'treemap',
     title: parsedPanel.title,
@@ -244,11 +247,13 @@ const buildTablePanel = (
   columnNames: string[],
   parsedPanel: ParsedPanel
 ): MigrationDashboardPanel => {
+  const [metric, ...rows] = columnNames;
   const config: DatatableConfigInput = {
     type: 'data_table',
     title: parsedPanel.title,
     data_source: esqlDataSource(query),
-    ...(columnNames.length ? { metrics: columnNames.map(columnRef) } : {}),
+    ...(metric ? { metrics: [columnRef(metric)] } : {}),
+    ...(rows.length ? { rows: rows.map(columnRef) } : {}),
   };
   return lensPanel(parsedPanel, config);
 };
@@ -266,13 +271,7 @@ export const buildLensPanel = (
   const { viz_type: vizType } = parsedPanel;
 
   if (isXyVizType(vizType)) {
-    return buildXyPanel(
-      XY_SERIES_TYPE[vizType],
-      vizType.includes('stacked'),
-      query,
-      columnNames,
-      parsedPanel
-    );
+    return buildXyPanel(XY_SERIES_TYPE[vizType], vizType, query, columnNames, parsedPanel);
   }
 
   switch (vizType) {

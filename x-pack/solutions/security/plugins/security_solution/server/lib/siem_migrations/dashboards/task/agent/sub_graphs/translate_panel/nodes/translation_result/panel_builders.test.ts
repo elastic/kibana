@@ -60,44 +60,67 @@ const expectSchema = (config: unknown, schema: z.ZodType) => {
 
 describe('assignXyColumnRoles', () => {
   it('uses the only column as the metric', () => {
-    expect(assignXyColumnRoles(['count'], false)).toEqual({ metric: 'count' });
+    expect(assignXyColumnRoles(['count'], 'line')).toEqual({ metric: 'count' });
   });
 
   it('uses the last column as the x axis when two columns are present', () => {
-    expect(assignXyColumnRoles(['count', 'host'], false)).toEqual({
+    expect(assignXyColumnRoles(['count', 'host'], 'bar_vertical')).toEqual({
       metric: 'count',
       x: 'host',
     });
   });
 
-  it('uses the second-to-last column as the breakdown when more than two columns are present', () => {
-    expect(assignXyColumnRoles(['count', 'source', 'host'], false)).toEqual({
+  it('keeps the last column as the x axis for unstacked area and bar charts', () => {
+    expect(assignXyColumnRoles(['count', 'source', 'host'], 'area')).toEqual({
+      metric: 'count',
+      x: 'host',
+    });
+    expect(assignXyColumnRoles(['count', 'source', 'host'], 'bar_vertical')).toEqual({
+      metric: 'count',
+      x: 'host',
+    });
+    expect(assignXyColumnRoles(['count', 'source', 'host'], 'bar_horizontal')).toEqual({
+      metric: 'count',
+      x: 'host',
+    });
+  });
+
+  it('uses the second-to-last column as the breakdown for stacked and line charts with more than two columns', () => {
+    expect(assignXyColumnRoles(['count', 'source', 'host'], 'area_stacked')).toEqual({
+      metric: 'count',
+      x: 'host',
+      breakdown: 'source',
+    });
+    expect(assignXyColumnRoles(['count', 'source', 'host'], 'line')).toEqual({
       metric: 'count',
       x: 'host',
       breakdown: 'source',
     });
   });
 
-  it('uses the last column as the breakdown for a stacked chart with exactly two columns', () => {
-    expect(assignXyColumnRoles(['count', 'host'], true)).toEqual({
+  it('uses the last column as the x axis for a stacked chart with exactly two columns', () => {
+    expect(assignXyColumnRoles(['count', 'host'], 'bar_vertical_stacked')).toEqual({
       metric: 'count',
-      breakdown: 'host',
+      x: 'host',
     });
   });
 });
 
 describe('buildLensPanel', () => {
-  const xyCases: Array<{ vizType: VizType; seriesType: string }> = [
+  const xyCasesWithoutBreakdown: Array<{ vizType: VizType; seriesType: string }> = [
     { vizType: 'area', seriesType: 'area' },
-    { vizType: 'area_stacked', seriesType: 'area_stacked' },
     { vizType: 'bar_vertical', seriesType: 'bar' },
     { vizType: 'bar_horizontal', seriesType: 'bar_horizontal' },
+  ];
+
+  const xyCasesWithBreakdown: Array<{ vizType: VizType; seriesType: string }> = [
+    { vizType: 'area_stacked', seriesType: 'area_stacked' },
     { vizType: 'bar_vertical_stacked', seriesType: 'bar_stacked' },
     { vizType: 'bar_horizontal_stacked', seriesType: 'bar_horizontal_stacked' },
     { vizType: 'line', seriesType: 'line' },
   ];
 
-  it.each(xyCases)('builds a valid $vizType panel', ({ vizType, seriesType }) => {
+  const expectXyPanel = (vizType: VizType, seriesType: string, layer: Record<string, unknown>) => {
     const panel = buildLensPanel(
       QUERY,
       createColumns(['count', 'source', 'host']),
@@ -120,25 +143,43 @@ describe('buildLensPanel', () => {
           data_source: { type: 'esql', query: QUERY },
           x: { column: 'host' },
           y: [{ column: 'count' }],
-          breakdown_by: { column: 'source' },
+          ...layer,
         },
       ],
     });
-  });
+    return (config.layers as Array<Record<string, unknown>>)[0];
+  };
 
-  it('omits the x axis for a stacked chart with exactly two columns', () => {
+  it.each(xyCasesWithoutBreakdown)(
+    'builds a valid $vizType panel without a breakdown',
+    ({ vizType, seriesType }) => {
+      const layer = expectXyPanel(vizType, seriesType, {});
+      expect(layer).not.toHaveProperty('breakdown_by');
+    }
+  );
+
+  it.each(xyCasesWithBreakdown)(
+    'builds a valid $vizType panel with a breakdown',
+    ({ vizType, seriesType }) => {
+      expectXyPanel(vizType, seriesType, { breakdown_by: { column: 'source' } });
+    }
+  );
+
+  it('uses the last column as the x axis for a stacked chart with exactly two columns', () => {
     const panel = buildLensPanel(
       QUERY,
       createColumns(['count', 'host']),
       createParsedPanel('bar_vertical_stacked')
     );
-    const [layer] = lensConfig(panel).layers as Array<Record<string, unknown>>;
+    const config = lensConfig(panel);
+    expectSchema(config, xyConfigSchemaESQL);
+    const [layer] = config.layers as Array<Record<string, unknown>>;
     expect(layer).toMatchObject({
       type: 'bar_stacked',
+      x: { column: 'host' },
       y: [{ column: 'count' }],
-      breakdown_by: { column: 'host' },
     });
-    expect(layer).not.toHaveProperty('x');
+    expect(layer).not.toHaveProperty('breakdown_by');
   });
 
   it('builds a valid metric panel', () => {
@@ -159,6 +200,7 @@ describe('buildLensPanel', () => {
     expect(config).toMatchObject({
       type: 'gauge',
       metric: { column: 'count' },
+      styling: { shape: { type: 'semi_circle' } },
     });
   });
 
@@ -214,10 +256,10 @@ describe('buildLensPanel', () => {
     expect(lensConfig(twoColumnPanel)).not.toHaveProperty('y');
   });
 
-  it('builds a treemap grouped by every column after the metric', () => {
+  it('builds a treemap grouped by every column except the metric and the last column', () => {
     const panel = buildLensPanel(
       QUERY,
-      createColumns(['count', 'source', 'host']),
+      createColumns(['count', 'source', 'user', 'host']),
       createParsedPanel('treemap')
     );
     const config = lensConfig(panel);
@@ -225,21 +267,22 @@ describe('buildLensPanel', () => {
     expect(config).toMatchObject({
       type: 'treemap',
       metrics: [{ column: 'count' }],
-      group_by: [{ column: 'source' }, { column: 'host' }],
+      group_by: [{ column: 'source' }, { column: 'user' }],
     });
   });
 
-  it('builds a table that lists every column', () => {
+  it('builds a table with the first column as a metric and the rest as rows', () => {
     const panel = buildLensPanel(
       QUERY,
-      createColumns(['count', 'host']),
+      createColumns(['count', 'source', 'host']),
       createParsedPanel('table')
     );
     const config = lensConfig(panel);
     expectSchema(config, datatableConfigSchemaESQL);
     expect(config).toMatchObject({
       type: 'data_table',
-      metrics: [{ column: 'count' }, { column: 'host' }],
+      metrics: [{ column: 'count' }],
+      rows: [{ column: 'source' }, { column: 'host' }],
     });
   });
 

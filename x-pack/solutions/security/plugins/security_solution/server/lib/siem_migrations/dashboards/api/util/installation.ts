@@ -167,8 +167,8 @@ const installDashboards = async (
         const tagReferences = await findOrCreateTagReferences(savedObjectsClient, tagNames);
         const tagIds = tagReferences.map((tag) => tag.id);
         const title =
-          parsedDashboard.title ||
           dashboardToInstall.original_dashboard.title ||
+          parsedDashboard.title ||
           'Untitled Dashboard';
 
         const createBody: DashboardStateInput = {
