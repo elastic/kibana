@@ -77,6 +77,14 @@ export const useResolveReviewItem = (aiIndexId: string): UseResolveReviewItemRes
       );
       return;
     }
+    if (outcome === 'closed') {
+      notifications.toasts.addInfo(
+        i18n.translate('xpack.contextEngine.aiIndexDetail.reviewItems.closedToast', {
+          defaultMessage: 'The review item was closed before the change was applied',
+        })
+      );
+      return;
+    }
     notifications.toasts.addDanger({
       title: i18n.translate('xpack.contextEngine.aiIndexDetail.reviewItems.notAppliedToast', {
         defaultMessage: 'The change was not applied',
@@ -93,14 +101,22 @@ export const useResolveReviewItem = (aiIndexId: string): UseResolveReviewItemRes
       refetchInterval: OUTCOME_POLL_MS,
       retry: false,
       onSuccess: (latest: ReviewItemOutcomeResponse) => {
-        const isWaiting = Date.now() - startedAt < MAX_OUTCOME_WAIT_MS;
-        if (latest.outcome === 'resolving' && isWaiting) {
+        const isUndecided = latest.outcome === 'resolving' || latest.outcome === 'pending';
+        if (isUndecided && Date.now() - startedAt < MAX_OUTCOME_WAIT_MS) {
           return;
         }
         report(latest);
         return stopFollowing(id);
       },
-      onError: () => stopFollowing(id),
+      onError: (error: unknown) => {
+        notifications.toasts.addDanger({
+          title: i18n.translate('xpack.contextEngine.aiIndexDetail.reviewItems.outcomeErrorToast', {
+            defaultMessage: 'Could not read how the change ended',
+          }),
+          text: getErrorMessage(error),
+        });
+        return stopFollowing(id);
+      },
     })),
   });
 

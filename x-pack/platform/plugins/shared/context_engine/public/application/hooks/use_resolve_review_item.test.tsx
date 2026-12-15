@@ -109,6 +109,68 @@ describe('useResolveReviewItem', () => {
     });
   });
 
+  it('keeps waiting while the approval is not recorded yet', async () => {
+    jest
+      .mocked(getReviewItemOutcome)
+      .mockResolvedValueOnce({ outcome: 'pending' })
+      .mockResolvedValueOnce({ outcome: 'resolved' });
+    const { result, toasts } = setup();
+
+    act(() => result.current.resolve(pick));
+    await waitFor(() => expect(getReviewItemOutcome).toHaveBeenCalledTimes(1));
+    expect(toasts.addDanger).not.toHaveBeenCalled();
+    await act(() => jest.advanceTimersByTimeAsync(1000));
+
+    await waitFor(() => expect(toasts.addSuccess).toHaveBeenCalledWith('Review item resolved'));
+    expect(toasts.addDanger).not.toHaveBeenCalled();
+  });
+
+  it('says the change was not applied when the review item still waits after the wait', async () => {
+    jest.mocked(getReviewItemOutcome).mockResolvedValue({ outcome: 'pending' });
+    const { result, toasts } = setup();
+
+    act(() => result.current.resolve(pick));
+    await waitFor(() => expect(getReviewItemOutcome).toHaveBeenCalledTimes(1));
+    await act(() => jest.advanceTimersByTimeAsync(30_000));
+
+    await waitFor(() =>
+      expect(toasts.addDanger).toHaveBeenCalledWith({ title: 'The change was not applied' })
+    );
+  });
+
+  it('says when the review item was closed in the meantime, without calling it a failure', async () => {
+    jest.mocked(getReviewItemOutcome).mockResolvedValue({ outcome: 'closed' });
+    const { result, queryClient, toasts } = setup();
+
+    act(() => result.current.resolve(pick));
+
+    await waitFor(() =>
+      expect(toasts.addInfo).toHaveBeenCalledWith(
+        'The review item was closed before the change was applied'
+      )
+    );
+    expect(toasts.addDanger).not.toHaveBeenCalled();
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: contextEngineQueryKeys.aiIndex.reviewItems('support'),
+    });
+  });
+
+  it('says when it could not read how the change ended, and stops following it', async () => {
+    jest.mocked(getReviewItemOutcome).mockRejectedValue({ body: { message: 'Not Found' } });
+    const { result, toasts } = setup();
+
+    act(() => result.current.resolve(pick));
+
+    await waitFor(() =>
+      expect(toasts.addDanger).toHaveBeenCalledWith({
+        title: 'Could not read how the change ended',
+        text: 'Not Found',
+      })
+    );
+    await act(() => jest.advanceTimersByTimeAsync(5000));
+    expect(getReviewItemOutcome).toHaveBeenCalledTimes(1);
+  });
+
   it('stops waiting for a change that takes long', async () => {
     jest.mocked(getReviewItemOutcome).mockResolvedValue({ outcome: 'resolving' });
     const { result, toasts } = setup();
