@@ -336,6 +336,51 @@ The Sessions list counted 510 sessions on the central cluster and 1,547 with the
 - **Not measured:** the summaries task reading remote raw events, which stays on the cluster it
   runs on (see the README), and real inter-cluster latency.
 
+### Eager attribute `COALESCE` (December 15, 2026)
+
+Cleaning each raw attribute column inside `COALESCE` (`COALESCE(CASE(TRIM(TO_STRING(raw_x)) ...))`)
+kept ES|QL on `CoalesceBytesRefLazyEvaluator`, because any function argument disables the eager
+evaluator. On the single final coordinator driver after the merge `STATS`, lazy `COALESCE`
+filtered every column of the wide page per remaining null candidate. Cleaning each unique raw
+column once into `c_raw_*` in a dedicated `EVAL` lets `COALESCE` read only plain columns and
+take `CoalesceBytesRefEagerEvaluator`, then `DROP raw_*, c_raw_*` removes both sets
+(elastic/rum-dev#203).
+
+Single node, ES 9.7.0-SNAPSHOT with elasticsearch#165726, 3.4M synthetic events cloned from
+synthtrace (24 h, time ordered), one segment per index, query cache off, `data_partitioning=segment`,
+identical rows and 70 columns, medians of 7 wall (`took`) and 5 `profile` CPU runs.
+
+| Layout | Ids | Wall before | Wall after | CPU before | CPU after | Final driver CPU before / after |
+| --- | --- | --- | --- | --- | --- | --- |
+| Old sort (host, time) | 3,170 | 422 ms | 329 ms (−22%) | 508 ms | 409 ms (−19%) | 150 / 56 ms |
+| Old sort (host, time) | 5,000 | 705 ms | 575 ms (−18%) | 980 ms | 838 ms (−14%) | 238 / 91 ms |
+| Session sorted | 3,170 | 403 ms | 314 ms (−22%) | | | |
+| Session sorted | 5,000 | 607 ms | 476 ms (−22%) | | | |
+
+Removing cleaning altogether gave 309 ms and 529 ms on the old sort, so the rewrite captures most
+of what is available. Trimming every raw column up front while leaving `CASE` inside `COALESCE`
+was slower (476 ms vs 425 ms), and dropping only `TRIM` or only `CASE` saved 10 to 18 ms
+because any function argument keeps the lazy path.
+
+On a local single-node ES 9.7.0-SNAPSHOT sandbox with synthetic OTel data (query cache off, one
+segment per backing index, medians of 7 alternating unprofiled wall runs and 5 profiled CPU runs,
+identical 70 browser and 38 mobile columns and rows.
+
+| Query and synthetic dataset | Ids | Wall before / after | Total CPU before / after | Final driver CPU before / after |
+| --- | --- | --- | --- | --- |
+| Browser (heavy fallback, 120k events) | 3,170 | 2,447 / 797 ms (−67.4%) | 3,132 / 1,397 ms (−55.4%) | 1,910 / 192 ms (−89.9%) |
+| Browser (heavy fallback, 120k events) | 5,000 | 3,753 / 1,120 ms (−70.2%) | 4,916 / 2,291 ms (−53.4%) | 3,012 / 316 ms (−89.5%) |
+| Browser (primary populated, 25k events) | 5,000 | 896 / 537 ms (−40.1%) | 941 / 569 ms (−39.5%) | 530 / 165 ms (−68.9%) |
+| Mobile (80k events) | 3,170 | 1,960 / 1,467 ms (−25.2%) | 2,006 / 1,503 ms (−25.1%) | 536 / 53 ms (−90.2%) |
+| Mobile (80k events) | 5,000 | 3,110 / 2,322 ms (−25.3%) | 3,166 / 2,411 ms (−23.8%) | 866 / 82 ms (−90.5%) |
+
+How much the lazy path costs depends on how many attributes fall past their first candidate. On the
+primary populated dataset, the 10 attributes present on their first candidate took 0.4 to 1.5 ms
+each, while `attribute_user` (80% null across 6 candidates) alone took 361.5 ms of the 373.2 ms
+final `EvalOperator` (compared to 25.0 ms `CaseLazyEvaluator` + 0.7 ms
+`CoalesceBytesRefEagerEvaluator` after). Still to check on a real production dataset before
+merging.
+
 ## Tried and dropped
 
 On the 5 minute window of the Elastic Cloud node, against the `FORK` query, identical rows unless
