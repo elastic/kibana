@@ -16,6 +16,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { WorkflowExecutionDto, WorkflowStepExecutionDto, WorkflowYaml } from '@kbn/workflows';
 import {
   ExecutionStatus,
+  getStepByNameFromNestedSteps,
   getTriggerName,
   isDangerousStatus,
   isFailedBeforeSteps,
@@ -319,6 +320,7 @@ function convertTreeToOpenNodes(
     /** Sibling-aware derived statuses (includes trailing not-run constraint). */
     iterationStatusOverrides?: Map<number, ExecutionStatus>;
     definition?: WorkflowYaml | null;
+    isDebugExecution?: boolean;
     /**
      * When false, foreach/while iteration children render as a full list
      * (every iteration pinned, no gap rows). Defaults to true (Table tab).
@@ -382,10 +384,10 @@ function convertTreeToOpenNodes(
     const selected = ifBranchVirtualId
       ? selectedId === ifBranchVirtualId
       : enterCaseBranchVirtualId
-      ? selectedId === enterCaseBranchVirtualId
-      : iterationVirtualId
-      ? selectedId === iterationVirtualId
-      : selectedId === stepExecution?.id;
+        ? selectedId === enterCaseBranchVirtualId
+        : iterationVirtualId
+          ? selectedId === iterationVirtualId
+          : selectedId === stepExecution?.id;
 
     const stepId = stepExecution?.stepId ?? item.stepId;
     const stepType = stepExecution?.stepType ?? item.stepType ?? '';
@@ -696,7 +698,8 @@ function convertTreeToOpenNodes(
 
     const isFailureAttempt =
       item.isRetryAttempt && item.isFinalAttempt && status != null && isDangerousStatus(status);
-    const errorMessage = status && isDangerousStatus(status) ? stepExecution?.error ?? null : null;
+    const errorMessage =
+      status && isDangerousStatus(status) ? (stepExecution?.error ?? null) : null;
     const retryLeadIn =
       isFailureAttempt && item.retryAttemptCount != null && errorMessage
         ? i18n.translate('workflows.executionFlyout.failedStep.allAttemptsFailed', {
@@ -736,14 +739,37 @@ function convertTreeToOpenNodes(
       status === ExecutionStatus.WAITING_FOR_CHILD ||
       status === ExecutionStatus.PENDING;
 
+    const isStepMocked = Boolean(
+      options?.isDebugExecution &&
+      !isInFlightAttempt &&
+      !isTriggerPseudoStep &&
+      !isBranchLabel &&
+      !isIterationStepType(stepType) &&
+      options?.definition?.steps &&
+      (
+        getStepByNameFromNestedSteps(
+          [
+            ...options.definition.steps,
+            ...(options.definition.settings?.['on-failure']?.fallback ?? []),
+          ] as WorkflowYaml['steps'],
+          stepId
+        ) as {
+          mock?: unknown;
+        } | null
+      )?.mock != null
+    );
+
     const rowStateTags = (() => {
+      const tags: Array<'running' | 'final' | 'recovered' | 'mocked'> = [];
       if (item.isRetryAttempt && item.isFinalAttempt) {
-        return isInFlightAttempt ? (['running'] as const) : (['final'] as const);
+        tags.push(isInFlightAttempt ? 'running' : 'final');
+      } else if (item.retryRecovered) {
+        tags.push('recovered');
       }
-      if (item.retryRecovered) {
-        return ['recovered'] as const;
+      if (isStepMocked) {
+        tags.push('mocked');
       }
-      return undefined;
+      return tags.length > 0 ? tags : undefined;
     })();
 
     const retryMaxAttempts = (() => {
@@ -925,8 +951,8 @@ const OpenTreeNodes = ({
         const isExpandable = !leafList && (Boolean(node.row.isExpandable) || hasTreeChildren);
         const handleToggle = leafList
           ? undefined
-          : node.row.onToggleExpand ??
-            (hasTreeChildren ? () => onToggleExpand(node.id) : undefined);
+          : (node.row.onToggleExpand ??
+            (hasTreeChildren ? () => onToggleExpand(node.id) : undefined));
         const isExpanded = isNodeExpanded(node, expandedIds, leafList);
         const showChildren = isExpanded && hasTreeChildren;
         const message = getErrorMessage(node.row.error);
@@ -1507,6 +1533,9 @@ export const WorkflowStepExecutionTree = ({
         errorArrivalPulseStepId,
         isExecutionComplete: isTerminalStatus(execution.status),
         definition,
+        isDebugExecution: Boolean(
+          (execution.context?.debug as { enabled?: boolean } | undefined)?.enabled
+        ),
         diagnose: diagnoseOptions,
         waitingAction,
       }

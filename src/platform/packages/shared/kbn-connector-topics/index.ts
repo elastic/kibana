@@ -8,6 +8,7 @@
  */
 
 export { connectorEventSchema } from './src/events/connector_event_schema';
+export type { ConnectorEventHubFields } from './src/events/connector_event_schema';
 export type {
   ConnectorEventBusData,
   ConnectorEventTopicDefinition,
@@ -46,6 +47,12 @@ export {
   servicenowSearchIncidentUpdated,
   servicenowSearchWorkNoteAdded,
 } from './src/events/servicenow_search';
+export {
+  SUPABASE_IDENTIFIER_MAX,
+  supabaseRowDeleted,
+  supabaseRowInserted,
+  supabaseRowUpdated,
+} from './src/events/supabase';
 export {
   SLACK_EVENT_EMAIL_MAX,
   SLACK_EVENT_ID_MAX,

@@ -88,7 +88,7 @@ export const WorkflowExecutionDetail: React.FC<WorkflowExecutionDetailProps> = R
     );
     const isStepSelectionControlled = onSelectedStepExecutionChange !== undefined;
     const selectedStepExecutionId = isStepSelectionControlled
-      ? controlledSelectedStepExecutionId ?? undefined
+      ? (controlledSelectedStepExecutionId ?? undefined)
       : urlState.selectedStepExecutionId;
     const setSelectedStepExecution = isStepSelectionControlled
       ? onSelectedStepExecutionChange
@@ -138,6 +138,8 @@ export const WorkflowExecutionDetail: React.FC<WorkflowExecutionDetailProps> = R
       resumeMessage,
       resumeSchema,
       approvalLabels,
+      isBreakpointPause,
+      pausedStepInput,
       hasResumeError,
       retryResume,
     } = useWaitingStepResume(executionId, workflowExecution);
@@ -175,6 +177,8 @@ export const WorkflowExecutionDetail: React.FC<WorkflowExecutionDetailProps> = R
               stepStartedAt: waitingStepStartedAt,
               resumeSchema,
               approvalLabels,
+              isBreakpointPause,
+              pausedStepInput,
               autoOpen: shouldAutoResume,
               submitState: resumeSubmitState,
             }
@@ -182,6 +186,8 @@ export const WorkflowExecutionDetail: React.FC<WorkflowExecutionDetailProps> = R
       [
         approvalLabels,
         executionId,
+        isBreakpointPause,
+        pausedStepInput,
         resumeMessage,
         resumeSchema,
         resumeSubmitState,
@@ -247,7 +253,7 @@ export const WorkflowExecutionDetail: React.FC<WorkflowExecutionDetailProps> = R
     // Lazy-load full step data (with input/output) for real steps
     const { data: fullStepData, isLoading: isLoadingStepData } = useStepExecution(
       resolvedExecutionId,
-      isPseudoStep ? undefined : selectedStepExecutionId ?? undefined,
+      isPseudoStep ? undefined : (selectedStepExecutionId ?? undefined),
       lightweightStep?.status
     );
 
@@ -320,6 +326,8 @@ export const WorkflowExecutionDetail: React.FC<WorkflowExecutionDetailProps> = R
               resumeMessage={resumeMessage}
               resumeSchema={resumeSchema}
               approvalLabels={approvalLabels}
+              isBreakpointPause={isBreakpointPause}
+              pausedStepInput={pausedStepInput}
               shouldAutoResume={shouldAutoResume}
               submitState={resumeSubmitState}
               waitingStepExecutionId={waitingStepExecutionId}

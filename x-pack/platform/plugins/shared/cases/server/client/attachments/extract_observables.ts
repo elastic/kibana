@@ -7,11 +7,17 @@
 
 import { getFlattenedObject } from '@kbn/std';
 
+import {
+  MAX_OBSERVABLE_VALUE_LENGTH,
+  CASE_CONFIGURE_SAVED_OBJECT,
+} from '../../../common/constants';
 import type { UnifiedAttachmentPayload } from '../../../common/types/domain/attachment/v2';
 import type { Case } from '../../../common/types/domain';
 import type { AlertInfo } from '../../common/types';
 import type { CaseSavedObjectTransformed } from '../../common/types/case';
 import { LICENSING_CASE_OBSERVABLES_FEATURE } from '../../common/constants';
+import { DEFAULT_OBSERVABLE_TYPES } from '../../../common/observables/default_observable_types';
+import { resolveObservableTypes } from '../../../common/observables/resolve_observable_types';
 import { getObservablesFromEcs } from '../../../common/observables/get_observables_from_ecs';
 import type { FlattedEcsData } from '../../../common/observables/get_observables_from_ecs';
 import { toStringArray } from '../../../common/utils/attachments/string_utils';
@@ -23,6 +29,7 @@ import {
 import { applyObservablesToCase } from '../cases/observables';
 import { emitObservablesAddedEvent } from '../cases/trigger_utils';
 import type { CasesClientArgs } from '../types';
+import { buildFilter } from '../utils';
 
 /**
  * Zip alert/event ids and indices into AlertInfo pairs.
@@ -32,7 +39,7 @@ const zipIdsAndIndices = (ids: string[], indices: string[]): AlertInfo[] => {
   if (ids.length === 0 || indices.length === 0) return [];
   return ids.map((id, i) => ({
     id,
-    index: indices.length === 1 ? indices[0] : indices[i] ?? indices[0],
+    index: indices.length === 1 ? indices[0] : (indices[i] ?? indices[0]),
   }));
 };
 
@@ -61,6 +68,31 @@ const toFlattedEcsData = (flatDoc: Record<string, unknown>): FlattedEcsData[] =>
     value: toStringArray(value),
   }));
 
+// A failed read throws, so the caller skips the extraction. Defaults would re-enable the fields and values that the owner turned off.
+const getObservableTypesForOwner = async (
+  owner: string,
+  { unsecuredSavedObjectsClient, services: { caseConfigureService } }: CasesClientArgs
+) => {
+  const configurations = await caseConfigureService.find({
+    unsecuredSavedObjectsClient,
+    options: {
+      filter: buildFilter({
+        filters: owner,
+        field: 'owner',
+        operator: 'or',
+        type: CASE_CONFIGURE_SAVED_OBJECT,
+      }),
+    },
+  });
+  const attributes = configurations.saved_objects[0]?.attributes;
+
+  return resolveObservableTypes(
+    DEFAULT_OBSERVABLE_TYPES,
+    attributes?.observableTypes ?? [],
+    attributes?.observableTypeSettings ?? []
+  );
+};
+
 /**
  * Best-effort: extract observables from the alert/event attachments in a
  * bulkCreate request and persist them to the case.
@@ -79,7 +111,7 @@ const toFlattedEcsData = (flatDoc: Record<string, unknown>): FlattedEcsData[] =>
 export const extractAndAddObservables = async (
   caseId: string,
   attachments: UnifiedAttachmentPayload[],
-  { settings }: Pick<Case, 'settings'>,
+  { settings, owner }: Pick<Case, 'settings' | 'owner'>,
   clientArgs: CasesClientArgs
 ): Promise<CaseSavedObjectTransformed | undefined> => {
   if (!settings?.extractObservables) {
@@ -132,15 +164,36 @@ export const extractAndAddObservables = async (
       return;
     }
 
-    const observables = getObservablesFromEcs(ecsDataArray);
+    const observableTypes = await getObservableTypesForOwner(owner, clientArgs);
+    const observables = getObservablesFromEcs(ecsDataArray, observableTypes);
 
     if (observables.length === 0) {
       return;
     }
 
-    const result = await applyObservablesToCase(caseId, observables, clientArgs);
-    if (!result) {
-      logger.debug(`[extractAndAddObservables] No new observables added to case ${caseId}`);
+    // Extracted values bypass the request schemas, so the length bound is enforced here; the
+    // description is always the fixed auto-extract text. Values are skipped rather than truncated,
+    // which would corrupt the indicator; only the count is logged.
+    const observablesWithinBounds = observables.filter(
+      ({ value }) => value.length <= MAX_OBSERVABLE_VALUE_LENGTH
+    );
+    const skippedCount = observables.length - observablesWithinBounds.length;
+
+    if (skippedCount > 0) {
+      logger.warn(
+        `[extractAndAddObservables] Skipped ${skippedCount} observable(s) for case ${caseId}: the value exceeds the maximum length`
+      );
+    }
+
+    if (observablesWithinBounds.length === 0) {
+      return;
+    }
+
+    const result = await applyObservablesToCase(caseId, observablesWithinBounds, clientArgs);
+    if (result.status === 'skipped') {
+      logger.debug(
+        `[extractAndAddObservables] No new observables added to case ${caseId} (${result.reason})`
+      );
       return;
     }
 

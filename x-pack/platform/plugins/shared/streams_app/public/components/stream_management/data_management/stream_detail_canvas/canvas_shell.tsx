@@ -276,20 +276,20 @@ export function CanvasShell<NodeType extends Node = Node, EdgeType extends Edge 
 
   const translateExtent = useMemo(() => getTranslateExtent(nodes), [nodes]);
 
-  // Tabbing focuses a node's DOM wrapper. Mirror that focus into React Flow's
-  // selection so the focused node shows the standard selection styling without an
-  // extra Enter press. Selection flows through `onNodesChange` (the same channel
+  // Tabbing focuses a node's DOM wrapper, or a focusable element inside a node
+  // such as a tooltip anchor. Mirror that focus into React Flow's selection so the
+  // focused node shows the standard selection styling without an extra Enter press,
+  // and Enter acts on the node that holds the focus. Selection flows through `onNodesChange` (the same channel
   // React Flow uses) so it works while nodes are controlled by the parent.
   const handleFocus = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
       if (!onNodesChange) {
         return;
       }
-      const nodeElement = (event.target as HTMLElement).closest('.react-flow__node');
-      const focusedNodeId = nodeElement?.getAttribute('data-id');
-      const nodeFocusVisible = nodeElement ? nodeElement.matches(':focus-visible') : false;
+      const focusedElement = event.target as HTMLElement;
+      const focusedNodeId = focusedElement.closest('.react-flow__node')?.getAttribute('data-id');
 
-      if (!focusedNodeId || !nodeFocusVisible) {
+      if (!focusedNodeId || !focusedElement.matches(':focus-visible')) {
         return;
       }
 

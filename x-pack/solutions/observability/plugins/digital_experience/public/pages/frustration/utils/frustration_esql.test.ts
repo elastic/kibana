@@ -35,6 +35,7 @@ import {
   DEVICE_MOBILE_LABEL,
 } from '../../../../common/otel_source_fields';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../../common/session_attribute_fields';
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import {
   errorClicksQuery,
@@ -55,6 +56,7 @@ const params: FrustrationQueryParams = {
   serviceName: 'media-portal-web',
   environment: ENVIRONMENT_ALL_VALUE,
   sessionSource: 'events',
+  indices: LOCAL_INDICES,
 };
 
 const summaries: FrustrationQueryParams = { ...params, sessionSource: 'summaries' };
@@ -181,6 +183,22 @@ describe('frustration ES|QL', () => {
         expect(query.trimEnd().split('\n').pop()).toBe(`| SORT per_session DESC, ${column}`);
       }
     );
+  });
+
+  describe('on remote clusters', () => {
+    const remote: FrustrationQueryParams = {
+      ...params,
+      indices: resolveIndices(['eu-west']),
+    };
+
+    it('reads the remote cluster logs with the local ones', () => {
+      expect(frustrationBase(remote)).toContain('FROM logs-*.otel-*,eu-west:logs-*.otel-*\n');
+    });
+
+    it('reads the remote cluster summaries with the local ones', () => {
+      const query = frustratedSessionsQuery({ ...remote, sessionSource: 'summaries' });
+      expect(query).toContain(`FROM ${SESSIONS_INDEX_PATTERN},eu-west:${SESSIONS_INDEX_PATTERN}\n`);
+    });
   });
 
   describe('frustrationBase', () => {
@@ -472,8 +490,17 @@ describe('frustration ES|QL', () => {
       expect(query).not.toContain(EVENT_RAGE_CLICK);
       expect(query).not.toContain(EVENT_DEAD_CLICK);
       expect(query).toContain(
-        `STATS signals = COUNT(*),\n        sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""\n    BY type = COALESCE(${SOURCE_EXCEPTION_TYPE_FIELD}, "No exception"), message = ${SOURCE_EXCEPTION_MESSAGE_FIELD}`
+        `STATS signals = COUNT(*),\n        sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""\n    BY type = CASE(${SOURCE_EXCEPTION_TYPE_FIELD} IS NOT NULL AND ${SOURCE_EXCEPTION_TYPE_FIELD} != "", ${SOURCE_EXCEPTION_TYPE_FIELD},`
       );
+      expect(query).toContain(`message = ${SOURCE_EXCEPTION_MESSAGE_FIELD}`);
+    });
+
+    it('labels an exception without a type apart from an error click without an exception', () => {
+      const query = errorClicksQuery(params);
+      expect(query).toContain(
+        `${SOURCE_EXCEPTION_MESSAGE_FIELD} IS NOT NULL, "Unknown exception",`
+      );
+      expect(query).toContain('"No exception")');
     });
 
     it('lists the 20 most frequent first', () => {

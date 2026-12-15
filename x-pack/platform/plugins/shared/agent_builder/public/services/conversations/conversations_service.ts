@@ -9,10 +9,13 @@ import { type HttpSetup, buildPath } from '@kbn/core-http-browser';
 import type { FeedbackChipId } from '@kbn/agent-builder-common';
 import type {
   CreateConversationResponse,
+  CreateThreadRequest,
+  CreateThreadResponse,
   AddConversationEventsRequestBody,
   AddConversationEventsResponse,
   GetConversationResponse,
   ListConversationsResponse,
+  ListThreadsResponse,
   SearchConversationsResponse,
   DeleteConversationResponse,
   MarkPinnedConversationResponse,
@@ -84,6 +87,35 @@ export class ConversationsService {
     return await this.http.post<CreateConversationResponse>(`${publicApiPath}/conversations`, {
       body: JSON.stringify({ agent_id: agentId }),
     });
+  }
+
+  async createThread({
+    parentConversationId,
+    cutEventId,
+  }: {
+    parentConversationId: string;
+    cutEventId?: string;
+  }): Promise<CreateThreadResponse> {
+    const body: CreateThreadRequest = { cut_event_id: cutEventId };
+    return await this.http.post<CreateThreadResponse>(
+      buildPath(`${internalApiPath}/conversations/{parentConversationId}/threads`, {
+        parentConversationId,
+      }),
+      { body: JSON.stringify(body) }
+    );
+  }
+
+  /** Lists summaries of all threads started from a parent conversation. */
+  async listThreads({
+    parentConversationId,
+  }: {
+    parentConversationId: string;
+  }): Promise<ListThreadsResponse> {
+    return await this.http.get<ListThreadsResponse>(
+      buildPath(`${internalApiPath}/conversations/{parentConversationId}/threads`, {
+        parentConversationId,
+      })
+    );
   }
 
   async get({ conversationId }: ConversationGetOptions) {

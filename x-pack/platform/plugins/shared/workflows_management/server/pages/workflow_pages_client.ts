@@ -85,8 +85,14 @@ export class WorkflowPagesClientImpl implements WorkflowPagesClient {
   async get(key: WorkflowPageKey): Promise<WorkflowPageDto> {
     const ref = this.toRef(key);
     await this.authorize(ref, 'readPage');
-    const page = await getPageOrUndefined(this.deps.internalClient, ref);
+    const page = await getPageOrUndefined(
+      this.deps.internalClient,
+      ref.spaceId,
+      getWorkflowPageSavedObjectId(ref)
+    );
     if (!page) {
+      // Without an encryption key, saving a page trigger cannot create its page.
+      this.assertCanEncrypt();
       throw new WorkflowPageNotFoundError(ref.pageId, ref.workflowId);
     }
     return toPageDto(page, this.deps.canEncrypt);

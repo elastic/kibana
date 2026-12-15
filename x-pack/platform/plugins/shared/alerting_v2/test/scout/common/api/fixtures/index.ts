@@ -60,6 +60,7 @@ export {
   buildSeriesId,
   buildCreateRuleData,
   buildCreateActionPolicyData,
+  buildExternalSourceAttributes,
   buildRuleTemplateData,
   buildV1RuleTemplateAttributes,
   buildWorkflowYaml,
@@ -69,6 +70,8 @@ export {
 } from '../../builders';
 export {
   getActionPolicyUrl,
+  getExternalSourceUrl,
+  getListExternalSourcesUrl,
   getSnoozeSeriesActionUrl,
   getUnsnoozeSeriesActionUrl,
   getTagEpisodeActionUrl,

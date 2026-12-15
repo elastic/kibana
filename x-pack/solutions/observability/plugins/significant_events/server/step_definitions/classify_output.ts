@@ -6,68 +6,23 @@
  */
 
 /*
- * What the classifier hands on: the output schema, the outcome of each row and how the outcomes sum
- * up into the step's output (the agent's entries, the skip markers, the counts).
+ * What the classifier hands on: the outcome of each row and how the outcomes sum up into the step's
+ * output (the agent's entries, the skip markers, the counts). The output schema is in
+ * `common/workflows/steps/classify_detections.ts`, which the browser registers too.
  */
 
 import { countBy } from 'lodash';
-import {
-  MAX_ID_LENGTH,
-  skipMarkerSchema,
-  type NeedsAgentReason,
-  type SkipMarker,
-  type SkipReason,
-} from '@kbn/significant-events-schema';
-import { lazySchema, z } from '@kbn/zod/v4';
-import { batchEntrySchema, isHeldBack, toBatchEntry, type BatchEntry } from './detection_batch';
+import type { NeedsAgentReason, SkipMarker, SkipReason } from '@kbn/significant-events-schema';
+import { isHeldBack, toBatchEntry, type BatchEntry } from './detection_batch';
+import type { ClassifyDetectionsOutput } from '../../common/workflows/steps/classify_detections';
 import type { LiveRuleMembership } from '../lib/significant_events/events/rule_events_client';
 import type { RowDecision } from './classify_decide_row';
-
-export const MAX_INPUT_ROWS = 1_000;
 
 /**
  * Why a row stays pending: the flaky-rule gate holds it back, the batch cap leaves it for a later
  * run, or it is a waiting detection, held for the reason that makes it wait.
  */
 export type HeldReason = 'flaky_rule' | 'batch_cap' | NeedsAgentReason;
-
-const countsSchema = lazySchema(() => z.record(z.string().max(64), z.number().int().min(0)));
-
-export const outputSchema = lazySchema(() =>
-  z.object({
-    /** The detections the agent reads, by field name: only the `needs_agent` ones. */
-    batch: z.array(batchEntrySchema).max(MAX_INPUT_ROWS),
-    /** Rules whose detections are stamped processed. */
-    skipped_rule_uuids: z.array(z.string().max(MAX_ID_LENGTH)).max(MAX_INPUT_ROWS),
-    /** Why each skipped rule was skipped, in the shape a processed marker stores. */
-    skips: z
-      .array(z.object({ rule_uuid: z.string().max(MAX_ID_LENGTH), skip: skipMarkerSchema }))
-      .max(MAX_INPUT_ROWS),
-    /** Number of detections in `batch`; a numeric field so workflows can tell an empty batch from a missing output. */
-    row_count: z.number().int().min(0),
-    skipped_count: z.number().int().min(0),
-    /**
-     * Detections the classifier would have sent to the agent but holds: a flaky rule's change, or a
-     * detection that waits for a run with a change. They stay pending.
-     */
-    held_back_count: z.number().int().min(0),
-    /** The held detections by why they stay pending: `flaky_rule`, `batch_cap`, or the waiting reason. */
-    held_reason_counts: countsSchema,
-    needs_agent_count: z.number().int().min(0),
-    reason_counts: countsSchema,
-    /** The decisions on `flaky_probe` rows of rules already in a live event, skips included. */
-    flaky_live_reason_counts: countsSchema,
-    /**
-     * The skipped detections the classifier judged. A rule's older unprocessed detections are
-     * stamped with them; a newer one, which the classifier never saw, is not.
-     */
-    skipped_detection_ids: z.array(z.string().max(MAX_ID_LENGTH)).max(MAX_INPUT_ROWS),
-    /** The classification itself failed: `batch` holds every row the agent may read, unjudged. */
-    failed: z.boolean(),
-  })
-);
-
-export type ClassifyDetectionsOutput = z.infer<typeof outputSchema>;
 
 /**
  * The detection as the agent reads it, with why it reached the agent and where its rule sits. Nothing

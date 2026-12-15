@@ -26,12 +26,15 @@ export const SEVERITY_LABELS: Readonly<Record<InvestigationSeverityLevel, string
   }),
 });
 
-/** EUI colors of the investigation template's `severity` values. */
+/**
+ * EUI colors of the investigation template's `severity` values, per the EUI severity pattern
+ * (https://eui.elastic.co/docs/patterns/severity/), alerting/priority use case.
+ */
 export const SEVERITY_COLORS: Readonly<
-  Record<InvestigationSeverityLevel, 'danger' | 'warning' | 'primary' | 'success'>
+  Record<InvestigationSeverityLevel, 'neutral' | 'warning' | 'risk' | 'danger'>
 > = Object.freeze({
-  low: 'success',
-  medium: 'primary',
-  high: 'warning',
+  low: 'neutral',
+  medium: 'warning',
+  high: 'risk',
   critical: 'danger',
 });

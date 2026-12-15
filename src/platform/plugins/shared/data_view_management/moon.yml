@@ -23,7 +23,6 @@ dependsOn:
   - '@kbn/management-plugin'
   - '@kbn/url-forwarding-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/data-view-field-editor-plugin'
   - '@kbn/data-view-editor-plugin'
   - '@kbn/unified-search-plugin'
@@ -63,6 +62,9 @@ dependsOn:
   - '@kbn/scout'
   - '@kbn/ui-callout'
   - '@kbn/core-http-browser-mocks'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-server'
 tags:
   - plugin
   - prod

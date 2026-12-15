@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import type { IStorage } from '@kbn/kibana-utils-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { IStorage } from '@kbn/kibana-utils-browser';
+import { Storage } from '@kbn/kibana-utils-browser';
 
 export const localStorageMock = (): IStorage => {
   let store: Record<string, unknown> = {};

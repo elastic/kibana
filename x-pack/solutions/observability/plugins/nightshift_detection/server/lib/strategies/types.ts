@@ -97,7 +97,11 @@ export interface GenerateResult {
    * may report breaches only instead, and then sets `quiet_period_minutes` on them.
    */
   readings: DetectionSignalReading[];
-  /** Things the generator could not do, such as a source without the fields it needs. */
+  /**
+   * Things the generator could not do, such as a source without the fields it needs. Health returns
+   * them to readers without Elasticsearch privileges, so never put a raw error in one: log it and
+   * note that it was logged.
+   */
   notes: string[];
   /** True when reading stopped at a cap, so the window is only partly covered. */
   truncated: boolean;
@@ -147,8 +151,10 @@ export interface DesiredResources {
 }
 
 /** What building a strategy's resources needs. */
-export interface ResourceContext
-  extends Pick<GeneratorContext, 'spaceId' | 'esClient' | 'abortSignal'> {
+export interface ResourceContext extends Pick<
+  GeneratorContext,
+  'spaceId' | 'esClient' | 'abortSignal'
+> {
   /**
    * Every source of the space, enabled or not, so a strategy keeps a disabled source's rules,
    * disabled, instead of leaving them out and having them deleted.

@@ -9,7 +9,7 @@
 
 import type { DeleteResult } from '@kbn/content-management-plugin/common';
 import { buildPath } from '@kbn/core-http-browser';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import type { VisualizationClient } from '@kbn/visualizations-plugin/public';
 
 import { transformIn, transformOut } from '../../common/api/transforms';
@@ -70,7 +70,7 @@ export const linksClient = {
 };
 
 export function getLinksClient<
-  Attr extends StoredLinksState = StoredLinksState
+  Attr extends StoredLinksState = StoredLinksState,
 >(): VisualizationClient<typeof LINKS_LIBRARY_TYPE, Attr> {
   return {
     get: async (id: string) => {
@@ -97,10 +97,10 @@ export function getLinksClient<
       const { title = original.data.title } = data;
       const transformedData = transformOut({ ...data, title }, options?.references ?? []);
       const tags = savedObjectsTaggingService
-        ? savedObjectsTaggingService
+        ? (savedObjectsTaggingService
             .getTaggingApi()
-            ?.ui.getTagIdsFromReferences(options?.references ?? []) ?? []
-        : original.data.tags ?? [];
+            ?.ui.getTagIdsFromReferences(options?.references ?? []) ?? [])
+        : (original.data.tags ?? []);
       const result = await linksClient.update(id, { ...original.data, ...transformedData, tags });
       const { state: attributes, references } = transformIn(result.data);
 

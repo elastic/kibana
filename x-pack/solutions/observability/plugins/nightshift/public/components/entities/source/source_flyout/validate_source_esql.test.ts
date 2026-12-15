@@ -14,7 +14,7 @@ describe('validateSourceEsql', () => {
 
   it('returns the structural error message', () => {
     expect(validateSourceEsql('FROM logs-* | STATS count(*)')).toBe(
-      'Command "STATS" is not allowed in a source query: only WHERE may follow FROM or TS'
+      'Command "STATS" is not allowed in a source query: only WHERE may follow FROM'
     );
   });
 });

@@ -21,9 +21,9 @@ const createStartContractMock = (): jest.Mocked<InferenceServerStart> => {
     getConnectorList: jest.fn(),
     getDefaultConnector: jest.fn(),
     getConnectorById: jest.fn(),
+    getConnectorsByIds: jest.fn(),
     getClientWithoutRequest: jest.fn(),
     getConnectorByIdWithoutClientRequest: jest.fn(),
-    getInferenceEndpoints: jest.fn(),
     getInferenceEndpointById: jest.fn(),
     installTokenUsageDashboard: jest.fn(),
   };

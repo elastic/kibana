@@ -77,11 +77,11 @@ describe('runFindingsPass', () => {
               get: async () => ({ template_id: 'investigation', events, rounds }),
             }),
           },
-        } as never),
-      getInference: () => ({} as never),
-      getSavedObjects: () => ({} as never),
-      getUiSettings: () => ({} as never),
-      getAgenticInvestigations: () => ({ getFindingsWriter: () => writer } as never),
+        }) as never,
+      getInference: () => ({}) as never,
+      getSavedObjects: () => ({}) as never,
+      getUiSettings: () => ({}) as never,
+      getAgenticInvestigations: () => ({ getFindingsWriter: () => writer }) as never,
       ...(workspace ? { getWorkspace: jest.fn().mockResolvedValue(workspace) } : {}),
       ...(proposals ? { getProposals: () => proposals as never } : {}),
       logger: loggerMock.create(),
@@ -1482,11 +1482,11 @@ describe('runFindingsPass with workspace files', () => {
               get: async () => ({ template_id: 'investigation', events: [] }),
             }),
           },
-        } as never),
-      getInference: () => ({} as never),
-      getSavedObjects: () => ({} as never),
-      getUiSettings: () => ({} as never),
-      getAgenticInvestigations: () => ({ getFindingsWriter: () => writer } as never),
+        }) as never,
+      getInference: () => ({}) as never,
+      getSavedObjects: () => ({}) as never,
+      getUiSettings: () => ({}) as never,
+      getAgenticInvestigations: () => ({ getFindingsWriter: () => writer }) as never,
       getWorkspace,
       logger: loggerMock.create(),
     };
@@ -1633,6 +1633,32 @@ describe('runFindingsPass with workspace files', () => {
       expect(prompt).toContain('never estimate, extend or invent a point');
     }
     expect(buildRecorderSystemPrompt({ final: false })).not.toContain('chart');
+  });
+
+  it('asks for every time in the Markdown fields as a time tag, in every pass', () => {
+    const live = buildRecorderSystemPrompt({ final: false });
+    const final = buildRecorderSystemPrompt({ final: true });
+    const tag = '<time datetime="2026-08-09T14:02:00Z"></time>';
+
+    for (const prompt of [live, final]) {
+      expect(prompt).toContain('## Times');
+      expect(prompt).toContain(tag);
+      expect(prompt).toContain('Never write a bare time such as 14:02Z or 14:02 UTC');
+      expect(prompt).toContain('a window is two tags');
+      expect(prompt).toContain(
+        "never put 'today', 'yesterday', 'this morning' or a date next to a tag"
+      );
+      expect(prompt).toContain('Keep the tag out of every value that is plain text');
+      // The examples and the time-window rule use tags, not bare UTC times.
+      expect(prompt).toContain(
+        'as a start tag and an end tag: <time datetime="2026-08-09T06:00:00Z"></time> to <time datetime="2026-08-09T09:00:00Z"></time>'
+      );
+      expect(prompt.replace('such as 14:02Z or 14:02 UTC', '')).not.toMatch(
+        /(?<![\d:])\d{2}:\d{2}Z/
+      );
+    }
+    expect(live).toContain('In the summary and every hypothesis reason');
+    expect(final).toContain('In the summary, the verdict, the impact and every hypothesis reason');
   });
 
   it('sends the prompt that matches the pass', async () => {
