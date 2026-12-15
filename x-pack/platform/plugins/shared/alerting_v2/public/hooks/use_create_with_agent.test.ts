@@ -15,9 +15,7 @@ import {
 
 jest.mock('./use_open_agent_builder_chat');
 
-const mockUseOpenAgentBuilderChat = useOpenAgentBuilderChat as jest.MockedFunction<
-  typeof useOpenAgentBuilderChat
->;
+const mockUseOpenAgentBuilderChat = jest.mocked(useOpenAgentBuilderChat);
 
 describe('useCreateWithAgent', () => {
   const mockOpenChat = jest.fn();
