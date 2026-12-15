@@ -220,8 +220,11 @@ const VIEWED_TEMPLATE = {
 
 const renderDetail = () => renderWithProviders(<TemplateDetail slug="my-template" />);
 
-const renderGraphDetail = () =>
-  renderWithProviders(<TemplateDetail slug="my-template" showGraphPreview={true} />);
+// The preview opens on the graph once the step registry is ready; switch it to YAML to read it.
+const showYamlPreview = async () => {
+  fireEvent.click(await screen.findByTestId('mockBottomBarYaml'));
+  return screen.getByTestId('workflowLibraryTemplateDetailPreview-yaml');
+};
 
 describe('TemplateDetail', () => {
   beforeEach(() => {
@@ -286,34 +289,32 @@ describe('TemplateDetail', () => {
     expect(onLoaded).toHaveBeenCalledWith(TEMPLATE_BODY);
   });
 
-  it('should pass rendered YAML (metadata stripped, install default applied) to the preview', () => {
+  it('should pass rendered YAML (metadata stripped, install default applied) to the preview', async () => {
     renderDetail();
-    const preview = screen.getByTestId('workflowLibraryTemplateDetail-preview');
+    const preview = await showYamlPreview();
     expect(preview).not.toHaveTextContent('template-metadata');
     expect(preview.textContent).toContain('maxAge: 7');
     expect(preview.textContent).not.toContain('__install__');
   });
 
-  it('should re-render the preview with values committed from the install section', () => {
+  it('should re-render the preview with values committed from the install section', async () => {
     renderDetail();
 
     fireEvent.click(screen.getByTestId('mockInstallSectionCommit'));
 
-    const preview = screen.getByTestId('workflowLibraryTemplateDetail-preview');
+    const preview = await showYamlPreview();
     expect(preview.textContent).toContain('maxAge: 42');
     expect(preview.textContent).not.toContain('maxAge: 7');
   });
 
-  it('should pass the preview YAML into the install section (so Remix hands over what the preview shows)', () => {
+  it('should pass the preview YAML into the install section (so Remix hands over what the preview shows)', async () => {
     renderDetail();
 
     fireEvent.click(screen.getByTestId('mockInstallSectionCommit'));
 
     const sectionYaml = screen.getByTestId('mockInstallSectionPreviewYaml');
     expect(sectionYaml.textContent).toContain('maxAge: 42');
-    expect(sectionYaml.textContent).toBe(
-      screen.getByTestId('workflowLibraryTemplateDetail-preview').textContent
-    );
+    expect(sectionYaml.textContent).toBe((await showYamlPreview()).textContent);
   });
 
   it('should swap the metadata block for the setup header on the setup step', () => {
@@ -331,10 +332,10 @@ describe('TemplateDetail', () => {
     // The summary is gone, the preview stays.
     expect(screen.queryByTestId('workflowLibraryTemplateDetail-tags')).toBeNull();
     expect(screen.queryByTestId('workflowLibraryTemplateDetail-version')).toBeNull();
-    expect(screen.getByTestId('workflowLibraryTemplateDetail-preview')).toBeInTheDocument();
+    expect(screen.getByTestId('workflowLibraryTemplateDetailPreview')).toBeInTheDocument();
   });
 
-  it('should return to the template summary from the setup step, keeping the committed values', () => {
+  it('should return to the template summary from the setup step, keeping the committed values', async () => {
     renderWithProviders(<TemplateDetail slug="my-template" back={LIBRARY_BACK} />);
 
     const backButton = () => screen.getByTestId('workflowLibraryTemplateDetailBackButton');
@@ -351,9 +352,7 @@ describe('TemplateDetail', () => {
     expect(screen.getByRole('heading', { name: 'My Template' })).toBeInTheDocument();
     expect(backButton()).toHaveTextContent('Back to Template Library');
     expect(screen.getByTestId('mockInstallSectionStep')).toHaveTextContent('details');
-    expect(screen.getByTestId('workflowLibraryTemplateDetail-preview').textContent).toContain(
-      'maxAge: 42'
-    );
+    expect((await showYamlPreview()).textContent).toContain('maxAge: 42');
   });
 
   it('should register a step-aware back in the Chrome header instead of the in-page link in project chrome', () => {
@@ -382,12 +381,14 @@ describe('TemplateDetail', () => {
     expect(chrome.appHeader.set).toHaveBeenLastCalledWith({ back: LIBRARY_BACK });
   });
 
-  it('should show the selected step YAML in a read-only graph flyover', () => {
-    renderGraphDetail();
+  it('should show the selected step YAML in a read-only graph flyover', async () => {
+    renderDetail();
 
-    fireEvent.click(screen.getByTestId('mockWorkflowGraphCanvas'));
+    fireEvent.click(await screen.findByTestId('mockWorkflowGraphCanvas'));
 
-    expect(screen.getByTestId('workflowLibraryTemplateDetailGraphFlyout')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('workflowLibraryTemplateDetailPreview-stepFlyout')
+    ).toBeInTheDocument();
     expect(screen.getByTestId('workflowVisualEditorFlyout')).toHaveTextContent('name: notify');
     expect(screen.getByTestId('workflowVisualEditorFlyout')).toHaveTextContent(
       'type: slack.sendMessage'
@@ -396,7 +397,7 @@ describe('TemplateDetail', () => {
     expect(screen.queryByTestId('workflowVisualEditorFlyoutMore')).toBeNull();
     fireEvent.click(screen.getByTestId('workflowVisualEditorFlyoutOpenInYaml'));
 
-    expect(screen.getByTestId('workflowLibraryTemplateDetail-preview')).toBeInTheDocument();
+    expect(screen.getByTestId('workflowLibraryTemplateDetailPreview-yaml')).toBeInTheDocument();
   });
 
   it('should render a loading spinner while loading', () => {
@@ -454,7 +455,7 @@ describe('TemplateDetail', () => {
 
     expect(mockUseTemplate).toHaveBeenCalledWith(undefined);
     expect(screen.getByRole('heading', { name: 'My Template' })).toBeInTheDocument();
-    expect(screen.getByTestId('workflowLibraryTemplateDetail-preview')).toBeInTheDocument();
+    expect(screen.getByTestId('workflowLibraryTemplateDetailPreview')).toBeInTheDocument();
     expect(screen.queryByTestId('workflowLibraryTemplateDetail-loading')).toBeNull();
     expect(screen.queryByTestId('workflowLibraryTemplateDetail-error')).toBeNull();
   });
@@ -502,10 +503,10 @@ describe('TemplateDetail', () => {
       });
     });
 
-    it('reports switching the preview, but not choosing the view already shown', () => {
-      renderGraphDetail();
+    it('reports switching the preview, but not choosing the view already shown', async () => {
+      renderDetail();
 
-      fireEvent.click(screen.getByTestId('mockBottomBarGraph'));
+      fireEvent.click(await screen.findByTestId('mockBottomBarGraph'));
       fireEvent.click(screen.getByTestId('mockBottomBarYaml'));
       fireEvent.click(screen.getByTestId('mockBottomBarGraph'));
 
@@ -536,10 +537,10 @@ describe('TemplateDetail', () => {
       });
     });
 
-    it('reports opening a step in the YAML preview from the graph as a preview change', () => {
-      renderGraphDetail();
+    it('reports opening a step in the YAML preview from the graph as a preview change', async () => {
+      renderDetail();
 
-      fireEvent.click(screen.getByTestId('mockWorkflowGraphCanvas'));
+      fireEvent.click(await screen.findByTestId('mockWorkflowGraphCanvas'));
       fireEvent.click(screen.getByTestId('workflowVisualEditorFlyoutOpenInYaml'));
 
       expect(analytics.reportEvent).toHaveBeenCalledWith('workflows_template_preview_changed', {

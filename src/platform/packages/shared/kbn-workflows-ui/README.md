@@ -60,6 +60,23 @@ import { RunWorkflowPanel } from '@kbn/workflows-ui';
 Use `visibility` to request managed workflows for a selector or solution. The optional
 `filterWorkflow` and `sortWorkflow` callbacks can further tailor the displayed workflows.
 
+### `WorkflowPreview`
+
+A read-only workflow preview with a graph / YAML toggle. Clicking a graph node opens the step
+details. Invalid YAML shows in the YAML view only. Wrap it in `WorkflowsUiServicesProvider` so it
+shows the registered step and trigger icons. The component waits for
+`workflowsExtensions.isReady()` and shows a loader until then.
+
+```tsx
+import { WorkflowPreview, WorkflowsUiServicesProvider } from '@kbn/workflows-ui';
+
+<WorkflowsUiServicesProvider services={{ workflowsExtensions, triggersActionsUi }}>
+  <WorkflowPreview yaml={yaml} onViewChange={(view) => trackView(view)} />
+</WorkflowsUiServicesProvider>
+```
+
+The component fills its parent's height, with a minimum of 400px.
+
 ## Dependencies
 
 - `@kbn/workflows` - For workflow types and utilities

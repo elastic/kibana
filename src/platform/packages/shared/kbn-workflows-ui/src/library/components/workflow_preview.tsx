@@ -1,33 +1,45 @@
 /*
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
- * or more contributor license agreements. Licensed under the Elastic License
- * 2.0; you may not use this file except in compliance with the Elastic License
- * 2.0.
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { EuiFocusTrap, useEuiTheme } from '@elastic/eui';
+import { EuiFocusTrap, EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import {
   getStepByNameFromNestedSteps,
   getTriggerName,
-  transformWorkflowToGraph,
   type TransformResult,
+  transformWorkflowToGraph,
   type WorkflowYaml,
 } from '@kbn/workflows';
+import { WorkflowYamlPreview } from './template_yaml_preview';
 import {
   ReactFlowProvider,
   type RenderStepIcon,
   TypeIcon,
-  useOptionalWorkflowsUiServices,
   WorkflowDetailBottomBar,
   type WorkflowDetailBottomBarView,
   WorkflowGraphCanvasWithoutProvider,
   WorkflowVisualEditorFlyout,
   type WorkflowVisualEditorFlyoutTarget,
-  WorkflowYamlPreview,
-} from '@kbn/workflows-ui';
+} from '../../components';
+import { useWorkflowsUiServices, type WorkflowsUiServices } from '../../context';
+
+export interface WorkflowPreviewProps {
+  /** Workflow YAML to show. Invalid YAML shows in the YAML view only. */
+  yaml: string;
+  /** Called when the user switches between the graph and the YAML view. */
+  onViewChange?: (view: WorkflowDetailBottomBarView) => void;
+  className?: string;
+  /** Root test subject. The YAML view and the step flyout add `-yaml` and `-stepFlyout`. */
+  'data-test-subj'?: string;
+}
 
 interface ParsedWorkflow {
   workflow: WorkflowYaml;
@@ -64,38 +76,70 @@ const renderStepIcon: RenderStepIcon = ({ stepType, isTrigger, size, color }) =>
   <TypeIcon type={stepType} kind={isTrigger ? 'trigger' : 'step'} size={size} color={color} />
 );
 
+/** Waits for the step and trigger registries, so the graph shows the correct icons and labels. */
+const useWorkflowsExtensionsReady = (
+  workflowsExtensions: WorkflowsUiServices['workflowsExtensions']
+): boolean => {
+  const [isReady, setIsReady] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    setIsReady(false);
+    // A failed registry load still shows the graph, with the built-in icons.
+    const markReady = () => {
+      if (isMounted) {
+        setIsReady(true);
+      }
+    };
+    workflowsExtensions.isReady().then(markReady, markReady);
+    return () => {
+      isMounted = false;
+    };
+  }, [workflowsExtensions]);
+
+  return isReady;
+};
+
 /**
- * Read-only workflow preview with a YAML / graph toggle, the same layout as the
- * workflow library template page. Clicking a graph node opens its step details.
- * With `showGraph` false (experimental features off), it shows the YAML only.
+ * Read-only workflow preview with a graph / YAML toggle. Clicking a graph node
+ * opens its step details. Requires a `WorkflowsUiServicesProvider` ancestor.
  */
-export const WorkflowYamlCanvasPreview: React.FC<{ yaml: string; showGraph: boolean }> = ({
+export const WorkflowPreview = React.memo<WorkflowPreviewProps>(function WorkflowPreview({
   yaml,
-  showGraph,
-}) => {
+  onViewChange,
+  className,
+  'data-test-subj': dataTestSubj = 'workflowPreview',
+}) {
   const { euiTheme } = useEuiTheme();
-  const services = useOptionalWorkflowsUiServices();
+  const { workflowsExtensions } = useWorkflowsUiServices();
+  const isReady = useWorkflowsExtensionsReady(workflowsExtensions);
   const [view, setView] = useState<WorkflowDetailBottomBarView>('graph');
   const [selectedStepId, setSelectedStepId] = useState<string | undefined>();
   const flyoutPanelRef = useRef<HTMLDivElement | null>(null);
-  const getTriggerLabel = useMemo(
-    () =>
-      services
-        ? (triggerType: string) =>
-            getTriggerName(
-              triggerType,
-              services.workflowsExtensions.getTriggerDefinition(triggerType)?.title
-            )
-        : undefined,
-    [services]
+
+  const getTriggerLabel = useCallback(
+    (triggerType: string) =>
+      getTriggerName(triggerType, workflowsExtensions.getTriggerDefinition(triggerType)?.title),
+    [workflowsExtensions]
   );
 
+  // Parse only after the registries load, so trigger labels come from them.
   const parsed = useMemo(
-    () => (showGraph ? parseWorkflowForGraph(yaml, getTriggerLabel) : undefined),
-    [yaml, showGraph, getTriggerLabel]
+    () => (isReady ? parseWorkflowForGraph(yaml, getTriggerLabel) : undefined),
+    [isReady, yaml, getTriggerLabel]
   );
 
   const activeView = parsed ? view : 'yaml';
+
+  const changeView = useCallback(
+    (next: WorkflowDetailBottomBarView) => {
+      setView(next);
+      if (next !== view) {
+        onViewChange?.(next);
+      }
+    },
+    [onViewChange, view]
+  );
 
   const selectedTarget = useMemo<WorkflowVisualEditorFlyoutTarget | undefined>(() => {
     if (!selectedStepId || !parsed) {
@@ -136,9 +180,9 @@ export const WorkflowYamlCanvasPreview: React.FC<{ yaml: string; showGraph: bool
 
   const closeFlyout = useCallback(() => setSelectedStepId(undefined), []);
   const openTargetInYaml = useCallback(() => {
-    setView('yaml');
+    changeView('yaml');
     closeFlyout();
-  }, [closeFlyout]);
+  }, [changeView, closeFlyout]);
   const handleFlyoutKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -155,16 +199,45 @@ export const WorkflowYamlCanvasPreview: React.FC<{ yaml: string; showGraph: bool
     }
   }, [selectedTarget]);
 
+  const styles = {
+    root: css({
+      position: 'relative',
+      height: '100%',
+      minHeight: 400,
+      width: '100%',
+    }),
+    loading: css({
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      height: '100%',
+    }),
+    flyout: css({
+      position: 'absolute',
+      top: euiTheme.size.s,
+      right: euiTheme.size.s,
+      bottom: euiTheme.size.s,
+      width: 420,
+      maxWidth: `calc(100% - ${euiTheme.size.base})`,
+      zIndex: euiTheme.levels.flyout,
+      boxShadow:
+        '0 0 2px 0 rgba(43, 57, 79, 0.16), 0 4px 13px 0 rgba(43, 57, 79, 0.12), 0 8px 17px 0 rgba(43, 57, 79, 0.07)',
+      borderRadius: euiTheme.border.radius.medium,
+      overflow: 'hidden',
+      outline: 'none',
+    }),
+  };
+
+  if (!isReady) {
+    return (
+      <div css={[styles.root, styles.loading]} className={className} data-test-subj={dataTestSubj}>
+        <EuiLoadingSpinner size="xl" data-test-subj={`${dataTestSubj}-loading`} />
+      </div>
+    );
+  }
+
   return (
-    <div
-      css={css`
-        position: relative;
-        height: 100%;
-        min-height: 400px;
-        width: 100%;
-      `}
-      data-test-subj="workflowYamlCanvasPreview"
-    >
+    <div css={styles.root} className={className} data-test-subj={dataTestSubj}>
       {activeView === 'graph' && parsed ? (
         <ReactFlowProvider>
           <WorkflowGraphCanvasWithoutProvider
@@ -181,41 +254,22 @@ export const WorkflowYamlCanvasPreview: React.FC<{ yaml: string; showGraph: bool
           />
         </ReactFlowProvider>
       ) : (
-        <WorkflowYamlPreview
-          yaml={yaml}
-          height="100%"
-          data-test-subj="workflowYamlCanvasPreview-yaml"
-        />
+        <WorkflowYamlPreview yaml={yaml} height="100%" data-test-subj={`${dataTestSubj}-yaml`} />
       )}
-      {showGraph ? (
-        <WorkflowDetailBottomBar
-          editorView={activeView}
-          onEditorViewChange={setView}
-          disableAutoCollapse={true}
-          showViewToggle={Boolean(parsed)}
-        />
-      ) : null}
+      <WorkflowDetailBottomBar
+        editorView={activeView}
+        onEditorViewChange={changeView}
+        disableAutoCollapse={true}
+        showViewToggle={Boolean(parsed)}
+      />
       {activeView === 'graph' && selectedTarget ? (
         <EuiFocusTrap returnFocus>
           <div
             ref={flyoutPanelRef}
             tabIndex={-1}
             onKeyDown={handleFlyoutKeyDown}
-            css={{
-              position: 'absolute',
-              top: euiTheme.size.s,
-              right: euiTheme.size.s,
-              bottom: euiTheme.size.s,
-              width: 420,
-              maxWidth: `calc(100% - ${euiTheme.size.base})`,
-              zIndex: euiTheme.levels.flyout,
-              boxShadow:
-                '0 0 2px 0 rgba(43, 57, 79, 0.16), 0 4px 13px 0 rgba(43, 57, 79, 0.12), 0 8px 17px 0 rgba(43, 57, 79, 0.07)',
-              borderRadius: euiTheme.border.radius.medium,
-              overflow: 'hidden',
-              outline: 'none',
-            }}
-            data-test-subj="workflowYamlCanvasPreview-stepFlyout"
+            css={styles.flyout}
+            data-test-subj={`${dataTestSubj}-stepFlyout`}
           >
             <WorkflowVisualEditorFlyout
               target={selectedTarget}
@@ -231,4 +285,5 @@ export const WorkflowYamlCanvasPreview: React.FC<{ yaml: string; showGraph: bool
       ) : null}
     </div>
   );
-};
+});
+WorkflowPreview.displayName = 'WorkflowPreview';
