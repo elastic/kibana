@@ -11,6 +11,7 @@ import {
   isBinaryExpression,
   Parser,
   walk,
+  Walker,
   type WalkerAstNode,
 } from '@elastic/esql';
 import type {
@@ -348,11 +349,11 @@ export function replaceFromSources(esql: string, newSources: string[]): string {
   return printWithUpdatedFrom(root, fromCmd, [...sourceArgs, ...nonSourceArgs]);
 }
 
-/** Whether the ES|QL query contains a STATS command; unparseable queries have none. */
+/** Whether the ES|QL query has a STATS command at any depth, including FORK branches and subqueries. */
 export function hasStatsCommand(esql: string): boolean {
   const { root, parsed } = tryParseEsql(esql);
   if (!parsed) return false;
-  return root.commands.some((cmd) => 'name' in cmd && cmd.name === 'stats');
+  return Boolean(Walker.match(root, { type: 'command', name: 'stats' }));
 }
 
 export interface OverBroadMatchPredicate {

@@ -153,16 +153,20 @@ describe('extractBucketIntervalMs', () => {
 });
 
 describe('hasStatsCommand', () => {
-  it('returns true for STATS queries', () => {
-    expect(hasStatsCommand('FROM logs | STATS c = COUNT(*) BY service.name')).toBe(true);
+  it.each([
+    ['top-level STATS', 'FROM logs | STATS c = COUNT(*) BY service.name'],
+    ['STATS in a FORK branch', 'FROM logs | FORK (WHERE x > 1 | STATS c = COUNT(*)) (WHERE y > 2)'],
+    ['STATS in a subquery', 'FROM logs, (FROM other | STATS c = COUNT(*)) | WHERE c > 1'],
+  ])('returns true for %s', (_name, query) => {
+    expect(hasStatsCommand(query)).toBe(true);
   });
 
-  it('returns false for match queries', () => {
-    expect(hasStatsCommand('FROM logs | WHERE x > 1')).toBe(false);
-  });
-
-  it('returns false on parse failure', () => {
-    expect(hasStatsCommand('NOT VALID {{{')).toBe(false);
+  it.each([
+    ['a filter-only query', 'FROM logs | WHERE x > 1'],
+    ['INLINE STATS', 'FROM logs | WHERE x > 1 | INLINE STATS c = COUNT(*) BY y'],
+    ['an unparseable query', 'NOT VALID {{{'],
+  ])('returns false for %s', (_name, query) => {
+    expect(hasStatsCommand(query)).toBe(false);
   });
 });
 
