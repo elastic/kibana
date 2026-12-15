@@ -18,7 +18,9 @@ import {
 import type { AttackDiscoveryAlert, Replacements } from '@kbn/elastic-assistant-common';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
+import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common';
 
+import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { useAttackDiscoveryHistoryTimerange } from '../../use_attack_discovery_history_timerange';
 import { AttackDiscoveryPanel } from '../attack_discovery_panel';
 import { EmptyPrompt } from '../empty_states/empty_prompt';
@@ -55,23 +57,28 @@ interface Props {
   showAnonymized: boolean;
 }
 
-const HistoryComponent: React.FC<Props> = ({
+interface HistoryContentProps extends Props {
+  spaceId: string;
+}
+
+const HistoryContent: React.FC<HistoryContentProps> = ({
   aiConnectors,
   localStorageAttackDiscoveryMaxAlerts,
   onGenerate,
   onToggleShowAnonymized,
   showAnonymized,
+  spaceId,
 }) => {
   const { attackDiscoveryAlertsEnabled } = useKibanaFeatureFlags();
   const { assistantAvailability, http } = useAssistantContext();
 
   const { ids: filterByAlertIds, setIdsUrl: setFilterByAlertIds } = useIdsFromUrl();
   const { historyStart, setHistoryStart, historyEnd, setHistoryEnd } =
-    useAttackDiscoveryHistoryTimerange();
+    useAttackDiscoveryHistoryTimerange(spaceId);
 
   // search bar query:
   const [query, setQuery] = useLocalStorage<string>(
-    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${HISTORY_QUERY_LOCAL_STORAGE_KEY}`,
+    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${HISTORY_QUERY_LOCAL_STORAGE_KEY}.${spaceId}`,
     EMPTY_QUERY
   );
 
@@ -292,6 +299,12 @@ const HistoryComponent: React.FC<Props> = ({
       )}
     </>
   );
+};
+
+const HistoryComponent: React.FC<Props> = (props) => {
+  const spaceId = useSpaceId() ?? DEFAULT_SPACE_ID;
+
+  return <HistoryContent key={spaceId} {...props} spaceId={spaceId} />;
 };
 
 export const History = React.memo(HistoryComponent);
