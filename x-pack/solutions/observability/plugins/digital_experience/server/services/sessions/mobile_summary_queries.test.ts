@@ -202,12 +202,15 @@ describe('mobileSessionSummaryQuery', () => {
     );
     expect(query).toContain('resource.attributes.device.model.identifier');
     expect(query).not.toContain('device.model.name');
-    expect(query).toContain('| DROP raw_*');
+    expect(query).toContain(
+      'c_raw_resource_attributes_app_build_id = CASE(TRIM(TO_STRING(raw_resource_attributes_app_build_id))'
+    );
+    expect(query).toContain('| DROP raw_*, c_raw_*');
   });
 
   it('reads the build id from service.build when EDOT iOS uses its legacy names', () => {
     expect(query).toMatch(
-      /attribute_app_build_id = COALESCE\([^\n]*raw_resource_attributes_app_build_id[^\n]*raw_resource_attributes_service_build/
+      /attribute_app_build_id = COALESCE\(c_raw_resource_attributes_app_build_id, c_raw_resource_attributes_service_build\)/
     );
   });
 

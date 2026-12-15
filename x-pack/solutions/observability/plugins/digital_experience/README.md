@@ -1633,9 +1633,10 @@ FROM traces-*.otel-*, logs-*.otel-*
         pages = TOP(first_view, 30, "asc", page_url) WHERE page_url IS NOT NULL,
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
-| EVAL attribute_<name> = COALESCE(<cleaned raw_<field>>, ...)
+| EVAL c_raw_<field> = <cleaned raw_<field>>, ...
+| EVAL attribute_<name> = COALESCE(c_raw_<field>, ...)
 | EVAL <vital and load time count> = COALESCE(<count>, 0), ...
-| DROP raw_*
+| DROP raw_*, c_raw_*
 ```
 
 - **The journey is its own branch.** Grouping every aggregation by page URL as well was the main
@@ -1651,16 +1652,23 @@ FROM traces-*.otel-*, logs-*.otel-*
   compare a number instead of the vital's name.
 - **Attributes are cleaned once per session.** The query keeps the raw fields of each group's
   latest event and cleans them (trimmed, `""` and `"null"` as missing) after the last stage:
-  cleaning every event's fields first took about 40% of the query. Coalescing a group's fields per
-  event, before the aggregation, would save another 5% to 9% but isn't equivalent: a blank value
-  in a higher-priority field would win over a real value in a lower one, and then be cleaned to
-  null.
+  cleaning every event's fields first took about 40% of the query. Each raw field is cleaned into
+  its own `c_raw_*` column before `COALESCE` so `COALESCE` sees only plain columns and runs
+  ES|QL's eager evaluator on the final coordinator driver. Coalescing a group's fields per event,
+  before the aggregation, would save another 5% to 9% but isn't equivalent: a blank value in a
+  higher-priority field would win over a real value in a lower one, and then be cleaned to null.
 - `FORK` needs Elasticsearch 9.4 or later, where its branches have no implicit `LIMIT 1000`.
 
 On 5,000 sessions of synthtrace data, the `FORK` version takes 10% to 27% less time and 5% to 15%
 less data-node CPU than aggregating per page URL first, depending on the segment layout, with
 identical rows ([#306059](https://github.com/elastic/kibana/issues/306059)), and the vitals branch
-another 19% to 32%. The measurements behind the task's design, where the time goes, and what was
+another 19% to 32%. Cleaning raw attribute columns before `COALESCE` saved another 18% to 22% wall
+time on the 3.4M-event synthtrace dataset (final coordinator driver CPU from 150 to 56 ms at
+3,170 ids and 238 to 91 ms at 5,000 ids). On synthetic datasets with other attribute mixes it
+ranged from no change to 80% faster and was never slower: the gain follows how many attributes
+are only partly populated across the sessions of a batch, and is nil when every session has its
+value on the same candidate or every earlier candidate is blank. It hasn't been measured on
+production data. The measurements behind the task's design, where the time goes, and what was
 tried and dropped are in
 [`server/services/sessions/query_performance.md`](server/services/sessions/query_performance.md),
 with how to check a change: run the old and new query on the same session ids and compare every
