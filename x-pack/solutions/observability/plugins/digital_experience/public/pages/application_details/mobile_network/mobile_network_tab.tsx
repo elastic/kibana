@@ -20,14 +20,11 @@ import { MOBILE_NETWORK_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useIndices } from '../../../hooks/use_indices';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
-import { MobileSummariesCallout } from '../mobile_overview/mobile_summaries_callout';
 import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
 import { useMobileFiltersQuery } from '../mobile_overview/use_mobile_filters_query';
 import { useMobileKuery } from '../mobile_overview/use_mobile_kuery';
 import { FilterOptionsErrorCallout } from '../mobile_overview/filter_options_error_callout';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
-import { useMobileSummariesReady } from '../mobile_overview/use_mobile_summaries_ready';
-import { useDateRange } from '../../../hooks/use_date_range';
 import { NetworkTrendsPanel } from '../../network/components/network_trends_panel';
 import { NETWORK_TREND, type NetworkTrendQueries } from '../../network/utils/network_trend_lens';
 import { ConnectionsPanel } from './connections_panel';
@@ -42,7 +39,7 @@ const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.network
 
 const PARTIAL_ACCESS = i18n.translate('xpack.digitalExperience.mobile.network.partialAccess', {
   defaultMessage:
-    "You can't read all of the mobile summaries and traces indices, so requests may be missing. Ask an administrator for read access to them.",
+    "You can't read all of the traces indices, so requests may be missing. Ask an administrator for read access to them.",
 });
 
 // The mobile trends count native HTTP clients, not the browser's fetch and XHR.
@@ -88,8 +85,6 @@ export function MobileNetworkTab({
     error: filterOptionsError,
     refresh: refreshFilterOptions,
   } = useMobileRequestFilterOptions(serviceName);
-  const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
-  const { start: rangeStart } = useDateRange();
   const { environment } = useEnvironment();
   const { indices, isLoading: isIndicesLoading } = useIndices();
   const { filters } = useMobileFilters();
@@ -112,7 +107,6 @@ export function MobileNetworkTab({
     refreshKpis();
     refresh();
     refreshFilterOptions();
-    refreshSummariesStatus();
   };
 
   const renderContent = () => {
@@ -174,7 +168,6 @@ export function MobileNetworkTab({
         onRefresh={refreshAll}
       />
       <EuiSpacer size="m" />
-      <MobileSummariesCallout status={summariesStatus} rangeStart={rangeStart} />
       {!error && (
         <FilterOptionsErrorCallout
           error={filterOptionsError}
@@ -188,7 +181,8 @@ export function MobileNetworkTab({
           requestKey={`${requestKey}:${lastReloadRequestTime ?? ''}`}
         />
       )}
-      {!error && (kpisState.kpis?.isPartial || network?.isPartial) && (
+      {/* The tab reads the traces alone, so the summaries' own access doesn't apply. */}
+      {!error && network?.isPartial && (
         <>
           <KbnWarningCallout
             data-test-subj="digitalExperienceMobileNetworkPartialAccess"

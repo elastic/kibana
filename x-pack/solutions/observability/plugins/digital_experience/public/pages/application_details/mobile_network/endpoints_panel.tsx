@@ -216,8 +216,10 @@ export function EndpointsPanel({
       name: TIME_SPENT_LABEL,
       sortable: true,
       ...contentMetricColumnPreset<MobileEndpoint>(),
-      render: (timeSpentMs: number) => {
-        return formatTotalDurationMs(timeSpentMs);
+      // An endpoint without a timed request has no total, rather than a measured zero: EUI sorts it
+      // last in either direction.
+      render: (timeSpentMs: number | null) => {
+        return timeSpentMs === null ? <EmptyCellValue /> : formatTotalDurationMs(timeSpentMs);
       },
     },
     {

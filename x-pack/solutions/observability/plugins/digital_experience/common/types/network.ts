@@ -68,8 +68,11 @@ export interface MobileEndpoint {
   /** 95th percentile of the duration in milliseconds, `null` without a timed request. */
   p95Ms: number | null;
   avgMs: number | null;
-  /** The sum of the durations in milliseconds: what the endpoint costs the app. */
-  timeSpentMs: number;
+  /**
+   * The sum of the durations in milliseconds: what the endpoint costs the app; `null` without a
+   * timed request, as a missing or negative duration counts as none.
+   */
+  timeSpentMs: number | null;
   clientErrors: number;
   serverErrors: number;
   /** Requests with no status and an error span status. */

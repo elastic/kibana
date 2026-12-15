@@ -364,8 +364,9 @@ on serverless and stateful.
   page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields as
   ES|QL `KQL()` in every read: the routes send the user's time zone (`dateFormat:tz`), which Lens
   and Discover also run it in, so a date without an offset means the same everywhere. Lens's and
-  Discover's own time filters include the range's end, where the routes' don't, so a document at
-  the very end can count in one and not the other. The filters list each value with its requests
+  Discover's own time filters include the range's end, where the routes' don't: the trends leave
+  out a span at the very end before grouping it per request, as the tables do, while Discover's
+  link can list it. The filters list each value with its requests
   (`GET .../network/filter_options`, `mobileRequestFilterSource`): a request's own network and
   country, not its session's last ones. They read the request spans unclassified and count each
   value's distinct span ids (`COUNT_DISTINCT`, approximate past a few thousand) instead of grouping

@@ -21,10 +21,10 @@ import {
   MOBILE_NETWORK_APPS,
   MOBILE_NETWORK_EXPECTED,
   MOBILE_NETWORK_HOST,
-  MOBILE_NETWORK_SLOWEST_TRACE_ID,
   MOBILE_NETWORK_URL_CASES,
   MOBILE_NETWORK_URLS_APPS,
   mobileNetworkSlowestStart,
+  mobileNetworkSlowestTraceId,
 } from '../../common/fixtures/mobile_data';
 import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -249,7 +249,7 @@ apiTest.describe('Digital Experience mobile network API', { tag: DIGITAL_EXPERIE
       const reportsRow = findEndpoint(endpoints, reports.endpoint);
       expect(searchRow.timeSpentMs).toBeCloseTo(search.timeSpentMs);
       expect(reportsRow.timeSpentMs).toBeCloseTo(reports.timeSpentMs);
-      expect(searchRow.timeSpentMs).toBeGreaterThan(reportsRow.timeSpentMs);
+      expect(searchRow.timeSpentMs ?? 0).toBeGreaterThan(reportsRow.timeSpentMs ?? 0);
       expect(reportsRow.p95Ms).toBeGreaterThan(searchRow.p95Ms ?? Infinity);
     }
   );
@@ -278,8 +278,11 @@ apiTest.describe('Digital Experience mobile network API', { tag: DIGITAL_EXPERIE
 
     const { slowestRequest } = findEndpoint(endpoints, orders.endpoint);
     expect(slowestRequest).toMatchObject({
-      traceId: MOBILE_NETWORK_SLOWEST_TRACE_ID,
+      traceId: mobileNetworkSlowestTraceId('api'),
       startTime: mobileNetworkSlowestStart(startMs),
+      // The UI config's requests are written beside these, on traces of their own, so none of its
+      // client spans counts as a backend span of this request.
+      backendSpanCount: 0,
     });
     expect(slowestRequest?.durationMs).toBeCloseTo(orders.slowestDurationMs);
   });

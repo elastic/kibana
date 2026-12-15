@@ -11,7 +11,6 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { OTEL_TRACES_INDEX } from '../../../../common/otel_data';
-import type { SessionsStatus } from '../../../../common/sessions';
 import type { MobileNetworkResponse } from '../../../../common/types/network';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useIndices } from '../../../hooks/use_indices';
@@ -22,7 +21,6 @@ import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_t
 import { useMobileRequestFilterOptions } from './use_mobile_request_filter_options';
 import { useMobileKuery } from '../mobile_overview/use_mobile_kuery';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
-import { useMobileSummariesReady } from '../mobile_overview/use_mobile_summaries_ready';
 import { MobileNetworkTab } from './mobile_network_tab';
 import { SLOW_LOAD_DELAY_MS } from './slow_network_load_callout';
 import { useMobileNetwork, type MobileNetworkState } from './use_mobile_network';
@@ -35,13 +33,6 @@ jest.mock('../mobile_overview/use_mobile_filters_query', () => ({
   useMobileFiltersQuery: () => ({ toQuery: () => ({}), key: 'network-params' }),
 }));
 jest.mock('../../../hooks/use_indices');
-jest.mock('../../../hooks/use_date_range', () => ({
-  useDateRange: () => ({ start: 1_700_000_000_000, end: 1_700_086_400_000 }),
-}));
-jest.mock('../mobile_overview/use_mobile_summaries_ready');
-jest.mock('../mobile_overview/mobile_summaries_callout', () => ({
-  MobileSummariesCallout: () => <div data-test-subj="summariesCallout" />,
-}));
 jest.mock('./use_mobile_network');
 jest.mock('../mobile_overview/mobile_toolbar', () => ({
   MobileToolbar: jest.fn(({ onRefresh }: { onRefresh: () => void }) => (
@@ -113,7 +104,6 @@ const renderTab = (kpisState: MobileKpisState = KPIS_STATE) =>
     ),
   });
 
-const refreshStatus = jest.fn();
 const refreshFilterOptions = jest.fn();
 
 const FILTER_OPTIONS = {
@@ -135,8 +125,6 @@ const mockFilters = (filters: MobileFilters) =>
     hasActiveFilters: Object.keys(filters).length > 0,
   });
 
-const SUMMARIES_STATUS = { installed: true, rebuilding: false } as SessionsStatus;
-
 beforeEach(() => {
   jest.clearAllMocks();
   jest
@@ -154,9 +142,6 @@ beforeEach(() => {
     isLoading: false,
     refresh: refreshFilterOptions,
   });
-  jest
-    .mocked(useMobileSummariesReady)
-    .mockReturnValue({ status: SUMMARIES_STATUS, readyKey: 0, refresh: refreshStatus });
   jest
     .mocked(useIndices)
     .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
@@ -224,7 +209,6 @@ describe('MobileNetworkTab', () => {
 
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(KPIS_STATE.refresh).toHaveBeenCalledTimes(1);
-    expect(refreshStatus).toHaveBeenCalledTimes(1);
     expect(refreshFilterOptions).toHaveBeenCalledTimes(1);
     expect(jest.mocked(NetworkTrendsPanel).mock.calls.at(-1)?.[0].lastReloadRequestTime).toEqual(
       expect.any(Number)
@@ -331,10 +315,10 @@ describe('MobileNetworkTab', () => {
     expect(screen.getByTestId('digitalExperienceMobileNetworkPartialAccess')).toBeInTheDocument();
   });
 
-  it("says when the user can't read every summaries index, which the pickers read", () => {
+  it("doesn't warn a traces reader whose requests are complete when the summaries are partial", () => {
     renderTab({ ...KPIS_STATE, kpis: { isPartial: true } as MobileKpisState['kpis'] });
 
-    expect(screen.getByTestId('digitalExperienceMobileNetworkPartialAccess')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileNetworkPartialAccess')).toBeNull();
   });
 
   it('waits for the indices before charting, so Lens never reads this cluster alone', () => {

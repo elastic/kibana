@@ -197,7 +197,7 @@ describe('getMobileNetwork', () => {
     expect(byP95[0].endpoint).toBe('/b');
   });
 
-  it('has no p95, average or failure rate where the row has none', async () => {
+  it('has no p95, average, time spent or failure rate where the row has none', async () => {
     const { run } = setup([
       row({ count: 3, with_outcome: 0, p95: null, average: null, time_spent: null }),
     ]);
@@ -208,7 +208,7 @@ describe('getMobileNetwork', () => {
       p95Ms: null,
       avgMs: null,
       failureRate: null,
-      timeSpentMs: 0,
+      timeSpentMs: null,
     });
   });
 

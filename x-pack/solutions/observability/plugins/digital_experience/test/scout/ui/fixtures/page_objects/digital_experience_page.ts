@@ -158,6 +158,8 @@ export class DigitalExperiencePage {
   public readonly mobileCrashesTab: Locator;
   public readonly mobileNetworkTab: Locator;
   public readonly mobileNetworkEndpoints: Locator;
+  /** The Network tab's warning that the user can't read every traces index. */
+  public readonly mobileNetworkPartialAccess: Locator;
   public readonly mobileCrashGroupLinks: Locator;
   /** The Crashes tab's prompt once its request answers with no groups. */
   public readonly mobileCrashesEmpty: Locator;
@@ -319,6 +321,9 @@ export class DigitalExperiencePage {
     this.mobileCrashesTab = page.getByTestId('digitalExperienceTab-crashes');
     this.mobileNetworkTab = page.getByTestId('digitalExperienceTab-network');
     this.mobileNetworkEndpoints = page.getByTestId('digitalExperienceMobileNetworkEndpoints');
+    this.mobileNetworkPartialAccess = page.getByTestId(
+      'digitalExperienceMobileNetworkPartialAccess'
+    );
     this.mobileCrashGroupLinks = page.getByTestId('digitalExperienceMobileCrashGroup');
     this.mobileCrashesEmpty = page.getByTestId('digitalExperienceMobileCrashesEmpty');
     this.mobileCrashGroupNewBadges = page.getByTestId('digitalExperienceMobileCrashGroupNew');

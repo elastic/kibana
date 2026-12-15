@@ -82,7 +82,7 @@ const endpointOrder = () => {
   return screen
     .getAllByRole('row')
     .slice(1)
-    .map((row) => within(row).getByText(/^\/[ab]$/).textContent);
+    .map((row) => within(row).getByText(/^\/[abc]$/).textContent);
 };
 
 beforeEach(() => {
@@ -178,6 +178,27 @@ describe('EndpointsPanel', () => {
     expect(endpointOrder()).toEqual(['/a', '/b']);
     await userEvent.click(header());
     expect(endpointOrder()).toEqual(['/b', '/a']);
+  });
+
+  it('shows no time spent without a timed request, apart from a measured zero, and sorts it last', async () => {
+    renderPanel([
+      { ...ENDPOINT_A, endpoint: '/c', p95Ms: null, avgMs: null, timeSpentMs: null },
+      { ...ENDPOINT_B, endpoint: '/a', timeSpentMs: 0 },
+      ENDPOINT_B,
+    ]);
+
+    const timeSpentOf = (endpoint: string) =>
+      within(screen.getByText(endpoint).closest('tr') as HTMLElement)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent);
+    expect(timeSpentOf('/a')).toContainEqual(expect.stringContaining('0 ms'));
+    expect(timeSpentOf('/c')).not.toContainEqual(expect.stringMatching(/\d+ (ms|s|min|h)$/));
+
+    const header = () => screen.getByRole('button', { name: /Time spent/ });
+    await userEvent.click(header());
+    expect(endpointOrder()).toEqual(['/a', '/b', '/c']);
+    await userEvent.click(header());
+    expect(endpointOrder()).toEqual(['/b', '/a', '/c']);
   });
 
   it('puts an endpoint without a known outcome last in either direction of a class', async () => {

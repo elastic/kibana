@@ -620,8 +620,24 @@ export const MOBILE_NETWORK_APPS = {
 /** The host every request of `MOBILE_NETWORK_APPS` goes to. */
 export const MOBILE_NETWORK_HOST = 'api.example.com';
 
-/** The trace of the slowest request of the orders endpoint. */
-export const MOBILE_NETWORK_SLOWEST_TRACE_ID = 'a'.repeat(32);
+/**
+ * The first hex digit of each config's trace ids: the backend spans of a request are its trace's
+ * spans of other services, so two configs sharing a trace id would count each other's requests.
+ */
+const NETWORK_TRACE_DIGITS = {
+  api: '1',
+  ui: '2',
+} as const satisfies Record<NetworkFixtureConfig, string>;
+
+const configTraceId = (config: NetworkFixtureConfig, traceId: string): string =>
+  `${NETWORK_TRACE_DIGITS[config]}${traceId.slice(1)}`;
+
+/** The trace of the slowest request of the orders endpoint, before its config's digit. */
+const SLOWEST_TRACE_ID = 'a'.repeat(32);
+
+/** The trace of the slowest request of the orders endpoint, in `config`'s requests. */
+export const mobileNetworkSlowestTraceId = (config: NetworkFixtureConfig): string =>
+  configTraceId(config, SLOWEST_TRACE_ID);
 
 /**
  * When the requests of `MOBILE_NETWORK_APPS` happen after the start of `ingestMobileNetworkData`, and
@@ -769,7 +785,7 @@ const NETWORK_REQUESTS: NetworkRequest[] = [
         ? {
             durationMs: MOBILE_NETWORK_EXPECTED.orders.slowestDurationMs,
             offsetMs: MOBILE_NETWORK_SLOWEST_OFFSET_MS,
-            traceId: MOBILE_NETWORK_SLOWEST_TRACE_ID,
+            traceId: SLOWEST_TRACE_ID,
           }
         : {}),
     };
@@ -793,7 +809,7 @@ const networkSpans = (startMs: number, config: NetworkFixtureConfig) =>
       '@timestamp': new Date(
         startMs + MOBILE_NETWORK_OFFSET_MS + (request.offsetMs ?? 0)
       ).toISOString(),
-      trace_id: request.traceId ?? spanNumber.toString(16).padStart(32, 'b'),
+      trace_id: configTraceId(config, request.traceId ?? spanNumber.toString(16).padStart(32, 'b')),
       span_id: spanNumber.toString(16).padStart(16, '0'),
       kind: 'Client',
       name: 'GET',
@@ -868,7 +884,7 @@ const urlSpans = (startMs: number, config: NetworkFixtureConfig) =>
     const id = (0xf000 + index).toString(16).padStart(16, '0');
     return {
       '@timestamp': new Date(startMs + MOBILE_NETWORK_OFFSET_MS + index * 1000).toISOString(),
-      trace_id: `${id}${id}`,
+      trace_id: configTraceId(config, `${id}${id}`),
       span_id: id,
       kind: 'Client',
       name: 'GET',
@@ -902,10 +918,10 @@ const MOBILE_NETWORK_AGE_MS = 60 * 60_000;
 const ignoredNetworkSpans = (startMs: number, config: NetworkFixtureConfig) => {
   const [first] = networkSpans(startMs, config);
   return [
-    { id: `dx-mobile-network-retry-${first.span_id}`, document: first },
-    { id: 'dx-mobile-network-no-span-id', document: { ...first, span_id: undefined } },
+    { id: `dx-mobile-network-${config}-retry-${first.span_id}`, document: first },
+    { id: `dx-mobile-network-${config}-no-span-id`, document: { ...first, span_id: undefined } },
     {
-      id: 'dx-mobile-network-no-method',
+      id: `dx-mobile-network-${config}-no-method`,
       document: {
         ...first,
         span_id: 'f'.repeat(16),
@@ -927,14 +943,24 @@ const NETWORK_DATA_NAMESPACES = {
 const networkDataStream = (config: NetworkFixtureConfig): string =>
   `traces-generic.otel-${NETWORK_DATA_NAMESPACES[config]}`;
 
-/** The documents `ingestMobileNetworkData` writes, each with an id of its own. */
-const networkDocuments = (startMs: number, config: NetworkFixtureConfig) => [
+/** The requests of `config`'s apps, each document with an id of its own. */
+const configDocuments = (startMs: number, config: NetworkFixtureConfig) => [
   ...[...networkSpans(startMs, config), ...urlSpans(startMs, config)].map((document) => ({
-    id: `dx-mobile-network-${document.span_id}`,
+    id: `dx-mobile-network-${config}-${document.span_id}`,
     document,
   })),
   ...ignoredNetworkSpans(startMs, config),
 ];
+
+/**
+ * The documents `ingestMobileNetworkData` writes: every config's requests, each config's apps
+ * reading only their own, so a run always reads its requests beside another config's, as on a
+ * shared cluster.
+ */
+const networkDocuments = (startMs: number) =>
+  (Object.keys(NETWORK_TRACE_DIGITS) as NetworkFixtureConfig[]).flatMap((config) =>
+    configDocuments(startMs, config)
+  );
 
 /** Deletes the config's requests data stream, so an interrupted run leaves nothing behind. */
 export const deleteMobileNetworkData = async (
@@ -945,8 +971,8 @@ export const deleteMobileNetworkData = async (
 };
 
 /**
- * Writes the config's requests of `MOBILE_NETWORK_APPS` and `MOBILE_NETWORK_URLS_APPS` an hour
- * back, in its own data stream, which the Network route reads from the spans, resolving to the
+ * Writes the requests of `MOBILE_NETWORK_APPS` and `MOBILE_NETWORK_URLS_APPS` an hour back, every
+ * config's, in `config`'s own data stream, which the Network route reads from the spans, resolving to the
  * start they are offset from.
  */
 export const ingestMobileNetworkData = async (
@@ -958,7 +984,7 @@ export const ingestMobileNetworkData = async (
   await deleteMobileNetworkData(esClient, config);
   const { errors, items } = await esClient.bulk({
     refresh: 'wait_for',
-    operations: networkDocuments(startMs, config).flatMap(({ id, document }) => [
+    operations: networkDocuments(startMs).flatMap(({ id, document }) => [
       { create: { _index: networkDataStream(config), _id: id } },
       document,
     ]),

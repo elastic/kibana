@@ -41,6 +41,7 @@ describe('formatDurationMs', () => {
 
 describe('formatTotalDurationMs', () => {
   it('shows a total in the largest unit that fits', () => {
+    expect(formatTotalDurationMs(0)).toBe('0 ms');
     expect(formatTotalDurationMs(410)).toBe('410 ms');
     expect(formatTotalDurationMs(89_973_920)).toBe('25 h');
   });

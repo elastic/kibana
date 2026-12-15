@@ -24,6 +24,9 @@ export const formatDurationMs = (milliseconds: number): string => {
       });
 };
 
-/** A total such as an endpoint's time spent, in the largest unit that fits, e.g. `25 h`, like APM. */
+/**
+ * A total such as an endpoint's time spent, in the largest unit that fits from a second up, e.g.
+ * `25 h`, like APM; below, as `formatDurationMs` shows it.
+ */
 export const formatTotalDurationMs = (milliseconds: number): string =>
-  asDuration(milliseconds * 1000);
+  milliseconds < ONE_SECOND_MS ? formatDurationMs(milliseconds) : asDuration(milliseconds * 1000);

@@ -208,17 +208,23 @@ const parseSamplePayload = (
 const spanCluster = () =>
   esql.exp`CASE(LOCATE(_index, ":") > 0, SUBSTRING(_index, 1, LOCATE(_index, ":") - 1), "")`;
 
+/** Leaves out the spans at the end of Lens's range, before they are grouped per request. */
+const RANGE_END_EXCLUSIVE = 'WHERE @timestamp < TO_DATETIME(?_tend)';
+
 /**
  * The app's HTTP requests, each once by its trace and span ids, as an SDK can export a span twice:
  * its start as `@timestamp`, its classification, its connection and the cluster it was read from.
  * Spans without a span id are left out, as they can't be told apart. The carrier is kept on cellular
- * only, as an SDK can report the SIM's carrier on wifi too.
+ * only, as an SDK can report the SIM's carrier on wifi too. A Lens chart's source sets
+ * `beforeRangeEnd`, as Lens's time filter includes the range's end, where the tables' doesn't.
  */
 const requestsPerSpan = (
   filters: MobilePanelFilters,
-  options: MobileRequestOptions
-): ComposerQuery =>
-  mobileHttpRequests(filters, { ...options, metadataFields: ['_index'] })
+  options: MobileRequestOptions,
+  { beforeRangeEnd = false }: { beforeRangeEnd?: boolean } = {}
+): ComposerQuery => {
+  const requests = mobileHttpRequests(filters, { ...options, metadataFields: ['_index'] });
+  return (beforeRangeEnd ? requests.pipe(RANGE_END_EXCLUSIVE) : requests)
     .pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`.pipe`STATS
       ${esql.col('@timestamp')} = MIN(${esql.col('@timestamp')}),
       ${resultColumn('durationMs')} = MAX(${resultColumn('durationMs')}),
@@ -237,6 +243,11 @@ const requestsPerSpan = (
       is_failure = MAX(is_failure),
       request_cluster = MAX(${spanCluster()})
       BY trace_id = ${mobileColumn('traceId')}, span_id = ${mobileColumn('spanId')}`;
+};
+
+/** The requests of a trend, per span, in the same half-open range as the tables. */
+const trendRequestsPerSpan = (filters: MobilePanelFilters, options: MobileRequestOptions) =>
+  requestsPerSpan(filters, options, { beforeRangeEnd: true });
 
 /**
  * The endpoints of the app's HTTP requests, by count, up to `MOBILE_ENDPOINT_ROWS`; the time range
@@ -311,7 +322,7 @@ export const toMobileEndpoint = (row: MobileEndpointRow): MobileEndpoint => {
     withOutcome,
     p95Ms: row[RESULT_COLUMNS.p95] ?? null,
     avgMs: row[RESULT_COLUMNS.average] ?? null,
-    timeSpentMs: row[RESULT_COLUMNS.timeSpent] ?? 0,
+    timeSpentMs: row[RESULT_COLUMNS.timeSpent] ?? null,
     clientErrors,
     serverErrors,
     networkFailures,
@@ -398,7 +409,7 @@ export const mobileRequestLatencyTrendQuery = (
 ): string => {
   const durationMs = resultColumn('durationMs');
   return printTrend(
-    requestsPerSpan(filters, options).pipe`STATS
+    trendRequestsPerSpan(filters, options).pipe`STATS
       ${esql.col(p50)} = PERCENTILE(${durationMs}, 50),
       ${esql.col(p95)} = PERCENTILE(${durationMs}, 95),
       ${esql.col(average)} = AVG(${durationMs})
@@ -415,7 +426,7 @@ export const mobileRequestFailureRateTrendQuery = (
   options: MobileRequestOptions
 ): string =>
   printTrend(
-    requestsPerSpan(filters, options).pipe`STATS
+    trendRequestsPerSpan(filters, options).pipe`STATS
       failed = COUNT(*) WHERE is_failure,
       with_outcome = COUNT(*) WHERE has_outcome
       BY ${esql.col(time)} = ${timeBucket()}`.pipe`EVAL
@@ -432,7 +443,7 @@ export const mobileRequestStatusTrendQuery = (
   options: MobileRequestOptions
 ): string =>
   printTrend(
-    requestsPerSpan(filters, options).pipe`STATS
+    trendRequestsPerSpan(filters, options).pipe`STATS
       ${esql.col(success)} = COUNT(*) WHERE http_status >= 200 AND http_status < 300,
       ${esql.col(redirect)} = COUNT(*) WHERE http_status >= 300 AND http_status < 400,
       ${esql.col(clientError)} = COUNT(*) WHERE is_4xx,

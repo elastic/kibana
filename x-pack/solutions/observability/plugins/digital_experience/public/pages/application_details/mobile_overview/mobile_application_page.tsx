@@ -200,7 +200,8 @@ export function MobileApplicationPage({
           {tab === 'crashes' ? (
             <MobileCrashesTab key={readyKey} serviceName={serviceName} kpisState={kpisState} />
           ) : tab === 'network' ? (
-            <MobileNetworkTab key={readyKey} serviceName={serviceName} kpisState={kpisState} />
+            // Reads the traces, not the summaries, so a finished summary build doesn't reload it.
+            <MobileNetworkTab serviceName={serviceName} kpisState={kpisState} />
           ) : tab === 'alerts' ? (
             <AlertsTab serviceName={serviceName} isMobile platforms={kpisState.kpis?.platforms} />
           ) : (
