@@ -30,6 +30,7 @@ import {
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
 import {
   DEFAULT_DREAMING_INTERVAL,
+  DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION,
   MIN_DREAMING_INTERVAL_MINUTES,
   dreamingTypesOf,
   isDreamingOn,
@@ -38,6 +39,7 @@ import {
   type RunAiIndexDreamingResponse,
 } from '../../common/dreaming';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
+import { DEFAULT_TRANSCRIPT_SETTLE_MINUTES } from '../../common/step_types/dreaming_memory';
 import { parseIntervalMinutes } from '../../common/validation';
 import type { AiIndexService } from '../ai_indices/service';
 import type { WorkflowEnablementApi } from '../feedback_analysis/schedule';
@@ -179,6 +181,7 @@ export const dreamingTemplateValuesFor = (
       parseIntervalMinutes(dreaming.schedule?.interval ?? DEFAULT_DREAMING_INTERVAL) ??
       MIN_DREAMING_INTERVAL_MINUTES,
     connectorId: dreaming.connector_id ?? '',
+    settleMinutes: dreaming.settle_minutes ?? DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
     instructions: dreaming.instructions ?? '',
     factTypes: facts,
     entityTypes: entities,
@@ -186,6 +189,8 @@ export const dreamingTemplateValuesFor = (
     maintenanceIntervalMinutes:
       parseIntervalMinutes(maintenance.schedule.interval) ?? MIN_DREAMING_INTERVAL_MINUTES,
     maintenanceMode: maintenance.mode,
+    maintenanceConflictResolution:
+      maintenance.conflict_resolution ?? DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION,
   };
 };
 
@@ -253,6 +258,40 @@ type DreamingWorkflow = (typeof DREAMING_WORKFLOWS)[number] | typeof MAINTENANCE
 type AttachedDreamingWorkflow = (typeof DREAMING_WORKFLOWS)[number] & { attach: true };
 
 const ALL_WORKFLOWS: readonly DreamingWorkflow[] = [...DREAMING_WORKFLOWS, MAINTENANCE_WORKFLOW];
+
+/**
+ * The ids of the workflows dreaming attaches to an AI index as automations. A managed AI index
+ * runs the same workflows without the attachment, so these are also the ids to look for when
+ * attributing their runs.
+ */
+export const attachedDreamingWorkflowIdsFor = (aiIndexId: string, spaceId: string): string[] =>
+  ALL_WORKFLOWS.filter(({ attach }) => attach).map(({ workflowIdFor }) =>
+    workflowIdFor(aiIndexId, spaceId)
+  );
+
+/** Every parent workflow that runs its model calls in a batch workflow of its own. */
+const BATCH_DEFINITION_ID_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ...BATCH_DEFINITION_ID_BY_PARENT,
+  [
+    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+  ],
+];
+
+/**
+ * The parent workflows of an AI index with the batch workflow each runs its model calls in. A
+ * batch workflow is never attached, so its runs are attributed to its parent.
+ */
+export const dreamingBatchWorkflowPairsFor = (
+  aiIndexId: string,
+  spaceId: string
+): Array<{ parentId: string; batchId: string }> => {
+  const suffix = managedWorkflowIdSuffixFor(aiIndexId, spaceId);
+  return BATCH_DEFINITION_ID_PAIRS.map(([parentDefinitionId, batchDefinitionId]) => ({
+    parentId: `${parentDefinitionId}-${suffix}`,
+    batchId: `${batchDefinitionId}-${suffix}`,
+  }));
+};
 
 export const createDreamingScheduleService = ({
   logger,

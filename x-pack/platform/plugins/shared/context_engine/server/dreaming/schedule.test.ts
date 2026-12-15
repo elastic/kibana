@@ -11,30 +11,37 @@ import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import {
   CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
+  CONTEXT_ENGINE_MAINTENANCE_WORKFLOW,
   CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
   CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW,
   CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
+import { DEFAULT_TRANSCRIPT_SETTLE_MINUTES } from '../../common/step_types/dreaming_memory';
+import { MAX_MAINTENANCE_LISTED_CHANGES } from '../../common/step_types/gather_maintenance';
 import type { AiIndexService } from '../ai_indices/service';
 import type { DreamingWorkflowsApi } from './schedule';
+import { attachedDreamingWorkflowIdsFor } from './schedule';
 import { DreamingNotSetUpError } from './dreaming_not_set_up_error';
 import { DreamingRunNothingStartedError } from './dreaming_run_nothing_started_error';
 import {
   createDreamingScheduleService,
+  dreamingTemplateValuesFor,
   dreamingWorkflowIdFor,
   maintenanceWorkflowIdFor,
+  relationshipsBatchWorkflowIdFor,
   relationshipsWorkflowIdFor,
   shouldDream,
   shouldMaintain,
   transcriptDreamingBatchWorkflowIdFor,
   transcriptDreamingWorkflowIdFor,
   dreamingBatchWorkflowIdFor,
-  relationshipsBatchWorkflowIdFor,
+  dreamingBatchWorkflowPairsFor,
 } from './schedule';
 
 const SPACE = 'marketing';
@@ -126,6 +133,33 @@ describe('createDreamingScheduleService', () => {
     request = httpServerMock.createKibanaRequest();
   });
 
+  it('lists the workflows dreaming attaches, not the transcript batch workflow', () => {
+    const ids = attachedDreamingWorkflowIdsFor('support', SPACE);
+
+    expect(ids).toContain(dreamingWorkflowIdFor('support', SPACE));
+    expect(ids).toContain(maintenanceWorkflowIdFor('support', SPACE));
+    expect(ids).toContain(transcriptDreamingWorkflowIdFor('support', SPACE));
+    expect(ids).toContain(relationshipsWorkflowIdFor('support', SPACE));
+    expect(ids).not.toContain(transcriptDreamingBatchWorkflowIdFor('support', SPACE));
+  });
+
+  it('pairs every batch workflow with its parent', () => {
+    expect(dreamingBatchWorkflowPairsFor('support', SPACE)).toEqual([
+      {
+        parentId: dreamingWorkflowIdFor('support', SPACE),
+        batchId: dreamingBatchWorkflowIdFor('support', SPACE),
+      },
+      {
+        parentId: relationshipsWorkflowIdFor('support', SPACE),
+        batchId: relationshipsBatchWorkflowIdFor('support', SPACE),
+      },
+      {
+        parentId: transcriptDreamingWorkflowIdFor('support', SPACE),
+        batchId: transcriptDreamingBatchWorkflowIdFor('support', SPACE),
+      },
+    ]);
+  });
+
   it('names the workflow per AI index and space', () => {
     expect(dreamingWorkflowIdFor('support', SPACE)).toBe(WORKFLOW_ID);
     expect(dreamingWorkflowIdFor('support', 'default')).not.toBe(WORKFLOW_ID);
@@ -147,12 +181,14 @@ describe('createDreamingScheduleService', () => {
         memoriesIndex: 'ai-index-idx-support',
         intervalMinutes: 360,
         connectorId: '',
+        settleMinutes: DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
         instructions: 'Remember what customers prefer.',
         factTypes: dreaming.facts,
         entityTypes: dreaming.entities.nodes,
         relationshipTypes: dreaming.relationships,
         maintenanceIntervalMinutes: 1440,
         maintenanceMode: 'report',
+        maintenanceConflictResolution: 'auto',
       },
     });
   });
@@ -170,11 +206,42 @@ describe('createDreamingScheduleService', () => {
       expect.objectContaining({
         intervalMinutes: 1440,
         connectorId: 'my-connector',
+        settleMinutes: DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
         instructions: '',
         entityTypes: [],
         relationshipTypes: [],
       })
     );
+  });
+
+  it('passes the configured settle minutes', async () => {
+    await createService(workflowsManagement).reconcile({
+      aiIndex: aiIndex({
+        dreaming: { enabled: true, settle_minutes: 1, facts: [{ type: 'note' }] },
+      }),
+      spaceId: SPACE,
+      request,
+    });
+
+    expect(client.install.mock.calls[0][1].values).toEqual(
+      expect.objectContaining({ settleMinutes: 1 })
+    );
+  });
+
+  it('defaults settle minutes to what the transcript workflow renders when it gets none', () => {
+    const values = dreamingTemplateValuesFor(
+      aiIndex({ dreaming: { enabled: true, facts: [{ type: 'note' }] } }),
+      { enabled: true, facts: [{ type: 'note' }] },
+      SPACE
+    );
+
+    expect(values.settleMinutes).toBe(DEFAULT_TRANSCRIPT_SETTLE_MINUTES);
+    expect(
+      CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW.yamlTemplate({
+        ...values,
+        settleMinutes: undefined,
+      })
+    ).toContain(`settle_minutes: ${DEFAULT_TRANSCRIPT_SETTLE_MINUTES}`);
   });
 
   it('enables the workflow as the caller, and attaches it to the AI index', async () => {
@@ -397,7 +464,11 @@ describe('createDreamingScheduleService', () => {
 
     it('installs, enables and attaches its workflow last, on its own schedule and mode', async () => {
       await createService(workflowsManagement).reconcile({
-        aiIndex: maintaining({ mode: 'apply', schedule: { interval: '12h' } }),
+        aiIndex: maintaining({
+          mode: 'apply',
+          schedule: { interval: '12h' },
+          conflict_resolution: 'auto',
+        }),
         spaceId: SPACE,
         request,
       });
@@ -406,8 +477,17 @@ describe('createDreamingScheduleService', () => {
       const [definitionId, install] = client.install.mock.calls[6];
       expect(definitionId).toBe(CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID);
       expect(install.values).toEqual(
-        expect.objectContaining({ maintenanceIntervalMinutes: 720, maintenanceMode: 'apply' })
+        expect.objectContaining({
+          maintenanceIntervalMinutes: 720,
+          maintenanceMode: 'apply',
+          maintenanceConflictResolution: 'auto',
+        })
       );
+      expect(
+        CONTEXT_ENGINE_MAINTENANCE_WORKFLOW.yamlTemplate(
+          dreamingTemplateValuesFor(aiIndex(), dreaming, SPACE)
+        )
+      ).toContain(`max_listed_changes: ${MAX_MAINTENANCE_LISTED_CHANGES}`);
       expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
         maintenanceWorkflowId,
         { enabled: true },

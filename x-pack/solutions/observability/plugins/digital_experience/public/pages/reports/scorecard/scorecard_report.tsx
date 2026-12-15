@@ -10,6 +10,8 @@ import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBadge,
   EuiBasicTable,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiHealth,
   EuiLoadingSpinner,
   EuiPanel,
@@ -34,6 +36,7 @@ import { CoreWebVitalsAssessment } from './core_web_vitals_assessment';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useFilterFlyout } from '../../../hooks/use_filter_flyout';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useLastEnvironments } from '../../../hooks/use_last_environments';
@@ -44,6 +47,7 @@ import { OverviewFilterPills } from '../../application_details/otel_overview/com
 import { OverviewToolbar } from '../../application_details/otel_overview/components/overview_toolbar';
 import { ScheduleReportButton } from '../scheduled/schedule_report_button';
 import { useWorkflowsAvailable } from '../scheduled/use_workflows_available';
+import { DownloadScorecardPdfButton } from './download_scorecard_pdf_button';
 import { formatMeasureChange, formatMeasureValue } from './format_measure';
 import { useScorecardReport } from './use_scorecard_report';
 
@@ -257,7 +261,7 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
     serviceName: string;
     options: OverviewFilterOptions;
   }>();
-  const [isAllFiltersOpen, setIsAllFiltersOpen] = useState(false);
+  const flyout = useFilterFlyout();
   const { environment } = useEnvironment();
   const { filters, setFilter, setFilters, clearFilters, hasActiveFilters } = useOverviewFilters();
   const searchParams = useOverviewSearchParams();
@@ -286,39 +290,50 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
         filterOptions={filterOptions}
         filters={filters}
         setFilter={setFilter}
-        onOpenAllFilters={() => setIsAllFiltersOpen(true)}
+        flyout={flyout}
         isLoading={isLoading}
         onRefresh={refresh}
         formatters={formatters}
         actions={
-          canSchedule && isWorkflowsAvailable ? (
-            <ScheduleReportButton
-              serviceName={serviceName}
-              reportType="scorecard"
-              environment={environment}
-              environments={environments}
-              filters={searchParams.filters}
-              kuery={searchParams.kuery}
-              filterOptions={filterOptions}
-              dataTestSubj="digitalExperienceScorecardSchedule"
-              ebtElement={REPORTS_EBT_ELEMENTS.SCORECARD_SCHEDULE}
-            />
-          ) : undefined
+          <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+            <EuiFlexItem grow={false}>
+              <DownloadScorecardPdfButton
+                serviceName={serviceName}
+                isDisabled={isLoading || Boolean(error) || !response}
+              />
+            </EuiFlexItem>
+            {canSchedule && isWorkflowsAvailable && (
+              <EuiFlexItem grow={false}>
+                <ScheduleReportButton
+                  serviceName={serviceName}
+                  reportType="scorecard"
+                  environment={environment}
+                  environments={environments}
+                  filters={searchParams.filters}
+                  kuery={searchParams.kuery}
+                  filterOptions={filterOptions}
+                  dataTestSubj="digitalExperienceScorecardSchedule"
+                  ebtElement={REPORTS_EBT_ELEMENTS.SCORECARD_SCHEDULE}
+                />
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
         }
-      />
-      {hasActiveFilters && (
-        <>
-          <EuiSpacer size="s" />
+      >
+        {hasActiveFilters && (
           <OverviewFilterPills filters={filters} setFilter={setFilter} onClear={clearFilters} />
-        </>
-      )}
-      {isAllFiltersOpen && (
+        )}
+      </OverviewToolbar>
+      {flyout.isOpen && (
         <AllFiltersFlyout
+          tab="scorecard"
+          environments={environments}
+          isLoading={isLoading}
           options={filterOptions}
           filters={filters}
           formatters={formatters}
           onApply={setFilters}
-          onClose={() => setIsAllFiltersOpen(false)}
+          flyout={flyout}
         />
       )}
       <EuiSpacer size="m" />

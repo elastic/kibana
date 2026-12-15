@@ -11,13 +11,14 @@ import { SLACK_LIMITS, escapeMrkdwn } from '@elastic/isomer-sdk/slack';
 import type { TableNode } from './table';
 import { noRowsNote, rowsNote, tableView } from './table_model';
 
-/** Shown in a cell with no value: Slack takes no `raw_text` cell with empty text. */
-const EMPTY_CELL = '—';
-
 const cell = (text: string): SlackTableCell => ({ type: 'raw_text', text });
 
+/**
+ * Counts an empty cell as the one-character `—` the SDK's Slack envelope shows in it:
+ * https://github.com/elastic/isomer/blob/29523b06d2fd3e58323e5d1b7fa684d5a0c529cc/packages/isomer-sdk/src/render/slack/rich_text.ts#L45
+ */
 const chars = (row: readonly string[]): number =>
-  row.reduce((total, text) => total + text.length, 0);
+  row.reduce((total, text) => total + (text.length || 1), 0);
 
 const note = (text: string): SlackBlock => ({
   type: 'context',
@@ -35,9 +36,7 @@ export const tableSlackRenderer = (node: TableNode): SlackBlock[] => {
 
   let budget = SLACK_LIMITS.tableCellCharsPerMessage - chars(head);
   const rows: Array<readonly string[]> = [];
-  for (const values of view.rows) {
-    const row = values.map((text) => text || EMPTY_CELL);
-
+  for (const row of view.rows) {
     budget -= chars(row);
     if (budget < 0) {
       break;

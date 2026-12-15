@@ -5,9 +5,10 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { overviewDiscoverQueries } from './discover_queries';
 
-const SCOPE = { serviceName: 'storefront-web', filters: {} };
+const SCOPE = { serviceName: 'storefront-web', filters: {}, indices: LOCAL_INDICES };
 
 describe('overviewDiscoverQueries', () => {
   it('opens the events of the application over Discover’s time range, newest first', () => {
@@ -20,6 +21,17 @@ describe('overviewDiscoverQueries', () => {
     expect(sessions).toContain('@timestamp >= ?_tstart AND @timestamp < ?_tend');
     expect(sessions).toContain('SORT @timestamp DESC');
     expect(sessions).toContain('SET unmapped_fields = "nullify"');
+  });
+
+  it('opens the events of the remote clusters too, without their replay records', () => {
+    const { sessions } = overviewDiscoverQueries({
+      ...SCOPE,
+      indices: resolveIndices(['eu-west']),
+    });
+
+    expect(sessions).toContain(
+      'FROM logs-*.otel-*, eu-west:logs-*.otel-*, -logs-rum.replay.otel-*, -eu-west:logs-rum.replay.otel-*, traces-*.otel-*, eu-west:traces-*.otel-*'
+    );
   });
 
   it('narrows each tile to the events its value counts', () => {
@@ -35,13 +47,18 @@ describe('overviewDiscoverQueries', () => {
   it('sorts the load time and request latency tiles by what they measure, the slowest first', () => {
     const { loadTime, requestLatency } = overviewDiscoverQueries(SCOPE);
 
-    expect(loadTime).toContain('IS NOT NULL');
-    expect(loadTime).toContain('browser.navigation_timing.load_event_end DESC');
+    expect(loadTime).toContain(
+      'TO_DOUBLE(attributes.browser.navigation_timing.load_event_end) IS NOT NULL'
+    );
+    expect(loadTime).toContain(
+      'TO_DOUBLE(attributes.browser.navigation_timing.load_event_end) DESC'
+    );
     expect(requestLatency).toContain('duration DESC');
   });
 
   it('carries the environment, filters and KQL query of the Overview', () => {
     const { pageLoads } = overviewDiscoverQueries({
+      indices: LOCAL_INDICES,
       serviceName: 'storefront-web',
       environment: 'production',
       kuery: 'user.id : "42"',

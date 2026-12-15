@@ -71,7 +71,7 @@ export const loadCatalogConnectorTypes = async ({
   if (signal.aborted) {
     return 0;
   }
-  if (!manifest) {
+  if (manifest?.raw === undefined) {
     return 0;
   }
 

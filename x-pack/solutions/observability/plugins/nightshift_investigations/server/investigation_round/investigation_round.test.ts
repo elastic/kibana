@@ -19,7 +19,6 @@ import {
   extractWorkspaceReadsFromToolCalls,
   filterSeededWorkspaceSteps,
   filterSeededWorkspaceToolCalls,
-  investigationRoundInputsSchema,
   isEvidenceToolCall,
   isSeededWorkspaceAccess,
   loadInvestigationRound,
@@ -29,6 +28,7 @@ import {
   stepsFromRound,
   withToolResults,
 } from '.';
+import { investigationRoundInputsSchema } from '../../common/workflows/steps/investigation_round';
 
 describe('server/investigation_round', () => {
   const request = {} as KibanaRequest;

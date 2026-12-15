@@ -5,19 +5,17 @@
  * 2.0.
  */
 
-import { toComparedValue } from '../../../common/mobile/kpis';
+import { LOCAL_INDICES } from '../../../common/indices';
 import type { ApplicationSearch } from '../../routes/application_tab_route';
-import {
-  getOtelOverviewKpis,
-  getOtelPeriodKpis,
-} from '../../routes/overview/otel/get_otel_overview_kpis';
+import { getOtelPeriodKpis } from '../../routes/overview/otel/get_otel_overview_kpis';
 import { averageBaselineKpis, getScorecardReport } from './get_scorecard_report';
 
-jest.mock('../../routes/overview/otel/get_otel_overview_kpis');
+jest.mock('../../routes/overview/otel/get_otel_overview_kpis', () => ({
+  ...jest.requireActual('../../routes/overview/otel/get_otel_overview_kpis'),
+  getOtelPeriodKpis: jest.fn(),
+}));
 
 const HOUR = 3_600_000;
-
-const compared = toComparedValue(1, 1);
 
 const NO_VITALS = { doc_count: 0, p75: { values: {} }, upToGood: { doc_count: 0 } };
 
@@ -73,22 +71,27 @@ describe('getScorecardReport', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    jest.mocked(getOtelOverviewKpis).mockResolvedValue({
-      percentile: 75,
-      sessions: compared,
-      errorFreeSessions: compared,
-      pageLoads: compared,
-      loadTime: compared,
-      jsErrors: compared,
-      failedHttpRequests: compared,
-      requestLatency: compared,
-      counts: {},
-    } as unknown as Awaited<ReturnType<typeof getOtelOverviewKpis>>);
     jest.mocked(getOtelPeriodKpis).mockResolvedValue(PERIOD_KPIS);
   });
 
   const run = () =>
-    getScorecardReport({ esClient, serviceName: 'shop', start: 10 * HOUR, end: 12 * HOUR });
+    getScorecardReport({
+      esClient,
+      indices: LOCAL_INDICES,
+      serviceName: 'shop',
+      start: 10 * HOUR,
+      end: 12 * HOUR,
+    });
+
+  it('reads KPIs from events without summary coverage', async () => {
+    search.mockResolvedValue(response([]));
+
+    await run();
+
+    expect(getOtelPeriodKpis).toHaveBeenCalledWith(
+      expect.objectContaining({ start: 10 * HOUR, end: 12 * HOUR })
+    );
+  });
 
   it('searches the web vitals of the period and of the one before it, which end where it starts', async () => {
     search.mockResolvedValue(response([]));
@@ -103,15 +106,71 @@ describe('getScorecardReport', () => {
       expect.objectContaining({ gte: 8 * HOUR, lt: 10 * HOUR }),
       // The baseline: the four periods before this one.
       expect.objectContaining({ gte: 2 * HOUR, lt: 10 * HOUR }),
+      // The pages that fail the Core Web Vitals, in the period.
+      expect.objectContaining({ gte: 10 * HOUR, lt: 12 * HOUR }),
     ]);
-    // The baseline's KPIs: one search per period, so each counts its own sessions.
+    // The previous period also supplies the last baseline period.
     expect(
       jest.mocked(getOtelPeriodKpis).mock.calls.map(([{ start, end }]) => [start, end])
     ).toEqual([
+      [10 * HOUR, 12 * HOUR],
       [2 * HOUR, 4 * HOUR],
       [4 * HOUR, 6 * HOUR],
       [6 * HOUR, 8 * HOUR],
       [8 * HOUR, 10 * HOUR],
+    ]);
+  });
+
+  it('lists the pages that fail the Core Web Vitals, found by a search of their own', async () => {
+    const vital = (value: number | null) => ({
+      doc_count: 1,
+      value: { values: [{ key: 75, value }] },
+    });
+    search.mockImplementation(async (_name: string, request: { aggs: Record<string, unknown> }) =>
+      'inEnvironment' in request.aggs &&
+      'pages' in (request.aggs.inEnvironment as { aggs: object }).aggs
+        ? {
+            aggregations: {
+              inEnvironment: {
+                pages: {
+                  buckets: [
+                    {
+                      key: '/slow',
+                      loads: { doc_count: 40 },
+                      lcp: vital(4500),
+                      inp: vital(100),
+                      cls: vital(0.01),
+                      jsErrors: { doc_count: 2 },
+                    },
+                  ],
+                },
+              },
+            },
+          }
+        : response([])
+    );
+
+    const report = await run();
+
+    expect(report.worstPages).toEqual([
+      {
+        page: '/slow',
+        pageLoads: 40,
+        lcpP75Ms: 4500,
+        inpP75Ms: 100,
+        clsP75: 0.01,
+        failing: ['lcp'],
+        jsErrors: 2,
+      },
+    ]);
+    // That is a search of the period, not the usage the Overview shows.
+    const ranges = search.mock.calls.map(([name, request]) => [
+      name,
+      request.query.bool.filter[0].range['@timestamp'],
+    ]);
+    expect(ranges).toContainEqual([
+      'get_scorecard_worst_pages',
+      expect.objectContaining({ gte: 10 * HOUR, lt: 12 * HOUR }),
     ]);
   });
 
@@ -145,6 +204,7 @@ describe('getScorecardReport', () => {
 
     const report = await getScorecardReport({
       esClient,
+      indices: LOCAL_INDICES,
       serviceName: 'shop',
       start: 10 * HOUR,
       end: 12 * HOUR,
@@ -153,12 +213,9 @@ describe('getScorecardReport', () => {
       includeFilterOptions: true,
     });
 
-    expect(jest.mocked(getOtelOverviewKpis)).toHaveBeenCalledWith(
-      expect.objectContaining({ filters, kuery })
-    );
-    expect(jest.mocked(getOtelPeriodKpis)).toHaveBeenCalledWith(
-      expect.objectContaining({ filters, kuery })
-    );
+    for (const [params] of jest.mocked(getOtelPeriodKpis).mock.calls) {
+      expect(params).toMatchObject({ filters, kuery });
+    }
     const currentRequest = search.mock.calls[0][1];
     const previousRequest = search.mock.calls[1][1];
     expect(currentRequest.runtime_mappings).toBeDefined();
@@ -176,6 +233,7 @@ describe('getScorecardReport', () => {
 
     const report = await getScorecardReport({
       esClient,
+      indices: LOCAL_INDICES,
       serviceName: 'shop',
       start: 10 * HOUR,
       end: 12 * HOUR,
@@ -210,6 +268,7 @@ describe('getScorecardReport', () => {
 
     const report = await run();
 
+    expect(report.sections[0].measures[0].previous).toBeNull();
     expect(
       report.sections.flatMap(({ measures }) => measures.map(({ baseline }) => baseline))
     ).toEqual(expect.not.arrayContaining([expect.any(Number)]));
@@ -219,7 +278,9 @@ describe('getScorecardReport', () => {
     search
       .mockResolvedValueOnce(response(['production']))
       .mockResolvedValueOnce(response(['production', 'staging']))
-      .mockResolvedValueOnce(response(['qa']));
+      .mockResolvedValueOnce(response(['qa']))
+      // The search for the worst pages, which lists no environment.
+      .mockResolvedValue(response([]));
 
     const report = await run();
 

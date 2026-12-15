@@ -31,7 +31,7 @@ describe('ops.eventLoopWatchdog config', () => {
       profiling: { startAfter: '20s', maxDuration: '5s', cooldown: '5m' },
       startup: {
         blockThreshold: '1s',
-        profiling: { startAfter: '45s', maxDuration: '8s', cooldown: '2m' },
+        profiling: { maxDuration: '8s', cooldown: '2m' },
       },
     });
     expect(config.enabled).toBe(true);
@@ -40,7 +40,6 @@ describe('ops.eventLoopWatchdog config', () => {
     expect(config.profiling.startAfter.asSeconds()).toBe(20);
     expect(config.profiling.maxDuration.asSeconds()).toBe(5);
     expect(config.profiling.cooldown.asMinutes()).toBe(5);
-    expect(config.startup.profiling.startAfter?.asSeconds()).toBe(45);
     expect(config.startup.profiling.maxDuration?.asSeconds()).toBe(8);
     expect(config.startup.profiling.cooldown?.asMinutes()).toBe(2);
   });
@@ -61,8 +60,29 @@ describe('ops.eventLoopWatchdog config', () => {
     });
   });
 
+  describe('profiling.startAfter', () => {
+    it.each(['500ms', '4m'])('accepts %s', (value) => {
+      expect(() => validate({ profiling: { startAfter: value } })).not.toThrow();
+    });
+
+    it.each([
+      ['499ms', 'Value must be equal to or greater than [PT0.5S]'],
+      ['241s', 'Value must be equal to or less than [PT4M]'],
+    ])('rejects %s', (value, message) => {
+      expect(() => validate({ profiling: { startAfter: value } })).toThrow(
+        `[eventLoopWatchdog.profiling.startAfter]: ${message}`
+      );
+    });
+
+    // The per-phase values come from feature flags; this key sets both phases.
+    it('is not a startup setting', () => {
+      expect(() => validate({ startup: { profiling: { startAfter: '45s' } } })).toThrow(
+        "[eventLoopWatchdog.startup.profiling.startAfter]: Additional properties are not allowed ('startAfter' was unexpected)"
+      );
+    });
+  });
+
   describe.each([
-    ['startAfter', '2s', '4m', '1999ms', '241s', 'PT2S', 'PT4M'],
     ['maxDuration', '2s', '10s', '1999ms', '11s', 'PT2S', 'PT10S'],
     ['cooldown', '10s', '24h', '9s', '25h', 'PT10S', 'PT24H'],
   ])('profiling.%s', (setting, min, max, belowMin, aboveMax, minIso, maxIso) => {
@@ -90,8 +110,8 @@ describe('ops.eventLoopWatchdog config', () => {
     expect(() =>
       validate({
         blockThreshold: '60s',
-        profiling: { startAfter: '2s' },
-        startup: { blockThreshold: '60s', profiling: { startAfter: '2s' } },
+        profiling: { startAfter: '500ms' },
+        startup: { blockThreshold: '60s' },
       })
     ).not.toThrow();
   });
@@ -131,10 +151,9 @@ describe('ops.eventLoopWatchdog config', () => {
   });
 
   it('leaves unset startup.profiling settings undefined', () => {
-    const config = validate({ startup: { profiling: { startAfter: '45s' } } });
-    expect(config.startup.profiling.startAfter?.asSeconds()).toBe(45);
+    const config = validate({ startup: { profiling: { cooldown: '2m' } } });
+    expect(config.startup.profiling.cooldown?.asMinutes()).toBe(2);
     expect(config.startup.profiling.maxDuration).toBeUndefined();
-    expect(config.startup.profiling.cooldown).toBeUndefined();
   });
 
   it('rejects a heartbeatInterval key', () => {

@@ -19,18 +19,17 @@ jest.mock('@kbn/core-di-browser', () => ({
   useService: jest.fn(),
 }));
 
-const createTemplate = (id: string, name: string): RuleTemplateResponse =>
-  ({
-    id,
-    engine: 'v2',
-    rule: {
-      kind: 'alert',
-      metadata: { name, description: `${name} description` },
-      schedule: { every: '1m' },
-      query: { base: 'FROM logs-*' },
-      time_field: '@timestamp',
-    },
-  }) as RuleTemplateResponse;
+const createTemplate = (id: string, name: string): RuleTemplateResponse => ({
+  id,
+  engine: 'v2',
+  rule: {
+    kind: 'alert',
+    metadata: { name, description: `${name} description` },
+    schedule: { every: '1m' },
+    query: { base: 'FROM logs-*' },
+    time_field: '@timestamp',
+  },
+});
 
 const createResponse = (items: RuleTemplateResponse[]): FindRuleTemplatesResponse => ({
   items,
@@ -68,6 +67,7 @@ describe('useFetchRuleTemplates', () => {
           perPage: 10,
           search: 'cpu',
           tags: ['infra'],
+          excludedTags: ['deprecated'],
           sortField: 'name',
           sortOrder: 'desc',
         }),
@@ -80,6 +80,7 @@ describe('useFetchRuleTemplates', () => {
       per_page: 10,
       search: 'cpu',
       tags: ['infra'],
+      excluded_tags: ['deprecated'],
       sort_field: 'name',
       sort_order: 'desc',
     });
@@ -100,6 +101,31 @@ describe('useFetchRuleTemplates', () => {
       sort_field: undefined,
       sort_order: undefined,
     });
+  });
+
+  it('keeps queries that differ only by excluded tags separate in the same cache', async () => {
+    const allResponse = createResponse([
+      createTemplate('tpl-1', 'High CPU'),
+      createTemplate('tpl-2', 'Deprecated CPU'),
+    ]);
+    const filteredResponse = createResponse([createTemplate('tpl-1', 'High CPU')]);
+    listRuleTemplates.mockImplementation(async ({ excluded_tags: excludedTags } = {}) =>
+      excludedTags?.includes('deprecated') ? filteredResponse : allResponse
+    );
+
+    const { result } = renderHook(
+      () => ({
+        all: useFetchRuleTemplates({ search: 'cpu' }),
+        filtered: useFetchRuleTemplates({ search: 'cpu', excludedTags: ['deprecated'] }),
+      }),
+      { wrapper: createWrapper() }
+    );
+
+    await waitFor(() => {
+      expect(result.current.all.data).toEqual(allResponse);
+      expect(result.current.filtered.data).toEqual(filteredResponse);
+    });
+    expect(listRuleTemplates).toHaveBeenCalledTimes(2);
   });
 
   it('does not fetch when disabled', () => {

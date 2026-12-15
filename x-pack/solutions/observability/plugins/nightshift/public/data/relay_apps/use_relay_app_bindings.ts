@@ -14,15 +14,15 @@ import type {
   SlackAppUnbindChannelResponse,
   SlackAvailableChannel,
   SlackChannelBinding,
-} from '@kbn/significant-events-plugin/common';
+} from '@kbn/elastic-apps-common';
 import { buildPath, type HttpStart } from '@kbn/core-http-browser';
 import { useKibana } from '../../hooks/use_kibana';
 import { getFormattedError } from '../../common/errors';
 
-const BINDINGS_ROUTE = '/internal/significant_events/apps/slack/bindings';
-const AVAILABLE_CHANNELS_ROUTE = '/internal/significant_events/apps/slack/available_channels';
-const BIND_CHANNEL_ROUTE = `/internal/significant_events/apps/slack/bindings/{channelId}/bind`;
-const UNBIND_CHANNEL_ROUTE = `/internal/significant_events/apps/slack/bindings/{channelId}/unbind`;
+const BINDINGS_ROUTE = '/internal/elastic_apps/slack/bindings';
+const AVAILABLE_CHANNELS_ROUTE = '/internal/elastic_apps/slack/available_channels';
+const BIND_CHANNEL_ROUTE = `/internal/elastic_apps/slack/bindings/{channelId}/bind`;
+const UNBIND_CHANNEL_ROUTE = `/internal/elastic_apps/slack/bindings/{channelId}/unbind`;
 
 export const RELAY_APP_BINDINGS_QUERY_KEY = ['relayAppConnectionBindings'] as const;
 export const RELAY_APP_AVAILABLE_CHANNELS_QUERY_KEY = ['relayAppAvailableChannels'] as const;
@@ -64,7 +64,13 @@ export function useAllRelayAppBindings({
   const {
     services: { http },
   } = useKibana();
+  return useAllRelayAppBindingsWithHttp(http, enabled);
+}
 
+export function useAllRelayAppBindingsWithHttp(
+  http: HttpStart,
+  enabled = true
+): UseAllRelayAppBindings {
   const query = useQuery({
     queryKey: ALL_BINDINGS_QUERY_KEY,
     queryFn: async ({ signal }) => {
@@ -117,7 +123,13 @@ export function useAvailableChannels(): UseAvailableChannels {
   const {
     services: { http },
   } = useKibana();
+  return useAvailableChannelsWithHttp(http);
+}
 
+export function useAvailableChannelsWithHttp(
+  http: HttpStart,
+  enabled = true
+): UseAvailableChannels {
   // Not cached: the Relay lists from Slack on each call, and a channel was likely just invited.
   const query = useQuery<SlackAppAvailableChannelsResponse, Error>({
     queryKey: RELAY_APP_AVAILABLE_CHANNELS_QUERY_KEY,
@@ -126,11 +138,12 @@ export function useAvailableChannels(): UseAvailableChannels {
     retry: false,
     cacheTime: 0,
     refetchOnWindowFocus: false,
+    enabled,
   });
 
   return {
     channels: query.data?.channels ?? EMPTY_AVAILABLE_CHANNELS,
-    isLoading: query.isLoading,
+    isLoading: query.isLoading && enabled,
     isFetching: query.isFetching,
     isError: query.isError,
     isTruncated: query.data?.truncated ?? false,

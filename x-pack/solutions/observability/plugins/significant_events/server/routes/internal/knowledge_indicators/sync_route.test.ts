@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { syncRoutes } from './sync_route';
 import { assertSignificantEventsAccess } from '../../utils/assert_significant_events_access';
 import { StatusError } from '../../../lib/errors/status_error';
@@ -34,6 +35,7 @@ const makeHandlerParams = ({ sourceIds }: { sourceIds: string[] }): HandlerParam
       getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({
         getSourceIdsToReconcile: jest.fn().mockResolvedValue(sourceIds),
         findSourceIdsWithOwnedRules: jest.fn().mockResolvedValue(sourceIds),
+        findSourceIdsWithRulesInState: jest.fn().mockResolvedValue([]),
         setSourceRulesEnabled: jest.fn().mockResolvedValue(undefined),
         deleteOwnedRules: jest.fn().mockResolvedValue(undefined),
         deleteAllQueries: jest.fn().mockResolvedValue(undefined),
@@ -42,6 +44,7 @@ const makeHandlerParams = ({ sourceIds }: { sourceIds: string[] }): HandlerParam
     }),
     workflowClients: {},
     maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
+    logger: { warn: jest.fn() },
     server: {} as HandlerParams['server'],
   }) as unknown as HandlerParams;
 
@@ -203,6 +206,20 @@ describe('reconcileSourceRoute', () => {
     sourceKnowledgeState.retire.mockRejectedValueOnce(new StatusError('lease held', 409));
 
     await expect(reconcileSource.handler(handlerParams)).rejects.toThrow('lease held');
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(SOURCE.id));
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('only warns when the cleanup of a deleted source hits a Task Manager task that is already running', async () => {
+    const { handlerParams, sourceKnowledgeState, logger } = makeReconcileParams({ sources: [] });
+    handlerParams.workflowClients.streamsKIsOnboardingClient = {
+      cancelBySource: jest.fn().mockRejectedValue(new TaskAlreadyRunningError('workflow-wake-1')),
+    } as unknown as typeof handlerParams.workflowClients.streamsKIsOnboardingClient;
+
+    await expect(reconcileSource.handler(handlerParams)).rejects.toThrow(
+      'Failed to run task "workflow-wake-1" as it is currently running'
+    );
+    expect(sourceKnowledgeState.retire).toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(SOURCE.id));
     expect(logger.error).not.toHaveBeenCalled();
   });

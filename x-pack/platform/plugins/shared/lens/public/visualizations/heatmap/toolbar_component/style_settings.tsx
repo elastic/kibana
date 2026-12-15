@@ -62,7 +62,7 @@ export function HeatmapStyleSettings(props: VisualizationToolbarProps<HeatmapVis
   );
 }
 
-export function HeatmapTitlesAndTextSettings({
+function HeatmapTitlesAndTextSettings({
   state,
   setState,
 }: VisualizationToolbarProps<HeatmapVisualizationState>) {
@@ -79,7 +79,7 @@ export function HeatmapTitlesAndTextSettings({
   );
 }
 
-export function HeatmapVerticalAxisSettings({
+function HeatmapVerticalAxisSettings({
   state,
   setState,
 }: VisualizationToolbarProps<HeatmapVisualizationState>) {
@@ -132,7 +132,7 @@ export function HeatmapVerticalAxisSettings({
   );
 }
 
-export function HeatmapHorizontalAxisSettings({
+function HeatmapHorizontalAxisSettings({
   state,
   setState,
   frame,

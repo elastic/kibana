@@ -32,6 +32,12 @@ import {
   getPrivacySettingsFromContext,
   isAgentBuilderSpan,
 } from './agent_builder_context';
+import {
+  API_KEY_ID_ATTR,
+  API_KEY_NAME_ATTR,
+  MCP_TOOL_CALL_METHOD,
+  USER_AGENT_ORIGINAL_ATTR,
+} from './attributes';
 
 const BUILTIN_TOOL_IDS: Set<string> = new Set(AGENT_BUILDER_BUILTIN_TOOLS);
 const BUILTIN_AGENT_IDS: Set<string> = new Set([
@@ -78,15 +84,25 @@ function hashSensitiveAttributes(attributes: Record<string, unknown>): Record<st
 }
 
 /**
- * Replaces real `user.id` with SemConv `user.hash` and strips `user.name`
- * when user-identity attributes are disabled.
+ * Replaces real `user.id` with SemConv `user.hash` and strips `user.name`,
+ * `user.email`, `user.full_name`, the API key and the user agent when
+ * user-identity attributes are disabled. A user without an id, such as the
+ * owner of an API key who has no profile, is hashed by username instead.
  */
 function anonymizeUserData(attributes: Record<string, unknown>): Record<string, unknown> {
-  const { [UserAttributes.UserName]: _userName, ...result } = attributes;
+  const {
+    [UserAttributes.UserName]: _userName,
+    [UserAttributes.UserEmail]: _userEmail,
+    [UserAttributes.UserFullName]: _userFullName,
+    [API_KEY_ID_ATTR]: _apiKeyId,
+    [API_KEY_NAME_ATTR]: _apiKeyName,
+    [USER_AGENT_ORIGINAL_ATTR]: _userAgent,
+    ...result
+  } = attributes;
 
-  const userId = result[UserAttributes.UserId];
-  if (userId != null) {
-    result[UserAttributes.UserHash] = toHashedId(String(userId));
+  const hashedIdentity = result[UserAttributes.UserId] ?? _userName;
+  if (hashedIdentity != null) {
+    result[UserAttributes.UserHash] = toHashedId(String(hashedIdentity));
     delete result[UserAttributes.UserId];
   }
 
@@ -132,6 +148,8 @@ function anonymizeNames(
     if (!isBuiltin) {
       if (finalSpanName.startsWith('execute_tool')) {
         finalSpanName = `execute_tool custom`;
+      } else if (finalSpanName.startsWith(MCP_TOOL_CALL_METHOD)) {
+        finalSpanName = `${MCP_TOOL_CALL_METHOD} custom`;
       }
     }
   }

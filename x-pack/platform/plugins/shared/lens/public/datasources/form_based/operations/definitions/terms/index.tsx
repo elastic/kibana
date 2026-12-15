@@ -72,7 +72,7 @@ export function supportsRarityRanking(field?: IndexPatternField) {
     ['double', 'float', 'half_float', 'scaled_float'].includes(esType)
   );
 }
-export function supportsSignificantRanking(field?: IndexPatternField) {
+function supportsSignificantRanking(field?: IndexPatternField) {
   return field?.esTypes?.some((esType) => esType === 'keyword');
 }
 function isRareOrSignificant(orderBy: TermsIndexPatternColumn['params']['orderBy']) {

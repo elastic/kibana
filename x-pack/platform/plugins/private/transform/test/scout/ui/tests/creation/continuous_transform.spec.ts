@@ -21,6 +21,7 @@ import {
   assertTransformRow,
   POLL_TIMEOUT_MS,
   test,
+  waitForDiscoverTotalHits,
 } from '../../fixtures';
 
 const SAMPLE_DATA_SET = 'ecommerce';
@@ -259,6 +260,7 @@ test.describe('Create continuous transform', { tag: tags.deploymentAgnostic }, (
     await test.step('shows the destination index in Discover', async () => {
       await transformManagement.clickRowAction(pivot.transformId, 'Discover');
       await pageObjects.discover.waitUntilSearchingHasFinished();
+      await waitForDiscoverTotalHits(page);
       // The date_histogram group gives the destination a time field.
       await datePicker.setCommonlyUsedTime('Last_1 year');
       await assertDiscoverHasResults(page, pageObjects);
