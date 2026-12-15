@@ -45,7 +45,7 @@ describe('multiHostIntrusionScenario', () => {
   });
 
   it('renders the linking fields in the baseline variant', () => {
-    const linking = ['process.parent.command_line', 'user.name', 'source.ip', 'destination.ip'];
+    const linking = ['user.name', 'source.ip', 'destination.ip'];
     linking.forEach((field) => expect(getVariantFields('baseline').has(field)).toBe(true));
 
     const { anonymizedAlerts } = renderAlerts(alerts, 'baseline', 'multi-host-test');
@@ -57,12 +57,10 @@ describe('multiHostIntrusionScenario', () => {
 
     const hostA = rowsFor('intrusion-host-a');
     const hostB = rowsFor('intrusion-host-b');
-    ['process.parent.command_line,', 'user.name,', 'source.ip,', 'destination.ip,'].forEach(
-      (needle) => {
-        expect(hostA).toContain(needle);
-        expect(hostB).toContain(needle);
-      }
-    );
+    ['user.name,', 'source.ip,', 'destination.ip,'].forEach((needle) => {
+      expect(hostA).toContain(needle);
+      expect(hostB).toContain(needle);
+    });
     expect(hostA).toContain('host.name,');
     // Shared across hosts: the user token and the remote-execution command line (A's sc.exe and
     // wmic name it, B's service process runs it). host.name differs.

@@ -242,6 +242,13 @@ const INTRUSION_TARGET_HOST: HostWorld = {
       parent: 'svc_k7m2.exe',
       user: INTRUSION_USER,
     },
+    {
+      name: 'cmd.exe',
+      executable: 'C:\\Windows\\System32\\cmd.exe',
+      commandLine: 'cmd.exe',
+      parent: 'svc_k7m2.exe',
+      user: INTRUSION_USER,
+    },
   ],
   network: [
     { process: 'svc_k7m2.exe', ip: '198.51.100.21' },

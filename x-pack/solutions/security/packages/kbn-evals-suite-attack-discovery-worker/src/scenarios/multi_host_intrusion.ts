@@ -30,12 +30,14 @@ const HOST_B_IP = '198.51.100.77';
 export const REMOTE_EXEC_COMMAND = 'C:\\Windows\\svc_k7m2.exe -run q4r8v1';
 
 const POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+const POWERSHELL_COMMAND = 'powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAG4AZQB3AC0AbwBiAGoA';
 const CMD = 'C:\\Windows\\System32\\cmd.exe';
 const IMPLANT_COMMAND = 'j8w2.exe';
 const SERVICES_COMMAND = 'C:\\Windows\\system32\\services.exe';
 const WMI_HOST_COMMAND = 'C:\\Windows\\system32\\wbem\\wmiprvse.exe -secured -Embedding';
-/** The command line of host B's `cmd.exe` (also in `worker_world.ts`); its children carry it as parent. */
-const CMD_COMMAND = 'cmd.exe /c whoami /all';
+const WHOAMI_COMMAND = 'cmd.exe /c whoami /all';
+/** The interactive shell on host B that spawns the persistence and staging children (also in `worker_world.ts`). */
+const SHELL_COMMAND = 'cmd.exe';
 
 interface Stage {
   time: string;
@@ -90,7 +92,7 @@ const HOST_A_STAGES: readonly Stage[] = [
     process: {
       'process.name': 'powershell.exe',
       'process.executable': POWERSHELL,
-      'process.command_line': 'powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAG4AZQB3AC0AbwBiAGoA',
+      'process.command_line': POWERSHELL_COMMAND,
       'process.parent.name': 'wscript.exe',
     },
     network: { 'destination.ip': '192.0.2.88' },
@@ -228,7 +230,7 @@ const HOST_A_STAGES: readonly Stage[] = [
     process: {
       'process.name': 'j8w2.exe',
       'process.parent.name': 'powershell.exe',
-      'process.parent.command_line': POWERSHELL,
+      'process.parent.command_line': POWERSHELL_COMMAND,
     },
     network: { 'destination.ip': HOST_B_IP, 'network.protocol': 'smb' },
   },
@@ -289,7 +291,7 @@ const HOST_B_STAGES: readonly Stage[] = [
     process: {
       'process.name': 'cmd.exe',
       'process.executable': CMD,
-      'process.command_line': CMD_COMMAND,
+      'process.command_line': WHOAMI_COMMAND,
       'process.parent.name': 'svc_k7m2.exe',
       'process.parent.command_line': REMOTE_EXEC_COMMAND,
     },
@@ -321,7 +323,7 @@ const HOST_B_STAGES: readonly Stage[] = [
       'process.name': 'sc.exe',
       'process.command_line': 'sc.exe config svc_k7m2 start= auto',
       'process.parent.name': 'cmd.exe',
-      'process.parent.command_line': CMD_COMMAND,
+      'process.parent.command_line': SHELL_COMMAND,
     },
   },
   {
@@ -336,7 +338,7 @@ const HOST_B_STAGES: readonly Stage[] = [
       'process.command_line':
         'reg.exe add HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run /v svc /d C:\\Windows\\svc_k7m2.exe',
       'process.parent.name': 'cmd.exe',
-      'process.parent.command_line': CMD_COMMAND,
+      'process.parent.command_line': SHELL_COMMAND,
     },
   },
   {
@@ -365,7 +367,7 @@ const HOST_B_STAGES: readonly Stage[] = [
       'process.name': 'robocopy.exe',
       'process.command_line': 'robocopy.exe D:\\Shares\\Finance D:\\Shares\\Finance\\stage /E',
       'process.parent.name': 'cmd.exe',
-      'process.parent.command_line': CMD_COMMAND,
+      'process.parent.command_line': SHELL_COMMAND,
     },
   },
   {
