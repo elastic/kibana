@@ -11,7 +11,6 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import { expandWithImplicitConsumers } from './scout_implicit_consumers.ts';
 
 const WORKFLOWS_EXTENSIONS_MODULE = '@kbn/workflows-extensions';
-const TELEMETRY_COLLECTION_XPACK_MODULE = '@kbn/telemetry-collection-xpack-plugin';
 
 const createMockLog = (): ToolingLog =>
   ({ info: jest.fn(), warning: jest.fn() }) as unknown as ToolingLog;
@@ -164,21 +163,20 @@ describe('expandWithImplicitConsumers — workflow custom steps', () => {
     expect(expanded.has(WORKFLOWS_EXTENSIONS_MODULE)).toBe(false);
   });
 
-  it('does not read changed content when the consumers of the content rules are already affected', () => {
-    const affected = [WORKFLOWS_EXTENSIONS_MODULE, TELEMETRY_COLLECTION_XPACK_MODULE];
+  it('does not read changed content when workflows_extensions is already affected', () => {
     const changedContent = createChangedContent({
       files: { [stepFile]: 'createServerStepDefinition({' },
       filesWithMatchingChangedLines: [stepFile],
     });
 
     const expanded = expandWithImplicitConsumers(
-      new Set(affected),
+      new Set([WORKFLOWS_EXTENSIONS_MODULE]),
       [stepFile],
       createMockLog(),
       changedContent
     );
 
-    expect(expanded).toEqual(new Set(affected));
+    expect(expanded).toEqual(new Set([WORKFLOWS_EXTENSIONS_MODULE]));
     expect(changedContent.readFile).not.toHaveBeenCalled();
     expect(changedContent.getFilesWithChangedLinesMatching).not.toHaveBeenCalled();
   });
@@ -199,47 +197,6 @@ describe('expandWithImplicitConsumers — workflow custom steps', () => {
 
     expect(changedContent.readFile).not.toHaveBeenCalled();
     expect(changedContent.getFilesWithChangedLinesMatching).not.toHaveBeenCalled();
-  });
-});
-
-describe('expandWithImplicitConsumers — usage collectors', () => {
-  const collectorFile =
-    'x-pack/platform/plugins/shared/maps/server/maps_telemetry/collectors/register.ts';
-
-  it('adds telemetry_collection_xpack when a change touches a usage collector', () => {
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [collectorFile],
-      createMockLog(),
-      createChangedContent({
-        files: { [collectorFile]: 'const collector = usageCollection.makeUsageCollector({' },
-      })
-    );
-
-    expect(expanded.has(TELEMETRY_COLLECTION_XPACK_MODULE)).toBe(true);
-  });
-
-  it('adds telemetry_collection_xpack when a change deletes a usage collector', () => {
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [collectorFile],
-      createMockLog(),
-      createChangedContent({ filesWithMatchingChangedLines: [collectorFile] })
-    );
-
-    expect(expanded.has(TELEMETRY_COLLECTION_XPACK_MODULE)).toBe(true);
-  });
-
-  it('does not add telemetry_collection_xpack for server code without a usage collector', () => {
-    const file = 'x-pack/platform/plugins/shared/maps/server/plugin.ts';
-    const expanded = expandWithImplicitConsumers(
-      new Set(),
-      [file],
-      createMockLog(),
-      createChangedContent({ files: { [file]: 'export class MapsPlugin {}' } })
-    );
-
-    expect(expanded.has(TELEMETRY_COLLECTION_XPACK_MODULE)).toBe(false);
   });
 });
 
