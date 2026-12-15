@@ -59,5 +59,5 @@ export const warningsSchema = z
   .max(100)
   .meta({
     description:
-      'A list of warnings returned by the Dashboards API. Present only when one or more dashboard properties failed validation.',
+      'Parts of the dashboard that the API cannot return as stored. The response leaves out a panel when the API does not support its type yet or cannot read its configuration. It leaves out a property, or resets it to its default value, when the property fails validation. Each warning includes the original panel configuration or property value. The response includes `warnings` only when it drops at least one panel or property.',
   });
