@@ -108,6 +108,14 @@ export interface APMQueryParams {
   serviceVersion?: string;
   serviceGroup?: string;
 
+  // The selection of the latency map on the Traces page
+  latencyMapFrom?: string;
+  latencyMapTo?: string;
+  latencyMapMinDuration?: string;
+  latencyMapMaxDuration?: string;
+  latencyMapSelectionFailedOnly?: string;
+  latencyMapFailedOnly?: string;
+
   // Logs tab state (for persisting saved search customizations)
   logsColumns?: string;
   logsSort?: string;
