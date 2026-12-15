@@ -218,6 +218,10 @@ describe('EndpointsPanel', () => {
       'href',
       `/app/apm/link-to/trace/${SLOWEST.traceId}`
     );
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toHaveAttribute(
+      'target',
+      '_blank'
+    );
   });
 
   it("opens the request's own span in Discover when its trace has no backend spans", () => {
@@ -230,6 +234,7 @@ describe('EndpointsPanel', () => {
 
     const link = screen.getByTestId('digitalExperienceNetworkSlowestDiscoverLink');
     expect(link).toHaveAttribute('href', `/app/discover#/?trace=${SLOWEST.traceId}`);
+    expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute(
       'aria-label',
       "View the slowest request's span in Discover; no backend spans in its trace"

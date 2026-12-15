@@ -6,7 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { formatDurationMs } from './format_duration';
+import { formatDurationMs, formatTotalDurationMs } from './format_duration';
 
 describe('formatDurationMs', () => {
   it('shows durations under a second in milliseconds', () => {
@@ -36,5 +36,12 @@ describe('formatDurationMs', () => {
     } finally {
       i18n.init({ locale: 'en', messages: {} });
     }
+  });
+});
+
+describe('formatTotalDurationMs', () => {
+  it('shows a total in the largest unit that fits', () => {
+    expect(formatTotalDurationMs(410)).toBe('410 ms');
+    expect(formatTotalDurationMs(89_973_920)).toBe('25 h');
   });
 });

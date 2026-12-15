@@ -6,17 +6,10 @@
  */
 
 import React from 'react';
-import {
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIcon,
-  EuiText,
-  EuiToolTip,
-} from '@elastic/eui';
+import type { CustomItemAction } from '@elastic/eui';
+import { EuiButtonIcon, EuiIconTip, EuiToolTip } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
-import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { SampleRequest } from '../../../../common/types/network';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, NETWORK_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
@@ -26,13 +19,14 @@ import {
   REMOTE_CLUSTER_REASON,
 } from '../../../utils/trace_messages';
 
-const SLOWEST_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.slowestTrace', {
-  defaultMessage: 'Slowest',
-});
-
-const FAILED_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.failedTrace', {
-  defaultMessage: 'Failed',
-});
+/** What the Trace column's links open, as its header's tooltip says. */
+export const TRACE_COLUMN_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.network.httpRequests.traceColumnDescription',
+  {
+    defaultMessage:
+      'Open the trace of the slowest request in the time range, or, in red, of the slowest request that failed. Each opens in a new tab.',
+  }
+);
 
 const slowestDescription = (backendSpanCount: number | null) =>
   backendSpanCount === null
@@ -98,7 +92,7 @@ const FAILED_NO_BACKEND = i18n.translate(
 
 const TRACE_KINDS = {
   slowest: {
-    label: SLOWEST_LABEL,
+    color: 'primary',
     description: slowestDescription,
     discoverDescription: slowestDiscoverDescription,
     spanDiscoverDescription: SLOWEST_SPAN_DISCOVER_DESCRIPTION,
@@ -108,7 +102,7 @@ const TRACE_KINDS = {
     noBackendTestSubj: 'digitalExperienceNetworkSlowestNoBackend',
   },
   failed: {
-    label: FAILED_LABEL,
+    color: 'danger',
     description: failedDescription,
     discoverDescription: failedDiscoverDescription,
     spanDiscoverDescription: FAILED_SPAN_DISCOVER_DESCRIPTION,
@@ -141,7 +135,7 @@ function RequestTrace({
     return null;
   }
   const {
-    label,
+    color,
     description,
     discoverDescription,
     spanDiscoverDescription,
@@ -153,22 +147,20 @@ function RequestTrace({
   const { traceId, backendSpanCount, openableInApm } = request;
   const apmHref = toTraceHref(traceId, request);
   const discoverLink = (href: string, discoverLabel: string) => (
-    <EuiFlexItem grow={false}>
-      <EuiButtonEmpty
-        size="xs"
+    <EuiToolTip content={discoverLabel} disableScreenReaderOutput>
+      <EuiButtonIcon
         iconType="productDiscover"
+        color={color}
         href={href}
+        target="_blank"
         aria-label={discoverLabel}
-        title={discoverLabel}
         data-test-subj={discoverTestSubj}
         {...getEbtProps({
           action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
           element: NETWORK_EBT_ELEMENTS.TRACE_DISCOVER_LINK,
         })}
-      >
-        {label}
-      </EuiButtonEmpty>
-    </EuiFlexItem>
+      />
+    </EuiToolTip>
   );
 
   // The app's own span is still there to read, e.g. a mobile request to an uninstrumented API.
@@ -182,19 +174,14 @@ function RequestTrace({
       return null;
     }
     return (
-      <EuiFlexItem grow={false}>
-        <EuiToolTip title={noBackend} content={NO_BACKEND_REASONS}>
-          <EuiText
-            size="xs"
-            color="subdued"
-            tabIndex={0}
-            aria-label={`${noBackend}. ${NO_BACKEND_REASONS}`}
-            data-test-subj={noBackendTestSubj}
-          >
-            <EuiIcon type="minusCircle" size="s" aria-hidden={true} /> {label}
-          </EuiText>
-        </EuiToolTip>
-      </EuiFlexItem>
+      <EuiIconTip
+        type="minusCircle"
+        color="subdued"
+        title={noBackend}
+        content={NO_BACKEND_REASONS}
+        aria-label={`${noBackend}. ${NO_BACKEND_REASONS}`}
+        iconProps={{ 'data-test-subj': noBackendTestSubj }}
+      />
     );
   }
 
@@ -220,49 +207,52 @@ function RequestTrace({
   }
   const linkDescription = description(backendSpanCount);
   return (
-    <EuiFlexItem grow={false}>
-      <EuiButtonEmpty
-        size="xs"
+    <EuiToolTip content={linkDescription} disableScreenReaderOutput>
+      <EuiButtonIcon
         iconType="chartWaterfall"
+        color={color}
         href={apmHref}
+        target="_blank"
         aria-label={linkDescription}
-        title={linkDescription}
         data-test-subj={linkTestSubj}
         {...getEbtProps({
           action: DIGITAL_EXPERIENCE_EBT_ACTIONS.VIEW_TRACE,
           element: NETWORK_EBT_ELEMENTS.TRACE_LINK,
         })}
-      >
-        {label}
-      </EuiButtonEmpty>
-    </EuiFlexItem>
+      />
+    </EuiToolTip>
   );
 }
 
-/**
- * The traces of the slowest request and of the slowest failed request of a group, to follow into
- * the backend; empty without either.
- */
-export function RequestTraces({
-  slowestRequest,
-  slowestFailedRequest,
-  hasOwnSpan = false,
-}: {
+/** A table row with the requests whose traces its Trace actions open. */
+interface WithSampleRequests {
   slowestRequest: SampleRequest | null;
   slowestFailedRequest: SampleRequest | null;
+}
+
+/**
+ * The Trace column's row actions: the trace of a group's slowest request and of its slowest failed
+ * request, each only where the group has that request.
+ */
+export const requestTraceActions = <T extends WithSampleRequests>({
+  hasOwnSpan = false,
+}: {
   /**
    * Whether the request's own span is worth opening without backend spans, e.g. a mobile app's
    * request to an uninstrumented API; the browser's tab keeps its marker.
    */
   hasOwnSpan?: boolean;
-}) {
-  if (!slowestRequest && !slowestFailedRequest) {
-    return <EmptyCellValue />;
-  }
-  return (
-    <EuiFlexGroup gutterSize="xs" responsive={false} wrap={false} alignItems="center">
+} = {}): Array<CustomItemAction<T>> => [
+  {
+    available: ({ slowestRequest }) => slowestRequest !== null,
+    render: ({ slowestRequest }) => (
       <RequestTrace kind="slowest" request={slowestRequest} hasOwnSpan={hasOwnSpan} />
+    ),
+  },
+  {
+    available: ({ slowestFailedRequest }) => slowestFailedRequest !== null,
+    render: ({ slowestFailedRequest }) => (
       <RequestTrace kind="failed" request={slowestFailedRequest} hasOwnSpan={hasOwnSpan} />
-    </EuiFlexGroup>
-  );
-}
+    ),
+  },
+];

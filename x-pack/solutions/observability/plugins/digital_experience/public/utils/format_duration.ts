@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { asDuration } from '@kbn/apm-ui-shared';
 import { i18n } from '@kbn/i18n';
 
 const ONE_SECOND_MS = 1000;
@@ -22,3 +23,7 @@ export const formatDurationMs = (milliseconds: number): string => {
         values: { value: milliseconds / ONE_SECOND_MS },
       });
 };
+
+/** A total such as an endpoint's time spent, in the largest unit that fits, e.g. `25 h`, like APM. */
+export const formatTotalDurationMs = (milliseconds: number): string =>
+  asDuration(milliseconds * 1000);

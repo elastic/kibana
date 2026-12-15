@@ -99,6 +99,14 @@ describe('HttpRequestsPanel', () => {
     renderPanel();
 
     expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toHaveAttribute(
+      'target',
+      '_blank'
+    );
+    expect(screen.getByTestId('digitalExperienceNetworkFailedTraceLink')).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('slowest failed request')
+    );
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toHaveAttribute(
       'href',
       `/app/apm/link-to/trace/${SLOWEST.traceId}`
     );
@@ -144,14 +152,12 @@ describe('HttpRequestsPanel', () => {
       screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceNetworkFailedTraceLink')).not.toBeInTheDocument();
-    const slowest = screen.getByTestId('digitalExperienceNetworkSlowestNoBackend');
-    expect(slowest).toHaveTextContent('Slowest');
-    expect(slowest).toHaveAttribute(
-      'aria-label',
-      expect.stringContaining('No backend spans in the trace of the slowest request')
+    // EUI's test icon renders its aria-label as text.
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestNoBackend')).toHaveTextContent(
+      'No backend spans in the trace of the slowest request'
     );
     expect(screen.getByTestId('digitalExperienceNetworkFailedNoBackend')).toHaveTextContent(
-      'Failed'
+      'No backend spans in the trace of the slowest failed request'
     );
   });
 

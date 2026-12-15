@@ -14,9 +14,16 @@ import type { MobileEndpoint } from '../../../../common/types/network';
 import { DataPanel } from '../../../components/data_panel';
 import { TruncatedUrl } from '../../../components/truncated_url';
 import { useFormatters } from '../../../hooks/use_formatters';
-import { badgeColumnPreset, metricColumnPreset } from '../../../utils/column_presets';
-import { formatDurationMs } from '../../../utils/format_duration';
-import { RequestTraces } from '../../network/components/request_traces';
+import {
+  badgeColumnPreset,
+  contentMetricColumnPreset,
+  twoActionsColumnPreset,
+} from '../../../utils/column_presets';
+import { formatDurationMs, formatTotalDurationMs } from '../../../utils/format_duration';
+import {
+  requestTraceActions,
+  TRACE_COLUMN_DESCRIPTION,
+} from '../../network/components/request_traces';
 
 const TITLE = i18n.translate('xpack.digitalExperience.mobile.network.endpoints.title', {
   defaultMessage: 'Endpoints',
@@ -132,6 +139,8 @@ export function EndpointsPanel({
       // The field makes the endpoint each row's header, as `rowHeader` names it.
       field: 'endpoint',
       name: ENDPOINT_LABEL,
+      // Below this the table scrolls, rather than squeezing the endpoint out of view.
+      minWidth: '16em',
       render: (endpoint: string | null, { host }: MobileEndpoint) => {
         return (
           <EuiFlexGroup gutterSize="xs" responsive={false} alignItems="center" wrap={false}>
@@ -167,7 +176,7 @@ export function EndpointsPanel({
       field: 'count',
       name: REQUESTS_LABEL,
       sortable: true,
-      ...metricColumnPreset<MobileEndpoint>(),
+      ...contentMetricColumnPreset<MobileEndpoint>(),
       render: (count: number) => {
         return (
           <span data-test-subj="digitalExperienceMobileNetworkRequests">{formatNumber(count)}</span>
@@ -178,7 +187,7 @@ export function EndpointsPanel({
       field: 'p95Ms',
       name: P95_LABEL,
       sortable: true,
-      ...metricColumnPreset<MobileEndpoint>(),
+      ...contentMetricColumnPreset<MobileEndpoint>(),
       render: (p95Ms: number | null) => {
         return p95Ms === null ? <EmptyCellValue /> : formatDurationMs(p95Ms);
       },
@@ -187,16 +196,16 @@ export function EndpointsPanel({
       field: 'timeSpentMs',
       name: TIME_SPENT_LABEL,
       sortable: true,
-      ...metricColumnPreset<MobileEndpoint>(),
+      ...contentMetricColumnPreset<MobileEndpoint>(),
       render: (timeSpentMs: number) => {
-        return formatDurationMs(timeSpentMs);
+        return formatTotalDurationMs(timeSpentMs);
       },
     },
     {
       field: 'clientErrors',
       name: CLIENT_ERRORS_LABEL,
       sortable: sortByShare('clientErrors'),
-      ...metricColumnPreset<MobileEndpoint>(),
+      ...contentMetricColumnPreset<MobileEndpoint>(),
       render: (clientErrors: number, endpoint: MobileEndpoint) => {
         return (
           <span data-test-subj="digitalExperienceMobileNetworkClientErrors">
@@ -209,7 +218,7 @@ export function EndpointsPanel({
       field: 'serverErrors',
       name: SERVER_ERRORS_LABEL,
       sortable: sortByShare('serverErrors'),
-      ...metricColumnPreset<MobileEndpoint>(),
+      ...contentMetricColumnPreset<MobileEndpoint>(),
       render: (serverErrors: number, endpoint: MobileEndpoint) => {
         return (
           <span data-test-subj="digitalExperienceMobileNetworkServerErrors">
@@ -222,7 +231,7 @@ export function EndpointsPanel({
       field: 'networkFailures',
       name: NETWORK_FAILURES_LABEL,
       sortable: sortByShare('networkFailures'),
-      ...metricColumnPreset<MobileEndpoint>(),
+      ...contentMetricColumnPreset<MobileEndpoint>(),
       render: (networkFailures: number, endpoint: MobileEndpoint) => {
         return (
           <span data-test-subj="digitalExperienceMobileNetworkNetworkFailures">
@@ -237,7 +246,7 @@ export function EndpointsPanel({
       // The header's own tooltip, so no interactive icon nests in its sort button.
       description: FAILURE_RATE_TOOLTIP,
       sortable: true,
-      ...metricColumnPreset<MobileEndpoint>(),
+      ...contentMetricColumnPreset<MobileEndpoint>(),
       render: (failureRate: number | null) => {
         if (failureRate === null) {
           return <EmptyCellValue />;
@@ -254,16 +263,10 @@ export function EndpointsPanel({
       },
     },
     {
+      ...twoActionsColumnPreset<MobileEndpoint>(),
       name: TRACE_LABEL,
-      render: ({ slowestRequest, slowestFailedRequest }: MobileEndpoint) => {
-        return (
-          <RequestTraces
-            slowestRequest={slowestRequest}
-            slowestFailedRequest={slowestFailedRequest}
-            hasOwnSpan
-          />
-        );
-      },
+      description: TRACE_COLUMN_DESCRIPTION,
+      actions: requestTraceActions<MobileEndpoint>({ hasOwnSpan: true }),
     },
   ];
 
@@ -281,6 +284,8 @@ export function EndpointsPanel({
         items={endpoints}
         columns={columns}
         rowHeader="endpoint"
+        tableLayout="auto"
+        scrollableInline
         sorting={{ sort: { field: 'p95Ms', direction: 'desc' } }}
       />
     </DataPanel>
