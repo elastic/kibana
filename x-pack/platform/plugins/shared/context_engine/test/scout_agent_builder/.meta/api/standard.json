@@ -1,5 +1,5 @@
 {
-  "sha1": "bfce4d7af750782f411e5303e517ca907d264fa4",
+  "sha1": "73d77f0f12d591f4b4536f60eade4e1a0106dc8a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -887,146 +887,6 @@
       }
     },
     {
-      "id": "fcd35323787d13e-e1fdbbe4001bda3",
-      "title": "context engine KI groups serves /kis/_groups from its own route, not as a KI id, next to the get-one route",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 164,
-        "column": 4
-      }
-    },
-    {
-      "id": "fcd35323787d13e-f48c47491ffbd6d",
-      "title": "context engine KI groups returns the 5 biggest types with their first KIs, one type per KI, the rest as other",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 179,
-        "column": 19
-      }
-    },
-    {
-      "id": "fcd35323787d13e-59b7e1f7db9cf5a",
-      "title": "context engine KI groups lists what \"Other\" counts through /kis?exclude_types",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 193,
-        "column": 44
-      }
-    },
-    {
-      "id": "fcd35323787d13e-a72d6a0122b733f",
-      "title": "context engine KI groups groups \"Other\" by type with exclude_types",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 220,
-        "column": 49
-      }
-    },
-    {
-      "id": "fcd35323787d13e-fe33001726834b1",
-      "title": "context engine KI groups total_other matches the \"Other\" list total with search",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 255,
-        "column": 74
-      }
-    },
-    {
-      "id": "fcd35323787d13e-4ee01430724154c",
-      "title": "context engine KI groups total_other matches the \"Other\" list total with status=expired",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 255,
-        "column": 74
-      }
-    },
-    {
-      "id": "fcd35323787d13e-42836b54d480d07",
-      "title": "context engine KI groups total_other matches the \"Other\" list total with all statuses",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 255,
-        "column": 74
-      }
-    },
-    {
-      "id": "fcd35323787d13e-6dd8b4fc1cd81df",
-      "title": "context engine KI groups counts only expired KIs for status=expired",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 274,
-        "column": 17
-      }
-    },
-    {
-      "id": "fcd35323787d13e-b077622e2c5bd5e",
-      "title": "context engine KI groups returns zeros for an AI index without KIs",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 284,
-        "column": 77
-      }
-    },
-    {
-      "id": "fcd35323787d13e-3a50350695387aa",
-      "title": "context engine KI groups rejects unbounded group params with 400",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 292,
-        "column": 6
-      }
-    },
-    {
       "id": "01ef9b7d0fce753-b030cc73eecac6a",
       "title": "context engine KI lifecycle filter returns only active, unexpired KIs from a registered index",
       "expectedStatus": "passed",
@@ -1274,7 +1134,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 185,
+        "line": 187,
         "column": 18
       }
     },
@@ -1288,8 +1148,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 205,
-        "column": 14
+        "line": 206,
+        "column": 7
       }
     },
     {
@@ -1302,7 +1162,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 216,
+        "line": 221,
         "column": 9
       }
     },
@@ -1316,7 +1176,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 229,
+        "line": 234,
         "column": 18
       }
     },
@@ -1330,7 +1190,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 242,
+        "line": 247,
         "column": 21
       }
     },
@@ -1344,7 +1204,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 255,
+        "line": 262,
         "column": 21
       }
     },
@@ -1358,7 +1218,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 268,
+        "line": 277,
         "column": 21
       }
     },
@@ -1372,7 +1232,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 278,
+        "line": 287,
         "column": 21
       }
     },
@@ -1386,7 +1246,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 286,
+        "line": 295,
         "column": 23
       }
     },
@@ -1400,7 +1260,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 296,
+        "line": 305,
         "column": 82
       }
     },
@@ -1414,7 +1274,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 304,
+        "line": 313,
         "column": 5
       }
     },
