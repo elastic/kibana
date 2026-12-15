@@ -121,7 +121,7 @@ const getPlacement = (
 };
 
 /**
- * A cell's details: a popover with the consumer's content and every action of the cell with its 
+ * A cell's details: a popover with the consumer's content and every action of the cell with its
  * label. It opens over its cell, follows it while the grid scrolls, closes once the cell is out of
  * view, and contains focus and keys.
  */
