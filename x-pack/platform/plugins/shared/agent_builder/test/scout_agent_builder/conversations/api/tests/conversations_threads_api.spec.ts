@@ -121,7 +121,12 @@ apiTest.describe(
           parent_conversation: parentLink,
         } = thread.body as GetConversationResponse;
         expect(title).toBe('Side question');
-        expect(events?.[0].type).toBe(TimelineEventType.threadStarted);
+        expect(events?.at(-1)?.type).toBe(TimelineEventType.threadStarted);
+        expect(
+          events?.find(({ type }) => type === TimelineEventType.executionTerminated)?.data
+        ).toMatchObject({
+          outcome: { type: 'responded', response: { message: 'Host-1 is down' } },
+        });
         expect(events?.some(({ type }) => type === TimelineEventType.userMessage)).toBe(false);
 
         const parent = await asAdmin.get(CONVERSATION_PATH(parentConversationId), {
@@ -174,7 +179,8 @@ apiTest.describe(
         expect(created).toHaveStatusCode(200);
 
         const { events } = created.body as CreateThreadResponse;
-        expect(events?.map(({ type }) => type)).toStrictEqual([TimelineEventType.threadStarted]);
+        expect(events?.at(-1)?.type).toBe(TimelineEventType.threadStarted);
+        expect(events?.some(({ type }) => type === TimelineEventType.userMessage)).toBe(false);
 
         const requestsBefore = llmProxy.interceptedRequests.length;
         await setupAgentDirectAnswer({ proxy: llmProxy, title: 'Thread', response: 'Disk full' });
@@ -194,9 +200,13 @@ apiTest.describe(
         expect(messages).toContain(threadInput);
 
         const thread = await asAdmin.get(CONVERSATION_PATH(threadId), { responseType: 'json' });
-        const answer = (thread.body as GetConversationResponse).events?.find(
-          ({ type }) => type === TimelineEventType.executionTerminated
+        const threadEvents = (thread.body as GetConversationResponse).events ?? [];
+        const threadStartedIndex = threadEvents.findIndex(
+          ({ type }) => type === TimelineEventType.threadStarted
         );
+        const answer = threadEvents
+          .slice(threadStartedIndex + 1)
+          .find(({ type }) => type === TimelineEventType.executionTerminated);
         expect(answer?.data).toMatchObject({
           outcome: { type: 'responded', response: { message: 'Disk full' } },
         });

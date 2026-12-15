@@ -39,7 +39,8 @@ interface CanvasFlyoutProps {
 export const CanvasFlyout: React.FC<CanvasFlyoutProps> = ({ attachmentsService }) => {
   const { euiTheme } = useEuiTheme();
   const { canvasState, closeCanvas, setCanvasAttachmentOrigin } = useCanvasContext();
-  const conversationId = useConversationId();
+  const activeConversationId = useConversationId();
+  const attachmentConversationId = canvasState?.conversationId ?? activeConversationId;
   const { conversationActions } = useConversationContext();
   const agentId = useAgentId();
   const { openSidebarConversation: openSidebarConversationInternal } = useAgentBuilderServices();
@@ -47,37 +48,37 @@ export const CanvasFlyout: React.FC<CanvasFlyoutProps> = ({ attachmentsService }
   const flyoutSessionProps = useConversationFlyoutSessionProps(FLYOUT_ARIA_LABEL);
 
   const openSidebarConversation = useCallback(() => {
-    openSidebarConversationInternal({ conversationId });
-  }, [conversationId, openSidebarConversationInternal]);
+    openSidebarConversationInternal({ conversationId: activeConversationId });
+  }, [activeConversationId, openSidebarConversationInternal]);
 
   // Track previous conversation ID to detect changes
-  const prevConversationIdRef = useRef(conversationId);
+  const prevConversationIdRef = useRef(activeConversationId);
 
   // Close canvas when conversation ID changes
   useEffect(() => {
-    if (prevConversationIdRef.current !== conversationId) {
+    if (prevConversationIdRef.current !== activeConversationId) {
       closeCanvas();
-      prevConversationIdRef.current = conversationId;
+      prevConversationIdRef.current = activeConversationId;
     }
-  }, [conversationId, closeCanvas]);
+  }, [activeConversationId, closeCanvas]);
 
   const updateOrigin = useCallback(
     async (origin: string) => {
-      if (!conversationId || !canvasState) {
+      if (!attachmentConversationId || !canvasState) {
         return;
       }
       const result = await attachmentsService.updateOrigin(
-        conversationId,
+        attachmentConversationId,
         canvasState.attachment.id,
         origin
       );
       setCanvasAttachmentOrigin(origin);
-      conversationActions.invalidateConversation();
+      conversationActions.invalidateConversation(attachmentConversationId);
       return result;
     },
     [
       attachmentsService,
-      conversationId,
+      attachmentConversationId,
       canvasState,
       setCanvasAttachmentOrigin,
       conversationActions,

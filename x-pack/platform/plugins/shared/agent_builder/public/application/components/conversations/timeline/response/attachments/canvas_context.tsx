@@ -11,6 +11,7 @@ import type { UnknownAttachment } from '@kbn/agent-builder-common/attachments';
 interface CanvasState {
   attachment: UnknownAttachment;
   isSidebar: boolean;
+  conversationId?: string;
 }
 
 export const getAttachmentPreviewKey = (attachmentId: string, version?: number) =>
@@ -19,7 +20,7 @@ export const getAttachmentPreviewKey = (attachmentId: string, version?: number) 
 interface CanvasContextValue {
   canvasState: CanvasState | null;
   previewedAttachmentKey: string | null;
-  openCanvas: (attachment: UnknownAttachment, isSidebar: boolean) => void;
+  openCanvas: (attachment: UnknownAttachment, isSidebar: boolean, conversationId?: string) => void;
   closeCanvas: () => void;
   setCanvasAttachmentOrigin: (origin: string) => void;
 }
@@ -34,12 +35,15 @@ export const CanvasProvider: React.FC<CanvasProviderProps> = ({ children }) => {
   const [canvasState, setCanvasState] = useState<CanvasState | null>(null);
   const [previewedAttachmentKey, setPreviewedAttachmentKey] = useState<string | null>(null);
 
-  const openCanvas = useCallback((attachment: UnknownAttachment, isSidebar: boolean) => {
-    setCanvasState({ attachment, isSidebar });
-    setPreviewedAttachmentKey(
-      getAttachmentPreviewKey(attachment.id, attachment.versionData?.version)
-    );
-  }, []);
+  const openCanvas = useCallback(
+    (attachment: UnknownAttachment, isSidebar: boolean, conversationId?: string) => {
+      setCanvasState({ attachment, isSidebar, conversationId });
+      setPreviewedAttachmentKey(
+        getAttachmentPreviewKey(attachment.id, attachment.versionData?.version)
+      );
+    },
+    []
+  );
 
   const closeCanvas = useCallback(() => {
     if (canvasState) {

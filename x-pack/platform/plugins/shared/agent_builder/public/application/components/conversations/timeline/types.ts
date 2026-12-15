@@ -48,6 +48,8 @@ export interface AgentTurnItem {
   attachmentRefs?: AttachmentVersionRef[];
   /** Legacy trigger refs, then the attachments the agent added or updated in this turn. */
   triggerAttachmentRefs?: AttachmentVersionRef[];
+  /** True for the parent conversation's cut turn shown read-only above `thread_started`. */
+  isParentReference?: boolean;
 }
 
 /** Status shown on standalone steer messages. */
@@ -150,4 +152,6 @@ export interface ExecutionAccumulator {
   attachmentRefs?: AttachmentVersionRef[];
   /** The attachments the turn's agent added or updated. */
   agentAttachmentRefs?: AttachmentVersionRef[];
+  /** True for the parent conversation's cut turn shown read-only above `thread_started`. */
+  isParentReference?: boolean;
 }

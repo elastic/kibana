@@ -6,11 +6,10 @@
  */
 
 import React from 'react';
-import { EuiHorizontalRule, EuiLink, EuiText, type UseEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiHorizontalRule, EuiLink, EuiText, type UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { ThreadStartedEvent } from '@kbn/agent-builder-common';
-import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { fallbackParentTitle, useThreadParent } from '../../../hooks/threads/use_thread';
 import { formatDividerDate } from './conversation_date_divider';
 
@@ -22,15 +21,9 @@ const ruleStyles = css`
   flex: 1;
 `;
 
-const dividerStyles =
-  (isEmbeddedContext: boolean) =>
-  ({ euiTheme }: UseEuiTheme) =>
-    css`
-      display: flex;
-      align-items: center;
-      gap: ${euiTheme.size.s};
-      padding: ${isEmbeddedContext ? euiTheme.size.xs : euiTheme.size.l} 0 ${euiTheme.size.xs};
-    `;
+const dividerStyles = ({ euiTheme }: UseEuiTheme) => css`
+  padding: ${euiTheme.size.xs} 0;
+`;
 
 const labelStyles = ({ euiTheme }: UseEuiTheme) => css`
   color: ${euiTheme.colors.textSubdued};
@@ -45,12 +38,17 @@ const parentLinkStyles = ({ euiTheme }: UseEuiTheme) => css`
 `;
 
 export const ThreadStartedDivider = ({ event }: ThreadStartedDividerProps) => {
-  const { isEmbeddedContext } = useConversationContext();
   const parent = useThreadParent();
   const parentTitle = parent?.title ?? fallbackParentTitle;
 
   return (
-    <div css={dividerStyles(isEmbeddedContext)} data-test-subj="agentBuilderThreadStartedDivider">
+    <EuiFlexGroup
+      alignItems="center"
+      gutterSize="s"
+      responsive={false}
+      css={dividerStyles}
+      data-test-subj="agentBuilderThreadStartedDivider"
+    >
       <EuiHorizontalRule margin="none" aria-hidden={true} css={ruleStyles} />
       <EuiText size="xs" css={labelStyles}>
         <FormattedMessage
@@ -75,6 +73,6 @@ export const ThreadStartedDivider = ({ event }: ThreadStartedDividerProps) => {
         />
       </EuiText>
       <EuiHorizontalRule margin="none" aria-hidden={true} css={ruleStyles} />
-    </div>
+    </EuiFlexGroup>
   );
 };

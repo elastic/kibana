@@ -9,6 +9,7 @@ import { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
+import type { Conversation } from '@kbn/agent-builder-common';
 import { isThread } from '@kbn/agent-builder-common';
 import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
@@ -23,6 +24,7 @@ export const fallbackParentTitle = i18n.translate('xpack.agentBuilder.threadPare
 export interface ThreadParent extends ConversationLink {
   id: string;
   title: string;
+  conversation?: Conversation;
 }
 
 export const useIsThread = (): boolean => {
@@ -59,12 +61,15 @@ export const useThreadParent = (): ThreadParent | undefined => {
       return failureCount < 3;
     },
   });
-  const parentTitle = parentConversation?.title;
-
   return useMemo(() => {
     if (!isThreadsEnabled || !isCurrentConversationThread || !parentId || !link) {
       return undefined;
     }
-    return { ...link, id: parentId, title: parentTitle || fallbackParentTitle };
-  }, [isThreadsEnabled, isCurrentConversationThread, parentId, link, parentTitle]);
+    return {
+      ...link,
+      id: parentId,
+      title: parentConversation?.title || fallbackParentTitle,
+      ...(parentConversation ? { conversation: parentConversation } : {}),
+    };
+  }, [isThreadsEnabled, isCurrentConversationThread, parentId, link, parentConversation]);
 };

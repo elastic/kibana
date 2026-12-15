@@ -67,6 +67,163 @@ describe('groupTimelineEvents', () => {
       expect(buildItems(events).map((item) => item.kind)).toEqual(['userMessage']);
     });
 
+    it('marks turns before thread_started as parent references and leaves thread turns unmarked', () => {
+      const parentStarted = createExecutionStartedEvent({
+        id: 'parent-started',
+        execution_id: 'parent-exec',
+      });
+      const parentTerminated = createExecutionTerminatedEvent({
+        id: 'parent-terminated',
+        execution_id: 'parent-exec',
+      });
+      const threadExecStarted = createExecutionStartedEvent({
+        id: 'thread-started-exec',
+        execution_id: 'thread-exec',
+        trigger_event_id: userMsg.id,
+      });
+      const threadExecTerminated = createExecutionTerminatedEvent({
+        id: 'thread-terminated-exec',
+        execution_id: 'thread-exec',
+        trigger_event_id: userMsg.id,
+      });
+
+      const items = buildItems(
+        [
+          parentStarted,
+          parentTerminated,
+          threadStarted,
+          userMsg,
+          threadExecStarted,
+          threadExecTerminated,
+        ],
+        { showThreadEvents: true }
+      );
+
+      expect(items.map((item) => item.kind)).toEqual([
+        'agentTurn',
+        'threadStarted',
+        'userMessage',
+        'agentTurn',
+      ]);
+      expect(items[0]).toMatchObject({
+        kind: 'agentTurn',
+        key: 'parent-exec',
+        isParentReference: true,
+      });
+      expect(items[3]).toMatchObject({ kind: 'agentTurn', key: 'thread-exec' });
+      expect(
+        'isParentReference' in items[3] ? items[3].isParentReference : undefined
+      ).toBeUndefined();
+    });
+
+    it('merges a paused-and-resumed parent turn before thread_started into one parent reference', () => {
+      const pausedStarted = createExecutionStartedEvent({
+        id: 'p-start-0',
+        execution_id: 'parent-exec-0',
+      });
+      const pausedTerminal = createExecutionPausedEvent({
+        id: 'p-pause-0',
+        execution_id: 'parent-exec-0',
+      });
+      const promptResponse = createPromptResponseEvent({
+        id: 'p-answer-1',
+        data: { prompt_requested_event_id: pausedTerminal.id, responses: {} },
+      });
+      const resumedStarted = createExecutionStartedEvent({
+        id: 'p-start-1',
+        execution_id: 'parent-exec-1',
+        trigger_event_id: promptResponse.id,
+      });
+      const resumedTerminal = createExecutionTerminatedEvent({
+        id: 'p-term-1',
+        execution_id: 'parent-exec-1',
+        trigger_event_id: promptResponse.id,
+      });
+
+      const items = buildItems(
+        [
+          pausedStarted,
+          pausedTerminal,
+          promptResponse,
+          resumedStarted,
+          resumedTerminal,
+          threadStarted,
+        ],
+        { showThreadEvents: true }
+      );
+
+      expect(items.map((item) => item.kind)).toEqual(['agentTurn', 'threadStarted']);
+      expect(items[0]).toMatchObject({
+        kind: 'agentTurn',
+        key: 'parent-exec-0',
+        isParentReference: true,
+        status: 'completed',
+      });
+    });
+
+    it('does not leak parent prompt_response attachment refs across thread_started into thread turns', () => {
+      const pausedStarted = createExecutionStartedEvent({
+        id: 'p-start-0',
+        execution_id: 'parent-exec-0',
+      });
+      const pausedTerminal = createExecutionPausedEvent({
+        id: 'p-pause-0',
+        execution_id: 'parent-exec-0',
+      });
+      const promptResponse = createPromptResponseEvent({
+        id: 'p-answer-1',
+        data: {
+          prompt_requested_event_id: pausedTerminal.id,
+          responses: {},
+          input: {
+            message: '',
+            attachment_refs: [{ attachment_id: 'parent-att', version: 2 }],
+          },
+        },
+      });
+      const resumedStarted = createExecutionStartedEvent({
+        id: 'p-start-1',
+        execution_id: 'parent-exec-1',
+        trigger_event_id: promptResponse.id,
+      });
+      const resumedTerminal = createExecutionTerminatedEvent({
+        id: 'p-term-1',
+        execution_id: 'parent-exec-1',
+        trigger_event_id: promptResponse.id,
+      });
+      const threadStartedExec = createExecutionStartedEvent({
+        id: 'thread-start-1',
+        execution_id: 'thread-exec-1',
+        trigger_event_id: userMsg.id,
+      });
+      const threadTerminatedExec = createExecutionTerminatedEvent({
+        id: 'thread-term-1',
+        execution_id: 'thread-exec-1',
+        trigger_event_id: userMsg.id,
+      });
+
+      const items = buildItems(
+        [
+          pausedStarted,
+          pausedTerminal,
+          promptResponse,
+          resumedStarted,
+          resumedTerminal,
+          threadStarted,
+          userMsg,
+          threadStartedExec,
+          threadTerminatedExec,
+        ],
+        { showThreadEvents: true }
+      );
+
+      const threadTurn = items.find(
+        (item) => item.kind === 'agentTurn' && item.key === 'thread-exec-1'
+      );
+      expect(threadTurn).toBeDefined();
+      expect(threadTurn).not.toHaveProperty('attachmentRefs');
+    });
+
     describe('thread_created on the parent', () => {
       const threadCreated = createThreadCreatedEvent();
 
