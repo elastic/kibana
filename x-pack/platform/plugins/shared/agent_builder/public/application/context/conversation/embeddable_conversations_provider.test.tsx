@@ -314,6 +314,33 @@ describe('EmbeddableConversationsProvider initial message', () => {
 
     expect(await screen.findByText('conversationId:conversation-b')).toBeInTheDocument();
   });
+
+  it('ignores a superseded openConversation lookup', async () => {
+    seedPersistedConversation(TAG_A, 'conversation-a');
+    let resolveStale: (value: { id: string }) => void = () => undefined;
+    const getConversation = jest.fn().mockImplementation(({ conversationId }) => {
+      if (conversationId === 'conversation-b') {
+        return new Promise<{ id: string }>((resolve) => {
+          resolveStale = resolve;
+        });
+      }
+      return Promise.resolve({ id: conversationId });
+    });
+
+    const { openConversation } = renderEmbeddableProvider({ getConversation });
+    expect(await screen.findByText('conversationId:conversation-a')).toBeInTheDocument();
+
+    openConversation('conversation-b');
+    openConversation('conversation-c');
+
+    expect(await screen.findByText('conversationId:conversation-c')).toBeInTheDocument();
+
+    await act(async () => {
+      resolveStale({ id: 'conversation-b' });
+    });
+
+    expect(screen.getByText('conversationId:conversation-c')).toBeInTheDocument();
+  });
 });
 
 describe('EmbeddableConversationsProvider conversation starters', () => {

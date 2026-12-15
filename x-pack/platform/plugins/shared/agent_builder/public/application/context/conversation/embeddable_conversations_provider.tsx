@@ -64,6 +64,8 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
   const [currentProps, setCurrentProps] = useState<EmbeddableConversationProps>(contextProps);
   // The registered callbacks outlive renders, so they reach the current setter through this ref.
   const setConversationIdRef = useRef<(id?: string) => void>(() => {});
+  // openConversation looks up the conversation asynchronously; ignore responses from older clicks.
+  const openConversationRequestIdRef = useRef(0);
 
   // Register callbacks to allow parent to update props and clear browserApiTools
   const onRegisterCallbacks = contextProps.onRegisterCallbacks;
@@ -91,10 +93,21 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
               : prevProps.attachments,
           })),
         openConversation: (conversationId) => {
+          const requestId = ++openConversationRequestIdRef.current;
           void conversationsService
             .get({ conversationId })
-            .then((conversation) => setConversationIdRef.current(conversation.id ?? undefined))
-            .catch(() => setConversationIdRef.current(undefined));
+            .then((conversation) => {
+              if (requestId !== openConversationRequestIdRef.current) {
+                return;
+              }
+              setConversationIdRef.current(conversation.id ?? undefined);
+            })
+            .catch(() => {
+              if (requestId !== openConversationRequestIdRef.current) {
+                return;
+              }
+              setConversationIdRef.current(undefined);
+            });
         },
       });
     }
