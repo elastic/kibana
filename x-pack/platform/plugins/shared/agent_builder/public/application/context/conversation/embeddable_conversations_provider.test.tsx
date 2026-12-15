@@ -155,6 +155,11 @@ const renderEmbeddableProvider = ({
         callbacks?.updateProps(props);
       });
     },
+    openConversation: (conversationId: string) => {
+      act(() => {
+        callbacks?.openConversation(conversationId);
+      });
+    },
     reopenWith: (nextSessionTag: string) => {
       act(() => {
         callbacks?.updateProps({
@@ -290,6 +295,24 @@ describe('EmbeddableConversationsProvider initial message', () => {
 
     expect(await screen.findByText(`initialMessage:${INITIAL_MESSAGE}`)).toBeInTheDocument();
     expect(screen.getByText('conversationId:none')).toBeInTheDocument();
+  });
+
+  it('switches a mounted conversation to the one it is asked to open', async () => {
+    seedPersistedConversation(TAG_A, 'conversation-a');
+    const getConversation = jest
+      .fn()
+      .mockImplementation(({ conversationId }: { conversationId: string }) =>
+        Promise.resolve({ id: conversationId })
+      );
+
+    const { openConversation } = renderEmbeddableProvider({ getConversation });
+    expect(await screen.findByText('conversationId:conversation-a')).toBeInTheDocument();
+
+    // Stored the way `openChat` stores it, which the mounted conversation does not re-read.
+    seedPersistedConversation(TAG_A, 'conversation-b');
+    openConversation('conversation-b');
+
+    expect(await screen.findByText('conversationId:conversation-b')).toBeInTheDocument();
   });
 });
 

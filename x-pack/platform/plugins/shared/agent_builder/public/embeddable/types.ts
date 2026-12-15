@@ -22,6 +22,8 @@ export interface EmbeddableConversationCallbacks {
   resetChatConfig: () => void;
   addAttachment: (attachment: ConversationAttachment) => void;
   removeAttachmentById: (attachmentId: string) => void;
+  /** Switches the mounted conversation to an existing one. */
+  openConversation: (conversationId: string) => void;
 }
 
 export interface EmbeddableConversationSidebarProps {
