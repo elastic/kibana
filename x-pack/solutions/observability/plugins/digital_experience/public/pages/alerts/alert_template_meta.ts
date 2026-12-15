@@ -182,7 +182,7 @@ export const thresholdToDisplayNumber = (templateId: AlertTemplateId, threshold:
   isPercentageTemplate(templateId) ? Number((threshold * 100).toFixed(4)) : threshold;
 
 export const displayNumberToThreshold = (templateId: AlertTemplateId, value: number): number =>
-  isPercentageTemplate(templateId) ? value / 100 : value;
+  isPercentageTemplate(templateId) ? Number((value / 100).toPrecision(15)) : value;
 
 export const getThresholdUnitLabel = ({
   templateId,

@@ -40,6 +40,53 @@ describe('getOtelErrors', () => {
     expect(request?.query?.bool?.filter).toContainEqual({ term: { 'service.name': 'shop' } });
     // The picker lists every environment, whichever one the groups are in.
     expect(JSON.stringify(request?.query)).not.toContain('production');
+    expect(request?.aggs).not.toHaveProperty('filterOptions');
+    expect(request).not.toHaveProperty('runtime_mappings');
+  });
+
+  it('filters groups by error type and optional route even without requesting facet counts', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockResolvedValue(esqlResponse([]));
+    client.search.mockResolvedValue({} as never);
+
+    await getOtelErrors({
+      esClient,
+      ...PARAMS,
+      filters: { pageUrl: [{ value: '/products/:id?', exclude: false }] },
+      facets: { errorType: [{ value: 'TypeError', exclude: true }] },
+    });
+
+    const [[query]] = client.esql.query.mock.calls;
+    expect(query?.query).toContain('filter_page_url IN ("/products/:id?")');
+    expect(query?.filter?.bool?.filter).toContainEqual({
+      bool: { must_not: [{ terms: { 'exception.type': ['TypeError'] } }] },
+    });
+  });
+
+  it('keeps navigation in the impact denominator when filtering by error type', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockResolvedValue(esqlResponse([]));
+    client.search.mockResolvedValue({} as never);
+
+    await getOtelErrors({
+      esClient,
+      ...PARAMS,
+      includeImpact: true,
+      includeFilterOptions: true,
+      facets: { errorType: [{ value: 'TypeError', exclude: false }] },
+    });
+
+    const [[query]] = client.esql.query.mock.calls;
+    expect(query?.filter?.bool?.filter).toContainEqual({
+      bool: {
+        should: [
+          { terms: { event_name: ['browser.navigation', 'browser.navigation_timing'] } },
+          { bool: { filter: [{ terms: { 'exception.type': ['TypeError'] } }] } },
+        ],
+        minimum_should_match: 1,
+      },
+    });
+    expect(client.search.mock.calls[0][0]?.aggs).toHaveProperty('filterOptions');
   });
 
   it('widens only the impact query and includes all groups in the summary before limiting the table', async () => {
@@ -199,6 +246,47 @@ describe('getOtelErrors', () => {
       environments: [],
       histogramRange: HISTOGRAM_RANGE,
     });
+  });
+
+  it('returns contextual counts with exact selected values only on request', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockResolvedValue(esqlResponse([]));
+    client.search.mockResolvedValue({
+      aggregations: {
+        environments: { buckets: [] },
+        environmentNames: { buckets: [] },
+        environmentNotDefined: { doc_count: 0 },
+        filterOptions: {
+          errorType: {
+            values: { buckets: [{ key: 'TypeError', doc_count: 2 }] },
+            selected: {
+              buckets: [
+                { key: 'TypeError', doc_count: 3 },
+                { key: 'SyntaxError', doc_count: 0 },
+              ],
+            },
+          },
+          browser: { values: { buckets: [{ key: 'Chrome', doc_count: 7 }] } },
+        },
+      },
+    } as never);
+
+    const response = await getOtelErrors({ esClient, ...PARAMS, includeFilterOptions: true });
+    expect(response.filterOptions).toEqual({
+      errorType: [
+        { key: 'TypeError', count: 3 },
+        { key: 'SyntaxError', count: 0 },
+      ],
+      browser: [{ key: 'Chrome', count: 7 }],
+      os: [],
+      device: [],
+      country: [],
+      appVersion: [],
+      pageUrl: [],
+    });
+    await expect(getOtelErrors({ esClient, ...PARAMS })).resolves.not.toHaveProperty(
+      'filterOptions'
+    );
   });
 
   it('lists the environments of the application, "Not defined" first', async () => {

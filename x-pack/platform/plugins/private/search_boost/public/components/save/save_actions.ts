@@ -62,7 +62,7 @@ const isSaveErrorAttributes = (value: unknown): value is SaveErrorAttributes =>
   SAVE_ERROR_CODES.some((code) => code === value.code);
 
 /** The attributes of an error the flyouts show on a field, which the server adds to the response. */
-const getSaveErrorAttributes = (error: unknown): SaveErrorAttributes | undefined => {
+export const getSaveErrorAttributes = (error: unknown): SaveErrorAttributes | undefined => {
   if (!isHttpFetchError(error)) {
     return undefined;
   }

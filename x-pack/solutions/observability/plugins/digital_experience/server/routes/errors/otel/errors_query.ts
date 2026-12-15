@@ -35,6 +35,7 @@ import {
 import { ERROR_GROUPS_ROWS } from '../../../../common/top_rows';
 import { JS_ERROR_HISTOGRAM_BUCKETS } from '../../../../common/types/errors';
 import { applicationDocuments, inEnvironmentFilter } from '../../../lib/otel/queries';
+import { tabDocumentFilters } from '../../../lib/otel/tab_filters';
 import type { ApplicationSearchParams } from '../../application_tab_route';
 
 /** The columns of a row of `jsErrorGroupsQuery`. */
@@ -82,15 +83,40 @@ export interface JsErrorSummaryRow extends HistogramRow {
   load_views?: number | null;
 }
 
-/**
- * The `filter` of `jsErrorGroupsQuery`: the application's browser documents in the time range and
- * the selected environment, and those the KQL query matches.
- */
+/** Navigation events have no exception type but supply the impact denominators. */
+const errorTypeFilters = (facets: ApplicationSearchParams['facets'], includeImpact: boolean) => {
+  const filter = tabDocumentFilters({ facets });
+  if (!includeImpact || !filter.length) return filter;
+  return [
+    {
+      bool: {
+        should: [
+          { terms: { [OTEL_EVENT_NAME]: [EVENT_NAVIGATION, EVENT_NAVIGATION_TIMING] } },
+          { bool: { filter } },
+        ],
+        minimum_should_match: 1,
+      },
+    },
+  ];
+};
+
+/** Error type is indexed; the shared filters need the coalesced columns in ES|QL. */
 export const errorsGroupsFilter = ({
   environment,
+  facets,
+  includeImpact = false,
   ...application
-}: Pick<ApplicationSearchParams, 'serviceName' | 'start' | 'end' | 'environment' | 'kuery'>) => ({
-  bool: { filter: [...applicationDocuments(application), inEnvironmentFilter(environment)] },
+}: Pick<
+  ApplicationSearchParams,
+  'serviceName' | 'start' | 'end' | 'environment' | 'kuery' | 'facets'
+> & { includeImpact?: boolean }) => ({
+  bool: {
+    filter: [
+      ...applicationDocuments(application),
+      inEnvironmentFilter(environment),
+      ...errorTypeFilters(facets, includeImpact),
+    ],
+  },
 });
 
 const isException = `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_EXCEPTION)}`;
