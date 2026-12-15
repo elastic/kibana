@@ -1,5 +1,5 @@
 {
-  "sha1": "7a0b5175be43b711ac9ef9c2a29ec902cd43bb3c",
+  "sha1": "11ca4ce61200ce12d0a36e0e454da0fc1ed884ab",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -293,6 +293,19 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_from_case.spec.ts",
         "line": 50,
         "column": 7
+      }
+    },
+    {
+      "id": "76c09ac1c3aafef-a0fa68732a3d56e",
+      "title": "Response console help panel on Security Complete with Endpoint Complete as endpoint_operations_analyst lists every response action in the help panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_help_panel_endpoint_operations_analyst.spec.ts",
+        "line": 52,
+        "column": 73
       }
     },
     {
