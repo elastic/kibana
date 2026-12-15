@@ -6,45 +6,72 @@
  */
 
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import type { ExternalSourceResponse } from '@kbn/alerting-v2-schemas';
+import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '../constants';
 import { fetchImports } from './use_fetch_imports';
 
+const externalSource = (id: string): ExternalSourceResponse => ({
+  id,
+  type: 'datadog',
+  kind: 'alert',
+  metadata: { name: `Source ${id}` },
+  connector_id: `connector-${id}`,
+  version: 1,
+  created_by: null,
+  created_at: '2026-01-01T00:00:00.000Z',
+  updated_by: null,
+  updated_at: '2026-01-01T00:00:00.000Z',
+});
+
 describe('fetchImports', () => {
-  const connector = (
-    id: string,
-    connectorTypeId: string,
-    isInboundEventsEnabled?: boolean
-  ): Record<string, unknown> => ({
-    id,
-    name: `Connector ${id}`,
-    connector_type_id: connectorTypeId,
-    ...(isInboundEventsEnabled === undefined
-      ? {}
-      : { is_inbound_events_enabled: isInboundEventsEnabled }),
-  });
-
-  const fetchWith = (connectors: Array<Record<string, unknown>>) => {
+  it('maps the external sources to import list items', async () => {
     const http = httpServiceMock.createStartContract();
-    http.get.mockResolvedValue(connectors);
-    return fetchImports(http);
-  };
+    http.get.mockResolvedValue({ items: [externalSource('1')], total: 1, page: 1, per_page: 100 });
 
-  it('keeps connectors that receive inbound events', async () => {
-    await expect(fetchWith([connector('1', '.datadog', true)])).resolves.toEqual([
-      { connectorId: '1', name: 'Connector 1', connectorTypeId: '.datadog' },
+    await expect(fetchImports(http)).resolves.toEqual([
+      { id: '1', name: 'Source 1', type: 'datadog', connectorId: 'connector-1' },
     ]);
+    expect(http.get).toHaveBeenCalledTimes(1);
+    expect(http.get).toHaveBeenCalledWith(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
+      query: { page: 1, per_page: 100, sort_field: 'name', sort_order: 'asc' },
+    });
   });
 
-  it('drops connectors with inbound events turned off', async () => {
-    await expect(fetchWith([connector('1', '.datadog', false)])).resolves.toEqual([]);
+  it('returns an empty list when there are no external sources', async () => {
+    const http = httpServiceMock.createStartContract();
+    http.get.mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 });
+
+    await expect(fetchImports(http)).resolves.toEqual([]);
+    expect(http.get).toHaveBeenCalledTimes(1);
   });
 
-  it('drops connectors without the flag, as when inbound events are disabled in the config', async () => {
-    await expect(fetchWith([connector('1', '.datadog')])).resolves.toEqual([]);
+  it('reads every page until the total is reached', async () => {
+    const http = httpServiceMock.createStartContract();
+    http.get
+      .mockResolvedValueOnce({
+        items: [externalSource('1'), externalSource('2')],
+        total: 3,
+        page: 1,
+        per_page: 100,
+      })
+      .mockResolvedValueOnce({ items: [externalSource('3')], total: 3, page: 2, per_page: 100 });
+
+    const imports = await fetchImports(http);
+
+    expect(imports.map(({ id }) => id)).toEqual(['1', '2', '3']);
+    expect(http.get).toHaveBeenCalledTimes(2);
+    expect(http.get).toHaveBeenLastCalledWith(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
+      query: { page: 2, per_page: 100, sort_field: 'name', sort_order: 'asc' },
+    });
   });
 
-  it('excludes custom webhooks', async () => {
-    await expect(
-      fetchWith([connector('1', '.inboundWebhook', true), connector('2', '.datadog', true)])
-    ).resolves.toEqual([{ connectorId: '2', name: 'Connector 2', connectorTypeId: '.datadog' }]);
+  it('stops on an empty page even when the total is not reached', async () => {
+    const http = httpServiceMock.createStartContract();
+    http.get
+      .mockResolvedValueOnce({ items: [externalSource('1')], total: 2, page: 1, per_page: 100 })
+      .mockResolvedValueOnce({ items: [], total: 2, page: 2, per_page: 100 });
+
+    await expect(fetchImports(http)).resolves.toHaveLength(1);
+    expect(http.get).toHaveBeenCalledTimes(2);
   });
 });

@@ -89,7 +89,7 @@ jest.mock('../pages/execution_history_page/execution_history_page', () => ({
   ExecutionHistoryPage: () => <div data-test-subj="executionHistoryPage">history</div>,
 }));
 
-jest.mock('../pages/imports_page/imports_page', () => ({
+jest.mock('../pages/external_sources_page/imports_page', () => ({
   ImportsPage: () => <div data-test-subj="importsPage">imports</div>,
 }));
 
@@ -381,13 +381,13 @@ describe('composable pages', () => {
       mockCapabilities = ALL_CAPABILITIES;
     });
 
-    it('ImportsPage asks for connector access when the user cannot read connectors', () => {
+    it('ImportsPage renders without connector access, since the list reads external sources', () => {
       mockCanReadConnectors = false;
       mockUseBreadcrumbs.mockClear();
       renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
 
-      expect(screen.queryByTestId('importsPage')).not.toBeInTheDocument();
-      expect(screen.getByTestId('alertingRequiredPrivilege-actions')).toBeInTheDocument();
+      expect(screen.getByTestId('importsPage')).toBeInTheDocument();
+      expect(screen.queryByTestId('alertingRequiredPrivilege-actions')).not.toBeInTheDocument();
       expect(mockUseBreadcrumbs).toHaveBeenCalledWith('imports_list');
       mockCanReadConnectors = true;
     });

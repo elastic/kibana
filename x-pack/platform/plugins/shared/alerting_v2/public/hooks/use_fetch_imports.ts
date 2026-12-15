@@ -9,44 +9,47 @@ import { useQuery } from '@kbn/react-query';
 import { CoreStart, useService } from '@kbn/core-di-browser';
 import type { HttpStart } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
+import type { ExternalSourceResponse, FindExternalSourcesResponse } from '@kbn/alerting-v2-schemas';
+import { MAX_PER_PAGE } from '@kbn/alerting-v2-schemas';
+import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '../constants';
 import { importKeys } from './query_key_factory';
 
-const CONNECTORS_API_PATH = '/api/actions/connectors';
-const CUSTOM_WEBHOOK_CONNECTOR_TYPE_ID = '.inboundWebhook';
-
-/** The fields of `GET /api/actions/connectors` that the imports list reads. */
-interface ConnectorResponse {
+export interface ImportListItem {
   id: string;
   name: string;
-  connector_type_id: string;
-  is_inbound_events_enabled?: boolean;
-}
-
-export interface ImportListItem {
+  type: ExternalSourceResponse['type'];
   connectorId: string;
-  name: string;
-  connectorTypeId: string;
 }
 
-/**
- * Returns the connectors that receive inbound events in the current space, except custom
- * webhooks. The connectors API cannot filter, so every connector is fetched and filtered here.
- */
+const fetchExternalSourcesPage = (
+  http: HttpStart,
+  page: number
+): Promise<FindExternalSourcesResponse> =>
+  http.get<FindExternalSourcesResponse>(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
+    query: { page, per_page: MAX_PER_PAGE, sort_field: 'name', sort_order: 'asc' },
+  });
+
+/** Returns every external source of the current space, reading the list API page by page. */
 export const fetchImports = async (http: HttpStart): Promise<ImportListItem[]> => {
-  const connectors = await http.get<ConnectorResponse[]>(CONNECTORS_API_PATH);
-  return connectors
-    .filter(
-      ({ connector_type_id: connectorTypeId, is_inbound_events_enabled: isInboundEventsEnabled }) =>
-        isInboundEventsEnabled === true && connectorTypeId !== CUSTOM_WEBHOOK_CONNECTOR_TYPE_ID
-    )
-    .map(({ id, name, connector_type_id: connectorTypeId }) => ({
-      connectorId: id,
-      name,
-      connectorTypeId,
-    }));
+  let page = 1;
+  let response = await fetchExternalSourcesPage(http, page);
+  const sources: ExternalSourceResponse[] = [...response.items];
+
+  while (response.items.length > 0 && sources.length < response.total) {
+    page += 1;
+    response = await fetchExternalSourcesPage(http, page);
+    sources.push(...response.items);
+  }
+
+  return sources.map(({ id, type, connector_id: connectorId, metadata }) => ({
+    id,
+    name: metadata.name,
+    type,
+    connectorId,
+  }));
 };
 
-/** Loads the imports of the current space: its non-webhook connectors that receive events. */
+/** Loads the imports of the current space: its external sources. */
 export const useFetchImports = () => {
   const http = useService(CoreStart('http'));
   const { toasts } = useService(CoreStart('notifications'));

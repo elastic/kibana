@@ -9,7 +9,7 @@ import React from 'react';
 import { EuiSpacer } from '@elastic/eui';
 import { AppHeader } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
-import { ImportsTable } from '../../components/imports/imports_table';
+import { ImportsTable } from '../../components/external_sources/imports_table';
 import { useFetchImports } from '../../hooks/use_fetch_imports';
 
 const IMPORTS_PAGE_TITLE = i18n.translate('xpack.alertingV2.imports.pageTitle', {

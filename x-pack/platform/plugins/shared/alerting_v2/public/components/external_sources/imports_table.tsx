@@ -13,26 +13,27 @@ import {
   EuiIcon,
   EuiInMemoryTable,
   EuiSpacer,
+  EuiText,
 } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import type { ExternalSourceType } from '@kbn/alerting-v2-schemas';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { CoreStart, useService } from '@kbn/core-di-browser';
+import { EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS } from '../../../common/external_sources/external_source_connector_type_ids';
 import type { ImportListItem } from '../../hooks/use_fetch_imports';
+import { buildImportWebhookUrl } from '../../lib/external_sources/build_import_webhook_url';
 import { ImportActionsMenu } from './import_actions_menu';
 
-const CONNECTOR_TYPE_LABELS: Readonly<Record<string, string>> = {
-  '.datadog': i18n.translate('xpack.alertingV2.imports.list.type.datadog', {
+const TYPE_LABELS: Readonly<Record<ExternalSourceType, string>> = {
+  datadog: i18n.translate('xpack.alertingV2.imports.list.type.datadog', {
     defaultMessage: 'Datadog',
   }),
 };
 
-const getConnectorTypeLabel = (connectorTypeId: string): string =>
-  CONNECTOR_TYPE_LABELS[connectorTypeId] ?? connectorTypeId;
-
-/** The connector type's icon, looked up by type id; a generic plug when the type has none. */
-const ConnectorTypeIcon = ({ connectorTypeId }: { connectorTypeId: string }) => {
-  const icon = ConnectorIconsMap.get(connectorTypeId);
+/** The icon of the connector type behind an external source type; a generic plug when it has none. */
+const TypeIcon = ({ type }: { type: ExternalSourceType }) => {
+  const icon = ConnectorIconsMap.get(EXTERNAL_SOURCE_CONNECTOR_TYPE_IDS[type]);
   if (!icon) {
     return <EuiIcon type="plugs" size="m" aria-hidden="true" />;
   }
@@ -44,7 +45,7 @@ const ConnectorTypeIcon = ({ connectorTypeId }: { connectorTypeId: string }) => 
 };
 
 const getColumns = (
-  getConnectorUrl: (connectorId: string) => string
+  getWebhookUrl: (item: ImportListItem) => string
 ): Array<EuiBasicTableColumn<ImportListItem>> => [
   {
     field: 'name',
@@ -52,20 +53,17 @@ const getColumns = (
       defaultMessage: 'Name',
     }),
     sortable: true,
-    truncateText: true,
-  },
-  {
-    field: 'connectorTypeId',
-    name: i18n.translate('xpack.alertingV2.imports.list.column.type', {
-      defaultMessage: 'Type',
-    }),
-    sortable: ({ connectorTypeId }: ImportListItem) => getConnectorTypeLabel(connectorTypeId),
-    render: (connectorTypeId: ImportListItem['connectorTypeId']) => (
+    render: (name: ImportListItem['name'], { id, type }: ImportListItem) => (
       <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
         <EuiFlexItem grow={false}>
-          <ConnectorTypeIcon connectorTypeId={connectorTypeId} />
+          <TypeIcon type={type} />
         </EuiFlexItem>
-        <EuiFlexItem grow={false}>{getConnectorTypeLabel(connectorTypeId)}</EuiFlexItem>
+        <EuiFlexItem>
+          <EuiText size="s">{name}</EuiText>
+          <EuiText size="xs" color="subdued" data-test-subj={`importType-${id}`}>
+            {TYPE_LABELS[type]}
+          </EuiText>
+        </EuiFlexItem>
       </EuiFlexGroup>
     ),
   },
@@ -75,8 +73,8 @@ const getColumns = (
     }),
     align: 'right',
     width: '8%',
-    render: ({ connectorId }: ImportListItem) => (
-      <ImportActionsMenu connectorId={connectorId} connectorUrl={getConnectorUrl(connectorId)} />
+    render: (item: ImportListItem) => (
+      <ImportActionsMenu importId={item.id} webhookUrl={getWebhookUrl(item)} />
     ),
   },
 ];
@@ -104,17 +102,14 @@ interface ImportsTableProps {
 
 /** The imports of the current space, searched by name, sorted and paged in the browser. */
 export const ImportsTable = ({ items, isLoading, error }: ImportsTableProps) => {
-  const { getUrlForApp } = useService(CoreStart('application'));
+  const { basePath } = useService(CoreStart('http'));
   const [searchText, setSearchText] = useState('');
   const columns = useMemo(
     () =>
-      getColumns((connectorId) =>
-        getUrlForApp('management', {
-          deepLinkId: 'triggersActionsConnectors',
-          path: `/connectors/${encodeURIComponent(connectorId)}`,
-        })
+      getColumns(({ type, connectorId }) =>
+        buildImportWebhookUrl({ basePath, origin: window.location.origin, type, connectorId })
       ),
-    [getUrlForApp]
+    [basePath]
   );
   const rows = useMemo(() => filterImportsByName(items, searchText), [items, searchText]);
 
@@ -135,7 +130,7 @@ export const ImportsTable = ({ items, isLoading, error }: ImportsTableProps) => 
           defaultMessage: 'Alert imports',
         })}
         items={rows}
-        itemId="connectorId"
+        itemId="id"
         columns={columns}
         sorting={{ sort: { field: 'name', direction: 'asc' } }}
         pagination={{ pageSizeOptions: [10, 25, 50], initialPageSize: 25 }}
