@@ -6,6 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { ZodError, prettifyError } from '@kbn/zod';
 import { generateAssistantComment } from '../../../../../../../common/task/util/comments';
 import { MISSING_INDEX_PATTERN_PLACEHOLDER } from '../../../../../../../common/constants';
 import { TRANSLATION_INDEX_PATTERN } from '../../../../constants';
@@ -74,6 +75,14 @@ export const getTranslationResultNode = (params: GetTranslationResultNodeParams)
       };
     } catch (error) {
       params.logger.error(`Error building visualization panel: ${error}`);
+      if (error instanceof ZodError) {
+        const message = `${state.parsed_panel.title}\n\n${prettifyError(error)}`;
+        return {
+          elastic_panel: createMarkdownPanel(message, state.parsed_panel),
+          translation_result: MigrationTranslationResult.PARTIAL,
+          comments: [generateAssistantComment(`Error building visualization panel: ${message}`)],
+        };
+      }
       return {
         translation_result: MigrationTranslationResult.UNTRANSLATABLE,
         comments: [generateAssistantComment(`Error building visualization panel: ${error}`)],

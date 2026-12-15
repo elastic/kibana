@@ -6,16 +6,17 @@
  */
 
 import type { GridData } from '@kbn/as-code-dashboard-schema';
-import type {
-  DatatableConfigInput,
-  GaugeConfigInput,
-  HeatmapConfigInput,
-  LensApiConfigInput,
-  MetricConfigInput,
-  PieConfigInput,
-  TreemapConfigInput,
-  XYConfigInput,
-  XYLayer,
+import {
+  lensApiConfigSchemaESQL,
+  type DatatableConfigInput,
+  type GaugeConfigInput,
+  type HeatmapConfigInput,
+  type LensApiConfigInput,
+  type MetricConfigInput,
+  type PieConfigInput,
+  type TreemapConfigInput,
+  type XYConfigInput,
+  type XYLayer,
 } from '@kbn/lens-embeddable-utils';
 import type {
   ParsedPanel,
@@ -109,12 +110,16 @@ export const assignXyColumnRoles = (
   };
 };
 
-const lensPanel = (parsedPanel: ParsedPanel, config: LensPanelConfig): MigrationDashboardPanel => ({
-  id: parsedPanel.id,
-  type: LENS_PANEL_TYPE,
-  grid: buildGrid(parsedPanel),
-  config,
-});
+const lensPanel = (parsedPanel: ParsedPanel, config: LensPanelConfig): MigrationDashboardPanel => {
+  // Schema failures throw so the translation node can replace this panel with markdown.
+  lensApiConfigSchemaESQL.parse(config);
+  return {
+    id: parsedPanel.id,
+    type: LENS_PANEL_TYPE,
+    grid: buildGrid(parsedPanel),
+    config,
+  };
+};
 
 const buildXyPanel = (
   seriesType: XySeriesType,
