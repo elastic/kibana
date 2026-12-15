@@ -17,9 +17,9 @@ import { UIAM_LOGS_INVALIDATE_TAGS } from '../../constants';
 import { isUsableUiamApiKey } from '../../lib/api_key_utils';
 
 const MAX_MISSING_KEY_RETRIES = 5;
-// A key that UIAM rejects with an error that is not handled here is given more runs than one that
-// is missing: about an hour at the default interval.
-const MAX_FAILED_INVALIDATION_RETRIES = 12;
+// A key that UIAM rejects with an error that is not handled here is logged as an error on this
+// many runs, about an hour at the default interval, and as a warning on the runs after them.
+const FAILED_INVALIDATION_RUNS_LOGGED_AS_ERROR = 12;
 
 // The request to UIAM has no timeout of its own, and one that hangs would keep the run past the
 // timeout of its task. It is no longer waited for after this long. If it still revokes the key,
@@ -27,8 +27,8 @@ const MAX_FAILED_INVALIDATION_RETRIES = 12;
 const UIAM_INVALIDATION_TIMEOUT_MS = 30 * 1000;
 
 // The runs on which a key failed are counted apart from the ones on which it was missing, so
-// that neither uses up the retries of the other. Both are kept in `missingApiKeyRetries`, under
-// the id of the pending invalidation and under this key, which needs no new task state.
+// that they do not use up the retries of a missing key. Both are kept in `missingApiKeyRetries`,
+// under the id of the pending invalidation and under this key, which needs no new task state.
 const failedRetriesKey = (id: string) => `failed:${id}`;
 
 interface InvalidateApiKeysAndDeleteSO {
@@ -107,8 +107,8 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
       }
     };
 
-    // Leaves a key for the next run when UIAM gave no answer about it. Its keys are still valid
-    // during an outage, so these runs are not counted and an outage of any length drops none.
+    // Leaves a key for the next run when UIAM gave no answer about it. These runs are not counted,
+    // so an outage is logged as an error for as long as it lasts.
     const retryUnansweredInvalidation = ({
       apiKeyId,
       reason,
@@ -121,10 +121,11 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
       });
     };
 
-    // Leaves a key that could not be invalidated for the next run, until it has failed on
-    // MAX_FAILED_INVALIDATION_RETRIES runs. It is then removed from the queue while it may still
-    // be valid, instead of being attempted and logged on every run for good.
-    const retryOrRemoveFailedInvalidation = async ({
+    // Leaves a key that UIAM rejected for the next run, however often it has failed. UIAM has not
+    // confirmed that the key is unusable, and the key does not expire by default, so removing it
+    // from the queue could leave it valid for good. The runs are counted only to stop logging it
+    // as an error on every one of them.
+    const retryRejectedInvalidation = ({
       apiKeyId,
       id,
       reason,
@@ -133,20 +134,21 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
       id: string;
       reason?: string;
     }) => {
-      const retryCount = (missingApiKeyRetries[failedRetriesKey(id)] ?? 0) + 1;
-      missingApiKeyRetries[failedRetriesKey(id)] = retryCount;
-      if (retryCount < MAX_FAILED_INVALIDATION_RETRIES) {
+      const failedRuns = missingApiKeyRetries[failedRetriesKey(id)] ?? 0;
+      if (failedRuns < FAILED_INVALIDATION_RUNS_LOGGED_AS_ERROR) {
+        missingApiKeyRetries[failedRetriesKey(id)] = failedRuns + 1;
         logger.error(
-          `Failed to invalidate UIAM APIKey "${apiKeyId}", will retry (${retryCount}/${MAX_FAILED_INVALIDATION_RETRIES}): ${reason}`,
+          `Failed to invalidate UIAM APIKey "${apiKeyId}", will retry (failed runs: ${
+            failedRuns + 1
+          }): ${reason}`,
           { tags: UIAM_LOGS_INVALIDATE_TAGS }
         );
         return;
       }
-      logger.error(
-        `Failed to invalidate UIAM APIKey "${apiKeyId}" after ${MAX_FAILED_INVALIDATION_RETRIES} attempts, removing pending invalidation "${id}": ${reason}`,
+      logger.warn(
+        `Failed to invalidate UIAM APIKey "${apiKeyId}" on more than ${FAILED_INVALIDATION_RUNS_LOGGED_AS_ERROR} runs, pending invalidation "${id}" is kept and retried: ${reason}`,
         { tags: UIAM_LOGS_INVALIDATE_TAGS }
       );
-      await deletePendingInvalidation(id);
     };
 
     for (const [index, { uiamApiKey, apiKeyId, id }] of uiamApiKeysToInvalidate.entries()) {
@@ -189,7 +191,7 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
         // One key that cannot be invalidated must not stop the keys after it. A failed request to
         // UIAM is returned as an error and not thrown, so what is thrown here is about this key
         // and is counted.
-        await retryOrRemoveFailedInvalidation({ apiKeyId, id, reason: err.message });
+        retryRejectedInvalidation({ apiKeyId, id, reason: err.message });
         continue;
       }
 
@@ -228,7 +230,7 @@ export async function invalidateApiKeysAndDeletePendingApiKeySavedObject({
           // UIAM gives a code with every error it answers with. An error without one comes from a
           // request that did not reach UIAM or that it did not answer, as during an outage.
           if (response.result.error_details?.some((d) => d.code)) {
-            await retryOrRemoveFailedInvalidation({ apiKeyId, id, reason });
+            retryRejectedInvalidation({ apiKeyId, id, reason });
           } else {
             retryUnansweredInvalidation({ apiKeyId, reason });
           }
