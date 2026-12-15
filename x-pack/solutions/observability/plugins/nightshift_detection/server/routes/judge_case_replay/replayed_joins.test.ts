@@ -70,7 +70,7 @@ describe('replayJoins', () => {
       checkout: { edges: [edge('checkout', 'payments'), edge('checkout', 'search')] },
     });
 
-    const [first] = await replayJoins({ signals, dependencyMap, logger });
+    const [first] = await replayJoins({ signals, nodes: new Map(), dependencyMap, logger });
 
     if ('skipped' in first) {
       throw new Error('the checkout signal should have been replayed');
@@ -105,7 +105,7 @@ describe('replayJoins', () => {
       payments: { edges: [edge('checkout', 'payments')] },
     });
 
-    const [older, newer] = await replayJoins({ signals, dependencyMap, logger });
+    const [older, newer] = await replayJoins({ signals, nodes: new Map(), dependencyMap, logger });
 
     if ('skipped' in older || 'skipped' in newer) {
       throw new Error('both signals should have been replayed');
@@ -124,7 +124,7 @@ describe('replayJoins', () => {
       payments: { edges: [edge('checkout', 'payments')] },
     });
 
-    const [first, second] = await replayJoins({ signals, dependencyMap, logger });
+    const [first, second] = await replayJoins({ signals, nodes: new Map(), dependencyMap, logger });
 
     if ('skipped' in first || 'skipped' in second) {
       throw new Error('both signals should have been replayed');
@@ -142,6 +142,7 @@ describe('replayJoins', () => {
 
     const [first, recovered, noSource] = await replayJoins({
       signals,
+      nodes: new Map(),
       dependencyMap: mapOf({}),
       logger,
     });
@@ -164,6 +165,7 @@ describe('replayJoins', () => {
         signalOf({ title: 'Checkout errors', service: 'checkout' }),
         signalOf({ title: 'Checkout again', service: 'checkout', minutesAgo: 3 }),
       ],
+      nodes: new Map(),
       dependencyMap,
       logger,
     });
@@ -177,46 +179,5 @@ describe('replayJoins', () => {
       relation: 'same_entity',
     });
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('map down'));
-  });
-
-  // A feature id is not always a topology node: a linked id the topology lacks is no node.
-  it('ignores linked ids the topology does not have, and keeps a service its own name', async () => {
-    const linking = (signal: DetectionSignal, linked: string[]): DetectionSignal =>
-      ({
-        ...signal,
-        data: { ...signal.data, details: { linked_feature_ids: linked } },
-      }) as unknown as DetectionSignal;
-    const sourceEntity = (signal: DetectionSignal): DetectionSignal =>
-      ({
-        ...signal,
-        data: { ...signal.data, entity: { type: 'source', name: 'src-1' } },
-      }) as unknown as DetectionSignal;
-    const signals = [
-      linking(sourceEntity(signalOf({ title: 'Config errors', service: 'x' })), ['db-config']),
-      linking(sourceEntity(signalOf({ title: 'Log errors', service: 'y', minutesAgo: 5 })), [
-        'log-config',
-      ]),
-      linking(signalOf({ title: 'Payments errors', service: 'payments', minutesAgo: 8 }), [
-        'ledger-config',
-      ]),
-    ];
-    const notInTopology: Partial<DependencyEdges> = { in_topology: false };
-    const dependencyMap = mapOf({
-      'db-config': notInTopology,
-      'log-config': notInTopology,
-      'ledger-config': notInTopology,
-      payments: { in_topology: true, edges: [] },
-    });
-
-    const [config, , payments] = await replayJoins({ signals, dependencyMap, logger });
-
-    if ('skipped' in config || 'skipped' in payments) {
-      throw new Error('the signals should have been replayed');
-    }
-    expect(config.stand_ins[0].outcome).toMatchObject({
-      kind: 'candidate',
-      relation: 'same_source',
-    });
-    expect(payments.topology).toMatchObject({ status: 'read', in_topology: true });
   });
 });

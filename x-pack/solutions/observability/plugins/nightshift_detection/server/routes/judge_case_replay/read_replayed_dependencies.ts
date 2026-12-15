@@ -18,7 +18,7 @@ import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { joinKey } from '../../lib/dependency_map/constants';
 import { getWeakestRead } from '../../lib/dependency_map/get_weakest_read';
 import { getNodes } from '../../lib/triage/joins/get_nodes';
-import { resolveNodes } from './resolve_nodes';
+import type { NodesByGroup } from '../../lib/triage/joins/resolve_nodes';
 
 const REPLAY_DEPENDENCY_DEPTH = 3;
 
@@ -46,16 +46,16 @@ const mergeGraphs = (graphs: DependencyGraph[]): DependencyGraph => {
 /** One graph per signal, over its nodes; none for a signal with no source, no node or only failed reads. */
 export const readReplayedDependencies = async ({
   signals,
+  nodes: linked,
   dependencyMap,
   logger,
 }: {
   signals: DetectionSignal[];
+  nodes: NodesByGroup;
   dependencyMap: IDependencyMap;
   logger: Logger;
-}): Promise<Array<DependencyGraph | undefined>> => {
-  // The same nodes join scoring uses: a linked id the topology lacks is no node.
-  const linked = await resolveNodes({ signals, dependencyMap, logger });
-  return Promise.all(
+}): Promise<Array<DependencyGraph | undefined>> =>
+  Promise.all(
     signals.map(async ({ data, group_hash: groupHash }) => {
       const { source_id: sourceId } = data;
       const nodes = getNodes({ entity: data.entity, nodes: linked.get(groupHash) });
@@ -79,7 +79,13 @@ export const readReplayedDependencies = async ({
         })
       );
       const graphs = reads.filter((graph): graph is DependencyGraph => graph !== undefined);
-      return graphs.length > 0 ? mergeGraphs(graphs) : undefined;
+      if (graphs.length === 0) {
+        return undefined;
+      }
+      const merged = mergeGraphs(graphs);
+      // A node whose read failed is missing from the graph, so it is at best partial.
+      return graphs.length < reads.length && merged.coverage === 'complete'
+        ? { ...merged, coverage: 'partial' as const }
+        : merged;
     })
   );
-};

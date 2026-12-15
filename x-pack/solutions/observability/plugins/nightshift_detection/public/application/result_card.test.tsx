@@ -23,8 +23,6 @@ const casesResult: ActionResult = {
 };
 
 describe('ResultCard', () => {
-  // A closed accordion keeps its children mounted, so a large response would be highlighted on
-  // every load and slow the page down.
   it('builds the raw response only once it is opened', () => {
     render(<ResultCard result={casesResult} />);
 

@@ -30,7 +30,7 @@ type JoinEntity = DetectionSignal['data']['entity'];
 export interface JoinSignal {
   source_id: string;
   entity: JoinEntity;
-  /** Topology node names the signal is about, besides a service entity's own name. */
+  /** Topology node names the signal is about, besides a service entity's own name; `resolveNodes` keeps only ids the topology has. */
   nodes?: readonly string[];
   /** Epoch milliseconds; the time every window and the age limit are measured at. */
   bucket_end: number;

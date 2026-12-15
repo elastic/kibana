@@ -12,9 +12,11 @@ import { readReplayedDependencies } from './read_replayed_dependencies';
 
 const signalAbout = (
   entity: DetectionSignal['data']['entity'],
-  sourceId: string | null = 'src-1'
+  sourceId: string | null = 'src-1',
+  groupHash = `hash-${entity.type}-${entity.name}-${sourceId}`
 ): DetectionSignal =>
   ({
+    group_hash: groupHash,
     data: { entity, ...(sourceId === null ? {} : { source_id: sourceId }) },
   }) as unknown as DetectionSignal;
 
@@ -38,13 +40,7 @@ describe('readReplayedDependencies', () => {
     const neighborhoodOf = jest.fn(
       async (_params: { service: string; sourceId: string; depth: number }) => GRAPH
     );
-    // `unknown-id` is a feature id that is no topology node.
-    const edgesOf = jest.fn(async ({ service }: { service: string; sourceId: string }) => ({
-      edges: [],
-      coverage: 'complete' as const,
-      in_topology: service !== 'unknown-id',
-    }));
-    const dependencyMap = { edgesOf, neighborhoodOf };
+    const dependencyMap = { edgesOf: jest.fn(), neighborhoodOf };
     const logger = loggingSystemMock.createLogger();
     return { dependencyMap, neighborhoodOf, logger };
   };
@@ -56,6 +52,7 @@ describe('readReplayedDependencies', () => {
         signalAbout({ type: 'service', name: 'checkout' }, 'src-1'),
         signalAbout({ type: 'service', name: 'cart' }, 'src-2'),
       ],
+      nodes: new Map(),
       dependencyMap,
       logger,
     });
@@ -72,7 +69,7 @@ describe('readReplayedDependencies', () => {
     });
   });
 
-  it('reads one merged graph over the topology nodes a source signal links, once per edge', async () => {
+  it('reads one merged graph over the nodes of a source signal, once per edge', async () => {
     const { dependencyMap, neighborhoodOf, logger } = setup();
     neighborhoodOf.mockImplementation(async ({ service }) => ({
       ...GRAPH,
@@ -82,17 +79,15 @@ describe('readReplayedDependencies', () => {
       coverage: service === 'cart' ? 'partial' : 'complete',
       ...(service === 'cart' ? { reason: 'stale' as const } : {}),
     }));
-    const signal = {
-      data: {
-        entity: { type: 'source', name: 'src-1' },
-        source_id: 'src-1',
-        details: { linked_feature_ids: ['checkout', 'cart', 'checkout', 'unknown-id'] },
-      },
-    } as unknown as DetectionSignal;
+    const signal = signalAbout({ type: 'source', name: 'src-1' }, 'src-1', 'linking');
 
-    const [graph] = await readReplayedDependencies({ signals: [signal], dependencyMap, logger });
+    const [graph] = await readReplayedDependencies({
+      signals: [signal],
+      nodes: new Map([['linking', ['checkout', 'cart', 'checkout']]]),
+      dependencyMap,
+      logger,
+    });
 
-    // The id the topology lacks is not read, so the view agrees with join scoring.
     expect(neighborhoodOf).toHaveBeenCalledTimes(2);
     expect(graph).toEqual(
       expect.objectContaining({
@@ -112,6 +107,7 @@ describe('readReplayedDependencies', () => {
         signalAbout({ type: 'source', name: 'src-1' }),
         signalAbout({ type: 'service', name: 'checkout' }, null),
       ],
+      nodes: new Map(),
       dependencyMap,
       logger,
     });
@@ -127,10 +123,23 @@ describe('readReplayedDependencies', () => {
         signalAbout({ type: 'service', name: 'checkout' }),
         signalAbout({ type: 'service', name: 'cart' }),
       ],
+      nodes: new Map(),
       dependencyMap,
       logger,
     });
     expect(result).toEqual([undefined, GRAPH]);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
+  });
+
+  it('marks a merged graph partial when one node failed to read', async () => {
+    const { dependencyMap, neighborhoodOf, logger } = setup();
+    neighborhoodOf.mockRejectedValueOnce(new Error('boom'));
+    const [graph] = await readReplayedDependencies({
+      signals: [signalAbout({ type: 'source', name: 'src-1' }, 'src-1', 'linking')],
+      nodes: new Map([['linking', ['cart', 'checkout']]]),
+      dependencyMap,
+      logger,
+    });
+    expect(graph).toEqual(expect.objectContaining({ root: 'checkout', coverage: 'partial' }));
   });
 });

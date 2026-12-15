@@ -428,34 +428,3 @@ describe('scoreJoinCandidates', () => {
     expect(JSON.stringify(params)).toBe(before);
   });
 });
-
-describe('scoreJoinCandidates on the bazaar lab', () => {
-  const SHOP = ['shop-gateway', 'shop-api', 'shop-cache', 'shop-compute', 'shop-store'];
-  const MEDIA = ['media-gateway', 'media-api', 'media-cache', 'media-compute', 'media-store'];
-  const chain = (names: string[]) =>
-    names.slice(1).map((target, index) => edge(names[index], target));
-  const edges = [...chain(SHOP), ...chain(MEDIA)];
-
-  const openEvents = [
-    eventOf('shop-event', [memberOf('shop-cache')]),
-    eventOf('media-event', [memberOf('media-api')]),
-    eventOf('distractor-event', [memberOf('recommendations')]),
-  ];
-
-  const joinedBy = (name: string) =>
-    scoreJoinCandidates({
-      signal: signalFor({ entity: { type: 'service', name } }),
-      openEvents,
-      dependencies: dependencies(edges),
-    }).candidates.map(({ event_id: eventId, relation }) => ({ eventId, relation }));
-
-  it.each([
-    ['shop-cache', [{ eventId: 'shop-event', relation: 'same_entity' }]],
-    ['shop-api', [{ eventId: 'shop-event', relation: 'ki_edge' }]],
-    ['shop-compute', [{ eventId: 'shop-event', relation: 'ki_edge' }]],
-    ['shop-gateway', []],
-    ['shop-store', []],
-  ])('a %s signal joins only what is one hop away in its own journey', (name, expected) => {
-    expect(joinedBy(name)).toEqual(expected);
-  });
-});

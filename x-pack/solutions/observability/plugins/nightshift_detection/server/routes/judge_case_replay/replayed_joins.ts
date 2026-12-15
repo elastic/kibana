@@ -27,8 +27,7 @@ import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { JOIN_SETTINGS } from '../../lib/triage/joins/constants';
 import { readJoinDependencies } from '../../lib/triage/joins/read_join_dependencies';
 import { scoreJoinCandidates } from '../../lib/triage/joins/score_join_candidates';
-import type { NodesByGroup } from './resolve_nodes';
-import { resolveNodes } from './resolve_nodes';
+import type { NodesByGroup } from '../../lib/triage/joins/resolve_nodes';
 
 /** The same relations with no window and no age limit, to tell "outside its window" from "no relation". */
 const UNLIMITED_SETTINGS: JoinSettings = {
@@ -170,15 +169,14 @@ const replayJoinsOf = async ({
   const standIns = others
     .map((other): JoinReplayStandIn => {
       const { entity, strategy, title, source_id: sourceId } = other.data;
+      const comparison = comparisons.get(other.group_hash);
       return {
         group_hash: other.group_hash,
         title,
         strategy,
         entity,
         source_id: sourceId ?? '',
-        ...(comparisons.get(other.group_hash)
-          ? { comparison: comparisons.get(other.group_hash) }
-          : {}),
+        ...(comparison ? { comparison } : {}),
         outcome: isNewerThan({ signal, other })
           ? { kind: 'newer' }
           : getOutcome({ signal, other, scoring, unlimited }),
@@ -200,19 +198,20 @@ const replayJoinsOf = async ({
  * What join scoring lists for each replayed signal, with every other breached signal standing in
  * as a one-member open event. `comparisons` (by `group_hash`) is shown, not scored.
  */
-export const replayJoins = async ({
+export const replayJoins = ({
   signals,
+  nodes,
   comparisons = new Map(),
   dependencyMap,
   logger,
 }: {
   signals: DetectionSignal[];
+  nodes: NodesByGroup;
   comparisons?: ReadonlyMap<string, BaselineComparison>;
   dependencyMap: IDependencyMap;
   logger: Logger;
-}): Promise<JoinReplay[]> => {
-  const nodes = await resolveNodes({ signals, dependencyMap, logger });
-  return Promise.all(
+}): Promise<JoinReplay[]> =>
+  Promise.all(
     signals.map((signal, index) =>
       replayJoinsOf({
         signal,
@@ -226,4 +225,3 @@ export const replayJoins = async ({
       })
     )
   );
-};

@@ -14,12 +14,14 @@ import { CoreStart as CoreStartToken, Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { JUDGE_CASE_REPLAY_PATH } from '../../../common/judge_case_replay';
 import type { JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
+import { memoizeDependencyMap } from '../../lib/dependency_map/memoize_dependency_map';
 import { DependencyMap } from '../../lib/dependency_map/tokens';
 import { AccountScope } from '../../lib/engine/account_scope';
 import { DetectionEngineSystemClient } from '../../lib/engine/tokens';
 import { JUDGE_CASE_SETTINGS } from '../../lib/judge_case/constants';
 import { createEvidenceReader } from '../../lib/judge_case/evidence_reader';
 import { replayCases } from '../../lib/judge_case/replay_cases';
+import { resolveNodes } from '../../lib/triage/joins/resolve_nodes';
 import { DetectionAccountService } from '../../lib/service_account/detection_account';
 import { DetectionSignalStore } from '../../lib/signals/signal_store';
 import { BaseEngineRoute } from '../base_engine_route';
@@ -108,23 +110,24 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute {
               identity: getReplayedIdentity(signals[index]),
             }));
 
-            // TEMPORARY (debugging view until #2080): remove with read_replayed_dependencies.ts.
+            const dependencyMap = memoizeDependencyMap(scope.get(DependencyMap));
+            const nodes = await resolveNodes({ signals, dependencyMap, logger: this.logger });
             const dependencies = await readReplayedDependencies({
               signals,
-              dependencyMap: scope.get(DependencyMap),
+              nodes,
+              dependencyMap,
               logger: this.logger,
             });
-
-            // TEMPORARY (debugging view until #2080): remove with replayed_joins.ts.
             const joins = await replayJoins({
               signals,
+              nodes,
               comparisons: new Map(
                 signals.flatMap(({ group_hash: groupHash }, index) => {
                   const comparison = baselines[index]?.comparison;
                   return comparison ? [[groupHash, comparison] as const] : [];
                 })
               ),
-              dependencyMap: scope.get(DependencyMap),
+              dependencyMap,
               logger: this.logger,
             });
 
