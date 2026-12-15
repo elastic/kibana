@@ -58,8 +58,8 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
   };
 
   // Installed spaces only pick up YAML edits when managedVersion goes up (WF-12).
-  it('bumps the managed definition version for the dedup-skip removal and related-reports space filter', () => {
-    expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.version).toBe(8);
+  it('bumps the managed definition version for writing extracted.technologies', () => {
+    expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.version).toBe(9);
   });
 
   /** Steps whose failure must leave the report retryable. */
@@ -235,6 +235,19 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.yaml).not.toContain(
       'extraction_method: workflow_v4_rejected'
     );
+  });
+
+  it('writes extracted.technologies and its mapping version from the enrich output', () => {
+    const step = findStepByName(workflow.steps, 'persist_extractions') as {
+      with?: {
+        body?: {
+          doc?: { extracted?: { technologies?: string; technologies_version?: string | number } };
+        };
+      };
+    };
+    const extracted = step.with?.body?.doc?.extracted;
+    expect(extracted?.technologies).toBe('${{ steps.enrich_report_core.output.technologies }}');
+    expect(String(extracted?.technologies_version)).toBe('1');
   });
 
   it('gates find_related_reports on enrich_report_core succeeding too', () => {

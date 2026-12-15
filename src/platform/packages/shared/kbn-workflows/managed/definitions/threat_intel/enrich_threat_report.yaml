@@ -348,6 +348,9 @@ steps:
                 categories: "${{ steps.enrich_report_core.output.categories }}"
                 behaviors: "${{ steps.enrich_report_core.output.behaviors }}"
                 artifacts: "${{ steps.enrich_report_core.output.artifacts }}"
+                technologies: "${{ steps.enrich_report_core.output.technologies }}"
+                # Mirrors TECHNOLOGIES_MAPPING_VERSION in security_solution common/threat_intel.
+                technologies_version: 1
                 relevance: "${{ variables.relevance }}"
                 core:
                   model_id: "{{ steps.enrich_report_core.output.model_id }}"
