@@ -18,7 +18,11 @@ import { fillTemplateDatasets } from './fill_template';
 import { sanitizeHtml, applyHtmlTheme } from './prepare_html';
 import type { CustomContentRendererServices } from './types';
 import { getLinkBasePath } from './internal_link';
-import { createInteractionNonce, scopeInteractionAttributes } from './interactions';
+import {
+  createInteractionNonce,
+  hasInteractionElements,
+  scopeInteractionAttributes,
+} from './interactions';
 
 const RENDER_ERROR_MESSAGE = i18n.translate('xpack.customContent.renderError', {
   defaultMessage: 'Failed to render panel. Try refreshing or rephrasing the request.',
@@ -45,7 +49,7 @@ export interface UseCustomContentHtmlParams {
   isFetchContextReady?: boolean;
   isInteractive: boolean;
   /** Whether the host acts on clicks inside the panel (it passes `onInteraction`). */
-  listensToClicks?: boolean;
+  hostListens?: boolean;
   /** Records the panel's ES|QL request for the Inspect action. */
   requestAdapter?: RequestAdapter;
   setApproximationApplied?: (approximationApplied: boolean | undefined) => void;
@@ -57,6 +61,8 @@ export interface UseCustomContentHtmlResult {
   columns: ReadonlySet<string>;
   /** What the template's interaction attributes were scoped with, to read clicks with. */
   interactionNonce: string;
+  /** Whether the panel listens to clicks: the host acts on them and the template has an element that does. */
+  listensToClicks: boolean;
   isLoading: boolean;
   error: string | undefined;
   noContent: boolean;
@@ -91,7 +97,7 @@ export function useCustomContentHtml({
   esqlVariables,
   isFetchContextReady = true,
   isInteractive,
-  listensToClicks = false,
+  hostListens = false,
   requestAdapter,
   setApproximationApplied,
 }: UseCustomContentHtmlParams): UseCustomContentHtmlResult {
@@ -201,6 +207,11 @@ export function useCustomContentHtml({
     setApproximationApplied,
   ]);
 
+  const listensToClicks = useMemo(
+    () => hostListens && hasInteractionElements(filledHtml, interactionNonce),
+    [hostListens, filledHtml, interactionNonce]
+  );
+
   const html = useMemo(
     () =>
       filledHtml
@@ -213,5 +224,13 @@ export function useCustomContentHtml({
     [filledHtml, http, isInteractive, listensToClicks, colorMode, euiTheme]
   );
 
-  return { html, columns, interactionNonce, isLoading, error, noContent: !trimmedTemplate };
+  return {
+    html,
+    columns,
+    interactionNonce,
+    listensToClicks,
+    isLoading,
+    error,
+    noContent: !trimmedTemplate,
+  };
 }

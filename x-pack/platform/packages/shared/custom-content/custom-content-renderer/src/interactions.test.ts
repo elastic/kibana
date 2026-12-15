@@ -9,6 +9,7 @@ import {
   MAX_INTERACTION_FIELD_LENGTH,
   MAX_INTERACTION_VALUE_LENGTH,
   createInteractionNonce,
+  hasInteractionElements,
   readInteraction,
   scopeInteractionAttributes,
   type ReadInteractionOptions,
@@ -61,6 +62,30 @@ const render = (
   doc.body.append(button);
   return inner;
 };
+
+describe('hasInteractionElements', () => {
+  it('is true for a page with an element of the author that acts on a click', () => {
+    const page = scopeInteractionAttributes('<button data-cc-action="filter">x</button>', NONCE);
+    expect(hasInteractionElements(page, NONCE)).toBe(true);
+  });
+
+  it.each([
+    ['plain markup', '<p>hello</p><label for="a">tab</label>'],
+    [
+      'an attribute written without the token, as data that reached the page would write it',
+      '<button data-cc-action="filter">x</button>',
+    ],
+    ['an attribute with another token', '<button data-cc-ffffffffffff-action="filter">x</button>'],
+  ])('is false for %s', (_, page) => {
+    expect(hasInteractionElements(page, NONCE)).toBe(false);
+  });
+
+  it('is false for a token that does not look like the ones that are made', () => {
+    expect(hasInteractionElements('<button data-cc-.*-action="filter">x</button>', '.*')).toBe(
+      false
+    );
+  });
+});
 
 describe('readInteraction', () => {
   it('reads a filter from the element, or from a descendant of it', () => {

@@ -79,10 +79,11 @@ const iframeCss = css({
   background: 'transparent',
 });
 
-// Same-origin only for a host that listens to clicks: the chat card shows unreviewed model output.
-const getSandbox = (isInteractive: boolean, hasInteractions: boolean): string => {
+// Same-origin only for a panel that listens to clicks: the chat card shows unreviewed model output,
+// and a panel with nothing to click has no use for it.
+const getSandbox = (isInteractive: boolean, listensToClicks: boolean): string => {
   if (!isInteractive) return '';
-  return hasInteractions
+  return listensToClicks
     ? CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN
     : CUSTOM_CONTENT_IFRAME_SANDBOX_TOP_NAV_ONLY;
 };
@@ -117,39 +118,39 @@ export const CustomContentComponent = ({
   onGenerateWithChat,
 }: CustomContentComponentProps) => {
   const { euiTheme, colorMode } = useEuiTheme();
-  const hasInteractions = isInteractive && onInteraction !== undefined;
-  const { html, columns, interactionNonce, isLoading, error, noContent } = useCustomContentHtml({
-    services,
-    embeddableId,
-    esqlQueries,
-    timeRange,
-    generationVersion,
-    savedTemplate,
-    colorMode,
-    euiTheme,
-    isApproximate,
-    projectRouting,
-    searchSessionId,
-    query,
-    filters,
-    esqlVariables,
-    isFetchContextReady,
-    isInteractive,
-    listensToClicks: hasInteractions,
-    requestAdapter,
-    setApproximationApplied,
-  });
+  const { html, columns, interactionNonce, listensToClicks, isLoading, error, noContent } =
+    useCustomContentHtml({
+      services,
+      embeddableId,
+      esqlQueries,
+      timeRange,
+      generationVersion,
+      savedTemplate,
+      colorMode,
+      euiTheme,
+      isApproximate,
+      projectRouting,
+      searchSessionId,
+      query,
+      filters,
+      esqlVariables,
+      isFetchContextReady,
+      isInteractive,
+      hostListens: isInteractive && onInteraction !== undefined,
+      requestAdapter,
+      setApproximationApplied,
+    });
 
   useEffect(() => onLoadingChange(isLoading), [isLoading, onLoadingChange]);
 
-  const sandbox = getSandbox(isInteractive, hasInteractions);
+  const sandbox = getSandbox(isInteractive, listensToClicks);
   // The listener outlives renders, so it reads what is current instead of closing over it.
   const latest = useLatest({ columns, interactionNonce, onInteraction });
 
   // A new srcDoc is a new document, so the listener is attached on every load and goes with it.
   const attachListener = useCallback(
     (event: React.SyntheticEvent<HTMLIFrameElement>) => {
-      if (!hasInteractions) return;
+      if (!listensToClicks) return;
 
       const frameDocument = event.currentTarget.contentDocument;
       if (!frameDocument) return;
@@ -164,7 +165,7 @@ export const CustomContentComponent = ({
       // Through the prototype, so nothing in the frame can replace the method (DOM clobbering).
       EventTarget.prototype.addEventListener.call(frameDocument, 'click', onClick);
     },
-    [hasInteractions, latest]
+    [listensToClicks, latest]
   );
 
   const wrapperCss = useMemo(

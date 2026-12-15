@@ -43,6 +43,7 @@ beforeEach(() => {
     html: '<p>hi</p>',
     columns: new Set<string>(),
     interactionNonce: NONCE,
+    listensToClicks: false,
     isLoading: false,
     error: undefined,
     noContent: false,
@@ -77,6 +78,7 @@ describe('CustomContentComponent', () => {
       html: '',
       columns: new Set<string>(),
       interactionNonce: NONCE,
+      listensToClicks: false,
       isLoading: true,
       error: undefined,
       noContent: false,
@@ -96,6 +98,7 @@ describe('CustomContentComponent', () => {
       noContent: false,
       columns: new Set<string>(),
       interactionNonce: NONCE,
+      listensToClicks: false,
     });
 
     render(
@@ -120,7 +123,7 @@ describe('CustomContentComponent', () => {
     render(<CustomContentComponent {...defaultProps} {...props} />);
 
     expect(mockUseCustomContentHtml).toHaveBeenLastCalledWith(
-      expect.objectContaining({ listensToClicks })
+      expect.objectContaining({ hostListens: listensToClicks })
     );
   });
 
@@ -142,15 +145,17 @@ describe('CustomContentComponent', () => {
       'data-cc-value': 'a',
     };
 
-    const mountWithColumns = (onInteraction?: jest.Mock, props = {}) => {
-      mockUseCustomContentHtml.mockReturnValue({
+    // The real hook answers from what the host says and from the template, so the mock does too.
+    const mountWithColumns = (onInteraction?: jest.Mock, props = {}, hasElementsToClick = true) => {
+      mockUseCustomContentHtml.mockImplementation(({ hostListens }) => ({
         html: '<button>x</button>',
         columns,
         interactionNonce: NONCE,
+        listensToClicks: Boolean(hostListens) && hasElementsToClick,
         isLoading: false,
         error: undefined,
         noContent: false,
-      });
+      }));
       const view = render(
         <CustomContentComponent {...defaultProps} onInteraction={onInteraction} {...props} />
       );
@@ -199,6 +204,13 @@ describe('CustomContentComponent', () => {
       addEventListener.mockRestore();
       return listening;
     };
+
+    it('keeps a panel with nothing to click on top navigation only, and does not listen', () => {
+      const { iframe } = mountWithColumns(jest.fn(), {}, false);
+
+      expect(iframe.getAttribute('sandbox')).toBe('allow-top-navigation-by-user-activation');
+      expect(hasClickListener(iframe)).toBe(false);
+    });
 
     it('adds same-origin to the sandbox for a host that listens, and never scripts', () => {
       const tokens = mountWithColumns(jest.fn()).iframe.getAttribute('sandbox')!.split(' ');
@@ -315,6 +327,7 @@ describe('CustomContentComponent', () => {
       html: '',
       columns: new Set<string>(),
       interactionNonce: NONCE,
+      listensToClicks: false,
       isLoading: false,
       error: undefined,
       noContent: false,

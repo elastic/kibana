@@ -19,7 +19,8 @@ filter). `interactions.ts` is the reading half: it validates the `data-cc-*` att
 element against the columns the queries returned, and nothing else reaches the host.
 
 The frame is same-origin so the component can listen to it, and has no scripts (see
-`CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN`). A host that does not listen gets
+`CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN`), but only for a panel whose template has an element with
+`data-cc-action`. A host that does not listen, or a panel with nothing to click, gets
 `CUSTOM_CONTENT_IFRAME_SANDBOX_TOP_NAV_ONLY`. The attributes are scoped with a random token for each
 panel (`scopeInteractionAttributes`), so only what the author wrote can be read as an interaction.
 The plugin's README describes the contract and how to add an action.

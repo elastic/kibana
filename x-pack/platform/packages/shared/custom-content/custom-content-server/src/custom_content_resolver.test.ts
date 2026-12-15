@@ -123,14 +123,17 @@ describe('createCustomContentTemplateResolver — system prompt selection', () =
     expect(systemArg).toContain('"raw" filter and the "echo" and "cycle" tags');
   });
 
-  it('tells the model that form controls are removed, and what to use instead', async () => {
+  it('tells the model that form controls are removed only in a panel with a click-to-filter button', async () => {
     mockChatComplete.mockResolvedValue({ content: '<div>hello</div>' });
 
     await resolve({ prompt: 'Show a KPI card' });
 
     const systemArg: string = mockChatComplete.mock.calls[0][0].system;
-    expect(systemArg).toContain('Form controls (<form>, <input>, <textarea>, <select>, <label>)');
+    expect(systemArg).toContain(
+      'A panel that has a click-to-filter button has its form controls (<form>, <input>, <textarea>, <select>, <label>) removed'
+    );
     expect(systemArg).toContain('<details> with a <summary>');
+    expect(systemArg).toContain('Any other panel may use them');
   });
 
   it('tells the model that links are only allowed to Dashboards and Discover', async () => {

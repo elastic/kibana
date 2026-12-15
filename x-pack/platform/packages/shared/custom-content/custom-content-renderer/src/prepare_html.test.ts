@@ -189,6 +189,18 @@ describe('sanitizeHtml form controls', () => {
     expect(html).toContain('<button data-cc-action="filter">Search</button>');
   });
 
+  it('keeps CSS-only tabs (radio inputs with labels and :checked rules) in a panel with nothing to click', () => {
+    const tabs =
+      '<style>#a:checked ~ .panel-a { display: block; }</style>' +
+      '<input type="radio" name="t" id="a" checked><label for="a">Hosts</label>' +
+      '<div class="panel-a">table</div>';
+    const html = sanitizeHtml(tabs, { requestBasePath: '', serverBasePath: '' }, true, false);
+
+    expect(html).toContain('<input type="radio" name="t" id="a" checked="">');
+    expect(html).toContain('<label for="a">Hosts</label>');
+    expect(html).toContain('#a:checked ~ .panel-a');
+  });
+
   it.each(['form', 'input', 'textarea', 'select', 'label'])(
     'keeps <%s> when the host does not listen to clicks',
     (tag) => {

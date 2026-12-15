@@ -48,6 +48,10 @@ export const createInteractionNonce = (): string =>
 export const scopeInteractionAttributes = (template: string, nonce: string): string =>
   template.replace(SCOPED_ATTRIBUTE, `${ATTRIBUTE_PREFIX}${nonce}-`);
 
+/** Whether the filled page has an element that can act on a click: one the author wrote, with this nonce. */
+export const hasInteractionElements = (html: string, nonce: string): boolean =>
+  NONCE_PATTERN.test(nonce) && html.includes(`${ATTRIBUTE_PREFIX}${nonce}-action`);
+
 // The frame's document is untrusted: a form with `<input name="getAttribute">` would replace the
 // method with an element. So the prototype methods are called instead, which also reject a node that
 // is not an element (`instanceof` fails across realms).

@@ -11,7 +11,7 @@ import type { EuiThemeComputed } from '@elastic/eui';
 // DOMPurify requires a real DOM — pass-through in Jest
 jest.mock('dompurify', () => ({
   __esModule: true,
-  default: { sanitize: (html: string) => html, addHook: jest.fn(), removeHook: jest.fn() },
+  default: { sanitize: jest.fn((html: string) => html), addHook: jest.fn(), removeHook: jest.fn() },
 }));
 
 jest.mock('./fetch_esql_data');
@@ -26,6 +26,7 @@ import type { EsQueryConfig, Filter, Query, TimeRange } from '@kbn/es-query';
 import { getEsQueryConfig } from '@kbn/data-service';
 import { ESQLVariableType } from '@kbn/esql-types';
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
+import DOMPurify from 'dompurify';
 import { fetchEsqlData } from './fetch_esql_data';
 import { fillTemplateDatasets } from './fill_template';
 import { useCustomContentHtml } from './use_custom_content_html';
@@ -339,6 +340,35 @@ describe('useCustomContentHtml', () => {
       const first = renderHook(() => useCustomContentHtml(baseParams)).result.current;
       const second = renderHook(() => useCustomContentHtml(baseParams)).result.current;
       expect(first.interactionNonce).not.toBe(second.interactionNonce);
+    });
+
+    describe('form controls', () => {
+      const BUTTON =
+        '<button data-cc-action="filter" data-cc-field="a" data-cc-value="b">x</button>';
+      const LABEL = '<label for="t">tab</label>';
+      const removedTags = (): string[] => {
+        const [, options] = (DOMPurify.sanitize as jest.Mock).mock.calls.at(-1);
+        return options.FORBID_TAGS;
+      };
+
+      it.each([
+        [
+          'removes them from a panel with an element to click, in a host that listens',
+          BUTTON + LABEL,
+          true,
+          true,
+        ],
+        ['keeps them in a panel with nothing to click', LABEL, true, false],
+        ['keeps them when the host does not listen', BUTTON + LABEL, false, false],
+      ])('%s', async (_, savedTemplate, hostListens, removed) => {
+        const { result } = renderHook(() =>
+          useCustomContentHtml({ ...baseParams, savedTemplate, hostListens })
+        );
+        await waitFor(() => expect(result.current.html).toContain('<label'));
+
+        expect(removedTags().includes('label')).toBe(removed);
+        expect(result.current.listensToClicks).toBe(removed);
+      });
     });
 
     it('scopes the attributes of a static panel too', async () => {
