@@ -397,7 +397,7 @@ export const getAzureWorkloadIdentityFederationValues = (
   }
 
   // shortcut: all Production ECH agentless agents run in aws/us-east-1, so the issuer is pinned
-  // there (cloudbeat#9912); remove with ingest-dev#10285.
+  // there, here and in the cloudbeat ARM template (cloudbeat#9912); ingest-dev#10285 removes both.
   const useEchProductionIssuer =
     resourceType === ELASTIC_RESOURCE_TYPE_DEPLOYMENT &&
     cloudEnvironment === ELASTIC_CLOUD_ENVIRONMENT_PRODUCTION;
