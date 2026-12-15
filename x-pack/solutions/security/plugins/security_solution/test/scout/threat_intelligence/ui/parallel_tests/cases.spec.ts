@@ -9,8 +9,6 @@ import { createHash } from 'crypto';
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest, tags } from '../fixtures';
 
-const FEED_NAME = 'AbuseCH Malware';
-const DATASET = 'ti_abusech.malware';
 // Outside the dates of the threat intelligence archives other suites load (2021-03, 2022-06).
 const INDICATOR_TIMESTAMP = '2023-05-10T12:00:00.000Z';
 const TIME_RANGE = { from: '2023-05-01T00:00:00.000Z', to: '2023-05-31T23:59:59.999Z' } as const;
@@ -45,8 +43,8 @@ spaceTest.describe(
       await scoutSpace.setSolutionView('security');
       await apiServices.threatIntelligence.createIndicators(indicatorIndex(scoutSpace.id), [
         {
-          feedName: FEED_NAME,
-          dataset: DATASET,
+          feedName: 'AbuseCH Malware',
+          dataset: 'ti_abusech.malware',
           timestamp: INDICATOR_TIMESTAMP,
           sha256: indicatorName(scoutSpace.id),
         },

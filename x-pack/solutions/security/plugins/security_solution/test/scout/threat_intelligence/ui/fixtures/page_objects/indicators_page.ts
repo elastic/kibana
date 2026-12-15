@@ -65,8 +65,10 @@ export class IndicatorsPage {
   async goto(timeRange: AbsoluteTimeRange): Promise<void> {
     await this.page.gotoApp(INDICATORS_APP, {
       params: { timerange: toTimerangeParam(timeRange) },
+      readyWhen: this.table,
+      // The grid renders only once the integrations check and the indicators search resolve.
+      readyTimeout: APP_LOAD_TIMEOUT_MS,
     });
-    await this.table.waitFor({ state: 'visible', timeout: APP_LOAD_TIMEOUT_MS });
   }
 
   async openRowMoreActions(indicatorName: string): Promise<void> {
