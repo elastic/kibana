@@ -65,3 +65,9 @@ export const spaceTest = baseSpaceTest.extend<{}, AgentBuilderWorkerFixtures>({
 });
 
 export { tags } from '@kbn/scout-security';
+
+/**
+ * The index of the auditbeat archive this config loads. Rules target it instead of
+ * `auditbeat-*` because other Scout configs on the same CI lane add their own `auditbeat-*` data.
+ */
+export const AUDITBEAT_ARCHIVE_INDEX = 'auditbeat-2022';
