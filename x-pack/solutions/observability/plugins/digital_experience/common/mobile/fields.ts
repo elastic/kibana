@@ -18,10 +18,13 @@ import {
   RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME,
   SERVICE_ENVIRONMENT,
   SERVICE_NAME,
+  SERVER_ADDRESS,
   SERVICE_VERSION,
   SESSION_ID,
+  STATUS_CODE,
   TELEMETRY_SDK_LANGUAGE,
   TELEMETRY_SDK_NAME,
+  URL_PATH,
 } from '@kbn/apm-types';
 import {
   APP_INSTALLATION_ID,
@@ -87,9 +90,16 @@ export const MOBILE_FIELDS = {
   httpMethod: attributeField(HTTP_REQUEST_METHOD),
   httpStatusCode: attributeField(HTTP_RESPONSE_STATUS_CODE),
   urlFull: attributeField('url.full'),
+  serverAddress: attributeField(SERVER_ADDRESS),
+  urlPath: attributeField(URL_PATH),
+  /** The route template an instrumentation reports, e.g. `/users/{id}`; it needs no normalizing. */
+  urlTemplate: attributeField('url.template'),
   errorType: attributeField(ERROR_TYPE),
   /** The connection an event was sent on, e.g. `wifi` or `cell`; `exception` span events have none. */
   networkConnectionType: attributeField('network.connection.type'),
+  carrierName: attributeField('network.carrier.name'),
+  /** The span status: `Error` when the operation failed. */
+  spanStatus: STATUS_CODE,
   /** From GeoIP at ingest, on the event or its resource, as the session summaries read it. */
   countryIso: attributeField('client.geo.country_iso_code'),
   resourceCountryIso: resourceAttributeField('client.geo.country_iso_code'),
@@ -193,6 +203,23 @@ export const RESULT_COLUMNS = {
   thresholds: 'thresholds',
   fatal: 'fatal',
   hangs: 'hangs',
+  endpoint: 'endpoint',
+  method: 'method',
+  host: 'host',
+  p95: 'p95',
+  average: 'average',
+  timeSpent: 'time_spent',
+  withOutcome: 'with_outcome',
+  clientErrors: 'client_errors',
+  serverErrors: 'server_errors',
+  networkFailures: 'network_failures',
+  failureRate: 'failure_rate',
+  slowestSample: 'slowest_sample',
+  slowestDurationMs: 'slowest_duration_ms',
+  slowestFailedSample: 'slowest_failed_sample',
+  slowestFailedDurationMs: 'slowest_failed_duration_ms',
+  connectionType: 'connection_type',
+  carrier: 'carrier',
 } as const;
 
 /** The `elastic.error.kind` values of a freeze: an ANR on Android, a hang on iOS. */
