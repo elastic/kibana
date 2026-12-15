@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import {
   DEFAULT_DREAMING_INTERVAL,
   DEFAULT_MAINTENANCE_INTERVAL,
@@ -380,8 +381,23 @@ export interface OverwriteRow {
   after: string;
 }
 
+/** A setting that is off, in the table of settings a tier changes. */
+export const offText = (): string =>
+  i18n.translate('xpack.contextEngine.runSettings.value.off', { defaultMessage: 'Off' });
+
+/** A setting that is on, in the table of settings a tier changes. */
+export const onText = (): string =>
+  i18n.translate('xpack.contextEngine.runSettings.value.on', { defaultMessage: 'On' });
+
+/** Tidy up at an interval, in the table of settings a tier changes. */
+export const tidyIntervalText = (interval: string | undefined): string =>
+  i18n.translate('xpack.contextEngine.runSettings.value.every', {
+    defaultMessage: 'Every {interval}',
+    values: { interval: interval ?? DEFAULT_MAINTENANCE_INTERVAL },
+  });
+
 const tidyText = (tidy: { enabled: boolean; every?: string }): string =>
-  tidy.enabled ? `Every ${tidy.every ?? DEFAULT_MAINTENANCE_INTERVAL}` : 'Off';
+  tidy.enabled ? tidyIntervalText(tidy.every) : offText();
 
 /**
  * The settings a tier changes from the values an AI index holds. `mixed` is the Learn every of

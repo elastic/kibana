@@ -6,6 +6,8 @@
  */
 
 import { EuiPanel, EuiSkeletonText, EuiSpacer } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import React from 'react';
 import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
 import { useAiIndexDreaming } from '../../../hooks/use_ai_index_dreaming';
@@ -43,7 +45,11 @@ export const SettingsTab = ({
     enabled: isMemoryEnabled && aiIndex !== undefined,
   });
 
-  const { runSettings, isLoading: isRunSettingsLoading } = useRunSettings(
+  const {
+    runSettings,
+    isLoading: isRunSettingsLoading,
+    isError: isRunSettingsError,
+  } = useRunSettings(
     aiIndex?.id ?? aiIndexId,
     { enabled: aiIndex !== undefined }
   );
@@ -52,6 +58,25 @@ export const SettingsTab = ({
     <SettingsSaveBarProvider>
       <div data-test-subj="contextAiIndexSettingsTab">
         <GeneralSection isLoading={isLoading} aiIndex={aiIndex} onSaved={onSaved} />
+        {aiIndex && isRunSettingsError && !runSettings && (
+          <>
+            <EuiSpacer size="xl" />
+            <KbnDangerCallout
+              title={i18n.translate('xpack.contextEngine.settings.runSettingsLoadError.title', {
+                defaultMessage: 'Could not load the budget and run settings',
+              })}
+              text={
+                <p>
+                  {i18n.translate('xpack.contextEngine.settings.runSettingsLoadError.body', {
+                    defaultMessage:
+                      'The Effort and cost settings are not shown, and the status of dreaming below may be out of date. Reload the page to try again.',
+                  })}
+                </p>
+              }
+              data-test-subj="contextRunSettingsLoadError"
+            />
+          </>
+        )}
         {aiIndex && (isRunSettingsLoading || runSettings) && (
           <>
             <EuiSpacer size="xl" />

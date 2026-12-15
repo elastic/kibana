@@ -16,7 +16,15 @@ import type {
   PutRunSettingsResponse,
   RunSettingsResponse,
 } from '../../common/http_api/run_settings';
-import type { AiIndexRunAutomations } from '../../common/run_settings_model';
+import {
+  TIER_PRESETS,
+  minutesToInterval,
+  sameInterval,
+  tidyIntervalText,
+  type AiIndexRunAutomations,
+  type BudgetTier,
+  type OverwriteRow,
+} from '../../common/run_settings_model';
 import { parseIntervalMinutes, validateDreamingInterval } from '../../common/validation';
 import type { AiIndexService } from '../ai_indices/service';
 import type { DreamingScheduleService, DreamingWorkflowsApi } from '../dreaming/schedule';
@@ -109,6 +117,51 @@ const withScheduledInterval = (yaml: string, interval: string): string | undefin
     }
   }
   return undefined;
+};
+
+/**
+ * The settings of an automation that was changed from its row, which the document does not hold:
+ * the intent still says the tier's interval while the installed workflow runs at another. A tier
+ * would replace that interval, so it is listed like any other change.
+ */
+const editedRowOverwrites = (
+  aiIndex: AiIndexItem,
+  tier: BudgetTier,
+  observations: readonly WorkflowObservation[],
+  listed: readonly OverwriteRow[]
+): OverwriteRow[] => {
+  if (!isDreamingConfigured(aiIndex.dreaming) && aiIndex.feedback_analysis?.enabled !== true) {
+    return [];
+  }
+  const preset = TIER_PRESETS[tier];
+  const rows: OverwriteRow[] = [];
+  const add = (row: OverwriteRow) => {
+    if (!listed.some(({ knob }) => knob === row.knob) && !rows.some(({ knob }) => knob === row.knob)) {
+      rows.push(row);
+    }
+  };
+  for (const { kind, owner, valid, intervalMinutes } of observations) {
+    if (kind === undefined || owner !== 'managed' || !valid || intervalMinutes === undefined) {
+      continue;
+    }
+    const interval = minutesToInterval(intervalMinutes);
+    if (kind === 'feedback_analysis') {
+      if (!sameInterval(interval, preset.analyzeFeedbackEvery)) {
+        add({ knob: 'analyze_feedback_every', now: interval, after: preset.analyzeFeedbackEvery });
+      }
+    } else if (kind === 'tidy_up') {
+      if (preset.tidyUp.enabled && !sameInterval(interval, preset.tidyUp.every)) {
+        add({
+          knob: 'tidy_up',
+          now: tidyIntervalText(interval),
+          after: tidyIntervalText(preset.tidyUp.every),
+        });
+      }
+    } else if (!sameInterval(interval, preset.learnEvery)) {
+      add({ knob: 'learn_every', now: interval, after: preset.learnEvery });
+    }
+  }
+  return rows;
 };
 
 const withoutResume = ({
@@ -301,10 +354,11 @@ export const createRunSettingsService = ({
       }
       const hasFeedbackWorkflow = observations.some(({ kind }) => kind === 'feedback_analysis');
       const blocked = tierBlockedReason(aiIndex, budget);
+      const overwrites = overwritesOf(aiIndex, budget, mixedLearnEveryText(observations)).filter(
+        ({ knob }) => knob !== 'analyze_feedback_every' || hasFeedbackWorkflow
+      );
       return {
-        overwrites: overwritesOf(aiIndex, budget, mixedLearnEveryText(observations)).filter(
-          ({ knob }) => knob !== 'analyze_feedback_every' || hasFeedbackWorkflow
-        ),
+        overwrites: [...overwrites, ...editedRowOverwrites(aiIndex, budget, observations, overwrites)],
         ...(blocked !== undefined && { blocked_reason: blocked }),
       };
     },

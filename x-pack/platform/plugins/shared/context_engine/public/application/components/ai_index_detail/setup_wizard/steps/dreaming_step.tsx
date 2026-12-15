@@ -121,7 +121,9 @@ const DreamingForm = ({ aiIndex, layout, dreaming, isSetUp }: DreamingFormProps)
   const savedTier: BudgetTier | undefined =
     savedBudget === 'custom' ? runSettings?.based_on : savedBudget;
   const tier: BudgetTier = pickedTier ?? savedTier ?? 'normal';
-  const isTierChanged = canUpdateWorkflow && pickedTier !== undefined && pickedTier !== savedBudget;
+  // A Custom budget shows the tier it is based on. Leaving the slider on that tier changes
+  // nothing, so a tier is only stored when the pick differs from the one shown.
+  const isTierChanged = canUpdateWorkflow && pickedTier !== undefined && pickedTier !== savedTier;
   const hasContent = editor.dirtyCount > 0;
   const hasChanges = hasContent || isTierChanged;
   const types = typesOfDraft(editor.draft);

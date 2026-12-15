@@ -370,23 +370,28 @@ apiTest.describe(
 
     apiTest(
       'keeps a feedback analysis write while paused disabled, and reads the intent (R18.ac1)',
-      async ({ apiClient }) => {
+      async ({ apiClient, kbnClient }) => {
         await ensureDreaming(apiClient);
         const feedbackPath = `internal/context_engine/ai_index/${AI_INDEX_ID}/feedback_analysis`;
         const putFeedback = (body: unknown) =>
           apiClient.put(feedbackPath, { headers: internal(), responseType: 'json', body });
 
-        // Feedback analysis can only be scheduled where workflows management is a setup
-        // dependency of Context Engine. Without it no workflow is installed for it, so the step
-        // has nothing to observe.
+        // Feedback analysis is scheduled through workflows management. Only an environment that
+        // does not run that plugin is skipped; anywhere else the workflow has to be installed, so
+        // a scheduling regression fails here and is not read as an unsupported environment.
+        const { data: status } = await kbnClient.request<{
+          status?: { plugins?: Record<string, unknown> };
+        }>({ method: 'GET', path: '/api/status' });
+        const plugins = status.status?.plugins;
+        apiTest.skip(
+          plugins !== undefined && !('workflowsManagement' in plugins),
+          'Workflows management is not available in this environment, so feedback analysis cannot be scheduled.'
+        );
+
         const probe = await putFeedback({ enabled: true, schedule: { interval: '12h' } });
         expect(probe).toHaveStatusCode(200);
-        const installed = rowOf((await getSettings(apiClient)).workflows, 'feedback_analysis');
+        expect(rowOf((await getSettings(apiClient)).workflows, 'feedback_analysis')).toBeDefined();
         await putFeedback({ enabled: false });
-        apiTest.skip(
-          installed === undefined,
-          'Feedback analysis cannot be installed in this environment (workflows management is not a setup dependency of Context Engine).'
-        );
 
         await apiClient.post(`${runSettingsPath}/_pause`, {
           headers: internal(),

@@ -147,6 +147,16 @@ describe('SettingsTab', () => {
     expect(screen.queryByTestId('contextAiIndexEffortAndCostPanel')).not.toBeInTheDocument();
   });
 
+  it('says the run settings could not be loaded instead of dropping the panel silently', () => {
+    jest
+      .mocked(useRunSettings)
+      .mockReturnValue({ runSettings: undefined, isLoading: false, isError: true });
+    renderTab({ aiIndex }, true);
+
+    expect(screen.getByTestId('contextRunSettingsLoadError')).toBeInTheDocument();
+    expect(screen.queryByTestId('contextAiIndexEffortAndCostPanel')).not.toBeInTheDocument();
+  });
+
   it('always renders the General section', () => {
     renderTab();
 

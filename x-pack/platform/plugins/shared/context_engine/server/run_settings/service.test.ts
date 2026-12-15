@@ -229,6 +229,27 @@ describe('createRunSettingsService', () => {
       expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalled();
     });
 
+    it('lists a Tidy up, Analyze feedback or Learn every row that was changed from its row, which the document does not hold', async () => {
+      stored = { ...stored, run_automations: { budget: 'custom', based_on: 'normal' } };
+      installedManaged.set(managedWorkflowIdFor('tidy_up', 'support', SPACE), 360);
+      installedManaged.set(managedWorkflowIdFor('feedback_analysis', 'support', SPACE), 360);
+      installedManaged.set(managedWorkflowIdFor('dreaming', 'support', SPACE), 360);
+      for (const kind of ['transcript_dreaming', 'relationships'] as const) {
+        installedManaged.set(managedWorkflowIdFor(kind, 'support', SPACE), 360);
+      }
+
+      const { overwrites } = await create().dryRun({ ...params, body: { budget: 'normal' } });
+
+      expect(overwrites).toEqual(
+        expect.arrayContaining([
+          { knob: 'learn_every', now: '6h', after: '24h' },
+          { knob: 'tidy_up', now: 'Every 6h', after: 'Every 24h' },
+          { knob: 'analyze_feedback_every', now: '6h', after: '24h' },
+        ])
+      );
+      expect(overwrites).toHaveLength(3);
+    });
+
     it('does not list Analyze feedback every while no feedback workflow is installed', async () => {
       installedManaged.delete(managedWorkflowIdFor('feedback_analysis', 'support', SPACE));
 

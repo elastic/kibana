@@ -356,6 +356,26 @@ describe('dreamingStep', () => {
       expect(mockSaveConfig).not.toHaveBeenCalled();
     });
 
+    it('does not overwrite a Custom budget by touching the slider on the tier it shows', async () => {
+      useRunSettings.mockReturnValue({
+        runSettings: normalRunSettings({ budget: 'custom', based_on: 'heavy' }),
+        isLoading: false,
+        isError: false,
+      });
+      const layout = renderStep({ isDone: true });
+
+      expect(screen.getByTestId('contextSetupWizardDreamingBudget')).toHaveValue('2');
+      chooseTier(2);
+      fireEvent.change(screen.getByTestId('contextSetupWizardDreamingInstructions'), {
+        target: { value: 'Record the fix.' },
+      });
+      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+      await (layout.onContinue as jest.Mock).mock.calls[0][0]();
+
+      expect(mockSaveConfig).toHaveBeenCalled();
+      expect(mockSaveRunSettings).not.toHaveBeenCalled();
+    });
+
     it('continues without saving when nothing changed', () => {
       const { onContinue } = renderStep({ isDone: true });
 

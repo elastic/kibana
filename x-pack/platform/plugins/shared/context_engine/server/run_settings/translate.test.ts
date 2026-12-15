@@ -259,6 +259,30 @@ describe('planRunSettings', () => {
       expect(patch.run_automations?.link_relationships).toBeUndefined();
     });
 
+    it('carries the maintenance depth of the tier Custom starts from, as saving the tier first does', () => {
+      const heavy = planRunSettings(configured, { budget: 'heavy' }).patch.dreaming;
+      const custom = planRunSettings(configured, {
+        budget: 'custom',
+        based_on: 'heavy',
+        knobs: { learn_every: '3h' },
+      }).patch.dreaming;
+
+      expect(custom?.maintenance).toMatchObject({
+        neighbors: heavy?.maintenance?.neighbors,
+        sweep_size: heavy?.maintenance?.sweep_size,
+      });
+    });
+
+    it('leaves the depth alone when Custom is based on the tier already stored', () => {
+      const { patch } = planRunSettings(configured, {
+        budget: 'custom',
+        based_on: 'normal',
+        knobs: { learn_every: '3h' },
+      });
+
+      expect(patch.dreaming?.maintenance).toEqual(configured.dreaming?.maintenance);
+    });
+
     it('keeps the tier a Custom budget started from', () => {
       const custom = {
         ...configured,

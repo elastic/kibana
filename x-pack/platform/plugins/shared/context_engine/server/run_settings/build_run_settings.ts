@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { dreamingBuildsAnything, isDreamingConfigured } from '../../common/dreaming';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import type {
@@ -116,10 +117,14 @@ export const buildRunSettings = ({
       return { available: 'hidden' };
     }
     if (!dreamingSetUp) {
-      return { available: 'disabled', reason: 'Dreaming is not set up yet.' };
+      return { available: 'disabled', reason: i18n.translate('xpack.contextEngine.runSettings.reason.notSetUp', {
+          defaultMessage: 'Dreaming is not set up yet.',
+        }) };
     }
     if (needsDreamingOn && !dreamingOn) {
-      return { available: 'disabled', reason: 'Dreaming is off.' };
+      return { available: 'disabled', reason: i18n.translate('xpack.contextEngine.runSettings.reason.off', {
+          defaultMessage: 'Dreaming is off.',
+        }) };
     }
     return { available: 'available' };
   };
@@ -209,7 +214,12 @@ export const mixedLearnEveryText = (
         .filter((m): m is number => m !== undefined)
     ),
   ].sort((a, b) => a - b);
-  return minutes.length > 1 ? `Mixed (${minutes.map(minutesToInterval).join(', ')})` : undefined;
+  return minutes.length > 1
+    ? i18n.translate('xpack.contextEngine.runSettings.value.mixed', {
+        defaultMessage: 'Mixed ({intervals})',
+        values: { intervals: minutes.map(minutesToInterval).join(', ') },
+      })
+    : undefined;
 };
 
 /** Whether dreaming builds anything, so its knobs can be turned on. */

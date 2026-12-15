@@ -79,6 +79,30 @@ describe('paused snapshot', () => {
     expect(stored.run_automations?.snapshot?.['wf-new']).toBe(true);
   });
 
+  it('keeps an attached automation that was already disabled off, and records it as off', async () => {
+    const getWorkflow = jest
+      .fn()
+      .mockImplementation(async (id: string) => ({ enabled: id !== 'wf-off' }));
+
+    await holdNewAutomationsWhilePaused({
+      aiIndexService,
+      workflowsManagement: { ...workflowsManagement, getWorkflow },
+      aiIndexId: 'support',
+      spaceId: SPACE,
+      workflowIds: ['wf-off', 'wf-on'],
+      request,
+    });
+
+    expect(workflowsManagement.updateWorkflow).toHaveBeenCalledTimes(1);
+    expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
+      'wf-on',
+      { enabled: false },
+      SPACE,
+      request
+    );
+    expect(stored.run_automations?.snapshot).toEqual({ old: false, 'wf-off': false, 'wf-on': true });
+  });
+
   it('leaves a new automation enabled when the AI index is not paused', async () => {
     stored = aiIndexOf();
 

@@ -1339,12 +1339,19 @@ export const registerAiIndexRoutes = ({
           const aiIndexService = getAiIndexService();
           const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
           const firstSetup = applyBudgetOnFirstSetup(previous, request.body);
+          // What the first setup writes is worked out from the document the write sees, so a pause
+          // saved since the read above is kept.
+          let writtenRunAutomations = firstSetup.runAutomations;
           const dreaming = firstSetup.runAutomations
             ? ((
-                await aiIndexService.updateRunSettings(aiIndexId, spaceId, () => ({
-                  dreaming: firstSetup.dreaming,
-                  run_automations: firstSetup.runAutomations,
-                }))
+                await aiIndexService.updateRunSettings(aiIndexId, spaceId, (current) => {
+                  const fresh = applyBudgetOnFirstSetup(current, request.body);
+                  writtenRunAutomations = fresh.runAutomations;
+                  return {
+                    dreaming: fresh.dreaming,
+                    ...(fresh.runAutomations && { run_automations: fresh.runAutomations }),
+                  };
+                })
               ).dreaming ?? firstSetup.dreaming)
             : await aiIndexService.setDreaming(aiIndexId, spaceId, firstSetup.dreaming);
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
@@ -1356,7 +1363,7 @@ export const registerAiIndexRoutes = ({
               ? {
                   ...previous,
                   dreaming,
-                  ...(firstSetup.runAutomations && { run_automations: firstSetup.runAutomations }),
+                  ...(writtenRunAutomations && { run_automations: writtenRunAutomations }),
                 }
               : await aiIndexService.get(aiIndexId, spaceId);
           const workflowIds = getDreamingScheduleService().getWorkflowIds({

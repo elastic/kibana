@@ -22,6 +22,8 @@ import {
   TIER_PRESETS,
   knobValuesOf,
   matchTier,
+  offText,
+  onText,
   overwritesOfTier,
   type AiIndexRunAutomations,
   sameInterval,
@@ -76,6 +78,20 @@ export const applyTierToDreaming = (
   };
 };
 
+/** Writes the maintenance depth of a tier, which Custom has no setting for, into a dreaming config. */
+const applyTierDepth = (dreaming: AiIndexDreamingConfig, tier: BudgetTier): AiIndexDreamingConfig => {
+  const { neighbors: _neighbors, sweep_size: _sweepSize, ...maintenance } =
+    dreaming.maintenance ?? { enabled: false };
+  const { depth } = TIER_PRESETS[tier];
+  return {
+    ...dreaming,
+    maintenance: {
+      ...maintenance,
+      ...(depth && { neighbors: depth.neighbors, sweep_size: depth.sweepSize }),
+    },
+  };
+};
+
 const withoutBasedOn = ({
   based_on: _basedOn,
   feedback_kept_interval: _kept,
@@ -110,7 +126,7 @@ export const overwritesOf = (
   const dreamingOff =
     dreamingSetUp && aiIndex.dreaming?.enabled !== true && canDreamOf(aiIndex.dreaming);
   const withDreaming: OverwriteRow[] = dreamingOff
-    ? [{ knob: 'dreaming', now: 'Off', after: 'On' }, ...rows]
+    ? [{ knob: 'dreaming', now: offText(), after: onText() }, ...rows]
     : rows;
   const feedback = aiIndex.feedback_analysis;
   if (!dreamingSetUp && feedback?.enabled) {
@@ -282,6 +298,18 @@ export const planRunSettings = (
     nextRunAutomations = withoutBasedOnKept(nextRunAutomations);
     nextFeedback = { ...feedback, schedule: { interval: knobs.analyze_feedback_every } };
     overrides.feedback_analysis = knobs.analyze_feedback_every;
+  }
+
+  // Custom that starts from another tier than the stored one carries that tier's depth, as
+  // saving the tier first and customizing it afterwards does.
+  if (
+    budget === 'custom' &&
+    body.based_on !== undefined &&
+    body.based_on !== storedTierOf(current) &&
+    dreaming &&
+    dreamingSetUp
+  ) {
+    dreaming = applyTierDepth(dreaming, body.based_on);
   }
 
   if (dreaming && dreaming !== current.dreaming) {
