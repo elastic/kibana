@@ -10,7 +10,7 @@
 import React from 'react';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { render } from '@elastic/eui/lib/test/rtl';
+import { render } from '@elastic/eui/es/test/rtl';
 import axe, { type AxeResults } from 'axe-core';
 import { KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY } from '@kbn/discover-utils';
 import { buildDataViewMock, deepMockedFields } from '@kbn/discover-utils/src/__mocks__';
@@ -20,6 +20,7 @@ import { buildHitMock, mockUnifiedDocViewerServices } from '../../../__mocks__';
 import { setUnifiedDocViewerServices } from '../../../plugin';
 import { FieldRow } from '../field_row';
 import { GRID_COLUMN_FIELD_VALUE, TableGrid, type TableGridProps } from '../table_grid';
+import type { TableGridCellContext } from './model';
 
 setUnifiedDocViewerServices(mockUnifiedDocViewerServices);
 
@@ -113,6 +114,18 @@ describe('KbnDataGridAdapter', () => {
       renderGrid({ renderCell: ({ row }) => <span>{`Custom ${row.name}`}</span> });
 
       expect(screen.getAllByText('Custom field0')).toHaveLength(2);
+    });
+  });
+
+  describe('re-rendering', () => {
+    it('does not render the cells again when only the container width changes', () => {
+      const renderCell = jest.fn(({ row }: TableGridCellContext<FieldRow>) => row.name);
+      const { rerender } = renderGrid({ renderCell });
+      renderCell.mockClear();
+
+      rerender(<TableGrid {...defaultProps} renderCell={renderCell} containerWidth={1000} />);
+
+      expect(renderCell).not.toHaveBeenCalled();
     });
   });
 

@@ -15,7 +15,7 @@ import { TagEnhancedSavedObjectSaveModalOrigin } from './tags_saved_object_save_
 import type { DashboardSaveProps } from './tags_saved_object_save_modal_dashboard_wrapper';
 import { TagEnhancedSavedObjectSaveModalDashboard } from './tags_saved_object_save_modal_dashboard_wrapper';
 
-export type SaveProps = OriginSaveProps | DashboardSaveProps;
+type SaveProps = OriginSaveProps | DashboardSaveProps;
 
 export interface Props {
   hasLibraryItemWithTitle: HasLibraryTransforms['hasLibraryItemWithTitle'];

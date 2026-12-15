@@ -8,7 +8,10 @@
  */
 
 import { synth } from '@elastic/esql';
-import { summary } from './summary';
+import { createSummaryFromColumnsAfter } from '../summary_from_columns_after';
+import { columnsAfter } from './columns_after';
+
+const summary = createSummaryFromColumnsAfter(columnsAfter);
 
 describe('USER_AGENT > summary', () => {
   it('returns all default columns when no options are provided', () => {

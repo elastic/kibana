@@ -69,12 +69,22 @@ export interface ContextEngineDreamingWorkflowTemplateValues extends ManagedWork
   intervalMinutes: number;
   /** The AI connector id; empty for Context Engine's default model. */
   connectorId: string;
+  /**
+   * Minutes the transcript read leaves recently saved events for the next run. Only transcript
+   * dreaming uses it; when missing, it is {@link DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.
+   */
+  settleMinutes?: number;
   instructions: string;
   factTypes: Array<{ type: string; description?: string }>;
   entityTypes: Array<{ type: string; description?: string; attributes?: string[] }>;
   /** The relationship types to link; when empty, the relationships step is skipped. */
   relationshipTypes: Array<{ type: string; description?: string }>;
 }
+
+/** Keep equal to the default of the `context-engine.readSessionTranscripts` step's `settle_minutes`. */
+const DEFAULT_TRANSCRIPT_SETTLE_MINUTES = 5;
+/** Keep equal to `MAX_MAINTENANCE_LISTED_CHANGES` in `gather_maintenance.ts`. */
+const MAX_MAINTENANCE_LISTED_CHANGES = 1000;
 
 const TEMPLATE_TOKEN = /__[A-Z_]+__/g;
 
@@ -95,7 +105,7 @@ export const memoryConcurrencyKeyFor = (instanceKey: string): string =>
 export const CONTEXT_ENGINE_DREAMING_WORKFLOW = {
   id: CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 11,
+  version: 12,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(DREAMING_YAML, {
@@ -121,7 +131,7 @@ export type ContextEngineDreamingBatchWorkflowTemplateValues =
 export const CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 1,
+  version: 2,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(DREAMING_BATCH_YAML, {
@@ -150,7 +160,7 @@ export type ContextEngineTranscriptDreamingWorkflowTemplateValues =
 export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW = {
   id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 9,
+  version: 11,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(TRANSCRIPT_DREAMING_YAML, {
@@ -158,6 +168,7 @@ export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW = {
       __AI_INDEX_ID__: values.aiIndexId,
       __CONCURRENCY_KEY__: memoryConcurrencyKeyFor(values.instanceKey),
       __INTERVAL_MINUTES__: values.intervalMinutes,
+      __SETTLE_MINUTES__: values.settleMinutes ?? DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
       __BATCH_WORKFLOW_ID__: `${CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID}-${values.instanceKey}`,
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
@@ -177,7 +188,7 @@ export type ContextEngineTranscriptDreamingBatchWorkflowTemplateValues =
 export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 7,
+  version: 8,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(TRANSCRIPT_DREAMING_BATCH_YAML, {
@@ -204,7 +215,7 @@ export type ContextEngineRelationshipsWorkflowTemplateValues =
 export const CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW = {
   id: CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 5,
+  version: 6,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(RELATIONSHIPS_YAML, {
@@ -232,7 +243,7 @@ export type ContextEngineRelationshipsBatchWorkflowTemplateValues =
 export const CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 1,
+  version: 2,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(RELATIONSHIPS_BATCH_YAML, {
@@ -260,6 +271,8 @@ export interface ContextEngineMaintenanceWorkflowTemplateValues
   maintenanceIntervalMinutes: number;
   /** `report` plans changes and writes nothing; `apply` writes them. */
   maintenanceMode: 'report' | 'apply';
+  /** Slider preset for settling contradictions vs. routing them to review. Defaults to `auto`. */
+  maintenanceConflictResolution?: 'review_all' | 'conservative' | 'balanced' | 'auto';
 }
 
 /**
@@ -270,7 +283,7 @@ export interface ContextEngineMaintenanceWorkflowTemplateValues
 export const CONTEXT_ENGINE_MAINTENANCE_WORKFLOW = {
   id: CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 1,
+  version: 4,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(MAINTENANCE_YAML, {
@@ -281,6 +294,8 @@ export const CONTEXT_ENGINE_MAINTENANCE_WORKFLOW = {
       __CONNECTOR_ID__: values.connectorId,
       __INSTRUCTIONS__: values.instructions,
       __MODE__: values.maintenanceMode,
+      __CONFLICT_RESOLUTION__: values.maintenanceConflictResolution ?? 'auto',
+      __MAX_LISTED_CHANGES__: MAX_MAINTENANCE_LISTED_CHANGES,
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
 } as const satisfies ManagedWorkflowDefinition<ContextEngineMaintenanceWorkflowTemplateValues>;

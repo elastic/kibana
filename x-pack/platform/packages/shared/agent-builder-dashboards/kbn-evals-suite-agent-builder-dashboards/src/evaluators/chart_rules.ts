@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { getPanelQueries, isRecord } from '../dashboard_panels';
+import { getQuerySummary } from '@kbn/esql-utils';
+import { getDecoratedTableColumns, getPanelQueries, isRecord } from '../dashboard_panels';
 import { panelRule, type DashboardRule } from './rule_model';
 
 /**
@@ -20,6 +21,7 @@ export type ChartRuleId =
   | 'xy_legend'
   | 'pie_legend_set'
   | 'metric_colors_background'
+  | 'table_decoration'
   | 'legacy_palette'
   | 'static_color_override'
   | 'percent_format_on_0_100'
@@ -109,6 +111,13 @@ const computesPercentAsHundreds = (queries: string[], column: string): boolean =
   queries.some((query) =>
     /\b100(\.0*)?\s*\*|\*\s*100(\.0*)?\b/.test(getAssignedExpression(query, column) ?? '')
   );
+
+/**
+ * Columns any `STATS … BY` of the query groups by: the assigned name, else the expression text.
+ * It reads every `STATS`, not only the last one.
+ */
+const getGroupByColumns = (query: string): string[] =>
+  Array.from(getQuerySummary(query).grouping ?? [], ({ field }) => field);
 
 const hasAreaLayer = (config: Record<string, unknown>): boolean =>
   Array.isArray(config.layers) &&
@@ -213,6 +222,48 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
             detail: 'apply_color_to set without a color, so Lens tints it green',
             path: `metrics[${uncolored}].apply_color_to`,
           };
+    },
+  }),
+  table_decoration: panelRule('table_decoration', {
+    appliesTo: ['data_table'],
+    check: (panel) => {
+      // Only `apply_color_to` decorates a cell: a stored `color` alone renders nothing.
+      const decorated = getDecoratedTableColumns(panel) ?? [];
+      if (decorated.length === 0) {
+        return undefined;
+      }
+      // Fields an earlier `STATS` groups by are harmless here: a later `STATS` drops them unless
+      // it groups by them again, so they name no column a decoration could sit on.
+      const groupedBy = new Set(getPanelQueries(panel).flatMap(getGroupByColumns));
+      const grouped = decorated.find(({ name }) => groupedBy.has(name));
+      if (grouped) {
+        return {
+          detail: `decorates "${grouped.name}", which the query groups by`,
+          path: `${grouped.path}.apply_color_to`,
+        };
+      }
+      if (decorated.length > 1) {
+        return {
+          detail: `decorates ${decorated.length} columns (${decorated
+            .map(({ name }) => name)
+            .join(', ')}); at most one`,
+          path: `${decorated[1].path}.apply_color_to`,
+        };
+      }
+      // `color` may be omitted, and a decorated column without a palette is exported as `auto`.
+      // Both leave the colors to Lens's defaults.
+      // Progress bars are left out: the table guidance has no rule for their color yet.
+      const uncolored = decorated.find(
+        ({ entry: { apply_color_to: applyColorTo, color } }) =>
+          applyColorTo !== 'progress_bar' &&
+          (color === undefined || (isRecord(color) && color.type === 'auto'))
+      );
+      return uncolored
+        ? {
+            detail: `"${uncolored.name}" is decorated without a color, so Lens applies its default palette`,
+            path: `${uncolored.path}.apply_color_to`,
+          }
+        : undefined;
     },
   }),
   legacy_palette: panelRule('legacy_palette', {

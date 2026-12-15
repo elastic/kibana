@@ -10,6 +10,11 @@ tags:
   - scheduled
 settings:
   timeout: '30m'
+  max-step-size: '10mb'
+  liquid:
+    parseLimit: 150000
+    renderLimit: 2000
+    memoryLimit: 30000000
   concurrency:
     key: __CONCURRENCY_KEY__
     strategy: queue
@@ -182,6 +187,7 @@ steps:
     steps:
       - name: batches
         type: parallel
+        mode: fail-fast
         foreach: >-
           {%- assign batches = "" | split: "" -%}
           {%- assign audiences = variables.items | group_by_exp: "item", "item.permissions | json" -%}
@@ -204,6 +210,7 @@ steps:
 
       - name: tally
         type: foreach
+        max-iterations: 100
         foreach: '{{ steps.batches.output.results | json }}'
         steps:
           - name: add_batch

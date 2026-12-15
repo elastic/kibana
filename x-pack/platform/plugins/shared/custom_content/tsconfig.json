@@ -36,7 +36,9 @@
     "@kbn/esql-types",
     "@kbn/i18n-react",
     "@kbn/inspector-plugin",
-    "@kbn/unified-tabs"
+    "@kbn/unified-tabs",
+    "@kbn/esql-controls-utils",
+    "@kbn/discover-utils"
   ],
   "exclude": ["target/**/*"]
 }

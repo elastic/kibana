@@ -11,14 +11,14 @@ import { useEffect, useState } from 'react';
 import { useHistory } from 'react-router-dom';
 import type { TimefilterContract } from '@kbn/data-plugin/public';
 import { type SavedQuery } from '@kbn/data-plugin/public';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import {
   createKbnUrlStateStorage,
   syncState,
   useContainerSelector,
   createStateContainer,
   createStateContainerReactHelpers,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 
 import * as t from 'io-ts';
 import { datemathStringRt } from '@kbn/io-ts-utils';

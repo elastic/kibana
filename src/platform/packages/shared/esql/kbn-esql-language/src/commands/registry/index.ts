@@ -48,6 +48,7 @@ import { tsInfoCommand } from './ts_info';
 import { highlightCommand } from './highlight';
 import { denseVectorCommand } from './dense_vector';
 import { fillNullCommand } from './fillnull';
+import { intoCommand } from './into';
 
 const esqlCommandRegistry = new CommandRegistry();
 
@@ -91,6 +92,7 @@ const baseCommands = [
   highlightCommand,
   denseVectorCommand,
   fillNullCommand,
+  intoCommand,
 ];
 
 baseCommands.forEach((command) => {

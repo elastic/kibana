@@ -55,6 +55,12 @@ const mobileRoutePath = (
 export const mobileKpisPath = (serviceName: string, query: Record<string, string> = {}): string =>
   mobileRoutePath(serviceName, 'kpis', query);
 
+/** The filter options route of a mobile application in `TIME_RANGE`. */
+export const mobileFilterOptionsPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'filter_options', query);
+
 /** The release health route of a mobile application in `TIME_RANGE`. */
 export const mobileReleasesPath = (
   serviceName: string,
@@ -89,6 +95,12 @@ export const mobileFreezesPath = (
   serviceName: string,
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'freezes', query);
+
+/** The freeze rates route of a mobile application in `TIME_RANGE`. */
+export const mobileFreezeRatesPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'freeze_rates', query);
 
 export const APPLICATIONS_IN_TIME_RANGE_PATH = `${APPLICATIONS_PATH}?start=${TIME_RANGE.rangeFrom}&end=${TIME_RANGE.rangeTo}`;
 

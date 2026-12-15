@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { AnyIDataStreamClient, ClientSearchRequest } from '@kbn/data-streams';
 import type { EvaluationScoreDocument, IngestScoresRequestBody } from '@kbn/evals-common';
@@ -122,7 +122,8 @@ const toEvaluationScoreDocuments = (
 export class EvaluationScoreService {
   constructor(
     private readonly logger: Logger,
-    private readonly coreDataStreams: DataStreamsStart
+    private readonly coreDataStreams: DataStreamsStart,
+    private readonly esClient: ElasticsearchClient
   ) {}
 
   private async getClient(): Promise<AnyIDataStreamClient> {
@@ -134,7 +135,30 @@ export class EvaluationScoreService {
     return client.search(request);
   }
 
-  async write(request: IngestScoresRequestBody, spaceIds: string[]): Promise<WriteResult> {
+  /** Makes every score written so far searchable, including those written with `waitForRefresh: false`. */
+  async refresh(): Promise<void> {
+    const { _shards: shards } = await this.esClient.indices.refresh({
+      index: EvaluationIndices.SCORES,
+      // Nothing to refresh before the first score is written.
+      ignore_unavailable: true,
+      allow_no_indices: true,
+    });
+    // The refresh API answers 200 even when some shards fail, leaving their scores unsearchable.
+    if (shards && shards.failed > 0) {
+      const reasons = (shards.failures ?? []).map(({ reason }) => reason.reason ?? reason.type);
+      throw new Error(
+        `Refreshing evaluation scores failed on ${shards.failed} of ${shards.total} shards${
+          reasons.length > 0 ? `: ${reasons.join(', ')}` : ''
+        }`
+      );
+    }
+  }
+
+  async write(
+    request: IngestScoresRequestBody,
+    spaceIds: string[],
+    { waitForRefresh = true }: { waitForRefresh?: boolean } = {}
+  ): Promise<WriteResult> {
     if (request.scores.length === 0) {
       return { ingested: 0, conflicted: 0, failed: [] };
     }
@@ -144,7 +168,7 @@ export class EvaluationScoreService {
     const client = await this.getClient();
     const response = await client.create({
       documents,
-      refresh: 'wait_for',
+      refresh: waitForRefresh ? 'wait_for' : false,
     });
 
     let conflicted = 0;

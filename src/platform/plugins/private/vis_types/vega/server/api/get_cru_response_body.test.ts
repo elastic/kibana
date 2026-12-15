@@ -59,7 +59,7 @@ describe('getVegaCRUResponseBody', () => {
 
     test('throws a server error when the spec is invalid', () => {
       expectServerError(
-        getSavedObject({ title: 'Vega chart', spec: { format: 'hjson', value: '' } })
+        getSavedObject({ title: 'Vega chart', spec: { format: 'json', value: 'not-an-object' } })
       );
     });
 

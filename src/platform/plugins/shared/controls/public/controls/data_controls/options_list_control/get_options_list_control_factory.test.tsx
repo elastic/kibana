@@ -12,13 +12,39 @@ import type { DataView } from '@kbn/data-views-plugin/common';
 import { createStubDataView } from '@kbn/data-views-plugin/common/data_view.stub';
 import { waitFor } from '@testing-library/react';
 
-import { dataViewsService } from '../../../services/kibana_services';
+import { coreServices, dataViewsService } from '../../../services/kibana_services';
 import { getMockedFinalizeApi } from '../../mocks/control_mocks';
 import { getOptionsListControlFactory } from './get_options_list_control_factory';
-import type { OptionsListDSLControlState } from '@kbn/controls-schemas';
+import type { DataControlState, OptionsListDSLControlState } from '@kbn/controls-schemas';
 import { optionsListDSLControlSchema } from '@kbn/controls-schemas';
 import { firstValueFrom, of } from 'rxjs';
+import { EsqlSource } from '@kbn/data-source';
+import type { FilterableSource } from '@kbn/data-source';
 import type { OptionsListControlApi } from './types';
+
+interface EditorParams {
+  initialState: Partial<DataControlState>;
+  onUpdate: (state: Partial<DataControlState>) => void;
+}
+const mockOpenDataControlEditor = jest.fn<void, [EditorParams]>();
+jest.mock('../open_data_control_editor', () => ({
+  openDataControlEditor: (params: EditorParams) => mockOpenDataControlEditor(params),
+}));
+const getEditorParams = (): EditorParams => {
+  const params = mockOpenDataControlEditor.mock.lastCall?.[0];
+  if (!params) throw new Error('The editor was not opened');
+  return params;
+};
+
+const mockGetESQLSingleColumnValues = jest.fn();
+jest.mock('../../../../common/options_list/get_esql_single_column_values', () => {
+  const fn = (...args: unknown[]) => mockGetESQLSingleColumnValues(...args);
+  fn.isSuccess = (result: unknown) => !!result && 'column' in (result as Record<string, unknown>);
+  fn.isMultiColumnError = () => false;
+  fn.hasNoResults = () => false;
+  fn.isNumericResult = () => false;
+  return { getESQLSingleColumnValues: fn };
+});
 
 describe('Options List Control Api', () => {
   const uuid = 'myControl1';
@@ -272,6 +298,55 @@ describe('Options List Control Api', () => {
     });
   });
 
+  describe('required selections', () => {
+    let fetchSpy: jest.SpyInstance;
+
+    beforeAll(() => {
+      dataViewsService.get = jest.fn().mockImplementation(getDataView);
+    });
+
+    beforeEach(() => {
+      // a failed suggestions request is a blocking error, so make sure requests succeed
+      fetchSpy = jest.spyOn(coreServices.http, 'fetch').mockResolvedValue({
+        suggestions: [],
+        totalCardinality: 0,
+      });
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+    });
+
+    const buildWithState = (state: Partial<OptionsListDSLControlState>) =>
+      factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_DSL_OPTIONS_LIST_STATE,
+          data_view_id: 'myDataViewId',
+          field_name: 'myFieldName',
+          ...state,
+        } as OptionsListDSLControlState,
+        finalizeApi,
+        uuid,
+        parentApi: {},
+      });
+
+    test.each([
+      ['required with no selection', { required: true }, true],
+      ['required with selected options', { required: true, selected_options: ['a'] }, false],
+      ['required with exists selected', { required: true, exists_selected: true }, false],
+      ['not required with no selection', { required: false }, false],
+    ])('Factory - isAwaitingFilters is correct for %s', (_, state, expected) => {
+      expect(factory.isAwaitingFilters?.(state as OptionsListDSLControlState)).toBe(expected);
+    });
+
+    test('has a blocking error when the suggestions request fails, so that it is not waited on', async () => {
+      fetchSpy.mockRejectedValue(new Error('suggestions failed'));
+      const { api } = await buildWithState({ required: true });
+      await waitFor(() => expect(api.blockingError$?.value?.message).toBe('suggestions failed'));
+    });
+  });
+
   describe('unsaved changes', () => {
     test('should have unsaved changes when there are changes', async () => {
       const lastSavedState = optionsListDSLControlSchema.parse({
@@ -390,6 +465,152 @@ describe('Options List Control Api', () => {
         parentApi: {},
       });
       expect(() => api.cancelRequests()).not.toThrow();
+    });
+  });
+
+  describe('clearing the selections', () => {
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const fieldControlState = optionsListDSLControlSchema.parse({
+      values_source: ControlValuesSource.FIELD,
+      data_view_id: 'savedDataViewId',
+      field_name: 'myFieldName',
+      selected_options: ['saved option'],
+    });
+    const queryControlState = optionsListDSLControlSchema.parse({
+      values_source: ControlValuesSource.ESQL,
+      esql_query: 'FROM logs | KEEP savedColumn',
+      selected_options: ['saved option'],
+    });
+
+    let forDataset: jest.SpyInstance;
+    beforeEach(() => {
+      dataViewsService.get = jest
+        .fn()
+        .mockImplementation(async (id: string) =>
+          Object.assign(await getDataView('myDataViewId'), { id })
+        );
+      const esqlSource: FilterableSource = {
+        kind: 'esql',
+        id: 'esqlDatasetId',
+        title: 'logs',
+        fields: [],
+        getFieldByName: (name: string) => ({ name, type: 'string' }),
+        isTimeBased: () => false,
+      };
+      forDataset = jest.spyOn(EsqlSource, 'forDataset').mockResolvedValue({
+        kind: 'esql',
+        toFilterableSource: async () => esqlSource,
+      } as unknown as EsqlSource);
+      mockGetESQLSingleColumnValues.mockImplementation(async ({ query }: { query: string }) => ({
+        values: ['saved option'],
+        column: { name: query.includes('savedColumn') ? 'savedColumn' : 'otherColumn' },
+      }));
+    });
+    afterEach(() => {
+      forDataset.mockRestore();
+    });
+
+    const buildControl = async (
+      initialState: OptionsListDSLControlState,
+      lastSavedState: OptionsListDSLControlState = initialState
+    ) => {
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState,
+        finalizeApi,
+        uuid,
+        parentApi: {
+          lastSavedStateForChild$: () => of(lastSavedState),
+          getLastSavedStateForChild: () => lastSavedState,
+        },
+      });
+      await flush();
+      return api;
+    };
+
+    describe('when the editor saves', () => {
+      const saveEditor = async (
+        state: OptionsListDSLControlState,
+        edit: Partial<DataControlState>
+      ) => {
+        const api = await buildControl(state);
+        await api.onEdit();
+        const { initialState, onUpdate } = getEditorParams();
+        onUpdate({ ...initialState, ...edit });
+        await flush();
+        return api.serializeState().selected_options;
+      };
+
+      test('clears them for another field', async () => {
+        expect(await saveEditor(fieldControlState, { field_name: 'otherField' })).toEqual([]);
+      });
+
+      test('clears them for a query that returns another column', async () => {
+        expect(
+          await saveEditor(queryControlState, {
+            esql_query: 'FROM logs | KEEP otherColumn',
+            field_name: 'otherColumn',
+          })
+        ).toEqual([]);
+      });
+
+      test('keeps them when the source and the field stay the same', async () => {
+        expect(await saveEditor(fieldControlState, { title: 'Another title' })).toEqual([
+          'saved option',
+        ]);
+      });
+
+      test('keeps them when only the text of the query changes', async () => {
+        expect(
+          await saveEditor(queryControlState, {
+            esql_query: 'FROM logs | KEEP savedColumn | SORT savedColumn',
+          })
+        ).toEqual(['saved option']);
+      });
+    });
+
+    describe('when the saved state is restored', () => {
+      const resetTo = async (
+        initialState: OptionsListDSLControlState,
+        lastSavedState: OptionsListDSLControlState
+      ) => {
+        const api = await buildControl(initialState, lastSavedState);
+        await api.applySerializedState(lastSavedState);
+        await flush();
+        return api.serializeState();
+      };
+
+      test('keeps the saved selections of a field control whose data view changes', async () => {
+        const state = await resetTo(
+          { ...fieldControlState, data_view_id: 'otherDataViewId', selected_options: [] },
+          fieldControlState
+        );
+
+        expect(state).toEqual(
+          expect.objectContaining({
+            data_view_id: 'savedDataViewId',
+            selected_options: ['saved option'],
+          })
+        );
+      });
+
+      test('keeps the saved selections of a query control whose column changes', async () => {
+        const state = await resetTo(
+          {
+            ...queryControlState,
+            esql_query: 'FROM logs | KEEP otherColumn',
+            selected_options: [],
+          },
+          queryControlState
+        );
+
+        expect(state).toEqual(
+          expect.objectContaining({
+            esql_query: 'FROM logs | KEEP savedColumn',
+            selected_options: ['saved option'],
+          })
+        );
+      });
     });
   });
 });

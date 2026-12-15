@@ -26,3 +26,7 @@ const DURATION_UNITS: Readonly<Record<HistogramInterval['unit'], string>> = {
  */
 export const toEsqlDuration = ({ value, unit }: HistogramInterval): ESQLAstExpression =>
   esql.exp(`${value} ${DURATION_UNITS[unit]}${value === 1 ? '' : 's'}`);
+
+/** `part` over `total`, clamped to [0, 1] for `COUNT_DISTINCT` estimates; `null` without a total. */
+export const shareOf = (total: number, part: number): number | null =>
+  total > 0 ? Math.min(Math.max(0, part), total) / total : null;

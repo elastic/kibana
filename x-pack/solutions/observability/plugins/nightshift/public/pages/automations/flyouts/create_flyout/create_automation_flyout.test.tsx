@@ -8,6 +8,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
+import { NIGHTSHIFT_EBT_ACTIONS } from '../../../../common/ebt_constants';
 import { CreateAutomationFlyout } from './create_automation_flyout';
 import { useCreateAutomation } from '../../../../data/automations/use_automations';
 
@@ -265,6 +266,14 @@ describe('CreateAutomationFlyout', () => {
         'Alert triage has not been saved. If you leave now, this draft will be discarded.'
       )
     ).toBeInTheDocument();
+    expect(screen.getByText('Keep editing').closest('button')).toHaveAttribute(
+      'data-ebt-action',
+      NIGHTSHIFT_EBT_ACTIONS.KEEP_EDITING_AUTOMATION_DRAFT
+    );
+    expect(screen.getByText('Discard').closest('button')).toHaveAttribute(
+      'data-ebt-action',
+      NIGHTSHIFT_EBT_ACTIONS.DISCARD_AUTOMATION_DRAFT
+    );
     fireEvent.click(screen.getByText('Keep editing'));
     expect(onClose).not.toHaveBeenCalled();
 

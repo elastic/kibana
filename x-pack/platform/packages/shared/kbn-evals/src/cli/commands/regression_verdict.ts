@@ -72,11 +72,13 @@ export const parseRegressionReportConfig = (json: string): RegressionReportConfi
     throw new Error('the gates file must hold an object with "defaults" and/or "evaluators".');
   }
   for (const key of Object.keys(parsed)) {
-    if (key !== 'defaults' && key !== 'evaluators') {
-      throw new Error(`unknown top-level key "${key}" (known: defaults, evaluators).`);
+    if (key !== 'defaults' && key !== 'evaluators' && key !== 'excludeEvaluators') {
+      throw new Error(
+        `unknown top-level key "${key}" (known: defaults, evaluators, excludeEvaluators).`
+      );
     }
   }
-  const raw = parsed as { defaults?: unknown; evaluators?: unknown };
+  const raw = parsed as { defaults?: unknown; evaluators?: unknown; excludeEvaluators?: unknown };
 
   const defaults: RegressionReportThresholds = {
     ...DEFAULT_REGRESSION_REPORT_CONFIG.defaults,
@@ -101,7 +103,25 @@ export const parseRegressionReportConfig = (json: string): RegressionReportConfi
     }
   }
 
-  return { defaults, evaluators };
+  let excludeEvaluators: string[] | undefined;
+  if (raw.excludeEvaluators !== undefined) {
+    if (
+      !Array.isArray(raw.excludeEvaluators) ||
+      raw.excludeEvaluators.some((name) => typeof name !== 'string' || name.length === 0)
+    ) {
+      throw new Error('"excludeEvaluators" must be an array of evaluator names.');
+    }
+    excludeEvaluators = raw.excludeEvaluators;
+    for (const name of excludeEvaluators) {
+      if (evaluators?.[name]) {
+        throw new Error(
+          `"excludeEvaluators" lists "${name}" which also has "evaluators" thresholds; drop one.`
+        );
+      }
+    }
+  }
+
+  return { defaults, evaluators, excludeEvaluators };
 };
 
 /**
@@ -141,6 +161,22 @@ const formatGateChange = (relativeChange: number | null): string =>
   relativeChange == null ? '—' : `${(relativeChange * 100).toFixed(1)}% worse`;
 
 /**
+ * Evaluator names configured in per-evaluator thresholds or exclusions that match no
+ * compared slice. The names are matched as literal strings, so a renamed evaluator
+ * silently drops its override or exclusion and falls back to the default gates; the
+ * mismatch must therefore be surfaced wherever the report is.
+ */
+export const findUnmatchedGateNames = (
+  config: RegressionReportConfig,
+  results: Array<{ evaluatorName: string }>
+): string[] => {
+  const present = new Set(results.map(({ evaluatorName }) => evaluatorName));
+  return [...Object.keys(config.evaluators ?? {}), ...(config.excludeEvaluators ?? [])]
+    .filter((name) => !present.has(name))
+    .sort();
+};
+
+/**
  * The regression verdict for the PR comment: the headline answer ("regression or not")
  * ahead of the full comparison table, listing only the slices that tripped a gate.
  * Report-only — the verdict never fails the command. Baseline (dataset, evaluator) slices absent from the
@@ -151,8 +187,13 @@ export const formatRegressionReportMarkdown = (
   report: RegressionReport,
   {
     missingBaselineSlices = [],
+    unmatchedGateNames = [],
     config,
-  }: { missingBaselineSlices?: string[]; config?: RegressionReportConfig } = {}
+  }: {
+    missingBaselineSlices?: string[];
+    unmatchedGateNames?: string[];
+    config?: RegressionReportConfig;
+  } = {}
 ): string => {
   const lines: string[] = [];
   if (report.verdict === 'fail') {
@@ -172,13 +213,63 @@ export const formatRegressionReportMarkdown = (
     // Full precision, trimmed: a 0.5% threshold rounded to "1%" would contradict the
     // verdicts computed right above it.
     const pct = (fraction: number): string => `${parseFloat((fraction * 100).toFixed(4))}%`;
+    const overrides = Object.entries(config.evaluators ?? {});
+    lines.push('');
+    if (overrides.length === 0) {
+      lines.push(
+        `_Gates: fail at a >=${pct(failRelativeChange)} significant worsening ` +
+          `(p < ${alpha}), warn at >=${pct(warnRelativeChange)} or any significant ` +
+          `worsening. The comparison table below marks significance at ` +
+          `p < ${DEFAULT_SIGNIFICANCE_THRESHOLD}, independently of these gates._`
+      );
+    } else {
+      // With overrides, the defaults alone would misstate what gated most slices: list
+      // the effective thresholds per evaluator instead of summarizing one pair.
+      lines.push(
+        `_Gates: a slice fails at or above its fail threshold together with ` +
+          `significance, and warns at or above its warn threshold or on any significant ` +
+          `worsening — effective thresholds per evaluator below. The comparison table ` +
+          `marks significance at p < ${DEFAULT_SIGNIFICANCE_THRESHOLD}, independently of ` +
+          `these gates._`
+      );
+      lines.push('');
+      lines.push('<details>');
+      lines.push('<summary>Gate thresholds</summary>');
+      lines.push('');
+      lines.push('| Evaluator | Warn ≥ | Fail ≥ | p < |');
+      lines.push('|---|---|---|---|');
+      for (const [name, thresholds] of overrides) {
+        lines.push(
+          `| ${escapeTableCell(name)} | ${pct(
+            thresholds.warnRelativeChange ?? warnRelativeChange
+          )} | ${pct(thresholds.failRelativeChange ?? failRelativeChange)} | ${
+            thresholds.alpha ?? alpha
+          } |`
+        );
+      }
+      lines.push(
+        `| _any other evaluator_ | ${pct(warnRelativeChange)} | ${pct(
+          failRelativeChange
+        )} | ${alpha} |`
+      );
+      lines.push('');
+      lines.push('</details>');
+    }
+    if (config.excludeEvaluators?.length) {
+      lines.push('');
+      lines.push(
+        `_Excluded from gating (shown in the comparison table, never warn or fail): ` +
+          `${config.excludeEvaluators.map((name) => `\`${name}\``).join(', ')}._`
+      );
+    }
+  }
+  if (unmatchedGateNames.length > 0) {
     lines.push('');
     lines.push(
-      `_Gates: fail at a >=${pct(failRelativeChange)} significant worsening ` +
-        `(p < ${alpha}), warn at >=${pct(warnRelativeChange)} or any significant ` +
-        `worsening${config.evaluators ? ', with per-evaluator overrides' : ''}. The comparison ` +
-        `table below marks significance at p < ${DEFAULT_SIGNIFICANCE_THRESHOLD}, independently ` +
-        `of these gates._`
+      `> **Warning**: gate config entries ${unmatchedGateNames
+        .map((name) => `\`${name}\``)
+        .join(', ')} match no compared slice — a renamed evaluator drops its override ` +
+        `or exclusion silently and falls back to the default gates.`
     );
   }
   if (missingBaselineSlices.length > 0) {
@@ -211,7 +302,15 @@ export const formatRegressionReportMarkdown = (
 export const logRegressionReport = (
   log: SomeDevLog,
   report: RegressionReport,
-  { missingBaselineSlices = [] }: { missingBaselineSlices?: string[] } = {}
+  {
+    missingBaselineSlices = [],
+    unmatchedGateNames = [],
+    config,
+  }: {
+    missingBaselineSlices?: string[];
+    unmatchedGateNames?: string[];
+    config?: RegressionReportConfig;
+  } = {}
 ): void => {
   const summary = `Regression gates (report-only): ${report.verdict.toUpperCase()} — ${
     report.regressions.length
@@ -222,6 +321,15 @@ export const logRegressionReport = (
     log.warning(summary);
   } else {
     log.info(summary);
+  }
+  if (config?.excludeEvaluators?.length) {
+    log.info(`  Excluded from gating (reported only): ${config.excludeEvaluators.join(', ')}`);
+  }
+  if (unmatchedGateNames.length > 0) {
+    log.warning(
+      `  Gate config entries matching no compared slice (renamed evaluator?): ` +
+        unmatchedGateNames.join(', ')
+    );
   }
   if (missingBaselineSlices.length > 0) {
     log.warning(

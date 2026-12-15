@@ -8,6 +8,10 @@
  */
 
 // GenAI OTel semantic conventions (EDOT/OTel-native ingest: attributes.* prefix)
+export const ATTRIBUTE_GEN_AI_AGENT_NAME = 'attributes.gen_ai.agent.name';
+export const ATTRIBUTE_GEN_AI_AGENT_ID = 'attributes.gen_ai.agent.id';
+export const ATTRIBUTE_GEN_AI_AGENT_VERSION = 'attributes.gen_ai.agent.version';
+export const ATTRIBUTE_GEN_AI_AGENT_DESCRIPTION = 'attributes.gen_ai.agent.description';
 export const ATTRIBUTE_GEN_AI_OPERATION_NAME = 'attributes.gen_ai.operation.name';
 export const ATTRIBUTE_GEN_AI_PROVIDER_NAME = 'attributes.gen_ai.provider.name';
 export const ATTRIBUTE_GEN_AI_SYSTEM = 'attributes.gen_ai.system';

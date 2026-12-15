@@ -52,7 +52,7 @@ const BOUNCE_RATE_LABEL = i18n.translate(
 
 const DRILLDOWN_NOTE = i18n.translate('xpack.digitalExperience.overview.entryPages.drilldownNote', {
   defaultMessage:
-    'The Sessions tab has no filter for the device or the app version, nor for several browsers, systems or countries, so a page opens its sessions from all of them.',
+    'The Sessions tab has no filter for the device or the app version, so a page opens sessions across all devices and versions.',
 });
 
 const SESSIONS_TAB_LINK = i18n.translate(

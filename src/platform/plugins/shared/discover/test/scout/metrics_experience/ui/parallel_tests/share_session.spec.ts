@@ -47,7 +47,7 @@ const FILTERED_QUERY = `${testData.ESQL_QUERIES.TS} | WHERE ${FIRST_DIMENSION} =
 // Narrower than DEFAULT_TIME_RANGE so the restored range is distinguishable from the default.
 const SHARED_TIME_RANGE = {
   from: 'Jan 1, 2025 @ 00:00:00.000',
-  to: 'Mar 31, 2025 @ 23:59:59.000',
+  to: 'Jan 1, 2025 @ 12:00:00.000',
 };
 
 spaceTest.describe(

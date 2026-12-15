@@ -45,6 +45,8 @@
     "@kbn/ui-actions-plugin",
     "@kbn/ftr-llm-proxy",
     "@kbn/ui-callout",
+    "@kbn/lens-plugin",
+    "@kbn/lens-embeddable-utils",
   ],
   "exclude": ["target/**/*"]
 }

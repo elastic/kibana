@@ -82,7 +82,6 @@ import {
 import {
   ADD_CANVAS_ELEMENT_TRIGGER,
   AGG_BASED_VISUALIZATION_TRIGGER,
-  ON_OPEN_PANEL_MENU,
   DASHBOARD_VISUALIZATION_PANEL_TRIGGER,
   IN_APP_EMBEDDABLE_EDIT_TRIGGER,
   VISUALIZE_EDITOR_TRIGGER,
@@ -716,8 +715,17 @@ export class LensPlugin {
       VISUALIZE_EDITOR_TRIGGER,
       ACTION_CONVERT_TO_LENS,
       async () => {
-        const { visualizeTSVBAction } = await import('./async_services');
-        return visualizeTSVBAction(core.application);
+        const { convertToLensActionFactory } = await import('./async_services');
+        const action = convertToLensActionFactory(
+          ACTION_CONVERT_TO_LENS,
+          i18n.translate('xpack.lens.visualizeTSVBLegend', {
+            defaultMessage: 'Visualize TSVB chart',
+          }),
+          i18n.translate('xpack.lens.TSVBLabel', {
+            defaultMessage: 'TSVB',
+          })
+        );
+        return action(core.application);
       }
     );
 
@@ -787,22 +795,6 @@ export class LensPlugin {
     startDependencies.uiActions.attachAction(FEATURED_ADD_PANEL_TRIGGER, 'addLensPanelAction');
 
     startDependencies.uiActions.attachAction(ADD_CANVAS_ELEMENT_TRIGGER, 'addLensPanelAction');
-
-    const discoverLocator = startDependencies.share?.url.locators.get('DISCOVER_APP_LOCATOR');
-    if (discoverLocator) {
-      startDependencies.uiActions.addTriggerActionAsync(
-        ON_OPEN_PANEL_MENU,
-        'ACTION_OPEN_IN_DISCOVER',
-        async () => {
-          const { createOpenInDiscoverAction } = await import('./async_services');
-          return createOpenInDiscoverAction(
-            discoverLocator,
-            startDependencies.dataViews,
-            this.hasDiscoverAccess
-          );
-        }
-      );
-    }
 
     const navigateToPrefilledEditor: LensPublicStart['navigateToPrefilledEditor'] = (
       input,

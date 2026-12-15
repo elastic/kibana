@@ -16,6 +16,7 @@ import {
   type ConnectorRef,
 } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { getInitialSandboxConnector } from './initial_sandbox_connector';
+import { getSandboxConnectorFlyoutProps } from './sandbox_connector_flyout_props';
 
 export function useAddConnectorFlyout({
   onCreated,
@@ -37,6 +38,7 @@ export function useAddConnectorFlyout({
       initialConnector: getInitialSandboxConnector(addingType),
       onClose: () => setAddingType(undefined),
       hideSuccessToast: true,
+      ...getSandboxConnectorFlyoutProps(addingType.id),
       onTestConnector: noop,
       onConnectorCreated: (connector) => {
         assign(connector);
