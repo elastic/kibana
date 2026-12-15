@@ -429,7 +429,7 @@ export class ExceptionListClient {
       );
     }
 
-    const existingItem = await this.getEndpointListOnlyItem({
+    const existingItem = await this.getItemIfEndpointException({
       id: updatedItem.id,
       itemId: updatedItem.itemId,
     });
@@ -463,7 +463,7 @@ export class ExceptionListClient {
       );
     }
 
-    return this.getEndpointListOnlyItem({ id, itemId });
+    return this.getItemIfEndpointException({ id, itemId });
   };
 
   /**
@@ -471,7 +471,7 @@ export class ExceptionListClient {
    * list. The endpoint list APIs must not read, change or delete items of other lists (for example
    * the endpoint artifact lists), so such items are treated as not found.
    */
-  private getEndpointListOnlyItem = async ({
+  private getItemIfEndpointException = async ({
     id,
     itemId,
   }: {
@@ -951,7 +951,7 @@ export class ExceptionListClient {
       );
     }
 
-    const existingItem = await this.getEndpointListOnlyItem({ id, itemId });
+    const existingItem = await this.getItemIfEndpointException({ id, itemId });
     if (existingItem == null) {
       return null;
     }
