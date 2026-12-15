@@ -7,6 +7,7 @@
 
 import { useMemo, useRef } from 'react';
 import type { CoreStart } from '@kbn/core/public';
+import { DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS } from '@kbn/data-plugin/common';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import { getEsqlColumns, getEsqlPolicies, getESQLSources } from '@kbn/esql-utils';
@@ -63,7 +64,7 @@ export function useWorkflowEsqlCallbacks({
         });
       },
       getPolicies: () => getEsqlPolicies(http),
-      getPreferences: async () => ({ dateHistogramMaxBuckets: 50 }),
+      getPreferences: async () => ({ dateHistogramMaxBuckets: DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS }),
       getLicense,
     } satisfies ESQLCallbacks;
   }, [http, application, data]);

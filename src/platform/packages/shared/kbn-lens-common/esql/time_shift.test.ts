@@ -66,6 +66,15 @@ describe('time_shift_utils', () => {
       ).toBe('10800s');
     });
 
+    it('should keep the shift unrounded when the range is empty', () => {
+      const dateRange = { fromDate: dateString, toDate: dateString };
+
+      expect(resolveTimeShift(`startAt(${shiftedDate})`, dateRange, utc)).toBe('175300s');
+      expect(() =>
+        resolveTimeShift('previous', dateRange, { ...utc, hasDateHistogram: true })
+      ).not.toThrow();
+    });
+
     it('should always include the passed date in the computed interval', () => {
       const dateRange = getDateRange();
       for (const anchor of ['startAt', 'endAt']) {
