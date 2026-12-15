@@ -103,7 +103,7 @@ spaceTest.describe(
             CASE_DESCRIPTION
           );
           await indicatorsPage.openCaseFromToast();
-          caseIds.add(indicatorsPage.getOpenCaseId());
+          caseIds.add(await indicatorsPage.getOpenCaseId());
 
           await expect(
             indicatorsPage.indicatorAttachmentsWith([...ATTACHMENT_TEXTS, name])
@@ -117,7 +117,7 @@ spaceTest.describe(
           await indicatorsPage.selectCase(existingCaseId);
           await indicatorsPage.openCaseFromToast();
 
-          expect(indicatorsPage.getOpenCaseId()).toBe(existingCaseId);
+          expect(await indicatorsPage.getOpenCaseId()).toBe(existingCaseId);
           await expect(indicatorsPage.indicatorAttachments).toHaveCount(1);
           await expect(
             indicatorsPage.indicatorAttachmentsWith([...ATTACHMENT_TEXTS, name])
@@ -142,7 +142,7 @@ spaceTest.describe(
             CASE_DESCRIPTION
           );
           await indicatorsPage.openCaseFromToast();
-          newCaseId = indicatorsPage.getOpenCaseId();
+          newCaseId = await indicatorsPage.getOpenCaseId();
           caseIds.add(newCaseId);
 
           await expect(
@@ -161,7 +161,7 @@ spaceTest.describe(
             await indicatorsPage.selectCase(newCaseId);
             await indicatorsPage.openCaseFromToast();
 
-            expect(indicatorsPage.getOpenCaseId()).toBe(newCaseId);
+            expect(await indicatorsPage.getOpenCaseId()).toBe(newCaseId);
             await expect(indicatorsPage.indicatorAttachments).toHaveCount(2);
             await expect(
               indicatorsPage.indicatorAttachmentsWith([...ATTACHMENT_TEXTS, name])

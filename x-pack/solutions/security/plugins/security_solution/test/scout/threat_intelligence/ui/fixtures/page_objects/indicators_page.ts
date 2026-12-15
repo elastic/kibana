@@ -6,7 +6,7 @@
  */
 
 import type { Locator, ScoutPage } from '@kbn/scout-security';
-import { APP_LOAD_TIMEOUT_MS } from '@kbn/scout-security';
+import { APP_LOAD_TIMEOUT_MS, SecurityCasesPage } from '@kbn/scout-security';
 import { INDICATOR_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
 
 const INDICATORS_APP = 'security/threat_intelligence/indicators';
@@ -22,44 +22,27 @@ const toTimerangeParam = ({ from, to }: AbsoluteTimeRange): string => {
 };
 
 /**
- * Threat intelligence indicators page: the indicators grid, its row actions and the IOC flyout,
- * plus the Cases plugin's case selector, create-case form and case view that "Add to case" opens.
+ * Threat intelligence indicators page: the indicators grid, its row actions and the IOC flyout.
+ * The case selector, create-case form and case view that "Add to case" opens come from the
+ * shared {@link SecurityCasesPage}.
  */
 export class IndicatorsPage {
   readonly table: Locator;
   readonly tableAddToCaseItem: Locator;
   readonly flyoutTakeActionButton: Locator;
   readonly flyoutAddToCaseItem: Locator;
-
-  readonly selectCaseModal: Locator;
-  readonly createNewCaseFromModalButton: Locator;
-  readonly createCaseNameInput: Locator;
-  readonly createCaseDescriptionInput: Locator;
-  readonly createCaseSubmitButton: Locator;
-  readonly caseToastLink: Locator;
-  readonly caseViewTabs: Locator;
   readonly indicatorAttachments: Locator;
+  private readonly cases: SecurityCasesPage;
 
   constructor(private readonly page: ScoutPage) {
+    this.cases = new SecurityCasesPage(page);
     this.table = page.testSubj.locator('tiIndicatorsTable');
     this.tableAddToCaseItem = page.testSubj.locator('tiIndicatorTableAddToCaseContextMenu');
     this.flyoutTakeActionButton = page.testSubj
       .locator('tiIndicatorFlyoutTakeActionButton')
       .getByRole('button', { name: 'Take action' });
     this.flyoutAddToCaseItem = page.testSubj.locator('tiIndicatorFlyoutAddToCaseContextMenu');
-
-    this.selectCaseModal = page.testSubj.locator('all-cases-modal');
-    this.createNewCaseFromModalButton = this.selectCaseModal.getByTestId(
-      'cases-table-add-case-filter-bar'
-    );
-    this.createCaseNameInput = page.testSubj.locator('caseTitle').getByRole('textbox');
-    this.createCaseDescriptionInput = page.testSubj.locator('caseDescription').getByRole('textbox');
-    this.createCaseSubmitButton = page.testSubj.locator('create-case-submit');
-    this.caseToastLink = page.testSubj.locator('toaster-content-case-view-link');
-    this.caseViewTabs = page.testSubj.locator('case-view-tabs');
-    this.indicatorAttachments = page.testSubj.locator(
-      `comment-${INDICATOR_ATTACHMENT_TYPE}-${INDICATOR_ATTACHMENT_TYPE}`
-    );
+    this.indicatorAttachments = this.cases.activityComments(INDICATOR_ATTACHMENT_TYPE);
   }
 
   /** The grid row of the indicator whose name (its file hash) is `indicatorName`. */
@@ -67,9 +50,8 @@ export class IndicatorsPage {
     return this.table.getByRole('row').filter({ hasText: indicatorName });
   }
 
-  /** The select button of one case in the case selector modal. */
   selectCaseButton(caseId: string): Locator {
-    return this.selectCaseModal.getByTestId(`cases-table-row-select-${caseId}`);
+    return this.cases.selectCaseButton(caseId);
   }
 
   /** The indicator attachments of the open case that contain every one of `texts`. */
@@ -96,37 +78,26 @@ export class IndicatorsPage {
     await this.flyoutTakeActionButton.click();
   }
 
-  /** Opens the case selector from an "Add to case" item. */
   async openCaseSelector(addToCaseItem: Locator): Promise<void> {
     await addToCaseItem.click();
-    await this.selectCaseModal.waitFor({ state: 'visible' });
+    await this.cases.selectCaseModal.waitFor({ state: 'visible' });
   }
 
   async selectCase(caseId: string): Promise<void> {
-    await this.selectCaseButton(caseId).click();
+    await this.cases.selectCase(caseId);
   }
 
-  /** Creates a case from the case selector modal with real typing into the form. */
   async createCaseFromSelector(title: string, description: string): Promise<void> {
-    await this.createNewCaseFromModalButton.click();
-    await this.createCaseNameInput.fill(title);
-    await this.createCaseDescriptionInput.fill(description);
-    await this.createCaseSubmitButton.click();
+    await this.cases.openCreateCaseForm();
+    await this.cases.fillCreateCaseForm(title, description);
+    await this.cases.submitCreateCaseForm();
   }
 
-  /** Follows the "View case" link of the success toast and waits for the case view. */
   async openCaseFromToast(): Promise<void> {
-    await this.caseToastLink.click();
-    await this.caseViewTabs.waitFor({ state: 'visible', timeout: APP_LOAD_TIMEOUT_MS });
+    await this.cases.openCaseFromToast();
   }
 
-  /** The id of the case currently open, read from the case view URL. */
-  getOpenCaseId(): string {
-    const url = this.page.url();
-    const caseId = /\/cases\/([^/?#]+)/.exec(url)?.[1];
-    if (caseId == null) {
-      throw new Error(`Not on a case view, so no case id to read: ${url}`);
-    }
-    return caseId;
+  async getOpenCaseId(): Promise<string> {
+    return this.cases.getOpenCaseId();
   }
 }
