@@ -110,7 +110,7 @@ const toFrustratedElements = (frustration?: Frustration): FrustratedElement[] =>
   );
 };
 
-/** Folds the URL buckets into paths; a path's sessions are the largest of its URLs. */
+/** Folds the URL buckets, which keep the origin, into paths; a path's sessions are the largest of its buckets. */
 const toFrustratedPages = (frustration?: Frustration): FrustratedPage[] => {
   const pages = new Map<string, FrustratedPage>();
   for (const { key, doc_count: total, byType, sessions } of frustration?.pages.buckets ?? []) {

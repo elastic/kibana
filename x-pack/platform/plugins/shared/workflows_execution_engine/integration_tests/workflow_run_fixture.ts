@@ -125,6 +125,7 @@ export class WorkflowRunFixture {
     workflowId = 'fake_foreach_id',
     triggeredBy = 'system',
     executionId = 'fake_workflow_execution_id',
+    effectiveIdentity,
   }: {
     workflowYaml: string;
     inputs?: Record<string, unknown>;
@@ -140,6 +141,8 @@ export class WorkflowRunFixture {
     triggeredBy?: string;
     /** The execution's id, which steps read from their context. */
     executionId?: string;
+    /** The identity the execution runs as, which templates read as `execution.effectiveIdentity`. */
+    effectiveIdentity?: EsWorkflowExecution['effectiveIdentity'];
   }) {
     // clean up before running workflow
     this.cleanup();
@@ -161,11 +164,21 @@ export class WorkflowRunFixture {
       createdAt: new Date().toISOString(),
       createdBy: 'system',
       triggeredBy, // <-- new field for scheduled workflows
+      ...(effectiveIdentity ? { effectiveIdentity } : {}),
     };
     this.workflowExecutionRepositoryMock.workflowExecutions.set(
       executionId,
       workflowExecution as EsWorkflowExecution
     );
+    if (effectiveIdentity) {
+      // A service account identity runs through a request Core mints for its binding, which
+      // the fixture stands in for with its own.
+      const { serviceAccounts } = this.dependencies.coreStart.security;
+      jest.mocked(serviceAccounts.isEnabled).mockReturnValue(true);
+      jest
+        .mocked(serviceAccounts.withScopedRequestForWorkload)
+        .mockImplementation(async (_params, execute) => execute(this.fakeKibanaRequest));
+    }
     return runWorkflow({
       workflowRunId: executionId,
       spaceId: this.spaceId,

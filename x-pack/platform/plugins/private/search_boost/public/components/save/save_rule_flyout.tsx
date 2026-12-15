@@ -10,12 +10,11 @@ import useDebounce from 'react-use/lib/useDebounce';
 import { v4 as uuidv4 } from 'uuid';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
 import { css } from '@emotion/react';
-import type { BoostRule, SimulateBoostResponse } from '../../../common/types';
+import type { BoostProfileInput, BoostRule, SimulateBoostResponse } from '../../../common/types';
 import { useBoostLimits, useBoostLists, useBoostSimulation, useBoostTargets } from '../../api';
 import { useSearchBoostServices } from '../../services_context';
 import type { AppliesToStatus } from '../applies_to_footer/applies_to_footer';
 import { FLYOUT_PADDING_SIZE } from '../profile_flyout/form_layout';
-import type { BoostProfileInput } from '../profile_flyout/profile_flyout';
 import { ProfileFlyoutContent } from '../profile_flyout/profile_flyout';
 import {
   SAVE_AND_USE_IN_RULE_BUTTON_LABEL,
