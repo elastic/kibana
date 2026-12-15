@@ -8,6 +8,7 @@
 import type { ScoutPage } from '@kbn/scout';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
+import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { spaceTest as test } from '../../fixtures';
 import { cleanupWorkflowsAndRules } from '../../fixtures/cleanup';
 import { graphNodeId } from '../../fixtures/page_objects/workflow_graph_authoring_page';
@@ -28,11 +29,18 @@ test.describe(
   'Workflow editor with the experimental features off',
   { tag: [...tags.stateful.classic] },
   () => {
+    test.beforeAll(async ({ scoutSpace }) => {
+      // Off is the default, but the space is shared by the specs of the worker: set it, so that a spec that left it on
+      // cannot fail this one.
+      await scoutSpace.uiSettings.set({ [WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID]: false });
+    });
+
     test.beforeEach(async ({ browserAuth }) => {
       await browserAuth.loginAsPrivilegedUser();
     });
 
     test.afterAll(async ({ scoutSpace, apiServices }) => {
+      await scoutSpace.uiSettings.unset(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID);
       await cleanupWorkflowsAndRules({ scoutSpace, apiServices });
     });
 

@@ -186,6 +186,8 @@ apiTest.describe(
           crashFreeUsers: { value: SUMMARIES_EXPECTED.crashFreeUsers },
           coldStart: SUMMARIES_EXPECTED.coldStart,
           warmStart: SUMMARIES_EXPECTED.warmStart,
+          failedHttpRequests: { value: SUMMARIES_EXPECTED.failedHttpRequests },
+          requestLatency: { value: SUMMARIES_EXPECTED.requestLatency },
           platforms: SUMMARIES_EXPECTED.platforms,
           environments: SUMMARIES_EXPECTED.environments,
         });

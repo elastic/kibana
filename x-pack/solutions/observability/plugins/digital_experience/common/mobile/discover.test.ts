@@ -9,7 +9,9 @@ import { parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
 import {
   mobileCrashesDiscoverEsql,
   mobilePanelDiscoverEsql,
+  mobileNetworkDiscoverEsql,
   mobileSessionDiscoverEsql,
+  mobileTabDiscoverEsql,
 } from './discover';
 
 describe('mobilePanelDiscoverEsql', () => {
@@ -152,5 +154,40 @@ describe('mobileSessionDiscoverEsql', () => {
     expect(query).toContain('`attributes.session.id` IN ("Df831c22", "df831c22", "DF831C22")');
     expect(query).not.toMatch(/\?\w/);
     expect(query.trim()).toMatch(/\| SORT @timestamp ASC$/);
+  });
+});
+
+describe('mobileTabDiscoverEsql', () => {
+  const filters = { serviceName: 'shop-mobile' };
+
+  it.each([
+    ['crashes', mobileCrashesDiscoverEsql(filters, { environment: 'production', kind: 'freezes' })],
+    ['network', mobileNetworkDiscoverEsql(filters, { environment: 'production' })],
+    ['overview', mobilePanelDiscoverEsql(filters, { environment: 'production' })],
+    ['alerts', mobilePanelDiscoverEsql(filters, { environment: 'production' })],
+  ] as const)('opens the %s tab with its own query', (tab, expected) => {
+    expect(
+      mobileTabDiscoverEsql(tab, filters, { environment: 'production', crashKind: 'freezes' })
+    ).toBe(expected);
+  });
+
+  it("filters the Network tab's requests by its KQL query, right after reading the spans", () => {
+    const query = mobileTabDiscoverEsql('network', filters, {
+      networkKuery: 'attributes.url.path : "/api/search"',
+    });
+
+    const [, from, kql] = query.split('\n');
+    expect(from).toBe('FROM traces-*.otel-*');
+    expect(kql.trim()).toBe('| WHERE KQL("attributes.url.path : \\"/api/search\\"")');
+  });
+
+  it('lists the spans the Network tab counts: none without a span id', () => {
+    expect(mobileTabDiscoverEsql('network', filters, {})).toContain(
+      '| WHERE span_id IS NOT NULL AND @timestamp >= ?_tstart AND @timestamp < ?_tend'
+    );
+  });
+
+  it.each(['overview', 'crashes'] as const)('leaves the %s tab without the KQL query', (tab) => {
+    expect(mobileTabDiscoverEsql(tab, filters, { networkKuery: 'x : "y"' })).not.toContain('KQL(');
   });
 });

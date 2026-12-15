@@ -6,18 +6,14 @@
  */
 
 import { tags } from '@kbn/scout';
-import { expect } from '@kbn/scout/ui';
+import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { spaceTest as test } from '../../fixtures';
 import { cleanupWorkflowsAndRules } from '../../fixtures/cleanup';
-import { GRAPH_REBUILD_FIXTURES } from '../../fixtures/graph_rebuild/fixtures';
-import { runGraphRebuildFixture } from '../../fixtures/graph_rebuild/run_graph_rebuild_fixture';
-
-const EXPERIMENTAL_FEATURES_SETTING = 'workflows:experimentalFeatures';
-const FIXTURE = 'flow_control';
+import { rebuildsThroughGraph } from '../../fixtures/graph_rebuild/rebuilds_through_graph';
 
 test.describe('Workflow graph rebuild — flow control', { tag: [...tags.stateful.classic] }, () => {
   test.beforeAll(async ({ scoutSpace }) => {
-    await scoutSpace.uiSettings.set({ [EXPERIMENTAL_FEATURES_SETTING]: true });
+    await scoutSpace.uiSettings.set({ [WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID]: true });
   });
 
   test.beforeEach(async ({ browserAuth }) => {
@@ -25,24 +21,12 @@ test.describe('Workflow graph rebuild — flow control', { tag: [...tags.statefu
   });
 
   test.afterAll(async ({ scoutSpace, apiServices }) => {
-    await scoutSpace.uiSettings.unset(EXPERIMENTAL_FEATURES_SETTING);
+    await scoutSpace.uiSettings.unset(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID);
     await cleanupWorkflowsAndRules({ scoutSpace, apiServices });
   });
 
-  test('rebuilds the workflow through the graph, matching the input', async ({
-    page,
-    pageObjects,
-    apiServices,
-    scoutSpace,
-  }) => {
-    test.setTimeout(GRAPH_REBUILD_FIXTURES[FIXTURE].timeoutMs);
-    const result = await runGraphRebuildFixture(FIXTURE, {
-      page,
-      pageObjects,
-      apiServices,
-      spaceId: scoutSpace.id,
-    });
-    // The comparison itself is asserted by the runner; this is that it had steps to compare.
-    expect(result.total).toBeGreaterThan(0);
-  });
+  test(
+    'rebuilds the workflow through the graph, matching the input',
+    rebuildsThroughGraph('flow_control')
+  );
 });

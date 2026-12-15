@@ -138,7 +138,7 @@ describe('useCreateThread', () => {
     await act(() => result.current.mutateAsync({ message: 'dig into this' }));
 
     expect(queryClient.getQueryData(queryKeys.conversations.byId('thread-1'))).toEqual(thread);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: queryKeys.conversations.byId('parent-1'),
     });
