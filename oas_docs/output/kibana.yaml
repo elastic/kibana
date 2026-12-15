@@ -27361,7 +27361,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Writes one memory to the session memory store. Pass `id` to revise an existing memory. The revision replaces the memory in full.
+        Writes one memory to the session memory store. Pass `id` to revise an existing memory. The revision replaces the memory in full, except that an omitted `occurred_at` keeps the date of the memory it revises.
 
         Returns 202 with the memory id and writes the memory in the background, because semantic indexing runs inside the write. The memory becomes searchable after the background write completes and Elasticsearch refreshes, so revising a memory immediately after creating it can return 404 until the write is visible.
 
@@ -27398,9 +27398,10 @@ paths:
                   attributes:
                     incident: INC-4211
                   content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                  occurred_at: '2026-11-16T09:58:00.000Z'
                   session_id: 8f3c2a1e
               reviseRequestExample:
-                description: Example request that replaces an existing session memory by passing its `id`
+                description: Example request that replaces an existing session memory by passing its `id`. Pass `occurred_at` again to set the date, or omit it to keep the date of the memory it revises
                 summary: Revise an existing session memory
                 value:
                   ai_index_ids:
@@ -27409,6 +27410,7 @@ paths:
                     incident: INC-4211
                   content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy; mitigated by raising max_connections to 200.
                   id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+                  occurred_at: '2026-11-16T09:58:00.000Z'
                   session_id: 8f3c2a1e
             schema:
               additionalProperties: false
@@ -27434,9 +27436,13 @@ paths:
                   minLength: 1
                   type: string
                 id:
-                  description: The id of an existing memory to revise. The revision replaces the memory in full and returns 404 if the memory does not exist, was forgotten, or belongs to another user or space. Omit this field to generate a new id.
+                  description: The id of an existing memory to revise. The revision replaces the memory in full, except that an omitted `occurred_at` keeps the date of the memory it revises. It returns 404 if the memory does not exist, was forgotten, or belongs to another user or space. Omit this field to generate a new id.
                   maxLength: 256
                   minLength: 1
+                  type: string
+                occurred_at:
+                  description: When the memory happened, as an ISO 8601 date and time with an offset or `Z`, such as `2026-11-16T09:58:00.000Z`. A date and time without one is read in the time zone of the Kibana server. Set it when you import a memory from the past, so dreaming works out relative dates in it, such as "yesterday", from this date and not from the save time. If you omit it, the memory counts as having happened when it was saved, and a revision keeps the date of the memory it revises. A revision can set or replace the date but cannot clear it.
+                  maxLength: 64
                   type: string
                 session_id:
                   description: The session the memory comes from.
@@ -27611,7 +27617,8 @@ paths:
                 "session_id": "8f3c2a1e",
                 "ai_index_ids": ["ops-memory"],
                 "content": "checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.",
-                "attributes": { "incident": "INC-4211" }
+                "attributes": { "incident": "INC-4211" },
+                "occurred_at": "2026-11-16T09:58:00.000Z"
               }'
         - lang: Console
           source: |
@@ -27620,7 +27627,8 @@ paths:
               "session_id": "8f3c2a1e",
               "ai_index_ids": ["ops-memory"],
               "content": "checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.",
-              "attributes": { "incident": "INC-4211" }
+              "attributes": { "incident": "INC-4211" },
+              "occurred_at": "2026-11-16T09:58:00.000Z"
             }
       x-state: Experimental; added in 9.7.0
       x-metaTags:
@@ -167675,6 +167683,8 @@ components:
           type: string
         snoozed_until:
           description: The ISO datetime until which the policy is snoozed. Omitted when the policy is not snoozed.
+          format: date-time
+          maxLength: 64
           type: string
         throttle:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_alerting_action_policy_throttle'

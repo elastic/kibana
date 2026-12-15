@@ -21,6 +21,7 @@ import type { UseEuiTheme } from '@elastic/eui';
 import { DashboardRenderer } from '@kbn/dashboard-plugin/public';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import type { DashboardAttachment } from '@kbn/agent-builder-dashboards-common/types';
+import { canvasDashboardApis } from '../../add_to_chat/canvas_dashboard_apis';
 import type { SavedObjectStatus } from './use_register_canvas_action_buttons';
 import { useDashboardPreviewUnifiedSearch } from './use_dashboard_preview_unified_search';
 import { useRegisterCanvasActionButtons } from './use_register_canvas_action_buttons';
@@ -77,6 +78,15 @@ export const DashboardCanvasContent = ({
 }) => {
   const [dashboardApi, setDashboardApi] = useState<DashboardApi | undefined>();
   const styles = useMemoCss(dashboardCanvasContentStyles);
+
+  useEffect(() => {
+    if (!dashboardApi) return;
+    canvasDashboardApis.add(dashboardApi);
+    return () => {
+      canvasDashboardApis.delete(dashboardApi);
+    };
+  }, [dashboardApi]);
+
   const [savedObjectStatus, setSavedObjectStatus] = useState<SavedObjectStatus>({
     status: 'idle',
   });
