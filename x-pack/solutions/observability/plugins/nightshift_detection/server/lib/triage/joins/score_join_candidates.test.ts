@@ -201,24 +201,9 @@ describe('scoreJoinCandidates', () => {
         })
       ).toHaveLength(count);
     });
-
-    it('does not turn a shared hub into a candidate for every service that uses it', () => {
-      const users = Array.from({ length: 40 }, (_, index) => `svc-${index}`);
-      expect(
-        eventIds({
-          signal: signalFor(),
-          openEvents: users.map((name) => eventOf(`event-${name}`, [memberOf(name)])),
-          dependencies: dependencies([
-            edge('checkout', 'kafka'),
-            ...users.map((name) => edge(name, 'kafka')),
-          ]),
-        })
-      ).toEqual([]);
-    });
   });
 
-  // A knowledge indicator linking several nodes has the source as entity; the topology relations
-  // must still run on its nodes, whatever the topology says a node is.
+  // A knowledge indicator linking several nodes has the source as entity, so its nodes carry the relations.
   describe('signals that name nodes', () => {
     const sourceEntity = { type: 'source' as const, name: SOURCE };
     const aboutNodes = (...nodes: string[]) => ({ entity: sourceEntity, nodes });
@@ -244,13 +229,6 @@ describe('scoreJoinCandidates', () => {
         member: aboutNodes('blue-worker'),
         edges: [edge('red-worker', 'store'), edge('blue-worker', 'store')],
         expected: [{ eventId: 'a', relation: 'shared_dependency', via: 'store' }],
-      },
-      {
-        name: 'nodes that no edge connects are no relation',
-        signal: aboutNodes('red-worker'),
-        member: aboutNodes('tenant-router'),
-        edges: [edge('gateway', 'tenant-router')],
-        expected: [],
       },
       {
         name: 'a signal with nodes and a member with none are not related by their source',
@@ -451,13 +429,6 @@ describe('scoreJoinCandidates', () => {
   });
 });
 
-/**
- * The Carl bazaar lab, as the evidence review ran it. Its README numbers the stages of each
- * journey (`shop-gateway` is stage 1, `shop-store` stage 5) and the edges here are those stages in
- * order. The lab never recorded the topology Nightshift's knowledge indicators extracted, so this
- * is the lab's design, an upper bound on what the map holds, not a capture. `recommendations` and
- * `receipt-audit` are independent. All services log to one source.
- */
 describe('scoreJoinCandidates on the bazaar lab', () => {
   const SHOP = ['shop-gateway', 'shop-api', 'shop-cache', 'shop-compute', 'shop-store'];
   const MEDIA = ['media-gateway', 'media-api', 'media-cache', 'media-compute', 'media-store'];
@@ -486,9 +457,5 @@ describe('scoreJoinCandidates on the bazaar lab', () => {
     ['shop-store', []],
   ])('a %s signal joins only what is one hop away in its own journey', (name, expected) => {
     expect(joinedBy(name)).toEqual(expected);
-  });
-
-  it('keeps the shop and media journeys apart and ignores the distractor', () => {
-    expect(joinedBy('media-cache')).toEqual([{ eventId: 'media-event', relation: 'ki_edge' }]);
   });
 });

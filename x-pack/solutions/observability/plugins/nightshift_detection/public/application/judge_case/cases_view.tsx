@@ -231,10 +231,7 @@ const formatDependencies = (dependencies?: DependencyGraph): string =>
 
 type CaseSignal = Extract<JudgeCaseReplayEntry, { case: unknown }>['case']['signal'];
 
-/**
- * What tells two cases of one title apart: the check that raised the signal (a strategy can raise
- * several for one knowledge indicator), what it measured, and the minute it is about.
- */
+/** What tells two cases of one title apart: the check, what it measured and its minute. */
 const formatCheckLine = ({ details, measure, window }: CaseSignal): string | undefined => {
   const { check } = details;
   const { value, meaning } = measure;

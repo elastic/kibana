@@ -43,11 +43,7 @@ const mergeGraphs = (graphs: DependencyGraph[]): DependencyGraph => {
   };
 };
 
-/**
- * Graph per signal, in order. A signal about a service has its service's graph; one about its
- * source has one graph over the services its knowledge indicator links. A signal with no source or
- * no service, or whose every read failed, has none.
- */
+/** One graph per signal, over its nodes; none for a signal with no source, no node or only failed reads. */
 export const readReplayedDependencies = async ({
   signals,
   dependencyMap,

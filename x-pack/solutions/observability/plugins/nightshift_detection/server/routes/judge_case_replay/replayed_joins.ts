@@ -114,11 +114,7 @@ const OUTCOME_ORDER: Record<JoinReplayOutcome['kind'], number> = {
   other_source: 4,
 };
 
-/**
- * A signal joins the events that exist when it is processed, so a stand-in whose bucket ends after
- * the signal's is not one; read as an event it would show 0 minutes apart and a false candidate.
- * Two signals of one minute are ordered by series, so exactly one of them is the earlier.
- */
+/** A later stand-in is not an event yet (it would show 0 minutes apart); one minute's ties go by series. */
 const isNewerThan = ({ signal, other }: { signal: DetectionSignal; other: DetectionSignal }) =>
   other.data.bucket_end === signal.data.bucket_end
     ? other.group_hash > signal.group_hash
@@ -201,12 +197,8 @@ const replayJoinsOf = async ({
 };
 
 /**
- * What join scoring lists for each replayed signal, in order. No engine events exist yet, so every
- * other breached signal of the replay stands in as an open event of one member. The dependency
- * edges are read through the same helper the engine will use. A signal that cannot join has a
- * `skipped` reason instead. `comparisons` is how each signal compares with its series' normal
- * (the replay forces the baseline on), by `group_hash`; join scoring does not read it, the view
- * shows it.
+ * What join scoring lists for each replayed signal, with every other breached signal standing in
+ * as a one-member open event. `comparisons` (by `group_hash`) is shown, not scored.
  */
 export const replayJoins = async ({
   signals,

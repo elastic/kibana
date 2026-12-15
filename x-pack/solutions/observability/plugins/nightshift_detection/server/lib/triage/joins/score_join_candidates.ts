@@ -252,21 +252,8 @@ const getCandidate = ({
 };
 
 /**
- * Lists the open events a breached signal could join and how each is related to it, best first.
- * It decides nothing: `decideJoin` (#2075) settles the clear cases and the judge the rest.
- *
- * Every relation is an exact check. Only events of the signal's own source are considered, so a
- * name that two sources share links nothing. Windows run from the last activity of the event's
- * members in that source to the signal's bucket end, and an event whose current episode started longer ago than the age
- * limit (`reopened_at`, else `created_at`) gets no candidate; its own series still continue it
- * through identity. A relation whose window is 0 is off.
- *
- * `dependencies.edges` holds the edges of the signal's nodes, of the events' member nodes and
- * of the signal's own targets, so a shared target's fan-in is counted over what was read.
- * `readJoinDependencies` makes those reads and takes the weakest `coverage` of them: a read that
- * was `partial` or `unavailable` must not leave the whole `complete`, because a missing edge looks
- * like "no relation" and a small fan-in. A signal that names no topology node has no topology
- * relation, and `topology` says why.
+ * Lists the open events a breached signal could join, best first, using exact relations within the
+ * signal's own source; it decides nothing (#2075 and the judge do).
  */
 export const scoreJoinCandidates = ({
   signal,

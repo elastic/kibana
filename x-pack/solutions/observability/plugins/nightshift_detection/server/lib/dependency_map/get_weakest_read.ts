@@ -14,10 +14,7 @@ const COVERAGE_WEAKNESS: Readonly<Record<DependencyCoverage, number>> = {
   unavailable: 2,
 };
 
-/**
- * The weakest of several reads of the map, the first one on a tie. Its `coverage` and `reason` are
- * the ones to report for all of them, so one partial read never reads as `complete`.
- */
+/** The weakest of several reads of the map (the first on a tie), so one partial read never reads as complete. */
 export const getWeakestRead = <T extends { coverage: DependencyCoverage }>(
   reads: readonly T[]
 ): T | undefined =>

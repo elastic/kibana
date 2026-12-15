@@ -16,13 +16,9 @@ import { getWeakestRead } from '../../dependency_map/get_weakest_read';
 import { getNodes } from './get_nodes';
 
 /**
- * Reads what `scoreJoinCandidates` needs of the dependency map: the edges of the signal's nodes,
- * of the nodes of the open events' members in the signal's source, and of the signal's own
- * targets. The target reads are what make a shared target's fan-in real, so a hub such as a queue
- * looks as big as it is. `coverage` and `reason` are the weakest read's, so one partial read never
- * reads as `complete`. `in_topology` is whether any
- * of the signal's own nodes is in the topology. A signal that names no node reads nothing and
- * returns `undefined`.
+ * Reads the edges `scoreJoinCandidates` needs: of the signal's nodes, of the open events' member
+ * nodes in its source, and of its targets (which make a hub's fan-in real). Coverage and reason
+ * are the weakest read's.
  */
 export const readJoinDependencies = async ({
   map,

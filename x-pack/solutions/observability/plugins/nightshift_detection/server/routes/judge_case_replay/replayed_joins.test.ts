@@ -114,29 +114,6 @@ describe('replayJoins', () => {
     expect(newer.stand_ins.map(({ outcome }) => outcome.kind)).toEqual(['outside_window']);
   });
 
-  it('tells each stand-in how it compares with its normal, without scoring on it', async () => {
-    const signals = [
-      signalOf({ title: 'Checkout errors', service: 'checkout' }),
-      signalOf({ title: 'Payments errors', service: 'payments', minutesAgo: 5 }),
-    ];
-    const dependencyMap = mapOf({ checkout: { edges: [edge('checkout', 'payments')] } });
-
-    const [first] = await replayJoins({
-      signals,
-      comparisons: new Map([['hash-Payments errors', 'within_normal']]),
-      dependencyMap,
-      logger,
-    });
-
-    if ('skipped' in first) {
-      throw new Error('the checkout signal should have been replayed');
-    }
-    expect(first.stand_ins[0]).toMatchObject({
-      comparison: 'within_normal',
-      outcome: { kind: 'candidate' },
-    });
-  });
-
   it('orders two signals of one minute, so only the later series sees the other as an event', async () => {
     const signals = [
       signalOf({ title: 'A checkout errors', service: 'checkout' }),

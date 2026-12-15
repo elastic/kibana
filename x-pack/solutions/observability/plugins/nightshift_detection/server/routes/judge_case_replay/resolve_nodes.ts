@@ -17,11 +17,7 @@ import { getLinkedNodes } from '../../lib/triage/joins/get_nodes';
 /** The linked nodes of each signal by `group_hash`: its linked ids that the topology has. */
 export type NodesByGroup = ReadonlyMap<string, string[]>;
 
-/**
- * A linked id is a feature id, not always a topology node name. An id is kept unless the topology
- * says it has no node of that name; an unreadable topology keeps every id. Join scoring and the
- * dependency view both read their nodes from here, so they never disagree.
- */
+/** Keeps a linked id unless the topology says it has no such node, so scoring and the dependency view agree. */
 export const resolveNodes = async ({
   signals,
   dependencyMap,

@@ -9,15 +9,11 @@ import type { DependencyCoverage, DependencyEdge, DependencyPartialReason } from
 import type { DetectionSignal } from './detection_signal';
 
 /**
- * How a signal relates to an open event, strongest first. Every relation is an exact check on what
- * the engine holds: an entity, a source, an edge of the dependency map. Relations that need
- * reading log text, such as shared request ids or a service named in a row, are the judge's.
- * - `same_entity`: a member is about the same entity, or names a topology node the signal names, in
- *   the same source.
- * - `ki_edge`: a node of a member and a node of the signal are one edge apart, in either direction.
- * - `shared_dependency`: a node of each depends on the same target. A shared caller is not one.
- * - `same_source`: a member and the signal are both about the source itself and name no node, so
- *   nothing finer links them.
+ * How a signal relates to an open event, strongest first; each is an exact check, none reads log text.
+ * - `same_entity`: a member is about the same entity or names a node the signal names.
+ * - `ki_edge`: a node of each is one edge apart, in either direction.
+ * - `shared_dependency`: a node of each depends on the same target (a shared caller is not one).
+ * - `same_source`: both are about the source itself and name no node.
  */
 export const JOIN_RELATIONS = [
   'same_entity',
@@ -34,12 +30,7 @@ type JoinEntity = DetectionSignal['data']['entity'];
 export interface JoinSignal {
   source_id: string;
   entity: JoinEntity;
-  /**
-   * Names of the topology nodes the signal is about, as the topology names them; the topology does
-   * not say what a node is. A signal whose entity has several (a knowledge indicator linking more
-   * than one) has the source as entity, so this is what the topology relations run on. The
-   * entity's name also counts when it is a `service`.
-   */
+  /** Topology node names the signal is about, besides a service entity's own name. */
   nodes?: readonly string[];
   /** Epoch milliseconds; the time every window and the age limit are measured at. */
   bucket_end: number;
@@ -60,10 +51,7 @@ export interface JoinEvent {
   event_id: string;
   /** Epoch milliseconds. */
   created_at: number;
-  /**
-   * Epoch milliseconds the current episode started, for an event that reopened (#2072). The age
-   * limit counts from it, so an old event that just reopened attracts joins like a new one.
-   */
+  /** Epoch milliseconds the current episode started, for a reopened event; the age limit counts from it. */
   reopened_at?: number;
   members: readonly JoinMember[];
 }
@@ -83,26 +71,16 @@ export interface JoinCandidate {
 
 /** What the dependency map said about the signal's nodes. */
 export interface JoinDependencies {
-  /**
-   * Directed edges, `source` depends on `target`: the edges of the signal's nodes, of the nodes
-   * of the events' members and of the signal's own targets. Fan-in of a target is counted
-   * over these edges, so a target whose edges were not read looks like a small one.
-   */
+  /** Directed edges (`source` depends on `target`) of the signal's nodes, the members' nodes and the signal's targets. */
   edges: readonly DependencyEdge[];
-  /**
-   * The weakest `coverage` of the `edgesOf` reads behind `edges`: `unavailable` if any read was,
-   * else `partial` if any was, else `complete`. Topology relations are skipped on `unavailable`.
-   */
+  /** The weakest `coverage` of the reads behind `edges`; topology relations are skipped on `unavailable`. */
   coverage: DependencyCoverage;
   reason?: DependencyPartialReason;
   /** Whether at least one of the signal's nodes is in the topology under its exact name. */
   in_topology?: boolean;
 }
 
-/**
- * Whether the topology relations could run. A missing map is never read as "no relation": the
- * judge and the activity log can tell the two apart.
- */
+/** Whether the topology relations could run; a missing map is not "no relation". */
 export type JoinTopology =
   | { status: 'not_applicable'; reason: 'signal_names_no_node' | 'not_read' }
   | {
@@ -118,10 +96,7 @@ export interface JoinScoring {
   topology: JoinTopology;
 }
 
-/**
- * Minutes after an event's last member activity a relation still attracts a signal; 0 turns the
- * relation off.
- */
+/** Minutes after an event's last member activity a relation still attracts a signal; 0 turns it off. */
 export interface JoinSettings {
   window_minutes: Readonly<Record<JoinRelation, number>>;
   /** Events created longer ago than this get no candidate; their own series continue them. */
