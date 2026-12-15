@@ -374,9 +374,8 @@ const LURE_GROUPS = [LURE_A_GROUP, LURE_B_GROUP] as const;
  *
  * Fairness of one discovery: an analyst reads the same document, the same dropped-library hash and
  * the same account name within 13 minutes as one campaign, because a shared file hash and a shared
- * lure path are attacker artifacts, not coincidence. Two discoveries, one per host, are defensible
- * only for a reader who demands a movement link; that reader would also miss that the operator
- * has to contain both hosts and the one document. No extra link is added, because the hardness
+ * lure path are attacker artifacts, not coincidence. Reporting one discovery per host is the error
+ * `AttackKeptWhole` gates on here. No extra link is added, because the hardness
  * (content-only links) is the point of the scenario.
  *
  * Gold: `requiredGroup` is host A, the larger half (recall over a set of two is not expressible);

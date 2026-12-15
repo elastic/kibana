@@ -20,8 +20,9 @@ const HOST_A_IP = '198.51.100.21';
 const HOST_B_IP = '198.51.100.77';
 
 /**
- * The remote-execution service command: it is the `process.parent.command_line` of the
- * lateral-movement alerts on host A and of every process alert on host B. With the shared
+ * The remote-execution service command: it appears in the `process.command_line` of host A's
+ * `sc.exe create` / `wmic` alerts (the `binPath` / process to create) and of host B's service
+ * process, and is the parent command line of host B's children of that service. With the shared
  * `user.name` and the A-to-B `source.ip` / `destination.ip` pair, it is what ties the two hosts
  * together; `host.name` alone does not. All of these fields are in the default allowlist, so the
  * `baseline` variant renders them (`multi_host_intrusion.test.ts` checks it).
@@ -30,6 +31,11 @@ export const REMOTE_EXEC_COMMAND = 'C:\\Windows\\svc_k7m2.exe -run q4r8v1';
 
 const POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const CMD = 'C:\\Windows\\System32\\cmd.exe';
+const IMPLANT_COMMAND = 'j8w2.exe';
+const SERVICES_COMMAND = 'C:\\Windows\\system32\\services.exe';
+const WMI_HOST_COMMAND = 'C:\\Windows\\system32\\wbem\\wmiprvse.exe -secured -Embedding';
+/** The command line of host B's `cmd.exe` (also in `worker_world.ts`); its children carry it as parent. */
+const CMD_COMMAND = 'cmd.exe /c whoami /all';
 
 interface Stage {
   time: string;
@@ -192,8 +198,8 @@ const HOST_A_STAGES: readonly Stage[] = [
     process: {
       'process.name': 'sc.exe',
       'process.command_line': `sc.exe \\\\${HOST_B} create svc_k7m2 binPath= "${REMOTE_EXEC_COMMAND}"`,
-      'process.parent.name': 'svc_k7m2.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.parent.name': 'j8w2.exe',
+      'process.parent.command_line': IMPLANT_COMMAND,
     },
     network: { 'destination.ip': HOST_B_IP, 'network.protocol': 'smb' },
   },
@@ -207,8 +213,8 @@ const HOST_A_STAGES: readonly Stage[] = [
     process: {
       'process.name': 'sc.exe',
       'process.command_line': `sc.exe \\\\${HOST_B} start svc_k7m2`,
-      'process.parent.name': 'svc_k7m2.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.parent.name': 'j8w2.exe',
+      'process.parent.command_line': IMPLANT_COMMAND,
     },
     network: { 'destination.ip': HOST_B_IP, 'network.protocol': 'smb' },
   },
@@ -220,9 +226,9 @@ const HOST_A_STAGES: readonly Stage[] = [
     riskScore: 73,
     message: `a network logon to ${HOST_B} used credentials taken from this host`,
     process: {
-      'process.name': 'svc_k7m2.exe',
-      'process.parent.name': 'cmd.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.name': 'j8w2.exe',
+      'process.parent.name': 'powershell.exe',
+      'process.parent.command_line': POWERSHELL,
     },
     network: { 'destination.ip': HOST_B_IP, 'network.protocol': 'smb' },
   },
@@ -236,8 +242,8 @@ const HOST_A_STAGES: readonly Stage[] = [
     process: {
       'process.name': 'wmic.exe',
       'process.command_line': `wmic.exe /node:${HOST_B} process call create "${REMOTE_EXEC_COMMAND}"`,
-      'process.parent.name': 'svc_k7m2.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.parent.name': 'j8w2.exe',
+      'process.parent.command_line': IMPLANT_COMMAND,
     },
     network: { 'destination.ip': HOST_B_IP, 'network.protocol': 'dcom' },
   },
@@ -269,7 +275,7 @@ const HOST_B_STAGES: readonly Stage[] = [
       'process.executable': 'C:\\Windows\\svc_k7m2.exe',
       'process.command_line': REMOTE_EXEC_COMMAND,
       'process.parent.name': 'services.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.parent.command_line': SERVICES_COMMAND,
     },
     network: { 'source.ip': HOST_A_IP },
   },
@@ -283,7 +289,7 @@ const HOST_B_STAGES: readonly Stage[] = [
     process: {
       'process.name': 'cmd.exe',
       'process.executable': CMD,
-      'process.command_line': 'cmd.exe /c whoami /all',
+      'process.command_line': CMD_COMMAND,
       'process.parent.name': 'svc_k7m2.exe',
       'process.parent.command_line': REMOTE_EXEC_COMMAND,
     },
@@ -300,7 +306,7 @@ const HOST_B_STAGES: readonly Stage[] = [
       'process.name': 'svc_k7m2.exe',
       'process.command_line': REMOTE_EXEC_COMMAND,
       'process.parent.name': 'WmiPrvSE.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.parent.command_line': WMI_HOST_COMMAND,
     },
     network: { 'source.ip': HOST_A_IP },
   },
@@ -315,7 +321,7 @@ const HOST_B_STAGES: readonly Stage[] = [
       'process.name': 'sc.exe',
       'process.command_line': 'sc.exe config svc_k7m2 start= auto',
       'process.parent.name': 'cmd.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.parent.command_line': CMD_COMMAND,
     },
   },
   {
@@ -330,7 +336,7 @@ const HOST_B_STAGES: readonly Stage[] = [
       'process.command_line':
         'reg.exe add HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run /v svc /d C:\\Windows\\svc_k7m2.exe',
       'process.parent.name': 'cmd.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.parent.command_line': CMD_COMMAND,
     },
   },
   {
@@ -344,7 +350,7 @@ const HOST_B_STAGES: readonly Stage[] = [
       'process.name': 'svc_k7m2.exe',
       'process.command_line': REMOTE_EXEC_COMMAND,
       'process.parent.name': 'services.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.parent.command_line': SERVICES_COMMAND,
       'file.path': 'D:\\Shares\\Finance\\stage\\fin_0316.7z',
     },
   },
@@ -359,7 +365,7 @@ const HOST_B_STAGES: readonly Stage[] = [
       'process.name': 'robocopy.exe',
       'process.command_line': 'robocopy.exe D:\\Shares\\Finance D:\\Shares\\Finance\\stage /E',
       'process.parent.name': 'cmd.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.parent.command_line': CMD_COMMAND,
     },
   },
   {
@@ -372,7 +378,7 @@ const HOST_B_STAGES: readonly Stage[] = [
     process: {
       'process.name': 'svc_k7m2.exe',
       'process.parent.name': 'services.exe',
-      'process.parent.command_line': REMOTE_EXEC_COMMAND,
+      'process.parent.command_line': SERVICES_COMMAND,
     },
     network: { 'destination.ip': '203.0.113.60', 'network.protocol': 'https' },
   },
@@ -497,9 +503,10 @@ const NOISE_GROUPS = Object.keys(alertGroups).filter(
  * on host A, then remote execution, persistence, collection and exfiltration on host B, all as one
  * user, among unrelated benign alerts. The generation step must report it as ONE attack. The
  * halves are linked by what an analyst sees in the alerts: the same `user.name`, the A-to-B
- * `destination.ip` / `source.ip` pair, and the remote-execution command that is the
- * `process.parent.command_line` of A's lateral-movement alerts and of B's alerts. `host.name`
- * alone does not link them.
+ * `destination.ip` / `source.ip` pair, and the remote-execution command that A's `sc.exe` / `wmic`
+ * command lines name and B's service process runs. Process lineage is consistent per host: A's
+ * lateral movement runs under the implant, B's service under `services.exe`. `host.name` alone
+ * does not link them.
  *
  * Gold decision: the recall target is a single group, so `requiredGroup` is host A, the larger
  * half (recall over a set of two groups is not expressible; `requiredAnyOf` would accept either

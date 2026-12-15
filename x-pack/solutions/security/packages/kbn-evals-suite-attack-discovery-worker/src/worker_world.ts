@@ -214,7 +214,7 @@ const INTRUSION_ORIGIN_HOST: HostWorld = {
       name: 'sc.exe',
       executable: 'C:\\Windows\\System32\\sc.exe',
       commandLine: `sc.exe \\\\${HOST_B} create svc_k7m2 binPath= "${REMOTE_EXEC_COMMAND}"`,
-      parent: 'svc_k7m2.exe',
+      parent: 'j8w2.exe',
       user: INTRUSION_USER,
     },
   ],

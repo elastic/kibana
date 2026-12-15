@@ -6,7 +6,7 @@
  */
 
 import { getVariantFields, renderAlerts, validateGold } from '@kbn/evals-suite-attack-discovery';
-import { multiHostIntrusionScenario } from './multi_host_intrusion';
+import { multiHostIntrusionScenario, REMOTE_EXEC_COMMAND } from './multi_host_intrusion';
 
 const { alerts, gold } = multiHostIntrusionScenario;
 const idsOf = (group: string) => new Set(gold.alertGroups[group]);
@@ -64,13 +64,14 @@ describe('multiHostIntrusionScenario', () => {
       }
     );
     expect(hostA).toContain('host.name,');
-    // The shared command and user are anonymized to the same token on both halves.
+    // Shared across hosts: the user token and the remote-execution command line (A's sc.exe and
+    // wmic name it, B's service process runs it). host.name differs.
     const tokenOf = (rows: string, field: string) =>
       rows.split('\n').find((line) => line.startsWith(`${field},`));
-    ['process.parent.command_line', 'user.name'].forEach((field) =>
-      expect(tokenOf(hostA, field)).toBeDefined()
-    );
+    expect(tokenOf(hostA, 'user.name')).toBeDefined();
     expect(tokenOf(hostA, 'user.name')).toEqual(tokenOf(hostB, 'user.name'));
+    expect(hostA).toContain(REMOTE_EXEC_COMMAND);
+    expect(hostB).toContain(REMOTE_EXEC_COMMAND);
     expect(tokenOf(hostA, 'host.name')).not.toEqual(tokenOf(hostB, 'host.name'));
   });
 });
