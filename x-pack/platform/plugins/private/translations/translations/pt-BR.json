@@ -16438,7 +16438,6 @@
     "xpack.agentBuilder.subagents.pickerHelpText": "Selecione os agentes que este agente pode criar. Use “Este agente (fork de si mesmo)” para permitir que ele delegue a uma cópia de si mesmo.",
     "xpack.agentBuilder.subagents.pickerLabel": "Subagentes delegáveis",
     "xpack.agentBuilder.subagents.selfOption.label": "Este agente (autobifurcação)",
-    "xpack.agentBuilder.thumbnailAttachmentPill.removeAriaLabel": "Remover anexo",
     "xpack.agentBuilder.timeline.agentLoading": "O agente está gerando uma resposta",
     "xpack.agentBuilder.timeline.customEvent.renderErrorTitle": "Não foi possível renderizar este evento",
     "xpack.agentBuilder.timelineScreenReaderStatus.agentResponse": "Agente disse: {message}",

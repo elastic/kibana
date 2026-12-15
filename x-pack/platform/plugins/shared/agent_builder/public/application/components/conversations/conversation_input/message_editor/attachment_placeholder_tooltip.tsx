@@ -9,8 +9,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EuiToolTip } from '@elastic/eui';
 import type { EuiToolTipRef } from '@elastic/eui';
-import { getTruncatedPlaceholderTarget, IMAGE_PLACEHOLDER_ATTRIBUTE } from './image_placeholder';
-import type { ImagePlaceholderTooltipTarget } from './image_placeholder';
+import {
+  getTruncatedPlaceholderTarget,
+  ATTACHMENT_PLACEHOLDER_ATTRIBUTE,
+} from './attachment_placeholder';
+import type { AttachmentPlaceholderTooltipTarget } from './attachment_placeholder';
 
 const NO_RECT = { left: 0, top: 0, width: 0, height: 0 };
 
@@ -18,18 +21,20 @@ const NO_RECT = { left: 0, top: 0, width: 0, height: 0 };
 // left, the chip was removed, or typing moved it.
 const HIDE_EVENTS = ['mouseleave', 'mousedown', 'input', 'keydown'] as const;
 
-export interface ImagePlaceholderTooltipProps {
-  /** The editor that holds the image chips. */
+export interface AttachmentPlaceholderTooltipProps {
+  /** The editor that holds the attachment chips. */
   editorRef: React.RefObject<HTMLElement>;
 }
 
 /**
- * Shows the full name of a truncated image chip while it is hovered. The chip lives inside the
+ * Shows the full name of a truncated attachment chip while it is hovered. The chip lives inside the
  * contenteditable and cannot be wrapped by a tooltip, so an invisible anchor is laid over it.
  */
-export const ImagePlaceholderTooltip: React.FC<ImagePlaceholderTooltipProps> = ({ editorRef }) => {
+export const AttachmentPlaceholderTooltip: React.FC<AttachmentPlaceholderTooltipProps> = ({
+  editorRef,
+}) => {
   const tooltipRef = useRef<EuiToolTipRef>(null);
-  const [target, setTarget] = useState<ImagePlaceholderTooltipTarget | null>(null);
+  const [target, setTarget] = useState<AttachmentPlaceholderTooltipTarget | null>(null);
 
   useEffect(() => {
     const editor = editorRef.current;
@@ -38,7 +43,7 @@ export const ImagePlaceholderTooltip: React.FC<ImagePlaceholderTooltipProps> = (
     const hide = () => setTarget(null);
     const onMouseOver = (event: MouseEvent) => {
       const chip = (event.target as HTMLElement).closest?.<HTMLElement>(
-        `[${IMAGE_PLACEHOLDER_ATTRIBUTE}]`
+        `[${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}]`
       );
       const next = chip ? getTruncatedPlaceholderTarget(chip) : null;
       // Moving between the parts of one chip fires several events; keep the same target.

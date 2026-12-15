@@ -16418,7 +16418,6 @@
     "xpack.agentBuilder.subagents.pickerHelpText": "このエージェントが起動できるエージェントを選択してください。「このエージェント（自己フォーク）」を使用すると、そのコピーに処理を委任できます。",
     "xpack.agentBuilder.subagents.pickerLabel": "委任可能なサブエージェント",
     "xpack.agentBuilder.subagents.selfOption.label": "このエージェント（自己フォーク）",
-    "xpack.agentBuilder.thumbnailAttachmentPill.removeAriaLabel": "添付ファイルを削除",
     "xpack.agentBuilder.timeline.agentLoading": "エージェントが応答を生成しています",
     "xpack.agentBuilder.timeline.customEvent.renderErrorTitle": "このイベントをレンダリングできませんでした",
     "xpack.agentBuilder.timelineScreenReaderStatus.agentResponse": "エージェントはこう言いました： {message}",

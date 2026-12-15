@@ -16411,7 +16411,6 @@
     "xpack.agentBuilder.subagents.pickerHelpText": "选择此代理可以生成的代理。使用“此代理（自我分叉）”可让其将任务委派给自身的副本。",
     "xpack.agentBuilder.subagents.pickerLabel": "可委派的子代理",
     "xpack.agentBuilder.subagents.selfOption.label": "此代理（自我分叉）",
-    "xpack.agentBuilder.thumbnailAttachmentPill.removeAriaLabel": "移除附件",
     "xpack.agentBuilder.timeline.agentLoading": "代理正在生成响应",
     "xpack.agentBuilder.timeline.customEvent.renderErrorTitle": "无法渲染此事件",
     "xpack.agentBuilder.timelineScreenReaderStatus.agentResponse": "智能体说：{message}",
