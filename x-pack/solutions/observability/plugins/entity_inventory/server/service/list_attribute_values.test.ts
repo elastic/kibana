@@ -136,6 +136,51 @@ const valuesQueries = (esClient: ReturnType<typeof createDependencies>['esClient
   esClient.esql.query.mock.calls.map(([body]) => body).filter(({ query }) => !isProbe(query));
 
 describe('listAttributeValues', () => {
+  describe('the timings', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('reports the wall time of the whole call as timings.totalMs', async () => {
+      jest.useFakeTimers({ now: new Date('2026-11-01T12:00:00.000Z') });
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      // Each probe and values query takes 100ms of wall time: two probes, then two queries.
+      esClient.esql.query.mockImplementation(async ({ query }) => {
+        jest.advanceTimersByTime(100);
+        return isProbe(query) ? probeResponse() : valuesResponse({ values: ['eu'] });
+      });
+
+      const { timings } = await listAttributeValues(dependencies, request());
+
+      expect(timings.totalMs).toBe(400);
+    });
+
+    it('splits the call into phases', async () => {
+      jest.useFakeTimers({ now: new Date('2026-11-01T12:00:00.000Z') });
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      // Each request advances the clock as it is sent; requests of one phase are sent together.
+      esClient.esql.query.mockImplementation(async ({ query }) => {
+        if (isProbe(query)) {
+          jest.advanceTimersByTime(query.includes(STATE) ? 10 : 20);
+          return probeResponse();
+        }
+        jest.advanceTimersByTime(query.includes(STATE) ? 100 : 200);
+        return valuesResponse({ values: ['eu'] });
+      });
+
+      const { timings } = await listAttributeValues(dependencies, request());
+
+      expect(timings).toEqual({
+        definitionMs: 0,
+        planningMs: 30,
+        probesMs: 30,
+        queriesMs: 300,
+        processingMs: 0,
+        totalMs: 330,
+      });
+    });
+  });
+
   describe('the values', () => {
     it('merges the values of every source into distinct sorted values', async () => {
       const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
@@ -151,6 +196,7 @@ describe('listAttributeValues', () => {
         invalidSelections: [],
         truncated: false,
         errors: [],
+        timings: expect.any(Object),
       });
     });
 
@@ -277,6 +323,67 @@ describe('listAttributeValues', () => {
       );
 
       expect(response.invalidSelections).toEqual(['gone']);
+    });
+  });
+
+  describe('the search', () => {
+    it('sends the search to every source as a parameter', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, { [KUBELET]: { values: ['eu'] }, [STATE]: { values: ['eu'] } });
+
+      await listAttributeValues(dependencies, request({ search: 'EU' }));
+
+      expect(valuesQueries(esClient)).toHaveLength(2);
+      valuesQueries(esClient).forEach(({ query, params }) => {
+        expect(query).toContain('CONTAINS(TO_LOWER(`value`), ?search)');
+        expect(params).toContainEqual({ search: 'eu' });
+      });
+    });
+
+    it('sends no search condition when there is no search', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, {});
+
+      await listAttributeValues(dependencies, request());
+
+      valuesQueries(esClient).forEach(({ query }) => expect(query).not.toContain('?search'));
+    });
+
+    it('treats an empty search as no search, and reports the selected values that are no longer offered', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, { [KUBELET]: { values: ['eu'] } });
+
+      const response = await listAttributeValues(
+        dependencies,
+        request({ search: '', selected: ['eu', 'us'] })
+      );
+
+      valuesQueries(esClient).forEach(({ query }) => expect(query).not.toContain('?search'));
+      expect(response.values).toEqual(['eu']);
+      expect(response.invalidSelections).toEqual(['us']);
+    });
+
+    it('does not report a selected value as no longer offered, as it may only be outside the search', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, { [KUBELET]: { values: ['eu'] } });
+
+      const response = await listAttributeValues(
+        dependencies,
+        request({ search: 'eu', selected: ['eu', 'us'] })
+      );
+
+      expect(response.values).toEqual(['eu']);
+      expect(response.invalidSelections).toEqual([]);
+    });
+
+    it('applies the limit to the values that match', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, { [KUBELET]: { values: ['eu-1', 'eu-2', 'eu-3'] } });
+
+      const response = await listAttributeValues(dependencies, request({ search: 'eu', limit: 2 }));
+
+      expect(response.values).toEqual(['eu-1', 'eu-2']);
+      expect(response.truncated).toBe(true);
     });
   });
 
