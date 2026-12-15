@@ -9,8 +9,11 @@ import React from 'react';
 import { render } from '../../../utils/testing/rtl_helpers';
 import * as formContext from 'react-hook-form';
 import { useSyntheticsSettingsContext } from '../../../contexts';
+import { Disclaimer } from './disclaimer';
+import type { ServiceLocations } from '../types';
 
 jest.mock('@kbn/kibana-react-plugin/public', () => ({
+  ...jest.requireActual('@kbn/kibana-react-plugin/public'),
   useKibana: () => ({
     services: {
       docLinks: {
@@ -28,10 +31,9 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
 }));
 
 jest.mock('../../../contexts', () => ({
+  ...jest.requireActual('../../../contexts'),
   useSyntheticsSettingsContext: jest.fn(),
 }));
-import { Disclaimer } from './disclaimer';
-import type { ServiceLocations } from '../types';
 
 export const mockLocation = {
   label: 'US Central',

@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { EuiCallOut, EuiLink, EuiSpacer, EuiText } from '@elastic/eui';
@@ -16,7 +17,7 @@ import { useSyntheticsSettingsContext } from '../../../contexts';
 
 export const Disclaimer: React.FC = () => {
   const { isServerless } = useSyntheticsSettingsContext();
-  const { docLinks } = useKibana().services;
+  const { docLinks } = useKibana<Pick<CoreStart, 'docLinks'>>().services;
   const billingDocsUrl = isServerless
     ? docLinks.links.cloud.syntheticsBillingDimensions.serverless
     : docLinks.links.cloud.syntheticsBillingDimensions.cloudHosted;
