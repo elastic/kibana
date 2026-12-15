@@ -208,6 +208,8 @@ const mockClassicRuleTypeIndex = new Map([
       name: 'Custom threshold',
       description: 'Alert when any Observability data type reaches or exceeds a given value.',
       producer: 'observability',
+      enabledInLicense: true,
+      minimumLicenseRequired: 'basic',
     },
   ],
 ]);

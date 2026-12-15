@@ -27,6 +27,7 @@ describe('useClassicRuleTypes', () => {
   const degradedDocs = { id: 'datasetQuality.degradedDocs' };
   const logThreshold = { id: 'logs.alert.document.count' };
   const noConsumers = { id: 'apm.error_rate' };
+  const sloBurnRate = { id: 'slo.rules.burnRate' };
   const authorizedIndex = new Map(
     [
       { ...customThreshold, authorizedConsumers: { alerts: { read: true, all: true } } },
@@ -40,7 +41,11 @@ describe('useClassicRuleTypes', () => {
       },
       { ...logThreshold, authorizedConsumers: { logs: { read: true, all: false } } },
       { ...noConsumers, authorizedConsumers: {} },
-    ].map((ruleType) => [ruleType.id, ruleType] as const)
+      { ...sloBurnRate, authorizedConsumers: { slo: { read: true, all: true } } },
+    ].map(
+      (ruleType) =>
+        [ruleType.id, { enabledInLicense: ruleType.id !== sloBurnRate.id, ...ruleType }] as const
+    )
   );
 
   const createWrapper = () => {
@@ -85,8 +90,18 @@ describe('useClassicRuleTypes', () => {
   it('returns the rule types the user can create with any consumer and the loading state', () => {
     const { result } = renderHook(() => useClassicRuleTypes(), { wrapper: createWrapper() });
 
-    expect([...result.current.ruleTypeIndex.keys()]).toEqual([customThreshold.id, degradedDocs.id]);
+    expect([...result.current.ruleTypeIndex.keys()]).toEqual([
+      customThreshold.id,
+      degradedDocs.id,
+      sloBurnRate.id,
+    ]);
     expect(result.current.isLoading).toBe(false);
+  });
+
+  it('keeps the rule types the license does not enable so they can be shown as disabled', () => {
+    const { result } = renderHook(() => useClassicRuleTypes(), { wrapper: createWrapper() });
+
+    expect(result.current.ruleTypeIndex.get(sloBurnRate.id)?.enabledInLicense).toBe(false);
   });
 
   it('leaves out the rule types the user can only read or has no consumer for', () => {

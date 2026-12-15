@@ -21,14 +21,15 @@ export interface UseClassicRuleTypesParams {
 }
 
 export interface UseClassicRuleTypesResult {
-  /** Classic rule types the user can create, excluding `requiresAppContext` ones. */
+  /** Classic rule types the user can create, excluding `requiresAppContext` ones. Includes the ones the license does not enable (`enabledInLicense: false`). */
   readonly ruleTypeIndex: RuleTypeIndexWithDescriptions;
   readonly isLoading: boolean;
 }
 
 /**
  * The rule types API also returns the types the user can only read. Creating needs `all` on at
- * least one of the consumers the type is authorized for.
+ * least one of the consumers the type is authorized for. The license is not checked here: the
+ * types it does not enable are kept so they can be shown as disabled.
  */
 const canCreateRuleType = ({ authorizedConsumers }: RuleTypeWithDescription): boolean =>
   Object.values(authorizedConsumers).some(({ all }) => all);

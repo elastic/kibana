@@ -6,6 +6,7 @@
  */
 
 import { useMemo } from 'react';
+import { i18n } from '@kbn/i18n';
 import { CoreStart, useService } from '@kbn/core-di-browser';
 import { getCreateRuleRoute } from '@kbn/rule-data-utils';
 import { filterAndCountRuleTypes } from '@kbn/response-ops-rule-form';
@@ -48,12 +49,19 @@ export const useClassicSearchSection = (
 
     const [matches] = filterAndCountRuleTypes(ruleTypeIndex, null, trimmedQuery);
 
-    const items: RuleCreateSearchItem[] = matches
+    const items: RuleCreateSearchItem[] = [...matches]
+      .sort((a, b) => Number(b.enabledInLicense) - Number(a.enabledInLicense))
       .slice(0, MAX_RESULTS_PER_SECTION)
-      .map(({ id, name, description }) => ({
+      .map(({ id, name, description, enabledInLicense, minimumLicenseRequired }) => ({
         id,
         title: name,
-        description: description ?? undefined,
+        description: enabledInLicense
+          ? (description ?? undefined)
+          : i18n.translate('xpack.alertingV2.hooks.useClassicSearchSection.licenseRequired', {
+              defaultMessage: 'Requires a {license} license.',
+              values: { license: minimumLicenseRequired },
+            }),
+        isDisabled: !enabledInLicense,
         onSelect: () => {
           navigateToApp('rules', { path: getCreateRuleRoute(id) });
           onClose();

@@ -27,13 +27,28 @@ jest.mock('./use_classic_rule_types', () => ({
 }));
 
 const createRuleTypeIndex = (
-  ruleTypes: Array<{ id: string; name: string; description?: string }>
+  ruleTypes: Array<{
+    id: string;
+    name: string;
+    description?: string;
+    enabledInLicense?: boolean;
+    minimumLicenseRequired?: string;
+  }>
 ): RuleTypeIndexWithDescriptions =>
   new Map(
-    ruleTypes.map(({ id, name, description }) => [
-      id,
-      { id, name, description, producer: 'observability' },
-    ])
+    ruleTypes.map(
+      ({ id, name, description, enabledInLicense = true, minimumLicenseRequired = 'basic' }) => [
+        id,
+        {
+          id,
+          name,
+          description,
+          producer: 'observability',
+          enabledInLicense,
+          minimumLicenseRequired,
+        },
+      ]
+    )
   ) as unknown as RuleTypeIndexWithDescriptions;
 
 describe('useClassicSearchSection', () => {
@@ -148,6 +163,33 @@ describe('useClassicSearchSection', () => {
     const { result } = renderHook(() => useClassicSearchSection('rule type', { onClose }));
 
     expect(result.current.items).toHaveLength(MAX_RESULTS_PER_SECTION);
+  });
+
+  it('lists the rule types the license does not enable last, as disabled items with the required license', () => {
+    jest.mocked(useClassicRuleTypes).mockReturnValue({
+      ruleTypeIndex: createRuleTypeIndex([
+        {
+          id: 'slo.rules.burnRate',
+          name: 'SLO burn rate',
+          description: 'Alert on SLO burn rate.',
+          enabledInLicense: false,
+          minimumLicenseRequired: 'platinum',
+        },
+        { id: 'apm.error_rate', name: 'Error rate', description: 'Alert on rate.' },
+      ]),
+      isLoading: false,
+    });
+
+    const { result } = renderHook(() => useClassicSearchSection('rate', { onClose }));
+
+    expect(result.current.items).toEqual([
+      expect.objectContaining({ id: 'apm.error_rate', isDisabled: false }),
+      expect.objectContaining({
+        id: 'slo.rules.burnRate',
+        isDisabled: true,
+        description: 'Requires a platinum license.',
+      }),
+    ]);
   });
 
   it('navigates to the classic create rule page and closes the flyout on select', () => {

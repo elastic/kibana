@@ -87,6 +87,17 @@ describe('getSearchOptions', () => {
     expect(items.map(({ key }) => key)).toEqual(['item:classic:c1']);
   });
 
+  it('marks disabled items as disabled options', () => {
+    const section = {
+      items: [{ id: 'c1', title: 'Item c1', isDisabled: true, onSelect: jest.fn() }],
+      isLoading: false,
+    };
+
+    const [, item] = getSearchOptions({ classic: section });
+
+    expect(item).toMatchObject({ key: 'item:classic:c1', disabled: true });
+  });
+
   it('passes the section title, header action and item to the options', () => {
     const headerAction = { label: 'Browse all', onClick: jest.fn() };
     const section = createSection(['c1'], { headerAction });
