@@ -215,7 +215,7 @@ export const getExportProviderAccountKeyError = (
   return undefined;
 };
 
-/** Maximum length of `parameters.export_path` (contract, elastic/security-team#19465) */
+/** Maximum length of `parameters.export_path` that Endpoint accepts */
 export const EXPORT_PATH_MAX_LENGTH = 1024;
 
 const EXPORT_PATH_CHARACTERS_PATTERN = /^[A-Za-z0-9._~/-]+$/;
