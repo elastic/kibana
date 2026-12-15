@@ -85,6 +85,7 @@ import type { WorkflowDependentsLookup } from './lib/workflow_dependents_impact'
 import {
   analyzeWorkflowDependentsImpact,
   analyzeWorkflowRemovalImpact,
+  isCallableFromUnmanaged,
   parseDraftDefinition,
 } from './lib/workflow_dependents_impact';
 import { ManagedWorkflowDeleteForbiddenError } from './managed_workflow_delete_error';
@@ -727,6 +728,7 @@ export class WorkflowsManagementApi {
       draftDefinition: draft ? draft.definition : savedDefinition,
       isDraftValid: draft?.isValid ?? true,
       managed: workflow.managed === true,
+      callableFromUnmanaged: isCallableFromUnmanaged(workflow),
       lookup: await this.getDependentsLookup(spaceId, request, allowManagedWorkflowRead),
     });
   }
@@ -812,7 +814,7 @@ export class WorkflowsManagementApi {
         const workflows = await this.workflowsService.getWorkflowsSourceByIds(
           ids,
           spaceId,
-          ['name', 'enabled', 'definition', 'managed'],
+          ['name', 'enabled', 'definition', 'managed', 'originManagedWorkflowId'],
           { accessControlFilter, managedFilter, allowPartialResults: false }
         );
         return workflows.map((workflow) => ({
@@ -821,6 +823,7 @@ export class WorkflowsManagementApi {
           enabled: workflow.enabled === true,
           definition: withEnabledState(workflow),
           managed: workflow.managed === true,
+          callableFromUnmanaged: isCallableFromUnmanaged(workflow),
         }));
       },
     };

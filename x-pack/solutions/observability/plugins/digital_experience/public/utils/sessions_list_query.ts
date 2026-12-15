@@ -115,6 +115,9 @@ export const frustrationFilterRt = filterValueRt(SESSIONS_LIST_MAX_FRUSTRATION_F
 /** An entry page the list can filter by. */
 export const entryPageFilterRt = filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage);
 
+/** An app version the list can filter by. */
+export const appVersionFilterRt = filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion);
+
 const facetsParamRt = new t.Type<string, string, unknown>(
   'SessionFacetsParam',
   (input): input is string =>
@@ -158,6 +161,7 @@ export const sessionsListQueryRt = t.partial({
   browser: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
   os: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
   country: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
+  appVersion: appVersionFilterRt,
   entryPage: entryPageFilterRt,
   facets: facetsParamRt,
   withJsErrors: booleanParamRt,

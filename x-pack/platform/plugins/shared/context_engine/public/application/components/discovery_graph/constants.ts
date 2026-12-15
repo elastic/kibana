@@ -35,6 +35,11 @@ export const ZOOM_STEP_DURATION_MS = 200;
 /** Fractional padding passed to React Flow `fitView` when flying the camera. */
 export const FIT_PADDING = 0.12;
 
+/** A circle filling at least this share of the viewport's shorter side is zoomed into (disclosure). */
+export const ZOOM_ENTER_RATIO = 0.65;
+/** A focused circle shrinking below this share of the viewport's shorter side is left. */
+export const ZOOM_EXIT_RATIO = 0.4;
+
 /** Gap between packed groups and types, in world units. */
 export const PACK_PADDING = 170;
 

@@ -34,7 +34,7 @@ import { useEnvironment } from '../../hooks/use_environment';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../../labels';
-import { SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
+import { NETWORK_SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
 import { AlertsTab } from '../alerts/alerts_tab';
 import type { CreateAlertPrefill } from '../alerts/create_alert_context';
 import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
@@ -86,7 +86,7 @@ const getTabAlertPrefill = (
       return {
         templateId: 'traffic_drop',
         metric: 'page_loads',
-        filters: pick(filters, SHARED_FILTER_NAMES),
+        filters: pick(filters, NETWORK_SHARED_FILTER_NAMES),
         hasUnsupportedFilters: new URLSearchParams(search).has('networkFacets'),
       };
     case 'sessions':
