@@ -22,6 +22,11 @@ import type {
   ApplicationOverviewKpisResponse,
   ApplicationOverviewResponse,
 } from '../../../../common/types/overview';
+import type {
+  VersionComparisonResponse,
+  VersionRow,
+  VersionsResponse,
+} from '../../../../common/types/versions';
 import type { ApplicationUsageResponse } from '../../../../common/types/usage';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
@@ -65,6 +70,7 @@ jest.mock('../../../hooks/use_application_links', () => {
           return '/sessions';
         },
         errorsHref: '/errors',
+        versionErrorsHref: (version: string) => `/errors?version=${version}`,
       };
     },
   };
@@ -112,6 +118,14 @@ const KPIS_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceNam
 const ENTRY_PAGES_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/entry-pages';
 
+const VERSIONS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions';
+
+const VERSION_COMPARISON_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions/comparison';
+const VERSION_TRENDS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions/trends';
+
 const USAGE_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/usage';
 
 const ERRORS_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/errors';
@@ -145,6 +159,19 @@ const respondWith = (pageLoads: number) => async (endpoint: string) => {
   if (endpoint === ENTRY_PAGES_ENDPOINT) {
     return ENTRY_PAGES_RESPONSE;
   }
+  if (endpoint === VERSIONS_ENDPOINT) {
+    return VERSIONS_RESPONSE;
+  }
+  if (endpoint === VERSION_TRENDS_ENDPOINT) {
+    return {
+      histogram: { interval: { value: 600, unit: 's' }, start: 0, end: 3_600_000 },
+      lcp: [],
+      jsErrorsPerLoad: [],
+    };
+  }
+  if (endpoint === VERSION_COMPARISON_ENDPOINT) {
+    return VERSION_COMPARISON_RESPONSE;
+  }
   return endpoint === ERRORS_ENDPOINT ? ERRORS_RESPONSE : response(pageLoads);
 };
 
@@ -155,6 +182,40 @@ const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
     { page: '/', sessions: 30, bounceRate: 0.4 },
     { page: '/products', sessions: 10, bounceRate: 0.1 },
   ],
+};
+
+const versionRow = (version: string, firstSeen: number, sessions: number): VersionRow => ({
+  version,
+  firstSeen,
+  lastSeen: firstSeen + 1000,
+  isBaseline: false,
+  sessions,
+  recordedSessions: sessions,
+  pageLoads: sessions * 2,
+  lcp: 2400,
+  inp: 180,
+  cls: 0.05,
+  jsErrors: 2,
+  httpRequests: 100,
+  failedHttpRequests: 1,
+});
+
+const VERSIONS_RESPONSE: VersionsResponse = {
+  serviceName: 'shop',
+  environments: ['production'],
+  versions: [versionRow('2.0.0', 2_000_000, 500), versionRow('1.9.0', 1_000_000, 900)],
+  totalVersions: 2,
+};
+
+const VERSION_COMPARISON_RESPONSE: VersionComparisonResponse = {
+  version: VERSIONS_RESPONSE.versions[0],
+  previous: VERSIONS_RESPONSE.versions[1],
+  earlierVersions: 1,
+  allPrevious: { versions: 1, metrics: VERSIONS_RESPONSE.versions[1] },
+  newErrorGroups: [
+    { fingerprint: 'new', type: 'RangeError', message: 'Invalid length', events: 4 },
+  ],
+  hasMoreNewErrorGroups: false,
 };
 
 const NO_VITAL = { p75Ms: null, sampleCount: 0, ratings: null };
@@ -1139,9 +1200,9 @@ describe('OtelOverview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
-    // The Overview, its KPIs, its usage, its entry pages and its top errors, on mount and on Refresh.
+    // The Overview, its KPIs, its usage, its entry pages, its versions and its top errors, on mount and on Refresh.
     await waitFor(() => {
-      return expect(fetch).toHaveBeenCalledTimes(10);
+      return expect(fetch).toHaveBeenCalledTimes(12);
     });
   });
 
@@ -1319,6 +1380,67 @@ describe('OtelOverview', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceOverviewEntryPagesRetry'));
 
     expect(await screen.findByTitle('/products')).toBeInTheDocument();
+  });
+
+  it('lists the versions with their sessions and opens the comparison of one', async () => {
+    renderOverview();
+
+    const panel = await screen.findByTestId('digitalExperienceOverviewVersions');
+    const links = await within(panel).findAllByTestId('digitalExperienceOverviewVersionLink');
+    expect(links.map((link) => link.textContent)).toEqual(['2.0.0', '1.9.0']);
+    expect(within(panel).getByText('900')).toBeInTheDocument();
+
+    fireEvent.click(links[0]);
+
+    const flyout = await screen.findByTestId('digitalExperienceOverviewVersionComparison');
+    expect(await within(flyout).findByText('RangeError')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      VERSION_COMPARISON_ENDPOINT,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          query: expect.objectContaining({ version: '2.0.0' }),
+        }),
+      })
+    );
+  });
+
+  it('narrows the versions by the Overview filters', async () => {
+    mockFilters({ browser: include('Chrome') });
+    renderOverview();
+
+    await waitFor(() =>
+      expectFetchedWith(
+        {
+          start: timeRange.rangeFrom,
+          end: timeRange.rangeTo,
+          filters: encodeOverviewFilters({ browser: include('Chrome') }) ?? '',
+        },
+        VERSIONS_ENDPOINT
+      )
+    );
+  });
+
+  it('shows a retryable error instead of the versions only', async () => {
+    let versionsFail = true;
+    fetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint !== VERSIONS_ENDPOINT) {
+        return respond(endpoint);
+      }
+      if (versionsFail) {
+        throw new Error('Could not load the versions.');
+      }
+      return VERSIONS_RESPONSE;
+    });
+    renderOverview();
+
+    expect(await screen.findByTestId('digitalExperienceOverviewVersionsError')).toBeInTheDocument();
+    await findPageLoads('1,533');
+    expect(screen.getByTestId('digitalExperienceOverviewTopPages')).toBeInTheDocument();
+
+    versionsFail = false;
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewVersionsRetry'));
+
+    expect(await screen.findByText('1.9.0')).toBeInTheDocument();
   });
 
   it('opens each tile and trend in Discover with the query of the KPI response', async () => {

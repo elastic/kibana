@@ -628,6 +628,39 @@ describe('getAxiosInstance', () => {
     expect(adapterCalled).toBe(false);
   });
 
+  test("allowlist interceptor lets through POSTs to the auth type's declared token URLs only", async () => {
+    const getAxios = getAxiosInstanceWithAuth({
+      authTypeRegistry,
+      configurationUtilities,
+      logger,
+    });
+    const result = await getAxios({
+      connectorId: '1',
+      secrets: { authType: 'basic', username: 'u', password: 'p' },
+      declaredTokenUrls: ['https://login.example.com/{tenant}/token'],
+    });
+    result.defaults.adapter = async (config) => ({
+      data: {},
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+    });
+
+    await result.request({ method: 'post', url: 'https://login.example.com/my-tenant/token' });
+    expect(configurationUtilities.ensureUriAllowed).not.toHaveBeenCalled();
+
+    await result.request({ url: 'https://login.example.com/my-tenant/token' });
+    expect(configurationUtilities.ensureUriAllowed).toHaveBeenLastCalledWith(
+      'https://login.example.com/my-tenant/token'
+    );
+
+    await result.request({ method: 'post', url: 'https://login.example.com/my-tenant/userinfo' });
+    expect(configurationUtilities.ensureUriAllowed).toHaveBeenLastCalledWith(
+      'https://login.example.com/my-tenant/userinfo'
+    );
+  });
+
   test('allowlist interceptor resolves relative URLs against instance baseURL', async () => {
     const getAxios = getAxiosInstanceWithAuth({
       authTypeRegistry,

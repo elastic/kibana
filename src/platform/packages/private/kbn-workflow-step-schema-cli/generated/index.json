@@ -650,6 +650,7 @@
     "data.find",
     "data.map",
     "data.parseJson",
+    "data.parseYaml",
     "data.regexExtract",
     "data.regexReplace",
     "data.set",
@@ -1987,11 +1988,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "4e0b5cd37a4a7a6cece624710931ce513151f74a47e9cccd78795c7985a85acb"
+      "sha256": "b189e866582e66ac9fcc6484ac2db924d53ba96dedc98de32b775e4f9b71a7c7"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "0aba6542ceaa7e04e51c2588af11a6f7a6be9a57ed0d9faa92b6528472f76941"
+      "sha256": "aff024a50919fb7d678d9618941ec80d85785c7156dbbdaf0235538a53dd8802"
     }
   }
 }

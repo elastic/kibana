@@ -73,6 +73,11 @@ export const IGNORE_PATTERNS = [
   // product documentation artifact names follow the repository naming convention
   // (kb-product-doc-{{productName}}-{{version}}[--{{inferenceId}}].zip, security-labs-{{version}}[--{{inferenceId}}].zip)
   'src/platform/packages/shared/kbn-test-kibana-server/src/product_doc_stub/**/*',
+
+  // skills synced from elastic/agent-skills-sandbox: directory names are the skill IDs and
+  // reference file names must match the links inside each SKILL.md, so they keep upstream casing
+  'x-pack/platform/plugins/shared/agent_builder_platform/server/skills/elastic-skills',
+  'x-pack/platform/plugins/shared/agent_builder_platform/server/skills/elastic-skills/**/*',
 ];
 
 // Docset paths become URL slugs, so both documentation trees follow the docs convention rather
