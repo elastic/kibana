@@ -348,11 +348,14 @@ const StatBadge = ({
   value,
   color = 'hollow',
   showSeparator = false,
+  iconType,
 }: {
   label: string;
   value: number;
   color?: string;
   showSeparator?: boolean;
+  /** Icon drawn inside the count badge, such as the alert bell. */
+  iconType?: string;
 }) => (
   <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
     {showSeparator ? (
@@ -364,7 +367,11 @@ const StatBadge = ({
       <EuiText size="s">{label}</EuiText>
     </EuiFlexItem>
     <EuiFlexItem grow={false}>
-      <EuiBadge color={color}>{value.toLocaleString()}</EuiBadge>
+      {iconType ? (
+        <AlertStatusBadge color={color} iconType={iconType} label={value.toLocaleString()} />
+      ) : (
+        <EuiBadge color={color}>{value.toLocaleString()}</EuiBadge>
+      )}
     </EuiFlexItem>
   </EuiFlexGroup>
 );
@@ -417,6 +424,7 @@ const CategorySectionHeader = ({
               )}
               value={alertsCount}
               color={alertsCount > 0 ? 'danger' : 'hollow'}
+              iconType={alertsCount > 0 ? 'bell' : undefined}
               showSeparator
             />
           </EuiFlexItem>
@@ -472,6 +480,7 @@ const CloudProviderSectionHeader = ({
         )}
         value={alertsCount}
         color={alertsCount > 0 ? 'danger' : 'hollow'}
+        iconType={alertsCount > 0 ? 'bell' : undefined}
         showSeparator
       />
     </EuiFlexItem>
@@ -498,7 +507,7 @@ const SectionHeader = ({
   nested?: boolean;
 }) => {
   const descriptor = getCategoryDescriptor(category);
-  const heading = nested && subTypeLabel ? subTypeLabel : descriptor?.label ?? category;
+  const heading = nested && subTypeLabel ? subTypeLabel : (descriptor?.label ?? category);
   const cloudServiceIcon = CLOUD_PROVIDERS.find((provider) =>
     provider.services.some((service) => service.label === heading)
   )?.icon;
@@ -532,6 +541,7 @@ const SectionHeader = ({
           )}
           value={alertsCount}
           color={alertsCount > 0 ? 'danger' : 'hollow'}
+          iconType={alertsCount > 0 ? 'bell' : undefined}
           showSeparator
         />
       </EuiFlexItem>
@@ -560,7 +570,7 @@ const TableSection = ({
   const descriptor = getCategoryDescriptor(category);
   const captionLabel = subTypeLabel
     ? `${descriptor?.label ?? category} · ${subTypeLabel}`
-    : descriptor?.label ?? category;
+    : (descriptor?.label ?? category);
   const showInPanelHeader = !nested || Boolean(subTypeLabel);
 
   const handleTableChange = useCallback(
@@ -698,37 +708,38 @@ const GroupSectionHeader = ({
 }) => {
   const logo = entityTypeLogo(label);
   return (
-  <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-    {logo ? (
+    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+      {logo ? (
+        <EuiFlexItem grow={false}>
+          <EuiIcon type={logo} size="m" aria-hidden />
+        </EuiFlexItem>
+      ) : null}
       <EuiFlexItem grow={false}>
-        <EuiIcon type={logo} size="m" aria-hidden />
+        <EuiTitle size="xs">
+          <h3>{label}</h3>
+        </EuiTitle>
       </EuiFlexItem>
-    ) : null}
-    <EuiFlexItem grow={false}>
-      <EuiTitle size="xs">
-        <h3>{label}</h3>
-      </EuiTitle>
-    </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <StatBadge
-        label={i18n.translate('xpack.streams.entityCentricLab.entities.list.resourcesBadge', {
-          defaultMessage: 'Entities:',
-        })}
-        value={total}
-      />
-    </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <StatBadge
-        label={i18n.translate(
-          'xpack.streams.entityCentricLab.entities.list.resourcesWithAlertsBadge',
-          { defaultMessage: 'With active alerts:' }
-        )}
-        value={alertsCount}
-        color={alertsCount > 0 ? 'danger' : 'hollow'}
-        showSeparator
-      />
-    </EuiFlexItem>
-  </EuiFlexGroup>
+      <EuiFlexItem grow={false}>
+        <StatBadge
+          label={i18n.translate('xpack.streams.entityCentricLab.entities.list.resourcesBadge', {
+            defaultMessage: 'Entities:',
+          })}
+          value={total}
+        />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <StatBadge
+          label={i18n.translate(
+            'xpack.streams.entityCentricLab.entities.list.resourcesWithAlertsBadge',
+            { defaultMessage: 'With active alerts:' }
+          )}
+          value={alertsCount}
+          color={alertsCount > 0 ? 'danger' : 'hollow'}
+          iconType={alertsCount > 0 ? 'bell' : undefined}
+          showSeparator
+        />
+      </EuiFlexItem>
+    </EuiFlexGroup>
   );
 };
 
@@ -744,37 +755,38 @@ const SubGroupSectionHeader = ({
 }) => {
   const logo = entityTypeLogo(label);
   return (
-  <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-    {logo ? (
+    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+      {logo ? (
+        <EuiFlexItem grow={false}>
+          <EuiIcon type={logo} size="m" aria-hidden />
+        </EuiFlexItem>
+      ) : null}
       <EuiFlexItem grow={false}>
-        <EuiIcon type={logo} size="m" aria-hidden />
+        <EuiTitle size="xs">
+          <h4>{label}</h4>
+        </EuiTitle>
       </EuiFlexItem>
-    ) : null}
-    <EuiFlexItem grow={false}>
-      <EuiTitle size="xs">
-        <h4>{label}</h4>
-      </EuiTitle>
-    </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <StatBadge
-        label={i18n.translate('xpack.streams.entityCentricLab.entities.list.resourcesBadge', {
-          defaultMessage: 'Entities:',
-        })}
-        value={total}
-      />
-    </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <StatBadge
-        label={i18n.translate(
-          'xpack.streams.entityCentricLab.entities.list.resourcesWithAlertsBadge',
-          { defaultMessage: 'With active alerts:' }
-        )}
-        value={alertsCount}
-        color={alertsCount > 0 ? 'danger' : 'hollow'}
-        showSeparator
-      />
-    </EuiFlexItem>
-  </EuiFlexGroup>
+      <EuiFlexItem grow={false}>
+        <StatBadge
+          label={i18n.translate('xpack.streams.entityCentricLab.entities.list.resourcesBadge', {
+            defaultMessage: 'Entities:',
+          })}
+          value={total}
+        />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <StatBadge
+          label={i18n.translate(
+            'xpack.streams.entityCentricLab.entities.list.resourcesWithAlertsBadge',
+            { defaultMessage: 'With active alerts:' }
+          )}
+          value={alertsCount}
+          color={alertsCount > 0 ? 'danger' : 'hollow'}
+          iconType={alertsCount > 0 ? 'bell' : undefined}
+          showSeparator
+        />
+      </EuiFlexItem>
+    </EuiFlexGroup>
   );
 };
 
@@ -826,6 +838,7 @@ const KubernetesSectionHeader = ({
               )}
               value={alertsCount}
               color={alertsCount > 0 ? 'danger' : 'hollow'}
+              iconType={alertsCount > 0 ? 'bell' : undefined}
               showSeparator
             />
           </EuiFlexItem>

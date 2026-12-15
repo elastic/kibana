@@ -105,20 +105,20 @@ const MUTED_TONE_COLOR: Record<MetricTone, string> = {
 };
 
 /**
- * Accessibility palette. Healthy stays the light muted green; danger is the
- * darker severity red. Warning is a darker gold — the pale yellow is about
- * the same brightness as the green, so it would disappear in grayscale
- * (monochromacy / achromatopsia). Lightness steps, light → dark:
- * neutral 0.81, good 0.64, warning 0.48, info 0.36, accent 0.28, danger 0.24.
+ * Accessibility palette, taken from the EUI severity tokens
+ * (https://eui.elastic.co/docs/patterns/severity/#tokens).
+ * Healthy stays the muted green; the severity success green is too strong
+ * on the hex map. `subdued` has no severity token; it uses the stronger
+ * unknown blue-grey from the same page so Stopped stays distinct from Unknown.
  */
 const ACCESSIBILITY_TONE_COLOR: Record<MetricTone, string> = {
-  good: '#88E3C3', // green40, light
-  warning: '#EAAE01', // vis.series8, mid
-  danger: '#EE4C48', // severity.danger, dark
-  accent: '#ED6723', // filled risk, between warning and danger
-  info: '#61A2FF', // vis.series2
-  neutral: '#E3E8F2', // lightest, empty / unknown
-  subdued: '#8A97AD', // mid grey
+  good: '#88E3C3', // green40, same as Muted
+  warning: '#FCD883', // severity.warning
+  danger: '#EE4C48', // severity.danger
+  accent: '#FF995E', // severity.risk
+  info: '#B5E5F2', // severity.neutral
+  neutral: '#E3E8F2', // severity.unknown
+  subdued: '#5A6D8C', // severity unknown, filled
 };
 
 /**

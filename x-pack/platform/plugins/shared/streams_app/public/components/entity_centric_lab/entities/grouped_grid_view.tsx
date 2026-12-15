@@ -3215,10 +3215,236 @@ const AlertCountBadge = ({ entities }: { readonly entities: readonly Entity[] })
     <EuiFlexItem grow={false}>
       <AlertStatusBadge
         color="danger"
+        iconType="bell"
         label={alertCount.toLocaleString()}
         tooltip={tooltip}
         dataTestSubj="entityCentricLabHexAlertCountBadge"
       />
+    </EuiFlexItem>
+  );
+};
+
+interface CollapsedGaugeSegment {
+  readonly key: string;
+  readonly color: string;
+  readonly label: string;
+  readonly count: number;
+}
+
+const formatGaugeBound = (metric: MetricDescriptor, value: number): string => {
+  if (metric.kind !== 'numeric') return String(Math.round(value));
+  const precision = metric.precision ?? 0;
+  const text = precision > 0 ? value.toFixed(precision) : String(Math.round(value));
+  return metric.unit ? `${text}${metric.unit}` : text;
+};
+
+/** Counts behind the collapsed-group bar, in the same order as the color-by legend. */
+const collapsedGaugeSegments = (
+  entities: readonly Entity[],
+  metric: MetricDescriptor,
+  statId: StatId,
+  coloring: ColoringConfig | null,
+  paletteRange: { readonly min: number; readonly max: number } | null,
+  euiTheme: EuiThemeComputed
+): readonly CollapsedGaugeSegment[] => {
+  const read = (entity: Entity): MetricReading =>
+    resolveMetricReading(
+      entity.name,
+      metric,
+      statId,
+      entity.health,
+      alertHintFromEntity(entity.alerts),
+      entity.alerts?.active
+    );
+
+  if (
+    coloring?.mode === 'palette' &&
+    coloring.type === 'steps' &&
+    hasCustomStepRules(coloring, metric.id)
+  ) {
+    const rules = [...effectiveStepRules(coloring, metric, euiTheme)].sort(
+      (a, b) => a.value - b.value
+    );
+    const counts = rules.map(() => 0);
+    let below = 0;
+    for (const entity of entities) {
+      const value = read(entity).rawValue ?? 0;
+      let matched = -1;
+      rules.forEach((rule, index) => {
+        if (value >= rule.value) matched = index;
+      });
+      if (matched >= 0) counts[matched] = (counts[matched] ?? 0) + 1;
+      else below += 1;
+    }
+    const segments: CollapsedGaugeSegment[] = rules.map((rule, index) => ({
+      key: `${rule.value}-${index}`,
+      color: flattenColor(rule.color, euiTheme.colors.emptyShade),
+      label: rule.label,
+      count: counts[index] ?? 0,
+    }));
+    if (below > 0) {
+      segments.unshift({
+        key: 'below',
+        color: euiTheme.colors.lightShade,
+        label: i18n.translate('xpack.streams.entityCentricLab.hexMap.collapsedGaugeBelow', {
+          defaultMessage: 'Below {value}',
+          values: { value: formatGaugeBound(metric, rules[0]?.value ?? 0) },
+        }),
+        count: below,
+      });
+    }
+    return segments.filter((segment) => segment.count > 0);
+  }
+
+  if (coloring?.mode === 'palette' && coloring.type === 'gradient' && paletteRange) {
+    const colors = getPaletteColors(coloring.paletteId, coloring.steps, coloring.reverse);
+    const counts = colors.map(() => 0);
+    const span = paletteRange.max - paletteRange.min;
+    for (const entity of entities) {
+      const value = read(entity).rawValue ?? 0;
+      const fraction = span > 0 ? Math.min(1, Math.max(0, (value - paletteRange.min) / span)) : 0;
+      const index = Math.min(colors.length - 1, Math.floor(fraction * colors.length));
+      counts[index] = (counts[index] ?? 0) + 1;
+    }
+    return colors
+      .map((color, index) => {
+        const start = paletteRange.min + (span * index) / colors.length;
+        const end = paletteRange.min + (span * (index + 1)) / colors.length;
+        return {
+          key: `gradient-${index}`,
+          color,
+          label: i18n.translate('xpack.streams.entityCentricLab.hexMap.collapsedGaugeRange', {
+            defaultMessage: '{start} – {end}',
+            values: {
+              start: formatGaugeBound(metric, start),
+              end: formatGaugeBound(metric, end),
+            },
+          }),
+          count: counts[index] ?? 0,
+        };
+      })
+      .filter((segment) => segment.count > 0);
+  }
+
+  const entries = getMetricLegend(metric);
+  if (metric.kind === 'categorical') {
+    const counts = new Map(entries.map((entry) => [entry.id ?? entry.label, 0]));
+    for (const entity of entities) {
+      const id = read(entity).categoryId;
+      if (id && counts.has(id)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return entries
+      .map((entry) => ({
+        key: entry.id ?? entry.label,
+        color: toneColor(entry.tone, euiTheme),
+        label: entry.label,
+        count: counts.get(entry.id ?? entry.label) ?? 0,
+      }))
+      .filter((segment) => segment.count > 0);
+  }
+
+  const counts = new Map(entries.map((entry) => [entry.tone, 0]));
+  for (const entity of entities) {
+    const tone = read(entity).tone;
+    if (counts.has(tone)) counts.set(tone, (counts.get(tone) ?? 0) + 1);
+  }
+  return entries
+    .map((entry) => ({
+      key: `${entry.tone}-${entry.label}`,
+      color: toneColor(entry.tone, euiTheme),
+      label: entry.label,
+      count: counts.get(entry.tone) ?? 0,
+    }))
+    .filter((segment) => segment.count > 0);
+};
+
+const collapsedGaugeClass = css`
+  display: flex;
+  width: 128px;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+`;
+
+const collapsedGaugeSegmentClass = css`
+  display: flex;
+  min-width: 4px;
+  height: 100%;
+`;
+
+const collapsedGaugeAnchorClass = css`
+  display: block;
+  width: 100%;
+  height: 100%;
+`;
+
+/** Proportional color-by bar shown while a hex group is collapsed. */
+const CollapsedColorGauge = ({
+  entities,
+  metric,
+  statId,
+  coloring = null,
+  paletteRange = null,
+  refreshTick: refreshTickProp,
+}: {
+  readonly entities: readonly Entity[];
+  readonly metric: MetricDescriptor;
+  readonly statId: StatId;
+  readonly coloring?: ColoringConfig | null;
+  readonly paletteRange?: { readonly min: number; readonly max: number } | null;
+  /** Overrides the hex-map refresh context when the gauge renders in the table. */
+  readonly refreshTick?: number;
+}) => {
+  const { euiTheme } = useEuiTheme();
+  const refreshTickFromContext = useContext(RefreshTickContext);
+  const refreshTick = refreshTickProp ?? refreshTickFromContext;
+  const segments = useMemo(() => {
+    setMetricRefreshSalt(refreshTick ? String(refreshTick) : '');
+    return collapsedGaugeSegments(entities, metric, statId, coloring, paletteRange, euiTheme);
+  }, [entities, metric, statId, coloring, paletteRange, euiTheme, refreshTick]);
+  if (segments.length === 0) return null;
+  const summary = segments.map((segment) => `${segment.label} ${segment.count}`).join(', ');
+  return (
+    <EuiFlexItem grow={false}>
+      <div
+        className={collapsedGaugeClass}
+        role="img"
+        aria-label={i18n.translate('xpack.streams.entityCentricLab.hexMap.collapsedGaugeLabel', {
+          defaultMessage: 'Color breakdown: {summary}',
+          values: { summary },
+        })}
+        data-test-subj="entityCentricLabCollapsedColorGauge"
+      >
+        {segments.map((segment) => (
+          <span
+            key={segment.key}
+            className={collapsedGaugeSegmentClass}
+            style={{ flex: `${segment.count} 1 0` }}
+          >
+            <EuiToolTip
+              position="top"
+              display="block"
+              anchorClassName={collapsedGaugeAnchorClass}
+              content={i18n.translate(
+                'xpack.streams.entityCentricLab.hexMap.collapsedGaugeSegment',
+                {
+                  defaultMessage: '{label} ({count})',
+                  values: { label: segment.label, count: segment.count },
+                }
+              )}
+            >
+              <span
+                style={{
+                  display: 'block',
+                  width: '100%',
+                  height: '100%',
+                  background: segment.color,
+                }}
+              />
+            </EuiToolTip>
+          </span>
+        ))}
+      </div>
     </EuiFlexItem>
   );
 };
@@ -3392,6 +3618,15 @@ const SubTypeRow = ({ bucketKey, label, icon, entities, onSelectEntity }: SubTyp
               <EuiBadge color="hollow">{entities.length.toLocaleString()}</EuiBadge>
             </EuiFlexItem>
             <AlertCountBadge entities={entities} />
+            {!isOpen ? (
+              <CollapsedColorGauge
+                entities={entities}
+                metric={metric}
+                statId={effectiveStatForMetric(metric, selection.statId)}
+                coloring={coloringForRender}
+                paletteRange={paletteRange}
+              />
+            ) : null}
           </EuiFlexGroup>
         </EuiFlexItem>
         <EuiFlexItem />
@@ -4228,6 +4463,15 @@ const CategoryCardInner = ({
           />
         </EuiFlexItem>
       )}
+      {!isOpen ? (
+        <CollapsedColorGauge
+          entities={entities}
+          metric={metric}
+          statId={effectiveStatForMetric(metric, selection.statId)}
+          coloring={coloringForRender}
+          paletteRange={paletteRange}
+        />
+      ) : null}
       <EuiFlexItem />
       <EuiFlexItem grow={false}>
         <BucketMetricControls
@@ -4401,6 +4645,94 @@ const inferBucketKey = (entities: readonly Entity[]): BucketKey | undefined => {
   return builtInMetricSignature(category) === signature ? (category as BucketKey) : sorted[0];
 };
 
+const phaseFallbackMetric = (): MetricDescriptor => {
+  try {
+    const raw =
+      typeof window !== 'undefined' ? window.localStorage.getItem('elasticOn_v_phase') : null;
+    if ((raw ?? 'phase1') === 'phase1') return ENTITY_ALERTS_METRIC;
+  } catch {
+    /* ignore */
+  }
+  return ENTITY_HEALTH_METRIC;
+};
+
+/**
+ * Collapsed color-by bar for one group, using the same Color by selection
+ * the hex map stores for that entity type.
+ */
+const BucketCollapsedColorGauge = ({
+  bucketKey,
+  entities,
+  refreshTick,
+  paletteEnabled,
+}: {
+  readonly bucketKey: BucketKey;
+  readonly entities: readonly Entity[];
+  readonly refreshTick?: number;
+  readonly paletteEnabled: boolean;
+}) => {
+  const { selection } = useBucketMetricSelection(bucketKey);
+  const metric =
+    findMetric(bucketKey, selection.metricId) ??
+    getBucketMetrics(bucketKey)[0] ??
+    ENTITY_ALERTS_METRIC;
+  const { coloring } = selection;
+  const paletteActive = paletteEnabled && coloring.mode === 'palette' && metric.kind === 'numeric';
+  const paletteRange = useMemo(
+    () =>
+      paletteActive && coloring.type === 'gradient'
+        ? computePaletteRange(entities, metric, selection.statId, coloring)
+        : null,
+    [paletteActive, coloring, entities, metric, selection.statId]
+  );
+  const coloringForRender =
+    paletteActive && (coloring.type === 'gradient' || hasCustomStepRules(coloring, metric.id))
+      ? coloring
+      : null;
+  return (
+    <CollapsedColorGauge
+      entities={entities}
+      metric={metric}
+      statId={effectiveStatForMetric(metric, selection.statId)}
+      coloring={coloringForRender}
+      paletteRange={paletteRange}
+      refreshTick={refreshTick}
+    />
+  );
+};
+
+/** Color-by bar for a collapsed table or hex group. */
+export const InventoryCollapsedColorGauge = ({
+  entities,
+  refreshTick,
+  paletteEnabled = false,
+}: {
+  readonly entities: readonly Entity[];
+  readonly refreshTick?: number;
+  readonly paletteEnabled?: boolean;
+}) => {
+  const bucketKey = useMemo(() => inferBucketKey(entities), [entities]);
+  const fallbackMetric = useMemo(() => phaseFallbackMetric(), []);
+  if (!bucketKey) {
+    return (
+      <CollapsedColorGauge
+        entities={entities}
+        metric={fallbackMetric}
+        statId="last"
+        refreshTick={refreshTick}
+      />
+    );
+  }
+  return (
+    <BucketCollapsedColorGauge
+      bucketKey={bucketKey}
+      entities={entities}
+      refreshTick={refreshTick}
+      paletteEnabled={paletteEnabled}
+    />
+  );
+};
+
 /**
  * Wrapper for custom-group buckets: when the bucket maps to a single
  * entity type, renders full metric controls + legend + colored tiles;
@@ -4458,6 +4790,9 @@ const CustomGroupBucketContent = ({
           <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
             {leading ? <EuiFlexItem grow={false}>{leading}</EuiFlexItem> : null}
             {header ? <EuiFlexItem grow={false}>{header}</EuiFlexItem> : null}
+            {bodyHidden ? (
+              <CollapsedColorGauge entities={entities} metric={fallbackMetric} statId="last" />
+            ) : null}
           </EuiFlexGroup>
         ) : null}
         {!bodyHidden && (
@@ -4571,6 +4906,15 @@ const CustomGroupBucketWithControls = ({
             )}
           </EuiFlexItem>
         )}
+        {bodyHidden ? (
+          <CollapsedColorGauge
+            entities={entities}
+            metric={metric}
+            statId={effectiveStat}
+            coloring={coloringForRender}
+            paletteRange={paletteRange}
+          />
+        ) : null}
         <EuiFlexItem />
         <EuiFlexItem grow={false}>
           <BucketMetricControls

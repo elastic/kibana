@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.38';
+export const PROTOTYPE_VERSION = '1.39';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,13 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-15',
+    summary:
+      'Collapsed groups show an alert bell and a color bar, and Accessibility uses severity colors.',
+    details:
+      'Collapsed hex groups and table sections keep the alert count where it is and add a bell when it is above zero. A color bar beside it follows the current Color by, and hovering a segment shows the label and count. Accessibility uses the severity yellow, orange, and red, with the muted green for healthy. The table style variation is gone, so the list always uses the accordion table. Bump to v1.39.',
+  },
   {
     date: '2026-12-15',
     summary:

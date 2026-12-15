@@ -175,7 +175,6 @@ import type {
   DataVariation,
   DetailVariation,
   FlyoutPresentationVariation,
-  TableStyleVariation,
 } from './variation_registry';
 import {
   getInventoryPushShellCss,
@@ -1206,7 +1205,6 @@ const AllEntitiesViewInner = ({
     isElasticOn && dataVariation === 'default' && isElasticOnDefaultEmptyCategory(categoryScope);
   const showAddDataEmptyPrompt =
     isElasticOn && (dataVariation === 'empty' || isDemoEmptyCategoryPage);
-  const tableStyleVariation = useVariation('tableStyle') as TableStyleVariation;
   const awsReinventOn = useVariation('awsReinvent') === 'on';
   const showSummaryCards = useVariation('summaryCards') === 'on';
   const showDensityPicker = useVariation('densityPicker') === 'on';
@@ -1595,8 +1593,8 @@ const AllEntitiesViewInner = ({
     return activeGroupByFields;
   }, [isElasticOn, groupBy, activeGroupByFields, categoryScope]);
 
-  // AWS page, variant on: list keeps Category (AWS) above Type. The hex
-  // map stays on the three types, since the page is already the AWS section.
+  // AWS page, variant on: the hex map stays on the three types, since the
+  // page is already the AWS section.
   const awsTypesDirect =
     isElasticOn && awsReinventOn && cloudProviderScope === 'aws' && !cloudServiceScope;
   const showAwsTypeGroups = awsTypesDirect && isCategoryTypeGroupBy(groupBy);
@@ -1612,9 +1610,6 @@ const AllEntitiesViewInner = ({
     });
   }, [awsReinventOn, groupByFields]);
   const viewGroupBy = groupBy;
-  const awsListGroupBy = viewGroupByFields.filter(
-    (field) => field.id === 'category' || field.id === 'type'
-  );
   const viewCustomGroupBy = showAwsTypeGroups
     ? viewGroupByFields.filter((field) => field.id === 'type')
     : customGroupBy;
@@ -4058,7 +4053,7 @@ const AllEntitiesViewInner = ({
                             : undefined
                         }
                       />
-                    ) : tableStyleVariation === 'security' ? (
+                    ) : (
                       <SecurityGroupingView
                         key={`${groupBy.join(',')}-${phaseVariation}`}
                         entities={filteredEntities}
@@ -4067,21 +4062,6 @@ const AllEntitiesViewInner = ({
                         groupByFields={viewGroupByFields}
                         activeGroupBy={viewGroupBy}
                         refreshTick={refreshTick}
-                        density={effectiveListDensity}
-                        onK8sCellFilter={
-                          enableK8sAddToFilterActions ? handleK8sInventoryCellFilter : undefined
-                        }
-                      />
-                    ) : (
-                      <EntitiesListView
-                        entities={filteredEntities}
-                        onSelectEntity={openEntity}
-                        onSelectEntityAlerts={openEntityOnAlertsTab}
-                        groupCloudByProvider={false}
-                        enableColumnSettings={isElasticOn}
-                        refreshTick={refreshTick}
-                        customGroupBy={showAwsTypeGroups ? awsListGroupBy : viewCustomGroupBy}
-                        hideCategoryHeader={!!categoryScope && !awsTypesDirect}
                         density={effectiveListDensity}
                         onK8sCellFilter={
                           enableK8sAddToFilterActions ? handleK8sInventoryCellFilter : undefined

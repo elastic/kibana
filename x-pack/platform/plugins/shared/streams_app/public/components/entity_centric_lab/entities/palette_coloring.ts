@@ -151,9 +151,9 @@ export const defaultColoring = (): ColoringConfig => ({
 });
 
 const PALETTE_FNS: Record<PaletteId, (steps: number) => string[]> = {
-  // Same stops as Automatic tiles, light → dark: muted green, gold, risk, severity red.
+  // Same stops as Automatic tiles: muted green, severity warning, risk, danger.
   accessibility: (steps) =>
-    colorPaletteGenerator(['#88E3C3', '#EAAE01', '#ED6723', '#EE4C48'], steps),
+    colorPaletteGenerator(['#88E3C3', '#FCD883', '#FF995E', '#EE4C48'], steps),
   cool: (steps) => euiPaletteCool(steps),
   warm: (steps) => euiPaletteWarm(steps),
   temperature: (steps) => euiPaletteForTemperature(steps),

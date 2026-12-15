@@ -126,22 +126,6 @@ export const SCENARIO_DIMENSION: VariationDimension = {
   ],
 };
 
-export type TableStyleVariation = 'default' | 'security';
-
-export const TABLE_STYLE_DIMENSION: VariationDimension = {
-  id: 'tableStyle',
-  label: 'Table style',
-  defaultOption: 'security',
-  options: [
-    { id: 'default', label: 'Default', description: 'Current panel-based table layout' },
-    {
-      id: 'security',
-      label: 'Security approach',
-      description: 'Accordion-style grouping (à la Security Entity Analytics)',
-    },
-  ],
-};
-
 export type DashboardStyleVariation = 'embedded' | 'list' | 'listWithPreview';
 
 /** Dashboard style default when no explicit prototype override is stored. */
@@ -357,7 +341,7 @@ export const COLOR_PALETTE_DIMENSION: VariationDimension = {
     {
       id: 'accessibility',
       label: 'Accessibility',
-      description: 'Light muted green and dark red, separated by brightness',
+      description: 'EUI severity colors: green, yellow, orange, and red',
     },
   ],
 };
@@ -378,7 +362,6 @@ export const VARIATION_DIMENSIONS: readonly VariationDimension[] = [
   DATA_DIMENSION,
   DETAIL_DIMENSION,
   FLYOUT_PRESENTATION_DIMENSION,
-  TABLE_STYLE_DIMENSION,
   COLOR_PALETTE_DIMENSION,
   TABLE_FONT_SIZE_DIMENSION,
   NAV_BADGES_DIMENSION,

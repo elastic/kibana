@@ -23,6 +23,7 @@ export const AlertStatusBadge = ({
   color,
   label,
   tooltip,
+  iconType,
   showMaintenanceIcon = false,
   onClick,
   onClickAriaLabel,
@@ -31,6 +32,8 @@ export const AlertStatusBadge = ({
   readonly color: string;
   readonly label: string;
   readonly tooltip?: string;
+  /** Icon drawn before the count, such as the alert bell. */
+  readonly iconType?: string;
   readonly showMaintenanceIcon?: boolean;
   readonly onClick?: () => void;
   readonly onClickAriaLabel?: string;
@@ -44,6 +47,7 @@ export const AlertStatusBadge = ({
       data-test-subj={dataTestSubj}
     >
       <span css={labelRowCss}>
+        {iconType ? <EuiIcon type={iconType} size="s" color="inherit" aria-hidden /> : null}
         {label}
         {showMaintenanceIcon ? (
           <EuiIcon

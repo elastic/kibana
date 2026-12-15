@@ -38,6 +38,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { Entity, EntityCategoryId } from './fake_entities';
 import { AlertStatusBadge } from './alert_status_badge';
+import { InventoryCollapsedColorGauge } from './grouped_grid_view';
 import { entityTypeLogo } from './entity_type_logo';
 import { EntityDataGridSection } from './entities_data_grid';
 import type { K8sCellFilterTarget } from './k8s_inventory_cell_filter';
@@ -107,9 +108,7 @@ const buildBuckets = (
   }
   return entries.map(([label, groupEntities]) => {
     const category = groupEntities[0]?.category ?? ('kubernetes' as EntityCategoryId);
-    const children = remainingFields.length > 0
-      ? buildBuckets(groupEntities, remainingFields)
-      : [];
+    const children = remainingFields.length > 0 ? buildBuckets(groupEntities, remainingFields) : [];
     return {
       label,
       entities: groupEntities,
@@ -205,59 +204,66 @@ const GroupLabel = ({
 const AccordionBadges = ({
   entityCount,
   alertingCount,
+  gauge,
 }: {
   entityCount: number;
   alertingCount: number;
+  /** Color-by bar, shown only while this section is collapsed. */
+  gauge?: React.ReactNode;
 }) => {
   const tooltip =
     alertingCount > 0
-      ? i18n.translate(
-          'xpack.streams.entityCentricLab.securityGrouping.stats.alertsTooltip',
-          {
-            defaultMessage:
-              '{count, plural, one {# entity} other {# entities}} with active alerts',
-            values: { count: alertingCount },
-          }
-        )
+      ? i18n.translate('xpack.streams.entityCentricLab.securityGrouping.stats.alertsTooltip', {
+          defaultMessage: '{count, plural, one {# entity} other {# entities}} with active alerts',
+          values: { count: alertingCount },
+        })
       : undefined;
   return (
-  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-    <EuiFlexItem grow={false}>
-      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiText size="xs">
-            {i18n.translate('xpack.streams.entityCentricLab.securityGrouping.stats.resourcesLabel', {
-              defaultMessage: 'Entities:',
-            })}
-          </EuiText>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiBadge color="hollow">{entityCount.toLocaleString()}</EuiBadge>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <span style={{ borderLeft: '1px solid #D3DAE6', height: 16, display: 'inline-block' }} />
-    </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiText size="xs">
-            {i18n.translate('xpack.streams.entityCentricLab.securityGrouping.stats.resourcesWithAlertsLabel', {
-              defaultMessage: 'With active alerts:',
-            })}
-          </EuiText>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <AlertStatusBadge
-            color={alertingCount > 0 ? 'danger' : 'hollow'}
-            label={alertingCount.toLocaleString()}
-            tooltip={tooltip}
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    </EuiFlexItem>
-  </EuiFlexGroup>
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+      <EuiFlexItem grow={false}>
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs">
+              {i18n.translate(
+                'xpack.streams.entityCentricLab.securityGrouping.stats.resourcesLabel',
+                {
+                  defaultMessage: 'Entities:',
+                }
+              )}
+            </EuiText>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiBadge color="hollow">{entityCount.toLocaleString()}</EuiBadge>
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <span style={{ borderLeft: '1px solid #D3DAE6', height: 16, display: 'inline-block' }} />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs">
+              {i18n.translate(
+                'xpack.streams.entityCentricLab.securityGrouping.stats.resourcesWithAlertsLabel',
+                {
+                  defaultMessage: 'With active alerts:',
+                }
+              )}
+            </EuiText>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <AlertStatusBadge
+              color={alertingCount > 0 ? 'danger' : 'hollow'}
+              iconType={alertingCount > 0 ? 'bell' : undefined}
+              label={alertingCount.toLocaleString()}
+              tooltip={tooltip}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      </EuiFlexItem>
+      {gauge}
+    </EuiFlexGroup>
   );
 };
 
@@ -288,6 +294,7 @@ const ChildAccordion = ({
   }) => void;
 }) => {
   const { euiTheme } = useEuiTheme();
+  const [isOpen, setIsOpen] = useState(true);
   const accordionId = useGeneratedHtmlId({
     prefix: 'securityGroupingChild',
     suffix: `${parentIndex}-${childIndex}`,
@@ -299,13 +306,21 @@ const ChildAccordion = ({
     <EuiAccordion
       id={accordionId}
       initialIsOpen
-      buttonContent={
-        <GroupLabel label={bucket.label} heading="h5" titleSize="xxs" />
-      }
+      onToggle={setIsOpen}
+      buttonContent={<GroupLabel label={bucket.label} heading="h5" titleSize="xxs" />}
       extraAction={
         <AccordionBadges
           entityCount={bucket.entities.length}
           alertingCount={bucket.alertingCount}
+          gauge={
+            !isOpen && !hasGrandchildren ? (
+              <InventoryCollapsedColorGauge
+                entities={bucket.entities}
+                refreshTick={refreshTick}
+                paletteEnabled
+              />
+            ) : null
+          }
         />
       }
       paddingSize="s"
@@ -374,6 +389,7 @@ const GroupAccordion = ({
     readonly target: K8sCellFilterTarget;
   }) => void;
 }) => {
+  const [isOpen, setIsOpen] = useState(true);
   const accordionId = useGeneratedHtmlId({
     prefix: 'securityGrouping',
     suffix: String(index),
@@ -402,7 +418,15 @@ const GroupAccordion = ({
     [isK8s, bucket.entities, clusterFilter, clusterNames]
   );
   const deploymentNames = useMemo(
-    () => (isK8s ? getKubernetesDeploymentNames(bucket.entities, clusterFilter, namespaceFilter, clusterNames) : []),
+    () =>
+      isK8s
+        ? getKubernetesDeploymentNames(
+            bucket.entities,
+            clusterFilter,
+            namespaceFilter,
+            clusterNames
+          )
+        : [],
     [isK8s, bucket.entities, clusterFilter, namespaceFilter, clusterNames]
   );
 
@@ -419,15 +443,12 @@ const GroupAccordion = ({
       ? KUBERNETES_FILTER_ALL
       : deploymentFilter;
 
-  const handleClusterChange = useCallback(
-    (next: string) => {
-      setClusterFilter(next);
-      setNodeFilter(KUBERNETES_FILTER_ALL);
-      setNamespaceFilter(KUBERNETES_FILTER_ALL);
-      setDeploymentFilter(KUBERNETES_FILTER_ALL);
-    },
-    []
-  );
+  const handleClusterChange = useCallback((next: string) => {
+    setClusterFilter(next);
+    setNodeFilter(KUBERNETES_FILTER_ALL);
+    setNamespaceFilter(KUBERNETES_FILTER_ALL);
+    setDeploymentFilter(KUBERNETES_FILTER_ALL);
+  }, []);
 
   // Cloud provider filter — mirrors the K8s cluster filter.
   const [providerFilter, setProviderFilter] = useState<string>(CLOUD_PROVIDER_FILTER_ALL);
@@ -435,13 +456,30 @@ const GroupAccordion = ({
   const visibleEntities = useMemo(() => {
     let result = bucket.entities;
     if (isK8s) {
-      result = filterKubernetesEntities(result, clusterFilter, effectiveNamespaceFilter, effectiveDeploymentFilter, effectiveNodeFilter, clusterNames) as Entity[];
+      result = filterKubernetesEntities(
+        result,
+        clusterFilter,
+        effectiveNamespaceFilter,
+        effectiveDeploymentFilter,
+        effectiveNodeFilter,
+        clusterNames
+      ) as Entity[];
     }
     if (isCloud) {
       result = filterEntitiesByProvider(result, providerFilter) as Entity[];
     }
     return result;
-  }, [isK8s, isCloud, bucket.entities, clusterFilter, effectiveNamespaceFilter, effectiveDeploymentFilter, effectiveNodeFilter, clusterNames, providerFilter]);
+  }, [
+    isK8s,
+    isCloud,
+    bucket.entities,
+    clusterFilter,
+    effectiveNamespaceFilter,
+    effectiveDeploymentFilter,
+    effectiveNodeFilter,
+    clusterNames,
+    providerFilter,
+  ]);
   const visibleAlertingCount = useMemo(
     () => visibleEntities.filter((e) => e.alerts && e.alerts.active > 0).length,
     [visibleEntities]
@@ -449,7 +487,11 @@ const GroupAccordion = ({
 
   // When a filter is active, rebuild child buckets from filtered entities.
   const needsChildRebuild =
-    (isK8s && (clusterFilter !== KUBERNETES_FILTER_ALL || effectiveNodeFilter !== KUBERNETES_FILTER_ALL || effectiveNamespaceFilter !== KUBERNETES_FILTER_ALL || effectiveDeploymentFilter !== KUBERNETES_FILTER_ALL)) ||
+    (isK8s &&
+      (clusterFilter !== KUBERNETES_FILTER_ALL ||
+        effectiveNodeFilter !== KUBERNETES_FILTER_ALL ||
+        effectiveNamespaceFilter !== KUBERNETES_FILTER_ALL ||
+        effectiveDeploymentFilter !== KUBERNETES_FILTER_ALL)) ||
     (isCloud && providerFilter !== CLOUD_PROVIDER_FILTER_ALL);
   const visibleChildren = useMemo(() => {
     if (!hasChildren) return [];
@@ -478,14 +520,22 @@ const GroupAccordion = ({
     <EuiAccordion
       id={accordionId}
       initialIsOpen
+      onToggle={setIsOpen}
       className="groupingAccordionForm"
-      buttonContent={
-        <GroupLabel label={bucket.label} heading="h4" titleSize="xs" />
-      }
+      buttonContent={<GroupLabel label={bucket.label} heading="h4" titleSize="xs" />}
       extraAction={
         <AccordionBadges
           entityCount={visibleEntities.length}
           alertingCount={visibleAlertingCount}
+          gauge={
+            !isOpen && visibleChildren.length === 0 ? (
+              <InventoryCollapsedColorGauge
+                entities={visibleEntities}
+                refreshTick={refreshTick}
+                paletteEnabled
+              />
+            ) : null
+          }
         />
       }
       paddingSize="s"
@@ -576,10 +626,7 @@ export const SecurityGroupingView = ({
     [entities, resolvedFields]
   );
 
-  const handleSelectEntity = useCallback(
-    (name: string) => onSelectEntity(name),
-    [onSelectEntity]
-  );
+  const handleSelectEntity = useCallback((name: string) => onSelectEntity(name), [onSelectEntity]);
 
   if (entities.length === 0) {
     return (
@@ -616,8 +663,7 @@ export const SecurityGroupingView = ({
 
   // Flat table when no grouping is selected — no section header.
   if (isUngrouped) {
-    const category: EntityCategoryId =
-      entities.length > 0 ? entities[0].category : 'kubernetes';
+    const category: EntityCategoryId = entities.length > 0 ? entities[0].category : 'kubernetes';
     return (
       <EntityDataGridSection
         category={category}
