@@ -108,6 +108,46 @@ const sortByShare =
   (endpoint: MobileEndpoint): number | null =>
     shareOf(endpoint[field], endpoint);
 
+/** An endpoint's host and path, side by side or `stacked`, the host above. */
+const EndpointCell = ({
+  host,
+  endpoint,
+  stacked = false,
+}: {
+  host: string | null;
+  endpoint: string | null;
+  stacked?: boolean;
+}) => (
+  <EuiFlexGroup
+    direction={stacked ? 'column' : 'row'}
+    gutterSize={stacked ? 'none' : 'xs'}
+    responsive={false}
+    alignItems={stacked ? 'stretch' : 'center'}
+    wrap={false}
+  >
+    {host && (
+      <EuiFlexItem grow={false}>
+        <EuiText size="xs" color="subdued" data-test-subj="digitalExperienceMobileNetworkHost">
+          {host}
+        </EuiText>
+      </EuiFlexItem>
+    )}
+    <EuiFlexItem data-test-subj="digitalExperienceMobileNetworkEndpointPath">
+      {endpoint === null ? (
+        <EuiText
+          size="s"
+          color="subdued"
+          data-test-subj="digitalExperienceMobileNetworkUnknownEndpoint"
+        >
+          {UNKNOWN_ENDPOINT}
+        </EuiText>
+      ) : (
+        <TruncatedUrl url={endpoint} />
+      )}
+    </EuiFlexItem>
+  </EuiFlexGroup>
+);
+
 /** The endpoints the application called, with their latency, time spent and failures by class. */
 export function EndpointsPanel({
   endpoints,
@@ -142,34 +182,13 @@ export function EndpointsPanel({
       // Below this the table scrolls, rather than squeezing the endpoint out of view.
       minWidth: '16em',
       render: (endpoint: string | null, { host }: MobileEndpoint) => {
-        return (
-          <EuiFlexGroup gutterSize="xs" responsive={false} alignItems="center" wrap={false}>
-            {host && (
-              <EuiFlexItem grow={false}>
-                <EuiText
-                  size="xs"
-                  color="subdued"
-                  data-test-subj="digitalExperienceMobileNetworkHost"
-                >
-                  {host}
-                </EuiText>
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem>
-              {endpoint === null ? (
-                <EuiText
-                  size="s"
-                  color="subdued"
-                  data-test-subj="digitalExperienceMobileNetworkUnknownEndpoint"
-                >
-                  {UNKNOWN_ENDPOINT}
-                </EuiText>
-              ) : (
-                <TruncatedUrl url={endpoint} />
-              )}
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        );
+        return <EndpointCell host={host} endpoint={endpoint} />;
+      },
+      // A card is too narrow for both on one line, where the host would leave the path no width.
+      mobileOptions: {
+        render: ({ host, endpoint }: MobileEndpoint) => {
+          return <EndpointCell host={host} endpoint={endpoint} stacked />;
+        },
       },
     },
     {

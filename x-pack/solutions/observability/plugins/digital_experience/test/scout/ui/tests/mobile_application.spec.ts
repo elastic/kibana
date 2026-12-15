@@ -395,6 +395,19 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       const { violations } = await page.checkA11y({ include: ['main'] });
       expect(violations).toHaveLength(0);
     });
+
+    await test.step('keeps the endpoint path visible beside its host on a phone', async () => {
+      const { orders } = MOBILE_NETWORK_EXPECTED;
+      await page.setViewportSize({ width: 390, height: 844 });
+
+      // The table renders cards here, where a host on one line with its path left the path no width.
+      const path = digitalExperience.mobileNetworkEndpoints
+        .getByRole('row')
+        .filter({ hasText: orders.endpoint })
+        .getByTestId('digitalExperienceMobileNetworkEndpointPath');
+      await expect(path).toBeVisible();
+      expect((await path.boundingBox())?.width ?? 0).toBeGreaterThan(0);
+    });
   });
 
   test('filters every panel by OS version and network, kept on reload and Back, and clears them', async ({
