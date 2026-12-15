@@ -140,6 +140,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
     browsers: [{ key: 'Chrome', count: 8 }],
     os: [{ key: 'macOS', count: 5 }],
     countries: [{ key: 'NL', count: 3 }],
+    appVersions: [{ key: '2.1.0', count: 4 }],
     entryPages: [{ key: '/', count: 9 }],
   },
   kpis: {
@@ -1141,6 +1142,7 @@ describe('SessionsTab', () => {
       'digitalExperienceSessionsReplayFilter',
       'digitalExperienceSessionsFacet-browser',
       'digitalExperienceSessionsFacet-country',
+      'digitalExperienceSessionsFacet-appVersion',
       'digitalExperienceSessionsFacet-entryPage',
     ]);
     for (const name of ['duration', 'withReplay', 'os']) {

@@ -25,7 +25,7 @@ import {
 } from './page_saved_object';
 import type { WorkflowPageAttributes } from './page_saved_object';
 import { computePageSecretHash, generatePageSecret, isPageSecretValid } from './page_secret';
-import type { WorkflowPageRef } from './page_secret';
+import type { WorkflowPageObjectRef, WorkflowPageRef } from './page_secret';
 import type {
   WorkflowPageAuditLog,
   WorkflowPageMissReason,
@@ -45,12 +45,14 @@ const getWantedPageIds = (spaceId: string, definition: WorkflowYaml | null | und
     : new Set((definition?.triggers ?? []).filter(isPageTrigger).map(getPageTriggerId));
 
 export type VerifyPageSecretResult =
-  | { workflowCreatedAt: string }
+  | { ref: WorkflowPageRef; workflowCreatedAt: string }
   | {
       reason: Extract<
         WorkflowPageMissReason,
         'page_not_found' | 'page_offline' | 'secret_mismatch'
       >;
+      /** Set once the secret matched, so the audit log names the real page. */
+      ref?: WorkflowPageRef;
     };
 
 /** Page operations that run without a user. Only workflows internals get this client. */
@@ -95,11 +97,11 @@ export interface WorkflowPagesSystemClient {
     request?: KibanaRequest;
   }): Promise<void>;
   /**
-   * Checks a secret from a page URL against the page alone, so a visitor without the secret never
-   * reaches the workflow. Returns the `created_at` of the page's workflow, or why it failed.
-   * Never decrypts.
+   * Checks a secret from a page URL against the page it names, so a visitor without the secret
+   * never reaches the workflow. Returns the page and the `created_at` of its workflow, or why it
+   * failed. Never decrypts.
    */
-  verifyPageSecret(ref: WorkflowPageRef, secret: string): Promise<VerifyPageSecretResult>;
+  verifyPageSecret(page: WorkflowPageObjectRef, secret: string): Promise<VerifyPageSecretResult>;
 }
 
 export interface WorkflowPagesSystemClientDeps {
@@ -223,19 +225,24 @@ export class WorkflowPagesSystemClientImpl implements WorkflowPagesSystemClient 
     );
   }
 
-  async verifyPageSecret(ref: WorkflowPageRef, secret: string): Promise<VerifyPageSecretResult> {
-    const page = await getPageOrUndefined(this.deps.savedObjectsClient, ref);
-    if (page?.attributes.workflowId !== ref.workflowId || page.attributes.pageId !== ref.pageId) {
+  async verifyPageSecret(
+    { spaceId, pageObjectId }: WorkflowPageObjectRef,
+    secret: string
+  ): Promise<VerifyPageSecretResult> {
+    const page = await getPageOrUndefined(this.deps.savedObjectsClient, spaceId, pageObjectId);
+    if (!page) {
       return { reason: 'page_not_found' };
     }
+    const { workflowId, pageId } = page.attributes;
+    const ref = { spaceId, workflowId, pageId };
     // The secret goes first, so the audit log tells a leaked secret from a guess on an offline page.
     if (!isPageSecretValid(ref, secret, page.attributes.secretHash)) {
       return { reason: 'secret_mismatch' };
     }
     if (!isPageOnline(page.attributes, this.deps.canEncrypt)) {
-      return { reason: 'page_offline' };
+      return { reason: 'page_offline', ref };
     }
-    return { workflowCreatedAt: page.attributes.workflowCreatedAt };
+    return { ref, workflowCreatedAt: page.attributes.workflowCreatedAt };
   }
 
   private async createPage(
