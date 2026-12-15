@@ -6,7 +6,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Redirect, useHistory, useLocation } from 'react-router-dom';
 import { EuiSpacer } from '@elastic/eui';
 
@@ -93,6 +93,22 @@ export const Main: FunctionComponent = () => {
     [onTabClick, selectedTabId]
   );
 
+  const [hasQueryLogData, setHasQueryLogData] = useState(false);
+
+  useEffect(() => {
+    if (!dashboardLocator || !queryLogAccess) {
+      return;
+    }
+    let isCancelled = false;
+    usageDashboardClient
+      .hasQueryLogData()
+      .then((hasData) => !isCancelled && setHasQueryLogData(hasData))
+      .catch(() => !isCancelled && setHasQueryLogData(false));
+    return () => {
+      isCancelled = true;
+    };
+  }, [dashboardLocator, queryLogAccess, usageDashboardClient]);
+
   const openUsageDashboard = useCallback(async () => {
     if (!dashboardLocator) {
       return;
@@ -110,7 +126,7 @@ export const Main: FunctionComponent = () => {
 
   const menu = useMemo<AppHeaderMenu>(
     () => ({
-      ...(dashboardLocator && queryLogAccess
+      ...(dashboardLocator && queryLogAccess && hasQueryLogData
         ? {
             primaryActionItem: {
               id: 'usageStats',
@@ -133,7 +149,13 @@ export const Main: FunctionComponent = () => {
         },
       ],
     }),
-    [dashboardLocator, dataFederationLinks.quickstart, openUsageDashboard, queryLogAccess]
+    [
+      dashboardLocator,
+      dataFederationLinks.quickstart,
+      hasQueryLogData,
+      openUsageDashboard,
+      queryLogAccess,
+    ]
   );
 
   return (

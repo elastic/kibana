@@ -6,6 +6,7 @@
  */
 
 import type { ManagementSetup } from '@kbn/management-plugin/public';
+import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { CloudSetup } from '@kbn/cloud-plugin/public';
 import type { LocatorPublic, SharePluginStart } from '@kbn/share-plugin/public';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
@@ -27,6 +28,7 @@ export interface SetupDependencies {
 }
 
 export interface StartDependencies {
+  data: DataPublicPluginStart;
   share?: SharePluginStart;
   licensing: LicensingPluginStart;
   usageCollection?: UsageCollectionStart;

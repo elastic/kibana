@@ -11,6 +11,7 @@ import type { CoreStart } from '@kbn/core/public';
 import type { ManagementAppMountParams } from '@kbn/management-plugin/public';
 import { Router } from '@kbn/shared-ux-router';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 
@@ -31,6 +32,7 @@ export const mountManagementSection = (
   { element, history }: ManagementAppMountParams,
   {
     cloudInfo,
+    data,
     share,
     usageCollection,
     featureFlags: {
@@ -39,6 +41,7 @@ export const mountManagementSection = (
     } = {},
   }: {
     cloudInfo?: FederatedIdentityClusterInfo;
+    data: DataPublicPluginStart;
     share?: SharePluginStart;
     usageCollection?: UsageCollectionStart;
     featureFlags?: FederatedDataFeatureFlags;
@@ -56,7 +59,7 @@ export const mountManagementSection = (
     docLinks: coreStart.docLinks,
     discoverLocator: getDiscoverLocator(coreStart.application.capabilities, share),
     dashboardLocator: getDashboardLocator(coreStart.application.capabilities, share),
-    usageDashboardClient: new UsageDashboardClient(coreStart.http),
+    usageDashboardClient: new UsageDashboardClient(coreStart.http, data),
     queryLogAccess: coreStart.application.capabilities[PLUGIN_ID]?.queryLogAccess === true,
     cloudInfo,
     featureFlags: {

@@ -10,12 +10,28 @@ import { tags } from '@kbn/scout';
 import { test, CUSTOM_ROLES } from '../fixtures';
 
 const USAGE_DASHBOARD_ID = 'data-fed-query-usage';
+const QUERY_LOG_DATA_STREAM = 'logs-elasticsearch.querylog-default';
 
 test.describe(
   'ES|QL Data Federation — usage stats dashboard',
   { tag: tags.stateful.classic },
   () => {
-    test.afterAll(async ({ kbnClient }) => {
+    const deleteQueryLog = async (esClient: {
+      indices: { deleteDataStream: (args: { name: string }) => Promise<unknown> };
+    }) => {
+      try {
+        await esClient.indices.deleteDataStream({ name: QUERY_LOG_DATA_STREAM });
+      } catch {
+        // no data stream
+      }
+    };
+
+    test.beforeAll(async ({ esClient }) => {
+      await deleteQueryLog(esClient);
+    });
+
+    test.afterAll(async ({ kbnClient, esClient }) => {
+      await deleteQueryLog(esClient);
       try {
         await kbnClient.savedObjects.delete({ type: 'dashboard', id: USAGE_DASHBOARD_ID });
       } catch {
@@ -34,11 +50,29 @@ test.describe(
       await expect(pageObjects.dataFederation.usageStatsButton).toBeHidden();
     });
 
+    test('hides the Usage stats button while the query log has no documents', async ({
+      browserAuth,
+      pageObjects,
+    }) => {
+      await browserAuth.loginWithCustomRole(CUSTOM_ROLES.data_federation_manager_with_query_log);
+      await pageObjects.dataFederation.goto();
+
+      await expect(pageObjects.dataFederation.tabs).toBeVisible();
+      await expect(pageObjects.dataFederation.usageStatsButton).toBeHidden();
+    });
+
     test('opens the usage dashboard from the Usage stats button', async ({
       browserAuth,
+      esClient,
       page,
       pageObjects,
     }) => {
+      await esClient.index({
+        index: QUERY_LOG_DATA_STREAM,
+        document: { '@timestamp': new Date().toISOString(), message: 'scout query log entry' },
+        refresh: 'wait_for',
+      });
+
       await browserAuth.loginWithCustomRole(CUSTOM_ROLES.data_federation_manager_with_query_log);
       await pageObjects.dataFederation.goto();
 

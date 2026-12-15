@@ -6,9 +6,11 @@
  */
 
 import type { HttpStart } from '@kbn/core/public';
+import { of, throwError } from 'rxjs';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 
-import { USAGE_DASHBOARD_ID, USAGE_DASHBOARD_ROUTE_PATH } from '../common';
+import { QUERY_LOG_DATA_STREAM, USAGE_DASHBOARD_ID, USAGE_DASHBOARD_ROUTE_PATH } from '../common';
 import { UsageDashboardClient } from './usage_dashboard_client';
 
 describe('UsageDashboardClient', () => {
@@ -16,7 +18,9 @@ describe('UsageDashboardClient', () => {
     const http: jest.Mocked<HttpStart> = httpServiceMock.createStartContract();
     http.post.mockResolvedValue({ id: USAGE_DASHBOARD_ID });
 
-    await expect(new UsageDashboardClient(http).ensureExists()).resolves.toBe(USAGE_DASHBOARD_ID);
+    await expect(
+      new UsageDashboardClient(http, dataPluginMock.createStartContract()).ensureExists()
+    ).resolves.toBe(USAGE_DASHBOARD_ID);
 
     expect(http.post).toHaveBeenCalledWith(USAGE_DASHBOARD_ROUTE_PATH);
   });
@@ -26,6 +30,52 @@ describe('UsageDashboardClient', () => {
     const error = new Error('boom');
     http.post.mockRejectedValue(error);
 
-    await expect(new UsageDashboardClient(http).ensureExists()).rejects.toBe(error);
+    await expect(
+      new UsageDashboardClient(http, dataPluginMock.createStartContract()).ensureExists()
+    ).rejects.toBe(error);
+  });
+
+  describe('hasQueryLogData', () => {
+    const createClient = (response: object | Error) => {
+      const data = dataPluginMock.createStartContract();
+      data.search.search = jest
+        .fn()
+        .mockReturnValue(
+          response instanceof Error ? throwError(() => response) : of({ rawResponse: response })
+        );
+      return {
+        data,
+        client: new UsageDashboardClient(httpServiceMock.createStartContract(), data),
+      };
+    };
+
+    it('searches the query log for a single document', async () => {
+      const { data, client } = createClient({ hits: { hits: [] } });
+
+      await client.hasQueryLogData();
+
+      expect(data.search.search).toHaveBeenCalledWith({
+        params: expect.objectContaining({ index: QUERY_LOG_DATA_STREAM, size: 1 }),
+      });
+    });
+
+    it('is true when a document is found', async () => {
+      const { client } = createClient({ hits: { hits: [{ _id: '1' }] } });
+
+      await expect(client.hasQueryLogData()).resolves.toBe(true);
+    });
+
+    it('is false when the query log is empty', async () => {
+      const { client } = createClient({ hits: { hits: [] } });
+
+      await expect(client.hasQueryLogData()).resolves.toBe(false);
+    });
+
+    it('rethrows search errors', async () => {
+      const error = new Error('boom');
+      const { client } = createClient(error);
+
+      await expect(client.hasQueryLogData()).rejects.toBe(error);
+    });
   });
 });

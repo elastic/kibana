@@ -76,6 +76,7 @@ const createServicesMock = ({
   docLinks: docLinksMock,
   usageDashboardClient: {
     ensureExists: jest.fn().mockResolvedValue('data-fed-query-usage'),
+    hasQueryLogData: jest.fn().mockResolvedValue(true),
   },
   queryLogAccess: true,
 });
@@ -381,6 +382,34 @@ describe('Main', () => {
       const { queryByTestId } = renderMain(services);
 
       await waitFor(() => expect(services.datasetsClient.get).toHaveBeenCalled());
+      expect(queryByTestId('dataFederationUsageStatsButton')).toBeNull();
+    });
+
+    it.each([
+      ['has no data', () => jest.fn().mockResolvedValue(false)],
+      ['cannot be checked', () => jest.fn().mockRejectedValue(new Error('Forbidden'))],
+    ])('is hidden when the query log %s', async (_, createMock) => {
+      const services = {
+        ...createServicesMock({ dataSources: [], dataSets: [] }),
+        dashboardLocator: { navigate: jest.fn() },
+      };
+      services.usageDashboardClient.hasQueryLogData = createMock();
+      const { queryByTestId } = renderMain(services);
+
+      await waitFor(() => expect(services.usageDashboardClient.hasQueryLogData).toHaveBeenCalled());
+      expect(queryByTestId('dataFederationUsageStatsButton')).toBeNull();
+    });
+
+    it('does not check the query log when the user cannot read it', async () => {
+      const services = {
+        ...createServicesMock({ dataSources: [], dataSets: [] }),
+        dashboardLocator: { navigate: jest.fn() },
+        queryLogAccess: false,
+      };
+      const { queryByTestId } = renderMain(services);
+
+      await waitFor(() => expect(services.datasetsClient.get).toHaveBeenCalled());
+      expect(services.usageDashboardClient.hasQueryLogData).not.toHaveBeenCalled();
       expect(queryByTestId('dataFederationUsageStatsButton')).toBeNull();
     });
 
