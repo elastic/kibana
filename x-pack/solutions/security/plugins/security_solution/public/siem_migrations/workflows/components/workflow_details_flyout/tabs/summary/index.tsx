@@ -25,7 +25,18 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({ migrationWork
   );
 
   return (
-    <div css={{ overflowWrap: 'anywhere' }}>
+    <div
+      css={{
+        overflowWrap: 'anywhere',
+        // EUI displays Markdown tables as blocks, which disables fixed column sizing.
+        '& table.euiMarkdownFormat__table': {
+          display: 'table',
+          tableLayout: 'fixed',
+          width: '100%',
+          '& td:last-child': { paddingInline: '0.25em' },
+        },
+      }}
+    >
       <SummaryTabBase comments={migrationWorkflow.comments} getEventDetails={getEventDetails} />
     </div>
   );

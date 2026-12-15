@@ -21,7 +21,13 @@ const translated = {
   remediation: null,
 };
 const full = (): TranslationResultInput => ({
-  originalWorkflow: { id: 'ingest-id', vendor: 'tines', title: 'Alert testing', format: 'json', data: '{}' },
+  originalWorkflow: {
+    id: 'ingest-id',
+    vendor: 'tines',
+    title: 'Alert testing',
+    format: 'json',
+    data: '{}',
+  },
   unsupportedReasons: [],
   generatedWorkflow: { yaml: 'steps: []', valid: true, errors: [] },
   fidelityReport: { constructs: [translated], further_actions: [] },
@@ -37,11 +43,42 @@ describe('translationResult', () => {
   });
 
   it.each([
-    ['the YAML is invalid', { generatedWorkflow: { yaml: 'steps: []', valid: false, errors: ['bad'] } }],
-    ['a placeholder value remains', { generatedWorkflow: { yaml: 'connector-id: REPLACE_ME_slack_connector', valid: true, errors: [] } }],
-    ['a construct is partially translated', { fidelityReport: { constructs: [{ ...translated, verdict: 'partial' as const }], further_actions: [] } }],
-    ['the YAML has a partial marker the judge missed', { generatedWorkflow: { yaml: 'steps: [] # TINES-PARTIAL: polling loop', valid: true, errors: [] } }],
-    ['the judge reports untranslatable but the YAML has no marker', { fidelityReport: { constructs: [{ ...translated, verdict: 'untranslatable' as const }], further_actions: [] } }],
+    [
+      'the YAML is invalid',
+      { generatedWorkflow: { yaml: 'steps: []', valid: false, errors: ['bad'] } },
+    ],
+    [
+      'a placeholder value remains',
+      {
+        generatedWorkflow: {
+          yaml: 'connector-id: REPLACE_ME_slack_connector',
+          valid: true,
+          errors: [],
+        },
+      },
+    ],
+    [
+      'a construct is partially translated',
+      {
+        fidelityReport: {
+          constructs: [{ ...translated, verdict: 'partial' as const }],
+          further_actions: [],
+        },
+      },
+    ],
+    [
+      'the YAML has a partial marker the judge missed',
+      { generatedWorkflow: { yaml: 'steps: [] # Partial: polling loop', valid: true, errors: [] } },
+    ],
+    [
+      'the judge reports untranslatable but the YAML has no marker',
+      {
+        fidelityReport: {
+          constructs: [{ ...translated, verdict: 'untranslatable' as const }],
+          further_actions: [],
+        },
+      },
+    ],
   ])('should be partial when %s', async (_case, overrides) => {
     expect((await translate({ ...full(), ...overrides })).translation_result).toBe(
       MigrationTranslationResult.PARTIAL
@@ -50,14 +87,14 @@ describe('translationResult', () => {
 
   it('should be untranslatable but keep the YAML for review when the YAML has an untranslatable marker', async () => {
     const generatedWorkflow = {
-      yaml: 'steps: [] # TINES-UNTRANSLATABLE: TINES_ENCRYPT, output used by send',
+      yaml: 'steps: [] # Untranslatable: TINES_ENCRYPT, output used by send',
       valid: true,
       errors: [],
     };
     const output = await translate({ ...full(), generatedWorkflow });
-    expect([output.translation_result, Boolean(output.elastic_workflow.yaml)]).toEqual([
+    expect([output.translation_result, output.elastic_workflow.yaml]).toEqual([
       MigrationTranslationResult.UNTRANSLATABLE,
-      true,
+      generatedWorkflow.yaml,
     ]);
   });
 
@@ -76,7 +113,7 @@ describe('translationResult', () => {
 
   it('should show each Tines action with its workflow step, intent and fidelity in the summary', async () => {
     expect((await translate(full())).comments[0].message).toContain(
-      '| Prepare message | data.set | Prepares a custom message | Translated. message_only transform |'
+      '| Prepare message | data.set | Prepares a custom message | 🟢 Full |'
     );
   });
 
@@ -90,10 +127,10 @@ describe('translationResult', () => {
     });
     expect(output.comments[0].message).toContain(
       [
-        '| Tines Action | Workflow Step | Intent | Fidelity |',
+        '| Tines Action | Workflow step | Intent | Status |',
         '| --- | --- | --- | --- |',
-        '| Prepare message | data.set | Prepares a custom message | Translated. message_only transform |',
-        '| Notify Slack | data.set | Prepares a custom message | Translated. message_only transform |',
+        '| Prepare message | data.set | Prepares a custom message | 🟢 Full |',
+        '| Notify Slack | data.set | Prepares a custom message | 🟢 Full |',
       ].join('\n')
     );
   });
@@ -106,16 +143,118 @@ describe('translationResult', () => {
     ).toContain('| Lookup \\| enrich |');
   });
 
-  it('should count constructs in code, one per row', async () => {
+  it.each([
+    ['# Partial: polling loop', 'Partial'],
+    ['connector-id: REPLACE_ME_http_connector', 'Partial'],
+    ['# Untranslatable: unsupported function', 'Untranslatable'],
+  ])('should flag %s at workflow level when no construct reports it', async (yaml, heading) => {
+    const output = await translate({
+      ...full(),
+      generatedWorkflow: { yaml, valid: true, errors: [] },
+    });
+    const report = output.comments[0].message;
+    expect(report).toContain('Constructs — Full: 1 · Partial: 0 · Untranslatable: 0');
+    expect(report).toContain(`## Translation gaps\n\n### ${heading}\n\n#### Workflow\n\nReview`);
+  });
+
+  it('should omit empty report sections for a fully translated workflow', async () => {
+    const report = (await translate(full())).comments[0].message;
+    expect(report.match(/^## .+$/gm)).toEqual([
+      '## Translation summary',
+      '## Action-to-step mapping',
+    ]);
+  });
+
+  it('should restart Action numbering per status and group related findings before next steps', async () => {
+    const request = {
+      ...translated,
+      action_guid: 'a1',
+      action_name: 'Get Okta Logs',
+      target: '`get_logs` (`http`)',
+      intent: 'Fetch logs',
+      verdict: 'partial' as const,
+      reason: '**Connector required**\n\nThe request needs a connector.',
+      remediation: 'Set `connector-id`.',
+    };
+    const result = await translate({
+      ...full(),
+      generatedWorkflow: { yaml: 'steps: invalid', valid: false, errors: ['Expected an array'] },
+      fidelityReport: {
+        constructs: [
+          translated,
+          request,
+          {
+            ...request,
+            construct: 'resource',
+            intent: '`RESOURCE.tenant` → `consts.tenant`',
+            reason: '**Tenant missing**\n\nThe tenant is a placeholder.',
+            remediation: 'Set `consts.tenant`.',
+          },
+          {
+            ...request,
+            construct: 'formula',
+            verdict: 'untranslatable',
+            reason: '**Compression unavailable**\n\n`ZIP()` has no equivalent.',
+            remediation: 'Compress externally.',
+          },
+          { ...request, action_guid: 'a3', target: '`get_next_logs` (`http`)' },
+        ],
+        further_actions: ['Set the tenant.', 'Configure both requests.', 'Set the tenant.'],
+      },
+    });
+    const report = result.comments[0].message;
+    expect(report.match(/^#{2,4} .+$/gm)).toEqual([
+      '## Translation summary',
+      '## Translation gaps',
+      '### Untranslatable',
+      '#### 1. Get Okta Logs — `get_logs` (`http`)',
+      '### Failed',
+      '#### Workflow validation',
+      '### Partial',
+      '#### 1. Get Okta Logs — `get_logs` (`http`)',
+      '#### 2. Get Okta Logs — `get_next_logs` (`http`)',
+      '## Resources',
+      '## Next steps',
+      '## Action-to-step mapping',
+    ]);
+    expect(report).toContain('Constructs — Full: 1 · Partial: 3 · Untranslatable: 1');
+    expect(report).toContain('#### Workflow validation\n\n- Expected an array');
+    expect(report).toContain(
+      '**Resolution:** Set `connector-id`.\n\n**Tenant missing**\n\nThe tenant is a placeholder.\n\n**Resolution:** Set `consts.tenant`.'
+    );
+    expect(report).toContain(
+      '## Resources\n\n- `RESOURCE.tenant` → `consts.tenant`\n\n## Next steps\n\n1. Set the tenant.\n2. Configure both requests.\n\n## Action-to-step mapping'
+    );
+    expect(report.match(/^\| Get Okta Logs .+$/gm)).toEqual([
+      '| Get Okta Logs | `get_logs` (`http`) | Fetch logs | 🔴 Untranslatable |',
+      '| Get Okta Logs | `get_next_logs` (`http`) | Fetch logs | 🟡 Partial |',
+    ]);
+  });
+
+  it('should keep distinct steps with their findings and separate workflow-level gaps', async () => {
+    const gap = { ...translated, verdict: 'partial' as const };
+    const cycle = { ...gap, action_guid: null, target: null };
     const output = await translate({
       ...full(),
       fidelityReport: {
-        constructs: [translated, { ...translated, verdict: 'partial' as const }],
+        constructs: [
+          { ...gap, target: '`first`', reason: 'Missing input.' },
+          { ...gap, target: '`second`', reason: 'Missing output.' },
+          { ...cycle, action_name: 'Pagination', reason: 'No limit.' },
+          { ...cycle, action_name: 'Branching', reason: 'Different condition.' },
+        ],
         further_actions: [],
       },
     });
-    expect(output.comments[0].message).toContain(
-      'Translated: 1 · Partially translated: 1 · Not translated: 0'
+    const report = output.comments[0].message;
+    expect(report).toContain(
+      '#### 1. Prepare message\n\n**Workflow step:** `first`\n\nMissing input.\n\n**Workflow step:** `second`\n\nMissing output.'
     );
+    expect(report).toContain(
+      '#### 2. Pagination\n\nNo limit.\n\n#### 3. Branching\n\nDifferent condition.'
+    );
+    expect(report.match(/^\| .+$/gm)?.slice(2)).toEqual([
+      '| Prepare message | `first`, `second` | Prepares a custom message | 🟡 Partial |',
+    ]);
   });
 });

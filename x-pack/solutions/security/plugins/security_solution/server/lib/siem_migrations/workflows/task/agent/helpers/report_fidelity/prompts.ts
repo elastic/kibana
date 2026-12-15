@@ -9,15 +9,18 @@ import { ChatPromptTemplate } from '@langchain/core/prompts';
 
 /** D4 rows and the batch-rule verdicts. */
 export const FIDELITY_REPORT_RULES = `Compare the Tines story with the generated Elastic workflow YAML and return the fidelity report rows.
-Follow the Fidelity Report Schema below. The story fields and the counts are computed from your rows.
-- A construct is untranslatable only when the YAML has a "# TINES-UNTRANSLATABLE:" marker for it. A "# TINES-PARTIAL:" marker or a REPLACE_ME_* value makes it partial; for connectors, say which connector is needed. Otherwise a construct is partial only when you can name a concrete input on which its behavior differs; else it is translated.
+Return only structured rows and further_actions. Follow the Fidelity Report Schema below, but these formatting rules override its examples. The application renders sections and the table and computes counts.
+- A construct is untranslatable only when the YAML has a "# Untranslatable:" marker for it. A "# Partial:" marker or a REPLACE_ME_* value makes it partial; for connectors, say which connector is needed. Otherwise a construct is partial only when you can name a concrete input on which its behavior differs; else it is translated.
 - A disabled Action that was left out is translated, reason "disabled in Tines, never runs".
-- action_name is the exact Tines Action name, never renamed or suffixed; Actions that share a name each get their own row with their own action_guid.
+- Return each Action row before its related findings. On all rows for that Action copy its exact name and guid into action_name and action_guid, including for missing resources. Never merge same-name Actions. For a finding with no single owner, use null action_guid and a short descriptive group name. Set target to null when no step exists.
+- Attribute each marker to the construct named by its reason. For the same construct, Untranslatable takes precedence over Partial or a placeholder. Evaluate unresolved connector dependencies separately from Action behavior.
 - Return no row for workflow metadata the rules mandate (enabled: false), and no row for a step that has no Tines Action behind it.
-- For each RESOURCE.<name> or global_resource reference in the story, return one row with construct "resource", saying how it was handled (const, step, or REPLACE_ME placeholder). Use construct "resource" only for those references; a const that does not come from one is not a resource row.
+- For each RESOURCE.<name> or global_resource reference in the story, return one row with construct "resource", with a short intent naming the resource and its destination (const, step, or placeholder). Use construct "resource" only for those references; a const that does not come from one is not a resource row.
 - A workflow-id listed under Sub-stories is resolved: never call it guessed and never ask the user to replace it.
-- Add intent: what the Action does, in one short sentence. Set target to the workflow step name and type, for example "lookup_user (http)".
-- List in further_actions every step the user must take to get a runnable workflow.`;
+- For Action rows, keep intent to a short phrase. When a step exists, set target to the workflow step name and type, for example "\`lookup_user\` (\`http\`)".
+- For partial and untranslatable rows, start reason with a short bold finding title, a blank line, then one sentence of concrete evidence. Example: "**HTTP connector required**\\n\\nThe request still uses \`REPLACE_ME_http_connector\`." Do not repeat the Action name, verdict or YAML comment prefix. Give each gap an imperative remediation without a label or surrounding parentheses.
+- In further_actions list each required task once. Identify the affected steps and distinct destinations even when they share a placeholder.
+- In target, intent, reason, remediation and further_actions, use Markdown inline code for exact text a reader could search for in the YAML or enter verbatim in configuration. Keep ordinary prose plain. Preserve raw identity fields and verdict values. Do not add headings or tables to field values. Keep long expressions and pipes out of the table fields target and intent; include the full expression in reason or remediation when relevant.`;
 
 export const FIDELITY_REPORT_PROMPT = ChatPromptTemplate.fromMessages([
   ['system', '{rules}\n\n# Fidelity Report Schema\n\n{schema}'],

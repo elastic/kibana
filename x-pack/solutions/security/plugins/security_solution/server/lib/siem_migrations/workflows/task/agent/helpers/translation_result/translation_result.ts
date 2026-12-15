@@ -13,15 +13,20 @@ import type {
 } from '../../../../../../../../common/siem_migrations/model/workflow_migration.gen';
 import { generateAssistantComment } from '../../../../../common/task/util/comments';
 import type { NodeHelperCreator } from '../../../../../common/task/agent/helpers/types';
-import type { FidelityReport, FidelityVerdict, GeneratedWorkflow } from '../../types';
+import type {
+  FidelityConstruct,
+  FidelityReport,
+  FidelityVerdict,
+  GeneratedWorkflow,
+} from '../../types';
 
 const PLACEHOLDER = 'REPLACE_ME';
-const UNTRANSLATABLE_MARKER = '# TINES-UNTRANSLATABLE:';
-const PARTIAL_MARKER = '# TINES-PARTIAL:';
+const UNTRANSLATABLE_MARKER = '# Untranslatable:';
+const PARTIAL_MARKER = '# Partial:';
 const FIDELITY_LABEL: Record<FidelityVerdict, string> = {
-  translated: 'Translated',
-  partial: 'Partially translated',
-  untranslatable: 'Not translated',
+  translated: '🟢 Full',
+  partial: '🟡 Partial',
+  untranslatable: '🔴 Untranslatable',
 };
 
 export type GetTranslationResultParams = Record<string, never>;
@@ -39,54 +44,124 @@ export interface TranslationResultOutput {
 
 const list = (items: string[], empty: string) =>
   items.length ? items.map((i) => `- ${i}`).join('\n') : empty;
-/** Keeps one table row per construct: a `|` or newline in a name or reason would split it. */
-const cell = (value: string | null) => (value ?? '-').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+/** Keep table cells on one line and escape column delimiters. */
+const cell = (value: string | null) =>
+  (value ?? '-').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+
+const getActionVerdict = (rows: FidelityConstruct[]): FidelityVerdict =>
+  rows.some((r) => r.verdict === 'untranslatable')
+    ? 'untranslatable'
+    : rows.some((r) => r.verdict === 'partial')
+      ? 'partial'
+      : 'translated';
 
 const renderFidelityReport = (
   generatedWorkflow: GeneratedWorkflow,
+  markers: Record<'partial' | 'untranslatable', boolean>,
   fidelityReport?: FidelityReport
 ): string => {
   const constructs = fidelityReport?.constructs ?? [];
-  const count = (verdict: FidelityVerdict) =>
-    constructs.filter((c) => c.verdict === verdict).length;
-  const notTranslated = constructs.filter((c) => c.verdict !== 'translated');
-  const resources = constructs.filter((c) => c.construct === 'resource');
-  return [
-    `Translated: ${count('translated')} · Partially translated: ${count(
-      'partial'
-    )} · Not translated: ${count('untranslatable')}`,
-    '## Action ↔ Steps',
-    // Header, separator and rows in one `\n`-joined block: a blank line would break the markdown table.
-    [
-      '| Tines Action | Workflow Step | Intent | Fidelity |',
-      '| --- | --- | --- | --- |',
-      ...constructs.map(
-        (c) =>
-          `| ${cell(c.action_name)} | ${cell(c.target)} | ${cell(c.intent)} | ${cell(
-            `${FIDELITY_LABEL[c.verdict]}. ${c.reason}`
-          )} |`
-      ),
-    ].join('\n'),
-    '## Partial or Failure Translation',
-    list(
+  const counts = { translated: 0, partial: 0, untranslatable: 0 };
+  const groups = new Map<string | number, FidelityConstruct[]>();
+  constructs.forEach((row, index) => {
+    counts[row.verdict]++;
+    // A workflow-level finding has no Action GUID and must stand on its own.
+    const key = row.action_guid ?? index;
+    const group = groups.get(key);
+    if (group) {
+      group.push(row);
+    } else {
+      groups.set(key, [row]);
+    }
+  });
+  const actions = Array.from(groups.values());
+  const sections = [
+    '## Translation summary',
+    `Constructs — Full: ${counts.translated} · Partial: ${counts.partial} · Untranslatable: ${counts.untranslatable}`,
+  ];
+
+  const gaps: string[] = [];
+  const addGaps = (verdict: 'partial' | 'untranslatable', heading: string) => {
+    if (!counts[verdict] && !markers[verdict]) {
+      return;
+    }
+    gaps.push(`### ${heading}`);
+    if (!counts[verdict]) {
+      gaps.push(
+        '#### Workflow',
+        verdict === 'partial'
+          ? 'Review the `# Partial:` comments or remaining `REPLACE_ME` values in Translation.'
+          : 'Review the `# Untranslatable:` comments in Translation.'
+      );
+      return;
+    }
+    let actionNumber = 0;
+    actions.forEach((group) => {
+      const findings = group.filter((r) => r.verdict === verdict);
+      if (!findings.length) {
+        return;
+      }
+      const { action_name: name, target } = findings[0];
+      const shared = target && findings.every((r) => r.target === target);
+      actionNumber++;
+      gaps.push(`#### ${actionNumber}. ${cell(name)}${shared ? ` — ${target}` : ''}`);
+      for (const row of findings) {
+        if (!shared && row.target) {
+          gaps.push(`**Workflow step:** ${row.target}`);
+        }
+        gaps.push(row.reason);
+        if (row.remediation) {
+          gaps.push(`**Resolution:** ${row.remediation}`);
+        }
+      }
+    });
+  };
+
+  addGaps('untranslatable', 'Untranslatable');
+  if (!generatedWorkflow.valid) {
+    gaps.push(
+      '### Failed',
+      '#### Workflow validation',
+      list(generatedWorkflow.errors, 'Workflow validation failed.')
+    );
+  }
+  addGaps('partial', 'Partial');
+  if (gaps.length) {
+    sections.push('## Translation gaps', ...gaps);
+  }
+
+  const resources = constructs.filter((r) => r.construct === 'resource');
+  if (resources.length) {
+    sections.push(
+      '## Resources',
+      list(
+        resources.map((r) => r.intent),
+        ''
+      )
+    );
+  }
+
+  const next = Array.from(new Set(fidelityReport?.further_actions));
+  if (next.length) {
+    sections.push('## Next steps', next.map((s, i) => `${i + 1}. ${s}`).join('\n'));
+  }
+
+  const mapping = actions.filter(([row]) => row.action_guid !== null);
+  if (mapping.length) {
+    sections.push(
+      '## Action-to-step mapping',
       [
-        ...(generatedWorkflow.valid
-          ? []
-          : generatedWorkflow.errors.map((e) => `Validation: ${e}`)),
-        ...notTranslated.map(
-          (c) => `${c.action_name}: ${c.reason}${c.remediation ? ` (${c.remediation})` : ''}`
-        ),
-      ],
-      'None.'
-    ),
-    '## Resources',
-    list(
-      resources.map((c) => `${c.action_name}: ${FIDELITY_LABEL[c.verdict]}. ${c.reason}`),
-      'The original workflow uses no resources.'
-    ),
-    '## Further Action Required',
-    list(fidelityReport?.further_actions ?? [], 'None.'),
-  ].join('\n\n');
+        '| Tines Action | Workflow step | Intent | Status |',
+        '| --- | --- | --- | --- |',
+        ...mapping.map((group) => {
+          const [action] = group;
+          const targets = [...new Set(group.map((r) => r.target).filter(Boolean))].join(', ');
+          return `| ${cell(action.action_name)} | ${cell(targets || null)} | ${cell(action.intent)} | ${FIDELITY_LABEL[getActionVerdict(group)]} |`;
+        }),
+      ].join('\n')
+    );
+  }
+  return sections.join('\n\n');
 };
 
 export const getTranslationResult: NodeHelperCreator<
@@ -104,26 +179,34 @@ export const getTranslationResult: NodeHelperCreator<
       return {
         elastic_workflow: base,
         translation_result: MigrationTranslationResult.UNTRANSLATABLE,
-        comments: [generateAssistantComment(`## Untranslatable\n\n${list(unsupportedReasons, '')}`)],
+        comments: [
+          generateAssistantComment(
+            `## Translation summary\n\nUntranslatable\n\n## Translation gaps\n\n### Untranslatable\n\n${list(unsupportedReasons, '')}`
+          ),
+        ],
       };
     }
     const { yaml, valid } = generatedWorkflow;
     // The YAML marker decides untranslatable: a judge row alone can't make an original workflow UNTRANSLATABLE.
-    const isUntranslatable = yaml.includes(UNTRANSLATABLE_MARKER);
+    const markers = {
+      untranslatable: yaml.includes(UNTRANSLATABLE_MARKER),
+      partial: yaml.includes(PLACEHOLDER) || yaml.includes(PARTIAL_MARKER),
+    };
     const isPartial =
       !valid ||
-      yaml.includes(PLACEHOLDER) ||
-      yaml.includes(PARTIAL_MARKER) ||
+      markers.partial ||
       (fidelityReport?.constructs ?? []).some((c) => c.verdict !== 'translated');
     return {
       // The YAML is kept even when untranslatable, so the user can review what was produced.
       elastic_workflow: { ...base, yaml },
-      translation_result: isUntranslatable
+      translation_result: markers.untranslatable
         ? MigrationTranslationResult.UNTRANSLATABLE
         : isPartial
-        ? MigrationTranslationResult.PARTIAL
-        : MigrationTranslationResult.FULL,
-      comments: [generateAssistantComment(renderFidelityReport(generatedWorkflow, fidelityReport))],
+          ? MigrationTranslationResult.PARTIAL
+          : MigrationTranslationResult.FULL,
+      comments: [
+        generateAssistantComment(renderFidelityReport(generatedWorkflow, markers, fidelityReport)),
+      ],
     };
   };
 };
