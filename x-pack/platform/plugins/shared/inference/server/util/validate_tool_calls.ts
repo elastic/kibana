@@ -30,7 +30,7 @@ const parseWithoutExtraTrailingBrace = (args: string): Record<string, unknown> |
   try {
     const parsed: unknown = JSON.parse(trimmed.slice(0, -1));
     return isPlainObject(parsed) ? parsed : undefined;
-  } catch (error) {
+  } catch {
     return undefined;
   }
 };

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { AIMessage } from '@langchain/core/messages';
 import { INVALID_SPAN_CONTEXT, TraceFlags, trace } from '@opentelemetry/api';
 import { OutputParserException } from '@langchain/core/output_parsers';
 import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
@@ -594,7 +595,7 @@ describe('aiPromptStepDefinition', () => {
         };
         mockRunnable.invoke.mockResolvedValue({
           parsed: null,
-          raw: { content: 'I cannot answer in that format.', tool_calls: [] },
+          raw: new AIMessage({ content: 'I cannot answer in that format.' }),
         });
 
         await expect(handler(contextWithSchema)).rejects.toThrow(
@@ -609,7 +610,10 @@ describe('aiPromptStepDefinition', () => {
         };
         mockRunnable.invoke.mockResolvedValue({
           parsed: null,
-          raw: { content: '', tool_calls: [{ name: 'other_tool', args: {} }] },
+          raw: new AIMessage({
+            content: '',
+            tool_calls: [{ name: 'other_tool', args: {}, id: 'c1' }],
+          }),
         });
 
         await expect(handler(contextWithSchema)).rejects.toThrow(
@@ -626,7 +630,7 @@ describe('aiPromptStepDefinition', () => {
 
         it('re-asks once after a text-only reply', async () => {
           mockRunnable.invoke
-            .mockResolvedValueOnce({ parsed: null, raw: { content: 'plain text', tool_calls: [] } })
+            .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: 'plain text' }) })
             .mockResolvedValueOnce(good);
 
           const result = await handler(schemaContext());
@@ -669,11 +673,10 @@ describe('aiPromptStepDefinition', () => {
           mockRunnable.invoke
             .mockResolvedValueOnce({
               parsed: null,
-              raw: {
+              raw: new AIMessage({
                 content: 'x',
-                tool_calls: [],
                 usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
-              },
+              }),
             })
             .mockResolvedValueOnce({
               ...good,
@@ -691,10 +694,57 @@ describe('aiPromptStepDefinition', () => {
           expect(secondMessages.slice(0, firstMessages.length)).toEqual(firstMessages);
         });
 
+        it('sums cache_read across both attempts', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: {
+                  input_tokens: 10,
+                  output_tokens: 5,
+                  total_tokens: 15,
+                  input_token_details: { cache_read: 4 },
+                },
+              }),
+            })
+            .mockResolvedValueOnce({
+              ...good,
+              raw: {
+                ...good.raw,
+                usage_metadata: {
+                  input_tokens: 20,
+                  output_tokens: 7,
+                  input_token_details: { cache_read: 6 },
+                },
+              },
+            });
+
+          const result = await handler(schemaContext());
+
+          expect(result.output.metadata.usage).toMatchObject({ cachedTokens: 10 });
+        });
+
+        it('keeps the first attempt usage when the second reply has none', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({
+              parsed: null,
+              raw: new AIMessage({
+                content: 'x',
+                usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+              }),
+            })
+            .mockResolvedValueOnce(good);
+
+          const result = await handler(schemaContext());
+
+          expect(result.output.metadata.usage).toMatchObject({ inputTokens: 10, outputTokens: 5 });
+        });
+
         it('fails when both attempts return no parsed response', async () => {
           mockRunnable.invoke.mockResolvedValue({
             parsed: null,
-            raw: { content: 'nope', tool_calls: [] },
+            raw: new AIMessage({ content: 'nope' }),
           });
 
           await expect(handler(schemaContext())).rejects.toThrow(/Attempt 1: .*Attempt 2: /);
@@ -703,7 +753,7 @@ describe('aiPromptStepDefinition', () => {
 
         it('reports both failures when the re-ask also fails', async () => {
           mockRunnable.invoke
-            .mockResolvedValueOnce({ parsed: null, raw: { content: 'first', tool_calls: [] } })
+            .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: 'first' }) })
             .mockRejectedValueOnce(new OutputParserException('second failure'));
 
           await expect(handler(schemaContext())).rejects.toThrow(

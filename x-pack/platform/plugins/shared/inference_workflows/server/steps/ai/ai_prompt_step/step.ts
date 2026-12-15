@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isAIMessage } from '@langchain/core/messages';
 import { OutputParserException } from '@langchain/core/output_parsers';
 import { isSpanContextValid, trace } from '@opentelemetry/api';
 import { ByteSizeValue } from '@kbn/config-schema';
@@ -32,14 +33,39 @@ import type { InferenceWorkflowsStartDeps } from '../../../types';
 import { AI_PROMPT_FEATURE_ID } from '../ai_feature_ids';
 import { resolveConnectorId } from '../utils/resolve_connector_id';
 
+interface UsageMetadata {
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens?: number;
+  input_token_details?: { cache_read?: number };
+}
+
 interface MessageWithUsage {
   response_metadata?: Record<string, unknown>;
-  usage_metadata?: {
-    input_tokens: number;
-    output_tokens: number;
-    input_token_details?: { cache_read?: number };
-  };
+  usage_metadata?: UsageMetadata;
 }
+
+const sumOptional = (a?: number, b?: number): number | undefined =>
+  a === undefined && b === undefined ? undefined : (a ?? 0) + (b ?? 0);
+
+/** Adds two usage records; a missing side is ignored. */
+const addUsage = (a?: UsageMetadata, b?: UsageMetadata): UsageMetadata | undefined => {
+  if (!a || !b) return a ?? b;
+  const total = sumOptional(a.total_tokens, b.total_tokens);
+  const cached = sumOptional(
+    a.input_token_details?.cache_read,
+    b.input_token_details?.cache_read
+  );
+  return {
+    ...b,
+    input_tokens: a.input_tokens + b.input_tokens,
+    output_tokens: a.output_tokens + b.output_tokens,
+    ...(total !== undefined ? { total_tokens: total } : {}),
+    ...(cached !== undefined
+      ? { input_token_details: { ...b.input_token_details, cache_read: cached } }
+      : {}),
+  };
+};
 
 /**
  * The model's response metadata plus the token usage and connector under `usage`, the shape the
@@ -368,27 +394,10 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         const failures: string[] = [];
         // Token usage of attempts that returned parsed: null; a thrown OutputParserException
         // carries no message, so that attempt's usage is unavailable.
-        const failedUsage = { input: 0, output: 0, total: 0, cached: undefined as number | undefined };
+        let failedUsage: UsageMetadata | undefined;
         const withFailedUsage = <T extends MessageWithUsage>(raw: T): T => {
-          const usage = raw.usage_metadata;
-          if (!usage || failedUsage.total + failedUsage.input + failedUsage.output === 0) return raw;
-          const cache = usage.input_token_details?.cache_read;
-          const cached =
-            cache === undefined && failedUsage.cached === undefined
-              ? undefined
-              : (cache ?? 0) + (failedUsage.cached ?? 0);
-          return {
-            ...raw,
-            usage_metadata: {
-              ...usage,
-              input_tokens: usage.input_tokens + failedUsage.input,
-              output_tokens: usage.output_tokens + failedUsage.output,
-              total_tokens: usage.total_tokens + failedUsage.total,
-              ...(cached !== undefined
-                ? { input_token_details: { ...usage.input_token_details, cache_read: cached } }
-                : {}),
-            },
-          };
+          if (!failedUsage) return raw;
+          return { ...raw, usage_metadata: addUsage(failedUsage, raw.usage_metadata) };
         };
         for (let attempt = 0; attempt <= STRUCTURED_REASK_RETRIES; attempt++) {
           let previousReply: string;
@@ -401,13 +410,8 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
               invocationResult = result;
               break;
             }
-            const failed = result.raw.usage_metadata;
-            if (failed) {
-              failedUsage.input += failed.input_tokens;
-              failedUsage.output += failed.output_tokens;
-              failedUsage.total += failed.total_tokens;
-              const cache = failed.input_token_details?.cache_read;
-              if (cache !== undefined) failedUsage.cached = (failedUsage.cached ?? 0) + cache;
+            if (isAIMessage(result.raw)) {
+              failedUsage = addUsage(failedUsage, result.raw.usage_metadata);
             }
             reason = describeMissingStructuredResponse(result.raw);
             previousReply = typeof result.raw.content === 'string' ? result.raw.content : '';
