@@ -135,6 +135,7 @@
     "@kbn/presentation-publishing-schemas",
     "@kbn/esql",
     "@kbn/controls-schemas",
+    "@kbn/controls-transforms",
     "@kbn/as-code-data-views-schema",
     "@kbn/as-code-data-views-transforms",
     "@kbn/as-code-export-flyout-component",

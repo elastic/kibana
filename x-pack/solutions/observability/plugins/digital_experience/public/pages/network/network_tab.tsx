@@ -5,16 +5,31 @@
  * 2.0.
  */
 
-import React, { useCallback, useState } from 'react';
-import { EuiSpacer } from '@elastic/eui';
+import React, { useCallback, useMemo, useState } from 'react';
+import { pick } from 'lodash';
+import { EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { encodeOverviewFilters } from '../../../common/overview_filters_param';
+import {
+  decodeTabFacets,
+  NETWORK_FILTER_NAMES,
+  type NetworkFilterName,
+} from '../../../common/tab_facets';
 import type { ApplicationNetworkResponse } from '../../../common/types/network';
-import { ApplicationTabToolbar } from '../../components/application_tab_toolbar';
+import type { FacetConfig } from '../../components/facet_controls';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
+import { TabFilterToolbar } from '../../components/tab_filter_toolbar';
 import { NETWORK_EBT_ELEMENTS } from '../../ebt_constants';
 import type { ApplicationRequest } from '../../hooks/use_application_data';
 import { useApplicationData } from '../../hooks/use_application_data';
-import { useLastEnvironments } from '../../hooks/use_last_environments';
+import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
+import { useLastTabOptions } from '../../hooks/use_last_environments';
+import { useOverviewFilters } from '../../hooks/use_overview_filters';
+import { SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
+import {
+  FILTER_LABELS,
+  FILTER_EBT_ELEMENTS,
+} from '../application_details/otel_overview/components/overview_filter_labels';
 import { HttpRequestsPanel } from './components/http_requests_panel';
 import { NetworkTrendsPanel } from './components/network_trends_panel';
 import { SlowestResourcesPanel } from './components/slowest_resources_panel';
@@ -23,17 +38,73 @@ const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.network.fetchE
   defaultMessage: 'Could not load the requests and resources',
 });
 
-const networkRequest: ApplicationRequest<ApplicationNetworkResponse> = (apiClient, options) => {
-  return apiClient.fetch(
-    'GET /internal/digital_experience/applications/{serviceName}/network',
-    options
-  );
+const REQUEST_ONLY = i18n.translate('xpack.digitalExperience.network.filters.requestOnlyNote', {
+  defaultMessage: 'HTTP method and status code filter requests and trends, not static resources.',
+});
+
+const NETWORK_FILTERS: FacetConfig<NetworkFilterName> = {
+  prefix: 'digitalExperienceNetwork',
+  buttonPrefix: 'digitalExperienceNetworkFilter',
+  names: NETWORK_FILTER_NAMES,
+  pinned: ['statusCode', 'domain', 'method', 'browser', 'country'],
+  labels: {
+    ...FILTER_LABELS,
+    method: i18n.translate('xpack.digitalExperience.network.filters.methodLabel', {
+      defaultMessage: 'HTTP method',
+    }),
+    statusCode: i18n.translate('xpack.digitalExperience.network.filters.statusCodeLabel', {
+      defaultMessage: 'Status code',
+    }),
+    domain: i18n.translate('xpack.digitalExperience.network.filters.domainLabel', {
+      defaultMessage: 'Domain',
+    }),
+    requestUrl: i18n.translate('xpack.digitalExperience.network.filters.requestUrlLabel', {
+      defaultMessage: 'Request URL',
+    }),
+  },
+  notes: { method: REQUEST_ONLY, statusCode: REQUEST_ONLY },
+  elements: {
+    ...FILTER_EBT_ELEMENTS,
+    method: NETWORK_EBT_ELEMENTS.METHOD_FILTER,
+    statusCode: NETWORK_EBT_ELEMENTS.STATUS_CODE_FILTER,
+    domain: NETWORK_EBT_ELEMENTS.DOMAIN_FILTER,
+    requestUrl: NETWORK_EBT_ELEMENTS.REQUEST_URL_FILTER,
+  },
+  actions: NETWORK_EBT_ELEMENTS,
 };
 
 /** The HTTP request trends, HTTP requests and slowest resources of one EDOT Browser application. */
 export function NetworkTab({ serviceName }: { serviceName: string }) {
+  const {
+    query: { networkFacets },
+  } = useDigitalExperienceParams('/{serviceName}/network');
+  const { filters: overview } = useOverviewFilters();
+  const shared = useMemo(() => pick(overview, SHARED_FILTER_NAMES), [overview]);
+  const filters = useMemo(
+    () => ({
+      ...shared,
+      ...decodeTabFacets('network', networkFacets),
+    }),
+    [shared, networkFacets]
+  );
+  const sharedParam = encodeOverviewFilters(shared);
+  const networkRequest = useCallback<ApplicationRequest<ApplicationNetworkResponse>>(
+    (apiClient, { signal, params: { path, query } }) =>
+      apiClient.fetch('GET /internal/digital_experience/applications/{serviceName}/network', {
+        signal,
+        params: {
+          path,
+          query: {
+            ...query,
+            ...(sharedParam && { filters: sharedParam }),
+            ...(networkFacets && { networkFacets }),
+          },
+        },
+      }),
+    [sharedParam, networkFacets]
+  );
   const { response, isLoading, error, refresh } = useApplicationData(serviceName, networkRequest);
-  const environments = useLastEnvironments(serviceName, response);
+  const options = useLastTabOptions(serviceName, response);
   const resources = response?.slowestResources ?? [];
   // A relative time range keeps the same strings on Refresh, so the chart is told to reload.
   const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
@@ -45,11 +116,24 @@ export function NetworkTab({ serviceName }: { serviceName: string }) {
   return (
     <>
       <EuiSpacer size="m" />
-      <ApplicationTabToolbar
-        environments={environments}
+      <TabFilterToolbar<NetworkFilterName>
+        tab="network"
+        config={NETWORK_FILTERS}
+        filters={filters}
+        options={error ? undefined : options?.filterOptions}
+        environments={options?.environments}
         isLoading={isLoading}
         onRefresh={onRefresh}
       />
+      {(filters.method?.length || filters.statusCode?.length) && (
+        <EuiText
+          size="xs"
+          color="subdued"
+          data-test-subj="digitalExperienceNetworkRequestFilterNote"
+        >
+          {REQUEST_ONLY}
+        </EuiText>
+      )}
       <EuiSpacer size="m" />
       {error ? (
         <LoadErrorPrompt
@@ -64,6 +148,7 @@ export function NetworkTab({ serviceName }: { serviceName: string }) {
         <>
           <NetworkTrendsPanel
             serviceName={serviceName}
+            filters={filters}
             lastReloadRequestTime={lastReloadRequestTime}
           />
           <EuiSpacer size="m" />
