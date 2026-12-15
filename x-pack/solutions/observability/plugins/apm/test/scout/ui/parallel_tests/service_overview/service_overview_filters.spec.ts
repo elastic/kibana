@@ -10,8 +10,7 @@ import { expect } from '@kbn/scout-oblt/ui';
 import { test, testData } from '../../fixtures';
 import { EXTENDED_TIMEOUT, PRODUCTION_ENVIRONMENT } from '../../fixtures/constants';
 
-// Per-attempt wait for the URL to pick up a newly submitted time range before retrying
-const URL_UPDATE_ATTEMPT_TIMEOUT = 5000;
+const DATA_VIEW_FIELDS_API_PATH = '/internal/data_views/';
 
 test.describe(
   'Service Overview - Filters',
@@ -137,26 +136,40 @@ test.describe(
       page,
       pageObjects: { serviceDetailsPage, datePicker },
     }) => {
+      // The APM search bar ignores a range submit while its ad hoc data view is still
+      // loading, so wait for the data view's field request before touching the picker.
+      // Register the wait before navigating so the response can't be missed.
+      const apmDataViewFieldsLoaded = page.waitForResponse(
+        (response) => {
+          const url = new URL(response.url());
+          return (
+            url.pathname.startsWith(DATA_VIEW_FIELDS_API_PATH) &&
+            url.pathname.includes('fields') &&
+            (url.searchParams.get('pattern') ?? '').includes('apm') &&
+            response.ok()
+          );
+        },
+        { timeout: EXTENDED_TIMEOUT }
+      );
+
       await serviceDetailsPage.overviewTab.goToTab({
         serviceName: testData.SERVICE_OPBEANS_NODE,
         rangeFrom: testData.START_DATE,
         rangeTo: testData.END_DATE,
       });
+      await apmDataViewFieldsLoaded;
 
-      await test.step('Select new time range and verify URL is updated', async () => {
-        // The APM search bar drops range submits that happen while its ad hoc data view
-        // is still loading, and the picker then reverts to the URL range. The data view
-        // can load slowly (e.g. on MKI), so retry the whole interaction until the
-        // range reaches the URL instead of asserting after a single submit.
-        await expect(async () => {
-          // datePicker.setAbsoluteRange auto-detects the picker variant, opens the
-          // popover, fills both bounds, and clicks the update/submit button.
-          await datePicker.setAbsoluteRange({
-            from: '2021-10-09T23:55:00.000Z',
-            to: testData.END_DATE,
-          });
-          await expect(page).toHaveURL(/2021-10-09/, { timeout: URL_UPDATE_ATTEMPT_TIMEOUT });
-        }).toPass({ timeout: EXTENDED_TIMEOUT });
+      await test.step('Open date picker and select new time range', async () => {
+        // datePicker.setAbsoluteRange auto-detects the picker variant, opens the
+        // popover, fills both bounds, and clicks the update/submit button.
+        await datePicker.setAbsoluteRange({
+          from: '2021-10-09T23:55:00.000Z',
+          to: testData.END_DATE,
+        });
+      });
+
+      await test.step('Verify URL is updated', async () => {
+        await expect(page).toHaveURL(/2021-10-09/, { timeout: EXTENDED_TIMEOUT });
       });
 
       await test.step('Verify page still renders correctly', async () => {
