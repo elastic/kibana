@@ -151,18 +151,24 @@ spaceTest.describe(
           ).toBeVisible();
         });
 
-        await spaceTest.step('add to an existing case', async () => {
-          await indicatorsPage.goto(TIME_RANGE);
-          await indicatorsPage.openFlyoutTakeAction(name);
-          await indicatorsPage.openCaseSelector(indicatorsPage.flyoutAddToCaseItem);
-          await indicatorsPage.selectCase(newCaseId);
-          await indicatorsPage.openCaseFromToast();
+        // A case that already holds the indicator stays selectable and stores it a second time.
+        await spaceTest.step(
+          'add to an existing case that already holds the indicator',
+          async () => {
+            await indicatorsPage.goto(TIME_RANGE);
+            await indicatorsPage.openFlyoutTakeAction(name);
+            await indicatorsPage.openCaseSelector(indicatorsPage.flyoutAddToCaseItem);
+            await expect(indicatorsPage.selectCaseButton(newCaseId)).toBeEnabled();
+            await indicatorsPage.selectCase(newCaseId);
+            await indicatorsPage.openCaseFromToast();
 
-          expect(indicatorsPage.getOpenCaseId()).toBe(newCaseId);
-          await expect(
-            indicatorsPage.indicatorAttachmentsWith([...ATTACHMENT_TEXTS, name])
-          ).not.toHaveCount(0);
-        });
+            expect(indicatorsPage.getOpenCaseId()).toBe(newCaseId);
+            await expect(indicatorsPage.indicatorAttachments).toHaveCount(2);
+            await expect(
+              indicatorsPage.indicatorAttachmentsWith([...ATTACHMENT_TEXTS, name])
+            ).toHaveCount(2);
+          }
+        );
       }
     );
   }
