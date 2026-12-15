@@ -28,8 +28,10 @@ import {
 } from '../../../ebt_constants';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { resolveFiltersParam } from '../../../hooks/use_filters_param';
+import type { UnsavedViewTab } from '../../../hooks/use_filter_scroll';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
+import type { MobileViewTab } from '../../../../common/saved_views';
 import type { MobileFilterOptions } from '../../../../common/types/mobile';
 import { MOBILE_KUERY_PARAMS, useMobileKuery } from './use_mobile_kuery';
 import {
@@ -44,12 +46,19 @@ const MOBILE_KUERY_PLACEHOLDER = i18n.translate(
   }
 );
 
+const MOBILE_NETWORK_KUERY_PLACEHOLDER = i18n.translate(
+  'xpack.digitalExperience.mobile.network.kuery.placeholder',
+  {
+    defaultMessage: 'Filter by any field, e.g. attributes.server.address : "api.example.com"',
+  }
+);
+
 /** The tabs with a toolbar, each with its own KQL query. */
 export type MobileToolbarTab = keyof typeof MOBILE_KUERY_PARAMS;
 
 /**
- * The summaries each tab reads, which its KQL query is on: the sessions on the Overview, the crash
- * and freeze groups on the Crashes tab.
+ * The data each tab reads, which its KQL query is on: the sessions on the Overview, the crash
+ * and freeze groups on the Crashes tab, the request spans on the Network tab.
  */
 export const MOBILE_KUERY_SOURCES: Readonly<Record<MobileToolbarTab, KuerySource>> = {
   overview: {
@@ -61,6 +70,11 @@ export const MOBILE_KUERY_SOURCES: Readonly<Record<MobileToolbarTab, KuerySource
     indexPattern: ({ mobileCrashGroups }) => mobileCrashGroups,
     timeFieldName: 'times',
     placeholder: MOBILE_KUERY_PLACEHOLDER,
+  },
+  network: {
+    indexPattern: ({ traces }) => traces,
+    timeFieldName: '@timestamp',
+    placeholder: MOBILE_NETWORK_KUERY_PLACEHOLDER,
   },
 };
 
@@ -113,6 +127,9 @@ const MOBILE_FACETS: FacetConfig<MobileFilterName> = {
   actions: MOBILE_APPLICATION_EBT_ELEMENTS,
 };
 
+// The Network tab filters each request by its own connection, so the session note doesn't apply.
+const MOBILE_REQUEST_FACETS: FacetConfig<MobileFilterName> = { ...MOBILE_FACETS, notes: undefined };
+
 const ClearAllFiltersButton = ({ onClear }: { onClear: () => void }) => (
   <EuiButton
     data-test-subj="digitalExperienceMobileClearFilters"
@@ -163,6 +180,13 @@ export const useMobileFilterState = (
   };
 };
 
+/** Each tab's saved views and filter panel; the Network tab has no saved views yet. */
+const TOOLBAR_TABS = {
+  overview: 'mobileOverview',
+  crashes: 'mobileCrashes',
+  network: 'mobileNetwork',
+} as const satisfies Record<MobileToolbarTab, MobileViewTab | UnsavedViewTab>;
+
 /** Mobile tabs share their facets, but each queries a different set of summaries. */
 export function MobileToolbar({
   tab,
@@ -175,7 +199,8 @@ export function MobileToolbar({
   tab: MobileToolbarTab;
   /**
    * The values to pick from per filter, `undefined` until they load: the sessions' on the
-   * Overview, the crashes' on the Crashes tab, which its release and OS filters are on.
+   * Overview, the crashes' on the Crashes tab, which its release and OS filters are on, and the
+   * requests' on the Network tab.
    */
   filterOptions: MobileFilterOptions | undefined;
   /** `undefined` until they load. */
@@ -189,8 +214,8 @@ export function MobileToolbar({
 
   return (
     <FacetToolbar<MobileFilterName>
-      tab={tab === 'overview' ? 'mobileOverview' : 'mobileCrashes'}
-      config={MOBILE_FACETS}
+      tab={TOOLBAR_TABS[tab]}
+      config={tab === 'network' ? MOBILE_REQUEST_FACETS : MOBILE_FACETS}
       filters={filters}
       options={filterOptions}
       setFilter={setFilter}

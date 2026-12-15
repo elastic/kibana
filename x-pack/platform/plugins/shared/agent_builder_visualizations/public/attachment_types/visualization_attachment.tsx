@@ -57,6 +57,7 @@ export const createVisualizationAttachmentDefinition = (
           visualization={data.visualization}
           esql={data.esql}
           timeRange={data.time_range ?? screenContext?.time_range}
+          context={data.context}
           registerActionButtons={callbacks?.registerActionButtons}
         />
       );

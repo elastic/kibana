@@ -235,6 +235,14 @@ export class DashboardApp {
     }
   }
 
+  async toggleAutoApplyFilters(value: boolean) {
+    const targetValue = value ? 'true' : 'false';
+    const toggle = this.page.testSubj.locator('dashboardAutoApplyFiltersCheckbox');
+    if ((await toggle.getAttribute('aria-checked')) !== targetValue) {
+      await toggle.click();
+    }
+  }
+
   async applyDashboardSettings() {
     await this.page.testSubj.click('applyCustomizeDashboardButton');
     await expect(this.getSettingsFlyout()).toBeHidden();
@@ -393,6 +401,18 @@ export class DashboardApp {
       await expect(unsavedBadge).toBeHidden();
       await this.toasts.closeAll();
     }
+  }
+
+  /**
+   * Resets the dashboard to its last saved state with "Reset changes" in the save menu, and
+   * confirms the prompt. Expects a saved dashboard in edit mode that has unsaved changes.
+   */
+  async resetChanges() {
+    await this.appMenu.clickItem(this.quickSaveSecondaryButton);
+    await this.page.testSubj.click('dashboardDiscardChangesMenuItem');
+    const confirmResetButton = this.page.testSubj.locator('confirmModalConfirmButton');
+    await confirmResetButton.click();
+    await confirmResetButton.waitFor({ state: 'hidden' });
   }
 
   // ============================================================

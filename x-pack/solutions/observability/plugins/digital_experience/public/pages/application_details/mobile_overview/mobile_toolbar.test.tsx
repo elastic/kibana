@@ -19,7 +19,13 @@ import { useEnvironment } from '../../../hooks/use_environment';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import { OverviewSearchBar } from '../otel_overview/components/overview_search_bar';
-import { MOBILE_KUERY_SOURCES, MobileToolbar, useMobileFilterState } from './mobile_toolbar';
+import { LOCAL_INDICES } from '../../../../common/indices';
+import {
+  MOBILE_KUERY_SOURCES,
+  MobileToolbar,
+  useMobileFilterState,
+  type MobileToolbarTab,
+} from './mobile_toolbar';
 import { useMobileKuery } from './use_mobile_kuery';
 
 jest.mock('../../../hooks/use_environment');
@@ -87,12 +93,13 @@ beforeEach(() => {
 });
 
 const renderToolbar = ({
+  tab = 'overview',
   filterOptions = OPTIONS,
   isLoading = false,
-}: { filterOptions?: MobileFilterOptions; isLoading?: boolean } = {}) =>
+}: { tab?: MobileToolbarTab; filterOptions?: MobileFilterOptions; isLoading?: boolean } = {}) =>
   render(
     <MobileToolbar
-      tab="overview"
+      tab={tab}
       filterOptions={filterOptions}
       environments={['production']}
       isLoading={isLoading}
@@ -125,6 +132,28 @@ describe('MobileToolbar', () => {
       MOBILE_KUERY_SOURCES.crashes
     );
     expect(useMobileKuery).toHaveBeenLastCalledWith('crashes');
+
+    rerender(
+      <MobileToolbar
+        tab="network"
+        filterOptions={OPTIONS}
+        environments={['production']}
+        isLoading={false}
+        onRefresh={jest.fn()}
+      />
+    );
+    expect(jest.mocked(OverviewSearchBar).mock.calls.at(-1)?.[0].source).toBe(
+      MOBILE_KUERY_SOURCES.network
+    );
+    expect(useMobileKuery).toHaveBeenLastCalledWith('network');
+  });
+
+  it("queries each tab's own data: the sessions, the crash groups and the request spans", () => {
+    const indices = LOCAL_INDICES;
+    expect(MOBILE_KUERY_SOURCES.overview.indexPattern(indices)).toBe(indices.mobileSessions);
+    expect(MOBILE_KUERY_SOURCES.crashes.indexPattern(indices)).toBe(indices.mobileCrashGroups);
+    expect(MOBILE_KUERY_SOURCES.network.indexPattern(indices)).toBe(indices.traces);
+    expect(MOBILE_KUERY_SOURCES.network.timeFieldName).toBe('@timestamp');
   });
 
   it('lists the options in a filter each: release, OS, OS version, device, network and country', () => {
@@ -145,6 +174,12 @@ describe('MobileToolbar', () => {
 
     expect(filterProps('digitalExperienceMobileFilter-network')?.note).toContain('last one');
     expect(releaseFilterProps()?.note).toBeUndefined();
+  });
+
+  it("has no session note on the Network tab's network filter, which filters each request", () => {
+    renderToolbar({ tab: 'network' });
+
+    expect(filterProps('digitalExperienceMobileFilter-network')?.note).toBeUndefined();
   });
 
   it("selects the URL's values, and sets a filter's values when they change", () => {
@@ -212,6 +247,26 @@ describe('MobileToolbar', () => {
     ).not.toBeInTheDocument();
   });
 
+  it("has no saved views on the Network tab, which they can't keep the query of yet", () => {
+    render(
+      <MobileToolbar
+        tab="network"
+        filterOptions={OPTIONS}
+        environments={['production']}
+        isLoading={false}
+        onRefresh={jest.fn()}
+      />,
+      { wrapper: EuiProvider }
+    );
+
+    expect(
+      screen.queryByTestId('digitalExperienceMobileCrashesSavedViews')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceMobileOverviewSavedViews')
+    ).not.toBeInTheDocument();
+  });
+
   it('removes a single environment or exclusion without clearing other filters', () => {
     mockFilters({ os: [{ value: 'iOS', exclude: true }] }, 'production');
     renderToolbar();
@@ -273,7 +328,7 @@ describe('MobileToolbar', () => {
 });
 
 describe('useMobileFilterState', () => {
-  const renderState = (tab: 'overview' | 'crashes' = 'overview') =>
+  const renderState = (tab: MobileToolbarTab = 'overview') =>
     renderHook(() => useMobileFilterState(tab), {
       wrapper: ({ children }) => <I18nProvider>{children}</I18nProvider>,
     }).result.current;
@@ -314,6 +369,20 @@ describe('useMobileFilterState', () => {
       environment: undefined,
       mobileFilters: undefined,
       crashesKuery: undefined,
+    });
+  });
+
+  it("clears the Network tab's own query, and reads it", () => {
+    mockFilters({}, undefined, 'host : "api.example.com"');
+    const { clearFiltersButton } = renderState('network');
+
+    expect(useMobileKuery).toHaveBeenLastCalledWith('network');
+    render(<I18nProvider>{clearFiltersButton}</I18nProvider>);
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileClearFilters'));
+    expect(updateUrlQuery).toHaveBeenCalledWith({
+      environment: undefined,
+      mobileFilters: undefined,
+      networkKuery: undefined,
     });
   });
 });
