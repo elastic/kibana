@@ -36,8 +36,8 @@ export const getPanelTransforms = (
   return embeddableService?.getTransforms(transformType);
 };
 
-/** The panel to read in place of an API-format panel, validated with its target type's schema, or undefined to keep it. */
-export const replacePanel = async (
+/** The panel to read in place of an API-format panel, validated with its target type's schema, or undefined to keep it; throws when the hook or the validation fails. */
+export const getReplacementDashboardPanel = async (
   panel: DashboardPanel,
   { isDashboardAppRequest, ...context }: ReplacePanelOptions
 ): Promise<DashboardPanel | undefined> => {
@@ -63,7 +63,7 @@ export const replacePanels = async (
     Promise.all(
       items.map(async (panel): Promise<DashboardPanel[]> => {
         try {
-          return [(await replacePanel(panel, options)) ?? panel];
+          return [(await getReplacementDashboardPanel(panel, options)) ?? panel];
         } catch (err) {
           warnings.push({
             type: 'dropped_panel',
