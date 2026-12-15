@@ -3343,6 +3343,7 @@ enum EventFieldName {
   service_name
   session_id
   severity
+  sharing_audience
   sharing_scope
   sign_in_event_types
   signal_source
@@ -3736,11 +3737,17 @@ enum GraphType {
 }
 
 enum GroupMemberRefType {
+  APPLICATION
+  APPLICATION_CATEGORY
+  CUSTOM_APPLICATION
   DEVICE
+  DOMAIN
   FLOATING_SUBNET
+  FQDN
   GLOBAL_IP_RANGE
   HOST
   NETWORK_INTERFACE
+  SERVICE
   SITE
   SITE_NETWORK_SUBNET
   VLAN
@@ -6767,7 +6774,16 @@ type SocketBypassPolicyMutations {
 
 type SocketBypassPolicyQueries {
   policy(input: SocketBypassPolicyInput): SocketBypassPolicy!
-  revisions: PolicyRevisionsPayload
+  revisions(
+    input: PolicyRevisionsInput! = {
+      filter: { state: { in: [UNPUBLISHED] } }
+      sort: {
+        state: { direction: ASC, priority: 1 }
+        updatedTime: { direction: DESC, priority: 2 }
+      }
+      paging: { limit: 100, from: 0 }
+    }
+  ): PolicyRevisionsPayload
 }
 
 input SocketBypassPolicyUpdateInput {
@@ -7392,7 +7408,16 @@ type SocketLanPolicyQueries {
       paging: { limit: 100, from: 0 }
     }
   ): SocketLanPolicyListPayload!
-  revisions: PolicyRevisionsPayload
+  revisions(
+    input: PolicyRevisionsInput! = {
+      filter: { state: { in: [UNPUBLISHED] } }
+      sort: {
+        state: { direction: ASC, priority: 1 }
+        updatedTime: { direction: DESC, priority: 2 }
+      }
+      paging: { limit: 100, from: 0 }
+    }
+  ): PolicyRevisionsPayload
 }
 
 type SocketLanPolicyRef implements ObjectRef & PolicyRef {
@@ -8397,6 +8422,7 @@ input TlsInspectAddRuleDataInput {
     remoteAsn: []
     service: []
     tlsInspectCategory: []
+    group: []
   }
   connectionOrigin: ConnectionOriginEnum! = ANY @deprecated(reason: "use connectionsOriginList instead. Planned end-of-life (EoL) date: January 31, 2027.")
   connectionsOriginList: [ConnectionOriginsEnum!]! = []
@@ -8440,6 +8466,7 @@ type TlsInspectApplication {
   domain: [CustomDomain!]!
   fqdn: [Fqdn!]!
   globalIpRange: [GlobalIpRangeRef!]!
+  group: [GroupRef!]!
   ip: [IPAddress!]!
   ipRange: [IpAddressRange!]!
   remoteAsn: [Asn32!]!
@@ -8459,6 +8486,7 @@ input TlsInspectApplicationInput {
   domain: [CustomDomain!]! = []
   fqdn: [Fqdn!]! = []
   globalIpRange: [GlobalIpRangeRefInput!]! = []
+  group: [GroupRefInput!]! = []
   ip: [IPAddress!]! = []
   ipRange: [IpAddressRangeInput!]! = []
   remoteAsn: [Asn32!]! = []
@@ -8478,6 +8506,7 @@ input TlsInspectApplicationUpdateInput {
   domain: [CustomDomain!]
   fqdn: [Fqdn!]
   globalIpRange: [GlobalIpRangeRefInput!]
+  group: [GroupRefInput!]
   ip: [IPAddress!]
   ipRange: [IpAddressRangeInput!]
   remoteAsn: [Asn32!]
@@ -9068,14 +9097,17 @@ input VendorPredicate {
 scalar Vlan
 
 type WanFirewallActionConfig {
+  rbiProfile: [RbiProfileRef!]!
   userNotification: [UserNotificationTemplateRef!]!
 }
 
 input WanFirewallActionConfigInput {
+  rbiProfile: [RbiProfileRefInput!]! = []
   userNotification: [UserNotificationTemplateRefInput!]! = []
 }
 
 input WanFirewallActionConfigUpdateInput {
+  rbiProfile: [RbiProfileRefInput!]
   userNotification: [UserNotificationTemplateRefInput!]
 }
 
@@ -9087,7 +9119,7 @@ enum WanFirewallActionEnum {
 
 input WanFirewallAddRuleDataInput {
   action: WanFirewallActionEnum! = BLOCK
-  actionConfig: WanFirewallActionConfigInput! = { userNotification: [] }
+  actionConfig: WanFirewallActionConfigInput! = { userNotification: [], rbiProfile: [] }
   activePeriod: PolicyRuleActivePeriodInput! = { useEffectiveFrom: false, useExpiresAt: false }
   application: WanFirewallApplicationInput! = {
     application: []
@@ -9101,6 +9133,7 @@ input WanFirewallAddRuleDataInput {
     subnet: []
     ipRange: []
     globalIpRange: []
+    group: []
   }
   connectionOrigin: ConnectionOriginEnum! = ANY @deprecated(reason: "use connectionsOriginList instead. Planned end-of-life (EoL) date: November 13, 2026.")
   connectionsOriginList: [ConnectionOriginsEnum!]! = []
@@ -9187,6 +9220,7 @@ type WanFirewallApplication {
   domain: [CustomDomain!]!
   fqdn: [Fqdn!]!
   globalIpRange: [GlobalIpRangeRef!]!
+  group: [GroupRef!]!
   ip: [IPAddress!]!
   ipRange: [IpAddressRange!]!
   sanctionedAppsCategory: [SanctionedAppsCategoryRef!]!
@@ -9201,6 +9235,7 @@ input WanFirewallApplicationInput {
   domain: [CustomDomain!]! = []
   fqdn: [Fqdn!]! = []
   globalIpRange: [GlobalIpRangeRefInput!]! = []
+  group: [GroupRefInput!]! = []
   ip: [IPAddress!]! = []
   ipRange: [IpAddressRangeInput!]! = []
   sanctionedAppsCategory: [SanctionedAppsCategoryRefInput!]! = []
@@ -9215,6 +9250,7 @@ input WanFirewallApplicationUpdateInput {
   domain: [CustomDomain!]
   fqdn: [Fqdn!]
   globalIpRange: [GlobalIpRangeRefInput!]
+  group: [GroupRefInput!]
   ip: [IPAddress!]
   ipRange: [IpAddressRangeInput!]
   sanctionedAppsCategory: [SanctionedAppsCategoryRefInput!]
@@ -9457,6 +9493,7 @@ input WanFirewallRuleExceptionInput {
     subnet: []
     ipRange: []
     globalIpRange: []
+    group: []
   }
   connectionOrigin: ConnectionOriginEnum! = ANY @deprecated(reason: "use connectionsOriginList instead. Planned end-of-life (EoL) date: November 13, 2026.")
   connectionsOriginList: [ConnectionOriginsEnum!]! = []
@@ -9728,7 +9765,16 @@ type WanNetworkPolicyMutations {
 
 type WanNetworkPolicyQueries {
   policy(input: WanNetworkPolicyInput): WanNetworkPolicy!
-  revisions: PolicyRevisionsPayload
+  revisions(
+    input: PolicyRevisionsInput! = {
+      filter: { state: { in: [UNPUBLISHED] } }
+      sort: {
+        state: { direction: ASC, priority: 1 }
+        updatedTime: { direction: DESC, priority: 2 }
+      }
+      paging: { limit: 100, from: 0 }
+    }
+  ): PolicyRevisionsPayload
 }
 
 type WanNetworkPolicyRef implements ObjectRef & PolicyRef {

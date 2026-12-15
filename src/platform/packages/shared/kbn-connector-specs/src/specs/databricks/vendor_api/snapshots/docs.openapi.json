@@ -4295,9 +4295,7 @@
                                           "enum": [
                                             "GPU_1xA10",
                                             "GPU_1xH100",
-                                            "GPU_8xH100",
-                                            "GPU_8xB300",
-                                            "GPU_1xRTX6000"
+                                            "GPU_8xH100"
                                           ],
                                           "type": "string"
                                         }
@@ -4891,9 +4889,7 @@
                                                   "enum": [
                                                     "GPU_1xA10",
                                                     "GPU_1xH100",
-                                                    "GPU_8xH100",
-                                                    "GPU_8xB300",
-                                                    "GPU_1xRTX6000"
+                                                    "GPU_8xH100"
                                                   ],
                                                   "type": "string"
                                                 }
@@ -10080,9 +10076,7 @@
                                               "enum": [
                                                 "GPU_1xA10",
                                                 "GPU_1xH100",
-                                                "GPU_8xH100",
-                                                "GPU_8xB300",
-                                                "GPU_1xRTX6000"
+                                                "GPU_8xH100"
                                               ],
                                               "type": "string"
                                             }
@@ -10676,9 +10670,7 @@
                                                       "enum": [
                                                         "GPU_1xA10",
                                                         "GPU_1xH100",
-                                                        "GPU_8xH100",
-                                                        "GPU_8xB300",
-                                                        "GPU_1xRTX6000"
+                                                        "GPU_8xH100"
                                                       ],
                                                       "type": "string"
                                                     }
@@ -15979,9 +15971,7 @@
                                                 "enum": [
                                                   "GPU_1xA10",
                                                   "GPU_1xH100",
-                                                  "GPU_8xH100",
-                                                  "GPU_8xB300",
-                                                  "GPU_1xRTX6000"
+                                                  "GPU_8xH100"
                                                 ],
                                                 "type": "string"
                                               }
@@ -16575,9 +16565,7 @@
                                                         "enum": [
                                                           "GPU_1xA10",
                                                           "GPU_1xH100",
-                                                          "GPU_8xH100",
-                                                          "GPU_8xB300",
-                                                          "GPU_1xRTX6000"
+                                                          "GPU_8xH100"
                                                         ],
                                                         "type": "string"
                                                       }

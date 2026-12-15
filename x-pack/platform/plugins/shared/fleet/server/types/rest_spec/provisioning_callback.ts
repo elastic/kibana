@@ -85,6 +85,10 @@ export const GetProvisioningCallbackAvailabilityResponseSchema = schema.object({
 export const CreateProvisioningCallbackRequestSchema = {
   body: schema.object({
     provider: ProvisioningCallbackProviderSchema,
+    // Telemetry only: where the launch came from. Never stored on the record.
+    surface: schema.maybe(
+      schema.oneOf([schema.literal('onboarding'), schema.literal('package_policy_editor')])
+    ),
     connector_name: schema.maybe(
       schema.string({
         minLength: 1,

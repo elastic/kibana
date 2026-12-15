@@ -100,6 +100,8 @@ const KI_DOCS: Array<{ docId: string; doc: KiDoc }> = [
 interface TypeCountsResponse {
   types: Array<{ type: string; count: number }>;
   truncated: boolean;
+  total: number;
+  untyped: number;
 }
 
 const toQuery = (params: Record<string, string | number | string[]>): string => {
@@ -201,6 +203,9 @@ apiTest.describe('context engine KI type counts', { tag: tags.stateful.classic }
       expect(counts(body)).toBe(
         'alpha=6,beta=4,gamma=3,delta=2,epsilon=2,zeta=2,fact.one=1,fact.two=1'
       );
+      // No type, an empty type and an over-long type are counted as untyped, and in the total.
+      expect(body.untyped).toBe(3);
+      expect(body.total).toBe(24);
       expect(
         body.types.every(({ type }) => type.length > 0 && type.length <= MAX_KI_TYPE_FILTER_LENGTH)
       ).toBe(true);
@@ -246,6 +251,8 @@ apiTest.describe('context engine KI type counts', { tag: tags.stateful.classic }
     expect(response.body).toStrictEqual({
       types: [{ type: 'gamma', count: 3 }],
       truncated: false,
+      total: 3,
+      untyped: 0,
     });
   });
 
@@ -259,6 +266,8 @@ apiTest.describe('context engine KI type counts', { tag: tags.stateful.classic }
     expect(response.body).toStrictEqual({
       types: [{ type: 'beta', count: 4 }],
       truncated: false,
+      total: 4,
+      untyped: 0,
     });
   });
 
@@ -269,7 +278,7 @@ apiTest.describe('context engine KI type counts', { tag: tags.stateful.classic }
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body).toStrictEqual({ types: [], truncated: false });
+    expect(response.body).toStrictEqual({ types: [], truncated: false, total: 0, untyped: 0 });
   });
 
   apiTest('returns empty types for an AI index without KIs', async ({ apiClient }) => {
@@ -279,7 +288,7 @@ apiTest.describe('context engine KI type counts', { tag: tags.stateful.classic }
     });
 
     expect(response).toHaveStatusCode(200);
-    expect(response.body).toStrictEqual({ types: [], truncated: false });
+    expect(response.body).toStrictEqual({ types: [], truncated: false, total: 0, untyped: 0 });
   });
 
   apiTest('returns 404 for an unknown AI index id', async ({ apiClient }) => {

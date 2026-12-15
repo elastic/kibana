@@ -50,6 +50,7 @@ export {
   getChangePointOutputColumnNames,
   getChangePointSeriesColumns,
   getChangePointByColumns,
+  getChangePointTableColumns,
   buildChangePointLineDataQuery,
   narrowChangePointEsqlToEntity,
   appendEntityFiltersToChangePointLineEsql,
@@ -109,9 +110,14 @@ export { extractCategorizeTokens } from './utils/extract_categorize_tokens';
 export { getLookupIndicesFromQuery } from './utils/get_lookup_indices';
 export {
   type ESQLStatsQueryMeta,
+  type ESQLStatsQueryMetaExclusionReason,
+  type NodeAggregatedValues,
   getESQLStatsQueryMeta,
   constructCascadeQuery,
   appendFilteringWhereClauseForCascadeLayout,
+  isAggregateFilteringFunction,
+  type SkippedAggregateFilter,
+  type SkippedAggregateFilterReason,
 } from './utils/cascaded_documents_helpers';
 export {
   getStatsGroupFieldType,

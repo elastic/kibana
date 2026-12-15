@@ -5,9 +5,9 @@ description: >
   Trigger an on-demand @kbn/evals Buildkite run by describing what you want in plain English.
   Use when asked to run evals, trigger a Buildkite eval build, test a suite against a model,
   or any phrasing that implies kicking off LLM evaluation. Accepts suite names, model names
-  (EIS or OpenRouter), judge model, branch, and grep filter as natural language.
+  (EIS or LLM Gateway), judge model, branch, and grep filter as natural language.
 allowed-tools: Bash, Read
-argument-hint: '[suite-name] [with <model>] [judged-by <model>] [on <branch>] [grep <pattern>]'
+argument-hint: "[suite-name] [with <model>] [judged-by <model>] [on <branch>] [grep <pattern>]"
 ---
 
 # Run On-demand LLM Evals on Buildkite
@@ -103,7 +103,8 @@ Three sources of models exist. Pick based on what the user asked for.
 
 Omit `EVAL_MODEL_GROUPS` and all EIS flags. CI runs the suite's `defaultModelGroups` from
 `.buildkite/pipelines/evals/evals.suites.json`. A suite without `defaultModelGroups` runs against
-every OpenRouter model available to the Buildkite API key. This is the safe default.
+the supported LLM Gateway models, the ones in `llmGateway.models` of the vault config. This is the
+safe default.
 
 ### EIS models
 
@@ -133,23 +134,26 @@ not generate EIS connectors and the run fails with "No connectors matched EVAL_M
 ### All models
 
 "all", "all models", "every model", "all EIS": set `EVAL_INCLUDE_EIS_MODELS=1` and
-`EVAL_MODEL_GROUPS=all`. CI runs OpenRouter plus every EIS model, even on a suite with
-`defaultModelGroups`.
+`EVAL_MODEL_GROUPS=all`. CI runs the supported LLM Gateway models plus every EIS model, even on a
+suite with `defaultModelGroups`.
 
-### OpenRouter models
+### LLM Gateway models
 
-If the user gives an OpenRouter id (`openrouter/<provider>/<model>`, e.g.
-`openrouter/anthropic/claude-3-haiku`) or says "via openrouter", pass it through verbatim as an
-`EVAL_MODEL_GROUPS` entry. Do not set `EVAL_INCLUDE_EIS_MODELS` for OpenRouter-only runs.
+If the user gives an LLM Gateway id (`llm-gateway/<model>`, e.g. `llm-gateway/gemini-3.7-flash`)
+or says "via the llm gateway" or "via agent router", pass it through verbatim as an
+`EVAL_MODEL_GROUPS` entry. Do not set `EVAL_INCLUDE_EIS_MODELS` for LLM Gateway-only runs.
 
-Availability cannot be checked locally: the OpenRouter key is a Buildkite secret. Tell the user
-that CI validates the id against the key's entitlements and fails with the list of available
-models if it does not match.
+Availability cannot be checked locally: CI gets its own gateway token from the Buildkite identity of
+the build. Tell the user that CI validates the id against the gateway's model list for that token
+and fails with the list of available models if it does not match.
+
+A gateway token lasts about an hour and is not renewed during the step. Tell the user that a run
+with an LLM Gateway model or judge fails with `401` partway through when the step runs longer than that.
 
 ### Mixing
 
 `EVAL_MODEL_GROUPS` accepts a comma-separated mix, e.g.
-`eis/anthropic-claude-4.6-sonnet,openrouter/openai/gpt-4o`. Set `EVAL_INCLUDE_EIS_MODELS=1` if at
+`eis/anthropic-claude-4.6-sonnet,llm-gateway/gemini-3.7-flash`. Set `EVAL_INCLUDE_EIS_MODELS=1` if at
 least one entry is `eis/...`.
 
 ### Judge
@@ -159,8 +163,8 @@ above, then convert:
 
 - EIS: `eis/<model>` → `eis-<model with every non [a-z0-9_-] char replaced by "-">`
   (`eis/anthropic-claude-4.5-haiku` → `eis-anthropic-claude-4-5-haiku`)
-- OpenRouter: `openrouter/<provider>/<model>` → `openrouter-<provider>-<model slugified the same way>`
-  (`openrouter/anthropic/claude-3-haiku` → `openrouter-anthropic-claude-3-haiku`)
+- LLM Gateway: `llm-gateway/<model>` → `llm-gateway-<model slugified the same way>`
+  (`llm-gateway/gemini-3.7-flash` → `llm-gateway-gemini-3-7-flash`)
 
 Set the result as `EVAL_CONNECTOR_ID`. Omit the variable when the user did not ask for a judge;
 CI uses its default. An EIS judge needs no extra flag, but combined with no `EVAL_MODEL_GROUPS`
@@ -217,8 +221,9 @@ Show the URL to the user.
 
 ## Notes
 
-- Buildkite secrets (`KBN_EVALS_CONFIG_B64` for OpenRouter, `KIBANA_EIS_CCM_API_KEY` for EIS) are
-  injected inside the CI step. The user never has them locally; do not check for them.
+- Buildkite secrets (`KBN_EVALS_CONFIG_B64`, `KIBANA_EIS_CCM_API_KEY` for EIS) are injected inside the
+  CI step, and the LLM Gateway token is minted there from the build's identity. The user never has
+  them locally; do not check for them.
 - `FTR_EIS_CCM=1` is set by the pipeline itself (`on_demand_evals.yml`); never pass it.
 - The pipeline fans out one step per suite and then one step per connector, so multi-suite and
   multi-model runs cost no extra wall-clock beyond the slowest step.
