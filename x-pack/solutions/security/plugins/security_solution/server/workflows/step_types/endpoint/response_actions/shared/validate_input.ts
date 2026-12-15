@@ -53,7 +53,7 @@ export const validateResponseActionInput = <TInput extends ResponseActionStepCom
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues
-      .map(({ path, message }) => `${path.join('.')}: ${message}`)
+      .map(({ path, message }) => (path.length > 0 ? `${path.join('.')}: ${message}` : message))
       .join('; ');
     return toResponseActionExecutionError(
       'INVALID_INPUT',

@@ -37,6 +37,10 @@ export class ResponseActionsUnsupportedCapabilityError extends ResponseActionsCl
   constructor(message: string, meta?: ResponseActionsClientError['meta']) {
     super(message, 400, meta);
   }
+
+  toJSON() {
+    return { ...super.toJSON(), attributes: this.attributes };
+  }
 }
 
 export class ResponseActionsNotSupportedError extends ResponseActionsClientError {

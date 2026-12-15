@@ -144,6 +144,22 @@ describe('kill process step', () => {
     expect(callKibanaApi).not.toHaveBeenCalled();
   });
 
+  it.each([{}, { pid: 12, entity_id: 'abc' }])(
+    'reports the exactly-one rule without a stray prefix for %j',
+    async (target) => {
+      expect(await start({ endpoint_ids: ['a'], ...target })).toMatchObject({
+        error: { message: 'Invalid input: Set exactly one of pid or entity_id.' },
+      });
+    }
+  );
+
+  it('rejects a 16-digit pid string that is not a safe integer before making requests', async () => {
+    expect(await start({ endpoint_ids: ['a'], pid: '9999999999999999' })).toMatchObject({
+      error: { details: { code: 'INVALID_INPUT' } },
+    });
+    expect(callKibanaApi).not.toHaveBeenCalled();
+  });
+
   it('refuses before dispatch when the history probe returns 403', async () => {
     callKibanaApi.mockRejectedValueOnce(apiError(403));
     expect(await start()).toMatchObject({

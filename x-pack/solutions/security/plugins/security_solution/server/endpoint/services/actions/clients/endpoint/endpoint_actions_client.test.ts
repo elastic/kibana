@@ -1208,6 +1208,43 @@ describe('EndpointActionsClient', () => {
         ).not.toHaveBeenCalled();
       });
 
+      it('should record the capability error on a failed action request when automated', async () => {
+        classConstructorOptions.isAutomated = true;
+        const generator = new EndpointMetadataGenerator('seed');
+
+        applyEsClientSearchMock({
+          esClientMock: classConstructorOptions.esClient as ElasticsearchClientMock,
+          index: metadataCurrentIndexPattern,
+          response: generator.toEsSearchResponse([
+            generator.toEsSearchHit(generator.generate({ Endpoint: { capabilities: [] } })),
+          ]),
+        });
+
+        await expect(
+          endpointActionsClient.killProcess(
+            responseActionsClientMock.createKillProcessOptions({
+              ...getCommonResponseActionOptions(),
+              parameters: { pid: 123, kill_descendants: true },
+            })
+          )
+        ).resolves.toBeDefined();
+        expect(
+          (await classConstructorOptions.endpointService.getFleetActionsClient()).create
+        ).not.toHaveBeenCalled();
+        expect(classConstructorOptions.esClient.index).toHaveBeenCalledWith(
+          expect.objectContaining({
+            document: expect.objectContaining({
+              error: {
+                message: expect.stringContaining(
+                  'The following agent IDs do not support killing process descendents'
+                ),
+              },
+            }),
+          }),
+          expect.anything()
+        );
+      });
+
       it('should succeed when feature flag is enabled and endpoint supports the capability', async () => {
         const generator = new EndpointMetadataGenerator('seed');
 

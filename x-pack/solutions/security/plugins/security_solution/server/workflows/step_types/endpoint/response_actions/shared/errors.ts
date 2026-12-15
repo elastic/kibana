@@ -55,7 +55,11 @@ const readRouteErrorCode = (body: unknown): unknown => {
 
 /** A step-specific mapping of one route error. */
 export interface DispatchErrorRule {
-  status: number;
+  /**
+   * Pre-dispatch rejections only. A 404 is excluded on purpose: without a route code it can come from after
+   * the Fleet action was sent, so `mapDispatchError` must keep treating it as unconfirmed.
+   */
+  status: 400 | 409 | 422;
   routeCode: EndpointRouteErrorCode;
   code: ResponseActionStepExecutionErrorCode;
   message: (routeMessage: string) => string;

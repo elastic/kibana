@@ -46,6 +46,8 @@ describe('process target', () => {
     '',
     '01',
     '1'.repeat(17),
+    '9999999999999999',
+    String(Number.MAX_SAFE_INTEGER + 2),
     0,
     -1,
     1.5,
@@ -56,6 +58,10 @@ describe('process target', () => {
 
   it.each(['', ' ', '\t', 'a'.repeat(257)])('rejects invalid entity_id %j', (entity_id) => {
     expect(schema.safeParse({ entity_id }).success).toBe(false);
+  });
+
+  it('accepts the largest safe integer as a string and as a number', () => {
+    expect(schema.safeParse({ pid: String(Number.MAX_SAFE_INTEGER) }).success).toBe(true);
   });
 
   it('accepts boundary values', () => {

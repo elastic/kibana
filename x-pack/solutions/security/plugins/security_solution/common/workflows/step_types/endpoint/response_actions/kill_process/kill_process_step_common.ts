@@ -29,6 +29,8 @@ export const killProcessInputSchema = lazySchema(() =>
         .optional()
         .describe('Also kill the child processes. Elastic Defend 9.6+ only. Default false.'),
     })
+    // A `superRefine` is not part of the generated JSON Schema, so the workflow editor does not flag a missing
+    // or doubled target live. The server rejects it on save and on run.
     .superRefine(refineExactlyOneProcessTarget)
 );
 export const killProcessOutputSchema = lazySchema(() =>

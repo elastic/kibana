@@ -25,6 +25,20 @@ describe('request parameters seam', () => {
     expect(toParameters).toHaveBeenCalledWith({ endpoint_ids: ['a'], pid: 42 });
   });
 
+  it('should not prefix an issue that has no path', () => {
+    const rootIssueSchema = inputSchema.superRefine((_, ctx) => {
+      ctx.addIssue({ code: 'custom', path: [], message: 'Root rule broken.' });
+    });
+    const result = validateResponseActionInput(input, { ...options, inputSchema: rootIssueSchema });
+    expect(result).toBeInstanceOf(ExecutionError);
+    expect((result as ExecutionError).message).toBe('Invalid input: Root rule broken.');
+  });
+
+  it('should keep the path prefix for a field issue', () => {
+    const result = validateResponseActionInput({ ...input, pid: null }, options);
+    expect((result as ExecutionError).message).toMatch(/^Invalid input: pid: /);
+  });
+
   it('should omit parameters when no mapper is given', () => {
     expect(validateResponseActionInput(input, options)).not.toHaveProperty('body.parameters');
   });

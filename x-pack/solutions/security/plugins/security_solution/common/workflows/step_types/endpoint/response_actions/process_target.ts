@@ -17,7 +17,13 @@ export const buildProcessTargetInputShape = () => ({
   pid: z
     .union([
       z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
-      z.string().regex(PID_STRING_PATTERN),
+      z
+        .string()
+        .regex(PID_STRING_PATTERN)
+        // 16 digits can exceed MAX_SAFE_INTEGER, and `Number()` would round them silently.
+        .refine((value) => Number.isSafeInteger(Number(value)), {
+          message: 'pid must be a safe integer',
+        }),
     ])
     .optional()
     .describe(
