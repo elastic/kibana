@@ -299,6 +299,7 @@ describe('binary attachment type', () => {
       });
 
       it.each([
+        ['not_available', binaryErrors.notAvailable()],
         ['no_text', binaryErrors.noText()],
         ['extraction_failed', binaryErrors.extractionFailed()],
         ['timeout', binaryErrors.timeout()],
@@ -314,6 +315,26 @@ describe('binary attachment type', () => {
         expect(reportDocumentRead).toHaveBeenCalledWith(
           expect.objectContaining({ outcome, file_size: bytes.length, text_length: 0 })
         );
+      });
+
+      it('reports not_available with the stored file size and no time when there is no reader', async () => {
+        pdfConverter.isAvailable.mockReturnValue(false);
+        const { plugin } = createFilesPluginStub({ size: 123 });
+
+        await expect(
+          createDefinition(plugin).resolve!('file-abc', createResolveContext(request))
+        ).rejects.toThrow('Reading this file type is not available on this deployment.');
+
+        expect(reportDocumentRead.mock.calls).toEqual([
+          [
+            {
+              outcome: 'not_available',
+              mime_type: 'application/pdf',
+              file_size: 123,
+              text_length: 0,
+            },
+          ],
+        ]);
       });
 
       it('reports text_too_long with the text length', async () => {

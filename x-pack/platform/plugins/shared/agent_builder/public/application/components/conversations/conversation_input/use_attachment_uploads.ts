@@ -7,7 +7,6 @@
 
 import { useCallback, useMemo, useRef } from 'react';
 import type { ToastInput } from '@kbn/core/public';
-import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import {
   AttachmentType,
   isSupportedBinaryMimeType,
@@ -210,11 +209,6 @@ export const useAttachmentUploads = ({
   const handleUnsupportedFile = useCallback(
     (file: File) => {
       showUnsupportedFileToast(addErrorToast, file);
-      // The image event counted these before other file types were supported. It stays so its numbers go on.
-      services.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-        reason: 'invalid_type',
-        mime_type: file.type,
-      });
       reportFileRejected(services.analytics.reportEvent, { file, reason: 'invalid_type' });
     },
     [addErrorToast, services.analytics]

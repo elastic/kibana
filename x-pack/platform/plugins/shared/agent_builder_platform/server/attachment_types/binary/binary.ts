@@ -63,6 +63,7 @@ const downloadBinary = async (file: BinaryFile, maxBytes: number): Promise<Buffe
 };
 
 const READ_ERROR_OUTCOMES: readonly DocumentReadOutcome[] = [
+  'not_available',
   'no_text',
   'extraction_failed',
   'timeout',
@@ -88,7 +89,7 @@ export const createBinaryAttachmentType = ({
 }: {
   getFilesPlugin: () => Promise<FilesStart>;
   binaryConverters: BinaryConverters;
-  /** Called once per conversion that reached the reader, for success and for read errors. */
+  /** Called once per conversion that reached the reader or found it not available, for success and for read errors. */
   reportDocumentRead: (params: ReportDocumentReadParams) => void;
 }): AttachmentTypeDefinition<AttachmentType.binary, BinaryAttachmentData> => {
   return {
@@ -124,6 +125,12 @@ export const createBinaryAttachmentType = ({
         }
         const converter = binaryConverters[mimeType];
         if (!converter.isAvailable()) {
+          reportDocumentRead({
+            outcome: 'not_available',
+            mime_type: mimeType,
+            file_size: file.data.size ?? 0,
+            text_length: 0,
+          });
           throw binaryErrors.notAvailable();
         }
         const bytes = await downloadBinary(file, MAX_BINARY_BYTES[mimeType]);

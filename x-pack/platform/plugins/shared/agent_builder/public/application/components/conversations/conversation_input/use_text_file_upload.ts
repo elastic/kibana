@@ -16,7 +16,7 @@ import type { MessageEditorController } from './message_editor/use_message_edito
 import { getTextFileName, type TextFileMimeType } from './file_type';
 import { readTextFile } from './read_text_file';
 import { findStoredTextFileId } from './find_stored_text_file';
-import { reportFileAdded, reportFileWorkFinished } from './file_events';
+import { reportFileAdded, reportFileUploadFinished } from './file_events';
 import { useKibana } from '../../../hooks/use_kibana';
 import { queryKeys } from '../../../query_keys';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
@@ -102,7 +102,7 @@ export const useTextFileUpload = ({
       reportFileAdded(reportEvent, file, mimeType);
 
       readTextFile(file).then((result) => {
-        reportFileWorkFinished(reportEvent, {
+        reportFileUploadFinished(reportEvent, {
           file,
           mimeType,
           aborted: controller.signal.aborted,

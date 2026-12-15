@@ -245,16 +245,12 @@ describe('useAttachmentUploads', () => {
       });
     });
 
-    it('reports an unsupported file with the file event and the old image event', () => {
+    it('reports an unsupported file', () => {
       const { result } = renderUploads();
 
       act(() => result.current.uploads.handleUnsupportedFile(createFile('a.docx', 'x/docx')));
 
       expect(mockReportEvent.mock.calls).toEqual([
-        [
-          AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected,
-          { reason: 'invalid_type', mime_type: 'x/docx' },
-        ],
         [
           AGENT_BUILDER_EVENT_TYPES.FileRejected,
           { reason: 'invalid_type', mime_type: 'x/docx', file_size: 1 },

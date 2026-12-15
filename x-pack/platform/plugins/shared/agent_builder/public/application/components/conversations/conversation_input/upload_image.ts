@@ -8,7 +8,6 @@
 import { i18n } from '@kbn/i18n';
 import numeral from '@elastic/numeral';
 import type { AnalyticsServiceStart, ToastInput } from '@kbn/core/public';
-import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import {
   AttachmentType,
   MAX_IMAGE_BYTES,
@@ -17,6 +16,7 @@ import {
 } from '@kbn/agent-builder-common/attachments';
 import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import type { ScopedFilesClient } from '@kbn/files-plugin/public';
+import type { FileUploadFailureReason } from '@kbn/agent-builder-common';
 import { reportFileRejected, reportFileUploadFinished } from './file_events';
 
 const FORMATTED_MAX_SIZE = numeral(MAX_IMAGE_BYTES).format('0.[0] b');
@@ -66,7 +66,6 @@ export const rejectIfTooManyImages = ({
 }): boolean => {
   if (currentImageCount < MAX_IMAGES_PER_ROUND) return false;
   addErrorToast({ title: labels.tooMany });
-  reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, { reason: 'too_many' });
   reportFileRejected(reportEvent, { file, reason: 'too_many' });
   return true;
 };
@@ -83,21 +82,12 @@ export const rejectInvalidImage = ({
 }): boolean => {
   if (!(SUPPORTED_IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) {
     addErrorToast({ title: labels.invalidType });
-    reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-      reason: 'invalid_type',
-      mime_type: file.type,
-    });
     reportFileRejected(reportEvent, { file, reason: 'invalid_type' });
     return true;
   }
 
   if (file.size > MAX_IMAGE_BYTES) {
     addErrorToast({ title: labels.tooLarge });
-    reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-      reason: 'too_large',
-      mime_type: file.type,
-      file_size: file.size,
-    });
     reportFileRejected(reportEvent, { file, reason: 'too_large' });
     return true;
   }
@@ -127,6 +117,14 @@ export const processImageFile = async ({
   reportEvent: AnalyticsServiceStart['reportEvent'];
   abortSignal?: AbortSignal;
 }): Promise<boolean> => {
+  const reportFinished = (failureReason?: FileUploadFailureReason) =>
+    reportFileUploadFinished(reportEvent, {
+      file,
+      mimeType: file.type,
+      aborted: Boolean(abortSignal?.aborted),
+      failureReason,
+    });
+
   const isRealImage = await createImageBitmap(file).then(
     (bitmap) => {
       bitmap.close();
@@ -135,12 +133,9 @@ export const processImageFile = async ({
     () => false
   );
   if (!isRealImage) {
+    reportFinished('invalid_content');
+    if (abortSignal?.aborted) return true;
     addErrorToast({ title: labels.invalidType });
-    reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-      reason: 'invalid_type',
-      mime_type: file.type,
-    });
-    reportFileUploadFinished(reportEvent, { file, outcome: 'failed', reason: 'invalid_content' });
     return false;
   }
 
@@ -153,11 +148,8 @@ export const processImageFile = async ({
       abortSignal,
       selfDestructOnAbort: true,
     });
-
-    if (abortSignal?.aborted) {
-      reportFileUploadFinished(reportEvent, { file, outcome: 'cancelled' });
-      return true;
-    }
+    reportFinished();
+    if (abortSignal?.aborted) return true;
 
     upsertAttachments([
       {
@@ -165,19 +157,11 @@ export const processImageFile = async ({
         data: { file_id: fileEntry.id, name, mime_type: file.type },
       } as ConversationAttachment,
     ]);
-    reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded, {
-      mime_type: file.type,
-      file_size: file.size,
-    });
-    reportFileUploadFinished(reportEvent, { file, outcome: 'success' });
     return true;
   } catch (err: unknown) {
-    if (abortSignal?.aborted) {
-      reportFileUploadFinished(reportEvent, { file, outcome: 'cancelled' });
-      return true;
-    }
+    reportFinished('upload_error');
+    if (abortSignal?.aborted) return true;
     addErrorToast({ title: labels.uploadError });
-    reportFileUploadFinished(reportEvent, { file, outcome: 'failed', reason: 'upload_error' });
     return false;
   }
 };

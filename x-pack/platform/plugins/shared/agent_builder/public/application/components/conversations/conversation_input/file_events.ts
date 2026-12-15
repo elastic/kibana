@@ -25,33 +25,19 @@ export const reportFileAdded = (reportEvent: ReportEvent, file: File, mimeType =
   reportEvent(AGENT_BUILDER_EVENT_TYPES.FileAdded, { mime_type: mimeType, file_size: file.size });
 };
 
-export const reportFileUploadFinished = (
-  reportEvent: ReportEvent,
-  {
-    file,
-    mimeType = file.type,
-    outcome,
-    reason,
-  }: {
-    file: File;
-    mimeType?: string;
-    outcome: FileUploadOutcome;
-    reason?: FileUploadFailureReason;
-  }
-) => {
-  reportEvent(AGENT_BUILDER_EVENT_TYPES.FileUploadFinished, {
-    outcome,
-    mime_type: mimeType,
-    file_size: file.size,
-    ...(reason ? { reason } : {}),
-  });
+const getUploadOutcome = (
+  aborted: boolean,
+  failureReason: FileUploadFailureReason | undefined
+): FileUploadOutcome => {
+  if (aborted) return 'cancelled';
+  return failureReason ? 'failed' : 'success';
 };
 
 /**
  * Reports how the upload or read of an added file ended. An aborted one is cancelled, even when
  * it ended just before: the user removed the file or left the conversation.
  */
-export const reportFileWorkFinished = (
+export const reportFileUploadFinished = (
   reportEvent: ReportEvent,
   {
     file,
@@ -65,18 +51,13 @@ export const reportFileWorkFinished = (
     failureReason?: FileUploadFailureReason;
   }
 ) => {
-  if (aborted) {
-    reportFileUploadFinished(reportEvent, { file, mimeType, outcome: 'cancelled' });
-  } else if (failureReason) {
-    reportFileUploadFinished(reportEvent, {
-      file,
-      mimeType,
-      outcome: 'failed',
-      reason: failureReason,
-    });
-  } else {
-    reportFileUploadFinished(reportEvent, { file, mimeType, outcome: 'success' });
-  }
+  const outcome = getUploadOutcome(aborted, failureReason);
+  reportEvent(AGENT_BUILDER_EVENT_TYPES.FileUploadFinished, {
+    outcome,
+    mime_type: mimeType,
+    file_size: file.size,
+    ...(outcome === 'failed' ? { reason: failureReason } : {}),
+  });
 };
 
 /** A file was refused before it was added to the message. */

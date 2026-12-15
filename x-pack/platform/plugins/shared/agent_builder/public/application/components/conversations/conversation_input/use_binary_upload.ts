@@ -15,7 +15,7 @@ import type {
 } from '@kbn/agent-builder-common/attachments';
 import type { MessageEditorController } from './message_editor/use_message_editor';
 import { uploadBinary } from './upload_binary';
-import { reportFileAdded, reportFileWorkFinished } from './file_events';
+import { reportFileAdded, reportFileUploadFinished } from './file_events';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { useAgentId } from '../../../hooks/use_conversation';
@@ -110,7 +110,7 @@ export const useBinaryUpload = ({
 
       uploadBinary({ file, name, mimeType, binaryFilesClient, signal: controller.signal }).then(
         (result) => {
-          reportFileWorkFinished(reportEvent, {
+          reportFileUploadFinished(reportEvent, {
             file,
             mimeType,
             aborted: controller.signal.aborted,

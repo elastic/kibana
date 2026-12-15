@@ -1059,6 +1059,18 @@ describe('ConversationInput', () => {
         expect(mockHandlePasteImage).not.toHaveBeenCalled();
       });
 
+      it('reports a refused paste with the file type the browser does not know', () => {
+        renderInput(<ConversationInput />);
+
+        mockMessageEditorProps.onPasteFile?.(new File(['# hi'], 'notes.md', { type: '' }));
+
+        expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileRejected, {
+          reason: 'agent_running',
+          mime_type: 'text/markdown',
+          file_size: 4,
+        });
+      });
+
       it('refuses an image paste before the run can be steered', () => {
         mockedUseConversationStream.mockReturnValue({
           pendingMessage: undefined,
@@ -1626,9 +1638,10 @@ describe('ConversationInput', () => {
         title: 'This file type is not supported.',
         text: 'report.zip',
       });
-      expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+      expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileRejected, {
         reason: 'invalid_type',
         mime_type: 'application/zip',
+        file_size: 4,
       });
     });
 
@@ -1873,9 +1886,10 @@ describe('ConversationInput', () => {
         title: 'This file type is not supported.',
         text: 'report.docx',
       });
-      expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+      expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileRejected, {
         reason: 'invalid_type',
         mime_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        file_size: 0,
       });
     });
 
