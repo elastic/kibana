@@ -353,6 +353,24 @@ describe('EndpointsPanel', () => {
       expect(breakdown).toHaveTextContent('Network failures1');
     });
 
+    it('says request, not requests, for a single known outcome', async () => {
+      renderPanel([
+        {
+          ...BASE,
+          count: 1,
+          withOutcome: 1,
+          serverErrors: 1,
+          failureRate: 1,
+          slowestRequest: SLOWEST,
+        },
+      ]);
+
+      const breakdown = screen.getByTestId('digitalExperienceMobileNetworkFailureBreakdown');
+      await userEvent.click(within(breakdown).getByRole('button', { name: 'Failure breakdown' }));
+
+      expect(breakdown).toHaveTextContent('1 of 1 request with a known outcome failed');
+    });
+
     it('has no breakdown without a known outcome', () => {
       renderPanel([{ ...BASE, withOutcome: 0, failureRate: null }]);
 

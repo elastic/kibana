@@ -110,10 +110,12 @@ const FAILURE_BREAKDOWN_LABEL = i18n.translate(
   { defaultMessage: 'Failure breakdown' }
 );
 
-const failedOfKnownOutcome = (failed: string, withOutcome: string) =>
+// The counts are formatted apart from the plural, which reads the raw number of known outcomes.
+const failedOfKnownOutcome = (failed: string, withOutcome: number, withOutcomeText: string) =>
   i18n.translate('xpack.digitalExperience.mobile.network.endpoints.failedOfKnownOutcome', {
-    defaultMessage: '{failed} of {withOutcome} requests with a known outcome failed',
-    values: { failed, withOutcome },
+    defaultMessage:
+      '{failed} of {withOutcomeText} {withOutcome, plural, one {request} other {requests}} with a known outcome failed',
+    values: { failed, withOutcome, withOutcomeText },
   });
 
 const TRACE_LABEL = i18n.translate('xpack.digitalExperience.mobile.network.endpoints.trace', {
@@ -196,7 +198,7 @@ const FailureBreakdown = ({
         data-test-subj="digitalExperienceMobileNetworkFailureBreakdown"
       >
         <EuiText size="xs" color="subdued">
-          {failedOfKnownOutcome(formatNumber(failed), formatNumber(withOutcome))}
+          {failedOfKnownOutcome(formatNumber(failed), withOutcome, formatNumber(withOutcome))}
         </EuiText>
         <EuiSpacer size="xs" />
         <EuiDescriptionList
