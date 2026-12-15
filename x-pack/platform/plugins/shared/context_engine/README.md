@@ -638,6 +638,10 @@ peak tokens / min = batch tokens x the batches that start in the first 60s of a 
 - Each running batch is a task of the node, and a node runs 10 tasks at once by default
   (`xpack.task_manager.capacity`), so a `parallel` step does not run more than 10 batches at a time
   there whatever its `concurrency` says. A larger capacity, as on a scaled deployment, lifts it.
+- The run's concurrency key is per AI index, so nothing limits runs of different AI indices, or a backlog
+  that queues the next run at once, from asking for more tasks than the node has. Task Manager then
+  queues the surplus: batches wait for a slot and the run takes longer, and so does other work on the node.
+  Spreading the schedules of the AI indices apart is not done yet.
 - A batch sends its whole input when it starts, so the tokens a connector sees in the first minute of
   a page are those of every batch that starts in it: the batches in flight, and the next waves that
   start within the minute, and the next pages when a page takes under a minute, because the drain loop
@@ -719,7 +723,7 @@ What this says:
 
 | Setting | Was | Now | Why |
 |---|---|---|---|
-| `concurrency` of the transcript batches | 4 | 8 | 1.6 times the speed of a page and 1.7 to 2 times the tokens of a run, with no 429 and no change in batch latency up to 700k tokens a minute. It leaves 2 of the node's 10 tasks for the run itself and other work. It was chosen where EIS reached no limit: it does not lower the tokens a connector sees in the first minute of a run (see below). |
+| `concurrency` of the transcript batches | 4 | 8 | 1.6 times the speed of a page and 1.7 to 2 times the tokens of a run, with no 429 and no change in batch latency up to 700k tokens a minute. For one AI index it leaves 2 of the node's 10 tasks for the run itself and other work; the budget is per AI index, so runs of several indices at the same time add up (see below). It was chosen where EIS reached no limit: it does not lower the tokens a connector sees in the first minute of a run (see below). |
 | `max_tokens`, `batch_tokens` | 600k, 50k | unchanged | Not varied. A larger page would cut the time lost to the last, partly empty wave. |
 | Run `timeout`, drain budget, batch timeout | 30m, 1440s, 25m | unchanged | The measured runs used a fraction of them. |
 | Memory dreaming and relationships `concurrency` | 4 | unchanged | Not measured. |
