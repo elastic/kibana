@@ -12,7 +12,7 @@ import type { DateRange } from 'react-day-picker';
 import { EuiButton, EuiCheckbox, useGeneratedHtmlId } from '@elastic/eui';
 
 import { Calendar } from '../calendar';
-import { DATE_TYPE_ABSOLUTE } from '../constants';
+import { DATE_RANGE_INPUT_DELIMITER, DATE_TYPE_ABSOLUTE } from '../constants';
 import {
   PanelBody,
   PanelContainer,
@@ -22,8 +22,31 @@ import {
 } from '../date_range_picker_panel_ui';
 import { calendarPanelTexts, mainPanelTexts } from '../translations';
 import { timeRangeToDisplayText } from '../format';
-import { getEndDate, getStartDate, formatDateRange, formatInputDateRange } from '../utils';
+import { getEndDate, getStartDate, formatAbsoluteDate, formatDateRange } from '../utils';
 import { useDateRangePickerContext } from '../date_range_picker_context';
+import type { ResolvedDateLimits, TimeRangeTransformOptions } from '../types';
+
+/**
+ * Formats calendar dates as input text at full precision. A date that sits exactly on
+ * `minDate` or `maxDate` is written as the limit itself (e.g. `now-3d`), so a relative
+ * limit doesn't move past it before the range is applied.
+ */
+function formatCalendarInputText(
+  start: Date,
+  end: Date,
+  { minDate, maxDate }: ResolvedDateLimits,
+  limitTexts: Pick<TimeRangeTransformOptions, 'minDate' | 'maxDate'>
+): string {
+  const startText =
+    limitTexts.minDate && minDate?.getTime() === start.getTime()
+      ? limitTexts.minDate
+      : formatAbsoluteDate(start, 'ms');
+  const endText =
+    limitTexts.maxDate && maxDate?.getTime() === end.getTime()
+      ? limitTexts.maxDate
+      : formatAbsoluteDate(end, 'ms');
+  return `${startText} ${DATE_RANGE_INPUT_DELIMITER} ${endText}`;
+}
 
 /** Calendar-based date selection panel. */
 export function CalendarPanel() {
@@ -36,6 +59,8 @@ export function CalendarPanel() {
     calendarOptions,
     transformOptions,
     timeZone,
+    minDate,
+    maxDate,
   } = useDateRangePickerContext();
   const calendarTimeZone = timeZone === 'Browser' ? undefined : timeZone;
   const timePrecision = transformOptions.timePrecision ?? 's';
@@ -62,10 +87,17 @@ export function CalendarPanel() {
     return undefined;
   }, [pendingFrom, timeRange.isInvalid, timeRange.startDate, timeRange.endDate]);
 
+  const dateLimitsRef = useRef({
+    resolved: { minDate, maxDate },
+    texts: { minDate: transformOptions.minDate, maxDate: transformOptions.maxDate },
+  });
+
   // On mount: convert to absolute format so user sees resolved dates
   useEffect(() => {
-    if (timeSourceRef.current.startDate && timeSourceRef.current.endDate) {
-      setText(formatInputDateRange(timeSourceRef.current.startDate, timeSourceRef.current.endDate));
+    const { startDate, endDate } = timeSourceRef.current;
+    if (startDate && endDate) {
+      const { resolved, texts } = dateLimitsRef.current;
+      setText(formatCalendarInputText(startDate, endDate, resolved, texts));
     }
   }, [setText]);
 
@@ -88,9 +120,17 @@ export function CalendarPanel() {
   const formatRangeText = useCallback(
     (from: Date, to: Date): string => {
       const { start, end } = getOrderedDates(from, to);
-      return formatInputDateRange(start, end);
+      // The day of a limit is only partly allowed, so its bound snaps to the limit
+      const clampedStart = minDate && start < minDate ? minDate : start;
+      const clampedEnd = maxDate && end > maxDate ? maxDate : end;
+      return formatCalendarInputText(
+        clampedStart,
+        clampedEnd,
+        { minDate, maxDate },
+        { minDate: transformOptions.minDate, maxDate: transformOptions.maxDate }
+      );
     },
-    [getOrderedDates]
+    [getOrderedDates, minDate, maxDate, transformOptions.minDate, transformOptions.maxDate]
   );
 
   const handleRangeChange = useCallback(
@@ -188,6 +228,8 @@ export function CalendarPanel() {
           onRangeChange={handleRangeChange}
           firstDayOfWeek={calendarOptions?.firstDayOfWeek}
           timeZone={calendarTimeZone}
+          minDate={minDate}
+          maxDate={maxDate}
         />
       </PanelBody>
       <PanelFooter primaryAction={applyButton}>

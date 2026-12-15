@@ -14,7 +14,7 @@ import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 
 import { CalendarPanel } from './calendar_panel';
 import { DATE_TYPE_ABSOLUTE, DATE_TYPE_NOW, DATE_TYPE_RELATIVE } from '../constants';
-import { formatDateRange, formatInputDateRange } from '../utils';
+import { formatAbsoluteDate, formatDateRange, formatInputDateRange } from '../utils';
 import { textToTimeRange } from '../parse';
 import moment from 'moment-timezone';
 
@@ -487,6 +487,63 @@ describe('CalendarPanel', () => {
       await user.click(screen.getByTestId('back-button'));
 
       expect(setText).toHaveBeenCalledWith(originalText);
+    });
+  });
+
+  describe('date limits', () => {
+    const minDate = feb2026(5, 14, 30);
+    const maxDate = feb2026(10, 12, 0);
+    const renderWithLimits = (limits: object, transformOptions: object) => {
+      mockUseDateRangePickerContext.mockReturnValue({
+        ...makeContext(
+          [DATE_TYPE_ABSOLUTE, DATE_TYPE_ABSOLUTE],
+          feb2026(7, 0, 0),
+          feb2026(7, 23, 59, 59, 999)
+        ),
+        ...limits,
+        transformOptions,
+      });
+      renderWithEuiTheme(<CalendarPanel />);
+      setText.mockClear();
+    };
+
+    it('writes a start that sits on minDate as the limit itself on mount', () => {
+      const endDate = feb2026(6, 9, 0);
+      mockUseDateRangePickerContext.mockReturnValue({
+        ...makeContext([DATE_TYPE_RELATIVE, DATE_TYPE_ABSOLUTE], minDate, endDate),
+        minDate,
+        transformOptions: { minDate: 'now-3d' },
+      });
+      renderWithEuiTheme(<CalendarPanel />);
+
+      expect(setText).toHaveBeenCalledWith(`now-3d to ${formatAbsoluteDate(endDate, 'ms')}`);
+    });
+
+    it('snaps the day of minDate to the limit', async () => {
+      renderWithLimits({ minDate }, { minDate: 'now-3d' });
+      await clickDay(5);
+
+      expect(setText).toHaveBeenLastCalledWith(
+        `now-3d to ${formatAbsoluteDate(feb2026(5, 23, 59, 59, 999), 'ms')}`
+      );
+    });
+
+    it('snaps the day of maxDate to the limit', async () => {
+      renderWithLimits({ maxDate }, { maxDate: 'now' });
+      await clickDay(10);
+
+      expect(setText).toHaveBeenLastCalledWith(
+        `${formatAbsoluteDate(feb2026(10, 0, 0), 'ms')} to now`
+      );
+    });
+
+    it('keeps days inside the limits absolute', async () => {
+      renderWithLimits({ minDate, maxDate }, { minDate: 'now-3d', maxDate: 'now' });
+      await clickDay(8);
+
+      expect(setText).toHaveBeenLastCalledWith(
+        formatInputDateRange(feb2026(8, 0, 0), feb2026(8, 23, 59, 59, 999))
+      );
     });
   });
 });
