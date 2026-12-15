@@ -12,6 +12,9 @@ import { useMobileFiltersQuery } from '../mobile_overview/use_mobile_filters_que
 import { useMobileRequestFilterOptions } from './use_mobile_request_filter_options';
 
 jest.mock('../../../hooks/use_api_client');
+jest.mock('../../../hooks/use_formatters', () => ({
+  useFormatters: () => ({ timeZone: 'America/Los_Angeles' }),
+}));
 jest.mock('../mobile_overview/use_mobile_filters_query');
 
 const RESPONSE: MobileRequestFilterOptionsResponse = {
@@ -47,7 +50,10 @@ describe('useMobileRequestFilterOptions', () => {
 
     await waitFor(() => expect(result.current.options).toEqual(RESPONSE.options));
     expect(result.current.environments).toEqual(['production']);
-    expect(useMobileFiltersQuery).toHaveBeenCalledWith({ tab: 'network' });
+    expect(useMobileFiltersQuery).toHaveBeenCalledWith({
+      timeZone: 'America/Los_Angeles',
+      tab: 'network',
+    });
     expect(fetch).toHaveBeenCalledWith(
       'GET /internal/digital_experience/mobile_applications/{serviceName}/network/filter_options',
       expect.objectContaining({

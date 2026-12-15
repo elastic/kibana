@@ -8,7 +8,7 @@
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../fixtures';
 import {
-  MOBILE_NETWORK_APP,
+  MOBILE_NETWORK_APPS,
   MOBILE_NETWORK_EXPECTED,
   MOBILE_NETWORK_HOST,
   SUMMARIES_APP,
@@ -340,7 +340,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
   }) => {
     await test.step('opens from the tab list', async () => {
       // The tab reads the request spans the global setup writes, an hour back.
-      await digitalExperience.gotoApplication(MOBILE_NETWORK_APP, {
+      await digitalExperience.gotoApplication(MOBILE_NETWORK_APPS.ui, {
         ...SUMMARIES_TIME_RANGE,
         source: 'otel',
         applicationType: 'mobile',

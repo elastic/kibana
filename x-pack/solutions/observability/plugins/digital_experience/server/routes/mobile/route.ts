@@ -197,7 +197,7 @@ const networkRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_NETWORK_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: lazySchema(mobileFiltersParams),
+  params: lazySchema(mobileSeriesParams),
   handler: async ({
     params,
     context,
@@ -205,14 +205,22 @@ const networkRoute = createDigitalExperienceServerRoute({
     logger,
     plugins,
   }): Promise<MobileNetworkResponse> => {
-    const { esClient, indices, serviceName, start, end, environment, kuery } =
-      await toApplicationSearch({ params, context, request, logger });
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
     const [network, isPartial] = await Promise.all([
       getMobileNetwork({
         esClient,
         logger,
         indices: toSources(indices.traces),
-        filters: toMobilePanelFilters(serviceName, params.query.filters, kuery),
+        filters: toMobilePanelFilters(serviceName, params.query.filters),
+        // Run as ES|QL `KQL()` in the user's time zone, as Lens runs the trends'; the route has
+        // already validated it.
+        kuery: params.query.kuery,
+        timeZone: params.query.timeZone,
         start,
         end,
         environment,
@@ -241,19 +249,27 @@ const networkFilterOptionsRoute = createDigitalExperienceServerRoute({
   endpoint: MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
-  params: lazySchema(mobileFiltersParams),
+  params: lazySchema(mobileSeriesParams),
   handler: async ({
     params,
     context,
     request,
     logger,
   }): Promise<MobileRequestFilterOptionsResponse> => {
-    const { esClient, indices, serviceName, start, end, environment, kuery } =
-      await toApplicationSearch({ params, context, request, logger });
+    const { esClient, indices, serviceName, start, end, environment } = await toApplicationSearch({
+      params,
+      context,
+      request,
+      logger,
+    });
     return getMobileRequestFilterOptions({
       esClient,
       indices: toSources(indices.traces),
-      filters: toMobilePanelFilters(serviceName, params.query.filters, kuery),
+      filters: toMobilePanelFilters(serviceName, params.query.filters),
+      // Run as ES|QL `KQL()` in the user's time zone, as Lens runs the trends'; the route has
+      // already validated it.
+      kuery: params.query.kuery,
+      timeZone: params.query.timeZone,
       start,
       end,
       environment,

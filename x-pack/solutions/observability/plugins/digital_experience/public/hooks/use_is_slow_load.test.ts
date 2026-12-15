@@ -68,4 +68,23 @@ describe('useIsSlowLoad', () => {
     rerender({ requestKey: 'kuery-c' });
     expect(result.current).toBe(false);
   });
+
+  it('starts over for a request back to a query that was slow before, without a load ending', () => {
+    const { result, rerender } = renderHook(
+      ({ requestKey }) => useIsSlowLoad(true, DELAY_MS, requestKey),
+      { initialProps: { requestKey: 'kuery-a' } }
+    );
+    act(() => jest.advanceTimersByTime(DELAY_MS));
+    expect(result.current).toBe(true);
+
+    rerender({ requestKey: 'kuery-b' });
+    act(() => jest.advanceTimersByTime(DELAY_MS / 2));
+    rerender({ requestKey: 'kuery-a' });
+    expect(result.current).toBe(false);
+
+    act(() => jest.advanceTimersByTime(DELAY_MS - 1));
+    expect(result.current).toBe(false);
+    act(() => jest.advanceTimersByTime(1));
+    expect(result.current).toBe(true);
+  });
 });

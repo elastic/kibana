@@ -7,6 +7,7 @@
 
 import { useAbortableAsync } from '@kbn/react-hooks';
 import { useApiClient } from '../../../hooks/use_api_client';
+import { useFormatters } from '../../../hooks/use_formatters';
 import type { MobileFilterOptionsState } from '../mobile_overview/use_mobile_filter_options';
 import { useMobileFiltersQuery } from '../mobile_overview/use_mobile_filters_query';
 
@@ -23,7 +24,9 @@ export const useMobileRequestFilterOptions = (
   serviceName: string
 ): MobileRequestFilterOptionsState => {
   const apiClient = useApiClient();
-  const { toQuery } = useMobileFiltersQuery({ tab: 'network' });
+  // The time zone the KQL query's dates are read in, as the tables' and trends' are.
+  const { timeZone } = useFormatters();
+  const { toQuery } = useMobileFiltersQuery({ timeZone, tab: 'network' });
 
   const { value, loading, error, refresh } = useAbortableAsync(
     async ({ signal }) =>

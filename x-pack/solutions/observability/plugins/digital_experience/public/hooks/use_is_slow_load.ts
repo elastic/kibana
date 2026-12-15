@@ -9,20 +9,25 @@ import { useEffect, useState } from 'react';
 
 /**
  * Whether the load of `requestKey` has lasted longer than `delayMs`; `false` again once it ends, and
- * from the start of a request that replaces it while loading, e.g. for a new query.
+ * from the start of a request that replaces it while loading, even one for a query used before.
  */
 export const useIsSlowLoad = (isLoading: boolean, delayMs: number, requestKey = ''): boolean => {
-  // The request the delay passed for, so a replacing one starts over without a frame of the last's.
-  const [slowRequest, setSlowRequest] = useState<string>();
+  // Each load and each request that replaces it is a new generation, set while rendering so no
+  // frame shows the last one's notice: React re-renders before committing.
+  const [load, setLoad] = useState({ isLoading, requestKey, generation: 0 });
+  if (load.isLoading !== isLoading || load.requestKey !== requestKey) {
+    setLoad({ isLoading, requestKey, generation: load.generation + 1 });
+  }
+  const { generation } = load;
+  const [slowGeneration, setSlowGeneration] = useState<number>();
 
   useEffect(() => {
     if (!isLoading) {
-      setSlowRequest(undefined);
       return undefined;
     }
-    const timer = setTimeout(() => setSlowRequest(requestKey), delayMs);
+    const timer = setTimeout(() => setSlowGeneration(generation), delayMs);
     return () => clearTimeout(timer);
-  }, [isLoading, delayMs, requestKey]);
+  }, [isLoading, delayMs, generation]);
 
-  return isLoading && slowRequest === requestKey;
+  return isLoading && slowGeneration === generation;
 };

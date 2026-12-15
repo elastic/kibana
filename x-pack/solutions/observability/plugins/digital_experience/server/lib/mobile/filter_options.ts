@@ -67,6 +67,8 @@ export interface GetMobileFilterOptionsParams {
   filters?: MobileFilters;
   /** The documents of the source in scope, with `filters` applied unless the source applies them. */
   scopeOf: (filters: MobileFilters) => estypes.QueryDslQueryContainer;
+  /** The time zone the source's dates are read in, e.g. by a `KQL()` query; UTC unless set. */
+  timeZone?: string;
 }
 
 /**
@@ -81,6 +83,7 @@ export const getMobileFilterOptions = async ({
   count,
   filters = {},
   scopeOf,
+  timeZone,
 }: GetMobileFilterOptionsParams): Promise<MobileFilterOptions> => {
   const options = await Promise.all(
     MOBILE_FILTER_NAMES.map(async (name) => {
@@ -89,7 +92,8 @@ export const getMobileFilterOptions = async ({
         esClient,
         `${operationName}_${OPERATION_SUFFIXES[name]}`,
         mobileFilterOptionsQuery(sourceOf(otherFilters), name, { fields, count }),
-        scopeOf(otherFilters)
+        scopeOf(otherFilters),
+        timeZone
       );
       return [name, toFilterOptions(name, rows)] as const;
     })

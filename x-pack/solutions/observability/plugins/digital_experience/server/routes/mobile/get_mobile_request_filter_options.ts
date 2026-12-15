@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
 import {
   MOBILE_REQUEST_FILTER_COLUMNS,
-  mobileHttpRequests,
+  mobileRequestEnvironmentSource,
   mobileRequestFilterSource,
 } from '../../../common/mobile/network';
 import type { MobileRequestFilterOptionsResponse } from '../../../common/types/network';
@@ -23,11 +22,15 @@ export interface GetMobileRequestFilterOptionsParams {
   esClient: TracedElasticsearchClient;
   /** The traces sources, the space's remote clusters' included, e.g. `toSources(indices.traces)`. */
   indices: readonly string[];
-  /** The page's filters and the Network tab's KQL query on the span fields. */
+  /** The page's filters; the tab's KQL query is `kuery`. */
   filters: MobilePanelFilters;
   start: number;
   end: number;
   environment?: string;
+  /** The Network tab's KQL query on the span fields, validated by the route. */
+  kuery?: string;
+  /** The time zone a KQL date without an offset is read in, as on the tables and trends. */
+  timeZone?: string;
 }
 
 /**
@@ -38,31 +41,35 @@ export interface GetMobileRequestFilterOptionsParams {
 export const getMobileRequestFilterOptions = async ({
   esClient,
   indices,
-  filters: { serviceName, filters, kuery },
+  filters: { serviceName, filters },
   start,
   end,
   environment,
+  kuery,
+  timeZone,
 }: GetMobileRequestFilterOptionsParams): Promise<MobileRequestFilterOptionsResponse> => {
   const range = timeFilter(start, end, undefined);
-  const scope: estypes.QueryDslQueryContainer = kuery
-    ? { bool: { filter: [range, kuery] } }
-    : range;
   const [options, environmentRows] = await Promise.all([
     getMobileFilterOptions({
       esClient,
       operationName: 'get_mobile_request_filter_options',
       sourceOf: (otherFilters) =>
-        mobileRequestFilterSource({ serviceName, filters: otherFilters }, { environment, indices }),
+        mobileRequestFilterSource(
+          { serviceName, filters: otherFilters },
+          { environment, indices, kuery }
+        ),
       fields: MOBILE_REQUEST_FILTER_COLUMNS,
       count: 'COUNT(*)',
       filters,
-      scopeOf: () => scope,
+      scopeOf: () => range,
+      timeZone,
     }),
-    // Every environment of the range, as the environment picker lists them on the other tabs.
+    // Every environment of the range, whatever the filters and KQL query, as the environment picker
+    // lists them on the other tabs; each request once, as the tab counts it.
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_request_environments',
-      withEnvironmentCounts(mobileHttpRequests({ serviceName }, { indices })),
+      withEnvironmentCounts(mobileRequestEnvironmentSource(serviceName, { indices })),
       range
     ),
   ]);

@@ -18,19 +18,22 @@ import {
   deleteMobileNetworkData,
   ingestMobileNetworkData,
   MOBILE_APPS,
-  NETWORK_DATA_NAMESPACES,
-  MOBILE_NETWORK_APP,
+  MOBILE_NETWORK_APPS,
   MOBILE_NETWORK_EXPECTED,
   MOBILE_NETWORK_HOST,
   MOBILE_NETWORK_SLOWEST_TRACE_ID,
   MOBILE_NETWORK_URL_CASES,
-  MOBILE_NETWORK_URLS_APP,
+  MOBILE_NETWORK_URLS_APPS,
   mobileNetworkSlowestStart,
 } from '../../common/fixtures/mobile_data';
 import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
+
+// This config's apps: the UI config writes its own, which a shared cluster would read too.
+const MOBILE_NETWORK_APP = MOBILE_NETWORK_APPS.api;
+const MOBILE_NETWORK_URLS_APP = MOBILE_NETWORK_URLS_APPS.api;
 
 const {
   COMMON_HEADERS,
@@ -74,12 +77,12 @@ apiTest.describe('Digital Experience mobile network API', { tag: DIGITAL_EXPERIE
 
   apiTest.beforeAll(async ({ apiServices, esClient }) => {
     await apiServices.core.settings(FLAG_ON_OVERRIDE);
-    startMs = await ingestMobileNetworkData(esClient, NETWORK_DATA_NAMESPACES.api);
+    startMs = await ingestMobileNetworkData(esClient, 'api');
   });
 
   apiTest.afterAll(async ({ apiServices, esClient }) => {
     await apiServices.core.settings(FLAG_RESET_OVERRIDE);
-    await deleteMobileNetworkData(esClient, NETWORK_DATA_NAMESPACES.api);
+    await deleteMobileNetworkData(esClient, 'api');
   });
 
   /** An hour either side of the fixture's requests. */

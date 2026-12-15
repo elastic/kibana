@@ -60,7 +60,7 @@ const setup = (rows: Rows, connectionRows: Rows = [], filters: MobilePanelFilter
       traces: { buckets: [{ key: TRACE_ID, doc_count: 4, transactions: { doc_count: 1 } }] },
     },
   } as never);
-  const run = () =>
+  const run = (options: { kuery?: string; timeZone?: string } = {}) =>
     getMobileNetwork({
       esClient,
       logger,
@@ -70,6 +70,7 @@ const setup = (rows: Rows, connectionRows: Rows = [], filters: MobilePanelFilter
       start: START,
       end: END,
       environment: 'production',
+      ...options,
     });
   return { client, run };
 };
@@ -246,17 +247,21 @@ describe('getMobileNetwork', () => {
     });
   });
 
-  it("adds the tab's KQL query, on the span fields, to the range filter of every read", async () => {
-    const kuery = { match: { 'attributes.server.address': 'api.example.com' } };
-    const { client, run } = setup([], [], { ...FILTERS, kuery });
+  it("runs the tab's KQL query as ES|QL `KQL()` in the user's time zone, in every read", async () => {
+    const { client, run } = setup([]);
 
-    await run();
+    await run({
+      kuery: 'attributes.server.address : "api.example.com"',
+      timeZone: 'Europe/Madrid',
+    });
 
     expect(client.esql.query).toHaveBeenCalledTimes(2);
     client.esql.query.mock.calls.forEach(([request]) => {
-      expect(request.filter).toEqual({
-        bool: { filter: [timeFilter(START, END, undefined), kuery] },
-      });
+      expect(request.filter).toEqual(timeFilter(START, END, undefined));
+      expect(request.query).toContain(
+        '| WHERE KQL("attributes.server.address : \\"api.example.com\\"")'
+      );
+      expect(request.time_zone).toBe('Europe/Madrid');
     });
   });
 

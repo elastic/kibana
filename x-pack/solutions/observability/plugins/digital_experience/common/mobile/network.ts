@@ -458,3 +458,16 @@ export const mobileRequestFilterSource = (
       ${esql.col(country)} = MAX(${MOBILE_FILTER_VALUES.country()})
       BY trace_id = ${mobileColumn('traceId')}, span_id = ${mobileColumn('spanId')}`;
 };
+
+/**
+ * The app's HTTP requests the Network tab counts, once per trace and span id, with their two
+ * environment fields: the source of its environment picker, which lists where requests were made.
+ */
+export const mobileRequestEnvironmentSource = (
+  serviceName: string,
+  { indices }: Pick<MobileRequestOptions, 'indices'>
+): ComposerQuery =>
+  mobileHttpRequests({ serviceName }, { indices }).pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`
+    .pipe`STATS BY ${mobileColumn('traceId')}, ${mobileColumn('spanId')}, ${mobileColumn(
+    'environment'
+  )}, ${mobileColumn('environmentName')}`;

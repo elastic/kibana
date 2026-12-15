@@ -16,14 +16,13 @@ import { getMobileRequestFilterOptions } from './get_mobile_request_filter_optio
 
 const START = Date.parse('2026-01-01T00:00:00.000Z');
 const END = Date.parse('2026-01-02T00:00:00.000Z');
-const KUERY = { match_phrase: { 'attributes.url.path': '/api/search' } };
+const KUERY = 'attributes.url.path : "/api/search"';
 const FILTERS: MobilePanelFilters = {
   serviceName: 'shop-mobile',
   filters: {
     network: [{ value: 'cell', exclude: false }],
     country: [{ value: 'ES', exclude: false }],
   },
-  kuery: KUERY,
 };
 
 const setup = (rowsOf: (query: string) => Array<Record<string, unknown>>) => {
@@ -38,6 +37,8 @@ const setup = (rowsOf: (query: string) => Array<Record<string, unknown>>) => {
       start: START,
       end: END,
       environment: 'production',
+      kuery: KUERY,
+      timeZone: 'Europe/Madrid',
     });
   return { client, run };
 };
@@ -80,13 +81,13 @@ describe('getMobileRequestFilterOptions', () => {
     expect(network?.query).not.toContain('IN ("cell")');
     expect(network?.query).toContain('IN ("ES")');
     expect(network?.query).toContain('`service.environment` == "production"');
-    expect(network?.filter).toEqual({
-      bool: { filter: [timeFilter(START, END, undefined), KUERY] },
-    });
+    expect(network?.filter).toEqual(timeFilter(START, END, undefined));
+    expect(network?.query).toContain('| WHERE KQL("attributes.url.path : \\"/api/search\\"")');
+    expect(network?.time_zone).toBe('Europe/Madrid');
     expect(requestOf(client, 'request_country')?.query).toContain('IN ("cell")');
   });
 
-  it('lists every environment of the range, whatever the filters', async () => {
+  it('lists every environment of the range once per request, whatever the filters and KQL query', async () => {
     const { client, run } = setup((query) =>
       query.includes('BY `service.environment`')
         ? [
@@ -104,5 +105,9 @@ describe('getMobileRequestFilterOptions', () => {
       .find(({ query }) => query.includes('BY `service.environment`'));
     expect(request?.filter).toEqual(timeFilter(START, END, undefined));
     expect(request?.query).not.toContain('IN ("cell")');
+    expect(request?.query).not.toContain('KQL(');
+    // Each request once: spans without an id are left out, and a span exported twice is one row.
+    expect(request?.query).toContain('WHERE span_id IS NOT NULL');
+    expect(request?.query).toContain('STATS BY trace_id, span_id, `service.environment`');
   });
 });

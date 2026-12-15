@@ -409,12 +409,24 @@ describe('mobile Network route', () => {
 
     expect(jest.mocked(getMobileNetwork)).toHaveBeenCalledWith(
       expect.objectContaining({
-        filters: {
-          serviceName: 'shop-mobile',
-          filters: filtersOf('iOS', '1.2.3'),
-          kuery: expect.any(Object),
-        },
+        filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },
+        kuery: 'attributes.server.address : "api.example.com"',
       })
+    );
+  });
+
+  it("reads the KQL query in the user's time zone, as Lens runs the trends'", async () => {
+    await runNetworkHandler(
+      createResources({
+        start: START,
+        end: END,
+        kuery: '@timestamp >= "2026-12-01T10:00:00"',
+        timeZone: 'America/Los_Angeles',
+      })
+    );
+
+    expect(jest.mocked(getMobileNetwork)).toHaveBeenCalledWith(
+      expect.objectContaining({ timeZone: 'America/Los_Angeles' })
     );
   });
 });
@@ -502,11 +514,8 @@ describe('mobile Network filter options route', () => {
     expect(jest.mocked(getMobileRequestFilterOptions)).toHaveBeenCalledWith(
       expect.objectContaining({
         indices: [OTEL_TRACES_INDEX],
-        filters: {
-          serviceName: 'shop-mobile',
-          filters: filtersOf('iOS', '1.2.3'),
-          kuery: expect.any(Object),
-        },
+        filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },
+        kuery: 'attributes.server.address : "api.example.com"',
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',

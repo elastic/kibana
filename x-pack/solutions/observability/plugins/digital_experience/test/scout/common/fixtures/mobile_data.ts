@@ -605,17 +605,26 @@ export const ingestMobileData = async (esClient: EsClient): Promise<void> => {
   }
 };
 
-/** The app of the HTTP client spans below, which no other suite uses. */
-export const MOBILE_NETWORK_APP = 'scout-network-mobile';
+/** The Scout configs that write the requests below, each its own apps and data stream. */
+export type NetworkFixtureConfig = 'api' | 'ui';
 
-/** The host every request of `MOBILE_NETWORK_APP` goes to. */
+/**
+ * The app of each config's HTTP client spans, which no other suite uses: the configs can share a
+ * cluster, where the same app would read the other's requests too.
+ */
+export const MOBILE_NETWORK_APPS = {
+  api: 'scout-network-mobile-api',
+  ui: 'scout-network-mobile-ui',
+} as const satisfies Record<NetworkFixtureConfig, string>;
+
+/** The host every request of `MOBILE_NETWORK_APPS` goes to. */
 export const MOBILE_NETWORK_HOST = 'api.example.com';
 
 /** The trace of the slowest request of the orders endpoint. */
 export const MOBILE_NETWORK_SLOWEST_TRACE_ID = 'a'.repeat(32);
 
 /**
- * When the requests of `MOBILE_NETWORK_APP` happen after the start of `ingestMobileNetworkData`, and
+ * When the requests of `MOBILE_NETWORK_APPS` happen after the start of `ingestMobileNetworkData`, and
  * the slowest one of the orders endpoint a few minutes after them.
  */
 const MOBILE_NETWORK_OFFSET_MS = 5 * 60_000;
@@ -626,7 +635,7 @@ export const mobileNetworkSlowestStart = (startMs: number): string =>
   new Date(startMs + MOBILE_NETWORK_OFFSET_MS + MOBILE_NETWORK_SLOWEST_OFFSET_MS).toISOString();
 
 /**
- * What the Network route answers for `MOBILE_NETWORK_APP` around the requests
+ * What the Network route answers for `MOBILE_NETWORK_APPS` around the requests
  * `ingestMobileNetworkData` writes. The search endpoint has the most requests and the orders one
  * has the failures; the reports one has the fewest requests but the slowest, so it ranks first by
  * p95 and the search endpoint first by time spent.
@@ -776,7 +785,7 @@ const NETWORK_REQUESTS: NetworkRequest[] = [
 ];
 
 /** HTTP client spans, as the EDOT SDKs export them: `url.full` on Android, `url.path` on iOS. */
-const networkSpans = (startMs: number) =>
+const networkSpans = (startMs: number, config: NetworkFixtureConfig) =>
   NETWORK_REQUESTS.map((request, index) => {
     const isIos = request.os === 'iOS';
     const spanNumber = 0x10000 + index;
@@ -792,7 +801,7 @@ const networkSpans = (startMs: number) =>
       ...(request.isError ? { status: { code: 'Error' } } : {}),
       resource: {
         attributes: {
-          'service.name': MOBILE_NETWORK_APP,
+          'service.name': MOBILE_NETWORK_APPS[config],
           'service.version': EDOT_MOBILE.version,
           'telemetry.distro.name': EDOT_MOBILE.distroName,
           'telemetry.sdk.name': 'opentelemetry',
@@ -815,8 +824,11 @@ const networkSpans = (startMs: number) =>
     };
   });
 
-/** The app of the requests that send only `url.full`, which no other suite uses. */
-export const MOBILE_NETWORK_URLS_APP = 'scout-network-urls-mobile';
+/** The app of each config's requests that send only `url.full`, which no other suite uses. */
+export const MOBILE_NETWORK_URLS_APPS = {
+  api: 'scout-network-urls-mobile-api',
+  ui: 'scout-network-urls-mobile-ui',
+} as const satisfies Record<NetworkFixtureConfig, string>;
 
 /** The `url.full` of requests without `url.path` or `server.address`, and their host and endpoint. */
 export const MOBILE_NETWORK_URL_CASES = [
@@ -851,7 +863,7 @@ export const MOBILE_NETWORK_URL_CASES = [
 ] as const;
 
 /** An EDOT Android client span per `MOBILE_NETWORK_URL_CASES` entry, with only its `url.full`. */
-const urlSpans = (startMs: number) =>
+const urlSpans = (startMs: number, config: NetworkFixtureConfig) =>
   MOBILE_NETWORK_URL_CASES.map(({ url }, index) => {
     const id = (0xf000 + index).toString(16).padStart(16, '0');
     return {
@@ -863,7 +875,7 @@ const urlSpans = (startMs: number) =>
       duration: 10_000_000,
       resource: {
         attributes: {
-          'service.name': MOBILE_NETWORK_URLS_APP,
+          'service.name': MOBILE_NETWORK_URLS_APPS[config],
           'service.version': EDOT_MOBILE.version,
           'telemetry.distro.name': EDOT_MOBILE.distroName,
           'telemetry.sdk.name': 'opentelemetry',
@@ -883,12 +895,12 @@ const urlSpans = (startMs: number) =>
 const MOBILE_NETWORK_AGE_MS = 60 * 60_000;
 
 /**
- * Spans of `MOBILE_NETWORK_APP` the route must not count, so the expected totals stay as they are: a
+ * Spans of `MOBILE_NETWORK_APPS` the route must not count, so the expected totals stay as they are: a
  * second export of the first search request, the same request without a span id, and a client span
  * without an HTTP method.
  */
-const ignoredNetworkSpans = (startMs: number) => {
-  const [first] = networkSpans(startMs);
+const ignoredNetworkSpans = (startMs: number, config: NetworkFixtureConfig) => {
+  const [first] = networkSpans(startMs, config);
   return [
     { id: `dx-mobile-network-retry-${first.span_id}`, document: first },
     { id: 'dx-mobile-network-no-span-id', document: { ...first, span_id: undefined } },
@@ -907,48 +919,47 @@ const ignoredNetworkSpans = (startMs: number) => {
  * The namespace of each Scout config's own requests data stream, so one config's teardown never
  * deletes the requests of another running on the same cluster.
  */
-export const NETWORK_DATA_NAMESPACES = { api: 'scoutnetworkapi', ui: 'scoutnetworkui' } as const;
-type NetworkDataNamespace = (typeof NETWORK_DATA_NAMESPACES)[keyof typeof NETWORK_DATA_NAMESPACES];
+const NETWORK_DATA_NAMESPACES = {
+  api: 'scoutnetworkapi',
+  ui: 'scoutnetworkui',
+} as const satisfies Record<NetworkFixtureConfig, string>;
 
-const networkDataStream = (namespace: NetworkDataNamespace): string =>
-  `traces-generic.otel-${namespace}`;
+const networkDataStream = (config: NetworkFixtureConfig): string =>
+  `traces-generic.otel-${NETWORK_DATA_NAMESPACES[config]}`;
 
 /** The documents `ingestMobileNetworkData` writes, each with an id of its own. */
-const networkDocuments = (startMs: number) => [
-  ...[...networkSpans(startMs), ...urlSpans(startMs)].map((document) => ({
+const networkDocuments = (startMs: number, config: NetworkFixtureConfig) => [
+  ...[...networkSpans(startMs, config), ...urlSpans(startMs, config)].map((document) => ({
     id: `dx-mobile-network-${document.span_id}`,
     document,
   })),
-  ...ignoredNetworkSpans(startMs),
+  ...ignoredNetworkSpans(startMs, config),
 ];
 
-/** Deletes the namespace's requests data stream, so an interrupted run leaves nothing behind. */
+/** Deletes the config's requests data stream, so an interrupted run leaves nothing behind. */
 export const deleteMobileNetworkData = async (
   esClient: EsClient,
-  namespace: NetworkDataNamespace
+  config: NetworkFixtureConfig
 ): Promise<void> => {
-  await esClient.indices.deleteDataStream(
-    { name: networkDataStream(namespace) },
-    { ignore: [404] }
-  );
+  await esClient.indices.deleteDataStream({ name: networkDataStream(config) }, { ignore: [404] });
 };
 
 /**
- * Writes the requests of `MOBILE_NETWORK_APP` and `MOBILE_NETWORK_URLS_APP` an hour back, in the
- * namespace's data stream, which the Network route reads from the spans, resolving to the start
- * they are offset from.
+ * Writes the config's requests of `MOBILE_NETWORK_APPS` and `MOBILE_NETWORK_URLS_APPS` an hour
+ * back, in its own data stream, which the Network route reads from the spans, resolving to the
+ * start they are offset from.
  */
 export const ingestMobileNetworkData = async (
   esClient: EsClient,
-  namespace: NetworkDataNamespace
+  config: NetworkFixtureConfig
 ): Promise<number> => {
   const startMs = Date.now() - MOBILE_NETWORK_AGE_MS;
   // Data streams only accept `create`, which would keep a leftover document's old body.
-  await deleteMobileNetworkData(esClient, namespace);
+  await deleteMobileNetworkData(esClient, config);
   const { errors, items } = await esClient.bulk({
     refresh: 'wait_for',
-    operations: networkDocuments(startMs).flatMap(({ id, document }) => [
-      { create: { _index: networkDataStream(namespace), _id: id } },
+    operations: networkDocuments(startMs, config).flatMap(({ id, document }) => [
+      { create: { _index: networkDataStream(config), _id: id } },
       document,
     ]),
   });

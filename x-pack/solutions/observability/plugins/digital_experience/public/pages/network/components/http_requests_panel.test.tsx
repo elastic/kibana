@@ -265,11 +265,12 @@ describe('HttpRequestsPanel', () => {
     );
   });
 
-  it("says a remote cluster's trace APM could open is in Discover for its cluster, not for a transaction", () => {
+  it("says a remote cluster's trace is in Discover for its cluster, not for a transaction", () => {
     renderPanel([
       {
         ...REQUESTS[0],
-        slowestRequest: { ...SLOWEST, cluster: 'eu-west' },
+        // As the server answers for any remote trace, whatever its transactions.
+        slowestRequest: { ...SLOWEST, openableInApm: false, cluster: 'eu-west' },
         slowestFailedRequest: null,
       },
     ]);

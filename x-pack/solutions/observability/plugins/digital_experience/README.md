@@ -203,8 +203,8 @@ on serverless and stateful.
   (`kueryToQuery`, a 400 for a query that does not parse), and the summary scopes
   (`mobileSummariesScopeQuery`, `mobileCrashGroupsScopeQuery`) apply them as they do the filters:
   not to an application's environments, platforms or crash history; the Network tab's reads apply
-  it with the time range. The Network tab's Open in Discover and Lens trends run it as ES|QL
-  `KQL()` right after `FROM`, on the same span fields; the Overview's and Crashes tab's Open in
+  it with the time range. Every Network read (tables, filters, Lens trends and Open in Discover)
+  runs it as ES|QL `KQL()` right after `FROM`, on the same span fields; the Overview's and Crashes tab's Open in
   Discover, which read the events rather than the summaries, don't, and their tooltip says so. Create
   alert applies no tab's query: the alert flyout warns about it, as `toMobileAlertScope` passes it.
 - **Mobile filters:** quick filters apply inclusions and exclusions immediately. The panel offers
@@ -361,13 +361,17 @@ on serverless and stateful.
   else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
   `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
   span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
-  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields: as the
-  tables' ES|QL `filter`, and in the trends' ES|QL, so Lens doesn't compile it again with the
-  space's KQL settings. The filters list each value with its requests, from the same deduped spans
-  (`GET .../network/filter_options`, `mobileRequestFilterSource`): a request's own network and
-  country, not its session's last ones, and the environments the requests were made in. Long ranges
-  read many spans, so once a request has loaded for 3 seconds (`SLOW_LOAD_DELAY_MS`) the tab says a
-  slow load is expected; a new query or range starts it over. The header's Discover link reads the
+  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields as
+  ES|QL `KQL()` in every read: the routes send the user's time zone (`dateFormat:tz`), which Lens
+  and Discover also run it in, so a date without an offset means the same everywhere. Lens's and
+  Discover's own time filters include the range's end, where the routes' don't, so a document at
+  the very end can count in one and not the other. The filters list each value with its requests,
+  from the same deduped spans (`GET .../network/filter_options`, `mobileRequestFilterSource`): a
+  request's own network and country, not its session's last ones. The environment picker lists the
+  environments of the range's requests, each once, whatever the filters and KQL query, as on the
+  other tabs. Long ranges read many spans, so once a request has loaded for 3 seconds
+  (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over.
+  The header's Discover link reads the
   URL's range, every filter and the KQL query; it lists spans, so a span exported twice is listed
   twice, and leaves out those without a span id. A request whose trace has no backend spans still
   links to its own span in Discover. Under cross-project search, trace links carry the space's

@@ -206,8 +206,9 @@ function RequestTrace({
     if (!discoverHref) {
       return null;
     }
-    // A remote trace APM could open is read in Discover for its cluster, not for a transaction.
-    const reason = openableInApm === false ? NOT_IN_APM_REASON : REMOTE_CLUSTER_REASON;
+    // The server says no remote trace is openable in APM, whatever its transactions, so a remote
+    // trace is in Discover for its cluster.
+    const reason = isRemote ? REMOTE_CLUSTER_REASON : NOT_IN_APM_REASON;
     return discoverLink(
       discoverHref,
       backendSpanCount === null ? description(null) : discoverDescription(backendSpanCount, reason)

@@ -12,7 +12,6 @@ import {
   ingestMobileCrashData,
 } from '../../common/fixtures/mobile_crash_data';
 import {
-  NETWORK_DATA_NAMESPACES,
   indexMobileSummariesFixture,
   ingestMobileData,
   ingestMobileNetworkData,
@@ -30,7 +29,7 @@ globalSetupHook(
     await ingestOtelRumData(esClient);
     await ingestJsErrorData(esClient);
     await ingestMobileData(esClient);
-    await ingestMobileNetworkData(esClient, NETWORK_DATA_NAMESPACES.ui);
+    await ingestMobileNetworkData(esClient, 'ui');
     await ingestMobileCrashData(esClient, CRASH_DATA_NAMESPACES.ui);
 
     // Setting up sessions calls a Digital Experience route, which answers 404 while the flag is

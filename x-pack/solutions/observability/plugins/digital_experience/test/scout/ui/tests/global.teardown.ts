@@ -11,7 +11,6 @@ import {
   deleteMobileCrashData,
 } from '../../common/fixtures/mobile_crash_data';
 import {
-  NETWORK_DATA_NAMESPACES,
   deleteMobileData,
   deleteMobileNetworkData,
   deleteMobileSummariesEvents,
@@ -33,7 +32,7 @@ globalTeardownHook(
       deleteOtelRumData(esClient),
       deleteJsErrorData(esClient),
       deleteMobileData(esClient),
-      deleteMobileNetworkData(esClient, NETWORK_DATA_NAMESPACES.ui),
+      deleteMobileNetworkData(esClient, 'ui'),
       deleteMobileSummariesEvents(esClient),
       deleteMobileCrashData(esClient, CRASH_DATA_NAMESPACES.ui),
       deleteSessionsData(esClient, kbnClient),
