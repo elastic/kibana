@@ -39,7 +39,7 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
   });
 
   apiTest(
-    'should create an import and a receive-only connector for its type',
+    'should create an external source and a receive-only connector for its type',
     async ({ apiClient, apiServices }) => {
       const data = buildCreateExternalSourceData();
 
@@ -81,26 +81,26 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
     expect(response).toHaveStatusCode(400);
   });
 
-  apiTest('should create an import with the supplied id', async ({ apiClient }) => {
+  apiTest('should create an external source with the supplied id', async ({ apiClient }) => {
     const response = await apiClient.post(getListExternalSourcesUrl(), {
       headers: writerHeaders,
-      body: buildCreateExternalSourceData({ id: 'scout-import-custom-id' }),
+      body: buildCreateExternalSourceData({ id: 'scout-external-source-custom-id' }),
     });
 
     expect(response).toHaveStatusCode(201);
-    expect(response.body.id).toBe('scout-import-custom-id');
+    expect(response.body.id).toBe('scout-external-source-custom-id');
   });
 
   apiTest('should return 409 when the id is already taken', async ({ apiClient, apiServices }) => {
     await apiServices.alertingV2.externalSources.create(
-      buildCreateExternalSourceData({ id: 'scout-import-taken' })
+      buildCreateExternalSourceData({ id: 'scout-external-source-taken' })
     );
 
-    const rejectedName = `Second import ${randomUUID()}`;
+    const rejectedName = `Second external source ${randomUUID()}`;
     const response = await apiClient.post(getListExternalSourcesUrl(), {
       headers: writerHeaders,
       body: buildCreateExternalSourceData({
-        id: 'scout-import-taken',
+        id: 'scout-external-source-taken',
         metadata: { name: rejectedName },
       }),
     });
@@ -137,14 +137,17 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
     expect(response).toHaveStatusCode(400);
   });
 
-  apiTest('should return 400 for routing tags on a signal import', async ({ apiClient }) => {
-    const response = await apiClient.post(getListExternalSourcesUrl(), {
-      headers: writerHeaders,
-      body: buildCreateExternalSourceData({ kind: 'signal' }),
-    });
+  apiTest(
+    'should return 400 for routing tags on a signal external source',
+    async ({ apiClient }) => {
+      const response = await apiClient.post(getListExternalSourcesUrl(), {
+        headers: writerHeaders,
+        body: buildCreateExternalSourceData({ kind: 'signal' }),
+      });
 
-    expect(response).toHaveStatusCode(400);
-  });
+      expect(response).toHaveStatusCode(400);
+    }
+  );
 
   apiTest(
     'authorization: should return 403 and create nothing for a user without connector privileges',
@@ -153,13 +156,13 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
 
       const response = await apiClient.post(getListExternalSourcesUrl(), {
         headers: { ...cookieHeader, ...testData.COMMON_HEADERS },
-        body: buildCreateExternalSourceData({ id: 'scout-import-no-connectors' }),
+        body: buildCreateExternalSourceData({ id: 'scout-external-source-no-connectors' }),
       });
 
       expect(response).toHaveStatusCode(403);
 
       expect(
-        await apiServices.alertingV2.externalSources.exists('scout-import-no-connectors')
+        await apiServices.alertingV2.externalSources.exists('scout-external-source-no-connectors')
       ).toBe(false);
     }
   );

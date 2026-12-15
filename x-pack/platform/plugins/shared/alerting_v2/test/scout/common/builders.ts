@@ -114,7 +114,7 @@ export const buildCreateExternalSourceData = (
 ): CreateExternalSourceData => ({
   kind: 'alert',
   type: 'datadog',
-  metadata: { name: 'Scout Datadog import', routing_tags: ['scout'] },
+  metadata: { name: 'Scout Datadog external source', routing_tags: ['scout'] },
   ...input,
 });
 

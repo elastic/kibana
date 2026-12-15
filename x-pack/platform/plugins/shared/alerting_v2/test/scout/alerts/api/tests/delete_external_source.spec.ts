@@ -30,7 +30,7 @@ apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG },
   apiTest.beforeEach(async ({ apiServices }) => {
     await apiServices.alertingV2.externalSources.cleanUp();
     ({ connector_id: connectorId } = await apiServices.alertingV2.externalSources.create(
-      buildCreateExternalSourceData({ id: 'scout-import-delete' })
+      buildCreateExternalSourceData({ id: 'scout-external-source-delete' })
     ));
   });
 
@@ -42,22 +42,30 @@ apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG },
     await apiServices.alertingV2.externalSources.cleanUp();
   });
 
-  apiTest('should delete the import and keep its connector', async ({ apiClient, apiServices }) => {
-    const response = await apiClient.delete(getExternalSourceUrl('scout-import-delete'), {
-      headers: writerHeaders,
-    });
+  apiTest(
+    'should delete the external source and keep its connector',
+    async ({ apiClient, apiServices }) => {
+      const response = await apiClient.delete(
+        getExternalSourceUrl('scout-external-source-delete'),
+        {
+          headers: writerHeaders,
+        }
+      );
 
-    expect(response).toHaveStatusCode(204);
+      expect(response).toHaveStatusCode(204);
 
-    expect(await apiServices.alertingV2.externalSources.exists('scout-import-delete')).toBe(false);
+      expect(
+        await apiServices.alertingV2.externalSources.exists('scout-external-source-delete')
+      ).toBe(false);
 
-    const connectorResponse = await apiClient.get(getConnectorUrl(connectorId), {
-      headers: writerHeaders,
-    });
-    expect(connectorResponse).toHaveStatusCode(200);
-  });
+      const connectorResponse = await apiClient.get(getConnectorUrl(connectorId), {
+        headers: writerHeaders,
+      });
+      expect(connectorResponse).toHaveStatusCode(200);
+    }
+  );
 
-  apiTest('should return 404 when no import has that id', async ({ apiClient }) => {
+  apiTest('should return 404 when no external source has that id', async ({ apiClient }) => {
     const response = await apiClient.delete(getExternalSourceUrl('does-not-exist'), {
       headers: writerHeaders,
     });
@@ -71,9 +79,12 @@ apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG },
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser(ALERTING_V2_ALERTS_READ_ROLE);
 
-      const response = await apiClient.delete(getExternalSourceUrl('scout-import-delete'), {
-        headers: { ...cookieHeader, ...testData.COMMON_HEADERS },
-      });
+      const response = await apiClient.delete(
+        getExternalSourceUrl('scout-external-source-delete'),
+        {
+          headers: { ...cookieHeader, ...testData.COMMON_HEADERS },
+        }
+      );
 
       expect(response).toHaveStatusCode(403);
     }

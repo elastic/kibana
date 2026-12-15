@@ -29,9 +29,9 @@ export class DeleteExternalSourceRoute extends BaseAlertingRoute {
   };
   static routeOptions = {
     access: 'internal' as const,
-    summary: 'Delete an import',
+    summary: 'Delete an external source',
     description:
-      'Deletes the import whose ID you include in the URL path. Its connector is not deleted, because other flows may use it. This request has no body.',
+      'Deletes the external source whose ID you include in the URL path. Its connector is not deleted, because other flows may use it. This request has no body.',
   } as const;
   static schemas = {
     request: {
@@ -39,7 +39,7 @@ export class DeleteExternalSourceRoute extends BaseAlertingRoute {
     },
     response: {
       204: {
-        description: 'The import was deleted successfully.',
+        description: 'The external source was deleted successfully.',
       },
       404: {
         body: () => errorResponseSchema,

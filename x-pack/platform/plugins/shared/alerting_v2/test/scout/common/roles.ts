@@ -137,7 +137,7 @@ export const ALERTING_V2_ALERTS_ALL_ROLE: KibanaRole = {
 };
 
 /**
- * {@link ALERTING_V2_ALERTS_ALL_ROLE} plus `actions: ['all']`. Creating an import config also
+ * {@link ALERTING_V2_ALERTS_ALL_ROLE} plus `actions: ['all']`. Creating an external source also
  * creates its connector as the same user.
  */
 export const ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE: KibanaRole = {
