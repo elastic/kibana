@@ -40,6 +40,7 @@ import {
   type FreezeKind,
 } from '../edot_shared/proposed_signals';
 import { asFloat } from '../edot_shared/as_float';
+import { geoAttributes, type EdotGeo, type GeoFieldNames } from '../edot_shared/geo_attributes';
 import type { MobilePlatform } from './device_profiles';
 import type { EdotAndroidClient } from './edot_android_client';
 import type { EdotIosClient } from './edot_ios_client';
@@ -83,6 +84,15 @@ export interface EdotReactNativeClientOptions {
   /** The iOS `identifierForVendor`, written as `device.id`. EDOT Android doesn't write it. */
   deviceId?: string;
   network?: NetworkConnection;
+  /**
+   * Where GeoIP locates the installation from its client address. With `geoFieldNames: 'ecs'`, an
+   * ingest pipeline's names, it is written as `attributes.client.geo.*` on every log and span; with
+   * `'otel'`, a collector's `geoip` processor names, as `resource.attributes.geo.*`. The SDKs send
+   * no location: leave it out for an address that has none.
+   */
+  geo?: EdotGeo;
+  /** The names `geo` is written under. Defaults to `'ecs'`. */
+  geoFieldNames?: GeoFieldNames;
   /** Multiplies how long the device takes to launch and show screens. */
   slowdown?: number;
   /** Multiplies how often the device freezes, with proposed signals. */
@@ -218,6 +228,7 @@ export abstract class EdotReactNativeClientBase {
       ...this.appResourceAttributes,
       'app.installation.id': this.formatUuid(this.options.installationId),
       ...this.deviceAttributes(),
+      ...(this.otelGeo ? geoAttributes(this.otelGeo, 'otel') : {}),
     };
     return this.memoizedResourceAttributes;
   }
@@ -243,6 +254,16 @@ export abstract class EdotReactNativeClientBase {
     return this.options.freezeFactor ?? 1;
   }
 
+  private get otelGeo(): EdotGeo | undefined {
+    const { geo, geoFieldNames } = this.options;
+    return geoFieldNames === 'otel' ? geo : undefined;
+  }
+
+  private get ecsGeoAttributes(): Record<string, unknown> {
+    const { geo, geoFieldNames } = this.options;
+    return geo && geoFieldNames !== 'otel' ? geoAttributes(geo, 'ecs') : {};
+  }
+
   protected get network(): NetworkConnection {
     return this.options.network ?? { type: 'wifi' };
   }
@@ -263,11 +284,12 @@ export abstract class EdotReactNativeClientBase {
   }
 
   /** What the SDK adds to every log record. */
-  protected get logAttributes(): Record<string, string> {
+  protected get logAttributes(): Record<string, unknown> {
     const { sessionId } = this;
     return {
       ...(sessionId ? { 'session.id': sessionId } : {}),
       'network.connection.type': this.network.type,
+      ...this.ecsGeoAttributes,
     };
   }
 

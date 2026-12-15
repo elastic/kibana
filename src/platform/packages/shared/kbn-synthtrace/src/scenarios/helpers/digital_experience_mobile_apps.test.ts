@@ -131,6 +131,56 @@ describe('digital experience mobile apps', () => {
     });
   });
 
+  describe('geo', () => {
+    const attributesOf = (doc: EdotReactNativeDocument): Record<string, unknown> =>
+      isSpan(doc) ? (doc.attributes ?? {}) : (doc.attributes ?? {});
+    const resourceOf = (doc: EdotReactNativeDocument): Record<string, unknown> =>
+      (isSpan(doc) ? doc.resource.attributes : doc.resource?.attributes) ?? {};
+
+    it('writes no location by default, as the SDKs send none', () => {
+      expect(
+        docs.some(
+          (doc) =>
+            'client.geo.country_iso_code' in attributesOf(doc) ||
+            'geo.country.iso_code' in resourceOf(doc)
+        )
+      ).toBe(false);
+    });
+
+    it('writes the ECS names on the events when asked, and keeps an installation in its country', () => {
+      const located = collect({ geo: true });
+
+      expect(located.some((doc) => 'client.geo.country_iso_code' in attributesOf(doc))).toBe(true);
+      expect(located.some((doc) => 'geo.country.iso_code' in resourceOf(doc))).toBe(false);
+      const countryByInstallation = new Map<unknown, Set<unknown>>();
+      located
+        .filter((doc) => 'client.geo.country_iso_code' in attributesOf(doc))
+        .forEach((doc) => {
+          const installation = resourceOf(doc)['app.installation.id'];
+          const countries = countryByInstallation.get(installation) ?? new Set();
+          countries.add(attributesOf(doc)['client.geo.country_iso_code']);
+          countryByInstallation.set(installation, countries);
+        });
+      expect(Array.from(countryByInstallation.values()).every(({ size }) => size === 1)).toBe(true);
+    });
+
+    it('writes the OTel names on the resource, as a collector geoip processor does', () => {
+      const located = collect({ geo: true, geoFieldNames: 'otel' });
+
+      expect(
+        located.every((doc) => typeof resourceOf(doc)['geo.country.iso_code'] === 'string')
+      ).toBe(true);
+      expect(located.some((doc) => 'client.geo.country_iso_code' in attributesOf(doc))).toBe(false);
+    });
+
+    it('does not change the rest of the data', () => {
+      const withoutGeo = collect({});
+      const withGeo = collect({ geo: true, geoFieldNames: 'otel' });
+
+      expect(withGeo.map((doc) => serviceOf(doc))).toEqual(withoutGeo.map((doc) => serviceOf(doc)));
+    });
+  });
+
   describe('generateEdotReactNativeSessions', () => {
     it('writes every signal for the apps over half an hour', () => {
       const eventNames = new Set(logsOf(docs).map(({ event_name: eventName }) => eventName));
