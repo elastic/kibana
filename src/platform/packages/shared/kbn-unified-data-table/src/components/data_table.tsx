@@ -123,6 +123,7 @@ import { WithNewIndicator } from './custom_toolbar/with_new_indicator';
 import { useViewModeNewBadge } from '../hooks/use_view_mode_new_badge';
 import { RowHeightType, useRowHeight } from '../hooks/use_row_height';
 import { CompareDocuments } from './compare_documents';
+import type { UnifiedDataTableRenderCustomComparisonToolbar } from './compare_documents/types';
 import { useFullScreenWatcher } from '../hooks/use_full_screen_watcher';
 import type { UnifiedDataTableRenderCustomToolbar } from './custom_toolbar/render_custom_toolbar';
 import { getCustomCellPopoverRenderer } from '../utils/get_render_cell_popover';
@@ -437,6 +438,16 @@ interface InternalUnifiedDataTableProps {
    */
   renderCustomGridBody?: (args: EuiDataGridCustomBodyProps) => React.ReactNode;
   /**
+   * Like `renderCustomGridBody`, but for the comparison grid shown when comparing selected documents.
+   * Its rows are the compared fields rather than documents.
+   */
+  renderCustomComparisonGridBody?: (args: EuiDataGridCustomBodyProps) => React.ReactNode;
+  /**
+   * Optional decorator for the toolbar of the comparison grid shown when comparing selected documents,
+   * e.g. to relocate it; render the given `toolbar` to keep its controls.
+   */
+  renderCustomComparisonToolbar?: UnifiedDataTableRenderCustomComparisonToolbar;
+  /**
    * Optional render for the grid toolbar
    * @param toolbarProps
    * @param gridProps
@@ -629,6 +640,8 @@ const InternalUnifiedDataTable = React.forwardRef<
       onFieldEdited,
       services,
       renderCustomGridBody,
+      renderCustomComparisonGridBody,
+      renderCustomComparisonToolbar,
       renderCustomToolbar,
       showSummaryColumnToggle = false,
       trailingControlColumns,
@@ -680,7 +693,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       data,
       uiActions,
     } = services;
-    const dataGridRef = useRef<EuiDataGridRefProps>(null);
+    const dataGridRef = useRef<EuiDataGridRefProps | null>(null);
     useImperativeHandle(ref, () => dataGridRef.current!);
 
     const isInteractive = renderMode === 'interactive';
@@ -702,19 +715,15 @@ const InternalUnifiedDataTable = React.forwardRef<
       [onFullScreenChange]
     );
 
-    // The data grid is remounted when the documents display mode changes (see its key), which exits
-    // full screen, so put the new one back in full screen before it's painted
-    useLayoutEffect(() => {
-      if (isFullScreenRef.current) {
-        dataGridRef.current?.setIsFullScreen(true);
+    // The data grid is remounted when the documents display mode changes or the comparison is toggled (see
+    // their keys), which exits full screen, so a grid that mounts while in full screen is put back into it
+    // before it's painted
+    const setDataGridRef = useCallback((dataGrid: EuiDataGridRefProps | null) => {
+      dataGridRef.current = dataGrid;
+      if (dataGrid && isFullScreenRef.current) {
+        dataGrid.setIsFullScreen(true);
       }
-    }, [documentsDisplayMode]);
-
-    useLayoutEffect(() => {
-      if (isFullScreenRef.current && !dataGridRef.current) {
-        onDataGridFullScreenChange(false);
-      }
-    });
+    }, []);
 
     const jsonModeSettings = useMemo<JsonModeSettings>(
       () => jsonModeSettingsState ?? {},
@@ -1034,6 +1043,15 @@ const InternalUnifiedDataTable = React.forwardRef<
     );
 
     const { dataGridId, dataGridWrapper, setDataGridWrapper } = useFullScreenWatcher();
+
+    // The grid is not rendered while there is nothing to show (see the early returns), which exits full
+    // screen without a notification, so the tracked state and the consumer are brought in sync. The wrapper
+    // rather than the grid stands for the grid's presence here, since the comparison grid is loaded lazily.
+    useLayoutEffect(() => {
+      if (isFullScreenRef.current && !dataGridWrapper) {
+        onDataGridFullScreenChange(false);
+      }
+    }, [dataGridWrapper, onDataGridFullScreenChange]);
 
     useScrollToExpandedDoc({
       expandedDoc,
@@ -1667,6 +1685,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           >
             {isCompareActive ? (
               <CompareDocuments
+                ref={setDataGridRef}
                 id={dataGridId}
                 wrapper={dataGridWrapper}
                 consumer={consumer}
@@ -1683,12 +1702,15 @@ const InternalUnifiedDataTable = React.forwardRef<
                 docMap={docMap}
                 replaceSelectedDocs={replaceSelectedDocs}
                 setIsCompareActive={setIsCompareActive}
+                renderCustomGridBody={renderCustomComparisonGridBody}
+                renderCustomToolbar={renderCustomComparisonToolbar}
+                onFullScreenChange={onDataGridFullScreenChange}
               />
             ) : (
               <EuiDataGridMemoized
                 // Remount on display-mode change to reset EuiDataGrid's auto-height cache; otherwise
                 // some rows stay stuck at the taller JSON height when switching back to table mode.
-                // Full screen is restored after the remount (see isFullScreenRef).
+                // Full screen is restored after the remount (see setDataGridRef).
                 key={documentsDisplayMode}
                 id={dataGridId}
                 aria-describedby={randomId}
@@ -1702,7 +1724,7 @@ const InternalUnifiedDataTable = React.forwardRef<
                   !isPrintMode && paginationMode === 'multiPage' ? paginationObj : undefined
                 }
                 renderCellValue={renderCellValueWithInTableSearchSupport}
-                ref={dataGridRef}
+                ref={setDataGridRef}
                 rowCount={rowCount}
                 schemaDetectors={schemaDetectors}
                 sorting={sorting as EuiDataGridSorting}

@@ -10,20 +10,22 @@
       {
         "email": "contract-mock@example.com"
       }
-    ]
-  },
-  "searchAuditActivities": {
-    "input": {
-      "startTime": "2026-11-01T00:00:00.000Z",
-      "endTime": "2026-11-02T00:00:00.000Z"
-    },
-    "queries": [
-      {
-        "source": "management",
-        "method": "POST",
-        "path": "/environments/{environmentID}/activities"
+    ],
+    "responseChecks": {
+      "errors": {
+        "reason": "The password state is optional: when PingOne refuses to show it (403), getUser returns the user with credentialState null and the reason (see readCredentialState in user_actions.ts). The user lookup itself is still checked.",
+        "operations": [
+          {
+            "source": "management",
+            "method": "GET",
+            "path": "/environments/{environmentID}/users/{userID}/password"
+          }
+        ],
+        "statuses": [
+          403
+        ]
       }
-    ]
+    }
   },
   "revokeUserSessions": {
     "responses": [
@@ -41,6 +43,19 @@
             ]
           }
         }
+      }
+    ]
+  },
+  "searchAuditActivities": {
+    "input": {
+      "startTime": "2026-11-01T00:00:00.000Z",
+      "endTime": "2026-11-02T00:00:00.000Z"
+    },
+    "queries": [
+      {
+        "source": "management",
+        "method": "POST",
+        "path": "/environments/{environmentID}/activities"
       }
     ]
   }

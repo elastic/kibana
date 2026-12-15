@@ -95,14 +95,19 @@ export const getColorConfigPromptContent = (
   const stepsCount = coloring?.dynamic?.recommendedStepCount ?? CATALOG_PREVIEW_STEPS;
   const previewStepCounts = [...new Set([stepsCount, ...getExistingStepCounts(existingConfig)])];
 
+  const explicitStepsRule =
+    'Generate explicit `steps` only when the chart rules above allow it or the user asks for a custom palette or exact thresholds.';
   const lines: string[] = [
     'COLOR MECHANICS:',
-    '- Prefer Lens defaults for unknown-scale data: `color: { type: "auto" }` or omit `color`. Generate explicit `steps` only when the chart rules above allow it or the user asks for a custom palette or exact thresholds.',
+    // Table badges need a palette that knows which direction is worse, which `auto` does not.
+    chartType === SupportedChartType.Datatable
+      ? `- ${explicitStepsRule}`
+      : `- Prefer Lens defaults for unknown-scale data: \`color: { type: "auto" }\` or omit \`color\`. ${explicitStepsRule}`,
   ];
 
   if (supportsDynamic && supportsCategorical) {
     lines.push(
-      '- Numeric columns use `color: { type: "auto" }` by default, and `color: { type: "dynamic", range, steps: [...] }` only when explicit steps are allowed. Keyword and text columns use `color: { mode: "categorical", palette: "<palette id>", mapping: [] }`. NEVER apply categorical mapping to a numeric column or dynamic steps to a keyword column, and never use the deprecated `type: "legacy_dynamic"`.'
+      '- Numeric columns use `color: { type: "dynamic", range, steps: [...] }`, or `color: { type: "distributed_palette", palette }` where the chart rules above call for it. Keyword and text columns use `color: { mode: "categorical", palette: "<palette id>", mapping: [] }`. NEVER apply categorical mapping to a numeric column or dynamic steps to a keyword column, and never use the deprecated `type: "legacy_dynamic"`.'
     );
   }
 

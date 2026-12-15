@@ -40,6 +40,41 @@ describe('Agent Policy form validation', () => {
     expect(result.unenroll_timeout).toBeDefined();
   });
 
+  it.each([NaN, 1.5, Infinity])(
+    'should return error when agentPolicy has a non-integer unenroll timeout (%s)',
+    (value) => {
+      const result = agentPolicyFormValidation({
+        namespace: 'default',
+        name: 'policy',
+        unenroll_timeout: value,
+      });
+      expect(result.unenroll_timeout).toBeDefined();
+    }
+  );
+
+  it.each([NaN, 1.5, Infinity])(
+    'should return error when agentPolicy has a non-integer inactivity timeout (%s)',
+    (value) => {
+      const result = agentPolicyFormValidation({
+        namespace: 'default',
+        name: 'policy',
+        inactivity_timeout: value,
+      });
+      expect(result.inactivity_timeout).toBeDefined();
+    }
+  );
+
+  it('should accept zero and positive integer timeouts', () => {
+    const result = agentPolicyFormValidation({
+      namespace: 'default',
+      name: 'policy',
+      unenroll_timeout: 0,
+      inactivity_timeout: 1209600,
+    });
+    expect(result.unenroll_timeout).toBeUndefined();
+    expect(result.inactivity_timeout).toBeUndefined();
+  });
+
   it('should return error when agentPolicy has negative inactivity timeout', () => {
     const result = agentPolicyFormValidation({
       namespace: 'default',

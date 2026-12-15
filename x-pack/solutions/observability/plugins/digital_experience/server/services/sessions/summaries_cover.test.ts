@@ -24,7 +24,7 @@ const reach = (
   lagThresholdMs = 5 * MINUTE,
   // The slack a range as long as the lookback, resolved a moment earlier, is given.
   from = NOW - SESSIONS_LOOKBACK_DAYS * DAY - MINUTE
-) => ({ until, lagThresholdMs, from });
+) => ({ until, lagThresholdMs, from, summarizedFrom: null });
 const SUMMARIZED = reach(NOW - 2 * MINUTE);
 const upToNow = (length: number) => [NOW - length, NOW] as const;
 
