@@ -659,7 +659,9 @@ evaluate('remembers the earlier session', async ({ executorClient, agentBuilderC
 | `conversation` | Conversation evaluators such as coherence     | The whole transcript once, with `output.expected`                              |
 | `turn`         | Opt in with `withScope`                       | Every turn (or `withScope(e, 'turn', { turns: ['q1'] })`), combined by average |
 
-An evaluator at its default scope keeps its name. Changing the scope, combining by the lowest (`{ combine: 'min' }`) or choosing turns gives a derived name, such as `groundedness (per turn)`, `groundedness (per turn, lowest)` or `groundedness (turns q1, q3)`, so a changed run is never compared with a baseline graded differently. The scores index keeps one score per example, repetition and evaluator; per-turn values go to the turn-scores stream, and the transcript is stored once per example and repetition. Open an example in the evals UI to see its transcript and drill down from a combined score to its turns.
+An evaluator at its default scope keeps its name. Changing the scope, combining by the lowest (`{ combine: 'min' }`) or choosing turns gives a derived name, such as `groundedness (per turn)`, `groundedness (per turn, lowest)` or `groundedness (turns q1 q3)`, so a changed run is never compared with a baseline graded differently. Chosen turn ids are sorted, and long or unusual lists are shortened to a count and hash, such as `groundedness (7 turns d8032a23)`.
+
+If a run fails before its final turn completes, final-turn and conversation scores are unavailable rather than graded on a partial conversation. Summed and per-turn scores still cover the turns that ran. The scores index keeps one score per example, repetition and evaluator; per-turn values go to the turn-scores stream, and the transcript is stored once per example and repetition. Open an example in the evals UI to see its transcript and drill down from a combined score to its turns.
 
 Kibana-run evaluators from `evaluatorClient.toEvaluators()` grade the whole transcript in one `_evaluate` call and apply the same rules on the server. Pass `defaultScope: 'summed'` for trace metrics such as `latency`.
 

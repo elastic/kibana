@@ -155,7 +155,7 @@ evaluate.describe('kbn-evals multi-turn smoke tests', { tag: tags.stateful.class
           }),
         }),
       },
-      [withScope(replied, 'turn')]
+      [replied, withScope(replied, 'turn')]
     );
 
     for (const transcript of getTranscripts(result.runs)) {
@@ -168,8 +168,12 @@ evaluate.describe('kbn-evals multi-turn smoke tests', { tag: tags.stateful.class
         'failed',
       ]);
     }
-    for (const run of result.evaluationRuns) {
+    const runsByName = Object.groupBy(result.evaluationRuns, ({ name }) => name);
+    for (const run of runsByName['Replied (per turn)'] ?? []) {
       expect(run.result?.score).toBe(0.5);
+    }
+    for (const run of runsByName.Replied ?? []) {
+      expect(run.result).toMatchObject({ score: null, label: 'unavailable' });
     }
   });
 });

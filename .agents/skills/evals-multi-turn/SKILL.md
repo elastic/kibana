@@ -56,6 +56,7 @@ See `x-pack/platform/packages/shared/kbn-evals-suite-smoke-tests/evals/multi_tur
 ## Checks
 
 - Failures are recorded, not thrown: read `transcript.failure.phase` (`setup`, `agent_call`, `next_message`, `teardown`) when a run looks wrong.
+- A run that fails before its final turn completes gets unavailable final-turn and conversation scores; summed and per-turn scores still cover the turns that ran.
 - The run fails its coverage check when a multi-turn example produced no score and recorded no failure. Make sure at least one evaluator returns a numeric score.
 - In the evals UI, a multi-turn example shows "View transcript" in place of its output; combined per-turn scores drill down to their turns.
 
