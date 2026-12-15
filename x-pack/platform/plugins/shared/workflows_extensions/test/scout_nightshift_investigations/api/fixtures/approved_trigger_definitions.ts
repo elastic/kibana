@@ -345,6 +345,18 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
     schemaHash: '97130dc33a7879313cc814aab02381cafd68eceef207a198a152e66cde048ba0',
   },
   {
+    id: 'supabase.row_deleted',
+    schemaHash: 'abb484d30ad71556acca54209d70e722407769fdeb8538e737f481eb7035a74d',
+  },
+  {
+    id: 'supabase.row_inserted',
+    schemaHash: '03f6394fbe01a0f8d7db215bf3a905879bc505183381f2fd6b12f39c9fc05366',
+  },
+  {
+    id: 'supabase.row_updated',
+    schemaHash: '283215c5d415c12a8f83e96209b230bfdf213b98263ac9781541cc7b18a85353',
+  },
+  {
     id: 'workflows.failed',
     schemaHash: '2ac7a279823d7ca59c4d47de93ea7bd7103b1953ea484cef7f489d12d0c81980',
   },

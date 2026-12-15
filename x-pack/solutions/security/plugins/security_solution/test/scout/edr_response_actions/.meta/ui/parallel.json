@@ -1,5 +1,5 @@
 {
-  "sha1": "98e32bb84900d952caf1f92d1b1df428ebfb1df8",
+  "sha1": "7a0b5175be43b711ac9ef9c2a29ec902cd43bb3c",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -93,6 +93,19 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_t1_t2_analyst.spec.ts",
         "line": 39,
         "column": 22
+      }
+    },
+    {
+      "id": "477eb13381b1b15-ee7bc4427c9ce1b",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as threat_intelligence_analyst does not offer Respond in the row actions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_threat_intelligence_analyst.spec.ts",
+        "line": 29,
+        "column": 9
       }
     },
     {
@@ -212,14 +225,14 @@
     {
       "id": "b0dffb06abbb800-0ad39475aa1614d",
       "title": "Isolate a host from a case adds the isolate and release comments to the case activity",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/isolate_from_case.spec.ts",
-        "line": 67,
+        "line": 68,
         "column": 13
       }
     },

@@ -8,3 +8,5 @@
 export { dashboardStateToAttachmentData } from './to_attachment';
 
 export { attachmentDataToDashboardState } from './from_attachment';
+
+export { panelToVisualizationData } from './to_visualization';

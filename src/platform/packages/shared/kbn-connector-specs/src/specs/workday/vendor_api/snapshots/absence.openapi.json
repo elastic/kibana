@@ -530,7 +530,7 @@
                 "type": "string"
               },
               "endTime": {
-                "format": "date",
+                "format": "date-time",
                 "type": "string"
               },
               "position": {
@@ -544,7 +544,7 @@
                 "$ref": "#/components/schemas/reason_37fdf44d56f6100011267c9f346f00df"
               },
               "startTime": {
-                "format": "date",
+                "format": "date-time",
                 "type": "string"
               },
               "status": {
@@ -724,6 +724,22 @@
           },
           {
             "in": "query",
+            "name": "effectiveAsOfDay",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effectiveAsOfMoment",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "schema": {
               "format": "int64",
@@ -849,6 +865,22 @@
           },
           {
             "in": "query",
+            "name": "effectiveAsOfDay",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effectiveAsOfMoment",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "schema": {
               "format": "int64",
@@ -943,6 +975,22 @@
             "required": true,
             "schema": {
               "$ref": "#/components/schemas/ResourceIdPathValue_workers"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effectiveAsOfDay",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "effectiveAsOfMoment",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
             }
           },
           {

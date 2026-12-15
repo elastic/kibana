@@ -11,6 +11,7 @@ import {
   VISUALIZATION_ATTACHMENT_TYPE,
   getEffectiveRenderer,
   isCustomContentVisualization,
+  isEmbeddableVisualization,
   readAttachmentQueries,
   type VegaConfig,
   type VisualizationAttachmentData,
@@ -24,7 +25,9 @@ import {
 } from '@kbn/dashboard-agent-authoring';
 import { toHjsonSpec } from '@kbn/vega-utils';
 
-const PANEL_TYPE_BY_RENDERER: Readonly<Record<VisualizationRenderer, RequestPanelType>> = {
+const PANEL_TYPE_BY_RENDERER: Readonly<
+  Record<Exclude<VisualizationRenderer, 'embeddable'>, RequestPanelType>
+> = {
   lens: 'vis',
   vega: 'vega',
   custom_content: 'custom_content',
@@ -32,6 +35,10 @@ const PANEL_TYPE_BY_RENDERER: Readonly<Record<VisualizationRenderer, RequestPane
 
 /** Maps a stored visualization payload onto the embeddable that renders it. */
 const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
+  if (isEmbeddableVisualization(data)) {
+    return { type: data.visualization.type, config: data.visualization.config };
+  }
+
   const renderer = getEffectiveRenderer(data);
   const type = getRequestPanelEmbeddableType(PANEL_TYPE_BY_RENDERER[renderer]);
 

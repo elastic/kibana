@@ -24,7 +24,7 @@ import { escapeStringValue } from '@kbn/esql-utils';
 import { encode } from '@kbn/rison';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
-import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
+import { APP_VERSION_ESQL, cleanedValue, esqlEnvironmentCondition } from './esql_values';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
 import { codePointLength, MAX_RELEASE_LENGTH } from './filter_lengths';
 import {
@@ -67,7 +67,6 @@ import {
 } from './otel_data';
 import {
   NULLIFY_UNMAPPED_FIELDS,
-  SOURCE_APP_VERSION_FIELDS,
   SOURCE_EVENT_NAME_FIELD,
   SOURCE_EXCEPTION_MESSAGE_FIELD,
   SOURCE_EXCEPTION_TYPE_FIELD,
@@ -213,8 +212,7 @@ const browserPageExpr = (): string => {
 const environmentExpr = (): string =>
   `COALESCE(${ENVIRONMENT_FIELDS.map(cleanedValue).join(', ')})`;
 
-const browserVersionExpr = (): string =>
-  `COALESCE(${SOURCE_APP_VERSION_FIELDS.map(cleanedValue).join(', ')})`;
+const browserVersionExpr = (): string => APP_VERSION_ESQL;
 
 const browserGroupExpr = (field: AlertGroupByField): string => {
   switch (field) {

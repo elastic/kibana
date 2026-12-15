@@ -45,6 +45,7 @@
     "@kbn/workflows",
     "@kbn/workflows-extensions",
     "@kbn/workflows-management-plugin",
-    "@kbn/zod"
+    "@kbn/zod",
+    "@kbn/core-logging-server-mocks"
   ]
 }

@@ -34,6 +34,7 @@ export {
 } from './src/connector_skills';
 export { getSandboxSupportedAuthTypeIds } from './src/get_sandbox_supported_auth_type_ids';
 export { getSandboxHosts } from './src/get_sandbox_hosts';
+export { getDeclaredTokenUrls, isDeclaredTokenUrl } from './src/declared_token_urls';
 export {
   connectorSpecHasEvents,
   connectorTypeHasInboundEvents,

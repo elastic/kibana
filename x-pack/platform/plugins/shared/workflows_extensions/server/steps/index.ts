@@ -13,6 +13,7 @@ import {
   dataFindStepDefinition,
   dataMapStepDefinition,
   dataParseJsonStepDefinition,
+  dataParseYamlStepDefinition,
   dataRegexExtractStepDefinition,
   dataRegexReplaceStepDefinition,
   dataStringifyJsonStepDefinition,
@@ -30,6 +31,7 @@ export const registerInternalStepDefinitions = (serverStepRegistry: ServerStepRe
   serverStepRegistry.register(dataAggregateStepDefinition);
   serverStepRegistry.register(dataConcatStepDefinition);
   serverStepRegistry.register(dataParseJsonStepDefinition);
+  serverStepRegistry.register(dataParseYamlStepDefinition);
   serverStepRegistry.register(dataStringifyJsonStepDefinition);
   serverStepRegistry.register(getLastRunStepDefinition);
 };

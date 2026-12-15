@@ -34,9 +34,11 @@ const SESSIONS_ALERT_FILTERS = {
 };
 
 const historyReplace = jest.fn();
+const mockLocation = { search: '' };
 jest.mock('react-router-dom', () => {
   return {
     ...jest.requireActual('react-router-dom'),
+    useLocation: () => mockLocation,
     useHistory: () => {
       return { replace: historyReplace };
     },
@@ -164,6 +166,8 @@ const LINKS: ReturnType<typeof useApplicationLinks> = {
   networkHref: '/network-href',
   reportsHref: '/reports-href',
   frustrationHref: '/frustration-href',
+  versionsHref: '/versions-href',
+  versionErrorsHref: () => '/version-errors-href',
   crashesHref: '/crashes-href',
   alertsHref: '/alerts-href',
   scorecardReportHref: '/scorecard-href',
@@ -636,8 +640,23 @@ describe('ApplicationPage', () => {
   it.each([
     ['overview', { templateId: 'web_vital', vital: 'lcp', filters: OVERVIEW_FILTERS }],
     ['reports', { templateId: 'web_vital', vital: 'lcp', filters: OVERVIEW_FILTERS }],
-    ['errors', { templateId: 'js_error_rate', filters: { browser: OVERVIEW_FILTERS.browser } }],
-    ['network', { templateId: 'traffic_drop', metric: 'page_loads' }],
+    [
+      'errors',
+      {
+        templateId: 'js_error_rate',
+        filters: { browser: OVERVIEW_FILTERS.browser },
+        hasUnsupportedFilters: false,
+      },
+    ],
+    [
+      'network',
+      {
+        templateId: 'traffic_drop',
+        metric: 'page_loads',
+        filters: { browser: OVERVIEW_FILTERS.browser },
+        hasUnsupportedFilters: false,
+      },
+    ],
     ['sessions', { templateId: 'traffic_drop', metric: 'sessions', ...SESSIONS_ALERT_FILTERS }],
   ] as const)('prefills the header Create alert from the %s tab', (tab, expected) => {
     jest
@@ -663,6 +682,22 @@ describe('ApplicationPage', () => {
     render(<ApplicationPage serviceName="my-app" source={source} selectedTab={tab} />);
 
     expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it.each([
+    ['network', 'networkFacets'],
+    ['errors', 'errorFacets'],
+  ] as const)('warns when the %s alert cannot use a tab-specific filter', (tab, param) => {
+    mockLocation.search = `?${param}=selected`;
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab={tab} />);
+    mockLocation.search = '';
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        filters: { browser: OVERVIEW_FILTERS.browser },
+        hasUnsupportedFilters: true,
+      })
+    );
   });
 
   it('puts the Create alert item in the header menu', async () => {

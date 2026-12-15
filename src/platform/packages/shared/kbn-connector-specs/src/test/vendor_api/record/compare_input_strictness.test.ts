@@ -219,6 +219,20 @@ describe('compareInputStrictness', () => {
       ).toEqual(['maxLength', 'minLength']);
       expect(keywords({ type: 'array', maxItems: 10 }, { type: 'array' })).toEqual(['maxItems']);
     });
+
+    it('reads a pattern that refuses the empty string as a minLength of 1', () => {
+      // Azure's `subscriptionId` has minLength 1; the AKS connector requires a GUID.
+      const guid = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
+      expect(keywords({ type: 'string', minLength: 1 }, { type: 'string', pattern: guid })).toEqual(
+        []
+      );
+      expect(
+        keywords({ type: 'string', minLength: 1 }, { type: 'string', pattern: '^[a-z]*$' })
+      ).toEqual(['minLength']);
+      expect(keywords({ type: 'string', minLength: 3 }, { type: 'string', pattern: guid })).toEqual(
+        ['minLength']
+      );
+    });
   });
 
   describe('composition', () => {
