@@ -7,6 +7,7 @@
 
 import { waitFor, waitForElementToBeRemoved } from '@testing-library/react';
 import React from 'react';
+import { useEuiTheme } from '../../hooks';
 import {
   TEST_PROCESS_INDEX,
   TEST_SESSION_START_TIME,
@@ -195,6 +196,69 @@ describe('SessionView component', () => {
         await waitFor(() => {
           expect(renderResult.queryByTestId('sessionView:TTYPlayerToggle')).toBeTruthy();
         });
+      });
+
+      it('should expose the tty player button as disabled to assistive tech when session has no output', async () => {
+        mockedApi.mockImplementation(async (path: any) => {
+          if (path === PROCESS_EVENTS_ROUTE) {
+            return sessionViewProcessEventsMock;
+          }
+
+          return { total: 0 };
+        });
+
+        render();
+
+        const toggle = await renderResult.findByTestId('sessionView:TTYPlayerToggle');
+        expect(toggle).toHaveAttribute('aria-disabled', 'true');
+        expect(toggle).not.toBeDisabled();
+      });
+
+      it('should not expose the tty player button as disabled when session has output', async () => {
+        mockedApi.mockImplementation(async (path: any) => {
+          if (path === PROCESS_EVENTS_ROUTE) {
+            return sessionViewProcessEventsMock;
+          } else if (path === GET_TOTAL_IO_BYTES_ROUTE) {
+            return { total: 1024 };
+          }
+
+          return { total: 0 };
+        });
+
+        render();
+
+        const toggle = await renderResult.findByTestId('sessionView:TTYPlayerToggle');
+        await waitFor(() => expect(toggle).not.toHaveAttribute('aria-disabled', 'true'));
+      });
+
+      it('should not hide the tty player button icon behind a background colour when session has no output', async () => {
+        mockedApi.mockImplementation(async (path: any) => {
+          if (path === PROCESS_EVENTS_ROUTE) {
+            return sessionViewProcessEventsMock;
+          }
+
+          return { total: 0 };
+        });
+
+        let theme: ReturnType<typeof useEuiTheme> | undefined;
+        const ThemeProbe = () => {
+          theme = useEuiTheme();
+          return null;
+        };
+
+        render();
+        mockedContext.render(<ThemeProbe />);
+
+        const toggle = await renderResult.findByTestId('sessionView:TTYPlayerToggle');
+        const swatch = (color: string) => {
+          const el = document.createElement('div');
+          el.style.color = color;
+          return el.style.color;
+        };
+
+        const iconColor = window.getComputedStyle(toggle).color;
+        expect(iconColor).not.toEqual(swatch(theme!.euiVars.euiFormBackgroundDisabledColor));
+        expect(iconColor).toEqual(swatch(theme!.euiVars.euiButtonColorDisabledText));
       });
     });
   });
