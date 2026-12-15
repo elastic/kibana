@@ -95,6 +95,8 @@ export const seedCoverageGap = async ({
     });
   // The title, description and content embed with ELSER. On a fresh cluster the first write
   // starts the model download, and Elasticsearch rejects writes until the model is deployed.
+  // Other errors can also read `timed out`, so a wait that runs out reports the last one it retried.
+  let lastRetried = '';
   await pollFor(
     'ELSER to embed the gap indicator',
     async () => {
@@ -102,13 +104,17 @@ export const seedCoverageGap = async ({
         await writeIndicator();
         return true;
       } catch (error) {
-        if (ELSER_NOT_READY.some((message) => String(error).includes(message))) {
-          return undefined;
+        if (!ELSER_NOT_READY.some((message) => String(error).includes(message))) {
+          lastRetried = '';
+          throw error;
         }
-        throw error;
+        lastRetried = String(error);
+        return undefined;
       }
     },
     { timeoutMs: ELSER_DOWNLOAD_TIMEOUT_MS, intervalMs: 5_000 }
-  );
+  ).catch((error: Error) => {
+    throw lastRetried ? new Error(`${error.message}. Last retried error: ${lastRetried}`) : error;
+  });
   return { indicatorId, eventsIndex };
 };

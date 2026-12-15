@@ -66,8 +66,6 @@ export interface ScriptedCoverageCaseInput {
    */
   scenario: ReviewScenario;
   proxy: LlmProxy;
-  /** Checks the ended review, before its status is asserted. */
-  verifyReview?: (review: WorkflowExecutionDto) => void;
 }
 
 /**
@@ -78,7 +76,7 @@ export interface ScriptedCoverageCaseInput {
  */
 export const runScriptedCoverageCase = async (
   fixtures: ReviewCaseFixtures,
-  { name, adminHeaders, scenario, proxy, verifyReview }: ScriptedCoverageCaseInput,
+  { name, adminHeaders, scenario, proxy }: ScriptedCoverageCaseInput,
   check: (result: CoverageCaseResult) => Promise<void>
 ): Promise<void> => {
   const spaceId = `scout-coverage-e2e-${RUN}-${name}`;
@@ -139,10 +137,7 @@ export const runScriptedCoverageCase = async (
           ).toStrictEqual([]);
         }
       },
-      verifyReview: (review) => {
-        scripted.verifyModelCalls();
-        verifyReview?.(review);
-      },
+      verifyReview: () => scripted.verifyModelCalls(),
     },
     async ({ review, seeded: { indicatorId, drafted }, space }) => {
       const { decisions } = scenario;

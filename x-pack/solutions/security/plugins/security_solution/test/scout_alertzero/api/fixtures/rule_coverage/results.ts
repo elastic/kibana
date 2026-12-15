@@ -6,18 +6,13 @@
  */
 
 import type { EsClient } from '@kbn/scout-security';
-import {
-  createDetectionsApi,
-  type DetectionsApi,
-} from '@kbn/security-solution-test-api-clients/scout';
+import { createDetectionsApi } from '@kbn/security-solution-test-api-clients/scout';
+import type { FindRulesResponse } from '../../../../../common/api/detection_engine/rule_management/find_rules/find_rules_route.gen';
 import { expectStatus, type SpaceArgs } from '../review_harness';
 import { GAP_INDICATOR_INDEX } from './common';
 
 /** A rule as the detection engine lists it. */
-export type ListedRule = Extract<
-  Awaited<ReturnType<DetectionsApi['findRules']>>['body'],
-  { data: unknown }
->['data'][number];
+export type ListedRule = FindRulesResponse['data'][number];
 
 /** The status the review left on the gap indicator, such as `pending` or `processed`. */
 export const readGapStatus = async (
