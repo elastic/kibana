@@ -133,7 +133,12 @@ export class ServiceAccountsPage {
     await this.flyout.waitFor({ state: 'visible', timeout: PAGE_LOAD_TIMEOUT_MS });
   }
 
+  /** Fills every name input the form shows: the full name first, when it has one, then the name. */
   async setName(name: string) {
+    const fullNameInput = this.page.testSubj.locator('serviceAccountFullNameInput');
+    if ((await fullNameInput.count()) > 0) {
+      await fullNameInput.fill(name);
+    }
     await this.page.testSubj.fill('serviceAccountNameInput', name);
   }
 

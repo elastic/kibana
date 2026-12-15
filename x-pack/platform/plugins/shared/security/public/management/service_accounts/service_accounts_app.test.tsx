@@ -43,6 +43,8 @@ const availableRoles: Role[] = [
   },
 ];
 const account = { id: 'account-id', name: 'workflow-runner', roles: ['workflow_reader'] };
+// Its derived name is `account.name`, so filling both fields leaves the name as it was derived.
+const accountFullName = 'Workflow runner';
 const getRoleComboBox = () => screen.getByRole('combobox', { name: 'Set privileges' });
 
 const renderApp = async ({
@@ -95,11 +97,21 @@ const renderApp = async ({
   };
 };
 
+/** Fills every name input that the form shows: the full name first, then the name. */
+const fillNames = () => {
+  const fullNameInput = screen.queryByTestId('serviceAccountFullNameInput');
+  if (fullNameInput) {
+    fireEvent.change(fullNameInput, { target: { value: accountFullName } });
+  }
+  const nameInput = screen.queryByTestId('serviceAccountNameInput');
+  if (nameInput) {
+    fireEvent.change(nameInput, { target: { value: account.name } });
+  }
+};
+
 const fillForm = async () => {
   await waitFor(() => expect(getRoleComboBox()).toBeEnabled());
-  fireEvent.change(screen.getByTestId('serviceAccountNameInput'), {
-    target: { value: account.name },
-  });
+  fillNames();
   fireEvent.click(getRoleComboBox());
   fireEvent.click(await screen.findByTestId('roleOption-workflow_reader'));
   fireEvent.keyDown(getRoleComboBox(), { key: 'Escape' });
@@ -128,6 +140,7 @@ describe('ServiceAccountsApp', () => {
       await waitForElementToBeRemoved(() => screen.queryByTestId('createServiceAccountFlyout'));
       expect(create).toHaveBeenCalledWith({
         name: account.name,
+        ...(isServerless ? {} : { fullName: accountFullName }),
         roles: ['workflow_reader'],
         description: 'Reads investigation events.',
       });
@@ -152,7 +165,11 @@ describe('ServiceAccountsApp', () => {
     fireEvent.click(screen.getByTestId('createServiceAccountSubmit'));
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(account));
-    expect(create).toHaveBeenCalledWith({ name: account.name, roles: ['workflow_reader'] });
+    expect(create).toHaveBeenCalledWith({
+      name: account.name,
+      fullName: accountFullName,
+      roles: ['workflow_reader'],
+    });
     expect(history.location.pathname).toBe('/');
     expect(await screen.findByText(account.name)).toBeVisible();
     expect(list).toHaveBeenCalledTimes(2);
@@ -246,7 +263,7 @@ describe('ServiceAccountsApp', () => {
     fireEvent.click(screen.getByTestId('createServiceAccountSubmit'));
 
     await waitFor(() =>
-      expect(onError).toHaveBeenCalledWith(error, 'Unable to create "workflow-runner"')
+      expect(onError).toHaveBeenCalledWith(error, 'Unable to create "Workflow runner"')
     );
     expect(screen.getByTestId('createServiceAccountFlyout')).toBeVisible();
     expect(history.location.pathname).toBe('/create');
@@ -349,9 +366,8 @@ describe('ServiceAccountsApp', () => {
       ));
     try {
       const { create } = await renderApp({ isServerless, roleOptions });
-      fireEvent.change(await screen.findByTestId('serviceAccountNameInput'), {
-        target: { value: account.name },
-      });
+      await screen.findByTestId('serviceAccountNameInput');
+      fillNames();
       fireEvent.click(screen.getByText('Exceed limit'));
       expect(screen.getByText(`Select no more than ${maxRoles} roles.`)).toBeVisible();
       expect(screen.getByTestId('createServiceAccountSubmit')).toBeDisabled();
@@ -364,6 +380,7 @@ describe('ServiceAccountsApp', () => {
       await waitForElementToBeRemoved(() => screen.queryByTestId('createServiceAccountFlyout'));
       expect(create).toHaveBeenCalledWith({
         name: account.name,
+        ...(isServerless ? {} : { fullName: accountFullName }),
         roles: roleOptions.slice(0, maxRoles).map(({ name }) => name),
       });
     } finally {
@@ -409,14 +426,13 @@ describe('ServiceAccountsApp', () => {
     getRoles.mockRejectedValueOnce(new Error('Unavailable'));
     fireEvent.click(await screen.findByTestId('serviceAccountsPageCreateButton'));
     expect(await screen.findByText('Unable to load roles.')).toBeVisible();
-    fireEvent.change(screen.getByTestId('serviceAccountNameInput'), {
-      target: { value: account.name },
-    });
+    fillNames();
     expect(screen.getByTestId('createServiceAccountSubmit')).toBeDisabled();
 
     fireEvent.click(screen.getByTestId('refreshServiceAccountRolesButton'));
 
     await waitFor(() => expect(getRoleComboBox()).toBeEnabled());
+    expect(screen.getByTestId('serviceAccountFullNameInput')).toHaveValue(accountFullName);
     expect(screen.getByTestId('serviceAccountNameInput')).toHaveValue(account.name);
     expect(create).not.toHaveBeenCalled();
   });

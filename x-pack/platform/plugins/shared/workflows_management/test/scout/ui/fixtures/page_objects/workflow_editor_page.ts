@@ -427,6 +427,11 @@ export class WorkflowEditorPage {
 
   async fillServiceAccount(name: string, description: string): Promise<void> {
     const flyout = this.page.testSubj.locator('createServiceAccountFlyout');
+    // The form shows a full name first when accounts live in Elasticsearch. Both take `name`.
+    const fullNameInput = this.page.testSubj.locator('serviceAccountFullNameInput');
+    if ((await fullNameInput.count()) > 0) {
+      await fullNameInput.fill(name);
+    }
     await this.page.testSubj.locator('serviceAccountNameInput').fill(name);
     await this.page.testSubj.locator('createServiceAccountDescription').fill(description);
     await this.page.components

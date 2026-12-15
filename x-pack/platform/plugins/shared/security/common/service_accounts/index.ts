@@ -25,6 +25,7 @@ export {
   serviceAccountIdSchema,
   serviceAccountNameSchema,
 } from './schemas';
+export { toServiceAccountName } from './to_service_account_name';
 export type {
   DeleteServiceAccountConflictAttributes,
   DeleteServiceAccountResponse,

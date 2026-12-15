@@ -300,6 +300,9 @@ describe('getServiceAccountPicker UI API', () => {
     await user.click(await screen.findByRole('button', { name: 'Create account' }));
     const selector = await screen.findByRole('combobox', { name: 'Set privileges' });
     await waitFor(() => expect(selector).toBeEnabled());
+    fireEvent.change(screen.getByTestId('serviceAccountFullNameInput'), {
+      target: { value: 'New account' },
+    });
     fireEvent.change(screen.getByTestId('serviceAccountNameInput'), {
       target: { value: created.name },
     });
