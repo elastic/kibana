@@ -230,7 +230,6 @@ export class ContextEnginePlugin implements Plugin<
         ),
         schema: schema.string({ maxLength: 256 }),
         value: '',
-        sensitive: true,
         experimental: true,
         requiresPageReload: false,
         readonly: false,

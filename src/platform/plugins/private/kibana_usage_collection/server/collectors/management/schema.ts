@@ -616,8 +616,7 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
   'contextEngine:recallRerankerInferenceId': {
     type: 'keyword',
     _meta: {
-      description:
-        'Rerank inference endpoint used by Context Engine recall (value is redacted; the setting is sensitive).',
+      description: 'Rerank inference endpoint used by Context Engine recall.',
     },
   },
   'agentBuilder:tracing:enabled': {
