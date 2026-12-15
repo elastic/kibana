@@ -40,7 +40,7 @@ When an agent policy contains an integration or input that requires a minimum {{
 
 All {{agents}} on version-specific agent policies are affected. They keep reloading their configuration and their inputs restart repeatedly, which can look like {{agent}} is restarting continuously.
 
-To confirm that you're affected, set the {{fleet-server}} log level to `debug` and look for repeated `Policy ID mismatch detected, reassigning agent.` messages. In these messages, `agent_policy_id` is the ID of the primary agent policy and `new_policy_id` is the ID of the version-specific policy, which ends in the {{agent}} minor version, for example `#9.4`.
+To check whether you're affected, set the {{fleet-server}} log level to `debug` and look for repeated `Policy ID mismatch detected, reassigning agent.` messages. In these messages, `agent_policy_id` is the ID of the primary agent policy and `new_policy_id` is the ID of the version-specific policy, which ends in the {{agent}} minor version, for example `#9.4`.
 
 **Workaround**
 
