@@ -120,22 +120,7 @@ export interface OAuthPasswordGetTokenOpts {
   usernameField?: 'username' | 'email';
   requestBodyFormat?: 'form' | 'json';
   tokenType?: string;
-}
-
-/**
- * A username and password exchanged for a token that the server returns in a response header
- * (`basic_login_header_token`). The framework keeps the token in the connector token store, so
- * every execution of the connector shares one session.
- */
-export interface BasicLoginHeaderTokenGetTokenOpts {
-  authType: 'basic_login_header_token';
-  /** Absolute sign-in URL on the origin of the connector's requests. */
-  loginUrl: string;
-  username: string;
-  password: string;
-  /** Response header that carries the token. */
-  tokenHeader: string;
-  /** TLS settings for the sign-in, from the auth type's optional CA certificate and verification mode. */
+  /** TLS settings for the token request, from the auth type's optional CA certificate and verification mode. */
   sslOverrides?: SSLSettings;
 }
 
@@ -149,7 +134,6 @@ export type GetTokenOpts =
   | OAuthGetTokenOpts
   | OAuthPasswordGetTokenOpts
   | OAuthClientCredsPrivateKeyJWTGetTokenOpts
-  | BasicLoginHeaderTokenGetTokenOpts
   | EarsGetTokenOpts;
 
 export interface AuthContext {
@@ -158,6 +142,11 @@ export interface AuthContext {
   logger: Logger;
   proxySettings?: ProxySettings;
   sslSettings: SSLSettings;
+  /**
+   * Per-connector encrypted cache for short-lived session tokens shared across executions and
+   * Kibana nodes. Undefined for per-user connectors or when no connector token store is available.
+   */
+  sessionCache?: SessionCache;
   /**
    * Test-only `fetch` for requests an auth type sends itself rather than through the axios
    * client, such as token exchanges. Unset in Kibana, which uses the global `fetch`. Never use it

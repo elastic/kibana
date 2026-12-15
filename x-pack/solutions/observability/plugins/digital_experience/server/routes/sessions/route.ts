@@ -12,6 +12,11 @@ import { i18n } from '@kbn/i18n';
 import { isoDateTime, lazySchema, z } from '@kbn/zod/v4';
 import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import {
+  decodeSessionFacets,
+  SESSION_FACETS_PARAM_MAX_LENGTH,
+  sessionFacetsParamIssue,
+} from '../../../common/session_facets';
+import {
   SESSIONS_LIST_DEFAULT_PER_PAGE,
   SESSIONS_LIST_MAX_DURATION_MS,
   SESSIONS_LIST_MAX_FACET_LENGTHS,
@@ -25,6 +30,7 @@ import {
   SESSION_VISITS_MAX_PER_REQUEST,
   type SessionDetailResponse,
   type SessionListResponse,
+  type SessionsHistogramResponse,
   type SessionReplayEventsResponse,
   type SessionsStatus,
   type SessionsStatusResponse,
@@ -54,6 +60,7 @@ import {
   type SessionsPlatform,
 } from '../../services/sessions/sessions_platforms';
 import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
+import { comparisonFrom } from '../../services/sessions/summaries_reach';
 import { MAX_ENVIRONMENT_LENGTH } from '../../lib/constants';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { describeError } from '../../lib/helpers/errors';
@@ -68,8 +75,9 @@ import {
   searchesCluster,
 } from '../../../common/indices';
 import { getIndices } from '../../lib/helpers/get_indices';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
-import { listSessions } from './list_sessions';
+import { getSessionsHistogram, listSessions } from './list_sessions';
 import { InvalidReplayCursorError, getSessionReplayEvents } from './session_replay';
 import { withBackendSpans } from './with_backend_spans';
 
@@ -79,6 +87,9 @@ export const SESSIONS_DISABLE_ENDPOINT = 'POST /internal/digital_experience/sess
 export const SESSIONS_RUN_ENDPOINT = 'POST /internal/digital_experience/sessions/run';
 export const SESSIONS_LIST_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions';
+/** Not under `sessions/`, where `{sessionId}` would take its name. */
+export const SESSIONS_HISTOGRAM_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/sessions_histogram';
 export const SESSION_DETAIL_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}';
 export const SESSION_REPLAY_EVENTS_ENDPOINT =
@@ -461,6 +472,97 @@ const facetValue = (maxLength: number) => z.string().min(1).max(maxLength).optio
 const durationMs = () =>
   z.coerce.number().int().min(0).max(SESSIONS_LIST_MAX_DURATION_MS).optional();
 
+/** What the list and its chart filter the sessions by. */
+const sessionFilterFields = () => ({
+  start: isoDateTime(),
+  end: isoDateTime(),
+  query: z.string().max(SESSIONS_LIST_MAX_SEARCH_LENGTH).optional(),
+  browser: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
+  os: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
+  country: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
+  entryPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
+  facets: z.string().max(SESSION_FACETS_PARAM_MAX_LENGTH).optional(),
+  // All environments when left out, as in the applications list.
+  environment: z.string().min(1).max(MAX_ENVIRONMENT_LENGTH).optional(),
+  withJsErrors: z.stringbool().optional(),
+  withFailedRequests: z.stringbool().optional(),
+  withFrustration: z.stringbool().optional(),
+  withReplay: z.stringbool().optional(),
+  withoutUser: z.stringbool().optional(),
+  frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
+  frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
+  minDurationMs: durationMs(),
+  maxDurationMs: durationMs(),
+});
+
+const refineSessionFilters = <
+  T extends z.ZodType<{
+    start: string;
+    end: string;
+    facets?: string;
+    minDurationMs?: number;
+    maxDurationMs?: number;
+  }>,
+>(
+  schema: T
+) =>
+  schema
+    .refine(({ start, end }) => Date.parse(start) < Date.parse(end), {
+      message: '`start` must be before `end`',
+      path: ['end'],
+    })
+    .refine(
+      (query) => query.facets === undefined || !sessionFacetsParamIssue(query.facets, query),
+      { message: 'Invalid or duplicate session facets', path: ['facets'] }
+    )
+    .refine(
+      ({ minDurationMs, maxDurationMs }) =>
+        minDurationMs === undefined || maxDurationMs === undefined || minDurationMs < maxDurationMs,
+      { message: '`minDurationMs` must be below `maxDurationMs`', path: ['maxDurationMs'] }
+    );
+
+type SessionFilterQuery = z.infer<z.ZodObject<ReturnType<typeof sessionFilterFields>>>;
+
+const filterParamsOf = ({
+  browser,
+  os,
+  country,
+  entryPage,
+  facets,
+  withJsErrors,
+  withFailedRequests,
+  withFrustration,
+  withReplay,
+  withoutUser,
+  frustrationTarget,
+  frustrationPage,
+  minDurationMs,
+  maxDurationMs,
+  ...rest
+}: SessionFilterQuery) => {
+  const complex = decodeSessionFacets({ facets });
+  return {
+    ...rest,
+    facets: {
+      browsers: browser ?? complex.browser,
+      os: os ?? complex.os,
+      countries: country ?? complex.country,
+      entryPages: entryPage ?? complex.entryPage,
+    },
+    filters: {
+      withJsErrors,
+      withFailedRequests,
+      withFrustration,
+      withReplay,
+      withoutUser,
+      frustrationTarget,
+      frustrationPage,
+      minDurationMs,
+      maxDurationMs,
+    },
+  };
+};
+
 const listRoute = createDigitalExperienceServerRoute({
   endpoint: SESSIONS_LIST_ENDPOINT,
   options: { access: 'internal' },
@@ -468,26 +570,10 @@ const listRoute = createDigitalExperienceServerRoute({
   params: lazySchema(() =>
     z.object({
       path: z.object({ serviceName: serviceNameParam() }),
-      query: z
-        .object({
-          start: isoDateTime(),
-          end: isoDateTime(),
-          query: z.string().max(SESSIONS_LIST_MAX_SEARCH_LENGTH).optional(),
-          browser: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
-          os: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
-          country: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
-          entryPage: facetValue(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
-          // All environments when left out, as in the applications list.
-          environment: z.string().min(1).max(MAX_ENVIRONMENT_LENGTH).optional(),
-          withJsErrors: z.stringbool().optional(),
-          withFailedRequests: z.stringbool().optional(),
-          withFrustration: z.stringbool().optional(),
-          withReplay: z.stringbool().optional(),
-          withoutUser: z.stringbool().optional(),
-          frustrationTarget: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
-          frustrationPage: facetValue(SESSIONS_LIST_MAX_FRUSTRATION_FILTER_LENGTH),
-          minDurationMs: durationMs(),
-          maxDurationMs: durationMs(),
+      query: refineSessionFilters(
+        z.object({
+          ...sessionFilterFields(),
+          preview: z.stringbool().optional(),
           sortField: z.enum(SESSION_SORT_FIELDS).default('start_time'),
           sortDirection: z.enum(['asc', 'desc']).default('desc'),
           page: z.coerce.number().int().min(0).max(SESSIONS_LIST_MAX_PAGE).default(0),
@@ -498,58 +584,64 @@ const listRoute = createDigitalExperienceServerRoute({
             .max(SESSIONS_LIST_MAX_PER_PAGE)
             .default(SESSIONS_LIST_DEFAULT_PER_PAGE),
         })
-        .refine(({ start, end }) => Date.parse(start) < Date.parse(end), {
-          message: '`start` must be before `end`',
-          path: ['end'],
-        })
-        .refine(
-          ({ minDurationMs, maxDurationMs }) =>
-            minDurationMs === undefined ||
-            maxDurationMs === undefined ||
-            minDurationMs < maxDurationMs,
-          { message: '`minDurationMs` must be below `maxDurationMs`', path: ['maxDurationMs'] }
-        ),
+      ),
     })
   ),
-  handler: async ({ context, params, logger }): Promise<SessionListResponse> => {
+  handler: async ({
+    context,
+    params,
+    logger,
+    getSessionsServices,
+  }): Promise<SessionListResponse> => {
     const { elasticsearch } = await context.core;
     const indices = await getIndices(context.core, logger);
-    const {
-      browser,
-      os,
-      country,
-      entryPage,
-      withJsErrors,
-      withFailedRequests,
-      withFrustration,
-      withReplay,
-      withoutUser,
-      frustrationTarget,
-      frustrationPage,
-      minDurationMs,
-      maxDurationMs,
-      ...query
-    } = params.query;
+    const { sortField, sortDirection, page, perPage, preview, ...filterQuery } = params.query;
     try {
+      const reach = preview
+        ? null
+        : await getSummariesReachFor({ indices, getSessionsServices, logger });
+      const end = Date.parse(filterQuery.end);
+      const summariesFrom =
+        reach && Date.parse(filterQuery.start) < reach.until ? comparisonFrom(reach, end) : null;
       return await listSessions(elasticsearch.client.asCurrentUser, {
-        ...query,
+        ...filterParamsOf(filterQuery),
         indices,
+        summariesFrom,
+        comparisonLagMs: reach ? Math.max(0, end - reach.until) : 0,
         serviceName: params.path.serviceName,
-        facets: { browsers: browser, os, countries: country, entryPages: entryPage },
-        filters: {
-          withJsErrors,
-          withFailedRequests,
-          withFrustration,
-          withReplay,
-          withoutUser,
-          frustrationTarget,
-          frustrationPage,
-          minDurationMs,
-          maxDurationMs,
-        },
+        sortField,
+        sortDirection,
+        page: preview ? 0 : page,
+        perPage: preview ? 0 : perPage,
       });
     } catch (error) {
       throw toReadError(error, logger, 'the sessions list');
+    }
+  },
+});
+
+/** The sessions over time, which the list's chart draws: the same filters as the list. */
+const histogramRoute = createDigitalExperienceServerRoute({
+  endpoint: SESSIONS_HISTOGRAM_ENDPOINT,
+  options: { access: 'internal' },
+  security: { authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] } },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: refineSessionFilters(z.object(sessionFilterFields())),
+    })
+  ),
+  handler: async ({ context, params, logger }): Promise<SessionsHistogramResponse> => {
+    const { elasticsearch } = await context.core;
+    const indices = await getIndices(context.core, logger);
+    try {
+      return await getSessionsHistogram(elasticsearch.client.asCurrentUser, {
+        ...filterParamsOf(params.query),
+        indices,
+        serviceName: params.path.serviceName,
+      });
+    } catch (error) {
+      throw toReadError(error, logger, 'the sessions chart');
     }
   },
 });
@@ -733,6 +825,7 @@ export const sessionsRouteRepository = {
   ...disableRoute,
   ...runRoute,
   ...listRoute,
+  ...histogramRoute,
   ...detailRoute,
   ...replayEventsRoute,
   ...visitsRoute,
