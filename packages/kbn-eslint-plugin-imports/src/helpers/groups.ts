@@ -51,16 +51,25 @@ export function isImportableFrom(
 }
 
 /**
+ * Checks whether the given module belongs to a dev-only package (`devOnly: true`,
+ * `functional-tests`, or `test-helper`). Files without a package manifest are not dev-only
+ * packages.
+ * @see Package#isDevOnly (src/platform/packages/private/kbn-repo-packages/modern/package.js)
+ */
+export function isDevOnlyPackage(module: Pick<ModuleId, 'manifest'>): boolean {
+  return (
+    !!module.manifest?.devOnly ||
+    module.manifest?.type === 'functional-tests' ||
+    module.manifest?.type === 'test-helper'
+  );
+}
+
+/**
  * Checks whether the given module is supposed to be used at dev/build/test time only
  * @param module The module to check
  * @returns true if the module is a dev-only module, false otherwise
  * @see Package#isDevOnly (src/platform/packages/private/kbn-repo-packages/modern/package.js)
  */
 function isDevOnly(module: ModuleId) {
-  return (
-    !module.manifest ||
-    !!module.manifest?.devOnly ||
-    module.manifest?.type === 'functional-tests' ||
-    module.manifest?.type === 'test-helper'
-  );
+  return !module.manifest || isDevOnlyPackage(module);
 }

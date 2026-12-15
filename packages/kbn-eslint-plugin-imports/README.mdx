@@ -87,3 +87,9 @@ These rules skip nested functions and shadowed bindings. Indirect configurations
 ## `@kbn/imports/no_unused_imports`
 
 This rule finds imports that are unused and provides an auto-fix to remove them. When the linter appears to be running in an editor, as defined by [`helpers/running_in_editor.ts`](src/helpers/running_in_editor.ts), this rule provided suggestions instead of fixes so that the removals are not applied automatically in case you are debugging, returning early, or something else which makes the linter think that the import is unused when it isn't. On CI and in the pre-commit hook though, this fix will be applied automatically.
+
+## `@kbn/imports/no_dev_only_imports`
+
+This rule prevents production client, server, and common code from runtime-importing `devOnly` packages (packages with `"devOnly": true`, `"type": "test-helper"`, or `"type": "functional-tests"` in `kibana.jsonc`), which are omitted from production builds.
+
+Other `devOnly` packages, test and mock files, tooling files, and files outside packages may still import `devOnly` packages. Type-only imports and exports (`import type`, `export type`) are also allowed because they are erased before runtime.
