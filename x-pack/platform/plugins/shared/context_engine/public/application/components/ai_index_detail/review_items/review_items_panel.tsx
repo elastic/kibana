@@ -25,7 +25,7 @@ interface ReviewItemsPanelProps {
 export const ReviewItemsPanel = ({ aiIndexId }: ReviewItemsPanelProps) => {
   const { canResolve } = useReviewItemsAccess();
   const { items, total, isLoading, error } = useReviewItems(aiIndexId, { enabled: true });
-  const { resolve, resolving } = useResolveReviewItem(aiIndexId);
+  const { resolve, sending } = useResolveReviewItem(aiIndexId);
 
   const content = (() => {
     if (isLoading) {
@@ -81,8 +81,7 @@ export const ReviewItemsPanel = ({ aiIndexId }: ReviewItemsPanelProps) => {
             <ReviewItemCard
               item={item}
               canResolve={canResolve}
-              resolvingKeepId={resolving?.reviewItemId === item.id ? resolving.keepId : undefined}
-              isBusy={resolving !== undefined}
+              resolvingKeepId={sending.find(({ reviewItemId }) => reviewItemId === item.id)?.keepId}
               onKeep={(keepId) => resolve({ reviewItemId: item.id, keepId })}
             />
           </React.Fragment>

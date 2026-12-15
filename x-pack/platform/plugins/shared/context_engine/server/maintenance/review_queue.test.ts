@@ -241,6 +241,34 @@ describe('review queue', () => {
       expect(approve).toHaveBeenCalledWith({ spaceId: 'default', request, id: 'p-2' });
     });
 
+    it('leaves the revision behind when approving it fails, and a later pick replaces its choice', async () => {
+      const proposal = proposalOf();
+      get.mockResolvedValue(proposal);
+      revise.mockResolvedValue('p-2');
+      approve.mockRejectedValueOnce(new ProposalsError('conflict', 'The proposal changed'));
+
+      await expect(resolveReviewItem(context, 'p-1', 'f-old')).rejects.toMatchObject({
+        reason: 'conflict',
+      });
+
+      get.mockResolvedValue({
+        ...proposal,
+        id: 'p-2',
+        actionInput: { ...proposal.actionInput, keep_id: 'f-old' },
+      });
+      revise.mockResolvedValue('p-3');
+
+      await expect(resolveReviewItem(context, 'p-2', 'f-new')).resolves.toEqual({ id: 'p-3' });
+
+      expect(revise).toHaveBeenLastCalledWith({
+        spaceId: 'default',
+        request,
+        id: 'p-2',
+        actionInput: { keep_id: 'f-new' },
+      });
+      expect(approve).toHaveBeenLastCalledWith({ spaceId: 'default', request, id: 'p-3' });
+    });
+
     it('refuses a fact that is not part of the review item', async () => {
       get.mockResolvedValue(proposalOf());
 

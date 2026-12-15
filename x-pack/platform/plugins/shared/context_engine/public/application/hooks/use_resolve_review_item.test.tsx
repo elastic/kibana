@@ -10,6 +10,7 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
+import type { ResolveReviewItemResponse } from '../../../common/http_api/review_items';
 import { getReviewItemOutcome, resolveReviewItem } from '../api/review_items';
 import { contextEngineQueryKeys } from './query_keys';
 import { useResolveReviewItem } from './use_resolve_review_item';
@@ -26,14 +27,14 @@ describe('useResolveReviewItem', () => {
     const core = coreMock.createStart();
     const queryClient = new QueryClient();
     jest.spyOn(queryClient, 'invalidateQueries');
-    const { result } = renderHook(() => useResolveReviewItem('support'), {
+    const { result, unmount } = renderHook(() => useResolveReviewItem('support'), {
       wrapper: ({ children }) => (
         <QueryClientProvider client={queryClient}>
           <KibanaContextProvider services={core}>{children}</KibanaContextProvider>
         </QueryClientProvider>
       ),
     });
-    return { result, queryClient, toasts: core.notifications.toasts };
+    return { result, unmount, queryClient, toasts: core.notifications.toasts };
   };
 
   beforeEach(() => {
@@ -46,33 +47,47 @@ describe('useResolveReviewItem', () => {
     jest.useRealTimers();
   });
 
-  it('keeps the picked fact and waits until the change is applied', async () => {
+  it('keeps the picked fact and says when the change is applied', async () => {
     jest
       .mocked(getReviewItemOutcome)
       .mockResolvedValueOnce({ outcome: 'resolving' })
       .mockResolvedValueOnce({ outcome: 'resolved' });
+    let finishSending: (response: ResolveReviewItemResponse) => void = () => {};
+    jest.mocked(resolveReviewItem).mockReturnValue(
+      new Promise((resolve) => {
+        finishSending = resolve;
+      })
+    );
     const { result, queryClient, toasts } = setup();
 
     act(() => result.current.resolve(pick));
-    await waitFor(() => expect(result.current.resolving).toEqual(pick));
-    await act(() => jest.advanceTimersByTimeAsync(2000));
+    await waitFor(() => expect(result.current.sending).toEqual([pick]));
+    await act(async () => finishSending({ id: 'p-2' }));
+    await waitFor(() => expect(result.current.sending).toEqual([]));
 
-    await waitFor(() => expect(result.current.resolving).toBeUndefined());
     expect(resolveReviewItem).toHaveBeenCalledWith(expect.anything(), {
       aiIndexId: 'support',
       ...pick,
     });
-    expect(getReviewItemOutcome).toHaveBeenLastCalledWith(expect.anything(), {
-      aiIndexId: 'support',
-      reviewItemId: 'p-2',
-    });
-    expect(toasts.addSuccess).toHaveBeenCalledWith('Review item resolved');
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: contextEngineQueryKeys.aiIndex.reviewItems('support'),
     });
+    await waitFor(() => expect(getReviewItemOutcome).toHaveBeenCalledTimes(1));
+    expect(getReviewItemOutcome).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ aiIndexId: 'support', reviewItemId: 'p-2' })
+    );
+    expect(toasts.addSuccess).not.toHaveBeenCalled();
+
+    await act(() => jest.advanceTimersByTimeAsync(1000));
+
+    await waitFor(() => expect(toasts.addSuccess).toHaveBeenCalledWith('Review item resolved'));
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: contextEngineQueryKeys.aiIndex.listKiPrefix('support'),
     });
+
+    await act(() => jest.advanceTimersByTimeAsync(5000));
+    expect(getReviewItemOutcome).toHaveBeenCalledTimes(2);
   });
 
   it('says why the change was not applied', async () => {
@@ -82,7 +97,6 @@ describe('useResolveReviewItem', () => {
     const { result, queryClient, toasts } = setup();
 
     act(() => result.current.resolve(pick));
-    await act(() => jest.advanceTimersByTimeAsync(1000));
 
     await waitFor(() =>
       expect(toasts.addDanger).toHaveBeenCalledWith({
@@ -100,19 +114,53 @@ describe('useResolveReviewItem', () => {
     const { result, toasts } = setup();
 
     act(() => result.current.resolve(pick));
+    await waitFor(() => expect(getReviewItemOutcome).toHaveBeenCalledTimes(1));
     await act(() => jest.advanceTimersByTimeAsync(30_000));
 
     await waitFor(() =>
       expect(toasts.addInfo).toHaveBeenCalledWith('The change is still being applied')
     );
-    expect(getReviewItemOutcome).toHaveBeenCalledTimes(30);
+    const polls = jest.mocked(getReviewItemOutcome).mock.calls.length;
+
+    await act(() => jest.advanceTimersByTimeAsync(5000));
+    expect(getReviewItemOutcome).toHaveBeenCalledTimes(polls);
+  });
+
+  it('stops following the change once the caller is gone', async () => {
+    jest.mocked(getReviewItemOutcome).mockResolvedValue({ outcome: 'resolving' });
+    const { result, unmount, toasts } = setup();
+
+    act(() => result.current.resolve(pick));
+    await waitFor(() => expect(getReviewItemOutcome).toHaveBeenCalledTimes(1));
+    unmount();
+    jest.mocked(getReviewItemOutcome).mockResolvedValue({ outcome: 'resolved' });
+    await act(() => jest.advanceTimersByTimeAsync(5000));
+
+    expect(getReviewItemOutcome).toHaveBeenCalledTimes(1);
+    expect(toasts.addSuccess).not.toHaveBeenCalled();
+  });
+
+  it('follows two picks at once', async () => {
+    jest
+      .mocked(resolveReviewItem)
+      .mockImplementation(async (_, { reviewItemId }) => ({ id: reviewItemId }));
+    jest.mocked(getReviewItemOutcome).mockResolvedValue({ outcome: 'resolved' });
+    const { result, toasts } = setup();
+
+    act(() => {
+      result.current.resolve(pick);
+      result.current.resolve({ reviewItemId: 'p-9', keepId: 'f-3' });
+    });
+
+    await waitFor(() => expect(toasts.addSuccess).toHaveBeenCalledTimes(2));
+    expect(result.current.sending).toEqual([]);
   });
 
   it('shows why a pick was refused', async () => {
     jest
       .mocked(resolveReviewItem)
       .mockRejectedValue({ body: { message: 'Missing privilege manage_proposals' } });
-    const { result, toasts } = setup();
+    const { result, queryClient, toasts } = setup();
 
     act(() => result.current.resolve(pick));
 
@@ -123,5 +171,9 @@ describe('useResolveReviewItem', () => {
       })
     );
     expect(getReviewItemOutcome).not.toHaveBeenCalled();
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: contextEngineQueryKeys.aiIndex.reviewItems('support'),
+    });
+    expect(result.current.sending).toEqual([]);
   });
 });

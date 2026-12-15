@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { z, lazySchema } from '@kbn/zod/v4';
 import {
   MAX_LISTED_REVIEW_ITEMS,
   type ListReviewItemsResponse,
@@ -51,15 +50,11 @@ const OUTCOMES: Readonly<Record<ProposalOutcome, ReviewItemOutcome>> = {
   closed: 'closed',
 };
 
-const aiIndexOfInputSchema = lazySchema(() => z.object({ ai_index_id: z.string() }));
-
 /** The changed value or conflict of the AI index a proposal carries; merges are not listed. */
 const queuedReviewOf = (proposal: ProposalState, aiIndexId: string): QueuedReview | undefined => {
-  const aiIndex = aiIndexOfInputSchema.safeParse(proposal.actionInput);
   const input = reviewItemInputSchema.safeParse(proposal.actionInput);
-  return aiIndex.success &&
+  return proposal.actionInput.ai_index_id === aiIndexId &&
     input.success &&
-    aiIndex.data.ai_index_id === aiIndexId &&
     input.data.kind !== 'merge'
     ? { proposal, input: input.data }
     : undefined;
@@ -172,16 +167,15 @@ export const resolveReviewItem = async (
       `Review item '${reviewItemId}' no longer waits for a decision`
     );
   }
-  const isPicked =
-    input.keep_id === undefined ? keepId === input.winner_id : keepId === input.keep_id;
-  const id = isPicked
-    ? reviewItemId
-    : await provider.revise({
-        spaceId,
-        request,
-        id: reviewItemId,
-        actionInput: { keep_id: keepId },
-      });
+  const id =
+    keepId === (input.keep_id ?? input.winner_id)
+      ? reviewItemId
+      : await provider.revise({
+          spaceId,
+          request,
+          id: reviewItemId,
+          actionInput: { keep_id: keepId },
+        });
   await provider.approve({ spaceId, request, id });
   return { id };
 };

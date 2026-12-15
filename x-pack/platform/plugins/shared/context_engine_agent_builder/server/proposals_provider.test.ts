@@ -269,11 +269,21 @@ describe('createProposalsProvider', () => {
     });
 
     it('dismisses nothing for a user who may not manage proposals', async () => {
-      assertCanManage.mockRejectedValue(new Error('forbidden'));
+      assertCanManage.mockRejectedValue(new ProposalForbiddenError('Missing manage_proposals'));
 
-      await expect(provider.dismiss(args)).rejects.toThrow('forbidden');
+      await expect(provider.dismiss(args)).rejects.toEqual(
+        new ProposalsError('forbidden', 'Missing manage_proposals')
+      );
 
       expect(releaseGate).not.toHaveBeenCalled();
+    });
+
+    it('says when the proposal was decided in the meantime', async () => {
+      releaseGate.mockRejectedValue(new ProposalConflictError('Proposal [p-1] is not pending'));
+
+      await expect(provider.dismiss(args)).rejects.toEqual(
+        new ProposalsError('conflict', 'Proposal [p-1] is not pending')
+      );
     });
   });
 });

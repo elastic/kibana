@@ -50,10 +50,10 @@ const problemWith = (reviewItem: ReviewItem, items: readonly DreamedKi[]): strin
 
 /** The text the kept item takes in from the others; undefined when it only supersedes them. */
 const textOf = (
-  { kind, text }: ReviewItem,
+  { kind, text, winnerId }: ReviewItem,
   keepId: string | undefined
 ): MaintenanceText | undefined => {
-  if (keepId !== undefined) {
+  if (keepId !== undefined && keepId !== winnerId) {
     return kind === 'merge' ? {} : undefined;
   }
   return kind === 'merge' || text.content !== undefined ? text : undefined;
@@ -84,8 +84,9 @@ const asPersonEdit = (group: MaintenanceGroup, writer: KiWriter): MaintenanceGro
 };
 
 /**
- * Applies what a person decided for a review item. Without `keepId`, the proposed change is
- * applied; with it, that item is kept as written and the others are tombstoned.
+ * Applies what a person decided for a review item. Without `keepId`, or with the winner as
+ * `keepId`, the proposed change is applied; with another item, that item is kept as written and
+ * the others are tombstoned.
  */
 export const applyReviewDecision = async (
   { esClient, reader, aiIndexId, dest, spaceId, writer, abortSignal }: ApplyReviewDecisionParams,

@@ -14,8 +14,6 @@ import { listReviewItems } from '../api/review_items';
 import { contextEngineQueryKeys } from './query_keys';
 import { useKibana } from './use_kibana';
 
-const RESOLVING_REFETCH_MS = 2000;
-
 interface UseReviewItemsResult {
   items: ReviewItemHttp[];
   /** All review items of the AI index, also the ones not listed. */
@@ -38,8 +36,6 @@ export const useReviewItems = (
     queryFn: ({ signal }) => listReviewItems(http, { aiIndexId: aiIndexId ?? '', signal }),
     enabled: enabled && aiIndexId !== undefined,
     retry: false,
-    refetchInterval: (latest) =>
-      latest?.items.some(({ status }) => status === 'resolving') ? RESOLVING_REFETCH_MS : false,
   });
 
   return {

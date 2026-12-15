@@ -190,6 +190,19 @@ describe('applyReviewDecision', () => {
     expect(deletedIds()).toEqual(['f-new']);
   });
 
+  it('applies the proposed change when the item a person chose is the winner', async () => {
+    const result = await decide(
+      held({ kind: 'changed', text: { content: 'Plan is Pro, up from Basic.' } }),
+      'f-new'
+    );
+
+    expect(result).toEqual({ status: 'resolved', keptId: 'f-new', tombstonedIds: ['f-old'] });
+    expect(writtenDocuments()).toEqual([
+      expect.objectContaining({ id: 'f-new', content: 'Plan is Pro, up from Basic.' }),
+    ]);
+    expect(deletedIds()).toEqual(['f-old']);
+  });
+
   it('decides nothing once an item says something else', async () => {
     const reviewItem = held({ kind: 'changed', text: { content: 'Plan is Pro, up from Basic.' } });
     stored.set('f-old', fact('f-old', { content: 'Plan is Free.' }));

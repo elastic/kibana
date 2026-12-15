@@ -44,7 +44,7 @@ import {
 import { MEMORY_DISABLED_MESSAGE } from '../session_memory_client/errors';
 import type { SessionMemoryService } from '../session_memory/types';
 import { resolveSpaceId } from '../utils/resolve_space_id';
-import { handleReadError } from './ai_indices';
+import { handleAiIndexError, handleReadError } from './ai_indices';
 import { aiIndexIdParamsSchema, aiIndexIdSchema } from './schemas/ai_indices_schema';
 import { withContextEngineFeatureFlag } from './with_feature_flag';
 
@@ -76,13 +76,13 @@ const resolveBodySchema = schema.object({
   keep_id: schema.string({ minLength: 1, maxLength: MAX_KI_ID_LENGTH }),
 });
 
-const handleError = (error: unknown, response: KibanaResponseFactory, logger: Logger) =>
+const refusalOf = (error: unknown, response: KibanaResponseFactory) =>
   error instanceof ProposalsError
     ? response.customError({
         statusCode: STATUS_CODES[error.reason],
         body: { message: error.message },
       })
-    : handleReadError(error, response, logger);
+    : undefined;
 
 /** Registers the routes behind the Review items tab of an AI index. */
 export const registerReviewItemRoutes = ({
@@ -96,7 +96,7 @@ export const registerReviewItemRoutes = ({
 }: {
   router: IRouter;
   logger: Logger;
-  getAiIndexService: () => AiIndexService;
+  getAiIndexService: () => Pick<AiIndexService, 'get'>;
   getProposalsProvider: () => ProposalsProvider | undefined;
   getSessionMemoryService: () => Promise<SessionMemoryService>;
   getSpaces: () => Promise<SpacesPluginStart | undefined>;
@@ -150,7 +150,7 @@ export const registerReviewItemRoutes = ({
           );
           return response.ok({ body });
         } catch (error) {
-          return handleError(error, response, logger);
+          return refusalOf(error, response) ?? handleReadError(error, response, logger);
         }
       })
     );
@@ -187,7 +187,7 @@ export const registerReviewItemRoutes = ({
                 body: { message: `AI index '${aiIndexId}' has no review item '${reviewItemId}'` },
               });
         } catch (error) {
-          return handleError(error, response, logger);
+          return refusalOf(error, response) ?? handleReadError(error, response, logger);
         }
       })
     );
@@ -220,13 +220,23 @@ export const registerReviewItemRoutes = ({
             reviewItemId,
             request.body.keep_id
           );
-          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
+          auditLogger.log(
+            aiIndexAuditEvent({
+              action: AiIndexAuditAction.REVIEW_ITEM_RESOLVE,
+              id: aiIndexId,
+              outcome: 'unknown',
+            })
+          );
           return response.ok({ body });
         } catch (error) {
           auditLogger.log(
-            aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId, error })
+            aiIndexAuditEvent({
+              action: AiIndexAuditAction.REVIEW_ITEM_RESOLVE,
+              id: aiIndexId,
+              error,
+            })
           );
-          return handleError(error, response, logger);
+          return refusalOf(error, response) ?? handleAiIndexError(error, response, logger);
         }
       })
     );

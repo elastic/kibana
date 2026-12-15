@@ -6,75 +6,111 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { useMutation, useQueryClient } from '@kbn/react-query';
-import type { ReviewItemOutcomeResponse } from '../../../common/http_api/review_items';
+import { useMutation, useQueries, useQueryClient } from '@kbn/react-query';
+import { useState } from 'react';
+import type {
+  ResolveReviewItemResponse,
+  ReviewItemOutcomeResponse,
+} from '../../../common/http_api/review_items';
 import { getReviewItemOutcome, resolveReviewItem } from '../api/review_items';
 import { getErrorMessage } from '../utils/get_error_message';
 import { contextEngineQueryKeys } from './query_keys';
 import { useKibana } from './use_kibana';
 
 const OUTCOME_POLL_MS = 1000;
-const MAX_OUTCOME_POLLS = 30;
-
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const MAX_OUTCOME_WAIT_MS = 30_000;
 
 interface ResolveReviewItemArgs {
   reviewItemId: string;
   keepId: string;
 }
 
-interface UseResolveReviewItemResult {
-  resolve: (args: ResolveReviewItemArgs) => void;
-  /** The review item and fact of the pick that is being applied. */
-  resolving: ResolveReviewItemArgs | undefined;
+interface StartedChange {
+  id: string;
+  startedAt: number;
 }
 
-/** Keeps the picked fact of a review item, and waits for the change to be applied. */
+interface UseResolveReviewItemResult {
+  resolve: (args: ResolveReviewItemArgs) => void;
+  /** The picks that are being sent. */
+  sending: ResolveReviewItemArgs[];
+}
+
+/** Keeps the picked fact of a review item, and says how the change ended while the caller is mounted. */
 export const useResolveReviewItem = (aiIndexId: string): UseResolveReviewItemResult => {
   const {
     services: { http, notifications },
   } = useKibana();
   const queryClient = useQueryClient();
+  const [sending, setSending] = useState<ResolveReviewItemArgs[]>([]);
+  const [started, setStarted] = useState<StartedChange[]>([]);
 
-  const { mutate, isLoading, variables } = useMutation<
-    ReviewItemOutcomeResponse,
-    Error,
-    ResolveReviewItemArgs
-  >({
-    mutationFn: async ({ reviewItemId, keepId }) => {
-      const { id } = await resolveReviewItem(http, { aiIndexId, reviewItemId, keepId });
-      for (let poll = 0; poll < MAX_OUTCOME_POLLS; poll++) {
-        await wait(OUTCOME_POLL_MS);
-        const outcome = await getReviewItemOutcome(http, { aiIndexId, reviewItemId: id });
-        if (outcome.outcome !== 'resolving') {
-          return outcome;
+  const refreshReviewItems = () =>
+    queryClient.invalidateQueries({
+      queryKey: contextEngineQueryKeys.aiIndex.reviewItems(aiIndexId),
+    });
+
+  const stopFollowing = (id: string) => {
+    setStarted((changes) => changes.filter((change) => change.id !== id));
+    return Promise.all([
+      refreshReviewItems(),
+      queryClient.invalidateQueries({
+        queryKey: contextEngineQueryKeys.aiIndex.listKiPrefix(aiIndexId),
+      }),
+    ]);
+  };
+
+  const report = ({ outcome, error }: ReviewItemOutcomeResponse) => {
+    if (outcome === 'resolved') {
+      notifications.toasts.addSuccess(
+        i18n.translate('xpack.contextEngine.aiIndexDetail.reviewItems.resolvedToast', {
+          defaultMessage: 'Review item resolved',
+        })
+      );
+      return;
+    }
+    if (outcome === 'resolving') {
+      notifications.toasts.addInfo(
+        i18n.translate('xpack.contextEngine.aiIndexDetail.reviewItems.stillResolvingToast', {
+          defaultMessage: 'The change is still being applied',
+        })
+      );
+      return;
+    }
+    notifications.toasts.addDanger({
+      title: i18n.translate('xpack.contextEngine.aiIndexDetail.reviewItems.notAppliedToast', {
+        defaultMessage: 'The change was not applied',
+      }),
+      ...(error !== undefined && { text: error }),
+    });
+  };
+
+  useQueries({
+    queries: started.map(({ id, startedAt }) => ({
+      queryKey: contextEngineQueryKeys.aiIndex.reviewItemOutcome(aiIndexId, id),
+      queryFn: ({ signal }: { signal?: AbortSignal }) =>
+        getReviewItemOutcome(http, { aiIndexId, reviewItemId: id, signal }),
+      refetchInterval: OUTCOME_POLL_MS,
+      retry: false,
+      onSuccess: (latest: ReviewItemOutcomeResponse) => {
+        const isWaiting = Date.now() - startedAt < MAX_OUTCOME_WAIT_MS;
+        if (latest.outcome === 'resolving' && isWaiting) {
+          return;
         }
-      }
-      return { outcome: 'resolving' };
-    },
-    onSuccess: ({ outcome, error }) => {
-      if (outcome === 'resolved') {
-        notifications.toasts.addSuccess(
-          i18n.translate('xpack.contextEngine.aiIndexDetail.reviewItems.resolvedToast', {
-            defaultMessage: 'Review item resolved',
-          })
-        );
-        return;
-      }
-      if (outcome === 'resolving') {
-        notifications.toasts.addInfo(
-          i18n.translate('xpack.contextEngine.aiIndexDetail.reviewItems.stillResolvingToast', {
-            defaultMessage: 'The change is still being applied',
-          })
-        );
-        return;
-      }
-      notifications.toasts.addDanger({
-        title: i18n.translate('xpack.contextEngine.aiIndexDetail.reviewItems.notAppliedToast', {
-          defaultMessage: 'The change was not applied',
-        }),
-        ...(error !== undefined && { text: error }),
-      });
+        report(latest);
+        return stopFollowing(id);
+      },
+      onError: () => stopFollowing(id),
+    })),
+  });
+
+  const { mutate } = useMutation<ResolveReviewItemResponse, Error, ResolveReviewItemArgs>({
+    mutationFn: ({ reviewItemId, keepId }) =>
+      resolveReviewItem(http, { aiIndexId, reviewItemId, keepId }),
+    onMutate: (pick) => setSending((picks) => [...picks, pick]),
+    onSuccess: ({ id }) => {
+      setStarted((changes) => [...changes, { id, startedAt: Date.now() }]);
+      return refreshReviewItems();
     },
     onError: (error) => {
       notifications.toasts.addDanger({
@@ -83,17 +119,11 @@ export const useResolveReviewItem = (aiIndexId: string): UseResolveReviewItemRes
         }),
         text: getErrorMessage(error),
       });
+      return refreshReviewItems();
     },
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: contextEngineQueryKeys.aiIndex.reviewItems(aiIndexId),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: contextEngineQueryKeys.aiIndex.listKiPrefix(aiIndexId),
-        }),
-      ]),
+    onSettled: (_data, _error, pick) =>
+      setSending((picks) => picks.filter((sent) => sent !== pick)),
   });
 
-  return { resolve: mutate, resolving: isLoading ? variables : undefined };
+  return { resolve: mutate, sending };
 };

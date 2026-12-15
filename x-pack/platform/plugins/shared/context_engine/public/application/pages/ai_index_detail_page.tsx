@@ -18,7 +18,8 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { Route, Routes } from '@kbn/shared-ux-router';
 import { css } from '@emotion/react';
 import React, { useEffect, useMemo, useState } from 'react';
-import { useHistory, useLocation, useParams, useRouteMatch } from 'react-router-dom';
+import { Redirect, useHistory, useLocation, useParams, useRouteMatch } from 'react-router-dom';
+import { isDreamingOn } from '../../../common/dreaming';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../common/telemetry';
 import {
   AiIndexCreatedCallout,
@@ -43,6 +44,7 @@ import { useAgentConnection } from '../hooks/use_agent_connection';
 import { useChatAgents } from '../hooks/use_chat_agents';
 import { useSetupPoll } from '../hooks/use_setup_poll';
 import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
+import { useAiIndexDreaming } from '../hooks/use_ai_index_dreaming';
 import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
 import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
@@ -136,7 +138,11 @@ export const AiIndexDetailPage = () => {
     }) !== null;
   const isOverviewTab =
     !isSourcesTab && !isKnowledgeIndicatorsTab && !isReviewItemsTab && !isSettingsTab;
-  const { canShow: showReviewItemsTab } = useReviewItemsAccess();
+  const { canShow: canShowReviewItems } = useReviewItemsAccess();
+  const { dreaming, isLoading: isDreamingLoading } = useAiIndexDreaming(aiIndex?.id ?? '', {
+    enabled: canShowReviewItems && aiIndex !== undefined,
+  });
+  const showReviewItemsTab = canShowReviewItems && isDreamingOn(dreaming);
   const { total: reviewItemsTotal } = useReviewItems(aiIndex?.id, { enabled: showReviewItemsTab });
   const resolvedAiIndexId = aiIndex?.id ?? id ?? '';
 
@@ -547,7 +553,13 @@ export const AiIndexDetailPage = () => {
         {aiIndex ? <KnowledgeDocumentsPanel aiIndex={aiIndex} discoverHref={discoverHref} /> : null}
       </Route>
       <Route path={CONTEXT_ENGINE_PATHS.detailReviewItems} exact>
-        {aiIndex ? <ReviewItemsPanel aiIndexId={aiIndex.id} /> : null}
+        {aiIndex &&
+          !isDreamingLoading &&
+          (showReviewItemsTab ? (
+            <ReviewItemsPanel aiIndexId={aiIndex.id} />
+          ) : (
+            <Redirect to={getAiIndexDetailPath(aiIndex.id)} />
+          ))}
       </Route>
       <Route path={CONTEXT_ENGINE_PATHS.detailSettings} exact>
         <SettingsTab

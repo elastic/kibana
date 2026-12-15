@@ -42,7 +42,7 @@ export const reviewItemInputSchema = lazySchema(() =>
     keep_id: idSchema
       .optional()
       .describe(
-        'The fact or entity to keep as written instead, tombstoning the others. Without it, winner_id is kept and takes the proposed text'
+        'The fact or entity to keep as written instead, tombstoning the others. Without it, or when it is winner_id, winner_id is kept and takes the proposed text'
       ),
     title: z.string().min(1).max(MAX_KI_TITLE_LENGTH).optional(),
     description: z.string().min(1).max(MAX_KI_DESCRIPTION_LENGTH).optional(),
@@ -97,9 +97,9 @@ export const resolveReviewItemStepCommonDefinition: CommonStepDefinition<
       'xpack.contextEngine.workflows.steps.resolveReviewItem.documentation.details',
       {
         defaultMessage:
-          'Without keep_id, the proposed change is applied: winner_id is kept, takes the proposed ' +
-          'text, and the other items are tombstoned. With keep_id, that item is kept as written ' +
-          'and the others are tombstoned. The kept item is marked as edited by a person, so ' +
+          'Without keep_id, or when keep_id is winner_id, the proposed change is applied: ' +
+          'winner_id is kept, takes the proposed text, and the other items are tombstoned. With ' +
+          'another keep_id, that item is kept as written and the others are tombstoned. The kept item is marked as edited by a person, so ' +
           'automation leaves the decision alone. The step fails when an item no longer exists ' +
           'or changed after the change was proposed, or when a relationship that belongs to ' +
           'one user links an item to remove.',

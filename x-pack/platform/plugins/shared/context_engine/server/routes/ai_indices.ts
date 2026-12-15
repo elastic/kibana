@@ -209,7 +209,11 @@ const findAiIndex = async (
   }
 };
 
-const handleAiIndexError = (error: unknown, response: KibanaResponseFactory, logger: Logger) => {
+export const handleAiIndexError = (
+  error: unknown,
+  response: KibanaResponseFactory,
+  logger: Logger
+) => {
   if (
     error instanceof InvalidAiIndexDestError ||
     error instanceof InvalidConnectorSourceError ||

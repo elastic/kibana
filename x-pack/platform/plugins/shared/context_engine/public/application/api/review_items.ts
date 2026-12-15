@@ -33,11 +33,15 @@ export const listReviewItems = (
 /** Reads where a review item stands. */
 export const getReviewItemOutcome = (
   http: HttpStart,
-  { aiIndexId, reviewItemId }: { aiIndexId: string; reviewItemId: string }
+  {
+    aiIndexId,
+    reviewItemId,
+    signal,
+  }: { aiIndexId: string; reviewItemId: string; signal?: AbortSignal }
 ): Promise<ReviewItemOutcomeResponse> =>
   http.get<ReviewItemOutcomeResponse>(
     buildPath(AI_INDEX_REVIEW_ITEM_PATH, { aiIndexId, reviewItemId }),
-    { version: AI_INDEX_INTERNAL_API_VERSION }
+    { version: AI_INDEX_INTERNAL_API_VERSION, ...(signal ? { signal } : {}) }
   );
 
 /** Starts the change that keeps one fact of a review item and removes the others. */

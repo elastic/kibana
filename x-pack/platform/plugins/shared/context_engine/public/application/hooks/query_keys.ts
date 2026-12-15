@@ -18,6 +18,8 @@ export const contextEngineQueryKeys = {
       ['context_engine', 'ai_index', aiIndexId, 'session_memory_exists'] as const,
     reviewItems: (aiIndexId: string) =>
       ['context_engine', 'ai_index', aiIndexId, 'review_items'] as const,
+    reviewItemOutcome: (aiIndexId: string, reviewItemId: string) =>
+      ['context_engine', 'ai_index', aiIndexId, 'review_item_outcome', reviewItemId] as const,
     listKi: (
       aiIndexId: string,
       size: number,

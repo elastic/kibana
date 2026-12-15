@@ -49,10 +49,8 @@ const missingPrivilegesTooltip = i18n.translate(
 export interface ReviewItemCardProps {
   item: ReviewItemHttp;
   canResolve: boolean;
-  /** The fact of this review item a pick keeps, while that pick is being applied. */
+  /** The fact of this review item a pick keeps, while that pick is being sent. */
   resolvingKeepId: string | undefined;
-  /** A pick is being applied, for this review item or another. */
-  isBusy: boolean;
   onKeep: (keepId: string) => void;
 }
 
@@ -70,7 +68,6 @@ const FactPanel = ({
   isPending,
   canResolve,
   resolvingKeepId,
-  isBusy,
   onKeep,
 }: FactPanelProps) => {
   const keepButton = (
@@ -78,7 +75,7 @@ const FactPanel = ({
       size="s"
       fill={isSuggested}
       isLoading={resolvingKeepId === fact.id}
-      isDisabled={!canResolve || !isPending || isBusy}
+      isDisabled={!canResolve || !isPending || resolvingKeepId !== undefined}
       onClick={() => onKeep(fact.id)}
       data-test-subj={`contextReviewItemKeep-${fact.id}`}
     >
@@ -94,7 +91,7 @@ const FactPanel = ({
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
         <EuiFlexItem grow={false} css={factStyle}>
           <EuiTitle size="xxs">
-            <h4>{fact.title}</h4>
+            <h3>{fact.title}</h3>
           </EuiTitle>
         </EuiFlexItem>
         {isSuggested && (

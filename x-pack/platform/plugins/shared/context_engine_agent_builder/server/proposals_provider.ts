@@ -176,13 +176,15 @@ export const createProposalsProvider = (
 
   async dismiss({ id, rationale, spaceId, request }) {
     const { getProposalPrivileges, getProposalsService } = await getProposals();
-    await getProposalPrivileges().assertCanManage(request);
-    await getProposalsService().releaseGate(id, {
-      approved: false,
-      dismissReason: 'other',
-      rationale,
-      spaceId,
-      request,
-    });
+    await orRefused(() => getProposalPrivileges().assertCanManage(request));
+    await orRefused(() =>
+      getProposalsService().releaseGate(id, {
+        approved: false,
+        dismissReason: 'other',
+        rationale,
+        spaceId,
+        request,
+      })
+    );
   },
 });

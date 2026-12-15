@@ -53,7 +53,7 @@ describe('ReviewItemsPanel', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     jest.mocked(useReviewItemsAccess).mockReturnValue({ canShow: true, canResolve: true });
-    jest.mocked(useResolveReviewItem).mockReturnValue({ resolve, resolving: undefined });
+    jest.mocked(useResolveReviewItem).mockReturnValue({ resolve, sending: [] });
   });
 
   it('shows both facts, the suggested one and what keeping it changes it to', () => {
@@ -94,17 +94,24 @@ describe('ReviewItemsPanel', () => {
     expect(screen.getByTestId('contextReviewItemKeep-f-old')).toBeDisabled();
   });
 
-  it('turns the buttons off while a pick is being applied', () => {
+  it('turns off only the buttons of the review item whose pick is being sent', () => {
     jest.mocked(useResolveReviewItem).mockReturnValue({
       resolve,
-      resolving: { reviewItemId: 'p-1', keepId: 'f-new' },
+      sending: [{ reviewItemId: 'p-1', keepId: 'f-new' }],
     });
 
     renderPanel([reviewItem(), reviewItem({ id: 'p-2', items: [{ id: 'f-3', title: 'Other' }] })]);
 
     expect(screen.getByTestId('contextReviewItemKeep-f-new')).toBeDisabled();
     expect(screen.getByTestId('contextReviewItemKeep-f-old')).toBeDisabled();
-    expect(screen.getByTestId('contextReviewItemKeep-f-3')).toBeDisabled();
+    expect(screen.getByTestId('contextReviewItemKeep-f-3')).toBeEnabled();
+  });
+
+  it('titles each fact one level below the panel title', () => {
+    renderPanel([reviewItem()]);
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Review items' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Current plan' })).toBeInTheDocument();
   });
 
   it.each([

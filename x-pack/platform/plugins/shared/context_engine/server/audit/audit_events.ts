@@ -23,6 +23,7 @@ export enum AiIndexAuditAction {
   QUERY = 'ai_index_query',
   DESCRIBE = 'ai_index_describe',
   EXPORT = 'ai_index_export',
+  REVIEW_ITEM_RESOLVE = 'ai_index_review_item_resolve',
 }
 
 type VerbsTuple = [string, string, string];
@@ -45,6 +46,11 @@ const eventVerbs: Record<AiIndexAuditAction, VerbsTuple> = {
   ai_index_query: ['query', 'querying', 'queried'],
   ai_index_describe: ['describe', 'describing', 'described'],
   ai_index_export: ['export', 'exporting', 'exported'],
+  ai_index_review_item_resolve: [
+    'resolve a review item of',
+    'resolving a review item of',
+    'resolved a review item of',
+  ],
 };
 
 const eventTypes: Record<AiIndexAuditAction, string> = {
@@ -61,6 +67,7 @@ const eventTypes: Record<AiIndexAuditAction, string> = {
   ai_index_query: 'access',
   ai_index_describe: 'access',
   ai_index_export: 'access',
+  ai_index_review_item_resolve: 'change',
 };
 
 type AiIndexOnlyAuditAction = Exclude<
