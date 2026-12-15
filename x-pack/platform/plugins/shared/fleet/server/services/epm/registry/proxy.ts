@@ -70,8 +70,8 @@ export function getProxyUrlFromEnv(
   }
   const proxyUrl =
     target.protocol === 'https:'
-      ? env.HTTPS_PROXY ?? env.https_proxy
-      : env.HTTP_PROXY ?? env.http_proxy;
+      ? (env.HTTPS_PROXY ?? env.https_proxy)
+      : (env.HTTP_PROXY ?? env.http_proxy);
   return proxyUrl || undefined;
 }
 
