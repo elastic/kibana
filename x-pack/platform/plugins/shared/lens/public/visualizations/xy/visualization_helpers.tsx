@@ -321,7 +321,7 @@ export function getDescription(state?: XYVisualizationState, layerId?: string) {
   };
 }
 
-export const defaultIcon = IconChartBarStacked;
+const defaultIcon = IconChartBarStacked;
 
 export const supportedDataLayer = {
   type: layerTypes.DATA,

@@ -89,6 +89,15 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconAbuseipdb" */ './specs/abuseipdb/icon')),
   ],
   [
+    '.active_directory',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconActiveDirectory" */ './specs/active_directory/icon'
+        )
+    ),
+  ],
+  [
     '.greynoise',
     lazy(() => import(/* webpackChunkName: "connectorIconGreynoise" */ './specs/greynoise/icon')),
   ],
@@ -209,6 +218,13 @@ export const ConnectorIconsMap: Map<
   [
     '.amazon_s3',
     lazy(() => import(/* webpackChunkName: "connectorIconAmazons3" */ './specs/amazon_s3/icon')),
+  ],
+  [
+    '.amazon_dynamodb',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconAmazonDynamoDB" */ './specs/amazon_dynamodb/icon')
+    ),
   ],
   [
     '.sharepoint-server',
@@ -537,6 +553,11 @@ export const ConnectorIconsMap: Map<
   ['.redis', lazy(() => import(/* webpackChunkName: "connectorIconredis" */ './specs/redis/icon'))],
 
   [
+    '.postgresql',
+    lazy(() => import(/* webpackChunkName: "connectorIconPostgresql" */ './specs/postgresql/icon')),
+  ],
+
+  [
     '.trend_vision_one',
     lazy(
       () =>
@@ -566,6 +587,12 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconpingone" */ './specs/pingone/icon')),
   ],
   [
+    '.forescout_dex',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconforescoutdex" */ './specs/forescout_dex/icon')
+    ),
+  ],
+  [
     '.zscaler',
     lazy(() => import(/* webpackChunkName: "connectorIconzscaler" */ './specs/zscaler/icon')),
   ],
@@ -576,6 +603,19 @@ export const ConnectorIconsMap: Map<
   [
     '.onelogin',
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
+  ],
+  [
+    '.abnormal_security',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconAbnormalSecurity" */ './specs/abnormal_security/icon'
+        )
+    ),
+  ],
+  [
+    '.cisco_fmc',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
   ],
   [
     '.cisco_ftd',
@@ -589,5 +629,18 @@ export const ConnectorIconsMap: Map<
           /* webpackChunkName: "connectorIconMicrosoftEntraId" */ './specs/microsoft_entra_id/icon'
         )
     ),
+  ],
+  ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
+  [
+    '.netskope',
+    lazy(() => import(/* webpackChunkName: "connectorIconnetskope" */ './specs/netskope/icon')),
+  ],
+  [
+    '.supabase',
+    lazy(() => import(/* webpackChunkName: "connectorIconSupabase" */ './specs/supabase/icon')),
+  ],
+  [
+    '.cortex_xdr',
+    lazy(() => import(/* webpackChunkName: "connectorIconCortexXdr" */ './specs/cortex_xdr/icon')),
   ],
 ]);

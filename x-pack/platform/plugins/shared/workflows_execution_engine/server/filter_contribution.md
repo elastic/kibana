@@ -1,41 +1,40 @@
 # Adding New Filters/Tags Guide
 
-This guide covers the complete process of adding custom filters or tags to the templating engine.
+This guide covers the complete process of adding custom filters to the templating engine. Custom
+tags are not supported, see [Custom Tags](#custom-tags).
 
-Adding a new filter/tag requires updates in multiple places:
+Adding a new filter requires updates in multiple places:
 
-1. **Engine registration** (server-side execution)
-2. **UI parsing** (frontend validation — prevents editor errors)
-3. **UI hover evaluation** (frontend expression evaluator — enables hover tooltips)
-4. **Autocompletion** (UI suggestions in Monaco editor)
-5. **Foreach schema awareness** (if the filter changes the output type, e.g. object → array)
-6. **Tests** (server-side and schema tests)
-7. **OSS contribution** (optional, recommended)
+1. **Engine registration** (one place, shared by server-side execution, YAML validation and hover evaluation)
+2. **Autocompletion** (UI suggestions in Monaco editor)
+3. **Foreach schema awareness** (if the filter changes the output type, e.g. object → array)
+4. **Tests** (server-side and schema tests)
+5. **OSS contribution** (optional, recommended)
 
 ## Step 1: Register in the Engine
 
-**File:** [`templating_engine.ts`](./templating_engine.ts)
+**File:** [`create_workflow_liquid_engine.ts`](../../../../../../src/platform/packages/shared/kbn-workflows/common/utils/create_workflow_liquid_engine/create_workflow_liquid_engine.ts)
+
+Every workflow Liquid engine comes from `createWorkflowLiquidEngine`: the server-side templating
+engine, the YAML validation in the editor, and the hover expression evaluator. Register the filter
+once in `registerWorkflowLiquidFilters`, and all of them use the same implementation.
 
 ```typescript
-// x-pack/platform/plugins/shared/workflows_execution_engine/server/templating_engine.ts
+export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void => {
+  // ...the existing filters
 
-constructor() {
-  this.engine = new Liquid({
-    strictFilters: true,
-    strictVariables: false,
-  });
-
-  // Register your custom filter
-  this.engine.registerFilter('my_custom_filter', (value: unknown, ...args: unknown[]): unknown => {
-    // Filter implementation
+  engine.registerFilter('my_custom_filter', (value: unknown, ...args: unknown[]): unknown => {
     if (typeof value !== 'string') {
       return value;
     }
     // Your filter logic here
     return transformedValue;
   });
-}
+};
 ```
+
+Do not build a separate `Liquid` instance to register a filter. Lint allows a liquidjs engine only
+through `createSafeLiquidEngine` of `@kbn/liquid-engine`, which `createWorkflowLiquidEngine` uses.
 
 **Filter Function Signature:**
 ```typescript
@@ -48,7 +47,7 @@ constructor() {
 
 **Example:**
 ```typescript
-this.engine.registerFilter('prefix', (value: unknown, prefix: unknown): unknown => {
+engine.registerFilter('prefix', (value: unknown, prefix: unknown): unknown => {
   if (typeof value !== 'string' || typeof prefix !== 'string') {
     return value;
   }
@@ -58,63 +57,7 @@ this.engine.registerFilter('prefix', (value: unknown, prefix: unknown): unknown 
 // Usage: {{ name | prefix: "Mr. " }}
 ```
 
-## Step 2: Add to UI Liquid Package
-
-The UI uses liquidjs for validation. Register the filter in the validation instance:
-
-```typescript
-// x-pack/platform/plugins/shared/workflows_management/public/features/validate_workflow_yaml/lib/validate_liquid_template.ts
-
-function getLiquidInstance(): Liquid {
-  if (!liquidInstance) {
-    liquidInstance = new Liquid({
-      strictFilters: true,
-      strictVariables: false,
-    });
-    
-    // TODO: This duplicate registration will be refactored to use a single source of truth
-    // for filter registration. Filters should be registered once and shared between
-    // server-side execution and client-side validation.
-    
-    // Register all custom filters (for validation)
-    liquidInstance.registerFilter('json_parse', (value: unknown): unknown => {
-      return value; // No-op for validation
-    });
-    
-    // Add your filter here
-    liquidInstance.registerFilter('my_custom_filter', (value: unknown): unknown => {
-      return value; // No-op for validation
-    });
-  }
-  return liquidInstance;
-}
-```
-
-**Why?** This prevents parsing errors when users type the filter in the UI editor.
-
-## Step 3: Register in the UI Hover Expression Evaluator
-
-The hover tooltip in the YAML editor evaluates template expressions client-side to show live values.
-Custom filters must also be registered here, otherwise hover evaluation falls back to path-only
-resolution and shows incorrect results (or "undefined").
-
-**File:** `x-pack/platform/plugins/shared/workflows_management/public/widgets/workflow_yaml_editor/lib/template_expression/evaluate_expression.ts`
-
-```typescript
-// Register custom filters that match server-side exactly
-liquidEngine.registerFilter('my_custom_filter', (value: unknown): unknown => {
-  // Full implementation (same as server-side) — this runs during hover evaluation
-  if (typeof value !== 'string') {
-    return value;
-  }
-  return transformedValue;
-});
-```
-
-**Why?** Unlike the validation instance (Step 2) which only needs a no-op stub, the hover evaluator
-needs the **real implementation** since it evaluates expressions against actual execution data.
-
-## Step 4: Add to Autocompletion
+## Step 2: Add to Autocompletion
 
 Add your filter to the autocompletion provider:
 
@@ -138,7 +81,7 @@ export const LIQUID_FILTERS = [
 - `insertText`: Snippet for autocompletion (use `${1:placeholder}` for arguments)
 - `example`: Usage example
 
-## Step 5: Update Foreach Schema Awareness (if type-changing)
+## Step 3: Update Foreach Schema Awareness (if type-changing)
 
 If your filter transforms the output type (e.g., `entries` converts an object to an array of `{key, value}` pairs),
 the foreach schema resolver needs to know about it. Otherwise, the editor will show "Expected array for foreach
@@ -161,7 +104,7 @@ that throws `InvalidForeachParameterError`:
 **When is this needed?** Only when the filter changes the type in a way that affects `foreach` iteration
 (e.g., object → array). Filters that preserve the type (e.g., `json_parse`, `upcase`) don't need this.
 
-## Step 6: Write Tests
+## Step 4: Write Tests
 
 Add tests for your filter:
 
@@ -185,7 +128,7 @@ describe('my_custom_filter', () => {
 });
 ```
 
-## Step 7: Contribute to OSS (Optional)
+## Step 5: Contribute to OSS (Optional)
 
 If you want to contribute your filter to the [liquidjs](https://github.com/harttle/liquidjs) project:
 
@@ -197,22 +140,16 @@ If you want to contribute your filter to the [liquidjs](https://github.com/hartt
    - **Update tests** if behavior changed
 
 
-## Adding Custom Tags
+## Custom Tags
 
-Tags follow a similar process but use `registerTag`:
+Custom tags are not supported. The workflow engine keeps only the built-in liquidjs tags in
+`LIQUID_ALLOWED_TAGS`, and its tag list cannot grow after it is created. `registerTag` is not on its
+type, and adding a tag at runtime throws a `TypeError`.
 
-```typescript
-this.engine.registerTag('my_tag', {
-  parse(tagToken, remainTokens) {
-    // Parse tag arguments
-  },
-  render(context, emitter) {
-    // Render tag output
-  },
-});
-```
-
-Tags are more complex than filters. Refer to [liquidjs tag documentation](https://liquidjs.com/tutorials/register-filters-tags.html#register-tags) for details.
+To make a built-in liquidjs tag available, add it to `LIQUID_ALLOWED_TAGS` in
+[`create_workflow_liquid_engine.ts`](../../../../../../src/platform/packages/shared/kbn-workflows/common/utils/create_workflow_liquid_engine/create_workflow_liquid_engine.ts). The tags that load files (`include`, `render` and
+`layout`) cannot be allowed. A new custom tag needs a change to `@kbn/liquid-engine`, see its
+[README](../../../../../../src/platform/packages/shared/kbn-liquid-engine/README.md).
 
 ## Best Practices
 

@@ -73,7 +73,7 @@ export default ({ getService }: FtrProviderContext) => {
           });
           expect(deleteResult).toEqual({ id: createdSchedule.id });
 
-          checkIfScheduleDoesNotExist({
+          await checkIfScheduleDoesNotExist({
             getService,
             id: createdSchedule.id,
             kibanaSpace: kibanaSpace1,
