@@ -10,9 +10,18 @@ import { createMemoryHistory } from 'history';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { EntityInventoryApiClient } from '../../inventory_api/client';
 import { createFixtureEntityInventoryApiClient } from '../../__fixtures__/inventory_client';
-import { createScenarioEntityInventoryApiClient } from '../../__fixtures__/inventory_scenarios';
+import {
+  buildAlertCountsFixture,
+  buildAlertCountsV2Fixture,
+  buildListResponseFixture,
+} from '../../__fixtures__/inventory_data';
+import {
+  buildScenarioListResponse,
+  createScenarioEntityInventoryApiClient,
+} from '../../__fixtures__/inventory_scenarios';
 import { createAppServicesMock, MockEntityInventoryProvider } from '../../mocks';
 import { DEFAULT_TIME_RANGE } from '../constants';
+import { getAlertCountsProblem } from '../utils/alert_counts';
 import { useEntityInventorySearch } from '../context/search_context';
 import { INITIAL_LIST_RESPONSE, useEntityList } from './use_entity_list';
 
@@ -230,6 +239,100 @@ describe('useEntityList', () => {
     await waitFor(() => expect(result.current.result.error).toBe(failWith));
     expect(result.current.result.loading).toBe(false);
     expect(result.current.result.data).toBe(INITIAL_LIST_RESPONSE);
+  });
+});
+
+describe('useEntityList alert counts', () => {
+  const getHostRows = () => {
+    const list = buildScenarioListResponse('host', 'normal');
+    if (!list) {
+      throw new Error('Missing host fixture');
+    }
+    return list.rows;
+  };
+
+  const countOf = (byEntityId: Record<string, number> | undefined, rowIndex: number) =>
+    byEntityId?.[String(getHostRows()[rowIndex]['entity.id'])];
+
+  it('adds the classic and v2 counts of each entity into one count', async () => {
+    const { result } = renderUseEntityList(
+      createScenarioEntityInventoryApiClient({ alertCounts: 'bothSystems' })
+    );
+
+    await waitFor(() => expect(result.current.result.loading).toBe(false));
+
+    const { byEntityId, errors } = result.current.result.data.alertCounts ?? {};
+    // Row 0 has both, row 2 v2 alerts only, row 3 classic alerts only, row 1 none.
+    expect(countOf(byEntityId, 0)).toBe(1 + 1);
+    expect(countOf(byEntityId, 2)).toBe(3);
+    expect(countOf(byEntityId, 3)).toBe(4);
+    expect(countOf(byEntityId, 6)).toBe(3 + 1);
+    expect(countOf(byEntityId, 1)).toBeUndefined();
+    expect(errors).toEqual([]);
+  });
+
+  it('keeps the v2 counts as they came', async () => {
+    const { result } = renderUseEntityList(
+      createScenarioEntityInventoryApiClient({ alertCounts: 'bothSystems' })
+    );
+
+    await waitFor(() => expect(result.current.result.loading).toBe(false));
+
+    expect(result.current.result.data.alertCountsV2).toEqual(
+      buildAlertCountsV2Fixture(getHostRows())
+    );
+  });
+
+  it('shows the classic counts as incomplete when the v2 counts failed', async () => {
+    const { result } = renderUseEntityList(
+      createScenarioEntityInventoryApiClient({ alertCounts: 'v2Failed' })
+    );
+
+    await waitFor(() => expect(result.current.result.loading).toBe(false));
+
+    const { alertCounts, alertCountsV2 } = result.current.result.data;
+    expect(alertCounts?.byEntityId).toEqual(buildAlertCountsFixture(getHostRows()).byEntityId);
+    expect(getAlertCountsProblem(alertCounts)).toBe('incomplete');
+    expect(getAlertCountsProblem(alertCountsV2)).toBe('failed');
+  });
+
+  it('shows the v2 counts as incomplete when the classic counts failed', async () => {
+    const { result } = renderUseEntityList(
+      createScenarioEntityInventoryApiClient({ alertCounts: 'classicFailed' })
+    );
+
+    await waitFor(() => expect(result.current.result.loading).toBe(false));
+
+    const { alertCounts } = result.current.result.data;
+    expect(alertCounts?.byEntityId).toEqual(buildAlertCountsV2Fixture(getHostRows()).byEntityId);
+    expect(getAlertCountsProblem(alertCounts)).toBe('incomplete');
+  });
+
+  it('returns a response without v2 counts as it came', async () => {
+    const hostList = buildListResponseFixture('host');
+    if (!hostList) {
+      throw new Error('Missing host fixture');
+    }
+    const response = { ...hostList, alertCounts: buildAlertCountsFixture(hostList.rows) };
+    const inventoryApi = createClientMock();
+    inventoryApi.getEntities.mockResolvedValue(response);
+    const { result } = renderUseEntityList(inventoryApi);
+
+    await waitFor(() => expect(result.current.result.loading).toBe(false));
+
+    expect(result.current.result.data).toBe(response);
+  });
+
+  it('keeps the same combined response across renders', async () => {
+    const { result, rerender } = renderUseEntityList(
+      createScenarioEntityInventoryApiClient({ alertCounts: 'bothSystems' })
+    );
+    await waitFor(() => expect(result.current.result.loading).toBe(false));
+    const { data } = result.current.result;
+
+    rerender();
+
+    expect(result.current.result.data).toBe(data);
   });
 });
 

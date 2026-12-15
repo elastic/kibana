@@ -10,7 +10,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
-import type { InventoryType } from '@kbn/entity-inventory-plugin/common';
+import type { AlertCounts, InventoryType, ListResponse } from '@kbn/entity-inventory-plugin/common';
 import type { EntityInventoryApiClient } from '../../../inventory_api/client';
 import {
   HOST_TYPE_FIXTURE,
@@ -18,10 +18,15 @@ import {
 } from '../../../__fixtures__/inventory_data';
 import { installIntersectionObserverMock } from '../../../__fixtures__/intersection_observer_mock';
 import type { IntersectionObserverMockControls } from '../../../__fixtures__/intersection_observer_mock';
-import { createScenarioEntityInventoryApiClient } from '../../../__fixtures__/inventory_scenarios';
+import {
+  buildScenarioListResponse,
+  createScenarioEntityInventoryApiClient,
+} from '../../../__fixtures__/inventory_scenarios';
 import type { FixtureScenario } from '../../../__fixtures__/inventory_scenarios';
 import { createAppServicesMock, MockEntityInventoryProvider } from '../../../mocks';
 import { EntityTablePreferencesProvider } from '../../context/entity_table_preferences_context';
+import { ALERT_COUNT_COLUMN_ID } from '../../utils/alert_counts';
+import { getActiveAlertsBadgeLabel } from '../entity_table/translations';
 import { EntitySection } from './entity_section';
 
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
@@ -32,14 +37,20 @@ const renderSection = ({
   onTruncatedChange,
   entityType = HOST_TYPE_FIXTURE,
   getEntityDetails,
+  getEntities: getEntitiesOverride,
 }: {
   scenario: FixtureScenario;
   onTruncatedChange: (truncated: boolean) => void;
   entityType?: InventoryType;
   getEntityDetails?: EntityInventoryApiClient['getEntityDetails'];
+  getEntities?: EntityInventoryApiClient['getEntities'];
 }) => {
   const scenarioClient = createScenarioEntityInventoryApiClient({ scenario });
-  const inventoryApi = getEntityDetails ? { ...scenarioClient, getEntityDetails } : scenarioClient;
+  const inventoryApi = {
+    ...scenarioClient,
+    ...(getEntityDetails && { getEntityDetails }),
+    ...(getEntitiesOverride && { getEntities: getEntitiesOverride }),
+  };
   // Installed before `render` so a request made on mount is counted, and calls through.
   const getEntities = jest.spyOn(inventoryApi, 'getEntities');
   const history = createMemoryHistory();
@@ -111,6 +122,64 @@ describe('EntitySection', () => {
           .getAllByRole('listitem')
           .map(({ textContent }) => textContent)
       ).toEqual(['metrics-kubernetes.state_deployment-* (500): circuit_breaking_exception']);
+    });
+  });
+
+  describe('alert counts', () => {
+    const counts = (byEntityId: Record<string, number>): AlertCounts => ({
+      byEntityId,
+      inMaintenanceByEntityId: {},
+      query: null,
+      errors: [],
+    });
+
+    const getHostList = (): ListResponse => {
+      const list = buildScenarioListResponse('host', 'normal');
+      if (!list) {
+        throw new Error('Missing host fixture');
+      }
+      return list;
+    };
+
+    const renderWithCounts = (
+      list: ListResponse,
+      alertCounts: AlertCounts,
+      alertCountsV2?: AlertCounts
+    ) =>
+      renderSection({
+        scenario: 'normal',
+        onTruncatedChange: jest.fn(),
+        getEntities: async () => ({ ...list, alertCounts, alertCountsV2 }),
+      });
+
+    const getCell = (rowIndex: number, columnId: string) =>
+      document.querySelector(
+        `[data-gridcell-row-index="${rowIndex}"][data-gridcell-column-id="${columnId}"]`
+      );
+
+    const list = getHostList();
+    const [first, second] = [list.rows[5], list.rows[7]];
+    const [firstId, secondId] = [String(first['entity.id']), String(second['entity.id'])];
+
+    it('shows the classic and v2 alerts of an entity as one count, and sorts by it', async () => {
+      renderWithCounts(list, counts({ [firstId]: 2, [secondId]: 4 }), counts({ [firstId]: 3 }));
+
+      expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();
+      expect(getCell(0, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(5));
+      expect(getCell(0, 'host.name')).toHaveTextContent(String(first['host.name']));
+      expect(getCell(1, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(4));
+      expect(getCell(1, 'host.name')).toHaveTextContent(String(second['host.name']));
+    });
+
+    it('shows the classic counts as before when the response has no v2 counts', async () => {
+      renderWithCounts(list, counts({ [firstId]: 2, [secondId]: 4 }));
+
+      expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();
+      expect(getCell(0, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(4));
+      expect(getCell(0, 'host.name')).toHaveTextContent(String(second['host.name']));
+      expect(getCell(1, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(2));
+      expect(getCell(1, 'host.name')).toHaveTextContent(String(first['host.name']));
+      expect(getCell(2, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(0));
     });
   });
 

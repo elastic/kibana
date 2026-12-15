@@ -239,6 +239,21 @@ export const buildAlertCountsFixture = (rows: readonly InventoryRow[]): AlertCou
   errors: [],
 });
 
+/**
+ * Deterministic alerting v2 alert counts for `rows`: every second entity has from 1 to 3 active
+ * alerts, so every sixth entity also has classic alerts and the others only have v2 ones.
+ */
+export const buildAlertCountsV2Fixture = (rows: readonly InventoryRow[]): AlertCounts => ({
+  byEntityId: Object.fromEntries(
+    rows
+      .map((row, index) => [String(row['entity.id']), 1 + (index % 3)] as const)
+      .filter((_, index) => index % 2 === 0)
+  ),
+  inMaintenanceByEntityId: {},
+  query: null,
+  errors: [],
+});
+
 /** Builds the complete list response of `type`, or `undefined` for an unknown type. */
 export const buildListResponseFixture = (type: string): ListResponse | undefined => {
   const fixture = LIST_FIXTURES_BY_TYPE[type];

@@ -11,18 +11,20 @@
  */
 
 import type {
+  AlertCounts,
   ListProbeDiagnostic,
   ListQueryDiagnostic,
   ListResponse,
   SourceError,
 } from '@kbn/entity-inventory-plugin/common';
 import type { EntityInventoryApiClient } from '../inventory_api/client';
-import { LIST_FIXTURES_BY_TYPE, NORMAL_ROW_COUNT } from './inventory_data';
 import {
-  createFixtureEntityInventoryApiClient,
-  throwIfAborted,
-  withRequestedAlertCounts,
-} from './inventory_client';
+  buildAlertCountsFixture,
+  buildAlertCountsV2Fixture,
+  LIST_FIXTURES_BY_TYPE,
+  NORMAL_ROW_COUNT,
+} from './inventory_data';
+import { createFixtureEntityInventoryApiClient, throwIfAborted } from './inventory_client';
 
 /** The list scenarios the scenario client can return. */
 export type FixtureScenario =
@@ -202,9 +204,50 @@ export const buildScenarioListResponse = (
   }
 };
 
+/**
+ * The alert counts a list response carries when the request asks for them: the classic counts
+ * only, as on a stack without alerting v2, or the counts of both systems, one of which may fail.
+ */
+export type AlertCountsScenario = 'classicOnly' | 'bothSystems' | 'v2Failed' | 'classicFailed';
+
+const failedAlertCounts = (indexPattern: string): AlertCounts => ({
+  byEntityId: {},
+  inMaintenanceByEntityId: {},
+  query: null,
+  errors: [{ indexPattern, kind: 'failed', status: 500, reason: 'circuit_breaking_exception' }],
+});
+
+/** Builds the alert counts of `rows` for `scenario`. */
+export const buildScenarioAlertCounts = (
+  rows: ListResponse['rows'],
+  scenario: AlertCountsScenario
+): Pick<ListResponse, 'alertCounts' | 'alertCountsV2'> => {
+  switch (scenario) {
+    case 'classicOnly':
+      return { alertCounts: buildAlertCountsFixture(rows) };
+    case 'bothSystems':
+      return {
+        alertCounts: buildAlertCountsFixture(rows),
+        alertCountsV2: buildAlertCountsV2Fixture(rows),
+      };
+    case 'v2Failed':
+      return {
+        alertCounts: buildAlertCountsFixture(rows),
+        alertCountsV2: failedAlertCounts('.rule-events'),
+      };
+    case 'classicFailed':
+      return {
+        alertCounts: failedAlertCounts('.alerts-*'),
+        alertCountsV2: buildAlertCountsV2Fixture(rows),
+      };
+  }
+};
+
 export interface ScenarioEntityInventoryApiClientOptions {
   /** The list response returned for every known type. Defaults to `normal`. */
   scenario?: FixtureScenario;
+  /** The alert counts of a list response, when the request asks for them. Defaults to `classicOnly`. */
+  alertCounts?: AlertCountsScenario;
   /** When set, every list request rejects with this error. */
   failWith?: Error;
 }
@@ -212,6 +255,7 @@ export interface ScenarioEntityInventoryApiClientOptions {
 /** The fixture client with a chosen list scenario, or with every list request failing. */
 export const createScenarioEntityInventoryApiClient = ({
   scenario = 'normal',
+  alertCounts = 'classicOnly',
   failWith,
 }: ScenarioEntityInventoryApiClientOptions = {}): EntityInventoryApiClient => ({
   ...createFixtureEntityInventoryApiClient(),
@@ -224,6 +268,8 @@ export const createScenarioEntityInventoryApiClient = ({
     if (!response) {
       throw new Error(`Entity type "${type}" not found`);
     }
-    return withRequestedAlertCounts(response, request);
+    return request.includeAlertCounts
+      ? { ...response, ...buildScenarioAlertCounts(response.rows, alertCounts) }
+      : response;
   },
 });
