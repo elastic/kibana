@@ -25,6 +25,7 @@ import {
   formatAgentBuilderErrorMessage,
 } from '@kbn/agent-builder-browser';
 import { KbnInfoCallout } from '@kbn/ui-callout';
+import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useCurrentUser } from '../../../hooks/use_current_user';
@@ -387,6 +388,17 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   // running agent, so they are refused from the moment of send, before the run can be steered.
   const shouldRefuseFiles = isResponseLoading && triggerMode !== ChatTriggerMode.Never;
 
+  // The attachments of the message being answered stay in the list until the answer ends. Only
+  // these are hidden meanwhile, so a file added during the answer shows its tile.
+  const [inFlightAttachments, setInFlightAttachments] = useState<ConversationAttachment[]>([]);
+  const clearInFlightAttachments = useCallback(
+    () => setInFlightAttachments((current) => (current.length > 0 ? [] : current)),
+    []
+  );
+  useEffect(() => {
+    if (!isResponseLoading) clearInFlightAttachments();
+  }, [isResponseLoading, clearInFlightAttachments]);
+
   const {
     uploadingNames,
     loadingFiles,
@@ -402,6 +414,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   } = useAttachmentUploads({
     addErrorToast,
     messageEditorController,
+    inFlightAttachments,
   });
   const refuseFilePaste = (file: File): undefined => {
     addErrorToast(filePasteWhileRunningMessage);
@@ -463,18 +476,18 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     flex-direction: column;
     height: 100%;
   `;
-  // Hide attachments while the message that carries them is being sent
-  const shouldHideAttachments = isResponseLoading;
-
   const shouldCollapseInput = isResponseLoading || hasActiveConversation;
 
   const visibleAttachments = useMemo(() => {
-    if (!attachments || shouldHideAttachments) return [];
-    return attachments.filter((attachment) => {
+    if (!attachments) return [];
+    const pending = isResponseLoading
+      ? removeMatchingAttachments(attachments, inFlightAttachments)
+      : attachments;
+    return pending.filter((attachment) => {
       if ('items' in attachment) return true; // AttachmentGroup — always visible
       return !attachment.hidden;
     });
-  }, [attachments, shouldHideAttachments]);
+  }, [attachments, isResponseLoading, inFlightAttachments]);
 
   const isNewConversation = !conversationId;
   const isThread = useIsThread();
@@ -657,6 +670,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     const restoreRefused = (sentTo: string | undefined) => {
       if (isRefusalHandled) return;
       isRefusalHandled = true;
+      clearInFlightAttachments();
       if (sentTo && sentTo !== sentFrom.conversationId) {
         // A new chat: the page moved to the conversation the send created, so another input
         // shows it. It takes the text and the attachments from there.
@@ -733,6 +747,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     if (onSubmitOverride) {
       onSubmitOverride(content);
     } else {
+      setInFlightAttachments(sentAttachments);
       // A send refused as busy is steered instead, unless it carries what a steer cannot.
       const steerable = steerRefusal === undefined && sentAttachments.length === 0;
       const steerRejected = steerIfBusy(content, {

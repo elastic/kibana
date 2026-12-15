@@ -57,7 +57,7 @@ const getNames = (attachments: ConversationAttachment[] = []): string[] =>
     return (attachment.data as { name?: string }).name ?? '';
   });
 
-const renderUploads = () => {
+const renderUploads = (inFlightAttachments: ConversationAttachment[] = []) => {
   const queryClient = new QueryClient();
   const wrapper = ({ children }: PropsWithChildren) => (
     <QueryClientProvider client={queryClient}>
@@ -69,6 +69,7 @@ const renderUploads = () => {
       uploads: useAttachmentUploads({
         addErrorToast,
         messageEditorController: messageEditorController as never,
+        inFlightAttachments,
       }),
       attachments: useConversationContext().attachments,
       upsertAttachments: useConversationContext().upsertAttachments,
@@ -137,6 +138,31 @@ describe('useAttachmentUploads', () => {
 
     expect(uploadBinary).toHaveBeenCalledWith(expect.objectContaining({ name: 'a.pdf' }));
     expect(getNames(result.current.attachments)).toEqual(['a.pdf', 'b.md']);
+  });
+
+  it('gives a file the name of one that is being answered, without a number', async () => {
+    const sent = { type: 'text', data: { content: 'x', name: 'notes.md' } };
+    const { result } = renderUploads([sent]);
+    act(() => result.current.upsertAttachments?.([sent]));
+
+    paste(result, [createFile('notes.md')]);
+    await waitFor(() => expect(result.current.attachments).toHaveLength(2));
+
+    expect(getNames(result.current.attachments)).toEqual(['notes.md', 'notes.md']);
+  });
+
+  it('numbers a file whose name another file in the input already has', async () => {
+    const { result } = renderUploads();
+    act(() =>
+      result.current.upsertAttachments?.([
+        { type: 'text', data: { content: 'x', name: 'notes.md' } },
+      ])
+    );
+
+    paste(result, [createFile('notes.md')]);
+    await waitFor(() => expect(result.current.attachments).toHaveLength(2));
+
+    expect(getNames(result.current.attachments)).toEqual(['notes.md', 'notes 2.md']);
   });
 
   describe('deleting several chips in one input event', () => {

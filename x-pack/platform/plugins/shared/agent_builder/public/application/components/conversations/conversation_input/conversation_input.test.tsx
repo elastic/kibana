@@ -2021,6 +2021,49 @@ describe('ConversationInput', () => {
     });
   });
 
+  describe('attachments while the answer streams', () => {
+    const sent = { id: 'sent', type: 'text', data: {} };
+    const added = { id: 'added', type: 'text', data: {} };
+    const givenAttachments = (attachments: unknown[]) =>
+      mockedUseConversationContext.mockReturnValue({
+        attachments,
+        upsertAttachments: jest.fn(),
+        removeAttachment: jest.fn(),
+        removeAttachments: jest.fn(),
+        resetAttachments: jest.fn(),
+        isEmbeddedContext: false,
+        conversationActions: {} as never,
+      } as never);
+    const givenResponseLoading = (isResponseLoading: boolean) =>
+      mockedUseConversationStream.mockReturnValue({
+        pendingMessage: undefined,
+        isResuming: false,
+        isResponseLoading,
+      } as never);
+
+    it('hides the attachments of the sent message and shows the ones added meanwhile', () => {
+      givenAttachments([sent]);
+      const { rerender } = renderInput(<ConversationInput />);
+      fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+      givenResponseLoading(true);
+      givenAttachments([sent, added]);
+      rerenderInput(rerender);
+
+      expect(screen.queryByTestId('mock-remove-attachment-sent')).not.toBeInTheDocument();
+      expect(screen.getByTestId('mock-remove-attachment-added')).toBeInTheDocument();
+    });
+
+    it('shows an attachment that was staged before the answer, when no send carried it', () => {
+      givenResponseLoading(true);
+      givenAttachments([added]);
+
+      renderInput(<ConversationInput />);
+
+      expect(screen.getByTestId('mock-remove-attachment-added')).toBeInTheDocument();
+    });
+  });
+
   describe('draft persistence', () => {
     it('hydrates the editor with a saved draft on mount', () => {
       mockedUseInputDraft.mockReturnValue({
