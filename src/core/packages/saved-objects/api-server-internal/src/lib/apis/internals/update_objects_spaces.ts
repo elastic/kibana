@@ -38,6 +38,7 @@ import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal'
 import {
   getBulkOperationError,
   getExpectedVersionProperties,
+  isMgetDoc,
   rawDocExistsInNamespace,
 } from '../utils';
 import { DEFAULT_REFRESH_SETTING } from '../../constants';
@@ -173,11 +174,11 @@ export async function updateObjectsSpaces({
   const authObjects: AuthorizeObjectWithExistingSpaces[] = validObjects.map((element) => {
     const { type, id, esRequestIndex: index } = element.value;
     const preflightResult = index !== undefined ? bulkGetResponse?.body.docs[index] : undefined;
+    const preflightDoc = isMgetDoc(preflightResult) ? preflightResult : undefined;
     return {
       type,
       id,
-      // @ts-expect-error MultiGetHit._source is optional
-      existingNamespaces: preflightResult?._source?.namespaces ?? [],
+      existingNamespaces: preflightDoc?._source?.namespaces ?? [],
     };
   });
 
