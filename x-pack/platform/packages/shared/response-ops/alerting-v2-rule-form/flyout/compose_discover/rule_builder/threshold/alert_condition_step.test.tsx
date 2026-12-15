@@ -1327,4 +1327,108 @@ describe('RuleBuilderAlertConditionStep', () => {
       expect(next.severity?.levels.map((l) => l.severity)).toEqual(['critical', 'medium']);
     });
   });
+
+  describe('histogram casts and COUNT(field)', () => {
+    it('auto-applies exponential_histogram cast when selecting a histogram field', () => {
+      (useDataFields as jest.Mock).mockReturnValue({
+        data: {
+          '@timestamp': { name: '@timestamp', type: 'date' },
+          'transaction.duration.histogram': {
+            name: 'transaction.duration.histogram',
+            type: 'histogram',
+          },
+          'otel.duration': { name: 'otel.duration', type: 'exponential_histogram' },
+        },
+        isError: false,
+        isLoading: false,
+      });
+
+      const onBuilderStateChange = jest.fn();
+      const builderState = makeBuilderState({
+        stats: [{ id: 'stat-1', label: 'p95', aggregation: Aggregation.P95, field: undefined }],
+        alertConditions: [
+          { id: 'cond-1', metric: 'p95', comparator: Comparator.GT, threshold: [1000] },
+        ],
+      });
+
+      render(
+        <Wrapper builderState={builderState} onBuilderStateChange={onBuilderStateChange}>
+          <RuleBuilderAlertConditionStep
+            state={createState()}
+            dispatch={dispatch}
+            services={createMockServices()}
+          />
+        </Wrapper>
+      );
+
+      const fieldCombo = screen.getByTestId('ruleBuilderStatField-0');
+      const input = fieldCombo.querySelector('input')!;
+      fireEvent.focus(input);
+      fireEvent.click(screen.getByText('transaction.duration.histogram'));
+
+      const next = onBuilderStateChange.mock.calls.at(-1)?.[0] as ThresholdFormValues;
+      expect(next.stats[0]).toMatchObject({
+        field: 'transaction.duration.histogram',
+        cast: 'exponential_histogram',
+      });
+    });
+
+    it('clears field and cast when switching aggregation to COUNT, and keeps field picker visible when COUNT already has a field', () => {
+      const onBuilderStateChange = jest.fn();
+      const builderState = makeBuilderState({
+        stats: [
+          {
+            id: 'stat-1',
+            label: 'total',
+            aggregation: Aggregation.COUNT,
+            field: 'transaction.duration.histogram',
+            cast: 'exponential_histogram',
+          },
+        ],
+      });
+
+      const { rerender } = render(
+        <Wrapper builderState={builderState} onBuilderStateChange={onBuilderStateChange}>
+          <RuleBuilderAlertConditionStep
+            state={createState()}
+            dispatch={dispatch}
+            services={createMockServices()}
+          />
+        </Wrapper>
+      );
+
+      expect(screen.getByTestId('ruleBuilderStatField-0')).toBeInTheDocument();
+
+      rerender(
+        <Wrapper
+          builderState={makeBuilderState({
+            stats: [
+              {
+                id: 'stat-1',
+                label: 'p95',
+                aggregation: Aggregation.P95,
+                field: 'transaction.duration.histogram',
+                cast: 'exponential_histogram',
+              },
+            ],
+          })}
+          onBuilderStateChange={onBuilderStateChange}
+        >
+          <RuleBuilderAlertConditionStep
+            state={createState()}
+            dispatch={dispatch}
+            services={createMockServices()}
+          />
+        </Wrapper>
+      );
+
+      fireEvent.change(screen.getByTestId('ruleBuilderStatAgg-0'), {
+        target: { value: Aggregation.COUNT },
+      });
+      const next = onBuilderStateChange.mock.calls.at(-1)?.[0] as ThresholdFormValues;
+      expect(next.stats[0].aggregation).toBe(Aggregation.COUNT);
+      expect(next.stats[0].field).toBeUndefined();
+      expect(next.stats[0].cast).toBeUndefined();
+    });
+  });
 });

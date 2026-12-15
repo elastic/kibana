@@ -22,6 +22,8 @@ import {
 const getTemplateNames = (items: Array<{ rule: { metadata: { name: string } } }>) =>
   items.map((template) => template.rule.metadata.name);
 
+const compareCodePoints = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 /*
  * Rule templates are installed by Fleet packages, so the specs seed the saved
  * objects directly rather than going through a write API.
@@ -47,6 +49,10 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
   apiTest(
     'should return the installed v2 templates with their create-rule payload',
     async ({ apiClient, apiServices }) => {
+      const baseline = await apiClient.get(getFindRuleTemplatesUrl(), { headers: adminHeaders });
+      expect(baseline).toHaveStatusCode(200);
+      const baselineTotal: number = baseline.body.total;
+
       const rule = buildCreateRuleData({
         metadata: {
           name: 'nginx-error-rate',
@@ -62,16 +68,20 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
       const response = await apiClient.get(getFindRuleTemplatesUrl(), { headers: adminHeaders });
 
       expect(response).toHaveStatusCode(200);
-      expect(response.body).toMatchObject({ total: 1, page: 1, per_page: 20 });
-      expect(response.body.items).toHaveLength(1);
-      expect(response.body.items[0]).toMatchObject({ id: 'nginx-error-rate', engine: 'v2', rule });
+      expect(response.body).toMatchObject({ total: baselineTotal + 1, page: 1, per_page: 20 });
+      expect(response.body.items).toHaveLength(Math.min(baselineTotal + 1, 20));
+      const created = response.body.items.find(
+        (item: { id: string }) => item.id === 'nginx-error-rate'
+      );
+      expect(created).toMatchObject({ id: 'nginx-error-rate', engine: 'v2', rule });
     }
   );
 
   apiTest(
     'rule_count: should count the rules created from each template',
     async ({ apiClient, apiServices }) => {
-      for (const id of ['a-template', 'b-template', 'unused-template']) {
+      const seededIds = ['a-template', 'b-template', 'unused-template'];
+      for (const id of seededIds) {
         await apiServices.alertingV2.ruleTemplates.create({
           id,
           attributes: buildRuleTemplateData({ metadata: { name: id } }),
@@ -79,10 +89,17 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
       }
 
       const getRuleCounts = async () => {
-        const response = await apiClient.get(getFindRuleTemplatesUrl(), { headers: adminHeaders });
+        const response = await apiClient.get(
+          getFindRuleTemplatesUrl({ per_page: RULE_TEMPLATE_PER_PAGE_MAX }),
+          { headers: adminHeaders }
+        );
         expect(response).toHaveStatusCode(200);
         const items: Array<{ id: string; rule_count: number }> = response.body.items;
-        return Object.fromEntries(items.map(({ id, rule_count: ruleCount }) => [id, ruleCount]));
+        return Object.fromEntries(
+          items
+            .filter(({ id }) => seededIds.includes(id))
+            .map(({ id, rule_count: ruleCount }) => [id, ruleCount])
+        );
       };
 
       await apiTest.step('is 0 while no rule was created from the templates', async () => {
@@ -130,6 +147,13 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
   apiTest(
     'should exclude templates that do not belong to the v2 engine',
     async ({ apiClient, apiServices }) => {
+      const baseline = await apiClient.get(
+        getFindRuleTemplatesUrl({ per_page: RULE_TEMPLATE_PER_PAGE_MAX }),
+        { headers: adminHeaders }
+      );
+      expect(baseline).toHaveStatusCode(200);
+      const baselineTotal: number = baseline.body.total;
+
       await apiServices.alertingV2.ruleTemplates.create({
         id: 'v2-template',
         attributes: buildRuleTemplateData({ metadata: { name: 'v2-template' } }),
@@ -146,11 +170,17 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
         }),
       });
 
-      const response = await apiClient.get(getFindRuleTemplatesUrl(), { headers: adminHeaders });
+      const response = await apiClient.get(
+        getFindRuleTemplatesUrl({ per_page: RULE_TEMPLATE_PER_PAGE_MAX }),
+        { headers: adminHeaders }
+      );
 
       expect(response).toHaveStatusCode(200);
-      expect(response.body.total).toBe(1);
-      expect(getTemplateNames(response.body.items)).toStrictEqual(['v2-template']);
+      expect(response.body.total).toBe(baselineTotal + 1);
+      const names = getTemplateNames(response.body.items);
+      expect(names).toContain('v2-template');
+      expect(names).not.toContain('legacy-template');
+      expect(names).not.toContain('explicit-v1-template');
     }
   );
 
@@ -292,13 +322,23 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
   apiTest(
     'pagination: should slice results and report the total across pages',
     async ({ apiClient, apiServices }) => {
-      for (let i = 0; i < 5; i++) {
-        const name = `paginated-template-${i}`;
+      const seededNames = Array.from({ length: 5 }, (_, i) => `paginated-template-${i}`);
+      for (const name of seededNames) {
         await apiServices.alertingV2.ruleTemplates.create({
           id: name,
           attributes: buildRuleTemplateData({ metadata: { name } }),
         });
       }
+
+      const fullResponse = await apiClient.get(
+        getFindRuleTemplatesUrl({ per_page: RULE_TEMPLATE_PER_PAGE_MAX }),
+        { headers: adminHeaders }
+      );
+      expect(fullResponse).toHaveStatusCode(200);
+      const allNames = getTemplateNames(fullResponse.body.items);
+      expect(allNames).toStrictEqual(expect.arrayContaining(seededNames));
+      const total = allNames.length;
+      const lastPage = Math.ceil(total / 2);
 
       await apiTest.step('first page returns the first slice', async () => {
         const response = await apiClient.get(getFindRuleTemplatesUrl({ page: 1, per_page: 2 }), {
@@ -306,45 +346,28 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
         });
 
         expect(response).toHaveStatusCode(200);
-        expect(response.body).toMatchObject({ page: 1, per_page: 2, total: 5 });
-        expect(getTemplateNames(response.body.items)).toStrictEqual([
-          'paginated-template-0',
-          'paginated-template-1',
-        ]);
+        expect(response.body).toMatchObject({ page: 1, per_page: 2, total });
+        expect(getTemplateNames(response.body.items)).toStrictEqual(allNames.slice(0, 2));
       });
 
-      await apiTest.step('last page returns the remaining item', async () => {
-        const response = await apiClient.get(getFindRuleTemplatesUrl({ page: 3, per_page: 2 }), {
-          headers: adminHeaders,
-        });
+      await apiTest.step('last page returns the remaining items', async () => {
+        const response = await apiClient.get(
+          getFindRuleTemplatesUrl({ page: lastPage, per_page: 2 }),
+          { headers: adminHeaders }
+        );
 
         expect(response).toHaveStatusCode(200);
-        expect(response.body).toMatchObject({ page: 3, per_page: 2, total: 5 });
-        expect(getTemplateNames(response.body.items)).toStrictEqual(['paginated-template-4']);
+        expect(response.body).toMatchObject({ page: lastPage, per_page: 2, total });
+        expect(getTemplateNames(response.body.items)).toStrictEqual(
+          allNames.slice((lastPage - 1) * 2)
+        );
       });
     }
   );
 
   apiTest('sort: should sort by name ascending by default', async ({ apiClient, apiServices }) => {
-    for (const name of ['c-template', 'a-template', 'b-template']) {
-      await apiServices.alertingV2.ruleTemplates.create({
-        id: name,
-        attributes: buildRuleTemplateData({ metadata: { name } }),
-      });
-    }
-
-    const response = await apiClient.get(getFindRuleTemplatesUrl(), { headers: adminHeaders });
-
-    expect(response).toHaveStatusCode(200);
-    expect(getTemplateNames(response.body.items)).toStrictEqual([
-      'a-template',
-      'b-template',
-      'c-template',
-    ]);
-  });
-
-  apiTest('sort: should sort by name descending', async ({ apiClient, apiServices }) => {
-    for (const name of ['c-template', 'a-template', 'b-template']) {
+    const seededNames = ['c-template', 'a-template', 'b-template'];
+    for (const name of seededNames) {
       await apiServices.alertingV2.ruleTemplates.create({
         id: name,
         attributes: buildRuleTemplateData({ metadata: { name } }),
@@ -352,12 +375,42 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
     }
 
     const response = await apiClient.get(
-      getFindRuleTemplatesUrl({ sort_field: 'name', sort_order: 'desc' }),
+      getFindRuleTemplatesUrl({ per_page: RULE_TEMPLATE_PER_PAGE_MAX }),
       { headers: adminHeaders }
     );
 
     expect(response).toHaveStatusCode(200);
-    expect(getTemplateNames(response.body.items)).toStrictEqual([
+    const names = getTemplateNames(response.body.items);
+    expect(names).toStrictEqual([...names].sort(compareCodePoints));
+    expect(names.filter((name) => seededNames.includes(name))).toStrictEqual([
+      'a-template',
+      'b-template',
+      'c-template',
+    ]);
+  });
+
+  apiTest('sort: should sort by name descending', async ({ apiClient, apiServices }) => {
+    const seededNames = ['c-template', 'a-template', 'b-template'];
+    for (const name of seededNames) {
+      await apiServices.alertingV2.ruleTemplates.create({
+        id: name,
+        attributes: buildRuleTemplateData({ metadata: { name } }),
+      });
+    }
+
+    const response = await apiClient.get(
+      getFindRuleTemplatesUrl({
+        sort_field: 'name',
+        sort_order: 'desc',
+        per_page: RULE_TEMPLATE_PER_PAGE_MAX,
+      }),
+      { headers: adminHeaders }
+    );
+
+    expect(response).toHaveStatusCode(200);
+    const names = getTemplateNames(response.body.items);
+    expect(names).toStrictEqual([...names].sort((a, b) => compareCodePoints(b, a)));
+    expect(names.filter((name) => seededNames.includes(name))).toStrictEqual([
       'c-template',
       'b-template',
       'a-template',
@@ -367,6 +420,13 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
   apiTest(
     'should skip a template whose stored payload is no longer valid',
     async ({ apiClient, apiServices }) => {
+      const baseline = await apiClient.get(
+        getFindRuleTemplatesUrl({ per_page: RULE_TEMPLATE_PER_PAGE_MAX }),
+        { headers: adminHeaders }
+      );
+      expect(baseline).toHaveStatusCode(200);
+      const baselineTotal: number = baseline.body.total;
+
       await apiServices.alertingV2.ruleTemplates.create({
         id: 'valid-template',
         attributes: buildRuleTemplateData({ metadata: { name: 'valid-template' } }),
@@ -379,11 +439,16 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
         attributes: { engine: 'v2', rule: { kind: 'alert' } },
       });
 
-      const response = await apiClient.get(getFindRuleTemplatesUrl(), { headers: adminHeaders });
+      const response = await apiClient.get(
+        getFindRuleTemplatesUrl({ per_page: RULE_TEMPLATE_PER_PAGE_MAX }),
+        { headers: adminHeaders }
+      );
 
       expect(response).toHaveStatusCode(200);
-      expect(getTemplateNames(response.body.items)).toStrictEqual(['valid-template']);
-      expect(response.body.total).toBe(2);
+      const names = getTemplateNames(response.body.items);
+      expect(names).toHaveLength(baselineTotal + 1);
+      expect(names).toContain('valid-template');
+      expect(response.body.total).toBe(baselineTotal + 2);
     }
   );
 
@@ -456,7 +521,7 @@ apiTest.describe('Find rule templates API', { tag: testData.API_ENGINE_TAG }, ()
       });
 
       expect(response).toHaveStatusCode(200);
-      expect(getTemplateNames(response.body.items)).toStrictEqual(['visible-to-readers']);
+      expect(getTemplateNames(response.body.items)).toContain('visible-to-readers');
     }
   );
 

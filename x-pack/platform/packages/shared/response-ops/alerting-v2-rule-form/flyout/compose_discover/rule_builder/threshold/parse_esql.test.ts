@@ -1249,3 +1249,42 @@ describe('parseDiscoverQueryForBuilder', () => {
     });
   });
 });
+
+describe('APM template queries round-trip into threshold builder', () => {
+  const cases = [
+    [
+      'apm-latency',
+      'SET unmapped_fields = "nullify";\nFROM metrics-apm*, apm-*, metrics-*.otel-*\n| WHERE (metricset.name == "transaction" AND metricset.interval == "1m") OR kind == "Server"\n| STATS classic_us = PERCENTILE(transaction.duration.histogram::exponential_histogram, 95), otel_ns = PERCENTILE(duration, 95) BY service.name, service.environment, transaction.type, transaction.name\n| EVAL latency_ms = COALESCE(classic_us / 1000.0, otel_ns / 1000000.0)\n| WHERE latency_ms > 1000',
+    ],
+    [
+      'apm-failed-transaction-rate',
+      'SET unmapped_fields = "nullify";\nFROM metrics-apm*, apm-*, metrics-*.otel-*\n| WHERE (metricset.name == "transaction" AND metricset.interval == "1m") OR kind == "Server"\n| STATS classic_failed = COUNT(transaction.duration.histogram::exponential_histogram) WHERE event.outcome == "failure", classic_total = COUNT(transaction.duration.histogram::exponential_histogram) WHERE event.outcome == "failure" OR event.outcome == "success", otel_failed = COUNT(*) WHERE kind == "Server" AND status.code == "Error", otel_total = COUNT(*) WHERE kind == "Server" AND (status.code == "Error" OR status.code == "Ok") BY service.name, service.environment, transaction.type\n| EVAL failed_rate = (COALESCE(classic_failed, 0) + COALESCE(otel_failed, 0)) * 100.0 / (COALESCE(classic_total, 0) + COALESCE(otel_total, 0))\n| WHERE failed_rate > 5',
+    ],
+    [
+      'apm-error-count',
+      'SET unmapped_fields = "nullify";\nFROM logs-apm*, apm-*, logs-*.otel-*\n| WHERE processor.event == "error" OR attributes.exception.type IS NOT NULL\n| STATS errors = COUNT(*) BY service.name, service.environment\n| WHERE errors > 25',
+    ],
+    [
+      'apm-dependency-latency',
+      'SET unmapped_fields = "nullify";\nFROM metrics-apm*, apm-*, metrics-*.otel-*\n| WHERE (metricset.name == "service_destination" AND metricset.interval == "1m") OR kind == "Client"\n| STATS classic_sum_us = SUM(span.destination.service.response_time.sum.us), classic_count = SUM(span.destination.service.response_time.count), otel_ns = AVG(duration) WHERE kind == "Client" BY service.name, service.environment, span.destination.service.resource\n| EVAL latency_ms = COALESCE(classic_sum_us / (classic_count * 1000.0), otel_ns / 1000000.0)\n| WHERE latency_ms > 500',
+    ],
+    [
+      'apm-dependency-failure-rate',
+      'SET unmapped_fields = "nullify";\nFROM metrics-apm*, apm-*, metrics-*.otel-*\n| WHERE (metricset.name == "service_destination" AND metricset.interval == "1m") OR kind == "Client"\n| STATS classic_failed = SUM(span.destination.service.response_time.count) WHERE event.outcome == "failure", classic_total = SUM(span.destination.service.response_time.count) WHERE event.outcome == "failure" OR event.outcome == "success", otel_failed = COUNT(*) WHERE kind == "Client" AND status.code == "Error", otel_total = COUNT(*) WHERE kind == "Client" AND (status.code == "Error" OR status.code == "Ok") BY service.name, service.environment, span.destination.service.resource\n| EVAL failed_rate = (COALESCE(classic_failed, 0) + COALESCE(otel_failed, 0)) * 100.0 / (COALESCE(classic_total, 0) + COALESCE(otel_total, 0))\n| WHERE failed_rate > 5',
+    ],
+  ] as const;
+
+  it.each(cases)('%s parses and round-trips cleanly', (_id, esql) => {
+    const parsed = parseThresholdEsql(esql);
+    expect(parsed).not.toBeNull();
+    expect(parsed!.queryHeader).toBe('SET unmapped_fields = "nullify";');
+
+    const rebuilt = buildThresholdEsql(parsed!);
+    expect(rebuilt).not.toBe('');
+    expect(parseThresholdEsql(rebuilt)).toMatchObject({
+      queryHeader: parsed!.queryHeader,
+      indexPattern: parsed!.indexPattern,
+      groupByFields: parsed!.groupByFields,
+    });
+  });
+});

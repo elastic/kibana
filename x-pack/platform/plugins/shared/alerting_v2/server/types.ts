@@ -36,6 +36,7 @@ import type { RulesClient, CreateRulesClientOptions } from './lib/rules_client';
 import type { ActionPolicyClient } from './lib/action_policy_client';
 import type { ArtifactTypeDefinition } from './lib/artifact_types';
 import type { BuilderTypeDefinition } from './lib/builder_types';
+import type { RuleTemplateProvider } from './lib/rule_template_providers';
 import type { AlertEventsClient } from './lib/alert_events_client';
 import type { AlertActionsClient } from './lib/alert_actions_client';
 import type { AlertStatusChangedOptIn } from './lib/alert_status_changed';
@@ -68,6 +69,13 @@ export interface AlertingServerSetup {
    * Unregistered types pass through unchanged.
    */
   registerArtifactType(definition: ArtifactTypeDefinition): void;
+
+  /**
+   * Registers a plugin-owned rule template provider. Registered providers are
+   * resolved per request alongside Fleet-installed templates across find, get,
+   * tag aggregation, and install.
+   */
+  registerRuleTemplateProvider(provider: RuleTemplateProvider): void;
 
   /**
    * Opts in to the `alerting.alertStatusChanged` workflow trigger. Until a plugin opts in,

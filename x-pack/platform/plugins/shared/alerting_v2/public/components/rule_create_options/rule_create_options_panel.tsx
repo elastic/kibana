@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   EuiBadge,
+  EuiButtonEmpty,
   EuiCard,
   EuiFlexGroup,
   EuiFlexItem,
@@ -23,6 +24,8 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
+import { RulePresetsPanel } from '../rule_presets/rule_presets_panel';
 import type { CreateOptionItem } from '../create_options';
 import { CreateOptionsPanel } from '../create_options';
 import { useRuleBuilderCreateOptions } from '../../hooks/use_rule_builder_create_options';
@@ -47,6 +50,8 @@ interface RuleCreateOptionsPanelProps {
   onCreateWithAgent: () => void;
   onCreateBuilderRule?: (type: string) => void;
   onBuildSequence?: () => void;
+  /** Enables the "Start from a template" option, which lists the bundled rule templates. */
+  onSelectPreset?: (preset: RuleTemplateResponse) => void;
   legacyRuleTypes?: LegacyRuleTypeItem[];
 }
 
@@ -84,6 +89,19 @@ export const getCreateWithAgentTooltipText = ({
 }: AgentBuilderSkillsRequirements): string | undefined =>
   hasAgentBuilderCapability ? undefined : CREATE_WITH_AGENT_MISSING_PRIVILEGE_TOOLTIP;
 
+const TEMPLATE_TITLE = i18n.translate('xpack.alertingV2.ruleCreateOptionsPanel.templateTitle', {
+  defaultMessage: 'Start from a template',
+});
+const TEMPLATE_DESCRIPTION = i18n.translate(
+  'xpack.alertingV2.ruleCreateOptionsPanel.templateDescription',
+  {
+    defaultMessage: 'Ready-made rules with your space settings pre-filled. Edit before saving.',
+  }
+);
+const TEMPLATE_BACK_LABEL = i18n.translate(
+  'xpack.alertingV2.ruleCreateOptionsPanel.templateBackLabel',
+  { defaultMessage: 'Back to rule types' }
+);
 const SEQUENCE_TITLE = i18n.translate('xpack.alertingV2.ruleCreateOptionsPanel.sequenceTitle', {
   defaultMessage: 'Build a sequence',
 });
@@ -267,9 +285,11 @@ const RuleCreateOptionsFlyoutPanel: React.FC<RuleCreateOptionsPanelProps> = ({
   onCreateWithAgent,
   onCreateBuilderRule,
   onBuildSequence,
+  onSelectPreset,
   legacyRuleTypes,
 }) => {
   const builderOptions = useRuleBuilderCreateOptions();
+  const [showPresets, setShowPresets] = useState(false);
   const areAgentBuilderSkillsAvailable = useAreAgentBuilderSkillsAvailable();
   const createWithAgentTooltipText = getCreateWithAgentTooltipText(
     useAgentBuilderSkillsRequirements()
@@ -292,6 +312,24 @@ const RuleCreateOptionsFlyoutPanel: React.FC<RuleCreateOptionsPanelProps> = ({
       data-test-subj="createWithAgentCard"
     />
   );
+
+  if (showPresets && onSelectPreset) {
+    return (
+      <>
+        <EuiButtonEmpty
+          iconType="chevronSingleLeft"
+          flush="left"
+          size="s"
+          onClick={() => setShowPresets(false)}
+          data-test-subj="rulePresetsBackButton"
+        >
+          {TEMPLATE_BACK_LABEL}
+        </EuiButtonEmpty>
+        <EuiSpacer size="s" />
+        <RulePresetsPanel onSelectPreset={onSelectPreset} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -336,7 +374,7 @@ const RuleCreateOptionsFlyoutPanel: React.FC<RuleCreateOptionsPanelProps> = ({
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
-      {builderOptions.length > 0 ? <RuleBuilderSectionDivider /> : null}
+      {builderOptions.length > 0 || onSelectPreset ? <RuleBuilderSectionDivider /> : null}
       <EuiFlexGroup direction="column" gutterSize="l">
         {builderOptions.map((option) => (
           <EuiFlexItem key={option.type}>
@@ -354,6 +392,22 @@ const RuleCreateOptionsFlyoutPanel: React.FC<RuleCreateOptionsPanelProps> = ({
             />
           </EuiFlexItem>
         ))}
+        {onSelectPreset && (
+          <EuiFlexItem>
+            <EuiCard
+              layout="horizontal"
+              display="plain"
+              titleElement="h3"
+              titleSize="xs"
+              hasBorder={true}
+              title={TEMPLATE_TITLE}
+              description={TEMPLATE_DESCRIPTION}
+              onClick={() => setShowPresets(true)}
+              icon={<EuiIcon type="document" color="text" size="l" aria-hidden={true} />}
+              data-test-subj="createFromTemplateCard"
+            />
+          </EuiFlexItem>
+        )}
       </EuiFlexGroup>
       {legacyRuleTypes && <LegacyRuleTypesSection items={legacyRuleTypes} />}
     </>

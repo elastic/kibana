@@ -78,13 +78,21 @@ apiTest.describe('Get rule template tags API', { tag: testData.API_ENGINE_TAG },
   );
 
   apiTest('returns at most 20 tags ordered by usage', async ({ apiClient, apiServices }) => {
-    for (let i = 0; i < TAGS_RESPONSE_LIMIT + 1; i++) {
+    const baseline = await apiClient.get(getFindRuleTemplatesUrl({ per_page: 1 }), {
+      headers: adminHeaders,
+    });
+    expect(baseline).toHaveStatusCode(200);
+    // Ensure `frequent` strictly outranks any tag carried by plugin-provided templates.
+    const frequentCount = Math.max(2, baseline.body.total + 1);
+    const templateCount = Math.max(TAGS_RESPONSE_LIMIT + 1, frequentCount);
+
+    for (let i = 0; i < templateCount; i++) {
       const id = templateId(`template-${i}`);
       createdTemplateIds.add(id);
       await apiServices.alertingV2.ruleTemplates.create({
         id,
         attributes: buildRuleTemplateData({
-          metadata: { name: id, tags: [`tag-${i}`, ...(i < 2 ? ['frequent'] : [])] },
+          metadata: { name: id, tags: [`tag-${i}`, ...(i < frequentCount ? ['frequent'] : [])] },
         }),
       });
     }

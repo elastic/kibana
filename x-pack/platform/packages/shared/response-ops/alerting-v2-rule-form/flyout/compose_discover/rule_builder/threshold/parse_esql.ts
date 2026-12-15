@@ -66,6 +66,41 @@ const getColumnName = (node: ESQLAstItem): string | null => {
   return null;
 };
 
+const parseFieldAndCast = (node: ESQLAstItem): { field: string; cast?: string } | null => {
+  const candidate = node as {
+    type?: string;
+    castType?: unknown;
+    value?: ESQLAstItem;
+  };
+  if (
+    candidate.type === 'inlineCast' &&
+    typeof candidate.castType === 'string' &&
+    candidate.castType.length > 0 &&
+    candidate.value
+  ) {
+    const field = getColumnName(candidate.value);
+    if (field) {
+      return { field, cast: candidate.castType.toLowerCase() };
+    }
+    return null;
+  }
+
+  const field = getColumnName(node);
+  return field ? { field } : null;
+};
+
+/**
+ * Every source a `FROM` names, joined the way the form holds them. APM templates name two, to
+ * cover classic and OTel data with one rule, so keeping only the first would silently drop data.
+ */
+const parseIndexPattern = (fromCmd: ESQLCommand): string | null => {
+  const patterns = fromCmd.args
+    .filter((arg) => isSource(arg as ESQLSingleAstItem))
+    .map((arg) => (arg as ESQLSingleAstItem & { name: string }).name)
+    .filter((name): name is string => typeof name === 'string' && name.length > 0);
+  return patterns.length > 0 ? patterns.join(', ') : null;
+};
+
 const unwrapSingleItem = (item: ESQLAstItem): ESQLSingleAstItem => {
   if (Array.isArray(item) && item.length === 1) return item[0] as ESQLSingleAstItem;
   return item as ESQLSingleAstItem;
@@ -100,13 +135,14 @@ const parseStatAssignment = (node: ESQLAstItem): StatDefinition | null => {
   if (fnName === 'PERCENTILE' && aggNode.args.length >= 2) {
     const secondArg = aggNode.args[1] as ESQLSingleAstItem;
     const percentile = 'value' in secondArg ? Number(secondArg.value) : null;
-    const field = getColumnName(aggNode.args[0] as ESQLAstItem);
+    const fieldAndCast = parseFieldAndCast(aggNode.args[0] as ESQLAstItem);
     if (percentile === 95)
       return {
         id: generateId(),
         label,
         aggregation: Aggregation.P95,
-        field: field ?? undefined,
+        field: fieldAndCast?.field,
+        ...(fieldAndCast?.cast ? { cast: fieldAndCast.cast } : {}),
         filter,
       };
     if (percentile === 99)
@@ -114,7 +150,8 @@ const parseStatAssignment = (node: ESQLAstItem): StatDefinition | null => {
         id: generateId(),
         label,
         aggregation: Aggregation.P99,
-        field: field ?? undefined,
+        field: fieldAndCast?.field,
+        ...(fieldAndCast?.cast ? { cast: fieldAndCast.cast } : {}),
         filter,
       };
     return null;
@@ -123,13 +160,31 @@ const parseStatAssignment = (node: ESQLAstItem): StatDefinition | null => {
   if (!aggregation) return null;
 
   if (aggregation === Aggregation.COUNT) {
-    return { id: generateId(), label, aggregation, filter };
+    const fieldAndCast =
+      aggNode.args.length > 0 ? parseFieldAndCast(aggNode.args[0] as ESQLAstItem) : null;
+    const hasField = fieldAndCast && fieldAndCast.field !== '*';
+    return {
+      id: generateId(),
+      label,
+      aggregation,
+      ...(hasField ? { field: fieldAndCast.field } : {}),
+      ...(hasField && fieldAndCast.cast ? { cast: fieldAndCast.cast } : {}),
+      filter,
+    };
   }
 
-  const field = aggNode.args.length > 0 ? getColumnName(aggNode.args[0] as ESQLAstItem) : null;
-  if (!field) return null;
+  const fieldAndCast =
+    aggNode.args.length > 0 ? parseFieldAndCast(aggNode.args[0] as ESQLAstItem) : null;
+  if (!fieldAndCast) return null;
 
-  return { id: generateId(), label, aggregation, field, filter };
+  return {
+    id: generateId(),
+    label,
+    aggregation,
+    field: fieldAndCast.field,
+    ...(fieldAndCast.cast ? { cast: fieldAndCast.cast } : {}),
+    filter,
+  };
 };
 
 const parseStatsCommand = (
@@ -440,10 +495,8 @@ export const parseThresholdEsql = (
   const fromCmd = commands[idx];
   if (fromCmd.name !== 'from') return null;
 
-  const sourceArg = fromCmd.args.find((a) => isSource(a as ESQLSingleAstItem));
-  if (!sourceArg) return null;
-  const indexPattern = (sourceArg as ESQLSingleAstItem & { name: string }).name;
-  if (!indexPattern || typeof indexPattern !== 'string') return null;
+  const indexPattern = parseIndexPattern(fromCmd);
+  if (!indexPattern) return null;
   idx++;
 
   // Optional global WHERE
@@ -507,7 +560,13 @@ export const parseThresholdEsql = (
     }
   }
 
+  const queryHeader =
+    root.header && root.header.length > 0
+      ? BasicPrettyPrinter.query({ ...root, commands: [] }).trim()
+      : undefined;
+
   return {
+    ...(queryHeader ? { queryHeader } : {}),
     indexPattern,
     timeField: '@timestamp',
     filterQuery,
@@ -553,10 +612,8 @@ export const parseDiscoverQueryForBuilder = (query: string): ThresholdFormValues
   const fromCmd = commands[0];
   if (fromCmd.name !== 'from') return null;
 
-  const sourceArg = fromCmd.args.find((a) => isSource(a as ESQLSingleAstItem));
-  if (!sourceArg) return null;
-  const indexPattern = (sourceArg as ESQLSingleAstItem & { name: string }).name;
-  if (!indexPattern || typeof indexPattern !== 'string') return null;
+  const indexPattern = parseIndexPattern(fromCmd);
+  if (!indexPattern) return null;
 
   let filterQuery: string | undefined;
   if (commands.length > 1 && commands[1].name === 'where') {

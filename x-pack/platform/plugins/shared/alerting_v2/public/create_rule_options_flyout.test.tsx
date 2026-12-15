@@ -66,6 +66,14 @@ jest.mock('./components/rule_create_options/rule_create_options_flyout', () => (
           data-test-subj="thresholdBtn"
           onClick={() => (props.onCreateBuilderRule as (type: string) => void)('threshold')}
         />
+        <button
+          data-test-subj="templateBtn"
+          onClick={() =>
+            (props.onSelectPreset as ((preset: RuleTemplateResponse) => void) | undefined)?.(
+              mockTemplate
+            )
+          }
+        />
       </div>
     );
   },
@@ -135,8 +143,36 @@ jest.mock('./services/rules_api', () => ({
   })),
 }));
 
+jest.mock('./services/rule_templates_api', () => ({
+  RuleTemplatesApi: jest.fn().mockImplementation(() => ({
+    installRuleTemplate: jest.fn(),
+  })),
+}));
+
+import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 import { CreateRuleOptionsFlyout } from './create_rule_options_flyout';
 import { RulesApi } from './services/rules_api';
+import { RuleTemplatesApi } from './services/rule_templates_api';
+
+const mockTemplate: RuleTemplateResponse = {
+  id: 'apm-latency',
+  engine: 'v2',
+  rule: {
+    kind: 'alert',
+    enabled: true,
+    metadata: {
+      name: 'APM latency threshold',
+      description: 'Transactions are taking longer than they should.',
+      tags: ['apm', 'latency'],
+    },
+    time_field: '@timestamp',
+    schedule: { every: '1m', lookback: '5m' },
+    query: {
+      base: 'FROM metrics-apm* | STATS p95 = PERCENTILE(duration, 95)',
+      breach: { segment: 'WHERE p95 > 1000' },
+    },
+  },
+};
 
 const renderFlyout = (
   props: React.ComponentProps<typeof CreateRuleOptionsFlyout> = { onClose: jest.fn() }
@@ -565,6 +601,49 @@ describe('CreateRuleOptionsFlyout', () => {
         expect.stringContaining('Failed to create rule')
       );
       expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('installs via RuleTemplatesApi when creating from a selected template', async () => {
+      const onClose = jest.fn();
+      const mockCreateRule = jest.fn();
+      const mockInstallRuleTemplate = jest.fn().mockResolvedValue({
+        metadata: { name: 'APM latency threshold' },
+      });
+      (RulesApi as jest.Mock).mockImplementation(() => ({
+        createRule: mockCreateRule,
+      }));
+      (RuleTemplatesApi as jest.Mock).mockImplementation(() => ({
+        installRuleTemplate: mockInstallRuleTemplate,
+      }));
+
+      renderFlyout({ onClose, initialQuery: 'FROM logs-*' });
+      resolveServices(mockServices);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId('templateBtn'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
+      });
+
+      expect(capturedComposeProps.rule).toMatchObject({
+        metadata: { name: 'APM latency threshold' },
+      });
+      expect(capturedComposeProps.initialQuery).toBeUndefined();
+
+      const onCreateRule = capturedComposeProps.onCreateRule as (payload: unknown) => Promise<void>;
+      await act(async () => {
+        await onCreateRule({ metadata: { name: 'APM latency threshold' } });
+      });
+
+      expect(mockInstallRuleTemplate).toHaveBeenCalledWith('apm-latency', {
+        metadata: { name: 'APM latency threshold' },
+      });
+      expect(mockCreateRule).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
 });

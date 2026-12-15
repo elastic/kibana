@@ -32,6 +32,7 @@ import {
 } from '../lib/rule_changes_history';
 import { RulesClient } from '../lib/rules_client';
 import { RulesClientEventOriginToken, RulesClientOptionsToken } from '../lib/rules_client/tokens';
+import { RuleTemplateProviderRegistry } from '../lib/rule_template_providers';
 import { RuleTemplatesClient } from '../lib/rule_templates_client';
 import { SpacesService } from '../lib/services/spaces_service/spaces_service';
 import { RequestSpaceIdToken } from '../lib/services/spaces_service/tokens';
@@ -51,6 +52,7 @@ export function bindClients({ bind }: ContainerModuleLoadOptions) {
   bind(ActionPolicyClient).toSelf().inRequestScope();
   bind(ActionPolicyExecutionHistoryClient).toSelf().inRequestScope();
   bind(ActionPolicyTestService).toSelf().inRequestScope();
+  bind(RuleTemplateProviderRegistry).toSelf().inSingletonScope();
   bind(RuleTemplatesClient).toSelf().inRequestScope();
   bind(ExternalSourceClient).toSelf().inRequestScope();
   bind(ExecutionHistoryClient).toSelf().inRequestScope();

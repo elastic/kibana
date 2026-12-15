@@ -21,6 +21,16 @@ jest.mock('../../hooks/use_are_agent_builder_skills_available', () => ({
   useAgentBuilderSkillsRequirements: () => mockAgentBuilderSkillsRequirements,
 }));
 
+jest.mock('../rule_presets/rule_presets_panel', () => ({
+  RulePresetsPanel: ({ onSelectPreset }: { onSelectPreset: (preset: unknown) => void }) => (
+    <div data-test-subj="mockRulePresetsPanel">
+      <button type="button" onClick={() => onSelectPreset({ id: 'apm-latency' })}>
+        Pick template
+      </button>
+    </div>
+  ),
+}));
+
 const onCreateEsqlRule = jest.fn();
 const onCreateWithAgent = jest.fn();
 const onCreateBuilderRule = jest.fn();
@@ -187,6 +197,49 @@ describe('RuleCreateOptionsPanel', () => {
       renderVertical(false);
 
       expect(screen.queryByTestId('createSequenceRuleCard')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('vertical (flyout) layout template picker card', () => {
+    const onSelectPreset = jest.fn();
+
+    it('opens RulePresetsPanel when "Start from a template" is clicked and navigates back', () => {
+      render(
+        <I18nProvider>
+          <RuleCreateOptionsPanel
+            layout="vertical"
+            onCreateEsqlRule={onCreateEsqlRule}
+            onCreateWithAgent={onCreateWithAgent}
+            onCreateBuilderRule={onCreateBuilderRule}
+            onSelectPreset={onSelectPreset}
+          />
+        </I18nProvider>
+      );
+
+      fireEvent.click(screen.getByTestId('createFromTemplateCard'));
+      expect(screen.getByTestId('mockRulePresetsPanel')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Pick template' }));
+      expect(onSelectPreset).toHaveBeenCalledWith({ id: 'apm-latency' });
+
+      fireEvent.click(screen.getByTestId('rulePresetsBackButton'));
+      expect(screen.queryByTestId('mockRulePresetsPanel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('createFromTemplateCard')).toBeInTheDocument();
+    });
+
+    it('omits the template card when onSelectPreset is not provided', () => {
+      render(
+        <I18nProvider>
+          <RuleCreateOptionsPanel
+            layout="vertical"
+            onCreateEsqlRule={onCreateEsqlRule}
+            onCreateWithAgent={onCreateWithAgent}
+            onCreateBuilderRule={onCreateBuilderRule}
+          />
+        </I18nProvider>
+      );
+
+      expect(screen.queryByTestId('createFromTemplateCard')).not.toBeInTheDocument();
     });
   });
 });
