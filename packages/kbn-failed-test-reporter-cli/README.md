@@ -141,6 +141,29 @@ the failures and a line on where each was last seen, the status by branch (⏭�
 every setup skips it on) and by Scout target, the failures by pipeline when it failed on more than
 one, and issues that mention the same file as possibly related.
 
+### High impact suites
+
+A suite is high impact when, within the report window:
+
+- one of its tests failed 40 builds or more of one branch, or 20% or more of at least 50 builds,
+  pull requests left out. The count is there for busy branches, where a low rate is still many
+  failed builds: 9% of a week of `main` is about 40. Or
+- its tests failed in 100 pull requests or more, on any pipeline. One pull request can break a
+  test itself, a hundred that fail on it don't.
+
+Its issue is labelled `impact:high`, so the suites that fail the most builds stand out from the
+other `failed-test` issues: when the issue is filed, or by the first daily report that finds the
+suite high impact after that. That report comments right away, even when no comment is due, as a
+label alone notifies nobody.
+
+Either way the issue says why, with the numbers that got it the label, in its body when it is
+filed with it and at the end of the comment otherwise: "Adding the `impact:high` label because,
+in the past 7 days, a test failed 42 builds on `main` (threshold: 40) and the suite failed in 107
+pull requests (threshold: 100)."
+
+The label is added once (`report.highImpactAt` in the metadata records the report that did). It is
+not removed when the suite fails less, and not added again when someone removes it.
+
 ### Which issues count as tracking a test
 
 - An open `failed-test` issue about the test (the per-test issues `report_failed_tests` files),
@@ -192,8 +215,8 @@ whole file. A closed one isn't reopened for a block: the block gets an issue of 
   the suite stopped failing on this week.
 - A short comment on where the suite is still flaky is posted when the suite failed since the
   last one, or since the issue was filed, and at least `--comment-cooldown-days` later (default
-  3), or right away when it replaces per-test issues (above). Failures in between are covered by
-  the next comment. It has one line per test that failed
+  3), or right away when it replaces per-test issues or labels the issue `impact:high` (above).
+  Failures in between are covered by the next comment. It has one line per test that failed
   there, even a single one, with the test's own numbers on each branch it's flaky on ("`sorts by
   status`: 4% of builds (18 / 441), last failed […]"), and marks the tests the issue has not shown yet, in its
   body or an earlier comment, as "(newly flaky)". On an issue no report has found flaky before, a
@@ -224,8 +247,9 @@ The body ends with `flaky-test-suite` metadata (`<!-- kibanaCiData = … -->`): 
 title, framework and test ids, the branches its tests failed on (`suite.branches`, pull requests
 left out), the pipelines its file failed on (`suite.pipelines`), and the reports that found it
 flaky (`report.count`, `report.generatedAt`, the last 30 in `report.history`,
-`report.commentedAt` once a comment was posted, and in `report.shownTestIds` the tests the body
-and the comments have shown). This command uses it to recognise its own issues;
+`report.commentedAt` once a comment was posted, in `report.shownTestIds` the tests the body
+and the comments have shown, and `report.highImpactAt` once it was labelled `impact:high`). This
+command uses it to recognise its own issues;
 `elastic/kibana-operations` (`triage/`) reads it too: `/skip` for the `describe` block to skip and
 the branches to skip it on, the failed-test alerts for the pipelines and the report count.
 

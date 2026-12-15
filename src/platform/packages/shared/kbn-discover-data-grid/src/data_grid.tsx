@@ -19,12 +19,13 @@ import { createColumnHelper, metaHelper, tableFeatures, useTable } from '@tansta
 import type { Range, Virtualizer } from '@tanstack/react-virtual';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 
-import type { DataGridApi } from './data_grid_api';
+import type { DataGridApi, DataGridCellAddress } from './data_grid_api';
 import { useDataGridAnnouncements } from './data_grid_announcements';
 import { DataGridCell } from './data_grid_cell';
+import type { DataGridDetailsBoundary } from './data_grid_cell_details';
 import type { DataGridColumn } from './data_grid_column';
 import { getDataGridColumnValue } from './data_grid_column';
-import { getDataGridNavigationIntent } from './data_grid_navigation';
+import { areDataGridCellAddressesEqual, getDataGridNavigationIntent } from './data_grid_navigation';
 import { DEFAULT_DATA_GRID_ROW_HEIGHT, getDataGridStyles } from './data_grid.styles';
 import { useDataGridColumnLayout } from './use_data_grid_column_layout';
 import { useDataGridFocus } from './use_data_grid_focus';
@@ -207,6 +208,8 @@ export const DataGrid = <TRow extends object>({
     liveRegion,
     contentEntryHint,
     contentEntryHintId,
+    detailsEntryHint,
+    detailsEntryHintId,
     announceCopySuccess,
     announceCopyFailure,
     announceCommandFailure,
@@ -252,6 +255,27 @@ export const DataGrid = <TRow extends object>({
   const virtualRows = rowVirtualizer.getVirtualItems();
 
   useImperativeHandle(apiRef, () => focus.api, [focus.api]);
+
+  const [detailsCell, setDetailsCell] = useState<DataGridCellAddress | null>(null);
+  if (detailsCell && !areDataGridCellAddressesEqual(detailsCell, focus.activeCell)) {
+    setDetailsCell(null);
+  }
+
+  // Details stay inside the grid's body, below its sticky header and clear of its scrollbars, and
+  // an expanded actions toolbar stays inside its inline range.
+  const getDetailsBoundary = useCallback((): DataGridDetailsBoundary | undefined => {
+    const gridElement = scrollContainerRef.current;
+    if (!gridElement) {
+      return undefined;
+    }
+    const { top, left } = gridElement.getBoundingClientRect();
+    return {
+      top: top + headerHeight,
+      right: left + gridElement.clientWidth,
+      bottom: top + gridElement.clientHeight,
+      left,
+    };
+  }, [headerHeight]);
 
   const { getResizeHandlers, isColumnResizable } = useDataGridColumnLayout({
     columns,
@@ -453,14 +477,19 @@ export const DataGrid = <TRow extends object>({
                         rowIds={rowIds}
                         columnIds={columnIds}
                         activeCell={focus.activeCell}
+                        isDetailsOpen={areDataGridCellAddressesEqual(detailsCell, address)}
                         cellStyles={styles.cell}
                         focusCell={focus.focusCell}
                         registerCell={focus.registerCell}
                         activateFocusedCell={focus.activateFocusedCell}
+                        setDetailsCell={setDetailsCell}
+                        getDetailsBoundary={getDetailsBoundary}
+                        detailsContainerRef={scrollContainerRef}
                         announceCopySuccess={announceCopySuccess}
                         announceCopyFailure={announceCopyFailure}
                         announceCellContentEntered={announceCellContentEntered}
                         contentEntryHintId={contentEntryHintId}
+                        detailsEntryHintId={detailsEntryHintId}
                       />
                     );
                   })}
@@ -473,6 +502,7 @@ export const DataGrid = <TRow extends object>({
       </OverrideCopiedTabularContent>
       {liveRegion}
       {contentEntryHint}
+      {detailsEntryHint}
     </>
   );
 };

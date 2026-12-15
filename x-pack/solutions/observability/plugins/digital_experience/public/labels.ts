@@ -68,6 +68,19 @@ export const loadTimeLabel = (percentile: number): string =>
     values: { percentile },
   });
 
+export const FIRST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.firstSeen.label', {
+  defaultMessage: 'First seen',
+});
+
+export const VERSION_LABEL = i18n.translate('xpack.digitalExperience.version.label', {
+  defaultMessage: 'Version',
+});
+
+export const JS_ERRORS_PER_PAGE_LOAD_LABEL = i18n.translate(
+  'xpack.digitalExperience.jsErrorsPerPageLoad.label',
+  { defaultMessage: 'JS errors per page load' }
+);
+
 export const LAST_SEEN_LABEL = i18n.translate('xpack.digitalExperience.lastSeen.label', {
   defaultMessage: 'Last seen',
 });
@@ -165,6 +178,10 @@ export const APPLICATION_TAB_LABELS: Record<ApplicationTabId, string> = {
 
 export const CREATE_ALERT_LABEL = i18n.translate('xpack.digitalExperience.alerts.createAction', {
   defaultMessage: 'Create alert',
+});
+
+export const CREATE_SLO_LABEL = i18n.translate('xpack.digitalExperience.slos.createAction', {
+  defaultMessage: 'Create SLO',
 });
 
 /** The header action that opens a page's events in Discover. */

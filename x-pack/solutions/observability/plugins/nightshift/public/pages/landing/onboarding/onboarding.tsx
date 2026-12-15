@@ -6,7 +6,7 @@
  */
 
 import { css } from '@emotion/react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import {
   EuiButton,
@@ -17,9 +17,15 @@ import {
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import { NightshiftHeader } from '../header';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_DETAILS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../common/ebt_constants';
 import { useFlyoutShareUrlCustomAction } from '../../../components/ui/flyout_share_url_button';
 import {
   buildNightshiftInvestigationFlyoutShareUrl,
@@ -171,6 +177,19 @@ export function NightshiftOnboarding({
           ? 'automate'
           : 'investigate';
 
+  const stepActionRef = useRef<HTMLButtonElement | null>(null);
+  const previousStep = useRef(step);
+  useEffect(() => {
+    if (previousStep.current === step) {
+      return;
+    }
+    previousStep.current = step;
+    if (document.activeElement && document.activeElement !== document.body) {
+      return;
+    }
+    stepActionRef.current?.focus();
+  }, [step]);
+
   const isEnableCard = step === 'enable' && !isInitialLoading;
 
   const selectedInvestigationId = useMemo(
@@ -300,6 +319,8 @@ export function NightshiftOnboarding({
     step === 'addData' ? (
       hasTelemetrySource && (
         <EuiButton
+          key={step}
+          buttonRef={stepActionRef}
           fill
           fullWidth
           size="s"
@@ -307,12 +328,19 @@ export function NightshiftOnboarding({
           iconSide="right"
           onClick={() => setStepOverride('connectSources')}
           data-test-subj="nightshiftOnboardingAddDataProceedButton"
+          {...getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.PROCEED_ONBOARDING,
+            element: NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_STEPS,
+            detail: step,
+          })}
         >
           {PROCEED_LABEL}
         </EuiButton>
       )
     ) : step === 'connectSources' ? (
       <EuiButton
+        key={step}
+        buttonRef={stepActionRef}
         fill={hasAdditionalSource}
         fullWidth
         size="s"
@@ -326,6 +354,11 @@ export function NightshiftOnboarding({
             : returnToSuggestions
         }
         data-test-subj="nightshiftOnboardingConnectSourcesProceedButton"
+        {...getEbtProps({
+          action: NIGHTSHIFT_EBT_ACTIONS.PROCEED_ONBOARDING,
+          element: NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_STEPS,
+          detail: step,
+        })}
       >
         {hasAdditionalSource ? PROCEED_LABEL : SKIP_LABEL}
       </EuiButton>
@@ -348,24 +381,38 @@ export function NightshiftOnboarding({
         )
       ) : (
         <EuiButton
+          key={step}
+          buttonRef={stepActionRef}
           fullWidth
           size="s"
           iconType="sortRight"
           iconSide="right"
           onClick={() => setStepOverride(undefined)}
           data-test-subj="nightshiftOnboardingProceedToAutomationButton"
+          {...getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.PROCEED_ONBOARDING,
+            element: NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_STEPS,
+            detail: step,
+          })}
         >
           {SKIP_LABEL}
         </EuiButton>
       )
     ) : step === 'automate' ? (
       <EuiButton
+        key={step}
+        buttonRef={stepActionRef}
         fullWidth
         size="s"
         fill={hasAutomation}
         iconType={hasAutomation ? 'check' : 'sortRight'}
         iconSide={hasAutomation ? 'left' : 'right'}
         onClick={onFinish}
+        {...getEbtProps({
+          action: NIGHTSHIFT_EBT_ACTIONS.FINISH_ONBOARDING,
+          element: NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_STEPS,
+          detail: hasAutomation ? NIGHTSHIFT_EBT_DETAILS.DONE : NIGHTSHIFT_EBT_DETAILS.SKIPPED,
+        })}
         data-test-subj={
           hasAutomation ? 'nightshiftOnboardingDoneButton' : 'nightshiftOnboardingFinishButton'
         }

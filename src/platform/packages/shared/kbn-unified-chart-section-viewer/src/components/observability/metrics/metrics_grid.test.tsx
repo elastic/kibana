@@ -1164,6 +1164,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p90',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}
@@ -1183,6 +1184,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p95',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}
@@ -1205,6 +1207,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p90',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}
@@ -1220,10 +1223,45 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p90',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           },
         })
+      );
+    });
+
+    const renderWithShowExemplars = (showExemplars: boolean) =>
+      render(
+        <MetricsExperienceStateProvider
+          profileId="test-profile"
+          gridSettings={{ ...METRICS_GRID_SETTINGS_DEFAULTS, showExemplars }}
+        >
+          <MetricsGrid {...defaultProps} discoverFetch$={discoverFetch$} />
+        </MetricsExperienceStateProvider>
+      );
+
+    // The provider id is spelled out instead of imported, so renaming it on either side of
+    // `@kbn/metrics-exemplars-common` fails here rather than silently breaking the switch.
+    it('tells Lens to draw exemplars when showExemplars is on', () => {
+      renderWithShowExemplars(true);
+
+      expect(Chart).toHaveBeenCalledWith(
+        expect.objectContaining({
+          xyOverlayProviders: { 'metricsExemplars.exemplars': true },
+        }),
+        expect.anything()
+      );
+    });
+
+    it('tells Lens to hide exemplars when showExemplars is off', () => {
+      renderWithShowExemplars(false);
+
+      expect(Chart).toHaveBeenCalledWith(
+        expect.objectContaining({
+          xyOverlayProviders: { 'metricsExemplars.exemplars': false },
+        }),
+        expect.anything()
       );
     });
   });
@@ -1296,6 +1334,7 @@ describe('MetricsGrid', () => {
     const distributionGridSettings = {
       ...METRICS_GRID_SETTINGS_DEFAULTS,
       histogramVisualization: 'lnsHeatmap' as const,
+      showExemplars: false,
     };
 
     const renderMetricsGridWithHistDistributions = (props: Partial<MetricsGridProps> = {}) =>
@@ -1326,6 +1365,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p95',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}

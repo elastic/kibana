@@ -43,7 +43,7 @@ describe('queryProposalPills', () => {
       'status IN ("pending", "executing") AND category IN (?category0, ?category1)'
     );
     expect(query).toContain(
-      'status IN ("succeeded", "failed", "expired", "no_action") AND decidedAt >= NOW() - 72 hours'
+      'status IN ("succeeded", "failed", "expired", "aborted", "no_action") AND decidedAt >= NOW() - 72 hours'
     );
     expect(query).toContain('supersededBy IS NULL');
     expect(params).toEqual([
