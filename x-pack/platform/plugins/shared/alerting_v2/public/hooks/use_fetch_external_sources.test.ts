@@ -8,7 +8,7 @@
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import type { ExternalSourceResponse } from '@kbn/alerting-v2-schemas';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '../constants';
-import { fetchImports } from './use_fetch_imports';
+import { fetchExternalSources } from './use_fetch_external_sources';
 
 const externalSource = (id: string): ExternalSourceResponse => ({
   id,
@@ -23,12 +23,12 @@ const externalSource = (id: string): ExternalSourceResponse => ({
   updated_at: '2026-01-01T00:00:00.000Z',
 });
 
-describe('fetchImports', () => {
-  it('maps the external sources to import list items', async () => {
+describe('fetchExternalSources', () => {
+  it('maps the external sources to list items', async () => {
     const http = httpServiceMock.createStartContract();
     http.get.mockResolvedValue({ items: [externalSource('1')], total: 1, page: 1, per_page: 100 });
 
-    await expect(fetchImports(http)).resolves.toEqual([
+    await expect(fetchExternalSources(http)).resolves.toEqual([
       { id: '1', name: 'Source 1', type: 'datadog', connectorId: 'connector-1' },
     ]);
     expect(http.get).toHaveBeenCalledTimes(1);
@@ -41,7 +41,7 @@ describe('fetchImports', () => {
     const http = httpServiceMock.createStartContract();
     http.get.mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 });
 
-    await expect(fetchImports(http)).resolves.toEqual([]);
+    await expect(fetchExternalSources(http)).resolves.toEqual([]);
     expect(http.get).toHaveBeenCalledTimes(1);
   });
 
@@ -56,9 +56,9 @@ describe('fetchImports', () => {
       })
       .mockResolvedValueOnce({ items: [externalSource('3')], total: 3, page: 2, per_page: 100 });
 
-    const imports = await fetchImports(http);
+    const sources = await fetchExternalSources(http);
 
-    expect(imports.map(({ id }) => id)).toEqual(['1', '2', '3']);
+    expect(sources.map(({ id }) => id)).toEqual(['1', '2', '3']);
     expect(http.get).toHaveBeenCalledTimes(2);
     expect(http.get).toHaveBeenLastCalledWith(ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH, {
       query: { page: 2, per_page: 100, sort_field: 'name', sort_order: 'asc' },
@@ -71,7 +71,7 @@ describe('fetchImports', () => {
       .mockResolvedValueOnce({ items: [externalSource('1')], total: 2, page: 1, per_page: 100 })
       .mockResolvedValueOnce({ items: [], total: 2, page: 2, per_page: 100 });
 
-    await expect(fetchImports(http)).resolves.toHaveLength(1);
+    await expect(fetchExternalSources(http)).resolves.toHaveLength(1);
     expect(http.get).toHaveBeenCalledTimes(2);
   });
 });

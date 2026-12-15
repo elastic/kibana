@@ -19,7 +19,7 @@ const isUsablePublicBaseUrl = (value: string | undefined): value is string =>
  * built on `server.publicBaseUrl` when that is set, and otherwise on the origin of the current
  * page, so the copied URL is absolute either way.
  */
-export const buildImportWebhookUrl = ({
+export const buildExternalSourceWebhookUrl = ({
   basePath,
   origin,
   type,

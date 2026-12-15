@@ -12,9 +12,9 @@ import { i18n } from '@kbn/i18n';
 import type { ExternalSourceResponse, FindExternalSourcesResponse } from '@kbn/alerting-v2-schemas';
 import { MAX_PER_PAGE } from '@kbn/alerting-v2-schemas';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '../constants';
-import { importKeys } from './query_key_factory';
+import { externalSourceKeys } from './query_key_factory';
 
-export interface ImportListItem {
+export interface ExternalSourceListItem {
   id: string;
   name: string;
   type: ExternalSourceResponse['type'];
@@ -30,7 +30,7 @@ const fetchExternalSourcesPage = (
   });
 
 /** Returns every external source of the current space, reading the list API page by page. */
-export const fetchImports = async (http: HttpStart): Promise<ImportListItem[]> => {
+export const fetchExternalSources = async (http: HttpStart): Promise<ExternalSourceListItem[]> => {
   let page = 1;
   let response = await fetchExternalSourcesPage(http, page);
   const sources: ExternalSourceResponse[] = [...response.items];
@@ -49,19 +49,19 @@ export const fetchImports = async (http: HttpStart): Promise<ImportListItem[]> =
   }));
 };
 
-/** Loads the imports of the current space: its external sources. */
-export const useFetchImports = () => {
+/** Loads the external sources of the current space. */
+export const useFetchExternalSources = () => {
   const http = useService(CoreStart('http'));
   const { toasts } = useService(CoreStart('notifications'));
 
-  return useQuery<ImportListItem[], Error>({
-    queryKey: importKeys.list(),
-    queryFn: () => fetchImports(http),
+  return useQuery<ExternalSourceListItem[], Error>({
+    queryKey: externalSourceKeys.list(),
+    queryFn: () => fetchExternalSources(http),
     refetchOnWindowFocus: false,
     onError: (error: Error) => {
       toasts.addError(error, {
-        title: i18n.translate('xpack.alertingV2.imports.list.fetchError', {
-          defaultMessage: 'Failed to load imports',
+        title: i18n.translate('xpack.alertingV2.externalSources.list.fetchError', {
+          defaultMessage: 'Failed to load external sources',
         }),
       });
     },

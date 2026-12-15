@@ -6,7 +6,7 @@
  */
 
 import type { IBasePath } from '@kbn/core-http-browser';
-import { buildImportWebhookUrl } from './build_import_webhook_url';
+import { buildExternalSourceWebhookUrl } from './build_external_source_webhook_url';
 
 const createBasePath = ({
   current,
@@ -25,8 +25,12 @@ const createBasePath = ({
   publicBaseUrl,
 });
 
-describe('buildImportWebhookUrl', () => {
-  const params = { origin: 'http://localhost:5601', type: 'datadog', connectorId: 'abc/1' } as const;
+describe('buildExternalSourceWebhookUrl', () => {
+  const params = {
+    origin: 'http://localhost:5601',
+    type: 'datadog',
+    connectorId: 'abc/1',
+  } as const;
 
   it('builds the URL on the public base URL when it is set', () => {
     const basePath = createBasePath({
@@ -35,7 +39,7 @@ describe('buildImportWebhookUrl', () => {
       publicBaseUrl: 'https://kibana.example.com',
     });
 
-    expect(buildImportWebhookUrl({ ...params, basePath })).toBe(
+    expect(buildExternalSourceWebhookUrl({ ...params, basePath })).toBe(
       'https://kibana.example.com/api/actions/events/.datadog/abc%2F1'
     );
   });
@@ -43,7 +47,7 @@ describe('buildImportWebhookUrl', () => {
   it('falls back to the page origin and the server base path without a public base URL', () => {
     const basePath = createBasePath({ current: '/prefix', serverBasePath: '/prefix' });
 
-    expect(buildImportWebhookUrl({ ...params, basePath })).toBe(
+    expect(buildExternalSourceWebhookUrl({ ...params, basePath })).toBe(
       'http://localhost:5601/prefix/api/actions/events/.datadog/abc%2F1'
     );
   });
@@ -51,7 +55,7 @@ describe('buildImportWebhookUrl', () => {
   it('treats a public base URL of "/" as not set', () => {
     const basePath = createBasePath({ current: '', serverBasePath: '', publicBaseUrl: '/' });
 
-    expect(buildImportWebhookUrl({ ...params, basePath })).toBe(
+    expect(buildExternalSourceWebhookUrl({ ...params, basePath })).toBe(
       'http://localhost:5601/api/actions/events/.datadog/abc%2F1'
     );
   });
@@ -63,7 +67,7 @@ describe('buildImportWebhookUrl', () => {
       publicBaseUrl: 'https://kibana.example.com',
     });
 
-    expect(buildImportWebhookUrl({ ...params, basePath })).toBe(
+    expect(buildExternalSourceWebhookUrl({ ...params, basePath })).toBe(
       'https://kibana.example.com/s/team/api/actions/events/.datadog/abc%2F1'
     );
   });

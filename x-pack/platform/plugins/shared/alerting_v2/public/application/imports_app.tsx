@@ -9,7 +9,7 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { Route, Routes } from '@kbn/shared-ux-router';
 import { Redirect, useRouteMatch } from 'react-router-dom';
-import { ImportsPage } from '../pages/external_sources_page/imports_page';
+import { ExternalSourcesPage } from '../pages/external_sources_page/external_sources_page';
 import { useAlertingV2ExperimentalFeatures } from '../hooks/use_alerting_v2_experimental_features';
 import { useBreadcrumbs } from '../hooks/use_breadcrumbs';
 import { RequireAlertingPrivilege } from '../components/require_alerting_privilege';
@@ -35,7 +35,7 @@ export const ImportsApp = () => {
     <RequireAlertingPrivilege features={['alerts']} pageName={pageName}>
       <Routes>
         <Route exact path={path}>
-          <ImportsPage />
+          <ExternalSourcesPage />
         </Route>
       </Routes>
     </RequireAlertingPrivilege>
