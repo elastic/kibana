@@ -41,11 +41,9 @@ export const applyGrouping = ({
 }: ApplyGroupingParams): ApplyGroupingResult => {
   const eprPackages = items.filter(isEprPackage);
   const { groups, ungrouped } = groupIntegrations(eprPackages);
-  // Custom integrations (UI links) are never grouped.
-  const ungroupedItems: Array<PackageListItem | CustomIntegration> = [
-    ...items.filter((item) => !isEprPackage(item)),
-    ...ungrouped,
-  ];
+  // Custom integrations (UI links) are never grouped. Keep the input order.
+  const ungroupedEpr = new Set<PackageListItem | CustomIntegration>(ungrouped);
+  const ungroupedItems = items.filter((item) => !isEprPackage(item) || ungroupedEpr.has(item));
 
   const collectionCards: IntegrationCardItem[] = [];
 

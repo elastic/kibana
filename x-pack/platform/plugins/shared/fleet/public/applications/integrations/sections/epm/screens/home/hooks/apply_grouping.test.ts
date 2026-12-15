@@ -60,6 +60,14 @@ describe('applyGrouping', () => {
     expect(result.ungroupedItems).toContain(customInt);
   });
 
+  it('keeps ungroupedItems in input order', () => {
+    const first = makePackage({ id: 'pkg-1', name: 'pkg_1' });
+    const customInt = { type: 'ui_link', id: 'custom-1' } as unknown as PackageListItem;
+    const last = makePackage({ id: 'pkg-2', name: 'pkg_2', group: 'unknown_group' });
+    const result = applyGrouping({ items: [first, customInt, last], ...baseParams });
+    expect(result.ungroupedItems).toEqual([first, customInt, last]);
+  });
+
   it('passes EPR packages without a group to ungroupedItems', () => {
     const pkg = makePackage({ id: 'pkg-1', name: 'pkg_1' });
     const result = applyGrouping({ items: [pkg], ...baseParams });
