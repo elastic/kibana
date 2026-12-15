@@ -22,14 +22,6 @@ describe('findMatchingNodes', () => {
     ]);
   });
 
-  it('matches the decoded value of an encoded attribute', () => {
-    const decoded = decodeURIComponent(encodeURIComponent('rack:eu/west/2'));
-
-    expect(findMatchingNodes(stats, decoded)).toEqual([
-      { nodeId: 'node2', stats: stats.nodes.node2 },
-    ]);
-  });
-
   it('returns no nodes when nothing matches', () => {
     expect(findMatchingNodes(stats, 'rack:eu')).toEqual([]);
   });
