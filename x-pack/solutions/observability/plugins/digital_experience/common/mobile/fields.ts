@@ -8,6 +8,7 @@
 import { Builder, esql } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLBinaryExpression, ESQLColumn } from '@elastic/esql/types';
 import {
+  ERROR_TYPE,
   EXCEPTION_MESSAGE,
   EXCEPTION_TYPE,
   HTTP_REQUEST_METHOD,
@@ -17,10 +18,13 @@ import {
   RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME,
   SERVICE_ENVIRONMENT,
   SERVICE_NAME,
+  SERVER_ADDRESS,
   SERVICE_VERSION,
   SESSION_ID,
+  STATUS_CODE,
   TELEMETRY_SDK_LANGUAGE,
   TELEMETRY_SDK_NAME,
+  URL_PATH,
 } from '@kbn/apm-types';
 import {
   APP_INSTALLATION_ID,
@@ -86,6 +90,24 @@ export const MOBILE_FIELDS = {
   httpMethod: attributeField(HTTP_REQUEST_METHOD),
   httpStatusCode: attributeField(HTTP_RESPONSE_STATUS_CODE),
   urlFull: attributeField('url.full'),
+  serverAddress: attributeField(SERVER_ADDRESS),
+  urlPath: attributeField(URL_PATH),
+  /** The route template an instrumentation reports, e.g. `/users/{id}`; it needs no normalizing. */
+  urlTemplate: attributeField('url.template'),
+  errorType: attributeField(ERROR_TYPE),
+  /** The connection an event was sent on, e.g. `wifi` or `cell`; `exception` span events have none. */
+  networkConnectionType: attributeField('network.connection.type'),
+  carrierName: attributeField('network.carrier.name'),
+  /** The span status: `Error` when the operation failed. */
+  spanStatus: STATUS_CODE,
+  /**
+   * From GeoIP at ingest, on the event or its resource, as the session summaries read it: the ECS
+   * names of an Elasticsearch ingest pipeline, then the OTel names of the collector's processor.
+   */
+  countryIso: attributeField('client.geo.country_iso_code'),
+  resourceCountryIso: resourceAttributeField('client.geo.country_iso_code'),
+  otelCountryIso: attributeField('geo.country.iso_code'),
+  otelResourceCountryIso: resourceAttributeField('geo.country.iso_code'),
   screenName: attributeField(APP_SCREEN_NAME),
   widgetName: attributeField(APP_WIDGET_NAME),
   widgetId: attributeField(APP_WIDGET_ID),
@@ -135,6 +157,7 @@ export const RESULT_COLUMNS = {
   releaseEnd: 'release_end',
   crashRelease: 'crash_release',
   crashOsVersion: 'crash_os_version',
+  isCrash: 'is_crash',
   reportedAt: 'reported_at',
   fingerprint: 'fingerprint',
   events: 'events',
@@ -166,6 +189,8 @@ export const RESULT_COLUMNS = {
   coldStarts: 'cold_starts',
   warmStart: 'warm_start',
   warmStarts: 'warm_starts',
+  failedHttpRequests: 'failed_http_requests',
+  requestLatency: 'request_latency',
   freezes: 'freezes',
   kind: 'kind',
   anrUser: 'anr_user',
@@ -183,6 +208,23 @@ export const RESULT_COLUMNS = {
   thresholds: 'thresholds',
   fatal: 'fatal',
   hangs: 'hangs',
+  endpoint: 'endpoint',
+  method: 'method',
+  host: 'host',
+  p95: 'p95',
+  average: 'average',
+  timeSpent: 'time_spent',
+  withOutcome: 'with_outcome',
+  clientErrors: 'client_errors',
+  serverErrors: 'server_errors',
+  networkFailures: 'network_failures',
+  failureRate: 'failure_rate',
+  slowestSample: 'slowest_sample',
+  slowestDurationMs: 'slowest_duration_ms',
+  slowestFailedSample: 'slowest_failed_sample',
+  slowestFailedDurationMs: 'slowest_failed_duration_ms',
+  connectionType: 'connection_type',
+  carrier: 'carrier',
 } as const;
 
 /** The `elastic.error.kind` values of a freeze: an ANR on Android, a hang on iOS. */
@@ -198,23 +240,42 @@ export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
 export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${column} != "", ${column}, NULL)`;
 
+/** A field as session attributes keep it: trimmed, and empty or the literal `null` as missing. */
+export const cleanedValueOf = (column: ESQLAstExpression): ESQLAstExpression =>
+  esql.exp`CASE(TRIM(TO_STRING(${column})) IN ("", "null"), NULL, TRIM(TO_STRING(${column})))`;
+
+/**
+ * `column` unless it's empty or missing, else `fallback`. One `CASE` rather than `COALESCE` over
+ * `nonEmpty`, which Elasticsearch evaluates about ten times slower on every document.
+ */
+export const nonEmptyOr = (
+  column: ESQLAstExpression,
+  fallback: ESQLAstExpression
+): ESQLAstExpression => esql.exp`CASE(${column} != "", ${column}, ${fallback})`;
+
 /** The device's model: its name, or its identifier where the name is missing or empty. */
 export const deviceModelOf = (): ESQLAstExpression =>
   esql.exp`COALESCE(${nonEmpty(mobileColumn('deviceModelName'))}, ${nonEmpty(
     mobileColumn('deviceModelIdentifier')
   )})`;
 
+/** `value IN (values)`, the values as escaped string literals. */
+export const isAnyOf = (
+  value: ESQLAstExpression,
+  values: readonly string[]
+): ESQLBinaryExpression =>
+  Builder.expression.func.binary('in', [
+    value,
+    Builder.expression.list.tuple({
+      values: values.map((item) => Builder.expression.literal.string(item)),
+    }),
+  ]);
+
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (
   field: keyof typeof MOBILE_FIELDS,
   values: readonly string[]
-): ESQLBinaryExpression =>
-  Builder.expression.func.binary('in', [
-    mobileColumn(field),
-    Builder.expression.list.tuple({
-      values: values.map((value) => Builder.expression.literal.string(value)),
-    }),
-  ]);
+): ESQLBinaryExpression => isAnyOf(mobileColumn(field), values);
 
 /**
  * The resource `os.name` of each platform. Not `os.type`, which can't tell them apart (Android

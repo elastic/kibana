@@ -52,7 +52,27 @@ describe('CensysConnector', () => {
       const call = mockClient.get.mock.calls[0];
       expect(call[0]).toBe('https://api.platform.censys.io/v3/global/asset/host/8.8.8.8');
       expectOrgAndUserAgent(call);
-      expect(result).toEqual({ result: { resource: { ip: '8.8.8.8' } } });
+      expect(result).toEqual({ found: true, result: { resource: { ip: '8.8.8.8' } } });
+    });
+
+    it('returns found: false when Censys has no record of the host', async () => {
+      mockClient.get.mockRejectedValue({
+        response: { status: 404, data: { title: 'Not Found' } },
+      });
+
+      await expect(
+        CensysConnector.actions.getHost.handler(mockContext, { host: '192.0.2.1' })
+      ).resolves.toEqual({ found: false, host: '192.0.2.1' });
+    });
+
+    it('throws for other error statuses', async () => {
+      mockClient.get.mockRejectedValue({
+        response: { status: 429, data: { title: 'Too Many Requests' } },
+      });
+
+      await expect(
+        CensysConnector.actions.getHost.handler(mockContext, { host: '8.8.8.8' })
+      ).rejects.toThrow('Censys API error (429): Too Many Requests');
     });
 
     it('calls the host endpoint with organization_id and User-Agent for IPv6', async () => {
@@ -502,7 +522,7 @@ describe('CensysConnector', () => {
       });
 
       await expect(
-        CensysConnector.actions.getHost.handler(mockContext, { host: '8.8.8.8' })
+        CensysConnector.actions.getHostEnrichment.handler(mockContext, { host: '8.8.8.8' })
       ).rejects.toThrow('Censys API error (404): Not Found');
     });
 

@@ -10,12 +10,14 @@
 import { createHash } from 'crypto';
 import {
   createSeededRandom,
+  edotBrowser,
   edotReactNative,
   MOBILE_PLATFORM,
   MOBILE_PLATFORMS,
   type DeviceProfileId,
   type EdotReactNativeAppModel,
   type EdotReactNativeDocument,
+  type GeoFieldNames,
   type HealthProfileName,
   type MobileHealthProfile,
   type MobilePlatform,
@@ -30,6 +32,7 @@ import {
   getDefaultSeed,
   getTimestamp,
   parseBooleanOption,
+  parseGeoFieldNames,
   parseScale,
   parseSeed,
   randomUuid,
@@ -108,12 +111,25 @@ export interface DigitalExperienceMobileScenarioOpts {
   platform: MobilePlatformOpt;
   /** Write the `app.launch` and screen spans that some apps create themselves. */
   withManualSpans: boolean;
+  /**
+   * Write where GeoIP locates each installation from its client address. The SDKs send no
+   * location: it is added at ingest, so leave it off for data from an endpoint without GeoIP.
+   */
+  geo?: boolean;
+  /**
+   * The names `geo` is written under: `ecs`, as an Elasticsearch ingest pipeline with GeoIP does
+   * (`attributes.client.geo.*`), or `otel`, as the `geoip` processor of an OTel Collector does
+   * (`resource.attributes.geo.*`). Defaults to `ecs`.
+   */
+  geoFieldNames?: GeoFieldNames;
 }
 
 const DEFAULT_MOBILE_SCENARIO_OPTS: Omit<DigitalExperienceMobileScenarioOpts, 'seed'> = {
   scale: 1,
   platform: ALL_MOBILE_PLATFORMS,
   withManualSpans: true,
+  geo: false,
+  geoFieldNames: 'ecs',
 };
 
 const WEATHER_API = 'https://weather-api.example.com';
@@ -805,6 +821,10 @@ export const parseDigitalExperienceMobileScenarioOpts = (
       opts?.withManualSpans,
       DEFAULT_MOBILE_SCENARIO_OPTS.withManualSpans
     ),
+    ...(opts?.geo === undefined ? {} : { geo: parseBooleanOption('geo', opts.geo, false) }),
+    ...(opts?.geoFieldNames === undefined
+      ? {}
+      : { geoFieldNames: parseGeoFieldNames(opts.geoFieldNames) }),
   };
 };
 
@@ -812,6 +832,8 @@ const NATIVE_SCENARIO_OPT_KEYS: ReadonlyArray<keyof DigitalExperienceMobileScena
   'scale',
   'seed',
   'platform',
+  'geo',
+  'geoFieldNames',
 ];
 
 /**
@@ -1030,6 +1052,8 @@ const generateSessions = (
     seed,
     platform,
     withManualSpans,
+    geo,
+    geoFieldNames,
     apps,
     proposedSignals,
     appStartEvents,
@@ -1041,7 +1065,16 @@ const generateSessions = (
 ): Array<SynthtraceGenerator<EdotReactNativeDocument>> => {
   const platforms: readonly MobilePlatform[] =
     platform === ALL_MOBILE_PLATFORMS ? MOBILE_PLATFORMS : [platform];
-  const runKey = JSON.stringify({ environment, from, scale, seed, platform, withManualSpans });
+  const runKey = JSON.stringify({
+    environment,
+    from,
+    scale,
+    seed,
+    platform,
+    withManualSpans,
+    geo,
+    geoFieldNames,
+  });
   const appDigests = apps.map(digestOf);
 
   return apps.map(
@@ -1101,7 +1134,14 @@ const generateSessions = (
         const [installationId, deviceId] = Array.from({ length: 2 }, () =>
           randomUuid(installationRandom)
         );
-        return { installationRandom, profile, installationId, deviceId };
+        // The country of an installation, drawn apart from its other draws so that the option
+        // doesn't change them
+        const location = geo
+          ? edotBrowser.pickGeoProfile(
+              createSeededRandom(`${seed}:${serviceName}:installation:${index % installations}:geo`)
+            ).geo
+          : undefined;
+        return { installationRandom, profile, installationId, deviceId, location };
       };
       const versionAt = (index: number, elapsed: number) =>
         pickInstalledVersion(installationOf(index).installationRandom, versions, elapsed);
@@ -1112,7 +1152,7 @@ const generateSessions = (
       // The session at `time` on version `versionIndex`: it starts there with proposed signals, and
       // ends there without
       const createSessionOn = (index: number, time: number, versionIndex: number) => {
-        const { profile, installationId, deviceId } = installationOf(index);
+        const { profile, installationId, deviceId, location } = installationOf(index);
         const { app, model: versionModel, health: versionHealth } = versionApps[versionIndex];
 
         const random = createSeededRandom(`${seed}:${serviceName}:${index}`);
@@ -1146,6 +1186,7 @@ const generateSessions = (
             deviceId,
             network,
             freezeFactor: freezeFactors[profile.id],
+            ...(location ? { geo: location, geoFieldNames } : {}),
           }),
           app: versionModel,
           health: versionHealth,

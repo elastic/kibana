@@ -12,6 +12,7 @@ import type { GraphNodeUnion, WorkflowGraph } from '@kbn/workflows/graph';
 import { ExecutionError, executionIoId } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { EsExecutionIo } from '../../repositories/data_access_layer/implementations/executions_io/types';
+import { createSecretScrubber, SecretScrubbingError } from '../../secrets/secret_scrubber';
 import { createMockWorkflowEventLogger } from '../../workflow_event_logger/mocks';
 import type { IWorkflowEventLogger } from '../../workflow_event_logger/types';
 import { INPUT_RECORDED_STATE_KEY, StepExecutionRuntime } from '../step_execution_runtime';
@@ -113,7 +114,9 @@ describe('StepExecutionRuntime', () => {
 
   beforeEach(() => {
     workflowLogger = createMockWorkflowEventLogger();
-    workflowContextManager = {} as unknown as WorkflowContextManager;
+    workflowContextManager = {
+      getDependencies: jest.fn(() => ({})),
+    } as unknown as WorkflowContextManager;
     mockDateNow = new Date('2025-07-05T20:00:00.000Z');
     workflowExecution = {
       id: 'testWorkflowExecutionid',
@@ -1072,6 +1075,110 @@ describe('StepExecutionRuntime', () => {
     it('returns undefined when the node has no timeout', () => {
       expect(createRuntime({ name: 'step' }).getStepTimeoutMs()).toBeUndefined();
       expect(createRuntime().getStepTimeoutMs()).toBeUndefined();
+    });
+  });
+
+  describe('secrets', () => {
+    const KEY = 'sup3r-s3cret-api-key';
+    const scrubber = createSecretScrubber();
+    scrubber.add({ value: KEY, name: 'api_key' });
+
+    const createRuntimeWithSecrets = (secrets: boolean) =>
+      new StepExecutionRuntime({
+        node: fakeNode,
+        stackFrames: fakeStackFrames,
+        stepExecutionId: fakeStepExecutionId,
+        contextManager: {
+          getDependencies: jest.fn(() =>
+            secrets ? { workflowSecrets: { values: new Map(), scrubber } } : {}
+          ),
+        } as unknown as WorkflowContextManager,
+        workflowExecutionGraph,
+        stepLogger: workflowLogger,
+        workflowExecutionState,
+        stepIoService,
+      });
+
+    const written = (type: 'input' | 'output') =>
+      jest
+        .mocked(stepIoService.write)
+        .mock.calls.map(([args]) => args)
+        .filter((args) => args.type === type)
+        .map(({ value }) => value);
+
+    it('records the input without the values', () => {
+      createRuntimeWithSecrets(true).setInput({ url: `https://x/${KEY}` });
+
+      expect(written('input')).toEqual([{ url: 'https://x/[secrets.api_key]' }]);
+    });
+
+    it('records the output without the values', () => {
+      createRuntimeWithSecrets(true).finishStep({ echoed: { key: KEY.toUpperCase() } });
+
+      expect(written('output')).toEqual([{ echoed: { key: '[secrets.api_key]' } }]);
+    });
+
+    it('records the size of the output without the values', () => {
+      const output = { echoed: KEY };
+
+      createRuntimeWithSecrets(true).finishStep(output, Buffer.byteLength(JSON.stringify(output)));
+
+      expect(jest.mocked(stepIoService.write)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'output',
+          sizeBytes: Buffer.byteLength(JSON.stringify({ echoed: '[secrets.api_key]' })),
+        })
+      );
+    });
+
+    it('records the output as it is when the run has no secrets', () => {
+      const output = { echoed: KEY };
+
+      createRuntimeWithSecrets(false).finishStep(output);
+
+      expect(written('output')).toEqual([output]);
+    });
+
+    it('stores nothing, and does not finish the step, when the output cannot be checked', () => {
+      expect(() => createRuntimeWithSecrets(true).finishStep({ data: Buffer.from(KEY) })).toThrow(
+        SecretScrubbingError
+      );
+
+      expect(stepIoService.write).not.toHaveBeenCalled();
+      expect(workflowExecutionState.upsertStep).not.toHaveBeenCalled();
+    });
+
+    it('records the partial output of a failed step without the values', () => {
+      createRuntimeWithSecrets(true).failStep(new Error('failed'), { partial: KEY });
+
+      expect(written('output')).toEqual([{ partial: '[secrets.api_key]' }]);
+    });
+
+    it('records no output for a failed step when its partial output cannot be checked', () => {
+      createRuntimeWithSecrets(true).failStep(new Error('failed'), { partial: Buffer.from(KEY) });
+
+      expect(written('output')).toEqual([null]);
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ExecutionStatus.FAILED })
+      );
+    });
+
+    it('scrubs token usage metadata recorded by finishStep and failStep', () => {
+      const usageOutput = {
+        metadata: { usage: { inputTokens: 1, outputTokens: 2, connectorId: KEY } },
+      };
+
+      createRuntimeWithSecrets(true).finishStep(usageOutput);
+      createRuntimeWithSecrets(true).failStep(new Error('failed'), usageOutput);
+
+      expect(workflowExecutionState.recordStepUsage).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ connectorId: '[secrets.api_key]' })
+      );
+      expect(workflowExecutionState.recordStepUsage).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ connectorId: '[secrets.api_key]' })
+      );
     });
   });
 });

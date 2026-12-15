@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { serializeRunCommandRequest } from './grpc_client';
+import {
+  deserializeFinishSessionResponse,
+  serializeFinishSessionRequest,
+  serializeRunCommandRequest,
+} from './grpc_client';
 
 const baseRequest = {
   command: 'ls',
@@ -55,5 +59,24 @@ describe('serializeRunCommandRequest', () => {
         Buffer.from('3a1f64656e79206170692e6769746875622e636f6d20504f5354202f6769737473', 'hex'),
       ])
     );
+  });
+});
+
+describe('FinishSession protobuf codecs', () => {
+  it('encodes an empty reason as an empty buffer', () => {
+    expect(serializeFinishSessionRequest('')).toEqual(Buffer.alloc(0));
+  });
+
+  it('encodes reason as string field 1', () => {
+    // field 1 (wire type 2) = 0x0a, len 4 = 0x04, "eval" = 65 76 61 6c
+    expect(serializeFinishSessionRequest('eval')).toEqual(Buffer.from('0a046576616c', 'hex'));
+  });
+
+  it('decodes released boolean field 1', () => {
+    expect(deserializeFinishSessionResponse(Buffer.alloc(0))).toEqual({ released: false });
+    expect(deserializeFinishSessionResponse(Buffer.from([0x08, 0x00]))).toEqual({
+      released: false,
+    });
+    expect(deserializeFinishSessionResponse(Buffer.from([0x08, 0x01]))).toEqual({ released: true });
   });
 });

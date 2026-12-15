@@ -14,6 +14,7 @@ import {
   buildFailingFilesQuery,
   buildBranchCountsQuery,
   buildFilePipelineStatsQuery,
+  buildFileUnrecoveredDaysQuery,
   buildSetupBuildsQuery,
   buildTestMetadataQuery,
   buildTestStatsQuery,
@@ -558,11 +559,14 @@ describe('buildSetupBuildsQuery', () => {
         'passed = CASE(test.outcome IN ("expected", "flaky"), 1, 0), setup = CONCAT(' +
         'COALESCE(buildkite.pipeline.slug, "-"), " ", COALESCE(test_run.scope, "-"), " ", ' +
         'COALESCE(test_run.config.file.path, "-"), ' +
-        '" ", COALESCE(test_run.target.mode, "-"), " ", COALESCE(test_run.target.type, "-"))'
+        '" ", COALESCE(test_run.target.mode, "-"), " ", COALESCE(test_run.target.type, "-")), ' +
+        'days_ago = DATE_DIFF("day", @timestamp, TO_DATETIME("2026-09-07T00:00:00.000Z"))'
     );
+    // every day it failed on in the build: a retry can fail the day after the first attempt
     expect(query).toContain(
       'STATS failed = MAX(failed), passed = MAX(passed), ran_at = MIN(@timestamp), ' +
-        'failed_at = MAX(CASE(failed == 1, @timestamp, NULL)) ' +
+        'failed_at = MAX(CASE(failed == 1, @timestamp, NULL)), ' +
+        'failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL)) ' +
         'BY test.id, buildkite.branch, setup, buildkite.build.id, buildkite.build.number'
     );
   });
@@ -594,6 +598,8 @@ describe('fetchSetupBuilds', () => {
     passed,
     ran_at: `2026-10-01T${String(buildNumber).padStart(2, '0')}:00:00.000Z`,
     failed_at: failed ? `2026-10-01T${String(buildNumber).padStart(2, '0')}:30:00.000Z` : null,
+    // a single value comes as itself, several as an array
+    failed_days_ago: failed ? (passed ? [6, 5] : 5) : null,
   });
 
   it('queries a few tests at a time and keys the builds by test and setup, oldest first', async () => {
@@ -647,6 +653,7 @@ describe('fetchSetupBuilds', () => {
             outcome: 'failed',
             ranAt: new Date('2026-10-01T12:00:00.000Z'),
             failedAt: new Date('2026-10-01T12:30:00.000Z'),
+            failedDaysAgo: [5],
           },
         ],
       },
@@ -660,6 +667,7 @@ describe('fetchSetupBuilds', () => {
             outcome: 'recovered',
             ranAt: new Date('2026-10-01T11:00:00.000Z'),
             failedAt: new Date('2026-10-01T11:30:00.000Z'),
+            failedDaysAgo: [5, 6],
           },
         ],
       },
@@ -1198,8 +1206,23 @@ describe('fetchTestErrors', () => {
         message: 'Error: boom 9',
         buildsCount: 7,
         byPipeline: [
-          { pipeline: 'kibana-pull-request', buildsCount: 4, buildIds: ['p1', 'p2', 'p3', 'p4'] },
-          { pipeline: 'kibana-on-merge', buildsCount: 3, buildIds: ['m1', 'm2', 'm3'] },
+          {
+            pipeline: 'kibana-pull-request',
+            buildsCount: 4,
+            buildIds: ['p1', 'p2', 'p3', 'p4'],
+            lastFailedAt: new Date('2026-09-06T00:00:00.000Z'),
+            lastFailedBuildUrl: 'https://b/9',
+            lastFailedJobId: 'job-9',
+          },
+          // each pipeline keeps its own newest failure, not just the newest of all
+          {
+            pipeline: 'kibana-on-merge',
+            buildsCount: 3,
+            buildIds: ['m1', 'm2', 'm3'],
+            lastFailedAt: new Date('2026-09-02T00:00:00.000Z'),
+            lastFailedBuildUrl: 'https://b/1',
+            lastFailedJobId: 'job-1',
+          },
         ],
         branches: ['9.5', 'a:x', 'b:y', 'main'],
         targets: ['serverless-search', 'stateful-classic'],
@@ -1227,15 +1250,41 @@ describe('buildFilePipelineStatsQuery', () => {
     expect(query).toContain(
       'failed_branches = COUNT_DISTINCT(CASE(failed == 1, buildkite.branch, NULL)), ' +
         'failed_branch_names = VALUES(CASE(failed == 1, buildkite.branch, NULL)), ' +
+        'failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL)), ' +
+        'ran_days_ago = VALUES(days_ago), ' +
         'last_failed_at = MAX(CASE(failed == 1, @timestamp, NULL)), ' +
         'last_failed_build_url = LAST(buildkite.build.url, @timestamp) WHERE failed == 1, ' +
         'last_failed_job_id = LAST(buildkite.job_id, @timestamp) WHERE failed == 1, ' +
         'last_failed_step_label = LAST(buildkite.step.label, @timestamp) WHERE failed == 1 ' +
         'BY test.file.path, reporter.type, buildkite.pipeline.slug'
     );
+    expect(query).toContain(
+      'days_ago = DATE_DIFF("day", @timestamp, TO_DATETIME("2026-09-07T00:00:00.000Z"))'
+    );
     expect(query).toContain('WHERE failed_builds > 0');
     expect(query).toContain(
       'RENAME test.file.path AS file_path, reporter.type AS framework, buildkite.pipeline.slug AS pipeline'
+    );
+  });
+});
+
+describe('buildFileUnrecoveredDaysQuery', () => {
+  it('keeps the builds a test failed every attempt of in a setup, then their days per file and pipeline', () => {
+    const query = buildFileUnrecoveredDaysQuery(scope, ['playwright'], ['p1']);
+
+    expect(query).not.toContain('buildkite.pipeline.slug IN');
+    expect(query).toContain('test.id IN ("p1")');
+    expect(query).toContain(
+      'days_ago = DATE_DIFF("day", @timestamp, TO_DATETIME("2026-09-07T00:00:00.000Z")) | ' +
+        'STATS failed = MAX(failed), passed = MAX(passed), ' +
+        'failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL)) ' +
+        'BY test.id, test.file.path, reporter.type, buildkite.pipeline.slug, setup, buildkite.build.id'
+    );
+    // every day a test failed on in such a build, not only the last
+    expect(query).toContain(
+      '| WHERE failed == 1 AND passed == 0 | ' +
+        'STATS unrecovered_days_ago = VALUES(failed_days_ago) ' +
+        'BY test.file.path, reporter.type, buildkite.pipeline.slug'
     );
   });
 });
@@ -1249,7 +1298,8 @@ describe('fetchFilePipelineStats', () => {
   });
 
   it('keys pipeline rows by framework and file, most failed builds first, with the last failed build and job', async () => {
-    const { client } = mockEs([
+    const { client, esql } = mockEs([]);
+    const statsRows = [
       {
         file_path: 'a.test.ts',
         framework: 'jest',
@@ -1262,6 +1312,8 @@ describe('fetchFilePipelineStats', () => {
         last_failed_build_url: 'https://buildkite.com/elastic/kibana-pull-request/builds/499472',
         last_failed_job_id: 'job-1',
         last_failed_step_label: 'Jest Tests #3',
+        failed_days_ago: [2, 0],
+        ran_days_ago: [0, 1, 2],
       },
       {
         file_path: 'a.test.ts',
@@ -1284,7 +1336,21 @@ describe('fetchFilePipelineStats', () => {
         failed_builds: 1,
         failed_branches: 1,
       },
-    ]);
+    ];
+    const unrecoveredRows = [
+      // VALUES gives a single value as itself
+      {
+        file_path: 'a.test.ts',
+        framework: 'jest',
+        pipeline: 'kibana-pull-request',
+        unrecovered_days_ago: 2,
+      },
+    ];
+    esql.mockImplementation(({ query }: { query: string }) => ({
+      toRecords: jest.fn().mockResolvedValue({
+        records: query.includes('unrecovered_days_ago') ? unrecoveredRows : statsRows,
+      }),
+    }));
 
     const stats = await fetchFilePipelineStats(client, scope, [
       { testId: 'j1', framework: 'jest' },
@@ -1303,6 +1369,9 @@ describe('fetchFilePipelineStats', () => {
         lastFailedBuildUrl: 'https://buildkite.com/elastic/kibana-pull-request/builds/499472',
         lastFailedJobId: 'job-1',
         lastFailedStepLabel: 'Jest Tests #3',
+        failedDaysAgo: [0, 2],
+        ranDaysAgo: [0, 1, 2],
+        unrecoveredDaysAgo: [2],
       },
       {
         pipeline: 'kibana-on-merge',
@@ -1315,6 +1384,10 @@ describe('fetchFilePipelineStats', () => {
         lastFailedBuildUrl: undefined,
         lastFailedJobId: undefined,
         lastFailedStepLabel: undefined,
+        failedDaysAgo: undefined,
+        ranDaysAgo: undefined,
+        // every failure was rescued by a retry
+        unrecoveredDaysAgo: [],
       },
     ]);
   });

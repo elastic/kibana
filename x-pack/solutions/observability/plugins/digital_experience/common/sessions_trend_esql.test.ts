@@ -6,7 +6,8 @@
  */
 
 import { Parser } from '@elastic/esql';
-import { sessionsTrendQuery } from './sessions_trend_esql';
+import { parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
+import { sessionsTrendQuery, sessionsTrendSummariesQuery } from './sessions_trend_esql';
 import { LOCAL_INDICES, resolveIndices } from './indices';
 
 describe('sessionsTrendQuery', () => {
@@ -87,5 +88,34 @@ describe('sessionsTrendQuery', () => {
     expect(query).toContain(
       'FROM logs-*.otel-*,eu-west:logs-*.otel-*,-logs-rum.replay.otel-*,-eu-west:logs-rum.replay.otel-*, traces-*.otel-*,eu-west:traces-*.otel-*'
     );
+  });
+});
+
+describe('sessionsTrendSummariesQuery', () => {
+  it('expands only the first and last events and keeps only endpoints inside the range', () => {
+    const indices = resolveIndices(['eu-west']);
+    const query = sessionsTrendSummariesQuery(indices);
+
+    expect(query).toContain(`FROM ${indices.browserSessions}`);
+    expect(query).toContain('event_count > 0');
+    expect(query).toContain('activity_time = MV_APPEND(start_time, end_time)');
+    expect(query).toContain(
+      '| MV_EXPAND activity_time\n| WHERE activity_time >= TO_DATETIME(?_tstart) AND activity_time <= TO_DATETIME(?_tend)'
+    );
+    expect(Parser.parse(query).errors).toEqual([]);
+    // A Lens range filter on either indexed timestamp would discard the other endpoint.
+    expect(parseTimeFieldFromESQLQuery(query)).toBeUndefined();
+  });
+
+  it('counts both endpoints in the same bucket once before weighting by sampling rate', () => {
+    const query = sessionsTrendSummariesQuery(LOCAL_INDICES);
+
+    expect(query).toContain(
+      'session_rate = CASE(session.sampling_rate > 0 AND session.sampling_rate <= 1, session.sampling_rate, 1.0)'
+    );
+    expect(query).toContain(
+      'STATS sessions = COUNT_DISTINCT(session.id) BY time = BUCKET(activity_time, 50, ?_tstart, ?_tend), session_rate'
+    );
+    expect(query).toContain('STATS sessions = ROUND(SUM(sessions / session_rate)) BY time');
   });
 });
