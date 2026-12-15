@@ -151,7 +151,7 @@ describe('evaluateTranscript', () => {
       )
     );
 
-    expect(name).toBe('groundedness (turns q1, q2, lowest)');
+    expect(name).toBe('groundedness (turns q1 q2, lowest)');
     expect(result.score).toBe(0.25);
     expect(result.metadata).toMatchObject({ scope: { combine: 'min', turn_ids: ['q1', 'q2'] } });
     expect(turnResults?.map(({ turnId }) => turnId)).toEqual(['q1', 'q2']);
@@ -212,14 +212,51 @@ describe('evaluateTranscript', () => {
     expect(name).toBe('groundedness (conversation)');
   });
 
-  it('reports transcripts without turns as unavailable', async () => {
-    const result = await evaluateTranscript({
-      evaluator: createEvaluator(() => 1),
+  it('reports the final turn and the conversation of a failed run as unavailable', async () => {
+    const failed: Transcript = {
+      conversations: [
+        {
+          id: 'default',
+          turns: [
+            turn('t1', 0, 'default', ['a']),
+            { ...turn('t2', 1, 'default', []), status: 'failed' },
+          ],
+        },
+      ],
+      failure: { phase: 'agent_call', message: 'HTTP 502', turn_id: 't2' },
+    };
+    const runEvaluate = jest.fn();
+
+    const [finalTurn, conversation] = await Promise.all(
+      [createEvaluator(() => 1), createEvaluator(() => 1, { defaultScope: 'conversation' })].map(
+        (evaluator) => evaluateTranscript({ evaluator, example, transcript: failed, runEvaluate })
+      )
+    );
+
+    expect(runEvaluate).not.toHaveBeenCalled();
+    for (const { result } of [finalTurn, conversation]) {
+      expect(result).toEqual({
+        score: null,
+        label: 'unavailable',
+        explanation: 'The run failed during agent_call before its final turn completed',
+      });
+    }
+  });
+
+  it('still sums the turns a failed run completed', async () => {
+    const failed: Transcript = {
+      conversations: [{ id: 'default', turns: [turn('t1', 0, 'default', ['a'])] }],
+      failure: { phase: 'next_message', message: 'policy threw' },
+    };
+
+    const { result } = await evaluateTranscript({
+      evaluator: createEvaluator(() => 7, { name: 'input_tokens', defaultScope: 'summed' }),
       example,
-      transcript: { conversations: [] },
-      runEvaluate: jest.fn(),
+      transcript: failed,
+      runEvaluate: (params) => createEvaluator(() => 7).evaluate(params),
     });
-    expect(result.result).toMatchObject({ score: null, label: 'unavailable' });
+
+    expect(result.score).toBe(7);
   });
 });
 
