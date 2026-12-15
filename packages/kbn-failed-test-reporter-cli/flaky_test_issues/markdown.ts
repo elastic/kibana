@@ -171,7 +171,8 @@ export const targetKind = (mode: string, { tier: withTier = true } = {}): string
   return inlineCode(mode);
 };
 
-const isServerless = (mode: string): boolean => targetParts(mode).arch === 'serverless';
+/** Whether a target ran against serverless, by the architecture its mode starts with. */
+export const isServerless = (mode: string): boolean => targetParts(mode).arch === 'serverless';
 
 /**
  * How a local target of a pipeline judged on its own differs from that of the others: ` with
@@ -188,22 +189,22 @@ const targetVariant = ({ type, pipeline, scope }: TestTarget): string => {
 };
 
 /**
- * `local servers with FIPS`, `simulated on local servers`, `on Elastic Cloud (ECH)`: where the
- * servers a target was tested against ran, on the CI agent or on Elastic Cloud. Serverless on
- * local servers is a simulation of it, not a project.
+ * `local`, `local with FIPS`, `on Elastic Cloud (ECH)`: where the servers a target was tested
+ * against ran, on the machine that ran the tests or on Elastic Cloud. What local means is said
+ * once, under the table of the environments.
  */
 export const targetWhere = (target: TestTarget): string => {
-  const serverless = isServerless(target.mode);
   if (target.type === 'local') {
-    return `${serverless ? 'simulated on local servers' : 'local servers'}${targetVariant(target)}`;
+    return `local${targetVariant(target)}`;
   }
-  return target.type === 'cloud' ? `on Elastic Cloud (${serverless ? 'MKI' : 'ECH'})` : target.type;
+  return target.type === 'cloud'
+    ? `on Elastic Cloud (${isServerless(target.mode) ? 'MKI' : 'ECH'})`
+    : target.type;
 };
 
 /**
- * `Stateful, local servers with FIPS`, `Serverless Security (complete), simulated on local
- * servers`, `Stateful, on Elastic Cloud (ECH)`: a target in words that need no knowledge of the
- * pipelines.
+ * `Stateful, local with FIPS`, `Serverless Security (complete), local`, `Stateful, on Elastic
+ * Cloud (ECH)`: a target in words that need no knowledge of the pipelines.
  */
 export const targetLabel = (target: TestTarget): string =>
   `${targetKind(target.mode)}, ${targetWhere(target)}`;
@@ -386,6 +387,9 @@ export const formatFullFailureMessage = (message: string): string =>
   cutFailureMessage(message, MAX_FULL_FAILURE_LINES, MAX_FULL_FAILURE_CHARACTERS);
 
 export const codeBlock = (text: string): string => `\`\`\`text\n${text}\n\`\`\``;
+
+/** Small text, for the note under a table; the markdown inside it still renders. */
+export const smallText = (text: string): string => `<sub>${text}</sub>`;
 
 /** A `<details>` block, collapsed unless `open`; blank lines keep the markdown inside rendering. */
 export const collapsed = (summary: string, body: string, { open = false } = {}): string =>

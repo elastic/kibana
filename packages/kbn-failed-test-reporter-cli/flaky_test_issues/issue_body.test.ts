@@ -551,15 +551,20 @@ describe('renderFlakySuiteIssueBody', () => {
           '[#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |',
         '',
         // no retries known: every day it failed on is red
-        "> 🟩 no failures · 🟥 failed · ⬜ didn't run · one square per day, oldest first",
+        "<sub>🟩 no failures · 🟥 failed · ⬜ didn't run · one square per day, oldest first</sub>",
         '',
         '### By environment',
         '',
         '| Environment | Runs it failed in | Latest failure |',
         '|---|---|---|',
-        '| 🟡 Stateful, local servers | **49**&nbsp;of&nbsp;509&nbsp;(10%) | ' +
+        '| 🟡 Stateful, local | **49**&nbsp;of&nbsp;509&nbsp;(10%) | ' +
           '[#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |',
-        '| 🟢 Serverless Observability (complete), simulated on local servers | 0&nbsp;of&nbsp;426 | - |',
+        '| 🟢 Serverless Observability (complete), local | 0&nbsp;of&nbsp;426 | - |',
+        '',
+        // what the marks and local mean, once under the table rather than on every row
+        '<sub>🟡 failed in some runs · 🟢 no failures · pull requests not counted</sub>',
+        '<sub>**Local**: Kibana and Elasticsearch run on the same machine as the tests, not on ' +
+          'Elastic Cloud. Serverless is simulated.</sub>',
         '',
         '<details>',
         '<summary>Other pipelines it failed on</summary>',
@@ -689,14 +694,14 @@ describe('renderFlakySuiteIssueBody', () => {
     const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report });
     const [, environments] = body.match(/\| Environment \|[^\n]*\n\|[-|]+\n((?:\|[^\n]*\n)+)/)!;
     expect(environments.match(/^\| [^|]+/gm)).toEqual([
-      '| 🟡 Stateful, local servers ',
-      '| 🟡 Stateful, local servers with FIPS ',
-      '| 🟡 Serverless Security (complete), simulated on local servers with FIPS ',
-      '| 🟡 Serverless Observability (logs essentials), simulated on local servers ',
-      '| 🟡 Stateful, local servers with Elasticsearch 9.7 ',
-      '| 🟡 Stateful, local servers (`kibana-other`) ',
+      '| 🟡 Stateful, local ',
+      '| 🟡 Stateful, local with FIPS ',
+      '| 🟡 Serverless Security (complete), local with FIPS ',
+      '| 🟡 Serverless Observability (logs essentials), local ',
+      '| 🟡 Stateful, local with Elasticsearch 9.7 ',
+      '| 🟡 Stateful, local (`kibana-other`) ',
       '| 🟡 Serverless Search, on Elastic Cloud (MKI) ',
-      '| 🟢 Serverless VectorDB, simulated on local servers ',
+      '| 🟢 Serverless VectorDB, local ',
       '| 🟢 Stateful, on Elastic Cloud (ECH) ',
     ]);
 
@@ -726,19 +731,66 @@ describe('renderFlakySuiteIssueBody', () => {
           target('serverless-observability_logs_essentials', 'local', 0, 30),
           target('serverless-observability_logs_essentials', 'cloud', 0, 5),
           target('serverless-search', 'local', 0, 20),
-          // failed on local servers, so its runs on Elastic Cloud keep a row of their own
+          // failed locally, so its runs on Elastic Cloud keep a row of their own
           target('stateful-classic', 'cloud', 0, 12),
         ],
       }),
     ]);
     const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report });
     expect(placesOf(body, 'Environment')).toEqual([
-      '🟡 Stateful, local servers',
-      '🟢 Serverless Observability (complete, logs essentials): simulated on local servers, on Elastic Cloud (MKI)',
-      '🟢 Serverless Search, simulated on local servers',
+      '🟡 Stateful, local',
+      '🟢 Serverless Observability (complete, logs essentials): local, on Elastic Cloud (MKI)',
+      '🟢 Serverless Search, local',
       '🟢 Stateful, on Elastic Cloud (ECH)',
     ]);
     expect(body).toContain('on Elastic Cloud (MKI) | 0&nbsp;of&nbsp;85 | - |');
+  });
+
+  it('says under the environments what the marks and local mean, as far as its rows need it', () => {
+    const target = (mode: string, type: string, failedBuilds = 0) => ({
+      mode,
+      type,
+      builds: 100,
+      failedBuilds,
+      buildFailRate: failedBuilds / 100,
+    });
+    const noteOf = (
+      byTarget: Array<ReturnType<typeof target>>,
+      pipelines = ['kibana-on-merge']
+    ): string[] => {
+      const { report: base } = singleTestReport();
+      const report = {
+        ...base,
+        scope: { ...base.scope, pipelines },
+        flaky: base.flaky.map((test) => ({ ...test, byTarget })),
+      };
+      const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky, report.files)[0], {
+        report,
+      });
+      const [, note] = body.match(
+        /\| Environment \|[^\n]*\n(?:\|[^\n]*\n)+\n((?:<sub>[^\n]*\n)+)/
+      )!;
+      return note.trimEnd().split('\n');
+    };
+    const marks = '<sub>🟡 failed in some runs · 🟢 no failures · pull requests not counted</sub>';
+    const local =
+      '<sub>**Local**: Kibana and Elasticsearch run on the same machine as the tests, not on ' +
+      'Elastic Cloud.';
+
+    // a serverless environment that ran locally: a simulation of it
+    expect(
+      noteOf([target('stateful-classic', 'local', 9), target('serverless-search', 'local')])
+    ).toEqual([marks, `${local} Serverless is simulated.</sub>`]);
+    // nothing serverless ran locally
+    expect(
+      noteOf([target('stateful-classic', 'local', 9), target('serverless-search', 'cloud')])
+    ).toEqual([marks, `${local}</sub>`]);
+    // nothing ran locally: no word to explain
+    expect(noteOf([target('serverless-search', 'cloud', 3)])).toEqual([marks]);
+    // the pipeline that builds the pull requests is in the report scope: its runs are counted
+    expect(
+      noteOf([target('serverless-search', 'cloud', 3)], ['kibana-on-merge', 'kibana-pull-request'])
+    ).toEqual(['<sub>🟡 failed in some runs · 🟢 no failures</sub>']);
   });
 
   it('tells the days a retry rescued every failure of apart from the others, when the report knows them', () => {
@@ -779,8 +831,8 @@ describe('renderFlakySuiteIssueBody', () => {
     const pullRequests = strip(['⬜', '⬜', '⬜', '⬜', '🟨', '🟨', '🟩']);
     expect(body).toContain(`| \`main\` | ${strip(['🟨', '🟩', '🟥', '🟨', '🟩', '🟨', '🟥'])} |`);
     expect(body).toContain(
-      '> 🟩 no failures · 🟨 failed, then passed on a retry · 🟥 failed, even after retries · ' +
-        "⬜ didn't run · one square per day, oldest first"
+      '<sub>🟩 no failures · 🟨 failed, then passed on a retry · 🟥 failed, even after retries · ' +
+        "⬜ didn't run · one square per day, oldest first</sub>"
     );
     expect(body).toContain(`| Pull requests · 1 PR | ${pullRequests} |`);
     expect(body).toContain(
@@ -822,7 +874,7 @@ describe('renderFlakySuiteIssueBody', () => {
     });
     const strip = (squares: string[]) => squares.join('\u2060');
     expect(body).toContain(
-      "> 🟩 no failures · 🟥 failed · ⬜ didn't run · one square per day, oldest first"
+      "<sub>🟩 no failures · 🟥 failed · ⬜ didn't run · one square per day, oldest first</sub>"
     );
     expect(body).not.toContain('🟨');
     // the pull requests know a retry rescued them, yet are told like the branch

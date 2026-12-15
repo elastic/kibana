@@ -40,12 +40,14 @@ import {
   inlineCode,
   isFlakyBranch,
   isPullRequestRef,
+  isServerless,
   issueList,
   KIBANA_BLOB_URL,
   NBSP,
   pipelineBuildLink,
   plural,
   previouslyTrackedIn,
+  smallText,
   table,
   targetKinds,
   targetLabel,
@@ -612,9 +614,9 @@ const targetRows = (suite: FlakySuite) =>
 
 /**
  * The targets no test failed on, a row for those that ran in the same places: `Serverless
- * Observability (complete, logs essentials): simulated on local servers, on Elastic Cloud (MKI)`,
- * local servers first, with the runs of them all. Only modes that passed everywhere the row names share one, so it
- * never claims a place a mode failed on or didn't run in.
+ * Observability (complete, logs essentials): local, on Elastic Cloud (MKI)`, local first, with
+ * the runs of them all. Only modes that passed everywhere the row names share one, so it never
+ * claims a place a mode failed on or didn't run in.
  */
 const passingPlaces = (targets: readonly FlakyTestTargetStats[]): Place[] => {
   const byMode = new Map<string, FlakyTestTargetStats[]>();
@@ -657,8 +659,7 @@ const passingPlaces = (targets: readonly FlakyTestTargetStats[]): Place[] => {
  * Where the suite ran, by environment: a row for each target it failed on, marked 🟡 and first,
  * then the others, marked 🟢 and merged where they ran in the same places.
  */
-const environmentPlaces = (suite: FlakySuite): Place[] => {
-  const rows = targetRows(suite);
+const environmentPlaces = (rows: ReturnType<typeof targetRows>): Place[] => {
   const failing = rows
     .filter(({ worst }) => worst.failedBuilds > 0)
     .map(({ worst, latest }): Place => ({ label: targetLabel(worst), counts: worst, latest }));
@@ -669,6 +670,48 @@ const environmentPlaces = (suite: FlakySuite): Place[] => {
     ...failing.sort(byFailedRuns).map((place) => ({ ...place, label: `🟡 ${place.label}` })),
     ...passing.sort(byFailedRuns).map((place) => ({ ...place, label: `🟢 ${place.label}` })),
   ];
+};
+
+/**
+ * Whether the runs of the environments leave out the pull requests the suite has a row for: they
+ * are those of the report scope, and the pipeline that builds the pull requests is outside it.
+ */
+const leavesOutPullRequests = (suite: FlakySuite, { scope }: FlakyTestReport): boolean =>
+  scope.pipelines.length > 0 &&
+  pullRequestPipelines(suite).some(({ pipeline }) => !scope.pipelines.includes(pipeline));
+
+/**
+ * The note under the environments, in small text: what the marks mean and that the runs leave
+ * the pull requests out, then what local means when an environment is, once rather than on every
+ * row. Serverless is simulated there, which it says when one of them is serverless.
+ */
+const environmentNote = (
+  rows: ReturnType<typeof targetRows>,
+  suite: FlakySuite,
+  report: FlakyTestReport
+): string => {
+  const local = rows.filter(({ worst }) => worst.type === 'local');
+  return [
+    smallText(
+      [
+        '🟡 failed in some runs',
+        '🟢 no failures',
+        ...(leavesOutPullRequests(suite, report) ? ['pull requests not counted'] : []),
+      ].join(' · ')
+    ),
+    ...(local.length > 0
+      ? [
+          smallText(
+            '**Local**: Kibana and Elasticsearch run on the same machine as the tests, not on ' +
+              `Elastic Cloud.${
+                local.some(({ worst }) => isServerless(worst.mode))
+                  ? ' Serverless is simulated.'
+                  : ''
+              }`
+          ),
+        ]
+      : []),
+  ].join('\n');
 };
 
 /** The tests table ranks a test only this high up the report's flaky tests on `main`. */
@@ -913,9 +956,9 @@ const OTHER_PIPELINES = 'Other pipelines it failed on';
 
 /**
  * Where the suite failed, in tables to scan: by branch, pull requests included, with a strip of
- * its days on each and a note when its latest run was skipped, then by environment. The pipelines
- * outside the report scope follow, collapsed. The strips tell the retries apart on every row or on
- * none, so that one legend is true of them all.
+ * its days on each and a note when its latest run was skipped, then by environment. Each has its
+ * legend under it, in small text. The pipelines outside the report scope follow, collapsed. The
+ * strips tell the retries apart on every row or on none, so that one legend is true of them all.
  */
 const whereItFailed = (suite: FlakySuite, report: FlakyTestReport): string | undefined => {
   const skipped = skippedNote(suite);
@@ -925,7 +968,8 @@ const whereItFailed = (suite: FlakySuite, report: FlakyTestReport): string | und
   const withRetries = knowRetries([...allBranches, ...allOthers]);
   const branches = withRetries ? allBranches : allBranches.map(withoutRetries);
   const others = withRetries ? allOthers : allOthers.map(withoutRetries);
-  const environments = environmentPlaces(suite);
+  const targets = targetRows(suite);
+  const environments = environmentPlaces(targets);
   const withDays = [...branches, ...others];
   const parts = [
     ...(branches.length > 0
@@ -935,12 +979,16 @@ const whereItFailed = (suite: FlakySuite, report: FlakyTestReport): string | und
           placesTable('Branch', branches, { lookbackDays, bold: true }),
           // nothing to explain in a report written before the days were recorded
           ...(withDays.some(({ days }) => days !== undefined)
-            ? [`> ${dayLegend(withRetries)}`]
+            ? [smallText(dayLegend(withRetries))]
             : []),
         ]
       : []),
     ...(environments.length > 0
-      ? [BY_ENVIRONMENT, placesTable('Environment', environments, { bold: true })]
+      ? [
+          BY_ENVIRONMENT,
+          placesTable('Environment', environments, { bold: true }),
+          environmentNote(targets, suite, report),
+        ]
       : []),
     ...(others.length > 0
       ? [collapsed(OTHER_PIPELINES, placesTable('Pipeline · branch', others, { lookbackDays }))]

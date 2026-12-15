@@ -143,11 +143,9 @@ describe('targetEnvironment', () => {
 
 describe('targetLabel', () => {
   it('says what the target ran against and where, in words', () => {
-    expect(targetLabel({ mode: 'stateful-classic', type: 'local' })).toBe(
-      'Stateful, local servers'
-    );
+    expect(targetLabel({ mode: 'stateful-classic', type: 'local' })).toBe('Stateful, local');
     expect(targetLabel({ mode: 'serverless-security_complete', type: 'local' })).toBe(
-      'Serverless Security (complete), simulated on local servers'
+      'Serverless Security (complete), local'
     );
     expect(targetLabel({ mode: 'stateful-classic', type: 'cloud' })).toBe(
       'Stateful, on Elastic Cloud (ECH)'
@@ -160,7 +158,7 @@ describe('targetLabel', () => {
   it('says how a local target of a pipeline judged on its own differs, and nothing for a Cloud one', () => {
     const fips = { pipeline: 'kibana-fips', scope: 'fips-daily' };
     expect(targetLabel({ mode: 'stateful-classic', type: 'local', ...fips })).toBe(
-      'Stateful, local servers with FIPS'
+      'Stateful, local with FIPS'
     );
     expect(
       targetLabel({
@@ -168,9 +166,9 @@ describe('targetLabel', () => {
         type: 'local',
         pipeline: 'kibana-es-forward-compatibility-testing-9-dot-x',
       })
-    ).toBe('Stateful, local servers with Elasticsearch 9.x');
+    ).toBe('Stateful, local with Elasticsearch 9.x');
     expect(targetLabel({ mode: 'stateful-classic', type: 'local', pipeline: 'other' })).toBe(
-      'Stateful, local servers (`other`)'
+      'Stateful, local (`other`)'
     );
     expect(
       targetLabel({ mode: 'stateful-classic', type: 'cloud', pipeline: 'appex-qa-stateful' })
@@ -178,7 +176,7 @@ describe('targetLabel', () => {
   });
 
   it('shows a mode or location it does not know as recorded', () => {
-    expect(targetLabel({ mode: 'custom', type: 'local' })).toBe('`custom`, local servers');
+    expect(targetLabel({ mode: 'custom', type: 'local' })).toBe('`custom`, local');
     expect(targetLabel({ mode: 'stateful-classic', type: 'elsewhere' })).toBe(
       'Stateful, elsewhere'
     );

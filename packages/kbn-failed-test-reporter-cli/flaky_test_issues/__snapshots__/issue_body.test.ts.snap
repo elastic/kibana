@@ -25,9 +25,12 @@ exports[`renderFlakySuiteIssueBody renders a multi-test suite with distinct fail
 
 | Environment | Runs it failed in | Latest failure |
 |---|---|---|
-| 🟡 Stateful, local servers | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| 🟡 Stateful, local | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
 | 🟡 Serverless Security (complete), on Elastic Cloud (MKI) | **3**&nbsp;of&nbsp;64&nbsp;(5%) | 7&nbsp;Sep |
-| 🟢 Serverless Observability (complete), simulated on local servers | 0&nbsp;of&nbsp;426 | - |
+| 🟢 Serverless Observability (complete), local | 0&nbsp;of&nbsp;426 | - |
+
+<sub>🟡 failed in some runs · 🟢 no failures</sub>
+<sub>**Local**: Kibana and Elasticsearch run on the same machine as the tests, not on Elastic Cloud. Serverless is simulated.</sub>
 
 ### Errors
 
@@ -78,14 +81,17 @@ exports[`renderFlakySuiteIssueBody renders a single-test suite 1`] = `
 | Pull requests · \`main\`, 1 PR | - | **70**&nbsp;of&nbsp;661&nbsp;(11%) | [#498441](https://buildkite.com/elastic/kibana-pull-request/builds/498441#0199-abcd),&nbsp;8&nbsp;Sep |
 | \`main\` | 🟥⁠🟩⁠🟥⁠🟥⁠🟩⁠🟥⁠🟥 | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
 
-> 🟩 no failures · 🟥 failed · ⬜ didn't run · one square per day, oldest first
+<sub>🟩 no failures · 🟥 failed · ⬜ didn't run · one square per day, oldest first</sub>
 
 ### By environment
 
 | Environment | Runs it failed in | Latest failure |
 |---|---|---|
-| 🟡 Stateful, local servers | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
-| 🟢 Serverless Observability (complete), simulated on local servers | 0&nbsp;of&nbsp;426 | - |
+| 🟡 Stateful, local | **49**&nbsp;of&nbsp;509&nbsp;(10%) | [#12345](https://buildkite.com/elastic/kibana-on-merge/builds/12345#0199-abcd),&nbsp;9&nbsp;Sep |
+| 🟢 Serverless Observability (complete), local | 0&nbsp;of&nbsp;426 | - |
+
+<sub>🟡 failed in some runs · 🟢 no failures · pull requests not counted</sub>
+<sub>**Local**: Kibana and Elasticsearch run on the same machine as the tests, not on Elastic Cloud. Serverless is simulated.</sub>
 
 <details>
 <summary>Other pipelines it failed on</summary>
