@@ -247,7 +247,7 @@ export interface TracedRequest {
  * themselves, widened by the margin of a trace, so a long tab range does not reach through the
  * indices of that whole time. Every trace looked for is in the map, with none when no backend
  * service wrote a span for it, and the indices it was counted in where APM can't open it: requests
- * read from a remote cluster's rollups (`cluster`) have their traces read in Discover on that
+ * read from a remote cluster (`cluster`) have their traces read in Discover on that
  * cluster, while this cluster's open in APM, whatever clusters its indices settings name.
  * A trace not found by a search that didn't reach every shard and cluster is left out, as unknown
  * rather than without spans. `undefined` when there is no trace to look for or no index to look in, when the count

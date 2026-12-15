@@ -10,51 +10,67 @@
 import Path from 'path';
 import {
   scopeKey,
+  type FlakyTestBranchStats,
+  type FlakyTestEntry,
+  type FlakyTestError,
+  type FlakyTestPipelineStats,
   type FlakyTestReport,
+  type FlakyTestTargetStats,
   type JudgedScope,
   type TestFramework,
 } from '@kbn/scout-reporting';
 import { getIssueMetadata, updateIssueMetadata } from '../failed_tests_reporter/issue_metadata';
 import {
   andList,
-  BUILDKITE_ORG_URL,
   buildkiteJobUrl,
   CATEGORY_LABELS,
   codeBlock,
   collapsed,
-  flakyDays,
+  dashboardButton,
+  daysOf,
+  dayStrip,
   formatBuildLink,
-  formatDateTime,
-  formatFailedBranches,
-  formatDateRange,
+  formatCount,
   formatDay,
-  formatFailedBuilds,
+  formatFailedBranches,
   formatFullFailureMessage,
   formatPercent,
   formatScope,
-  formatShortDateTime,
   FRAMEWORK_LABELS,
   inlineCode,
   isFlakyBranch,
   isPullRequestRef,
+  isServerless,
   issueList,
   KIBANA_BLOB_URL,
   NBSP,
-  pipelineTargetEnvironment,
+  pipelineBuildLink,
   plural,
   previouslyTrackedIn,
+  smallText,
   table,
-  testsTable,
+  targetKinds,
+  targetLabel,
+  targetWhere,
+  UNKNOWN_TARGET_MODE,
   type BranchThresholds,
   type PreviousIssues,
+  type TestDays,
 } from './markdown';
-import { highImpactNote, isHighImpact } from './impact';
+import {
+  failedPullRequests,
+  isHighImpact,
+  isHighImpactBranch,
+  isHighImpactPullRequests,
+} from './impact';
 import type { FlakySuite } from './suites';
 
 /** Namespace of the hidden `kibanaCiData` block at the end of the issue body and comments. */
 export const FLAKY_TEST_SUITE_METADATA_PREFIX = 'flaky-test-suite';
 
 const MAX_TEST_ROWS = 15;
+/** Marks a number that makes the suite high impact. */
+const HIGH_IMPACT_MARK = '🔴';
 /** Distinct errors shown; a suite with more gets a count of the rest. */
 const MAX_ERRORS = 4;
 /** GitHub rejects longer issue titles with a 422. */
@@ -136,9 +152,8 @@ export interface FlakySuiteIssueMetadata {
    */
   'report.highImpactAt'?: string;
   /**
-   * Issues the suite issue replaces that its tests table doesn't name: those it replaced after it
-   * was filed, and those of tests beyond the table's rows. The body's "Previously tracked in" line
-   * lists them.
+   * Issues the suite issue replaces: those of its tests when it was filed and those it replaced
+   * since. The body's "Previously tracked in" line lists them.
    */
   'suite.previousIssues'?: number[];
 }
@@ -342,90 +357,10 @@ const skippedNote = (suite: FlakySuite): string | undefined => {
     return undefined;
   }
   const since = latestRun.timestamp.toISOString().slice(0, 10);
-  return `Latest run on ${inlineCode(latestRun.branch)} was skipped (${since}).`;
+  return `⏭️ Latest run on ${inlineCode(latestRun.branch)} was skipped (${since}).`;
 };
 
-/**
- * How many days of the window any of the suite's tests failed on, on the branches it is flaky on;
- * undefined for reports written before the days were recorded.
- */
-const failedDayCount = (suite: FlakySuite, { thresholds, window }: FlakyTestReport) => {
-  const days = suite.tests.map((test) => flakyDays(test, thresholds, window.lookbackDays));
-  if (days.length === 0 || days.some((testDays) => testDays === undefined)) {
-    return undefined;
-  }
-  return new Set(days.flatMap((testDays) => [...(testDays?.failed ?? [])])).size;
-};
-
-/** `2 pipelines, 2 branches and 32 PRs` the suite's tests failed on; none for older reports. */
-const failureSpread = ({ tests }: FlakySuite): string | undefined => {
-  const errors = tests.flatMap((test) => test.errors);
-  const pipelines = new Set(
-    errors.flatMap(({ byPipeline }) => byPipeline.map(({ pipeline }) => pipeline))
-  );
-  const refs = [...new Set(errors.flatMap(({ branches }) => branches))];
-  const pullRequests = refs.filter(isPullRequestRef).length;
-  const counts: Array<[count: number, singular: string, pluralForm?: string]> = [
-    [pipelines.size, 'pipeline'],
-    [refs.length - pullRequests, 'branch', 'branches'],
-    [pullRequests, 'PR'],
-  ];
-  const parts = counts.filter(([count]) => count > 0).map((count) => plural(...count));
-  return parts.length > 0 ? andList(parts) : undefined;
-};
-
-/**
- * `3 tests in the [\`Default status alert\`](…/default_status_alert.spec.ts) suite appear to be
- * flaky. They failed on **2 of the past 7 days**, across 2 pipelines, 1 branch and 3 PRs:`,
- * without the days and the counts for older reports.
- */
-const opening = (suite: FlakySuite, report: FlakyTestReport): string => {
-  const subject = suite.suiteTitle ?? Path.basename(suite.filePath);
-  const link = `[${inlineCode(subject)}](${KIBANA_BLOB_URL}/${suite.filePath})`;
-  const count = suite.tests.length;
-  const lead =
-    `${plural(count, 'test')} in the ${link} suite ` +
-    `${count === 1 ? 'appears' : 'appear'} to be flaky`;
-  const failedDays = failedDayCount(suite, report);
-  if (failedDays === undefined) {
-    return `${lead}:`;
-  }
-  const spread = failureSpread(suite);
-  return (
-    `${lead}. ${count === 1 ? 'It' : 'They'} failed on ` +
-    `**${failedDays} of the past ${report.window.lookbackDays}${NBSP}days**` +
-    `${spread ? `, across ${spread}` : ''}:`
-  );
-};
-
-/** The deepest folder holding both paths, with its trailing slash; empty when they share none. */
-const commonFolder = (a: string, b: string): string => {
-  const [partsA, partsB] = [a.split('/').slice(0, -1), b.split('/').slice(0, -1)];
-  const shared: string[] = [];
-  for (let index = 0; index < partsA.length && partsA[index] === partsB[index]; index++) {
-    shared.push(partsA[index]);
-  }
-  return shared.map((part) => `${part}/`).join('');
-};
-
-/**
- * `**Owners** \`elastic/kibana-discover\` · **Config** [\`playwright.config.ts\`](…)`: what the
- * title and the opening link to the file leave out. The config is named from the folder it shares
- * with the suite's file.
- */
-const suiteLine = (suite: FlakySuite): string | undefined => {
-  const config = suite.configPath
-    ? `**Config** [${inlineCode(
-        suite.configPath.slice(commonFolder(suite.filePath, suite.configPath).length)
-      )}](${KIBANA_BLOB_URL}/${suite.configPath})`
-    : undefined;
-  const owners =
-    suite.owners.length > 0 ? `**Owners** ${suite.owners.map(inlineCode).join(', ')}` : undefined;
-  const parts = [owners, config].filter((part) => part !== undefined);
-  return parts.length > 0 ? parts.join(' · ') : undefined;
-};
-
-/** Build counts of one test somewhere: on a branch, on a target. */
+/** Build counts of one test somewhere: on a branch, on a pipeline. */
 interface BuildCounts {
   builds: number;
   failedBuilds: number;
@@ -487,30 +422,8 @@ interface BranchSkip {
 }
 
 /**
- * `[#12345](…#job) · 9 Sep 06:12`: the newest failure's job and time, on one line. Reports
- * written before the build was recorded get the time alone.
- */
-const lastFailureCell = ({ lastFailedAt, lastFailedBuildUrl, lastFailedJobId }: BuildCounts) => {
-  const link = lastFailedBuildUrl
-    ? formatBuildLink({ buildUrl: lastFailedBuildUrl, jobId: lastFailedJobId }, undefined)
-    : undefined;
-  const time = lastFailedAt ? formatShortDateTime(lastFailedAt).replace(/ /g, NBSP) : undefined;
-  return [link, time].filter((part) => part !== undefined).join(`${NBSP}·${NBSP}`);
-};
-
-/** `**10%** (49 / 509) | [#12345](…#job) · 9 Sep 06:12`, or `0 / 58 |` for a clean row. */
-const failuresCells = ({ worst, latest }: WorstFailures<BuildCounts>): string[] => [
-  worst.failedBuilds > 0 ? formatFailedBuilds(worst) : `0${NBSP}/${NBSP}${worst.builds}`,
-  latest ? lastFailureCell(latest) : '',
-];
-
-/** What the suite does on a branch, in the order the branch table lists them. */
-const BRANCH_STATUSES = ['flaky', 'failing', 'skipped', 'clean'] as const;
-type BranchStatus = (typeof BRANCH_STATUSES)[number];
-
-/**
- * Branches where any test of the suite clears the report's thresholds, as in the tests table, by
- * `scopeKey`: a pipeline judged on its own is told apart from the same branch of the others.
+ * Branches where any test of the suite clears the report's thresholds, by `scopeKey`: a pipeline
+ * judged on its own is told apart from the same branch of the others.
  */
 const flakyBranches = (suite: FlakySuite, thresholds: BranchThresholds): Set<string> =>
   new Set(
@@ -518,34 +431,6 @@ const flakyBranches = (suite: FlakySuite, thresholds: BranchThresholds): Set<str
       test.byBranch.filter((stats) => isFlakyBranch(stats, thresholds)).map(scopeKey)
     )
   );
-
-const branchStatus = (worst: BuildCounts, flaky: boolean, skip?: BranchSkip): BranchStatus => {
-  if (skip) {
-    return 'skipped';
-  }
-  if (flaky) {
-    return 'flaky';
-  }
-  return worst.failedBuilds > 0 ? 'failing' : 'clean';
-};
-
-const BRANCH_STATUS_LABELS: Readonly<Record<BranchStatus, string>> = {
-  flaky: '🔴 **Flaky**',
-  failing: '🟠 **Some failures**',
-  skipped: '⏭️ **Skipped**',
-  clean: '✅ **No failures**',
-};
-
-/** `🔴 **Flaky**: \`main\``, or `⏭️ **Skipped**: \`main\`, last ran 7 Sep` for a skipped branch. */
-const branchCell = (scope: string, status: BranchStatus, skip?: BranchSkip): string => {
-  const cell = `${BRANCH_STATUS_LABELS[status]}: ${scope}`;
-  if (status !== 'skipped') {
-    return cell;
-  }
-  return skip?.lastRanAt
-    ? `${cell}, last ran ${formatDay(skip.lastRanAt)}`
-    : `${cell}, in every run`;
-};
 
 const latestOf = (a: Date | undefined, b: Date | undefined): Date | undefined =>
   a && b ? (a > b ? a : b) : (a ?? b);
@@ -570,99 +455,554 @@ const branchSkips = (suite: FlakySuite): Map<string, BranchSkip> => {
   );
 };
 
-/** `main` or a version branch like `9.4`; feature and pull request branches are not. */
-const isMainOrVersionBranch = (branch: string): boolean =>
-  branch === 'main' || /^\d+\.\d+$/.test(branch);
-
-/** Whether the suite is flaky, fails, is skipped or is clean on `main` and each version branch. */
-const statusByBranch = (suite: FlakySuite, { thresholds }: FlakyTestReport): string | undefined => {
-  const skipped = branchSkips(suite);
-  const flaky = flakyBranches(suite, thresholds);
-  // The counts shown are the worst test's, the status covers every test
-  const branches = worstPerKey(
+/** The worst test's counts on each branch the suite ran on, pull requests left out. */
+const branchRows = (suite: FlakySuite) =>
+  worstPerKey<FlakyTestBranchStats>(
     suite,
-    (test) => test.byBranch.filter(({ branch }) => isMainOrVersionBranch(branch)),
-    (stats) => scopeKey(stats)
-  ).map((row) => {
-    const key = scopeKey(row.worst);
-    const skip = skipped.get(key);
-    return { row, skip, status: branchStatus(row.worst, flaky.has(key), skip) };
-  });
-  if (branches.length === 0) {
-    return undefined;
+    (test) => test.byBranch.filter(({ branch }) => !isPullRequestRef(branch)),
+    scopeKey
+  );
+
+/** One row of a table of places: a branch, a target, a pipeline. */
+interface Place {
+  label: string;
+  counts: BuildCounts;
+  latest?: BuildCounts;
+  days?: TestDays;
+  /** Whether every setup skips every test of the suite there. */
+  skipped?: boolean;
+}
+
+const byFailedRuns = (a: Place, b: Place): number =>
+  b.counts.failedBuilds - a.counts.failedBuilds || b.counts.builds - a.counts.builds;
+
+const hasFailed = ({ counts }: Place): boolean => counts.failedBuilds > 0;
+
+/** A pipeline that builds pull requests: the file failed on the branch of one in it. */
+const isPullRequestPipeline = ({ failedBranchNames }: FlakyTestPipelineStats): boolean =>
+  failedBranchNames?.some(isPullRequestRef) ?? false;
+
+/** The pipelines that build pull requests the suite's file failed on. */
+const pullRequestPipelines = (suite: FlakySuite): FlakyTestPipelineStats[] =>
+  suite.byPipeline.filter((stats) => stats.failedBuilds > 0 && isPullRequestPipeline(stats));
+
+const SKIPPED = '⏭️ skipped';
+
+/**
+ * Where the suite ran in the report scope: the worst test's counts on each branch and the days of
+ * any test. `` `main` with FIPS `` for a pipeline judged on its own.
+ */
+const scopePlaces = (suite: FlakySuite, report: FlakyTestReport): Place[] => {
+  const skipped = branchSkips(suite);
+  const statsByKey = new Map<string, FlakyTestBranchStats[]>();
+  for (const stats of suite.tests.flatMap(({ byBranch }) => byBranch)) {
+    statsByKey.set(scopeKey(stats), [...(statsByKey.get(scopeKey(stats)) ?? []), stats]);
   }
-  const rows = branches
-    .sort((a, b) => BRANCH_STATUSES.indexOf(a.status) - BRANCH_STATUSES.indexOf(b.status))
-    .map(({ row, skip, status }) => [
-      branchCell(formatScope(row.worst), status, skip),
-      ...failuresCells(row),
-    ]);
+  return branchRows(suite).map(({ worst, latest }): Place => {
+    const key = scopeKey(worst);
+    return {
+      label: formatScope(worst),
+      counts: worst,
+      latest,
+      days: daysOf(statsByKey.get(key) ?? [], report.window.lookbackDays),
+      skipped: skipped.has(key),
+    };
+  });
+};
+
+/**
+ * `Pull requests · 183 PRs`: the pull requests the suite's tests failed in, marked when they make
+ * it high impact, with the runs of the file on the pipeline that builds them. The count is the one
+ * the mark goes by, not the file's, which also covers the other suites of the file. It can't be
+ * told apart by pipeline, so each of several pipelines that build pull requests has the file's.
+ */
+const pullRequestPlaces = (suite: FlakySuite, report: FlakyTestReport): Place[] => {
+  const pipelines = pullRequestPipelines(suite);
+  const pullRequests = failedPullRequests(suite);
+  const ofSuite = pipelines.length === 1 && pullRequests > 0 ? pullRequests : undefined;
+  return pipelines.map((stats): Place => ({
+    label: [
+      `${isHighImpactPullRequests(pullRequests) ? `${HIGH_IMPACT_MARK} ` : ''}Pull requests`,
+      ...(pipelines.length > 1 ? [inlineCode(stats.pipeline)] : []),
+      formatFailedBranches(stats, ofSuite),
+    ].join(' · '),
+    counts: stats,
+    latest: stats,
+    days: daysOf([stats], report.window.lookbackDays),
+  }));
+};
+
+/** The branches a row of those the suite never failed on names, the ones it ran the most on. */
+const MAX_OTHER_BRANCHES = 3;
+
+/**
+ * `4 other branches, e.g. \`main\`, \`9.6\`, \`9.5\``: the branches the suite never failed on
+ * as one row, with the runs of them all and the days it ran on any. They are all named when they
+ * are few.
+ */
+const otherBranches = (passing: readonly Place[]): Place => {
+  const names = passing
+    .slice(0, MAX_OTHER_BRANCHES)
+    .map(({ label, skipped }) => (skipped ? `${label} (${SKIPPED})` : label));
+  const allDays = passing.flatMap(({ days }) => (days ? [days] : []));
+  return {
+    label:
+      `${passing.length} other branches` +
+      `${passing.length > MAX_OTHER_BRANCHES ? ', e.g.' : ':'} ${names.join(', ')}`,
+    counts: {
+      builds: passing.reduce((sum, { counts }) => sum + counts.builds, 0),
+      failedBuilds: 0,
+      buildFailRate: 0,
+    },
+    // no days to show when a branch has none recorded
+    ...(allDays.length === passing.length
+      ? { days: { failed: new Set(), ran: new Set(allDays.flatMap(({ ran }) => [...ran])) } }
+      : {}),
+  };
+};
+
+/**
+ * Where the suite ran, by branch: the pull requests and the branches of the report scope it
+ * failed on, a row each, then those it never failed on, as one row when there are several.
+ */
+const branchPlaces = (suite: FlakySuite, report: FlakyTestReport): Place[] => {
+  const places = [...pullRequestPlaces(suite, report), ...scopePlaces(suite, report)].sort(
+    byFailedRuns
+  );
+  const passing = places.filter((place) => !hasFailed(place));
+  return passing.length > 1 ? [...places.filter(hasFailed), otherBranches(passing)] : places;
+};
+
+/** The pipelines of the report scope judged together: all of them unless the report says which. */
+const judgedTogether = ({ scope }: FlakyTestReport): string[] =>
+  scope.judgedTogether ?? scope.pipelines;
+
+/**
+ * Where the suite's file failed other than on the branches of the report scope and in pull
+ * requests, by pipeline, with the branches it failed on in each. The report has no pipeline the
+ * file only passed on.
+ */
+const otherPipelinePlaces = (suite: FlakySuite, report: FlakyTestReport): Place[] => {
+  const scopes = branchRows(suite).map(({ worst }) => worst.pipeline);
+  const byBranch = new Set([
+    ...scopes.filter((pipeline) => pipeline !== undefined),
+    ...(scopes.includes(undefined) ? judgedTogether(report) : []),
+    ...pullRequestPipelines(suite).map(({ pipeline }) => pipeline),
+  ]);
+  return suite.byPipeline
+    .filter(({ pipeline, failedBuilds }) => failedBuilds > 0 && !byBranch.has(pipeline))
+    .map((stats): Place => ({
+      label: `${inlineCode(stats.pipeline)} · ${formatFailedBranches(stats)}`,
+      counts: stats,
+      latest: stats,
+      days: daysOf([stats], report.window.lookbackDays),
+    }))
+    .sort(byFailedRuns);
+};
+
+/**
+ * The worst test's counts on each Scout target the suite ran on. A pipeline judged on its own,
+ * such as FIPS, has rows of its own, one per run scope. Runs that recorded no target are left
+ * out, so a suite of a framework without targets has none.
+ */
+const targetRows = (suite: FlakySuite) =>
+  worstPerKey<FlakyTestTargetStats>(
+    suite,
+    (test) => test.byTarget.filter(({ mode }) => mode !== UNKNOWN_TARGET_MODE),
+    ({ mode, type, pipeline, scope }) => [mode, type, pipeline ?? '', scope ?? ''].join(' · ')
+  );
+
+/**
+ * The targets no test failed on, a row for those that ran in the same places: `Serverless
+ * Observability (complete, logs essentials): local, on Elastic Cloud (MKI)`, local first, with
+ * the runs of them all. Only modes that passed everywhere the row names share one, so it never
+ * claims a place a mode failed on or didn't run in.
+ */
+const passingPlaces = (targets: readonly FlakyTestTargetStats[]): Place[] => {
+  const byMode = new Map<string, FlakyTestTargetStats[]>();
+  for (const target of targets) {
+    byMode.set(target.mode, [...(byMode.get(target.mode) ?? []), target]);
+  }
+  const bySamePlaces = new Map<string, { modes: string[]; targets: FlakyTestTargetStats[] }>();
+  for (const [mode, sameMode] of byMode) {
+    const key = [...new Set(sameMode.map(targetWhere))].sort().join(' · ');
+    const current = bySamePlaces.get(key);
+    bySamePlaces.set(key, {
+      modes: [...(current?.modes ?? []), mode],
+      targets: [...(current?.targets ?? []), ...sameMode],
+    });
+  }
+  return [...bySamePlaces.values()].map(({ modes, targets: merged }): Place => {
+    const wheres = [
+      ...new Set(
+        merged
+          .map((target) => ({ cloud: target.type === 'cloud', where: targetWhere(target) }))
+          .sort((a, b) => Number(a.cloud) - Number(b.cloud) || a.where.localeCompare(b.where))
+          .map(({ where }) => where)
+      ),
+    ];
+    return {
+      label:
+        merged.length === 1
+          ? targetLabel(merged[0])
+          : `${targetKinds([...modes].sort())}: ${wheres.join(', ')}`,
+      counts: {
+        builds: merged.reduce((sum, { builds }) => sum + builds, 0),
+        failedBuilds: 0,
+        buildFailRate: 0,
+      },
+    };
+  });
+};
+
+/**
+ * Where the suite ran, by environment: a row for each target it failed on, marked 🟡 and first,
+ * then the others, marked 🟢 and merged where they ran in the same places.
+ */
+const environmentPlaces = (rows: ReturnType<typeof targetRows>): Place[] => {
+  const failing = rows
+    .filter(({ worst }) => worst.failedBuilds > 0)
+    .map(({ worst, latest }): Place => ({ label: targetLabel(worst), counts: worst, latest }));
+  const passing = passingPlaces(
+    rows.filter(({ worst }) => worst.failedBuilds === 0).map(({ worst }) => worst)
+  );
   return [
-    '#### Status by Branch',
-    '',
-    table(['Branch', 'Failed builds', 'Last failure'], rows),
+    ...failing.sort(byFailedRuns).map((place) => ({ ...place, label: `🟡 ${place.label}` })),
+    ...passing.sort(byFailedRuns).map((place) => ({ ...place, label: `🟢 ${place.label}` })),
+  ];
+};
+
+/**
+ * Whether the runs of the environments leave out the pull requests the suite has a row for: they
+ * are those of the report scope, and the pipeline that builds the pull requests is outside it.
+ */
+const leavesOutPullRequests = (suite: FlakySuite, { scope }: FlakyTestReport): boolean =>
+  scope.pipelines.length > 0 &&
+  pullRequestPipelines(suite).some(({ pipeline }) => !scope.pipelines.includes(pipeline));
+
+/**
+ * The note under the environments, in small text: what the marks mean and that the runs leave
+ * the pull requests out, then what local means when an environment is, once rather than on every
+ * row. Serverless is simulated there, which it says when one of them is serverless.
+ */
+const environmentNote = (
+  rows: ReturnType<typeof targetRows>,
+  suite: FlakySuite,
+  report: FlakyTestReport
+): string => {
+  const local = rows.filter(({ worst }) => worst.type === 'local');
+  return [
+    smallText(
+      [
+        '🟡 failed in some runs',
+        '🟢 no failures',
+        ...(leavesOutPullRequests(suite, report) ? ['pull requests not counted'] : []),
+      ].join(' · ')
+    ),
+    ...(local.length > 0
+      ? [
+          smallText(
+            '**Local**: Kibana and Elasticsearch run on the same machine as the tests, not on ' +
+              `Elastic Cloud.${
+                local.some(({ worst }) => isServerless(worst.mode))
+                  ? ' Serverless is simulated.'
+                  : ''
+              }`
+          ),
+        ]
+      : []),
   ].join('\n');
 };
 
-/** What frameworks without a Scout target (Jest, FTR, Cypress) record as the target mode. */
-const UNKNOWN_TARGET_MODE = 'unknown';
+/** The tests table ranks a test only this high up the report's flaky tests on `main`. */
+const MAX_RANK = 10;
 
-/** The branch each pipeline judged on its own ran the suite on, when it is a single one. */
-const singleBranchByPipeline = (suite: FlakySuite): Map<string, string> => {
-  const branchesByPipeline = new Map<string, Set<string>>();
-  for (const test of suite.tests) {
-    for (const { branch, pipeline } of test.byBranch) {
-      if (pipeline !== undefined) {
-        branchesByPipeline.set(
-          pipeline,
-          (branchesByPipeline.get(pipeline) ?? new Set<string>()).add(branch)
-        );
-      }
-    }
-  }
-  return new Map(
-    [...branchesByPipeline]
-      .filter(([, branches]) => branches.size === 1)
-      .map(([pipeline, [branch]]) => [pipeline, branch])
+/** Failed builds of a test on `main`, over the pipelines judged together. */
+const failedOnMain = (test: FlakyTestEntry): number =>
+  test.byBranch.find(({ branch, pipeline }) => branch === 'main' && pipeline === undefined)
+    ?.failedBuilds ?? 0;
+
+/**
+ * Where a test stands among the report's flaky tests by failed builds on `main`: 1 for the test
+ * that failed the most, tests with as many sharing a rank. Undefined when it didn't fail there.
+ */
+const rankOnMain = (test: FlakyTestEntry, { flaky }: FlakyTestReport): number | undefined => {
+  const failed = failedOnMain(test);
+  return failed > 0 ? 1 + flaky.filter((other) => failedOnMain(other) > failed).length : undefined;
+};
+
+/** A test's counts on the branches of the report scope it failed on, pull requests left out. */
+const failingBranches = (test: FlakyTestEntry): FlakyTestBranchStats[] =>
+  test.byBranch.filter(({ branch, failedBuilds }) => failedBuilds > 0 && !isPullRequestRef(branch));
+
+/**
+ * The days of the window a test failed on, on a branch of the report scope. Undefined when a
+ * branch it failed on records none.
+ */
+const failedDays = (test: FlakyTestEntry, lookbackDays: number): number | undefined => {
+  const failing = failingBranches(test);
+  return failing.length > 0 ? daysOf(failing, lookbackDays)?.failed.size : undefined;
+};
+
+/**
+ * The branch to count a test's failed builds on: one where they make the suite high impact, else
+ * one the test is flaky on, else any it failed on. Of several, `main` comes first, then the one
+ * it failed the most builds on. Undefined when it failed on no branch of the report scope.
+ */
+const worstBranch = (
+  test: FlakyTestEntry,
+  thresholds: BranchThresholds
+): FlakyTestBranchStats | undefined => {
+  const failing = failingBranches(test).sort((a, b) => b.failedBuilds - a.failedBuilds);
+  const isMain = ({ branch, pipeline }: FlakyTestBranchStats) =>
+    branch === 'main' && pipeline === undefined;
+  const firstOf = (branches: FlakyTestBranchStats[]) => branches.find(isMain) ?? branches[0];
+  return (
+    firstOf(failing.filter(isHighImpactBranch)) ??
+    firstOf(failing.filter((stats) => isFlakyBranch(stats, thresholds))) ??
+    firstOf(failing)
   );
 };
 
 /**
- * Which Scout targets the suite fails on and which it does not, with where each ran (local
- * deployment or serverless simulation, ECH, MKI). Runs that recorded no target are left out, so
- * the table only appears for suites that have one.
+ * The pipelines behind a test's failed builds on a branch: the pipeline judged on its own, else
+ * those judged together its errors were seen on, the one with the most failed builds first. The
+ * report doesn't tell the branches of an error's pipelines apart, so a test that failed on
+ * several branches names the pipelines of them all.
  */
-const statusByTarget = (suite: FlakySuite): string | undefined => {
-  const targets = worstPerKey(
-    suite,
-    (test) => test.byTarget.filter((stats) => stats.mode !== UNKNOWN_TARGET_MODE),
-    // a pipeline judged on its own, such as FIPS, has rows of its own, one per run scope
-    (stats) => [stats.mode, stats.type, stats.pipeline ?? '', stats.scope ?? ''].join(' · ')
-  );
-  if (targets.length === 0) {
-    return undefined;
+const pipelinesBehind = (
+  test: FlakyTestEntry,
+  stats: FlakyTestBranchStats,
+  report: FlakyTestReport
+): string[] => {
+  if (stats.pipeline !== undefined) {
+    return [stats.pipeline];
   }
-  const branches = singleBranchByPipeline(suite);
-  const rows = targets.map((row) => {
-    const { failedBuilds, mode, pipeline } = row.worst;
-    const branch = pipeline === undefined ? undefined : branches.get(pipeline);
-    return [
-      `${
-        failedBuilds > 0 ? '🔴 **Failures**' : '✅ **No failures**'
-      }: ${pipelineTargetEnvironment({ ...row.worst, branch })}`,
-      inlineCode(mode),
-      ...failuresCells(row),
-    ];
-  });
-  return [
-    '#### Status by Target',
-    '',
-    table(['Environment', 'Target', 'Failed builds', 'Last failure'], rows),
-  ].join('\n');
+  const together = judgedTogether(report);
+  const builds = new Map<string, Set<string>>();
+  for (const { pipeline, buildIds } of test.errors.flatMap(({ byPipeline }) => byPipeline)) {
+    if (together.includes(pipeline)) {
+      builds.set(pipeline, new Set([...(builds.get(pipeline) ?? []), ...buildIds]));
+    }
+  }
+  return [...builds]
+    .sort(([nameA, a], [nameB, b]) => b.size - a.size || nameA.localeCompare(nameB))
+    .map(([pipeline]) => pipeline);
 };
 
-/** Error titles in a summary line are cut beyond this many characters. */
-const MAX_ERROR_TITLE_LENGTH = 110;
+/**
+ * `` 🔴 **49** of 509 (10%) · `kibana-on-merge` ``: the builds a test failed on a branch, marked
+ * when they make the suite high impact, and the pipelines behind them. The branch is named when
+ * the header of the column doesn't.
+ */
+const failedBuildsCell = (
+  test: FlakyTestEntry,
+  stats: FlakyTestBranchStats,
+  report: FlakyTestReport,
+  nameBranch: boolean
+): string => {
+  const pipelines = pipelinesBehind(test, stats, report).map(inlineCode).join(', ');
+  return [
+    `${isHighImpactBranch(stats) ? `${HIGH_IMPACT_MARK} ` : ''}` +
+      `**${formatCount(stats.failedBuilds)}** of ${formatCount(stats.builds)} ` +
+      `(${formatPercent(stats.buildFailRate)})${nameBranch ? ` on ${formatScope(stats)}` : ''}`,
+    ...(pipelines ? [pipelines] : []),
+  ].join(' · ');
+};
+
+/**
+ * The suite's tests, a row each with the test's own numbers: a button to its history dashboard,
+ * its rank among the report's flaky tests on `main` (down to `MAX_RANK`), the days of the window
+ * it failed on, and the builds it failed on a branch with the pipelines behind them. The branch
+ * is in the header when the tests share it. A number no test has gets no column.
+ */
+const testsTable = (suite: FlakySuite, report: FlakyTestReport): string => {
+  const { lookbackDays } = report.window;
+  const shown = suite.tests.slice(0, MAX_TEST_ROWS).map((test) => {
+    const rank = rankOnMain(test, report);
+    return {
+      test,
+      rank: rank !== undefined && rank <= MAX_RANK ? rank : undefined,
+      days: failedDays(test, lookbackDays),
+      branch: worstBranch(test, report.thresholds),
+    };
+  });
+  const withRank = shown.some(({ rank }) => rank !== undefined);
+  const withDays = shown.some(({ days }) => days !== undefined);
+  const branches = shown.flatMap(({ branch }) => (branch ? [branch] : []));
+  const shared = new Set(branches.map(scopeKey)).size === 1 ? branches[0] : undefined;
+  return table(
+    [
+      '',
+      'Test',
+      ...(withRank ? [`Rank on ${inlineCode('main')}`] : []),
+      ...(withDays ? ['Days failed'] : []),
+      ...(branches.length > 0
+        ? [shared ? `Failed builds on ${formatScope(shared)}` : 'Failed builds']
+        : []),
+    ],
+    shown.map(({ test, rank, days, branch }) => [
+      dashboardButton(test.testId),
+      inlineCode(test.title),
+      ...(withRank ? [rank !== undefined ? `**Top ${rank}**` : '-'] : []),
+      ...(withDays ? [days !== undefined ? `**${days}** of last ${lookbackDays}` : '-'] : []),
+      ...(branches.length > 0
+        ? [branch ? failedBuildsCell(test, branch, report, shared === undefined) : '-']
+        : []),
+    ])
+  );
+};
+
+/**
+ * `1 flaky test in [\`Default status alert\`](…):`, then the table of the suite's tests, and a
+ * count of those it leaves out.
+ */
+const summary = (suite: FlakySuite, report: FlakyTestReport): string => {
+  const subject = suite.suiteTitle ?? Path.basename(suite.filePath);
+  const rest = suite.tests.length - MAX_TEST_ROWS;
+  return [
+    `${plural(suite.tests.length, 'flaky test')} in ` +
+      `[${inlineCode(subject)}](${KIBANA_BLOB_URL}/${suite.filePath}):`,
+    testsTable(suite, report),
+    ...(rest > 0 ? [`and ${plural(rest, 'more flaky test')} in this file.`] : []),
+  ].join('\n\n');
+};
+
+const stripCell = (days: TestDays | undefined, lookbackDays: number): string =>
+  days ? dayStrip(days, lookbackDays) : '-';
+
+/** `42 of 448 (9%)`, kept on one line, the failed runs in bold when asked. */
+const failedRunsCell = ({ counts }: Place, bold: boolean): string => {
+  const failed = formatCount(counts.failedBuilds);
+  return [
+    bold && counts.failedBuilds > 0 ? `**${failed}**` : failed,
+    'of',
+    formatCount(counts.builds),
+    ...(counts.failedBuilds > 0 ? [`(${formatPercent(counts.buildFailRate)})`] : []),
+  ].join(NBSP);
+};
+
+/** `[#116777](…#job), 17 Nov`: the newest failure's job and day. */
+const latestFailureCell = (latest: BuildCounts | undefined): string => {
+  if (!latest?.lastFailedAt) {
+    return '-';
+  }
+  const day = formatDay(latest.lastFailedAt).replace(/ /g, NBSP);
+  return latest.lastFailedBuildUrl
+    ? `${formatBuildLink(
+        { buildUrl: latest.lastFailedBuildUrl, jobId: latest.lastFailedJobId },
+        undefined
+      )},${NBSP}${day}`
+    : day;
+};
+
+/**
+ * A table of places under `header`, with the runs the suite failed in on each and its latest
+ * failing build, and a strip of its days when `lookbackDays` is given.
+ */
+const placesTable = (
+  header: string,
+  rows: readonly Place[],
+  { lookbackDays, bold = false }: { lookbackDays?: number; bold?: boolean } = {}
+): string =>
+  table(
+    [
+      header,
+      ...(lookbackDays ? [`Last${NBSP}${lookbackDays}${NBSP}days`] : []),
+      'Runs it failed in',
+      'Latest failure',
+    ],
+    rows.map((place) => [
+      place.skipped ? `${place.label} · ${SKIPPED}` : place.label,
+      ...(lookbackDays ? [stripCell(place.days, lookbackDays)] : []),
+      failedRunsCell(place, bold),
+      latestFailureCell(place.latest),
+    ])
+  );
+
+/**
+ * Whether the squares can tell the days a retry rescued apart: every row that failed knows its
+ * days no retry rescued. A test left unchecked for breakages has none on its branches.
+ */
+const knowRetries = (rows: readonly Place[]): boolean => {
+  const failed = rows.filter((place) => hasFailed(place) && place.days !== undefined);
+  return failed.length > 0 && failed.every(({ days }) => days?.unrecovered !== undefined);
+};
+
+/** A place without the days no retry rescued: every day it failed on is then red. */
+const withoutRetries = ({ days, ...place }: Place): Place => ({
+  ...place,
+  ...(days ? { days: { failed: days.failed, ran: days.ran } } : {}),
+});
+
+/** What the squares mean, with or without the retries. */
+const dayLegend = (withRetries: boolean): string =>
+  [
+    '🟩 no failures',
+    ...(withRetries
+      ? ['🟨 failed, then passed on a retry', '🟥 failed, even after retries']
+      : ['🟥 failed']),
+    "⬜ didn't run",
+    'one square per day, oldest first',
+  ].join(' · ');
+
+/**
+ * The headings of the tables. That of the branches is the first of the issue, right after its
+ * summary: the issues a suite replaces after it was filed are listed above it.
+ */
+export const BY_BRANCH = '### By branch';
+const BY_ENVIRONMENT = '### By environment';
+const OTHER_PIPELINES = 'Other pipelines it failed on';
+
+/**
+ * Where the suite failed, in tables to scan: by branch, pull requests included, with a strip of
+ * its days on each and a note when its latest run was skipped, then by environment. Each has its
+ * legend under it, in small text. The pipelines outside the report scope follow, collapsed. The
+ * strips tell the retries apart on every row or on none, so that one legend is true of them all.
+ */
+const whereItFailed = (suite: FlakySuite, report: FlakyTestReport): string | undefined => {
+  const skipped = skippedNote(suite);
+  const { lookbackDays } = report.window;
+  const allBranches = branchPlaces(suite, report);
+  const allOthers = otherPipelinePlaces(suite, report);
+  const withRetries = knowRetries([...allBranches, ...allOthers]);
+  const branches = withRetries ? allBranches : allBranches.map(withoutRetries);
+  const others = withRetries ? allOthers : allOthers.map(withoutRetries);
+  const targets = targetRows(suite);
+  const environments = environmentPlaces(targets);
+  const withDays = [...branches, ...others];
+  const parts = [
+    ...(branches.length > 0
+      ? [
+          BY_BRANCH,
+          ...(skipped ? [skipped] : []),
+          placesTable('Branch', branches, { lookbackDays, bold: true }),
+          // nothing to explain in a report written before the days were recorded
+          ...(withDays.some(({ days }) => days !== undefined)
+            ? [smallText(dayLegend(withRetries))]
+            : []),
+        ]
+      : []),
+    ...(environments.length > 0
+      ? [
+          BY_ENVIRONMENT,
+          placesTable('Environment', environments, { bold: true }),
+          environmentNote(targets, suite, report),
+        ]
+      : []),
+    ...(others.length > 0
+      ? [collapsed(OTHER_PIPELINES, placesTable('Pipeline · branch', others, { lookbackDays }))]
+      : []),
+  ];
+  return parts.length > 0 ? parts.join('\n\n') : undefined;
+};
+
+/** A failure to link: when it happened and, when known, its build and Buildkite job. */
+interface LinkedFailure {
+  lastFailedAt: Date;
+  lastFailedBuildUrl?: string;
+  lastFailedJobId?: string;
+}
 
 /** One error of the suite, merged over the tests that hit it. */
 interface SuiteError {
@@ -672,21 +1012,44 @@ interface SuiteError {
   /** Build ids per pipeline; a build failing two tests counts once. */
   byPipeline: Map<string, Set<string>>;
   branches: Set<string>;
-  targets: Set<string>;
   /** Titles of the tests that hit the error, in ranking order. */
   tests: string[];
-  firstFailedAt: Date;
   lastFailedAt: Date;
   lastFailedBuildUrl?: string;
   lastFailedJobId?: string;
+  /**
+   * The newest failure on a pipeline of the report scope whose build is known: a branch build,
+   * where the error is the suite's and not that of a pull request's change. Absent when the
+   * report records none.
+   */
+  onBranch?: LinkedFailure;
 }
+
+const newerFailure = <T extends LinkedFailure>(
+  a: T | undefined,
+  b: T | undefined
+): T | undefined => (a && b ? (b.lastFailedAt > a.lastFailedAt ? b : a) : (a ?? b));
+
+/** The newest failure with the error on a pipeline of the report scope, when its build is known. */
+const newestOnBranch = (
+  { byPipeline }: FlakyTestError,
+  { scope }: FlakyTestReport
+): LinkedFailure | undefined =>
+  byPipeline
+    .filter(({ pipeline }) => scope.pipelines.includes(pipeline))
+    .flatMap(({ lastFailedAt, lastFailedBuildUrl, lastFailedJobId }) =>
+      lastFailedAt && lastFailedBuildUrl
+        ? [{ lastFailedAt, lastFailedBuildUrl, lastFailedJobId }]
+        : []
+    )
+    .reduce<LinkedFailure | undefined>(newerFailure, undefined);
 
 /** Distinct builds with the error; a build belongs to one pipeline, so the counts add up. */
 const errorBuilds = (error: SuiteError): number =>
   [...error.byPipeline.values()].reduce((sum, builds) => sum + builds.size, 0);
 
 /** The errors of every test in the suite, merged on the report's key, most builds first. */
-const suiteErrors = (suite: FlakySuite): SuiteError[] => {
+const suiteErrors = (suite: FlakySuite, report: FlakyTestReport): SuiteError[] => {
   const byKey = new Map<string, SuiteError>();
   for (const test of suite.tests) {
     for (const error of test.errors) {
@@ -699,12 +1062,11 @@ const suiteErrors = (suite: FlakySuite): SuiteError[] => {
             error.byPipeline.map(({ pipeline, buildIds }) => [pipeline, new Set(buildIds)])
           ),
           branches: new Set(error.branches),
-          targets: new Set(error.targets),
           tests: [test.title],
-          firstFailedAt: error.firstFailedAt,
           lastFailedAt: error.lastFailedAt,
           lastFailedBuildUrl: error.lastFailedBuildUrl,
           lastFailedJobId: error.lastFailedJobId,
+          onBranch: newestOnBranch(error, report),
         });
         continue;
       }
@@ -715,11 +1077,8 @@ const suiteErrors = (suite: FlakySuite): SuiteError[] => {
         );
       }
       for (const branch of error.branches) current.branches.add(branch);
-      for (const target of error.targets) current.targets.add(target);
       current.tests.push(test.title);
-      if (error.firstFailedAt < current.firstFailedAt) {
-        current.firstFailedAt = error.firstFailedAt;
-      }
+      current.onBranch = newerFailure(current.onBranch, newestOnBranch(error, report));
       if (error.lastFailedAt > current.lastFailedAt) {
         current.lastFailedAt = error.lastFailedAt;
         current.message = error.message;
@@ -734,86 +1093,6 @@ const suiteErrors = (suite: FlakySuite): SuiteError[] => {
 };
 
 /**
- * `Error: expect(received).toStrictEqual(expected) // deep equality`: the message's first line,
- * without the JSON payload Kibana client errors append, cut to fit a summary line.
- */
-const errorTitle = (message: string): string => {
-  const first = formatFullFailureMessage(message)
-    .split('\n')[0]
-    .replace(/ -- \{.*$/, '')
-    .trim();
-  return first.length > MAX_ERROR_TITLE_LENGTH
-    ? `${first.slice(0, MAX_ERROR_TITLE_LENGTH - 1).trimEnd()}…`
-    : first;
-};
-
-/** Markdown does not render inside `<summary>`, so its text is HTML. */
-const escapeHtml = (text: string): string =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** `` `kibana-pull-request` (597) and `kibana-on-merge` (128) ``, or `` `kibana-on-merge` ``. */
-const formatErrorPipelines = (byPipeline: Map<string, Set<string>>): string => {
-  const entries = [...byPipeline.entries()]
-    .map(([pipeline, builds]): [string, number] => [pipeline, builds.size])
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  if (entries.length === 1) {
-    return inlineCode(entries[0][0]);
-  }
-  return andList(entries.map(([pipeline, builds]) => `${inlineCode(pipeline)} (${builds})`));
-};
-
-/**
- * `Hit by *a* and *b* · seen on \`kibana-on-merge\` · \`9.5\` · \`stateful-classic\` · last seen
- * [#116176](…), 2026-11-11 09:55 UTC`: which tests hit the error when the suite has several, and
- * where and when it was last seen.
- */
-const errorDetails = (suite: FlakySuite, error: SuiteError): string => {
-  const targets = [...error.targets].filter((target) => target !== UNKNOWN_TARGET_MODE).sort();
-  const branches = [...error.branches];
-  const link = error.lastFailedBuildUrl
-    ? formatBuildLink(
-        { buildUrl: error.lastFailedBuildUrl, jobId: error.lastFailedJobId },
-        undefined
-      )
-    : undefined;
-  const pipelines = formatErrorPipelines(error.byPipeline);
-  const parts = [
-    ...(suite.tests.length > 1
-      ? [`Hit by ${andList(error.tests.map((title) => `*${title}*`))}`, `seen on ${pipelines}`]
-      : [`Seen on ${pipelines}`]),
-    ...(branches.length > 0
-      ? [formatFailedBranches({ failedBranches: branches.length, failedBranchNames: branches })]
-      : []),
-    ...(targets.length > 0 ? [targets.map(inlineCode).join(', ')] : []),
-    `last seen ${[link, formatDateTime(error.lastFailedAt)].filter(Boolean).join(', ')}`,
-  ];
-  return parts.join(' · ');
-};
-
-/**
- * One error, under its share of the suite's failed builds and its first line, collapsed unless
- * `open`; inside, the full message, then a line on where it was seen.
- */
-const errorSection = (
-  suite: FlakySuite,
-  error: SuiteError,
-  failedBuilds: number,
-  open: boolean
-): string => {
-  const builds = errorBuilds(error);
-  const share = formatPercent(failedBuilds > 0 ? builds / failedBuilds : 0);
-  const summary =
-    `<b>${share} of failed builds</b> (${builds} of ${failedBuilds}) · ` +
-    `<code>${escapeHtml(errorTitle(error.message))}</code> · ` +
-    formatDateRange(error.firstFailedAt, error.lastFailedAt);
-  return collapsed(
-    summary,
-    [codeBlock(formatFullFailureMessage(error.message)), errorDetails(suite, error)].join('\n\n'),
-    { open }
-  );
-};
-
-/**
  * An error seen on nothing but pull request builds is that pull request's, not the suite's. One
  * with no recorded branch is kept: it cannot be shown to be anyone's.
  */
@@ -821,13 +1100,32 @@ const isPullRequestOnly = (error: SuiteError): boolean =>
   error.branches.size > 0 && [...error.branches].every(isPullRequestRef);
 
 /**
- * The suite's distinct errors over the window, most builds first, at most `MAX_ERRORS` shown.
- * The first is open, so the likely cause shows without a click. Errors seen only on pull request
- * builds are left out, and the section says so, so that it describes what the suite does on real
- * branches.
+ * `**50% of failed runs** (149 / 298) · Latest: [kibana-on-merge #116652](…), 16 Nov.`, with the tests
+ * that hit it when the suite has several, then the full message. The build linked is the newest on
+ * a branch when the report records one, else the newest of any pipeline, a pull request included.
  */
-const failuresByErrorMessage = (suite: FlakySuite): string => {
-  const all = suiteErrors(suite);
+const errorText = (suite: FlakySuite, error: SuiteError, failedBuilds: number) => {
+  const builds = errorBuilds(error);
+  const share = formatPercent(failedBuilds > 0 ? builds / failedBuilds : 0);
+  const failure: LinkedFailure = error.onBranch ?? error;
+  const latest = failure.lastFailedBuildUrl
+    ? `${pipelineBuildLink(failure.lastFailedBuildUrl, failure.lastFailedJobId)}, `
+    : '';
+  const hitBy = suite.tests.length > 1 ? ` Hit by ${andList(error.tests.map(inlineCode))}.` : '';
+  return (
+    `**${share} of failed runs** (${builds} / ${failedBuilds}) · ` +
+    `Latest: ${latest}${formatDay(failure.lastFailedAt)}.${hitBy}\n\n` +
+    codeBlock(formatFullFailureMessage(error.message))
+  );
+};
+
+/**
+ * The suite's most common error in full, then the next ones up to `MAX_ERRORS` collapsed. Errors
+ * seen only on pull request builds are left out, and the section says so, so that it describes
+ * what the suite does on real branches.
+ */
+const errorsSection = (suite: FlakySuite, report: FlakyTestReport): string => {
+  const all = suiteErrors(suite, report);
   if (all.length === 0) {
     return 'No failure messages were recorded for this suite.';
   }
@@ -837,103 +1135,70 @@ const failuresByErrorMessage = (suite: FlakySuite): string => {
       ? '*Errors that only appeared in PR builds were excluded.*'
       : undefined;
   if (errors.length === 0) {
-    return ['#### Failures by Error Message', leftOut].join('\n\n');
+    return leftOut ?? '';
   }
   // A build that hit two errors counts once, so the shares can add up to more than 100%
   const failedBuilds = new Set(
     errors.flatMap((error) => [...error.byPipeline.values()].flatMap((builds) => [...builds]))
   ).size;
-  const shown = errors
-    .slice(0, MAX_ERRORS)
-    .map((error, index) => errorSection(suite, error, failedBuilds, index === 0));
-  const rest = errors.length - shown.length;
+  const [first, ...next] = errors.slice(0, MAX_ERRORS);
+  const rest = errors.length - MAX_ERRORS;
   return [
-    '#### Failures by Error Message',
-    `${plural(errors.length, 'distinct error')}:`,
-    ...shown,
-    ...(rest > 0 ? [`and ${plural(rest, 'more error')}.`] : []),
+    errorText(suite, first, failedBuilds),
+    ...(next.length > 0
+      ? [
+          collapsed(
+            plural(next.length, 'more error'),
+            [
+              ...next.map((error) => errorText(suite, error, failedBuilds)),
+              ...(rest > 0 ? [`and ${plural(rest, 'more error')}.`] : []),
+            ].join('\n\n')
+          ),
+        ]
+      : []),
     ...(leftOut ? [leftOut] : []),
   ].join('\n\n');
 };
 
-const pipelineLink = (pipeline: string): string =>
-  `[${inlineCode(pipeline)}](${BUILDKITE_ORG_URL}/${pipeline})`;
+const OWNERS = '**Owners**';
+/** Joins the parts of the line under the tests; "Previously tracked in" is the last of them. */
+export const SUMMARY_LINE_SEPARATOR = ' · ';
+
+/** Whether a paragraph is the line under the tests, which the issues a suite replaces join. */
+export const isSummaryLine = (paragraph: string): boolean => paragraph.startsWith(OWNERS);
 
 /**
- * Where else the suite fails: every pipeline and branch, not just the report scope. Rates here
- * are over all branches and say how widely it hurts, not how flaky it is; that is the table above.
- * Left out when it failed on one pipeline only, which the errors already name.
+ * `**Owners** \`elastic/kibana-discover\` · Previously tracked in #1.`: who owns the suite and the
+ * issues it replaces.
  */
-const failuresByPipeline = (suite: FlakySuite, report: FlakyTestReport): string | undefined => {
-  if (suite.byPipeline.filter(({ failedBuilds }) => failedBuilds > 0).length <= 1) {
-    return undefined;
-  }
-  const scope =
-    `Where it failed ${formatDateRange(report.window.from, report.window.to)}, across ` +
-    `all pipelines and branches${suite.tests.length > 1 ? ', any of the tests above' : ''}:`;
-  const rows = suite.byPipeline.map((stats) => [
-    pipelineLink(stats.pipeline),
-    formatFailedBuilds(stats),
-    formatFailedBranches(stats),
-    lastFailureCell(stats),
-  ]);
-  return [
-    '#### Failures by Pipeline',
-    '',
-    scope,
-    '',
-    table(['Pipeline', 'Failed builds', 'Branches', 'Last failure'], rows),
-  ].join('\n');
+const summaryLine = (suite: FlakySuite, previous: readonly number[]): string | undefined => {
+  const parts = [
+    ...(suite.owners.length > 0 ? [`${OWNERS} ${suite.owners.map(inlineCode).join(', ')}`] : []),
+    ...(previous.length > 0 ? [previouslyTrackedIn(previous)] : []),
+  ];
+  return parts.length > 0 ? parts.join(SUMMARY_LINE_SEPARATOR) : undefined;
 };
 
-/**
- * The issues the tests table has no room for: those of tests beyond its rows, which the
- * "Previously tracked in" line lists instead.
- */
-const unlistedPreviousIssues = (
+/** The issues the suite issue replaces, of every test, in the order of its tests. */
+const previousIssueNumbers = (
   suite: FlakySuite,
   { previousIssues }: FlakySuiteIssueContext
-): number[] => {
-  if (!previousIssues) {
-    return [];
-  }
-  const numbersOf = (tests: FlakySuite['tests']) =>
-    tests.flatMap(({ testId }) => previousIssues.get(testId) ?? []);
-  const listed = new Set(numbersOf(suite.tests.slice(0, MAX_TEST_ROWS)));
-  return [...new Set(numbersOf(suite.tests.slice(MAX_TEST_ROWS)))].filter(
-    (number) => !listed.has(number)
-  );
-};
+): number[] => [...new Set(suite.tests.flatMap(({ testId }) => previousIssues?.get(testId) ?? []))];
 
 const relatedIssues = (ctx: FlakySuiteIssueContext): string | undefined =>
   ctx.relatedIssues && ctx.relatedIssues.length > 0
     ? `Possibly related: ${issueList(ctx.relatedIssues)}.`
     : undefined;
 
-/** What a report found about the suite: its flaky tests, then the failures from every angle. */
-const reportSections = (
-  suite: FlakySuite,
-  { report, previousIssues }: FlakySuiteIssueContext
-): Array<string | undefined> => [
-  testsTable(suite.tests, {
-    withDashboardLinks: true,
-    maxRows: MAX_TEST_ROWS,
-    thresholds: report.thresholds,
-    lookbackDays: report.window.lookbackDays,
-    previousIssues,
-  }),
-  skippedNote(suite),
-];
-
-const failureSections = (suite: FlakySuite, report: FlakyTestReport): Array<string | undefined> => [
-  failuresByErrorMessage(suite),
-  statusByBranch(suite, report),
-  statusByTarget(suite),
-  failuresByPipeline(suite, report),
-];
-
 const joinSections = (sections: ReadonlyArray<string | undefined>): string =>
   sections.filter((section) => section !== undefined).join('\n\n');
+
+/** `### <heading>` and its parts, or nothing when it has none. */
+const headedSection = (
+  heading: string,
+  parts: ReadonlyArray<string | undefined>
+): string | undefined =>
+  parts.some((part) => part !== undefined) ? joinSections([`### ${heading}`, ...parts]) : undefined;
 
 export const SKIP_TIP =
   '> [!TIP]\n' +
@@ -941,30 +1206,39 @@ export const SKIP_TIP =
   'to `/skip` it, or skip the test case manually.';
 
 /**
- * Full issue body for a new suite issue, including the hidden metadata. The issues it replaces are
- * named next to their test in the tests table. A high impact suite's says why it has the label.
+ * What follows the filing of a `failed-test` issue in `elastic/kibana`: the
+ * `failed-test-investigator` workflow, which requests a fix from `flaky-test-fixer` when it finds
+ * one.
+ */
+const NEXT_STEPS_TIP =
+  '> [!TIP]\n' +
+  '> An AI agent reviews these failures and comments here with the likely cause, and opens a draft ' +
+  'fix PR when the fix is clear. To skip the test in the meantime, ask #kibana-operations to ' +
+  '`/skip` it, or skip it manually.';
+
+/**
+ * Full issue body for a new suite issue, including the hidden metadata: the suite's tests with
+ * their numbers, who owns them and the issues it replaces, where they failed by branch and by
+ * environment, the errors they failed with, then what happens next.
  */
 export const renderFlakySuiteIssueBody = (
   suite: FlakySuite,
   ctx: FlakySuiteIssueContext
 ): string => {
-  const unlisted = unlistedPreviousIssues(suite, ctx);
-  const highImpact = highImpactNote(suite, ctx.report);
+  const previous = previousIssueNumbers(suite, ctx);
   return updateIssueMetadata(
     joinSections([
-      opening(suite, ctx.report),
-      ...reportSections(suite, ctx),
-      suiteLine(suite),
-      highImpact ? `> [!IMPORTANT]\n> ${highImpact}` : undefined,
-      '### Failures',
-      ...failureSections(suite, ctx.report),
-      SKIP_TIP,
-      unlisted.length > 0 ? previouslyTrackedIn(unlisted) : undefined,
+      // the tests open the issue under its title, with no heading of their own
+      summary(suite, ctx.report),
+      summaryLine(suite, previous),
+      whereItFailed(suite, ctx.report),
+      headedSection('Errors', [errorsSection(suite, ctx.report)]),
       relatedIssues(ctx),
+      NEXT_STEPS_TIP,
     ]),
     {
       ...flakySuiteIssueMetadata(suite, ctx.report),
-      ...(unlisted.length > 0 ? { 'suite.previousIssues': unlisted } : {}),
+      ...(previous.length > 0 ? { 'suite.previousIssues': previous } : {}),
     },
     FLAKY_TEST_SUITE_METADATA_PREFIX
   );

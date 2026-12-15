@@ -75,7 +75,7 @@ export const OVERVIEW_FILTER_MAX_LENGTHS = {
   os: SESSIONS_LIST_MAX_FACET_LENGTHS.os,
   device: 256,
   country: SESSIONS_LIST_MAX_FACET_LENGTHS.country,
-  appVersion: 256,
+  appVersion: SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion,
   pageUrl: 1024,
   pageContains: 256,
 } as const satisfies Record<OverviewFilterName, number>;
