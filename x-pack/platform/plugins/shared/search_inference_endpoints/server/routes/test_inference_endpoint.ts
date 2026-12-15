@@ -10,7 +10,7 @@ import { ApiPrivileges } from '@kbn/core-security-server';
 import { schema } from '@kbn/config-schema';
 import { i18n } from '@kbn/i18n';
 import type { InferenceServerClient } from '@kbn/inference-plugin/server';
-import { FEATURE_ID, ROUTE_VERSIONS } from '../../common/constants';
+import { PLUGIN_ID, ROUTE_VERSIONS } from '../../common/constants';
 import { APIRoutes } from '../../common/types';
 import { errorHandler } from '../utils/error_handler';
 import { isTestableTaskType } from '../../common/type_guards';
@@ -35,7 +35,7 @@ export const defineTestInferenceEndpointRoute = ({
       path: APIRoutes.TEST_INFERENCE_ENDPOINT,
       security: {
         authz: {
-          requiredPrivileges: [ApiPrivileges.manage(FEATURE_ID)],
+          requiredPrivileges: [ApiPrivileges.manage(PLUGIN_ID)],
         },
       },
     })
@@ -44,7 +44,7 @@ export const defineTestInferenceEndpointRoute = ({
         version: ROUTE_VERSIONS.v1,
         security: {
           authz: {
-            requiredPrivileges: [ApiPrivileges.manage(FEATURE_ID)],
+            requiredPrivileges: [ApiPrivileges.manage(PLUGIN_ID)],
           },
         },
         validate: {

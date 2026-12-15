@@ -7,7 +7,7 @@
 
 import type { IRouter, Logger } from '@kbn/core/server';
 import { ApiPrivileges } from '@kbn/core-security-server';
-import { FEATURE_ID, ROUTE_VERSIONS } from '../../common/constants';
+import { PLUGIN_ID, ROUTE_VERSIONS } from '../../common/constants';
 import type { InferenceFeaturesResponse } from '../../common/types';
 import { APIRoutes } from '../../common/types';
 import type { InferenceFeatureRegistry } from '../inference_feature_registry';
@@ -30,7 +30,7 @@ export const defineInferenceFeaturesRoutes = ({
       path: APIRoutes.GET_INFERENCE_FEATURES,
       security: {
         authz: {
-          requiredPrivileges: [ApiPrivileges.read(FEATURE_ID)],
+          requiredPrivileges: [ApiPrivileges.read(PLUGIN_ID)],
         },
       },
     })
@@ -38,7 +38,7 @@ export const defineInferenceFeaturesRoutes = ({
       {
         security: {
           authz: {
-            requiredPrivileges: [ApiPrivileges.read(FEATURE_ID)],
+            requiredPrivileges: [ApiPrivileges.read(PLUGIN_ID)],
           },
         },
         validate: {},
