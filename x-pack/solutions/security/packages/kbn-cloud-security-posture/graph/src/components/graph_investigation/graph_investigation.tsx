@@ -22,7 +22,10 @@ import {
 } from '@kbn/es-query';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import type { ProjectRouting } from '@kbn/cloud-security-posture-common/schema/graph/v1';
-import { ApiMessageCode } from '@kbn/cloud-security-posture-common/types/graph/latest';
+import {
+  ApiMessageCode,
+  type GraphRequest,
+} from '@kbn/cloud-security-posture-common/types/graph/latest';
 import { css } from '@emotion/react';
 import { Panel } from '@xyflow/react';
 import { getEsQueryConfig } from '@kbn/data-service';
@@ -283,6 +286,13 @@ export interface GraphInvestigationProps {
   };
 
   /**
+   * Which entity AI summary to show on the origin entity card: the one of the single entity or of
+   * its resolution group, following the entity flyout the graph was opened from. When omitted no
+   * summary is requested (the server does not read one).
+   */
+  aiSummaryMode?: GraphRequest['aiSummaryMode'];
+
+  /**
    * Callback when "show entity/event preview" is clicked.
    */
   onOpenEventPreview?: (node: NodeViewModel) => void;
@@ -336,6 +346,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
       timeRange: initialTimeRange,
       projectRouting,
     },
+    aiSummaryMode,
     showInvestigateInTimeline = false,
     showToggleSearch = false,
     onInvestigateInTimeline,
@@ -496,6 +507,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
           projectRouting,
         },
         nodesLimit: GRAPH_NODES_LIMIT,
+        ...(aiSummaryMode ? { aiSummaryMode } : {}),
       },
       options: {
         refetchOnWindowFocus: false,

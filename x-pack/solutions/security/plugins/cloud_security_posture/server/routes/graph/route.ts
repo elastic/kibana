@@ -9,6 +9,8 @@ import {
   graphRequestSchema,
   graphResponseSchema,
 } from '@kbn/cloud-security-posture-common/schema/graph/latest';
+import type { KibanaRequest } from '@kbn/core/server';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { GraphRequest } from '@kbn/cloud-security-posture-common/types/graph/v1';
 import {
@@ -16,8 +18,37 @@ import {
   GRAPH_RUNTIME_EVALUATIONS_ENABLED_SETTING,
   GRAPH_SHOW_UNKNOWN_TARGET_ENABLED_SETTING,
 } from '../../../common/constants';
-import type { CspRequestHandlerContext, CspRouter } from '../../types';
+import type { CspApiRequestHandlerContext, CspRequestHandlerContext, CspRouter } from '../../types';
 import { getGraph as getGraphV1 } from './v1';
+import { fetchOriginAiSummary } from './fetch_origin_ai_summary';
+import type { AiSummaryReader } from './types';
+
+// Reading a persisted entity AI summary is an Entity Analytics capability: both API privileges
+// that guard the entity details AI summary routes are required.
+const AI_SUMMARY_API_PRIVILEGES = [
+  'securitySolution',
+  'securitySolution-entity-analytics',
+] as const;
+const AI_SUMMARY_MINIMUM_LICENSE = 'enterprise';
+
+const hasEntityAnalyticsPrivilege = async (
+  { security, logger }: CspApiRequestHandlerContext,
+  request: KibanaRequest
+): Promise<boolean> => {
+  try {
+    const { hasAllRequested } = await security.authz.checkPrivilegesDynamicallyWithRequest(request)(
+      {
+        kibana: AI_SUMMARY_API_PRIVILEGES.map((privilege) =>
+          security.authz.actions.api.get(privilege)
+        ),
+      }
+    );
+    return hasAllRequested;
+  } catch (error) {
+    logger.warn(`Failed to check the entity analytics privilege: ${error.message}`);
+    return false;
+  }
+};
 
 export const defineGraphRoute = (router: CspRouter) =>
   router.versioned
@@ -67,6 +98,29 @@ export const defineGraphRoute = (router: CspRouter) =>
           });
         }
 
+        const { aiSummaryMode } = request.body;
+        const hasOriginEntity = entityIds?.some(({ isOrigin }) => isOrigin) ?? false;
+        // Without an aiSummaryMode the caller did not ask for a summary: nothing is checked or read.
+        // A failing privilege check only means no summary: it must never fail the graph.
+        const canReadAiSummary =
+          aiSummaryMode != null &&
+          hasOriginEntity &&
+          license.hasAtLeast(AI_SUMMARY_MINIMUM_LICENSE) &&
+          (await hasEntityAnalyticsPrivilege(cspContext, request));
+        const aiSummaryReader: AiSummaryReader | undefined = canReadAiSummary
+          ? (entityId) =>
+              fetchOriginAiSummary({
+                // Read as the current user so their own metadata index privileges apply.
+                metadataClient: cspContext.entityStore.createEntityMetadataClient(
+                  cspContext.esClient.asCurrentUser,
+                  spaceId ?? DEFAULT_SPACE_ID
+                ),
+                logger: cspContext.logger,
+                entityId,
+                mode: aiSummaryMode,
+              })
+          : undefined;
+
         const coreContext = await context.core;
         const integrationRuntimeEvalsEnabled = await coreContext.uiSettings.client.get<boolean>(
           GRAPH_RUNTIME_EVALUATIONS_ENABLED_SETTING
@@ -96,6 +150,7 @@ export const defineGraphRoute = (router: CspRouter) =>
             showUnknownTarget,
             nodesLimit,
             integrationRuntimeEvalsEnabled,
+            aiSummaryReader,
           });
 
           return response.ok({ body: resp });

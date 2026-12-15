@@ -360,6 +360,119 @@ describe('useFlyoutV2RestoreFromUrl', () => {
       expect(mockFlyoutApi.openHostFlyoutAsChild).toHaveBeenCalledWith(resolvedHost);
     });
 
+    it('restores entityGraphView in resolved mode and reopens the host in resolved mode', () => {
+      const { history } = renderRestore('/');
+      act(() => {
+        history.push(
+          buildUrl([
+            {
+              kind: 'entityGraphView',
+              entityId: 'host:my-host',
+              entityType: 'host',
+              entityName: 'my-host',
+              scopeId: 'entities-table',
+              mode: 'resolved',
+            },
+          ])
+        );
+        jest.runAllTimers();
+      });
+      expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
+        expect.objectContaining({ entityId: 'host:my-host', mode: 'resolved' })
+      );
+      act(() => {
+        mockFlyoutApi.openEntityGraphView.mock.calls[0][0].onShowOriginatingEntity?.();
+      });
+      expect(mockFlyoutApi.openHostFlyoutAsChild).toHaveBeenCalledWith(
+        expect.objectContaining({
+          hostName: 'my-host',
+          entityId: 'host:my-host',
+          scopeId: 'entities-table',
+          mode: 'resolved',
+        })
+      );
+    });
+
+    describe('restored entityGraphView entity node handler', () => {
+      const restoreGraphView = (mode?: 'resolved') => {
+        const { history } = renderRestore('/');
+        act(() => {
+          history.push(
+            buildUrl([
+              {
+                kind: 'entityGraphView',
+                entityId: 'host:my-host',
+                entityType: 'host',
+                entityName: 'my-host',
+                scopeId: 'entities-table',
+                ...(mode ? { mode } : {}),
+              },
+            ])
+          );
+          jest.runAllTimers();
+        });
+        return mockFlyoutApi.openEntityGraphView.mock.calls[0][0].onShowEntity;
+      };
+
+      it('opens the clicked entity details with the mode the graph reports for the origin', () => {
+        const onShowEntity = restoreGraphView('resolved');
+        act(() => {
+          onShowEntity({
+            engineType: 'host',
+            entityId: 'host:my-host',
+            entityName: 'my-host',
+            mode: 'resolved',
+          });
+        });
+        expect(mockFlyoutApi.openEntityDetailsAsChild).toHaveBeenCalledWith({
+          engineType: 'host',
+          entityId: 'host:my-host',
+          entityName: 'my-host',
+          scopeId: 'entities-table',
+          origin: FLYOUT_ORIGIN.GRAPH_NODE,
+          mode: 'resolved',
+        });
+      });
+
+      it('opens a related entity without a mode', () => {
+        const onShowEntity = restoreGraphView('resolved');
+        act(() => {
+          onShowEntity({ engineType: 'user', entityId: 'user:bob', entityName: 'bob' });
+        });
+        expect(mockFlyoutApi.openEntityDetailsAsChild).toHaveBeenCalledTimes(1);
+        const [params] = mockFlyoutApi.openEntityDetailsAsChild.mock.calls[0];
+        expect(params).toEqual(
+          expect.objectContaining({
+            engineType: 'user',
+            entityId: 'user:bob',
+            entityName: 'bob',
+            scopeId: 'entities-table',
+          })
+        );
+        expect(params.mode).toBeUndefined();
+      });
+    });
+
+    it('restores an entityGraphView encoded without a mode with no mode', () => {
+      const { history } = renderRestore('/');
+      act(() => {
+        history.push(
+          buildUrl([
+            {
+              kind: 'entityGraphView',
+              entityId: 'host:my-host',
+              entityType: 'host',
+              entityName: 'my-host',
+              scopeId: 'entities-table',
+            },
+          ])
+        );
+        jest.runAllTimers();
+      });
+      const [params] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+      expect(params.mode).toBeUndefined();
+    });
+
     it('restores entityResolution in resolved mode and reopens the host in resolved mode', () => {
       const { history } = renderRestore('/');
       act(() => {

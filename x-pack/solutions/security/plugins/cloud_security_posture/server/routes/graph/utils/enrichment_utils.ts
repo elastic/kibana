@@ -281,6 +281,8 @@ export const rebuildDocData = (
       entityData.assetCriticality = enrichment.assetCriticality;
     }
     if (enrichment?.sources?.length) entityData.sources = enrichment.sources;
+    // Only ever set on the origin entity, and only when a summary exists: absent, never empty.
+    if (enrichment?.aiSummary) entityData.aiSummary = enrichment.aiSummary;
 
     delete doc.sourceFields;
     doc.entity = entityData;

@@ -13,11 +13,15 @@ import type {
   ScoutPage,
 } from '@kbn/scout-security';
 import { EntityCasesPage } from './page_objects/entity_cases_page';
+import { EntityGraphPage } from './page_objects/entity_graph_page';
 import { createEntityCasesApi } from './entity_cases_api';
 import type { EntityCasesApiFixture } from './entity_cases_api';
 
 interface SecuritySolutionTestFixtures extends SecurityTestFixtures {
-  pageObjects: SecurityPageObjects & { entityCases: EntityCasesPage };
+  pageObjects: SecurityPageObjects & {
+    entityCases: EntityCasesPage;
+    entityGraph: EntityGraphPage;
+  };
   entityCasesApi: EntityCasesApiFixture;
 }
 
@@ -35,6 +39,7 @@ export const spaceTest = baseSpaceTest.extend<SecuritySolutionTestFixtures>({
     await use({
       ...pageObjects,
       entityCases: createLazyPageObject(EntityCasesPage, page),
+      entityGraph: createLazyPageObject(EntityGraphPage, page),
     });
   },
   entityCasesApi: async (

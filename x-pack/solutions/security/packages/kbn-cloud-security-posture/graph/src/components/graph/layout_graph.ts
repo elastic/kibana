@@ -9,6 +9,7 @@ import { graphlib, layout } from '@dagrejs/dagre';
 import type { Node, Edge } from '@xyflow/react';
 import type { EdgeViewModel, NodeViewModel, Size } from '../types';
 import { getStackNodeStyle } from '../node/styles';
+import { getDisplayedAiSummary } from '../node/ai_summary/get_displayed_ai_summary';
 import { isEntityNode, isConnectorNode, isStackNode, isOutsideConnectorGroup } from '../utils';
 import {
   GRID_SIZE,
@@ -16,6 +17,7 @@ import {
   STACK_NODE_HORIZONTAL_PADDING,
   NODE_HEIGHT,
   ENTITY_NODE_TOTAL_HEIGHT,
+  ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT,
   NODE_LABEL_TOTAL_HEIGHT,
   NODE_WIDTH,
   NODE_LABEL_WIDTH,
@@ -83,8 +85,13 @@ export const layoutGraph = (
       });
     } else if (isEntityNode(node.data)) {
       // Reserve the full expanded height so nodes never overlap neighbours
-      // once the metadata panel (always visible) is taken into account.
-      size.height = ENTITY_NODE_TOTAL_HEIGHT;
+      // once the metadata panel (always visible) is taken into account. The card is
+      // taller when it also renders the AI summary panel. Only the reservation changes:
+      // the Y placement below still uses NODE_HEIGHT / 2 (the card is centred in a
+      // NodeShapeContainer of NODE_HEIGHT), so the handles stay aligned.
+      size.height = getDisplayedAiSummary(node.data)
+        ? ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT
+        : ENTITY_NODE_TOTAL_HEIGHT;
     }
 
     if (!nodesById[node.id]) {

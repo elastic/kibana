@@ -28,6 +28,8 @@ import type {
   RelationshipEdge,
   RelationshipEsqlRow,
   EntityRecord,
+  AiSummaryReader,
+  GraphAiSummary,
 } from './types';
 
 export interface FetchGraphParams {
@@ -44,6 +46,12 @@ export interface FetchGraphParams {
   pinnedIds?: string[];
   projectRouting?: ProjectRouting;
   integrationRuntimeEvalsEnabled?: boolean;
+  /**
+   * Reads the origin entity's persisted AI summary as the current user. Set by the route only
+   * when the license and privilege gates pass; when absent no summary is read. A failing reader
+   * is tolerated: the graph is still returned, without a summary.
+   */
+  aiSummaryReader?: AiSummaryReader;
 }
 
 export interface FetchGraphResult {
@@ -76,6 +84,7 @@ export const fetchGraph = async ({
   pinnedIds,
   projectRouting,
   integrationRuntimeEvalsEnabled,
+  aiSummaryReader,
 }: FetchGraphParams): Promise<FetchGraphResult> => {
   // Only fetch events when originEventIds or esQuery are provided
   const hasOriginEventIds = originEventIds.length > 0;
@@ -166,9 +175,30 @@ export const fetchGraph = async ({
     if (r.id) allEntityIds.add(r.id);
   }
 
-  const enrichmentMap =
+  // The summary is only shown for the (single) origin entity, and only when it is in the entity
+  // store (i.e. part of the ids being enriched). It runs concurrently with the enrichment pass.
+  const originEntityId = entityIds?.find(({ isOrigin }) => isOrigin)?.id;
+  // A failing read (rejection or synchronous throw) only means no summary, never a failed graph.
+  // The entity id is deliberately not logged: origin ids may contain PII.
+  const readAiSummary = async (
+    reader: AiSummaryReader,
+    entityId: string
+  ): Promise<GraphAiSummary | undefined> => {
+    try {
+      return await reader(entityId);
+    } catch (error) {
+      logger.warn(`Failed to read entity AI summary: ${error.message}`);
+      return undefined;
+    }
+  };
+  const aiSummaryPromise =
+    aiSummaryReader && originEntityId != null && allEntityIds.has(originEntityId)
+      ? readAiSummary(aiSummaryReader, originEntityId)
+      : Promise.resolve(undefined);
+
+  const enrichmentPromise =
     allEntityIds.size > 0
-      ? await fetchEntityEnrichment({
+      ? fetchEntityEnrichment({
           esClient,
           logger,
           entityIds: [...allEntityIds],
@@ -177,7 +207,16 @@ export const fetchGraph = async ({
           logger.error(`Failed to enrich entities: ${error.message}`);
           throw error;
         })
-      : new Map<string, EntityEnrichmentFields>();
+      : Promise.resolve(new Map<string, EntityEnrichmentFields>());
+
+  const [enrichmentMap, aiSummary] = await Promise.all([enrichmentPromise, aiSummaryPromise]);
+
+  // rebuildDocData emits the summary on the entity doc from here; no entry in the map means the
+  // origin is not in the entity store, so there is nothing to attach it to.
+  const originEnrichment = originEntityId != null ? enrichmentMap.get(originEntityId) : undefined;
+  if (aiSummary && originEntityId != null && originEnrichment) {
+    enrichmentMap.set(originEntityId, { ...originEnrichment, aiSummary });
+  }
 
   return {
     events: enrichEventDocData(regroupEvents(eventsResult.records, enrichmentMap), enrichmentMap),
