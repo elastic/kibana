@@ -28,8 +28,10 @@ import {
 } from '../../../ebt_constants';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { resolveFiltersParam } from '../../../hooks/use_filters_param';
+import type { UnsavedViewTab } from '../../../hooks/use_filter_scroll';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
+import type { MobileViewTab } from '../../../../common/saved_views';
 import type { MobileFilterOptions } from '../../../../common/types/mobile';
 import { MOBILE_KUERY_PARAMS, useMobileKuery } from './use_mobile_kuery';
 import {
@@ -175,6 +177,13 @@ export const useMobileFilterState = (
   };
 };
 
+/** Each tab's saved views and filter panel; the Network tab has no saved views yet. */
+const TOOLBAR_TABS = {
+  overview: 'mobileOverview',
+  crashes: 'mobileCrashes',
+  network: 'mobileNetwork',
+} as const satisfies Record<MobileToolbarTab, MobileViewTab | UnsavedViewTab>;
+
 /** Mobile tabs share their facets, but each queries a different set of summaries. */
 export function MobileToolbar({
   tab,
@@ -201,7 +210,7 @@ export function MobileToolbar({
 
   return (
     <FacetToolbar<MobileFilterName>
-      tab={tab === 'overview' ? 'mobileOverview' : 'mobileCrashes'}
+      tab={TOOLBAR_TABS[tab]}
       config={MOBILE_FACETS}
       filters={filters}
       options={filterOptions}

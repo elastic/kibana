@@ -240,6 +240,26 @@ describe('MobileToolbar', () => {
     ).not.toBeInTheDocument();
   });
 
+  it("has no saved views on the Network tab, which they can't keep the query of yet", () => {
+    render(
+      <MobileToolbar
+        tab="network"
+        filterOptions={OPTIONS}
+        environments={['production']}
+        isLoading={false}
+        onRefresh={jest.fn()}
+      />,
+      { wrapper: EuiProvider }
+    );
+
+    expect(
+      screen.queryByTestId('digitalExperienceMobileCrashesSavedViews')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceMobileOverviewSavedViews')
+    ).not.toBeInTheDocument();
+  });
+
   it('removes a single environment or exclusion without clearing other filters', () => {
     mockFilters({ os: [{ value: 'iOS', exclude: true }] }, 'production');
     renderToolbar();
