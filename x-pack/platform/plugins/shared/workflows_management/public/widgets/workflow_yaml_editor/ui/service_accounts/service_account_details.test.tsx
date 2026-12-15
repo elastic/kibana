@@ -98,6 +98,16 @@ describe('ServiceAccountDetails', () => {
       expect(screen.getAllByText('Investigation reader')).toHaveLength(1);
     });
 
+    it('shows the full name of an account with no name', () => {
+      render(
+        <ServiceAccountDetails
+          account={{ ...account, name: undefined, fullName: 'Investigation Reader' }}
+          environment={{ isServerless: true }}
+        />
+      );
+      expect(screen.getAllByText('Investigation Reader')).toHaveLength(1);
+    });
+
     it('shows a full name that equals the name once', () => {
       render(
         <ServiceAccountDetails

@@ -66,6 +66,15 @@ const account = (overrides: Partial<ListedServiceAccount> & { name: string }) =>
   ...overrides,
 });
 
+/** A UIAM account has a full name and no name. */
+const uiamAccount = (fullName: string, role: string): ListedServiceAccount => ({
+  id: `id-${fullName}`,
+  fullName,
+  roles: [role],
+  enabled: true,
+  assumable: true,
+});
+
 describe('ensureNightshiftServiceAccounts', () => {
   it('creates missing accounts with their roles and returns the ids the backend assigned', async () => {
     const { api } = createApi();
@@ -105,6 +114,30 @@ describe('ensureNightshiftServiceAccounts', () => {
       automations: 'id-nightshift_automations',
     });
     expect(api.createServiceAccount).not.toHaveBeenCalled();
+  });
+
+  it('reuses a UIAM account that has only a full name equal to the wanted name', async () => {
+    const { api } = createApi({
+      accounts: [
+        uiamAccount('nightshift_agent', '_nightshift_agent'),
+        uiamAccount('nightshift_automations', '_nightshift_automations'),
+      ],
+    });
+
+    await expect(ensureNightshiftServiceAccounts(api, { isServerless: true })).resolves.toEqual({
+      agent: 'id-nightshift_agent',
+      automations: 'id-nightshift_automations',
+    });
+    expect(api.createServiceAccount).not.toHaveBeenCalled();
+  });
+
+  it('does not take a UIAM account whose full name is another name', async () => {
+    const { api } = createApi({ accounts: [uiamAccount('someone_else', '_nightshift_agent')] });
+
+    await expect(ensureNightshiftServiceAccounts(api, { isServerless: true })).resolves.toEqual({
+      agent: 'uiam-1',
+      automations: 'uiam-2',
+    });
   });
 
   it('prefers an account Kibana can run as when several share the name', async () => {

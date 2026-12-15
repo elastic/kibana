@@ -33,15 +33,31 @@ const httpError = (status: number, message = `HTTP ${status}`) =>
     body: { message },
   });
 
+interface ListedAccount {
+  id: string;
+  name?: string;
+  fullName?: string;
+  enabled: boolean;
+  assumable: boolean;
+}
+
 const account = (
   name: string,
   overrides: Partial<{ enabled: boolean; assumable: boolean }> = {}
-) => ({
+): ListedAccount => ({
   id: `kibana/${name}`,
   name,
   enabled: true,
   assumable: true,
   ...overrides,
+});
+
+/** A UIAM account has a full name and no name. */
+const uiamAccount = (fullName: string): ListedAccount => ({
+  id: `uiam-${fullName}`,
+  fullName,
+  enabled: true,
+  assumable: true,
 });
 
 interface RoleEntry {
@@ -69,11 +85,11 @@ const lookupRole = (roles: RoleEntry[], url: string) => {
 };
 
 const setup = ({
-  pages = [{ serviceAccounts: [] as Array<ReturnType<typeof account>> }],
+  pages = [{ serviceAccounts: [] as ListedAccount[] }],
   enabled = true,
   roles = ALL_BUILT_IN_ROLES,
 }: {
-  pages?: Array<{ serviceAccounts: Array<ReturnType<typeof account>>; nextPage?: string }>;
+  pages?: Array<{ serviceAccounts: ListedAccount[]; nextPage?: string }>;
   enabled?: boolean;
   /** The roles that exist, looked up by name. */
   roles?: RoleEntry[];
@@ -111,6 +127,28 @@ describe('ensureWorkerServiceAccounts', () => {
     expect(roleLookupCalls(get)).toHaveLength(0);
     expect(put).not.toHaveBeenCalled();
     expect(serviceAccounts.create).not.toHaveBeenCalled();
+  });
+
+  it('reuses a UIAM account that has only a full name equal to the worker name', async () => {
+    const name = WORKER_SERVICE_ACCOUNT_NAMES[TRIAGE];
+    const { http, serviceAccounts } = setup({ pages: [{ serviceAccounts: [uiamAccount(name)] }] });
+
+    const results = await ensureWorkerServiceAccounts(http, serviceAccounts, [TRIAGE], SERVERLESS);
+
+    expect(results.get(TRIAGE)).toEqual({ ok: true, serviceAccountId: `uiam-${name}` });
+    expect(serviceAccounts.create).not.toHaveBeenCalled();
+  });
+
+  it('does not take a UIAM account whose full name is another name', async () => {
+    const name = WORKER_SERVICE_ACCOUNT_NAMES[TRIAGE];
+    const { http, serviceAccounts } = setup({
+      pages: [{ serviceAccounts: [uiamAccount('someone_else')] }],
+    });
+
+    const results = await ensureWorkerServiceAccounts(http, serviceAccounts, [TRIAGE], SERVERLESS);
+
+    expect(results.get(TRIAGE)).toEqual({ ok: true, serviceAccountId: `kibana/${name}` });
+    expect(serviceAccounts.create).toHaveBeenCalledTimes(1);
   });
 
   it('lists the accounts once and looks up each worker role', async () => {

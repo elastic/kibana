@@ -32,7 +32,7 @@ function createSetup({
   roleCount?: number;
   boundAccountId?: string;
   /** What core knows of the bound account. */
-  accountSummary?: { name: string; enabled: boolean; assumable: boolean };
+  accountSummary?: { name?: string; fullName?: string; enabled: boolean; assumable: boolean };
   /** Makes core fail to read the account, as UIAM does when it refuses Kibana's identity. */
   summaryError?: Error;
   canManageSecurity?: boolean;
@@ -188,6 +188,31 @@ describe('DetectionSetupService.enable', () => {
     ).rejects.toMatchObject({
       statusCode: 400,
       message: expect.stringContaining('no credential'),
+    });
+    expect(unbindWorkload).toHaveBeenCalledWith(request, WORKLOAD);
+  });
+
+  it('accepts a UIAM account that has only a full name equal to the expected name', async () => {
+    const { service, unbindWorkload } = createSetup({
+      accountSummary: { fullName: 'nightshift_detection', enabled: true, assumable: true },
+    });
+
+    await expect(
+      service.enable({ request, spaceId: 'default', serviceAccountId: 'account-1' })
+    ).resolves.toEqual({ spaceId: 'default', serviceAccountId: 'account-1' });
+    expect(unbindWorkload).not.toHaveBeenCalled();
+  });
+
+  it('refuses a UIAM account whose full name is another name, and names it in the message', async () => {
+    const { service, unbindWorkload } = createSetup({
+      accountSummary: { fullName: 'nightshift_agent', enabled: true, assumable: true },
+    });
+
+    await expect(
+      service.enable({ request, spaceId: 'default', serviceAccountId: 'agent-account' })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringContaining('nightshift_agent'),
     });
     expect(unbindWorkload).toHaveBeenCalledWith(request, WORKLOAD);
   });

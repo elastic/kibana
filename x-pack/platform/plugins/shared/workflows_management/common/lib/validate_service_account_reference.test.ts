@@ -97,6 +97,16 @@ describe('validateServiceAccountReference', () => {
   it.each([
     ['its full name when it has one', { ...account, fullName: 'Night Runner' }, 'Night Runner'],
     ['its name when it has no full name', account, 'Workflow runner'],
+    [
+      'its full name when it has no name',
+      { id: 'runner-id', fullName: 'Night Runner', enabled: true, assumable: true },
+      'Night Runner',
+    ],
+    [
+      'its ID when it has neither',
+      { id: 'runner-id', enabled: true, assumable: true },
+      'runner-id',
+    ],
   ])('names the account by %s in the warning', async (_, named, expectedName) => {
     const results = await validate(workflowYaml('runner'), async () => ({
       status: 'found',

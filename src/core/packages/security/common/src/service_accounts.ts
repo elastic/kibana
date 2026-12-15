@@ -228,8 +228,11 @@ export interface ServiceAccount {
    * Its internal structure differs between backends and must not be parsed by clients.
    */
   id: string;
-  /** The name the account was created with. */
-  name: string;
+  /**
+   * The account's name. Elasticsearch accounts have one, as part of their ID. UIAM accounts have
+   * none: see `fullName`.
+   */
+  name?: string;
   /** The account's full name. It is absent when the account has none. */
   fullName?: string;
   /** The description the account was created with. It is absent when the account has none. */
@@ -249,7 +252,7 @@ export interface ServiceAccountSummary {
   /** See {@link ServiceAccount.id}. */
   id: string;
   /** See {@link ServiceAccount.name}. */
-  name: string;
+  name?: string;
   /** See {@link ServiceAccount.fullName}. */
   fullName?: string;
   /**

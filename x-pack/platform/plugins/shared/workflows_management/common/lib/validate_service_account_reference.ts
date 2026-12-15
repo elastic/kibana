@@ -13,7 +13,7 @@ import type { YamlValidationResult } from '@kbn/workflows-yaml';
 
 export interface ServiceAccountSummary {
   id: string;
-  name: string;
+  name?: string;
   fullName?: string;
   enabled: boolean;
   assumable: boolean;

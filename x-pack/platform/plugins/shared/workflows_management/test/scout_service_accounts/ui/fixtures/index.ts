@@ -24,9 +24,12 @@ steps:
       message: Service account editor regression
 `;
 
+/** The fixture creates its accounts in Elasticsearch, where every account has a name. */
+type ScoutServiceAccount = WorkflowServiceAccount & { name: string };
+
 const serviceAccountFixture = async (
   { kbnClient, esClient, config }: Pick<ScoutWorkerFixtures, 'kbnClient' | 'esClient' | 'config'>,
-  use: (account: WorkflowServiceAccount) => Promise<void>
+  use: (account: ScoutServiceAccount) => Promise<void>
 ) => {
   const created = await kbnClient.request<{ id: string }>({
     method: 'POST',
@@ -34,7 +37,7 @@ const serviceAccountFixture = async (
     body: { name: `scout-picker-${randomUUID()}`, roles: ['viewer'] },
   });
   try {
-    const { data } = await kbnClient.request<WorkflowServiceAccount>({
+    const { data } = await kbnClient.request<ScoutServiceAccount>({
       method: 'GET',
       path: `/internal/security/service_account/${encodeURIComponent(created.data.id)}`,
     });
@@ -52,7 +55,7 @@ export const test = spaceTest.extend<
     boundWorkflowId: string;
     paginatedDirectory: { requestedCursors: Array<string | null> };
   },
-  { serviceAccount: WorkflowServiceAccount; replacementServiceAccount: WorkflowServiceAccount }
+  { serviceAccount: ScoutServiceAccount; replacementServiceAccount: ScoutServiceAccount }
 >({
   createdAccountIds: async ({ esClient, config }, use) => {
     const ids: string[] = [];

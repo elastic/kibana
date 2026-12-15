@@ -98,6 +98,12 @@ describe('service account editor badge', () => {
   it.each([
     ['its full name', { fullName: 'Demo Reader (Alpha)' }, '✓ Demo Reader (Alpha)'],
     ['its name when it has no full name', {}, '✓ Demo reader'],
+    [
+      'its full name when it has no name',
+      { name: undefined, fullName: 'Night Runner' },
+      '✓ Night Runner',
+    ],
+    ['its ID when it has neither', { name: undefined }, '✓ account-a'],
     ['a full name on one line', { fullName: 'Demo\n\tReader' }, '✓ Demo  Reader'],
   ])('labels the badge with %s', async (_, overrides, content) => {
     const { editor, decorationsCollection, directory } = setup();
