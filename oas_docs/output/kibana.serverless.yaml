@@ -46840,6 +46840,8 @@ paths:
                           maxItems: 3
                           nullable: true
                           type: array
+                        uninstall_pending:
+                          type: boolean
                         upgrade:
                           additionalProperties: false
                           type: object
@@ -47534,6 +47536,8 @@ paths:
                         maxItems: 3
                         nullable: true
                         type: array
+                      uninstall_pending:
+                        type: boolean
                       upgrade:
                         additionalProperties: false
                         type: object
@@ -48036,6 +48040,8 @@ paths:
                         maxItems: 3
                         nullable: true
                         type: array
+                      uninstall_pending:
+                        type: boolean
                       upgrade:
                         additionalProperties: false
                         type: object
@@ -49198,6 +49204,92 @@ paths:
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
+  /api/fleet/agents/{agentId}/uninstall:
+    post:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/fleet/agents/{agentId}/uninstall</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Schedule the uninstall of an Elastic Agent from its host. The agent must advertise uninstall support and be unenrolled first (pending uninstall). The uninstall runs after a grace period of 1 to 24 hours (default 1 hour) during which it can be cancelled. The request fails when the agent is not eligible, is unprivileged, or is enrolled in a hosted agent policy.<br/><br/>[Required authorization] Route required privileges: fleet-agents-all.
+      operationId: post-fleet-agents-agentid-uninstall
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+        - description: The agent ID to uninstall
+          in: path
+          name: agentId
+          required: true
+          schema:
+            maxLength: 512
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              default: null
+              nullable: true
+              type: object
+              properties:
+                delay_seconds:
+                  description: Grace period in seconds before the uninstall runs, between 3600 (1 hour) and 86400 (24 hours). The uninstall can be cancelled during this period. Defaults to 3600.
+                  maximum: 86400
+                  minimum: 3600
+                  type: number
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                successResponse:
+                  value:
+                    actionId: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_action_id_response'
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_action_message_response'
+          description: 'OK: A successful request.'
+        '400':
+          content:
+            application/json:
+              examples:
+                badRequestResponse:
+                  value:
+                    message: Bad Request
+              schema:
+                additionalProperties: false
+                description: Generic Error
+                type: object
+                properties:
+                  attributes:
+                    nullable: true
+                  error:
+                    type: string
+                  errorType:
+                    type: string
+                  message:
+                    type: string
+                  statusCode:
+                    type: number
+                required:
+                  - message
+                  - attributes
+          description: A bad request.
+      summary: Uninstall an agent
+      tags:
+        - Elastic Agent actions
+      x-state: Experimental
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
   /api/fleet/agents/{agentId}/upgrade:
     post:
       description: |-
@@ -49569,6 +49661,7 @@ paths:
                             - ROLLBACK
                             - REMOVE_COLLECTOR
                             - RESTART
+                            - UNINSTALL
                           type: string
                         version:
                           description: agent version number (UPGRADE action)
@@ -50784,6 +50877,109 @@ paths:
       summary: Bulk unenroll agents
       tags:
         - Elastic Agent actions
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+  /api/fleet/agents/bulk_uninstall:
+    post:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/fleet/agents/bulk_uninstall</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Schedule the uninstall of multiple Elastic Agents from their hosts. Agents that do not support uninstall, are unprivileged, have not been unenrolled first, or are enrolled in a hosted policy are excluded from the action and receive individual error results.<br/><br/>[Required authorization] Route required privileges: fleet-agents-all.
+      operationId: post-fleet-agents-bulk-uninstall
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              bulkUninstallAgentsRequest:
+                value:
+                  agents:
+                    - agent-1
+                    - agent-2
+                  batchSize: 100
+                  delay_seconds: 7200
+                  includeInactive: false
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                agents:
+                  anyOf:
+                    - items:
+                        maxLength: 512
+                        type: string
+                      maxItems: 10000
+                      type: array
+                    - maxLength: 500000
+                      type: string
+                batchSize:
+                  minimum: 1
+                  type: number
+                delay_seconds:
+                  description: Grace period in seconds before the uninstall runs, between 3600 (1 hour) and 86400 (24 hours). The uninstall can be cancelled during this period. Defaults to 3600.
+                  maximum: 86400
+                  minimum: 3600
+                  type: number
+                includeInactive:
+                  default: false
+                  type: boolean
+              required:
+                - agents
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                successResponse:
+                  value:
+                    actionId: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_action_id_response'
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_action_message_response'
+          description: 'OK: A successful request.'
+        '400':
+          content:
+            application/json:
+              examples:
+                badRequestResponse:
+                  value:
+                    message: Bad Request
+              schema:
+                additionalProperties: false
+                description: Generic Error
+                type: object
+                properties:
+                  attributes:
+                    nullable: true
+                  error:
+                    type: string
+                  errorType:
+                    type: string
+                  message:
+                    type: string
+                  statusCode:
+                    type: number
+                required:
+                  - message
+                  - attributes
+          description: A bad request.
+      summary: Bulk uninstall agents
+      tags:
+        - Elastic Agent actions
+      x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
