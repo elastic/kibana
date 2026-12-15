@@ -5,10 +5,11 @@
  * 2.0.
  */
 
+import { pick } from 'lodash';
 import { getBreachEsqlQuery, getRecoverEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { alertServiceNameFromQuery, parseAlertRule, parseAlertRuleQuery } from './alert_rule_query';
-import { buildAlertRuleData, getErrorGroupId, type AlertViewUrlOptions } from './alert_templates';
+import { buildAlertRuleData, type AlertViewUrlOptions } from './alert_templates';
 import type { CreateAlertRuleInput } from './types/alerts';
 
 const OPTIONS: AlertViewUrlOptions = {
@@ -67,7 +68,7 @@ const cases: Array<[string, CreateAlertRuleInput]> = [
       templateId: 'error_group_spike',
       serviceName: 'otel-shop',
       errorType: 'TypeError: "x"\nis \\ undefined',
-      errorGroupId: getErrorGroupId('TypeError', 'at main.js:1'),
+      errorGroupId: 'f19b4db68b7b40f5578a948290577ff6da1871ca1832217f77eaea53cb0f3ffa',
       threshold: 25,
       groupBy: ['page'],
     },
@@ -176,6 +177,37 @@ describe('parseAlertRuleQuery', () => {
       serviceName: 'otel-shop',
       vital: 'lcp',
     });
+  });
+
+  it.each([
+    ['without a scope', {}],
+    ['scoped to an OS and release', { osName: 'i"OS\\', release: '1.0 "rc"' }],
+  ])(
+    'reads a mobile rule %s, whose service name looks like an OS condition',
+    (_, scope: { osName?: string; release?: string }) => {
+      const serviceName = 'shop resource.attributes.os.name == "Android" service.version == "9"';
+      const { breach } = queriesOf({
+        templateId: 'mobile_crash_free_sessions',
+        serviceName,
+        ...scope,
+      });
+      const parsed = parseAlertRuleQuery(breach);
+
+      expect(parsed?.serviceName).toBe(serviceName);
+      expect(pick(parsed, ['osName', 'release'])).toEqual(scope);
+    }
+  );
+
+  it('does not read comparison-like text at the end of a service name as mobile scope', () => {
+    const serviceName = 'shop resource.attributes.os.name == ';
+    const { breach } = queriesOf({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName,
+    });
+    const parsed = parseAlertRuleQuery(breach);
+
+    expect(parsed?.serviceName).toBe(serviceName);
+    expect(pick(parsed, ['osName', 'release'])).toEqual({});
   });
 
   it('ignores a recovery on the breaching side', () => {

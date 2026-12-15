@@ -571,7 +571,18 @@ export const InstallPackageResponseSchema = schema.object(
 );
 
 export const InstallKibanaAssetsResponseSchema = schema.object(
-  { success: schema.boolean() },
+  {
+    success: schema.boolean(),
+    installed_space_ids: schema.maybe(
+      schema.arrayOf(schema.string(), {
+        maxSize: 10000,
+        meta: {
+          description: 'The spaces the Kibana assets were installed into.',
+          availability: { since: '9.5.8', stability: 'stable' },
+        },
+      })
+    ),
+  },
   { meta: { id: 'install_kibana_assets_response' } }
 );
 

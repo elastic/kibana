@@ -300,6 +300,33 @@ describe('generateExecutorFunction', () => {
       });
     });
 
+    it("passes the token URLs declared for the connector's auth type", async () => {
+      const executor = generateExecutorFunction({
+        actions: makeActions(mockHandler),
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+        declaredTokenUrls: {
+          gcp_service_account: ['https://oauth2.googleapis.com/token'],
+          kubernetes_aks: ['https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token'],
+        },
+      });
+
+      await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        secrets: { authType: 'gcp_service_account', serviceAccountJson: '{}' },
+      });
+      await executor(makeExecOptions({ subAction: 'testAction', subActionParams: {} }));
+
+      expect(mockGetAxiosInstanceWithAuth).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ declaredTokenUrls: ['https://oauth2.googleapis.com/token'] })
+      );
+      expect(mockGetAxiosInstanceWithAuth.mock.calls[1][0]).not.toHaveProperty('declaredTokenUrls');
+    });
+
     it('passes fetchOptions max_content_length to getAxiosInstanceWithAuth', async () => {
       const executor = makeExecutor();
 
@@ -1855,6 +1882,57 @@ describe('generateExecutorFunction', () => {
       expect(result2).toEqual({ status: 'ok', data: { from: 'action2' }, actionId: connectorId });
       expect(handler1).toHaveBeenCalledTimes(1);
       expect(handler2).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('sessionCache', () => {
+    it('exposes sessionCache when connectorTokenClient is present on shared connectors', async () => {
+      const mockTokenClient = {
+        get: jest.fn().mockResolvedValue({
+          hasErrors: false,
+          connectorToken: {
+            id: 'shared:tok-1',
+            connectorId,
+            token: 'cached-sid',
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        }),
+      };
+      const handler = jest.fn(async (ctx: ActionContext) => ({
+        sid: await ctx.sessionCache?.get(),
+      }));
+      const executor = makeExecutor(handler);
+
+      const result = await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        connectorTokenClient: mockTokenClient as never,
+      });
+
+      expect(result).toEqual({ status: 'ok', data: { sid: 'cached-sid' }, actionId: connectorId });
+    });
+
+    it('omits sessionCache when connectorTokenClient is absent or authMode is per-user', async () => {
+      const seenCaches: Array<ActionContext['sessionCache']> = [];
+      const handler = jest.fn(async (ctx: ActionContext) => {
+        seenCaches.push(ctx.sessionCache);
+        return {};
+      });
+      const executor = makeExecutor(handler);
+
+      await executor(makeExecOptions({ subAction: 'testAction', subActionParams: {} }));
+      await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        connectorTokenClient: {} as never,
+        authMode: 'per-user',
+      });
+      await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        connectorTokenClient: {} as never,
+        secrets: { authType: 'oauth_authorization_code' },
+        authMode: undefined,
+      });
+
+      expect(seenCaches).toEqual([undefined, undefined, undefined]);
     });
   });
 });
