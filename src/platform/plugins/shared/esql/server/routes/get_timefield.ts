@@ -14,7 +14,7 @@ import {
   getProjectRoutingFromEsqlQuery,
   parseTimeFieldFromESQLQuery,
 } from '@kbn/esql-utils';
-import { Parser, isSubQuery } from '@elastic/esql';
+import { Parser, isSubQuery, synth } from '@elastic/esql';
 import { getNamedSubqueries, getReferencedNamedSubqueries } from '@kbn/esql-language';
 import { TIMEFIELD_ROUTE } from '@kbn/esql-types';
 import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
@@ -58,8 +58,9 @@ const isUnknownSource = (error: unknown): boolean => {
 
 /**
  * Whether the sources have a `@timestamp` time column, asked as
- * `FROM <sources> | KEEP @timestamp | DESCRIBE`. ES|QL resolves indices, views and datasets itself and,
- * as only that one column is kept, asks for that one field only.
+ * `FROM "<sources>" | KEEP @timestamp | DESCRIBE`. ES|QL resolves indices, views and datasets itself and,
+ * as only that one column is kept, asks for that one field only. The sources are sent quoted, as a
+ * name can hold characters that would otherwise end the source list (a `|` in date math).
  */
 const describeHasTimeField = async ({
   client,
@@ -74,7 +75,7 @@ const describeHasTimeField = async ({
 }): Promise<boolean> => {
   try {
     const { columns = [], values = [] } = await client.esql.query({
-      query: `FROM ${sourceName} | KEEP ${ES_TIMESTAMP_FIELD_NAME} | DESCRIBE`,
+      query: `${synth.cmd`FROM ${sourceName}`} | KEEP ${ES_TIMESTAMP_FIELD_NAME} | DESCRIBE`,
       ...(projectRouting ? { project_routing: projectRouting } : {}),
     });
     const names = columns.map(({ name }) => name);

@@ -136,7 +136,7 @@ describe('registerGetTimeFieldRoute', () => {
       expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: '@timestamp' } });
       expect(mocks.client.esql.query).toHaveBeenCalledTimes(1);
       expect(mocks.client.esql.query).toHaveBeenCalledWith({
-        query: 'FROM logs-* | KEEP @timestamp | DESCRIBE',
+        query: 'FROM "logs-*" | KEEP @timestamp | DESCRIBE',
       });
     });
 
@@ -146,7 +146,7 @@ describe('registerGetTimeFieldRoute', () => {
       await run(mocks, { projectRouting: '_alias:*' });
 
       expect(mocks.client.esql.query).toHaveBeenCalledWith({
-        query: 'FROM logs-* | KEEP @timestamp | DESCRIBE',
+        query: 'FROM "logs-*" | KEEP @timestamp | DESCRIBE',
         project_routing: '_alias:*',
       });
     });
@@ -229,7 +229,17 @@ describe('registerGetTimeFieldRoute', () => {
       await run(mocks, { sources: 'logs-a, logs-b' });
 
       expect(describeQueries(mocks.client)).toEqual([
-        'FROM logs-a, logs-b | KEEP @timestamp | DESCRIBE',
+        'FROM "logs-a, logs-b" | KEEP @timestamp | DESCRIBE',
+      ]);
+    });
+
+    it('quotes the sources, so a name with a pipe stays one source', async () => {
+      const mocks = setup();
+
+      await run(mocks, { sources: '<logs-{now/d{yyyy.MM.dd|+12:00}}>' });
+
+      expect(describeQueries(mocks.client)).toEqual([
+        'FROM "<logs-{now/d{yyyy.MM.dd|+12:00}}>" | KEEP @timestamp | DESCRIBE',
       ]);
     });
 
@@ -242,8 +252,8 @@ describe('registerGetTimeFieldRoute', () => {
       await run(mocks, { sources: 'logs-a,logs-b', subquery: true });
 
       expect(describeQueries(mocks.client)).toEqual([
-        'FROM logs-a | KEEP @timestamp | DESCRIBE',
-        'FROM logs-b | KEEP @timestamp | DESCRIBE',
+        'FROM "logs-a" | KEEP @timestamp | DESCRIBE',
+        'FROM "logs-b" | KEEP @timestamp | DESCRIBE',
       ]);
       expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
     });
@@ -296,8 +306,8 @@ describe('registerGetTimeFieldRoute', () => {
     await mocks.handler(mocks.requestHandlerContext, { body: { query } }, mocks.response);
 
     expect(mocks.client.esql.query.mock.calls.map(([{ query: sent }]) => sent)).toEqual([
-      'FROM logs | KEEP @timestamp | DESCRIBE',
-      'FROM ecommerce | KEEP @timestamp | DESCRIBE',
+      'FROM "logs" | KEEP @timestamp | DESCRIBE',
+      'FROM "ecommerce" | KEEP @timestamp | DESCRIBE',
     ]);
     expect(mocks.response.ok).toHaveBeenCalledWith({ body: { timeField: undefined } });
   });
