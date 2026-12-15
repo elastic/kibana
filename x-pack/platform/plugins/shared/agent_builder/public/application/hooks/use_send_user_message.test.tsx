@@ -99,7 +99,7 @@ describe('useSendUserMessage', () => {
       await result.current.mutateAsync('hello thread');
     });
 
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: queryKeys.conversations.threads('parent-1'),
     });

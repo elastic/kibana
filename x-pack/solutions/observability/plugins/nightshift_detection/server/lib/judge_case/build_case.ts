@@ -143,7 +143,7 @@ const countSkippedEvidence = (evidence: CaseEvidence[]): CaseSkippedEvidence => 
  * have other `details`. An entity named by the source's id takes the source's title when there is
  * one, which `details` then does not repeat. The value, its unit and `details.value_is` become one
  * `measure`. `details.ki_id` moves to the `ki_id` of the evidence item (E1); `details.linked_feature_ids`
- * stays: the judge's tools take it.
+ * stays: the judge's tools take it, and join scoring reads it as the signal's nodes.
  */
 const toSignalView = (signal: CaseSignal): CaseSignalView => {
   const {
@@ -249,6 +249,8 @@ export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => 
       return {
         event: plan.summary,
         relation: candidate.relation,
+        via: candidate.via,
+        minutes_apart: candidate.minutes_apart,
         score: candidate.score,
         reasons: candidate.reasons.slice(0, MAX_REASONS).map(cutFreeText),
       };

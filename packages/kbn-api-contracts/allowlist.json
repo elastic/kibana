@@ -1348,14 +1348,6 @@
       "approvedBy": "@elastic/security-detection-engineering",
       "oasdiffId": "request-property-removed",
       "prUrl": "https://github.com/elastic/kibana/pull/309461"
-    },
-    {
-      "path": "/api/alerting/v2/action_policies/{id}/_update_api_key",
-      "method": "post",
-      "reason": "Not breaking: 'snoozed_until' was always an ISO date string. The response schema now uses the date-time format to document it, the values are unchanged.",
-      "approvedBy": "@elastic/response-ops",
-      "oasdiffId": "response-property-type-changed",
-      "prUrl": "https://github.com/elastic/kibana/pull/310989"
     }
   ]
 }
