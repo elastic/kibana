@@ -95,7 +95,7 @@ describe('getAllObservables', () => {
     expect(ids(result)).toEqual(['field-1', 'type-1', 'field-2', 'type-2']);
     expect(getter.findOldestForCase).toHaveBeenCalledWith({
       caseId: CASE_ID,
-      size: MAX_STORED_OBSERVABLES_PER_CASE - fieldObservables.length,
+      size: MAX_STORED_OBSERVABLES_PER_CASE,
       typeKeys: undefined,
     });
   });
@@ -129,7 +129,7 @@ describe('getAllObservables', () => {
     expect(ids(result)).toEqual(['field-1', 'type-2']);
     expect(getter.findOldestForCase).toHaveBeenCalledWith({
       caseId: CASE_ID,
-      size: MAX_STORED_OBSERVABLES_PER_CASE - 1,
+      size: MAX_STORED_OBSERVABLES_PER_CASE,
       typeKeys: [IPV4],
     });
   });
@@ -161,6 +161,35 @@ describe('getAllObservables', () => {
         MAX_STORED_OBSERVABLES_PER_CASE + fieldObservables.length
       } observables, more than the limit of ${MAX_STORED_OBSERVABLES_PER_CASE}. Returning the oldest ${MAX_STORED_OBSERVABLES_PER_CASE}.`
     );
+  });
+
+  it('returns the oldest of both stores when the case holds more than the limit', async () => {
+    const oldestInType = Array.from({ length: MAX_STORED_OBSERVABLES_PER_CASE }, (_, i) =>
+      observable(
+        `type-${i}`,
+        IPV4,
+        `10.0.${Math.floor(i / 250)}.${i % 250}`,
+        new Date(Date.UTC(2026, 9, 1) + i * 1000).toISOString()
+      )
+    );
+    caseService.getCase.mockResolvedValue(
+      caseWithField([
+        observable('field-newer', HOSTNAME, 'host-new', '2026-12-01T00:00:00.000Z'),
+        observable('field-older', HOSTNAME, 'host-old', '2026-09-01T00:00:00.000Z'),
+      ])
+    );
+    getter.findOldestForCase.mockResolvedValue({
+      observables: oldestInType,
+      total: MAX_STORED_OBSERVABLES_PER_CASE + 1,
+    });
+
+    const result = await getAllObservables({ caseId: CASE_ID }, clientArgs);
+
+    // The newer field observable does not push out an older object of the type.
+    expect(result).toHaveLength(MAX_STORED_OBSERVABLES_PER_CASE);
+    expect(result[0].id).toBe('field-older');
+    expect(result[result.length - 1].id).toBe(`type-${MAX_STORED_OBSERVABLES_PER_CASE - 2}`);
+    expect(ids(result)).not.toContain('field-newer');
   });
 
   it('does not warn when it returns every observable', async () => {

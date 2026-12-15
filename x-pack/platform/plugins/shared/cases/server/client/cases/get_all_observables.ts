@@ -46,20 +46,25 @@ export const getAllObservables = async (
     const inField = (theCase.attributes.observables ?? []).filter(
       ({ typeKey }) => typeKeySet == null || typeKeySet.has(typeKey)
     );
+    // The full limit, not the limit minus the field's count: over the limit, a field observable
+    // can be newer than the objects it would otherwise push out.
     const { observables: inType, total } = await observableService.getter.findOldestForCase({
       caseId: theCase.id,
-      size: MAX_STORED_OBSERVABLES_PER_CASE - inField.length,
+      size: MAX_STORED_OBSERVABLES_PER_CASE,
       typeKeys,
     });
 
-    // Adds that run at the same time can take a case past its limit.
-    if (total > inType.length) {
+    // Adds that run at the same time, or a saved object import, can take a case past its limit.
+    const held = inField.length + total;
+    if (held > MAX_STORED_OBSERVABLES_PER_CASE) {
       logger.warn(
-        `Case ${theCase.id} holds ${inField.length + total} observables, more than the limit of ${MAX_STORED_OBSERVABLES_PER_CASE}. Returning the oldest ${MAX_STORED_OBSERVABLES_PER_CASE}.`
+        `Case ${theCase.id} holds ${held} observables, more than the limit of ${MAX_STORED_OBSERVABLES_PER_CASE}. Returning the oldest ${MAX_STORED_OBSERVABLES_PER_CASE}.`
       );
     }
 
-    return [...inField, ...inType].sort(compareOldestFirst);
+    return [...inField, ...inType]
+      .sort(compareOldestFirst)
+      .slice(0, MAX_STORED_OBSERVABLES_PER_CASE);
   } catch (error) {
     throw createCaseError({
       message: `Failed to get all observables of case id: ${params.caseId}: ${error}`,
