@@ -174,6 +174,39 @@ describe('updateCustomIntegration', () => {
     );
   });
 
+  it("upgrades only the request's space, with an internal client for that space", async () => {
+    const mockPackagePolicyService = packagePolicyService as jest.Mocked<
+      typeof packagePolicyService
+    >;
+    mockPackagePolicyService.listIds.mockClear();
+    mockPackagePolicyService.listIds.mockResolvedValueOnce({ items: ['policy-a'] } as any);
+    mockPackagePolicyService.bulkUpgrade.mockClear();
+    const getClientForSpace = jest.spyOn(appContextService, 'getInternalUserSOClientForSpaceId');
+    savedObjectsClient.getCurrentNamespace.mockReturnValueOnce('space-a');
+
+    await updateCustomIntegration(esClient, savedObjectsClient, 'test-integration', {
+      readMeData: '# Updated',
+      categories: ['custom'],
+    });
+
+    expect(mockPackagePolicyService.listIds).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ spaceIds: ['space-a'] })
+    );
+    expect(getClientForSpace).toHaveBeenCalledTimes(1);
+    expect(getClientForSpace).toHaveBeenCalledWith('space-a');
+    expect(mockPackagePolicyService.bulkUpgrade).toHaveBeenCalledTimes(1);
+    expect(mockPackagePolicyService.bulkUpgrade).toHaveBeenCalledWith(expect.anything(), esClient, [
+      'policy-a',
+    ]);
+    // Never the request-scoped client.
+    expect(mockPackagePolicyService.bulkUpgrade).not.toHaveBeenCalledWith(
+      savedObjectsClient,
+      expect.anything(),
+      expect.anything()
+    );
+  });
+
   // Rejecting up front matters: the state machine would overwrite the installation saved object
   // before the transform step failed, and it resolves with { error } rather than throwing, so the
   // route would answer 200 over a damaged installation.

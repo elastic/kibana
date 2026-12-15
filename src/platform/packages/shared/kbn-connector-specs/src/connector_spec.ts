@@ -120,6 +120,8 @@ export interface OAuthPasswordGetTokenOpts {
   usernameField?: 'username' | 'email';
   requestBodyFormat?: 'form' | 'json';
   tokenType?: string;
+  /** TLS settings for the token request, from the auth type's optional CA certificate and verification mode. */
+  sslOverrides?: SSLSettings;
 }
 
 export interface EarsGetTokenOpts {
@@ -140,6 +142,11 @@ export interface AuthContext {
   logger: Logger;
   proxySettings?: ProxySettings;
   sslSettings: SSLSettings;
+  /**
+   * Per-connector encrypted cache for short-lived session tokens shared across executions and
+   * Kibana nodes. Undefined for per-user connectors or when no connector token store is available.
+   */
+  sessionCache?: SessionCache;
   /**
    * Test-only `fetch` for requests an auth type sends itself rather than through the axios
    * client, such as token exchanges. Unset in Kibana, which uses the global `fetch`. Never use it
@@ -280,6 +287,25 @@ export interface ActionDefinition<TInput = unknown, TOutput = unknown, TError = 
   scope: ActionScope;
 }
 
+export interface SessionCache {
+  /**
+   * Returns the cached session token for this connector if one exists and has not expired,
+   * otherwise `null`.
+   */
+  get(): Promise<string | null>;
+  /**
+   * Stores a short-lived session token for this connector, encrypted at rest and shared
+   * across executions and Kibana nodes.
+   */
+  set(token: string, opts: { expiresInSec: number }): Promise<void>;
+  /**
+   * Deletes the cached session token for this connector.
+   * When `expectedToken` is provided, only deletes if the currently cached token matches it
+   * so a stale error does not drop a fresher session stored by another execution.
+   */
+  delete(expectedToken?: string): Promise<void>;
+}
+
 export interface ActionContext {
   client: AxiosInstance;
   /**
@@ -308,6 +334,13 @@ export interface ActionContext {
    * configured.
    */
   relay?: RelayActionClient;
+  /**
+   * Per-connector encrypted cache for short-lived session tokens (such as vendor login session IDs)
+   * shared across action executions and Kibana nodes, for code-defined connector action handlers.
+   * Undefined for per-user connectors or when no connector token store is available (for example,
+   * unsaved connector tests).
+   */
+  sessionCache?: SessionCache;
   /**
    * Test-only `fetch` for requests a handler sends itself rather than through `client`, such as
    * token exchanges. Unset in Kibana, which uses the global `fetch`. Never use it for vendor

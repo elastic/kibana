@@ -15,6 +15,9 @@ import {
 } from '../../../cloud_security_posture_api/utils';
 import { testSubjectIds } from '../../constants/test_subject_ids';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
+import type { EsArchiveVariant } from '../../constants/es_archive_variants';
+import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { createEsArchiveLoader } from '../../utils/es_archive_loader';
 
 const {
   VISUALIZATIONS_SECTION_HEADER_TEST_ID,
@@ -25,7 +28,21 @@ const {
 } = testSubjectIds;
 
 // eslint-disable-next-line import/no-default-export
-export default function ({ getPageObjects, getService }: SecurityTelemetryFtrProviderContext) {
+export default function (context: SecurityTelemetryFtrProviderContext) {
+  // FTR allows a single top-level suite per file: one nested suite runs per fixture variant
+  describe('Security Entity Analytics - Entity Flyout Graph', function () {
+    this.tags(['cloud_security_posture_graph_viz']);
+
+    ES_ARCHIVE_VARIANTS.forEach((variant) => defineSuite(context, variant));
+  });
+}
+
+const defineSuite = (
+  { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
+  variant: EsArchiveVariant
+) => {
+  const { indexMode } = variant;
+  const archiveLoader = createEsArchiveLoader({ getService }, variant);
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -43,9 +60,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
   const expandedFlyoutGraph = pageObjects.expandedFlyoutGraph;
   const entityFlyout = pageObjects.entityFlyout;
 
-  describe('Security Entity Analytics - Entity Flyout Graph', function () {
-    this.tags(['cloud_security_posture_graph_viz']);
-
+  describe(indexMode, function () {
     before(async () => {
       await waitForPluginInitialized({ retry, supertest, logger });
 
@@ -73,9 +88,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
 
     describe('entity relationships', () => {
       before(async () => {
-        await esArchiver.load(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-        );
+        await esArchiver.load(ES_ARCHIVES.entityStoreV2);
 
         await waitForEntityDataIndexed({
           es,
@@ -87,9 +100,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       });
 
       after(async () => {
-        await esArchiver.unload(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-        );
+        await esArchiver.unload(ES_ARCHIVES.entityStoreV2);
       });
 
       it('should group same-type actors and isolate the pinned origin actor (actor grouping & pinning)', async () => {
@@ -259,13 +270,15 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         //   platform-admin-role → supervises → grouped[app-team-lead, db-team-lead]
         //
         // Phase 2 — open the grouped target preview and click "show entity relationships" on
-        //   the first member (db-team-lead, which pins that target). Now security-admin-group is
+        //   the first member (app-team-lead, which pins that target). Now security-admin-group is
         //   pulled in. The relationships query only returns rows touching the requested entity IDs
-        //   (platform-admin-role and the pinned db-team-lead), so security-admin-group's edge to
-        //   app-team-lead is filtered out. The resulting graph is:
-        //   - platform-admin-role (pinned origin actor) → grouped[app-team-lead, db-team-lead]
-        //     (the pinned origin's own targets stay grouped)
-        //   - security-admin-group → db-team-lead (solo pinned target)
+        //   (platform-admin-role and the pinned app-team-lead), so security-admin-group's edge to
+        //   db-team-lead is filtered out. The resulting graph is:
+        //   - platform-admin-role → app-team-lead and → db-team-lead as separate nodes (a pinned
+        //     target is isolated even when its actor is pinned too, so the group splits)
+        //   - security-admin-group → app-team-lead (the same node, not a duplicate)
+        //
+        // Phase 3 — hide entity relationships of app-team-lead to unpin it: the group returns.
 
         // Navigate directly to the entity analytics home page with the entity flyout open for
         // platform-admin-role (user type).
@@ -334,55 +347,29 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
 
         // Phase 2 assertions:
-        //   Entity nodes (4): platform-admin-role, merged target group (count=2 — from the pinned
-        //                     origin actor, its targets stay grouped), security-admin-group,
-        //                     app-team-lead (solo, the pinned target)
+        //   Entity nodes (4): platform-admin-role, app-team-lead (the pinned target, shared by both
+        //                     actors), db-team-lead, security-admin-group
         //   Relationship nodes (2): rel(platform-admin-role-supervises),
         //                           rel(security-admin-group-supervises)
         await expandedFlyoutGraph.assertGraphNodesNumber(4 + 2);
 
-        // platform-admin-role (pinned origin actor) still points at the grouped target node
+        // The pinned target splits out of platform-admin-role's group, so the group is gone and
+        // both targets are separate nodes.
         await expandedFlyoutGraph.assertNodeExists('user:platform-admin-role');
-        await expandedFlyoutGraph.assertNodeExists(mergedTargetGroupNodeId);
         await expandedFlyoutGraph.assertNodeExists('rel(user:platform-admin-role-supervises)');
+        await expandedFlyoutGraph.assertNodeDoesNotExist(mergedTargetGroupNodeId);
+        await expandedFlyoutGraph.assertNodeExists('user:app-team-lead');
+        await expandedFlyoutGraph.assertNodeExists('user:db-team-lead');
 
-        // security-admin-group is pulled in and supervises the pinned target as a SEPARATE solo
-        // node. The pinned target (app-team-lead) can no longer merge with its same-type peer for
-        // security-admin-group's edge, so it splits out into its own node.
+        // security-admin-group is pulled in and supervises the same app-team-lead node.
         await expandedFlyoutGraph.assertNodeExists('user:security-admin-group');
         await expandedFlyoutGraph.assertNodeExists('rel(user:security-admin-group-supervises)');
-        await expandedFlyoutGraph.assertNodeExists('user:app-team-lead');
-        // db-team-lead does NOT appear as its own solo node — only app-team-lead was pinned; the
-        // relationships query returns only rows touching the requested entity IDs, so db-team-lead
-        // stays merged inside platform-admin-role's grouped target node.
-        await expandedFlyoutGraph.assertNodeDoesNotExist('user:db-team-lead');
 
         // --- Phase 3: hide entity relationships of the same target to unpin it ---
-        // Re-open the grouped target preview panel (it still lists both members, since
-        // platform-admin-role's grouped node kept app-team-lead and db-team-lead together).
-        // Select the same first member and click "Hide entity relationships" — this unpins
-        // app-team-lead, which re-merges it with db-team-lead and removes security-admin-group
+        // app-team-lead is its own node now, so toggle "Hide entity relationships" from its
+        // toolbar. Unpinning re-merges it with db-team-lead and removes security-admin-group
         // (it was only in the graph because of the pin).
-        await expandedFlyoutGraph.showEntityDetails(mergedTargetGroupNodeId);
-        await expandedFlyoutGraph.assertPreviewPanelGroupedItemTitleLinkNumber(2);
-
-        const groupedItemRowsAfterPin = await testSubjects.findAll(
-          'GraphGroupedNodePreviewPanelGroupedItem'
-        );
-        const hideActionsBtn = await groupedItemRowsAfterPin[0].findByTestSubject(
-          'GraphGroupedNodePreviewPanelGroupedItemActionsButton'
-        );
-        await hideActionsBtn.click();
-        // Scope within the open popover panel to avoid matching NodeToolbar buttons in the graph
-        // (which share the same data-test-subj but are always in the DOM with isVisible={true}).
-        const hideRelPanel3 = await testSubjects.find(GROUPED_ITEM_ACTIONS_POPOVER_PANEL_TEST_ID);
-        await (
-          await hideRelPanel3.findByTestSubject(
-            GRAPH_NODE_POPOVER_SHOW_ENTITY_RELATIONSHIPS_ITEM_ID
-          )
-        ).click();
-        await pageObjects.header.waitUntilLoadingHasFinished();
-        await expandedFlyoutGraph.closeChildFlyout();
+        await expandedFlyoutGraph.showEntityRelationships('user:app-team-lead');
         await expandedFlyoutGraph.clickOnFitGraphIntoViewControl();
 
         // Back to the original 3 nodes:
@@ -407,15 +394,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         // The entity store archive is already loaded by the enclosing `entity relationships`
         // block; only the Okta events are specific to this test.
         before(async () => {
-          await esArchiver.load(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_okta_system'
-          );
+          await archiveLoader.loadLogs(ES_ARCHIVES.logsOktaSystem);
         });
 
         after(async () => {
-          await esArchiver.unload(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_okta_system'
-          );
+          await esArchiver.unload(ES_ARCHIVES.logsOktaSystem);
         });
 
         it('expands from an entity to its events and then to the other actors on the same target', async () => {
@@ -502,4 +485,4 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       });
     });
   });
-}
+};

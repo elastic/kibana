@@ -9,7 +9,7 @@
 
 import React, { useCallback, useMemo, useState, type ReactNode } from 'react';
 import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/src/services/types';
-import { EuiSpacer, EuiText, useEuiTheme, useResizeObserver } from '@elastic/eui';
+import { EuiText, useEuiTheme, useResizeObserver } from '@elastic/eui';
 import { getFormattedFields } from '@kbn/discover-utils/src/utils/get_formatted_fields';
 import { getFlattenedFields } from '@kbn/discover-utils/src/utils/get_flattened_fields';
 import { css } from '@emotion/react';
@@ -164,16 +164,14 @@ export function ContentFrameworkTable({
           .replace(/^\w/, (c) => c.toUpperCase())}`;
 
         return (
-          <>
-            <EuiSpacer size="s" />
-            <EuiText
-              size="xs"
-              css={{ fontWeight: euiTheme.font.weight.bold }}
-              data-test-subj={rowDataTestSubj}
-            >
-              {fieldConfig.name}
-            </EuiText>
-          </>
+          <EuiText
+            size="xs"
+            className="kbnDocViewer__contentFrameworkFieldName"
+            css={{ fontWeight: euiTheme.font.weight.bold }}
+            data-test-subj={rowDataTestSubj}
+          >
+            {fieldConfig.name}
+          </EuiText>
         );
       }
       return fieldConfig.valueCellContent();

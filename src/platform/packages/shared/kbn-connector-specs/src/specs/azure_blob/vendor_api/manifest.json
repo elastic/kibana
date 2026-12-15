@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "empty_string",
+          "request": {
+            "cursorParam": "marker",
+            "sizeParam": "maxresults"
+          },
+          "response": {
+            "itemsPath": "ContainerItems",
+            "nextPath": "NextMarker"
+          },
+          "style": "cursor"
+        },
+        "path": "/?comp=list",
+        "source": "blob"
+      }
+    ],
     "getBlob": [
       {
         "method": "get",
@@ -58,7 +77,13 @@
       "apiVersion": "2021-04-10",
       "fetchedAt": "2026-11-01T09:58:57.192Z",
       "format": "swagger",
-      "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/759a12cf1df0cefd32ecc0968a3f201b905c02e2/specification/storage/data-plane/BlobStorage/stable/2021-04-10/blob.json"
+      "latest": {
+        "pattern": "stable/(\\d{4}-\\d{2}-\\d{2})",
+        "sentByConnector": true,
+        "url": "https://api.github.com/repos/Azure/azure-rest-api-specs/contents/specification/storage/data-plane/BlobStorage/stable"
+      },
+      "note": "The connector sends x-ms-version 2021-06-08, a storage service version with no blob.json of its own; this 2021-04-10 spec describes the same operations, as overlay.yaml explains.",
+      "url": "https://raw.githubusercontent.com/Azure/azure-rest-api-specs/main/specification/storage/data-plane/BlobStorage/stable/2021-04-10/blob.json"
     }
   }
 }

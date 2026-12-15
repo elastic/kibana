@@ -79,6 +79,24 @@ describe('NetworkTrendsPanel', () => {
     expect(screen.getByText('Request latency')).toBeInTheDocument();
   });
 
+  it('updates the Lens query when filters change and keeps them across trends', () => {
+    const { rerender } = renderPanel();
+    rerender(
+      <EuiProvider>
+        <NetworkTrendsPanel
+          serviceName="shop"
+          filters={{ method: [{ value: 'GET', exclude: false }] }}
+        />
+      </EuiProvider>
+    );
+    const condition = 'attributes.http.request.method IN (\\"GET\\")';
+    expect(stateOf(lastProps())).toContain(condition);
+    fireEvent.click(screen.getByTestId('digitalExperienceNetworkTrend-failureRate'));
+    expect(stateOf(lastProps())).toContain(condition);
+    fireEvent.click(screen.getByTestId('digitalExperienceNetworkTrend-status'));
+    expect(stateOf(lastProps())).toContain(condition);
+  });
+
   it('charts the trend picked, and keeps it for the next visit', () => {
     const { unmount } = renderPanel();
 

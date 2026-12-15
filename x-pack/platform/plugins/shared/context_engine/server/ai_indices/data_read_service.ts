@@ -25,13 +25,18 @@ import type { AiIndexService } from './service';
 
 export type { AiIndexSearchResult, SearchAiIndicesRequest } from './search';
 
+/** An export, and whether the AI index it is of is managed. */
+export interface AiIndexExportResult extends AiIndexExport {
+  managed: boolean;
+}
+
 /** Caller-scoped AI-index reads. One instance per request; shared by HTTP routes and agent tools. */
 export interface AiIndexDataReadServiceApi {
   query(request: QueryAiIndicesRequest): Promise<QueryAiIndicesResponse>;
   /** Throws `AiIndexNotFoundError` for an unknown id, `AiIndexNotReadableError` when the caller cannot read the backing index. */
   describe(id: string, scope?: AiIndexReadScope): Promise<DescribeAiIndexResponse>;
   /** Every live Knowledge Indicator of an AI Index, read a page at a time. Throws as `describe` does. */
-  export(id: string, scope?: AiIndexReadScope): Promise<AiIndexExport>;
+  export(id: string, scope?: AiIndexReadScope): Promise<AiIndexExportResult>;
   /**
    * The AI Indices registered in this space whose backing index the caller can read. An empty
    * backing index still counts. Left out when the caller cannot read it, or when the check itself
@@ -103,14 +108,18 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
     }
   }
 
-  async export(id: string, { userId }: AiIndexReadScope = {}): Promise<AiIndexExport> {
+  async export(id: string, { userId }: AiIndexReadScope = {}): Promise<AiIndexExportResult> {
     const { esClient, spaceId, auditLogger, aiIndexService } = this.deps;
     try {
       const aiIndex = await aiIndexService.get(id, spaceId);
       await this.assertReadable(aiIndex);
       const snapshot = await exportAiIndex({ esClient, spaceId, aiIndex, userId });
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id }));
-      return { ...snapshot, items: this.auditingLaterReads(id, snapshot.items) };
+      return {
+        ...snapshot,
+        items: this.auditingLaterReads(id, snapshot.items),
+        managed: aiIndex.managed,
+      };
     } catch (error) {
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id, error }));
       throw error;

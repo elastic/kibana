@@ -9,7 +9,7 @@
 
 import type { CoreSetup, IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { registerSuggestFixRoute } from './suggest_fix_route';
-import { SUGGEST_FIX_ROUTE } from '@kbn/esql-types';
+import { NO_AI_CONNECTOR_ERROR_CODE, SUGGEST_FIX_ROUTE } from '@kbn/esql-types';
 import type { EsqlServerPluginStart } from '../types';
 
 jest.mock('@kbn/agent-builder-genai-utils', () => ({
@@ -106,7 +106,10 @@ describe('registerSuggestFixRoute', () => {
     request.body = { queryString: 'FROM index', errorMessage: 'syntax error' };
     await handler(requestHandlerContext, request, response);
 
-    expect(response.badRequest).toHaveBeenCalled();
+    // The client recognizes a missing connector by this code
+    expect(response.badRequest).toHaveBeenCalledWith({
+      body: expect.objectContaining({ attributes: { code: NO_AI_CONNECTOR_ERROR_CODE } }),
+    });
     expect(generateEsql).not.toHaveBeenCalled();
   });
 

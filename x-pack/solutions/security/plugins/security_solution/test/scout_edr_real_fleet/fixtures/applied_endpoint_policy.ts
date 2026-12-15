@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ApiClientFixture, ScoutLogger } from '@kbn/scout-security';
+import type { ApiClientFixture, KbnClient, ScoutLogger } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import { HOST_METADATA_GET_ROUTE } from '../../../common/endpoint/constants';
 import type { HostInfo } from '../../../common/endpoint/types';
@@ -30,13 +30,11 @@ export interface WaitForAppliedEndpointPolicyOptions {
   log?: ScoutLogger;
 }
 
-/**
- * Polls host metadata until Endpoint on `agentId` reports a policy applied at `minimumRevision` or
- * later and returns that revision. The headers need the `securitySolution` API privilege.
- */
-export const waitForAppliedEndpointPolicy = async (
-  apiClient: ApiClientFixture,
-  headers: Record<string, string>,
+/** The host metadata of the agent, or a description of the failed read. */
+type ReadHostInfo = () => Promise<HostInfo | string>;
+
+const pollAppliedEndpointPolicy = async (
+  readHostInfo: ReadHostInfo,
   agentId: string,
   {
     minimumRevision,
@@ -55,15 +53,12 @@ export const waitForAppliedEndpointPolicy = async (
   await expect
     .poll(
       async () => {
-        const { statusCode, body } = await apiClient.get<HostInfo>(
-          HOST_METADATA_GET_ROUTE.replace('{id}', agentId),
-          { headers, responseType: 'json' }
-        );
-        if (statusCode !== 200) {
-          return `status ${statusCode}: ${JSON.stringify(body)}`;
+        const hostInfo = await readHostInfo();
+        if (typeof hostInfo === 'string') {
+          return hostInfo;
         }
 
-        const { applied } = body.metadata.Endpoint.policy;
+        const { applied } = hostInfo.metadata.Endpoint.policy;
         const { id, status, endpoint_policy_version: endpointPolicyVersion } = applied;
         appliedRevision = Number(endpointPolicyVersion);
         const policyMatched = packagePolicyId === undefined || id === packagePolicyId;
@@ -105,3 +100,46 @@ export const waitForAppliedEndpointPolicy = async (
 
   return appliedRevision;
 };
+
+/**
+ * Polls host metadata until Endpoint on `agentId` reports a policy applied at `minimumRevision` or
+ * later and returns that revision. The headers need the `securitySolution` API privilege.
+ */
+export const waitForAppliedEndpointPolicy = async (
+  apiClient: ApiClientFixture,
+  headers: Record<string, string>,
+  agentId: string,
+  options: WaitForAppliedEndpointPolicyOptions
+): Promise<number> =>
+  pollAppliedEndpointPolicy(
+    async () => {
+      const { statusCode, body } = await apiClient.get<HostInfo>(
+        HOST_METADATA_GET_ROUTE.replace('{id}', agentId),
+        { headers, responseType: 'json' }
+      );
+      return statusCode === 200 ? body : `status ${statusCode}: ${JSON.stringify(body)}`;
+    },
+    agentId,
+    options
+  );
+
+/** Same as `waitForAppliedEndpointPolicy`, reading host metadata through `kbnClient`. */
+export const waitForAppliedEndpointPolicyWithKbnClient = async (
+  kbnClient: KbnClient,
+  agentId: string,
+  options: WaitForAppliedEndpointPolicyOptions
+): Promise<number> =>
+  pollAppliedEndpointPolicy(
+    async () =>
+      kbnClient
+        .request<HostInfo>({
+          method: 'GET',
+          path: HOST_METADATA_GET_ROUTE.replace('{id}', agentId),
+          headers: { 'Elastic-Api-Version': '2023-10-31' },
+          retries: 0,
+        })
+        .then(({ data }) => data)
+        .catch((error: Error) => `request failed: ${error.message}`),
+    agentId,
+    options
+  );
