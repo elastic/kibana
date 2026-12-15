@@ -10,20 +10,39 @@
 import { parse } from 'yaml';
 import { THREAT_INTEL_ENRICH_REPORT_WORKFLOW } from '.';
 
+/**
+ * Every child step list the workflow schema allows: `steps` (foreach, if, parallel),
+ * `else`, `on-failure.fallback`, a switch step's `default`, and each `cases[].steps`.
+ */
+const nestedSteps = (step: Record<string, unknown>): unknown[] => {
+  const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+  const onFailure = (step['on-failure'] ?? {}) as Record<string, unknown>;
+  const cases = asList(step.cases).flatMap((c) => asList((c as Record<string, unknown>).steps));
+  return [
+    ...asList(step.steps),
+    ...asList(step.else),
+    ...asList(step.default),
+    ...asList(onFailure.fallback),
+    ...cases,
+  ];
+};
+
 const findStepByName = (steps: unknown[], name: string): Record<string, unknown> | undefined => {
   for (const step of steps) {
     const s = step as Record<string, unknown>;
     if (s.name === name) return s;
-    for (const key of ['steps', 'else']) {
-      const nested = s[key];
-      if (Array.isArray(nested)) {
-        const found = findStepByName(nested, name);
-        if (found) return found;
-      }
-    }
+    const found = findStepByName(nestedSteps(s), name);
+    if (found) return found;
   }
   return undefined;
 };
+
+const collectStepsByType = (steps: unknown[], type: string): Array<Record<string, unknown>> =>
+  steps.flatMap((step) => {
+    const s = step as Record<string, unknown>;
+    const nested = collectStepsByType(nestedSteps(s), type);
+    return s.type === type ? [s, ...nested] : nested;
+  });
 
 /**
  * These assertions run against the static yaml the definition ships. There is no
@@ -37,6 +56,11 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     enabled?: boolean;
     steps: unknown[];
   };
+
+  // Installed spaces only pick up YAML edits when managedVersion goes up (WF-12).
+  it('bumps the managed definition version for the dedup-skip removal and related-reports space filter', () => {
+    expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.version).toBe(8);
+  });
 
   /** Steps whose failure must leave the report retryable. */
   const GATED_STEPS = ['extract_iocs', 'enrich_report_core'] as const;
@@ -142,7 +166,25 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     expect(findStepByName(workflow.steps, 'persist_gate_rejection')).toBeDefined();
     expect(findStepByName(workflow.steps, 'stop_rejected_report')).toMatchObject({
       type: 'loop.continue',
-      if: 'variables.gate_is_intelligence: false',
+      if: expect.any(String),
+    });
+  });
+
+  describe('gate reject condition', () => {
+    it('uses the same condition to persist and to stop', () => {
+      const persist = findStepByName(workflow.steps, 'persist_gate_rejection') as { if?: string };
+      const stop = findStepByName(workflow.steps, 'stop_rejected_report') as { if?: string };
+      expect(persist.if).toBeTruthy();
+      expect(persist.if).toBe(stop.if);
+    });
+
+    it('persists the model is_intelligence verdict instead of a hard-coded false', () => {
+      const step = findStepByName(workflow.steps, 'persist_gate_rejection') as {
+        with?: { body?: { doc?: { extracted?: { gate?: { is_intelligence?: unknown } } } } };
+      };
+      expect(step.with?.body?.doc?.extracted?.gate?.is_intelligence).toBe(
+        '${{ variables.gate_is_intelligence }}'
+      );
     });
   });
 
@@ -165,6 +207,26 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     );
   });
 
+  it('scopes related reports to the report space plus global without changing scoring', () => {
+    const step = findStepByName(workflow.steps, 'find_related_reports') as {
+      with?: {
+        size?: number;
+        min_score?: number;
+        query?: { bool?: Record<string, unknown> };
+      };
+    };
+    const bool = step.with?.query?.bool ?? {};
+    expect(bool.filter).toEqual([
+      { terms: { space_id: ["{{ foreach.item._source.space_id | default: '*' }}", '*'] } },
+    ]);
+    // With a filter present the default becomes 0, so the explicit 1 is load-bearing.
+    expect(bool.minimum_should_match).toBe(1);
+    expect(step.with?.size).toBe(15);
+    expect(step.with?.min_score).toBe(4);
+    expect(bool.must_not).toHaveLength(3);
+    expect(bool.should).toHaveLength(2);
+  });
+
   it('writes the version-independent rejected extraction method', () => {
     const step = findStepByName(workflow.steps, 'persist_gate_rejection') as {
       with?: { body?: { doc?: { lineage?: { extraction_method?: string } } } };
@@ -182,23 +244,38 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     expect(step.if).toContain('steps.enrich_report_core.error == null');
   });
 
-  it('excludes hard-rejected reports from already-extracted fingerprint dedup', () => {
-    const step = findStepByName(workflow.steps, 'check_already_extracted') as {
-      with?: { query?: { bool?: { must_not?: unknown[] } } };
-    };
-    const mustNot = step.with?.query?.bool?.must_not ?? [];
-    // enrich_workflow_rejected is the current value, workflow_v4_rejected the legacy one.
-    // Object form is what the editor's ES connector schema requires for a boolean term.
-    expect(mustNot).toEqual(
-      expect.arrayContaining([
-        {
-          terms: {
-            'lineage.extraction_method': ['enrich_workflow_rejected', 'workflow_v4_rejected'],
-          },
-        },
-        { term: { 'extracted.gate.is_intelligence': { value: false } } },
-      ])
-    );
+  describe('pending report selection', () => {
+    it('has no fingerprint dedup step', () => {
+      expect(findStepByName(workflow.steps, 'check_already_extracted')).toBeUndefined();
+      expect(findStepByName(workflow.steps, 'skip_already_extracted')).toBeUndefined();
+      expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.yaml).not.toContain('already_extracted');
+    });
+
+    it('starts each report with load_full_doc', () => {
+      const foreach = findStepByName(workflow.steps, 'extract_each_report') as {
+        steps: Array<{ name?: string }>;
+      };
+      expect(foreach.steps[0].name).toBe('load_full_doc');
+    });
+
+    // A skip keyed on another document strands the report: it writes nothing, so the report
+    // stays pending and occupies the driver window on every run. Each continue below keys on
+    // the item's own state. Adding one means deciding that again, so it must touch this list.
+    it('only continues past a report on its own gate outcome or step failure', () => {
+      const names = collectStepsByType(workflow.steps, 'loop.continue').map((step) => step.name);
+      expect(names.sort()).toEqual([
+        'retry_gate_failure',
+        'retry_gate_rejection_persist_failure',
+        'stop_rejected_report',
+      ]);
+    });
+
+    it('does not fetch the fingerprint on the driver query', () => {
+      const load = findStepByName(workflow.steps, 'load_pending_reports') as {
+        with?: { _source?: string[] };
+      };
+      expect(load.with?._source).not.toContain('content_fingerprint');
+    });
   });
 
   it('skips a report on gate-rejection persist failure without aborting the foreach', () => {
@@ -274,8 +351,9 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     );
   });
 
-  // The write path reads `_source.space_id`, so the driver has to fetch it.
-  it('fetches space_id on the driver query so the persist steps can address the report', () => {
+  // The persist paths address the report through its own space and find_related_reports filters
+  // on it, so the driver has to fetch it.
+  it('fetches space_id on the driver query for the persist steps and the related-reports filter', () => {
     const load = findStepByName(workflow.steps, 'load_pending_reports') as {
       with?: { _source?: string[] };
     };

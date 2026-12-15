@@ -111,7 +111,7 @@ export const FrequencySelector = ({
   // the only supported way to lay the options out in a row.
   const { euiTheme } = useEuiTheme();
   const horizontalGroupCss = useMemo(
-    () => ({ flexDirection: 'row', flexWrap: 'wrap', gap: euiTheme.size.base } as const),
+    () => ({ flexDirection: 'row', flexWrap: 'wrap', gap: euiTheme.size.base }) as const,
     [euiTheme.size.base]
   );
   const repeatUnitAppendCss = useMemo(
@@ -127,6 +127,15 @@ export const FrequencySelector = ({
         mode,
       })),
     [frequencyIdPrefix]
+  );
+  const frequencyRadioOptions = useMemo<EuiRadioGroupOption[]>(
+    () =>
+      frequencyOptions.map(({ id, label, mode }) => ({
+        id,
+        label,
+        disabled: disabled || mode === undefined,
+      })),
+    [disabled, frequencyOptions]
   );
 
   const optionIdForMode = useCallback(
@@ -245,11 +254,7 @@ export const FrequencySelector = ({
           <EuiRadioGroup
             name={frequencyGroupName}
             css={horizontalGroupCss}
-            options={frequencyOptions.map(({ id, label, mode }) => ({
-              id,
-              label,
-              disabled: disabled || mode === undefined,
-            }))}
+            options={frequencyRadioOptions}
             idSelected={optionIdForMode(value.frequency)}
             onChange={handleFrequencyChange}
             data-test-subj="osquery-frequency-selector-mode"

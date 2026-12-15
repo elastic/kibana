@@ -64,6 +64,7 @@ import type {
 } from '../../../../common/http_api/conversations';
 import type { AgentRegistry } from '../../agents/agent_registry';
 import {
+  buildOwnedConversationFilter,
   buildPinnedFilter,
   buildReadAccessFilter,
   hasConversationConverseAccess,
@@ -795,6 +796,7 @@ class ConversationClientImpl implements ConversationClient {
           filter: [
             createSpaceDslFilter(this.space),
             { term: { 'origin.external_conversation_id': origin.external_conversation_id } },
+            buildOwnedConversationFilter({ user: this.getUser() }),
           ],
         },
       },
@@ -1226,7 +1228,7 @@ class ConversationClientImpl implements ConversationClient {
   private mapListResponse(response: ConversationListEsResponse): ConversationListResult {
     const hitsTotal = response.hits.total;
     const total = Math.min(
-      typeof hitsTotal === 'number' ? hitsTotal : hitsTotal?.value ?? 0,
+      typeof hitsTotal === 'number' ? hitsTotal : (hitsTotal?.value ?? 0),
       MAX_RESULT_WINDOW
     );
 
@@ -1640,7 +1642,7 @@ class ConversationClientImpl implements ConversationClient {
       const response = await this.storage.getClient().search({
         size: PAGE_SIZE,
         track_total_hits: false,
-        _source: false,
+        _source: ['parent_conversation.id'],
         // `_doc` sort is the cheapest ES sort — no scoring, no field access and stable for search_after paging.
         sort: ['_doc'],
         ...(searchAfter ? { search_after: searchAfter } : {}),

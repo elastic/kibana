@@ -11,7 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { BehaviorSubject, of } from 'rxjs';
 
 import type { MatcherFunction, RenderOptions } from '@testing-library/react';
-// eslint-disable-next-line import/no-extraneous-dependencies
+// eslint-disable-next-line @kbn/compat/import-no-extraneous-dependencies
 import { render as reactTestLibRender, configure } from '@testing-library/react';
 import { Router } from '@kbn/shared-ux-router';
 import { Route } from '@kbn/shared-ux-router';
@@ -287,7 +287,7 @@ export function WrappedHelper<ExtraCore>({
   const testState = React.useMemo(() => mergeTestState(state), [state]);
 
   const routerHistory = React.useMemo(
-    () => (url ? getHistoryFromUrl(url) : history ?? createMemoryHistory()),
+    () => (url ? getHistoryFromUrl(url) : (history ?? createMemoryHistory())),
     [url, history]
   );
 
@@ -315,7 +315,7 @@ export function render<ExtraCore>(
   }: RenderRouterOptions<ExtraCore> & { useRealStore?: boolean } = {}
 ): any {
   // Resolve the history once so the returned instance is the one the router actually uses.
-  const routerHistory = url ? getHistoryFromUrl(url) : history ?? createMemoryHistory();
+  const routerHistory = url ? getHistoryFromUrl(url) : (history ?? createMemoryHistory());
 
   return {
     ...reactTestLibRender(

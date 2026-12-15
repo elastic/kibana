@@ -44,6 +44,7 @@
     "@kbn/agent-builder-common",
     "@kbn/agent-builder-server",
     "@kbn/agent-builder-plugin",
+    "@kbn/agent-builder-platform-plugin",
     "@kbn/agent-builder-genai-utils",
     "@kbn/core-spaces-common",
     "@kbn/logging-mocks",

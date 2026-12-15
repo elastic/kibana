@@ -2154,7 +2154,7 @@ describe('RulesClient', () => {
       ]);
     });
 
-    it('reports a non-404 bulkGet error per item with its status code', async () => {
+    it('reports a non-404 bulkGet error per item with a sanitised message', async () => {
       const client = createClient();
 
       rulesSavedObjectService.bulkGetByIds.mockResolvedValueOnce([
@@ -2175,15 +2175,25 @@ describe('RulesClient', () => {
       const res = await client.getRules(['rule-id-valid', 'rule-id-failure']);
 
       expect(res.items.map((r) => r.id)).toEqual(['rule-id-valid']);
-      expect(res.errors).toEqual([
+      expect(res.errors).toMatchObject([
+        { id: 'rule-id-failure', error: { code: 'INTERNAL_SERVER_ERROR' } },
+      ]);
+      expect(res.errors[0].error.message).not.toContain('bulk get failed');
+    });
+
+    it('reports a non-404 client error with its status code', async () => {
+      const client = createClient();
+
+      rulesSavedObjectService.bulkGetByIds.mockResolvedValueOnce([
         {
-          id: 'rule-id-failure',
-          error: expect.objectContaining({
-            message: 'bulk get failed',
-            details: { statusCode: 500 },
-          }),
+          id: 'rule-id-forbidden',
+          error: { statusCode: 403, error: 'Forbidden', message: 'Unable to bulk_get rule' },
         },
       ]);
+
+      const res = await client.getRules(['rule-id-forbidden']);
+
+      expect(res.errors).toMatchObject([{ id: 'rule-id-forbidden', error: { code: 'FORBIDDEN' } }]);
     });
 
     it('reports every failed id, in response order, when none is found', async () => {
@@ -3274,9 +3284,9 @@ describe('RulesClient', () => {
     // Minimal BulkUpdateTaskResult builder for the task-manager mock: `tasks`
     // are the rotated task ids, `errors` the per-task failures.
     const rotationResult = (rotatedTaskIds: string[]) =>
-      ({ tasks: rotatedTaskIds.map((id) => ({ id })), errors: [] } as unknown as Awaited<
+      ({ tasks: rotatedTaskIds.map((id) => ({ id })), errors: [] }) as unknown as Awaited<
         ReturnType<typeof taskManager.bulkUpdateSchedules>
-      >);
+      >;
 
     it('rotates the executor task API key and stamps audit metadata', async () => {
       const client = createClient();

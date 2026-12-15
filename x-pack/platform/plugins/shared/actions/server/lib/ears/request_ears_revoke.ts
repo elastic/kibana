@@ -11,6 +11,7 @@ import type { Logger } from '@kbn/core/server';
 import { getEarsEndpointsForProvider, resolveEarsUrl } from './url';
 import { request } from '../axios_utils';
 import type { ActionsConfigurationUtilities } from '../../actions_config';
+import { getEarsRedirectError } from './ears_redirect_error';
 
 export interface EarsRevokeTokenRequestParams {
   token: string;
@@ -46,8 +47,16 @@ export async function requestEarsRevoke(
     },
     configurationUtilities,
     sslOverrides: configurationUtilities.getEARSSSLSettings(),
+    // The body carries the token being revoked; never resend it to a redirect target.
+    maxRedirects: 0,
     validateStatus: () => true,
   });
+
+  const redirectError = getEarsRedirectError(res.status);
+  if (redirectError) {
+    logger.warn(redirectError.message);
+    throw redirectError;
+  }
 
   if (res.status !== 200) {
     const errString = stableStringify(res.data);

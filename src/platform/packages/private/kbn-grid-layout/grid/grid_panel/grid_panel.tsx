@@ -39,10 +39,8 @@ export const GridPanel = React.memo(({ panelId }: GridPanelProps) => {
       position: relative;
       height: calc(
         1px *
-          (
-            ${initialPanel.height} * (var(--kbnGridRowHeight) + var(--kbnGridGutterSize)) -
-              var(--kbnGridGutterSize)
-          )
+          (${initialPanel.height} * (var(--kbnGridRowHeight) + var(--kbnGridGutterSize)) -
+            var(--kbnGridGutterSize))
       );
       grid-column-start: ${initialPanel.column + 1};
       grid-column-end: ${initialPanel.column + 1 + initialPanel.width};
@@ -57,9 +55,10 @@ export const GridPanel = React.memo(({ panelId }: GridPanelProps) => {
   }, [panel$, gridLayoutStateManager.runtimeSettings$]);
 
   useEffect(() => {
+    const panelRefs = gridLayoutStateManager.panelRefs.current;
     return () => {
       // remove reference on unmount
-      delete gridLayoutStateManager.panelRefs.current[panelId];
+      delete panelRefs[panelId];
     };
   }, [panelId, gridLayoutStateManager]);
 

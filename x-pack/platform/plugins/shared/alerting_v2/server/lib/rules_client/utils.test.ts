@@ -1316,9 +1316,10 @@ describe('bulkErrorCodeForStatus', () => {
     expect(bulkErrorCodeForStatus(409)).toBe('RULE_VERSION_CONFLICT');
   });
 
-  it('maps any other status to INTERNAL_SERVER_ERROR', () => {
+  it('maps any other status to its generic status code', () => {
     expect(bulkErrorCodeForStatus(500)).toBe('INTERNAL_SERVER_ERROR');
-    expect(bulkErrorCodeForStatus(400)).toBe('INTERNAL_SERVER_ERROR');
+    expect(bulkErrorCodeForStatus(400)).toBe('BAD_REQUEST');
+    expect(bulkErrorCodeForStatus(403)).toBe('FORBIDDEN');
   });
 });
 

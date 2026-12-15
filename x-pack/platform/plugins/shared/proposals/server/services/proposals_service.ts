@@ -337,12 +337,15 @@ export class ProposalsService {
     );
     const settledAway = current.length - matching.length;
 
-    const proposals = await this.withMetadataBatch(matching, spaceId, request);
+    const proposals =
+      (query.includeActionMetadata ?? true)
+        ? await this.withMetadataBatch(matching, spaceId, request)
+        : matching;
 
     const total =
       typeof response.hits.total === 'number'
         ? response.hits.total
-        : response.hits.total?.value ?? current.length;
+        : (response.hits.total?.value ?? current.length);
     return { proposals, total: total - settledAway };
   }
 

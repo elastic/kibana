@@ -33,6 +33,10 @@ export const getCypressBaseConfig = (
       defaultCommandTimeout: 60000,
       execTimeout: 120000,
       pageLoadTimeout: 60000,
+      // Teardown tasks destroy a real VM in CI, which outlives Cypress' 60s `taskTimeout` default.
+      // Sized above the destroy's own 242s bound, so that bound logs a stuck VM and rejects the destroy.
+      // The teardown tasks catch that rejection, so a stuck VM does not fail the Cypress task.
+      taskTimeout: 300000,
 
       retries: {
         runMode: 1,
@@ -98,7 +102,7 @@ export const getCypressBaseConfig = (
 
           responseActionTasks(on, config);
 
-          // eslint-disable-next-line @typescript-eslint/no-var-requires
+          // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
           require('@cypress/grep/plugin').plugin(config);
 
           on('after:spec', (_, results) => {

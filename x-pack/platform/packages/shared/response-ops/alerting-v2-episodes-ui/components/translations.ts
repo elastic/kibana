@@ -90,3 +90,8 @@ export const SUPPRESSED_BY_MAINTENANCE_WINDOW = i18n.translate(
     defaultMessage: 'Suppressed by maintenance window',
   }
 );
+
+export const EPISODES_FETCH_ERROR_RETRY = i18n.translate(
+  'xpack.alertingV2EpisodesUi.fetchError.retry',
+  { defaultMessage: 'Retry' }
+);

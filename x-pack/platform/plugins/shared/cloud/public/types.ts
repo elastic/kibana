@@ -121,6 +121,10 @@ export interface CloudStart extends CloudBasicUrls {
    */
   isCloudEnabled: boolean;
   /**
+   * `true` when running on ECE (Elastic Cloud Enterprise). See `CloudSetup.isEce`.
+   */
+  isEce?: boolean;
+  /**
    * Cloud ID.
    */
   cloudId?: string;
@@ -246,6 +250,15 @@ export interface CloudSetup extends CloudBasicUrls {
    * be ECE. Self-managed and serverless deployments remain `undefined` unless explicitly set.
    */
   isEce?: boolean;
+  /**
+   * `true` when running on FedRAMP High (govcloud-high). Set by Cloud via kibana.yml.
+   */
+  isFedrampHigh?: boolean;
+  /**
+   * `true` when running on Elastic Cloud Hosted (ECH). Set by Cloud via kibana.yml.
+   * Unset or `false` on ECE and self-managed.
+   */
+  isElasticCloudHosted?: boolean;
   /**
    * The end date for the Elastic Cloud trial. Only available on Elastic Cloud.
    *

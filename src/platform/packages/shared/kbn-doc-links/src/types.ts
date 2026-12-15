@@ -44,6 +44,8 @@ export interface DocLinks {
     readonly upgrading: string;
     readonly metaData: string;
     readonly overview: string;
+    readonly getStarted: string;
+    readonly rumConfiguration: string;
     readonly tailSamplingPolicies: string;
     readonly elasticAgent: string;
     readonly storageExplorer: string;
@@ -617,6 +619,7 @@ export interface DocLinks {
     settingsFleetServerHostSettings: string;
     settingsFleetServerProxySettings: string;
     troubleshooting: string;
+    edotCollectorTroubleshooting: string;
     elasticAgent: string;
     datastreams: string;
     datastreamsILM: string;
@@ -764,6 +767,7 @@ export interface DocLinks {
   };
   readonly synthetics: {
     readonly featureRoles: string;
+    readonly deleteAbandonedPackagePolicy: string;
   };
   readonly telemetry: {
     readonly settings: string;

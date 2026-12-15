@@ -94,6 +94,20 @@ describe('selectMoonTestConfigs', () => {
     ).toEqual([...scoutProject.configs].sort());
   });
 
+  it('ignores README docs but not rendered README templates when narrowing Scout', () => {
+    const spec = 'plugins/example/test/scout/api/tests/example.spec.ts';
+    expect(
+      selectMoonTestConfigs([scoutProject], [spec, 'plugins/example/README.mdx'], 'scout')
+    ).toEqual(scoutProject.configs.slice(0, 2).reverse());
+    expect(
+      selectMoonTestConfigs(
+        [scoutProject],
+        [spec, 'plugins/example/template/README.md.ejs'],
+        'scout'
+      )
+    ).toEqual([...scoutProject.configs].sort());
+  });
+
   it('still narrows independent Scout specs in separate projects', () => {
     expect(
       selectMoonTestConfigs(
