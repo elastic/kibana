@@ -64,6 +64,8 @@ import { SessionsTrend } from './components/sessions_trend_chart';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
 import { TopPagesPanel } from './components/top_pages_panel';
+import { VersionComparisonFlyout } from './components/version_comparison_flyout';
+import { VersionsPanel } from './components/versions_panel';
 import { ApplicationSloChips } from '../../slos/application_slo_chips';
 import type { DigitalExperienceSlo } from '../../slos/slo_items';
 import { useApplicationSlos } from '../../slos/use_application_slos';
@@ -75,9 +77,10 @@ import { VitalsTrendPanel } from './components/vitals_trend_panel';
 import { usePickerOptions } from './hooks/use_picker_options';
 import { useTrendSource } from './hooks/use_trend_source';
 import { EMPTY_USAGE, usageRequestOf } from './utils/usage_request';
+import { versionsRequestOf } from './utils/versions_request';
 
 /** The filters the Sessions tab has no filter for. */
-const DEVICE_AND_VERSION_FILTER_NAMES = ['device', 'appVersion'] as const;
+const DEVICE_FILTER_NAMES = ['device'] as const;
 
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.overview.fetchErrorTitle', {
   defaultMessage: 'Could not load the Overview',
@@ -96,6 +99,11 @@ const TREND_SOURCE_ERROR_TITLE = i18n.translate(
 const ENTRY_PAGES_FETCH_ERROR_TITLE = i18n.translate(
   'xpack.digitalExperience.overview.entryPagesFetchErrorTitle',
   { defaultMessage: 'Could not load the entry pages' }
+);
+
+const VERSIONS_FETCH_ERROR_TITLE = i18n.translate(
+  'xpack.digitalExperience.overview.versionsFetchErrorTitle',
+  { defaultMessage: 'Could not load the versions' }
 );
 
 const USAGE_FETCH_ERROR_TITLE = i18n.translate(
@@ -403,7 +411,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const searchParams = useOverviewSearchParams();
   const formatters = useFormatters();
   const flyout = useFilterFlyout();
-  const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
+  const { sessionsHref, versionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   // Refresh reloads the Lens chart through this, as its range doesn't change for a relative one.
   const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
   const hasUnappliedFilters =
@@ -442,6 +450,10 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     [summaryFilters]
   );
   const entryPages = useApplicationData(serviceName, entryPagesRequest);
+  // Its own request: the versions are read from the events, which take longer than the summaries.
+  const versionsRequest = useMemo(() => versionsRequestOf(searchParams), [searchParams]);
+  const versions = useApplicationData(serviceName, versionsRequest);
+  const [comparedVersion, setComparedVersion] = useState<string>();
   // The queries are the KPI request's, so they are as current as the tiles they open. The last
   // ones stay while the next load runs, so the buttons don't unmount on every reload.
   const latestDiscover = useRef<OverviewDiscoverQueries>();
@@ -456,9 +468,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const selectFilterValue = (name: OverviewFilterName, value: string) =>
     setFilter(name, toggleFilterValue(filters[name] ?? [], value, false));
 
-  const isDrilldownBroader = DEVICE_AND_VERSION_FILTER_NAMES.some(
-    (name) => (filters[name] ?? []).length > 0
-  );
+  const isDrilldownBroader = DEVICE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
 
   const refreshAll = () => {
     setLastReloadRequestTime(Date.now());
@@ -466,6 +476,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     kpis.refresh();
     usage.refresh();
     entryPages.refresh();
+    versions.refresh();
     topErrors.refresh();
     refreshSlos();
   };
@@ -592,6 +603,36 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         onSelectFilter={selectFilterValue}
         lastReloadRequestTime={lastReloadRequestTime}
       />
+      <EuiSpacer size="m" />
+      {/* Its own request, so a failure replaces only this panel. */}
+      {versions.error ? (
+        <LoadErrorPrompt
+          data-test-subj="digitalExperienceOverviewVersionsError"
+          retryDataTestSubj="digitalExperienceOverviewVersionsRetry"
+          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.VERSIONS_RETRY}
+          title={VERSIONS_FETCH_ERROR_TITLE}
+          error={versions.error}
+          onRetry={versions.refresh}
+        />
+      ) : (
+        <VersionsPanel
+          versions={versions.response?.versions ?? []}
+          totalVersions={versions.response?.totalVersions ?? 0}
+          isLoading={versions.isLoading}
+          onSelectVersion={setComparedVersion}
+          dashboardHref={versionsHref}
+        />
+      )}
+      {comparedVersion !== undefined && (
+        <VersionComparisonFlyout
+          serviceName={serviceName}
+          version={comparedVersion}
+          versions={versions.response?.versions}
+          dashboardHref={versionsHref}
+          searchParams={searchParams}
+          onClose={() => setComparedVersion(undefined)}
+        />
+      )}
       <EuiSpacer size="m" />
       <UsageAndErrorsPanels
         serviceName={serviceName}

@@ -30,6 +30,13 @@ export const overviewQueryProps = {
 };
 
 /** The filters the Sessions list has too, and so the tabs' links keep. */
-export const SHARED_FILTER_NAMES = ['browser', 'os', 'country'] as const;
+export const SHARED_FILTER_NAMES = ['browser', 'os', 'country', 'appVersion'] as const;
+
+/** The shared filters the Network tab applies: its HTTP spans carry no app version. */
+export const NETWORK_SHARED_FILTER_NAMES = [
+  'browser',
+  'os',
+  'country',
+] as const satisfies ReadonlyArray<(typeof SHARED_FILTER_NAMES)[number]>;
 
 export const overviewQueryRt = t.partial(overviewQueryProps);
