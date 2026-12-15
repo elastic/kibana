@@ -31,6 +31,7 @@ import type {
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
 import { getCloudUserProfileId } from './cloud_user_profile_id';
+import { ProfileIdCache } from './profile_id_cache';
 import {
   createUiamApiKeyProfileIdResolver,
   type UiamApiKeyProfileIdResolver,
@@ -62,6 +63,21 @@ const BULK_GET_MAX_UIDS_PER_BATCH = 50;
 const BULK_GET_MAX_CONCURRENT_BATCH_REQUESTS = 5;
 const RUNAS_HEADER = 'es-security-runas-user';
 
+/**
+ * The owner of an API key never changes, so the time limit only bounds how long a profile ID stays
+ * stale when Elasticsearch links the owner to another profile.
+ */
+const API_KEY_PROFILE_ID_CACHE_MAX_SIZE = 1000;
+const API_KEY_PROFILE_ID_CACHE_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * Each activation also copies the user's current name, email, and roles into the profile. A profile
+ * ID for Basic credentials is kept for a short time only, so those changes still reach the profile
+ * soon.
+ */
+const BASIC_PROFILE_ID_CACHE_MAX_SIZE = 1000;
+const BASIC_PROFILE_ID_CACHE_TTL_MS = 30 * 1000;
+
 export interface UserProfileServiceStartInternal extends UserProfileServiceStart {
   /**
    * Activates user profile using provided user profile grant.
@@ -79,7 +95,8 @@ export interface UserProfileServiceStartInternal extends UserProfileServiceStart
   /**
    * Resolves the profile ID of the user who created the API key a request carries: a Stack key
    * through Elasticsearch, and a UIAM key through UIAM. Unlike `getCurrentProfileId`, it reads only
-   * the key, never a session or the user bound to a fake request.
+   * the key, never a session or the user bound to a fake request. The profile ID of a Stack key is
+   * kept for later requests with the same key.
    * @param request The request that carries the API key.
    * @returns The profile ID, or `undefined` when the request carries no API key, the key no longer
    *   authenticates or can't read itself, or no user created it.
@@ -150,7 +167,8 @@ interface ResolvedCurrentUserProfileId {
   // so the profile may not exist yet: `getCurrent` returns `null` for it, as for an Elasticsearch API key without one.
   profileIdIsDerived?: boolean;
   sessionId?: string;
-  // Only set when the profile was resolved via Basic auth activation, since activation returns the full profile.
+  // Only set when this request activated the profile with Basic credentials, since activation
+  // returns the full profile. A profile ID that an earlier activation resolved comes without it.
   // `getCurrent` uses it to avoid a redundant `getUserProfile` re-fetch; `getCurrentProfileId` ignores it.
   activatedProfile?: UserProfileWithSecurity;
   telemetry: GetCurrentTelemetry;
@@ -165,6 +183,15 @@ export class UserProfileService {
   private license?: SecurityLicense;
   private uiamEnabled = false;
   private resolveUiamApiKeyProfileId?: UiamApiKeyProfileIdResolver;
+  // UIAM API keys are not kept here, because `UiamService` already keeps their creators.
+  private readonly apiKeyProfileIds = new ProfileIdCache({
+    max: API_KEY_PROFILE_ID_CACHE_MAX_SIZE,
+    ttl: API_KEY_PROFILE_ID_CACHE_TTL_MS,
+  });
+  private readonly basicProfileIds = new ProfileIdCache({
+    max: BASIC_PROFILE_ID_CACHE_MAX_SIZE,
+    ttl: BASIC_PROFILE_ID_CACHE_TTL_MS,
+  });
   constructor(private readonly logger: Logger) {}
 
   setup({ authz, license }: UserProfileServiceSetupParams) {
@@ -339,17 +366,45 @@ export class UserProfileService {
   }
 
   /**
-   * Activates the user profile from a Basic auth authenticated request.
+   * Retrieves the user profile ID from a Basic auth authenticated request. It activates the
+   * profile, unless an activation with the same credentials succeeded a short time before.
    * @param clusterClient The cluster client
    * @param request The HTTP request
+   * @returns The profile ID, and the activated profile when this call activated it
+   */
+  private async getCurrentUserProfileIdViaBasicAuth(
+    clusterClient: IClusterClient,
+    request: UserProfileGetCurrentParams['request']
+  ): Promise<Pick<ResolvedCurrentUserProfileId, 'profileId' | 'activatedProfile'>> {
+    const authHeader = request.headers.authorization as string;
+    const base64Credentials = authHeader.trim().substring('basic '.length);
+
+    let activatedProfile: UserProfileWithSecurity | undefined;
+    const profileId = await this.basicProfileIds.resolve(base64Credentials, {
+      lookup: async () => {
+        activatedProfile = await this.activateProfileViaBasicAuth(clusterClient, base64Credentials);
+        return activatedProfile.uid;
+      },
+      // An activation checks the password, but a kept profile ID would outlive a changed one, and
+      // nothing else checked the credentials of a fake request.
+      authenticate: request.isFakeRequest
+        ? () => clusterClient.asScoped(request).asCurrentUser.security.authenticate()
+        : undefined,
+    });
+
+    return { profileId, activatedProfile };
+  }
+
+  /**
+   * Activates the user profile with Basic credentials.
+   * @param clusterClient The cluster client
+   * @param base64Credentials The credentials from the Authorization header
    * @returns The activated profile
    */
   private async activateProfileViaBasicAuth(
     clusterClient: IClusterClient,
-    request: UserProfileGetCurrentParams['request']
-  ): Promise<UserProfileWithSecurity | undefined> {
-    const authHeader = request.headers.authorization as string;
-    const base64Credentials = authHeader.trim().substring('basic '.length);
+    base64Credentials: string
+  ): Promise<UserProfileWithSecurity> {
     const [username, password] = Buffer.from(base64Credentials, 'base64').toString().split(':');
     if (!username || !password) {
       throw new Error(`Malformed basic credentials in Authorization header.`);
@@ -467,22 +522,21 @@ export class UserProfileService {
     }
 
     const id = extractApiKeyIdFromAuthzHeader(request.headers.authorization);
-    if (!id) {
+    const credentials = HTTPAuthorizationHeader.parseFromRequest(request)?.credentials;
+    if (!id || !credentials) {
       this.logger.debug(`Failed to decode API key ID from Authorization header.`);
       return;
     }
 
     try {
-      const { api_keys: apiKeys } = await clusterClient
-        .asScoped(request)
-        .asCurrentUser.security.getApiKey({ with_profile_uid: true, id });
-      if (!apiKeys || apiKeys.length === 0) {
-        this.logger.debug(
-          `No API keys were returned from query, cannot retrieve associated profile id.`
-        );
-        return;
-      }
-      return apiKeys[0].profile_uid;
+      return await this.apiKeyProfileIds.resolve(credentials, {
+        lookup: () => this.lookUpApiKeyProfileId(clusterClient, request, id),
+        // A kept profile ID would outlive a revoked or expired key, and nothing else checked the
+        // key of a fake request.
+        authenticate: request.isFakeRequest
+          ? () => clusterClient.asScoped(request).asCurrentUser.security.authenticate()
+          : undefined,
+      });
     } catch (error) {
       // A key that no longer authenticates, for example because it was invalidated, has no profile.
       // That is expected for a task that outlives its key, and the task's own calls fail the same way.
@@ -502,6 +556,31 @@ export class UserProfileService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Asks Elasticsearch for the profile ID of the user who created a Stack API key. The key reads
+   * itself, so Elasticsearch also authenticates it.
+   * @param clusterClient The cluster client
+   * @param request The request that carries the API key
+   * @param id The ID of the API key
+   * @returns The profile ID, or `undefined` when the key or its creator's profile is not found
+   */
+  private async lookUpApiKeyProfileId(
+    clusterClient: IClusterClient,
+    request: KibanaRequest,
+    id: string
+  ): Promise<string | undefined> {
+    const { api_keys: apiKeys } = await clusterClient
+      .asScoped(request)
+      .asCurrentUser.security.getApiKey({ with_profile_uid: true, id });
+    if (!apiKeys || apiKeys.length === 0) {
+      this.logger.debug(
+        `No API keys were returned from query, cannot retrieve associated profile id.`
+      );
+      return;
+    }
+    return apiKeys[0].profile_uid;
   }
 
   /**
@@ -624,7 +703,10 @@ export class UserProfileService {
         );
 
         try {
-          activatedProfile = await this.activateProfileViaBasicAuth(clusterClient, request);
+          ({ profileId, activatedProfile } = await this.getCurrentUserProfileIdViaBasicAuth(
+            clusterClient,
+            request
+          ));
         } catch (error) {
           recordFailure({
             profileActivationRequired,
@@ -632,12 +714,10 @@ export class UserProfileService {
             fakeRequestProfileResolution,
           });
           this.logger.debug(
-            `Failed to activate profile via basic credentials: ${getDetailedErrorMessage(error)}`
+            `Failed to resolve profile via basic credentials: ${getDetailedErrorMessage(error)}`
           );
           throw error;
         }
-
-        profileId = activatedProfile?.uid;
       } else if (authType === 'apikey') {
         apiKeyRetrievalRequired = true;
         this.logger.debug(

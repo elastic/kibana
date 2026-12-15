@@ -21,11 +21,14 @@ import type { ApiClientFixture } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import { ES_CLIENT_AUTHENTICATION_HEADER } from '../../../../common/constants';
-import { COMMON_UNSAFE_HEADERS, extractAttributeValue, UIAM_PROJECT_TYPES } from '../fixtures';
+import {
+  COMMON_UNSAFE_HEADERS,
+  extractAttributeValue,
+  UIAM_PROJECT_TYPES,
+  UIAM_REVOCATION_TIMEOUT_MS,
+} from '../fixtures';
 
 const UIAM_AUTHENTICATE_URL = `${MOCK_IDP_UIAM_SERVICE_URL}/uiam/api/v1/authentication/_authenticate`;
-
-const UIAM_REVOCATION_TIMEOUT_MS = 10_000;
 
 const USERNAME = '1234567890';
 const USER_CREATOR = { type: 'user', user_id: Number(USERNAME) };

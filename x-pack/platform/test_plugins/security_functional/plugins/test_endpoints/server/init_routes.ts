@@ -1123,6 +1123,39 @@ export function initRoutes(
     }
   );
 
+  // Resolves the profile ID of any credential on a fake request, the way a background task does.
+  // An Elasticsearch error is returned as its status code, so that a test can check how a
+  // credential that no longer authenticates is handled.
+  router.post(
+    {
+      path: '/test_endpoints/user_profile/fake_request_profile_id',
+      security: {
+        authc: {
+          enabled: false,
+          reason: 'Security test endpoint constructs its own fake request credentials.',
+        },
+        authz: { enabled: false, reason: 'Security test endpoint verifies target authorization.' },
+      },
+      validate: { body: schema.object({ authorization: schema.string({ maxLength: 2048 }) }) },
+    },
+    async (_context, request, response) => {
+      const [coreStart] = await core.getStartServices();
+      const fakeRequest = kibanaRequestFactory({
+        headers: { authorization: request.body.authorization },
+      });
+
+      try {
+        const profileId = await coreStart.userProfile.getCurrentProfileId({ request: fakeRequest });
+        return response.ok({ body: { profileId } });
+      } catch (error) {
+        if (error instanceof errors.ResponseError) {
+          return response.ok({ body: { errorStatusCode: error.statusCode ?? null } });
+        }
+        throw error;
+      }
+    }
+  );
+
   router.get(
     {
       path: SELF_CLIENT_OAUTH_TARGET,
