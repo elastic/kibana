@@ -17,6 +17,8 @@ import { formattedTime } from './helpers';
 
 import { ViewAgentsButton } from './view_agents_button';
 
+const MAX_SKIPPED_ERRORS_SHOWN = 5;
+
 export const UninstallInProgressActivityItem: React.FunctionComponent<{
   action: ActionStatus;
   abortUninstall: (action: ActionStatus) => Promise<void>;
@@ -32,6 +34,13 @@ export const UninstallInProgressActivityItem: React.FunctionComponent<{
       setIsAborting(false);
     }
   }, [action, abortUninstall]);
+
+  // Agents that failed the eligibility checks are counted as actioned but are never scheduled.
+  const pendingAgents = Math.max(
+    action.nbAgentsActioned - action.nbAgentsAck - action.nbAgentsFailed,
+    0
+  );
+  const skippedErrors = action.latestErrors ?? [];
 
   return (
     <EuiPanel hasBorder={true} borderRadius="none">
@@ -58,12 +67,31 @@ export const UninstallInProgressActivityItem: React.FunctionComponent<{
                 <FormattedMessage
                   id="xpack.fleet.agentActivityFlyout.uninstallPendingTitle"
                   defaultMessage="Uninstall pending: {nbAgents, plural, one {# agent} other {# agents}}"
-                  values={{ nbAgents: action.nbAgentsActioned - action.nbAgentsAck }}
+                  values={{ nbAgents: pendingAgents }}
                 />
               </EuiText>
             </EuiFlexItem>
           </EuiFlexGroup>
         </EuiFlexItem>
+
+        {action.nbAgentsFailed > 0 && (
+          <EuiFlexItem>
+            <EuiText size="s" color="subdued" data-test-subj="uninstallSkippedAgents">
+              <p>
+                <FormattedMessage
+                  id="xpack.fleet.agentActivityFlyout.uninstallSkippedAgents"
+                  defaultMessage="{nbAgents, plural, one {# agent was} other {# agents were}} skipped and will not be uninstalled:"
+                  values={{ nbAgents: action.nbAgentsFailed }}
+                />
+              </p>
+              <ul>
+                {skippedErrors.slice(0, MAX_SKIPPED_ERRORS_SHOWN).map(({ agentId, error }) => (
+                  <li key={agentId}>{error}</li>
+                ))}
+              </ul>
+            </EuiText>
+          </EuiFlexItem>
+        )}
 
         <EuiFlexItem>
           <KbnWarningCallout

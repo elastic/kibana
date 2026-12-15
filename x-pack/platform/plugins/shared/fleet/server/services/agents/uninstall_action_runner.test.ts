@@ -11,12 +11,17 @@ import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/serv
 import { appContextService } from '../app_context';
 
 import { createAgentAction, createErrorActionResults } from './actions';
+import { getCancelledActions } from './action_status';
 import { getAgentPolicyRestrictions, isAgentlessAgent, isHostedAgent } from './hosted_agent';
 import { uninstallBatch } from './uninstall_action_runner';
 
 jest.mock('./actions', () => ({
   createAgentAction: jest.fn(),
   createErrorActionResults: jest.fn(),
+}));
+
+jest.mock('./action_status', () => ({
+  getCancelledActions: jest.fn(),
 }));
 
 jest.mock('./hosted_agent', () => ({
@@ -28,12 +33,16 @@ jest.mock('./hosted_agent', () => ({
 jest.mock('../app_context', () => ({
   appContextService: {
     getInternalUserSOClientForSpaceId: jest.fn(),
+    getLogger: jest.fn().mockReturnValue({ info: jest.fn() }),
   },
 }));
 
 const mockCreateAgentAction = createAgentAction as jest.MockedFunction<typeof createAgentAction>;
 const mockCreateErrorActionResults = createErrorActionResults as jest.MockedFunction<
   typeof createErrorActionResults
+>;
+const mockGetCancelledActions = getCancelledActions as jest.MockedFunction<
+  typeof getCancelledActions
 >;
 const mockGetAgentPolicyRestrictions = getAgentPolicyRestrictions as jest.MockedFunction<
   typeof getAgentPolicyRestrictions
@@ -78,6 +87,8 @@ describe('uninstallBatch', () => {
     mockIsHostedAgent.mockReturnValue(false);
     mockIsAgentlessAgent.mockReturnValue(false);
     mockCreateAgentAction.mockResolvedValue({ id: 'action-1' } as any);
+    mockCreateErrorActionResults.mockResolvedValue([]);
+    mockGetCancelledActions.mockResolvedValue([]);
     mockCreateErrorActionResults.mockResolvedValue([]);
   });
 
@@ -216,5 +227,83 @@ describe('uninstallBatch', () => {
       internalSoClient,
       expect.objectContaining({ id: 'preset-action-id', total: 42 })
     );
+  });
+
+  describe('when run by the async runner', () => {
+    const asyncOptions = { ...timing, actionId: 'bulk-action', isAsyncRun: true };
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('does not publish more UNINSTALL documents once the action was cancelled', async () => {
+      mockGetCancelledActions.mockResolvedValue([{ actionId: 'bulk-action' }]);
+
+      const result = await uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions);
+
+      expect(result).toEqual({ actionId: 'bulk-action' });
+      expect(mockCreateAgentAction).not.toHaveBeenCalled();
+      expect(mockCreateErrorActionResults).not.toHaveBeenCalled();
+    });
+
+    it('still publishes when only another action was cancelled', async () => {
+      mockGetCancelledActions.mockResolvedValue([{ actionId: 'other-action' }]);
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:00:00.000Z'));
+
+      await uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions);
+
+      expect(mockCreateAgentAction).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the requested start_time while enough time is left to cancel', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:30:00.000Z'));
+
+      await uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions);
+
+      expect(mockCreateAgentAction).toHaveBeenCalledWith(
+        esClient,
+        internalSoClient,
+        expect.objectContaining({ start_time: START_TIME, expiration: EXPIRATION })
+      );
+    });
+
+    it('moves a start_time that is nearly past or already past so it can still be cancelled', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T19:00:00.000Z'));
+
+      await uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions);
+
+      expect(mockCreateAgentAction).toHaveBeenCalledWith(
+        esClient,
+        internalSoClient,
+        expect.objectContaining({
+          start_time: '2026-10-30T19:10:00.000Z',
+          // Keeps the 24 hours of validity the request asked for.
+          expiration: '2026-10-31T19:10:00.000Z',
+        })
+      );
+    });
+
+    it('fails the batch when the error results of skipped agents could not be written', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:00:00.000Z'));
+      mockCreateErrorActionResults.mockResolvedValue(['x']);
+
+      await expect(
+        uninstallBatch(
+          esClient,
+          soClient,
+          [makeAgent('x', { uninstallPending: false })],
+          asyncOptions
+        )
+      ).rejects.toThrow('Could not write the error results of 1 of 1 agents');
+    });
+  });
+
+  it('does not fail a request-time batch when an error result could not be written', async () => {
+    mockCreateErrorActionResults.mockResolvedValue(['x']);
+
+    await expect(
+      uninstallBatch(esClient, soClient, [makeAgent('x', { uninstallPending: false })], timing)
+    ).resolves.toEqual({ actionId: expect.any(String) });
+    expect(mockGetCancelledActions).not.toHaveBeenCalled();
   });
 });

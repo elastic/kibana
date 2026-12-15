@@ -213,4 +213,36 @@ describe('useActionStatus', () => {
       title: 'An error happened while cancelling the uninstall',
     });
   });
+
+  it('should report an error returned by the cancel request instead of reporting success', async () => {
+    mockOpenConfirm.mockResolvedValue(true);
+    const error = new Error('cancel request failed');
+    mockSendPostCancelAction.mockResolvedValue({ error });
+    const { result } = renderHook(() => useActionStatus(mockOnAbortSuccess, false, 20, null));
+    await act(async () => {
+      await result.current.abortUninstall(mockActionStatuses[0]);
+    });
+    expect(mockOnAbortSuccess).not.toHaveBeenCalled();
+    expect(mockErrorToast).toHaveBeenCalledWith(error, {
+      title: 'An error happened while cancelling the uninstall',
+    });
+  });
+
+  it('should not count agents skipped by the uninstall in the cancel confirmation', async () => {
+    mockOpenConfirm.mockResolvedValue(true);
+    mockSendPostCancelAction.mockResolvedValue({});
+    const { result } = renderHook(() => useActionStatus(mockOnAbortSuccess, false, 20, null));
+    await act(async () => {
+      await result.current.abortUninstall({
+        ...mockActionStatuses[0],
+        nbAgentsActioned: 3,
+        nbAgentsAck: 0,
+        nbAgentsFailed: 2,
+      });
+    });
+    expect(mockOpenConfirm).toHaveBeenCalledWith(
+      expect.stringContaining('cancel the scheduled uninstall of 1 agent.'),
+      { title: 'Cancel uninstall?' }
+    );
+  });
 });

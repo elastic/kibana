@@ -20,8 +20,12 @@ import type { AgentUninstallIneligibleReason } from '../../../common/services';
 
 import { ActionRunner } from './action_runner';
 import { createAgentAction, createErrorActionResults } from './actions';
+import { getCancelledActions } from './action_status';
 import { BulkActionTaskType } from './bulk_action_types';
 import { getAgentPolicyRestrictions, isAgentlessAgent, isHostedAgent } from './hosted_agent';
+
+// A deferred batch that starts later than planned still leaves at least this long to cancel it.
+const MIN_REMAINING_GRACE_MS = 10 * 60 * 1000;
 
 const INELIGIBLE_REASON_MESSAGES: Record<AgentUninstallIneligibleReason, string> = {
   not_supported: 'does not support the uninstall action',
@@ -40,6 +44,7 @@ export class UninstallActionRunner extends ActionRunner {
       ...this.actionParams,
       startTime: this.actionParams.startTime,
       expiration: this.actionParams.expiration,
+      isAsyncRun: true,
     });
   }
 
@@ -62,10 +67,38 @@ export async function uninstallBatch(
     actionId?: string;
     total?: number;
     spaceId?: string;
+    /** Set by the async runner: batches run after the request, so they re-check cancellation and fail on lost results. */
+    isAsyncRun?: boolean;
   }
 ): Promise<{ actionId: string }> {
-  const now = new Date().toISOString();
+  const nowDate = new Date();
+  const now = nowDate.toISOString();
   const actionId = options.actionId ?? uuidv4();
+
+  // A batch picked up after the action was cancelled must not publish more UNINSTALL documents:
+  // the cancel only covered the documents written before it.
+  if (options.isAsyncRun) {
+    const cancelledActions = await getCancelledActions(esClient);
+    if (cancelledActions.some((cancelled) => cancelled.actionId === actionId)) {
+      appContextService
+        .getLogger()
+        .info(`Not publishing uninstall action ${actionId}: it was cancelled`);
+      return { actionId };
+    }
+  }
+
+  // The start time is fixed when the request is made, but a deferred batch may only run later.
+  // Never publish one that leaves too little time to cancel it.
+  let { startTime, expiration } = options;
+  if (options.isAsyncRun) {
+    const earliestStart = nowDate.getTime() + MIN_REMAINING_GRACE_MS;
+    const requestedStart = new Date(startTime).getTime();
+    if (requestedStart < earliestStart) {
+      const validity = new Date(expiration).getTime() - requestedStart;
+      startTime = new Date(earliestStart).toISOString();
+      expiration = new Date(earliestStart + validity).toISOString();
+    }
+  }
   const total = options.total ?? givenAgents.length;
 
   const spaceId = options.spaceId;
@@ -99,13 +132,27 @@ export async function uninstallBatch(
     agents: eligibleAgents.map((agent) => agent.id),
     created_at: now,
     type: 'UNINSTALL',
-    start_time: options.startTime,
-    expiration: options.expiration,
+    start_time: startTime,
+    expiration,
     total,
     namespaces,
   });
 
-  await createErrorActionResults(esClient, actionId, errors, 'uninstall not supported');
+  const refusedAgentIds = await createErrorActionResults(
+    esClient,
+    actionId,
+    errors,
+    'uninstall not supported'
+  );
+  // The async runner moves its checkpoint past this batch, so a result that did not land would
+  // leave the action short of its total for good. Failing sends the batch round again.
+  if (options.isAsyncRun && refusedAgentIds.length > 0) {
+    throw new FleetError(
+      `Could not write the error results of ${refusedAgentIds.length} of ${
+        Object.keys(errors).length
+      } agents`
+    );
+  }
 
   return { actionId };
 }

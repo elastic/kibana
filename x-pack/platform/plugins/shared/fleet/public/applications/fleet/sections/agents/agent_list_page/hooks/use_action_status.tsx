@@ -140,7 +140,10 @@ export function useActionStatus(
             defaultMessage:
               'This action will cancel the scheduled uninstall of {nbAgents, plural, one {# agent} other {# agents}}. The agents stay unenrolled and installed, and will not ship data until they are recovered or uninstalled.',
             values: {
-              nbAgents: action.nbAgentsActioned - action.nbAgentsAck,
+              nbAgents: Math.max(
+                action.nbAgentsActioned - action.nbAgentsAck - action.nbAgentsFailed,
+                0
+              ),
             },
           }),
           {
@@ -153,7 +156,10 @@ export function useActionStatus(
         if (!confirmRes) {
           return;
         }
-        await sendPostCancelAction(action.actionId);
+        const { error } = await sendPostCancelAction(action.actionId);
+        if (error) {
+          throw error;
+        }
         await Promise.all([loadActions(), onAbortSuccess()]);
       } catch (err) {
         notifications.toasts.addError(err, {

@@ -62,6 +62,38 @@ describe('UninstallInProgressActivityItem', () => {
     );
   });
 
+  it('does not count skipped agents as pending and lists why they were skipped', () => {
+    const result = renderComponent({
+      ...baseAction,
+      nbAgentsActioned: 3,
+      nbAgentsFailed: 2,
+      latestErrors: [
+        { agentId: 'a1', error: 'Agent a1 does not support the uninstall action.', timestamp: '' },
+        {
+          agentId: 'a2',
+          error: 'Agent a2 must be unenrolled before it can be uninstalled.',
+          timestamp: '',
+        },
+      ],
+    });
+
+    expect(result.getByTestId('uninstallPendingTitle').textContent).toContain(
+      'Uninstall pending: 1 agent'
+    );
+    expect(result.getByTestId('uninstallSkippedAgents').textContent).toContain(
+      '2 agents were skipped'
+    );
+    expect(result.getByText('Agent a1 does not support the uninstall action.')).toBeInTheDocument();
+    expect(
+      result.getByText('Agent a2 must be unenrolled before it can be uninstalled.')
+    ).toBeInTheDocument();
+  });
+
+  it('does not show a skipped agents section when none were skipped', () => {
+    const result = renderComponent(baseAction);
+    expect(result.queryByTestId('uninstallSkippedAgents')).not.toBeInTheDocument();
+  });
+
   it('renders the scheduled execution time', () => {
     const result = renderComponent(baseAction);
     expect(result.getByTestId('uninstallPendingDescription').textContent).toContain(
