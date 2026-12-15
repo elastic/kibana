@@ -84,45 +84,52 @@ const OptionsList = ({ options, showShorthand, showExtraActions }: OptionsListPr
 
   return (
     <ul css={[styles.list, styles.scroller]}>
-      {options.map((option, index) => (
-        <PanelListItem
-          key={`${option.start}-${option.end}-${index}`}
-          // Stable selector: a natural-language `label` when present, otherwise the
-          // option's `start`-`end` bounds (its identity — see `key` above and the
-          // dedupe-by-`start|end` invariant). Never the displayed label, which shifts
-          // with `timePrecision` and would make the selector config-dependent.
-          data-test-subj={toTestSubj(
-            'dateRangePickerPresetItem',
-            option.label ?? `${option.start}-${option.end}`
-          )}
-          onClick={() => handleSelect(option)}
-          disabledReason={
-            isOptionOutOfRange(option) ? mainPanelTexts.optionOutOfRangeTooltip : undefined
-          }
-          suffix={showShorthand ? (getOptionShorthand(option) ?? undefined) : undefined}
-          extraActions={
-            showExtraActions && onPresetDelete && option.isEditable !== false ? (
-              <EuiToolTip content={mainPanelTexts.deletePresetAriaLabel} disableScreenReaderOutput>
-                <EuiButtonIcon
-                  aria-label={mainPanelTexts.deletePresetAriaLabel}
-                  iconType="trash"
-                  color="danger"
-                  size="xs"
-                  data-test-subj="dateRangePickerDeletePresetButton"
-                  onClick={() => onPresetDelete(option)}
-                />
-              </EuiToolTip>
-            ) : undefined
-          }
-        >
-          {getOptionDisplayLabel(option, transformOptions)}
-          {hasRoundedOffset(option) && (
-            <span css={styles.roundedSuffix} data-test-subj="dateRangePickerPresetRoundedSuffix">
-              {inputControlTexts.roundedSuffix}
-            </span>
-          )}
-        </PanelListItem>
-      ))}
+      {options.map((option, index) => {
+        const isDisabled = isOptionOutOfRange(option);
+        return (
+          <PanelListItem
+            key={`${option.start}-${option.end}-${index}`}
+            // Stable selector: a natural-language `label` when present, otherwise the
+            // option's `start`-`end` bounds (its identity — see `key` above and the
+            // dedupe-by-`start|end` invariant). Never the displayed label, which shifts
+            // with `timePrecision` and would make the selector config-dependent.
+            data-test-subj={toTestSubj(
+              'dateRangePickerPresetItem',
+              option.label ?? `${option.start}-${option.end}`
+            )}
+            onClick={() => handleSelect(option)}
+            disabledReason={isDisabled ? mainPanelTexts.optionOutOfRangeTooltip : undefined}
+            suffix={showShorthand ? (getOptionShorthand(option) ?? undefined) : undefined}
+            extraActions={
+              showExtraActions && onPresetDelete && option.isEditable !== false ? (
+                <EuiToolTip
+                  content={mainPanelTexts.deletePresetAriaLabel}
+                  disableScreenReaderOutput
+                >
+                  <EuiButtonIcon
+                    aria-label={mainPanelTexts.deletePresetAriaLabel}
+                    iconType="trash"
+                    color="danger"
+                    size="xs"
+                    data-test-subj="dateRangePickerDeletePresetButton"
+                    onClick={() => onPresetDelete(option)}
+                  />
+                </EuiToolTip>
+              ) : undefined
+            }
+          >
+            {getOptionDisplayLabel(option, transformOptions)}
+            {hasRoundedOffset(option) && (
+              <span
+                css={[styles.roundedSuffix, isDisabled && styles.roundedSuffixDisabled]}
+                data-test-subj="dateRangePickerPresetRoundedSuffix"
+              >
+                {inputControlTexts.roundedSuffix}
+              </span>
+            )}
+          </PanelListItem>
+        );
+      })}
     </ul>
   );
 };

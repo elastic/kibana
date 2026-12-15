@@ -271,12 +271,16 @@ export const PanelListItem = ({
       onClick={isDisabled ? undefined : onClick}
     >
       {children}
-      {suffix && <span css={styles.suffix}>{suffix}</span>}
+      {suffix && <span css={[styles.suffix, isDisabled && styles.suffixDisabled]}>{suffix}</span>}
     </button>
   );
 
   return (
-    <li css={styles.root} className={className} data-test-subj={dataTestSubj}>
+    <li
+      css={[styles.root, isDisabled ? styles.rootDisabled : styles.rootInteractive]}
+      className={className}
+      data-test-subj={dataTestSubj}
+    >
       {isDisabled ? (
         <EuiToolTip content={disabledReason} display="block">
           {button}

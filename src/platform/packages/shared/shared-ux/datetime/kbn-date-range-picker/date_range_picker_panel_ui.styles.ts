@@ -108,11 +108,15 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
     min-block-size: ${euiTheme.size.xl};
     padding-inline: ${euiTheme.size.xs};
     border-radius: ${euiTheme.border.radius.medium};
-
+  `;
+  const rootInteractive = css`
     &:hover,
     &:focus-within {
       background-color: ${euiTheme.focus.backgroundColor};
     }
+  `;
+  const rootDisabled = css`
+    cursor: not-allowed;
   `;
   const button = css`
     appearance: none;
@@ -140,16 +144,28 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
     font-weight: ${euiTheme.font.weight.regular};
     color: ${euiTheme.colors.textSubdued};
   `;
+  const suffixDisabled = css`
+    color: ${euiTheme.colors.textDisabled};
+  `;
   const extraActions = css`
     display: none;
 
-    .css-${root.name}:hover > &,
-    .css-${root.name}:focus-within > & {
+    :hover > &,
+    :focus-within > & {
       display: flex;
     }
   `;
 
-  return { root, button, buttonDisabled, suffix, extraActions };
+  return {
+    root,
+    rootInteractive,
+    rootDisabled,
+    button,
+    buttonDisabled,
+    suffix,
+    suffixDisabled,
+    extraActions,
+  };
 };
 
 export const panelNavItemStyles = ({ euiTheme }: UseEuiTheme) => {
