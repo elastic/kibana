@@ -455,6 +455,42 @@ describe('createRunSettingsService', () => {
       expect(stored.run_automations?.snapshot?.[idOf('tidy_up')]).toBe(false);
     });
 
+    it('does not hold the workflows again when a newer resume has already taken the pause away', async () => {
+      await create().pause({ ...params, userName: 'ana' });
+      workflowsManagement.updateWorkflow.mockClear();
+      let intervened = false;
+      aiIndexService.get.mockImplementation(async () => {
+        const read = stored;
+        if (enabledIds().length > 0 && !intervened) {
+          intervened = true;
+          // After this read, another request resumes the AI index.
+          stored = { ...stored, run_automations: { ...stored.run_automations, paused: false } };
+        }
+        return read;
+      });
+      // The first enabling happens while a second pause is stored, which the read above sees.
+      workflowsManagement.updateWorkflow.mockImplementation(
+        async (workflowId: string, update: { enabled: boolean }) => {
+          enabledById.set(workflowId, update.enabled);
+          if (update.enabled && !intervened) {
+            stored = {
+              ...stored,
+              run_automations: {
+                ...stored.run_automations,
+                paused: true,
+                paused_at: '2030-01-01T00:00:00.000Z',
+              },
+            };
+          }
+        }
+      );
+
+      await create().resume({ ...params, userName: 'ben' });
+
+      expect(stored.run_automations?.paused).toBe(false);
+      expect(enabledById.get(idOf('dreaming'))).toBe(true);
+    });
+
     it('never uninstalls, so the batch workflows stay as they are', async () => {
       await create().pause({ ...params, userName: 'ana' });
 

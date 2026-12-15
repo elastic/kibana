@@ -467,22 +467,30 @@ export const createRunSettingsService = ({
       if (enableIds.length > 0) {
         const current = await getAiIndexService().get(aiIndexId, spaceId);
         if (current.run_automations?.paused === true) {
-          await getAiIndexService().updateRunSettings(aiIndexId, spaceId, ({ run_automations }) =>
-            run_automations?.paused === true
-              ? {
-                  run_automations: {
-                    ...run_automations,
-                    snapshot: {
-                      ...run_automations.snapshot,
-                      ...Object.fromEntries(enableIds.map((id) => [id, true])),
-                    },
-                  },
-                }
-              : undefined
-          );
-          warnings.push(
-            ...(await setEnabled({ workflowIds: enableIds, enabled: false, spaceId, request }))
-          );
+          // Only the pause that was seen is held again, and only if it is still the one stored
+          // when its snapshot is written. A resume that came in since has enabled them for good.
+          const seenPausedAt = current.run_automations.paused_at;
+          let isRecorded = false;
+          await getAiIndexService().updateRunSettings(aiIndexId, spaceId, ({ run_automations }) => {
+            if (run_automations?.paused !== true || run_automations.paused_at !== seenPausedAt) {
+              return undefined;
+            }
+            isRecorded = true;
+            return {
+              run_automations: {
+                ...run_automations,
+                snapshot: {
+                  ...run_automations.snapshot,
+                  ...Object.fromEntries(enableIds.map((id) => [id, true])),
+                },
+              },
+            };
+          });
+          if (isRecorded) {
+            warnings.push(
+              ...(await setEnabled({ workflowIds: enableIds, enabled: false, spaceId, request }))
+            );
+          }
         }
       }
       const { response } = await read({ ...params, memoryEnabled });

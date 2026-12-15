@@ -149,6 +149,19 @@ export const AutomationsPanel = ({
       };
     });
   }, [baseRows, runSettings, summaries]);
+  // An attached automation the run settings leave out and the caller cannot read: whether it is
+  // enabled or valid is not known, so it is not shown as healthy.
+  const unknownStateIds = useMemo(() => {
+    const described = new Set(runSettings?.workflows.map((row) => row.workflow_id));
+    return new Set(
+      baseRows
+        .filter(
+          (row) =>
+            !described.has(row.workflow_id) && summaries.get(row.workflow_id)?.enabled === undefined
+        )
+        .map((row) => row.workflow_id)
+    );
+  }, [baseRows, runSettings, summaries]);
   const { canSuggest, isSuggesting, suggestAutomation } = useSuggestAutomation({
     aiIndex,
     isManaged,
@@ -371,6 +384,7 @@ export const AutomationsPanel = ({
                     key={row.workflow_id}
                     aiIndexId={aiIndex?.id}
                     row={row}
+                    isStateUnknown={unknownStateIds.has(row.workflow_id)}
                     workflowSummary={summaries.get(row.workflow_id)}
                     editHref={application.getUrlForApp(WORKFLOWS_APP_ID, {
                       path: `/${encodeURIComponent(row.workflow_id)}${returnSearch}`,

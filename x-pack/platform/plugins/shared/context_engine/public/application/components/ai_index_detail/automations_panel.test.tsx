@@ -67,15 +67,21 @@ jest.mock('./automation_row', () => ({
   AutomationRow: ({
     workflowSummary,
     row,
+    isStateUnknown,
     onDelete,
     onChangeSchedule,
   }: {
+    isStateUnknown?: boolean;
     workflowSummary?: { name?: string };
     row: { workflow_id: string; owner: string };
     onDelete: () => Promise<void>;
     onChangeSchedule: (interval: string) => Promise<boolean>;
   }) => (
-    <tr data-test-subj="contextAiIndexAutomationRow" data-owner={row.owner}>
+    <tr
+      data-test-subj="contextAiIndexAutomationRow"
+      data-owner={row.owner}
+      data-unknown={String(isStateUnknown === true)}
+    >
       <td>
         {workflowSummary?.name ?? row.workflow_id}
         <button type="button" data-test-subj="stubAutomationRowDelete" onClick={() => onDelete()}>
@@ -602,6 +608,24 @@ describe('AutomationsPanel', () => {
       expect(screen.getAllByTestId('contextAiIndexAutomationRow')).toHaveLength(2);
       expect(screen.getByText(/Nightly refresh/)).toBeInTheDocument();
       expect(screen.queryByTestId('contextAutomationsEmpty')).not.toBeInTheDocument();
+    });
+
+    it('shows an attached automation the caller cannot read as unknown, not as enabled', () => {
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations: oneAutomation, workflowIds: ['wf-1'] })
+      );
+      mockUseWorkflowSummaries.mockReturnValue(summariesResult([]));
+      withRunSettings({
+        workflows: [managedRow('transcript_dreaming')],
+        status: 'paused',
+        pause: { paused: true },
+      });
+
+      renderPanel();
+
+      const rows = screen.getAllByTestId('contextAiIndexAutomationRow');
+      expect(rows[0]).toHaveAttribute('data-unknown', 'false');
+      expect(rows[1]).toHaveAttribute('data-unknown', 'true');
     });
 
     it('changes the schedule of a row through the run settings', () => {

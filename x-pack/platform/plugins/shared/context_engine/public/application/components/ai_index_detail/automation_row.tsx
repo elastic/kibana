@@ -78,6 +78,8 @@ const ownerColors = { managed: 'hollow', custom: 'default', template: 'accent' }
 interface AutomationRowProps {
   aiIndexId?: string;
   row: RunSettingsWorkflow;
+  /** The caller cannot read this workflow, so whether it is enabled or valid is not known. */
+  isStateUnknown?: boolean;
   workflowSummary?: WorkflowSummary;
   editHref: string;
   isReadOnly: boolean;
@@ -91,6 +93,7 @@ interface AutomationRowProps {
 export const AutomationRow = ({
   aiIndexId,
   row,
+  isStateUnknown = false,
   workflowSummary,
   editHref,
   isReadOnly,
@@ -168,6 +171,7 @@ export const AutomationRow = ({
   const canWriteContextEngine = useCanWriteContextEngine();
   // Rescheduling updates the workflow, and deleting changes the AI index.
   const canChangeSchedule =
+    !isStateUnknown &&
     scheduled &&
     interval !== undefined &&
     valid &&
@@ -185,15 +189,20 @@ export const AutomationRow = ({
     onDelete: openDeleteModal,
   });
 
-  const runDisabledReason = !valid
-    ? i18n.translate('xpack.contextEngine.aiIndexDetail.automations.runDisabledInvalid', {
-        defaultMessage: 'This workflow is invalid. Fix it in Workflows to run it.',
+  const runDisabledReason = isStateUnknown
+    ? i18n.translate('xpack.contextEngine.aiIndexDetail.automations.runDisabledUnknown', {
+        defaultMessage:
+          'Whether this automation is enabled is not known without the Workflows read privilege.',
       })
-    : !enabled
-      ? i18n.translate('xpack.contextEngine.aiIndexDetail.automations.runDisabledPaused', {
-          defaultMessage: 'This automation is paused. Resume it to run it.',
+    : !valid
+      ? i18n.translate('xpack.contextEngine.aiIndexDetail.automations.runDisabledInvalid', {
+          defaultMessage: 'This workflow is invalid. Fix it in Workflows to run it.',
         })
-      : undefined;
+      : !enabled
+        ? i18n.translate('xpack.contextEngine.aiIndexDetail.automations.runDisabledPaused', {
+            defaultMessage: 'This automation is paused. Resume it to run it.',
+          })
+        : undefined;
   const isRunDisabled = isBusy || runDisabledReason !== undefined || !hasWorkflowDefinition;
   const runAriaLabel = runDisabledReason
     ? i18n.translate('xpack.contextEngine.aiIndexDetail.automations.runNamedDisabled', {
@@ -210,45 +219,55 @@ export const AutomationRow = ({
   );
 
   const lastFailed = latestExecution !== undefined && FAILED.has(latestExecution.status);
-  const status = !valid
+  const status = isStateUnknown
     ? {
-        label: i18n.translate('xpack.contextEngine.aiIndexDetail.automations.status.invalid', {
-          defaultMessage: 'Invalid',
+        label: i18n.translate('xpack.contextEngine.aiIndexDetail.automations.status.unknown', {
+          defaultMessage: 'Unknown',
         }),
-        color: 'danger',
+        color: 'default',
       }
-    : lastFailed
+    : !valid
       ? {
-          label: i18n.translate('xpack.contextEngine.aiIndexDetail.automations.status.failed', {
-            defaultMessage: 'Last run failed',
+          label: i18n.translate('xpack.contextEngine.aiIndexDetail.automations.status.invalid', {
+            defaultMessage: 'Invalid',
           }),
           color: 'danger',
         }
-      : !enabled
+      : lastFailed
         ? {
-            label: i18n.translate('xpack.contextEngine.aiIndexDetail.automations.status.paused', {
-              defaultMessage: 'Paused',
+            label: i18n.translate('xpack.contextEngine.aiIndexDetail.automations.status.failed', {
+              defaultMessage: 'Last run failed',
             }),
-            color: 'default',
+            color: 'danger',
           }
-        : scheduled
+        : !enabled
           ? {
-              label: i18n.translate(
-                'xpack.contextEngine.aiIndexDetail.automations.status.enabled',
-                { defaultMessage: 'Enabled' }
-              ),
-              color: 'success',
-            }
-          : {
-              label: i18n.translate('xpack.contextEngine.aiIndexDetail.automations.status.ready', {
-                defaultMessage: 'Ready',
+              label: i18n.translate('xpack.contextEngine.aiIndexDetail.automations.status.paused', {
+                defaultMessage: 'Paused',
               }),
-              color: 'success',
-            };
+              color: 'default',
+            }
+          : scheduled
+            ? {
+                label: i18n.translate(
+                  'xpack.contextEngine.aiIndexDetail.automations.status.enabled',
+                  { defaultMessage: 'Enabled' }
+                ),
+                color: 'success',
+              }
+            : {
+                label: i18n.translate(
+                  'xpack.contextEngine.aiIndexDetail.automations.status.ready',
+                  {
+                    defaultMessage: 'Ready',
+                  }
+                ),
+                color: 'success',
+              };
 
   const intervalMinutes = interval ? parseIntervalMinutes(interval) : undefined;
   const nextRun =
-    enabled && valid && latestExecution?.startedAt && intervalMinutes
+    !isStateUnknown && enabled && valid && latestExecution?.startedAt && intervalMinutes
       ? new Date(new Date(latestExecution.startedAt).getTime() + intervalMinutes * 60_000)
       : undefined;
 
@@ -367,7 +386,7 @@ export const AutomationRow = ({
                   <FormattedRelative value={nextRun} />
                 </span>
               </EuiToolTip>
-            ) : !enabled && valid ? (
+            ) : !isStateUnknown && !enabled && valid ? (
               i18n.translate('xpack.contextEngine.aiIndexDetail.automations.nextPaused', {
                 defaultMessage: 'Paused',
               })

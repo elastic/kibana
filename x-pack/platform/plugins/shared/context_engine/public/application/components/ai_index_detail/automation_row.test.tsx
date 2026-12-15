@@ -776,6 +776,14 @@ describe('AutomationRow table row', () => {
       workflowSummary: createWorkflowSummary({ definition: workflowWithoutManualInputs }),
     };
 
+    it('is Unknown, not Enabled, and cannot run or be rescheduled while its state is not known', () => {
+      renderAutomationRow({ ...runnable, isStateUnknown: true });
+
+      expect(screen.getByTestId('contextAutomationStatus')).toHaveTextContent('Unknown');
+      expect(screen.getByTestId('contextRunAutomationButton')).toBeDisabled();
+      expect(screen.getByTestId('contextAutomationNextRun')).toHaveTextContent('-');
+    });
+
     it('is disabled with the reason on a paused automation, and does not run', () => {
       renderAutomationRow({ ...runnable, row: { ...defaultRow, enabled: false } });
 
