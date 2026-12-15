@@ -60,14 +60,16 @@ apiTest.describe(
               decisions: [{ gate: 'coverage_proposal', action: 'approve' }],
             },
           },
-          async ({ rules: [rule], drafted, indicatorId }) => {
+          async ({ rules, drafted, indicatorId }) => {
             // The create action enables the rule, so it closes the gap from its next run.
-            expect(rule).toMatchObject({
-              name: drafted.name,
-              type: 'esql',
-              query: drafted.query,
-              enabled: true,
-            });
+            expect(rules).toStrictEqual([
+              expect.objectContaining({
+                name: drafted.name,
+                type: 'esql',
+                query: drafted.query,
+                enabled: true,
+              }),
+            ]);
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
         );
@@ -89,7 +91,8 @@ apiTest.describe(
               decisions: [{ gate: 'coverage_proposal', action: 'dismiss' }],
             },
           },
-          async ({ indicatorId }) => {
+          async ({ rules, indicatorId }) => {
+            expect(rules).toStrictEqual([]);
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
         );

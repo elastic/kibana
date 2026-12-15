@@ -124,12 +124,7 @@ export const runScriptedCoverageCase = async (
       const { decisions } = scenario;
       const checked = !isDecidedAs(decisions, 'entry_proposal', 'dismiss');
       expect([...askedAgents].sort()).toStrictEqual(checked ? ['draft', 'verdict'] : []);
-      const rules = await listSpaceRules(space);
-      const approved = isDecidedAs(decisions, 'coverage_proposal', 'approve');
-      expect(rules.map(({ name: ruleName }) => ruleName)).toStrictEqual(
-        approved ? [drafted.name] : []
-      );
-      await check({ review, drafted, rules, indicatorId, space });
+      await check({ review, drafted, rules: await listSpaceRules(space), indicatorId, space });
     }
   );
 };
