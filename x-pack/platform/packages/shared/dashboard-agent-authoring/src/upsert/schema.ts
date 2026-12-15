@@ -6,6 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { getDateRange } from '@kbn/timerange';
 import { optionsSchema, timeRangeSchema } from '@kbn/agent-builder-dashboards-common';
 import { serializedTitlesSchema } from '@kbn/presentation-publishing-schemas';
 import { controlInputSchema } from '../controls';
@@ -85,6 +86,17 @@ export const upsertDashboardSchema = lazySchema(() =>
       ),
     description: z.string().max(2048).optional().describe('Dashboard description. "" clears it.'),
     time_range: timeRangeSchema
+      .check((ctx) => {
+        try {
+          getDateRange(ctx.value);
+        } catch (err) {
+          ctx.issues.push({
+            code: 'custom',
+            message: err instanceof Error ? err.message : 'Invalid time_range',
+            input: ctx.value,
+          });
+        }
+      })
       .optional()
       .describe(
         'Set ONLY when the user asks for a time window (e.g. "last 7 days"); otherwise omit it and a data-aware default is applied. The screen context time range is not a request unless the user refers to it. Use Kibana date math or ISO 8601, e.g. { from: "now-7d", to: "now" } or { from: "2024-05-20T00:00:00.000Z", to: "2024-05-24T23:59:59.999Z", mode: "absolute" }.'

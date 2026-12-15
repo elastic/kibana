@@ -673,7 +673,7 @@ function apmPermissions(packagePolicyId: string): [string, SecurityRoleDescripto
   return [
     packagePolicyId,
     {
-      cluster: ['cluster:monitor/main'],
+      cluster: ['monitor'],
       indices: [
         {
           names: ['traces-*', 'logs-*', 'metrics-*'],

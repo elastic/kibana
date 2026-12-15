@@ -5,29 +5,25 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import type { Logger } from '@kbn/core/server';
-import { termsQuery } from '@kbn/es-query';
 import { groupBy, orderBy, sortBy } from 'lodash';
+import { partitionFilterValues } from '../../../common/filter_values';
+import { isRolloutAfter } from '../../../common/release_markers';
 import { toAppStart } from '../../../common/mobile/app_starts';
-import { crashRateOf, mobilePanelRangeQuery } from '../../../common/mobile/crash_rate';
-import { shareOf } from '../../../common/mobile/series';
-import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../common/mobile/fields';
+import { crashRateOf } from '../../../common/mobile/crash_rate';
+import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { reportedFreezeSessions, type FreezeReports } from '../../../common/mobile/freezes';
 import {
   MIN_BUCKET_SESSIONS,
   MIN_RELEASE_SESSIONS,
   OTHER_RELEASE_KEY,
   TOP_RELEASES,
-  withOtherReleaseStats,
-  withReleaseSeries,
-  withReleaseStats,
-  withReleasesSeen,
   type OtherReleaseStatsRow,
-  type ReleaseSeenRow,
+  type ReleaseFirstSeenRow,
   type ReleaseSeriesRow,
   type ReleaseStatsRow,
 } from '../../../common/mobile/releases';
+import { shareOf } from '../../../common/mobile/series';
 import type {
   MobileReleaseMarker,
   MobileReleasePoint,
@@ -35,24 +31,30 @@ import type {
   MobileReleaseSeries,
   MobileReleasesResponse,
 } from '../../../common/types/mobile';
-import { CRASH_EVENTS } from '../../../common/otel_data';
-import { mobileTimeFilter, runEsql } from '../../lib/esql';
+import { runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
-import { getFreezeReports } from './get_freeze_reports';
 import {
   allBucketTimestamps,
   fillBuckets,
   getBucketTimestamps,
 } from '../../lib/mobile/bucket_timestamps';
+import { RELEASE_VERSION_PATTERN } from '../../lib/mobile/queries';
+import {
+  getMobileFreezeReports,
+  mobileOtherReleaseStatsQuery,
+  mobileReleaseFirstSeenQuery,
+  mobileReleaseHistoryScopeQuery,
+  mobileReleaseSeriesQuery,
+  mobileReleaseStatsQuery,
+  mobileSummariesScopeQuery,
+} from '../../lib/mobile/summary_queries';
 import type { MobileSeriesSearch } from './mobile_params';
-
-/** A release seen this long before the range gets no marker. */
-const FIRST_SEEN_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
+import { toSources } from '../../../common/indices';
 
 interface ReleaseDetails {
   otherRows: OtherReleaseStatsRow[];
   seriesRows: ReleaseSeriesRow[];
-  seenRows: ReleaseSeenRow[];
+  firstSeenRows: ReleaseFirstSeenRow[];
   bucketTimestamps: number[];
 }
 
@@ -65,39 +67,55 @@ const NO_FREEZE_REPORTS: FreezeReports = { anr: false, hang: false };
 const NO_DETAILS: ReleaseDetails = {
   otherRows: [],
   seriesRows: [],
-  seenRows: [],
+  firstSeenRows: [],
   bucketTimestamps: [],
 };
 
 const errorRateOf = (sessions: number, exceptions: number): number | null =>
   sessions > 0 ? exceptions / sessions : null;
 
-/** The window's documents of `releases`, and every crash: an EDOT iOS report has its release in its text only. */
-const releasesSeenFilter = (
-  start: number,
-  end: number,
-  environment: string | undefined,
-  releases: string[]
-): estypes.QueryDslQueryContainer => ({
-  bool: {
-    filter: [
-      mobileTimeFilter(start, end, environment),
-      {
-        bool: {
-          should: [
-            ...termsQuery(MOBILE_FIELDS.serviceVersion, releases),
-            ...termsQuery(MOBILE_FIELDS.eventName, [...CRASH_EVENTS]),
-          ],
-          minimum_should_match: 1,
-        },
-      },
-    ],
-  },
-});
+const NUMERIC_RELEASE = new RegExp(`^${RELEASE_VERSION_PATTERN}$`);
 
-/** The release health of an application: its top releases and "Other", their trends and markers. */
+/** Compares releases of `RELEASE_VERSION_PATTERN` by their numbers: `1.10` is above `1.9`. */
+const compareReleases = (a: string, b: string): number =>
+  a.localeCompare(b, undefined, { numeric: true });
+
+/**
+ * The `releases` first seen in `[start, end)`, a rollout after the application's first session
+ * (`isRolloutAfter`), that are above every numeric release first seen before them.
+ */
+const releaseMarkers = (
+  rows: readonly ReleaseFirstSeenRow[],
+  releases: ReadonlySet<string>,
+  { start, end }: { start: number; end: number }
+): MobileReleaseMarker[] => {
+  const seen = sortBy(
+    rows.map((row) => ({
+      release: row[RESULT_COLUMNS.release],
+      firstSeen: Date.parse(row[RESULT_COLUMNS.firstSeen]),
+      appFirstSeen: Date.parse(row[RESULT_COLUMNS.appFirstSeen]),
+    })),
+    'firstSeen'
+  );
+  const isMarked = ({ release, firstSeen, appFirstSeen }: (typeof seen)[number]): boolean =>
+    releases.has(release) &&
+    NUMERIC_RELEASE.test(release) &&
+    firstSeen >= start &&
+    firstSeen < end &&
+    isRolloutAfter(firstSeen, appFirstSeen) &&
+    seen.every(
+      (earlier) =>
+        earlier.firstSeen >= firstSeen ||
+        !NUMERIC_RELEASE.test(earlier.release) ||
+        compareReleases(release, earlier.release) > 0
+    );
+  return seen.filter(isMarked).map(({ release, firstSeen }) => ({ release, firstSeen }));
+};
+
+/** The release health of an application from its session summaries: its top releases and "Other", their trends and markers. */
 export const getMobileReleases = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -106,24 +124,22 @@ export const getMobileReleases = async ({
   logger,
 }: MobileSeriesSearch & { logger: Logger }): Promise<MobileReleasesResponse> => {
   const histogram = { interval: getHistogramInterval(start, end), start, end };
-  // A new query each time: `pipe` adds to the query it's called on.
-  const query = () => mobilePanelRangeQuery(filters, start, end);
-
-  const rangeFilter = mobileTimeFilter(start, end, environment);
+  const scope = (overlap: boolean) =>
+    mobileSummariesScopeQuery({ ...filters, environment, start, end, overlap });
 
   // Without it, the releases lose their freeze rates only, not their whole health
-  const fetchFreezeReports = (): Promise<FreezeReports | null> =>
-    getFreezeReports({ esClient, serviceName: filters.serviceName, start, end, environment }).catch(
-      (error: Error) => {
-        logger.warn(
-          `Couldn't read whether ${filters.serviceName} reports freezes: ${error.message}`
-        );
-        return null;
-      }
-    );
-  // First, as the stats ask only for the freeze sessions the reports need: the lookup is cheap,
-  // the stats of a large application aren't
-  const freezeReports = fetchFreezeReports();
+  const freezeReports = getMobileFreezeReports({
+    esClient,
+    indices,
+    serviceName: filters.serviceName,
+    start,
+    end,
+    environment,
+  }).catch((error: Error) => {
+    logger.warn(`Couldn't read whether ${filters.serviceName} reports freezes: ${error.message}`);
+    return null;
+  });
+  // First, as the stats ask only for the freeze sessions the reports need
   const statsReports = async (): Promise<FreezeReports> =>
     (await freezeReports) ?? NO_FREEZE_REPORTS;
 
@@ -131,57 +147,52 @@ export const getMobileReleases = async ({
     runEsql<ReleaseStatsRow>(
       esClient,
       'get_mobile_release_stats',
-      withReleaseStats(query(), limit, await statsReports()),
-      rangeFilter
+      mobileReleaseStatsQuery(indices, limit, await statsReports()),
+      scope(true)
     );
 
-  const fetchBucketTimestamps = () =>
-    getBucketTimestamps({
-      esClient,
-      operationName: 'get_mobile_release_buckets',
-      start,
-      end,
-      interval: histogram.interval,
-      timeZone,
-    });
-
   const detailsOf = async (releases: string[], hasOther: boolean): Promise<ReleaseDetails> => {
-    const [otherRows, seriesRows, seenRows, bucketTimestamps] = await Promise.all([
+    const [otherRows, seriesRows, firstSeenRows, bucketTimestamps] = await Promise.all([
       hasOther
         ? runEsql<OtherReleaseStatsRow>(
             esClient,
             'get_mobile_release_other_stats',
-            withOtherReleaseStats(query(), releases, await statsReports()),
-            rangeFilter
+            mobileOtherReleaseStatsQuery(indices, releases, await statsReports()),
+            scope(true)
           )
         : [],
       runEsql<ReleaseSeriesRow>(
         esClient,
         'get_mobile_release_series',
-        withReleaseSeries(query(), releases, histogram.interval),
-        rangeFilter,
+        mobileReleaseSeriesQuery(indices, releases, histogram.interval),
+        scope(false),
         timeZone
       ),
-      // Before the range only: the stats query has their first document in it
-      runEsql<ReleaseSeenRow>(
+      runEsql<ReleaseFirstSeenRow>(
         esClient,
-        'get_mobile_release_seen_before',
-        withReleasesSeen(
-          mobilePanelRangeQuery(filters, start - FIRST_SEEN_LOOKBACK_MS, start, {
-            releaseSightings: true,
-          }),
-          releases
-        ),
-        releasesSeenFilter(start - FIRST_SEEN_LOOKBACK_MS, start, environment, releases)
+        'get_mobile_release_first_seen',
+        mobileReleaseFirstSeenQuery(indices),
+        mobileReleaseHistoryScopeQuery({ ...filters, environment })
       ),
-      fetchBucketTimestamps(),
+      getBucketTimestamps({
+        esClient,
+        operationName: 'get_mobile_release_buckets',
+        start,
+        end,
+        interval: histogram.interval,
+        timeZone,
+        indices: toSources(indices.mobileSessions),
+      }),
     ]);
-    return { otherRows, seriesRows, seenRows, bucketTimestamps };
+    return { otherRows, seriesRows, firstSeenRows, bucketTimestamps };
   };
 
-  // The release filter is the only group, so every query runs at once
-  const fetchRelease = async (release: string): Promise<ReleaseRows> => {
-    const [statsRows, details] = await Promise.all([statsOf(1), detailsOf([release], false)]);
+  // The included releases are the groups, without "Other", so every query runs at once
+  const fetchReleases = async (releases: string[]): Promise<ReleaseRows> => {
+    const [statsRows, details] = await Promise.all([
+      statsOf(releases.length),
+      detailsOf(releases, false),
+    ]);
     return { statsRows, ...details };
   };
 
@@ -196,9 +207,11 @@ export const getMobileReleases = async ({
     return { statsRows, ...(await detailsOf(releases, rows.length > TOP_RELEASES)) };
   };
 
-  const [{ statsRows, otherRows, seriesRows, seenRows, bucketTimestamps }, reports] =
+  // Excluded releases only narrow the top releases, as the scope leaves them out
+  const { include: includedReleases } = partitionFilterValues(filters.filters?.release ?? []);
+  const [{ statsRows, otherRows, seriesRows, firstSeenRows, bucketTimestamps }, reports] =
     await Promise.all([
-      filters.release ? fetchRelease(filters.release) : fetchTopReleases(),
+      includedReleases.length > 0 ? fetchReleases(includedReleases) : fetchTopReleases(),
       freezeReports,
     ]);
   if (statsRows.length === 0) {
@@ -277,14 +290,10 @@ export const getMobileReleases = async ({
     ),
   }));
 
-  // The first sighting in the range, unless the release has one before it
-  const seenBefore = new Set(seenRows.map(({ [RESULT_COLUMNS.release]: release }) => release));
-  const markers: MobileReleaseMarker[] = sortBy(
-    statsRows.flatMap(
-      ({ [RESULT_COLUMNS.release]: release, [RESULT_COLUMNS.firstSeen]: firstSeen }) =>
-        firstSeen && !seenBefore.has(release) ? [{ release, firstSeen: Date.parse(firstSeen) }] : []
-    ),
-    'firstSeen'
+  const markers = releaseMarkers(
+    firstSeenRows,
+    new Set(statsRows.map(({ [RESULT_COLUMNS.release]: release }) => release)),
+    { start, end }
   );
 
   return { histogram, releases, series, markers };

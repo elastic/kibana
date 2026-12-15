@@ -10,7 +10,7 @@ import { apiTest, type ApiClientFixture, type EsClient } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import { BROWSER_SDK_LANGUAGE } from '../../../../common/otel_data';
 import {
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_PATTERN,
   SESSIONS_SOURCE_INDICES,
   type SessionsStatus,
 } from '../../../../common/sessions';
@@ -283,7 +283,7 @@ apiTest.describe(
                 async () => {
                   await runSessionsTask(kbnClient);
                   const { count } = await esClient.count({
-                    index: SESSIONS_INDEX,
+                    index: SESSIONS_INDEX_PATTERN,
                     query: { term: { 'service.name': APP } },
                     ignore_unavailable: true,
                   });
@@ -341,7 +341,7 @@ apiTest.describe(
               histogram?: { values: number[]; counts: number[] };
             };
           }>({
-            index: SESSIONS_INDEX,
+            index: SESSIONS_INDEX_PATTERN,
             query: { term: { 'service.name': APP } },
             _source: ['session.id', 'load_time'],
           });

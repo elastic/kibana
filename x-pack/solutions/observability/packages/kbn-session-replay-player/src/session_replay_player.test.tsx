@@ -628,13 +628,16 @@ describe('SessionReplayPlayer', () => {
     });
 
     it('shows that it is waiting while the target loads', async () => {
-      const { loader } = setup({ pageSize: 4, latencyMs: 200, withMeta: true });
+      const { sessions, loader } = setup({ pageSize: 4, holdRequests: [1], withMeta: true });
       await untilReady();
+      const session = () => sessions.filter((s) => !s.destroyed())[0];
 
       fireEvent.keyDown(slider(), { key: 'End' });
 
       expect(await screen.findByTestId('sessionReplayBuffering')).toBeInTheDocument();
-      await waitFor(() => expect(loader.requestedCursors).toHaveLength(2));
+      loader.release();
+      await waitFor(() => expect(session().calls).toContain('pause:9000'));
+      expect(screen.queryByTestId('sessionReplayBuffering')).not.toBeInTheDocument();
     });
   });
 

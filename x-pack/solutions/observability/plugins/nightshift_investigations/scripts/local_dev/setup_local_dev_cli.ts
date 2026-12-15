@@ -12,6 +12,7 @@ import { existsSync } from 'fs';
 import { run } from '@kbn/dev-cli-runner';
 import { createFailError } from '@kbn/dev-cli-errors';
 import { REPO_ROOT } from '@kbn/repo-info';
+import { getKbnServerlessUiamCert } from '@kbn/dev-utils';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { ensureVaultAuth, getKbnEvalsVaultPath, readVaultSecret } from '@kbn/evals';
 import {
@@ -24,11 +25,15 @@ import {
   ORCA_SANDBOX_ALLOWED_HOSTS,
   ORCA_URL,
   ORCA_VAULT_SECRET,
+  RELAY_DEV_URL,
+  RELAY_UIAM_PROJECT_TYPE,
   RIVER_ORCA_KEY_PLACEHOLDER,
   RIVER_SANDBOX_API_KEY_PLACEHOLDER,
 } from './constants';
 import {
+  blockManagesRelay,
   getLocalDevSettings,
+  hasRelayConfig,
   planManagedBlock,
   redactManagedBlock,
   removeManagedBlock,
@@ -42,7 +47,9 @@ import {
   type SandboxConnection,
 } from './secrets';
 import { probeSandboxCredential } from './sandbox_probe';
+import { getRelayDevRunArgs, startRelayDev, stopRelayDev } from './relay_dev';
 import { createJsonClient, resolveKibanaBaseUrl } from './http_client';
+import { connectSlackStub, disconnectSlackStub } from './slack_stub';
 import { createServerlessAdminCookie } from './serverless_session';
 import {
   addOrcaSpaceContext,
@@ -58,6 +65,7 @@ import {
   waitForKibana,
 } from './kibana_steps';
 
+const KIBANA_CONFIG = Path.join(REPO_ROOT, 'config', 'kibana.yml');
 const DEFAULT_KIBANA_CONFIG = Path.join(REPO_ROOT, 'config', 'kibana.dev.yml');
 
 interface Flags {
@@ -65,6 +73,7 @@ interface Flags {
   kibanaAuth?: string;
   esUrl: string;
   kibanaConfig: string;
+  skipRelay: boolean;
   /** Use River's relay and placeholders instead of reading real credentials from Vault. */
   river: boolean;
   orcaUrl: string;
@@ -150,16 +159,92 @@ const writeConfigFile = async (path: string, content: string): Promise<void> => 
   await chmod(path, 0o600);
 };
 
+interface RelayMode {
+  uiam: boolean;
+  kibanaPort: number;
+  river: boolean;
+}
+
+const getKibanaPort = async ({ kibanaUrl }: Flags): Promise<number> => {
+  const base = await resolveKibanaBaseUrl(kibanaUrl).catch(() => kibanaUrl);
+  const { port, protocol } = new URL(base);
+  return Number(port || (protocol === 'https:' ? 443 : 80));
+};
+
+/**
+ * The Relay's mode, or undefined with --skip-relay. UIAM goes with Serverless, whose Nightshift
+ * service accounts (always enabled by the managed block) the Relay then assumes through UIAM; it is
+ * detected from the running Kibana, so start Kibana first.
+ */
+const getRelayMode = async (
+  log: ToolingLog,
+  flags: Flags,
+  redactor: Redactor
+): Promise<RelayMode | undefined> => {
+  if (flags.skipRelay) return undefined;
+  const configs = [flags.kibanaConfig, KIBANA_CONFIG].filter(
+    (path, i, all) => all.indexOf(path) === i
+  );
+  for (const path of configs) {
+    if (hasRelayConfig(await readConfigFile(path))) {
+      log.info(
+        `xpack.actions.relay is already set in ${Path.relative(REPO_ROOT, path)}; not starting the Relay dev container`
+      );
+      return undefined;
+    }
+  }
+  const uiam = await isServerlessKibana(flags, redactor);
+  const kibanaPort = await getKibanaPort(flags);
+  log.info(
+    uiam
+      ? 'Kibana is Serverless: the Relay will authenticate it with UIAM'
+      : 'No Serverless Kibana found on the Kibana URL: the Relay will use API keys (start Kibana first and re-run for UIAM)'
+  );
+  return { uiam, kibanaPort, river: flags.river };
+};
+
+const getUiamSettings = (uiam: boolean) => {
+  if (!uiam) return undefined;
+  const { certPath, keyPath } = getKbnServerlessUiamCert(RELAY_UIAM_PROJECT_TYPE);
+  return { certificate: certPath, key: keyPath };
+};
+
+/** Whether the running Kibana is a Serverless project, where the Relay authenticates it with UIAM. */
+const isServerlessKibana = async (flags: Flags, redactor: Redactor): Promise<boolean> => {
+  try {
+    const kibanaUrl = await resolveKibanaBaseUrl(flags.kibanaUrl);
+    const { status } = await getKibanaStatus(
+      getKibanaAuths(flags).map((basic) =>
+        createJsonClient({ baseUrl: kibanaUrl, credentials: { basic }, redactor })
+      )
+    );
+    return isServerless(status);
+  } catch {
+    return false;
+  }
+};
+
 /** Writes the managed block; returns whether the file changed. */
 const writeKibanaConfig = async (
   log: ToolingLog,
   configPath: string,
   sandbox: SandboxConnection,
-  { dryRun }: { dryRun: boolean }
+  { dryRun, relay }: { dryRun: boolean; relay?: RelayMode }
 ): Promise<boolean> => {
   const current = await readConfigFile(configPath);
-  const { content, alreadySet } = planManagedBlock(current, getLocalDevSettings(sandbox));
   const relativePath = Path.relative(REPO_ROOT, configPath);
+  const { content, alreadySet } = planManagedBlock(
+    current,
+    getLocalDevSettings(
+      sandbox,
+      relay
+        ? {
+            url: RELAY_DEV_URL,
+            uiam: getUiamSettings(relay.uiam),
+          }
+        : undefined
+    )
+  );
   if (alreadySet.length > 0) {
     log.info(`Already set in ${relativePath}, left out of the block: ${alreadySet.join(', ')}`);
   }
@@ -203,12 +288,14 @@ const setUpKibana = async ({
   orca,
   redactor,
   configChangedAt,
+  freshRelay,
 }: {
   log: ToolingLog;
   flags: Flags;
   orca: OrcaConnection;
   redactor: Redactor;
   configChangedAt?: number;
+  freshRelay: boolean;
 }) => {
   const kibanaUrl = await resolveKibanaBaseUrl(flags.kibanaUrl).catch(() => flags.kibanaUrl);
   const auths = getKibanaAuths(flags);
@@ -240,6 +327,12 @@ const setUpKibana = async ({
   log.success(`ORCA connector ${ORCA_CONNECTOR_ID} ${saved}`);
   if (await updateInvestigatorConnectors(kibana, 'add')) {
     log.success(`Saved ${ORCA_CONNECTOR_ID} on the investigator agent`);
+  }
+
+  if (blockManagesRelay(await readConfigFile(flags.kibanaConfig))) {
+    await connectSlackStub(kibana, log, { freshRelay }).catch((error: Error) =>
+      log.warning(`Could not set up Slack: ${redactor.redact(error.message)}`)
+    );
   }
 
   const { addedContext, addedHosts } = await addOrcaSpaceContext(kibana);
@@ -296,12 +389,25 @@ const remove = async ({
 }) => {
   try {
     const kibanaUrl = await resolveKibanaBaseUrl(flags.kibanaUrl);
-    const { kibana } = await getKibanaStatus(
+    const { status, kibana: basicKibana } = await getKibanaStatus(
       getKibanaAuths(flags).map((basic) =>
         createJsonClient({ baseUrl: kibanaUrl, credentials: { basic }, redactor })
       )
     );
-    if (!kibana) throw new Error('Kibana rejects the --kibana-auth credentials');
+    if (!basicKibana) throw new Error('Kibana rejects the --kibana-auth credentials');
+    const kibana = isServerless(status)
+      ? createJsonClient({
+          baseUrl: kibanaUrl,
+          credentials: { cookie: await createServerlessAdminCookie(kibanaUrl, log) },
+          redactor,
+        })
+      : basicKibana;
+    if (blockManagesRelay(await readConfigFile(flags.kibanaConfig))) {
+      await disconnectSlackStub(kibana).then(
+        (disconnected) => disconnected && log.info('Disconnected the Slack stub workspace'),
+        (error: Error) => log.warning(`Could not disconnect Slack: ${error.message}`)
+      );
+    }
     await removeOrcaSpaceContext(kibana).then(
       () => log.info('Removed the ORCA source code context and its egress from the space'),
       (error: Error) => log.warning(`Could not update the space context: ${error.message}`)
@@ -326,10 +432,13 @@ const remove = async ({
   const next = removeManagedBlock(current);
   if (next === current) {
     log.info('No managed block to remove');
-    return;
+  } else {
+    await writeConfigFile(flags.kibanaConfig, next);
+    log.success(
+      `Removed the Nightshift block from ${Path.relative(REPO_ROOT, flags.kibanaConfig)}`
+    );
   }
-  await writeConfigFile(flags.kibanaConfig, next);
-  log.success(`Removed the Nightshift block from ${Path.relative(REPO_ROOT, flags.kibanaConfig)}`);
+  if (!flags.skipRelay) await stopRelayDev(log);
 };
 
 run(
@@ -339,6 +448,7 @@ run(
       kibanaAuth: typeof rawFlags['kibana-auth'] === 'string' ? rawFlags['kibana-auth'] : undefined,
       esUrl: String(rawFlags['es-url']),
       kibanaConfig: Path.resolve(String(rawFlags['kibana-config'])),
+      skipRelay: Boolean(rawFlags['skip-relay']),
       river: Boolean(rawFlags.river),
       orcaUrl: String(rawFlags['orca-url']),
     };
@@ -353,16 +463,22 @@ run(
         ? getRiverConnections(log, flags.orcaUrl)
         : await readSecrets(log, redactor);
       if (rawFlags['dry-run']) {
-        await writeKibanaConfig(log, flags.kibanaConfig, sandbox, { dryRun: true });
+        const relay = await getRelayMode(log, flags, redactor);
+        await writeKibanaConfig(log, flags.kibanaConfig, sandbox, { dryRun: true, relay });
+        if (relay) log.info(`Would run: docker ${getRelayDevRunArgs(relay).join(' ')}`);
         return;
       }
       await checkSandboxCredential(log, sandbox, { river: flags.river });
 
       let configChangedAt: number | undefined;
+      let freshRelay = false;
       if (!rawFlags['connector-only']) {
+        const relay = await getRelayMode(log, flags, redactor);
+        if (relay) freshRelay = (await startRelayDev(log, relay)) === 'started';
         const writtenAt = Date.now();
         const changed = await writeKibanaConfig(log, flags.kibanaConfig, sandbox, {
           dryRun: false,
+          relay,
         });
         configChangedAt = changed ? writtenAt : undefined;
       }
@@ -372,7 +488,7 @@ run(
         );
         return;
       }
-      await setUpKibana({ log, flags, orca, redactor, configChangedAt });
+      await setUpKibana({ log, flags, orca, redactor, configChangedAt, freshRelay });
     } catch (error) {
       // Messages of subprocess, HTTP and parse errors can carry a secret.
       throw createFailError(redactor.redact((error as Error).message));
@@ -384,12 +500,15 @@ run(
       the shared eval sandbox. Reads the credentials from the dev Vault (and logs in when needed),
       writes a managed block to config/kibana.dev.yml, waits for Kibana to restart, binds the default
       space to the Nightshift service accounts and saves the ORCA connector on the investigator.
+      It also runs the Relay dev container (Docker) with a Slack stub and points Kibana at it,
+      unless xpack.actions.relay is already configured, then connects the stub's Slack workspace and
+      binds its #general channel.
       On a local Serverless project it binds the space as an admin of the mock IdP.
       Re-run it to pick up a rotated credential. In a River session, --river reads nothing from Vault
       and points Kibana at sandbox-api through River's proxy with credential placeholders.
     `,
     flags: {
-      boolean: ['dry-run', 'skip-connector', 'connector-only', 'remove', 'river'],
+      boolean: ['dry-run', 'skip-connector', 'connector-only', 'remove', 'skip-relay', 'river'],
       string: ['kibana-url', 'kibana-auth', 'es-url', 'kibana-config', 'orca-url'],
       default: {
         'orca-url': ORCA_URL,
@@ -401,7 +520,8 @@ run(
         --dry-run         Print the config block, secrets redacted, and change nothing
         --skip-connector  Only write the config block, for when Kibana is not running yet
         --connector-only  Only set Kibana up (space, connector), for after --skip-connector
-        --remove          Delete the ORCA connector and remove the config block
+        --skip-relay      Do not run the Relay dev container or set xpack.actions.relay.url
+        --remove          Delete the ORCA connector, remove the config block and stop the Relay container
         --kibana-url      Kibana URL; a dev base path is detected (default: http://localhost:5601)
         --kibana-auth     user:password of a superuser (default: elastic:changeme, then elastic_serverless:changeme)
         --es-url          Elasticsearch URL, for the service account roles (default: http://localhost:9200)

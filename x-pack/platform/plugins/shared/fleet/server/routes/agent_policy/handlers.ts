@@ -34,7 +34,7 @@ import {
   packagePolicyService,
   licenseService,
 } from '../../services';
-import { type AgentClient } from '../../services/agents';
+import { removeSOAttributes, type AgentClient } from '../../services/agents';
 import { logLegacyAgentlessWriteDeprecation } from '../../services/utils/agentless';
 import { UNPRIVILEGED_AGENT_KUERY } from '../../constants';
 import { buildAgentVersionConditionAgentsFilter } from '../../services/package_policies/agent_version_guard';
@@ -180,9 +180,13 @@ export async function populateAssignedAgentsCount(
         },
         aggs: {
           unprivileged: {
-            filter: toElasticsearchQuery(fromKueryExpression(UNPRIVILEGED_AGENT_KUERY)),
+            filter: toElasticsearchQuery(
+              fromKueryExpression(removeSOAttributes(UNPRIVILEGED_AGENT_KUERY))
+            ),
           },
-          fips: { filter: toElasticsearchQuery(fromKueryExpression(FIPS_AGENT_KUERY)) },
+          fips: {
+            filter: toElasticsearchQuery(fromKueryExpression(removeSOAttributes(FIPS_AGENT_KUERY))),
+          },
           versions: { terms: { field: 'agent.version', size: 1000 } },
         },
       },

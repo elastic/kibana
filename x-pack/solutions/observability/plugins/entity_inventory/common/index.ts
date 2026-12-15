@@ -6,15 +6,21 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { DynamicMetricAgg, DynamicMetricUnit } from '@kbn/entity-store/common';
+import type {
+  DefinitionCategory,
+  DynamicMetricAgg,
+  DynamicMetricUnit,
+} from '@kbn/entity-store/common';
 
-export type { DynamicMetricAgg, DynamicMetricUnit };
+export type { DefinitionCategory, DynamicMetricAgg, DynamicMetricUnit };
 
 /** The most rows one list request may ask for, and the route's default `limit`. */
 export const MAX_LIST_LIMIT = 9_999;
 
 /** The longest text the values route accepts as a filter value, and so the longest it offers. */
 export const MAX_FILTER_VALUE_LENGTH = 256;
+
+export const MAX_FILTER_VALUES = 100;
 
 /** One ES|QL cell: a scalar, or an array when the column is multi-valued. */
 export type ESQLValue = estypes.FieldValue | estypes.FieldValue[];
@@ -102,9 +108,11 @@ export interface InventoryType {
   /**
    * Columns visible by default, in display order; absent shows every column. The first one leads
    * the row and names the entity, and the app falls back to the first non-null identity field when
-   * it is empty. The app does not read it yet.
+   * it is empty.
    */
   defaultColumns?: string[];
+  /** The definition's `dynamic.category`, the family the type is grouped under; absent when it declares none. */
+  category?: DefinitionCategory;
 }
 
 export interface GetTypesResponse {
@@ -200,6 +208,13 @@ export interface AlertCounts {
    * approximate.
    */
   byEntityId: Record<string, number>;
+  /**
+   * Entity id to the number of the active alerts of `byEntityId` that are in a maintenance window
+   * (`kibana.alert.maintenance_window_ids` has a value). It is a snapshot from the last rule run: an
+   * alert is in a window when it was created while the window was active and no rule run since has
+   * seen the window end. An entity with none is absent.
+   */
+  inMaintenanceByEntityId: Record<string, number>;
   /** The query sent, or null when none could be built; see `errors` for why. */
   query: ListQueryDiagnostic | null;
   /** Why counts are missing or incomplete, kept apart from the `error` of the list queries, which are about rows. */
@@ -299,9 +314,34 @@ export interface PlanResponse {
 export interface AttributeValuesResponse {
   /** The distinct values as the list shows them, sorted, at most the limit. */
   values: string[];
-  /** The selected values that are not among the values offered. */
+  /** The selected values that are not among the values offered; empty when the request has a search. */
   invalidSelections: string[];
   /** True only when the limit left values out; a failed source is reported in `errors`. */
   truncated: boolean;
   errors: AttributeValuesSourceError[];
+  /** Server phases of the call, as in `_list`; the probes are the longest of the types in scope. */
+  timings: ListTimings;
+}
+
+/** One point of a metric series: `x` is the bucket start as an ISO timestamp, `y` the metric value in that bucket. */
+export interface MetricSeriesPoint {
+  x: string;
+  y: number;
+}
+
+/** Metric series keyed by `entity.id`, then by metric column name; an entity or metric without a value is absent. */
+export type MetricSeriesByEntityId = Record<string, Record<string, MetricSeriesPoint[]>>;
+
+/** The most entities one `_details` request may name. */
+export const MAX_DETAILS_ENTITIES = 100;
+
+/** The metric series of the requested entities, merged across the type's sources, with the diagnostics of every probe and details query. */
+export interface DetailsResponse {
+  timeseries: MetricSeriesByEntityId;
+  /** True when a details query returned `DETAILS_ROW_LIMIT` (10000) rows, its `LIMIT`, so rows past it may be missing. */
+  truncated: boolean;
+  queries: ListQueryDiagnostic[];
+  probes: ListProbeDiagnostic[];
+  timings: ListTimings;
+  unsupportedMetrics: UnsupportedMetric[];
 }

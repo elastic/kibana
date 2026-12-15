@@ -9,6 +9,12 @@
 
 import type { Role } from '@kbn/test-saml-auth';
 
+/**
+ * Time a Cloud login may spend waiting out a rate limit. Cloud Playwright projects add it to their
+ * test timeout so the login does not use up the time of the test or hook that triggered it.
+ */
+export const CLOUD_LOGIN_RETRY_BUDGET_MS = 120_000;
+
 export const PROJECT_DEFAULT_ROLES = new Map<string, Role>([
   ['es', 'developer'],
   ['security', 'editor'],

@@ -1,5 +1,5 @@
 {
-  "sha1": "837705cc998fd047a77b62d928e7cacd3e421a74",
+  "sha1": "73d77f0f12d591f4b4536f60eade4e1a0106dc8a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -141,6 +141,118 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
         "line": 559,
+        "column": 27
+      }
+    },
+    {
+      "id": "f7a0fddd4f794e1-14b7b9f77ac3daa",
+      "title": "context engine AI index export API returns every live Knowledge Indicator in id order, between a snapshot line and an end line",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_export.spec.ts",
+        "line": 288,
+        "column": 22
+      }
+    },
+    {
+      "id": "f7a0fddd4f794e1-648de7ff7090425",
+      "title": "context engine AI index export API limits the export to one user when user_id is given",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_export.spec.ts",
+        "line": 325,
+        "column": 13
+      }
+    },
+    {
+      "id": "f7a0fddd4f794e1-ccbf81b0a75e6ba",
+      "title": "context engine AI index export API exports the latest revision of each Knowledge Indicator in a data stream",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_export.spec.ts",
+        "line": 337,
+        "column": 15
+      }
+    },
+    {
+      "id": "f7a0fddd4f794e1-822d2c393e118ce",
+      "title": "context engine AI index export API exports an AI index that holds nothing as a file with no items",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_export.spec.ts",
+        "line": 350,
+        "column": 23
+      }
+    },
+    {
+      "id": "f7a0fddd4f794e1-400ed63a3f12c64",
+      "title": "context engine AI index export API returns 404 for an unregistered AI index",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_export.spec.ts",
+        "line": 383,
+        "column": 4
+      }
+    },
+    {
+      "id": "f7a0fddd4f794e1-3e633eee1febc2d",
+      "title": "context engine AI index export API returns 403 when the caller holds no privilege on the backing index",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_export.spec.ts",
+        "line": 389,
+        "column": 6
+      }
+    },
+    {
+      "id": "f7a0fddd4f794e1-851d83c7c3a53fa",
+      "title": "context engine AI index export API returns 403 when the caller lacks the Context Engine read privilege",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_export.spec.ts",
+        "line": 523,
+        "column": 27
+      }
+    },
+    {
+      "id": "f7a0fddd4f794e1-99dde25416db38a",
+      "title": "context engine AI index export API rejects a parameter it does not take",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_export.spec.ts",
+        "line": 530,
         "column": 27
       }
     },
@@ -775,146 +887,6 @@
       }
     },
     {
-      "id": "fcd35323787d13e-e1fdbbe4001bda3",
-      "title": "context engine KI groups serves /kis/_groups from its own route, not as a KI id, next to the get-one route",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 164,
-        "column": 4
-      }
-    },
-    {
-      "id": "fcd35323787d13e-f48c47491ffbd6d",
-      "title": "context engine KI groups returns the 5 biggest types with their first KIs, one type per KI, the rest as other",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 179,
-        "column": 19
-      }
-    },
-    {
-      "id": "fcd35323787d13e-59b7e1f7db9cf5a",
-      "title": "context engine KI groups lists what \"Other\" counts through /kis?exclude_types",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 193,
-        "column": 44
-      }
-    },
-    {
-      "id": "fcd35323787d13e-a72d6a0122b733f",
-      "title": "context engine KI groups groups \"Other\" by type with exclude_types",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 220,
-        "column": 49
-      }
-    },
-    {
-      "id": "fcd35323787d13e-fe33001726834b1",
-      "title": "context engine KI groups total_other matches the \"Other\" list total with search",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 255,
-        "column": 74
-      }
-    },
-    {
-      "id": "fcd35323787d13e-4ee01430724154c",
-      "title": "context engine KI groups total_other matches the \"Other\" list total with status=expired",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 255,
-        "column": 74
-      }
-    },
-    {
-      "id": "fcd35323787d13e-42836b54d480d07",
-      "title": "context engine KI groups total_other matches the \"Other\" list total with all statuses",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 255,
-        "column": 74
-      }
-    },
-    {
-      "id": "fcd35323787d13e-6dd8b4fc1cd81df",
-      "title": "context engine KI groups counts only expired KIs for status=expired",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 274,
-        "column": 17
-      }
-    },
-    {
-      "id": "fcd35323787d13e-b077622e2c5bd5e",
-      "title": "context engine KI groups returns zeros for an AI index without KIs",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 284,
-        "column": 77
-      }
-    },
-    {
-      "id": "fcd35323787d13e-3a50350695387aa",
-      "title": "context engine KI groups rejects unbounded group params with 400",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@cloud-stateful-classic"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_groups.spec.ts",
-        "line": 292,
-        "column": 6
-      }
-    },
-    {
       "id": "01ef9b7d0fce753-b030cc73eecac6a",
       "title": "context engine KI lifecycle filter returns only active, unexpired KIs from a registered index",
       "expectedStatus": "passed",
@@ -1162,7 +1134,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 185,
+        "line": 187,
         "column": 18
       }
     },
@@ -1176,8 +1148,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 205,
-        "column": 14
+        "line": 206,
+        "column": 7
       }
     },
     {
@@ -1190,7 +1162,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 216,
+        "line": 221,
         "column": 9
       }
     },
@@ -1204,7 +1176,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 229,
+        "line": 234,
         "column": 18
       }
     },
@@ -1218,7 +1190,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 242,
+        "line": 247,
         "column": 21
       }
     },
@@ -1232,7 +1204,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 255,
+        "line": 262,
         "column": 21
       }
     },
@@ -1246,7 +1218,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 268,
+        "line": 277,
         "column": 21
       }
     },
@@ -1260,7 +1232,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 278,
+        "line": 287,
         "column": 21
       }
     },
@@ -1274,7 +1246,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 286,
+        "line": 295,
         "column": 23
       }
     },
@@ -1288,7 +1260,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 296,
+        "line": 305,
         "column": 82
       }
     },
@@ -1302,7 +1274,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
-        "line": 304,
+        "line": 313,
         "column": 5
       }
     },
@@ -1346,6 +1318,20 @@
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_write_api.spec.ts",
         "line": 212,
         "column": 11
+      }
+    },
+    {
+      "id": "0cfd712a73e3619-88555584c247482",
+      "title": "context engine memory: remember, dream, recall remembers a fact, dreams it into the AI index and recalls it with a citation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts",
+        "line": 340,
+        "column": 7
       }
     },
     {
@@ -1402,6 +1388,90 @@
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/session_events.spec.ts",
         "line": 371,
         "column": 27
+      }
+    },
+    {
+      "id": "cd9d901563f0f92-09a12236cb3cc9d",
+      "title": "context engine session memory list API lists the caller's live memories, the latest revision of each, most recently revised first",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/session_memory_list.spec.ts",
+        "line": 279,
+        "column": 11
+      }
+    },
+    {
+      "id": "cd9d901563f0f92-0895e60817599d5",
+      "title": "context engine session memory list API leaves out a memory once it is forgotten",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/session_memory_list.spec.ts",
+        "line": 331,
+        "column": 7
+      }
+    },
+    {
+      "id": "cd9d901563f0f92-6ce10b2a73221c6",
+      "title": "context engine session memory list API reads another user's memories only with manage_memory",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/session_memory_list.spec.ts",
+        "line": 358,
+        "column": 5
+      }
+    },
+    {
+      "id": "cd9d901563f0f92-8e2398f7afbfe1b",
+      "title": "context engine session memory list API lists a live memory that is older than more forgotten ones than a list holds",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/session_memory_list.spec.ts",
+        "line": 378,
+        "column": 18
+      }
+    },
+    {
+      "id": "cd9d901563f0f92-da4fec43dc15abc",
+      "title": "context engine session memory list API rejects a parameter it does not take",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/session_memory_list.spec.ts",
+        "line": 394,
+        "column": 99
+      }
+    },
+    {
+      "id": "cd9d901563f0f92-70522c9645a60fa",
+      "title": "context engine session memory list API returns 404 while memory is turned off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/session_memory_list.spec.ts",
+        "line": 403,
+        "column": 23
       }
     },
     {

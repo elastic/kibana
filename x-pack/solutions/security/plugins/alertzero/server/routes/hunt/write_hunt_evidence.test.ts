@@ -7,6 +7,7 @@
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { MAX_HUNT_RETRY_ATTEMPTS } from '../../services/watches/hunt/common/write_hunt_evidence';
 import type { RouteDependencies } from '../register_routes';
 import { registerWriteHuntEvidenceRoute } from './write_hunt_evidence';
 
@@ -38,8 +39,15 @@ const makeDeps = ({ spaceId = 'default' }: { spaceId?: string } = {}) => {
     }),
   };
 
+  const validateBody = (body: unknown) =>
+    addVersion.mock.calls[0][0].validate.request.body(body, {
+      ok: (value: unknown) => ({ value }),
+      badRequest: (message: string) => ({ error: message }),
+    });
+
   return {
     routeConfig: router.versioned.post.mock.calls[0][0],
+    validateBody,
     handler: addVersion.mock.calls[0][1] as (
       context: unknown,
       request: ReturnType<typeof httpServerMock.createKibanaRequest>,
@@ -149,7 +157,7 @@ describe('registerWriteHuntEvidenceRoute', () => {
     await handler(context, requestFor(), response);
 
     expect(response.ok).toHaveBeenCalledWith({
-      body: { acknowledged: true, settledByCap: false },
+      body: { acknowledged: true, settledByCap: false, keptHit: false, recorded: true },
     });
   });
 
@@ -167,7 +175,7 @@ describe('registerWriteHuntEvidenceRoute', () => {
     );
 
     expect(response.ok).toHaveBeenCalledWith({
-      body: { acknowledged: true, settledByCap: true },
+      body: { acknowledged: true, settledByCap: true, keptHit: false, recorded: true },
     });
   });
 
@@ -218,6 +226,154 @@ describe('registerWriteHuntEvidenceRoute', () => {
         }),
       })
     );
+  });
+
+  describe('a hunt child that gave up waiting for the coordinator', () => {
+    const gaveUpBody = {
+      reportId: 'report-1',
+      runId: 'run-1',
+      hasConfirmedHit: false,
+      completeness: 'incomplete_retryable',
+      totalHits: 0,
+      gaveUp: true,
+    };
+
+    it('accepts gaveUp in the request body', () => {
+      const { validateBody } = makeDeps();
+
+      expect(validateBody(gaveUpBody)).toEqual({ value: gaveUpBody });
+    });
+
+    it('records the attempt, although the run searched nothing', async () => {
+      const { handler, context, asInternalUser } = makeDeps();
+
+      await handler(context, requestFor(gaveUpBody), httpServerMock.createResponseFactory());
+
+      expect(asInternalUser.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          script: expect.objectContaining({
+            params: expect.objectContaining({
+              stamp: false,
+              coverage_pending: true,
+              count_run: true,
+            }),
+          }),
+        })
+      );
+    });
+
+    it('ignores a hit and technique ids sent with gaveUp, so a give-up cannot overwrite a result', async () => {
+      const { handler, context, asInternalUser } = makeDeps();
+
+      await handler(
+        context,
+        requestFor({
+          ...gaveUpBody,
+          hasConfirmedHit: true,
+          completeness: 'complete',
+          totalHits: 3,
+          searchedTechniqueIds: ['T1001'],
+          replayedWholeReport: true,
+        }),
+        httpServerMock.createResponseFactory()
+      );
+
+      expect(asInternalUser.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          script: expect.objectContaining({
+            params: expect.objectContaining({
+              stamp: false,
+              coverage_pending: true,
+              last_hunt_status: 'incomplete',
+              last_hunt_event_hit_count: 0,
+              searched_technique_ids: [],
+              replayed_whole_report: false,
+              gave_up: true,
+            }),
+          }),
+        })
+      );
+    });
+
+    it('reports settledByCap when the attempt retired the report', async () => {
+      const { handler, context, asInternalUser } = makeDeps();
+      asInternalUser.update.mockResolvedValue({
+        get: {
+          _source: {
+            evidence: [
+              {
+                space_id: 'default',
+                coverage_pending: false,
+                hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
+              },
+            ],
+          },
+        },
+      });
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor(gaveUpBody), response);
+
+      expect(response.ok).toHaveBeenCalledWith({
+        body: { acknowledged: true, settledByCap: true, keptHit: false, recorded: true },
+      });
+    });
+
+    it.each([
+      ['counted on a report that is not settled', 'updated', true],
+      ['hit a report that was already settled', 'noop', false],
+    ])('reports recorded when the attempt %s', async (_name, result, recorded) => {
+      const { handler, context, asInternalUser } = makeDeps();
+      asInternalUser.update.mockResolvedValue({
+        result,
+        get: {
+          _source: {
+            evidence: [{ space_id: 'default', coverage_pending: recorded, hunt_retry_count: 1 }],
+          },
+        },
+      });
+      const response = httpServerMock.createResponseFactory();
+
+      await handler(context, requestFor(gaveUpBody), response);
+
+      expect(response.ok).toHaveBeenCalledWith({
+        body: { acknowledged: true, settledByCap: false, keptHit: false, recorded },
+      });
+    });
+  });
+
+  it('reports keptHit when the attempt retired a report that keeps an earlier hit', async () => {
+    const { handler, context, asInternalUser } = makeDeps();
+    asInternalUser.update.mockResolvedValue({
+      get: {
+        _source: {
+          evidence: [
+            {
+              space_id: 'default',
+              coverage_pending: false,
+              hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS,
+              last_hunt_status: 'hit',
+            },
+          ],
+        },
+      },
+    });
+    const response = httpServerMock.createResponseFactory();
+
+    await handler(
+      context,
+      requestFor({
+        hasConfirmedHit: false,
+        completeness: 'incomplete_retryable',
+        totalHits: 0,
+        gaveUp: true,
+      }),
+      response
+    );
+
+    expect(response.ok).toHaveBeenCalledWith({
+      body: { acknowledged: true, settledByCap: true, keptHit: true, recorded: true },
+    });
   });
 
   it('passes the gap reasons through, so an environment gap does not count toward the retry bound', async () => {

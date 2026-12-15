@@ -49,6 +49,7 @@ export const RulesListPage = () => {
     confirmationModal,
     openCreateFlyout,
     openCreateBuilderFlyout,
+    openCreateFromTemplateFlyout,
     openEditFlyout,
     openCloneFlyout,
     isOpen: isAuthoringFlyoutOpen,
@@ -80,14 +81,18 @@ export const RulesListPage = () => {
     closeCreateOptionsFlyout();
     navigateToSequenceBuilder();
   }, [closeCreateOptionsFlyout, navigateToSequenceBuilder]);
-  const onCreateThresholdRuleFromOptionsFlyout = useCallback(() => {
-    openCreateBuilderFlyout('threshold');
-  }, [openCreateBuilderFlyout]);
+  const onCreateBuilderRule = useCallback(
+    (type: string) => {
+      openCreateBuilderFlyout(type);
+    },
+    [openCreateBuilderFlyout]
+  );
+
   const emptyState = canWrite ? (
     <RuleCreateOptionsPanel
       onCreateEsqlRule={openCreateFlyout}
       onCreateWithAgent={navigateToAgentBuilder}
-      onCreateThresholdRule={onCreateThresholdRuleFromOptionsFlyout}
+      onCreateBuilderRule={onCreateBuilderRule}
     />
   ) : (
     <EuiEmptyPrompt
@@ -189,8 +194,9 @@ export const RulesListPage = () => {
           onClose={handlePickerClose}
           onCreateEsqlRule={openCreateFlyout}
           onCreateWithAgent={onCreateWithAgentFromOptionsFlyout}
-          onCreateThresholdRule={onCreateThresholdRuleFromOptionsFlyout}
+          onCreateBuilderRule={onCreateBuilderRule}
           onBuildSequence={showBuildSequence ? onBuildSequenceFromOptionsFlyout : undefined}
+          onSelectTemplate={openCreateFromTemplateFlyout}
           showSearch
         />
       ) : null}

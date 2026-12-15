@@ -10,12 +10,23 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
 import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
+import {
+  MAINTENANCE_CONFIDENCE_LEVELS,
+  MAINTENANCE_CONFLICT_POLICIES,
+  MAINTENANCE_CONFLICT_RESOLUTIONS,
+  MAINTENANCE_TIE_POLICIES,
+} from '../dreaming';
 import { rejectedItemSchema } from './apply_dream_changes';
 import {
   MAINTENANCE_BATCH_SIZE,
+  MAX_BATCH_RELATED,
+  MAX_MAINTENANCE_BATCHES,
   MAX_MAINTENANCE_LISTED_CHANGES,
+  MAX_MAINTENANCE_REASON_LENGTH,
   maintenanceBatchSchema,
   maintenanceChangeSchema,
+  maintenancePendingReviewSchema,
+  maintenanceHeldBackSchema,
 } from './gather_maintenance';
 import {
   aiIndexIdSchema,
@@ -27,7 +38,7 @@ import {
 export const APPLY_MAINTENANCE_CHANGES_STEP_ID = 'context-engine.applyMaintenanceChanges' as const;
 
 const MAX_CHANGES = MAINTENANCE_BATCH_SIZE * 5;
-export const MAX_MAINTENANCE_REASON_LENGTH = 1024;
+const MAX_PLANNED_IDS = MAX_MAINTENANCE_BATCHES * MAX_BATCH_RELATED * 2;
 
 const idSchema = lazySchema(() => z.string().min(1).max(MAX_KI_ID_LENGTH));
 const reasonSchema = lazySchema(() => z.string().max(MAX_MAINTENANCE_REASON_LENGTH));
@@ -50,6 +61,9 @@ export const maintenanceContradictionSchema = lazySchema(() =>
   z.object({
     ids: z.tuple([idSchema, idSchema]),
     label: z.enum(['changed', 'conflict']),
+    confidence: z
+      .enum(MAINTENANCE_CONFIDENCE_LEVELS)
+      .describe('How sure the model is that the two facts contradict and match this label'),
     content: contentSchema
       .optional()
       .describe('With changed: what the newer fact says, now that it replaces the older'),
@@ -114,6 +128,33 @@ export const applyMaintenanceChangesInputSchema = lazySchema(() =>
       .boolean()
       .optional()
       .describe('Check and resolve the changes and report what they would do, without writing'),
+    planned_ids: z
+      .array(idSchema)
+      .max(MAX_PLANNED_IDS)
+      .optional()
+      .describe(
+        'Items earlier batches of the run already change. A change that names only these repeats one and is left out'
+      ),
+    conflict_resolution: z
+      .enum(MAINTENANCE_CONFLICT_RESOLUTIONS)
+      .optional()
+      .describe(
+        'Override the AI index slider preset controlling whether contradictions auto-settle or go to review'
+      ),
+    conflict_policy: z
+      .enum(MAINTENANCE_CONFLICT_POLICIES)
+      .optional()
+      .describe('Override which contradiction labels may auto-settle'),
+    min_confidence: z
+      .enum(MAINTENANCE_CONFIDENCE_LEVELS)
+      .optional()
+      .describe('Override the minimum model confidence required to auto-settle a contradiction'),
+    on_tie: z
+      .enum(MAINTENANCE_TIE_POLICIES)
+      .optional()
+      .describe(
+        'Override whether tied contradictions route to needs_review or break ties deterministically'
+      ),
   })
 );
 
@@ -124,9 +165,30 @@ export const applyMaintenanceChangesOutputSchema = lazySchema(() =>
     needs_review: z
       .array(maintenanceChangeSchema)
       .describe('Changes not made because a person must decide, each with why'),
+    review_items: z
+      .array(maintenancePendingReviewSchema)
+      .max(MAX_MAINTENANCE_LISTED_CHANGES)
+      .describe(
+        'Grouped conflicts and merges left for a person to review, with proposed resolutions'
+      ),
     rejected: z.array(rejectedItemSchema).describe('Changes that broke a rule, each with why'),
+    held_back: z
+      .array(maintenanceHeldBackSchema)
+      .max(1)
+      .describe('The changes of a batch held back because the model would remove too many items'),
+    removals: z
+      .number()
+      .describe('Items the model removed, or would: those absorbed by merges and conflict losers'),
     plans: z
-      .array(z.object({ batch: maintenanceBatchSchema, changes: maintenanceChangeSetSchema }))
+      .array(
+        z.object({
+          batch: maintenanceBatchSchema,
+          changes: maintenanceChangeSetSchema,
+          rejected: z
+            .array(rejectedItemSchema)
+            .describe('Changes the plan rejected that applying it will not see again'),
+        })
+      )
       .max(1)
       .optional()
       .describe(
@@ -167,6 +229,8 @@ export const applyMaintenanceChangesStepCommonDefinition: CommonStepDefinition<
           'one; two that conflict keep the one seen last, and the other is tombstoned. Items a ' +
           'person edited keep their text and are never tombstoned; a change that would need ' +
           'either is listed for review. Every item must belong to the batch and its audience. ' +
+          'A merge that would absorb more than 3 items is listed for review, and a batch whose ' +
+          'changes would remove more than half its items, and at least 4, is held back whole. ' +
           'With plan_only, nothing is written.',
       }
     ),
