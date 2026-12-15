@@ -120,14 +120,18 @@ const periodFilter = (
   },
 });
 
-/** Probe retention before replacing a valid current summary with an event comparison. */
+/**
+ * Probe retention before replacing a valid current summary with an event comparison. It reads the
+ * logs unless `index` says otherwise.
+ */
 export const firstBrowserEvent = async (
   { esClient, ...application }: Omit<ApplicationSearch, 'start' | 'end'>,
-  through: number
+  through: number,
+  index: string = application.indices.telemetryLogs
 ): Promise<number | undefined> => {
   try {
     const { hits } = await esClient.search('get_first_browser_event', {
-      ...otelSearchDefaults(application.indices.telemetryLogs),
+      ...otelSearchDefaults(index),
       size: 1,
       _source: false,
       query: periodFilter(application, 0, through + 1),
@@ -162,10 +166,36 @@ const getEventsCoverage = async ({
   ) {
     return undefined;
   }
-  // The first event of the application, not of the query: it says how far the events reach.
-  const first = await firstBrowserEvent({ esClient, ...application, kuery: undefined }, end);
+  // The first event of the application, not of the query: it says how far the events reach. The
+  // KPIs count the sessions of the logs and the traces, so the events reach as far as either does.
+  const first = await firstBrowserEvent(
+    { esClient, ...application, kuery: undefined },
+    end,
+    `${application.indices.telemetryLogs},${application.indices.traces}`
+  );
   return first !== undefined && first <= start ? undefined : { from: first ?? null };
 };
+
+const COMPARED_KPIS = [
+  'sessions',
+  'errorFreeSessions',
+  'pageLoads',
+  'loadTime',
+  'jsErrors',
+  'failedHttpRequests',
+  'requestLatency',
+] as const;
+
+/**
+ * Events that start after the time range hold nothing of the period before it, which is not zero
+ * sessions or page loads: no comparison, as with summaries that don't reach it.
+ */
+const withoutPrevious = (
+  kpis: Omit<ApplicationOverviewKpisResponse, 'discover'>
+): Omit<ApplicationOverviewKpisResponse, 'discover'> => ({
+  ...kpis,
+  ...Object.fromEntries(COMPARED_KPIS.map((kpi) => [kpi, toComparedValue(kpis[kpi].value, null)])),
+});
 
 /** Without events there is nothing to count, which is not zero sessions, page loads or errors. */
 const withoutCounts = (
@@ -339,8 +369,9 @@ export const getOtelOverviewKpis = async ({
     getEventsCoverage(search),
   ]);
   const compared = comparePeriodKpis(current, previous, percentile);
+  const covered = eventsCoverage ? withoutPrevious(compared) : compared;
   return {
-    ...(eventsCoverage?.from === null ? withoutCounts(compared) : compared),
+    ...(eventsCoverage?.from === null ? withoutCounts(covered) : covered),
     ...(eventsCoverage && { eventsCoverage }),
     discover: overviewDiscoverQueries({
       serviceName: application.serviceName,

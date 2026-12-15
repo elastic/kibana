@@ -1383,9 +1383,11 @@ are skipped in the average; missing coverage is not a measured zero. Missing his
 triggers a regression report. Worst pages still require events.
 
 When a page filter or a KQL query makes a request read events although the summaries reach its
-range, the KPI route looks for the application's first event (without the query, as it says how
-far the events reach). If it is later than the start of the range, the response has
-`eventsCoverage.from`, and the Overview says that the values leave out the time before it. Without
+range, the KPI route looks for the application's first event in the logs and the traces, which the
+KPIs count (without the query, as it says how far the events reach). If it is later than the start
+of the range, the response has `eventsCoverage.from`, the Overview says that the values leave out
+the time before it, and no KPI has a previous value or a delta: the period before holds no events,
+which is not zero. Without
 any event, `from` is `null` and the sessions, page loads and JS errors are `null`, not zero. Events
 reaching back to the start of the range, or summaries that don't reach it, add no field and no
 search. Only the KPI row carries this, and the notice covers the whole page.

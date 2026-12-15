@@ -596,11 +596,25 @@ describe('getOtelOverviewKpis', () => {
         const kpis = await getOtelOverviewKpis({ esClient, ...eventsRange });
 
         expect(kpis.eventsCoverage).toEqual({ from: 2 * DAY + HOUR });
-        expect(kpis.sessions).toEqual({ value: 40, previous: 32, delta: 8 });
+        expect(kpis.sessions).toEqual({ value: 40, previous: null, delta: null });
+        // The period before the events is no measured zero: no comparison, whatever the KPI.
+        expect(kpis.pageLoads).toEqual({ value: 120, previous: null, delta: null });
+        expect(kpis.loadTime).toEqual({ value: 1800, previous: null, delta: null });
         // The first event of the application, not the first one that matches the query.
         const [[probe]] = client.search.mock.calls;
         expect(JSON.stringify(probe?.query)).not.toContain('/checkout');
         expect(JSON.stringify(probe?.query)).toContain('storefront-web');
+      });
+
+      it('looks for the first event in the traces too, which the sessions are counted from', async () => {
+        const { client, esClient } = setup();
+        client.search.mockResolvedValue({ hits: { hits: [{ sort: [String(DAY)] }] } } as never);
+        mockKpis(client, EVENT_ROWS, DAY);
+
+        await getOtelOverviewKpis({ esClient, ...eventsRange });
+
+        const [[probe]] = client.search.mock.calls;
+        expect(probe?.index).toBe(`${LOCAL_INDICES.telemetryLogs},${LOCAL_INDICES.traces}`);
       });
 
       it('has no counts, not zeros, when there are no events at all', async () => {
