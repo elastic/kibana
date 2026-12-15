@@ -452,11 +452,13 @@ unchanged; consolidating it with investigation-owned notifications remains follo
 
 ## Unexpected termination reconciliation
 
-Nightshift installs `system-nightshift-investigation-failure-sweep-<spaceId>` when the space is
-onboarded or an investigation is created. The managed copy is enabled using the caller's normal
-Workflows scheduling authorization and retains that scheduler identity. Installation failure is
-logged without failing investigation creation; a subsequent enable/start attempts setup again.
-Existing spaces acquire the sweep on their next onboarding enable or investigation creation.
+Enabling Nightshift in a space installs `system-nightshift-investigation-failure-sweep-bound-<spaceId>`
+with the other bound workflows, so it runs as the agent service account and a failed install fails
+the enable. A space enabled before the sweep was bound keeps the earlier per-space copy,
+`system-nightshift-investigation-failure-sweep-<spaceId>`, which runs as the user who enabled it. Kibana
+removes that copy at startup, and starting an investigation installs it again while the space has no
+bound sweep. Settings shows a warning in such a space until an administrator with `manage_security`
+enables Nightshift again, which installs the bound sweep and removes the earlier copy.
 
 The sweep runs every five minutes with a four-minute workflow timeout and drops overlapping runs.
 This budget covers execution reads, context persistence, and notifications; the sweep never invokes

@@ -5,316 +5,398 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { css } from '@emotion/react';
+import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
-  EuiAccordion,
   EuiBadge,
+  EuiBasicTable,
+  EuiButtonIcon,
+  EuiCode,
   EuiCodeBlock,
-  EuiDescriptionList,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
+  EuiPanel,
   EuiSpacer,
   EuiText,
-  EuiTitle,
-  useGeneratedHtmlId,
+  EuiToolTip,
+  useEuiTheme,
 } from '@elastic/eui';
 import { KbnInfoCallout } from '@kbn/ui-callout';
-import type { IdentityNoneReason } from '../../../common/identity';
+import type { DependencyGraph, DependencyGraphEdge } from '../../../common/dependency_map';
 import type {
   IdentityReplay,
-  IdentityScenarioResult,
   JudgeCaseReplayEntry,
   JudgeCaseReplayResponse,
 } from '../../../common/judge_case_replay';
 
-const STATUS_COLOR = {
-  found: 'success',
-  empty: 'default',
-  error: 'danger',
-  skipped: 'warning',
-} as const;
-
 const STATUSES = ['found', 'empty', 'error', 'skipped'] as const;
 
-// TEMPORARY (debugging view until #2080): colors of the comparison with normal.
-const BASELINE_COLOR = {
-  above_normal: 'danger',
-  within_normal: 'success',
-  warming_up: 'warning',
-  not_compared: 'default',
+interface FactItem {
+  label: string;
+  value: React.ReactNode;
+  isId?: boolean;
+  note?: string;
+  'data-test-subj'?: string;
+}
+
+interface FactsProps {
+  items: FactItem[];
+  'data-test-subj'?: string;
+}
+
+function Facts({ items, 'data-test-subj': dataTestSubj }: FactsProps) {
+  const { euiTheme } = useEuiTheme();
+  const grid = css({
+    display: 'grid',
+    gridTemplateColumns: 'minmax(7em, max-content) 1fr',
+    columnGap: euiTheme.size.l,
+    rowGap: euiTheme.size.xs,
+    alignItems: 'baseline',
+    overflowWrap: 'anywhere',
+  });
+
+  return (
+    <EuiText size="xs" data-test-subj={dataTestSubj}>
+      <div css={grid}>
+        {items.map(({ label, value, isId, note, 'data-test-subj': itemTestSubj }) => (
+          <React.Fragment key={label}>
+            <EuiText size="xs" color="subdued">
+              {label}
+            </EuiText>
+            <div data-test-subj={itemTestSubj}>
+              {isId ? <EuiCode transparentBackground>{value}</EuiCode> : value}
+              {note && (
+                <EuiText size="xs" color="subdued">
+                  {note}
+                </EuiText>
+              )}
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
+    </EuiText>
+  );
+}
+
+const getSeriesItems = ({ series }: { series: IdentityReplay['series'] }): FactItem[] => [
+  {
+    label: 'Signal',
+    value: `${series.status} · ${series.role} · value ${series.value ?? 'none'}`,
+  },
+  { label: 'Strategy', value: series.strategy },
+  { label: 'Source', value: series.source_id ?? 'none', isId: true },
+  { label: 'Fingerprint', value: series.fingerprint, isId: true },
+  { label: 'Group hash', value: series.group_hash, isId: true },
+];
+
+interface EdgeColumnProps {
+  title: string;
+  empty: string;
+  edges: DependencyGraphEdge[];
+  'data-test-subj': string;
+}
+
+function EdgeColumn({ title, empty, edges, 'data-test-subj': dataTestSubj }: EdgeColumnProps) {
+  return (
+    <EuiPanel hasBorder hasShadow={false} paddingSize="s" data-test-subj={dataTestSubj}>
+      <EuiText size="xs" color="subdued">
+        {title}
+      </EuiText>
+      <EuiSpacer size="xs" />
+      {edges.length === 0 ? (
+        <EuiText size="xs" color="subdued">
+          <em>{empty}</em>
+        </EuiText>
+      ) : (
+        <EuiFlexGroup direction="column" gutterSize="xs">
+          {edges.map(({ source, target, kind, corroborated }) => (
+            <EuiFlexItem key={`${source}>${target}`} grow={false}>
+              <EuiText size="xs">
+                {source} → {target}{' '}
+                <EuiBadge color="hollow">{corroborated ? `${kind}, corroborated` : kind}</EuiBadge>
+              </EuiText>
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
+      )}
+    </EuiPanel>
+  );
+}
+
+const NO_EDGE_TEXT = {
+  inTopology: 'No edge in the KI topology. Unproven, not "no dependencies".',
+  notInTopology:
+    'No service node with this exact name in the KI topology; the topology may spell it differently.',
 } as const;
 
-const NONE_REASON_TEXT: Record<IdentityNoneReason, string> = {
-  no_owner: 'No event holds this series.',
-  pending_owner: 'A pending event holds this series, so nothing is reopened or continued.',
-  not_breached: 'The signal is not a breach.',
-  stale_bucket:
-    'The signal is older than the last observation of this series, so nothing is reopened.',
-  supporting_cannot_reopen: 'A supporting signal never reopens an inactive event.',
-  unknown_status: 'An event holds this series with a status identity does not know.',
-};
-
-/** The reason of a `none`, in a few words, for the badge. */
-const NONE_REASON_SHORT: Record<IdentityNoneReason, string> = {
-  no_owner: 'no event',
-  pending_owner: 'pending event',
-  not_breached: 'not a breach',
-  stale_bucket: 'stale bucket',
-  supporting_cannot_reopen: 'supporting signal',
-  unknown_status: 'unknown status',
-};
-
-/** What the engine does with the signal, in words, and the badge that says it. */
-const getVerdict = ({
-  result,
-}: IdentityScenarioResult): {
-  label: string;
-  color: 'success' | 'primary' | 'warning' | 'default';
-  explanation: string;
-} => {
-  switch (result.outcome) {
-    case 'continue':
-      return {
-        label: 'Continues the event',
-        color: 'success',
-        explanation: `The signal updates its member of the event: value ${result.patch.value ?? 'unchanged (older bucket)'}, peak ${result.patch.peak_value}.`,
-      };
-    case 'new_episode':
-      return result.held
-        ? {
-            label: 'Held by dismissal',
-            color: 'warning',
-            explanation: `The event was dismissed, so the caller must not open an episode until the dismissal hold decides. Recorded values: ${JSON.stringify(
-              result.values
-            )}.`,
-          }
-        : {
-            label: 'Opens a new episode',
-            color: 'primary',
-            explanation: 'The event was inactive, so it starts a new episode of the same event.',
-          };
-    case 'none':
-      return {
-        label: `No event action · ${NONE_REASON_SHORT[result.reason]}`,
-        color: 'default',
-        explanation: NONE_REASON_TEXT[result.reason],
-      };
-  }
-};
-
-/**
- * One scenario, drawn like a case row: the situation on the left, what the engine does on the
- * right, and the details when the row opens.
- */
-interface ScenarioRowProps {
-  scenario: IdentityScenarioResult;
+interface DependenciesViewProps {
+  dependencies: DependencyGraph;
 }
 
-function ScenarioRow({ scenario }: ScenarioRowProps) {
-  const accordionId = useGeneratedHtmlId({
-    prefix: 'nightshiftDetectionInspectorIdentityScenario',
-  });
-  const { result, given } = scenario;
-  const verdict = getVerdict(scenario);
-
+function DependenciesView({
+  dependencies: { root, edges, in_topology: inTopology, omitted_edges: omittedEdges },
+}: DependenciesViewProps) {
   return (
-    <EuiAccordion
-      id={accordionId}
-      buttonContent={
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiText size="s">{scenario.scenario}</EuiText>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiIcon type="sortRight" color="subdued" aria-hidden="true" />
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiBadge color={verdict.color}>{verdict.label}</EuiBadge>
-          </EuiFlexItem>
-          {result.outcome !== 'none' && (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color="hollow">
-                {result.event.event_id} · {result.event.status}
-              </EuiBadge>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      }
-      paddingSize="s"
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems="stretch"
+      responsive={false}
+      data-test-subj="nightshiftDetectionInspectorCaseDependencies"
     >
-      <EuiDescriptionList
-        compressed
-        type="column"
-        listItems={[
-          { title: 'What happens', description: verdict.explanation },
-          {
-            title: 'Events given',
-            description:
-              given.length === 0
-                ? 'None: no event holds the series.'
-                : given.map((line) => <div key={line}>{line}</div>),
-          },
-          {
-            title: 'Returned',
-            description: result.outcome === 'none' ? `none · ${result.reason}` : result.outcome,
-          },
-        ]}
-      />
-    </EuiAccordion>
-  );
-}
-
-/** A fingerprint or source id is one long token: wrap it instead of widening the page. */
-const wrapLongValues = css({ overflowWrap: 'anywhere' });
-
-/** Temporary: what `resolveIdentity` returns for the signal against synthetic events. */
-interface IdentityScenariosProps {
-  identity: IdentityReplay;
-}
-
-function IdentityScenarios({ identity }: IdentityScenariosProps) {
-  const { series, scenarios } = identity;
-  // The groups, in the order their first scenario comes.
-  const groups = [...new Set(scenarios.map(({ group }) => group))].map((group) => ({
-    group,
-    items: scenarios.filter((scenario) => scenario.group === group),
-  }));
-
-  return (
-    <div data-test-subj="nightshiftDetectionInspectorIdentity">
-      <EuiText size="s">
-        <strong>What the engine does with this signal</strong>
-      </EuiText>
-      <EuiText size="xs" color="subdued">
-        For each row, this signal is checked as if its series already belonged to an event in that
-        state. The signal is the same every time and only the event changes, so the rows are
-        what-ifs, not a timeline.
-      </EuiText>
-      <EuiSpacer size="s" />
-      <EuiText size="xs" color="subdued" css={wrapLongValues}>
-        <p>
-          Signal: {series.status} · {series.role} · value {series.value ?? 'none'}
-          <br />
-          Series: {series.strategy} · source {series.source_id ?? 'none'} · fingerprint{' '}
-          {series.fingerprint}
-          <br />
-          group_hash {series.group_hash}
-        </p>
-      </EuiText>
-      {groups.map(({ group, items }) => (
-        <React.Fragment key={group}>
-          <EuiSpacer size="m" />
-          <EuiTitle size="xxs">
-            <h4>{group}</h4>
-          </EuiTitle>
+      <EuiFlexItem>
+        <EdgeColumn
+          title="Depended on by (upstream)"
+          empty="Nothing depends on it"
+          edges={edges.filter(({ direction }) => direction === 'upstream')}
+          data-test-subj="nightshiftDetectionInspectorCaseUpstream"
+        />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false} css={{ justifyContent: 'center' }}>
+        <EuiIcon type="sortRight" color="subdued" aria-hidden="true" />
+      </EuiFlexItem>
+      <EuiFlexItem>
+        <EuiPanel color="primary" hasShadow={false} paddingSize="s">
+          <EuiText size="xs" color="subdued">
+            Service
+          </EuiText>
           <EuiSpacer size="xs" />
-          {items.map((scenario) => (
-            <ScenarioRow key={scenario.scenario} scenario={scenario} />
-          ))}
-        </React.Fragment>
-      ))}
-      <EuiSpacer size="m" />
-    </div>
+          <EuiText size="s">
+            <strong data-test-subj="nightshiftDetectionInspectorCaseDependenciesRoot">
+              {root}
+            </strong>
+          </EuiText>
+          {edges.length === 0 && inTopology !== undefined && (
+            <>
+              <EuiSpacer size="xs" />
+              <EuiText
+                size="xs"
+                color={inTopology ? 'warning' : 'danger'}
+                data-test-subj="nightshiftDetectionInspectorCaseNoEdge"
+              >
+                {inTopology ? NO_EDGE_TEXT.inTopology : NO_EDGE_TEXT.notInTopology}
+              </EuiText>
+            </>
+          )}
+          {omittedEdges ? (
+            <EuiText size="xs" color="subdued">
+              {omittedEdges} more edges not shown.
+            </EuiText>
+          ) : null}
+        </EuiPanel>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false} css={{ justifyContent: 'center' }}>
+        <EuiIcon type="sortRight" color="subdued" aria-hidden="true" />
+      </EuiFlexItem>
+      <EuiFlexItem>
+        <EdgeColumn
+          title="Depends on (downstream)"
+          empty="No dependency"
+          edges={edges.filter(({ direction }) => direction === 'downstream')}
+          data-test-subj="nightshiftDetectionInspectorCaseDownstream"
+        />
+      </EuiFlexItem>
+    </EuiFlexGroup>
   );
 }
 
-interface CaseEntryViewProps {
+interface CaseItem {
+  key: string;
   entry: JudgeCaseReplayEntry;
 }
 
-function CaseEntryView({ entry }: CaseEntryViewProps) {
-  const accordionId = useGeneratedHtmlId({ prefix: 'nightshiftDetectionInspectorCase' });
-  const heading = (
-    <EuiText size="s">
-      <strong>{entry.title}</strong> ·{' '}
-      {entry.age_minutes === undefined ? 'age unknown' : `${entry.age_minutes} min old`}
-      {entry.baseline && (
-        <>
-          {' · '}
-          <EuiBadge
-            color={BASELINE_COLOR[entry.baseline.comparison]}
-            data-test-subj="nightshiftDetectionInspectorCaseBaseline"
-          >
-            {entry.baseline.comparison}
-          </EuiBadge>{' '}
-          {entry.baseline.reason}
-        </>
-      )}
-    </EuiText>
-  );
+const formatIdentityOutcome = (identity: IdentityReplay | undefined): string | undefined => {
+  const result = identity?.result;
+  if (!result) {
+    return undefined;
+  }
+  return result.outcome === 'none' ? `none (${result.reason})` : result.outcome;
+};
 
+const formatEvidenceStatus = (counts: Record<(typeof STATUSES)[number], number>): string => {
+  const parts = STATUSES.filter((status) => counts[status] > 0).map(
+    (status) => `${counts[status]} ${status}`
+  );
+  return parts.length > 0 ? parts.join(', ') : 'none';
+};
+
+const formatDependencies = (dependencies?: DependencyGraph): string =>
+  dependencies
+    ? `${dependencies.coverage}${dependencies.reason ? ` (${dependencies.reason})` : ''} · ${
+        dependencies.edges.length
+      } edges`
+    : '-';
+
+interface CaseDetailsProps {
+  entry: JudgeCaseReplayEntry;
+}
+
+function CaseDetails({ entry }: CaseDetailsProps) {
   if ('error' in entry) {
     return (
-      <div data-test-subj="nightshiftDetectionInspectorCase">
-        {heading}
-        <EuiText size="xs" color="danger">
-          {entry.error}
-        </EuiText>
-      </div>
+      <EuiText size="xs" color="danger" data-test-subj="nightshiftDetectionInspectorCaseError">
+        {entry.error}
+      </EuiText>
     );
   }
 
   const {
-    case: { signal },
     diagnostics: { budget, omitted, skipped_evidence: skippedEvidence },
   } = entry;
   const omittedTotal = Object.values(omitted).reduce((sum, count) => sum + count, 0);
   const skippedTotal = Object.values(skippedEvidence).reduce((sum, count) => sum + count, 0);
 
   return (
-    <div data-test-subj="nightshiftDetectionInspectorCase">
-      <EuiAccordion
-        id={accordionId}
-        arrowDisplay="right"
-        buttonContent={heading}
-        extraAction={
-          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
-            {STATUSES.map((status) => (
-              <EuiFlexItem grow={false} key={status}>
-                <EuiBadge color={STATUS_COLOR[status]}>
-                  {status} {entry.evidence_status[status]}
-                </EuiBadge>
-              </EuiFlexItem>
-            ))}
-            {signal.status === 'no_data' && (
-              <EuiFlexItem grow={false}>
-                <EuiBadge color="hollow">no_data</EuiBadge>
-              </EuiFlexItem>
-            )}
-            <EuiFlexItem grow={false}>
-              <EuiText
-                size="xs"
-                color="subdued"
-                data-test-subj="nightshiftDetectionInspectorCaseSize"
-              >
-                {entry.size_chars} chars · evidence {budget.evidence_chars}/
-                {budget.max_evidence_chars}
-                {budget.over_budget ? ' · over budget' : ''} · omitted {omittedTotal} · evidence
-                skipped {skippedTotal}
-              </EuiText>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        }
-        paddingSize="s"
-      >
-        {entry.identity && <IdentityScenarios identity={entry.identity} />}
-        <EuiCodeBlock language="json" fontSize="s" paddingSize="s" isCopyable>
-          {JSON.stringify(entry.case, null, 2)}
-        </EuiCodeBlock>
-      </EuiAccordion>
+    <div style={{ width: '100%' }}>
+      <Facts
+        data-test-subj="nightshiftDetectionInspectorSeries"
+        items={[
+          ...(entry.identity ? getSeriesItems({ series: entry.identity.series }) : []),
+          {
+            label: 'Identity',
+            value: `${formatIdentityOutcome(entry.identity) ?? 'unknown'} · case ${
+              entry.case.kind
+            }`,
+            note: 'No event holds the series: the replay has no events yet.',
+            'data-test-subj': 'nightshiftDetectionInspectorCaseIdentity',
+          },
+          ...(entry.baseline
+            ? [
+                {
+                  label: 'Comparison',
+                  value: entry.baseline.comparison,
+                  note: entry.baseline.reason,
+                },
+              ]
+            : []),
+          {
+            label: 'Evidence',
+            value: `${formatEvidenceStatus(entry.evidence_status)} · ${budget.evidence_chars}/${
+              budget.max_evidence_chars
+            } chars${budget.over_budget ? ' · over budget' : ''} · omitted ${omittedTotal} · evidence skipped ${skippedTotal}`,
+            'data-test-subj': 'nightshiftDetectionInspectorCaseSize',
+          },
+        ]}
+      />
+      {entry.dependencies && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="xs">
+            <strong>Dependencies</strong>
+          </EuiText>
+          <EuiSpacer size="xs" />
+          <DependenciesView dependencies={entry.dependencies} />
+          <EuiSpacer size="s" />
+          <EuiCodeBlock
+            language="json"
+            fontSize="s"
+            paddingSize="s"
+            isCopyable
+            overflowHeight={300}
+            data-test-subj="nightshiftDetectionInspectorCaseDependenciesJson"
+          >
+            {JSON.stringify(entry.dependencies, null, 2)}
+          </EuiCodeBlock>
+        </>
+      )}
+      <EuiSpacer size="s" />
+      <EuiText size="xs">
+        <strong>Case</strong>
+      </EuiText>
+      <EuiCodeBlock language="json" fontSize="s" paddingSize="s" isCopyable overflowHeight={400}>
+        {JSON.stringify(entry.case, null, 2)}
+      </EuiCodeBlock>
     </div>
   );
 }
 
-/** The replayed cases: per signal its title and age, its evidence counts and size, and the case as JSON. */
 interface CasesViewProps {
   result: JudgeCaseReplayResponse;
 }
 
 export function CasesView({ result }: CasesViewProps) {
   const { cases, reader } = result;
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
+
+  const items: CaseItem[] = cases.map((entry, index) => ({
+    key: `${entry.group_hash}:${entry.bucket_start}:${index}`,
+    entry,
+  }));
+
+  const toggleExpanded = (key: string) =>
+    setExpandedKeys((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(key)) {
+        next.add(key);
+      }
+      return next;
+    });
+
+  const columns: Array<EuiBasicTableColumn<CaseItem>> = [
+    {
+      name: 'Case',
+      render: ({ entry }: CaseItem) =>
+        !('error' in entry) && entry.case.signal.status === 'no_data'
+          ? `${entry.title} · no_data`
+          : entry.title,
+    },
+    {
+      name: 'Kind',
+      width: '8em',
+      render: ({ entry }: CaseItem) => ('error' in entry ? '-' : entry.case.kind),
+    },
+    {
+      name: 'Age',
+      width: '7em',
+      render: ({ entry }: CaseItem) =>
+        entry.age_minutes === undefined ? 'unknown' : `${entry.age_minutes} min`,
+    },
+    {
+      name: 'Comparison',
+      width: '9em',
+      render: ({ entry }: CaseItem) => entry.baseline?.comparison ?? '-',
+    },
+    {
+      name: 'Evidence',
+      width: '14em',
+      render: ({ entry }: CaseItem) =>
+        'error' in entry ? entry.error : formatEvidenceStatus(entry.evidence_status),
+    },
+    {
+      name: 'Dependencies',
+      width: '14em',
+      render: ({ entry }: CaseItem) => formatDependencies(entry.dependencies),
+    },
+    {
+      name: 'Size',
+      width: '8em',
+      render: ({ entry }: CaseItem) => ('error' in entry ? '-' : `${entry.size_chars} chars`),
+    },
+    {
+      width: '40px',
+      isExpander: true,
+      render: ({ key }: CaseItem) => {
+        const label = expandedKeys.has(key) ? 'Hide the case' : 'Show the case';
+        return (
+          <EuiToolTip content={label} disableScreenReaderOutput>
+            <EuiButtonIcon
+              data-test-subj="nightshiftDetectionInspectorCaseToggle"
+              aria-label={label}
+              iconType={expandedKeys.has(key) ? 'chevronSingleDown' : 'chevronSingleRight'}
+              onClick={() => toggleExpanded(key)}
+            />
+          </EuiToolTip>
+        );
+      },
+    },
+  ];
+
+  const itemIdToExpandedRowMap = Object.fromEntries(
+    items
+      .filter(({ key }) => expandedKeys.has(key))
+      .map(({ key, entry }) => [key, <CaseDetails entry={entry} />])
+  );
 
   return (
     <div data-test-subj="nightshiftDetectionInspectorCases">
@@ -328,18 +410,15 @@ export function CasesView({ result }: CasesViewProps) {
         for the cap
       </EuiText>
       <EuiSpacer size="s" />
-      {cases.length === 0 ? (
-        <EuiText size="s" color="subdued">
-          <p>The space has no stored signals.</p>
-        </EuiText>
-      ) : (
-        cases.map((entry, index) => (
-          <React.Fragment key={`${entry.group_hash}:${entry.bucket_start}:${index}`}>
-            <CaseEntryView entry={entry} />
-            <EuiSpacer size="s" />
-          </React.Fragment>
-        ))
-      )}
+      <EuiBasicTable
+        tableCaption="Cases replayed from the newest signals, newest first"
+        items={items}
+        itemId="key"
+        itemIdToExpandedRowMap={itemIdToExpandedRowMap}
+        columns={columns}
+        noItemsMessage="The space has no stored signals."
+        compressed
+      />
     </div>
   );
 }
