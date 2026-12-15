@@ -1107,7 +1107,10 @@ export interface CompactionSummary {
   summarized_round_count: number;
   /** When the summary was generated */
   created_at: string;
-  /** Estimated token count of the serialized summary */
+  /**
+   * Estimated token count of what the summary adds to the prompt: the serialized summary, and the
+   * notice that replays its `dynamic_tools` when it has any.
+   */
   token_count: number;
   /** Structured summary data */
   structured_data: CompactionStructuredData;
@@ -1118,9 +1121,10 @@ export interface CompactionSummary {
   covered_round_ids?: string[];
   /**
    * Definitions of the dynamic tools registered when the summary was generated, re-injected after
-   * it since it hides the tool results that first carried them. Snapshotted rather than read
-   * live so the rendered notice stays identical until the next compaction: a tool loaded later
-   * is seen through its own tool result. Absent when no dynamic tool was registered.
+   * it since it hides the attachment and `skill_loaded` events whose notices first carried them.
+   * Snapshotted rather than read live so the rendered notice stays identical until the next
+   * compaction: a tool made available later is described by the notice of its own event. Absent
+   * when no dynamic tool was registered.
    */
   dynamic_tools?: DynamicToolDefinition[];
   /**

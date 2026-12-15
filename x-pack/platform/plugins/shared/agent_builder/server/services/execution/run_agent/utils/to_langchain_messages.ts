@@ -107,9 +107,9 @@ export interface ConversationToLangchainOptions {
   compactionSummary?: CompactionSummary;
   /**
    * Definitions of the dynamic tools nothing in the history carries: after a compaction summary,
-   * the tools still available, since the summary hides the tool results that first carried them;
-   * without one, the tools bound to attachments no event announces. Rendered as a notice ahead of
-   * the history.
+   * the tools still available, since the summary hides the events whose notices first carried
+   * them; without one, the tools bound to attachments no event announces. Rendered as a notice
+   * ahead of the history.
    */
   dynamicToolDefinitions?: DynamicToolDefinition[];
   /** What the summary leaves visible (see `resolveVisibility`); everything by default. */

@@ -321,8 +321,9 @@ const visibleSummaryTokens = async ({
 /**
  * The definitions of the dynamic tools registered when the summary is generated. Taken once per
  * compaction so the notice rendered after the summary stays identical until the next one; a tool
- * loaded later is seen through its own tool result. A tool whose definition cannot be rendered is
- * left out rather than failing the compaction: it was undescribed before the summary too.
+ * made available later is described by the notice of its own event. A tool whose definition
+ * cannot be rendered is left out rather than failing the compaction: it was undescribed before the
+ * summary too.
  */
 const snapshotDynamicTools = async (
   toolManager: ToolManager | undefined,

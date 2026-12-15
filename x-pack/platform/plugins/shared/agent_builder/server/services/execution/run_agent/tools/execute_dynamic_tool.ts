@@ -53,7 +53,7 @@ Dynamic tools are not in your tool list: their definitions appear in the convers
   tags: [],
   configuration: {},
   readonly: false,
-  experimental: true,
+  experimental: false,
   getSchema: () => schema,
   execute: async ({ toolParams, toolCallId, onEvent, source, abortSignal }) => {
     // The provider already validated the outer shape; this only narrows the type.
