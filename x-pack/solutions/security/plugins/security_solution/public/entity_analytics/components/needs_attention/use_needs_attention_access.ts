@@ -6,13 +6,13 @@
  */
 
 import { useMemo } from 'react';
-import { APP_ID } from '../../../../../../common/constants';
-import { useKibana } from '../../../../../common/lib/kibana';
-import { useUserPrivileges } from '../../../../../common/components/user_privileges';
-import { useAlertsPrivileges } from '../../../../../detections/containers/detection_engine/alerts/use_alerts_privileges';
-import { useAnomalyPrivileges } from '../../../../api/hooks/use_anomaly_privileges';
-import { useMissingRiskEnginePrivileges } from '../../../../hooks/use_missing_risk_engine_privileges';
-import type { ReadAccess } from '../../entities_grid';
+import { APP_ID } from '../../../../common/constants';
+import { useKibana } from '../../../common/lib/kibana';
+import { useUserPrivileges } from '../../../common/components/user_privileges';
+import { useAlertsPrivileges } from '../../../detections/containers/detection_engine/alerts/use_alerts_privileges';
+import { useAnomalyPrivileges } from '../../api/hooks/use_anomaly_privileges';
+import { useMissingRiskEnginePrivileges } from '../../hooks/use_missing_risk_engine_privileges';
+import type { ReadAccess } from '../home/entities_grid';
 
 const ML_GET_JOBS_PRIVILEGE = 'ui:ml/canGetJobs';
 

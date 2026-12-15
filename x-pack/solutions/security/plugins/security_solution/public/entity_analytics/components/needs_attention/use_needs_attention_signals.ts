@@ -7,12 +7,12 @@
 
 import { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
-import type { TimeRange } from '../../../../../../common/entity_analytics/home/constants';
-import type { ReadAccess } from '../../entities_grid';
-import type { EntityFilters } from '../../entities_grid/common';
-import type { SignalCardData } from '../data';
-import { RISK_MOVER_MIN_SCORE_CHANGE } from '../queries/risk_history';
-import { getCountIssue } from '../tile_count_issue';
+import type { TimeRange } from '../../../../common/entity_analytics/home/constants';
+import type { ReadAccess } from '../home/entities_grid';
+import type { EntityFilters } from '../home/entities_grid/common';
+import type { SignalCardData } from '../home/needs_attention_tiles/data';
+import { RISK_MOVER_MIN_SCORE_CHANGE } from '../home/needs_attention_tiles/queries/risk_history';
+import { getCountIssue } from '../home/needs_attention_tiles/tile_count_issue';
 import {
   useAlertBasedTiles,
   useAlertBasedTilesDelta,
@@ -31,7 +31,7 @@ import {
   useTilesErrorNotice,
   useTilesLoadTelemetry,
   useTilesTimeoutNotice,
-} from '.';
+} from '../home/needs_attention_tiles/hooks';
 
 interface SignalSourceOptions {
   spaceId: string;
