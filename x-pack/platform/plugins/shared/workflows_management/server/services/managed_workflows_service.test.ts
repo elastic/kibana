@@ -107,6 +107,7 @@ const createDefinition = (
     version?: number;
     billable?: boolean;
     visibility?: ManagedWorkflowDefinition['visibility'];
+    callableFromUnmanaged?: true;
     yaml?: string;
     management?: Partial<ManagedWorkflowManagement>;
   } = {}
@@ -116,6 +117,7 @@ const createDefinition = (
   version: overrides.version ?? 1,
   billable: overrides.billable ?? false,
   visibility: overrides.visibility,
+  callableFromUnmanaged: overrides.callableFromUnmanaged,
   yaml: overrides.yaml ?? workflowYaml(),
   management: {
     ...defaultManagement,
@@ -749,6 +751,24 @@ describe('ManagedWorkflowsService', () => {
       expect(indexedDocument.managedVisibilityContexts).toEqual([
         getManagedWorkflowSelectorVisibilityContext('rule_action'),
         getManagedWorkflowSolutionVisibilityContext('security'),
+      ]);
+    });
+
+    it('lists a definition callable from unmanaged workflows in the workflow_execute selector', async () => {
+      const definition = createDefinition({
+        visibility: { selectors: ['rule_action'] },
+        callableFromUnmanaged: true,
+      });
+      mockManagedWorkflowDefinitions = [definition];
+      const { crudService, service } = createService();
+      crudService.getWorkflowDocumentWithVersion.mockResolvedValue(null);
+
+      await service.installManagedWorkflow(WORKFLOW_ID, { spaceId: SPACE_ID }, definition.pluginId);
+
+      const indexedDocument = getIndexedDocument(crudService);
+      expect(indexedDocument.managedVisibilityContexts).toEqual([
+        getManagedWorkflowSelectorVisibilityContext('rule_action'),
+        getManagedWorkflowSelectorVisibilityContext('workflow_execute'),
       ]);
     });
 

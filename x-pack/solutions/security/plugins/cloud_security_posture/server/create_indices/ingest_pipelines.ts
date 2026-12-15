@@ -21,6 +21,12 @@ export const scorePipelineIngestConfig: IngestPutPipelineRequest = {
         value: '{{_ingest.timestamp}}',
       },
     },
+    {
+      set: {
+        field: 'event.ingested',
+        value: '{{_ingest.timestamp}}',
+      },
+    },
   ],
   on_failure: [
     {
