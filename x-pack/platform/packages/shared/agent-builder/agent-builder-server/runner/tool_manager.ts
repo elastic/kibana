@@ -19,8 +19,6 @@ export type BrowserToolWithOrigin = BrowserApiToolMetadata & { origin: ToolOrigi
 export enum ToolManagerToolType {
   executable = 'executable',
   browser = 'browser',
-  /** Reachable only through the `execute_dynamic_tool` meta-tool; never bound to the model. */
-  dynamic = 'dynamic',
 }
 
 export interface ExecutableToolInput {
@@ -41,31 +39,18 @@ export type DynamicToolSource = 'attachments' | 'skills';
 export type DynamicTool = ExecutableToolWithOrigin & { source?: DynamicToolSource };
 
 /**
- * Tools reachable only through the `execute_dynamic_tool` meta-tool. They are not bound to the
+ * The dynamic tools a source provides now, replacing the ones it provided before. Dynamic tools
+ * are reachable only through the `execute_dynamic_tool` meta-tool. They are not bound to the
  * model, so `list()` does not include them; their definitions are written into the transcript
  * instead.
  */
-export interface DynamicToolInput {
-  type: ToolManagerToolType.dynamic;
-  source: DynamicToolSource;
-  tools: ExecutableToolWithOrigin | ExecutableToolWithOrigin[];
-  logger?: Logger;
-}
-
-/** The dynamic tools a source provides now, replacing the ones it provided before. */
 export interface SyncDynamicToolsInput {
   source: DynamicToolSource;
   tools: ExecutableToolWithOrigin[];
   logger?: Logger;
 }
 
-/** The dynamic tools a source no longer provides, by internal id. */
-export interface RemoveDynamicToolsInput {
-  source: DynamicToolSource;
-  toolIds: string[];
-}
-
-export type AddToolInput = ExecutableToolInput | BrowserToolInput | DynamicToolInput;
+export type AddToolInput = ExecutableToolInput | BrowserToolInput;
 
 /**
  * Interface for managing tools in the agent system.
@@ -87,13 +72,10 @@ export interface ToolManager {
   setMaxToolResultTokens(maxTokens: number): void;
 
   /**
-   * Adds tools to the tool manager.
-   * Supports executable tools, browser API tools and dynamic tools. A dynamic tool is reachable
-   * only through the `execute_dynamic_tool` meta-tool: adding an id again replaces the tool the
-   * same source added, and ids already bound natively are skipped, as the model calls those
-   * directly. An id two sources provide has the tool of the source that added it last. Use
-   * `getDynamicTool` to tell which ids landed in the registry.
-   * @param input - The tool input configuration (executable, browser or dynamic)
+   * Adds tools to the tool manager, bound natively to the model.
+   * Supports executable tools and browser API tools. Dynamic tools are registered with
+   * `syncDynamicTools`.
+   * @param input - The tool input configuration (executable or browser)
    */
   addTools(input: AddToolInput): Promise<void>;
 
@@ -123,7 +105,7 @@ export interface ToolManager {
    * if no such tool was registered for this run. Use with `Runner.runInternalTool`
    * to dispatch a tool from outside the LangChain graph (e.g. `exec_tool` in bash)
    * while still going through the standard hooks/telemetry pipeline.
-   * Resolves natively bound tools first, then tools added with a `DynamicToolInput`.
+   * Resolves natively bound tools first, then dynamic tools.
    */
   getExecutable(toolId: string): ExecutableTool | undefined;
 
@@ -134,42 +116,30 @@ export interface ToolManager {
   hasExecutableTool(toolId: string): boolean;
 
   /**
-   * Gets the internal tool IDs of the dynamic tools to persist: the ones a source other than the
-   * attachments provides, also when the attachments provide the id too. Not every registered id:
-   * use `listDynamicTools` for those.
-   * @returns array of internal tool IDs
-   */
-  getDynamicToolIds(): string[];
-
-  /**
-   * Returns a tool added with a `dynamic` input, or `undefined` for natively bound and unknown
-   * ids. For an id two sources provide, the tool of the source that added it last.
+   * Returns the dynamic tool registered under the given internal id, or `undefined` for natively
+   * bound and unknown ids. For an id two sources provide, the tool of the source that synced it
+   * last.
    */
   getDynamicTool(toolId: string): DynamicTool | undefined;
 
   /**
-   * Whether a tool added with a `dynamic` input is registered under the given internal id. False
-   * for natively bound and unknown ids.
+   * Whether a dynamic tool is registered under the given internal id. False for natively bound
+   * and unknown ids.
    */
   hasDynamicTool(toolId: string): boolean;
 
   /**
-   * Lists the tools added with a `dynamic` input, one per id.
+   * Lists the dynamic tools, one per id.
    */
   listDynamicTools(): DynamicTool[];
 
   /**
-   * Makes the dynamic tools of a source the given ones: registers them as `addTools` does, and
-   * removes the ones the source registered before and no longer provides. Tools of other sources
-   * stay: an id another source provides too stays registered, with that source's tool.
+   * Makes the dynamic tools of a source the given ones: registers them, and removes the ones the
+   * source registered before and no longer provides. Ids already bound natively are skipped, as
+   * the model calls those directly. Tools of other sources stay: an id another source provides
+   * too stays registered, with the tool of the source that synced it last.
    */
   syncDynamicTools(input: SyncDynamicToolsInput): void;
-
-  /**
-   * Removes the dynamic tools a source provides under the ids. An id another source provides too
-   * stays registered, with that source's tool. Natively bound and unknown ids are ignored.
-   */
-  removeDynamicTools(input: RemoveDynamicToolsInput): void;
 
   /**
    * Gets the summarizer function for a tool by its internal tool ID.

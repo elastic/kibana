@@ -164,7 +164,6 @@ describe('runDefaultAgentMode', () => {
     } as any);
 
     context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-    context.toolManager.getDynamicToolIds.mockReturnValue([]);
 
     getPendingTurnMock.mockReturnValue(undefined);
 
@@ -250,7 +249,6 @@ describe('runDefaultAgentMode', () => {
     } as any);
 
     context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-    context.toolManager.getDynamicToolIds.mockReturnValue([]);
 
     getPendingTurnMock.mockReturnValue(undefined);
 
@@ -292,7 +290,6 @@ describe('runDefaultAgentMode', () => {
       chatModel: {},
     } as any);
     context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-    context.toolManager.getDynamicToolIds.mockReturnValue([]);
     getPendingTurnMock.mockReturnValue(undefined);
     selectToolsMock.mockResolvedValue({ staticTools: [] });
     prepareConversationMock.mockResolvedValue({
@@ -365,7 +362,6 @@ describe('runDefaultAgentMode', () => {
         chatModel: {} as any,
       } as any);
       context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-      context.toolManager.getDynamicToolIds.mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
       selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
@@ -515,7 +511,6 @@ describe('runDefaultAgentMode', () => {
         chatModel: {} as any,
       } as any);
       context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-      context.toolManager.getDynamicToolIds.mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
       selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
@@ -582,7 +577,6 @@ describe('runDefaultAgentMode', () => {
         chatModel: {} as any,
       } as any);
       context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-      context.toolManager.getDynamicToolIds.mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
       selectToolsMock.mockResolvedValue({
         staticTools: staticToolIds.map((id) => ({ id })),
@@ -633,7 +627,6 @@ describe('runDefaultAgentMode', () => {
         chatModel: {} as any,
       } as any);
       context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-      context.toolManager.getDynamicToolIds.mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
       selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
@@ -692,7 +685,6 @@ describe('runDefaultAgentMode', () => {
         chatModel: {} as any,
       } as any);
       context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-      context.toolManager.getDynamicToolIds.mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
       selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
@@ -770,7 +762,6 @@ describe('runDefaultAgentMode', () => {
       chatModel: {} as any,
     } as any);
     context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-    context.toolManager.getDynamicToolIds.mockReturnValue([]);
     getPendingTurnMock.mockReturnValue(undefined);
     selectToolsMock.mockResolvedValue({ staticTools: [] });
     prepareConversationMock.mockResolvedValue({
@@ -809,7 +800,6 @@ describe('runDefaultAgentMode', () => {
       chatModel: {} as any,
     } as any);
     context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-    context.toolManager.getDynamicToolIds.mockReturnValue([]);
     getPendingTurnMock.mockReturnValue(undefined);
     selectToolsMock.mockResolvedValue({ staticTools: [] });
     prepareConversationMock.mockResolvedValue({
@@ -846,7 +836,6 @@ describe('runDefaultAgentMode', () => {
         chatModel: {} as any,
       } as any);
       context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-      context.toolManager.getDynamicToolIds.mockReturnValue([]);
       (context.attachmentStateManager.getAll as jest.Mock).mockReturnValue([]);
       getPendingTurnMock.mockReturnValue(undefined);
       selectToolsMock.mockResolvedValue({ staticTools: [] });
@@ -972,7 +961,6 @@ describe('runDefaultAgentMode', () => {
         chatModel: {} as any,
       } as any);
       context.toolManager.getToolIdMapping.mockReturnValue(new Map([['my_tool', 'my.tool']]));
-      context.toolManager.getDynamicToolIds.mockReturnValue([]);
       selectToolsMock.mockResolvedValue({ staticTools: [] });
       prepareConversationMock.mockResolvedValue({
         timeline: [],
@@ -1836,7 +1824,6 @@ describe('runDefaultAgentMode attachment bound tools', () => {
       chatModel: {} as any,
     } as any);
     context.toolManager.getToolIdMapping.mockReturnValue(new Map());
-    context.toolManager.getDynamicToolIds.mockReturnValue([]);
     (context.attachmentStateManager.drainChanges as jest.Mock).mockReturnValueOnce([
       { kind: 'added', attachment_id: 'a1', attachment_type: 'text', current_version: 1 },
     ]);

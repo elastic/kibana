@@ -22,9 +22,7 @@ import type {
   ExecutableToolInput,
   BrowserToolInput,
   DynamicTool,
-  DynamicToolInput,
   SyncDynamicToolsInput,
-  RemoveDynamicToolsInput,
 } from '@kbn/agent-builder-server/runner/tool_manager';
 import { ToolManagerToolType } from '@kbn/agent-builder-server/runner/tool_manager';
 import { browserToolsToLangchain } from '../../../tools/browser_tool_adapter';
@@ -72,10 +70,11 @@ export class ToolManager implements IToolManager {
   }
 
   /**
-   * Adds tools to the tool manager.
-   * Supports executable tools, browser API tools and dynamic tools (reachable only through the
-   * `execute_dynamic_tool` meta-tool, see `DynamicToolRegistry`).
-   * @param input - The tool input configuration (executable, browser or dynamic)
+   * Adds tools to the tool manager, bound natively to the model.
+   * Supports executable tools and browser API tools. Dynamic tools (reachable only through the
+   * `execute_dynamic_tool` meta-tool, see `DynamicToolRegistry`) are registered with
+   * `syncDynamicTools`.
+   * @param input - The tool input configuration (executable or browser)
    */
   public async addTools(input: AddToolInput): Promise<void> {
     let langchainTools: StructuredTool[];
@@ -88,9 +87,6 @@ export class ToolManager implements IToolManager {
       case ToolManagerToolType.browser:
         ({ langchainTools, idMappings } = this.convertBrowserTools(input));
         break;
-      case ToolManagerToolType.dynamic:
-        this.addDynamicTools(input);
-        return;
     }
 
     const logger = input.type === ToolManagerToolType.executable ? input.logger : undefined;
@@ -111,14 +107,6 @@ export class ToolManager implements IToolManager {
         this.toolIdMappings.set(name, toolId);
       }
     });
-  }
-
-  /**
-   * Removes the dynamic tools a source provides under the ids. An id another source provides too
-   * stays registered, with that source's tool. Natively bound and unknown ids are ignored.
-   */
-  public removeDynamicTools({ source, toolIds }: RemoveDynamicToolsInput): void {
-    this.dynamicToolRegistry.unregister(source, toolIds);
   }
 
   /**
@@ -204,22 +192,6 @@ export class ToolManager implements IToolManager {
     return this.dynamicToolRegistry.list();
   }
 
-  /**
-   * Gets the internal tool IDs of the dynamic tools to persist: the ones a source other than the
-   * attachments provides, also when an attachment's tool is the one registered under the id. The
-   * attachments' own tools are left out: each run registers them from the attachments active then.
-   * @returns array of internal tool IDs
-   */
-  public getDynamicToolIds(): string[] {
-    const persistedIds = new Set(
-      this.dynamicToolRegistry
-        .listEntries()
-        .filter(({ source }) => source !== 'attachments')
-        .map(({ id }) => id)
-    );
-    return persistedIds.values().toArray();
-  }
-
   private getMaxToolTokens(tool: ExecutableTool, dynamicToolId?: string): number {
     const innerTool = dynamicToolId ? this.getExecutable(dynamicToolId) : undefined;
     return innerTool?.maxResultTokens ?? tool.maxResultTokens ?? this.maxToolResultTokens;
@@ -274,12 +246,6 @@ export class ToolManager implements IToolManager {
       langchainTools: browserLangchainTools.tools,
       idMappings: browserLangchainTools.idMappings,
     };
-  }
-
-  private addDynamicTools({ source, tools, logger }: DynamicToolInput): void {
-    this.dynamicToolRegistry.register(
-      this.toDynamicTools({ source, tools: Array.isArray(tools) ? tools : [tools], logger })
-    );
   }
 
   /**

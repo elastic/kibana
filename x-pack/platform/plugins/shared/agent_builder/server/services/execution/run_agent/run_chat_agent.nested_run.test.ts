@@ -69,7 +69,6 @@ describe('runDefaultAgentMode started from inside another graph node (sub-agent 
     } as any);
     context.toolManager.list.mockReturnValue([]);
     context.toolManager.getToolIdMapping.mockReturnValue(new Map([['my_tool', 'my.tool']]));
-    context.toolManager.getDynamicToolIds.mockReturnValue([]);
     prepareConversationMock.mockResolvedValue({
       timeline: [],
       nextInput: { message: 'hello', attachments: [] },
