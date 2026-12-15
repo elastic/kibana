@@ -40,6 +40,7 @@ import {
   type EuiDataGridSorting,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { css } from '@emotion/react';
 import { useEntityDisplayName } from '@kbn/entity-centric-lab-flyout';
 import type { Entity, EntityCategoryId, EntityHealth } from './fake_entities';
 import { entityAlertBadgePresentation } from './entity_alert_badge';
@@ -414,7 +415,7 @@ const defaultVisibleIdsFor = (
 };
 
 const rowBucketKey = (category: EntityCategoryId, entity: Entity): BucketKey => {
-  const groupLabel = category === 'kubernetes' ? entity.subType ?? entity.type : entity.type;
+  const groupLabel = category === 'kubernetes' ? (entity.subType ?? entity.type) : entity.type;
   return bucketKeyFor(category, groupLabel);
 };
 
@@ -778,7 +779,7 @@ const sortValueFor = (entity: Entity, columnId: string, bucketKey: BucketKey): s
     case 'category':
       return categoryLabel(entity.category);
     case 'provider':
-      return entity.provider ? PROVIDER_LABEL[entity.provider] ?? entity.provider : '';
+      return entity.provider ? (PROVIDER_LABEL[entity.provider] ?? entity.provider) : '';
     case CLOUD_ACCOUNT_COLUMN_ID:
       return getCloudAccountDisplayLabel(entity).toLowerCase();
     case 'id':
@@ -855,7 +856,7 @@ const GridSectionHeader = ({
   nested?: boolean;
 }) => {
   const descriptor = getCategoryDescriptor(category);
-  const heading = nested && subTypeLabel ? subTypeLabel : descriptor?.label ?? category;
+  const heading = nested && subTypeLabel ? subTypeLabel : (descriptor?.label ?? category);
   return (
     <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
       <EuiFlexItem grow={false}>
@@ -901,6 +902,17 @@ const GridSectionHeader = ({
   );
 };
 
+/** Fills the cell so a badge sits on the vertical center when type is 12px. */
+const centeredCellCss = css`
+  display: flex;
+  align-items: center;
+  height: 100%;
+`;
+
+const CenteredCell = ({ children }: { readonly children: React.ReactNode }) => (
+  <span css={centeredCellCss}>{children}</span>
+);
+
 /** Column ids hidden in Phase 1 (alerts-first, no health concept). */
 const PHASE1_HIDDEN_COLUMN_IDS = new Set(['health', 'lastHealthChange']);
 
@@ -919,6 +931,12 @@ export const EntityDataGridSection = ({
 }: Props) => {
   const dataGridRef = useRef<EuiDataGridRefProps>(null);
   const phase = useVariation('phase') as PhaseVariation;
+  const tableFontSize = useVariation('tableFontSize') === 'medium' ? 'medium' : 'small';
+  const centerBadge = useCallback(
+    (badge: React.ReactNode) =>
+      tableFontSize === 'small' ? <CenteredCell>{badge}</CenteredCell> : badge,
+    [tableFontSize]
+  );
   const isPhase1 = phase === 'phase1';
   const { homogeneous: isHomogeneous, sharedMetricKey } = useMemo(
     () => tableMetricScope(category, rows),
@@ -931,7 +949,7 @@ export const EntityDataGridSection = ({
   const bucketKey = useMemo<BucketKey>(() => {
     if (!isHomogeneous) return `${category}:mixed`;
     const first = rows[0];
-    const groupLabel = category === 'kubernetes' ? first?.subType ?? first?.type : first?.type;
+    const groupLabel = category === 'kubernetes' ? (first?.subType ?? first?.type) : first?.type;
     return bucketKeyFor(category, groupLabel);
   }, [category, rows, isHomogeneous]);
   // Catalog used to draw metric cells. A single-type table uses its own key.
@@ -980,8 +998,8 @@ export const EntityDataGridSection = ({
   const columnStorageKey = sharedMetricKey
     ? `${category}:shared-metrics`
     : showTypeColumn && isHomogeneous
-    ? `${bucketKey}:with-type`
-    : bucketKey;
+      ? `${bucketKey}:with-type`
+      : bucketKey;
 
   const catalog = useMemo<CatalogColumn[]>(() => {
     const allColumns = [
@@ -1095,14 +1113,14 @@ export const EntityDataGridSection = ({
         case 'name':
           return <NameCell entity={entity} onSelectEntity={onSelectEntity} />;
         case 'health':
-          return (
+          return centerBadge(
             <EuiBadge color={HEALTH_BADGE_COLOR[entity.health]}>
               {HEALTH_LABEL[entity.health]}
             </EuiBadge>
           );
         case 'alerts': {
           const presentation = entityAlertBadgePresentation(entity);
-          return (
+          return centerBadge(
             <AlertStatusBadge
               color={presentation.color}
               label={alertBadgeLabel(entity)}
@@ -1123,7 +1141,7 @@ export const EntityDataGridSection = ({
         case 'environment':
         case 'team':
         case 'region':
-          return <EuiBadge color="hollow">{entity.tags[columnId]}</EuiBadge>;
+          return centerBadge(<EuiBadge color="hollow">{entity.tags[columnId]}</EuiBadge>);
         case 'lastHealthChange':
           return entity.lastHealthChange;
         case 'age':
@@ -1139,7 +1157,7 @@ export const EntityDataGridSection = ({
         case 'category':
           return categoryLabel(entity.category);
         case 'provider':
-          return entity.provider ? PROVIDER_LABEL[entity.provider] ?? entity.provider : '—';
+          return entity.provider ? (PROVIDER_LABEL[entity.provider] ?? entity.provider) : '—';
         case CLOUD_ACCOUNT_COLUMN_ID: {
           const label = getCloudAccountDisplayLabel(entity);
           if (!label) return '—';
@@ -1153,7 +1171,7 @@ export const EntityDataGridSection = ({
       }
       if (K8S_CONTEXT_KEYS.includes(columnId as K8sContextKey)) {
         const value = getK8sContextValue(entity, columnId as K8sContextKey);
-        return value ? <EuiBadge color="hollow">{value}</EuiBadge> : '—';
+        return value ? centerBadge(<EuiBadge color="hollow">{value}</EuiBadge>) : '—';
       }
       if (columnId.startsWith(METRIC_PREFIX)) {
         const metric = findMetric(
@@ -1180,13 +1198,21 @@ export const EntityDataGridSection = ({
       }
       return null;
     },
-    [sortedRows, onSelectEntity, onSelectEntityAlerts, bucketKey, metricCatalogKey, euiTheme]
+    [
+      sortedRows,
+      onSelectEntity,
+      onSelectEntityAlerts,
+      bucketKey,
+      metricCatalogKey,
+      euiTheme,
+      centerBadge,
+    ]
   );
 
   const descriptor = getCategoryDescriptor(category);
   const captionLabel = subTypeLabel
     ? `${descriptor?.label ?? category} · ${subTypeLabel}`
-    : descriptor?.label ?? category;
+    : (descriptor?.label ?? category);
 
   // When nested without a sub-type label the category header is already
   // rendered outside the panel — skip the in-panel duplicate.
@@ -1221,7 +1247,7 @@ export const EntityDataGridSection = ({
         columnVisibility={{ visibleColumns, setVisibleColumns }}
         rowCount={sortedRows.length}
         renderCellValue={renderCellValue}
-        gridStyle={getListGridStyle(density)}
+        gridStyle={getListGridStyle(density, tableFontSize)}
         sorting={{ columns: sortingColumns, onSort: setSortingColumns }}
         pagination={{
           pageIndex: safePageIndex,

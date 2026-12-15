@@ -28,9 +28,11 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
+  useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { AlertRow } from '@kbn/entity-centric-lab-flyout';
+import { pushFlyoutChromeCss, type AlertRow } from '@kbn/entity-centric-lab-flyout';
+import { useVariation } from './variation_context';
 import { useKibana } from '../../../hooks/use_kibana';
 
 export interface EntityLabRuleDetailFlyoutRequest {
@@ -241,10 +243,16 @@ interface EntityLabRuleSummaryFlyoutProps {
  * Mirrors the Alerting v2 `RuleSummaryFlyout` layout, fed with a synthetic rule
  * derived from the clicked alert row. Rendered as a stacked child flyout.
  */
-export const EntityLabRuleSummaryFlyout = ({ request, onClose }: EntityLabRuleSummaryFlyoutProps) => {
+export const EntityLabRuleSummaryFlyout = ({
+  request,
+  onClose,
+}: EntityLabRuleSummaryFlyoutProps) => {
   const {
     core: { uiSettings, notifications },
   } = useKibana();
+  const { euiTheme } = useEuiTheme();
+  const pushChrome =
+    useVariation('flyoutPresentation') === 'push' ? pushFlyoutChromeCss(euiTheme) : undefined;
   const rule = useMemo(() => buildSyntheticRule(request), [request]);
   const [isEnabled, setIsEnabled] = useState(true);
   const [isActionsOpen, setIsActionsOpen] = useState(false);
@@ -392,6 +400,7 @@ export const EntityLabRuleSummaryFlyout = ({ request, onClose }: EntityLabRuleSu
     <EuiFlyoutResizable
       size="s"
       session="inherit"
+      css={pushChrome}
       ownFocus={false}
       hideCloseButton
       paddingSize="none"
@@ -442,10 +451,9 @@ export const EntityLabRuleSummaryFlyout = ({ request, onClose }: EntityLabRuleSu
               iconType="cross"
               color="text"
               onClick={onClose}
-              aria-label={i18n.translate(
-                'xpack.streams.entityCentricLab.ruleSummaryFlyout.close',
-                { defaultMessage: 'Close' }
-              )}
+              aria-label={i18n.translate('xpack.streams.entityCentricLab.ruleSummaryFlyout.close', {
+                defaultMessage: 'Close',
+              })}
             />
           </EuiFlexItem>
         </EuiFlexGroup>

@@ -20,14 +20,17 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
+  useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import {
+  pushFlyoutChromeCss,
   useEntityDisplayName,
   useEntityFlyoutServices,
   type DashboardPreviewRequest,
 } from '@kbn/entity-centric-lab-flyout';
+import { useVariation } from './variation_context';
 
 export interface InventoryDashboardPreviewFlyoutProps {
   readonly preview: DashboardPreviewRequest;
@@ -100,21 +103,32 @@ export const InventoryDashboardPreviewFlyout = ({
   onClose,
 }: InventoryDashboardPreviewFlyoutProps) => {
   const displayName = useEntityDisplayName(entityName, entityType);
+  const { euiTheme } = useEuiTheme();
+  const pushChrome =
+    useVariation('flyoutPresentation') === 'push' ? pushFlyoutChromeCss(euiTheme) : undefined;
 
   return (
     <EuiFlyoutResizable
       ownFocus={false}
+      css={pushChrome}
       onClose={onClose}
       hideCloseButton
       size="l"
       data-test-subj="entityCentricLabInventoryDashboardPreview"
     >
-      <EuiFlyoutHeader hasBorder css={css`padding-bottom: 0;`}>
+      <EuiFlyoutHeader
+        hasBorder
+        css={css`
+          padding-bottom: 0;
+        `}
+      >
         <EuiFlexGroup
           justifyContent="spaceBetween"
           alignItems="center"
           responsive={false}
-          css={css`margin-bottom: -4px;`}
+          css={css`
+            margin-bottom: -4px;
+          `}
         >
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
@@ -147,7 +161,11 @@ export const InventoryDashboardPreviewFlyout = ({
         </EuiFlexGroup>
         <EuiHorizontalRule
           margin="xs"
-          css={css`margin-left: -24px; margin-right: -24px; width: auto;`}
+          css={css`
+            margin-left: -24px;
+            margin-right: -24px;
+            width: auto;
+          `}
         />
         <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
           <EuiFlexItem grow={false}>
@@ -171,7 +189,10 @@ export const InventoryDashboardPreviewFlyout = ({
           </EuiFlexItem>
         </EuiFlexGroup>
         <EuiSpacer size="s" />
-        <EuiBadge color="hollow" data-test-subj="entityCentricLabInventoryDashboardPreviewResourceBadge">
+        <EuiBadge
+          color="hollow"
+          data-test-subj="entityCentricLabInventoryDashboardPreviewResourceBadge"
+        >
           {displayName}
         </EuiBadge>
         <EuiSpacer size="s" />

@@ -45,6 +45,7 @@ import type {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
+import { pushFlyoutChromeCss } from './push_flyout_chrome';
 import { useEntityFlyoutServices } from './services_context';
 import { FlyoutTimeRangeProvider } from './time_range_context';
 import { labThing } from './lab_terminology';
@@ -1303,7 +1304,9 @@ export const EntityFlyout = ({
 
   // Lab "push" presentation in streams_app insets the inventory page in the
   // host; keep the flyout on overlay + managed session so close/header work.
+  // Overlay type paints a drop shadow — strip that when the variant is push.
   const euiFlyoutType = flyoutType === 'push' ? 'overlay' : flyoutType;
+  const pushChrome = flyoutType === 'push' ? pushFlyoutChromeCss(euiTheme) : undefined;
 
   // Docked child flyouts (`session="inherit"`) must keep a stable named size;
   // switching to `l` for preview breaks the managed session layout.
@@ -1319,6 +1322,7 @@ export const EntityFlyout = ({
         // lightbox.
         ownFocus={false}
         type={euiFlyoutType}
+        css={pushChrome}
         // When the host opts into a session (`'start'` for the parent,
         // `'inherit'` for the child) EUI's flyout manager docks the two
         // side by side. Undefined keeps the classic single-flyout behaviour.

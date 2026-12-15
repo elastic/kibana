@@ -37,6 +37,7 @@ import {
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { pushFlyoutChromeCss } from './push_flyout_chrome';
 import { i18n } from '@kbn/i18n';
 import type { LogRow } from './fake_entity_tabs';
 
@@ -150,6 +151,7 @@ export const LogDocumentFlyout = ({
     <EuiFlyoutResizable
       ownFocus={false}
       type={flyoutType === 'push' ? 'overlay' : flyoutType}
+      css={flyoutType === 'push' ? pushFlyoutChromeCss(euiTheme) : undefined}
       session="inherit"
       onClose={onClose}
       size="s"

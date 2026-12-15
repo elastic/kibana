@@ -32,11 +32,13 @@ import {
   EuiSuperDatePicker,
   EuiText,
   EuiTitle,
+  useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import {
   EntityFlyout,
+  pushFlyoutChromeCss,
   EntityFlyoutServicesProvider,
   useEntityFlyoutServices,
   buildFakeEntityOverview,
@@ -227,8 +229,11 @@ const PageTabContent = ({
   readonly onPreviewDashboard?: (request: DashboardPreviewRequest) => void;
   readonly hostedApmServiceNames?: readonly string[];
 }) => {
-  const { resourceCopy = false, renderTabDashboard: renderDash, renderAlertsTab } =
-    useEntityFlyoutServices();
+  const {
+    resourceCopy = false,
+    renderTabDashboard: renderDash,
+    renderAlertsTab,
+  } = useEntityFlyoutServices();
 
   const placeholder = (
     <EuiEmptyPrompt
@@ -237,14 +242,11 @@ const PageTabContent = ({
       body={
         <EuiText size="s" color="subdued">
           <p>
-            {i18n.translate(
-              'xpack.streams.entityCentricLab.detailPage.customTabPlaceholder',
-              {
-                defaultMessage:
-                  'This tab was added from "Manage {thing} types". Configure its content for {entityName} to surface domain-specific data here.',
-                values: { entityName, thing: labThing(resourceCopy) },
-              }
-            )}
+            {i18n.translate('xpack.streams.entityCentricLab.detailPage.customTabPlaceholder', {
+              defaultMessage:
+                'This tab was added from "Manage {thing} types". Configure its content for {entityName} to surface domain-specific data here.',
+              values: { entityName, thing: labThing(resourceCopy) },
+            })}
           </p>
         </EuiText>
       }
@@ -279,19 +281,14 @@ const PageTabContent = ({
     case 'slos':
       return <SlosTab slos={tabsData.slos} />;
     case 'services':
-      return (
-        <ServicesTab entityName={entityName} hostedApmServiceNames={hostedApmServiceNames} />
-      );
+      return <ServicesTab entityName={entityName} hostedApmServiceNames={hostedApmServiceNames} />;
     case 'processes':
       return <ProcessesTab entityName={entityName} />;
     case 'kubernetesEvents':
       return <KubernetesEventsTab podName={entityName} />;
     case 'relationships':
       return (
-        <RelationshipsTab
-          relationships={tabsData.relationships}
-          onSelectEntity={onSelectEntity}
-        />
+        <RelationshipsTab relationships={tabsData.relationships} onSelectEntity={onSelectEntity} />
       );
     case 'dashboards':
       return dashboardStyle === 'list' || dashboardStyle === 'listWithPreview' ? (
@@ -321,7 +318,9 @@ const PageTabContent = ({
  */
 const computeChildAlertsBadge = (
   entity: { alerts?: { total: number; active: number; inMaintenance?: number } } | undefined
-): { label: string; color: string; tooltip?: string; showMaintenanceIcon?: boolean } | undefined => {
+):
+  | { label: string; color: string; tooltip?: string; showMaintenanceIcon?: boolean }
+  | undefined => {
   if (!entity) return undefined;
   const presentation = entityAlertBadgePresentation(entity);
   const maintenance =
@@ -372,9 +371,14 @@ const EntityDetailPageInner = () => {
   const history = useHistory();
   const detailVariation = useVariation('detail');
   const flyoutPresentation = useVariation('flyoutPresentation') as 'overlay' | 'push';
+  const { euiTheme } = useEuiTheme();
+  const pushChrome = flyoutPresentation === 'push' ? pushFlyoutChromeCss(euiTheme) : undefined;
   const dataVariation = useVariation('data') as DataVariation;
   const phaseVariation = useVariation('phase');
-  const dashboardStyleVariation = useVariation('dashboardStyle') as 'embedded' | 'list' | 'listWithPreview';
+  const dashboardStyleVariation = useVariation('dashboardStyle') as
+    | 'embedded'
+    | 'list'
+    | 'listWithPreview';
   const showDashboardThumbnails = useVariation('dashboardThumbnails') === 'show';
   const isPhase1 = phaseVariation === 'phase1';
   const awsReinventOn = useVariation('awsReinvent') === 'on';
@@ -436,7 +440,13 @@ const EntityDetailPageInner = () => {
   // Fake data builders
   const overview = useMemo(
     () =>
-      buildFakeEntityOverview(entityName, entityType, entityHealth, entityRegion, entityEnvironment),
+      buildFakeEntityOverview(
+        entityName,
+        entityType,
+        entityHealth,
+        entityRegion,
+        entityEnvironment
+      ),
     [entityName, entityType, entityHealth, entityRegion, entityEnvironment]
   );
   const alertsActiveOverride = inventoryAlertsActiveOverride(entity);
@@ -469,9 +479,7 @@ const EntityDetailPageInner = () => {
           { label: headerBadgeLabels.category, color: 'hollow' },
           { label: headerBadgeLabels.type, color: 'hollow' },
           ...overview.tags.filter((tag) => HEALTH_TAG_LABELS.has(tag.label)),
-          ...overview.tags
-            .filter((tag) => !HEALTH_TAG_LABELS.has(tag.label))
-            .slice(2),
+          ...overview.tags.filter((tag) => !HEALTH_TAG_LABELS.has(tag.label)).slice(2),
         ]
       : overview.tags;
     if (isPhase1) {
@@ -485,13 +493,14 @@ const EntityDetailPageInner = () => {
           presentation.inMaintenance > 0
             ? { tooltip: presentation.tooltip, showMaintenanceIcon: true }
             : {};
-        const alertTag = active > 0
-          ? {
-              label: `${active} active alert${active > 1 ? 's' : ''}`,
-              color: 'danger',
-              ...maintenance,
-            }
-          : { label: '0 active alerts', color: 'success' };
+        const alertTag =
+          active > 0
+            ? {
+                label: `${active} active alert${active > 1 ? 's' : ''}`,
+                color: 'danger',
+                ...maintenance,
+              }
+            : { label: '0 active alerts', color: 'success' };
         return [...primary, alertTag, ...rest];
       }
       return [...primary, { label: 'N/A', color: 'hollow' }, ...rest];
@@ -651,7 +660,14 @@ const EntityDetailPageInner = () => {
     }
 
     return overrideTabs;
-  }, [templateOverride, tabsData.traces, tabsData.slos, entity?.alerts?.active, kind, entityTypeId]);
+  }, [
+    templateOverride,
+    tabsData.traces,
+    tabsData.slos,
+    entity?.alerts?.active,
+    kind,
+    entityTypeId,
+  ]);
 
   // Phase-1 exclusion: drop Custom and Relationships tabs.
   const visibleTabs = useMemo(
@@ -784,17 +800,19 @@ const EntityDetailPageInner = () => {
     return resolveHostedApmServiceNames(childKind, childEntity.attributes);
   }, [childEntity, childEntityType, childEntityName]);
 
-  const detailPushRequested =
-    flyoutPresentation === 'push' && Boolean(dashboardPreview);
+  const detailPushRequested = flyoutPresentation === 'push' && Boolean(dashboardPreview);
   const detailPushInsetPx = useInventoryPushInsetPx(detailPushRequested);
   const detailPushActive = detailPushRequested && detailPushInsetPx > 0;
   const detailPushShellCss = getInventoryPushShellCss(detailPushActive, detailPushInsetPx);
 
   const { rangeFrom, rangeTo } = useTimeRange();
   const { updateTimeRange } = useTimeRangeUpdate();
-  const handleTimeChange = useCallback(({ start, end }: { start: string; end: string }) => {
-    updateTimeRange({ from: start, to: end });
-  }, [updateTimeRange]);
+  const handleTimeChange = useCallback(
+    ({ start, end }: { start: string; end: string }) => {
+      updateTimeRange({ from: start, to: end });
+    },
+    [updateTimeRange]
+  );
   const detailCommonlyUsedRanges = useMemo(
     () => [
       { start: 'now/d', end: 'now/d', label: 'Today' },
@@ -978,10 +996,10 @@ const EntityDetailPageInner = () => {
 
   const detailBack = useMemo(() => {
     const label = entity?.category
-      ? getCategoryDescriptor(entity.category)?.label ??
+      ? (getCategoryDescriptor(entity.category)?.label ??
         i18n.translate('xpack.streams.entityCentricLab.entities.title', {
           defaultMessage: 'All entities',
-        })
+        }))
       : i18n.translate('xpack.streams.entityCentricLab.entities.title', {
           defaultMessage: 'All entities',
         });
@@ -1013,22 +1031,12 @@ const EntityDetailPageInner = () => {
       sessionStorage.setItem(
         'entityCentricLab_addToFilter',
         JSON.stringify({
-          cluster:
-            entity.subType === 'Clusters'
-              ? entity.name
-              : entity.attributes?.cluster ?? '',
+          cluster: entity.subType === 'Clusters' ? entity.name : (entity.attributes?.cluster ?? ''),
           namespace:
-            entity.subType === 'Namespaces'
-              ? entity.name
-              : entity.attributes?.namespace ?? '',
+            entity.subType === 'Namespaces' ? entity.name : (entity.attributes?.namespace ?? ''),
           deployment:
-            entity.subType === 'Deployments'
-              ? entity.name
-              : entity.attributes?.deployment ?? '',
-          node:
-            entity.subType === 'Nodes'
-              ? entity.name
-              : entity.attributes?.node ?? '',
+            entity.subType === 'Deployments' ? entity.name : (entity.attributes?.deployment ?? ''),
+          node: entity.subType === 'Nodes' ? entity.name : (entity.attributes?.node ?? ''),
         })
       );
     } catch {
@@ -1080,9 +1088,12 @@ const EntityDetailPageInner = () => {
   }, [agentBuilder, entityName]);
 
   const detailMenu = useMemo<AppHeaderMenu>(() => {
-    const viewInApm = i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.viewInApm', {
-      defaultMessage: 'View in APM',
-    });
+    const viewInApm = i18n.translate(
+      'xpack.streams.entityCentricLab.detailPage.actions.viewInApm',
+      {
+        defaultMessage: 'View in APM',
+      }
+    );
     const viewMetrics = i18n.translate(
       'xpack.streams.entityCentricLab.detailPage.actions.viewMetrics',
       { defaultMessage: 'View metrics in Discover' }
@@ -1102,27 +1113,41 @@ const EntityDetailPageInner = () => {
       'xpack.streams.entityCentricLab.detailPage.actions.addToFilter',
       { defaultMessage: 'Add to filter' }
     );
-    const addToCase = i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.addToCase', {
-      defaultMessage: 'Add to case',
-    });
+    const addToCase = i18n.translate(
+      'xpack.streams.entityCentricLab.detailPage.actions.addToCase',
+      {
+        defaultMessage: 'Add to case',
+      }
+    );
     const createAlertRule = i18n.translate(
       'xpack.streams.entityCentricLab.detailPage.actions.createAlertRule',
       { defaultMessage: 'Create alert rule' }
     );
-    const createSlo = i18n.translate('xpack.streams.entityCentricLab.detailPage.actions.createSlo', {
-      defaultMessage: 'Create SLO',
-    });
-    const takeActionItems: NonNullable<
-      NonNullable<AppHeaderMenu['primaryActionItem']>['items']
-    > = [
-      { id: 'viewInApm', label: viewInApm, iconType: 'apmApp', run: () => handleActionClick(viewInApm) },
+    const createSlo = i18n.translate(
+      'xpack.streams.entityCentricLab.detailPage.actions.createSlo',
+      {
+        defaultMessage: 'Create SLO',
+      }
+    );
+    const takeActionItems: NonNullable<NonNullable<AppHeaderMenu['primaryActionItem']>['items']> = [
+      {
+        id: 'viewInApm',
+        label: viewInApm,
+        iconType: 'apmApp',
+        run: () => handleActionClick(viewInApm),
+      },
       {
         id: 'viewMetrics',
         label: viewMetrics,
         iconType: 'discoverApp',
         run: () => handleActionClick(viewMetrics),
       },
-      { id: 'viewLogs', label: viewLogs, iconType: 'discoverApp', run: () => handleActionClick(viewLogs) },
+      {
+        id: 'viewLogs',
+        label: viewLogs,
+        iconType: 'discoverApp',
+        run: () => handleActionClick(viewLogs),
+      },
       {
         id: 'viewTraces',
         label: viewTraces,
@@ -1196,7 +1221,6 @@ const EntityDetailPageInner = () => {
     };
   }, [agentBuilder?.openChat, handleActionClick, handleAddToChat, handleAddToFilter, isK8sEntity]);
 
-
   // Manage entity type
   // Unknown entity
   if (!entity) {
@@ -1208,23 +1232,18 @@ const EntityDetailPageInner = () => {
             iconType="alert"
             title={
               <h2>
-                {i18n.translate(
-                  'xpack.streams.entityCentricLab.detailPage.unknownEntity.title',
-                  { defaultMessage: 'Entity not found' }
-                )}
+                {i18n.translate('xpack.streams.entityCentricLab.detailPage.unknownEntity.title', {
+                  defaultMessage: 'Entity not found',
+                })}
               </h2>
             }
             body={
               <EuiText size="s" color="subdued">
                 <p>
-                  {i18n.translate(
-                    'xpack.streams.entityCentricLab.detailPage.unknownEntity.body',
-                    {
-                      defaultMessage:
-                        '"{entityName}" could not be found in the current dataset.',
-                      values: { entityName },
-                    }
-                  )}
+                  {i18n.translate('xpack.streams.entityCentricLab.detailPage.unknownEntity.body', {
+                    defaultMessage: '"{entityName}" could not be found in the current dataset.',
+                    values: { entityName },
+                  })}
                 </p>
               </EuiText>
             }
@@ -1245,69 +1264,73 @@ const EntityDetailPageInner = () => {
   return (
     <EntityFlyoutServicesProvider services={flyoutServices}>
       <div css={detailPushShellCss} data-test-subj="entityCentricLabDetailPushShell">
-      <StreamsAppPageTemplate>
-        <StreamsAppHeader
-          title={displayName}
-          back={detailBack}
-          badges={headerBadges}
-          tabs={detailTabs}
-          menu={detailMenu}
-        />
-        <StreamsAppPageTemplate.Body css={detailPushActive ? inventoryPushBodyCss : undefined}>
-          <EuiPanel hasBorder={false} hasShadow={false} paddingSize="none">
-            {activeTab === 'dashboards' &&
-            (dashboardStyleVariation === 'list' ||
-              dashboardStyleVariation === 'listWithPreview') ? null : (
-              <>
-                <EuiFlexGroup responsive={false}>
-                  <EuiFlexItem grow>
-                    <EuiSuperDatePicker
-                      start={rangeFrom}
-                      end={rangeTo}
-                      onTimeChange={handleTimeChange}
-                      isAutoRefreshOnly={false}
-                      compressed
-                      width="full"
-                      commonlyUsedRanges={detailCommonlyUsedRanges}
-                      updateButtonProps={{ iconOnly: true, fill: false, color: 'text' }}
-                      data-test-subj="entityDetailPageTimePicker"
-                    />
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-                <EuiSpacer size="s" />
-              </>
-            )}
-            <FlyoutTimeRangeProvider from={rangeFrom} to={rangeTo}>
-            <PageTabContent
-              activeTab={activeTab}
-              activeTabLabel={visibleTabs.find((tab) => tab.id === activeTab)?.label ?? activeTab}
-              entityName={entityName}
-              entityType={entityType}
-              overview={overview}
-              tabsData={tabsData}
-              customLinks={templateOverride?.customLinks}
-              linkedDashboards={templateOverride?.linkedDashboards}
-              onSelectEntity={openChildEntity}
-              hideAiSummary={isPhase1}
-              hideOwnership={isPhase1}
-              hideEvents={isPhase1}
-              dashboardStyle={dashboardStyleVariation}
-              showDashboardThumbnails={showDashboardThumbnails}
-              onPreviewDashboard={dashboardStyleVariation === 'listWithPreview' ? setDashboardPreview : undefined}
-              hostedApmServiceNames={hostedApmServiceNames}
-            />
-            </FlyoutTimeRangeProvider>
-          </EuiPanel>
-        </StreamsAppPageTemplate.Body>
-        <VariationSwitcher />
-      </StreamsAppPageTemplate>
+        <StreamsAppPageTemplate>
+          <StreamsAppHeader
+            title={displayName}
+            back={detailBack}
+            badges={headerBadges}
+            tabs={detailTabs}
+            menu={detailMenu}
+          />
+          <StreamsAppPageTemplate.Body css={detailPushActive ? inventoryPushBodyCss : undefined}>
+            <EuiPanel hasBorder={false} hasShadow={false} paddingSize="none">
+              {activeTab === 'dashboards' &&
+              (dashboardStyleVariation === 'list' ||
+                dashboardStyleVariation === 'listWithPreview') ? null : (
+                <>
+                  <EuiFlexGroup responsive={false}>
+                    <EuiFlexItem grow>
+                      <EuiSuperDatePicker
+                        start={rangeFrom}
+                        end={rangeTo}
+                        onTimeChange={handleTimeChange}
+                        isAutoRefreshOnly={false}
+                        compressed
+                        width="full"
+                        commonlyUsedRanges={detailCommonlyUsedRanges}
+                        updateButtonProps={{ iconOnly: true, fill: false, color: 'text' }}
+                        data-test-subj="entityDetailPageTimePicker"
+                      />
+                    </EuiFlexItem>
+                  </EuiFlexGroup>
+                  <EuiSpacer size="s" />
+                </>
+              )}
+              <FlyoutTimeRangeProvider from={rangeFrom} to={rangeTo}>
+                <PageTabContent
+                  activeTab={activeTab}
+                  activeTabLabel={
+                    visibleTabs.find((tab) => tab.id === activeTab)?.label ?? activeTab
+                  }
+                  entityName={entityName}
+                  entityType={entityType}
+                  overview={overview}
+                  tabsData={tabsData}
+                  customLinks={templateOverride?.customLinks}
+                  linkedDashboards={templateOverride?.linkedDashboards}
+                  onSelectEntity={openChildEntity}
+                  hideAiSummary={isPhase1}
+                  hideOwnership={isPhase1}
+                  hideEvents={isPhase1}
+                  dashboardStyle={dashboardStyleVariation}
+                  showDashboardThumbnails={showDashboardThumbnails}
+                  onPreviewDashboard={
+                    dashboardStyleVariation === 'listWithPreview' ? setDashboardPreview : undefined
+                  }
+                  hostedApmServiceNames={hostedApmServiceNames}
+                />
+              </FlyoutTimeRangeProvider>
+            </EuiPanel>
+          </StreamsAppPageTemplate.Body>
+          <VariationSwitcher />
+        </StreamsAppPageTemplate>
       </div>
 
       {childEntityName ? (
         <EntityFlyout
           session="never"
           size="l"
-          flyoutType="overlay"
+          flyoutType={flyoutPresentation}
           entityName={childEntityName}
           entityType={childEntityType}
           entityHealth={childEntityHealth}
@@ -1342,13 +1365,26 @@ const EntityDetailPageInner = () => {
       {dashboardPreview ? (
         <EuiFlyoutResizable
           ownFocus={false}
+          css={pushChrome}
           onClose={() => setDashboardPreview(null)}
           hideCloseButton
           size="l"
           data-test-subj="entityDetailPageDashboardPreview"
         >
-          <EuiFlyoutHeader hasBorder css={css`padding-bottom: 0;`}>
-            <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false} css={css`margin-bottom: -4px;`}>
+          <EuiFlyoutHeader
+            hasBorder
+            css={css`
+              padding-bottom: 0;
+            `}
+          >
+            <EuiFlexGroup
+              justifyContent="spaceBetween"
+              alignItems="center"
+              responsive={false}
+              css={css`
+                margin-bottom: -4px;
+              `}
+            >
               <EuiFlexItem grow={false}>
                 <EuiButtonEmpty
                   iconType="undo"
@@ -1358,9 +1394,12 @@ const EntityDetailPageInner = () => {
                   onClick={() => setDashboardPreview(null)}
                   data-test-subj="entityDetailPageDashboardPreviewBack"
                 >
-                  {i18n.translate('xpack.streams.entityCentricLab.detailPage.dashboardPreview.back', {
-                    defaultMessage: 'Back',
-                  })}
+                  {i18n.translate(
+                    'xpack.streams.entityCentricLab.detailPage.dashboardPreview.back',
+                    {
+                      defaultMessage: 'Back',
+                    }
+                  )}
                 </EuiButtonEmpty>
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
@@ -1378,7 +1417,14 @@ const EntityDetailPageInner = () => {
                 />
               </EuiFlexItem>
             </EuiFlexGroup>
-            <EuiHorizontalRule margin="xs" css={css`margin-left: -24px; margin-right: -24px; width: auto;`} />
+            <EuiHorizontalRule
+              margin="xs"
+              css={css`
+                margin-left: -24px;
+                margin-right: -24px;
+                width: auto;
+              `}
+            />
             <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
               <EuiFlexItem grow={false}>
                 <EuiTitle size="xs">
@@ -1401,10 +1447,7 @@ const EntityDetailPageInner = () => {
               </EuiFlexItem>
             </EuiFlexGroup>
             <EuiSpacer size="s" />
-            <EuiBadge
-              color="hollow"
-              data-test-subj="entityDetailPageDashboardPreviewResourceBadge"
-            >
+            <EuiBadge color="hollow" data-test-subj="entityDetailPageDashboardPreviewResourceBadge">
               {displayName}
             </EuiBadge>
             <EuiSpacer size="s" />

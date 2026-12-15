@@ -7,12 +7,7 @@
 
 import React, { useMemo } from 'react';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
-import {
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIconTip,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiIconTip, useEuiTheme } from '@elastic/eui';
 import type { MetricDatum } from '@elastic/charts';
 import { Chart, Metric, MetricTrendShape, Settings } from '@elastic/charts';
 import { css } from '@emotion/react';
@@ -35,135 +30,92 @@ const hashSeed = (input: string): number => {
   return hash;
 };
 
-const seededRandom = (seed: number) => {
-  let state = seed || 1;
-  return () => {
-    state = (state * 1103515245 + 12345) % HASH_MODULUS;
-    return state / HASH_MODULUS;
-  };
+/** Same 24-point wobble the flyout golden-signal cards use, ending on the count. */
+const buildTrend = (
+  scopeKey: string,
+  tileKey: string,
+  count: number
+): Array<{ x: number; y: number }> => {
+  const seed = hashSeed(`${scopeKey}:${tileKey}`) % 7;
+  const jitter = Math.max(count * 0.04, 0.4);
+  const start = count === 0 ? 0 : Math.max(0, count * (0.72 + (seed % 3) * 0.06));
+  return Array.from({ length: 24 }, (_, i) => {
+    const t = i / 23;
+    const base = start + (count - start) * t;
+    const wobble = Math.sin((i + seed) * 0.6) * jitter;
+    const y = i === 23 ? count : Math.max(0, base + wobble);
+    return { x: i, y };
+  });
 };
 
-const buildTrend = (scopeKey: string, tileKey: string, count: number): Array<{ x: number; y: number }> => {
-  const points = 24;
-  const rand = seededRandom(hashSeed(`${scopeKey}:${tileKey}`));
-  const values: number[] = [];
-  if (count === 0) {
-    return Array.from({ length: points }, (_, x) => ({ x, y: 0 }));
-  }
-  const start = Math.max(0, count * (0.3 + rand() * 0.4));
-  let current = start;
-  for (let i = 0; i < points - 1; i++) {
-    const delta = (rand() - 0.4) * (count * 0.25 + 1);
-    current = Math.max(0, current + delta);
-    values.push(current);
-  }
-  values.push(count);
-  return values.map((y, x) => ({ x, y }));
+/** Signed change from the first sample to the last, matching the flyout cards. */
+const formatTrendChange = (trend: ReadonlyArray<{ y: number }>): string => {
+  if (trend.length < 2) return '0%';
+  const start = trend[0].y;
+  const end = trend[trend.length - 1].y;
+  if (start === end) return '0%';
+  const scale = Math.max(Math.abs(start), Math.abs(end));
+  if (scale === 0) return '0%';
+  const rounded = Math.round(((end - start) / scale) * 100);
+  if (rounded > 0) return `+${rounded}%`;
+  if (rounded < 0) return `\u2212${Math.abs(rounded)}%`;
+  return '0%';
 };
 
 /** Active-alerts tile tint (flyout golden-signal danger). */
 const TILE_DANGER = '#FFB5AD';
 
-const buildNeutralMetricDatum = ({
-  label,
-  count,
-  trend,
-  infoTooltip,
-  emptyShade,
-  textColor,
-}: {
-  label: string;
-  count: number;
-  trend: Array<{ x: number; y: number }>;
-  infoTooltip: string;
-  emptyShade: string;
-  textColor: string;
-}): MetricDatum => ({
-  title: label,
-  value: count.toLocaleString(),
-  background: emptyShade,
-  // Sparkline base rect uses `color`; white keeps the tile clean — path stroke is light grey.
-  color: emptyShade,
-  valueColor: textColor,
-  trend,
-  trendShape: MetricTrendShape.Area,
-  trendA11yTitle: label,
-  trendA11yDescription: infoTooltip,
-});
-
+/** Same tile size as the flyout golden-signal cards. */
 const tileLayout = (density: ListDensity | undefined) => {
   switch (density) {
     case 'expanded':
-      return { height: 76, minWidth: 148, titlePx: 14, valuePx: 22, extraPx: 11, padPx: 5 };
+      return { height: 100, minWidth: 148, titlePx: 12, valuePx: 20, extraPx: 12, padPx: 4 };
     case 'normal':
-      return { height: 68, minWidth: 136, titlePx: 13, valuePx: 20, extraPx: 10, padPx: 4 };
+      return { height: 92, minWidth: 136, titlePx: 11, valuePx: 18, extraPx: 12, padPx: 3 };
     case 'compact':
     default:
-      return { height: 60, minWidth: 120, titlePx: 12, valuePx: 18, extraPx: 10, padPx: 3 };
+      return { height: 84, minWidth: 120, titlePx: 11, valuePx: 16, extraPx: 11, padPx: 2 };
   }
 };
-
-const titleRowHeight = (layout: ReturnType<typeof tileLayout>) => layout.titlePx + layout.padPx + 1;
 
 const metricTileStyles = (
   layout: ReturnType<typeof tileLayout>,
   euiTheme: ReturnType<typeof useEuiTheme>['euiTheme'],
-  isFilterActive: boolean,
-  neutralTile: boolean
+  isFilterActive: boolean
 ) => css`
   position: relative;
   height: ${layout.height}px;
-  border: ${isFilterActive
-    ? `2px solid ${euiTheme.colors.primary}`
-    : euiTheme.border.thin};
+  width: 100%;
+  border: ${isFilterActive ? `2px solid ${euiTheme.colors.primary}` : euiTheme.border.thin};
   border-radius: ${euiTheme.border.radius.small};
   overflow: hidden;
-  width: 100%;
-
-  ${neutralTile
-    ? css`
-        .echMetric {
-          background-color: ${euiTheme.colors.emptyShade} !important;
-        }
-        .echMetricText__title {
-          color: ${euiTheme.colors.text} !important;
-        }
-        .echMetricText__value,
-        .echMetricText__valueBlock {
-          color: ${euiTheme.colors.text} !important;
-        }
-        .echSingleMetricSparkline rect {
-          fill: ${euiTheme.colors.emptyShade} !important;
-        }
-        .echSingleMetricSparkline path {
-          fill: ${euiTheme.colors.lightShade} !important;
-        }
-      `
-    : ''}
 
   .echMetricText {
     padding: ${layout.padPx}px ${layout.padPx + 1}px !important;
-    padding-top: ${titleRowHeight(layout)}px !important;
   }
   .echMetricText__title {
-    display: none !important;
+    font-size: ${layout.titlePx}px !important;
+    font-weight: ${euiTheme.font.weight.semiBold} !important;
+    line-height: 1.15 !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-right: ${euiTheme.size.base};
   }
   .echMetricText__value {
     font-size: ${layout.valuePx}px !important;
     font-weight: ${euiTheme.font.weight.bold} !important;
     line-height: 1.15 !important;
-    color: ${euiTheme.colors.text} !important;
   }
-  .echMetricText__valueBlock {
-    margin-top: 0 !important;
+  .echMetricText__extra,
+  .echMetricText__extraBlock .echMetricText__extra {
+    font-size: ${layout.extraPx}px !important;
+    font-weight: ${euiTheme.font.weight.medium} !important;
+    white-space: nowrap;
   }
   .echMetricText__part {
     font-size: inherit !important;
     font-weight: inherit;
-  }
-  .echMetricText__extra,
-  .echMetricText__extraBlock .echMetricText__extra {
-    font-weight: ${euiTheme.font.weight.medium} !important;
   }
   .echMetricText__extraBlock {
     font-size: ${layout.extraPx}px !important;
@@ -212,87 +164,38 @@ const SummaryMetricCard = ({
       })
     : infoTooltip;
 
-  const datum: MetricDatum = neutralTile
-    ? buildNeutralMetricDatum({
-        label,
-        count,
-        trend,
-        infoTooltip: infoTipContent,
-        emptyShade: euiTheme.colors.emptyShade,
-        textColor: euiTheme.colors.text,
-      })
-    : {
-        title: label,
-        value: count.toLocaleString(),
-        color: tileColor ?? TILE_DANGER,
-        valueColor: euiTheme.colors.text,
-        trend,
-        trendShape: MetricTrendShape.Area,
-        trendA11yTitle: label,
-        trendA11yDescription: infoTipContent,
-      };
+  const tileColorResolved = neutralTile ? euiTheme.colors.emptyShade : (tileColor ?? TILE_DANGER);
+  const trendLabel = formatTrendChange(trend);
+  const datum: MetricDatum = {
+    title: label,
+    value: count.toLocaleString(),
+    extra: <span>{trendLabel}</span>,
+    color: tileColorResolved,
+    trend,
+    trendShape: MetricTrendShape.Area,
+    trendA11yTitle: label,
+    trendA11yDescription: infoTipContent,
+  };
 
   const tile = (
     <div
       role={onClick ? undefined : 'group'}
       aria-label={a11yLabel}
-      css={metricTileStyles(layout, euiTheme, Boolean(isFilterActive), Boolean(neutralTile))}
+      css={metricTileStyles(layout, euiTheme, Boolean(isFilterActive))}
       data-test-subj={testSubj}
     >
       <div
         css={css`
-          position: absolute;
-          top: ${layout.padPx}px;
-          left: ${layout.padPx + 2}px;
-          right: calc(${euiTheme.size.m} + ${euiTheme.size.xs} + ${euiTheme.size.xxs});
-          z-index: 1;
-          display: flex;
-          align-items: baseline;
-          gap: ${euiTheme.size.xs};
-          min-width: 0;
-          min-height: ${layout.titlePx}px;
-          pointer-events: none;
-        `}
-      >
-        <span
-          css={css`
-            font-size: ${layout.titlePx}px;
-            font-weight: ${euiTheme.font.weight.semiBold};
-            line-height: 1.15;
-            color: ${euiTheme.colors.text};
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            min-width: 0;
-            flex: 1 1 auto;
-          `}
-        >
-          {label}
-        </span>
-        {filterHint ? (
-          <span
-            css={css`
-              font-size: ${layout.extraPx}px;
-              font-weight: ${euiTheme.font.weight.medium};
-              line-height: 1.2;
-              color: ${euiTheme.colors.textSubdued};
-              white-space: nowrap;
-              flex: 0 0 auto;
-            `}
-          >
-            {filterHint}
-          </span>
-        ) : null}
-      </div>
-      <div
-        css={css`
-          position: absolute;
-          inset: 0;
+          height: 100%;
           ${onClick ? 'pointer-events: none;' : ''}
         `}
       >
         <Chart>
-          <Settings baseTheme={chartBaseTheme} locale={i18n.getLocale()} />
+          <Settings
+            baseTheme={chartBaseTheme}
+            locale={i18n.getLocale()}
+            theme={{ metric: { valueFontSize: layout.valuePx } }}
+          />
           <Metric id={metricId} data={[[datum]]} />
         </Chart>
       </div>
@@ -406,8 +309,9 @@ export const InventorySummaryCards = ({
 
   return (
     <EuiFlexGroup
-      gutterSize="xs"
+      gutterSize="s"
       responsive={false}
+      wrap
       data-test-subj="entityCentricLabInventorySummaryCards"
     >
       <EuiFlexItem style={{ minWidth: layout.minWidth }}>

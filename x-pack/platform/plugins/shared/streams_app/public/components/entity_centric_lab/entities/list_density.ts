@@ -20,16 +20,21 @@ const DENSITY_CELL_STYLE: Record<
   Pick<EuiDataGridStyle, 'fontSize' | 'cellPadding'>
 > = {
   compact: { fontSize: 's', cellPadding: 's' },
-  normal: { fontSize: 'm', cellPadding: 'm' },
+  normal: { fontSize: 's', cellPadding: 'm' },
   expanded: { fontSize: 'l', cellPadding: 'l' },
 };
 
-/** Merge density font/padding onto the shared list-grid chrome style. */
-export const getListGridStyle = (density: ListDensity): EuiDataGridStyle => ({
+/** Merge density padding onto the shared list-grid chrome. Font size comes from the variant. */
+export const getListGridStyle = (
+  density: ListDensity,
+  tableFontSize: 'small' | 'medium' = 'small'
+): EuiDataGridStyle => ({
   border: 'horizontal',
   header: 'shade',
   stripes: false,
   ...DENSITY_CELL_STYLE[density],
+  // Data grid `s` is theme font `xs` (0.75rem / 12px). `m` is theme font `s` (14px).
+  fontSize: tableFontSize === 'medium' ? 'm' : 's',
 });
 
 /** Hex map card panel padding only — density does not touch other hex spacing. */

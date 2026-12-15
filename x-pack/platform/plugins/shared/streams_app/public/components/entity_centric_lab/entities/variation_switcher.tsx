@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.37';
+export const PROTOTYPE_VERSION = '1.38';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,13 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-15',
+    summary:
+      'Inventory tables default to 12px, push flyouts are flat, and summary cards match the flyout.',
+    details:
+      'Font size is a variation. Small is the default and matches other Kibana tables. Medium is 14px. In Small, badges sit in the vertical center of the cell. Push flyouts have no drop shadow, only a hairline edge. Overlay keeps the shadow. Summary cards sit under search and filters and use the same metric tiles as the flyout golden signals. Bump to v1.38.',
+  },
   {
     date: '2026-12-15',
     summary:

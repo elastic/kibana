@@ -14,9 +14,11 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
+  useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { AlertRow } from '@kbn/entity-centric-lab-flyout';
+import { pushFlyoutChromeCss, type AlertRow } from '@kbn/entity-centric-lab-flyout';
+import { useVariation } from './variation_context';
 
 interface EntityLabAlertDetailMockFlyoutProps {
   readonly alertRow: AlertRow;
@@ -29,45 +31,56 @@ export const EntityLabAlertDetailMockFlyout = ({
   alertRow,
   entityName,
   onClose,
-}: EntityLabAlertDetailMockFlyoutProps) => (
-  <EuiFlyoutResizable
-    onClose={onClose}
-    size="s"
-    session="inherit"
-    ownFocus={false}
-    data-test-subj="entityLabAlertDetailMockFlyout"
-    aria-label={alertRow.ruleName}
-  >
-    <EuiFlyoutHeader hasBorder css={css`padding-bottom: 0;`}>
-      <EuiTitle size="s">
-        <h2>{alertRow.ruleName}</h2>
-      </EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiText size="s" color="subdued">
-        {i18n.translate('xpack.streams.entityCentricLab.alertMockFlyout.subtitle', {
-          defaultMessage: 'Alert on {entityName}',
-          values: { entityName },
-        })}
-      </EuiText>
-    </EuiFlyoutHeader>
-    <EuiFlyoutBody>
-      <EuiText size="s">
-        <p>
-          <strong>
-            {i18n.translate('xpack.streams.entityCentricLab.alertMockFlyout.reasonLabel', {
-              defaultMessage: 'Reason',
-            })}
-          </strong>
-        </p>
-        <p>{alertRow.reason}</p>
-      </EuiText>
-      <EuiSpacer size="m" />
-      <EuiText size="xs" color="subdued">
-        {i18n.translate('xpack.streams.entityCentricLab.alertMockFlyout.devNote', {
-          defaultMessage:
-            'Observability alert flyout is loading in this environment. Rule links are wired; restart Kibana on Node 24.14.1 after pulling latest changes for the production Alerts flyout.',
-        })}
-      </EuiText>
-    </EuiFlyoutBody>
-  </EuiFlyoutResizable>
-);
+}: EntityLabAlertDetailMockFlyoutProps) => {
+  const { euiTheme } = useEuiTheme();
+  const pushChrome =
+    useVariation('flyoutPresentation') === 'push' ? pushFlyoutChromeCss(euiTheme) : undefined;
+  return (
+    <EuiFlyoutResizable
+      onClose={onClose}
+      css={pushChrome}
+      size="s"
+      session="inherit"
+      ownFocus={false}
+      data-test-subj="entityLabAlertDetailMockFlyout"
+      aria-label={alertRow.ruleName}
+    >
+      <EuiFlyoutHeader
+        hasBorder
+        css={css`
+          padding-bottom: 0;
+        `}
+      >
+        <EuiTitle size="s">
+          <h2>{alertRow.ruleName}</h2>
+        </EuiTitle>
+        <EuiSpacer size="s" />
+        <EuiText size="s" color="subdued">
+          {i18n.translate('xpack.streams.entityCentricLab.alertMockFlyout.subtitle', {
+            defaultMessage: 'Alert on {entityName}',
+            values: { entityName },
+          })}
+        </EuiText>
+      </EuiFlyoutHeader>
+      <EuiFlyoutBody>
+        <EuiText size="s">
+          <p>
+            <strong>
+              {i18n.translate('xpack.streams.entityCentricLab.alertMockFlyout.reasonLabel', {
+                defaultMessage: 'Reason',
+              })}
+            </strong>
+          </p>
+          <p>{alertRow.reason}</p>
+        </EuiText>
+        <EuiSpacer size="m" />
+        <EuiText size="xs" color="subdued">
+          {i18n.translate('xpack.streams.entityCentricLab.alertMockFlyout.devNote', {
+            defaultMessage:
+              'Observability alert flyout is loading in this environment. Rule links are wired; restart Kibana on Node 24.14.1 after pulling latest changes for the production Alerts flyout.',
+          })}
+        </EuiText>
+      </EuiFlyoutBody>
+    </EuiFlyoutResizable>
+  );
+};

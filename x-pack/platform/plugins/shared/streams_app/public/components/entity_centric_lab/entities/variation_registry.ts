@@ -241,6 +241,27 @@ export const AWS_REINVENT_DIMENSION: VariationDimension = {
   ],
 };
 
+/** Inventory table type size. Small matches other Kibana data tables (0.75rem). */
+export type TableFontSizeVariation = 'small' | 'medium';
+
+export const TABLE_FONT_SIZE_DIMENSION: VariationDimension = {
+  id: 'tableFontSize',
+  label: 'Font size',
+  defaultOption: 'small',
+  options: [
+    {
+      id: 'small',
+      label: 'Small',
+      description: '12px table type, the same size as other Kibana tables',
+    },
+    {
+      id: 'medium',
+      label: 'Medium',
+      description: '14px table type',
+    },
+  ],
+};
+
 /** Compact / Normal / Expanded control in the inventory toolbar. */
 export type DensityPickerVariation = 'off' | 'on';
 
@@ -359,6 +380,7 @@ export const VARIATION_DIMENSIONS: readonly VariationDimension[] = [
   FLYOUT_PRESENTATION_DIMENSION,
   TABLE_STYLE_DIMENSION,
   COLOR_PALETTE_DIMENSION,
+  TABLE_FONT_SIZE_DIMENSION,
   NAV_BADGES_DIMENSION,
   SUMMARY_CARDS_DIMENSION,
   DENSITY_PICKER_DIMENSION,

@@ -3592,20 +3592,6 @@ const AllEntitiesViewInner = ({
                 <AddObservabilityDataEmptyPrompt categoryScope={categoryScope} />
               ) : isElasticOn ? (
                 <>
-                  {showSummaryCards ? (
-                    <>
-                      <InventorySummaryCards
-                        entities={filteredEntitiesAfterCategoryType}
-                        thingsLabel={labThingsLabel(isElasticOn)}
-                        scopeKey={inventorySummaryScopeKey}
-                        alertsFilter={alertsFilter}
-                        onAlertsFilterChange={handleAlertsFilterChange}
-                        charts={charts}
-                        density={effectiveListDensity}
-                      />
-                      <EuiSpacer size="s" />
-                    </>
-                  ) : null}
                   {/*
                   ElasticOn Inventory toolbar (3 rows):
                     1. Unified KQL search bar — the same "multidimensional
@@ -3617,7 +3603,8 @@ const AllEntitiesViewInner = ({
                        working unchanged.
                     2. Independent facet filters (region, environment, …).
                        Rows 1–2 stick to the top of the scrolling body.
-                    3. Summary + Group-by-provider + view-mode toggle + Save view.
+                    3. Summary cards, when that variation is on, sit under the filters.
+                    4. Count + Group-by + view-mode toggle.
                 */}
                   <div
                     css={inventoryStickyFiltersCss}
@@ -3814,11 +3801,7 @@ const AllEntitiesViewInner = ({
                       ) : null}
                       {showK8sFilters ? (
                         <EuiFlexItem grow={false}>
-                          <EuiFlexGroup
-                            gutterSize="s"
-                            alignItems="center"
-                            responsive={false}
-                          >
+                          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
                             <EuiFlexItem grow={false}>
                               <KubernetesResourceTypeFilter
                                 value={k8sResourceType}
@@ -3902,6 +3885,20 @@ const AllEntitiesViewInner = ({
                     </EuiFlexGroup>
                     <EuiSpacer size="s" />
                   </div>
+                  {showSummaryCards ? (
+                    <>
+                      <InventorySummaryCards
+                        entities={filteredEntitiesAfterCategoryType}
+                        thingsLabel={labThingsLabel(isElasticOn)}
+                        scopeKey={inventorySummaryScopeKey}
+                        alertsFilter={alertsFilter}
+                        onAlertsFilterChange={handleAlertsFilterChange}
+                        charts={charts}
+                        density={effectiveListDensity}
+                      />
+                      <EuiSpacer size="s" />
+                    </>
+                  ) : null}
                   <EuiFlexGroup
                     alignItems="center"
                     gutterSize="s"

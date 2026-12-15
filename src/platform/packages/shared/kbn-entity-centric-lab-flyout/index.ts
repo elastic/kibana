@@ -8,6 +8,7 @@
  */
 
 export { EntityFlyout } from './src/entity_flyout';
+export { pushFlyoutChromeCss } from './src/push_flyout_chrome';
 export { AwsEc2Icon, AwsLambdaIcon, AwsS3Icon, awsServiceIcon } from './src/aws_service_icons';
 export type { AwsServiceIconComponent } from './src/aws_service_icons';
 export { entityTypeLogo } from './src/entity_type_logo';
