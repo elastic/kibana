@@ -107,8 +107,15 @@ const mockAlertData = {
 
 const timestamp = '2022-07-25T08:20:18.966Z';
 
+const defaultEntityFromStoreResult = {
+  entityRecord: null,
+  entity: undefined,
+  inspect: undefined,
+} as unknown as EntityFromStoreResult<UserItem>;
+
 const defaultProps = {
   userName: 'test user',
+  userEntityFromStoreResult: defaultEntityFromStoreResult,
   timestamp,
   scopeId: 'scopeId',
   onPreviewEntity: jest.fn(),
@@ -178,7 +185,11 @@ describe('<UserDetails />', () => {
   describe('Host overview', () => {
     it('should render the HostOverview with correct dates and indices', () => {
       const { getByTestId } = renderUserDetails(mockContextValue);
-      expect(mockUseObservedUser).toHaveBeenCalledWith('test user', 'scopeId', undefined);
+      expect(mockUseObservedUser).toHaveBeenCalledWith(
+        'test user',
+        'scopeId',
+        defaultEntityFromStoreResult
+      );
       expect(getByTestId(USER_DETAILS_INFO_TEST_ID)).toBeInTheDocument();
     });
 

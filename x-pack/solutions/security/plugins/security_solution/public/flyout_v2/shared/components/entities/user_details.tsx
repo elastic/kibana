@@ -103,7 +103,7 @@ export interface UserDetailsProps {
    * Entity store lookup resolved by the parent from the alert's full identity, so the overview,
    * risk score and Inspect button describe the same entity as the alert.
    */
-  userEntityFromStoreResult?: EntityFromStoreResult<UserItem> | null;
+  userEntityFromStoreResult: EntityFromStoreResult<UserItem>;
   /**
    * When true, related-entity cell actions use the attack flyout implementation.
    * Set for attack flyout entity panels; omit in document details flyout.
@@ -214,14 +214,14 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
             refetch: observedUser.refetchEntityStore ?? (() => {}),
             isLoading: observedUser.isLoading,
             error: null,
-            inspect: userEntityFromStoreResult?.inspect,
+            inspect: userEntityFromStoreResult.inspect,
           })
         : undefined,
     [
       observedUser.entityRecord,
       observedUser.refetchEntityStore,
       observedUser.isLoading,
-      userEntityFromStoreResult?.inspect,
+      userEntityFromStoreResult.inspect,
     ]
   );
 
@@ -233,9 +233,9 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
     () =>
       euidApi?.euid.getEntityIdentifiersFromDocument(
         euidApi.getBuiltInEntityDefinition('user'),
-        userEntityFromStoreResult?.entityRecord ?? userEntityFromStoreResult?.entity ?? {}
+        userEntityFromStoreResult.entityRecord ?? userEntityFromStoreResult.entity ?? {}
       ),
-    [euidApi, userEntityFromStoreResult?.entityRecord, userEntityFromStoreResult?.entity]
+    [euidApi, userEntityFromStoreResult.entityRecord, userEntityFromStoreResult.entity]
   );
 
   const userIdentityFields = useMemo(() => {
@@ -411,7 +411,7 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
             narrowDateRange={narrowDateRange}
             setQuery={setQuery}
             refetch={observedUser.refetchEntityStore ?? (() => {})}
-            inspect={userEntityFromStoreResult?.inspect}
+            inspect={userEntityFromStoreResult.inspect}
             userName={userName}
             indexPatterns={securityDefaultPatterns}
             jobNameById={jobNameById}
