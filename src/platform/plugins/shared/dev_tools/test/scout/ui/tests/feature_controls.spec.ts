@@ -21,7 +21,7 @@ test.describe('Dev Tools feature controls', { tag: tags.stateful.classic }, () =
     await browserAuth.loginAsDevToolsAll();
 
     for (const { hash, readySubject } of testData.DEV_TOOL_APPS) {
-      await pageObjects.devTools.goto(hash);
+      await pageObjects.devTools.goto(hash, readySubject);
       await expect(pageObjects.devTools.appContainer(readySubject)).toBeVisible();
     }
     await expect(pageObjects.devTools.readOnlyBadge).toBeHidden();
@@ -31,7 +31,7 @@ test.describe('Dev Tools feature controls', { tag: tags.stateful.classic }, () =
     await browserAuth.loginAsDevToolsRead();
 
     for (const { hash, readySubject } of testData.DEV_TOOL_APPS) {
-      await pageObjects.devTools.goto(hash);
+      await pageObjects.devTools.goto(hash, readySubject);
       await expect(pageObjects.devTools.appContainer(readySubject)).toBeVisible();
     }
     await expect(pageObjects.devTools.readOnlyBadge).toBeVisible();

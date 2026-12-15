@@ -18,8 +18,8 @@ export class DevToolsPage {
     this.readOnlyBadge = this.page.testSubj.locator('headerBadge');
   }
 
-  async goto(hash: string) {
-    await this.page.gotoApp('dev_tools', { hash });
+  async goto(hash: string, readySubject: string) {
+    await this.page.gotoApp('dev_tools', { hash, readyWhen: this.appContainer(readySubject) });
   }
 
   appContainer(readySubject: string) {
