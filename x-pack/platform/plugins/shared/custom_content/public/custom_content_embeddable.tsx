@@ -63,6 +63,7 @@ import {
   type ToolUiEvent,
 } from '@kbn/agent-builder-common';
 import type { BrowserChatEvent } from '@kbn/agent-builder-browser';
+import type { PublishesDiscoverParams } from '@kbn/discover-utils';
 import {
   CUSTOM_CONTENT_EMBEDDABLE_TYPE,
   CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
@@ -71,13 +72,16 @@ import {
 } from '@kbn/custom-content-common';
 import {
   CustomContentComponent,
+  type CustomContentInteraction,
   type CustomContentRendererServices,
 } from '@kbn/custom-content-renderer';
 import { EsqlSource } from '@kbn/data-source';
 import type { FilterableSource } from '@kbn/data-source';
 import { getSourceCommandQueryFromESQLQuery } from '@kbn/esql-utils';
+import { getEsqlDiscoverParams } from '@kbn/esql-controls-utils';
 import { css } from '@emotion/react';
 import { compact, uniqBy } from 'lodash';
+import { runInteraction } from './run_interaction';
 import { getServices } from './services';
 import { readContextQueries } from '../common/panel_context_queries';
 import { getTelemetry } from './telemetry';
@@ -162,7 +166,8 @@ export type CustomContentApi = DefaultEmbeddableApi<CustomContentEmbeddableState
   PublishesDataLoading &
   PublishesEsql &
   PublishesWritableTimeRange &
-  HasInspectorAdapters;
+  HasInspectorAdapters &
+  PublishesDiscoverParams;
 
 export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
   CustomContentEmbeddableState,
@@ -170,7 +175,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
 > = {
   type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
   buildEmbeddable: async ({ initialState, finalizeApi, parentApi, uuid }) => {
-    const { core, search, nowProvider, agentBuilder } = getServices();
+    const { core, search, nowProvider, agentBuilder, uiActions, filterManager } = getServices();
     const rendererServices: CustomContentRendererServices = {
       http: core.http,
       uiSettings: core.uiSettings,
@@ -230,6 +235,9 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       };
     };
     const esql$ = new BehaviorSubject<AggregateQuery[]>([]);
+    // Discover opens one query, so, as Lens does for charts with several data layers, a panel with
+    // several queries is not offered it.
+    const canOpenInDiscover$ = new BehaviorSubject<boolean>(false);
     const approximationApplied$ = new BehaviorSubject<boolean | undefined>(undefined);
     const isApproximate$ = new BehaviorSubject<boolean>(false);
     const projectRouting$ = new BehaviorSubject<ProjectRouting | undefined>(undefined);
@@ -310,6 +318,17 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       approximationApplied$,
       dataSources$,
       dataLoading$,
+      canOpenInDiscover$,
+      getDiscoverParams: async () => {
+        const [esql, ...otherQueries] = esqlQueries$.getValue();
+        if (!esql || otherQueries.length) return;
+        const { filters, query, timeRange, isApproximate } = currentFetchContext();
+        return {
+          ...(await getEsqlDiscoverParams({ esql, query, filters, parentApi })),
+          timeRange,
+          esqlApproximation: Boolean(isApproximate),
+        };
+      },
       // A static panel makes no request, so it offers no Inspect entry.
       getInspectorAdapters: () =>
         esqlQueries$.getValue().length ? { requests: requestAdapter } : undefined,
@@ -438,9 +457,10 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     });
 
     // Lets an ES|QL control find the panels whose queries use its variable, whichever query that is.
-    const esqlUsageSubscription = esqlQueries$
-      .pipe(map((queries) => queries.map((query) => ({ esql: query }))))
-      .subscribe(esql$);
+    const esqlUsageSubscription = esqlQueries$.subscribe((queries) => {
+      esql$.next(queries.map((query) => ({ esql: query })));
+      canOpenInDiscover$.next(queries.length === 1);
+    });
 
     // Important for unified search support: KQL bar and filter builder suggestions, and whether the
     // dashboard offers its time picker. Every query counts, since every query is fetched with the
@@ -583,6 +603,16 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           return () => sub.unsubscribe();
         }, []);
 
+        // What a click on the panel's content may do is a closed list (see `run_interaction.ts`).
+        const handleInteraction = useCallback((interaction: CustomContentInteraction) => {
+          runInteraction(interaction, {
+            dataSources: dataSources$.getValue(),
+            filterManager,
+            uiActions,
+            embeddable: api,
+          });
+        }, []);
+
         const handleLoadingChange = useCallback((isLoading: boolean) => {
           isComponentLoading$.next(isLoading);
         }, []);
@@ -644,6 +674,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               isInteractive={viewMode !== 'non-interactive'}
               minHeight={0}
               requestAdapter={requestAdapter}
+              onInteraction={handleInteraction}
               onLoadingChange={handleLoadingChange}
               setApproximationApplied={setApproximationApplied}
               onGenerateWithChat={handleGenerateWithChat}

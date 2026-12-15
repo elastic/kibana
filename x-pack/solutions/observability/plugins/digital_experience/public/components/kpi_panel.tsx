@@ -29,6 +29,7 @@ export function KpiPanel({
   label,
   hint,
   discoverAction,
+  alertAction,
   value,
   isEmpty = false,
   isLoading,
@@ -41,6 +42,8 @@ export function KpiPanel({
   hint?: string;
   /** A button that opens the events behind the value in Discover; none without it. */
   discoverAction?: ReactNode;
+  /** A button that creates an alert rule from this KPI; none without it. */
+  alertAction?: ReactNode;
   value: ReactNode;
   /** The value says there is none, e.g. not enough data: shown as a note, not as a number. */
   isEmpty?: boolean;
@@ -69,11 +72,17 @@ export function KpiPanel({
           }}
         >
           <EuiFlexGroup alignItems="flexStart" gutterSize="xs" responsive={false}>
-            <EuiFlexItem>
+            {/* Shrinks below its longest word, so a narrow tile wraps the label, not the icons out. */}
+            <EuiFlexItem css={{ minInlineSize: 0, overflowWrap: 'break-word' }}>
               <EuiText size="s" color="subdued">
                 {label}
               </EuiText>
             </EuiFlexItem>
+            {alertAction && (
+              <EuiFlexItem grow={false} css={iconCellCss}>
+                {alertAction}
+              </EuiFlexItem>
+            )}
             {discoverAction && (
               <EuiFlexItem grow={false} css={iconCellCss}>
                 {discoverAction}

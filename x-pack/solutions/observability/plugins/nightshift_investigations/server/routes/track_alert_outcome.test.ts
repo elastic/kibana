@@ -88,6 +88,7 @@ const makeResources = ({
   const services: AlertOutcomeServices = {
     isEnabled: () => enabled,
     getTrackDeps,
+    getPollDeps: jest.fn(),
   };
   return {
     logger,

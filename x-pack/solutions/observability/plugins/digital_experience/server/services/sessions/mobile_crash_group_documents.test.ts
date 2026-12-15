@@ -23,15 +23,23 @@ const ROW = {
   os_name: 'iOS',
   os_version: '17.6.1',
   device_model: 'iPhone15,2',
+  device_model_name: 'iPhone 14 Pro',
   installation_id: 'install-1',
   environment: 'production',
   ios_reports: 2,
   javascript_crashes: 0,
 };
 
+const SESSION_ROW = {
+  service: 'rides',
+  session: 'abc-1',
+  attribute_network_connection_type: 'wifi',
+  attribute_country_iso: 'ES',
+};
+
 describe('toMobileCrashGroupDocuments', () => {
   it('maps a row to a crash group summary of the lowercased session, without its message or frames', () => {
-    expect(toMobileCrashGroupDocuments([ROW])).toEqual([
+    expect(toMobileCrashGroupDocuments([ROW], [SESSION_ROW])).toEqual([
       {
         session: { id: 'abc-1' },
         service: { name: 'rides' },
@@ -46,7 +54,9 @@ describe('toMobileCrashGroupDocuments', () => {
         times: ['2026-11-10T10:00:00.000Z', '2026-11-10T10:05:00.000Z'],
         release: '8.4.0',
         os: { name: 'iOS', version: '17.6.1' },
-        device: { model: 'iPhone15,2' },
+        device: { model: 'iPhone15,2', model_name: 'iPhone 14 Pro' },
+        network: { connection_type: 'wifi' },
+        geo: { country_iso: 'ES' },
         app: { installation_id: 'install-1' },
         environment: 'production',
         platform: 'ios',
@@ -55,9 +65,10 @@ describe('toMobileCrashGroupDocuments', () => {
   });
 
   it('flags a group with a JavaScript crash, and reads an unknown kind as a crash', () => {
-    const [document] = toMobileCrashGroupDocuments([
-      { ...ROW, ios_reports: 0, javascript_crashes: 1, kind: 'other', os_name: 'Android' },
-    ]);
+    const [document] = toMobileCrashGroupDocuments(
+      [{ ...ROW, ios_reports: 0, javascript_crashes: 1, kind: 'other', os_name: 'Android' }],
+      []
+    );
 
     expect(document).toMatchObject({
       ios_report: false,
@@ -67,40 +78,78 @@ describe('toMobileCrashGroupDocuments', () => {
     });
   });
 
+  it("takes the network and country of the group's session, not another service's", () => {
+    const [document] = toMobileCrashGroupDocuments(
+      [ROW],
+      [
+        { ...SESSION_ROW, service: 'maps', attribute_network_connection_type: 'cell' },
+        { ...SESSION_ROW, attribute_network_connection_type: 'wifi' },
+      ]
+    );
+
+    expect(document).toMatchObject({
+      network: { connection_type: 'wifi' },
+      geo: { country_iso: 'ES' },
+    });
+  });
+
+  it('has no network nor country for a group whose session has none or no row', () => {
+    const [withoutThem] = toMobileCrashGroupDocuments(
+      [ROW],
+      [{ ...SESSION_ROW, attribute_network_connection_type: null, attribute_country_iso: '' }]
+    );
+    const [withoutRow] = toMobileCrashGroupDocuments([ROW], []);
+
+    for (const document of [withoutThem, withoutRow]) {
+      expect(document).toMatchObject({
+        network: { connection_type: null },
+        geo: { country_iso: null },
+      });
+    }
+  });
+
   it('keeps the time of a group with one crash as a list', () => {
-    const [document] = toMobileCrashGroupDocuments([
-      { ...ROW, count: 1, times: '2026-11-10T10:00:00.000Z' },
-    ]);
+    const [document] = toMobileCrashGroupDocuments(
+      [{ ...ROW, count: 1, times: '2026-11-10T10:00:00.000Z' }],
+      []
+    );
 
     expect(document.times).toEqual(['2026-11-10T10:00:00.000Z']);
   });
 
   it('reads the platform of a group without an OS by its SDK name', () => {
-    const [document] = toMobileCrashGroupDocuments([
-      { ...ROW, os_name: null, sdk_name: 'android' },
-    ]);
+    const [document] = toMobileCrashGroupDocuments(
+      [{ ...ROW, os_name: null, sdk_name: 'android' }],
+      []
+    );
 
     expect(document.platform).toBe('android');
   });
 
   it('keeps hangs and ANRs by their kind', () => {
-    const kinds = toMobileCrashGroupDocuments([
-      { ...ROW, kind: 'anr' },
-      { ...ROW, kind: 'hang', fingerprint: 'f2' },
-    ]).map(({ kind }) => kind);
+    const kinds = toMobileCrashGroupDocuments(
+      [
+        { ...ROW, kind: 'anr' },
+        { ...ROW, kind: 'hang', fingerprint: 'f2' },
+      ],
+      []
+    ).map(({ kind }) => kind);
 
     expect(kinds).toEqual(['anr', 'hang']);
   });
 
   it('leaves out rows without a service, session, fingerprint or times', () => {
     expect(
-      toMobileCrashGroupDocuments([
-        { ...ROW, service: null },
-        { ...ROW, session: null },
-        { ...ROW, fingerprint: null },
-        { ...ROW, first_time: null },
-        { ...ROW, last_time: null },
-      ])
+      toMobileCrashGroupDocuments(
+        [
+          { ...ROW, service: null },
+          { ...ROW, session: null },
+          { ...ROW, fingerprint: null },
+          { ...ROW, first_time: null },
+          { ...ROW, last_time: null },
+        ],
+        [SESSION_ROW]
+      )
     ).toEqual([]);
   });
 });

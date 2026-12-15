@@ -39,7 +39,13 @@ export interface KIsOnboardingResult {
   keepAlive: KIsOnboardingKeepAliveResult;
 }
 
-export const ONBOARDING_BLOCKER_CODES = ['invalid_query', 'invalid_timestamp'] as const;
+export const ONBOARDING_BLOCKER_CODES = [
+  'invalid_query',
+  'invalid_timestamp',
+  'index_not_found',
+  'no_documents',
+  'no_recent_documents',
+] as const;
 
 export type OnboardingBlockerCode = (typeof ONBOARDING_BLOCKER_CODES)[number];
 

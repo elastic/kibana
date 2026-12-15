@@ -119,6 +119,21 @@ export type ResolveResult =
   | { untrackable: UntrackableReason; detail?: string }
   | { transient_error: string };
 
+export type CheckResult =
+  | {
+      status: Exclude<CheckStatus, 'error'>;
+      /** Set when the source says the alert will never be checkable again. */
+      stop?: StopReason;
+      recovered_at?: string;
+      updated_at?: string;
+    }
+  | {
+      status: 'error';
+      /** Only confirmed access failures count toward stopping; transient ones retry until the cap. */
+      kind: 'access_denied' | 'transient';
+      message: string;
+    };
+
 /** One tracking record per investigation; its document id is the investigation id. */
 export interface TrackingRecord {
   investigation_id: string;
@@ -145,6 +160,8 @@ export interface TrackingRecord {
   check_count?: number;
   consecutive_failures: number;
   recovered_seen_at?: string;
+  /** The recovery time the source reported, kept with the claim so a retried round still has it. */
+  reported_recovered_at?: string;
   recovering_since?: string;
   recovery_execution_id?: string;
 }

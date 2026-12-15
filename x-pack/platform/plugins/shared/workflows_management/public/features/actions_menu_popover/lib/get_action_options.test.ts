@@ -240,13 +240,15 @@ describe('getActionOptions', () => {
 
     expect(flowControlGroup).toBeDefined();
     if (flowControlGroup && 'options' in flowControlGroup) {
-      expect(flowControlGroup.options).toHaveLength(13);
+      expect(flowControlGroup.options).toHaveLength(15);
       const labels = flowControlGroup.options.map((opt) => opt.label);
       expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b)));
       expect(flowControlGroup.options.map((opt) => opt.id).sort()).toEqual(
         [
           'foreach',
           'if',
+          'loop.break',
+          'loop.continue',
           'parallel',
           'switch',
           'wait',
@@ -797,6 +799,95 @@ describe('getActionOptions', () => {
       expect(externalGroup.options).toHaveLength(1);
       expect(externalGroup.options[0].id).toBe('custom.connector');
     }
+  });
+
+  describe('labels of the catalog entries', () => {
+    const labelOf = (groupId: string, config?: { useCatalogDisplayNames?: boolean }) => {
+      const group = getActionOptions(mockEuiTheme, mockWorkflowsExtensions, config).find(
+        (option) => option.id === groupId
+      );
+      return group && isActionGroup(group) ? group.options[0].label : undefined;
+    };
+
+    beforeEach(() => {
+      mockWorkflowsExtensions.getStepDefinition.mockReturnValue(undefined);
+    });
+
+    it('labels an Elasticsearch step with its summary, then its description, then its type', () => {
+      (getAllConnectors as jest.Mock).mockReturnValue([
+        { type: 'elasticsearch.search', description: '<b>Search</b> - Run a search' },
+      ]);
+      expect(labelOf('elasticsearch')).toBe('<b>Search</b> - Run a search');
+
+      (getAllConnectors as jest.Mock).mockReturnValue([{ type: 'elasticsearch.search' }]);
+      expect(labelOf('elasticsearch')).toBe('elasticsearch.search');
+    });
+
+    it('labels a Kibana step the same way', () => {
+      (getAllConnectors as jest.Mock).mockReturnValue([{ type: 'kibana.createCaseDefaultSpace' }]);
+
+      expect(labelOf('kibana')).toBe('kibana.createCaseDefaultSpace');
+    });
+
+    it('labels a connector action with its summary, then its display name', () => {
+      (isDynamicConnector as jest.MockedFunction<typeof isDynamicConnector>).mockReturnValue(true);
+      (getAllConnectors as jest.Mock).mockReturnValue([
+        {
+          actionTypeId: '.sharepoint-online',
+          displayName: 'SharePoint Online',
+          type: 'sharepoint-online.getAllSites',
+          summary: 'sharepoint-online.getAllSites',
+          instances: [],
+        },
+      ]);
+      const external = getActionOptions(mockEuiTheme, mockWorkflowsExtensions).find(
+        (option) => option.id === 'external'
+      );
+      const family = external && isActionGroup(external) ? external.options[0] : undefined;
+
+      expect(family && isActionGroup(family) ? family.options[0].label : undefined).toBe(
+        'sharepoint-online.getAllSites'
+      );
+    });
+
+    describe('with the catalog display names', () => {
+      const config = { useCatalogDisplayNames: true };
+
+      it('shows the head of the description, stripped of markup, or the prettified type', () => {
+        (getAllConnectors as jest.Mock).mockReturnValue([
+          { type: 'elasticsearch.search', description: '<b>Search</b> - Run a search' },
+        ]);
+        expect(labelOf('elasticsearch', config)).toBe('Search');
+
+        (getAllConnectors as jest.Mock).mockReturnValue([
+          { type: 'kibana.createCaseDefaultSpace' },
+        ]);
+        expect(labelOf('kibana', config)).toBe('Create case default space');
+      });
+
+      it('skips a summary that only repeats the type', () => {
+        (isDynamicConnector as jest.MockedFunction<typeof isDynamicConnector>).mockReturnValue(
+          true
+        );
+        (getAllConnectors as jest.Mock).mockReturnValue([
+          {
+            actionTypeId: '.sharepoint-online',
+            displayName: 'SharePoint Online',
+            type: 'sharepoint-online.getAllSites',
+            summary: 'sharepoint-online.getAllSites',
+            instances: [],
+          },
+        ]);
+        const external = getActionOptions(mockEuiTheme, mockWorkflowsExtensions, config).find(
+          (option) => option.id === 'external'
+        );
+        const family = external && isActionGroup(external) ? external.options[0] : undefined;
+
+        expect(family && isActionGroup(family) ? family.options[0].label : undefined).toBe(
+          'SharePoint Online'
+        );
+      });
+    });
   });
 });
 

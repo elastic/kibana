@@ -951,6 +951,7 @@ describe('send_email module', () => {
 
     expect(connectorTokenClient.deleteConnectorTokens).toHaveBeenCalledWith({
       connectorId: '1',
+      tokenType: 'access_token',
     });
   });
 
