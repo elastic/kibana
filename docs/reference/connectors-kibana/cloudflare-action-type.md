@@ -11,19 +11,15 @@ applies_to:
 
 The Cloudflare connector connects {{kib}} to Cloudflare. Use it to contain a web attack at the Cloudflare edge: block or challenge a source with an IP Access Rule, add a WAF custom rule, add an address to an account IP list, read the firewall events of a zone, purge cached content, manage DNS records, and raise the zone security level.
 
-You can use this connector in **Agent Builder** and **Workflows**.
-
-::::{note}
-Fifteen actions change your Cloudflare configuration, so they are not available to agents: `blockIp`, `challengeIp`, `deleteIpAccessRule`, `createFirewallRule`, `updateFirewallRule`, `deleteFirewallRule`, `addIpListItem`, `removeIpListItem`, `createIpList`, `deleteIpList`, `purgeCache`, `createDnsRecord`, `updateDnsRecord`, `deleteDnsRecord`, and `setZoneSecurityLevel`. Workflows can still call them, and you can run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data. The 15 actions that change your Cloudflare configuration aren't available to agents: `blockIp`, `challengeIp`, `deleteIpAccessRule`, `createFirewallRule`, `updateFirewallRule`, `deleteFirewallRule`, `addIpListItem`, `removeIpListItem`, `createIpList`, `deleteIpList`, `purgeCache`, `createDnsRecord`, `updateDnsRecord`, `deleteDnsRecord`, and `setZoneSecurityLevel`. You can run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 This connector acts on your Cloudflare configuration. It is separate from the Cloudflare log integrations, which read Cloudflare logs into {{es}}.
 
-## Requirements [cloudflare-requirements]
+## Prerequisites [cloudflare-prerequisites]
 
-Tested with the Cloudflare API v4 (SaaS). Cloudflare is a cloud service, so there is nothing to install.
+The connector works with the Cloudflare API v4. Cloudflare is a cloud service, so there is nothing to install.
 
-You need a Cloudflare account and an API token with the permissions of the actions you plan to use. The token owner must be able to read and change the account and zones you point the connector at. The actions work on every Cloudflare plan. Where an action needs a higher plan, the action says so.
+You need a Cloudflare account and an API token with the permissions of the actions you plan to use. The token owner must be able to read and change the account and zones you point the connector at. Unless indicated, the actions work on every Cloudflare plan.
 
 {{kib}} reaches Cloudflare at `api.cloudflare.com` over HTTPS on port 443.
 
@@ -41,11 +37,9 @@ The connector authenticates with a Cloudflare API token, sent as a bearer token.
    * **Zone** → **Zone** → **Read**: `listZones` and the connection test.
    * **Zone** → **Firewall Services** → **Read** or **Edit**: IP Access Rules of a zone.
    * **Account** → **Account Firewall Access Rules** → **Read** or **Edit**: IP Access Rules of the account.
-   * **Zone** → **Zone WAF** → **Read** or **Edit**: WAF custom rules.
+   * **Zone** → **Zone WAF** → **Read**, plus **Edit** for the actions that change a WAF custom rule.
    * **Account** → **Account Filter Lists** → **Read** or **Edit**: IP lists.
-   * **Analytics** → **Read** for the zone: `getFirewallEvents`. Cloudflare's GraphQL Analytics guide builds this
-     token as **Account** → **Account Analytics** → **Read** and then selects the zone under **Zone Resources**;
-     a token with **Zone** → **Analytics** → **Read** for that zone also grants it.
+   * **Account** → **Account Analytics** → **Read** with the zone selected under **Zone Resources**, or **Zone** → **Analytics** → **Read** for the zone: `getFirewallEvents`.
    * **Zone** → **Cache Purge** → **Purge**: `purgeCache`.
    * **Zone** → **DNS** → **Read** or **Edit**: DNS records.
    * **Zone** → **Zone Settings** → **Read** or **Edit**: the zone security level.
@@ -109,8 +103,6 @@ The Cloudflare connector exposes the following actions. Every zone action takes 
 `deleteFirewallRule`
 :   Delete a WAF custom rule by its ID. Returns the remaining ruleset.
 
-The rule actions need **Zone WAF** → **Read** as well as **Edit**.
-
 ### Manage IP lists [cloudflare-ip-lists]
 
 `listIpLists`
@@ -144,7 +136,7 @@ The rule actions need **Zone WAF** → **Read** as well as **Edit**.
 `purgeCache`
 :   Purge cached content of a zone by exactly one of `files` (full URLs), `tags`, `hosts`, `prefixes` (host and path without the scheme), or `purgeEverything` set to `true`. Cloudflare accepts up to 100 files per call, 500 on Enterprise zones. A successful answer means Cloudflare accepted the purge, which then runs asynchronously. Cloudflare also accepts files on a host that the zone does not serve, so check the URLs before you purge.
 
-### Manage DNS records [cloudflare-dns]
+### Find zones and manage DNS records [cloudflare-dns]
 
 `listZones`
 :   List the zones of the account, one page per call, optionally by exact domain `name`. Use it to find the zone ID other actions take.
@@ -171,7 +163,9 @@ The rule actions need **Zone WAF** → **Read** as well as **Edit**.
 
 ## Paging, limits, and errors [cloudflare-paging-limits]
 
-The list actions return one page per call. `listIpAccessRules`, `listZones`, and `listDnsRecords` take `page`, starting at 1, and `perPage`: `listZones` takes 5 to 50 zones per page, and `listIpAccessRules` and `listDnsRecords` take 1 to 100 rules or records per page. `listIpListItems` takes `perPage` from 1 to 500 and a `cursor`: pass `result_info.cursors.after` of the previous answer. Cloudflare does not page `listIpLists` and `listFirewallRules`. Both return every list or rule of the account or zone in one answer, in a compact form by default and in full with `raw`. Measured on a live zone, a compact rule takes about 310 bytes (at most 450 bytes) and a full rule about 440 bytes (at most 680 bytes). On a zone or account with many rules or lists, prefer the compact form: the full form can be too large for an agent to read.
+The list actions return one page per call. `listIpAccessRules`, `listZones`, and `listDnsRecords` take `page`, starting at 1, and `perPage`: `listZones` takes 5 to 50 zones per page, and `listIpAccessRules` and `listDnsRecords` take 1 to 100 rules or records per page. `listIpListItems` takes `perPage` from 1 to 500 and a `cursor`: pass `result_info.cursors.after` of the previous answer.
+
+Cloudflare does not page `listIpLists` and `listFirewallRules`. Both return every list or rule of the account or zone in one answer, in a compact form by default and in full with `raw`. On a zone or account with many rules or lists, prefer the compact form, because the full form can be too large for an agent to read.
 
 Some limits are the connector's own. Cloudflare documents no maximum for these inputs:
 
@@ -179,8 +173,17 @@ Some limits are the connector's own. Cloudflare documents no maximum for these i
 * 1,024 characters for notes, WAF rule descriptions, DNS record comments, and IP list item comments.
 * 2,048 characters for DNS record content and for the IP list cursor.
 * 1,000 item IDs for `removeIpListItem`.
- These keep each answer small enough for an agent: 100 rules per page for `listIpAccessRules`, 100 records per page for `listDnsRecords`, and 100 events for `getFirewallEvents`. Cloudflare still applies its own checks and plan limits.
+
+Cloudflare still applies its own checks and plan limits.
 
 Cloudflare allows 1,200 API requests per five minutes for each user or account token. Above that, it answers HTTP 429 and the connector returns the error. Cloudflare's errors, such as an invalid input, a missing permission, or an object that does not exist, are returned with their HTTP status and Cloudflare's own error codes and messages.
 
-The connector does not read an access rule, a DNS record, or an IP list before it changes it. Deleting a WAF custom rule or a DNS record that does not exist, or that was already deleted, returns Cloudflare's error for the unknown ID. `updateFirewallRule` is different: it reads the zone's custom rules first, so an ID they do not hold fails before anything is written and the error names the ID. When the zone has no WAF custom rules at all, `updateFirewallRule` and `deleteFirewallRule` both say so. `deleteIpList` is the exception: Cloudflare answers success for an IP list ID it does not know and returns that ID, so a successful answer does not prove the list existed. Cloudflare also refuses to delete an IP list that a WAF custom rule still refers to, with HTTP 400 and the message `This list is referenced by at least one ruleset rule`. Change or delete that rule first. Running a create action twice sends two requests. Depending on the object, Cloudflare rejects the duplicate or creates a second one. `removeIpListItem` sends the item IDs as given. Read the result of each change with `getIpListBulkOperation`.
+The connector does not read an access rule, a DNS record, or an IP list before it changes it. This has the following effects:
+
+* Deleting a WAF custom rule or a DNS record that does not exist, or that was already deleted, returns Cloudflare's error for the unknown ID.
+* `updateFirewallRule` reads the zone's custom rules first, so an ID they do not hold fails before anything is written, and the error names the ID.
+* When the zone has no WAF custom rules at all, `updateFirewallRule` and `deleteFirewallRule` both say so.
+* Cloudflare answers success for an IP list ID that `deleteIpList` does not know and returns that ID, so a successful answer does not prove the list existed.
+* Cloudflare refuses to delete an IP list that a WAF custom rule still refers to, with HTTP 400 and the message `This list is referenced by at least one ruleset rule`. Change or delete that rule first.
+* Running a create action twice sends two requests. Depending on the object, Cloudflare rejects the duplicate or creates a second one.
+* `removeIpListItem` sends the item IDs as given. Read the result of each change with `getIpListBulkOperation`.
