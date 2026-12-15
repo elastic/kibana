@@ -8,8 +8,8 @@
 import { createPlaywrightConfig } from '@kbn/scout-oblt';
 
 /**
- * `scout_discover_telemetry` is load-bearing: Scout derives the server config set from the
- * directory name, and that set boots the analytics FTR helpers plugin. Renaming the directory
+ * The `scout_ebt_helpers` parent directory is load-bearing: Scout derives the server config set
+ * from it, and the `ebt_helpers` set boots the analytics FTR helpers plugin. Outside it the suite
  * falls back to the default set, where `window.__analytics_ftr_helpers__` is missing.
  */
 export default createPlaywrightConfig({
