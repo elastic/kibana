@@ -53,6 +53,10 @@ const dismissCallout = (calloutTestId: string) => {
 };
 
 describe('GraphCallouts', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
   describe('while data is not settled', () => {
     it('renders nothing before the first response arrives', () => {
       const { container } = renderCallouts(undefined);
@@ -177,6 +181,47 @@ describe('GraphCallouts', () => {
       ]);
 
       dismissCallout(GRAPH_CALLOUT_UNKNOWN_ENTITIES_ID);
+
+      expect(screen.queryByTestId(GRAPH_CALLOUT_UNKNOWN_ENTITIES_ID)).not.toBeInTheDocument();
+      expect(screen.getByTestId(GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID)).toBeInTheDocument();
+    });
+  });
+
+  describe('dismissal persistence', () => {
+    it.each<[string, string, NodeViewModel[]]>([
+      ['no data', GRAPH_CALLOUT_NO_DATA_ID, []],
+      ['no relationships', GRAPH_CALLOUT_NO_RELATIONSHIPS_ID, [createEntityNode()]],
+      [
+        'entity metadata unavailable',
+        GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID,
+        [createEntityNode({ riskScore: undefined }), createLabelNode()],
+      ],
+      [
+        'unknown entities',
+        GRAPH_CALLOUT_UNKNOWN_ENTITIES_ID,
+        [createEntityNode(), createLabelNode(), createUnknownTargetNode()],
+      ],
+    ])('keeps the %s callout hidden after the graph is reopened', (_name, calloutTestId, nodes) => {
+      const { unmount } = renderCallouts(nodes);
+      dismissCallout(calloutTestId);
+      unmount();
+
+      renderCallouts(nodes);
+
+      expect(screen.queryByTestId(calloutTestId)).not.toBeInTheDocument();
+    });
+
+    it('keeps other callouts visible after the graph is reopened', () => {
+      const nodes = [
+        createEntityNode({ riskScore: undefined }),
+        createLabelNode(),
+        createUnknownTargetNode(),
+      ];
+      const { unmount } = renderCallouts(nodes);
+      dismissCallout(GRAPH_CALLOUT_UNKNOWN_ENTITIES_ID);
+      unmount();
+
+      renderCallouts(nodes);
 
       expect(screen.queryByTestId(GRAPH_CALLOUT_UNKNOWN_ENTITIES_ID)).not.toBeInTheDocument();
       expect(screen.getByTestId(GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID)).toBeInTheDocument();

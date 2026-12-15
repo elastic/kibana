@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { css } from '@emotion/react';
 import { EuiCallOut, EuiSpacer, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import useLocalStorage from 'react-use/lib/useLocalStorage';
+import { DISMISSED_GRAPH_CALLOUTS_STORAGE_KEY } from '../../common/constants';
 import type { NodeViewModel } from '../types';
 import { isEntityNode } from '../utils';
 import {
@@ -128,6 +130,10 @@ const isEntityMissingAllMetadata = (node: NodeViewModel): boolean => {
   );
 };
 
+type GraphCalloutKind = 'noData' | 'noRelationships' | 'metadataUnavailable' | 'unknownEntities';
+
+type DismissedGraphCallouts = Partial<Record<GraphCalloutKind, boolean>>;
+
 export interface GraphCalloutsProps {
   /** Nodes from the latest graph response; `undefined` until the first response arrives. */
   nodes: NodeViewModel[] | undefined;
@@ -136,10 +142,12 @@ export interface GraphCalloutsProps {
 
 /** Renders the contextual, dismissible callouts shown above the graph canvas. */
 export const GraphCallouts: React.FC<GraphCalloutsProps> = ({ nodes, isFetching }) => {
-  const [isNoDataDismissed, setIsNoDataDismissed] = useState(false);
-  const [isNoRelationshipsDismissed, setIsNoRelationshipsDismissed] = useState(false);
-  const [isMetadataDismissed, setIsMetadataDismissed] = useState(false);
-  const [isUnknownEntitiesDismissed, setIsUnknownEntitiesDismissed] = useState(false);
+  const [dismissedCallouts = {}, setDismissedCallouts] = useLocalStorage<DismissedGraphCallouts>(
+    DISMISSED_GRAPH_CALLOUTS_STORAGE_KEY,
+    {}
+  );
+  const dismissCallout = (kind: GraphCalloutKind) =>
+    setDismissedCallouts({ ...dismissedCallouts, [kind]: true });
 
   const { hasNoNodes, hasOnlyEntityNodes, hasEntityMissingAllMetadata, hasUnknownEntities } =
     useMemo(() => {
@@ -155,36 +163,36 @@ export const GraphCallouts: React.FC<GraphCalloutsProps> = ({ nodes, isFetching 
 
   return (
     <>
-      {hasNoNodes && !isNoDataDismissed && (
+      {hasNoNodes && !dismissedCallouts.noData && (
         <GraphCallout
           data-test-subj={GRAPH_CALLOUT_NO_DATA_ID}
           heading={NO_DATA_HEADING}
           description={NO_DATA_DESCRIPTION}
-          onDismiss={() => setIsNoDataDismissed(true)}
+          onDismiss={() => dismissCallout('noData')}
         />
       )}
-      {hasOnlyEntityNodes && !isNoRelationshipsDismissed && (
+      {hasOnlyEntityNodes && !dismissedCallouts.noRelationships && (
         <GraphCallout
           data-test-subj={GRAPH_CALLOUT_NO_RELATIONSHIPS_ID}
           heading={NO_RELATIONSHIPS_HEADING}
           description={NO_RELATIONSHIPS_DESCRIPTION}
-          onDismiss={() => setIsNoRelationshipsDismissed(true)}
+          onDismiss={() => dismissCallout('noRelationships')}
         />
       )}
-      {hasEntityMissingAllMetadata && !isMetadataDismissed && (
+      {hasEntityMissingAllMetadata && !dismissedCallouts.metadataUnavailable && (
         <GraphCallout
           data-test-subj={GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID}
           heading={METADATA_UNAVAILABLE_HEADING}
           description={METADATA_UNAVAILABLE_DESCRIPTION}
-          onDismiss={() => setIsMetadataDismissed(true)}
+          onDismiss={() => dismissCallout('metadataUnavailable')}
         />
       )}
-      {hasUnknownEntities && !isUnknownEntitiesDismissed && (
+      {hasUnknownEntities && !dismissedCallouts.unknownEntities && (
         <GraphCallout
           data-test-subj={GRAPH_CALLOUT_UNKNOWN_ENTITIES_ID}
           heading={UNKNOWN_ENTITIES_HEADING}
           description={UNKNOWN_ENTITIES_DESCRIPTION}
-          onDismiss={() => setIsUnknownEntitiesDismissed(true)}
+          onDismiss={() => dismissCallout('unknownEntities')}
         />
       )}
     </>
