@@ -18,6 +18,7 @@ import {
   isSlackTrigger,
   toPresetSchedule,
   type AutomationFormValues,
+  type SlackTriggerFormValues,
   type TriggerFormValues,
 } from './automation_form_values';
 
@@ -58,10 +59,9 @@ export const validationLabels = {
   triggerRequired: i18n.translate('xpack.nightshift.automations.flyout.triggerRequired', {
     defaultMessage: 'Select a trigger to save',
   }),
-  slackChannelsRequired: i18n.translate(
-    'xpack.nightshift.automations.flyout.slackChannelsRequired',
-    { defaultMessage: 'Select at least one channel.' }
-  ),
+  slackFilterRequired: i18n.translate('xpack.nightshift.automations.flyout.slackFilterRequired', {
+    defaultMessage: 'Add a channel, person, app or message filter to the Slack trigger.',
+  }),
   channelRequired: i18n.translate('xpack.nightshift.automations.flyout.channelRequired', {
     defaultMessage: 'Choose a Slack channel to post to before saving',
   }),
@@ -97,6 +97,14 @@ export const getInstructionsError = (
   return undefined;
 };
 
+const hasSlackFilter = ({
+  channels,
+  users,
+  bots,
+  messageFilter,
+}: SlackTriggerFormValues): boolean =>
+  [...channels, ...users, ...bots, messageFilter].some((value) => value.trim() !== '');
+
 export const getSaveBlocker = (
   values: AutomationFormValues,
   catalog?: CatalogRule[]
@@ -109,8 +117,8 @@ export const getSaveBlocker = (
   if (values.instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
     return validationLabels.instructionsTooLong;
   }
-  if (values.trigger && isSlackTrigger(values.trigger) && !values.trigger.channels.length) {
-    return validationLabels.slackChannelsRequired;
+  if (isSlackTrigger(values.trigger) && !hasSlackFilter(values.trigger)) {
+    return validationLabels.slackFilterRequired;
   }
   if (
     values.slackAction &&

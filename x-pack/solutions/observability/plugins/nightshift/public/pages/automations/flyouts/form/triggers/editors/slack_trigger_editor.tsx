@@ -32,7 +32,7 @@ const ChannelPill = ({
   const connected = useAllRelayAppBindings();
   const label =
     channels.map((value) => formatChannelValue(value, connected.bindings)).join(', ') ||
-    triggerLabels.selectChannels;
+    triggerLabels.anyConnectedChannel;
 
   const isInvalid = findUnconnectedChannels(channels, connected).length > 0;
 

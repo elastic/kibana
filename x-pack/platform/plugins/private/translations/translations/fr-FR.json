@@ -46677,7 +46677,6 @@
     "xpack.nightshift.automations.flyout.slackChannelsEmpty": "Aucun canal Slack n’est connecté. {connectLink}",
     "xpack.nightshift.automations.flyout.slackChannelsLoadError": "Impossible de charger les canaux Slack connectés.",
     "xpack.nightshift.automations.flyout.slackChannelsNotConnected": "Non connecté : {channels}. Les messages qui s’y trouvent ne déclencheront pas cette automatisation.",
-    "xpack.nightshift.automations.flyout.slackChannelsRequired": "Sélectionnez au moins un canal.",
     "xpack.nightshift.automations.flyout.slackChannelsTruncated": "Affichage des {count} premiers canaux connectés.",
     "xpack.nightshift.automations.flyout.slackDailyLimitHelp": "Lorsqu'elle est atteinte, les nouveaux messages ne sont pas examinés jusqu'à la réinitialisation de la limite à 00:00 UTC. Les messages ignorés apparaissent dans l'historique de cette automatisation.",
     "xpack.nightshift.automations.flyout.slackDirectMessage": "Message direct",

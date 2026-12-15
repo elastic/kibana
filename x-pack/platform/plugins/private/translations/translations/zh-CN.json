@@ -46864,7 +46864,6 @@
     "xpack.nightshift.automations.flyout.slackChannelsEmpty": "未连接任何 Slack 频道。{connectLink}",
     "xpack.nightshift.automations.flyout.slackChannelsLoadError": "无法加载已连接的 Slack 频道。",
     "xpack.nightshift.automations.flyout.slackChannelsNotConnected": "未连接：{channels}。那里的消息不会启动此自动化。",
-    "xpack.nightshift.automations.flyout.slackChannelsRequired": "至少选择一个频道。",
     "xpack.nightshift.automations.flyout.slackChannelsTruncated": "显示前 {count} 个已连接的频道。",
     "xpack.nightshift.automations.flyout.slackDailyLimitHelp": "达到限制后，在该限制于 UTC 12:00 AM 重置之前，不会调查新消息。已跳过的消息会显示在此自动化的历史记录中。",
     "xpack.nightshift.automations.flyout.slackDirectMessage": "私信",

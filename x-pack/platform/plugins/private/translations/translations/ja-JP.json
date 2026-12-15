@@ -46880,7 +46880,6 @@
     "xpack.nightshift.automations.flyout.slackChannelsEmpty": "Slack チャンネルは接続されていません。 {connectLink}",
     "xpack.nightshift.automations.flyout.slackChannelsLoadError": "接続済みのSlackチャンネルを読み込めませんでした。",
     "xpack.nightshift.automations.flyout.slackChannelsNotConnected": "未接続：{channels}。そこにあるメッセージは、この自動化を開始しません。",
-    "xpack.nightshift.automations.flyout.slackChannelsRequired": "少なくとも1つのチャンネルを選択してください。",
     "xpack.nightshift.automations.flyout.slackChannelsTruncated": "最初の{count}件の接続済みチャネルを表示しています。",
     "xpack.nightshift.automations.flyout.slackDailyLimitHelp": "制限に達すると、制限がUTCの午前12:00にリセットされるまで、新しいメッセージは調査されません。スキップされたメッセージは、この自動化の履歴に表示されます。",
     "xpack.nightshift.automations.flyout.slackDirectMessage": "ダイレクトメッセージ",

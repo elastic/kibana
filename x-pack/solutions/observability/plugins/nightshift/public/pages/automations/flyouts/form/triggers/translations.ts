@@ -69,6 +69,9 @@ export const triggerLabels = {
   selectChannels: i18n.translate('xpack.nightshift.automations.flyout.selectChannels', {
     defaultMessage: 'Select channels',
   }),
+  anyConnectedChannel: i18n.translate('xpack.nightshift.automations.flyout.anyConnectedChannel', {
+    defaultMessage: 'any connected channel',
+  }),
   anyMessage: i18n.translate('xpack.nightshift.automations.flyout.anyMessage', {
     defaultMessage: 'Any message',
   }),

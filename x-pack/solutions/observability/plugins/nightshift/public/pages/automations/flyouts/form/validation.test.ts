@@ -161,17 +161,19 @@ describe('automation validation', () => {
       ).toBe('Choose who to message in Slack before saving');
     });
 
-    it('blocks a Slack trigger without a channel', () => {
-      const slackTrigger = createTriggerFormValues('slack_message');
-      expect(getSaveBlocker({ ...values, trigger: slackTrigger })).toBe(
-        'Select at least one channel.'
-      );
-      expect(
-        getSaveBlocker({
-          ...values,
-          trigger: { ...slackTrigger, channels: ['#oncall'] } as typeof slackTrigger,
-        })
-      ).toBeUndefined();
+    it.each([
+      [{}, 'Add a channel, person, app or message filter to the Slack trigger.'],
+      [
+        { messageFilter: '  ' },
+        'Add a channel, person, app or message filter to the Slack trigger.',
+      ],
+      [{ channels: ['#oncall'] }, undefined],
+      [{ users: ['U1'] }, undefined],
+      [{ bots: ['B1'] }, undefined],
+      [{ messageFilter: 'incident' }, undefined],
+    ])('validates Slack trigger filters %j', (filters, expected) => {
+      const trigger = { ...createTriggerFormValues('slack_message'), ...filters };
+      expect(getSaveBlocker({ ...values, trigger })).toBe(expected);
     });
 
     it('asks for a trigger before saving', () => {
