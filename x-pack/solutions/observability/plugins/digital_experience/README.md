@@ -1446,14 +1446,14 @@ task's checkpoint and lag threshold from `getSummariesReach`):
 
 - The range must be at least 6 hours long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. Shorter
   ones almost always fail the bound below, and their events are cheap to read.
-- It must start at or after where the summaries start (`from`): the 30-day lookback, or the start
-  of the oldest week still kept once retention has dropped the ones before it. The task records
-  that week as it runs, so readers follow the weeks that are there rather than the period that
-  should have left them: raising the period, or turning retention off, reaches no further than the
-  weeks already dropped, and grows back a day at a time as new ones are written. The KPIs compare
-  the range with the period before (`summariesCover`), which must start within them too, so with
-  the lookback the last 15 days is the longest range they answer; the panels below have no previous
-  period (`summariesCoverPeriod`), so up to the last 30 days.
+- The KPIs, breakdowns, segments, country map and wide-bucket trends use the history the task has
+  built and still retains (`summarizedFrom`). The 30-day rebuild lookback is not a retention limit.
+  Older task state without a recorded start uses the lookback or the oldest retained coverage,
+  whichever is later (`from`). Increasing retention does not restore weeks already dropped.
+- The KPI row compares both periods from the same source. If summaries cover only the selection,
+  a one-hit search checks for browser logs for the application and environment at or before the
+  previous start. If found, both periods use events. Otherwise the current summaries remain visible
+  with null previous values and deltas.
 - A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
   least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
   and only while they reach within that 1% of its end, so that refreshing it doesn't switch it
@@ -1469,18 +1469,31 @@ task's checkpoint and lag threshold from `getSummariesReach`):
   sessions last decides which ranges pass, so the gate holds for any application without a range
   length tuned on test data.
 
-Summaries being rebuilt for another version, a page filter or a KQL query read the events too. The
-scorecard always reads the events: its baseline reaches back further than the summaries are kept,
-and its periods compare only on the same source.
+Summaries being rebuilt for another version, a page filter or a KQL query read the events too.
+The scorecard makes the same check for the previous period and four-period baseline. It uses events
+when they reach further back and restore a comparison. Empty periods within a covered baseline
+are skipped in the average; missing coverage is not a measured zero. Missing history alone never
+triggers a regression report. Worst pages still require events.
 
-Read from the summaries by those rules, of the sessions that overlap the range, each with one ES|QL
-query whose `filter` is the scope of the summaries (`summariesScopeQuery`):
+When a page filter or a KQL query makes a request read events although the summaries reach its
+range, the KPI route looks for the application's first event in the logs and the traces, which the
+KPIs count. It searches without the query, as the first event says how far the events reach, and
+up to now, so a past range sees where they start. If that is later than the start of the range, the
+response has `eventsCoverage.from`, the Overview says that the values leave out the time before it,
+and no KPI has a previous value or a delta: the period before holds no events, which is not zero.
+Without any event, or when the first one is no earlier than the end of the range, the sessions, page
+loads and JS errors are `null` too, not zero. Events reaching back to the start of the range, or
+summaries that don't reach it, add no field and no search. Only the KPI row carries this, and the
+notice covers the whole page.
+
+These panels read summaries of sessions that overlap the range (`summariesScopeQuery`):
 
 - The KPI row (`sessions_kpis.ts`): each summary counts as the `1 / session.sampling_rate` sessions
   it stands for, summed in the query.
-- The Core Web Vitals panel: the p75 of each vital merges the sessions' `web_vital_histograms`, and
-  the ratings add up their `web_vital_samples`. The logs search then leaves the vitals out
-  (`withWebVitals`).
+- The Core Web Vitals panel (`sessions_web_vitals.ts`) uses a single Query DSL search. Native
+  `percentiles` merge the five `web_vital_histograms` without a per-session `tdigest` cast.
+  Ratings sum `web_vital_samples`; a filter counts samples from sessions crossing either edge.
+  The logs search leaves the vitals out when the summaries pass the check (`withWebVitals`).
 - The breakdowns and their segments (`sessions_breakdowns.ts`): the page loads, LCP and INP p75 and
   JS errors of each browser, system, device and country, a `FORK` branch each and one for the
   totals. Every country is read and bounded, as the map shades each one, and the list shows the
@@ -1516,13 +1529,39 @@ was at most 2% (the KPI row of one app over 24 hours). The country map's p75 fro
 within 0.5% of the events at the median. The bound added no measurable time: the breakdowns search
 took 9 to 39 ms with and without it, the KPI search 2 to 7 ms.
 
-The sessions trend stays on the events. It counts a session in each bucket it has an event in, and
-the summaries know only when a session starts and ends: counting the sessions that overlap each
-bucket matched the events exactly with buckets of 30 minutes or more, but was 4% to 70% higher at
-the median with shorter ones, where a session's idle gaps cover whole buckets. Lens can't count
-overlaps either, as neither ES|QL nor a data view can spread a session over the buckets it spans.
-The page loads, load time and vitals trends, the top pages, clicks and frustration, and the JS
-errors need single events.
+For buckets of at least 12 hours the Overview can show recorded click, frustration and JS error
+totals from sessions. Narrower buckets keep the event panels. The
+breakdowns query checks field coverage and the share crossing the range for each total. These
+counts are separate from the event-only tables: the summary's click count includes more event
+types than the list of clicked elements. Element and page rankings, individual error groups and
+Top pages describe only available events. A capped journey cannot tell how often a page loaded.
+
+**Historical trends.** With Overview buckets of at least 12 hours and retained summaries covering
+the range, page loads, load time and the selected Web Vital can use session start times. The charts
+label these estimates. Browser, OS, device, country and app version filters work on summaries;
+page filters, KQL and searches across clusters or projects use events. The Web Vital chart merges
+only the selected vital's histograms in Lens. Its time picker selects session starts. Both Lens
+charts share a separate source check so they can load independently of the Overview. The Overview
+starts its summary reads for vitals, page-load trends and filter options in parallel.
+
+The estimated sessions chart counts a session once in each bucket containing its first or last
+event, weighted by its sampling rate. This avoids assuming activity throughout idle gaps, but
+can miss activity in a bucket between those endpoints. Narrow ranges use the events themselves.
+
+For each page-load bucket, the weight of sessions still open at either edge bounds the loads that
+could move in or out. When that could change the count by more than 2%, the bucket is empty or it
+extends past the checkpoint, the chart requests events for that bucket. It keeps the estimate if
+no events remain or their count falls below the lower bound. The bound applies to counts, not
+percentiles. The whole-range load time merges session histograms, not bucket percentiles.
+
+On a local replay of 3.66 million synthetic sessions, the unfiltered page-load trend search took
+154 ms at 90 days (median of 3 runs) and 253 ms at 180 days (median of 5). This measures the full
+Query DSL search including Painless weighting, not the script alone or the entire Overview.
+
+For wide buckets the environment picker reads all sessions of the application in the range.
+Browser, OS, device, country and app version options rank by recorded page loads, applying
+the environment and all other selected filters. Page URL options still read events. No additional
+task or index is needed.
 
 **Sampling.** A summary keeps the share of sessions EDOT Browser records (`session.sampling_rate`,
 1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no

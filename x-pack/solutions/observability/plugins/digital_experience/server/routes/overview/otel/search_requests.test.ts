@@ -57,6 +57,15 @@ describe('logsSearch', () => {
     });
   });
 
+  it('only scans navigation timings when summaries supply vitals and dimension pickers', () => {
+    const request = logsSearch({ ...PARAMS, withWebVitals: false, onlyPageOptions: true });
+    expect(request.query?.bool?.filter).toContainEqual({
+      term: { event_name: 'browser.navigation_timing' },
+    });
+    expect(request.aggs).toHaveProperty('pageUrlOptions');
+    expect(request.aggs).not.toHaveProperty('osOptions');
+  });
+
   it('counts page loads by the navigation timing event, so soft navigations do not inflate them', () => {
     expect(pageLoadsOf(logsSearch(PARAMS)).filter).toEqual({
       bool: { filter: [{ term: { event_name: 'browser.navigation_timing' } }] },
