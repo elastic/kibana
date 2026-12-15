@@ -94,8 +94,6 @@ tabbable
 @rrweb/types
 rrweb
 rrweb-snapshot
-@rjsf/core
-@rjsf/utils
 @configcat/sdk
 @openfeature/config-cat-core
 @openfeature/config-cat-provider
