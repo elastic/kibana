@@ -10,23 +10,41 @@
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiListGroupItem, EuiText } from '@elastic/eui';
 import { css } from '@emotion/react';
-import type { ContextRowModel } from './types';
+import type { ContextRowModel } from '../types';
 
 export interface ContextRowProps {
   readonly row: ContextRowModel;
   readonly onClick: () => void;
 }
 
+const truncateStyles = css`
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
+/**
+ * The text content of a context row (title + subtitle).
+ * Reused by `EuiContextMenu` items, which provide their own icon and chevron.
+ */
+export const ContextRowLabel = ({ row }: Pick<ContextRowProps, 'row'>) => (
+  <>
+    <EuiText size="s" css={truncateStyles}>
+      {row.label}
+    </EuiText>
+    {row.value != null && (
+      <EuiText size="xs" color="subdued">
+        {row.value}
+      </EuiText>
+    )}
+  </>
+);
+
 /**
  * The row component for the context switcher that contains the avatar, the title, the subtitle and the chevron.
  */
 
 export const ContextRow = ({ row, onClick }: ContextRowProps) => {
-  const truncateStyles = css`
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  `;
   const rowLabel = (
     <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
       <EuiFlexItem
@@ -35,14 +53,7 @@ export const ContextRow = ({ row, onClick }: ContextRowProps) => {
           min-width: 0;
         `}
       >
-        <EuiText size="s" css={truncateStyles}>
-          {row.label}
-        </EuiText>
-        {row.value != null && (
-          <EuiText size="xs" color="subdued">
-            {row.value}
-          </EuiText>
-        )}
+        <ContextRowLabel row={row} />
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
         <EuiIcon type="chevronSingleRight" size="m" color="subdued" aria-hidden={true} />
