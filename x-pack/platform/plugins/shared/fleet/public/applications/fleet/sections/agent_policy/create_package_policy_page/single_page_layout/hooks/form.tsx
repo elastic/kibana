@@ -69,9 +69,6 @@ import { useAgentless, useSetupTechnology } from './setup_technology';
 import { useAwsOnboardingTelemetry } from './aws_onboarding_telemetry';
 import { useIdentityFederationSaveGate } from './use_identity_federation_save_gate';
 
-// Kept here so existing imports from this module keep working.
-export { createAgentPolicy, createAgentPolicyIfNeeded } from '../../services/create_package_policy';
-
 const DEFAULT_AGENTLESS_LIMIT = 50;
 
 // Update the agentless policy with cloud connector info in the new agent policy when the package policy input `aws.support_cloud_connectors is updated
@@ -539,12 +536,9 @@ export function useOnSubmit({
     async ({
       force,
       overrideCreatedAgentPolicy,
-      skipConfirmModal,
     }: {
       overrideCreatedAgentPolicy?: AgentPolicy;
       force?: boolean;
-      /** @deprecated Use the `skipPostSaveModals` option of the hook. */
-      skipConfirmModal?: boolean;
     } = {}) => {
       if (isIdentityFederationSaveBlocked) return;
       // The system monitoring package of a new agent policy depends on its data output type
@@ -581,8 +575,6 @@ export function useOnSubmit({
         reportCredentialsAdded();
         reportDeployClicked('agentless', enabledInputTypes);
       }
-
-      const isEmbedded = skipPostSaveModals || !!skipConfirmModal;
 
       setFormState('LOADING');
       let result: CreatePackagePolicyResult;
@@ -698,7 +690,6 @@ export function useOnSubmit({
             onSubmit({
               overrideCreatedAgentPolicy: error.createdAgentPolicy,
               force: true,
-              skipConfirmModal,
             });
           }
           return;
@@ -738,7 +729,7 @@ export function useOnSubmit({
       });
       setSavedPackagePolicy(savedPolicy);
 
-      if (!isEmbedded) {
+      if (!skipPostSaveModals) {
         if (postSaveFormState) {
           setFormState(postSaveFormState);
         }

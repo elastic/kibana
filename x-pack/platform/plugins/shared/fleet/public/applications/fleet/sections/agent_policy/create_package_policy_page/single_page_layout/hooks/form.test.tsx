@@ -29,11 +29,9 @@ import {
 import { SelectedPolicyTab } from '../../components';
 import { useConfirmForceInstall } from '../../../../../../integrations/hooks';
 
-import {
-  createAgentPolicyIfNeeded,
-  useOnSubmit,
-  updateAgentlessCloudConnectorConfig,
-} from './form';
+import { createAgentPolicyIfNeeded } from '../../services/create_package_policy';
+
+import { useOnSubmit, updateAgentlessCloudConnectorConfig } from './form';
 import { useAwsOnboardingTelemetry } from './aws_onboarding_telemetry';
 
 type MockFn = jest.MockedFunction<any>;
@@ -1594,7 +1592,6 @@ describe('useOnSubmit', () => {
 
     it.each([
       [{}, false],
-      [{ skipConfirmModal: true }, false],
       [{ force: true }, false],
       [{}, true],
     ])(
@@ -1769,6 +1766,7 @@ describe('useOnSubmit', () => {
             hasFleetAddAgentsPrivileges: true,
             setNewAgentPolicy,
             setSelectedPolicyTab: jest.fn(),
+            skipPostSaveModals: true,
           });
         });
         await waitFor(() => expect(renderResult.result.current.isInitialized).toBe(true));
@@ -1813,7 +1811,7 @@ describe('useOnSubmit', () => {
         await renderReadyIdentity();
 
         await act(async () => {
-          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+          await renderResult.result.current.onSubmit();
         });
 
         expect(sendUpdateCloudConnector).toHaveBeenCalledWith('connector-1', recordedTemplate);
@@ -1847,7 +1845,7 @@ describe('useOnSubmit', () => {
         });
 
         await act(async () => {
-          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+          await renderResult.result.current.onSubmit();
         });
 
         expect(sendUpdateCloudConnector).toHaveBeenCalledTimes(1);
@@ -1881,7 +1879,7 @@ describe('useOnSubmit', () => {
         });
 
         await act(async () => {
-          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+          await renderResult.result.current.onSubmit();
         });
 
         expect(sendUpdateCloudConnector).toHaveBeenCalledTimes(1);
@@ -1909,7 +1907,7 @@ describe('useOnSubmit', () => {
         });
 
         await act(async () => {
-          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+          await renderResult.result.current.onSubmit();
         });
 
         expect(sendCreateAgentlessPolicy).toHaveBeenCalled();
@@ -1920,7 +1918,7 @@ describe('useOnSubmit', () => {
         await renderReadyIdentity();
 
         await act(async () => {
-          await renderResult.result.current.onSubmit({ skipConfirmModal: true });
+          await renderResult.result.current.onSubmit();
         });
 
         expect(sendCreateAgentlessPolicy).toHaveBeenCalled();
