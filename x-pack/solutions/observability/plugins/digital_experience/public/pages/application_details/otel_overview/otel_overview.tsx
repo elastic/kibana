@@ -12,7 +12,7 @@ import { omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
 import { NO_WEB_VITALS } from '../../../../common/core_web_vitals';
-import { singleIncludedValue, toggleFilterValue } from '../../../../common/filter_values';
+import { toggleFilterValue } from '../../../../common/filter_values';
 import type {
   OverviewFilterName,
   OverviewFilters,
@@ -37,13 +37,13 @@ import type { ApplicationData, ApplicationRequest } from '../../../hooks/use_app
 import { useApplicationData } from '../../../hooks/use_application_data';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useFilterFlyout } from '../../../hooks/use_filter_flyout';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useOverviewFilters } from '../../../hooks/use_overview_filters';
 import { useOverviewPercentile, useOverviewSearchParams } from '../../../hooks/use_overview_search';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import type { TimeRangeSelect } from '../../../utils/brush_time_range';
-import { SHARED_FILTER_NAMES } from '../../../utils/overview_filters_query';
 import { withOverviewFilters } from '../../../utils/with_overview_filters';
 import { JsErrorsPanel } from '../../errors/components/js_errors_panel';
 import { ERRORS_FETCH_ERROR_TITLE } from '../../errors/errors_tab';
@@ -56,6 +56,7 @@ import { EntryPagesPanel } from './components/entry_pages_panel';
 import { CoreWebVitalsPanel } from './components/core_web_vitals_panel';
 import { FrustrationPanel } from './components/frustration_panel';
 import { EventsCoverageCallout } from './components/events_coverage_callout';
+import { OverviewFilterPills } from './components/overview_filters';
 import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
 import { SegmentsPanel } from './components/segments_panel';
@@ -392,7 +393,7 @@ function UsageAndErrorsPanels({
 export function OtelOverview({ serviceName }: { serviceName: string }) {
   const { setTimeRange } = useTimeRange();
   const { environment } = useEnvironment();
-  const { filters, setFilter, setFilters, clearFilters } = useOverviewFilters();
+  const { filters, setFilter, setFilters, clearFilters, hasActiveFilters } = useOverviewFilters();
   const alertContext = useMemo(
     () => ({ serviceName, environment, filters }),
     [serviceName, environment, filters]
@@ -401,7 +402,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const { percentile, percentileParam, setPercentile } = useOverviewPercentile();
   const searchParams = useOverviewSearchParams();
   const formatters = useFormatters();
-  const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
+  const flyout = useFilterFlyout();
   const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
   // Refresh reloads the Lens chart through this, as its range doesn't change for a relative one.
   const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
@@ -455,12 +456,9 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const selectFilterValue = (name: OverviewFilterName, value: string) =>
     setFilter(name, toggleFilterValue(filters[name] ?? [], value, false));
 
-  // The Sessions tab takes one included browser, OS and country, and no device or app version.
-  const isDrilldownBroader =
-    DEVICE_AND_VERSION_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0) ||
-    SHARED_FILTER_NAMES.some(
-      (name) => (filters[name] ?? []).length > 0 && singleIncludedValue(filters[name]) === undefined
-    );
+  const isDrilldownBroader = DEVICE_AND_VERSION_FILTER_NAMES.some(
+    (name) => (filters[name] ?? []).length > 0
+  );
 
   const refreshAll = () => {
     setLastReloadRequestTime(Date.now());
@@ -481,19 +479,31 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         filterOptions={pickerOptions?.filters}
         filters={filters}
         setFilter={setFilter}
-        onClearFilters={clearFilters}
-        onOpenAllFilters={() => setIsFlyoutOpen(true)}
+        flyout={flyout}
         isLoading={overview.isLoading}
         onRefresh={refreshAll}
         formatters={formatters}
-      />
-      {isFlyoutOpen && (
+      >
+        {hasActiveFilters && (
+          <OverviewFilterPills
+            filters={filters}
+            options={overview.response?.filters}
+            isLoading={overview.isLoading}
+            setFilter={setFilter}
+            onClear={clearFilters}
+          />
+        )}
+      </OverviewToolbar>
+      {flyout.isOpen && (
         <AllFiltersFlyout
+          tab="overview"
+          environments={pickerOptions?.environments}
           options={pickerOptions?.filters}
+          isLoading={overview.isLoading}
           filters={filters}
           formatters={formatters}
           onApply={setFilters}
-          onClose={() => setIsFlyoutOpen(false)}
+          flyout={flyout}
         />
       )}
       <EuiSpacer size="m" />

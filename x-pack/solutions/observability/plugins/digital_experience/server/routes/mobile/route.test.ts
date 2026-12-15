@@ -53,6 +53,8 @@ const KPIS: Omit<MobileKpisResponse, 'isPartial'> = {
   crashFreeSessions: { value: 1, previous: 1, delta: 0 },
   crashFreeUsers: { value: 1, previous: 1, delta: 0 },
   errorRate: { value: 0.5, previous: null, delta: null },
+  failedHttpRequests: { value: null, previous: null, delta: null },
+  requestLatency: { value: null, previous: null, delta: null },
   coldStart: { value: 1200, previous: 1000, delta: 200, count: 4, previousCount: 3 },
   warmStart: { value: null, previous: null, delta: null, count: 0, previousCount: 0 },
   platforms: ['ios'],
