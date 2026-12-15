@@ -27,12 +27,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   selectedHost: null as string | null,
 });
 
-// CodeEditor defaults to a fixed 21px line height, which is 1.5x the default 14px font size.
-// Keeping that ratio preserves the default appearance while letting the line height scale.
-const LINE_HEIGHT_RATIO = 1.5;
-
-/** Derives the editor line height from the font size so text scales without clipping or gaps. */
-export const getLineHeight = (fontSize: number): number => Math.round(fontSize * LINE_HEIGHT_RATIO);
+/**
+ * Editor line height as a multiple of the font size. Monaco treats `lineHeight` values below 8 as a
+ * multiplier (see the `lineHeight` option description in Monaco's editorOptions). 1.5 keeps the 21px
+ * line height at Console's default 14px font size.
+ */
+export const EDITOR_LINE_HEIGHT_RATIO = 1.5;
 
 export interface DevToolsSettings {
   fontSize: number;
