@@ -5,21 +5,19 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { getPlaywrightTagsFor } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import {
   agentChatTest as test,
-  buildCreateRuleData,
+  deleteSeededRule,
   mockAgentAnswer,
   mockTitleGeneration,
+  seedRule,
 } from '../fixtures';
 
 // A fragment of `CREATE_WITH_AGENT_INITIAL_PROMPT`, after the skill badge the chat renders as a chip.
 const INITIAL_PROMPT_FRAGMENT = 'Ask me what I want to monitor';
-// The header "Create rule" button only renders once the list has rules: the empty state shows the
-// create options inline instead of in the flyout.
-const existingRuleId = randomUUID();
+let existingRuleId: string;
 
 /*
  * The "With AI Agent" option of the create rule flyout opens a new Agent Builder side chat
@@ -36,17 +34,7 @@ test.describe(
   },
   () => {
     test.beforeAll(async ({ apiServices }) => {
-      const { items, errors } = await apiServices.alertingV2.rules.bulkCreate({
-        items: [
-          buildCreateRuleData({
-            id: existingRuleId,
-            enabled: false,
-            metadata: { name: `Create with agent rule ${existingRuleId}` },
-          }),
-        ],
-      });
-      expect(errors).toStrictEqual([]);
-      expect(items).toHaveLength(1);
+      existingRuleId = await seedRule(apiServices, 'Create with agent rule');
     });
 
     test.beforeEach(async ({ browserAuth, pageObjects }) => {
@@ -56,8 +44,7 @@ test.describe(
     });
 
     test.afterAll(async ({ apiServices }) => {
-      const { errors } = await apiServices.alertingV2.rules.bulkDelete({ ids: [existingRuleId] });
-      expect(errors.filter(({ error }) => error.code !== 'RULE_NOT_FOUND')).toStrictEqual([]);
+      await deleteSeededRule(apiServices, existingRuleId);
     });
 
     test('opens the side chat and sends the initial prompt', async ({ llmProxy, pageObjects }) => {
