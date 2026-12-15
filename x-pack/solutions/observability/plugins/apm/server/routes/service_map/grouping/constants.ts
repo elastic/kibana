@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ServiceGroupingMetrics } from '@kbn/apm-types';
+import type { ServiceGroupingMetrics, ServiceGroupingSource } from '@kbn/apm-types';
 
 // Starting points from the prototype, to tune on real estates.
 
@@ -140,6 +140,21 @@ export const SCORING_WEIGHTS = {
   coverage: 0.2,
   groupCountOutOfRange: 0.1,
 } as const;
+
+/**
+ * A passing attribute is shown automatically over grouping by calls when it scores at most this
+ * much less: people recognise an attribute's groups, so we slightly favour them for automatic
+ * display.
+ */
+export const ATTRIBUTE_MARGIN = 0.05;
+/** When 2 strategies score exactly the same, ties are broken by preference in this order. */
+export const AUTOMATIC_PREFERENCE_ORDER: readonly ServiceGroupingSource[] = [
+  'savedGroups',
+  'service.namespace',
+  'kubernetes.namespace',
+  'namePrefix',
+  'calls',
+];
 
 /**
  * Safety limit: community detection stops merging groups after this many
