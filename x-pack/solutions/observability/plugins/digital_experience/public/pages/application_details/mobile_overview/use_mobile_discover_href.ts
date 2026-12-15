@@ -13,6 +13,7 @@ import {
 import type { MobileApplicationTabId } from '../../../../common/types/applications';
 import { useDiscoverHref } from '../../../hooks/use_discover_href';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
 
@@ -29,16 +30,15 @@ export const useMobileDiscoverHref = (
 ): string | undefined => {
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
-  const { value: osName } = useQueryParam('osName');
-  const { value: release } = useQueryParam('release');
+  const { filters } = useMobileFilters();
   const { value: crashKind } = useQueryParam('crashKind');
 
   const esql = useMemo(() => {
-    const filters = { serviceName, osName, release };
+    const panelFilters = { serviceName, filters };
     return tab === 'crashes'
-      ? mobileCrashesDiscoverEsql(filters, { environment, kind: crashKind })
-      : mobilePanelDiscoverEsql(filters, { environment });
-  }, [tab, serviceName, osName, release, environment, crashKind]);
+      ? mobileCrashesDiscoverEsql(panelFilters, { environment, kind: crashKind })
+      : mobilePanelDiscoverEsql(panelFilters, { environment });
+  }, [tab, serviceName, filters, environment, crashKind]);
   // The range as the URL has it, so Discover resolves "now" when the link is opened.
   const discoverTimeRange = useMemo(
     () => ({ from: timeRange.rangeFrom, to: timeRange.rangeTo }),

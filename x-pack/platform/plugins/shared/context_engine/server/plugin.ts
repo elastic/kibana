@@ -19,10 +19,7 @@ import { schema } from '@kbn/config-schema';
 import { i18n } from '@kbn/i18n';
 import { CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
-import {
-  CONTEXT_ENGINE_FEEDBACK_LOOP_ENABLED_SETTING_ID,
-  CONTEXT_ENGINE_SETUP_WIZARD_ENABLED_SETTING_ID,
-} from '../common/constants';
+import { CONTEXT_ENGINE_FEEDBACK_LOOP_ENABLED_SETTING_ID } from '../common/constants';
 import { apiPrivileges } from '../common/features';
 import type {
   ContextEnginePluginSetup,
@@ -62,6 +59,7 @@ import {
 import { AiIndexChangeNotifier } from './ai_indices/changes';
 import { AiIndexDataReadService } from './ai_indices/data_read_service';
 import { AiIndexService } from './ai_indices/service';
+import { migrateLegacyAiIndices } from './ai_indices/migrate_legacy_index';
 import { AiIndexRegistry } from './ai_indices/registry';
 import { ImprovementsService } from './improvements/service';
 import { installImprovementsIndexTemplate } from './improvements/storage';
@@ -217,20 +215,6 @@ export class ContextEnginePlugin implements Plugin<
         }),
         description: i18n.translate('xpack.contextEngine.uiSettings.memory.description', {
           defaultMessage: 'Enables memory capabilities for Context Engine AI indices.',
-        }),
-        schema: schema.boolean(),
-        value: false,
-        experimental: true,
-        requiresPageReload: false,
-        readonly: false,
-      },
-      [CONTEXT_ENGINE_SETUP_WIZARD_ENABLED_SETTING_ID]: {
-        name: i18n.translate('xpack.contextEngine.uiSettings.setupWizard.name', {
-          defaultMessage: 'Context Engine setup wizard',
-        }),
-        description: i18n.translate('xpack.contextEngine.uiSettings.setupWizard.description', {
-          defaultMessage:
-            'Shows a setup wizard on the Overview of an AI index that is not set up yet.',
         }),
         schema: schema.boolean(),
         value: false,
@@ -538,9 +522,12 @@ export class ContextEnginePlugin implements Plugin<
       return true;
     };
 
+    const internalEsClient = this.esClient;
     this.aiIndexService = new AiIndexService({
-      esClient: this.esClient,
+      esClient: internalEsClient,
       logger: aiIndexLogger,
+      migrateLegacy: () =>
+        migrateLegacyAiIndices({ esClient: internalEsClient, logger: aiIndexLogger }),
       managedBootstrap: {
         isManaged: (id) => this.aiIndexRegistry.has(id),
         getManagedIds: () => this.aiIndexRegistry.getManagedIds(),
@@ -556,7 +543,6 @@ export class ContextEnginePlugin implements Plugin<
     });
     const signalsService = this.signalsService;
 
-    const internalEsClient = coreStart.elasticsearch.client.asInternalUser;
     this.spendService = new SpendService({
       aiIndexService,
       priceCatalog: createPriceCatalog({
@@ -618,6 +604,7 @@ export class ContextEnginePlugin implements Plugin<
         reranker: createRecallReranker(this.esClient),
       }),
       getAiIndexDataReadService: createAiIndexDataReadService,
+      analyticsService: this.analyticsService,
     };
 
     // Installed as Kibana, with the cluster privilege it already holds. The index is left for the

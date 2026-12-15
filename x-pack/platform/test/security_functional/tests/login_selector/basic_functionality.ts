@@ -67,7 +67,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       expect(currentURL.pathname).to.eql('/app/management/security/users');
     });
 
-    it('can login with Login Form resetting target URL', async () => {
+    it('can login with Login Form resetting target URL', async function () {
       this.timeout(120000);
 
       for (const targetURL of [

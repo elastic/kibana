@@ -6,7 +6,7 @@
  */
 
 import { LOCAL_INDICES } from '../../../../common/indices';
-import { errorsGroupsFilter, jsErrorGroupsQuery } from './errors_query';
+import { errorsGroupsFilter, jsErrorGroupsQuery, jsErrorImpactQuery } from './errors_query';
 
 const PARAMS = { serviceName: 'shop', start: 1000, end: 2000 };
 
@@ -28,6 +28,7 @@ describe('jsErrorGroupsQuery', () => {
     expect(query).toContain('SORT events DESC, last_seen DESC, fingerprint');
     // One more than the tab lists, to tell that less frequent groups were left out.
     expect(query).toContain('LIMIT 101');
+    expect(query).not.toMatch(/first_seen|total_sessions|app_version/);
   });
 
   it('uses only nonempty v1 fingerprints and skips stack and message normalization for them', () => {
@@ -114,6 +115,72 @@ describe('jsErrorGroupsQuery', () => {
 
   it('is unchanged without a selection', () => {
     expect(queryOf()).not.toContain('filter_');
+  });
+});
+
+describe('jsErrorImpactQuery', () => {
+  const { query } = jsErrorImpactQuery(
+    { pageUrl: [{ value: '/checkout', exclude: false }] },
+    RANGE
+  ).toRequest();
+
+  it('uses the same filters and fingerprints for errors in both periods before limiting groups', () => {
+    expect(query).toContain('filter_page_url IN ("/checkout")');
+    expect(query).toContain('fingerprint = COALESCE(stored_fingerprint, SHA256(');
+    expect(query).toContain(`is_current = TO_DATETIME(@timestamp) >= TO_DATETIME(${RANGE.start})`);
+    expect(query).toContain('previous_count = COUNT(*) WHERE NOT is_current');
+    expect(query).toContain('first_seen = MIN(@timestamp) WHERE is_current');
+    expect(query).toContain('message = LAST(`exception.message`, @timestamp) WHERE is_current');
+    expect(query).toContain(
+      'BY fingerprint | WHERE events > 0 | SORT events DESC, last_seen DESC, fingerprint | LIMIT 101'
+    );
+    expect(query).toContain(
+      'STATS BY fingerprint, is_current | STATS groups = COUNT(*) BY is_current'
+    );
+  });
+
+  it('fingerprints only exceptions and collapses repeated stacks only for the group totals', () => {
+    const [beforeFork, branches] = query.split(' | FORK ');
+    expect(beforeFork).not.toMatch(/stack_body|SHA256/);
+    expect(
+      branches.match(/WHERE event_name == "exception" \| EVAL stored_fingerprint/g)
+    ).toHaveLength(2);
+    expect(branches).toContain(
+      'STATS BY `exception.type`, stored_fingerprint, stack_body, no_frames_message, is_current | EVAL stack_outline = REPLACE(stack_body,'
+    );
+    expect(branches.indexOf('COUNT_DISTINCT(session_id)')).toBeLessThan(
+      branches.indexOf('STATS BY `exception.type`')
+    );
+  });
+
+  it('counts distinct observed sessions across navigation and errors, bucketing only current errors', () => {
+    expect(query).toContain(
+      'event_name IN ("exception", "browser.navigation", "browser.navigation_timing")'
+    );
+    expect(query).toContain('TRIM(TO_STRING(attributes.session.id)) IN ("", "null")');
+    expect(query).toContain('sessions = COUNT_DISTINCT(session_id) WHERE is_current');
+    expect(query).toContain('total_sessions = COUNT_DISTINCT(session_id),');
+    expect(query).toContain(
+      'sessions = COUNT_DISTINCT(session_id) WHERE event_name == "exception"'
+    );
+    expect(query).not.toContain('VALUES(');
+    expect(query).toContain('bucket = CASE(is_current AND event_name == "exception"');
+    expect(query).toContain('nav_views = COUNT(*) WHERE event_name == "browser.navigation"');
+    expect(query).toContain(
+      'load_views = COUNT(*) WHERE event_name == "browser.navigation_timing"'
+    );
+  });
+
+  it('dates each version across both periods and reserves room for five markers and a baseline', () => {
+    expect(query).toContain(
+      'app_version = COALESCE(CASE(TRIM(TO_STRING(resource.attributes.service.version))'
+    );
+    expect(query).toContain('TRIM(TO_STRING(attributes.service.version))');
+    expect(query).toContain(
+      `WHERE app_version IS NOT NULL | STATS first_seen = MIN(@timestamp) BY app_version | EVAL is_current = TO_DATETIME(first_seen) >= TO_DATETIME(${RANGE.start})`
+    );
+    expect(query).toContain('SORT first_seen DESC, app_version | LIMIT 6)');
+    expect(query).toMatch(/LIMIT 111$/);
   });
 });
 

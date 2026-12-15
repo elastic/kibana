@@ -1,5 +1,5 @@
 {
-  "sha1": "8877f9d00552353850348270807682a698b4457c",
+  "sha1": "6b15f3d4def549c5d977ddce1188bb144f664ef3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -212,14 +212,14 @@
     {
       "id": "b0dffb06abbb800-0ad39475aa1614d",
       "title": "Isolate a host from a case adds the isolate and release comments to the case activity",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/isolate_from_case.spec.ts",
-        "line": 67,
+        "line": 68,
         "column": 13
       }
     },
