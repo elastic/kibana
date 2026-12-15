@@ -15,6 +15,8 @@ import type { EvaluationResult, Evaluator } from '../../types';
 export interface EsqlResponse {
   columns: Array<{ name: string; type: string }>;
   values: any[][];
+  /** Set when a shard failed, so the values may leave out spans. */
+  is_partial?: boolean;
 }
 
 // Returned by `fetchStats` when the metric is not measurable for this trace, to keep the
@@ -50,6 +52,10 @@ export interface TraceBasedEvaluatorConfig {
   // For metrics summed over every reported trace: a reported trace id that is not a valid id
   // cannot be queried, so the score is marked potentially incomplete rather than complete.
   requiresEveryTrace?: boolean;
+  // For sums that would understate when data is missing (cost): a potentially incomplete result
+  // gets no score, so averages and comparisons leave it out, and keeps the partial value in
+  // metadata (`partialScore`) for diagnosis.
+  nullWhenIncomplete?: boolean;
   // Context attached to a scored or unreported result, e.g. why it could not be scored.
   describeResult?: (response: EsqlResponse) => Pick<EvaluationResult, 'explanation' | 'metadata'>;
   /**
@@ -66,14 +72,25 @@ export const traceIdCondition = (traceIds: readonly string[]): string =>
     ? `trace.id == "${traceIds[0]}"`
     : `trace.id IN (${traceIds.map((traceId) => `"${traceId}"`).join(', ')})`;
 
-/** The task's main trace and every trace it reported, the main one last. */
-const resolveTraceIds = (output: unknown): { traceId: unknown; traceIds: unknown[] } => {
-  const { traceId, traceIds } = (output ?? {}) as { traceId?: unknown; traceIds?: unknown };
+/**
+ * The task's main trace and every trace it reported, the main one last, plus how many of its
+ * rounds reported no trace (`output.missingTraceRounds`), which `traceIds` cannot show.
+ */
+const resolveTraceIds = (
+  output: unknown
+): { traceId: unknown; traceIds: unknown[]; missingTraceRounds: number } => {
+  const { traceId, traceIds, missingTraceRounds } = (output ?? {}) as {
+    traceId?: unknown;
+    traceIds?: unknown;
+    missingTraceRounds?: unknown;
+  };
   const reported = Array.isArray(traceIds) ? traceIds : [];
   const main = traceId ?? reported.at(-1);
   return {
     traceId: main,
     traceIds: main === undefined ? reported : [...new Set([...reported, main])],
+    missingTraceRounds:
+      typeof missingTraceRounds === 'number' && missingTraceRounds > 0 ? missingTraceRounds : 0,
   };
 };
 
@@ -97,12 +114,16 @@ export function createTraceBasedEvaluator({
     direction,
     emptyResponseIsIncomplete,
     requiresEveryTrace,
+    nullWhenIncomplete,
   } = config;
+
+  const incompleteScore = (score: number | null) =>
+    nullWhenIncomplete ? { score: null, partialScore: score } : { score };
 
   return {
     direction,
     evaluate: async ({ output }) => {
-      const { traceId: reportedTraceId, traceIds } = resolveTraceIds(output);
+      const { traceId: reportedTraceId, traceIds, missingTraceRounds } = resolveTraceIds(output);
 
       if (!reportedTraceId) {
         return {
@@ -188,6 +209,16 @@ export function createTraceBasedEvaluator({
           throw new Error(`No data found for trace`);
         }
 
+        // A failed shard can drop spans while every trace still shows up, so a partial response
+        // is retried; if it never completes, its value ends as potentially incomplete.
+        if (response.is_partial) {
+          if (!isNotReported?.(response)) {
+            lastResult = extractResult(response);
+            lastResultResponse = response;
+          }
+          throw new Error(`${name} query returned partial results, retrying`);
+        }
+
         if (isNotReported?.(response)) {
           return NOT_REPORTED;
         }
@@ -230,17 +261,38 @@ export function createTraceBasedEvaluator({
           };
         }
 
-        if (requiresEveryTrace && invalidTraceIds.length > 0) {
-          const incompleteExplanation = `${name} leaves out ${invalidTraceIds.length} reported trace ${
-            invalidTraceIds.length === 1 ? 'id that is' : 'ids that are'
-          } not valid`;
+        if (requiresEveryTrace && (invalidTraceIds.length > 0 || missingTraceRounds > 0)) {
+          const gaps = [
+            ...(invalidTraceIds.length > 0
+              ? [
+                  `${invalidTraceIds.length} reported trace ${
+                    invalidTraceIds.length === 1 ? 'id that is' : 'ids that are'
+                  } not valid`,
+                ]
+              : []),
+            ...(missingTraceRounds > 0
+              ? [
+                  `${missingTraceRounds} ${
+                    missingTraceRounds === 1 ? 'round that reported' : 'rounds that reported'
+                  } no trace`,
+                ]
+              : []),
+          ];
+          const incompleteExplanation = `${name} leaves out ${gaps.join(' and ')}`;
+          const { score: incomplete, ...partial } = incompleteScore(score);
           return {
-            score,
+            score: incomplete,
             label: 'potentially_incomplete',
             explanation: description?.explanation
               ? `${incompleteExplanation}. ${description.explanation}`
               : incompleteExplanation,
-            metadata: { ...description?.metadata, incomplete: true, invalidTraceIds },
+            metadata: {
+              ...description?.metadata,
+              ...partial,
+              incomplete: true,
+              ...(invalidTraceIds.length > 0 && { invalidTraceIds }),
+              ...(missingTraceRounds > 0 && { missingTraceRounds }),
+            },
           };
         }
 
@@ -259,13 +311,14 @@ export function createTraceBasedEvaluator({
           );
           const description = lastResultResponse && describeResult?.(lastResultResponse);
           const incompleteExplanation = `${name} may be based on incomplete trace data`;
+          const { score: incomplete, ...partial } = incompleteScore(lastResult);
           return {
-            score: lastResult,
+            score: incomplete,
             label: 'potentially_incomplete',
             explanation: description?.explanation
               ? `${incompleteExplanation}. ${description.explanation}`
               : incompleteExplanation,
-            metadata: { ...description?.metadata, incomplete: true },
+            metadata: { ...description?.metadata, ...partial, incomplete: true },
           };
         }
 

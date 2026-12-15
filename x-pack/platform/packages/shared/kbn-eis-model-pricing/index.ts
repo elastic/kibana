@@ -6,7 +6,7 @@
  */
 
 export type { ModelPrice, ModelPriceTable, TokenRates, TokenUsage } from './src/types';
-export { EIS_MODEL_PRICES, PRICE_TABLE_VERSION } from './src/snapshot';
+export { EIS_MODEL_PRICES, PRICE_SNAPSHOT_DATE } from './src/snapshot';
 export {
   estimateCostUsd,
   getLongContextThresholds,

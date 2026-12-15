@@ -8,7 +8,7 @@
 import { timeoutSignal } from '@kbn/std';
 import { EIS_PRICE_CATALOG_URL, parseEisPriceCatalog, PriceCatalogError } from './catalog';
 import { getPriceTableVersion } from './pricing';
-import { EIS_MODEL_PRICES, PRICE_TABLE_VERSION } from './snapshot';
+import { EIS_MODEL_PRICES, PRICE_SNAPSHOT_DATE } from './snapshot';
 import type { ModelPriceTable } from './types';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -84,7 +84,7 @@ export type EisModelPrices =
       source: 'snapshot';
       prices: ModelPriceTable;
       version: string;
-      /** `PRICE_TABLE_VERSION`, the date the snapshot was generated. */
+      /** `PRICE_SNAPSHOT_DATE`, the date the snapshot was generated. */
       snapshotDate: string;
       error: string;
     };
@@ -133,7 +133,7 @@ export const getEisModelPrices = async (
       source: 'snapshot',
       prices: EIS_MODEL_PRICES,
       version: getPriceTableVersion(EIS_MODEL_PRICES),
-      snapshotDate: PRICE_TABLE_VERSION,
+      snapshotDate: PRICE_SNAPSHOT_DATE,
       error: error instanceof Error ? error.message : String(error),
     };
   }

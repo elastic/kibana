@@ -82,13 +82,18 @@ const parseTier = (from: string | undefined, to: string | undefined): Tier | nul
     return { kind: 'flat' };
   }
   if (from === '0' && to.endsWith('k')) {
-    return { kind: 'lower', threshold: Number(to.slice(0, -1)) * 1000 };
+    return toTier('lower', Number(to.slice(0, -1)) * 1000);
   }
   if (to === 'inf') {
-    return { kind: 'upper', threshold: Number(from) * 1000 };
+    return toTier('upper', Number(from) * 1000);
   }
   return null;
 };
+
+/** A tier, unless its boundary is not a positive safe integer (it goes into every cost query). */
+function toTier(kind: 'lower' | 'upper', threshold: number): Tier | null {
+  return Number.isSafeInteger(threshold) && threshold > 0 ? { kind, threshold } : null;
+}
 
 /** How many tokens a catalog `unit` prices, or null when it is not a token count. */
 const parseTokenUnit = (unit: unknown): number | null => {
@@ -140,21 +145,36 @@ const parseRow = (row: unknown, effectiveMs: number, warn: (message: string) => 
 };
 
 /**
- * The rows of the latest generation (start date) for one model and operation, by tier kind, so
- * a superseded flat price never mixes with a newer tiered one. When a generation lists one tier
- * twice (the same id, or `cache-write` next to `cache-write-5m`), the last row wins with a warning.
+ * The latest row of each tier kind for one model and operation, so repricing one tier keeps the
+ * other. A flat price and prompt-size tiers replace each other, so only the later of the two
+ * stays: a superseded flat price never mixes with newer tiers. When the same tier is listed twice
+ * with one start date (the same id, or `cache-write` next to `cache-write-5m`), the last row wins
+ * with a warning.
  */
-const latestGeneration = (
+const latestByTier = (
   rows: CatalogRow[],
   onDuplicate: (tier: Tier['kind']) => void
 ): Map<Tier['kind'], CatalogRow> => {
-  const latestStartMs = Math.max(...rows.map(({ startMs }) => startMs));
   const latest = new Map<Tier['kind'], CatalogRow>();
-  for (const row of rows.filter(({ startMs }) => startMs === latestStartMs)) {
-    if (latest.has(row.tier.kind)) {
+  for (const row of rows) {
+    const current = latest.get(row.tier.kind);
+    if (current?.startMs === row.startMs) {
       onDuplicate(row.tier.kind);
     }
-    latest.set(row.tier.kind, row);
+    if (!current || row.startMs >= current.startMs) {
+      latest.set(row.tier.kind, row);
+    }
+  }
+  const flat = latest.get('flat');
+  const tiersStartMs = Math.max(
+    latest.get('lower')?.startMs ?? -Infinity,
+    latest.get('upper')?.startMs ?? -Infinity
+  );
+  if (flat && flat.startMs > tiersStartMs) {
+    latest.delete('lower');
+    latest.delete('upper');
+  } else if (flat && flat.startMs < tiersStartMs) {
+    latest.delete('flat');
   }
   return latest;
 };
@@ -179,7 +199,7 @@ const buildModelPrice = (
   for (const operation of new Set(rows.map((row) => row.operation))) {
     byOperation.set(
       operation,
-      latestGeneration(
+      latestByTier(
         rows.filter((row) => row.operation === operation),
         (tier) =>
           warn(
@@ -243,20 +263,20 @@ const buildModelPrice = (
   const effectiveFrom = new Date(Math.max(...latestRows.map(({ startMs }) => startMs)))
     .toISOString()
     .slice(0, 10);
+  // Tiers can come from input and output, or only from cache prices on a model whose input and
+  // output are flat; either way the model gets long-context rates at that boundary.
+  const thresholds = new Set(
+    latestRows.flatMap(({ tier }) => (tier.kind === 'flat' ? [] : [tier.threshold]))
+  );
   const longContextRates = rates(upper);
-  const upperInput = upper('input');
-  if (shape === 'flat' || !longContextRates || upperInput?.tier.kind !== 'upper') {
+  if (!latestRows.some(({ tier }) => tier.kind === 'upper') || !longContextRates) {
     return { ...baseRates, effectiveFrom };
   }
-
-  const threshold = upperInput.tier.threshold;
-  const mismatched = latestRows.some(
-    ({ tier }) => tier.kind !== 'flat' && tier.threshold !== threshold
-  );
-  if (mismatched) {
+  if (thresholds.size > 1) {
     warn(`Skipping model "${modelKey}": its prompt-size tiers use different thresholds`);
     return null;
   }
+  const [threshold] = thresholds;
   return {
     ...baseRates,
     longContext: { aboveInputTokens: threshold, ...longContextRates },

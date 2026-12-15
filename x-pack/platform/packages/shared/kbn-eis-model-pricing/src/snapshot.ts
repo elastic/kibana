@@ -10,8 +10,8 @@
 
 import type { ModelPriceTable } from './types';
 
-/** Date of the price catalog snapshot below, recorded with each estimated cost. */
-export const PRICE_TABLE_VERSION = '2026-12-15';
+/** Date the snapshot below was generated; costs record it only when they fall back to the snapshot. */
+export const PRICE_SNAPSHOT_DATE = '2026-12-15';
 
 /**
  * EIS chat completion list prices in USD per 1M tokens, keyed by EIS model id with dots replaced

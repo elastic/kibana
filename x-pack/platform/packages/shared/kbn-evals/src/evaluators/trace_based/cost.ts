@@ -45,13 +45,15 @@ interface ModelUsage extends TokenUsage {
 let processPrices: Promise<EisModelPrices> | undefined;
 
 /**
- * The EIS price table for this eval process: the live catalog, fetched once and shared by every
- * example and suite, or the bundled snapshot when the catalog cannot be read. One table per run
- * keeps the run's costs comparable with each other.
+ * The EIS price table for this process: the live catalog, fetched once and shared by every
+ * example the process evaluates, or the bundled snapshot when the catalog cannot be read. Each
+ * Playwright worker is its own process and fetches its own table; `priceTableVersion` on every
+ * cost shows when two of them priced differently.
  */
 export const loadProcessPrices = (log: ToolingLog): Promise<EisModelPrices> => {
+  // The live catalog normally parses without warnings, so one means a model may go unpriced.
   processPrices ??= getEisModelPrices({
-    onWarning: (message) => log.debug(`EIS price catalog: ${message}`),
+    onWarning: (message) => log.warning(`EIS price catalog: ${message}`),
   }).then((prices) => {
     if (prices.source === 'snapshot') {
       log.warning(
@@ -277,6 +279,7 @@ export function createEstimatedCostEvaluator({
       direction: 'minimize',
       emptyResponseIsIncomplete: true,
       requiresEveryTrace: true,
+      nullWhenIncomplete: true,
       // Sums every trace the task reported, so multi-round tasks are priced in full.
       buildQuery: async (_traceId, traceIds) => {
         prices = await loadPrices(log);

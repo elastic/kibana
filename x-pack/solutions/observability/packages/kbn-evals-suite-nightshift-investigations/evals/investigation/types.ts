@@ -49,6 +49,8 @@ export interface InvestigationTaskOutput extends InvestigationJudgeOutput {
   traceId?: string;
   /** Every round's trace, so metrics such as cost cover the whole investigation. */
   traceIds?: string[];
+  /** Rounds that reported no trace id, so metrics summed over `traceIds` know they miss some. */
+  missingTraceRounds?: number;
   /** Sandbox commands the egress firewall refused, counted over the whole conversation. */
   sandbox_egress_denied_count?: number;
   usage?: InvestigationUsage;

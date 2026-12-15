@@ -5,13 +5,17 @@
  * 2.0.
  */
 
-import { timeoutSignal } from '@kbn/std';
 import { execFileSync } from 'child_process';
 import Fs from 'fs';
 import Path from 'path';
 import { isDeepStrictEqual } from 'util';
-import { EIS_PRICE_CATALOG_URL, parseEisPriceCatalog } from '../src/catalog';
-import { EIS_MODEL_PRICES, PRICE_TABLE_VERSION } from '../src/snapshot';
+import {
+  EIS_PRICE_CATALOG_URL,
+  parseEisPriceCatalog,
+  type ParseCatalogOptions,
+} from '../src/catalog';
+import { fetchEisPriceCatalog } from '../src/fetch_catalog';
+import { EIS_MODEL_PRICES, PRICE_SNAPSHOT_DATE } from '../src/snapshot';
 import type { ModelPriceTable } from '../src/types';
 
 const PACKAGE_DIR = Path.resolve(__dirname, '..');
@@ -23,7 +27,7 @@ const USAGE = `Regenerates src/snapshot.ts from the Elastic Cloud price catalog.
   node x-pack/platform/packages/shared/kbn-eis-model-pricing/scripts/generate_snapshot [--input <file>] [--date <YYYY-MM-DD>]
 
   --input  Read the catalog from a saved base_prices JSON file instead of ${EIS_PRICE_CATALOG_URL}
-  --date   Price the catalog as of this date (default: today), recorded as PRICE_TABLE_VERSION
+  --date   Price the catalog as of this date (default: today), recorded as PRICE_SNAPSHOT_DATE
 `;
 
 const readFlag = (name: string): string | undefined => {
@@ -31,21 +35,22 @@ const readFlag = (name: string): string | undefined => {
   return index === -1 ? undefined : process.argv[index + 1];
 };
 
-const loadCatalog = async (input: string | undefined): Promise<unknown> => {
-  if (input) {
-    return JSON.parse(Fs.readFileSync(Path.resolve(input), 'utf8'));
-  }
-  const deadline = timeoutSignal(30_000);
-  try {
-    const response = await fetch(EIS_PRICE_CATALOG_URL, { signal: deadline });
-    if (!response.ok) {
-      throw new Error(`Fetching ${EIS_PRICE_CATALOG_URL} failed with status ${response.status}`);
-    }
-    return await response.json();
-  } finally {
-    deadline.dispose();
-  }
-};
+const FETCH_TIMEOUT_MS = 30_000;
+
+/** Prices from a saved catalog file, or from the live catalog read with its size and time limits. */
+const loadPrices = (
+  input: string | undefined,
+  options: ParseCatalogOptions & { effectiveAt: Date }
+): Promise<ModelPriceTable> =>
+  input
+    ? Promise.resolve(
+        parseEisPriceCatalog(JSON.parse(Fs.readFileSync(Path.resolve(input), 'utf8')), options)
+      )
+    : fetchEisPriceCatalog({
+        now: options.effectiveAt,
+        onWarning: options.onWarning,
+        timeoutMs: FETCH_TIMEOUT_MS,
+      });
 
 const renderSnapshot = (version: string, prices: ModelPriceTable): string => `/*
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
@@ -59,8 +64,8 @@ const renderSnapshot = (version: string, prices: ModelPriceTable): string => `/*
 
 import type { ModelPriceTable } from './types';
 
-/** Date of the price catalog snapshot below, recorded with each estimated cost. */
-export const PRICE_TABLE_VERSION = '${version}';
+/** Date the snapshot below was generated; costs record it only when they fall back to the snapshot. */
+export const PRICE_SNAPSHOT_DATE = '${version}';
 
 /**
  * EIS chat completion list prices in USD per 1M tokens, keyed by EIS model id with dots replaced
@@ -86,18 +91,17 @@ export const run = async (): Promise<void> => {
     throw new Error(`--date must be a calendar date as YYYY-MM-DD, got "${version}"`);
   }
 
-  const catalog = await loadCatalog(readFlag('input'));
   const warnings: string[] = [];
-  const prices = parseEisPriceCatalog(catalog, {
+  const prices = await loadPrices(readFlag('input'), {
     effectiveAt,
     onWarning: (message) => warnings.push(message),
   });
 
   warnings.forEach((warning) => process.stderr.write(`warning: ${warning}\n`));
-  // Keeps PRICE_TABLE_VERSION pointing at the last real price change.
+  // Keeps PRICE_SNAPSHOT_DATE pointing at the last real price change.
   if (isDeepStrictEqual(prices, EIS_MODEL_PRICES)) {
     process.stdout.write(
-      `No price changed since ${PRICE_TABLE_VERSION}; left ${Path.relative(
+      `No price changed since ${PRICE_SNAPSHOT_DATE}; left ${Path.relative(
         REPO_ROOT,
         SNAPSHOT_FILE
       )} as is\n`

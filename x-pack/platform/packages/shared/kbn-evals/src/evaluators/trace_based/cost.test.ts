@@ -14,7 +14,7 @@ import {
   getModelPrice,
   getPriceTableVersion,
   getTokenRates,
-  PRICE_TABLE_VERSION,
+  PRICE_SNAPSHOT_DATE,
   type EisModelPrices,
   type ModelPrice,
   type ModelPriceTable,
@@ -27,7 +27,7 @@ const SNAPSHOT_PRICES: EisModelPrices = {
   source: 'snapshot',
   prices: EIS_MODEL_PRICES,
   version: getPriceTableVersion(EIS_MODEL_PRICES),
-  snapshotDate: PRICE_TABLE_VERSION,
+  snapshotDate: PRICE_SNAPSHOT_DATE,
   error: 'offline in tests',
 };
 const withSnapshotPrices = async () => SNAPSHOT_PRICES;
@@ -194,31 +194,68 @@ describe('createEstimatedCostEvaluator', () => {
       expect(queryMock()).toHaveBeenCalledTimes(2);
     });
 
-    it('marks the cost potentially incomplete when a round never shows up', async () => {
+    it('leaves the cost unscored when a round never shows up, keeping the partial sum', async () => {
       mockResponse([chat(SOL, { input: 1_000_000, traces: firstRound })]);
 
       const promise = evaluateRounds([firstRound, VALID_TRACE_ID]);
       await jest.advanceTimersByTimeAsync(300_000);
       const result = await promise;
 
-      expect(result.score).toBeCloseTo(7.5);
+      expect(result.score).toBeNull();
       expect(result.label).toBe('potentially_incomplete');
-      expect(result.metadata?.incomplete).toBe(true);
+      expect(result.metadata).toMatchObject({ incomplete: true, partialScore: 7.5 });
     });
 
-    it('prices the valid rounds but marks the cost incomplete when a trace id is invalid', async () => {
+    it('leaves the cost unscored when a trace id is invalid, keeping the valid rounds', async () => {
       mockResponse([chat(SOL, { input: 1_000_000 })]);
 
       const result = await evaluateRounds(['not-a-trace-id', VALID_TRACE_ID]);
 
-      expect(result.score).toBeCloseTo(7.5);
+      expect(result.score).toBeNull();
       expect(result.label).toBe('potentially_incomplete');
       expect(result.metadata).toMatchObject({
         incomplete: true,
+        partialScore: 7.5,
         invalidTraceIds: ['not-a-trace-id'],
       });
       expect(queryMock().mock.calls[0][0].query).toContain(`trace.id == "${VALID_TRACE_ID}"`);
       expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('not-a-trace-id'));
+    });
+
+    it('leaves the cost unscored when some rounds reported no trace', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000 })]);
+
+      const result = await createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices: withSnapshotPrices,
+      }).evaluate({
+        input: {},
+        output: { traceId: VALID_TRACE_ID, traceIds: [VALID_TRACE_ID], missingTraceRounds: 2 },
+        expected: {},
+        metadata: {},
+      });
+
+      expect(result.score).toBeNull();
+      expect(result.explanation).toContain('leaves out 2 rounds that reported no trace');
+      expect(result.metadata).toMatchObject({ partialScore: 7.5, missingTraceRounds: 2 });
+    });
+
+    it('retries a partial response instead of pricing it', async () => {
+      queryMock()
+        .mockResolvedValueOnce({
+          columns: COLUMNS,
+          values: [chat(SOL, { input: 1_000_000 })],
+          is_partial: true,
+        })
+        .mockResolvedValueOnce({ columns: COLUMNS, values: [chat(SOL, { input: 2_000_000 })] });
+
+      const promise = evaluate();
+      await jest.advanceTimersByTimeAsync(60_000);
+      const result = await promise;
+
+      expect(result.score).toBeCloseTo(15);
+      expect(queryMock()).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -274,7 +311,7 @@ describe('createEstimatedCostEvaluator', () => {
       expect(result.metadata).toMatchObject({
         priceSource: 'snapshot',
         priceTableVersion: SNAPSHOT_PRICES.version,
-        priceTableDate: PRICE_TABLE_VERSION,
+        priceTableDate: PRICE_SNAPSHOT_DATE,
       });
     });
 
@@ -381,7 +418,8 @@ describe('createEstimatedCostEvaluator', () => {
     await jest.advanceTimersByTimeAsync(300_000);
     const result = await promise;
 
-    expect(result.score).toBe(0);
+    expect(result.score).toBeNull();
+    expect(result.metadata?.partialScore).toBe(0);
     expect(result.label).toBe('potentially_incomplete');
     expect(result.explanation).toContain('may be based on incomplete trace data');
     expect(result.explanation).toContain(SOL);

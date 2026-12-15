@@ -128,6 +128,7 @@ it('executes the manual investigation and reads what it recorded from the shared
     },
     traceId: 'agent-trace',
     traceIds: ['first-trace', 'agent-trace'],
+    missingTraceRounds: 0,
     conversation_round_count: 1,
   });
   expect(result.execution_error).toBeUndefined();

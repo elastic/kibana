@@ -8,7 +8,7 @@
 import type { CatalogFetch } from './fetch_catalog';
 import { fetchEisPriceCatalog, getEisModelPrices } from './fetch_catalog';
 import { getPriceTableVersion } from './pricing';
-import { EIS_MODEL_PRICES, PRICE_TABLE_VERSION } from './snapshot';
+import { EIS_MODEL_PRICES, PRICE_SNAPSHOT_DATE } from './snapshot';
 
 const catalog = [
   {
@@ -119,7 +119,7 @@ describe('getEisModelPrices', () => {
       source: 'snapshot',
       prices: EIS_MODEL_PRICES,
       version: getPriceTableVersion(EIS_MODEL_PRICES),
-      snapshotDate: PRICE_TABLE_VERSION,
+      snapshotDate: PRICE_SNAPSHOT_DATE,
       error: 'network down',
     });
   });

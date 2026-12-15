@@ -131,6 +131,61 @@ describe('parseEisPriceCatalog', () => {
     });
   });
 
+  it('keeps the other tier when the catalog reprices only one', () => {
+    const repriced = { start: '2026-11-01T00:00:00Z' };
+    const prices = parseEisPriceCatalog(
+      [
+        row('input_openai-gpt-5-6-sol_0-272k', 7.5),
+        row('input_openai-gpt-5-6-sol_272k-inf', 15),
+        row('input_openai-gpt-5-6-sol_272k-inf', 12, repriced),
+        row('output_openai-gpt-5-6-sol_0-272k', 42),
+        row('output_openai-gpt-5-6-sol_272k-inf', 63),
+      ],
+      { effectiveAt: new Date('2026-12-01T00:00:00Z') }
+    );
+
+    expect(prices['openai-gpt-5-6-sol']).toMatchObject({
+      input: 7.5,
+      output: 42,
+      longContext: { aboveInputTokens: 272_000, input: 12, output: 63 },
+      effectiveFrom: '2026-11-01',
+    });
+  });
+
+  it('gives a flat model long-context rates when only its cache prices are tiered', () => {
+    const prices = parseEisPriceCatalog(
+      [
+        row('input_openai-gpt-6-terra', 2),
+        row('output_openai-gpt-6-terra', 8),
+        row('cache-read_openai-gpt-6-terra_0-200k', 0.2),
+        row('cache-read_openai-gpt-6-terra_200k-inf', 0.4),
+      ],
+      { effectiveAt }
+    );
+
+    expect(prices['openai-gpt-6-terra']).toMatchObject({
+      input: 2,
+      cachedInput: 0.2,
+      output: 8,
+      longContext: { aboveInputTokens: 200_000, input: 2, cachedInput: 0.4, output: 8 },
+    });
+  });
+
+  it('skips rows whose tier boundary is not a safe number', () => {
+    const warnings: string[] = [];
+    const prices = parseEisPriceCatalog(
+      [
+        row('input_openai-gpt-6-sol', 3),
+        row('output_openai-gpt-6-sol', 14),
+        row(`input_huge-model_0-${'9'.repeat(400)}k`, 1),
+      ],
+      { effectiveAt, onWarning: (message) => warnings.push(message) }
+    );
+
+    expect(Object.keys(prices)).toEqual(['openai-gpt-6-sol']);
+    expect(warnings).toEqual([expect.stringContaining('huge-model')]);
+  });
+
   it('applies a flat cache price to both tiers of a model priced by prompt size', () => {
     const prices = parseEisPriceCatalog(
       [
