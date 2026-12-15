@@ -52,21 +52,19 @@ const SHORT_RULE_ID_LENGTH = 7;
 
 const getEpisodeGroupingFromRow = (
   row: CellRendererProps['row'],
-  ruleGroupingFields: readonly string[] = []
+  ruleGroupingFields: readonly string[] = [],
+  dataView?: DataView
 ): { groupingFields: readonly string[]; groupingData: Record<string, unknown> } => {
   const episode = row.flattened as unknown as AlertEpisode;
-
-  if (isSourceEpisode(episode)) {
-    const sourceGrouping = episode.source_grouping ?? {};
-    return {
-      groupingFields: Object.keys(sourceGrouping),
-      groupingData: sourceGrouping,
-    };
-  }
+  const isSource = isSourceEpisode(episode);
+  const groupingData = isSource
+    ? (episode.source_grouping ?? {})
+    : parseEpisodeDataJson(episode.episode_data);
+  const rawFields = isSource ? Object.keys(groupingData) : ruleGroupingFields;
 
   return {
-    groupingFields: ruleGroupingFields,
-    groupingData: parseEpisodeDataJson(episode.episode_data),
+    groupingFields: getNonEmptyGroupingFields(rawFields, groupingData, dataView),
+    groupingData,
   };
 };
 
@@ -265,21 +263,21 @@ export const EpisodeGroupingCell = ({
     return <EuiSkeletonText lines={1} />;
   }
 
+  const dataView = ruleId ? sourceDataViewsByRule?.get(ruleId) : undefined;
   const { groupingFields, groupingData } = getEpisodeGroupingFromRow(
     row,
-    rule?.grouping?.fields ?? []
+    rule?.grouping?.fields ?? [],
+    dataView
   );
-  const dataView = ruleId ? sourceDataViewsByRule?.get(ruleId) : undefined;
-  const fieldsWithValues = getNonEmptyGroupingFields(groupingFields, groupingData, dataView);
 
-  if (fieldsWithValues.length === 0) {
+  if (groupingFields.length === 0) {
     return <>{EMPTY_VALUE}</>;
   }
 
   return (
     <AlertingEpisodeGroupingTags
       inline={!isDetails}
-      fields={fieldsWithValues}
+      fields={groupingFields}
       data={groupingData}
       dataView={dataView}
       data-test-subj="episodeGroupingCell"
@@ -411,11 +409,10 @@ export const EpisodeRuleCell = ({
       const displayNameNode = <span css={nameCss}>{displayName}</span>;
       if (isDetails) {
         const { groupingFields, groupingData } = getEpisodeGroupingFromRow(row);
-        const fieldsWithValues = getNonEmptyGroupingFields(groupingFields, groupingData);
         return (
           <EpisodeRuleCellDetails
             ruleName={displayNameNode}
-            groupingFields={fieldsWithValues}
+            groupingFields={groupingFields}
             groupingData={groupingData}
           />
         );
@@ -492,12 +489,11 @@ export const EpisodeRuleCell = ({
 
     if (isDetails) {
       const { groupingFields, groupingData } = getEpisodeGroupingFromRow(row);
-      const fieldsWithValues = getNonEmptyGroupingFields(groupingFields, groupingData);
-      if (fieldsWithValues.length > 0) {
+      if (groupingFields.length > 0) {
         return (
           <EpisodeRuleCellDetails
             ruleName={missingRuleNode}
-            groupingFields={fieldsWithValues}
+            groupingFields={groupingFields}
             groupingData={groupingData}
           />
         );
@@ -536,18 +532,18 @@ export const EpisodeRuleCell = ({
   );
 
   if (isDetails) {
+    const dataView = sourceDataViewsByRule?.get(ruleId);
     const { groupingFields, groupingData } = getEpisodeGroupingFromRow(
       row,
-      rule.grouping?.fields ?? []
+      rule.grouping?.fields ?? [],
+      dataView
     );
-    const dataView = sourceDataViewsByRule?.get(ruleId);
-    const fieldsWithValues = getNonEmptyGroupingFields(groupingFields, groupingData, dataView);
     const breachQuery = rule.query ? getBreachEsqlQuery(rule.query) : undefined;
 
     return (
       <EpisodeRuleCellDetails
         ruleName={ruleNameLink}
-        groupingFields={fieldsWithValues}
+        groupingFields={groupingFields}
         groupingData={groupingData}
         dataView={dataView}
         breachQuery={breachQuery}
