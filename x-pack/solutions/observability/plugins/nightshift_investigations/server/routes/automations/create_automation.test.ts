@@ -194,8 +194,8 @@ describe('request validation', () => {
     ).toThrow();
   });
 
-  it('preserves the alert scope and accepts only significant-event severities for the dedicated trigger', () => {
-    const alert = { kind: 'alert', excludeSignificantEvents: true };
+  it('accepts both trigger types and validates the dedicated trigger severities', () => {
+    const alert = { kind: 'alert', alertSources: ['elastic.significant_events'] };
     const event = { kind: 'significant_event', severities: ['high'] };
     expect(parseRows([alert, event]).body.trigger.rows).toEqual([alert, event]);
     expect(() => parseRows([{ ...event, severities: ['info'] }])).toThrow();

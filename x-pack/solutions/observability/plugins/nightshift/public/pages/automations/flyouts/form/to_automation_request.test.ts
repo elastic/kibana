@@ -213,7 +213,7 @@ describe('automation request', () => {
       ).toEqual({ rows: [{ kind: 'significant_event' }] });
     });
 
-    it('keeps an unrestricted legacy alert trigger unrestricted when editing severity', () => {
+    it('preserves an unrestricted source filter when editing alert severity', () => {
       const automation = buildAutomation({});
       const values = toAutomationFormValues(automation);
       if (values.trigger?.kind !== 'alert') throw new Error('Expected an alert form trigger');
@@ -229,7 +229,7 @@ describe('automation request', () => {
       ['include', [SIGNIFICANT_EVENTS_ALERT_SOURCE, 'internal']],
       ['exclude', [SIGNIFICANT_EVENTS_ALERT_SOURCE, 'external']],
     ] as const)(
-      'preserves legacy source matching when editing a %s row with sources %j',
+      'preserves the saved %s source filter %j when editing alert severity',
       (alertSourceMode, alertSources) => {
         const row = { kind: 'alert' as const, alertSourceMode, alertSources: [...alertSources] };
         const automation = buildAutomation({ trigger: { rows: [row] } });
@@ -368,7 +368,7 @@ describe('automation request', () => {
       });
 
       expect(toAutomationUpdateBody(alertValues, automation).trigger).toEqual({
-        rows: [{ kind: 'alert', ruleNamePattern: 'cpu', excludeSignificantEvents: true }],
+        rows: [{ kind: 'alert', ruleNamePattern: 'cpu' }],
       });
     });
 

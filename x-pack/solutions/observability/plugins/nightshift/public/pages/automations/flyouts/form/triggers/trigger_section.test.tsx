@@ -150,9 +150,7 @@ describe('AutomationTriggerSection', () => {
     await selectTrigger('automationChangeTrigger', 'Alert triggered');
 
     expect(screen.getByTestId('automationRulePicker')).toHaveTextContent('cpu');
-    expect(screen.getByTestId('automationAlertSources')).toHaveTextContent(
-      'any source, including significant events'
-    );
+    expect(screen.getByTestId('automationAlertSources')).toHaveTextContent('any source');
   });
 
   it('removes the trigger', async () => {

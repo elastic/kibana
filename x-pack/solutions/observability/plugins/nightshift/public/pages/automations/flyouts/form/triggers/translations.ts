@@ -280,11 +280,8 @@ export const slackTriggerLeads: Record<SlackTriggerKind, string> = {
 };
 
 export const alertSourceLabels = {
-  anyAlertSource: i18n.translate('xpack.nightshift.automations.flyout.anyAlertSourceLabel', {
-    defaultMessage: 'any alert source',
-  }),
-  anySource: i18n.translate('xpack.nightshift.automations.flyout.legacyAnyAlertSourceLabel', {
-    defaultMessage: 'any source, including significant events',
+  anySource: i18n.translate('xpack.nightshift.automations.flyout.anySource', {
+    defaultMessage: 'any source',
   }),
   title: i18n.translate('xpack.nightshift.automations.flyout.alertSources', {
     defaultMessage: 'Alert sources',

@@ -30,7 +30,6 @@ export type NightshiftTriggerRow =
       alertSources?: string[];
       alertSourceMode?: AlertSourceMode;
       /** New configurator alert rows opt out explicitly. Omitted values preserve legacy matching. */
-      excludeSignificantEvents?: boolean;
     }
   | {
       kind: 'significant_event';

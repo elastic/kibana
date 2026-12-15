@@ -568,20 +568,8 @@ function passesClassic({ alertSources, alertSourceMode }: AlertRow): boolean {
   return sources.includes(CLASSIC_ALERT_SOURCE) === (alertSourceMode !== 'exclude');
 }
 
-function universalSources({
-  alertSources,
-  alertSourceMode,
-  excludeSignificantEvents,
-}: AlertRow): string[] {
-  return cleanValues(alertSources).filter(
-    (source) =>
-      source !== CLASSIC_ALERT_SOURCE &&
-      !(
-        excludeSignificantEvents &&
-        alertSourceMode !== 'exclude' &&
-        source === SIGNIFICANT_EVENTS_ALERT_SOURCE
-      )
-  );
+function universalSources({ alertSources }: AlertRow): string[] {
+  return cleanValues(alertSources).filter((source) => source !== CLASSIC_ALERT_SOURCE);
 }
 
 function passesUniversal(row: AlertRow): boolean {
@@ -635,9 +623,6 @@ function buildRowCondition(row: AlertRow, statusCondition: string, withSources: 
   const sourceCondition = withSources ? buildSourceCondition(row) : undefined;
   if (sourceCondition) {
     parts.push(sourceCondition);
-  }
-  if (withSources && row.excludeSignificantEvents) {
-    parts.push(`NOT event.source:"${SIGNIFICANT_EVENTS_ALERT_SOURCE}"`);
   }
 
   if (row.ruleNamePattern) {

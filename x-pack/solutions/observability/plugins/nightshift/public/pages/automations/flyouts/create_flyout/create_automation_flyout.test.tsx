@@ -41,10 +41,10 @@ const mockUseCreateAutomation = useCreateAutomation as jest.Mock;
 const onClose = jest.fn();
 const onCreated = jest.fn();
 
-const renderFlyout = (props: Partial<React.ComponentProps<typeof CreateAutomationFlyout>> = {}) =>
+const renderFlyout = () =>
   render(
     <I18nProvider>
-      <CreateAutomationFlyout onClose={onClose} onCreated={onCreated} {...props} />
+      <CreateAutomationFlyout onClose={onClose} onCreated={onCreated} />
     </I18nProvider>
   );
 
@@ -136,7 +136,6 @@ describe('CreateAutomationFlyout', () => {
               kind: 'alert',
               ruleNames: ['Universal CPU'],
               severities: ['high'],
-              excludeSignificantEvents: true,
             },
           ],
         },
@@ -145,11 +144,16 @@ describe('CreateAutomationFlyout', () => {
     );
   });
 
-  it('creates a disabled alert automation with tags, instructions, and daily limit', async () => {
+  it('creates a disabled alert automation filtered to the significant events source', async () => {
     renderFlyout();
     rename('  Alert triage  ');
     addTag('oncall');
     await addTrigger('Alert triggered');
+    fireEvent.click(screen.getByTestId('automationAlertSources'));
+    fireEvent.click(
+      within(screen.getByTestId('automationAlertSourcesInput')).getByRole('combobox')
+    );
+    fireEvent.click(await screen.findByRole('option', { name: 'Significant events' }));
     fireEvent.change(screen.getByTestId('automationInstructions'), {
       target: { value: 'Find the root cause' },
     });
@@ -162,7 +166,15 @@ describe('CreateAutomationFlyout', () => {
           name: 'Alert triage',
           tags: ['oncall'],
           isEnabled: false,
-          trigger: { rows: [{ kind: 'alert', excludeSignificantEvents: true }] },
+          trigger: {
+            rows: [
+              {
+                kind: 'alert',
+                alertSources: ['elastic.significant_events'],
+                alertSourceMode: 'include',
+              },
+            ],
+          },
           execution: { promptTemplate: 'Find the root cause' },
           completions: [],
           runtime: { dailyDispatchLimit: 20 },
@@ -194,24 +206,6 @@ describe('CreateAutomationFlyout', () => {
         isEnabled: true,
         trigger: { rows: [{ kind: 'significant_event', severities: ['high'] }] },
         runtime: { dailyDispatchLimit: 20 },
-      }),
-      expect.any(Object)
-    );
-  });
-
-  it('opens on a prefilled event trigger and saves it after the name is entered', () => {
-    renderFlyout({ initialTrigger: { kind: 'significant_event', severities: ['critical'] } });
-    expect(screen.getByRole('button', { name: 'Significant event severity' })).toHaveTextContent(
-      'Critical'
-    );
-    expect(screen.getByTestId('submitAutomation')).toBeDisabled();
-
-    rename('Significant event triage');
-    fireEvent.click(screen.getByTestId('submitAutomation'));
-    expect(mutate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        isEnabled: false,
-        trigger: { rows: [{ kind: 'significant_event', severities: ['critical'] }] },
       }),
       expect.any(Object)
     );

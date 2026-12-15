@@ -40,7 +40,6 @@ export type TriggerFormValues =
       severities: AlertSeverity[];
       alertSources: string[];
       alertSourceMode: AlertSourceMode;
-      excludeSignificantEvents?: boolean;
     }
   | {
       kind: 'significant_event';
@@ -103,7 +102,6 @@ export const createTriggerFormValues = (kind: TriggerFormValues['kind']): Trigge
       severities: [],
       alertSources: [],
       alertSourceMode: 'include',
-      excludeSignificantEvents: true,
     };
   }
   if (kind === 'significant_event') {
@@ -175,7 +173,6 @@ const toTriggerFormValues = (
       severities: row.severities ?? [],
       alertSources: row.alertSources ?? [],
       alertSourceMode: row.alertSourceMode ?? 'include',
-      ...(row.excludeSignificantEvents ? { excludeSignificantEvents: true } : {}),
     };
   }
   if (row.kind === 'significant_event') {

@@ -33,7 +33,6 @@ export const triggerRowSchema = lazySchema(() =>
         .max(MAX_ALERT_SOURCES)
         .optional(),
       alertSourceMode: z.enum(['include', 'exclude']).optional(),
-      excludeSignificantEvents: z.boolean().optional(),
     }),
     z.object({
       kind: z.literal('significant_event'),

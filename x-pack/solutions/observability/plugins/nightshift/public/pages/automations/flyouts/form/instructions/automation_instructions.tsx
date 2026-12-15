@@ -62,6 +62,19 @@ const labels = {
   ),
 };
 
+const getInstructionsPlaceholder = (kind: TriggerFormValues['kind']): string => {
+  switch (kind) {
+    case 'every':
+      return labels.schedulePlaceholder;
+    case 'alert':
+      return labels.alertPlaceholder;
+    case 'significant_event':
+      return labels.significantEventPlaceholder;
+    default:
+      return labels.slackPlaceholder;
+  }
+};
+
 export const AutomationInstructions = ({
   instructions,
   trigger,
@@ -117,15 +130,7 @@ export const AutomationInstructions = ({
           maxLength={MAX_AUTOMATION_INSTRUCTIONS_LENGTH}
           aria-required={isScheduled}
           isInvalid={Boolean(error)}
-          placeholder={
-            isScheduled
-              ? labels.schedulePlaceholder
-              : trigger.kind === 'alert'
-                ? labels.alertPlaceholder
-                : trigger.kind === 'significant_event'
-                  ? labels.significantEventPlaceholder
-                  : labels.slackPlaceholder
-          }
+          placeholder={getInstructionsPlaceholder(trigger.kind)}
           value={instructions}
           onChange={(event) => onInstructionsChange(event.target.value)}
           onBlur={() => setHasBlurred(true)}
