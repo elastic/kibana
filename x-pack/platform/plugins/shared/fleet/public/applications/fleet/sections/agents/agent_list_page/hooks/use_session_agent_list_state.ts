@@ -11,6 +11,7 @@ import useSessionStorage from 'react-use/lib/useSessionStorage';
 import { isMatch } from 'lodash';
 
 import type { Agent } from '../../../../types';
+import type { SelectedInsight } from '../utils/insight_selection';
 
 const FLEET_NAMESPACE = 'fleet';
 const AGENT_LIST_SESSION_STORAGE_KEY = 'agentListState';
@@ -24,6 +25,8 @@ interface AgentListTableState {
   insightsCollapsed?: boolean;
   /** Whether the "By version" view only lists the versions behind the latest one. */
   behindLatestOnly?: boolean;
+  /** The insight tile whose action is applied to the list. Stored sessions from before have none. */
+  selectedInsight?: SelectedInsight;
   search: string;
   selectedAgentPolicies: string[];
   selectedStatus: string[];
@@ -46,6 +49,7 @@ type SessionAgentListState = Omit<
   viewMode: AgentListViewMode;
   insightsCollapsed: boolean;
   behindLatestOnly: boolean;
+  selectedInsight: SelectedInsight | undefined;
   clearFilters: () => void;
   updateTableState: (partialState: Partial<AgentListTableState>) => void;
   onTableChange: (changes: Partial<CriteriaWithPagination<Agent>>) => void;
@@ -130,6 +134,8 @@ export const useSessionAgentListState = (): SessionAgentListState => {
       selectedStatus,
       selectedTags,
       showUpgradeable,
+      // The tile was one of the filters that were cleared
+      selectedInsight: undefined,
       page: {
         ...latestState.page,
         index: 0, // Reset to first page
@@ -142,6 +148,7 @@ export const useSessionAgentListState = (): SessionAgentListState => {
     viewMode: sessionState.viewMode ?? 'list',
     insightsCollapsed: sessionState.insightsCollapsed ?? false,
     behindLatestOnly: sessionState.behindLatestOnly ?? false,
+    selectedInsight: sessionState.selectedInsight,
     search: sessionState.search,
     selectedAgentPolicies: sessionState.selectedAgentPolicies,
     selectedStatus: sessionState.selectedStatus,

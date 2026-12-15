@@ -39,6 +39,7 @@ import {
 } from '../../../../constants';
 
 import { getKuery } from '../utils/get_kuery';
+import type { SelectedInsight } from '../utils/insight_selection';
 
 import { removeVersionSuffixFromPolicyId } from '../../../../../../../common/services/version_specific_policies_utils';
 import { isScheduledAction } from '../utils/is_scheduled_action';
@@ -143,6 +144,7 @@ export function useFetchAgentsData() {
     viewMode: storedViewMode,
     insightsCollapsed,
     behindLatestOnly,
+    selectedInsight,
     search,
     selectedAgentPolicies,
     selectedStatus,
@@ -220,7 +222,7 @@ export function useFetchAgentsData() {
 
   // Switch to the list with new filters in one update: two updates in a row would overwrite each other.
   const showAgentsInList = useCallback(
-    (filters: { search?: string; selectedStatus?: string[] }) =>
+    (filters: { search?: string; selectedStatus?: string[]; selectedInsight?: SelectedInsight }) =>
       updateTableState({
         viewMode: 'list',
         ...filters,
@@ -236,7 +238,14 @@ export function useFetchAgentsData() {
 
   // Open the "By version" view, with or without the versions that are up to date, in one update
   const showByVersion = useCallback(
-    (onlyBehindLatest: boolean, filters: { search?: string; selectedStatus?: string[] } = {}) =>
+    (
+      onlyBehindLatest: boolean,
+      filters: {
+        search?: string;
+        selectedStatus?: string[];
+        selectedInsight?: SelectedInsight;
+      } = {}
+    ) =>
       updateTableState({ viewMode: 'byVersion', behindLatestOnly: onlyBehindLatest, ...filters }),
     [updateTableState]
   );
@@ -584,6 +593,7 @@ export function useFetchAgentsData() {
     insightsCollapsed,
     setInsightsCollapsed,
     behindLatestOnly,
+    selectedInsight,
     setBehindLatestOnly,
     showByVersion,
     showInactive,

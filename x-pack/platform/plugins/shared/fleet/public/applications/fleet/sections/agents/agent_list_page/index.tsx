@@ -69,7 +69,7 @@ import { AddCollectorFlyout } from './components/add_collector_flyout';
 import { useAgentSoftLimit, useMissingEncryptionKeyCallout, useFetchAgentsData } from './hooks';
 import { combineKuery } from './utils/group_agent_versions';
 import type { InsightAction, InsightTileId } from './utils/insight_signals';
-import type { InsightListState, SelectedInsight } from './utils/insight_selection';
+import type { InsightListState } from './utils/insight_selection';
 import { isInsightApplied, resolveInsightClick } from './utils/insight_selection';
 
 export const AgentListPage: React.FunctionComponent<{}> = () => {
@@ -141,6 +141,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     insightsCollapsed,
     setInsightsCollapsed,
     behindLatestOnly,
+    selectedInsight,
     setBehindLatestOnly,
     showByVersion,
     showInactive,
@@ -202,7 +203,6 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
   );
 
   // The tile whose action is applied: one at a time, clicking another one replaces it
-  const [selectedInsight, setSelectedInsight] = useState<SelectedInsight>();
   const insightListState: InsightListState = useMemo(
     () => ({ viewMode, behindLatestOnly, search, selectedStatus }),
     [viewMode, behindLatestOnly, search, selectedStatus]
@@ -214,8 +214,11 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
   const onInsightAction = useCallback(
     (action: InsightAction, tileId: InsightTileId) => {
       const result = resolveInsightClick({ id: tileId, action }, selectedInsight, insightListState);
-      setSelectedInsight(result.selected);
-      const filters = { search: result.search, selectedStatus: result.selectedStatus };
+      const filters = {
+        search: result.search,
+        selectedStatus: result.selectedStatus,
+        selectedInsight: result.selected,
+      };
       if (result.view === 'byVersion') {
         showByVersion(result.behindLatestOnly ?? true, filters);
       } else {

@@ -76,6 +76,42 @@ describe('useSessionAgentListState', () => {
     });
   });
 
+  describe('selectedInsight', () => {
+    const selectedInsight = {
+      id: 'upgradeProblems' as const,
+      action: { type: 'kuery' as const, kuery: '(a)' },
+    };
+
+    it('has none by default, also for a stored session that has no value', () => {
+      mockSessionState.mockReturnValue(defaultAgentListState);
+
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.selectedInsight).toBeUndefined();
+    });
+
+    it('is the stored one', () => {
+      mockSessionState.mockReturnValue({ ...defaultAgentListState, selectedInsight });
+
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      expect(result.current.selectedInsight).toEqual(selectedInsight);
+    });
+
+    it('is forgotten when filters are cleared', () => {
+      mockSessionState.mockReturnValue({ ...defaultAgentListState, selectedInsight });
+      const { result } = renderHook(() => useSessionAgentListState());
+
+      act(() => {
+        result.current.clearFilters();
+      });
+
+      expect(mockSetSessionState).toHaveBeenCalledWith(
+        expect.objectContaining({ selectedInsight: undefined })
+      );
+    });
+  });
+
   describe('behindLatestOnly', () => {
     it('is off by default, also for a stored session that has no value', () => {
       const { behindLatestOnly: _behindOnly, ...storedState } = defaultAgentListState;
