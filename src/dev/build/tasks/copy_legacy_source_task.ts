@@ -23,7 +23,7 @@ export const CopyLegacySource: Task = {
   async run(config, log) {
     const localDependencyFiles = getLocalFileDependencyPaths(
       config.getKibanaPkg(),
-      await read(config.resolveFromRepo('pnpm-workspace.yaml'))
+      await read(config.resolveFromRepo('deps.pnpm-workspace.yaml'))
     );
     const select = [
       'pnpm-lock.yaml',

@@ -32,11 +32,11 @@ maybe_update_esql_definitions () {
     return
   fi
 
-  echo "@elastic/esql: $current_esql → $latest, @elastic/esql-definitions: $current_definitions → $latest. Bumping both in package.json and the esql catalog in pnpm-workspace.yaml."
+  echo "@elastic/esql: $current_esql → $latest, @elastic/esql-definitions: $current_definitions → $latest. Bumping both in package.json and the esql catalog in deps.pnpm-workspace.yaml."
   sed -i "s/\"@elastic\/esql\": \"[^\"]*\"/\"@elastic\/esql\": \"$latest\"/" package.json
   sed -i "s/\"@elastic\/esql-definitions\": \"[^\"]*\"/\"@elastic\/esql-definitions\": \"$latest\"/" package.json
   # Only rewrite catalog entries (versions start with a digit), not the `'catalog:'` overrides
-  sed -i -E "s/^(  '@elastic\/(esql-definitions|esql-grammar|esql-promql-grammar|esql-types|pretty-printer)'): '[0-9][^']*'/\1: '$latest'/" pnpm-workspace.yaml
+  sed -i -E "s/^(  '@elastic\/(esql-definitions|esql-grammar|esql-promql-grammar|esql-types|pretty-printer)'): '[0-9][^']*'/\1: '$latest'/" deps.pnpm-workspace.yaml
   VERSION_BUMPED=true
 }
 
@@ -100,7 +100,7 @@ main () {
 
   git add $GIT_SCOPE
   if [ "$VERSION_BUMPED" == "true" ]; then
-    git add package.json pnpm-lock.yaml pnpm-workspace.yaml
+    git add package.json pnpm-lock.yaml deps.pnpm-workspace.yaml
   fi
   git commit -m "Update function metadata"
 

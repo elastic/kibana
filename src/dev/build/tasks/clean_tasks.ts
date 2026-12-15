@@ -39,12 +39,13 @@ export const CleanPackageManagerRelatedFiles: Task = {
   async run(config, log, build) {
     const localDependencyFiles = getLocalFileDependencyPaths(
       config.getKibanaPkg(),
-      await read(config.resolveFromRepo('pnpm-workspace.yaml'))
+      await read(config.resolveFromRepo('deps.pnpm-workspace.yaml'))
     );
     await deleteAll(
       [
         build.resolvePath('pnpm-lock.yaml'),
         build.resolvePath('pnpm-workspace.yaml'),
+        build.resolvePath('deps.pnpm-workspace.yaml'),
         build.resolvePath('.npmrc'),
         ...localDependencyFiles.map((path) => build.resolvePath(path)),
       ],

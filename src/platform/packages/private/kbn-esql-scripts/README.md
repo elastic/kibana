@@ -55,9 +55,9 @@ produce. If it fails, run `pnpm generate` and commit the result.
 
 `@elastic/esql` and `@elastic/esql-definitions` are released together and must stay on the same
 version in the root `package.json`, matching the `@elastic/esql` suite `catalog:` in
-`pnpm-workspace.yaml`. To pick up a new release:
+`deps.pnpm-workspace.yaml`. To pick up a new release:
 
-1. Bump both packages in the root `package.json` and the `catalog:` entries in `pnpm-workspace.yaml`
+1. Bump both packages in the root `package.json` and the `catalog:` entries in `deps.pnpm-workspace.yaml`
    to the same version, then run `node scripts/kbn bootstrap`.
 2. Run `pnpm generate` from this package directory.
 3. Run `node scripts/i18n_check --fix` from the repository root and commit the result.
