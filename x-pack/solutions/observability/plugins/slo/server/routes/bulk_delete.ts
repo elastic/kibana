@@ -67,6 +67,7 @@ export const bulkDeleteSLORoute = createSloServerRoute({
 export const getBulkDeleteStatusRoute = createSloServerRoute({
   endpoint: 'GET /api/observability/slos/_bulk_delete/{taskId} 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     summary: 'Retrieve the status of the bulk deletion',
     description:

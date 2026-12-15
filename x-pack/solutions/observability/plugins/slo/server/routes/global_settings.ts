@@ -24,6 +24,7 @@ const AVAILABILITY = { stability: 'tech_preview', since: '9.7.0' } as const;
 export const getSLOGlobalSettingsRoute = createSloServerRoute({
   endpoint: 'GET /api/observability/slo_settings/global 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     summary: 'Get the global SLO settings',
     description: `${GLOBAL_ADMIN_DESCRIPTION} The response holds the saved settings and the resolved settings, which the \`xpack.slo.sliRetention\` setting in \`kibana.yml\` can override.`,
@@ -54,6 +55,7 @@ export const getSLOGlobalSettingsRoute = createSloServerRoute({
 export const updateSLOGlobalSettingsRoute = createSloServerRoute({
   endpoint: 'PUT /api/observability/slo_settings/global 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     summary: 'Update the global SLO settings',
     description: `${GLOBAL_ADMIN_DESCRIPTION} To update \`sliRetention\`, you must also have the \`delete_index\` index privilege on \`.slo-observability.sli-*\`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When \`xpack.slo.sliRetention\` is set in \`kibana.yml\`, the request still saves the value, and the \`kibana.yml\` value stays effective until it is removed. A saved \`sliIndexRounding\` is not applied to SLI data yet.`,
