@@ -50,7 +50,6 @@ export interface SloAlertContextClients {
 interface CreateSloAlertContextProviderParams {
   getClients: (params: {
     spaceId: string;
-    signal: AbortSignal;
     request: KibanaRequest;
   }) => Promise<SloAlertContextClients>;
   logger: Logger;
@@ -166,11 +165,7 @@ export const createSloAlertContextProvider = ({
       [ALERT_GROUP]: groups,
       [ALERT_RULE_PARAMETERS]: { windows: ruleWindows },
     } = parsed.data;
-    const { repository, burnRatesClient, summaryClient } = await getClients({
-      spaceId,
-      signal,
-      request,
-    });
+    const { repository, burnRatesClient, summaryClient } = await getClients({ spaceId, request });
     const slo = await findSlo(repository, sloId);
     if (!slo) {
       logger.debug(`SLO ${sloId} not found in space ${spaceId}`);
@@ -190,10 +185,15 @@ export const createSloAlertContextProvider = ({
     const [burnRates, summaryResult] = await Promise.all([
       lookbackWindows.length > 0
         ? settle(logger, 'burn rates', () =>
-            burnRatesClient.calculate(slo, instanceId, lookbackWindows, undefined, alertStartDate)
+            burnRatesClient.calculate(slo, instanceId, lookbackWindows, undefined, {
+              at: alertStartDate,
+              signal,
+            })
           )
         : Promise.resolve([]),
-      settle(logger, 'summary', () => summaryClient.computeSummary({ slo, instanceId })),
+      settle(logger, 'summary', () =>
+        summaryClient.computeSummary({ slo, instanceId }, { signal })
+      ),
     ]);
     // `computeSLI` reports -1 when the window has no data, but the burn rate derived from it is
     // still a number: show n/a rather than an impossible burn rate.

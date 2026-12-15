@@ -133,7 +133,7 @@ describe('createSloAlertContextProvider', () => {
       signal,
     });
 
-    expect(getClients).toHaveBeenCalledWith({ spaceId: 'default', signal, request });
+    expect(getClients).toHaveBeenCalledWith({ spaceId: 'default', request });
     expect(repository.findById).toHaveBeenCalledWith('admin-console-availability');
     expect(burnRatesClient.calculate).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'admin-console-availability' }),
@@ -145,10 +145,11 @@ describe('createSloAlertContextProvider', () => {
         { name: '1-short', duration: new Duration(30, DurationUnit.Minute) },
       ],
       undefined,
-      new Date(ALERT_START_DATE)
+      { at: new Date(ALERT_START_DATE), signal }
     );
     expect(summaryClient.computeSummary).toHaveBeenCalledWith(
-      expect.objectContaining({ instanceId: 'admin-console.prod.001' })
+      expect.objectContaining({ instanceId: 'admin-console.prod.001' }),
+      { signal }
     );
     expect(text).toContain(
       '    Critical (threshold 14.4): long 1h 14.5, short 5m 50, current action group\n'
