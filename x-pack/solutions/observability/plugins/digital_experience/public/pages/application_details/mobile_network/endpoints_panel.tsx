@@ -193,7 +193,11 @@ const FailureBreakdown = ({
       {rate}
       <EuiAccordion
         id={accordionId}
-        buttonContent={<EuiText size="xs">{FAILURE_BREAKDOWN_LABEL}</EuiText>}
+        buttonContent={
+          <EuiText component="span" size="xs">
+            {FAILURE_BREAKDOWN_LABEL}
+          </EuiText>
+        }
         paddingSize="s"
         data-test-subj="digitalExperienceMobileNetworkFailureBreakdown"
       >
