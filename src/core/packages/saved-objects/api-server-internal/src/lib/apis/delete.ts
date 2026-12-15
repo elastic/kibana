@@ -8,6 +8,7 @@
  */
 
 import { isNotFoundFromUnsupportedServer } from '@kbn/core-elasticsearch-server-internal';
+import { decodeRequestVersion } from '@kbn/core-saved-objects-base-server-internal';
 import type { SavedObjectsRawDocSource } from '@kbn/core-saved-objects-server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { ALL_NAMESPACES_STRING } from '@kbn/core-saved-objects-utils-server';
@@ -48,7 +49,7 @@ export const performDelete = async <T>(
     throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
   }
 
-  const { refresh = DEFAULT_REFRESH_SETTING, force } = options;
+  const { refresh = DEFAULT_REFRESH_SETTING, force, version } = options;
 
   if (securityExtension) {
     const nameAttribute = registry.getNameAttribute(type);
@@ -120,13 +121,21 @@ export const performDelete = async <T>(
     }
   }
 
+  if (version !== undefined) {
+    const decodedVersion = decodeRequestVersion(version);
+    if (decodedVersion.if_seq_no < 0 || decodedVersion.if_primary_term < 1) {
+      throw SavedObjectsErrorHelpers.createInvalidVersionError(version);
+    }
+  }
+
   // With OLS, the delete is bound to the document it checked, so that a concurrent access change
-  // returns a conflict instead of a delete with revoked access.
+  // returns a conflict instead of a delete with revoked access. A caller's version must then name
+  // that document.
   const { versionProperties, isBound } = olsHelper.getWriteVersion({
     type,
     id,
     document: preflightResult?.rawDocSource,
-    version: undefined,
+    version,
     keepsAcl: false,
   });
 

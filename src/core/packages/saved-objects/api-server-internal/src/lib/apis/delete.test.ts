@@ -16,18 +16,24 @@ import {
   mockGetSearchDsl,
 } from '../repository.test.mock';
 
-import type { estypes } from '@elastic/elasticsearch';
+import { errors as esErrors, type estypes } from '@elastic/elasticsearch';
 
 import type { SavedObjectsDeleteOptions } from '@kbn/core-saved-objects-api-server';
 import { ALL_NAMESPACES_STRING } from '@kbn/core-saved-objects-utils-server';
 
 import { SavedObjectsRepository } from '../repository';
 import { loggerMock } from '@kbn/logging-mocks';
-import type { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server-internal';
+import {
+  encodeHitVersion,
+  type SavedObjectsSerializer,
+} from '@kbn/core-saved-objects-base-server-internal';
 import { kibanaMigratorMock } from '../../mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { savedObjectsExtensionsMock } from '../../mocks/saved_objects_extensions.mock';
-import type { ISavedObjectsSecurityExtension } from '@kbn/core-saved-objects-server';
+import {
+  SavedObjectsErrorHelpers,
+  type ISavedObjectsSecurityExtension,
+} from '@kbn/core-saved-objects-server';
 
 import {
   NAMESPACE_AGNOSTIC_TYPE,
@@ -137,7 +143,7 @@ describe('#delete', () => {
         client.get.mockClear();
       });
 
-      it(`does not includes the version of the existing document when using a multi-namespace type`, async () => {
+      it(`does not include the version of the existing document when using a multi-namespace type`, async () => {
         await deleteSuccess(client, repository, registry, MULTI_NAMESPACE_ISOLATED_TYPE, id);
         const versionProperties = {
           if_seq_no: mockVersionProps._seq_no,
@@ -145,6 +151,17 @@ describe('#delete', () => {
         };
         expect(client.delete).toHaveBeenCalledWith(
           expect.not.objectContaining(versionProperties),
+          expect.anything()
+        );
+      });
+
+      it(`uses the caller's version instead of the preflight version`, async () => {
+        const version = encodeHitVersion({ _seq_no: 7, _primary_term: 3 });
+        await deleteSuccess(client, repository, registry, MULTI_NAMESPACE_ISOLATED_TYPE, id, {
+          version,
+        });
+        expect(client.delete).toHaveBeenCalledWith(
+          expect.objectContaining({ if_seq_no: 7, if_primary_term: 3 }),
           expect.anything()
         );
       });
@@ -288,6 +305,18 @@ describe('#delete', () => {
         ).rejects.toThrow(createBadRequestErrorPayload('"options.namespace" cannot be "*"'));
       });
 
+      it.each([
+        ['empty', ''],
+        ['malformed', 'not-a-version'],
+        ['negative sequence number', encodeHitVersion({ _seq_no: -1, _primary_term: 1 })],
+        ['non-positive primary term', encodeHitVersion({ _seq_no: 1, _primary_term: 0 })],
+      ])('rejects an %s expected version without deleting', async (_description, version) => {
+        await expect(repository.delete(type, id, { version })).rejects.toThrow(
+          `Invalid version [${version}]`
+        );
+        expect(client.delete).not.toHaveBeenCalled();
+      });
+
       it(`throws when type is invalid`, async () => {
         await expectNotFoundError('unknownType', id);
         expect(client.delete).not.toHaveBeenCalled();
@@ -378,6 +407,30 @@ describe('#delete', () => {
         );
         await expectNotFoundError(type, id);
         expect(client.delete).toHaveBeenCalledTimes(1);
+      });
+
+      it(`surfaces a version conflict and does not delete legacy URL aliases`, async () => {
+        client.get.mockResponse(
+          getMockGetResponse(registry, {
+            type: MULTI_NAMESPACE_ISOLATED_TYPE,
+            id,
+            namespace,
+          })
+        );
+        client.delete.mockRejectedValueOnce(
+          new esErrors.ResponseError(elasticsearchClientMock.createApiResponse({ statusCode: 409 }))
+        );
+
+        const error = await repository
+          .delete(MULTI_NAMESPACE_ISOLATED_TYPE, id, {
+            namespace,
+            version: encodeHitVersion({ _seq_no: 7, _primary_term: 3 }),
+          })
+          .catch((caught) => caught);
+
+        expect(SavedObjectsErrorHelpers.isConflictError(error)).toBe(true);
+        expect(client.delete).toHaveBeenCalledTimes(1);
+        expect(mockDeleteLegacyUrlAliases).not.toHaveBeenCalled();
       });
 
       it(`throws when ES is unable to find the index during delete`, async () => {

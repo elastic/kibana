@@ -7,7 +7,7 @@
 
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import type { AiIndexDreamingConfig } from '../../../../../common/dreaming';
 import type { AiIndexHttpItem } from '../../../../../common/http_api/ai_indices';
@@ -260,6 +260,53 @@ describe('DreamingPanel', () => {
     );
   });
 
+  it('has no changes after a relationship type is saved unchanged', () => {
+    renderPanel(
+      aiIndexWith({
+        ...factsOnly,
+        entities: SUPPORT_ENTITIES,
+        relationships: [
+          {
+            type: 'affects',
+            description: 'An issue affects a product area.',
+            from: ['issue'],
+            to: ['product_area'],
+          },
+        ],
+      })
+    );
+
+    fireEvent.click(screen.getByTestId('contextDreamingConfigRelationship-affects-edit'));
+    fireEvent.click(screen.getByTestId('contextDreamingTypeModalSave'));
+
+    expect(screen.queryByTestId('contextAiIndexDreamingSave')).not.toBeInTheDocument();
+  });
+
+  it('keeps the changes open while a relationship end is left empty', () => {
+    renderPanel(aiIndexWith(factsOnly));
+
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntitiesSwitch'));
+    fireEvent.click(screen.getByTestId('contextDreamingConfigRelationships-add'));
+    fireEvent.change(screen.getByTestId('contextDreamingTypeModalName'), {
+      target: { value: 'repeats' },
+    });
+    fireEvent.click(
+      within(screen.getByTestId('contextDreamingRelationshipTypeModalFrom')).getByTestId(
+        'comboBoxToggleListButton'
+      )
+    );
+    fireEvent.click(screen.getByRole('option', { name: 'issue' }));
+    fireEvent.click(screen.getByTestId('contextDreamingTypeModalSave'));
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-issue-delete'));
+    fireEvent.click(screen.getByTestId('contextDreamingConfigEntity-product_area-delete'));
+
+    expect(screen.getByTestId('contextAiIndexDreamingSave')).toBeDisabled();
+    expect(screen.getByTestId('contextAiIndexDreamingSave')).toHaveAttribute(
+      'title',
+      expect.stringContaining('A relationship type has an end with no entity types')
+    );
+  });
+
   it('suggests the entities of the example the facts match when entities are turned on', async () => {
     renderPanel(aiIndexWith(factsOnly));
 
@@ -348,10 +395,47 @@ describe('DreamingPanel', () => {
             schedule: { interval: '24h' },
             neighbors: 5,
             sweep_size: 200,
+            max_stale_removals_percent: 50,
+            max_model_removals_percent: 30,
           },
         }),
       })
     );
+  });
+
+  it('saves how much one maintenance run may remove', async () => {
+    renderPanel(aiIndexWith({ ...factsOnly, maintenance: { enabled: true } }));
+
+    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceMaxStaleRemovals'), {
+      target: { value: '20' },
+    });
+    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceMaxModelRemovals'), {
+      target: { value: '10' },
+    });
+    fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
+
+    await waitFor(() =>
+      expect(saveConfig).toHaveBeenCalledWith({
+        aiIndexId: 'tickets',
+        config: expect.objectContaining({
+          maintenance: expect.objectContaining({
+            max_stale_removals_percent: 20,
+            max_model_removals_percent: 10,
+          }),
+        }),
+      })
+    );
+  });
+
+  it('does not save a removal share over 100%', () => {
+    renderPanel(aiIndexWith({ ...factsOnly, maintenance: { enabled: true } }));
+
+    fireEvent.change(screen.getByTestId('contextAiIndexMaintenanceMaxModelRemovals'), {
+      target: { value: '150' },
+    });
+
+    expect(screen.getByText('Must be a whole number from 1 to 100.')).toBeInTheDocument();
+    expect(screen.getByTestId('contextAiIndexDreamingSave')).toBeDisabled();
   });
 
   it('saves the maintenance mode and interval', async () => {

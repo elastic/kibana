@@ -1,5 +1,5 @@
 {
-  "sha1": "e3ed71a454c2788f0ad3109ff21b7cd0006478fc",
+  "sha1": "cbb2f4f57dee37cbfdd6d2e07888eebd69495fcf",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -145,6 +145,19 @@
         "file": "src/platform/plugins/shared/usage_collection/test/scout/api/tests/ui_counters.spec.ts",
         "line": 67,
         "column": 60
+      }
+    },
+    {
+      "id": "f43e7c710167d07-82c00c2606f764f",
+      "title": "UI counters API rejects reports with too many ui counter events",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/usage_collection/test/scout/api/tests/ui_counters.spec.ts",
+        "line": 130,
+        "column": 38
       }
     },
     {
