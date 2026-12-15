@@ -240,6 +240,43 @@ describe('surfaceDrift', () => {
     expect(comments[0][1]).not.toContain('healthy');
   });
 
+  describe('a call to an endpoint the vendor removed', () => {
+    const removed: ConnectorDrift = {
+      ...refreshable,
+      outcome: 'issue',
+      actions: [
+        {
+          action: 'listRules',
+          operations: [],
+          unmatched: [{ operation: 'GET /rules', reason: 'Removed', status: 'removed' }],
+          snapshotProblems: [],
+          latestProblems: [],
+        },
+      ],
+    };
+
+    it('opens an issue, and still refreshes the snapshots', async () => {
+      const { tracker, issues } = createTracker();
+
+      const { actions, refresh, refreshPrBody } = await surface([removed], tracker);
+
+      expect(actions).toEqual([
+        expect.objectContaining({ connector: '.other', action: 'created' }),
+      ]);
+      expect(issues[0].body).toContain('listRules');
+      expect(refresh).toEqual(['.other']);
+      expect(refreshPrBody).toContain('### `.other`');
+    });
+
+    it('refreshes nothing when the specs need an issue too', async () => {
+      const { tracker } = createTracker();
+
+      const { refresh } = await surface([{ ...removed, verdict: 'vendor-drift' }], tracker);
+
+      expect(refresh).toEqual([]);
+    });
+  });
+
   describe('a newer version', () => {
     const NEWER_URL = 'https://x.test/v2.json';
     const withNewer = (

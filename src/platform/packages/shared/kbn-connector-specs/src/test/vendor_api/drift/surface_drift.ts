@@ -19,6 +19,7 @@ import { renderCoverageAnnotation, summarizeDriftCoverage } from './drift_covera
 import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from './issue_marker';
 import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import { renderRefreshPr } from './refresh_pr/refresh_pr';
+import { refreshOutcomeOf } from './review_drift';
 import type { VendorApiLog } from '../common/vendor_api_files';
 import { errorMessage } from '../common/values';
 
@@ -112,8 +113,10 @@ const isFailed = (entry: DriftReportEntry): entry is FailedDrift => 'error' in e
 // With the latest specs fine, a newer version the connector passes against is moved to in the
 // refresh PR. One it doesn't pass against, or one whose version the connector sends itself,
 // which moving would change, gets an issue instead; neither holds back a refresh.
-const isAdopting = ({ outcome, newer }: ConnectorDrift): boolean =>
-  outcome !== 'issue' && newer?.validates === true && !newer.sentByConnector;
+const isAdopting = (entry: ConnectorDrift): boolean =>
+  refreshOutcomeOf(entry) !== 'issue' &&
+  entry.newer?.validates === true &&
+  !entry.newer.sentByConnector;
 
 interface RefreshPlan {
   /** The drift the refresh PR describes for the connector, when it refreshes. */
@@ -123,13 +126,15 @@ interface RefreshPlan {
 }
 
 const refreshPlanOf = (entry: ConnectorDrift): RefreshPlan => {
-  const { outcome, newer } = entry;
+  const { newer } = entry;
+  // Not `outcome`: a connector calling a removed endpoint has an issue, and refreshes meanwhile.
+  const refreshes = refreshOutcomeOf(entry) === 'refresh';
   if (isAdopting(entry) && newer?.drift) {
     // The newer versions are compared with the latest specs, which are the committed ones unless
     // the connector refreshes; then its PR describes that refresh, and lists the moves.
-    return { drift: outcome === 'refresh' ? entry : newer.drift, moved: newer.sources };
+    return { drift: refreshes ? entry : newer.drift, moved: newer.sources };
   }
-  return outcome === 'refresh' ? { drift: entry } : {};
+  return refreshes ? { drift: entry } : {};
 };
 
 export interface RefreshResults {
@@ -155,7 +160,7 @@ export const renderRefreshPrBody = (
       continue;
     }
     if (notMoved.has(entry.connector)) {
-      if (entry.outcome === 'refresh') {
+      if (refreshOutcomeOf(entry) === 'refresh') {
         refreshed.push(entry);
       }
       continue;
@@ -183,7 +188,8 @@ const unsettledByReleasePage = ({ sources }: ConnectorDrift, issue: DriftIssue):
  * Turns a drift report into GitHub issues: one per connector that needs one, found again by the
  * marker in its body, updated or reopened when the findings change, and closed once the
  * connector no longer needs one or is gone. Connectors that need a refresh are listed for the
- * refresh PR, including those whose only issue is a newer version, and with the sources it moves
+ * refresh PR, including those whose only issue is a newer version or a call to an endpoint the
+ * vendor removed, and with the sources it moves
  * to a newer version they pass against and don't send themselves.
  */
 export const surfaceDrift = async ({

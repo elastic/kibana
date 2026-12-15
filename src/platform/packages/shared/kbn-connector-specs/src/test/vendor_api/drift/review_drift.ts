@@ -143,17 +143,26 @@ export const reviewOfChange = (
 export const removedCallsOf = ({ unmatched }: ActionDrift): ActionDrift['unmatched'] =>
   unmatched.filter(({ status }) => status === 'removed');
 
+// An endpoint the vendor removed before the connector was recorded is in no snapshot, so no spec
+// change reports it; the manifest marking it keeps the issue open until it is fixed.
+const callsRemovedEndpoint = ({ actions = [] }: Omit<ConnectorDrift, 'outcome'>): boolean =>
+  actions.some((action) => removedCallsOf(action).length > 0);
+
 // A newer version doesn't decide the outcome: moving to it is a connector update that can take a
 // while, and the connector's snapshots keep refreshing meanwhile. `surfaceDrift` opens its issue.
-export const outcomeOf = (drift: Omit<ConnectorDrift, 'outcome'>): DriftOutcome => {
+export const outcomeOf = (drift: Omit<ConnectorDrift, 'outcome'>): DriftOutcome =>
+  callsRemovedEndpoint(drift) ? 'issue' : refreshOutcomeOf(drift);
+
+/**
+ * The outcome apart from calls to endpoints the vendor removed. Those need an issue until the
+ * connector stops making them, but say nothing about the specs, so the snapshots keep refreshing.
+ */
+export const refreshOutcomeOf = (drift: Omit<ConnectorDrift, 'outcome'>): DriftOutcome => {
   const review = reviewOfChange(drift);
   const needsIssue =
     drift.verdict !== 'healthy' ||
     (drift.staleCorrections ?? []).length > 0 ||
     (drift.actions ?? []).some(({ fieldChanges = [] }) => fieldChanges.length > 0) ||
-    // An endpoint the vendor removed before the connector was recorded is in no snapshot, so no
-    // spec change reports it; the manifest marking it keeps the issue open until it is fixed.
-    (drift.actions ?? []).some((action) => removedCallsOf(action).length > 0) ||
     Object.entries(drift.sources).some(
       ([source, { status, changes }]) =>
         status === 'unreachable' ||

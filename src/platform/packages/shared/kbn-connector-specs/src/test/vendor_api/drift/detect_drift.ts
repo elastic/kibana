@@ -24,7 +24,7 @@ import type {
   NewerVersionCheck,
   SourceDrift,
 } from './drift_types';
-import { outcomeOf, verdictOf } from './review_drift';
+import { outcomeOf, refreshOutcomeOf, verdictOf } from './review_drift';
 import { compareWithLatest } from './compare_with_latest';
 import type { LatestComparison } from './compare_with_latest';
 import type { SnapshotCheck } from './check_sources';
@@ -167,7 +167,8 @@ const checkNewer = async (
       moved,
     });
     const drift = driftOf(context, comparison, checkedSourcesOf(moved, comparison.sources));
-    return { sources: moves, validates: drift.outcome !== 'issue', sentByConnector, drift };
+    const validates = refreshOutcomeOf(drift) !== 'issue';
+    return { sources: moves, validates, sentByConnector, drift };
   } catch (error) {
     log.warning(
       `${connector.metadata.id}: couldn't check the newer versions: ${errorMessage(error)}`
@@ -242,7 +243,7 @@ export const detectDrift = async ({
     const newer = await checkNewer(
       context,
       latest.copy,
-      current.outcome === 'issue'
+      refreshOutcomeOf(current) === 'issue'
         ? 'Not checked, as the latest specs need an issue first.'
         : undefined
     );

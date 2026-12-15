@@ -262,7 +262,7 @@ The failure suggests the narrowest opt-out that covers what it found: the operat
 - `sources`: one entry per vendor spec. `format` is what the vendor publishes (`openapi`, `swagger`, `discovery`, `smithy` or `graphql`, whose `endpoints` are the URLs it answers queries at, or the template of a Markdown reference, whose `url` is its `llms.txt` index and `pages` the URL prefixes fetched, or the generator of an HTML reference, whose `url` is the page). `apiVersion` is the spec's `info.version`; Markdown references have none. `fetchedAt` only changes when the snapshot changes. An optional `note`, written by hand and kept on updates, explains an unusual source, such as a vendor test fixture.
 - `operations`: per action, the operations its runs matched, by source, lowercase method and path template, sorted.
 - `pagination`: how an operation pages, as the contract mock takes it (see the `@kbn/connector-emulate` README), or `"none"` for one that returns everything at once. Operations look like they return a collection when they take a cursor, offset or page parameter, a page size next to an array in the response, or return a bare array. For those without one, the script proposes a descriptor from `x-speakeasy-pagination`, `x-ms-pageable` or parameter and field names, and warns so it gets reviewed; when it can't, it fails until one is declared. Declared descriptors are kept on every run.
-- `unmatched`: per action, requests that match no operation in any source, with the reason that's expected. A `{name}` path segment matches any value, as the generated inputs vary. A request that matches nothing and isn't listed fails the script. `--drift` doesn't check a listed request and opens no issue for it, as it works but no spec describes it, like a call to the vendor's MCP server. Add `"status": "removed"` when the vendor removed the endpoint instead, so the action is broken: a removal before recording is in no snapshot, so no spec change reports it, and with the status `--drift` fails the action and keeps the connector's issue open until the connector stops calling it. Link the issue tracking the fix in the `reason`.
+- `unmatched`: per action, requests that match no operation in any source, with the reason that's expected. A `{name}` path segment matches any value, as the generated inputs vary. A request that matches nothing and isn't listed fails the script. `--drift` doesn't check a listed request and opens no issue for it, as it works but no spec describes it, like a call to the vendor's MCP server. Add `"status": "removed"` when the vendor removed the endpoint instead, so the action is broken: a removal before recording is in no snapshot, so no spec change reports it, and with the status `--drift` fails the action and keeps the connector's issue open until the connector stops calling it. Its snapshots keep refreshing meanwhile. Link the issue tracking the fix in the `reason`.
 
 Keys are sorted at every depth (`serializeManifest`), so regenerating without vendor changes produces no diff. `vendorApiManifestSchema` is the schema.
 
@@ -515,13 +515,13 @@ flowchart TD
     outRefresh --> hasNewer
     outNone --> hasNewer{"Did the check compare against the latest specs,<br/>and does a source have #quot;newerVersion#quot;?"}
     hasNewer -- "no" --> noNewerCheck(["Do not add #quot;newer#quot;"])
-    hasNewer -- "yes" --> isIssueOutcome{"Is the outcome #quot;issue#quot;?"}
+    hasNewer -- "yes" --> isIssueOutcome{"Is the outcome #quot;issue#quot; for more than calls to removed endpoints?"}
     isIssueOutcome -- "yes" --> newerSkipped(["Add #quot;newer#quot; without a check:<br/>only the URLs of the newer versions"])
     isIssueOutcome -- "no" --> newerLoads{"Does the newer version load?<br/>Its URL is the source URL with the new version, or #quot;latest.next#quot;"}
     newerLoads -- "no" --> newerBroken(["newer.validates: #quot;false#quot;, with the error"])
     newerLoads -- "yes" --> newerCompare["In a different copy, record the actions against the newer versions,<br/>as if the sources moved to them.<br/>Compare the result with the artifacts from the latest specs"]
     newerCompare -- "the check stops with an error" --> newerBroken
-    newerCompare --> newerOutcome{"Is that outcome #quot;issue#quot;?"}
+    newerCompare --> newerOutcome{"Is that outcome #quot;issue#quot; for more than calls to removed endpoints?"}
     newerOutcome -- "yes" --> newerFails(["newer.validates: #quot;false#quot;, with the problems"])
     newerOutcome -- "no" --> newerPasses(["newer.validates: #quot;true#quot;"])
 ```
@@ -569,9 +569,9 @@ flowchart TD
     entry(["A report entry"]) --> hasError{"Does the entry have an error?"}
     hasError -- "yes" --> aFailed(["action: #quot;failed#quot;"])
     hasError -- "no" --> findIssue["Find the issue of the connector:<br/>the issue with the connector-validation label and the marker of the connector.<br/>Use the open issue. If there is no open issue, use the last closed issue"]
-    findIssue --> adopts{"Is the outcome not #quot;issue#quot;, and does the connector pass against<br/>a newer version that it does not send?"}
+    findIssue --> adopts{"Apart from calls to removed endpoints,<br/>is the outcome not #quot;issue#quot;, and does the connector pass against<br/>a newer version that it does not send?"}
     adopts -- "yes" --> addAdopt["Add the connector to the refresh PR, and move these sources"]
-    adopts -- "no" --> isRefresh{"Is the outcome #quot;refresh#quot;?"}
+    adopts -- "no" --> isRefresh{"Apart from calls to removed endpoints,<br/>is the outcome #quot;refresh#quot;?"}
     isRefresh -- "yes" --> addRefresh["Add the connector to the refresh PR"]
     isRefresh -- "no" --> needIssue
     addAdopt --> needIssue
@@ -659,7 +659,7 @@ Every state a connector, a vendor spec source or a drift run can be in. [How a r
 | Field | Definition |
 |---|---|
 | `sources` | Per source with a newer version: `current`, `latest`, the newer version's `url`, and `sentByConnector`. |
-| `validates` | The connector passes against the newer versions by the rules of a refresh: the drift against them has no `issue` outcome. |
+| `validates` | The connector passes against the newer versions by the rules of a refresh: the drift against them has no `issue` outcome, apart from calls to removed endpoints. |
 | `sentByConnector` | One of the sources has `latest.sentByConnector`, so the check doesn't move them. |
 | `drift` | The drift against the newer versions, as if the sources had moved, compared with the artifacts regenerated from the latest specs, with its own verdict and outcome. |
 | `error` | Why the newer versions weren't checked: one didn't load, the check failed, or the latest specs need an issue already. Then there is no `drift`. |
@@ -681,7 +681,7 @@ Passing includes the [response handling checks](#response-handling-checks). Agai
 |---|---|
 | `none` | Nothing to refresh or report. |
 | `refresh` | Everything passes, and a source changed or the actions call other operations, with no change that needs review. The refresh PR updates the artifacts. |
-| `issue` | The verdict isn't `healthy`, an overlay action no longer applies, a response field an action reads changed, a source is unreachable or unclassified, or a change needs review. Not refreshed. |
+| `issue` | The verdict isn't `healthy`, an overlay action no longer applies, a response field an action reads changed, a source is unreachable or unclassified, a change needs review, or an action calls an endpoint the manifest marks `removed`. Not refreshed, unless calls to removed endpoints are the only reason. |
 
 A newer version doesn't change the outcome, which is about the latest specs. One the connector passes against and doesn't send itself is moved to in the refresh PR; any other gets an issue of its own, and a `refresh` connector is still refreshed. An `issue` connector's issue names the newer version too. A new `info.version` alone changes nothing, since some vendors bump it on every deploy. A connector the check can't run on at all is reported with an `error` instead of these fields.
 
@@ -698,7 +698,7 @@ A newer version doesn't change the outcome, which is about the latest specs. One
 | `refresh`, `none` | It needs no issue and has no open one: its outcome, or `refresh` when it moves to a newer version. |
 | `failed` | The check couldn't run on it, or a GitHub write failed. `--surface` fails after handling every connector. |
 
-The summary's `refresh` list has every connector whose outcome is `refresh`, including those that also get an issue for a newer version, and those that move to a newer version, whose sources and URLs `adopt` lists.
+The summary's `refresh` list has every connector whose outcome is `refresh`, including those that also get an issue for a newer version, those whose only issue is calling an endpoint the vendor removed, and those that move to a newer version, whose sources and URLs `adopt` lists.
 
 ## Running a connector in Kibana against its contract mock
 

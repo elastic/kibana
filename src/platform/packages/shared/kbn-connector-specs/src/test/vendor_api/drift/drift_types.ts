@@ -180,7 +180,7 @@ export interface NewerSource extends NewerVersion {
  */
 export interface NewerVersionCheck {
   readonly sources: Readonly<Record<string, NewerSource>>;
-  /** Whether the connector passes against them by the rules of a refresh: no `issue` outcome. */
+  /** Whether the connector passes against them by the rules of a refresh; see `refreshOutcomeOf`. */
   readonly validates: boolean;
   /**
    * Whether the connector sends one of the versions itself, so moving to them changes what it

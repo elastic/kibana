@@ -10,7 +10,7 @@
 import type { ActionDrift, ConnectorDrift, SpecChange } from './drift_types';
 import { classifyChange } from './compare_with_latest';
 import { oasdiffEntry } from './drift_fixtures';
-import { outcomeOf, reviewOfChange } from './review_drift';
+import { outcomeOf, refreshOutcomeOf, reviewOfChange } from './review_drift';
 
 describe('reviewOfChange', () => {
   const action = (name: string, operation: string, overrides: Partial<ActionDrift> = {}) => ({
@@ -218,5 +218,13 @@ describe('outcomeOf', () => {
 
   it('opens an issue for a request to an endpoint the vendor removed, though nothing changed', () => {
     expect(outcomeOf(healthyDrift([unmatchedAction('removed')]))).toBe('issue');
+  });
+
+  it('keeps refreshing a connector whose only issue is such a request', () => {
+    const drift = healthyDrift([unmatchedAction('removed')]);
+
+    expect(refreshOutcomeOf(drift)).toBe('none');
+    expect(refreshOutcomeOf({ ...drift, operationsChanged: true })).toBe('refresh');
+    expect(refreshOutcomeOf({ ...drift, verdict: 'vendor-drift' })).toBe('issue');
   });
 });
