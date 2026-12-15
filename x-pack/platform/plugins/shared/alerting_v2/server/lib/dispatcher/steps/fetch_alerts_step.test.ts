@@ -8,12 +8,14 @@
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { errors } from '@elastic/elasticsearch';
 import type { AlertEventSeverity } from '@kbn/alerting-v2-schemas';
+import { toWorkflowPayload } from '../workflow_payload';
 import { FetchAlertsStep, parseAlerts } from './fetch_alerts_step';
 import { createQueryService } from '../../services/query_service/query_service.mock';
 import { createLoggerService } from '../../services/logger_service/logger_service.mock';
 import { ALERTING_LOG_CODES } from '../../errors/error_codes';
 import { createDispatchableAlertEventsResponse } from '../fixtures/dispatcher';
 import {
+  createActionGroup,
   createAlert,
   createDispatcherConfigService,
   createDispatcherPipelineState,
@@ -460,5 +462,15 @@ describe('parseAlerts', () => {
     expect(withOneTag.routing).toEqual({ tags: ['sre'] });
     expect(withoutTags).not.toHaveProperty('routing');
     expect(withEmptyTags).not.toHaveProperty('routing');
+  });
+
+  it('leaves routing.tags off the workflow payload', () => {
+    const payload = toWorkflowPayload(
+      createActionGroup({
+        alerts: [createAlert({ routing: { tags: ['payments'] } })],
+      })
+    );
+
+    expect(payload.alerts[0]).not.toHaveProperty('routing');
   });
 });

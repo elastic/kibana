@@ -152,7 +152,8 @@ export type ActionPolicyWorkflowPayloadRule = Pick<Rule, 'name'> & {
   grouping_fields: Rule['groupingFields'];
 };
 
-export type ActionPolicyWorkflowPayloadAlert = Alert;
+/** Workflow alerts omit `routing`. The matcher reads it before the payload is built. */
+export type ActionPolicyWorkflowPayloadAlert = Omit<Alert, 'routing'>;
 
 export interface ActionPolicyWorkflowPayload {
   id: ActionGroupId;

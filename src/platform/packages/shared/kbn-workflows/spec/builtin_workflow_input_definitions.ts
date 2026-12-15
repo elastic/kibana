@@ -110,20 +110,6 @@ const alertingV2NotificationGroup: JsonSchema = {
             description: 'Severity of the alert',
             enum: ['info', 'low', 'medium', 'high', 'critical'],
           },
-          routing: {
-            type: 'object',
-            description:
-              'Routing tags from the latest alert event. Omitted when that event has none.',
-            additionalProperties: false,
-            properties: {
-              tags: {
-                type: 'array',
-                description: 'Routing tags stored on this alert event.',
-                items: { type: 'string' },
-              },
-            },
-            required: ['tags'],
-          },
           data: {
             type: 'object',
             description: 'Data of the alert',
