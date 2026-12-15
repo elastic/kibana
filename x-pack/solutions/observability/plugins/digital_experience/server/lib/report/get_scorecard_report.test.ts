@@ -6,7 +6,7 @@
  */
 
 import { LOCAL_INDICES } from '../../../common/indices';
-import { toComparedValue } from '../../../common/mobile/kpis';
+import { toComparedValue } from '../../../common/compared_value';
 import type { ApplicationSearch } from '../../routes/application_tab_route';
 import {
   getOtelOverviewKpis,

@@ -33,6 +33,7 @@ export interface DigitalExperienceRouteElements {
   applicationOutlet: ReactElement;
   sessionDetail: ReactElement;
   frustration: ReactElement;
+  versions: ReactElement;
   sessions: ReactElement;
   errors: ReactElement;
   network: ReactElement;
@@ -50,6 +51,7 @@ const emptyElements: DigitalExperienceRouteElements = {
   applicationOutlet: emptyElement,
   sessionDetail: emptyElement,
   frustration: emptyElement,
+  versions: emptyElement,
   sessions: emptyElement,
   errors: emptyElement,
   network: emptyElement,
@@ -128,6 +130,9 @@ export const createDigitalExperienceRoutes = (
             },
             '/{serviceName}/frustration': {
               element: elements.frustration,
+            },
+            '/{serviceName}/versions': {
+              element: elements.versions,
             },
             [SESSIONS_ROUTE]: {
               element: elements.sessions,

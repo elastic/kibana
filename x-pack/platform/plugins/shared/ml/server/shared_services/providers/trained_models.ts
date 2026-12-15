@@ -21,6 +21,7 @@ import type {
 } from '../../lib/ml_client/types';
 import { modelsProvider } from '../../models/model_management';
 import type { GetCuratedModelConfigParams } from '../../models/model_management/models_provider';
+import { ML_INTERNAL_USER_REQUEST } from '../internal_user_request';
 import type { GetGuards } from '../shared_services';
 
 export interface TrainedModelsProvider {
@@ -56,6 +57,15 @@ export interface TrainedModelsProvider {
     getCuratedModelConfig(...params: GetCuratedModelConfigParams): Promise<ModelDefinitionResponse>;
     installElasticModel(modelId: string): Promise<estypes.MlTrainedModelConfig>;
   };
+
+  /**
+   * Resolves the ELSER model as the Kibana internal user, scoping UI settings to
+   * `savedObjectsClient` and skipping capability checks.
+   */
+  getElserModel(
+    savedObjectsClient: SavedObjectsClientContract,
+    params?: GetModelDownloadConfigOptions
+  ): Promise<ModelDefinitionResponse>;
 }
 
 export function getTrainedModelsProvider(
@@ -63,7 +73,7 @@ export function getTrainedModelsProvider(
   cloud: CloudSetup,
   enabledFeatures: MlFeatures
 ): TrainedModelsProvider {
-  return {
+  const provider: TrainedModelsProvider = {
     trainedModelsProvider(request: KibanaRequest, savedObjectsClient: SavedObjectsClientContract) {
       const guards = getGuards(request, savedObjectsClient);
       return {
@@ -169,5 +179,12 @@ export function getTrainedModelsProvider(
         },
       };
     },
+    getElserModel(savedObjectsClient, params) {
+      return provider
+        .trainedModelsProvider(ML_INTERNAL_USER_REQUEST, savedObjectsClient)
+        .getELSER(params);
+    },
   };
+
+  return provider;
 }
