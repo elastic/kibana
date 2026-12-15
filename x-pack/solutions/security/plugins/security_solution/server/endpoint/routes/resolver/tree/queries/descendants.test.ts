@@ -116,4 +116,25 @@ describe('DescendantsQuery', () => {
       },
     ]);
   });
+
+  it.each([
+    ['with an ancestry field', { ...baseSchema, ancestry: ancestryField }],
+    ['without an ancestry field', baseSchema],
+  ])(
+    'skips concrete indices the user cannot read, so an unreadable alerts index does not fail the whole search (%s)',
+    async (_label, schema) => {
+      const client = elasticsearchServiceMock.createScopedClusterClient();
+      client.asCurrentUser.search.mockResolvedValue({
+        took: 1,
+        timed_out: false,
+        _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        hits: { hits: [] },
+      });
+
+      await createQuery(schema).search(client, ['parent-1'], 10);
+
+      const [request] = client.asCurrentUser.search.mock.calls[0];
+      expect(request?.ignore_unavailable).toBe(true);
+    }
+  );
 });

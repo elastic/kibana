@@ -351,6 +351,19 @@ on serverless and stateful.
   written before a change to what a field means keep the old values until they're rebuilt; locally,
   reset the `digital-experience-sessions-mobile-*` indices, their template and the sessions task's
   state. Outside preview, such a change needs a version bump.
+- **Network tab** (`mobile_network/`, `GET .../mobile_applications/{serviceName}/network`). Its
+  tables and Lens trends read the app's HTTP client spans from the OTel traces, on the space's
+  remote clusters too (`common/mobile/network.ts`). Each span is classified once
+  (`classifyMobileHttpRequests`: the host and path are the SDK's `server.address` and `url.path`,
+  else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
+  `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
+  span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
+  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields, as the
+  ES|QL reads' `filter` and Lens's.
+  Reading the spans is interim: once requests are pre-aggregated at ingestion time the
+  queries in `network.ts` change and the response shape doesn't. A remote cluster's sample is
+  enriched there; a miss counts as no backend spans only when every shard and cluster answered, and
+  remote traces open in Discover on their cluster, never in APM.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
   health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
   ANR, which EDOT Android reports when the main thread doesn't respond within the system's
@@ -803,6 +816,49 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   that element or page (`withFrustration`, `frustrationTarget` / `frustrationPage`). The page filter
   narrows it, as the signals carry a page URL. A **View dashboard** link in its header opens the
   Frustration page below. See [Frustration signals](#frustration-signals).
+- **Versions:** a panel with a row per `service.version` (`GET .../overview/versions`): sessions,
+  page loads, the 75th percentile of LCP, INP and CLS, JS errors per page load, the share of failed
+  HTTP requests, and when it was first and last seen. It is the web counterpart of the mobile
+  release health. The first time a version shows up acts as its deploy marker, so versions are
+  ordered by it, never by their text (`10.0.0` is newer than `9.0.0` only if it came after), and the
+  newest come first. When the earliest sighting is right after the start of the 30 day lookback,
+  the data may reach further back, and the versions first seen within a day of it were already
+  running: their first sighting is when they were first read and not their release, so they are
+  the baseline (`markBaselineVersions`, the rule mobile release markers use,
+  `common/release_markers.ts`), ordered by their names, and their first seen reads "or earlier". The panel keeps the 10 busiest versions and the 3 first seen last, so a canary
+  with little traffic shows (`selectVersions`, `common/versions.ts`). It reads the events, with the
+  Overview's filters and query but not the app version filter, as it compares versions. The counts
+  are scaled up by the sessions' sampling rates, the percentiles are not. A first sighting looks
+  back 30 days before the time range and ignores the filters, so a version keeps its place in the
+  order whatever is selected; versions beyond the 200 most recent are not looked up. A version
+  opens a flyout (`GET .../overview/versions/comparison?version=`) that compares it with the version
+  first seen right before it, or with all of those before it pooled (the only choice when the one
+  right before it has no data in the range), and lists the JS error groups
+  that the version brought: groups of the Errors tab (the same fingerprint) that have errors in the
+  version and in none of the versions before it, counting per distinct stack, as the Errors tab does.
+  When the versions before it have no data in the time range, the flyout says so instead of
+  calling it the first version. A version needs 50 recorded sessions (before they
+  are scaled up by the sampling rate), and so does the one it is compared with, for a change to be
+  called better or worse (`compareVersionMetrics`); canary
+  and internal traffic skew a young version, so the sessions are shown, and a version below the
+  floor says so. A change within the noise (`negligible_change.ts`) reads as the same, and one under
+  5% (1 point for shares, `SLIGHT_RELATIVE_CHANGE`) reads as slightly better or worse, in grey, with
+  why on hover. A small summary above the table names the metrics that got clearly worse or better and the error groups
+  the version brought (`summarizeVersionComparison`). The values in the table keep the text color,
+  as the badges carry the change; a vital's rating shows on hover. Both sides' sessions are shown,
+  and **Compare with** picks the baseline: the previous version, all previous versions (when more
+  than one came before), the latest version (named, for an old version that long-lived tabs keep
+  running), or any other version of the table, whose metrics the table's rows already
+  have. **Over time** charts the p75 of LCP and the JS errors per page load of the table's versions
+  (`GET .../overview/versions/trends`, the versions as a JSON array in `versions`): the compared
+  version and its baseline in color, the rest in grey, scaled to the compared lines. The footer
+  closes the flyout and, on the Overview, opens the Versions page. Errors with
+  minified stack frames can look new in every build, until stack traces are readable.
+  The flyout links to the Errors tab narrowed to the version (the other filters stay, a selected
+  app version is replaced), and each new error group opens its group there
+  (`versionErrorsHref` of `useApplicationLinks`); and to the Sessions tab on the version.
+  The panel's **View dashboard** link opens the Versions page below,
+  which charts the versions over time.
 
 ### Errors (`/{serviceName}/errors`)
 
@@ -942,6 +998,40 @@ Overview's Frustration panel with **View dashboard**; it has no tab. Its breadcr
   aren't carried over yet: the dashboard and the panel above it cover the application and
   environment only.
 
+### Versions (`/{serviceName}/versions?source=otel`)
+
+A page of EDOT Browser applications only (Classic RUM shows an empty prompt), opened from the
+Overview's Versions panel with **View dashboard**; it has no tab. Its breadcrumb is Applications >
+{application} > Versions. The time range and environment are the app's and are kept in the URL. It
+is built like the Frustration page above:
+
+- **Table:** the Overview's Versions table (`GET .../overview/versions`) above the dashboard, whose
+  versions open the same comparison flyout; the only table, so its counts and first seen are the
+  ones the Overview shows. It ignores the Overview's filters and query, as the dashboard does, and
+  asks for the application's environments for the picker (`includeEnvironments`), which the
+  Overview doesn't.
+- **Dashboard:** the portable dashboard (`DashboardRenderer`, view mode) with Lens panels built as
+  code from ES|QL (`LensConfigBuilder`, `public/pages/versions/utils/versions_panels.ts`, with the
+  helpers the Frustration page shares in `public/utils/lens_dashboard.ts`), so each has the panel
+  menu's inspect, maximize and **Explore in Discover / Lens**. Two open sections, each with a
+  by-value markdown panel:
+  - **Versions:** the sessions with a page view or a page load by version over time, stacked, which
+    is how a release spreads and the one before it fades; the same sessions as each version's share
+    of every interval (version adoption); and the JS errors per page load by version over time.
+  - **Core Web Vitals:** the 75th percentile of LCP, INP and CLS by version over time.
+- **Save as dashboard:** a header action, with the privilege to save dashboards, as the
+  Frustration page has it, titled `{application} versions`; it keeps the application and
+  environment in the ES|QL of its panels.
+- **Queries:** every panel filters on the application and, unless all environments are picked, the
+  environment, in the ES|QL `WHERE`; the time range goes through `?_tstart` / `?_tend`, and the
+  version is read from the resource attribute, else the event's, like the Overview's. All panels
+  read the events, not the session summaries. The panels count sessions and events as recorded,
+  without scaling them up by the sessions' sampling rates, which the table above does, and they
+  have no failed HTTP requests or new error groups: those need the HTTP spans and the comparison of
+  versions, which the table's flyout has.
+- **Plugins:** `dashboard` and `lens` are optional. Without them the Overview hides the link and
+  the page shows an empty prompt in place of the dashboard.
+
 ### Sessions (`/{serviceName}/sessions?source=otel`)
 
 A tab of EDOT Browser applications only, as sessions are built from EDOT Browser data (see
@@ -990,7 +1080,10 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   time range until a refresh or a change of scope or filters. Paging and sorting keep those bounds.
 - **Filters:** the toolbar above the tiles shares the Overview's environment and date pickers,
   quick filters and searchable **All filters** flyout. Quick controls prioritize duration, Replay,
-  browser, country and entry page. The flyout also includes OS. The toolbar includes a debounced
+  browser, country, app version and entry page. The flyout also includes OS. A session's app version
+  is the one its latest event reports (`service.version` of the summary), so a session that spans a
+  release counts for the newer version, and the Overview's app version filter carries over like the
+  other shared filters (the Network tab leaves it out: its HTTP spans carry no app version). The toolbar includes a debounced
   search (session ID, user, pages, browser, OS, location) and a **Replay** toggle
   (sessions with a recording; `withReplay`, which
   reads the summary's `has_replay`, so it

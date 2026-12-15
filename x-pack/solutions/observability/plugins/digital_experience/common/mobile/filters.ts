@@ -25,7 +25,10 @@ export interface MobilePanelFilters {
   serviceName: string;
   /** The page's filters (see `mobile_filters.ts`); none when left out. */
   filters?: MobileFilters;
-  /** The page's KQL query, as a query on the summaries' fields; the summary scopes apply it. */
+  /**
+   * The tab's KQL query, as a query on the fields of the data it reads: the summaries', which the
+   * summary scopes apply, or the request spans' on the Network tab.
+   */
   kuery?: estypes.QueryDslQueryContainer;
 }
 

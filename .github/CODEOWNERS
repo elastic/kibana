@@ -623,6 +623,7 @@ src/platform/packages/shared/kbn-entity-access-control @elastic/workflows-eng
 src/platform/packages/shared/kbn-entity-access-control-ui @elastic/workflows-eng
 src/platform/packages/shared/kbn-es @elastic/kibana-operations
 src/platform/packages/shared/kbn-es-archiver @elastic/appex-qa
+src/platform/packages/shared/kbn-es-date-rounding @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-es-errors @elastic/kibana-core
 src/platform/packages/shared/kbn-es-mappings @elastic/kibana-core
 src/platform/packages/shared/kbn-es-query @elastic/kibana-discover
@@ -1367,6 +1368,7 @@ x-pack/platform/plugins/shared/web_crawler @elastic/search-ml-ux
 x-pack/platform/plugins/shared/workflows_execution_engine @elastic/workflows-eng
 x-pack/platform/plugins/shared/workflows_extensions @elastic/workflows-eng
 x-pack/platform/plugins/shared/workflows_management @elastic/workflows-eng
+x-pack/platform/plugins/shared/workflows_pages @elastic/workflows-eng
 x-pack/platform/test
 x-pack/platform/test_plugins/agent_builder_sml_test_types @elastic/workchat-eng
 x-pack/platform/test_plugins/cloud_integration/saml_provider @elastic/kibana-core
@@ -2511,10 +2513,6 @@ x-pack/platform/plugins/shared/inference @elastic/search-ml-ux
 x-pack/platform/test/functional_gen_ai/inference @elastic/search-ml-ux
 x-pack/platform/plugins/shared/inference_endpoint @elastic/search-ml-ux
 
-# AppEx Platform Services Security
-/x-pack/platform/test/api_integration/apis/es  @elastic/kibana-security
-/x-pack/platform/test/api_integration/apis/features  @elastic/kibana-security
-
 # Kibana Platform Security
 packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-security
 /src/platform/packages/shared/kbn-jest/src/setup/disallow_code_generation.js @elastic/kibana-security
@@ -2778,6 +2776,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/censys/** @elastic/wo
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_duo/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_fmc/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_ise/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_secure_access/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cloudflare/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/crowdstrike2/** @elastic/security-defend-workflows
 src/platform/packages/shared/kbn-connector-specs/src/specs/cortex_xdr/** @elastic/workflows-eng
@@ -4074,7 +4073,6 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.agents/skills/evals-create-suite/** @elastic/nightshift-context-and-research-team @elastic/security-generative-ai
 /.agents/skills/evals-write-spec/** @elastic/nightshift-context-and-research-team @elastic/security-generative-ai
 /.agents/skills/redux-toolkit-best-practices/** @elastic/kibana-dashboards
-/.agents/skills/appex-pr/** @elastic/kibana-dashboards
 
 # Security team skills: API authorization, CodeQL, and privilege deprecation guidance.
 /.agents/skills/api-authz/** @elastic/kibana-security

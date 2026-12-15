@@ -640,6 +640,15 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconCortexXdr" */ './specs/cortex_xdr/icon')),
   ],
   [
+    '.cisco_secure_access',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconciscosecureaccess" */ './specs/cisco_secure_access/icon'
+        )
+    ),
+  ],
+  [
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],

@@ -32,8 +32,8 @@ export interface SampleRequest {
    */
   traceIndices: string | null;
   /**
-   * The remote cluster the request's rollup was read from, whose indices its trace is looked for
-   * in; unset for this cluster's requests.
+   * The remote cluster the request was read from, whose indices its trace is looked for in; unset
+   * for this cluster's requests.
    */
   cluster?: string;
 }
@@ -53,6 +53,62 @@ export interface HttpRequestGroup {
   /** The slowest failed request of the group, `null` when none failed or has a trace. */
   slowestFailedRequest: SampleRequest | null;
 }
+
+/** The requests of one mobile endpoint: a method, a host and a normalized path. */
+export interface MobileEndpoint {
+  method: string;
+  /** `null` when the request names no server. */
+  host: string | null;
+  /** `null` when the requests record no URL at all. */
+  endpoint: string | null;
+  count: number;
+  /** The requests with a known outcome, which the failure rate divides by; at most `count`. */
+  withOutcome: number;
+  /** 95th percentile of the duration in milliseconds, `null` without a timed request. */
+  p95Ms: number | null;
+  avgMs: number | null;
+  /** The sum of the durations in milliseconds: what the endpoint costs the app. */
+  timeSpentMs: number;
+  clientErrors: number;
+  serverErrors: number;
+  /** Requests with no status and an error span status. */
+  networkFailures: number;
+  /** Failures over `withOutcome`, from 0 to 1; `null` without a known outcome. */
+  failureRate: number | null;
+  /** The slowest request of the endpoint, `null` when none has a trace. */
+  slowestRequest: SampleRequest | null;
+  /** The slowest failed request of the endpoint, `null` when none failed or has a trace. */
+  slowestFailedRequest: SampleRequest | null;
+}
+
+/** The requests of one mobile connection type and carrier. */
+export interface MobileConnection {
+  /** `null` when the SDK reports no connection type. */
+  connectionType: string | null;
+  /** `null` off cellular (`cell`), and where the SDK reports no carrier. */
+  carrier: string | null;
+  count: number;
+  /** 95th percentile of the duration in milliseconds, `null` without a timed request. */
+  p95Ms: number | null;
+  /** Failures over the requests with a known outcome, from 0 to 1; `null` without a known outcome. */
+  failureRate: number | null;
+}
+
+/** The Network tab of one mobile application over the time range and filters. */
+export interface MobileNetworkResponse {
+  /** Requests by method, host and endpoint, by count, descending; up to `MOBILE_ENDPOINT_ROWS`. */
+  endpoints: MobileEndpoint[];
+  /** Requests by connection type and carrier, by count, descending; up to `MOBILE_CONNECTION_ROWS`. */
+  connections: MobileConnection[];
+  /** Whether the user can't read every traces index the tab reads, so requests may be missing. */
+  isPartial: boolean;
+}
+
+/** The most endpoints the Network tab of a mobile application lists. */
+export const MOBILE_ENDPOINT_ROWS = 50;
+
+/** The most connection type and carrier rows the Network tab of a mobile application lists. */
+export const MOBILE_CONNECTION_ROWS = 20;
 
 /** The loads of one resource URL. */
 export interface SlowResource {
