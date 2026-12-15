@@ -10,6 +10,7 @@ import type {
   CompactionSummary,
   Conversation,
   ConversationWithPermissions,
+  ConversationWithoutRounds,
   CurrentUser,
   TimelineEvent,
 } from '@kbn/agent-builder-common';
@@ -279,6 +280,18 @@ describe('threadWithoutParentHistory', () => {
 
 const reader: CurrentUser = { id: 'user-1', username: 'user-1', isAdmin: false };
 
+const parentOf = (
+  overrides: Partial<ConversationWithoutRounds> = {}
+): ConversationWithoutRounds => ({
+  id: 'parent-1',
+  agent_id: 'agent-1',
+  user: { id: 'user-1', username: 'user-1', type: 'user' },
+  title: 'Parent conversation',
+  created_at: '2026-01-01T00:00:00.000Z',
+  updated_at: '2026-01-01T00:01:00.000Z',
+  ...overrides,
+});
+
 describe('toThreadSummary', () => {
   const started = threadStartedEvent('thread-1', {
     created_at: '2026-01-01T00:02:00.000Z',
@@ -297,7 +310,7 @@ describe('toThreadSummary', () => {
     }) as ConversationProperties;
 
   const summaryOfEvents = (events: TimelineEvent[]) =>
-    toThreadSummary({ id: 'thread-1', source: sourceOf(events), user: reader });
+    toThreadSummary({ id: 'thread-1', source: sourceOf(events), user: reader, parent: parentOf() });
 
   it('reads only the events after thread_started', () => {
     const summary = summaryOfEvents([...twoRounds, started, ...completedRoundTimeline('r3')]);
@@ -349,6 +362,12 @@ describe('toThreadSummary', () => {
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
       read: false,
+      permissions: {
+        rename: true,
+        delete: false,
+        update_access_control: false,
+        feedback: true,
+      },
       message_count: 0,
       participant_count: 0,
     });
@@ -368,20 +387,47 @@ describe('toThread', () => {
   } as ConversationProperties;
 
   it('returns only what the sidebar shows of a thread', () => {
-    expect(toThread({ id: 'thread-1', source, user: reader })).toEqual({
+    expect(toThread({ id: 'thread-1', source, user: reader, parent: parentOf() })).toEqual({
       id: 'thread-1',
       user: { id: 'user-2', username: 'ana', type: 'user' },
       title: 'Side question',
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
       read: true,
+      permissions: {
+        rename: true,
+        delete: false,
+        update_access_control: false,
+        feedback: false,
+      },
       status: ConversationRoundStatus.awaitingPrompt,
     });
   });
 
   it('is unread for a user who has not read it', () => {
-    expect(toThread({ id: 'thread-1', source, user: { ...reader, id: 'user-2' } }).read).toBe(
-      false
-    );
+    expect(
+      toThread({
+        id: 'thread-1',
+        source,
+        user: { ...reader, id: 'user-2' },
+        parent: parentOf(),
+      }).read
+    ).toBe(false);
+  });
+
+  it('derives rename from the parent and feedback from the thread creator', () => {
+    const thread = toThread({
+      id: 'thread-1',
+      source,
+      user: { id: 'user-2', username: 'ana', isAdmin: false },
+      parent: parentOf(),
+    });
+
+    expect(thread.permissions).toEqual({
+      rename: false,
+      delete: false,
+      update_access_control: false,
+      feedback: true,
+    });
   });
 });
