@@ -85,8 +85,9 @@ export const getGoldForVariant = (gold: AuditGold, variant: AuditInputVariant): 
 
 /**
  * Throws when a scenario's gold is malformed: groups must partition the scenario's alerts, every
- * group named by the gold must exist, a forbidden pair is two distinct groups, and the recall
- * target is declared exactly when discoveries are expected (for the base gold and each override).
+ * group named by the gold must exist, a forbidden pair is two distinct groups, a `keptTogether`
+ * set contains no pair forbidden by the base gold or any override, and the recall target is
+ * declared exactly when discoveries are expected (for the base gold and each override).
  */
 export const validateGold = (scenario: AuditScenario): void => {
   const { id, alerts, gold } = scenario;
