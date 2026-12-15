@@ -385,6 +385,7 @@ describe('validateToolCalls', () => {
       })
     ).toThrow('were invalid');
   });
+
   describe('extra trailing brace', () => {
     const schema = asToolSchema({
       type: 'object',
@@ -400,7 +401,11 @@ describe('validateToolCalls', () => {
 
     it('repairs one extra trailing brace and validates the result', () => {
       expect(run('{"a":1}}')[0].function.arguments).toEqual({ a: 1 });
-      expect(logger.debug).toHaveBeenCalled();
+      expect(logger.debug).toHaveBeenCalledTimes(1);
+      const message = logger.debug.mock.calls[0][0]();
+      expect(message).toContain('my_function');
+      expect(message).toContain('(1)');
+      expect(message).not.toContain('{"a":1}}');
     });
 
     it('repairs one extra trailing brace followed by whitespace', () => {
@@ -409,6 +414,10 @@ describe('validateToolCalls', () => {
 
     it('does not repair two extra trailing braces', () => {
       expect(() => run('{"a":1}}}')).toThrow('Failed parsing arguments for my_function');
+    });
+
+    it('does not accept a repair that is not an object', () => {
+      expect(() => run('[1]}')).toThrow('Failed parsing arguments for my_function');
     });
 
     it('does not repair garbage', () => {
