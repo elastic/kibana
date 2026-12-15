@@ -25,7 +25,8 @@ import type {
   RuleDraft,
 } from '../rule_flyout/rule_flyout';
 import { RuleFlyoutContent } from '../rule_flyout/rule_flyout';
-import { CREATE_TITLE, getEditTitle } from '../rule_flyout/translations';
+import { getTitle } from '../rule_flyout/translations';
+import { getCopyName } from '../copy_name';
 import { FlyoutLoadState } from './flyout_load_state';
 import { getSaveErrorAttributes } from './save_actions';
 import { getFormBehindStyles, useProfileForm } from './use_profile_form';
@@ -47,6 +48,8 @@ export interface SaveRuleFlyoutProps {
   rule?: BoostRule;
   /** The profile a new rule starts with. */
   initialProfileName?: string;
+  /** A rule to copy into a new one, under a suggested name. */
+  duplicateOf?: BoostRule;
   onClose: () => void;
 }
 
@@ -54,7 +57,12 @@ export interface SaveRuleFlyoutProps {
  * Creates or edits a boost rule, loading what the form needs and saving on its own. "Create
  * profile" shows the profile form in its place, which returns to the rule with the new profile.
  */
-export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFlyoutProps) => {
+export const SaveRuleFlyout = ({
+  rule,
+  initialProfileName,
+  duplicateOf,
+  onClose,
+}: SaveRuleFlyoutProps) => {
   const { http } = useSearchBoostServices();
   const ruleTitleId = useGeneratedHtmlId({ prefix: 'searchBoostRuleFlyoutTitle' });
   const profileTitleId = useGeneratedHtmlId({ prefix: 'searchBoostProfileFlyoutTitle' });
@@ -130,6 +138,8 @@ export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFl
               titleId={ruleTitleId}
               rule={rule}
               initialProfileName={initialProfileName}
+              duplicateOf={duplicateOf}
+              initialName={duplicateOf && getCopyName(duplicateOf.name, lists.rules)}
               profiles={lists.profiles}
               rules={lists.rules}
               targets={targets}
@@ -168,7 +178,7 @@ export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFl
         </>
       ) : (
         <FlyoutLoadState
-          title={rule ? getEditTitle(rule.name) : CREATE_TITLE}
+          title={getTitle(rule, duplicateOf)}
           titleId={ruleTitleId}
           queries={[listsQuery, targetsQuery, limitsQuery]}
         />
