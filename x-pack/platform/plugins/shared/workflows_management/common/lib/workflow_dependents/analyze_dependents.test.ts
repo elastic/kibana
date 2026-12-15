@@ -1427,6 +1427,40 @@ describe('analyzeDependents', () => {
         ['managed-nightly']
       );
     });
+
+    it('grades the callers that aren’t managed when the workflow opts in to them', () => {
+      const analysis = analyzeDependents({
+        index: buildDependentsIndex(CHILD_ID, workflows),
+        savedDefinition: makeChild(),
+        draftDefinition: withoutSeverity,
+        managed: true,
+        callableFromUnmanaged: true,
+      });
+
+      expect(statusById(analysis)).toEqual({ 'managed-triage': 'breaking', triage: 'breaking' });
+      expect(kinds(dependentOf(analysis, 'triage')?.issues)).not.toContain('childManaged:breaking');
+    });
+
+    it('blames a draft for callers further up that run a managed caller opting in to them', () => {
+      const managedTriage = { ...triage, managed: true, callableFromUnmanaged: true };
+      const callsManaged = workflow('calls-managed', [callStep('run', {}, undefined, 'triage')]);
+      const analysis = analyzeDependents({
+        index: buildDependentsIndex(CHILD_ID, [managedTriage, callsManaged, managedNightly]),
+        savedDefinition: makeChild(),
+        draftDefinition: makeChild({
+          inputs: [
+            { name: 'alert_id', type: 'string', required: true },
+            { name: 'tenant', type: 'string', required: true },
+          ],
+        }),
+      });
+
+      expect(
+        dependentOf(analysis, 'triage')
+          ?.upstream.map(({ workflowId }) => workflowId)
+          .sort()
+      ).toEqual(['calls-managed', 'managed-nightly']);
+    });
   });
 });
 
@@ -1579,6 +1613,19 @@ describe('analyzeCalledWorkflows', () => {
       [CHILD_ID, 'safe'],
       ['middle', 'safe'],
     ]);
+  });
+
+  it('lets any workflow run a managed child that opts in to unmanaged callers', () => {
+    const optedInChild = { ...childItem, managed: true, callableFromUnmanaged: true };
+    const [called] = analyzeParent(
+      [
+        callStep('ctx', { inputs: { alert_id: 'a' } }),
+        callStep('bg', { inputs: { alert_id: 'a' } }, 'workflow.executeAsync'),
+      ],
+      [optedInChild]
+    );
+
+    expect(called).toMatchObject({ workflowId: CHILD_ID, status: 'safe', issues: [] });
   });
 });
 

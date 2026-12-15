@@ -9,6 +9,7 @@
 
 import type { SafeLiquidEngine, SafeLiquidEngineOptions } from '@kbn/liquid-engine';
 import { createSafeLiquidEngine } from '@kbn/liquid-engine';
+import { registerDigestFilters } from './digest';
 import { pickObjectFields } from '../pick_object_fields/pick_object_fields';
 
 /**
@@ -64,6 +65,38 @@ export const createWorkflowLiquidEngine = (
   return engine;
 };
 
+const bytesToBinary = (bytes: Uint8Array): string => {
+  let binary = '';
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return binary;
+};
+
+const encodeStandardBase64 = (value: string): string =>
+  typeof Buffer !== 'undefined'
+    ? Buffer.from(value, 'utf8').toString('base64')
+    : btoa(bytesToBinary(new TextEncoder().encode(value)));
+
+const decodeBase64Bytes = (encoded: string): Uint8Array =>
+  typeof Buffer !== 'undefined'
+    ? Buffer.from(encoded, 'base64')
+    : Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
+
+const toBase64Url = (encoded: string): string =>
+  encoded.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/g, '');
+
+const fromBase64Url = (value: string): string => {
+  const unpadded = value.replace(/={1,2}$/, '');
+  const paddingIsValid = unpadded === value || value.length % 4 === 0;
+  if (!paddingIsValid || !/^[A-Za-z0-9_-]*$/.test(unpadded) || unpadded.length % 4 === 1) {
+    throw new Error('Invalid base64url value');
+  }
+  const standard = unpadded.replaceAll('-', '+').replaceAll('_', '/');
+  const padded = standard + '='.repeat((4 - (unpadded.length % 4)) % 4);
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(decodeBase64Bytes(padded));
+};
+
 /**
  * Registers the custom filters required by workflow templates onto the given engine.
  * Called automatically by {@link createWorkflowLiquidEngine}; exposed for testing.
@@ -73,15 +106,25 @@ export const createWorkflowLiquidEngine = (
  * eliminates the risk of divergence (e.g. a no-op stub instead of the real function).
  */
 export const registerWorkflowLiquidFilters = (engine: SafeLiquidEngine): void => {
+  registerDigestFilters(engine);
+
+  engine.registerFilter('base64url_encode', function (value: unknown): string {
+    const text = value == null ? '' : String(value);
+    this.context.memoryLimit.use(text.length);
+    return toBase64Url(encodeStandardBase64(text));
+  });
+
+  engine.registerFilter('base64url_decode', function (value: unknown): string {
+    const encoded = value == null ? '' : String(value);
+    this.context.memoryLimit.use(encoded.length);
+    return fromBase64Url(encoded);
+  });
+
   // Decodes Base64 without interpreting binary data as UTF-8 text.
   engine.registerFilter('base64_decode_bytes', function (value: unknown): Uint8Array {
     const encoded = String(value ?? '');
     this.context.memoryLimit.use(encoded.length);
-    const bytes =
-      typeof Buffer !== 'undefined'
-        ? Buffer.from(encoded, 'base64')
-        : Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0));
-    return bytes;
+    return decodeBase64Bytes(encoded);
   });
 
   // Converts a JSON string to a parsed object; passes non-strings through unchanged.

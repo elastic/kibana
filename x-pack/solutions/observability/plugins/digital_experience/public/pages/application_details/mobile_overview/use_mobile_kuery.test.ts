@@ -1,0 +1,48 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { renderHook } from '@testing-library/react';
+import { useOverviewKuery } from '../../../hooks/use_overview_search';
+import { useQueryParam } from '../../../hooks/use_query_param';
+import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
+import { useMobileKuery } from './use_mobile_kuery';
+
+jest.mock('../../../hooks/use_overview_search');
+jest.mock('../../../hooks/use_query_param');
+jest.mock('../../../hooks/use_update_url_query');
+
+const setOverviewKuery = jest.fn();
+const updateUrlQuery = jest.fn();
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest
+    .mocked(useOverviewKuery)
+    .mockReturnValue({ kuery: 'os.name : "iOS"', setKuery: setOverviewKuery });
+  jest.mocked(useQueryParam).mockReturnValue({ value: 'kind : "crash"', setValue: jest.fn() });
+  jest.mocked(useUpdateUrlQuery).mockReturnValue(updateUrlQuery);
+});
+
+describe('useMobileKuery', () => {
+  it.each(['overview', 'alerts'] as const)("reads and sets the URL's kuery on %s", (tab) => {
+    const { result } = renderHook(() => useMobileKuery(tab));
+
+    expect(result.current).toEqual({ kuery: 'os.name : "iOS"', setKuery: setOverviewKuery });
+  });
+
+  it('reads the Crashes tab its own crashesKuery, set trimmed and removed when empty', () => {
+    const { result } = renderHook(() => useMobileKuery('crashes'));
+
+    expect(result.current.kuery).toBe('kind : "crash"');
+    expect(useQueryParam).toHaveBeenCalledWith('crashesKuery');
+    result.current.setKuery('  release : "1.0.0" ');
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({ crashesKuery: 'release : "1.0.0"' });
+    result.current.setKuery('  ');
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({ crashesKuery: undefined });
+    expect(setOverviewKuery).not.toHaveBeenCalled();
+  });
+});

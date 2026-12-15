@@ -125,6 +125,7 @@
   {
     "attributes": {
       "elastic.inference.span.kind": "TOOL",
+      "elastic.tool.call.source": "agent",
       "gen_ai.conversation.id": "[CONVERSATION_ID]",
       "gen_ai.operation.name": "execute_tool",
       "gen_ai.tool.call.arguments": "{\"pattern\":\"*\"}",

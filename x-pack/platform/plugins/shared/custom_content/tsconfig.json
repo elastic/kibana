@@ -11,6 +11,7 @@
     "@kbn/presentation-publishing-schemas",
     "@kbn/i18n",
     "@kbn/data-plugin",
+    "@kbn/std",
     "@kbn/esql-utils",
     "@kbn/data-source",
     "@kbn/es-query",
@@ -36,7 +37,9 @@
     "@kbn/esql-types",
     "@kbn/i18n-react",
     "@kbn/inspector-plugin",
-    "@kbn/unified-tabs"
+    "@kbn/unified-tabs",
+    "@kbn/esql-controls-utils",
+    "@kbn/discover-utils"
   ],
   "exclude": ["target/**/*"]
 }

@@ -85,6 +85,7 @@ import type { WorkflowDependentsLookup } from './lib/workflow_dependents_impact'
 import {
   analyzeWorkflowDependentsImpact,
   analyzeWorkflowRemovalImpact,
+  isCallableFromUnmanaged,
   parseDraftDefinition,
 } from './lib/workflow_dependents_impact';
 import { ManagedWorkflowDeleteForbiddenError } from './managed_workflow_delete_error';
@@ -123,9 +124,6 @@ import type {
 } from '../services/workflow_crud_service';
 import type {
   DescendantExecutionStatusCountsParams,
-  ProcessedWaitForInputFacets,
-  ProcessedWaitForInputFilters,
-  WaitForInputListResult,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -730,6 +728,7 @@ export class WorkflowsManagementApi {
       draftDefinition: draft ? draft.definition : savedDefinition,
       isDraftValid: draft?.isValid ?? true,
       managed: workflow.managed === true,
+      callableFromUnmanaged: isCallableFromUnmanaged(workflow),
       lookup: await this.getDependentsLookup(spaceId, request, allowManagedWorkflowRead),
     });
   }
@@ -815,7 +814,7 @@ export class WorkflowsManagementApi {
         const workflows = await this.workflowsService.getWorkflowsSourceByIds(
           ids,
           spaceId,
-          ['name', 'enabled', 'definition', 'managed'],
+          ['name', 'enabled', 'definition', 'managed', 'originManagedWorkflowId'],
           { accessControlFilter, managedFilter, allowPartialResults: false }
         );
         return workflows.map((workflow) => ({
@@ -824,6 +823,7 @@ export class WorkflowsManagementApi {
           enabled: workflow.enabled === true,
           definition: withEnabledState(workflow),
           managed: workflow.managed === true,
+          callableFromUnmanaged: isCallableFromUnmanaged(workflow),
         }));
       },
     };
@@ -1860,23 +1860,6 @@ export class WorkflowsManagementApi {
     }
   }
 
-  /** Cross-workflow listing of active `waitForInput` step executions. */
-  public async listWaitingForInputSteps(
-    spaceId: string,
-    params: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request: KibanaRequest;
-    }
-  ): Promise<WaitForInputListResult> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listWaitingForInputSteps(spaceId, {
-      ...params,
-      accessControlFilter: await access.executionFilter(spaceId, params.request),
-    });
-  }
-
   public async resumeWorkflowExecutionExternallyViaGet(
     params: ExternalResumeViaGetParams & { request: KibanaRequest }
   ): Promise<ResumeWorkflowExecutionResponseDto> {
@@ -1929,38 +1912,6 @@ export class WorkflowsManagementApi {
 
   public async getExternalResumeFormPage(params: ExternalResumeFormPageParams): Promise<string> {
     return getExternalResumeFormPage(this.workflowsService, params);
-  }
-
-  /** Cross-workflow listing of processed `waitForInput` step executions. */
-  public async listProcessedWaitForInputSteps(
-    spaceId: string,
-    params: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request: KibanaRequest;
-    } & ProcessedWaitForInputFilters
-  ): Promise<WaitForInputListResult> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listProcessedWaitForInputSteps(spaceId, {
-      ...params,
-      accessControlFilter: await access.executionFilter(spaceId, params.request),
-    });
-  }
-
-  /** Facet buckets for processed `waitForInput` step executions. */
-  public async listProcessedWaitForInputFacets(
-    spaceId: string,
-    options: {
-      maxBuckets?: number;
-      request: KibanaRequest;
-    }
-  ): Promise<ProcessedWaitForInputFacets> {
-    const access = await this.workflowsService.getAccessControl();
-    return this.workflowsService.listProcessedWaitForInputFacets(spaceId, {
-      ...options,
-      accessControlFilter: await access.executionFilter(spaceId, options.request),
-    });
   }
 
   public async getWorkflowStats(

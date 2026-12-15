@@ -8,7 +8,8 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { termQuery } from '@kbn/es-query';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
-import { getPreviousPeriod, toComparedValue } from '../../../../common/mobile/kpis';
+import { toComparedValue } from '../../../../common/compared_value';
+import { getPreviousPeriod } from '../../../../common/mobile/kpis';
 import { BROWSER_SDK_LANGUAGE } from '../../../../common/otel_data';
 import {
   DEFAULT_OVERVIEW_PERCENTILE,
@@ -95,7 +96,7 @@ const toKpis = (
 };
 
 /** One period's documents of the application, as the KPI query's `filter`. */
-const periodFilter = (
+export const periodFilter = (
   {
     serviceName,
     environment,
@@ -140,13 +141,13 @@ export const getOtelPeriodKpis = async ({
     runEsql<OverviewKpisRow>(
       esClient,
       operationName,
-      overviewKpisQuery(filters, percentile),
+      overviewKpisQuery(filters, percentile, application.indices),
       filter
     ),
     runEsql<OverviewKpiCountsRow>(
       esClient,
       `${operationName}_counts`,
-      overviewKpiCountsQuery(filters),
+      overviewKpiCountsQuery(filters, application.indices),
       filter
     ),
   ]);
@@ -178,8 +179,8 @@ const getEventsKpis = async ({
   application,
   previousPeriod,
 }: KpisSearch) => {
-  const query = overviewKpisQuery(filters, percentile);
-  const countsQuery = overviewKpiCountsQuery(filters);
+  const query = overviewKpisQuery(filters, percentile, application.indices);
+  const countsQuery = overviewKpiCountsQuery(filters, application.indices);
   const currentFilter = periodFilter(application, start, end);
   const previousFilter = periodFilter(application, previousPeriod.start, previousPeriod.end);
   const [[currentRow], [previousRow], currentCounts, previousCounts] = await Promise.all([
@@ -226,6 +227,7 @@ const getSummariesKpis = async ({
       environment: application.environment,
       filters,
       percentile,
+      indices: application.indices,
     },
     previousPeriod
   );
@@ -285,6 +287,7 @@ export const getOtelOverviewKpis = async ({
       environment: application.environment,
       filters,
       kuery: kueryText,
+      indices: application.indices,
     }),
     sessions: toComparedValue(current.sessions, previous.sessions),
     errorFreeSessions: toComparedValue(current.errorFreeSessions, previous.errorFreeSessions),

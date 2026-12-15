@@ -129,6 +129,7 @@ const toHangDurations = (
  */
 export const getMobileFreezeRates = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -143,6 +144,7 @@ export const getMobileFreezeRates = async ({
   // cheap, the daily rates per device model aren't
   const reports = await getMobileFreezeReports({
     esClient,
+    indices,
     serviceName: filters.serviceName,
     start,
     end,
@@ -154,17 +156,22 @@ export const getMobileFreezeRates = async ({
     runEsql<AnrRateRow>(
       esClient,
       'get_mobile_anr_rates',
-      mobileAnrRatesQuery(isDailyAnr),
+      mobileAnrRatesQuery(indices, isDailyAnr),
       scope(!isDailyAnr),
       timeZone
     ),
     // Even without hang reports, for the iOS users and sessions
-    runEsql<HangRateRow>(esClient, 'get_mobile_hang_rates', mobileHangRatesQuery(), scope(true)),
+    runEsql<HangRateRow>(
+      esClient,
+      'get_mobile_hang_rates',
+      mobileHangRatesQuery(indices),
+      scope(true)
+    ),
     reports.anr
       ? runEsql<DeviceAnrRateRow>(
           esClient,
           'get_mobile_device_anr_rates',
-          mobileDeviceAnrRatesQuery(isDaily ? completeDays : undefined),
+          mobileDeviceAnrRatesQuery(indices, isDaily ? completeDays : undefined),
           scope(!isDaily),
           timeZone
         )
@@ -173,7 +180,7 @@ export const getMobileFreezeRates = async ({
       ? runEsql<HangDurationsRow>(
           esClient,
           'get_mobile_hang_durations',
-          mobileHangDurationsQuery(),
+          mobileHangDurationsQuery(indices),
           scope(true)
         )
       : [],
