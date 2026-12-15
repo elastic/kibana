@@ -284,7 +284,12 @@ export const FilterGroup = (props: PropsWithChildren<FilterGroupProps>) => {
 
   const getCreationOptions: ControlGroupRendererProps['getCreationOptions'] = useCallback(
     async (defaultState, { addOptionsListControl }: ControlGroupStateBuilder) => {
-      const initialState: ControlGroupRuntimeState = { ...defaultState };
+      const initialState: ControlGroupRuntimeState = {
+        ...defaultState,
+        ignoreParentSettings: {
+          ignoreValidations: true,
+        },
+      };
       const finalControls = selectControlsWithPriority();
       urlDataApplied.current = true;
 
@@ -297,7 +302,6 @@ export const FilterGroup = (props: PropsWithChildren<FilterGroupProps>) => {
             // & display an appropriate message
             data_view_id: dataViewId ?? '',
             ...control,
-            ignore_validations: control.ignore_validations ?? true,
             display_settings: {
               ...COMMON_OPTIONS_LIST_CONTROL_INPUTS.display_settings,
               ...control.display_settings,
