@@ -428,12 +428,13 @@ export class EndpointAppContextService {
         throw new EndpointAppContentServicesNotStartedError();
       }
 
-      const isUsingRemoteOutput =
-        await this.startDependencies.fleetStartServices.agentPolicyService.isPackageUsingRemoteElasticsearchOutput(
-          FLEET_ENDPOINT_PACKAGE
-        );
+      // `_remote/info` goes first: unlike the Fleet check, it reads no saved objects, so a cluster
+      // without connected remotes writes no saved object audit log entries on every cache miss
       const isCcsApplicable =
-        isUsingRemoteOutput && (await hasConnectedRemoteClusters(this.getInternalEsClient()));
+        (await hasConnectedRemoteClusters(this.getInternalEsClient())) &&
+        (await this.startDependencies.fleetStartServices.agentPolicyService.isPackageUsingRemoteElasticsearchOutput(
+          FLEET_ENDPOINT_PACKAGE
+        ));
 
       if (cacheGeneration === this.ccsCacheGeneration) {
         this.ccsCache.set(CCS_CACHE_KEY, isCcsApplicable);

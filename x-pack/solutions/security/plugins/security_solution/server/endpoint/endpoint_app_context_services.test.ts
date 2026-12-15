@@ -84,14 +84,13 @@ describe('test endpoint app context services', () => {
       expect(remoteInfoMock()).not.toHaveBeenCalled();
     });
 
-    it('returns false without calling remoteInfo when no Defend policy uses a remote Elasticsearch output', async () => {
+    it('returns false when no Defend policy uses a remote Elasticsearch output', async () => {
       startService(true);
       isUsingRemoteOutputMock.mockResolvedValue(false);
       remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
 
       expect(await service.isCcsEnabled()).toBe(false);
       expect(isUsingRemoteOutputMock).toHaveBeenCalledWith(FLEET_ENDPOINT_PACKAGE);
-      expect(remoteInfoMock()).not.toHaveBeenCalled();
     });
 
     it('returns true when a Defend policy uses a remote output and a remote cluster is connected', async () => {
@@ -101,11 +100,12 @@ describe('test endpoint app context services', () => {
       expect(await service.isCcsEnabled()).toBe(true);
     });
 
-    it('returns false when a Defend policy uses a remote output but no remote cluster is connected', async () => {
+    it('returns false without calling Fleet when no remote cluster is connected', async () => {
       startService(true);
       remoteInfoMock().mockResolvedValue({ remote_a: { connected: false } });
 
       expect(await service.isCcsEnabled()).toBe(false);
+      expect(isUsingRemoteOutputMock).not.toHaveBeenCalled();
     });
 
     it('caches the combined result within the TTL', async () => {
@@ -122,6 +122,7 @@ describe('test endpoint app context services', () => {
     it('caches a negative remote output result within the TTL', async () => {
       startService(true);
       isUsingRemoteOutputMock.mockResolvedValue(false);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
 
       expect(await service.isCcsEnabled()).toBe(false);
       expect(await service.isCcsEnabled()).toBe(false);
@@ -187,7 +188,6 @@ describe('test endpoint app context services', () => {
       remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
 
       expect(await service.isCcsEnabled()).toBe(false);
-      expect(remoteInfoMock()).not.toHaveBeenCalled();
       expect(await service.isCcsEnabled()).toBe(true);
       expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(2);
     });
@@ -200,6 +200,7 @@ describe('test endpoint app context services', () => {
 
       // first call hits the transient failure -> false, and must NOT be cached
       expect(await service.isCcsEnabled()).toBe(false);
+      expect(isUsingRemoteOutputMock).not.toHaveBeenCalled();
       // next call retries instead of serving the stale false, and sees the recovered remote
       expect(await service.isCcsEnabled()).toBe(true);
       expect(remoteInfoMock()).toHaveBeenCalledTimes(2);
