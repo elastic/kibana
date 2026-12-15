@@ -1753,9 +1753,23 @@ describe('Attack Discovery worker chain', () => {
           expect(refresh?.with?.attachment_id).toBe('analysis-verdict');
         });
 
-        // Only on the 409 path: a first review's add already wrote this.
-        it('runs only when the add did not write the verdict', () => {
-          expect(refresh?.if).toBe('${{ steps.attach_verdict.error != null }}');
+        // Only on the 409 path: a first review's add already wrote this. And never
+        // for a `failed` verdict: that is the absence of a classification, so it must
+        // not supersede one an earlier review already attached.
+        it('runs only when the add did not write a completed verdict', () => {
+          expect(refresh?.if).toBe(
+            "${{ steps.attach_verdict.error != null and steps.resolve_analysis.output.verdict != 'failed' }}"
+          );
+        });
+
+        // `update` events default to `render_inline: false`, and the timeline draws
+        // only inline ones — so without this the refreshed version exists in the API
+        // but the analyst keeps seeing the first review's card.
+        it('renders the refreshed verdict inline, as the add does', () => {
+          expect(refresh?.with?.render_inline).toBe(true);
+          expect(refresh?.with?.render_inline).toBe(
+            stepIn(reviewSteps, 'attach_verdict')?.with?.render_inline
+          );
         });
 
         // The whole point: the refreshed payload is the one every other consumer of
