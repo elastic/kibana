@@ -27,6 +27,7 @@ import { isOfQueryType } from '@kbn/es-query';
 import { isLensApi } from '@kbn/lens-plugin/public';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import {
+  apiCanBePinned,
   apiHasParentApi,
   apiHasSerializableState,
   apiHasType,
@@ -58,8 +59,12 @@ export interface AddToChatActionDeps {
 
 type CopyablePanel = HasUniqueId & HasType & HasSerializableState;
 
+/** Controls are the only pinnable panels, and they hold no chart to copy. */
 const isCopyablePanel = (embeddable: unknown): embeddable is CopyablePanel =>
-  apiHasUniqueId(embeddable) && apiHasType(embeddable) && apiHasSerializableState(embeddable);
+  apiHasUniqueId(embeddable) &&
+  apiHasType(embeddable) &&
+  apiHasSerializableState(embeddable) &&
+  !apiCanBePinned(embeddable);
 
 const hasTypeDisplayName = (embeddable: unknown): embeddable is HasTypeDisplayName =>
   typeof (embeddable as Partial<HasTypeDisplayName> | null)?.getTypeDisplayName === 'function';
