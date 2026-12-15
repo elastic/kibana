@@ -37,7 +37,14 @@ export const getSecurityMlModuleJobs = async ({
   return (modules ?? []).flatMap((module) => module.jobs.filter(isSecurityJob));
 };
 
+/** Returns the IDs of the security module jobs which are installed in the current space. */
 export const getSecurityMlJobIds = async (opts: GetSecurityMlJobIdsOpts): Promise<string[]> => {
-  const securityModuleJobs = await getSecurityMlModuleJobs(opts);
-  return securityModuleJobs.map(({ id }) => id);
+  const { ml, request, soClient } = opts;
+  const [securityModuleJobs, { jobs: installedJobs }] = await Promise.all([
+    getSecurityMlModuleJobs(opts),
+    ml.anomalyDetectorsProvider(request, soClient).jobs(),
+  ]);
+  // Job IDs are shared across spaces, so a module job ID may belong to a job in another space.
+  const installedJobIds = new Set(installedJobs.map(({ job_id: jobId }) => jobId));
+  return securityModuleJobs.map(({ id }) => id).filter((id) => installedJobIds.has(id));
 };

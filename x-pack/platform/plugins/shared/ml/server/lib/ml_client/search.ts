@@ -20,6 +20,7 @@ import type { MLSavedObjectService } from '../../saved_objects';
 import { ML_RESULTS_INDEX_PATTERN } from '../../../common/constants/index_patterns';
 import type { ServerlessInfo } from '../../types';
 import { DEFAULT_ML_PROJECT_ROUTING } from '../../../common/constants/cps';
+import { scopeAnomalySearchToJobIds } from './scope_anomaly_search';
 
 export function searchProvider(
   client: IScopedClusterClient,
@@ -56,11 +57,14 @@ export function searchProvider(
     jobIds: string[],
     options?: TransportRequestOptions
   ): Promise<TransportResult<estypes.SearchResponse<T>, unknown> | estypes.SearchResponse<T>> {
+    // The results indices are shared by all spaces, so the search must only
+    // match documents of the jobs which pass the space check.
+    const scopedSearchParams = scopeAnomalySearchToJobIds(searchParams, jobIds);
     await jobIdsCheck('anomaly-detector', jobIds);
     const { asInternalUser } = client;
     const resp = await asInternalUser.search<T>(
       {
-        ...searchParams,
+        ...scopedSearchParams,
         index: ML_RESULTS_INDEX_PATTERN,
         ...(serverless.isServerless && serverless.cpsEnabled
           ? { project_routing: DEFAULT_ML_PROJECT_ROUTING }

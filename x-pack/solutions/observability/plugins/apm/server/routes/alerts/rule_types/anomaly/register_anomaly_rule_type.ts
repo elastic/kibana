@@ -268,7 +268,7 @@ export function registerAnomalyRuleType({
       };
 
       const response: ESSearchResponse<unknown, typeof anomalySearchParams> =
-        (await mlAnomalySearch(anomalySearchParams, [])) as any;
+        (await mlAnomalySearch(anomalySearchParams, jobIds)) as any;
 
       const anomalies =
         response.aggregations?.anomaly_groups.buckets

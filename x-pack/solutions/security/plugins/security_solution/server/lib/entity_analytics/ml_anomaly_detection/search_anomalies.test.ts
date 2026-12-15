@@ -106,7 +106,7 @@ describe('searchEntityAnomalies', () => {
           },
         },
       }),
-      []
+      ['security-job-1', 'security-job-2']
     );
     expect(mockMlAnomalySearch.mock.calls[0][0].query.bool.should).toBeUndefined();
     expect(mockMlAnomalySearch).not.toHaveBeenCalledWith(
@@ -160,7 +160,7 @@ describe('searchEntityAnomalies', () => {
           },
         },
       }),
-      []
+      ['security-job-1', 'security-job-2']
     );
     expect(result.hits).toEqual([]);
   });
