@@ -58,7 +58,7 @@ spaceTest.describe(
     });
 
     spaceTest(
-      'should open agent builder conversation with attachment chip and pre-filled prompt, and send multiple alerts to the LLM',
+      'should open agent builder conversation with attachment chip and pre-filled prompt, and send the alerts attachment to the LLM',
       async ({ pageObjects, llmProxy }) => {
         const { alertsTablePage, agentBuilderPage } = pageObjects;
 
@@ -90,7 +90,7 @@ spaceTest.describe(
           }
         );
 
-        await spaceTest.step('send message and verify LLM received multiple alerts', async () => {
+        await spaceTest.step('send message and verify LLM received the attachment', async () => {
           // Register interceptors here — immediately before submit — so the 30s proxy
           // timeout doesn't expire during the earlier waitForRuleAlert / waitForAttachmentPillsRow
           // steps. autoSendInitialMessage: false guarantees no LLM call fires before this point.
@@ -130,9 +130,9 @@ spaceTest.describe(
           const messages: Array<{ content?: unknown }> = researchAgentRequest?.messages ?? [];
           const allContent = messages.map((m) => String(m.content ?? '')).join('\n');
 
-          // Verify multiple alerts were delivered: each alert block contains the rule name field.
-          const alertFieldOccurrences = allContent.split('kibana.alert.rule.name').length - 1;
-          expect(alertFieldOccurrences).toBeGreaterThanOrEqual(ALERT_COUNT);
+          // Agent Builder sends the LLM a notice for each attachment, not its content; the model
+          // reads the alerts through a tool. So check that the alerts attachment notice arrived.
+          expect(allContent).toContain('attachment_type="security.alerts"');
         });
       }
     );
