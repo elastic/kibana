@@ -479,3 +479,55 @@ describe('EvaluationScoreService', () => {
     expect(search).toHaveBeenCalledWith(request);
   });
 });
+
+describe('computeScoreDocumentId', () => {
+  const buildDocument = (overrides: {
+    experimentId?: string;
+    modelId?: string;
+    exampleId?: string;
+  }): EvaluationScoreDocument => {
+    const request = getBaseRequest();
+    const [document] = [
+      {
+        experiment_id: overrides.experimentId ?? request.experiment_id,
+        metadata: { suite_id: request.metadata.suite_id },
+        task: {
+          repetition_index: 0,
+          model: { ...request.task_model, id: overrides.modelId ?? request.task_model.id },
+        },
+        example: {
+          id: overrides.exampleId ?? request.scores[0].example.id,
+          dataset: request.scores[0].example.dataset,
+        },
+        evaluator: { name: request.scores[0].evaluator.name },
+      } as unknown as EvaluationScoreDocument,
+    ];
+    return document;
+  };
+
+  it('leaves ids without the reserved separator untouched, including single colons', () => {
+    expect(computeScoreDocumentId(buildDocument({ experimentId: 'exp-1' }))).toBe(
+      'exp-1-suite-1-task-model-dataset-1-example-1-correctness-0'
+    );
+    expect(computeScoreDocumentId(buildDocument({ experimentId: 'a:b' }))).toBe(
+      'a:b-suite-1-task-model-dataset-1-example-1-correctness-0'
+    );
+  });
+
+  it.each([
+    ['experiment_id', { experimentId: 'bk-1::suite::model' }],
+    ['task.model.id', { modelId: 'conn::1' }],
+    ['example.id', { exampleId: 'ex::1' }],
+  ])('never emits the reserved separator when %s contains it', (_field, overrides) => {
+    const id = computeScoreDocumentId(buildDocument(overrides));
+    expect(id).not.toContain('::');
+    // Deterministic, so a re-ingest of the same score still conflicts (409).
+    expect(computeScoreDocumentId(buildDocument(overrides))).toBe(id);
+  });
+
+  it('keeps ids with and without the separator distinct', () => {
+    expect(computeScoreDocumentId(buildDocument({ experimentId: 'a::b' }))).not.toBe(
+      computeScoreDocumentId(buildDocument({ experimentId: 'a:b' }))
+    );
+  });
+});
