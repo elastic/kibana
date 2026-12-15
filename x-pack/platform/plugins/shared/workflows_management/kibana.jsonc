@@ -32,7 +32,8 @@
       "controls",
       "uiActions",
       "licensing",
-      "encryptedSavedObjects"
+      "encryptedSavedObjects",
+      "files"
     ],
     "optionalPlugins": ["alerting", "serverless", "cloud", "usageCollection", "secrets"],
     "runtimePluginDependencies": ["agentBuilder"],

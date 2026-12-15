@@ -701,6 +701,7 @@ describe('Route privilege/ES-operation consistency', () => {
       config: defaultConfig,
       audit: mockAudit,
       analytics: coreMock.createSetup().analytics,
+      getFileService: jest.fn(),
     };
 
     registerWorkflowRoutes(deps);

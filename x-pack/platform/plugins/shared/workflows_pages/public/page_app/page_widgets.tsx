@@ -12,20 +12,30 @@ import {
   EuiFieldNumber,
   EuiFieldPassword,
   EuiFieldText,
+  EuiFilePicker,
   EuiFormErrorText,
   EuiRange,
   EuiRadioGroup,
   EuiSelect,
   EuiSwitch,
+  EuiText,
   EuiTextArea,
 } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import type { ErrorSchema, FieldProps, RegistryWidgetsType, WidgetProps } from '@rjsf/utils';
+import type {
+  ErrorSchema,
+  FieldProps,
+  RegistryWidgetsType,
+  RJSFSchema,
+  WidgetProps,
+} from '@rjsf/utils';
 import moment from 'moment';
 import React, { useEffect, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import { WORKFLOW_PAGE_FILE_MAX_BYTES } from '../../common';
 import { PageFormValidator } from './page_form_validator';
+import type { PageFormContext } from './page_templates';
 
 // Ticks stay readable up to this many steps.
 const MAX_RANGE_TICKS = 20;
@@ -463,6 +473,95 @@ export const CheckboxesWidget = ({
 /** Renders nothing. RJSF keeps the value in the form data. */
 export const HiddenWidget = () => null;
 
+const formatBytes = (bytes: number): string =>
+  bytes < 1024
+    ? `${bytes} B`
+    : bytes < 1024 * 1024
+      ? `${(bytes / 1024).toFixed(1)} KB`
+      : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+const fileTooLargeMessage = i18n.translate('workflowsPages.form.fileTooLarge', {
+  defaultMessage: 'The file is larger than {max}.',
+  values: { max: formatBytes(WORKFLOW_PAGE_FILE_MAX_BYTES) },
+});
+
+const fileUploadFailedMessage = i18n.translate('workflowsPages.form.fileUploadFailed', {
+  defaultMessage: 'The file did not upload. Try again.',
+});
+
+type FileUploadState =
+  | { status: 'idle' }
+  | { status: 'uploading'; name: string }
+  | { status: 'uploaded'; name: string; size: number }
+  | { status: 'failed'; message: string };
+
+/**
+ * A file field: `type: string, format: file`. The file uploads when the visitor picks it. The
+ * field value is the token the upload returns, so the form submit stays JSON.
+ */
+export const FileWidget = ({
+  id,
+  value,
+  disabled,
+  readonly,
+  rawErrors,
+  options,
+  registry,
+  onChange,
+}: WidgetProps<string, RJSFSchema, PageFormContext>) => {
+  const [state, setState] = useState<FileUploadState>({ status: 'idle' });
+  const { uploadFile } = registry.formContext;
+  const onFiles = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) {
+      setState({ status: 'idle' });
+      onChange(options.emptyValue);
+      return;
+    }
+    if (file.size > WORKFLOW_PAGE_FILE_MAX_BYTES) {
+      setState({ status: 'failed', message: fileTooLargeMessage });
+      onChange(options.emptyValue);
+      return;
+    }
+    if (!uploadFile) {
+      setState({ status: 'failed', message: fileUploadFailedMessage });
+      return;
+    }
+    setState({ status: 'uploading', name: file.name });
+    onChange(options.emptyValue);
+    try {
+      const uploaded = await uploadFile(file);
+      setState({ status: 'uploaded', name: uploaded.name, size: uploaded.size });
+      onChange(uploaded.fileId);
+    } catch {
+      setState({ status: 'failed', message: fileUploadFailedMessage });
+    }
+  };
+  return (
+    <>
+      <EuiFilePicker
+        id={id}
+        display="large"
+        fullWidth
+        disabled={disabled || readonly}
+        isLoading={state.status === 'uploading'}
+        isInvalid={isInvalid(rawErrors) || state.status === 'failed'}
+        onChange={onFiles}
+        data-test-subj="workflowPageFilePicker"
+      />
+      {state.status === 'uploaded' && typeof value === 'string' && (
+        <EuiText size="xs" color="success" data-test-subj="workflowPageFileUploaded">
+          {i18n.translate('workflowsPages.form.fileUploaded', {
+            defaultMessage: 'Uploaded {name} ({size})',
+            values: { name: state.name, size: formatBytes(state.size) },
+          })}
+        </EuiText>
+      )}
+      {state.status === 'failed' && <EuiFormErrorText>{state.message}</EuiFormErrorText>}
+    </>
+  );
+};
+
 /** The registry RJSF falls back to for a field without a resolved component. */
 export const pageWidgets: RegistryWidgetsType = {
   TextWidget,
@@ -480,4 +579,5 @@ export const pageWidgets: RegistryWidgetsType = {
   CheckboxWidget,
   CheckboxesWidget,
   HiddenWidget,
+  FileWidget,
 };

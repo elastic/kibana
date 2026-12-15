@@ -20,6 +20,33 @@ export const WORKFLOW_PAGE_PATH = `${WORKFLOW_PAGE_APP_ROUTE}/{pageLinkId}`;
 /** The JSON API of a page. GET returns the form definition. POST submits the form. */
 export const WORKFLOW_PAGE_API_PATH = '/internal/workflows/pages/{pageLinkId}';
 
+/**
+ * The file upload API of a page. POST takes the raw file bytes and returns a file token. The form
+ * sends the token as the value of the file field.
+ */
+export const WORKFLOW_PAGE_FILES_API_PATH = `${WORKFLOW_PAGE_API_PATH}/files`;
+
+/** The request header with the file name of an upload, URI-encoded. */
+export const WORKFLOW_PAGE_FILE_NAME_HEADER = 'x-workflow-page-file-name';
+
+/** The request header with the MIME type of an upload. The body is `application/octet-stream`. */
+export const WORKFLOW_PAGE_FILE_TYPE_HEADER = 'x-workflow-page-file-type';
+
+/** The JSON Schema `format` of a file field: `type: string, format: file`. */
+export const WORKFLOW_PAGE_FILE_FORMAT = 'file';
+
+/** The largest file a page accepts, in bytes. */
+export const WORKFLOW_PAGE_FILE_MAX_BYTES = 10 * 1024 * 1024;
+
+/** The response of a page file upload. */
+export interface WorkflowPageFileUploadResponse {
+  /** The value the form sends for the file field. */
+  fileId: string;
+  name: string;
+  mimeType: string;
+  size: number;
+}
+
 /** What the page app needs to draw the form. Never the workflow steps or YAML. */
 export interface WorkflowPageDefinition {
   title: string;
@@ -42,3 +69,7 @@ export const parseWorkflowPagePath = (path: string): string | undefined =>
 /** Builds the JSON API path of a page, without the base path. */
 export const getWorkflowPageApiPath = (pageLinkId: string): string =>
   WORKFLOW_PAGE_API_PATH.replace('{pageLinkId}', pageLinkId);
+
+/** Builds the file upload path of a page, without the base path. */
+export const getWorkflowPageFilesApiPath = (pageLinkId: string): string =>
+  WORKFLOW_PAGE_FILES_API_PATH.replace('{pageLinkId}', pageLinkId);

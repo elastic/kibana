@@ -34,6 +34,7 @@ import type {
 import { getSubmitButtonOptions } from '@rjsf/utils';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
+import type { WorkflowPageFileUploadResponse } from '../../common';
 import type { PageListOptions } from './page_form_schema';
 import {
   CheckboxWidget,
@@ -99,6 +100,8 @@ const RequiredBadge = () => (
 /** The page state that the form templates read. */
 export interface PageFormContext {
   isSubmitting: boolean;
+  /** Uploads one file to the page and returns its token. */
+  uploadFile?: (file: File) => Promise<WorkflowPageFileUploadResponse>;
 }
 
 /**

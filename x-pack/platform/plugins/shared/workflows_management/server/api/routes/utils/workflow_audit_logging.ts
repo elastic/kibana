@@ -59,6 +59,7 @@ const PAGE_USER_AGENT_MAX_LENGTH = 512;
 export type WorkflowPageRequestOutcome =
   | 'served'
   | 'submitted'
+  | 'uploaded'
   | 'invalid_input'
   | 'not_found'
   | 'rate_limited'
@@ -68,6 +69,7 @@ const PAGE_REQUEST_VERBS = {
   view: 'opened',
   load: 'loaded the form of',
   submit: 'submitted',
+  upload: 'uploaded a file to',
 } as const;
 
 type WorkflowAuditEventType = 'access' | 'change' | 'creation' | 'deletion';
@@ -641,7 +643,7 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
        * `view` opens the page URL (audited only when it fails), `load` reads the form
        * definition, `submit` posts it.
        */
-      kind: 'view' | 'load' | 'submit';
+      kind: 'view' | 'load' | 'submit' | 'upload';
       /** The page the link id named. Unset until its secret matched. */
       ref?: { workflowId: string; pageId: string };
       spaceId: string;
@@ -654,14 +656,14 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
   ): void {
     const { kind, ref, spaceId, outcome, reason, executionId, error } = params;
     const ids = ref ? `[workflowId=${ref.workflowId}] [pageId=${ref.pageId}] ` : '';
-    const failed = outcome !== 'served' && outcome !== 'submitted';
+    const failed = outcome !== 'served' && outcome !== 'submitted' && outcome !== 'uploaded';
     const executionPart = executionId ? ` [executionId=${executionId}]` : '';
     const reasonPart = reason ? ` [reason=${reason}]` : '';
     const event = createEvent(
-      kind === 'submit'
+      kind === 'submit' || kind === 'upload'
         ? WorkflowManagementAuditActions.PAGE_SUBMIT
         : WorkflowManagementAuditActions.PAGE_VIEW,
-      kind === 'submit' ? 'creation' : 'access',
+      kind === 'submit' || kind === 'upload' ? 'creation' : 'access',
       `Anonymous visitor ${PAGE_REQUEST_VERBS[kind]} workflow page ${ids}[space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
       error
     );

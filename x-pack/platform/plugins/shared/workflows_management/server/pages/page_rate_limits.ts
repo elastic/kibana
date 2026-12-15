@@ -16,7 +16,7 @@ const MAX_KEYS = 10_000;
 
 /** The limits of the public page routes. One instance per Kibana process. */
 export interface PageRateLimits {
-  limiter: InboundRateLimiter<'submissions'>;
+  limiter: InboundRateLimiter<'submissions' | 'uploads'>;
   admission: InboundAdmission;
 }
 
@@ -29,6 +29,11 @@ export const createPageRateLimits = ({
     maxKeys: MAX_KEYS,
     budgets: {
       submissions: {
+        limit: rateLimit.submissions.limit,
+        windowMs: rateLimit.submissions.window.asMilliseconds(),
+      },
+      // POC: uploads reuse the submit limits as a separate budget.
+      uploads: {
         limit: rateLimit.submissions.limit,
         windowMs: rateLimit.submissions.window.asMilliseconds(),
       },

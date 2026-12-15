@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import type { Observable } from 'rxjs';
+import type { Readable } from 'stream';
+import type { FileServiceStart } from '@kbn/files-plugin/server';
 import { i18n } from '@kbn/i18n';
 import type { InboundRateLimitDecision } from '@kbn/inbound-rate-limiter';
 import {
@@ -18,7 +21,11 @@ import { resolveRef } from '@kbn/workflows/spec/lib/field_conversion';
 import type { PageInputIssue } from '@kbn/workflows/spec/lib/page_inputs';
 import { validatePageInputs } from '@kbn/workflows/spec/lib/page_inputs';
 import type { WorkflowsExecutionEnginePluginStart } from '@kbn/workflows-execution-engine/server';
-import type { WorkflowPageDefinition } from '@kbn/workflows-pages-plugin/common';
+import type {
+  WorkflowPageDefinition,
+  WorkflowPageFileUploadResponse,
+} from '@kbn/workflows-pages-plugin/common';
+import { getPageFileFields, resolvePageFiles, storePageFile } from './page_files';
 import type { WorkflowPageObjectRef, WorkflowPageRef } from './page_secret';
 import type { WorkflowPageMissReason } from './types';
 import { renderExternalResumeErrorPage } from '../api/external_resume/render_external_resume_page';
@@ -69,9 +76,15 @@ export type PageMissReason =
   | 'run_failed'
   | 'unexpected_error'
   | 'in_flight_limit'
-  | 'submit_rate_limited';
+  | 'submit_rate_limited'
+  | 'upload_rate_limited'
+  | 'no_file_field'
+  | 'upload_failed';
 
-type RateLimitReason = Extract<PageMissReason, 'in_flight_limit' | 'submit_rate_limited'>;
+type RateLimitReason = Extract<
+  PageMissReason,
+  'in_flight_limit' | 'submit_rate_limited' | 'upload_rate_limited'
+>;
 
 interface ServablePage {
   workflow: WorkflowProperties;
@@ -88,6 +101,10 @@ export interface PageSubmissionDeps {
   executeWorkflowAsServiceAccount: WorkflowsExecutionEnginePluginStart['executeWorkflowAsServiceAccount'];
   /** Counts one submit whose secret matched against the submit budget of the page. */
   consumeSubmitBudget: (ref: WorkflowPageRef) => InboundRateLimitDecision;
+  /** Counts one file upload whose secret matched against the upload budget of the page. */
+  consumeUploadBudget: (ref: WorkflowPageRef) => InboundRateLimitDecision;
+  /** The internal file service. Page files are stored as Kibana files. */
+  getFileService: () => Promise<FileServiceStart>;
 }
 
 /**
@@ -103,6 +120,12 @@ export type PageResult = (
       reason?: undefined;
     }
   | { status: 'submitted'; outcome: 'submitted'; executionId: string; reason?: undefined }
+  | {
+      status: 'uploaded';
+      outcome: 'uploaded';
+      upload: WorkflowPageFileUploadResponse;
+      reason?: undefined;
+    }
   | { status: 'invalid'; outcome: 'invalid_input'; issues: PageInputIssue[]; reason?: undefined }
   | {
       status: 'rate_limited';
@@ -330,6 +353,15 @@ export const submitPage = async (
   if (!validation.success) {
     return { status: 'invalid', outcome: 'invalid_input', issues: validation.issues, ref };
   }
+  const withFiles = await resolvePageFiles({
+    fileService: await deps.getFileService(),
+    ref,
+    inputs: page.trigger.inputs,
+    values: validation.data,
+  });
+  if (!withFiles.success) {
+    return { status: 'invalid', outcome: 'invalid_input', issues: withFiles.issues, ref };
+  }
 
   try {
     const { workflowExecutionId } = await deps.executeWorkflowAsServiceAccount(
@@ -338,7 +370,7 @@ export const submitPage = async (
         spaceId: ref.spaceId,
         // Steps read a submission as `page.inputs`. `inputs` holds only manual, API, and child values.
         inputs: {},
-        page: { inputs: validation.data },
+        page: { inputs: withFiles.data },
         triggeredBy: PAGE_TRIGGER_SOURCE,
         metadata: { pageId: ref.pageId },
       }
@@ -346,5 +378,52 @@ export const submitPage = async (
     return { status: 'submitted', outcome: 'submitted', executionId: workflowExecutionId, ref };
   } catch (error) {
     return { ...pageNotFound('run_failed', error), ref };
+  }
+};
+
+/** The file a visitor uploads: its name, MIME type, and bytes. */
+export interface PageFileUpload {
+  name: string;
+  mimeType: string;
+  content: Readable;
+  abort$?: Observable<unknown>;
+}
+
+/**
+ * POST of the page file API: stores one file for the page. Only a page with a file field takes
+ * files. The response token is the value of the file field in the submit.
+ */
+export const uploadPageFile = async (
+  deps: PageSubmissionDeps,
+  request: PageRequest,
+  upload: PageFileUpload
+): Promise<PageResult> => {
+  const page = await resolvePage(deps, request);
+  if ('reason' in page) {
+    return missOf(page);
+  }
+  const { ref } = page;
+  if (getPageFileFields(page.trigger.inputs).length === 0) {
+    return { ...pageNotFound('no_file_field'), ref };
+  }
+  const decision = deps.consumeUploadBudget(ref);
+  if (!decision.allowed) {
+    return { ...pageRateLimited('upload_rate_limited', decision.retryAfterSeconds), ref };
+  }
+  try {
+    const file = await storePageFile({ fileService: await deps.getFileService(), ref, ...upload });
+    return {
+      status: 'uploaded',
+      outcome: 'uploaded',
+      upload: {
+        fileId: file.id,
+        name: file.name,
+        mimeType: file.mimeType ?? upload.mimeType,
+        size: file.size ?? 0,
+      },
+      ref,
+    };
+  } catch (error) {
+    return { ...pageNotFound('upload_failed', error), ref };
   }
 };

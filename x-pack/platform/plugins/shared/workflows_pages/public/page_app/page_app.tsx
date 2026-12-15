@@ -30,7 +30,16 @@ import type { CoreStart, HttpSetup, IHttpFetchError } from '@kbn/core/public';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import type { WorkflowPageDefinition, WorkflowPageSubmitErrorAttributes } from '../../common';
+import type {
+  WorkflowPageDefinition,
+  WorkflowPageFileUploadResponse,
+  WorkflowPageSubmitErrorAttributes,
+} from '../../common';
+import {
+  getWorkflowPageFilesApiPath,
+  WORKFLOW_PAGE_FILE_NAME_HEADER,
+  WORKFLOW_PAGE_FILE_TYPE_HEADER,
+} from '../../common';
 import { getWorkflowPageApiPath, parseWorkflowPagePath } from '../../common';
 import { ElasticWordmark } from './elastic_wordmark';
 import { toFormSchema, toFormUiSchema } from './page_form_schema';
@@ -138,7 +147,27 @@ export const PageApp = ({
   const validator = useMemo(() => new PageFormValidator(inputs), [inputs]);
   const uiSchema = useMemo(() => toFormUiSchema(inputs, definition?.ui), [inputs, definition?.ui]);
 
-  const formContext = useMemo<PageFormContext>(() => ({ isSubmitting }), [isSubmitting]);
+  const uploadFile = useCallback(
+    (file: File) => {
+      if (!pageLinkId) {
+        return Promise.reject(new Error('No page'));
+      }
+      return http.post<WorkflowPageFileUploadResponse>(getWorkflowPageFilesApiPath(pageLinkId), {
+        body: file,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          [WORKFLOW_PAGE_FILE_NAME_HEADER]: encodeURIComponent(file.name),
+          [WORKFLOW_PAGE_FILE_TYPE_HEADER]: file.type || 'application/octet-stream',
+        },
+      });
+    },
+    [http, pageLinkId]
+  );
+
+  const formContext = useMemo<PageFormContext>(
+    () => ({ isSubmitting, uploadFile }),
+    [isSubmitting, uploadFile]
+  );
 
   const onSubmit = useCallback(
     async ({ formData: submitted }: IChangeEvent<PageFormData>) => {

@@ -22,6 +22,7 @@ import type {
   EncryptedSavedObjectsPluginStart,
 } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
+import type { FilesSetup, FilesStart } from '@kbn/files-plugin/server';
 import type {
   LicensingApiRequestHandlerContext,
   LicensingPluginStart,
@@ -57,6 +58,7 @@ export interface WorkflowsServerPluginSetupDeps {
   alerting?: AlertingServerSetup;
   spaces: SpacesPluginSetup;
   encryptedSavedObjects: EncryptedSavedObjectsPluginSetup;
+  files: FilesSetup;
   serverless?: ServerlessServerSetup;
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
   usageCollection?: UsageCollectionSetup;
@@ -74,6 +76,7 @@ export interface WorkflowsServerPluginStartDeps {
   licensing: LicensingPluginStart;
   dataViews: DataViewsServerPluginStart;
   encryptedSavedObjects: EncryptedSavedObjectsPluginStart;
+  files: FilesStart;
   alerting?: AlertingServerStart;
   /** Present only while the secrets plugin is enabled. */
   secrets?: SecretsPluginStart;

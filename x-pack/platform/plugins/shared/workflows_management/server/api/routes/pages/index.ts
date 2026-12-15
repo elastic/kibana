@@ -5,10 +5,19 @@
  * 2.0.
  */
 
+import { ReplaySubject } from 'rxjs';
+import type { Readable } from 'stream';
 import { schema } from '@kbn/config-schema';
 import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import type { WorkflowPageSubmitErrorAttributes } from '@kbn/workflows-pages-plugin/common';
-import { WORKFLOW_PAGE_API_PATH, WORKFLOW_PAGE_PATH } from '@kbn/workflows-pages-plugin/common';
+import {
+  WORKFLOW_PAGE_API_PATH,
+  WORKFLOW_PAGE_FILE_MAX_BYTES,
+  WORKFLOW_PAGE_FILE_NAME_HEADER,
+  WORKFLOW_PAGE_FILE_TYPE_HEADER,
+  WORKFLOW_PAGE_FILES_API_PATH,
+  WORKFLOW_PAGE_PATH,
+} from '@kbn/workflows-pages-plugin/common';
 import { registerPageManagementRoutes } from './page_management_routes';
 import { isLicenseValid } from '../../../availability/is_license_valid';
 import {
@@ -28,6 +37,7 @@ import {
   PAGE_RATE_LIMITED_MESSAGE,
   pageNotFound,
   submitPage,
+  uploadPageFile,
 } from '../../../pages/page_submission';
 import type { WorkflowsRequestHandlerContext } from '../../../types';
 import { EXTERNAL_RESUME_HTML_HEADERS } from '../executions/external_resume_route_helpers';
@@ -73,6 +83,8 @@ const respondJson = (response: KibanaResponseFactory, result: PageResult): IKiba
   switch (result.status) {
     case 'definition':
       return response.ok({ body: result.definition, headers: JSON_NO_STORE_HEADERS });
+    case 'uploaded':
+      return response.ok({ body: result.upload, headers: JSON_NO_STORE_HEADERS });
     case 'submitted':
       // The visitor gets no execution id: it names a run they cannot see.
       return response.ok({ body: { submitted: true }, headers: JSON_NO_STORE_HEADERS });
@@ -99,7 +111,8 @@ const respondJson = (response: KibanaResponseFactory, result: PageResult): IKiba
 
 /** Registers the page routes. Only with `workflowsManagement.pages.enabled`. */
 export function registerPageRoutes(routeDeps: RouteDependencies) {
-  const { router, httpResources, workflowsService, audit, logger, config } = routeDeps;
+  const { router, httpResources, workflowsService, audit, logger, config, getFileService } =
+    routeDeps;
   registerPageManagementRoutes(routeDeps);
 
   const limits = createPageRateLimits(config.pages);
@@ -113,11 +126,13 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
         context
       ),
     consumeSubmitBudget: (ref) => limits.limiter.consume('submissions', getPageKey(ref)),
+    consumeUploadBudget: (ref) => limits.limiter.consume('uploads', getPageKey(ref)),
+    getFileService,
   };
 
   /** Resolves one page request, fails closed, and audits it. */
   const handle = async (
-    kind: 'view' | 'load' | 'submit',
+    kind: 'view' | 'load' | 'submit' | 'upload',
     context: WorkflowsRequestHandlerContext,
     request: KibanaRequest<PageParams, unknown, unknown>,
     run: (pageRequest: PageRequest) => Promise<PageResult>
@@ -238,4 +253,70 @@ export function registerPageRoutes(routeDeps: RouteDependencies) {
         )
       )
   );
+
+  // The visitor uploads each file when they pick it. The file service enforces the size limit.
+  router.post(
+    {
+      path: WORKFLOW_PAGE_FILES_API_PATH,
+      security: PAGE_SECURITY,
+      options: {
+        access: 'internal',
+        excludeFromOAS: true,
+        body: {
+          output: 'stream',
+          parse: false,
+          accepts: ['application/octet-stream'],
+          maxBytes: WORKFLOW_PAGE_FILE_MAX_BYTES + 1024,
+        },
+      },
+      validate: {
+        params: pageParamsSchema,
+        body: schema.stream(),
+      },
+    },
+    async (context, request, response) => {
+      const abort$ = new ReplaySubject();
+      const subscription = request.events.aborted$.subscribe(abort$);
+      try {
+        return respondJson(
+          response,
+          await handle('upload', context, request, (pageRequest) =>
+            uploadPageFile(deps, pageRequest, {
+              name: toFileName(readHeader(request, WORKFLOW_PAGE_FILE_NAME_HEADER)),
+              mimeType: toMimeType(readHeader(request, WORKFLOW_PAGE_FILE_TYPE_HEADER)),
+              content: request.body as Readable,
+              abort$,
+            })
+          )
+        );
+      } finally {
+        subscription.unsubscribe();
+      }
+    }
+  );
 }
+
+const FILE_NAME_MAX_LENGTH = 255;
+const MIME_TYPE_PATTERN = /^[\w.+-]+\/[\w.+-]+$/;
+
+const readHeader = (request: KibanaRequest, name: string): string | undefined => {
+  const value = request.headers[name];
+  return typeof value === 'string' ? value : undefined;
+};
+
+/** The file name the visitor sent, without a path, bounded. */
+const toFileName = (header: string | undefined): string => {
+  let name = 'file';
+  try {
+    name = header ? decodeURIComponent(header) : name;
+  } catch {
+    // A malformed header keeps the default name.
+  }
+  const base = name.split(/[\\/]/).pop()?.trim() ?? '';
+  return (base || 'file').slice(0, FILE_NAME_MAX_LENGTH);
+};
+
+const toMimeType = (header: string | undefined): string =>
+  header && header.length <= 255 && MIME_TYPE_PATTERN.test(header)
+    ? header.toLowerCase()
+    : 'application/octet-stream';

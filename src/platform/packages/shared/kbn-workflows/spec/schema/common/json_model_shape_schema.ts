@@ -45,6 +45,8 @@ export const JSON_SCHEMA_FORMAT_VALUES = [
   'uuid',
   'uri',
   'password',
+  // Workflow pages only: an upload field. The submit replaces the file token with the file details.
+  'file',
 ] as const;
 
 export interface JsonSchema {

@@ -15,12 +15,14 @@ import type {
   PageUi,
   PageUiWidget,
 } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
+import { WORKFLOW_PAGE_FILE_FORMAT } from '../../common';
 import {
   CheckboxesWidget,
   CheckboxWidget,
   DateTimeWidget,
   DateWidget,
   EmailWidget,
+  FileWidget,
   HiddenWidget,
   JsonObjectField,
   PasswordWidget,
@@ -62,6 +64,7 @@ const WIDGETS_BY_NAME: Record<PageUiWidget, Widget> = {
   checkboxes: CheckboxesWidget,
   toggle: ToggleWidget,
   hidden: HiddenWidget,
+  file: FileWidget,
 };
 
 /** The widget for each string `format` that has its own input. Any other format is a text input. */
@@ -71,6 +74,7 @@ const WIDGETS_BY_FORMAT: Record<string, Widget> = {
   date: DateWidget,
   'date-time': DateTimeWidget,
   time: TimeWidget,
+  [WORKFLOW_PAGE_FILE_FORMAT]: FileWidget,
 };
 
 const isSchemaObject = (schema: JSONSchema7Definition | undefined): schema is JSONSchema7 =>

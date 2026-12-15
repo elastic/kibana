@@ -43,6 +43,7 @@ export const PAGE_UI_WIDGETS = [
   'checkboxes',
   'toggle',
   'hidden',
+  'file',
 ] as const;
 export type PageUiWidget = (typeof PAGE_UI_WIDGETS)[number];
 

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { FileServiceStart } from '@kbn/files-plugin/server';
 import type { InboundRateLimitDecision } from '@kbn/inbound-rate-limiter';
 import type { PageTrigger } from '@kbn/workflows';
 import { PAGE_INPUT_REQUIRED_MESSAGE } from '@kbn/workflows/spec/lib/page_inputs';
@@ -59,6 +60,8 @@ const setup = (overrides: Partial<PageSubmissionDeps> = {}) => ({
   resolveWorkflowPage: jest.fn(async (): Promise<ResolveWorkflowPageResult> => ({ workflow, ref })),
   executeWorkflowAsServiceAccount: jest.fn(async () => ({ workflowExecutionId: 'exec-1' })),
   consumeSubmitBudget: jest.fn((): InboundRateLimitDecision => ({ allowed: true })),
+  consumeUploadBudget: jest.fn((): InboundRateLimitDecision => ({ allowed: true })),
+  getFileService: jest.fn(async () => ({}) as FileServiceStart),
   ...overrides,
 });
 
