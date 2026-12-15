@@ -8,10 +8,8 @@
 import type { Locator, ScoutPage } from '@kbn/scout-security';
 import { euiSelectors } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
-import type {
-  ConditionEntryField,
-  TrustedDeviceConditionEntryField,
-} from '@kbn/securitysolution-utils';
+import type { ConditionEntryField } from '@kbn/securitysolution-utils';
+import { TrustedDeviceConditionEntryField } from '@kbn/securitysolution-utils';
 import { TRUSTED_APP_HASH } from '../artifact_tabs_test_data';
 
 export type PolicyArtifactKind =
@@ -486,13 +484,9 @@ export class PolicyArtifactsPage {
       name,
       'This is the trusted device description'
     );
-    // OS is an EuiComboBox; field is an EuiSuperSelect. Both render options in
-    // a body portal, so page-wide `getByRole('option')` can hit the wrong list.
-    await this.fillComboBox('trustedDevices-form-osSelectField', 'Windows and Mac');
-    await this.page.components
-      .superSelect('trustedDevices-form-entry0fieldSelect')
-      .selectOptionByLabel('Host');
-    await this.fillComboBox('trustedDevices-form-entry0valueField', 'test-host', true);
+    await this.selectTrustedDevicesOs('Windows and Mac');
+    await this.selectTrustedDevicesConditionField(0, TrustedDeviceConditionEntryField.HOST);
+    await this.typeTrustedDevicesConditionValue(0, 'test-host');
   }
 
   /**
