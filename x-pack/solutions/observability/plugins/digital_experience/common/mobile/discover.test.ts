@@ -181,6 +181,12 @@ describe('mobileTabDiscoverEsql', () => {
     expect(kql.trim()).toBe('| WHERE KQL("attributes.url.path : \\"/api/search\\"")');
   });
 
+  it('lists the spans the Network tab counts: none without a span id', () => {
+    expect(mobileTabDiscoverEsql('network', filters, {})).toContain(
+      '| WHERE span_id IS NOT NULL AND @timestamp >= ?_tstart AND @timestamp < ?_tend'
+    );
+  });
+
   it.each(['overview', 'crashes'] as const)('leaves the %s tab without the KQL query', (tab) => {
     expect(mobileTabDiscoverEsql(tab, filters, { networkKuery: 'x : "y"' })).not.toContain('KQL(');
   });

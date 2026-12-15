@@ -92,6 +92,9 @@ const TREND_OPTIONS = NETWORK_TRENDS.map((trend) => ({
   'data-test-subj': `digitalExperienceNetworkTrend-${trend}`,
 }));
 
+// The charts' queries carry any KQL query themselves, as ES|QL, so Lens adds none.
+const TREND_QUERY = { language: 'kuery', query: '' };
+
 /**
  * The HTTP requests of the application over the time range, as one Lens chart to pick: their
  * latency, the share that failed, or their response statuses. It reads the Network tab's
@@ -102,7 +105,6 @@ export function NetworkTrendsPanel({
   serviceName,
   filters,
   queries,
-  kuery,
   descriptions,
   lastReloadRequestTime,
 }: {
@@ -111,8 +113,6 @@ export function NetworkTrendsPanel({
   filters?: NetworkTrendQueryParams['filters'];
   /** The charts' queries; the browser's when unset. Memoized by the caller, as they key the charts. */
   queries?: NetworkTrendQueries;
-  /** A KQL query Lens applies to the charts' documents, e.g. the mobile Network tab's; none when unset. */
-  kuery?: string;
   /** Descriptions that replace the browser's, for a source whose requests they don't describe. */
   descriptions?: Partial<Record<NetworkTrend, string>>;
   /**
@@ -158,7 +158,6 @@ export function NetworkTrendsPanel({
       ),
     [trend, serviceName, environment, filters, queries, euiTheme]
   );
-  const query = useMemo(() => ({ language: 'kuery', query: kuery ?? '' }), [kuery]);
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
   const onBrushEnd = useMemo(() => onLensBrushTimeRange(setTimeRange), [setTimeRange]);
 
@@ -206,7 +205,7 @@ export function NetworkTrendsPanel({
         attributes={attributes}
         timeRange={timeRange}
         lastReloadRequestTime={lastReloadRequestTime}
-        query={query}
+        query={TREND_QUERY}
         onBrushEnd={onBrushEnd}
         viewMode="view"
         withDefaultActions

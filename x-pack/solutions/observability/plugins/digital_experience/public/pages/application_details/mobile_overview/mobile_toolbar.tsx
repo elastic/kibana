@@ -199,7 +199,8 @@ export function MobileToolbar({
   tab: MobileToolbarTab;
   /**
    * The values to pick from per filter, `undefined` until they load: the sessions' on the
-   * Overview, the crashes' on the Crashes tab, which its release and OS filters are on.
+   * Overview, the crashes' on the Crashes tab, which its release and OS filters are on, and the
+   * requests' on the Network tab.
    */
   filterOptions: MobileFilterOptions | undefined;
   /** `undefined` until they load. */

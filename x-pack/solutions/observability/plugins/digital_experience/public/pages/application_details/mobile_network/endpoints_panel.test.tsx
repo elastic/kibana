@@ -220,6 +220,25 @@ describe('EndpointsPanel', () => {
     );
   });
 
+  it("opens the request's own span in Discover when its trace has no backend spans", () => {
+    renderPanel([
+      {
+        ...FAILING,
+        slowestRequest: { ...SLOWEST, backendSpanCount: 0, openableInApm: false },
+      },
+    ]);
+
+    const link = screen.getByTestId('digitalExperienceNetworkSlowestDiscoverLink');
+    expect(link).toHaveAttribute('href', `/app/discover#/?trace=${SLOWEST.traceId}`);
+    expect(link).toHaveAttribute(
+      'aria-label',
+      "View the slowest request's span in Discover; no backend spans in its trace"
+    );
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestNoBackend')
+    ).not.toBeInTheDocument();
+  });
+
   it('explains the failure rate in a tooltip, including the cancelled requests', async () => {
     renderPanel([BASE]);
 

@@ -23,9 +23,18 @@ const BODY = i18n.translate('xpack.digitalExperience.mobile.network.slowLoad.bod
     'This tab reads every HTTP request the application made in the selected time range, so long ranges and busy applications take longer to load.',
 });
 
-/** Says that the Network tab's requests take a while, once their load lasts `SLOW_LOAD_DELAY_MS`. */
-export function SlowNetworkLoadCallout({ isLoading }: { isLoading: boolean }) {
-  const isSlow = useIsSlowLoad(isLoading, SLOW_LOAD_DELAY_MS);
+/**
+ * Says that the Network tab's requests take a while, once their load lasts `SLOW_LOAD_DELAY_MS`;
+ * `requestKey` names the request, so one that replaces it starts the delay over.
+ */
+export function SlowNetworkLoadCallout({
+  isLoading,
+  requestKey,
+}: {
+  isLoading: boolean;
+  requestKey?: string;
+}) {
+  const isSlow = useIsSlowLoad(isLoading, SLOW_LOAD_DELAY_MS, requestKey);
 
   if (!isSlow) {
     return null;

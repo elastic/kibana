@@ -19,7 +19,7 @@ import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import type { MobileFilters } from '../../../../common/mobile/mobile_filters';
 import { NetworkTrendsPanel } from '../../network/components/network_trends_panel';
 import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
-import { useMobileFilterOptions } from '../mobile_overview/use_mobile_filter_options';
+import { useMobileRequestFilterOptions } from './use_mobile_request_filter_options';
 import { useMobileKuery } from '../mobile_overview/use_mobile_kuery';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { useMobileSummariesReady } from '../mobile_overview/use_mobile_summaries_ready';
@@ -29,8 +29,11 @@ import { useMobileNetwork, type MobileNetworkState } from './use_mobile_network'
 
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_mobile_filters');
-jest.mock('../mobile_overview/use_mobile_filter_options');
+jest.mock('./use_mobile_request_filter_options');
 jest.mock('../mobile_overview/use_mobile_kuery');
+jest.mock('../mobile_overview/use_mobile_filters_query', () => ({
+  useMobileFiltersQuery: () => ({ toQuery: () => ({}), key: 'network-params' }),
+}));
 jest.mock('../../../hooks/use_indices');
 jest.mock('../../../hooks/use_date_range', () => ({
   useDateRange: () => ({ start: 1_700_000_000_000, end: 1_700_086_400_000 }),
@@ -145,8 +148,9 @@ beforeEach(() => {
   });
   jest.mocked(useMobileFilterState).mockReturnValue({ isFiltered: false });
   jest.mocked(useMobileKuery).mockReturnValue({ kuery: undefined, setKuery: jest.fn() });
-  jest.mocked(useMobileFilterOptions).mockReturnValue({
+  jest.mocked(useMobileRequestFilterOptions).mockReturnValue({
     options: FILTER_OPTIONS,
+    environments: ['production', 'staging'],
     isLoading: false,
     refresh: refreshFilterOptions,
   });
@@ -227,30 +231,49 @@ describe('MobileNetworkTab', () => {
     );
   });
 
-  it("shares the page's filters and their sessions' options, with its own KQL query, in the toolbar", () => {
+  it("shares the page's filters, with its requests' options and environments, in the toolbar", () => {
     renderTab({ ...KPIS_STATE, kpis: { environments: ['production'] } as MobileKpisState['kpis'] });
 
     expect(jest.mocked(MobileToolbar).mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
         tab: 'network',
         filterOptions: FILTER_OPTIONS,
-        environments: ['production'],
+        environments: ['production', 'staging'],
         isLoading: false,
       })
     );
-    expect(useMobileFilterOptions).toHaveBeenCalledWith('shop-mobile', { withKuery: false });
+    expect(useMobileRequestFilterOptions).toHaveBeenCalledWith('shop-mobile');
     expect(useMobileFilterState).toHaveBeenCalledWith('network');
   });
 
-  it("gives the trends the Network tab's own KQL query, which Lens applies", () => {
+  it('says why the filters have no values, and retries only them', () => {
+    jest.mocked(useMobileRequestFilterOptions).mockReturnValue({
+      options: undefined,
+      environments: undefined,
+      isLoading: false,
+      error: new Error('Request timed out'),
+      refresh: refreshFilterOptions,
+    });
+    renderTab();
+
+    expect(screen.getByTestId('digitalExperienceMobileFilterOptionsError')).toHaveTextContent(
+      'Request timed out'
+    );
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileFilterOptionsRetry'));
+    expect(refreshFilterOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs the Network tab's own KQL query in the trends' ES|QL, right after reading the spans", () => {
     jest
       .mocked(useMobileKuery)
       .mockReturnValue({ kuery: 'host : "api.example.com"', setKuery: jest.fn() });
     renderTab();
 
     expect(useMobileKuery).toHaveBeenCalledWith('network');
-    expect(jest.mocked(NetworkTrendsPanel).mock.calls.at(-1)?.[0].kuery).toBe(
-      'host : "api.example.com"'
+    Object.values(jest.mocked(NetworkTrendsPanel).mock.calls.at(-1)?.[0].queries ?? {}).forEach(
+      (query) => {
+        expect(query).toMatch(/FROM [^\n]+\n\s*\| WHERE KQL\("host : \\"api\.example\.com\\""\)/);
+      }
     );
   });
 

@@ -11,7 +11,10 @@ import { toSources } from '../../../common/indices';
 import { OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import type { MobileFilterOptionsResponse, MobileKpisResponse } from '../../../common/types/mobile';
-import type { MobileNetworkResponse } from '../../../common/types/network';
+import type {
+  MobileNetworkResponse,
+  MobileRequestFilterOptionsResponse,
+} from '../../../common/types/network';
 import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -29,6 +32,7 @@ import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileNetwork } from './get_mobile_network';
+import { getMobileRequestFilterOptions } from './get_mobile_request_filter_options';
 import { getMobileReleases } from './get_mobile_releases';
 import {
   mobileFiltersParams,
@@ -62,6 +66,9 @@ export const MOBILE_FREEZE_RATES_ENDPOINT =
 
 export const MOBILE_NETWORK_ENDPOINT =
   'GET /internal/digital_experience/mobile_applications/{serviceName}/network';
+
+export const MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT =
+  'GET /internal/digital_experience/mobile_applications/{serviceName}/network/filter_options';
 
 type MobileSeriesHandlerResources = DigitalExperienceRouteHandlerResources & {
   params: z.infer<ReturnType<typeof mobileSeriesParams>>;
@@ -226,8 +233,37 @@ const networkRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/**
+ * The options of the page's filters and the environments on the Network tab, from the request
+ * spans it counts, with its KQL query on the span fields.
+ */
+const networkFilterOptionsRoute = createDigitalExperienceServerRoute({
+  endpoint: MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(mobileFiltersParams),
+  handler: async ({
+    params,
+    context,
+    request,
+    logger,
+  }): Promise<MobileRequestFilterOptionsResponse> => {
+    const { esClient, indices, serviceName, start, end, environment, kuery } =
+      await toApplicationSearch({ params, context, request, logger });
+    return getMobileRequestFilterOptions({
+      esClient,
+      indices: toSources(indices.traces),
+      filters: toMobilePanelFilters(serviceName, params.query.filters, kuery),
+      start,
+      end,
+      environment,
+    });
+  },
+});
+
 export const mobileRouteRepository = {
   ...networkRoute,
+  ...networkFilterOptionsRoute,
   ...kpisRoute,
   ...filterOptionsRoute,
   ...releasesRoute,

@@ -22,8 +22,9 @@ import { useIndices } from '../../../hooks/use_indices';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { MobileSummariesCallout } from '../mobile_overview/mobile_summaries_callout';
 import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
+import { useMobileFiltersQuery } from '../mobile_overview/use_mobile_filters_query';
 import { useMobileKuery } from '../mobile_overview/use_mobile_kuery';
-import { useMobileFilterOptions } from '../mobile_overview/use_mobile_filter_options';
+import { FilterOptionsErrorCallout } from '../mobile_overview/filter_options_error_callout';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { useMobileSummariesReady } from '../mobile_overview/use_mobile_summaries_ready';
 import { useDateRange } from '../../../hooks/use_date_range';
@@ -33,6 +34,7 @@ import { ConnectionsPanel } from './connections_panel';
 import { EndpointsPanel } from './endpoints_panel';
 import { SlowNetworkLoadCallout } from './slow_network_load_callout';
 import { useMobileNetwork } from './use_mobile_network';
+import { useMobileRequestFilterOptions } from './use_mobile_request_filter_options';
 
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.network.fetchErrorTitle', {
   defaultMessage: 'Could not load the network requests',
@@ -77,11 +79,15 @@ export function MobileNetworkTab({
   const { network, isLoading, error, refresh } = useMobileNetwork(serviceName);
   const { clearFiltersButton } = useMobileFilterState('network');
   const { kuery } = useMobileKuery('network');
+  // The URL's params of the requests, so a new query or range restarts the slow load notice.
+  const { key: requestKey } = useMobileFiltersQuery({ tab: 'network' });
   const {
     options: filterOptions,
+    environments,
     isLoading: areFilterOptionsLoading,
+    error: filterOptionsError,
     refresh: refreshFilterOptions,
-  } = useMobileFilterOptions(serviceName, { withKuery: false });
+  } = useMobileRequestFilterOptions(serviceName);
   const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
   const { start: rangeStart } = useDateRange();
   const { environment } = useEnvironment();
@@ -91,13 +97,15 @@ export function MobileNetworkTab({
   const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
   const queries = useMemo<NetworkTrendQueries>(() => {
     const panelFilters = { serviceName, filters };
-    const options = { environment, indices: toSources(indices.traces) };
+    // The KQL query runs in the charts' ES|QL, after the indices are read, as Discover's link and the
+    // tables apply it: Lens would compile it again with the space's own KQL settings.
+    const options = { environment, indices: toSources(indices.traces), kuery };
     return {
       latency: mobileRequestLatencyTrendQuery(panelFilters, options),
       failureRate: mobileRequestFailureRateTrendQuery(panelFilters, options),
       status: mobileRequestStatusTrendQuery(panelFilters, options),
     };
-  }, [serviceName, filters, environment, indices]);
+  }, [serviceName, filters, environment, indices, kuery]);
   const { refresh: refreshKpis } = kpisState;
   const refreshAll = () => {
     setLastReloadRequestTime(Date.now());
@@ -141,7 +149,6 @@ export function MobileNetworkTab({
             <NetworkTrendsPanel
               serviceName={serviceName}
               queries={queries}
-              kuery={kuery}
               descriptions={TREND_DESCRIPTIONS}
               lastReloadRequestTime={lastReloadRequestTime}
             />
@@ -157,17 +164,30 @@ export function MobileNetworkTab({
 
   return (
     <>
-      {/* The page's filters, which the Network tab shares, and its own KQL query on the request spans. */}
+      {/* The page's filters, which the Network tab shares with their values on its requests, and
+          its own KQL query on the request spans. */}
       <MobileToolbar
         tab="network"
         filterOptions={filterOptions}
-        environments={kpisState.kpis?.environments}
+        environments={environments}
         isLoading={isLoading || areFilterOptionsLoading}
         onRefresh={refreshAll}
       />
       <EuiSpacer size="m" />
       <MobileSummariesCallout status={summariesStatus} rangeStart={rangeStart} />
-      {!error && <SlowNetworkLoadCallout isLoading={isLoading} />}
+      {!error && (
+        <FilterOptionsErrorCallout
+          error={filterOptionsError}
+          isLoading={areFilterOptionsLoading}
+          onRetry={refreshFilterOptions}
+        />
+      )}
+      {!error && (
+        <SlowNetworkLoadCallout
+          isLoading={isLoading}
+          requestKey={`${requestKey}:${lastReloadRequestTime ?? ''}`}
+        />
+      )}
       {!error && (kpisState.kpis?.isPartial || network?.isPartial) && (
         <>
           <KbnWarningCallout

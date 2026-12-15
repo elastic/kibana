@@ -10,7 +10,9 @@ import { DISCOVER_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import { APM_APP_ID } from '@kbn/deeplinks-observability';
 import { TRACE_TIME_MARGIN_MS } from '../../common/trace_time_margin';
 import { traceSpansQuery } from '../../common/trace_esql';
+import { useIndices } from './use_indices';
 import { useKibanaServices } from './use_kibana_services';
+import { useProjectRouting } from './use_project_routing';
 
 interface TraceRequest {
   startTime: string;
@@ -72,7 +74,8 @@ export const useTraceHref = (): ((
  * The link to the spans of a trace in Discover, around the time of the request that made it, in the
  * indices its spans were counted in (or its remote cluster's), or `undefined` when the user can't
  * open Discover. It is where to read a trace APM can't open: APM lists a trace by its transactions,
- * the spans of an OpenTelemetry SDK have none, and it reads this cluster's indices only.
+ * the spans of an OpenTelemetry SDK have none, and it reads this cluster's indices only. Under
+ * cross-project search it carries the space's routing, as the views read with it.
  */
 export const useTraceDiscoverHref = (): ((
   traceId: string | null,
@@ -81,17 +84,22 @@ export const useTraceDiscoverHref = (): ((
   const { share, application } = useKibanaServices();
   const canOpenDiscover = Boolean(application.capabilities.discover_v2?.show);
   const locator = share.url.locators.get(DISCOVER_APP_LOCATOR);
+  const { isCrossProjectSearch } = useIndices();
+  const spaceRouting = useProjectRouting();
+  const projectRouting = isCrossProjectSearch ? spaceRouting : undefined;
 
   return useCallback(
     (traceId, request) => {
       const timeRange = traceTimeRange(request);
       return traceId && timeRange && locator && canOpenDiscover
         ? locator.getRedirectUrl({
-            query: { esql: traceSpansQuery(traceId, request.traceIndices, request.cluster) },
+            query: {
+              esql: traceSpansQuery(traceId, request.traceIndices, request.cluster, projectRouting),
+            },
             timeRange,
           })
         : undefined;
     },
-    [locator, canOpenDiscover]
+    [locator, canOpenDiscover, projectRouting]
   );
 };

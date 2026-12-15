@@ -6,6 +6,7 @@
  */
 
 import type { FacetBucket } from '../sessions';
+import type { MobileFilterOptions } from './mobile';
 import type { NetworkFilterName } from '../tab_facets';
 
 /** One request of a group, to follow into its trace. */
@@ -102,6 +103,13 @@ export interface MobileNetworkResponse {
   connections: MobileConnection[];
   /** Whether the user can't read every traces index the tab reads, so requests may be missing. */
   isPartial: boolean;
+}
+
+/** The filter options and environments of a mobile application's Network tab, counted in requests. */
+export interface MobileRequestFilterOptionsResponse {
+  options: MobileFilterOptions;
+  /** The environments the application's requests were made in over the time range. */
+  environments: string[];
 }
 
 /** The most endpoints the Network tab of a mobile application lists. */

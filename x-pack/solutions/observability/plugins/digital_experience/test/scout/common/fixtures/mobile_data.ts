@@ -903,6 +903,16 @@ const ignoredNetworkSpans = (startMs: number) => {
   ];
 };
 
+/**
+ * The namespace of each Scout config's own requests data stream, so one config's teardown never
+ * deletes the requests of another running on the same cluster.
+ */
+export const NETWORK_DATA_NAMESPACES = { api: 'scoutnetworkapi', ui: 'scoutnetworkui' } as const;
+type NetworkDataNamespace = (typeof NETWORK_DATA_NAMESPACES)[keyof typeof NETWORK_DATA_NAMESPACES];
+
+const networkDataStream = (namespace: NetworkDataNamespace): string =>
+  `traces-generic.otel-${namespace}`;
+
 /** The documents `ingestMobileNetworkData` writes, each with an id of its own. */
 const networkDocuments = (startMs: number) => [
   ...[...networkSpans(startMs), ...urlSpans(startMs)].map((document) => ({
@@ -912,27 +922,33 @@ const networkDocuments = (startMs: number) => [
   ...ignoredNetworkSpans(startMs),
 ];
 
-/** Deletes the requests `ingestMobileNetworkData` writes by their ids, leaving the rest. */
-export const deleteMobileNetworkData = async (esClient: EsClient): Promise<void> => {
-  await esClient.deleteByQuery({
-    index: TRACES_INDEX,
-    query: { ids: { values: networkDocuments(0).map(({ id }) => id) } },
-    refresh: true,
-    ignore_unavailable: true,
-  });
+/** Deletes the namespace's requests data stream, so an interrupted run leaves nothing behind. */
+export const deleteMobileNetworkData = async (
+  esClient: EsClient,
+  namespace: NetworkDataNamespace
+): Promise<void> => {
+  await esClient.indices.deleteDataStream(
+    { name: networkDataStream(namespace) },
+    { ignore: [404] }
+  );
 };
 
 /**
- * Writes the requests of `MOBILE_NETWORK_APP` and `MOBILE_NETWORK_URLS_APP` an hour back, which the
- * Network route reads from the spans, resolving to the start they are offset from.
+ * Writes the requests of `MOBILE_NETWORK_APP` and `MOBILE_NETWORK_URLS_APP` an hour back, in the
+ * namespace's data stream, which the Network route reads from the spans, resolving to the start
+ * they are offset from.
  */
-export const ingestMobileNetworkData = async (esClient: EsClient): Promise<number> => {
+export const ingestMobileNetworkData = async (
+  esClient: EsClient,
+  namespace: NetworkDataNamespace
+): Promise<number> => {
   const startMs = Date.now() - MOBILE_NETWORK_AGE_MS;
-  await deleteMobileNetworkData(esClient);
+  // Data streams only accept `create`, which would keep a leftover document's old body.
+  await deleteMobileNetworkData(esClient, namespace);
   const { errors, items } = await esClient.bulk({
     refresh: 'wait_for',
     operations: networkDocuments(startMs).flatMap(({ id, document }) => [
-      { create: { _index: TRACES_INDEX, _id: id } },
+      { create: { _index: networkDataStream(namespace), _id: id } },
       document,
     ]),
   });

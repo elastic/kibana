@@ -7,18 +7,22 @@
 
 import { useEffect, useState } from 'react';
 
-/** Whether a load has lasted longer than `delayMs`; `false` again once it ends. */
-export const useIsSlowLoad = (isLoading: boolean, delayMs: number): boolean => {
-  const [isSlow, setIsSlow] = useState(false);
+/**
+ * Whether the load of `requestKey` has lasted longer than `delayMs`; `false` again once it ends, and
+ * from the start of a request that replaces it while loading, e.g. for a new query.
+ */
+export const useIsSlowLoad = (isLoading: boolean, delayMs: number, requestKey = ''): boolean => {
+  // The request the delay passed for, so a replacing one starts over without a frame of the last's.
+  const [slowRequest, setSlowRequest] = useState<string>();
 
   useEffect(() => {
-    setIsSlow(false);
     if (!isLoading) {
+      setSlowRequest(undefined);
       return undefined;
     }
-    const timer = setTimeout(() => setIsSlow(true), delayMs);
+    const timer = setTimeout(() => setSlowRequest(requestKey), delayMs);
     return () => clearTimeout(timer);
-  }, [isLoading, delayMs]);
+  }, [isLoading, delayMs, requestKey]);
 
-  return isLoading && isSlow;
+  return isLoading && slowRequest === requestKey;
 };

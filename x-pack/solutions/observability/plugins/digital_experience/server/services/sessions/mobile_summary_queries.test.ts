@@ -104,8 +104,9 @@ describe('mobileSessionSummaryQuery', () => {
   });
 
   it('counts the requests and failures as the Network tab classifies them', () => {
+    // The status 0 is no response: an outcome only with an error span status, as on the Network tab.
     expect(query).toContain(
-      'http_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request AND (TO_LONG(http.response.status_code) IS NOT NULL OR no_response)'
+      'http_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request AND ((TO_LONG(http.response.status_code) IS NOT NULL AND TO_LONG(http.response.status_code) != 0) OR no_response)'
     );
     // A 4xx or 5xx, or an error span without a status; a 200 that errored reading its body is not.
     expect(query).toContain(

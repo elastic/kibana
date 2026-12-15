@@ -205,12 +205,13 @@ const IOS_REPORT_EVALS = [
 
 /**
  * The requests with a known outcome, and the failed ones, as the Network tab classifies them: a
- * 4xx or 5xx status, or no status with an error span status. The browser's summaries count any
- * status of 400 or more, or any error span status, as failed. A filter counts null as false.
+ * 4xx or 5xx status, or no status with an error span status. The status 0 counts as none, as no
+ * response came back. The browser's summaries count any status of 400 or more, or any error span
+ * status, as failed. A filter counts null as false.
  */
 const MOBILE_HTTP_STATUS = `TO_LONG(${HTTP_RESPONSE_STATUS_CODE})`;
 const MOBILE_HTTP_REQUEST_CONDITIONS = {
-  http_request_count: `is_http_request AND (${MOBILE_HTTP_STATUS} IS NOT NULL OR no_response)`,
+  http_request_count: `is_http_request AND ((${MOBILE_HTTP_STATUS} IS NOT NULL AND ${MOBILE_HTTP_STATUS} != 0) OR no_response)`,
   http_failed_request_count: `is_http_request AND ((${MOBILE_HTTP_STATUS} >= 400 AND ${MOBILE_HTTP_STATUS} < 600) OR (no_response AND (${MOBILE_HTTP_STATUS} IS NULL OR ${MOBILE_HTTP_STATUS} == 0)))`,
 };
 

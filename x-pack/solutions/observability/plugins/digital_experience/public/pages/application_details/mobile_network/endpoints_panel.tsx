@@ -169,7 +169,9 @@ export function EndpointsPanel({
       sortable: true,
       ...metricColumnPreset<MobileEndpoint>(),
       render: (count: number) => {
-        return formatNumber(count);
+        return (
+          <span data-test-subj="digitalExperienceMobileNetworkRequests">{formatNumber(count)}</span>
+        );
       },
     },
     {
@@ -258,6 +260,7 @@ export function EndpointsPanel({
           <RequestTraces
             slowestRequest={slowestRequest}
             slowestFailedRequest={slowestFailedRequest}
+            hasOwnSpan
           />
         );
       },

@@ -20,7 +20,11 @@ import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { SampleRequest } from '../../../../common/types/network';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, NETWORK_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
-import { NOT_IN_APM_REASON, NO_BACKEND_REASONS } from '../../../utils/trace_messages';
+import {
+  NOT_IN_APM_REASON,
+  NO_BACKEND_REASONS,
+  REMOTE_CLUSTER_REASON,
+} from '../../../utils/trace_messages';
 
 const SLOWEST_LABEL = i18n.translate('xpack.digitalExperience.network.httpRequests.slowestTrace', {
   defaultMessage: 'Slowest',
@@ -55,19 +59,32 @@ const failedDescription = (backendSpanCount: number | null) =>
         values: { count: backendSpanCount },
       });
 
-const slowestDiscoverDescription = (backendSpanCount: number) =>
+const slowestDiscoverDescription = (backendSpanCount: number, reason: string) =>
   i18n.translate('xpack.digitalExperience.network.httpRequests.slowestTraceDiscoverDescription', {
     defaultMessage:
       'View the spans of the slowest request in Discover, with {count, plural, one {# backend span} other {# backend spans}}. {reason}',
-    values: { count: backendSpanCount, reason: NOT_IN_APM_REASON },
+    values: { count: backendSpanCount, reason },
   });
 
-const failedDiscoverDescription = (backendSpanCount: number) =>
+const failedDiscoverDescription = (backendSpanCount: number, reason: string) =>
   i18n.translate('xpack.digitalExperience.network.httpRequests.failedTraceDiscoverDescription', {
     defaultMessage:
       'View the spans of the slowest failed request in Discover, with {count, plural, one {# backend span} other {# backend spans}}. {reason}',
-    values: { count: backendSpanCount, reason: NOT_IN_APM_REASON },
+    values: { count: backendSpanCount, reason },
   });
+
+const SLOWEST_SPAN_DISCOVER_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.network.httpRequests.slowestSpanDiscoverDescription',
+  { defaultMessage: "View the slowest request's span in Discover; no backend spans in its trace" }
+);
+
+const FAILED_SPAN_DISCOVER_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.network.httpRequests.failedSpanDiscoverDescription',
+  {
+    defaultMessage:
+      "View the slowest failed request's span in Discover; no backend spans in its trace",
+  }
+);
 
 const SLOWEST_NO_BACKEND = i18n.translate(
   'xpack.digitalExperience.network.httpRequests.slowestNoBackend',
@@ -84,6 +101,7 @@ const TRACE_KINDS = {
     label: SLOWEST_LABEL,
     description: slowestDescription,
     discoverDescription: slowestDiscoverDescription,
+    spanDiscoverDescription: SLOWEST_SPAN_DISCOVER_DESCRIPTION,
     noBackend: SLOWEST_NO_BACKEND,
     linkTestSubj: 'digitalExperienceNetworkSlowestTraceLink',
     discoverTestSubj: 'digitalExperienceNetworkSlowestDiscoverLink',
@@ -93,6 +111,7 @@ const TRACE_KINDS = {
     label: FAILED_LABEL,
     description: failedDescription,
     discoverDescription: failedDiscoverDescription,
+    spanDiscoverDescription: FAILED_SPAN_DISCOVER_DESCRIPTION,
     noBackend: FAILED_NO_BACKEND,
     linkTestSubj: 'digitalExperienceNetworkFailedTraceLink',
     discoverTestSubj: 'digitalExperienceNetworkFailedDiscoverLink',
@@ -103,16 +122,18 @@ const TRACE_KINDS = {
 /**
  * One request's trace: a link to it in APM, or, when no service but the browser reported a span for
  * it, the reason there is nothing to open. A trace APM has no transaction of, or of a remote
- * cluster, is read in Discover instead. A request of this cluster whose spans could not be counted
- * links to APM like one that has some, and nothing shows where the user can't open what it would
- * link to.
+ * cluster, is read in Discover instead, and so is the request's own span without backend spans
+ * where `hasOwnSpan`. A request of this cluster whose spans could not be counted links to APM like
+ * one that has some, and nothing shows where the user can't open what it would link to.
  */
 function RequestTrace({
   kind,
   request,
+  hasOwnSpan,
 }: {
   kind: keyof typeof TRACE_KINDS;
   request: SampleRequest | null;
+  hasOwnSpan: boolean;
 }) {
   const toTraceHref = useTraceHref();
   const toDiscoverHref = useTraceDiscoverHref();
@@ -123,6 +144,7 @@ function RequestTrace({
     label,
     description,
     discoverDescription,
+    spanDiscoverDescription,
     noBackend,
     linkTestSubj,
     discoverTestSubj,
@@ -130,6 +152,30 @@ function RequestTrace({
   } = TRACE_KINDS[kind];
   const { traceId, backendSpanCount, openableInApm } = request;
   const apmHref = toTraceHref(traceId, request);
+  const discoverLink = (href: string, discoverLabel: string) => (
+    <EuiFlexItem grow={false}>
+      <EuiButtonEmpty
+        size="xs"
+        iconType="productDiscover"
+        href={href}
+        aria-label={discoverLabel}
+        title={discoverLabel}
+        data-test-subj={discoverTestSubj}
+        {...getEbtProps({
+          action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
+          element: NETWORK_EBT_ELEMENTS.TRACE_DISCOVER_LINK,
+        })}
+      >
+        {label}
+      </EuiButtonEmpty>
+    </EuiFlexItem>
+  );
+
+  // The app's own span is still there to read, e.g. a mobile request to an uninstrumented API.
+  const spanHref = backendSpanCount === 0 && hasOwnSpan && toDiscoverHref(traceId, request);
+  if (spanHref) {
+    return discoverLink(spanHref, spanDiscoverDescription);
+  }
 
   if (backendSpanCount === 0) {
     if (!apmHref) {
@@ -160,25 +206,11 @@ function RequestTrace({
     if (!discoverHref) {
       return null;
     }
-    const discoverLabel =
-      backendSpanCount === null ? description(null) : discoverDescription(backendSpanCount);
-    return (
-      <EuiFlexItem grow={false}>
-        <EuiButtonEmpty
-          size="xs"
-          iconType="productDiscover"
-          href={discoverHref}
-          aria-label={discoverLabel}
-          title={discoverLabel}
-          data-test-subj={discoverTestSubj}
-          {...getEbtProps({
-            action: DIGITAL_EXPERIENCE_EBT_ACTIONS.OPEN_IN_DISCOVER,
-            element: NETWORK_EBT_ELEMENTS.TRACE_DISCOVER_LINK,
-          })}
-        >
-          {label}
-        </EuiButtonEmpty>
-      </EuiFlexItem>
+    // A remote trace APM could open is read in Discover for its cluster, not for a transaction.
+    const reason = openableInApm === false ? NOT_IN_APM_REASON : REMOTE_CLUSTER_REASON;
+    return discoverLink(
+      discoverHref,
+      backendSpanCount === null ? description(null) : discoverDescription(backendSpanCount, reason)
     );
   }
 
@@ -213,17 +245,23 @@ function RequestTrace({
 export function RequestTraces({
   slowestRequest,
   slowestFailedRequest,
+  hasOwnSpan = false,
 }: {
   slowestRequest: SampleRequest | null;
   slowestFailedRequest: SampleRequest | null;
+  /**
+   * Whether the request's own span is worth opening without backend spans, e.g. a mobile app's
+   * request to an uninstrumented API; the browser's tab keeps its marker.
+   */
+  hasOwnSpan?: boolean;
 }) {
   if (!slowestRequest && !slowestFailedRequest) {
     return <EmptyCellValue />;
   }
   return (
     <EuiFlexGroup gutterSize="xs" responsive={false} wrap={false} alignItems="center">
-      <RequestTrace kind="slowest" request={slowestRequest} />
-      <RequestTrace kind="failed" request={slowestFailedRequest} />
+      <RequestTrace kind="slowest" request={slowestRequest} hasOwnSpan={hasOwnSpan} />
+      <RequestTrace kind="failed" request={slowestFailedRequest} hasOwnSpan={hasOwnSpan} />
     </EuiFlexGroup>
   );
 }

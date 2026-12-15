@@ -26,7 +26,7 @@ import {
 } from '../../../ebt_constants';
 import { MobileOnboardingPrompt } from '../../../components/mobile_onboarding_prompt';
 import { MobileUnreadableDataPrompt } from '../../../components/mobile_unreadable_data_prompt';
-import { LoadErrorPrompt, RETRY_LABEL } from '../../../components/load_error_prompt';
+import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useDateRange } from '../../../hooks/use_date_range';
 import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
@@ -54,7 +54,6 @@ import { START_TYPE_LIST, type StartType } from '../../../../common/mobile/app_s
 import { toMobileAlertScope } from '../../../../common/mobile/mobile_filters';
 import type { MobileKpisResponse } from '../../../../common/types/mobile';
 import { formatDurationMs } from '../../../utils/format_duration';
-import { httpErrorMessage } from '../../../utils/http_error_message';
 import { APP_START_TITLES, NO_APP_STARTS_LABEL, appStartTooltip } from './app_start_labels';
 import { Performance } from './performance/performance';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
@@ -67,6 +66,7 @@ import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { MobileToolbar, useMobileFilterState } from './mobile_toolbar';
 import { useMobileKuery } from './use_mobile_kuery';
 import { MobileSummariesCallout } from './mobile_summaries_callout';
+import { FilterOptionsErrorCallout } from './filter_options_error_callout';
 import { useMobileFilterOptions } from './use_mobile_filter_options';
 import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 import type { MobileKpisState } from './use_mobile_kpis';
@@ -241,11 +241,6 @@ const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.loadErro
   defaultMessage: 'Could not load the mobile application',
 });
 
-const FILTER_OPTIONS_ERROR_TITLE = i18n.translate(
-  'xpack.digitalExperience.mobile.filterOptionsError',
-  { defaultMessage: "Couldn't load the values to filter by, so the filters have none to pick" }
-);
-
 const PARTIAL_ACCESS_TITLE = i18n.translate('xpack.digitalExperience.mobile.partialAccess', {
   defaultMessage:
     "You can't read all of the mobile indices, so these values may be missing some data. Ask an administrator for read access to them.",
@@ -385,23 +380,12 @@ export function MobileOverview({
         rangeStart={rangeStart}
         hasNoComparison={isComparing && currentKpis?.sessions.previous === null}
       />
-      {!errorPrompt && filterOptionsError && !areFilterOptionsLoading && (
-        <>
-          <KbnWarningCallout
-            data-test-subj="digitalExperienceMobileFilterOptionsError"
-            size="s"
-            title={FILTER_OPTIONS_ERROR_TITLE}
-            text={httpErrorMessage(filterOptionsError)}
-            actionProps={{
-              primary: {
-                children: RETRY_LABEL,
-                onClick: refreshFilterOptions,
-                'data-test-subj': 'digitalExperienceMobileFilterOptionsRetry',
-              },
-            }}
-          />
-          <EuiSpacer size="m" />
-        </>
+      {!errorPrompt && (
+        <FilterOptionsErrorCallout
+          error={filterOptionsError}
+          isLoading={areFilterOptionsLoading}
+          onRetry={refreshFilterOptions}
+        />
       )}
       {!errorPrompt && !hasNoData && currentKpis?.isPartial && (
         <>

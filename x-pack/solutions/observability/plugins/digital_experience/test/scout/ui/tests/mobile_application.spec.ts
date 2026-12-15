@@ -373,14 +373,21 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       const { orders, search } = MOBILE_NETWORK_EXPECTED;
       const rows = digitalExperience.mobileNetworkEndpoints.getByRole('row');
 
+      const searchRequests = rows
+        .filter({ hasText: search.endpoint })
+        .getByTestId('digitalExperienceMobileNetworkRequests');
+      await expect(searchRequests).toHaveText(String(search.count));
+
       await digitalExperience.submitOverviewKuery(`attributes.url.path : "${search.endpoint}"`);
 
       await expect(page).toHaveURL(/networkKuery=/);
       await expect(page).not.toHaveURL(/[?&]kuery=/);
+      // Only iOS sends `url.path`, so the loaded result has its requests alone, and no orders.
+      await expect(searchRequests).toHaveText(String(search.iosCount));
       await expect(rows.filter({ hasText: orders.endpoint })).toHaveCount(0);
-      await expect(rows.filter({ hasText: search.endpoint })).toHaveCount(1);
 
       await digitalExperience.submitOverviewKuery('');
+      await expect(searchRequests).toHaveText(String(search.count));
       await expect(rows.filter({ hasText: orders.endpoint })).toHaveCount(1);
     });
 

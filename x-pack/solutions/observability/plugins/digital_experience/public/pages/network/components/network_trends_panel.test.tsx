@@ -191,16 +191,9 @@ describe('NetworkTrendsPanel', () => {
     expect(lastProps().projectRouting).toBe('_alias:*');
   });
 
-  it('gives Lens the KQL query it is given, or none', () => {
+  it('gives Lens no KQL query, as the charts carry theirs in their ES|QL', () => {
     renderPanel();
     expect(lastProps().query).toEqual({ language: 'kuery', query: '' });
-
-    render(
-      <EuiProvider>
-        <NetworkTrendsPanel serviceName="shop" kuery='host : "api.example.com"' />
-      </EuiProvider>
-    );
-    expect(lastProps().query).toEqual({ language: 'kuery', query: 'host : "api.example.com"' });
   });
 
   it('is left out where Lens is disabled', () => {

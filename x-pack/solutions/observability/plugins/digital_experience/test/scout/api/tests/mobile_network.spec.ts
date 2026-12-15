@@ -9,11 +9,16 @@ import { apiTest, type ApiClientFixture } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import { OTEL_TRACES_INDEX } from '../../../../common/otel_data';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../../common/sessions';
-import type { MobileEndpoint, MobileNetworkResponse } from '../../../../common/types/network';
+import type {
+  MobileEndpoint,
+  MobileNetworkResponse,
+  MobileRequestFilterOptionsResponse,
+} from '../../../../common/types/network';
 import {
   deleteMobileNetworkData,
   ingestMobileNetworkData,
   MOBILE_APPS,
+  NETWORK_DATA_NAMESPACES,
   MOBILE_NETWORK_APP,
   MOBILE_NETWORK_EXPECTED,
   MOBILE_NETWORK_HOST,
@@ -27,7 +32,13 @@ import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
-const { COMMON_HEADERS, TIME_RANGE, createRole, mobileNetworkPath } = testData;
+const {
+  COMMON_HEADERS,
+  TIME_RANGE,
+  createRole,
+  mobileNetworkFilterOptionsPath,
+  mobileNetworkPath,
+} = testData;
 const { search, reports, orders } = MOBILE_NETWORK_EXPECTED;
 
 const readOnly = (names: string[]) => ({
@@ -63,12 +74,12 @@ apiTest.describe('Digital Experience mobile network API', { tag: DIGITAL_EXPERIE
 
   apiTest.beforeAll(async ({ apiServices, esClient }) => {
     await apiServices.core.settings(FLAG_ON_OVERRIDE);
-    startMs = await ingestMobileNetworkData(esClient);
+    startMs = await ingestMobileNetworkData(esClient, NETWORK_DATA_NAMESPACES.api);
   });
 
   apiTest.afterAll(async ({ apiServices, esClient }) => {
     await apiServices.core.settings(FLAG_RESET_OVERRIDE);
-    await deleteMobileNetworkData(esClient);
+    await deleteMobileNetworkData(esClient, NETWORK_DATA_NAMESPACES.api);
   });
 
   /** An hour either side of the fixture's requests. */
@@ -296,6 +307,34 @@ apiTest.describe('Digital Experience mobile network API', { tag: DIGITAL_EXPERIE
         expect(connection.p95Ms).toBe(expected.p95Ms);
         expect(connection.failureRate).toBeCloseTo(expected.failureRate);
       });
+    }
+  );
+
+  apiTest(
+    "lists the network filter's values with their requests, a selected one keeping the others",
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+      const { connections } = MOBILE_NETWORK_EXPECTED;
+      const requestsOn = (connectionType: string) =>
+        connections
+          .filter((connection) => connection.connectionType === connectionType)
+          .reduce((total, { count }) => total + count, 0);
+
+      const response = await apiClient.get(
+        mobileNetworkFilterOptionsPath(MOBILE_NETWORK_APP, {
+          ...fixtureRange(),
+          filters: mobileFilters({ network: ['cell'] }),
+        }),
+        { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+      );
+
+      expect(response).toHaveStatusCode(200);
+      const { options } = response.body as MobileRequestFilterOptionsResponse;
+      // Each request's own connection, counted once per span, as the Connections table counts it.
+      expect(options.network).toStrictEqual([
+        { key: 'wifi', count: requestsOn('wifi') },
+        { key: 'cell', count: requestsOn('cell') },
+      ]);
     }
   );
 

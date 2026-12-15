@@ -11,7 +11,7 @@ import type { MobileApplicationTabId } from '../types/applications';
 import { crashEventsInDiscoverRange, type CrashGroupKind } from './crash_groups';
 import { mobilePanelCrashedQuery } from './crash_rate';
 import { withEnvironment, type MobilePanelFilters } from './filters';
-import { resultColumn } from './fields';
+import { mobileColumn, resultColumn } from './fields';
 import { mobileHttpRequests } from './network';
 import { mobileSessionDocuments } from './session_events';
 
@@ -69,10 +69,12 @@ export const mobileCrashesDiscoverEsql = (
   );
 
 /**
- * The ES|QL that Discover opens for the Network tab: the HTTP requests it counts, with their
- * method, host, endpoint and failure classes, newest first, over Discover's time range, with the
- * values written into the text. It reads this cluster's traces, as Discover's other links do, and
- * the tab's KQL query, which is on the same span fields.
+ * The ES|QL that Discover opens for the Network tab: the span of each HTTP request it counts, with
+ * their method, host, endpoint and failure classes, newest first, over Discover's time range, with
+ * the values written into the text. It reads this cluster's traces, as Discover's other links do,
+ * and the tab's KQL query, which is on the same span fields. Spans, not requests: a span the SDK
+ * exported twice is listed twice, where the tab counts it once; one without a span id is left out,
+ * as the tab can't count it.
  */
 export const mobileNetworkDiscoverEsql = (
   filters: MobilePanelFilters,
@@ -80,7 +82,8 @@ export const mobileNetworkDiscoverEsql = (
 ): string =>
   printForDiscover(
     mobileHttpRequests(filters, { environment, indices: [OTEL_TRACES_INDEX], kuery })
-      .pipe`WHERE ${inDiscoverTimeRange()}`.pipe`SORT @timestamp DESC`,
+      .pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL AND ${inDiscoverTimeRange()}`
+      .pipe`SORT @timestamp DESC`,
     projectRouting
   );
 

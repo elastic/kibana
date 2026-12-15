@@ -24,6 +24,7 @@ import { getMobileFreezeRates } from './get_mobile_freeze_rates';
 import { getMobileFreezes } from './get_mobile_freezes';
 import { getMobileKpis } from './get_mobile_kpis';
 import { getMobileNetwork } from './get_mobile_network';
+import { getMobileRequestFilterOptions } from './get_mobile_request_filter_options';
 import { getMobileReleases } from './get_mobile_releases';
 import {
   MOBILE_APP_STARTS_ENDPOINT,
@@ -33,6 +34,7 @@ import {
   MOBILE_FREEZES_ENDPOINT,
   MOBILE_KPIS_ENDPOINT,
   MOBILE_NETWORK_ENDPOINT,
+  MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT,
   MOBILE_RELEASES_ENDPOINT,
   mobileRouteRepository,
 } from './route';
@@ -40,6 +42,7 @@ import {
 jest.mock('./get_mobile_kpis');
 jest.mock('./get_mobile_filter_options');
 jest.mock('./get_mobile_network');
+jest.mock('./get_mobile_request_filter_options');
 jest.mock('./get_mobile_releases');
 jest.mock('./get_mobile_app_starts');
 jest.mock('./get_mobile_crash_rate');
@@ -463,6 +466,56 @@ describe('mobile filter options route', () => {
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',
+      })
+    );
+  });
+});
+
+describe('mobile Network filter options route', () => {
+  const RESPONSE = {
+    options: {
+      release: [],
+      os: [],
+      osVersion: [],
+      device: [],
+      network: [{ key: 'wifi', count: 7 }],
+      country: [{ key: 'FR', count: 7 }],
+    },
+    environments: ['production'],
+  };
+
+  it("reads the options from the space's traces, with the filters and the tab's KQL query", async () => {
+    jest.mocked(getMobileRequestFilterOptions).mockResolvedValue(RESPONSE);
+    const { handler } = mobileRouteRepository[MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT];
+
+    const response = await (handler as unknown as (resources: unknown) => Promise<unknown>)(
+      createResources({
+        start: START,
+        end: END,
+        environment: 'production',
+        filters: filtersParamOf('iOS', '1.2.3'),
+        kuery: 'attributes.server.address : "api.example.com"',
+      })
+    );
+
+    expect(response).toEqual(RESPONSE);
+    expect(jest.mocked(getMobileRequestFilterOptions)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indices: [OTEL_TRACES_INDEX],
+        filters: {
+          serviceName: 'shop-mobile',
+          filters: filtersOf('iOS', '1.2.3'),
+          kuery: expect.any(Object),
+        },
+        start: Date.parse(START),
+        end: Date.parse(END),
+        environment: 'production',
+      })
+    );
+    expect(mobileRouteRepository[MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT]).toEqual(
+      expect.objectContaining({
+        options: APPLICATION_TAB_ROUTE_OPTIONS,
+        security: APPLICATION_TAB_ROUTE_SECURITY,
       })
     );
   });

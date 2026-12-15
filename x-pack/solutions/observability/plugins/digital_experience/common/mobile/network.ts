@@ -24,7 +24,13 @@ import {
   nonEmptyOr,
   resultColumn,
 } from './fields';
-import { mobilePanelQuery, withEnvironment, type MobilePanelFilters } from './filters';
+import {
+  MOBILE_FILTER_VALUES,
+  mobilePanelQuery,
+  withEnvironment,
+  type MobilePanelFilters,
+} from './filters';
+import type { MobileFilterName } from './mobile_filters';
 
 /**
  * A path segment that is an identifier, not a name: all digits, a UUID, 16 or more hex characters,
@@ -417,3 +423,38 @@ export const mobileRequestStatusTrendQuery = (
       ${esql.col(noResponse)} = COUNT(*) WHERE is_network_failure
       BY ${esql.col(time)} = ${timeBucket()}`
   );
+
+/**
+ * The column of `mobileRequestFilterSource` each page filter's options are read from, named as the
+ * session summaries' filter fields are mapped.
+ */
+export const MOBILE_REQUEST_FILTER_COLUMNS: Readonly<Record<MobileFilterName, string>> = {
+  release: 'request_release',
+  os: 'request_os',
+  osVersion: 'request_os_version',
+  device: 'request_device',
+  network: 'request_network',
+  country: 'request_country',
+};
+
+/**
+ * The app's HTTP requests, each once by its trace and span ids as `requestsPerSpan` counts them,
+ * with the values the page's filters match on each request: the source of the Network tab's
+ * filter options, so a value is listed when a request has it, not when a session ended on it. The
+ * OS version is the raw one, which the options query reads its major from.
+ */
+export const mobileRequestFilterSource = (
+  filters: MobilePanelFilters,
+  options: MobileRequestOptions
+): ComposerQuery => {
+  const { release, os, osVersion, device, network, country } = MOBILE_REQUEST_FILTER_COLUMNS;
+  return mobileHttpRequests(filters, options).pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`
+    .pipe`STATS
+      ${esql.col(release)} = MAX(${MOBILE_FILTER_VALUES.release()}),
+      ${esql.col(os)} = MAX(${MOBILE_FILTER_VALUES.os()}),
+      ${esql.col(osVersion)} = MAX(${mobileColumn('osVersion')}),
+      ${esql.col(device)} = MAX(${MOBILE_FILTER_VALUES.device()}),
+      ${esql.col(network)} = MAX(${MOBILE_FILTER_VALUES.network()}),
+      ${esql.col(country)} = MAX(${MOBILE_FILTER_VALUES.country()})
+      BY trace_id = ${mobileColumn('traceId')}, span_id = ${mobileColumn('spanId')}`;
+};

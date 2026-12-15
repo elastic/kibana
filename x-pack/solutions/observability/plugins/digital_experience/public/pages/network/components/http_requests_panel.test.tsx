@@ -265,6 +265,30 @@ describe('HttpRequestsPanel', () => {
     );
   });
 
+  it("says a remote cluster's trace APM could open is in Discover for its cluster, not for a transaction", () => {
+    renderPanel([
+      {
+        ...REQUESTS[0],
+        slowestRequest: { ...SLOWEST, cluster: 'eu-west' },
+        slowestFailedRequest: null,
+      },
+    ]);
+
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestDiscoverLink')).toHaveAttribute(
+      'aria-label',
+      "View the spans of the slowest request in Discover, with 3 backend spans. It was read from a remote cluster, and APM reads this cluster's traces only."
+    );
+  });
+
+  it('keeps the browser marker, not a Discover link, for a trace without backend spans', () => {
+    renderPanel([{ ...REQUESTS[0], slowestRequest: { ...SLOWEST, backendSpanCount: 0 } }]);
+
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestNoBackend')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestDiscoverLink')
+    ).not.toBeInTheDocument();
+  });
+
   it('links a trace to APM when it is not known whether APM can open it', () => {
     renderPanel([{ ...REQUESTS[0], slowestRequest: { ...SLOWEST, openableInApm: null } }]);
 
