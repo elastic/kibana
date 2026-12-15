@@ -37718,6 +37718,7 @@ paths:
       summary: Get actions state
       tags:
         - Security Endpoint Management API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -38743,6 +38744,7 @@ paths:
       summary: Initialize the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -38809,6 +38811,7 @@ paths:
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
