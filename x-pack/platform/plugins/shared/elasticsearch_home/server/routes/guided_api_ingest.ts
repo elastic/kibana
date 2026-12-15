@@ -16,9 +16,7 @@ export const registerGuidedApiIngestRoute = (router: IRouter, logger: Logger) =>
       path: GUIDED_API_INGEST_PATH,
       validate: false,
       security: {
-        authz: AuthzDisabled.fromReason(
-          "Creates one fixed example index as the current user. Elasticsearch enforces the caller's index privileges."
-        ),
+        authz: AuthzDisabled.delegateToESClient,
       },
     },
     async (context, _request, response) => {
@@ -26,7 +24,22 @@ export const registerGuidedApiIngestRoute = (router: IRouter, logger: Logger) =>
 
       try {
         const client = (await context.core).elasticsearch.client.asCurrentUser;
-        if (!(await client.indices.exists({ index: indexName }))) {
+        if (await client.indices.exists({ index: indexName })) {
+          const { [indexName]: existingIndex } = await client.indices.getMapping({
+            index: indexName,
+          });
+          const properties = existingIndex?.mappings.properties;
+          if (
+            properties?.semantic_content?.type !== 'semantic_text' ||
+            properties?.content?.type !== 'text'
+          ) {
+            return response.conflict({
+              body: {
+                message: `An index named ${indexName} already exists with different mappings. Delete it, then run the example again.`,
+              },
+            });
+          }
+        } else {
           await client.indices.create({ index: indexName, mappings });
         }
 
@@ -39,10 +52,7 @@ export const registerGuidedApiIngestRoute = (router: IRouter, logger: Logger) =>
         const result = await client.bulk({
           index: indexName,
           refresh: 'wait_for',
-          operations: documents.flatMap((document, position) => [
-            { index: { _id: `example-${position + 1}` } },
-            document,
-          ]),
+          operations: documents.flatMap(({ id, source }) => [{ index: { _id: id } }, source]),
         });
 
         if (result.errors) {

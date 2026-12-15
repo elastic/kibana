@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { GuidedApiSampleData } from '../../common/guided_api_sample_data';
+import type {
+  GuidedApiSampleData,
+  GuidedApiSampleDocument,
+} from '../../common/guided_api_sample_data';
 
 export const URL_PLACEHOLDER = 'https://your-elasticsearch-url';
 export const API_KEY_PLACEHOLDER = 'YOUR_API_KEY';
@@ -27,8 +30,8 @@ export const formatFloatVector = (vector: readonly number[]): string =>
   vector.map((value) => `${value}f`).join(', ');
 
 /** A bulk request body that indexes each document, as NDJSON lines. */
-export const consoleBulk = (documents: ReadonlyArray<Record<string, unknown>>): string =>
-  documents.map((document) => `{ "index": {} }\n${JSON.stringify(document)}`).join('\n');
+export const consoleBulk = (documents: readonly GuidedApiSampleDocument[]): string =>
+  documents.map(({ source }) => `{ "index": {} }\n${JSON.stringify(source)}`).join('\n');
 
 /** Substitutes the deployment endpoint into a snippet. The API key stays a placeholder. */
 export const fillSnippet = (snippet: string, elasticsearchUrl: string): string =>

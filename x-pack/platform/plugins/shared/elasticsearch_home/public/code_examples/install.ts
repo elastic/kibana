@@ -25,7 +25,11 @@ export const INSTALL_COMMANDS: Partial<Record<Language, InstallCommand>> = {
 </dependency>`,
   },
   go: { syntax: 'bash', command: 'go get github.com/elastic/go-elasticsearch/v9@latest' },
-  rust: { syntax: 'bash', command: 'cargo add elasticsearch' },
+  rust: {
+    syntax: 'bash',
+    command: `cargo add elasticsearch serde_json
+cargo add tokio --features full`,
+  },
   csharp: { syntax: 'bash', command: 'dotnet add package Elastic.Clients.Elasticsearch' },
   ruby: { syntax: 'bash', command: 'gem install elasticsearch' },
 };

@@ -12,10 +12,16 @@ export const DENSE_INDEX_NAME = 'my_dense_vectors';
 
 export type GuidedApiMethod = 'generate' | 'store';
 
+export interface GuidedApiSampleDocument {
+  /** The document ID Run indexes under. The code examples leave it out. */
+  id: string;
+  source: Record<string, unknown>;
+}
+
 export interface GuidedApiSampleData {
   indexName: string;
   mappings: MappingTypeMapping;
-  documents: Array<Record<string, unknown>>;
+  documents: GuidedApiSampleDocument[];
 }
 
 export const YELLOWSTONE =
@@ -39,7 +45,11 @@ export const GUIDED_API_SAMPLE_DATA: Record<GuidedApiMethod, GuidedApiSampleData
         semantic_content: { type: 'semantic_text' },
       },
     },
-    documents: [{ content: YELLOWSTONE }, { content: YOSEMITE }, { content: ROCKY }],
+    documents: [
+      { id: 'Yellowstone National Park', source: { content: YELLOWSTONE } },
+      { id: 'Yosemite National Park', source: { content: YOSEMITE } },
+      { id: 'Rocky Mountain National Park', source: { content: ROCKY } },
+    ],
   },
   store: {
     indexName: DENSE_INDEX_NAME,
@@ -50,9 +60,12 @@ export const GUIDED_API_SAMPLE_DATA: Record<GuidedApiMethod, GuidedApiSampleData
       },
     },
     documents: [
-      { text: YELLOWSTONE, vector: YELLOWSTONE_VECTOR },
-      { text: YOSEMITE, vector: YOSEMITE_VECTOR },
-      { text: ROCKY, vector: ROCKY_VECTOR },
+      {
+        id: 'Yellowstone National Park',
+        source: { text: YELLOWSTONE, vector: YELLOWSTONE_VECTOR },
+      },
+      { id: 'Yosemite National Park', source: { text: YOSEMITE, vector: YOSEMITE_VECTOR } },
+      { id: 'Rocky Mountain National Park', source: { text: ROCKY, vector: ROCKY_VECTOR } },
     ],
   },
 };

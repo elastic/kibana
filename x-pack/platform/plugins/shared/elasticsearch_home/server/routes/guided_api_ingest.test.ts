@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
 import {
   coreMock,
   elasticsearchServiceMock,
@@ -17,14 +18,17 @@ import { registerGuidedApiIngestRoute } from './guided_api_ingest';
 
 describe('registerGuidedApiIngestRoute', () => {
   const { indexName, mappings, documents } = GUIDED_API_SAMPLE_DATA.generate;
-  const exampleIds = ['example-1', 'example-2', 'example-3'];
   const loadExampleDocuments = {
     index: indexName,
     refresh: 'wait_for',
-    operations: documents.flatMap((document, position) => [
-      { index: { _id: exampleIds[position] } },
-      document,
-    ]),
+    operations: [
+      { index: { _id: 'Yellowstone National Park' } },
+      documents[0].source,
+      { index: { _id: 'Yosemite National Park' } },
+      documents[1].source,
+      { index: { _id: 'Rocky Mountain National Park' } },
+      documents[2].source,
+    ],
   };
   let router: ReturnType<typeof httpServiceMock.createRouter>;
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
@@ -35,6 +39,13 @@ describe('registerGuidedApiIngestRoute', () => {
       count,
       _shards: { total: 1, successful: 1, failed: 0 },
     });
+
+  const mockExistingIndex = (existingMappings: MappingTypeMapping = mappings) => {
+    esClient.asCurrentUser.indices.exists.mockResolvedValue(true);
+    esClient.asCurrentUser.indices.getMapping.mockResolvedValue({
+      [indexName]: { mappings: existingMappings },
+    });
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -70,7 +81,7 @@ describe('registerGuidedApiIngestRoute', () => {
   });
 
   it('leaves an index that already holds the documents untouched', async () => {
-    esClient.asCurrentUser.indices.exists.mockResolvedValue(true);
+    mockExistingIndex();
     mockDocumentCount(documents.length);
 
     const response = await runHandler();
@@ -81,7 +92,7 @@ describe('registerGuidedApiIngestRoute', () => {
   });
 
   it('loads the example documents into an existing index that holds fewer', async () => {
-    esClient.asCurrentUser.indices.exists.mockResolvedValue(true);
+    mockExistingIndex();
     mockDocumentCount(documents.length - 1);
 
     const response = await runHandler();
@@ -89,6 +100,32 @@ describe('registerGuidedApiIngestRoute', () => {
     expect(esClient.asCurrentUser.indices.create).not.toHaveBeenCalled();
     expect(esClient.asCurrentUser.bulk).toHaveBeenCalledWith(loadExampleDocuments);
     expect(response.ok).toHaveBeenCalledWith({ body: { indexName } });
+  });
+
+  it.each<[string, MappingTypeMapping]>([
+    ['has no semantic field', { properties: { content: { type: 'text' } } }],
+    [
+      'has a content field that is not text',
+      {
+        properties: {
+          content: { type: 'keyword' },
+          semantic_content: { type: 'semantic_text' },
+        },
+      },
+    ],
+  ])('rejects an existing index that %s', async (_description, existingMappings) => {
+    mockExistingIndex(existingMappings);
+    mockDocumentCount(documents.length);
+
+    const response = await runHandler();
+
+    expect(response.conflict).toHaveBeenCalledWith({
+      body: {
+        message: `An index named ${indexName} already exists with different mappings. Delete it, then run the example again.`,
+      },
+    });
+    expect(esClient.asCurrentUser.bulk).not.toHaveBeenCalled();
+    expect(response.ok).not.toHaveBeenCalled();
   });
 
   it('reports the document error when bulk indexing reports item errors', async () => {
