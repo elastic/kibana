@@ -583,12 +583,12 @@ describe('When rendering the StorageProvidersLayout', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('should warn under a destination field that exports will go to the new destination only while it is changed', async () => {
+    it('should warn under a destination field that pending exports can fail, only while it is changed', async () => {
       await render([
         createProvider('azure-1', { service_url: 'https://acct1.blob.core.windows.net' }),
       ]);
       const warning =
-        "Exports that haven't uploaded yet will use the new destination. If the storage account or container changed, they'll fail and need to be run again.";
+        "If the storage account or container changed, exports that haven't uploaded yet will fail and need to be run again.";
       const destinationFields = {
         accountName: ['storageProviderFlyout-accountNameInput', 'acct2', 'acct1'],
         container: ['storageProviderFlyout-containerInput', 'other-dumps', 'dumps'],
