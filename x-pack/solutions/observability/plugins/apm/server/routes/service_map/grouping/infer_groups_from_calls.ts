@@ -21,7 +21,7 @@ import {
 } from './constants';
 import { detectCommunities } from './detect_communities';
 import type { WeightedEdge } from './types';
-import { edgesBetween, groupSizes } from './utils';
+import { computeGroupingModularity, edgesBetween, groupSizes } from './utils';
 
 interface Run {
   groups: Map<string, number>;
@@ -178,7 +178,7 @@ function measureRun({
     groups,
     groupCount: sizes.size,
     largest: maxOf(sizes.values()),
-    modularity: modularityOf({ groups, edges }),
+    modularity: computeGroupingModularity({ groups, edges }),
     selfContained: selfContainedShare({ groups, edges }),
     inTinyParts: tinyPartShare(groups),
   };
@@ -215,40 +215,6 @@ function tinyPartShare(groups: ReadonlyMap<string, number>): number {
     }
   }
   return inTiny / groups.size;
-}
-
-/** Newman modularity at resolution 1: how much more weight stays inside groups than chance gives. */
-function modularityOf({
-  groups,
-  edges,
-}: {
-  groups: ReadonlyMap<string, number>;
-  edges: readonly WeightedEdge[];
-}): number {
-  let total = 0;
-  let inside = 0;
-  const groupDegree = new Map<number, number>();
-  for (const { source, target, weight } of edges) {
-    const a = groups.get(source);
-    const b = groups.get(target);
-    if (a === undefined || b === undefined) {
-      continue;
-    }
-    total += weight;
-    if (a === b) {
-      inside += weight;
-    }
-    groupDegree.set(a, (groupDegree.get(a) ?? 0) + weight);
-    groupDegree.set(b, (groupDegree.get(b) ?? 0) + weight);
-  }
-  if (total === 0) {
-    return 0;
-  }
-  let expected = 0;
-  for (const degree of groupDegree.values()) {
-    expected += (degree / (2 * total)) ** 2;
-  }
-  return inside / total - expected;
 }
 
 /** Share of groups of 3 or more whose calls mostly stay inside them. */
