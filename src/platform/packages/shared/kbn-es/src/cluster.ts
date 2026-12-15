@@ -25,6 +25,7 @@ import { ES_BIN, ES_PLUGIN_BIN, ES_KEYSTORE_BIN } from './paths';
 import type { DockerOptions, ServerlessOptions } from './utils';
 import {
   extractConfigFiles,
+  getInferenceProxyEsArgs,
   log as defaultLog,
   NativeRealm,
   parseEsLog,
@@ -411,6 +412,11 @@ export class Cluster {
     for (const arg of _esArgs) {
       const [key, ...value] = arg.split('=');
       esArgs.set(key.trim(), value.join('=').trim());
+    }
+
+    // On an egress-restricted CI agent the node can only reach the Elastic Inference Service through the proxy
+    for (const [key, value] of getInferenceProxyEsArgs(esArgs)) {
+      esArgs.set(key, value);
     }
 
     // Add to esArgs if ssl is enabled
