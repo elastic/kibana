@@ -627,7 +627,20 @@ export class AuthenticationService {
        */
       getCurrentUser,
 
-      getUiamSessionAccessToken: (request) => readUiamSessionAccessToken(session, request),
+      getUiamSessionAccessToken: async (request) => {
+        const result = await readUiamSessionAccessToken(session, request);
+        if (result.status !== 'present') {
+          return result;
+        }
+        if (!uiam) {
+          throw new Error('UIAM is not configured, so Kibana cannot sign the session access token');
+        }
+        return {
+          status: 'present',
+          accessToken: result.accessToken,
+          clientAuthentication: uiam.createProvenanceAssertion(result.accessToken),
+        };
+      },
     };
   }
 }

@@ -9,12 +9,14 @@ import type { RequestHandler, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { IRouter } from '@kbn/core-http-server';
+import { ES_CLIENT_AUTHENTICATION_HEADER } from '@kbn/core-security-server';
 
 import { defineListServerlessProjectsRoute } from './list_projects';
 import type { CloudStart } from '@kbn/cloud-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 
 const ACCESS_TOKEN = 'essu_session_token';
+const CLIENT_AUTHENTICATION = 'Assertion signed-jwt';
 const CLOUD_BASE_URL = 'https://cloud.elastic.co';
 
 describe('List serverless projects route', () => {
@@ -38,9 +40,11 @@ describe('List serverless projects route', () => {
       },
       security: {
         authc: {
-          getUiamSessionAccessToken: jest
-            .fn()
-            .mockResolvedValue({ status: 'present', accessToken: ACCESS_TOKEN }),
+          getUiamSessionAccessToken: jest.fn().mockResolvedValue({
+            status: 'present',
+            accessToken: ACCESS_TOKEN,
+            clientAuthentication: CLIENT_AUTHENTICATION,
+          }),
         },
       } as unknown as SecurityPluginStart,
     }
@@ -148,7 +152,7 @@ describe('List serverless projects route', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('lists every project type with the session token and leaves Kibana credentials off the call', async () => {
+  it('lists every project type with the session token and Kibana provenance assertion', async () => {
     const { routeHandler } = setup();
     fetchMock.mockImplementation(async (input) => {
       const url = String(input);
@@ -212,14 +216,15 @@ describe('List serverless projects route', () => {
           headers: {
             Authorization: `Bearer ${ACCESS_TOKEN}`,
             Accept: 'application/json',
+            [ES_CLIENT_AUTHENTICATION_HEADER]: CLIENT_AUTHENTICATION,
           },
         })
       );
     }
 
     const sentHeaders = fetchMock.mock.calls.map(([, init]) => (init as RequestInit).headers);
-    expect(JSON.stringify(sentHeaders)).not.toContain('x-client-authentication');
     expect(JSON.stringify(sentHeaders)).not.toContain('cookie');
+    expect(JSON.stringify(sentHeaders)).not.toContain('shared-secret');
   });
 
   it('does not include the session token when the project API rejects it', async () => {
@@ -234,6 +239,8 @@ describe('List serverless projects route', () => {
 
     expect(response.status).toBe(401);
     expect(JSON.stringify(response.payload)).not.toContain(ACCESS_TOKEN);
+    expect(JSON.stringify(response.payload)).not.toContain(CLIENT_AUTHENTICATION);
     expect(JSON.stringify(logger.error.mock.calls)).not.toContain(ACCESS_TOKEN);
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain(CLIENT_AUTHENTICATION);
   });
 });

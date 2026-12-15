@@ -51,6 +51,11 @@ import {
   getUiamCredentialsFromRequest,
 } from './get_uiam_credentials';
 import { getProtectedResource } from './oauth_protected_resource';
+import {
+  loadProvenanceKeyPair,
+  provenanceAssertionHeader,
+  ProvenanceAssertionSigner,
+} from './provenance_assertion';
 import type {
   ServiceAccountAssumableBy,
   UiamListServiceAccountsResponse,
@@ -333,6 +338,13 @@ export interface UiamServicePublic {
    * @param request Optional request or stored headers for the current credential.
    */
   getClientAuthentication(request?: Pick<KibanaRequest, 'headers'>): ClientAuthentication;
+
+  /**
+   * Signs Kibana's provenance assertion over a UIAM credential this process minted, such as the
+   * session access token from SAML login. `credential` is the bare secret. The result is the
+   * `X-Client-Authentication` value `Assertion <jwt>`. Do not pass a caller-supplied credential.
+   */
+  createProvenanceAssertion(credential: string): string;
 
   /**
    * Refreshes the UIAM user session and returns new access and refresh session tokens. Calls that
@@ -640,6 +652,7 @@ export class UiamService implements UiamServicePublic {
   // Keyed by a hash of the refresh token, so the token itself is never held as a key. It holds
   // the refreshes themselves, so concurrent requests for the same session share one call to UIAM.
   // Expired tokens are removed at once, so they do not stay in memory until the key is read again.
+  #provenanceSigner: ProvenanceAssertionSigner | undefined;
   readonly #sessionTokenRefreshes = new LRUCache<
     string,
     Promise<{ accessToken: string; refreshToken: string }>
@@ -756,6 +769,30 @@ export class UiamService implements UiamServicePublic {
       scheme: 'SharedSecret',
       value: suppliedSharedSecret ?? this.#config.sharedSecret,
     };
+  }
+
+  /**
+   * See {@link UiamServicePublic.createProvenanceAssertion}.
+   */
+  createProvenanceAssertion(credential: string): string {
+    return provenanceAssertionHeader(this.#getProvenanceSigner().sign(credential));
+  }
+
+  #getProvenanceSigner(): ProvenanceAssertionSigner {
+    if (this.#provenanceSigner) {
+      return this.#provenanceSigner;
+    }
+
+    const { certificate, key } = this.#config.ssl;
+    if (!certificate || !key) {
+      throw new Error(
+        'UIAM client certificate and key are required to sign a provenance assertion'
+      );
+    }
+
+    const pair = loadProvenanceKeyPair(certificate, key);
+    this.#provenanceSigner = new ProvenanceAssertionSigner(pair);
+    return this.#provenanceSigner;
   }
 
   /**

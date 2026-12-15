@@ -36,7 +36,7 @@ export interface SystemIdentity {
 export type UiamSessionAccessTokenResult =
   | { status: 'unauthenticated' }
   | { status: 'missing' }
-  | { status: 'present'; accessToken: string };
+  | { status: 'present'; accessToken: string; clientAuthentication: string };
 
 /**
  * Authentication services available on the security plugin's start contract.
@@ -45,9 +45,10 @@ export interface AuthenticationServiceStart {
   apiKeys: NativeAPIKeysType;
   getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
   /**
-   * Reads the UIAM session access token stored for the user on this request.
-   * `unauthenticated` when the request has no session. `missing` when the session has no `essu_`
-   * access token. The token stays on the server.
+   * Reads the UIAM session access token stored for the user on this request and signs Kibana's
+   * provenance assertion over it. `unauthenticated` when the request has no session. `missing`
+   * when the session has no `essu_` access token. `clientAuthentication` is
+   * `Assertion <jwt>` for `X-Client-Authentication`. The token and assertion stay on the server.
    */
   getUiamSessionAccessToken: (request: KibanaRequest) => Promise<UiamSessionAccessTokenResult>;
   /**

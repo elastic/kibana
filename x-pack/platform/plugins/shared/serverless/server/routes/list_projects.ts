@@ -10,6 +10,7 @@ import Boom from '@hapi/boom';
 
 import type { CoreSetup, Logger } from '@kbn/core/server';
 import type { IRouter } from '@kbn/core-http-server';
+import { ES_CLIENT_AUTHENTICATION_HEADER } from '@kbn/core-security-server';
 
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 
@@ -37,8 +38,9 @@ const PROJECT_LIST_TIMEOUT_MS = 30_000;
 /**
  * Lists the serverless projects that belong to the user logged into this Kibana.
  *
- * The UIAM session access token is sent as `Authorization: Bearer`. Kibana's shared secret and the
- * `sid` cookie stay on this request. The token is not written to the response or the logs.
+ * The UIAM session access token is sent as `Authorization: Bearer`, with Kibana's provenance
+ * assertion in `X-Client-Authentication`. The `sid` cookie stays on this request. The token and the
+ * assertion are not written to the response or the logs.
  */
 export function defineListServerlessProjectsRoute({
   router,
@@ -95,7 +97,12 @@ export function defineListServerlessProjectsRoute({
         const projects = (
           await Promise.all(
             SERVERLESS_PROJECT_TYPES.map((type) =>
-              listProjectsOfType(cloudBaseUrl, type, credential.accessToken)
+              listProjectsOfType(
+                cloudBaseUrl,
+                type,
+                credential.accessToken,
+                credential.clientAuthentication
+              )
             )
           )
         ).flat();
@@ -112,7 +119,8 @@ export function defineListServerlessProjectsRoute({
 async function listProjectsOfType(
   cloudBaseUrl: string,
   type: ServerlessProjectType,
-  accessToken: string
+  accessToken: string,
+  clientAuthentication: string
 ): Promise<ServerlessProjectSummary[]> {
   const url = new URL(`/api/v1/serverless/projects/${type}`, cloudBaseUrl);
   let projectResponse: Response;
@@ -124,6 +132,7 @@ async function listProjectsOfType(
         headers: {
           Authorization: `Bearer ${accessToken}`,
           Accept: 'application/json',
+          [ES_CLIENT_AUTHENTICATION_HEADER]: clientAuthentication,
         },
         signal: deadline,
       });
