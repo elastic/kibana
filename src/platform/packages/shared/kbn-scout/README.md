@@ -468,7 +468,7 @@ It also reports exported class names that appear in more than one Scout module (
 
 A shared page object the owners reviewed and want to keep in `@kbn/scout` goes in `REVIEWED_PAGE_OBJECTS` in `src/cli/audit.ts` with the reason, and the census leaves it out. The duplicate class name check reports a name only when the classes also share most of their member names, a name collision between unrelated page objects is not a copy.
 
-A config set that must stay separate on purpose (for example its tests change the license or need a clean cluster) goes in `MUST_STAY_SEPARATE` in `src/cli/audit_config_sets.ts` with the reason. The audit skips it, so it is not suggested for merging again. The audit also ignores config sets that CI does not run (every test config of the set is in `excluded_configs` of `.buildkite/scout_ci_config.yml`, or the set has no test config), since they cost no lane.
+A config set that must stay separate on purpose (for example its tests change the license or need a clean cluster) goes in `MUST_STAY_SEPARATE` in `src/cli/audit_config_sets.ts` with the reason. The audit skips it, so it is not suggested for merging again. The audit also ignores config sets that CI does not run (every test config of the set is in `excluded_configs` of `.buildkite/scout_ci_config.yml`, or the set has no test config), since they cost no lane. A suite directory selects one config set for every target its tests run on, so the audit only suggests moving tests to another set when that set has a matching config for every config file of theirs. A set that is covered on stateful but also runs on a serverless project the other set has no config for is not reported, and it is reported again once that config exists.
 
 Run it by hand when you add, move, or remove a page object or a config set. A scheduled Buildkite pipeline (`kibana / scout / quality-audit`) also runs it on the 1st and 15th of each month and posts a summary to `#kibana-scout-stats`, with the full report in the build annotation. Read the output against the placement policy above. The command reports facts only, it does not decide.
 
@@ -866,14 +866,25 @@ node scripts/scout run-tests \
 
 - **`--location cloud`**: Run tests against a Cloud deployment (ECH or MKI).
 
-Logging in to the Cloud console is a shared endpoint that starts responding with `429` when many test
-processes authenticate at once. The session token depends on the console hostname and the user
-credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
-from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in
-minutes; the default is 30 minutes and `0` disables the cache. A token is replaced earlier when Cloud rejects it.
+Logging in to Elastic Cloud (`TEST_CLOUD_HOST_NAME`) is a shared endpoint that starts responding
+with `429` when many test processes authenticate at once. The Elastic Cloud session token depends
+on that hostname and the user credentials only, so it is cached in `data/cloud_sessions` and reused
+by every test process started from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to
+change the cache lifetime in minutes; the default is 30 minutes and `0` disables the cache. A token
+is replaced earlier when Cloud rejects it.
+Workers start together and so miss the cache together. To stop them logging in as the same user at
+once and rate limiting each other, the login is taken under a lock file next to the cache entries:
+one worker logs in while the rest wait and then reuse the session it cached. A worker that cannot
+take the lock before its budget runs out logs in anyway.
+
+Only that token is cached, never the Kibana session cookie, so `forceNewSession: true` costs a SAML
+handshake and no Elastic Cloud login.
+
 Cloud login retries 429, 5xx, and network failures for up to two minutes, honoring `Retry-After`
-when present. The `ech` and `mki` projects allow tests 180 seconds (60 seconds for the test plus the
-two minute login budget), `local` keeps the 60 second default.
+when present. A retry is only made when the time left covers an attempt as slow as the slowest one
+so far, so the budget is not spent on an attempt that cannot finish. The `ech` and `mki` projects
+allow tests 180 seconds (60 seconds for the test plus the two minute login budget), `local` keeps
+the 60 second default.
 
 **Using Playwright CLI:**
 

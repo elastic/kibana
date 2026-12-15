@@ -8,13 +8,9 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { DURATION, OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewFilters, OverviewPercentile } from '../../../../common/overview_filters';
-import {
-  EVENT_EXCEPTION,
-  EVENT_NAVIGATION_TIMING,
-  OTEL_TELEMETRY_LOGS_INDEX,
-  OTEL_TRACES_INDEX,
-} from '../../../../common/otel_data';
+import { EVENT_EXCEPTION, EVENT_NAVIGATION_TIMING } from '../../../../common/otel_data';
 import {
   SOURCE_LOAD_EVENT_END_FIELD,
   SOURCE_SESSION_ID_FIELD,
@@ -60,7 +56,7 @@ export interface OverviewKpiCountsRow {
 /** The counts of one period, over every session. */
 export type KpiCounts = Required<Omit<OverviewKpiCountsRow, 'session_rate'>>;
 
-const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
+export const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
 
 /**
  * The documents of both KPI queries: the `filter` of the request keeps the application, period,
@@ -69,7 +65,10 @@ const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
  * only, as on the rest of the Overview. Sessions count every event's session, so a session with
  * only clicks counts too.
  */
-const kpisDocuments = (filters: OverviewFilters): string[] => {
+export const kpisDocuments = (
+  filters: OverviewFilters,
+  indices: DigitalExperienceIndices
+): string[] => {
   const filterEvals = esqlFilterEvals(filters);
   const documentConditions = esqlDocumentConditions(filters);
   const logConditions = esqlLogConditions(filters);
@@ -79,7 +78,7 @@ const kpisDocuments = (filters: OverviewFilters): string[] => {
   ].join(' AND ');
 
   return [
-    `FROM ${OTEL_TELEMETRY_LOGS_INDEX}, ${OTEL_TRACES_INDEX}`,
+    `FROM ${indices.telemetryLogs}, ${indices.traces}`,
     ...(filterEvals.length > 0 ? [`| EVAL ${filterEvals.join(', ')}`] : []),
     ...(documentConditions.length > 0 ? [`| WHERE ${documentConditions.join(' AND ')}`] : []),
     // Spans have no event name.
@@ -106,12 +105,13 @@ const withUnmappedAsNull = (query: string): ComposerQuery =>
  */
 export const overviewKpisQuery = (
   filters: OverviewFilters,
-  percentile: OverviewPercentile
+  percentile: OverviewPercentile,
+  indices: DigitalExperienceIndices
 ): ComposerQuery => {
   const loadTime = `TO_DOUBLE(${SOURCE_LOAD_EVENT_END_FIELD})`;
   return withUnmappedAsNull(
     [
-      ...kpisDocuments(filters),
+      ...kpisDocuments(filters, indices),
       `| STATS load_time = PERCENTILE(${loadTime}, ${percentile}) WHERE is_page_load,
        load_time_samples = COUNT(${loadTime}) WHERE is_page_load,
        request_duration = AVG(${DURATION}) WHERE is_http_request`,
@@ -124,10 +124,13 @@ export const overviewKpisQuery = (
  * `1 / rate` times as many, as a session is sampled in as a whole and keeps its rate: the sessions
  * of a rate are distinct sessions of that rate, and a count over all of them needs the rates apart.
  */
-export const overviewKpiCountsQuery = (filters: OverviewFilters): ComposerQuery => {
+export const overviewKpiCountsQuery = (
+  filters: OverviewFilters,
+  indices: DigitalExperienceIndices
+): ComposerQuery => {
   return withUnmappedAsNull(
     [
-      ...kpisDocuments(filters),
+      ...kpisDocuments(filters, indices),
       `| STATS page_loads = COUNT(*) WHERE is_page_load,
        js_errors = COUNT(*) WHERE ${IS_JS_ERROR},
        http_requests = COUNT(*) WHERE ${HTTP_REQUEST_CONDITIONS.http_request_count},

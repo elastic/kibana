@@ -8,15 +8,34 @@
  */
 
 import type { UseEuiTheme } from '@elastic/eui';
+import { EuiSpacer } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
-import type { DataGridAppearance, DataGridCellDensity } from '@kbn/discover-data-grid';
+import type {
+  DataGridAppearance,
+  DataGridCellAction,
+  DataGridCellDensity,
+} from '@kbn/discover-data-grid';
 import { createDataGridColumnHelper, DataGrid } from '@kbn/discover-data-grid';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import React, { useMemo } from 'react';
-import type { TableGridModel } from './model';
+import { cellActionIcons } from './cell_action_icons';
+import type { TableGridCellAction, TableGridModel } from './model';
 
 // The legacy renderer's `cellPadding: 'm'` and `fontSize: 's'`.
 const DOC_VIEWER_DENSITY: DataGridCellDensity = { cellPadding: 'm', fontSize: 's' };
+
+const toDataGridCellAction = ({
+  id,
+  label,
+  icon,
+  onExecute,
+}: TableGridCellAction): DataGridCellAction => ({
+  id,
+  label,
+  icon: cellActionIcons[icon],
+  onExecute,
+});
 
 export interface KbnDataGridAdapterProps<TRow extends object> {
   model: TableGridModel<TRow>;
@@ -25,8 +44,8 @@ export interface KbnDataGridAdapterProps<TRow extends object> {
 /**
  * Renders the neutral fields table model with `@kbn/discover-data-grid`.
  *
- * This slice is intentionally incomplete. Cell actions and details, the leading control column, and
- * scroll restoration are part of the model but are not rendered yet.
+ * This slice is intentionally incomplete. The leading control column and scroll restoration are part
+ * of the model but are not rendered yet.
  */
 export const KbnDataGridAdapter = <TRow extends object>({
   model,
@@ -43,17 +62,49 @@ export const KbnDataGridAdapter = <TRow extends object>({
   const columns = useMemo(() => {
     const columnHelper = createDataGridColumnHelper<TRow>();
 
-    return modelColumns.map(({ id, label, sizing, renderCell, getTextValue }) =>
-      columnHelper.accessor({
+    return modelColumns.map(
+      ({
         id,
-        header: label,
+        label,
         sizing,
-        getValue: (row) => row,
-        getTextValue: ({ row, rowId, columnId }) => getTextValue({ row, rowId, columnId }),
-        renderCell: ({ row, rowId, columnId }) => renderCell({ row, rowId, columnId }),
-      })
+        renderCell,
+        getTextValue,
+        actions,
+        renderDetails,
+        getDetailsWarning,
+      }) =>
+        columnHelper.accessor({
+          id,
+          header: label,
+          sizing,
+          getValue: (row) => row,
+          getTextValue: ({ row, rowId, columnId }) => getTextValue({ row, rowId, columnId }),
+          renderCell: ({ row, rowId, columnId }) => renderCell({ row, rowId, columnId }),
+          getActions:
+            actions &&
+            (({ row, rowId, columnId }) =>
+              actions.flatMap(({ resolve }) => {
+                const action = resolve({ row, rowId, columnId });
+                return action ? [toDataGridCellAction(action)] : [];
+              })),
+          renderDetails: ({ row, rowId, columnId }) => {
+            const context = { row, rowId, columnId };
+            const warning = getDetailsWarning?.(context);
+            return (
+              <div css={styles.fieldContent}>
+                {renderDetails(context)}
+                {warning && (
+                  <>
+                    <EuiSpacer size="xs" />
+                    <KbnWarningCallout announceOnMount={false} title={warning} size="s" />
+                  </>
+                )}
+              </div>
+            );
+          },
+        })
     );
-  }, [modelColumns]);
+  }, [modelColumns, styles.fieldContent]);
   const gridAppearance = useMemo<DataGridAppearance>(
     () => ({
       border,
@@ -72,14 +123,15 @@ export const KbnDataGridAdapter = <TRow extends object>({
       getRowId={getRowId}
       density={DOC_VIEWER_DENSITY}
       appearance={gridAppearance}
-      css={styles.fieldsGrid}
+      css={styles.fieldContent}
       data-test-subj="UnifiedDocViewerTableGrid"
     />
   );
 };
 
 const componentStyles = {
-  fieldsGrid: ({ euiTheme }: UseEuiTheme) =>
+  // Field names and values, in the grid's cells and in their details.
+  fieldContent: ({ euiTheme }: UseEuiTheme) =>
     css({
       '.kbnDocViewer__fieldName': {
         lineHeight: euiTheme.font.lineHeightMultiplier,

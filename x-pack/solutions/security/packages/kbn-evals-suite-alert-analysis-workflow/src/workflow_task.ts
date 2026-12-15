@@ -23,6 +23,7 @@ import {
   ALERT_ANALYSIS_WORKFLOW_ID,
   ALERT_ANALYSIS_WORKFLOW_INPUTS,
   WORKFLOWS_API_VERSION,
+  workerFlagInputs,
   type Classification,
 } from './constants';
 
@@ -209,7 +210,7 @@ const startAndWait = async ({
           ? {
               ...ALERT_ANALYSIS_WORKFLOW_INPUTS,
               ...worker.inputs,
-              calledByWorker: true,
+              ...workerFlagInputs(ALERT_ANALYSIS_WORKFLOW_ID),
               alerts: alertIds.map((_id) => ({
                 ...nestDocument(worker.documents[_id] ?? {}),
                 _id,
