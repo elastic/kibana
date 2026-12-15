@@ -33,17 +33,18 @@ export interface VitalTrendQueryParams extends ApplicationQueryParams {
   indices: DigitalExperienceIndices;
 }
 
-/** The `WHERE` conditions that keep the events of one web vital of an application. */
-export const vitalEventConditions = (
-  vital: CoreWebVital,
-  params: ApplicationQueryParams
-): string[] => [
-  ...applicationConditions(params),
+export const vitalMeasurementConditions = (vital: CoreWebVital): string[] => [
   `${SOURCE_EVENT_NAME_FIELD} == ${escapeStringValue(EVENT_WEB_VITAL)}`,
   // The SDK names the vitals in upper case, as the searches match it whatever its case.
   `TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})) == ${escapeStringValue(vital)}`,
   `TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD}) IS NOT NULL`,
 ];
+
+/** The `WHERE` conditions that keep the events of one web vital of an application. */
+export const vitalEventConditions = (
+  vital: CoreWebVital,
+  params: ApplicationQueryParams
+): string[] => [...applicationConditions(params), ...vitalMeasurementConditions(vital)];
 
 /**
  * The p75 of one web vital per bucket of the time range, for a Lens chart: Lens keeps the time

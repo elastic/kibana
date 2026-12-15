@@ -8,6 +8,7 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { ConversationParentRelation } from '@kbn/agent-builder-common';
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
 import { queryKeys } from '../query_keys';
 import { ChatTriggerMode } from '../../../common/http_api/chat';
@@ -102,6 +103,25 @@ describe('useSendUserMessage', () => {
 
     expect(sendUserMessage).toHaveBeenCalledWith(expect.objectContaining({ attachments: [pdf] }));
     expect(removeAttachments).toHaveBeenCalledWith([pdf]);
+  });
+
+  it('invalidates parent thread summaries when posting a message in a thread', async () => {
+    const threadConversation = {
+      ...updatedConversation,
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+    };
+    sendUserMessage.mockResolvedValue(threadConversation);
+    const invalidate = jest.spyOn(queryClient, 'invalidateQueries');
+    const { result } = renderHook(() => useSendUserMessage(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync('hello thread');
+    });
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: queryKeys.conversations.threads('parent-1'),
+    });
   });
 
   it('rejects without a conversation id and leaves the cache alone', async () => {

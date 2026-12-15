@@ -22,6 +22,8 @@ export const queryKeys = {
     search: (query: string, opts: { agentId?: string } = {}) =>
       ['conversations', 'search', { query, agentId: opts.agentId ?? null }] as const,
     byId: (conversationId: string) => ['conversations', conversationId],
+    threads: (parentConversationId: string) =>
+      ['conversations', 'threads', parentConversationId] as const,
   },
   attachments: {
     supportedBinaryTypes: ['attachments', 'binary', 'supported_types'] as const,
