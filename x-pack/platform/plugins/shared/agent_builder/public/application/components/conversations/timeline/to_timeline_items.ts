@@ -46,6 +46,7 @@ import {
 export interface GroupTimelineOptions {
   pendingUserMessageId?: string;
   showThreadEvents?: boolean;
+  parentAttachmentRefs?: ReadonlyMap<string, AttachmentVersionRef[]>;
 }
 
 /** Read steers render inside their turn; unread steers remain standalone. */
@@ -70,7 +71,11 @@ const steerPlacement = (events: TimelineDisplayEvent[]) => {
 export const groupTimelineEvents = (
   events: ConversationEvent[],
   eventsById: Map<string, TimelineDisplayEvent>,
-  { pendingUserMessageId, showThreadEvents = false }: GroupTimelineOptions = {}
+  {
+    pendingUserMessageId,
+    showThreadEvents = false,
+    parentAttachmentRefs,
+  }: GroupTimelineOptions = {}
 ): GroupedItem[] => {
   // The run-shaped helpers only understand built-in events; narrow once, up front.
   const displayEvents = events.filter(isTimelineDisplayEvent);
@@ -256,9 +261,19 @@ export const groupTimelineEvents = (
     }
   }
 
-  return ordered.map((entry): GroupedItem =>
-    'executionId' in entry ? accumulatorToItem(entry, eventsById, awaitingPromptEventId) : entry
-  );
+  return ordered.map((entry): GroupedItem => {
+    if (!('executionId' in entry)) {
+      return entry;
+    }
+    const parentRefs = entry.isParentReference
+      ? parentAttachmentRefs?.get(entry.executionId)
+      : undefined;
+    return accumulatorToItem(
+      parentRefs ? { ...entry, attachmentRefs: parentRefs } : entry,
+      eventsById,
+      awaitingPromptEventId
+    );
+  });
 };
 
 /** Groups a timeline - saved events, live events, or both merged - into renderable items. */
@@ -271,3 +286,22 @@ export const buildItems = (
     new Map(events.filter(isTimelineDisplayEvent).map((event) => [event.id, event])),
     options
   );
+
+/**
+ * Builds the cumulative attachment-version snapshot for each saved agent turn, keyed by canonical
+ * execution id, so a thread can restore the cut parent turn's historical attachment versions.
+ */
+export const parentAttachmentRefsByExecutionId = (
+  parentEvents: ConversationEvent[] | undefined
+): ReadonlyMap<string, AttachmentVersionRef[]> | undefined => {
+  if (!parentEvents?.length) {
+    return undefined;
+  }
+  const refs = new Map<string, AttachmentVersionRef[]>();
+  for (const item of buildItems(parentEvents)) {
+    if (item.kind === 'agentTurn' && item.executionId && item.attachmentRefs?.length) {
+      refs.set(item.executionId, item.attachmentRefs);
+    }
+  }
+  return refs;
+};

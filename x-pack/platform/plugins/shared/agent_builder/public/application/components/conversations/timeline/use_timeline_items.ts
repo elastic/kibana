@@ -21,7 +21,7 @@ import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_servic
 import { useIsThreadsEnabled } from '../../../hooks/threads/use_is_threads_enabled';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
 import { useStreamRecord } from '../../../context/streaming/streaming_context';
-import { buildItems } from './to_timeline_items';
+import { buildItems, parentAttachmentRefsByExecutionId } from './to_timeline_items';
 import { resolveTimelineItems } from './resolve_timeline_items';
 import { reuseUnchangedItems } from './reuse_unchanged_items';
 import type { TimelineItem } from './types';
@@ -71,13 +71,18 @@ const withStagedAttachments = (
   },
 });
 
-export const useTimelineItems = (): TimelineItem[] => {
+export const useTimelineItems = (parentEvents?: ConversationEvent[]): TimelineItem[] => {
   const conversationId = useConversationId();
   const { conversation } = useConversation();
   const liveEvents = useLiveEvents();
   const { attachmentsService, conversationEventsService } = useAgentBuilderServices();
   const isThreadsEnabled = useIsThreadsEnabled();
   const conversationAttachments = conversation?.attachments;
+
+  const parentAttachmentRefs = useMemo(
+    () => parentAttachmentRefsByExecutionId(parentEvents),
+    [parentEvents]
+  );
 
   const { pendingMessage, pendingAttachments } = useStreamRecord(conversationId);
   const startedUserMessageId = savedUserMessageId(liveEvents);
@@ -141,6 +146,7 @@ export const useTimelineItems = (): TimelineItem[] => {
         buildItems(events, {
           pendingUserMessageId: isPendingUnsaved ? pendingUserMessageId : undefined,
           showThreadEvents: isThreadsEnabled,
+          parentAttachmentRefs,
         }),
         {
           attachments: conversationAttachments,
@@ -153,6 +159,7 @@ export const useTimelineItems = (): TimelineItem[] => {
       isPendingUnsaved,
       pendingUserMessageId,
       isThreadsEnabled,
+      parentAttachmentRefs,
       conversationAttachments,
       attachmentsService,
       conversationEventsService,

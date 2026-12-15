@@ -6,6 +6,7 @@
  */
 
 import {
+  ATTACHMENT_EVENT_FORMAT,
   ConversationActivityEventType,
   ConversationOriginType,
   ConversationRoundStepType,
@@ -14,7 +15,11 @@ import {
   ToolResultType,
 } from '@kbn/agent-builder-common';
 import type { ToolResult } from '@kbn/agent-builder-common';
-import { groupTimelineEvents, buildItems } from './to_timeline_items';
+import {
+  groupTimelineEvents,
+  buildItems,
+  parentAttachmentRefsByExecutionId,
+} from './to_timeline_items';
 import { createUserMessageEvent } from './items/user_message_event.factory';
 import { createAgentMessageEvent } from './items/agent_message_event.factory';
 import { createExecutionStartedEvent } from './items/execution_started.factory';
@@ -222,6 +227,227 @@ describe('groupTimelineEvents', () => {
       );
       expect(threadTurn).toBeDefined();
       expect(threadTurn).not.toHaveProperty('attachmentRefs');
+    });
+
+    it('restores the cut turn historical attachment version snapshot from parent events without affecting thread turns', () => {
+      const parentTurn1User = createUserMessageEvent({
+        id: 'p-user-1',
+        data: { message: 'first', attachment_refs: [{ attachment_id: 'att-1', version: 1 }] },
+      });
+      const parentTurn1Start = createExecutionStartedEvent({
+        id: 'p-start-1',
+        execution_id: 'parent-exec-1',
+        trigger_event_id: parentTurn1User.id,
+      });
+      const parentTurn1End = createExecutionTerminatedEvent({
+        id: 'p-term-1',
+        execution_id: 'parent-exec-1',
+        trigger_event_id: parentTurn1User.id,
+      });
+      const parentTurn2User = createUserMessageEvent({ id: 'p-user-2' });
+      const parentTurn2Start = createExecutionStartedEvent({
+        id: 'p-start-2',
+        execution_id: 'parent-exec-2',
+        trigger_event_id: parentTurn2User.id,
+      });
+      const parentTurn2Add = createAttachmentAddedEvent({
+        id: 'p-att-2-add',
+        execution_id: 'parent-exec-2',
+        data: {
+          attachment_id: 'att-2',
+          attachment_type: 'dashboard',
+          current_version: 1,
+          render_inline: false,
+          source: 'execution',
+          format: ATTACHMENT_EVENT_FORMAT,
+        },
+      });
+      const parentTurn2End = createExecutionTerminatedEvent({
+        id: 'p-term-2',
+        execution_id: 'parent-exec-2',
+        trigger_event_id: parentTurn2User.id,
+      });
+      const parentTurn3User = createUserMessageEvent({ id: 'p-user-3' });
+      const parentTurn3Start = createExecutionStartedEvent({
+        id: 'p-start-3',
+        execution_id: 'parent-exec-3',
+        trigger_event_id: parentTurn3User.id,
+      });
+      const parentTurn3Update1 = createAttachmentUpdatedEvent({
+        id: 'p-att-1-upd',
+        execution_id: 'parent-exec-3',
+        data: {
+          attachment_id: 'att-1',
+          attachment_type: 'dashboard',
+          previous_version: 1,
+          current_version: 2,
+          render_inline: false,
+          source: 'execution',
+          format: ATTACHMENT_EVENT_FORMAT,
+        },
+      });
+      const parentTurn3Update2 = createAttachmentUpdatedEvent({
+        id: 'p-att-2-upd',
+        execution_id: 'parent-exec-3',
+        data: {
+          attachment_id: 'att-2',
+          attachment_type: 'dashboard',
+          previous_version: 1,
+          current_version: 2,
+          render_inline: false,
+          source: 'execution',
+          format: ATTACHMENT_EVENT_FORMAT,
+        },
+      });
+      const parentTurn3End = createExecutionTerminatedEvent({
+        id: 'p-term-3',
+        execution_id: 'parent-exec-3',
+        trigger_event_id: parentTurn3User.id,
+      });
+
+      const parentAttachmentRefs = parentAttachmentRefsByExecutionId([
+        parentTurn1User,
+        parentTurn1Start,
+        parentTurn1End,
+        parentTurn2User,
+        parentTurn2Start,
+        parentTurn2Add,
+        parentTurn2End,
+        parentTurn3User,
+        parentTurn3Start,
+        parentTurn3Update1,
+        parentTurn3Update2,
+        parentTurn3End,
+      ]);
+
+      const threadStart = createExecutionStartedEvent({
+        id: 'thread-start-1',
+        execution_id: 'thread-exec-1',
+        trigger_event_id: userMsg.id,
+      });
+      const threadEnd = createExecutionTerminatedEvent({
+        id: 'thread-term-1',
+        execution_id: 'thread-exec-1',
+        trigger_event_id: userMsg.id,
+      });
+
+      const items = buildItems(
+        [parentTurn2Start, parentTurn2End, threadStarted, userMsg, threadStart, threadEnd],
+        { showThreadEvents: true, parentAttachmentRefs }
+      );
+
+      const parentReferenceTurn = items.find(
+        (item) => item.kind === 'agentTurn' && item.key === 'parent-exec-2'
+      );
+      expect(parentReferenceTurn).toMatchObject({
+        isParentReference: true,
+        attachmentRefs: [
+          expect.objectContaining({ attachment_id: 'att-1', version: 1 }),
+          expect.objectContaining({ attachment_id: 'att-2', version: 1 }),
+        ],
+      });
+
+      const threadTurn = items.find(
+        (item) => item.kind === 'agentTurn' && item.key === 'thread-exec-1'
+      );
+      expect(threadTurn).toBeDefined();
+      expect(threadTurn).not.toHaveProperty('attachmentRefs');
+    });
+
+    it('restores historical attachment versions for a paused-and-resumed cut turn via its canonical execution id', () => {
+      const parentTurn1User = createUserMessageEvent({
+        id: 'p-user-1',
+        data: { message: 'first', attachment_refs: [{ attachment_id: 'att-1', version: 1 }] },
+      });
+      const pausedStart = createExecutionStartedEvent({
+        id: 'p-start-0',
+        execution_id: 'parent-exec-0',
+        trigger_event_id: parentTurn1User.id,
+      });
+      const pausedTerminal = createExecutionPausedEvent({
+        id: 'p-pause-0',
+        execution_id: 'parent-exec-0',
+        trigger_event_id: parentTurn1User.id,
+      });
+      const promptResponse = createPromptResponseEvent({
+        id: 'p-answer-1',
+        data: { prompt_requested_event_id: pausedTerminal.id, responses: {} },
+      });
+      const resumedStart = createExecutionStartedEvent({
+        id: 'p-start-1',
+        execution_id: 'parent-exec-1',
+        trigger_event_id: promptResponse.id,
+      });
+      const resumedAdd = createAttachmentAddedEvent({
+        id: 'p-att-2-add',
+        execution_id: 'parent-exec-1',
+        data: {
+          attachment_id: 'att-2',
+          attachment_type: 'dashboard',
+          current_version: 1,
+          render_inline: false,
+          source: 'execution',
+          format: ATTACHMENT_EVENT_FORMAT,
+        },
+      });
+      const resumedTerminal = createExecutionTerminatedEvent({
+        id: 'p-term-1',
+        execution_id: 'parent-exec-1',
+        trigger_event_id: promptResponse.id,
+      });
+      const laterUser = createUserMessageEvent({ id: 'p-user-2' });
+      const laterStart = createExecutionStartedEvent({
+        id: 'p-start-2',
+        execution_id: 'parent-exec-2',
+        trigger_event_id: laterUser.id,
+      });
+      const laterUpdate = createAttachmentUpdatedEvent({
+        id: 'p-att-2-upd',
+        execution_id: 'parent-exec-2',
+        data: {
+          attachment_id: 'att-2',
+          attachment_type: 'dashboard',
+          previous_version: 1,
+          current_version: 2,
+          render_inline: false,
+          source: 'execution',
+          format: ATTACHMENT_EVENT_FORMAT,
+        },
+      });
+      const laterTerminal = createExecutionTerminatedEvent({
+        id: 'p-term-2',
+        execution_id: 'parent-exec-2',
+        trigger_event_id: laterUser.id,
+      });
+
+      const parentAttachmentRefs = parentAttachmentRefsByExecutionId([
+        parentTurn1User,
+        pausedStart,
+        pausedTerminal,
+        promptResponse,
+        resumedStart,
+        resumedAdd,
+        resumedTerminal,
+        laterUser,
+        laterStart,
+        laterUpdate,
+        laterTerminal,
+      ]);
+
+      const items = buildItems(
+        [pausedStart, pausedTerminal, promptResponse, resumedStart, resumedTerminal, threadStarted],
+        { showThreadEvents: true, parentAttachmentRefs }
+      );
+
+      expect(items[0]).toMatchObject({
+        kind: 'agentTurn',
+        key: 'parent-exec-0',
+        isParentReference: true,
+        attachmentRefs: [
+          expect.objectContaining({ attachment_id: 'att-1', version: 1 }),
+          expect.objectContaining({ attachment_id: 'att-2', version: 1 }),
+        ],
+      });
     });
 
     describe('thread_created on the parent', () => {

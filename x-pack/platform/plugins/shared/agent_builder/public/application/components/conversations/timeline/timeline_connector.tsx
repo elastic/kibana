@@ -27,9 +27,9 @@ const TimelineConnectorComponent: React.FC = () => {
   const { conversation } = useConversation();
   const agentId = useAgentId();
   const { agent } = useAgentBuilderAgentById(agentId);
-  const items = useTimelineItems();
-  const { isResuming, isStreaming } = useConversationStream();
   const threadParent = useThreadParent();
+  const items = useTimelineItems(threadParent?.conversation?.events);
+  const { isResuming, isStreaming } = useConversationStream();
   const lastTurn = items
     .filter((item): item is AgentTurnItem => item.kind === 'agentTurn' && !item.isParentReference)
     .at(-1);
