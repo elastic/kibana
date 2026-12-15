@@ -18,6 +18,7 @@ import { getConnectorSpecQuerySchemaV1 } from '../../../../common/routes/connect
 import { CONNECTOR_SPEC_VERSION_MAX_LENGTH } from '../../../../common';
 import type { GetConnectorSpecResponseV1 } from '../../../../common/routes/connector/response';
 import type { Type } from '@kbn/config-schema';
+import type { CloudSetup } from '@kbn/cloud-plugin/server';
 
 jest.mock('../../verify_access_and_context', () => ({
   verifyAccessAndContext: jest.fn(),
@@ -33,6 +34,7 @@ const createActionsConfigUtilsMock = (
     pfxEnabled: boolean;
     earsEnabled: boolean;
     catalogEnabled: boolean;
+    awsIdentityFederationTemplateUrl: string;
   }> = {}
 ): ActionsConfigurationUtilities =>
   ({
@@ -41,7 +43,13 @@ const createActionsConfigUtilsMock = (
     })),
     isEarsEnabled: jest.fn(() => overrides.earsEnabled ?? false),
     isCatalogEnabled: jest.fn(() => overrides.catalogEnabled ?? false),
+    getAwsIdentityFederationCloudFormationTemplateUrl: jest.fn(
+      () => overrides.awsIdentityFederationTemplateUrl
+    ),
   }) as unknown as ActionsConfigurationUtilities;
+
+// Without a cloud plugin there is no Workload Identity Issuer, so the auth type is off.
+const awsIdentityFederationDisabled = { awsIdentityFederation: { enabled: false } };
 
 const createConnectorSpecResponseBody = (
   includeSpecVersion: boolean
@@ -150,6 +158,7 @@ describe('getConnectorSpecRoute', () => {
       id: 'test-connector',
       specVersion: '1.3',
       configurationUtilities: actionsConfigUtils,
+      ...awsIdentityFederationDisabled,
     });
   });
 
@@ -223,6 +232,58 @@ describe('getConnectorSpecRoute', () => {
     expect(actionsClient.getConnectorSpec).toHaveBeenCalledWith({
       id: 'test-connector',
       configurationUtilities: actionsConfigUtils,
+      ...awsIdentityFederationDisabled,
+    });
+  });
+
+  it('offers aws_identity_federation with a CloudFormation launch link when cloud has an issuer client and a template is configured', async () => {
+    const licenseState = licenseStateMock.create();
+    const router = httpServiceMock.createRouter();
+    const actionsConfigUtils = createActionsConfigUtilsMock({
+      awsIdentityFederationTemplateUrl: 'https://bucket.s3.amazonaws.com/wii.yml',
+    });
+    const cloud = {
+      isCloudEnabled: true,
+      isServerlessEnabled: true,
+      organizationId: '928646217',
+      csp: 'aws',
+      region: 'eu-west-1',
+      cloudHost: 'eu-west-1.aws.qa.elastic.cloud',
+      serverless: { projectId: 'de04b3ad9c4b4bb2afcb88c1ee596516' },
+      workloadIdentity: { getToken: jest.fn() },
+    } as unknown as CloudSetup;
+    getConnectorSpecRoute(router, licenseState, actionsConfigUtils, cloud);
+    const [, handler] = router.get.mock.calls[0];
+    const actionsClient = actionsClientMock.create();
+    actionsClient.getConnectorSpec.mockResolvedValue({
+      metadata: {
+        id: 'test-connector',
+        displayName: 'Test Connector',
+        description: 'A test connector',
+        minimumLicense: 'basic',
+        supportedFeatureIds: ['alerting'],
+      },
+      schema: {},
+      isTestable: true,
+      actions: [],
+    } as never);
+    const [context, req, res] = mockHandlerArguments(
+      { actionsClient },
+      { params: { id: 'test-connector' }, query: {} },
+      ['ok', 'notFound']
+    );
+
+    await handler(context, req, res);
+
+    expect(actionsClient.getConnectorSpec).toHaveBeenCalledWith({
+      id: 'test-connector',
+      configurationUtilities: actionsConfigUtils,
+      awsIdentityFederation: {
+        enabled: true,
+        launchUrl: expect.stringMatching(
+          /^https:\/\/console\.aws\.amazon\.com\/cloudformation\/home#\/stacks\/quickcreate\?templateURL=.*&param_ElasticResourceType=project&param_ElasticResourceId=de04b3ad9c4b4bb2afcb88c1ee596516$/
+        ),
+      },
     });
   });
 

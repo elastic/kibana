@@ -32,6 +32,7 @@ import { get } from '../application/connector/methods/get';
 import { getAll, getAllSystemConnectors } from '../application/connector/methods/get_all';
 import { getAuthStatus } from '../application/connector/methods/get_auth_status';
 import { getConnectorSpecAsJsonSchema } from '../application/connector/methods/get_connector_spec';
+import type { GetConnectorSpecParams } from '../application/connector/methods/get_connector_spec/types';
 import type { GetAuthStatusResult } from '../application/connector/methods/get_auth_status/types';
 import { update } from '../application/connector/methods/update';
 import { rotateInboundIngress } from '../application/connector/methods/rotate_inbound_ingress';
@@ -300,16 +301,14 @@ export class ActionsClient {
     id,
     specVersion,
     configurationUtilities,
-  }: {
-    id: string;
-    specVersion?: string;
-    configurationUtilities?: ActionsConfigurationUtilities;
-  }) {
+    awsIdentityFederation,
+  }: Omit<GetConnectorSpecParams, 'context'>) {
     return getConnectorSpecAsJsonSchema({
       context: this.context,
       id,
       specVersion,
       configurationUtilities,
+      awsIdentityFederation,
     });
   }
 

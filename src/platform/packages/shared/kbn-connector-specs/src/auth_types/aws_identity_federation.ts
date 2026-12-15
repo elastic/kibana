@@ -30,6 +30,10 @@ const authSchema = lazySchema(() =>
         .meta({
           label: i18n.AWS_IDENTITY_FEDERATION_ROLE_ARN_LABEL,
           helpText: i18n.AWS_IDENTITY_FEDERATION_ROLE_ARN_HELP_TEXT,
+          // The server adds `launchUrl` when the deployment can build a CloudFormation
+          // quick-create link; without it the widget is a plain text field.
+          widget: 'launchLinkText',
+          launchLabel: i18n.AWS_IDENTITY_FEDERATION_LAUNCH_CLOUDFORMATION_LABEL,
         }),
       externalId: z.string().min(1).optional().meta({
         sensitive: true,

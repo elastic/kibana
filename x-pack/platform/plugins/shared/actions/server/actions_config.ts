@@ -169,6 +169,7 @@ export interface ActionsConfigurationUtilities {
   getEarsUrl: () => string | undefined;
   isEarsEnabled: () => boolean;
   isEarsExperimentalEnabled: () => boolean;
+  getAwsIdentityFederationCloudFormationTemplateUrl: () => string | undefined;
   isInboundEventsEnabled: () => boolean;
   getInboundEventsMaxBodyBytes: () => number;
   getInboundEventsMaxEmitted: () => number;
@@ -418,6 +419,8 @@ export function getActionsConfigurationUtilities(
     getEarsUrl: () => config.auth.ears?.url,
     isEarsEnabled: () => (config.auth.ears?.enabled ?? true) && !!config.auth.ears?.url,
     isEarsExperimentalEnabled: () => config.auth.ears?.enableExperimental ?? false,
+    getAwsIdentityFederationCloudFormationTemplateUrl: () =>
+      config.auth.awsIdentityFederation?.cloudFormationTemplateUrl,
     isInboundEventsEnabled: () => config.inboundEvents.enabled,
     getInboundEventsMaxBodyBytes: () => config.inboundEvents.maxBodyBytes.getValueInBytes(),
     getInboundEventsMaxEmitted: () => config.inboundEvents.maxEmitted,

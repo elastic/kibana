@@ -32,6 +32,8 @@ export enum WidgetType {
   FormFieldset = 'formFieldset',
   KeyValue = 'keyValue',
   FileUpload = 'fileUpload',
+  /** Text field with a button that opens an external setup page (for example a CloudFormation quick-create link). */
+  LaunchLinkText = 'launchLinkText',
 }
 
 export interface BaseMetadata {
@@ -44,6 +46,10 @@ export interface BaseMetadata {
   order?: number;
   hidden?: boolean;
   validate?: { allowedHosts?: boolean };
+  /** External page the LaunchLinkText widget opens; absent when the deployment cannot build one. */
+  launchUrl?: string;
+  /** Button label for the LaunchLinkText widget. */
+  launchLabel?: string;
   [x: string]: unknown;
 }
 

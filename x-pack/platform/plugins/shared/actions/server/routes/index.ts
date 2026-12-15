@@ -8,6 +8,7 @@
 import type { IRouter } from '@kbn/core/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import type { KibanaRequest, Logger, CoreSetup } from '@kbn/core/server';
+import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import { getAllConnectorsRoute } from './connector/get_all';
 import { getAllConnectorsIncludingSystemRoute } from './connector/get_all_system';
 import { connectorAuthStatusRoute } from './connector/auth_status';
@@ -47,6 +48,7 @@ export interface RouteOptions {
   core: CoreSetup<ActionsPluginsStart>;
   oauthRateLimiter: OAuthRateLimiter;
   inboundEvents?: InboundEventsSetup;
+  cloud?: CloudSetup;
 }
 
 export function defineRoutes(opts: RouteOptions) {
@@ -58,6 +60,7 @@ export function defineRoutes(opts: RouteOptions) {
     core,
     oauthRateLimiter,
     inboundEvents,
+    cloud,
   } = opts;
 
   if (actionsConfigUtils.isConnectorSigningKeysEnabled()) {
@@ -82,7 +85,7 @@ export function defineRoutes(opts: RouteOptions) {
   connectorAuthStatusRoute(router, licenseState);
   listTypesWithSystemRoute(router, licenseState);
 
-  getConnectorSpecRoute(router, licenseState, actionsConfigUtils);
+  getConnectorSpecRoute(router, licenseState, actionsConfigUtils, cloud);
 
   // Only register when `xpack.actions.inboundEvents.enabled` — absent when off (not 403).
   if (inboundEvents) {

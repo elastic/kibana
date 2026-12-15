@@ -376,6 +376,13 @@ export const AWS_IDENTITY_FEDERATION_ROLE_ARN_INVALID_MESSAGE = i18n.translate(
   }
 );
 
+export const AWS_IDENTITY_FEDERATION_LAUNCH_CLOUDFORMATION_LABEL = i18n.translate(
+  'connectorSpecs.awsIdentityFederation.roleArn.launchCloudFormationLabel',
+  {
+    defaultMessage: 'Launch CloudFormation',
+  }
+);
+
 export const AWS_IDENTITY_FEDERATION_EXTERNAL_ID_LABEL = i18n.translate(
   'connectorSpecs.awsIdentityFederation.externalId.label',
   {

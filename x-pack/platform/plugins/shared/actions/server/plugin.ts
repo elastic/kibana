@@ -570,6 +570,7 @@ export class ActionsPlugin implements Plugin<
       core,
       oauthRateLimiter,
       inboundEvents,
+      cloud: plugins.cloud,
     });
 
     const setupContract: PluginSetupContract = {
