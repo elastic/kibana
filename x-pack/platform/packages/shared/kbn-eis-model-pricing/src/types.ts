@@ -24,6 +24,8 @@ export interface TokenRates {
 export interface ModelPrice extends TokenRates {
   /** Rates for requests whose prompt has more than `aboveInputTokens` input tokens. */
   longContext?: TokenRates & { aboveInputTokens: number };
+  /** Date (YYYY-MM-DD) the catalog's current prices for this model took effect. */
+  effectiveFrom?: string;
 }
 
 /** Model prices keyed by EIS model id with dots replaced by dashes (`openai-gpt-5-6-sol`). */

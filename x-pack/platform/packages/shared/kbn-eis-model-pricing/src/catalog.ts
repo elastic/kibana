@@ -239,14 +239,17 @@ const buildModelPrice = (
   if (!baseRates) {
     return null;
   }
+  const latestRows = [...byOperation.values()].flatMap((tiers) => [...tiers.values()]);
+  const effectiveFrom = new Date(Math.max(...latestRows.map(({ startMs }) => startMs)))
+    .toISOString()
+    .slice(0, 10);
   const longContextRates = rates(upper);
   const upperInput = upper('input');
   if (shape === 'flat' || !longContextRates || upperInput?.tier.kind !== 'upper') {
-    return baseRates;
+    return { ...baseRates, effectiveFrom };
   }
 
   const threshold = upperInput.tier.threshold;
-  const latestRows = [...byOperation.values()].flatMap((tiers) => [...tiers.values()]);
   const mismatched = latestRows.some(
     ({ tier }) => tier.kind !== 'flat' && tier.threshold !== threshold
   );
@@ -254,7 +257,11 @@ const buildModelPrice = (
     warn(`Skipping model "${modelKey}": its prompt-size tiers use different thresholds`);
     return null;
   }
-  return { ...baseRates, longContext: { aboveInputTokens: threshold, ...longContextRates } };
+  return {
+    ...baseRates,
+    longContext: { aboveInputTokens: threshold, ...longContextRates },
+    effectiveFrom,
+  };
 };
 
 /**

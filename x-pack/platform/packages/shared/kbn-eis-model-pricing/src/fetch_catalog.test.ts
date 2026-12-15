@@ -7,6 +7,7 @@
 
 import type { CatalogFetch } from './fetch_catalog';
 import { fetchEisPriceCatalog, getEisModelPrices } from './fetch_catalog';
+import { getPriceTableVersion } from './pricing';
 import { EIS_MODEL_PRICES, PRICE_TABLE_VERSION } from './snapshot';
 
 const catalog = [
@@ -53,7 +54,13 @@ describe('fetchEisPriceCatalog', () => {
       now,
     });
     expect(prices).toEqual({
-      'openai-gpt-6-sol': { input: 3, cachedInput: null, cacheWrite: null, output: 14 },
+      'openai-gpt-6-sol': {
+        input: 3,
+        cachedInput: null,
+        cacheWrite: null,
+        output: 14,
+        effectiveFrom: '2026-01-01',
+      },
     });
   });
 
@@ -98,6 +105,7 @@ describe('getEisModelPrices', () => {
   it('returns the live catalog when it can be read', async () => {
     const result = await getEisModelPrices({ fetchFn: respondWith(JSON.stringify(catalog)), now });
     expect(result).toMatchObject({ source: 'catalog', fetchedAt: now.toISOString() });
+    expect(result.version).toBe(getPriceTableVersion(result.prices));
   });
 
   it('falls back to the bundled snapshot when the catalog cannot be read', async () => {
@@ -110,7 +118,8 @@ describe('getEisModelPrices', () => {
     expect(result).toEqual({
       source: 'snapshot',
       prices: EIS_MODEL_PRICES,
-      version: PRICE_TABLE_VERSION,
+      version: getPriceTableVersion(EIS_MODEL_PRICES),
+      snapshotDate: PRICE_TABLE_VERSION,
       error: 'network down',
     });
   });

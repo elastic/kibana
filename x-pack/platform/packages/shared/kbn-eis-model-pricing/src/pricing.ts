@@ -26,6 +26,43 @@ export const getModelPrice = (
   return Object.hasOwn(prices, key) ? prices[key] : undefined;
 };
 
+// Two polynomial hashes with prime moduli below 2^26, so every product stays exact in a double.
+const HASH_MODULI = [67_108_859, 67_108_837] as const;
+const HASH_BASE = 257;
+
+/** JSON with object keys sorted, so equal tables serialize identically whatever their key order. */
+const stableStringify = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableStringify).join(',')}]`;
+  }
+  if (typeof value === 'object' && value !== null) {
+    return `{${Object.keys(value)
+      .sort()
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${stableStringify((value as Record<string, unknown>)[key])}`
+      )
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+};
+
+/**
+ * A short fingerprint of a price table's contents, the same for equal prices whether they came
+ * from the live catalog or the snapshot, so costs priced alike can be told apart from costs
+ * priced with different rates.
+ */
+export const getPriceTableVersion = (prices: ModelPriceTable): string => {
+  const text = stableStringify(prices);
+  return HASH_MODULI.map((modulus) => {
+    let hash = 0;
+    for (let index = 0; index < text.length; index++) {
+      hash = (hash * HASH_BASE + text.charCodeAt(index)) % modulus;
+    }
+    return hash.toString(16).padStart(7, '0');
+  }).join('');
+};
+
 /** The prompt-size tier boundaries used in `prices`, largest first. */
 export const getLongContextThresholds = (prices: ModelPriceTable = EIS_MODEL_PRICES): number[] =>
   [
@@ -38,9 +75,15 @@ export const getLongContextThresholds = (prices: ModelPriceTable = EIS_MODEL_PRI
 
 /** Picks the rates for requests whose prompt exceeds `promptTier` input tokens (0 for small prompts). */
 export const getTokenRates = (
-  { longContext, ...base }: ModelPrice,
+  { longContext, effectiveFrom, ...base }: ModelPrice,
   promptTier: number
-): TokenRates => (longContext && promptTier >= longContext.aboveInputTokens ? longContext : base);
+): TokenRates => {
+  if (longContext && promptTier >= longContext.aboveInputTokens) {
+    const { aboveInputTokens, ...rates } = longContext;
+    return rates;
+  }
+  return base;
+};
 
 /**
  * Prices token usage in USD. Cache reads and writes are part of `inputTokens` and must not exceed

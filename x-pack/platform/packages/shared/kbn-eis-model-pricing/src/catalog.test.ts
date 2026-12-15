@@ -42,6 +42,7 @@ describe('parseEisPriceCatalog', () => {
         cacheWrite: 3.75,
         cacheWrite1h: 6,
         output: 14,
+        effectiveFrom: '2026-01-01',
       },
     });
   });
@@ -73,6 +74,7 @@ describe('parseEisPriceCatalog', () => {
         cacheWrite: 18.75,
         output: 63,
       },
+      effectiveFrom: '2026-01-01',
     });
   });
 
@@ -92,6 +94,7 @@ describe('parseEisPriceCatalog', () => {
       cachedInput: null,
       cacheWrite: null,
       output: 10,
+      effectiveFrom: '2026-03-01',
     });
   });
 
@@ -124,6 +127,7 @@ describe('parseEisPriceCatalog', () => {
         cacheWrite: null,
         output: 2.52,
       },
+      effectiveFrom: '2026-09-01',
     });
   });
 
@@ -202,6 +206,7 @@ describe('parseEisPriceCatalog', () => {
       cachedInput: 0.5,
       cacheWrite: null,
       output: 10,
+      effectiveFrom: '2026-01-01',
     });
   });
 

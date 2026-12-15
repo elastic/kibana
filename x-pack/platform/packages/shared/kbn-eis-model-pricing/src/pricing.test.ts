@@ -9,6 +9,7 @@ import {
   estimateCostUsd,
   getLongContextThresholds,
   getModelPrice,
+  getPriceTableVersion,
   getTokenRates,
   toModelPriceKey,
 } from './pricing';
@@ -65,6 +66,23 @@ describe('getLongContextThresholds', () => {
         other: { ...tiered, longContext: { ...longContext, aboveInputTokens: 200_000 } },
       })
     ).toEqual([272_000, 200_000]);
+  });
+});
+
+describe('getPriceTableVersion', () => {
+  it('is the same for equal prices in any key order and changes with any rate', () => {
+    const reordered: ModelPriceTable = {
+      'google-gemini-4-neon': { output: 10, cacheWrite: null, cachedInput: null, input: 2 },
+      'openai-gpt-5-6-sol': tiered,
+    };
+    expect(getPriceTableVersion(reordered)).toBe(getPriceTableVersion(prices));
+    expect(getPriceTableVersion(prices)).toMatch(/^[0-9a-f]{14}$/);
+    expect(
+      getPriceTableVersion({
+        ...prices,
+        'google-gemini-4-neon': { ...prices['google-gemini-4-neon'], output: 11 },
+      })
+    ).not.toBe(getPriceTableVersion(prices));
   });
 });
 

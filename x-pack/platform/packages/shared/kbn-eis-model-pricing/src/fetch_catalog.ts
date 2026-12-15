@@ -7,6 +7,7 @@
 
 import { timeoutSignal } from '@kbn/std';
 import { EIS_PRICE_CATALOG_URL, parseEisPriceCatalog, PriceCatalogError } from './catalog';
+import { getPriceTableVersion } from './pricing';
 import { EIS_MODEL_PRICES, PRICE_TABLE_VERSION } from './snapshot';
 import type { ModelPriceTable } from './types';
 
@@ -76,9 +77,17 @@ export interface FetchEisModelPricesOptions {
   onWarning?: (message: string) => void;
 }
 
+/** A price table, where it came from, and its `getPriceTableVersion` fingerprint. */
 export type EisModelPrices =
-  | { source: 'catalog'; prices: ModelPriceTable; fetchedAt: string }
-  | { source: 'snapshot'; prices: ModelPriceTable; version: string; error: string };
+  | { source: 'catalog'; prices: ModelPriceTable; version: string; fetchedAt: string }
+  | {
+      source: 'snapshot';
+      prices: ModelPriceTable;
+      version: string;
+      /** `PRICE_TABLE_VERSION`, the date the snapshot was generated. */
+      snapshotDate: string;
+      error: string;
+    };
 
 /** Fetches and parses the live price catalog; throws when it is unreachable or unusable. */
 export const fetchEisPriceCatalog = async ({
@@ -117,12 +126,14 @@ export const getEisModelPrices = async (
 ): Promise<EisModelPrices> => {
   const fetchedAt = (options.now ?? new Date()).toISOString();
   try {
-    return { source: 'catalog', prices: await fetchEisPriceCatalog(options), fetchedAt };
+    const prices = await fetchEisPriceCatalog(options);
+    return { source: 'catalog', prices, version: getPriceTableVersion(prices), fetchedAt };
   } catch (error) {
     return {
       source: 'snapshot',
       prices: EIS_MODEL_PRICES,
-      version: PRICE_TABLE_VERSION,
+      version: getPriceTableVersion(EIS_MODEL_PRICES),
+      snapshotDate: PRICE_TABLE_VERSION,
       error: error instanceof Error ? error.message : String(error),
     };
   }

@@ -11,7 +11,7 @@
 import type { ModelPriceTable } from './types';
 
 /** Date of the price catalog snapshot below, recorded with each estimated cost. */
-export const PRICE_TABLE_VERSION = '2026-12-11';
+export const PRICE_TABLE_VERSION = '2026-12-15';
 
 /**
  * EIS chat completion list prices in USD per 1M tokens, keyed by EIS model id with dots replaced
@@ -24,6 +24,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cachedInput: null,
     cacheWrite: null,
     output: 21,
+    effectiveFrom: '2026-01-01',
   },
   'anthropic-claude-4-5-haiku': {
     input: 1.5,
@@ -31,6 +32,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 1.875,
     cacheWrite1h: 3,
     output: 7,
+    effectiveFrom: '2026-08-01',
   },
   'anthropic-claude-4-5-opus': {
     input: 7.5,
@@ -38,6 +40,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 9.375,
     cacheWrite1h: 15,
     output: 35,
+    effectiveFrom: '2026-08-01',
   },
   'anthropic-claude-4-5-sonnet': {
     input: 4.5,
@@ -53,6 +56,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite1h: 18,
       output: 31.5,
     },
+    effectiveFrom: '2026-08-01',
   },
   'anthropic-claude-4-6-opus': {
     input: 7.5,
@@ -60,6 +64,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 9.375,
     cacheWrite1h: 15,
     output: 35,
+    effectiveFrom: '2026-08-01',
   },
   'anthropic-claude-4-6-sonnet': {
     input: 4.5,
@@ -67,6 +72,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 5.625,
     cacheWrite1h: 9,
     output: 21,
+    effectiveFrom: '2026-08-01',
   },
   'anthropic-claude-4-7-opus': {
     input: 7.5,
@@ -74,6 +80,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 9.375,
     cacheWrite1h: 15,
     output: 35,
+    effectiveFrom: '2026-08-01',
   },
   'anthropic-claude-4-8-opus': {
     input: 7.5,
@@ -81,6 +88,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 9.375,
     cacheWrite1h: 15,
     output: 35,
+    effectiveFrom: '2026-08-01',
   },
   'anthropic-claude-5-1-fable': {
     input: 15,
@@ -88,6 +96,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 18.75,
     cacheWrite1h: 30,
     output: 70,
+    effectiveFrom: '2026-09-01',
   },
   'anthropic-claude-5-5-haiku': {
     input: 0.15,
@@ -103,6 +112,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite1h: 1.5,
       output: 3.5,
     },
+    effectiveFrom: '2026-11-01',
   },
   'anthropic-claude-5-5-opus': {
     input: 6,
@@ -110,6 +120,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 7.5,
     cacheWrite1h: 12,
     output: 28,
+    effectiveFrom: '2026-10-01',
   },
   'anthropic-claude-5-5-sonnet': {
     input: 3,
@@ -117,6 +128,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 3.75,
     cacheWrite1h: 6,
     output: 14,
+    effectiveFrom: '2026-10-01',
   },
   'anthropic-claude-5-fable': {
     input: 15,
@@ -124,6 +136,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 18.75,
     cacheWrite1h: 30,
     output: 70,
+    effectiveFrom: '2026-09-01',
   },
   'anthropic-claude-5-opus': {
     input: 7.5,
@@ -131,6 +144,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 9.375,
     cacheWrite1h: 15,
     output: 35,
+    effectiveFrom: '2026-09-01',
   },
   'anthropic-claude-5-sonnet': {
     input: 3,
@@ -138,18 +152,21 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 3.75,
     cacheWrite1h: 6,
     output: 14,
+    effectiveFrom: '2026-08-01',
   },
   'google-gemini-2-5-flash': {
     input: 0.45,
     cachedInput: 0.045,
     cacheWrite: null,
     output: 3.5,
+    effectiveFrom: '2026-08-01',
   },
   'google-gemini-2-5-flash-lite': {
     input: 0.15,
     cachedInput: 0.015,
     cacheWrite: null,
     output: 0.56,
+    effectiveFrom: '2026-08-01',
   },
   'google-gemini-2-5-pro': {
     input: 1.875,
@@ -163,24 +180,28 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: null,
       output: 21,
     },
+    effectiveFrom: '2026-09-01',
   },
   'google-gemini-3-0-flash': {
     input: 0.75,
     cachedInput: 0.075,
     cacheWrite: null,
     output: 4.2,
+    effectiveFrom: '2026-08-01',
   },
   'google-gemini-3-0-pro': {
     input: 3,
     cachedInput: null,
     cacheWrite: null,
     output: 16.8,
+    effectiveFrom: '2026-01-01',
   },
   'google-gemini-3-1-flash-lite': {
     input: 0.375,
     cachedInput: 0.0375,
     cacheWrite: null,
     output: 2.1,
+    effectiveFrom: '2026-08-01',
   },
   'google-gemini-3-1-pro': {
     input: 3,
@@ -194,60 +215,70 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: null,
       output: 25.2,
     },
+    effectiveFrom: '2026-08-01',
   },
   'google-gemini-3-5-flash': {
     input: 2.25,
     cachedInput: 0.225,
     cacheWrite: null,
     output: 12.6,
+    effectiveFrom: '2026-08-01',
   },
   'google-gemini-3-5-flash-lite': {
     input: 0.45,
     cachedInput: 0.045,
     cacheWrite: null,
     output: 3.5,
+    effectiveFrom: '2026-09-01',
   },
   'google-gemini-3-6-flash': {
     input: 1.125,
     cachedInput: 0.1125,
     cacheWrite: null,
     output: 5.25,
+    effectiveFrom: '2026-09-01',
   },
   'google-gemini-3-7-flash': {
     input: 2.25,
     cachedInput: 0.225,
     cacheWrite: null,
     output: 10.5,
+    effectiveFrom: '2026-09-01',
   },
   'google-gemini-3-8-flash': {
     input: 2.25,
     cachedInput: 0.225,
     cacheWrite: null,
     output: 10.5,
+    effectiveFrom: '2026-09-01',
   },
   'google-gemini-4-argon': {
     input: 6,
     cachedInput: 0.3,
     cacheWrite: null,
     output: 28,
+    effectiveFrom: '2026-11-01',
   },
   'google-gemini-4-carbon': {
     input: 6,
     cachedInput: 0.3,
     cacheWrite: null,
     output: 28,
+    effectiveFrom: '2026-11-01',
   },
   'google-gemini-4-hydrogen': {
     input: 2.25,
     cachedInput: 0.1125,
     cacheWrite: null,
     output: 10.5,
+    effectiveFrom: '2026-11-01',
   },
   'google-gemini-4-neon': {
     input: 4.5,
     cachedInput: 0.225,
     cacheWrite: null,
     output: 21,
+    effectiveFrom: '2026-11-01',
   },
   'gp-llm-v2': {
     input: 4.5,
@@ -255,72 +286,84 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 5.625,
     cacheWrite1h: 9,
     output: 21,
+    effectiveFrom: '2026-08-01',
   },
   'jina-ocr-v1': {
     input: 0.75,
     cachedInput: null,
     cacheWrite: null,
     output: 2.8,
+    effectiveFrom: '2026-09-01',
   },
   'mistral-large-4-0': {
     input: 1.05,
     cachedInput: 0.105,
     cacheWrite: null,
     output: 2.94,
+    effectiveFrom: '2026-12-01',
   },
   'mistral-nemo': {
     input: 0.225,
     cachedInput: 0.0225,
     cacheWrite: null,
     output: 0.21,
+    effectiveFrom: '2026-12-01',
   },
   'moonshot-kimi-k3': {
     input: 4.5,
     cachedInput: 0.45,
     cacheWrite: null,
     output: 21,
+    effectiveFrom: '2026-09-01',
   },
   'nvidia-nemotron-3-5-lightning': {
     input: 0.105,
     cachedInput: 0.06,
     cacheWrite: null,
     output: 0.28,
+    effectiveFrom: '2026-10-01',
   },
   'nvidia-nemotron-3-5-super-vl': {
     input: 0.225,
     cachedInput: 0.03,
     cacheWrite: null,
     output: 0.7,
+    effectiveFrom: '2026-10-01',
   },
   'nvidia-nemotron-3-nano': {
     input: 0.09,
     cachedInput: null,
     cacheWrite: null,
     output: 0.336,
+    effectiveFrom: '2026-10-01',
   },
   'nvidia-nemotron-3-ultra': {
     input: 0.9,
     cachedInput: 0.18,
     cacheWrite: null,
     output: 3.36,
+    effectiveFrom: '2026-10-01',
   },
   'openai-gpt-4-1': {
     input: 3,
     cachedInput: null,
     cacheWrite: null,
     output: 11.2,
+    effectiveFrom: '2026-02-01',
   },
   'openai-gpt-4-1-mini': {
     input: 0.6,
     cachedInput: null,
     cacheWrite: null,
     output: 2.24,
+    effectiveFrom: '2026-02-01',
   },
   'openai-gpt-5-2': {
     input: 2.625,
     cachedInput: 0.2625,
     cacheWrite: null,
     output: 19.6,
+    effectiveFrom: '2026-08-01',
   },
   'openai-gpt-5-4': {
     input: 3.75,
@@ -334,18 +377,21 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: null,
       output: 31.5,
     },
+    effectiveFrom: '2026-08-01',
   },
   'openai-gpt-5-4-mini': {
     input: 1.125,
     cachedInput: 0.1125,
     cacheWrite: null,
     output: 6.3,
+    effectiveFrom: '2026-08-01',
   },
   'openai-gpt-5-4-nano': {
     input: 0.3,
     cachedInput: 0.03,
     cacheWrite: null,
     output: 1.75,
+    effectiveFrom: '2026-08-01',
   },
   'openai-gpt-5-4-pro': {
     input: 45,
@@ -359,6 +405,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: null,
       output: 378,
     },
+    effectiveFrom: '2026-05-01',
   },
   'openai-gpt-5-5': {
     input: 7.5,
@@ -372,6 +419,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: null,
       output: 63,
     },
+    effectiveFrom: '2026-08-01',
   },
   'openai-gpt-5-6-luna': {
     input: 0.3,
@@ -385,6 +433,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 0.75,
       output: 2.52,
     },
+    effectiveFrom: '2026-09-01',
   },
   'openai-gpt-5-6-luna-pro': {
     input: 0.3,
@@ -398,6 +447,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 0.75,
       output: 2.52,
     },
+    effectiveFrom: '2026-09-01',
   },
   'openai-gpt-5-6-sol': {
     input: 7.5,
@@ -411,6 +461,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 18.75,
       output: 63,
     },
+    effectiveFrom: '2026-09-01',
   },
   'openai-gpt-5-6-sol-pro': {
     input: 7.5,
@@ -424,6 +475,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 18.75,
       output: 63,
     },
+    effectiveFrom: '2026-09-01',
   },
   'openai-gpt-5-6-terra': {
     input: 3,
@@ -437,6 +489,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 25.2,
     },
+    effectiveFrom: '2026-09-01',
   },
   'openai-gpt-5-6-terra-pro': {
     input: 3,
@@ -450,6 +503,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 25.2,
     },
+    effectiveFrom: '2026-09-01',
   },
   'openai-gpt-6-1-sol': {
     input: 3,
@@ -463,6 +517,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-1-sol-cyber': {
     input: 3,
@@ -476,6 +531,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-1-sol-pro': {
     input: 3,
@@ -489,6 +545,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-1-sol-pro-cyber': {
     input: 3,
@@ -502,6 +559,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-1-terra-cyber': {
     input: 1.5,
@@ -515,6 +573,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 3.75,
       output: 10.5,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-1-terra-pro-cyber': {
     input: 1.5,
@@ -528,6 +587,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 3.75,
       output: 10.5,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-2-astra': {
     input: 12,
@@ -541,6 +601,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 30,
       output: 84,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-2-astra-cyber': {
     input: 12,
@@ -554,6 +615,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 30,
       output: 84,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-2-astra-pro': {
     input: 12,
@@ -567,6 +629,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 30,
       output: 84,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-2-astra-pro-cyber': {
     input: 12,
@@ -580,6 +643,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 30,
       output: 84,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-2-sol': {
     input: 3,
@@ -593,6 +657,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-2-sol-cyber': {
     input: 3,
@@ -606,6 +671,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-2-sol-pro': {
     input: 3,
@@ -619,6 +685,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-2-sol-pro-cyber': {
     input: 3,
@@ -632,6 +699,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-astra': {
     input: 15,
@@ -645,6 +713,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 37.5,
       output: 105,
     },
+    effectiveFrom: '2026-10-01',
   },
   'openai-gpt-6-astra-cyber': {
     input: 15,
@@ -658,6 +727,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 37.5,
       output: 105,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-astra-pro': {
     input: 15,
@@ -671,6 +741,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 37.5,
       output: 105,
     },
+    effectiveFrom: '2026-10-01',
   },
   'openai-gpt-6-astra-pro-cyber': {
     input: 15,
@@ -684,6 +755,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 37.5,
       output: 105,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-luna': {
     input: 0.15,
@@ -697,6 +769,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 0.375,
       output: 1.05,
     },
+    effectiveFrom: '2026-10-01',
   },
   'openai-gpt-6-luna-cyber': {
     input: 0.15,
@@ -710,6 +783,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 0.375,
       output: 1.05,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-luna-pro': {
     input: 0.15,
@@ -723,6 +797,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 0.375,
       output: 1.05,
     },
+    effectiveFrom: '2026-10-01',
   },
   'openai-gpt-6-luna-pro-cyber': {
     input: 0.15,
@@ -736,6 +811,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 0.375,
       output: 1.05,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-sol': {
     input: 3,
@@ -749,6 +825,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-10-01',
   },
   'openai-gpt-6-sol-cyber': {
     input: 3,
@@ -762,6 +839,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-11-01',
   },
   'openai-gpt-6-sol-pro': {
     input: 3,
@@ -775,6 +853,7 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-10-01',
   },
   'openai-gpt-6-sol-pro-cyber': {
     input: 3,
@@ -788,24 +867,28 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
       cacheWrite: 7.5,
       output: 21,
     },
+    effectiveFrom: '2026-12-01',
   },
   'openai-gpt-oss-120b': {
     input: 0.225,
     cachedInput: null,
     cacheWrite: null,
     output: 0.84,
+    effectiveFrom: '2026-03-01',
   },
   'openai-gpt-oss-20b': {
     input: 0.105,
     cachedInput: null,
     cacheWrite: null,
     output: 0.35,
+    effectiveFrom: '2026-09-01',
   },
   'qwen-3-8-2-4t-a95b': {
     input: 3,
     cachedInput: 0.3,
     cacheWrite: null,
     output: 8.4,
+    effectiveFrom: '2026-09-01',
   },
   'rainbow-sprinkles': {
     input: 4.5,
@@ -813,17 +896,20 @@ export const EIS_MODEL_PRICES: ModelPriceTable = {
     cacheWrite: 5.625,
     cacheWrite1h: 9,
     output: 21,
+    effectiveFrom: '2026-08-01',
   },
   'zai-glm-5-2': {
     input: 2.1,
     cachedInput: 0.39,
     cacheWrite: null,
     output: 6.16,
+    effectiveFrom: '2026-09-01',
   },
   'zai-glm-5-3': {
     input: 2.1,
     cachedInput: 0.39,
     cacheWrite: null,
     output: 6.16,
+    effectiveFrom: '2026-09-01',
   },
 };

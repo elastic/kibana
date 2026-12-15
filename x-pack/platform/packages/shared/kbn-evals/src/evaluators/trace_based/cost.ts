@@ -9,10 +9,13 @@ import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
   estimateCostUsd,
+  getEisModelPrices,
   getLongContextThresholds,
   getModelPrice,
   getTokenRates,
-  PRICE_TABLE_VERSION,
+  type EisModelPrices,
+  type ModelPriceTable,
+  type TokenRates,
   type TokenUsage,
 } from '@kbn/eis-model-pricing';
 import type { Evaluator } from '../../types';
@@ -33,7 +36,34 @@ interface ModelUsage extends TokenUsage {
   cacheWriteReported: boolean;
   costUsd: number | null;
   unpricedReason?: string;
+  /** The USD per 1M token rates the cost used, so a cost change can be traced to a price change. */
+  rates?: TokenRates;
+  /** When the catalog's current prices for the model took effect. */
+  priceEffectiveFrom?: string;
 }
+
+let processPrices: Promise<EisModelPrices> | undefined;
+
+/**
+ * The EIS price table for this eval process: the live catalog, fetched once and shared by every
+ * example and suite, or the bundled snapshot when the catalog cannot be read. One table per run
+ * keeps the run's costs comparable with each other.
+ */
+export const loadProcessPrices = (log: ToolingLog): Promise<EisModelPrices> => {
+  processPrices ??= getEisModelPrices({
+    onWarning: (message) => log.debug(`EIS price catalog: ${message}`),
+  }).then((prices) => {
+    if (prices.source === 'snapshot') {
+      log.warning(
+        `Could not read the EIS price catalog (${prices.error}); pricing with the ${prices.snapshotDate} snapshot`
+      );
+    } else {
+      log.info(`Pricing with the live EIS price catalog (version ${prices.version})`);
+    }
+    return prices;
+  });
+  return processPrices;
+};
 
 interface CacheColumns {
   withCacheReads: boolean;
@@ -65,12 +95,12 @@ const buildPromptTierExpression = (thresholds: readonly number[]): string =>
         .map((threshold) => `prompt_tokens > ${threshold}, ${threshold}`)
         .join(', ')}, 0)`;
 
-const promptTierExpression = buildPromptTierExpression(getLongContextThresholds());
-
 const buildCostQuery = (
   traceIds: readonly string[],
-  { withCacheReads, withCacheWrites }: CacheColumns
+  { withCacheReads, withCacheWrites }: CacheColumns,
+  prices: ModelPriceTable
 ) => {
+  const promptTierExpression = buildPromptTierExpression(getLongContextThresholds(prices));
   const cacheStats = [
     withCacheReads ? `cached_tokens = SUM(TO_LONG(${CACHE_READ_FIELD})),` : '',
     withCacheWrites ? `cache_write_tokens = SUM(TO_LONG(${CACHE_WRITE_FIELD})),` : '',
@@ -100,20 +130,30 @@ const buildCostQuery = (
 const priceUsage = (
   usage: TokenUsage,
   model: string,
-  promptTier: number
-): Pick<ModelUsage, 'costUsd' | 'unpricedReason'> => {
-  const price = getModelPrice(model);
+  promptTier: number,
+  prices: ModelPriceTable
+): Pick<ModelUsage, 'costUsd' | 'unpricedReason' | 'rates' | 'priceEffectiveFrom'> => {
+  const price = getModelPrice(model, prices);
   if (!price) {
     return { costUsd: null, unpricedReason: 'no EIS list price' };
   }
+  const rates = getTokenRates(price, promptTier);
+  const priced = { rates, ...(price.effectiveFrom && { priceEffectiveFrom: price.effectiveFrom }) };
   // Input includes cache reads and writes, so more of them than input means inconsistent usage data.
   if (usage.cachedTokens + usage.cacheWriteTokens > usage.inputTokens) {
-    return { costUsd: null, unpricedReason: 'cache reads and writes exceed input tokens' };
+    return {
+      ...priced,
+      costUsd: null,
+      unpricedReason: 'cache reads and writes exceed input tokens',
+    };
   }
-  return { costUsd: estimateCostUsd(usage, getTokenRates(price, promptTier)) };
+  return { ...priced, costUsd: estimateCostUsd(usage, rates) };
 };
 
-const parseTraceUsage = ({ columns, values }: EsqlResponse): ModelUsage[] => {
+const parseTraceUsage = (
+  { columns, values }: EsqlResponse,
+  prices: ModelPriceTable
+): ModelUsage[] => {
   const columnIndex = (name: string) => columns.findIndex((col) => col.name === name);
   const modelIdx = columnIndex('model');
   const tierIdx = columnIndex('prompt_tier');
@@ -141,7 +181,7 @@ const parseTraceUsage = ({ columns, values }: EsqlResponse): ModelUsage[] => {
       ...usage,
       cacheReported: cachedTokens != null,
       cacheWriteReported: cacheWriteTokens != null,
-      ...priceUsage(usage, model, promptTier),
+      ...priceUsage(usage, model, promptTier, prices),
     };
   });
 };
@@ -167,6 +207,8 @@ const describeModelUsage = ({
   cacheWriteReported,
   outputTokens,
   costUsd,
+  rates,
+  priceEffectiveFrom,
 }: ModelUsage) => {
   const label = promptTier > 0 ? `${model} (prompts >${promptTier / 1000}k)` : model;
   const cacheReads = cacheReported ? `${cachedTokens} cached` : 'cache reads not reported';
@@ -174,16 +216,59 @@ const describeModelUsage = ({
     ? `${cacheWriteTokens} cache writes`
     : 'cache writes not reported';
   const cost = costUsd === null ? 'unpriced' : `$${costUsd.toFixed(4)}`;
-  return `${label}: ${inputTokens} input (${cacheReads}, ${cacheWrites}), ${outputTokens} output tokens = ${cost}`;
+  return `${label}: ${inputTokens} input (${cacheReads}, ${cacheWrites}), ${outputTokens} output tokens = ${cost}${
+    rates ? ` ${describeRates(rates, priceEffectiveFrom)}` : ''
+  }`;
 };
+
+/** The rates a cost used, e.g. "at $3 input, $0.3 cached, $3.75 cache write, $15 output per 1M tokens". */
+const describeRates = (
+  { input, cachedInput, cacheWrite, output }: TokenRates,
+  effectiveFrom: string | undefined
+) => {
+  const parts = [
+    `$${input} input`,
+    ...(cachedInput === null ? [] : [`$${cachedInput} cached`]),
+    ...(cacheWrite === null ? [] : [`$${cacheWrite} cache write`]),
+    `$${output} output`,
+  ];
+  const since = effectiveFrom ? `, prices since ${effectiveFrom}` : '';
+  return `(at ${parts.join(', ')} per 1M tokens${since})`;
+};
+
+/** Where a cost's prices came from, recorded with every cost so price changes can be told apart. */
+const describePriceSource = (prices: EisModelPrices) =>
+  prices.source === 'catalog'
+    ? {
+        priceSource: 'catalog',
+        priceTableVersion: prices.version,
+        priceTableDate: prices.fetchedAt,
+      }
+    : {
+        priceSource: 'snapshot',
+        priceTableVersion: prices.version,
+        priceTableDate: prices.snapshotDate,
+      };
 
 export function createEstimatedCostEvaluator({
   traceEsClient,
   log,
+  loadPrices = loadProcessPrices,
 }: {
   traceEsClient: EsClient;
   log: ToolingLog;
+  /** The price table to use; defaults to the live catalog, fetched once per process. */
+  loadPrices?: (log: ToolingLog) => Promise<EisModelPrices>;
 }): Evaluator {
+  // Set by buildQuery, which runs before the response is parsed, so every parse below has it.
+  let prices: EisModelPrices | undefined;
+  const table = (): ModelPriceTable => {
+    if (!prices) {
+      throw new Error('EIS prices are read before the cost query is built');
+    }
+    return prices.prices;
+  };
+
   return createTraceBasedEvaluator({
     traceEsClient,
     log,
@@ -193,19 +278,24 @@ export function createEstimatedCostEvaluator({
       emptyResponseIsIncomplete: true,
       requiresEveryTrace: true,
       // Sums every trace the task reported, so multi-round tasks are priced in full.
-      buildQuery: async (_traceId, traceIds) =>
-        buildCostQuery(traceIds, await getCacheColumns(traceEsClient)),
+      buildQuery: async (_traceId, traceIds) => {
+        prices = await loadPrices(log);
+        return buildCostQuery(traceIds, await getCacheColumns(traceEsClient), prices.prices);
+      },
       // A partial sum would understate the cost, so one unpriced model leaves the trace unscored.
       isNotReported: (response) =>
-        parseTraceUsage(response).some(({ costUsd }) => costUsd === null),
+        parseTraceUsage(response, table()).some(({ costUsd }) => costUsd === null),
       extractResult: (response) =>
-        parseTraceUsage(response).reduce((total, { costUsd }) => total + (costUsd ?? 0), 0),
+        parseTraceUsage(response, table()).reduce(
+          (total, { costUsd }) => total + (costUsd ?? 0),
+          0
+        ),
       // Missing rounds go through the retry path and end as potentially incomplete. A round with
       // no token-reporting LLM span is never covered, so it also ends there.
       isResultValid: (result, { response, traceIds }) =>
         result !== null && result > 0 && coversEveryTrace(response, traceIds),
       describeResult: (response) => {
-        const usages = parseTraceUsage(response);
+        const usages = parseTraceUsage(response, table());
         const unpriced = usages
           .filter(({ costUsd }) => costUsd === null)
           .map(({ model, unpricedReason }) => `${model} (${unpricedReason})`);
@@ -216,7 +306,7 @@ export function createEstimatedCostEvaluator({
             unpriced.length > 0
               ? `Could not price ${unpriced.join(', ')}. ${breakdown}`
               : breakdown,
-          metadata: { priceTableVersion: PRICE_TABLE_VERSION, models: usages },
+          metadata: { ...(prices && describePriceSource(prices)), models: usages },
         };
       },
     },

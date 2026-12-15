@@ -11,6 +11,7 @@ export {
   estimateCostUsd,
   getLongContextThresholds,
   getModelPrice,
+  getPriceTableVersion,
   getTokenRates,
   toModelPriceKey,
 } from './src/pricing';

@@ -9,13 +9,28 @@ import type { Client as EsClient } from '@elastic/elasticsearch';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { createEstimatedCostEvaluator } from './cost';
 import {
+  EIS_MODEL_PRICES,
   estimateCostUsd,
   getModelPrice,
+  getPriceTableVersion,
   getTokenRates,
+  PRICE_TABLE_VERSION,
+  type EisModelPrices,
   type ModelPrice,
+  type ModelPriceTable,
 } from '@kbn/eis-model-pricing';
 
 const VALID_TRACE_ID = '0af7651916cd43dd8448eb211c80319c';
+
+// Tests price with the bundled snapshot so they never reach the live catalog.
+const SNAPSHOT_PRICES: EisModelPrices = {
+  source: 'snapshot',
+  prices: EIS_MODEL_PRICES,
+  version: getPriceTableVersion(EIS_MODEL_PRICES),
+  snapshotDate: PRICE_TABLE_VERSION,
+  error: 'offline in tests',
+};
+const withSnapshotPrices = async () => SNAPSHOT_PRICES;
 
 const COLUMNS = [
   { name: 'input_tokens', type: 'long' },
@@ -73,7 +88,11 @@ describe('createEstimatedCostEvaluator', () => {
   let mockLog: jest.Mocked<ToolingLog>;
 
   const evaluate = () =>
-    createEstimatedCostEvaluator({ traceEsClient: mockEsClient, log: mockLog }).evaluate({
+    createEstimatedCostEvaluator({
+      traceEsClient: mockEsClient,
+      log: mockLog,
+      loadPrices: withSnapshotPrices,
+    }).evaluate({
       input: {},
       output: { traceId: VALID_TRACE_ID },
       expected: {},
@@ -127,7 +146,11 @@ describe('createEstimatedCostEvaluator', () => {
   describe('on a multi-round task', () => {
     const firstRound = 'abcdef1234567890abcdef1234567890';
     const evaluateRounds = (traceIds: string[]) =>
-      createEstimatedCostEvaluator({ traceEsClient: mockEsClient, log: mockLog }).evaluate({
+      createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices: withSnapshotPrices,
+      }).evaluate({
         input: {},
         output: { traceId: VALID_TRACE_ID, traceIds },
         expected: {},
@@ -196,6 +219,76 @@ describe('createEstimatedCostEvaluator', () => {
       });
       expect(queryMock().mock.calls[0][0].query).toContain(`trace.id == "${VALID_TRACE_ID}"`);
       expect(mockLog.warning).toHaveBeenCalledWith(expect.stringContaining('not-a-trace-id'));
+    });
+  });
+
+  describe('price table', () => {
+    const catalogPrices: ModelPriceTable = {
+      'openai-gpt-5-6-sol': {
+        input: 10,
+        cachedInput: null,
+        cacheWrite: null,
+        output: 50,
+        effectiveFrom: '2026-12-14',
+      },
+    };
+    const fromCatalog = async (): Promise<EisModelPrices> => ({
+      source: 'catalog',
+      prices: catalogPrices,
+      version: getPriceTableVersion(catalogPrices),
+      fetchedAt: '2026-12-15T10:00:00.000Z',
+    });
+
+    it('prices with the table it is given and records the rates and table it used', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000, output: 100_000 })]);
+
+      const result = await createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices: fromCatalog,
+      }).evaluate({ input: {}, output: { traceId: VALID_TRACE_ID }, expected: {}, metadata: {} });
+
+      // 1M input at $10 + 100k output at $50, per 1M tokens.
+      expect(result.score).toBeCloseTo(15);
+      expect(result.explanation).toContain(
+        '(at $10 input, $50 output per 1M tokens, prices since 2026-12-14)'
+      );
+      expect(result.metadata).toMatchObject({
+        priceSource: 'catalog',
+        priceTableVersion: getPriceTableVersion(catalogPrices),
+        priceTableDate: '2026-12-15T10:00:00.000Z',
+        models: [
+          expect.objectContaining({
+            rates: { input: 10, cachedInput: null, cacheWrite: null, output: 50 },
+            priceEffectiveFrom: '2026-12-14',
+          }),
+        ],
+      });
+    });
+
+    it('records the snapshot when the catalog could not be read', async () => {
+      mockResponse([chat(SOL, { input: 1_000_000 })]);
+
+      const result = await evaluate();
+
+      expect(result.metadata).toMatchObject({
+        priceSource: 'snapshot',
+        priceTableVersion: SNAPSHOT_PRICES.version,
+        priceTableDate: PRICE_TABLE_VERSION,
+      });
+    });
+
+    it('leaves a model the table does not list unpriced', async () => {
+      mockResponse([chat(FLASH_LITE, { input: 1_000 })]);
+
+      const result = await createEstimatedCostEvaluator({
+        traceEsClient: mockEsClient,
+        log: mockLog,
+        loadPrices: fromCatalog,
+      }).evaluate({ input: {}, output: { traceId: VALID_TRACE_ID }, expected: {}, metadata: {} });
+
+      expect(result.score).toBeNull();
+      expect(result.explanation).toContain(`Could not price ${FLASH_LITE} (no EIS list price)`);
     });
   });
 
