@@ -5,14 +5,17 @@
  * 2.0.
  */
 
+import type { GridData } from '@kbn/as-code-dashboard-schema';
 import type {
   DatatableConfigInput,
   GaugeConfigInput,
   HeatmapConfigInput,
+  LensApiConfigInput,
   MetricConfigInput,
   PieConfigInput,
   TreemapConfigInput,
   XYConfigInput,
+  XYLayer,
 } from '@kbn/lens-embeddable-utils';
 import type {
   ParsedPanel,
@@ -20,47 +23,38 @@ import type {
 } from '../../../../../../../../../../common/siem_migrations/parsers/types';
 import type { EsqlColumn } from '../../types';
 
-export interface PanelGrid {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
 /** Lens panels are registered on the dashboard schema as `vis`, not the saved-object type `lens`. */
 const LENS_PANEL_TYPE = 'vis' as const;
 
-type LensPanelConfig =
-  | XYConfigInput
-  | MetricConfigInput
-  | GaugeConfigInput
-  | PieConfigInput
-  | HeatmapConfigInput
-  | DatatableConfigInput
-  | TreemapConfigInput;
+type LensPanelConfig = Extract<
+  LensApiConfigInput,
+  { type: 'xy' | 'metric' | 'gauge' | 'pie' | 'heatmap' | 'data_table' | 'treemap' }
+>;
 
 export type MigrationDashboardPanel =
   | {
       id: string;
       type: typeof LENS_PANEL_TYPE;
-      grid: PanelGrid;
+      grid: GridData;
       config: LensPanelConfig;
     }
   | {
       id: string;
       type: 'markdown';
-      grid: PanelGrid;
+      grid: GridData;
       config: { title?: string; content: string };
     };
 
-type XySeriesType =
+type XySeriesType = Extract<
+  XYLayer['type'],
   | 'area'
   | 'area_stacked'
   | 'bar'
   | 'bar_horizontal'
   | 'bar_stacked'
   | 'bar_horizontal_stacked'
-  | 'line';
+  | 'line'
+>;
 
 const XY_SERIES_TYPE: Record<
   | 'area'
@@ -86,7 +80,7 @@ const esqlDataSource = (query: string) => ({ type: 'esql' as const, query });
 const columnRef = (column: string) => ({ column });
 
 /** Grid position taken from the parsed Splunk panel. */
-export const buildGrid = (parsedPanel: ParsedPanel): PanelGrid => ({
+export const buildGrid = (parsedPanel: ParsedPanel): GridData => ({
   x: parsedPanel.position.x,
   y: parsedPanel.position.y,
   w: parsedPanel.position.w,

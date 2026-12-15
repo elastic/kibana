@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { DashboardStateInput } from '@kbn/as-code-dashboard-schema';
 import type { KibanaRequest, SavedObjectsClientContract } from '@kbn/core/server';
 import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
 import type {
@@ -21,12 +22,10 @@ const MAX_DASHBOARDS_TO_CREATE_IN_PARALLEL = 10;
 
 type DashboardClient = DashboardPluginStart['client'];
 
-type DashboardCreateState = Parameters<DashboardClient['create']>[1];
-
 interface StoredDashboardState {
   title?: string;
   description?: string;
-  panels?: DashboardCreateState['panels'];
+  panels?: DashboardStateInput['panels'];
   tags?: string[];
 }
 
@@ -118,7 +117,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
 /** Dashboard schema registers Lens panels as `vis`. */
-const withVisPanelType = (panels: unknown[]): DashboardCreateState['panels'] =>
+const withVisPanelType = (panels: unknown[]): DashboardStateInput['panels'] =>
   panels.map((widget) => {
     if (!isRecord(widget)) {
       return widget;
@@ -130,7 +129,7 @@ const withVisPanelType = (panels: unknown[]): DashboardCreateState['panels'] =>
       return { ...widget, type: 'vis' };
     }
     return widget;
-  }) as DashboardCreateState['panels'];
+  }) as DashboardStateInput['panels'];
 
 const installDashboards = async (
   dashboardsToInstall: DashboardMigrationDashboard[],
@@ -172,7 +171,7 @@ const installDashboards = async (
           dashboardToInstall.original_dashboard.title ||
           'Untitled Dashboard';
 
-        const createBody: DashboardCreateState = {
+        const createBody: DashboardStateInput = {
           title,
           description:
             parsedDashboard.description ?? dashboardToInstall.original_dashboard.description,

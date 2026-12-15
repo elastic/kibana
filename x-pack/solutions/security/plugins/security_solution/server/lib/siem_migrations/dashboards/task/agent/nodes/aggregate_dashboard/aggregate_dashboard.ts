@@ -5,27 +5,20 @@
  * 2.0.
  */
 
+import type { DashboardSection, DashboardStateInput } from '@kbn/as-code-dashboard-schema';
 import type { ParsedPanel } from '../../../../../../../../common/siem_migrations/parsers/types';
 import { generateAssistantComment } from '../../../../../common/task/util/comments';
 import { MigrationTranslationResult } from '../../../../../../../../common/siem_migrations/constants';
 import type { GraphNode, TranslatedPanels } from '../../types';
 import type { MigrationDashboardPanel } from '../../sub_graphs/translate_panel/nodes/translation_result/panel_builders';
 
-interface DashboardSectionState {
-  id: string;
-  title: string;
-  collapsed: boolean;
-  grid: { y: number };
+type DashboardSectionState = Omit<DashboardSection, 'panels'> & {
   panels: MigrationDashboardPanel[];
-}
+};
 
 type DashboardWidget = MigrationDashboardPanel | DashboardSectionState;
 
-interface DashboardStatePayload {
-  title: string;
-  description: string;
-  panels: DashboardWidget[];
-}
+type DashboardStatePayload = Pick<DashboardStateInput, 'title' | 'description' | 'panels'>;
 
 const buildDashboardPanels = (
   translatedPanels: TranslatedPanels,
