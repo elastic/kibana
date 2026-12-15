@@ -8,17 +8,27 @@
 import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { applicationConditions } from './application_esql';
 import { cleanedValue, TIME_BUCKETS } from './esql_values';
+import type { DigitalExperienceIndices } from './indices';
 import { NULLIFY_UNMAPPED_FIELDS, SOURCE_SESSION_ID_FIELD } from './otel_source_fields';
 import {
   esqlDocumentConditions,
   esqlFilterEvals,
   esqlLogConditions,
 } from './overview_filters_esql';
-import { SESSION_RATE_COLUMN, sessionRateEval } from './session_sampling';
+import { SESSION_RATE_COLUMN, SESSION_SAMPLING_RATE, sessionRateEval } from './session_sampling';
 import type { VitalTrendQueryParams } from './vitals_trend_esql';
 
 /** The columns of `sessionsTrendQuery`'s rows. */
 export const SESSIONS_TREND_COLUMNS = { time: 'time', sessions: 'sessions' } as const;
+
+const sessionsPerBucket = (sessionId: string, timestamp: string): string[] => {
+  const { time, sessions } = SESSIONS_TREND_COLUMNS;
+  return [
+    `| STATS ${sessions} = COUNT_DISTINCT(${sessionId}) BY ${time} = BUCKET(${timestamp}, ${TIME_BUCKETS}, ?_tstart, ?_tend), ${SESSION_RATE_COLUMN}`,
+    `| STATS ${sessions} = ROUND(SUM(${sessions} / ${SESSION_RATE_COLUMN})) BY ${time}`,
+    `| SORT ${time}`,
+  ];
+};
 
 /**
  * The sessions with any event per bucket of the time range, for a Lens chart: Lens keeps the time
@@ -36,7 +46,6 @@ export const sessionsTrendQuery = ({
   filters = {},
   indices,
 }: VitalTrendQueryParams): string => {
-  const { time, sessions } = SESSIONS_TREND_COLUMNS;
   const filterEvals = esqlFilterEvals(filters);
   const documentConditions = esqlDocumentConditions(filters);
   const logConditions = esqlLogConditions(filters);
@@ -53,8 +62,20 @@ export const sessionsTrendQuery = ({
       ? [`| WHERE ${OTEL_EVENT_NAME} IS NULL OR (${logConditions.join(' AND ')})`]
       : []),
     `| EVAL session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}, ${sessionRateEval()}`,
-    `| STATS ${sessions} = COUNT_DISTINCT(session_id) BY ${time} = BUCKET(@timestamp, ${TIME_BUCKETS}, ?_tstart, ?_tend), ${SESSION_RATE_COLUMN}`,
-    `| STATS ${sessions} = ROUND(SUM(${sessions} / ${SESSION_RATE_COLUMN})) BY ${time}`,
-    `| SORT ${time}`,
+    ...sessionsPerBucket('session_id', '@timestamp'),
+  ].join('\n');
+};
+
+/** Only the first and last event times are known; a session can be idle between them. */
+export const sessionsTrendSummariesQuery = (indices: DigitalExperienceIndices): string => {
+  const rate = SESSION_SAMPLING_RATE;
+  return [
+    `FROM ${indices.browserSessions}`,
+    // Cast the parameters so Lens doesn't add a range filter on just one endpoint.
+    `| WHERE event_count > 0 AND end_time >= TO_DATETIME(?_tstart) AND start_time <= TO_DATETIME(?_tend)`,
+    `| EVAL ${SESSION_RATE_COLUMN} = CASE(${rate} > 0 AND ${rate} <= 1, ${rate}, 1.0), activity_time = MV_APPEND(start_time, end_time)`,
+    `| MV_EXPAND activity_time`,
+    `| WHERE activity_time >= TO_DATETIME(?_tstart) AND activity_time <= TO_DATETIME(?_tend)`,
+    ...sessionsPerBucket('session.id', 'activity_time'),
   ].join('\n');
 };
