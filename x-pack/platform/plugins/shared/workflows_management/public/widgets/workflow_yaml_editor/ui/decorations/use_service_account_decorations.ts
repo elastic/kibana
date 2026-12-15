@@ -9,6 +9,7 @@ import { useEffect } from 'react';
 import { isMap, isScalar, parseDocument } from 'yaml';
 import { monaco } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
+import { getServiceAccountLabel } from '@kbn/security-plugin/common';
 import type {
   ServiceAccountDirectory,
   WorkflowServiceAccount,
@@ -74,7 +75,7 @@ const createDecoration = (
     options: {
       stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
       before: {
-        content: `${available ? '✓' : '○'} ${account.name.replace(/[\r\n\t]/g, ' ')}`,
+        content: `${available ? '✓' : '○'} ${getServiceAccountLabel(account).replace(/[\r\n\t]/g, ' ')}`,
         cursorStops: monaco.editor.InjectedTextCursorStops.None,
         inlineClassName: available
           ? 'service-account-name-badge'

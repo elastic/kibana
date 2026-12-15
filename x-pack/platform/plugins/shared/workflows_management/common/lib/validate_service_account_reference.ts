@@ -8,10 +8,13 @@
 import type { Document, LineCounter } from 'yaml';
 import { isScalar } from 'yaml';
 import { i18n } from '@kbn/i18n';
+import { getServiceAccountLabel } from '@kbn/security-plugin/common';
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
 
 export interface ServiceAccountSummary {
+  id: string;
   name: string;
+  fullName?: string;
   enabled: boolean;
   assumable: boolean;
 }
@@ -74,7 +77,7 @@ export const validateServiceAccountReference = async (
       message: i18n.translate('workflows.validateServiceAccount.unavailableMessage', {
         defaultMessage:
           'Service account "{name}" is disabled or cannot be assumed. The workflow cannot run as this account.',
-        values: { name: result.account.name },
+        values: { name: getServiceAccountLabel(result.account) },
       }),
     },
   ];

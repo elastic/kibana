@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { monaco } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { useQueryClient } from '@kbn/react-query';
+import { getServiceAccountLabel } from '@kbn/security-plugin/common';
 import type { ServiceAccountPickerStatus } from '@kbn/security-plugin/public';
 import { ServiceAccountDetails } from './service_account_details';
 import type { WorkflowServiceAccount } from '../../../../entities/service_accounts';
@@ -231,7 +232,7 @@ export const ServiceAccountEditorWidgets = ({
         result?.suggestions.filter(
           ({ account }) =>
             !account ||
-            `${account.name} ${account.id} ${account.description ?? ''}`
+            `${getServiceAccountLabel(account)} ${account.name ?? ''} ${account.id} ${account.description ?? ''}`
               .toLocaleLowerCase()
               .includes(query)
         ) ?? [];

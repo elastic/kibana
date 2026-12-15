@@ -8,6 +8,7 @@
 import { EuiBadge, EuiButtonIcon, EuiCopy, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
+import { getServiceAccountLabel } from '@kbn/security-plugin/common';
 import { useServiceAccount } from '../model/use_service_account_directory';
 
 const getShortName = (id: string): string => id.slice(id.lastIndexOf('/') + 1) || id;
@@ -26,13 +27,13 @@ export const ServiceAccountName = ({ id }: { id: string }) => {
 
   const renderName = () => {
     // The directory lookup needs manage_security. Without it, only the ID is known.
-    if (!account?.name) {
+    if (!account) {
       return <span css={{ overflowWrap: 'anywhere', minWidth: 0 }}>{getShortName(id)}</span>;
     }
     if (available) {
       return (
         <EuiBadge color="success" iconType="check" data-test-subj="workflowServiceAccountResolved">
-          {account.name}
+          {getServiceAccountLabel(account)}
         </EuiBadge>
       );
     }
@@ -42,7 +43,7 @@ export const ServiceAccountName = ({ id }: { id: string }) => {
         iconType="warning"
         data-test-subj="workflowServiceAccountUnavailable"
       >
-        {account.name}
+        {getServiceAccountLabel(account)}
       </EuiBadge>
     );
   };
@@ -61,7 +62,7 @@ export const ServiceAccountName = ({ id }: { id: string }) => {
       <EuiToolTip
         anchorProps={{ css: { display: 'flex', minWidth: 0 } }}
         content={
-          account?.name && !available ? (
+          account && !available ? (
             <>
               {id}
               <br />

@@ -255,6 +255,93 @@ describe('ServiceAccountEditorWidgets', () => {
     expect(screen.getByRole('option', { name: 'Different account viewer' })).toBeInTheDocument();
   });
 
+  describe('full names', () => {
+    const named = {
+      ...account,
+      id: 'named',
+      name: 'incident-reader',
+      fullName: 'Night Reader',
+    };
+
+    const typeRunAs = (
+      { editor, model }: Pick<ReturnType<typeof setup>, 'editor' | 'model'>,
+      text: string
+    ) => {
+      Object.assign(model, createMockMonacoModel(`settings:\n  run_as: ${text}`));
+      model.getVersionId = jest.fn(() => 2);
+      const position = new monaco.Position(2, 11 + text.length);
+      jest.mocked(editor.getPosition).mockReturnValue(position);
+      act(() => {
+        jest.mocked(editor.onDidChangeModelContent).mock.calls[0][0]({
+          changes: [
+            {
+              range: new monaco.Range(2, 11, 2, 11),
+              rangeOffset: 20,
+              rangeLength: 0,
+              text,
+            },
+          ],
+          eol: '\n',
+          versionId: 2,
+          isUndoing: false,
+          isRedoing: false,
+          isFlush: false,
+          isEolChange: false,
+          get detailedReasonsChangeLengths() {
+            return this.changes.map(
+              (change: monaco.editor.IModelContentChange) => change.rangeLength
+            );
+          },
+        });
+        jest.mocked(editor.onDidChangeCursorPosition).mock.calls[0][0]({
+          position,
+          secondaryPositions: [],
+          reason: monaco.editor.CursorChangeReason.NotSet,
+          source: 'keyboard',
+        });
+      });
+    };
+
+    it('shows the full name first with the name after it, and inserts only the ID', async () => {
+      const setupResult = setup();
+      setupResult.directory.list.mockResolvedValue({ serviceAccounts: [named] });
+
+      const option = await screen.findByRole('option', { name: /Night Reader/ });
+      expect(option).toHaveTextContent(/^Night Reader incident-reader/);
+      expect(option).not.toHaveTextContent('named');
+      fireEvent.click(option);
+      expect(setupResult.editor.executeEdits).toHaveBeenCalledWith('serviceAccount', [
+        expect.objectContaining({ text: '"named"' }),
+      ]);
+    });
+
+    it.each(['incident', 'Night Reader', 'night'])(
+      'finds the account by typing %s',
+      async (typed) => {
+        const setupResult = setup();
+        setupResult.directory.list.mockResolvedValue({
+          serviceAccounts: [account, named],
+        });
+        await screen.findByRole('option', { name: 'Investigation reader viewer' });
+
+        typeRunAs(setupResult, typed);
+
+        expect(await screen.findByRole('option', { name: /Night Reader/ })).toBeVisible();
+        expect(
+          screen.queryByRole('option', { name: 'Investigation reader viewer' })
+        ).not.toBeInTheDocument();
+      }
+    );
+
+    it('shows only the name of an account with no full name', async () => {
+      const setupResult = setup();
+      setupResult.directory.list.mockResolvedValue({ serviceAccounts: [account] });
+
+      const option = await screen.findByRole('option', { name: 'Investigation reader viewer' });
+      expect(option).not.toHaveTextContent('Night Reader');
+    });
+  });
+
   it.each(['over value', 'outside value', 'leave editor'])(
     'keeps pending completions when the pointer moves %s',
     async (movement) => {

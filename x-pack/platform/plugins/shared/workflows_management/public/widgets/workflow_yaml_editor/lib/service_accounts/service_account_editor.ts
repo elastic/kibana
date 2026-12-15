@@ -8,6 +8,7 @@
 import { isMap, isScalar, parseDocument } from 'yaml';
 import { monaco } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
+import { getServiceAccountLabel } from '@kbn/security-plugin/common';
 import type {
   ServiceAccountDirectory,
   ServiceAccountDirectoryError,
@@ -76,21 +77,24 @@ export const createServiceAccountSuggestion = (
   model: monaco.editor.ITextModel,
   range: monaco.IRange,
   account: WorkflowServiceAccount
-): ServiceAccountSuggestion => ({
-  label: account.name,
-  account,
-  kind: monaco.languages.CompletionItemKind.Value,
-  insertText:
-    (model.getLineContent(range.startLineNumber)[range.startColumn - 2] === ':' ? ' ' : '') +
-    JSON.stringify(account.id),
-  range,
-  filterText: `${account.name} ${account.id} "${account.name}" '${account.name}'`,
-  sortText: `a_${account.name}`,
-  detail: i18n.translate('workflows.editor.serviceAccountSuggestionLabel', {
-    defaultMessage: 'Service account',
-  }),
-  documentation: account.id,
-});
+): ServiceAccountSuggestion => {
+  const label = getServiceAccountLabel(account);
+  return {
+    label,
+    account,
+    kind: monaco.languages.CompletionItemKind.Value,
+    insertText:
+      (model.getLineContent(range.startLineNumber)[range.startColumn - 2] === ':' ? ' ' : '') +
+      JSON.stringify(account.id),
+    range,
+    filterText: `${label} ${account.name ?? ''} ${account.id} "${label}" '${label}'`,
+    sortText: `a_${label}`,
+    detail: i18n.translate('workflows.editor.serviceAccountSuggestionLabel', {
+      defaultMessage: 'Service account',
+    }),
+    documentation: account.id,
+  };
+};
 
 export const createServiceAccountEditor = (directory: ServiceAccountDirectory) => {
   const cursors: Array<string | undefined> = [undefined];

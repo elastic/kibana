@@ -14,6 +14,7 @@ import type { ServiceAccountLookupResult } from '../../../../common/lib/validate
 export interface WorkflowServiceAccount {
   id: string;
   name: string;
+  fullName?: string;
   description?: string;
   roles: string[];
   enabled: boolean;

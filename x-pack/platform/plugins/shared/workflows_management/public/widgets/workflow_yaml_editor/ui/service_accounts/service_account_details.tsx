@@ -18,6 +18,10 @@ import { css } from '@emotion/react';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import {
+  getServiceAccountLabel,
+  getServiceAccountSecondaryName,
+} from '@kbn/security-plugin/common';
 import type { WorkflowServiceAccount } from '../../../../entities/service_accounts';
 
 export interface ServiceAccountEnvironment {
@@ -71,13 +75,20 @@ export const ServiceAccountDetails = ({
   const icon = environment.isServerless
     ? (projectIcons[environment.projectType ?? ''] ?? 'logoElastic')
     : 'logoKibana';
+  const secondaryName = getServiceAccountSecondaryName(account);
   return (
     <EuiText
       size="s"
       data-test-subj="serviceAccountDetails"
       css={css({ overflowWrap: 'anywhere' })}
     >
-      <strong>{account.name}</strong>
+      <strong>{getServiceAccountLabel(account)}</strong>
+      {secondaryName && (
+        <>
+          <EuiSpacer size="xs" />
+          <EuiTextColor color="subdued">{secondaryName}</EuiTextColor>
+        </>
+      )}
       <EuiSpacer size="s" />
       <EuiTextColor color="subdued">
         <FormattedMessage

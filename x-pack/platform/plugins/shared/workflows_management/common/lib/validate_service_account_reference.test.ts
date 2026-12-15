@@ -18,7 +18,7 @@ const validate = (yaml: string, lookup: ServiceAccountLookup) => {
 const workflowYaml = (runAs: string) =>
   ['name: test', 'settings:', `  run_as: ${runAs}`, 'steps: []'].join('\n');
 
-const account = { name: 'Workflow runner', enabled: true, assumable: true };
+const account = { id: 'runner-id', name: 'Workflow runner', enabled: true, assumable: true };
 
 describe('validateServiceAccountReference', () => {
   it('reports an error when the service account does not exist', async () => {
@@ -90,6 +90,23 @@ describe('validateServiceAccountReference', () => {
       expect.objectContaining({
         ruleId: 'serviceAccountUnavailable',
         severity: 'warning',
+      }),
+    ]);
+  });
+
+  it.each([
+    ['its full name when it has one', { ...account, fullName: 'Night Runner' }, 'Night Runner'],
+    ['its name when it has no full name', account, 'Workflow runner'],
+  ])('names the account by %s in the warning', async (_, named, expectedName) => {
+    const results = await validate(workflowYaml('runner'), async () => ({
+      status: 'found',
+      account: { ...named, enabled: false, assumable: true },
+    }));
+
+    expect(results).toEqual([
+      expect.objectContaining({
+        ruleId: 'serviceAccountUnavailable',
+        message: `Service account "${expectedName}" is disabled or cannot be assumed. The workflow cannot run as this account.`,
       }),
     ]);
   });

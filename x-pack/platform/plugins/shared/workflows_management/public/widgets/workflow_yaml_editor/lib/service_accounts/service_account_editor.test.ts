@@ -6,7 +6,11 @@
  */
 
 import { parseDocument } from 'yaml';
-import { createServiceAccountEditor, getRunAsValue } from './service_account_editor';
+import {
+  createServiceAccountEditor,
+  createServiceAccountSuggestion,
+  getRunAsValue,
+} from './service_account_editor';
 import { createFakeMonacoModel } from '../../../../../common/mocks/monaco_model';
 import type { ServiceAccountDirectory } from '../../../../entities/service_accounts';
 
@@ -41,6 +45,44 @@ const setup = (markedYaml: string) => {
 };
 
 describe('service account editor', () => {
+  describe('suggestion text', () => {
+    const range = { startLineNumber: 2, startColumn: 11, endLineNumber: 2, endColumn: 11 };
+    const suggest = (overrides: object) => {
+      const { model } = setup('settings:\n  run_as: |<-');
+      return createServiceAccountSuggestion(model, range, { ...account, ...overrides });
+    };
+
+    it('labels the account with its full name, and finds it by either name and its ID', () => {
+      const suggestion = suggest({ name: 'readable-account', fullName: 'Readable Account' });
+
+      expect(suggestion.label).toBe('Readable Account');
+      expect(suggestion.sortText).toBe('a_Readable Account');
+      expect(suggestion.filterText).toBe(
+        `Readable Account readable-account ${account.id} "Readable Account" 'Readable Account'`
+      );
+      expect(suggestion.insertText).toBe(JSON.stringify(account.id));
+    });
+
+    it('labels an account that has no full name with its name', () => {
+      const suggestion = suggest({});
+
+      expect(suggestion.label).toBe('Readable account');
+      expect(suggestion.sortText).toBe('a_Readable account');
+      expect(suggestion.filterText).toBe(
+        `Readable account Readable account ${account.id} "Readable account" 'Readable account'`
+      );
+    });
+
+    it('labels an account that has only a full name, as a UIAM account does', () => {
+      const suggestion = suggest({ name: undefined, fullName: 'Readable Account' });
+
+      expect(suggestion.label).toBe('Readable Account');
+      expect(suggestion.filterText).toBe(
+        `Readable Account  ${account.id} "Readable Account" 'Readable Account'`
+      );
+    });
+  });
+
   it.each(['', 'Read', '"Read"', "'Read'"])(
     'replaces the complete scalar %s with the stable ID',
     async (value) => {
