@@ -70,13 +70,6 @@ export const ftdRequest = async <T = unknown>(
   }
 };
 
-export const withContext = (error: unknown, context: string): never => {
-  if (error instanceof Error) {
-    error.message = `${context} ${error.message}`;
-  }
-  throw error;
-};
-
 /** Device list response: one page of items and the device's paging object. */
 export interface FtdPage<T = Record<string, unknown>> {
   items?: T[];
