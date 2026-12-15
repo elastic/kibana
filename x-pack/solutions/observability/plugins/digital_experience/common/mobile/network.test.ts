@@ -184,6 +184,28 @@ describe('mobile request trends', () => {
       expect(query).not.toContain('?service_name');
     }
   );
+
+  it.each([
+    ['latency', mobileRequestLatencyTrendQuery],
+    ['failure rate', mobileRequestFailureRateTrendQuery],
+    ['status', mobileRequestStatusTrendQuery],
+  ])(
+    "leaves out a %s span at the range's very end before grouping it, as the tables do",
+    (_name, trendQuery) => {
+      // Lens's time filter includes the end, so a span there would join a request whose other
+      // export is inside the range, or count where the tables don't.
+      const query = flat(trendQuery(PANEL_FILTERS, OPTIONS));
+      expect(positionOf(query, 'WHERE @timestamp < TO_DATETIME(?_tend)')).toBeLessThan(
+        positionOf(query, 'BY trace_id = trace_id, span_id = span_id')
+      );
+    }
+  );
+
+  it("doesn't read Lens's range end in the tables, whose time filter already leaves it out", () => {
+    expect(flat(mobileEndpointsQuery(PANEL_FILTERS, OPTIONS).toRequest().query)).not.toContain(
+      '?_tend'
+    );
+  });
 });
 
 describe('toMobileEndpoint', () => {
@@ -201,6 +223,12 @@ describe('toMobileEndpoint', () => {
     slowest_failed_sample: `2026-12-13T12:00:00.000Z ${'b'.repeat(32)}`,
     slowest_failed_duration_ms: 30_000,
   };
+
+  it('has no time spent without a timed request, apart from a measured zero', () => {
+    expect(toMobileEndpoint(row).timeSpentMs).toBeNull();
+    expect(toMobileEndpoint({ ...row, time_spent: null }).timeSpentMs).toBeNull();
+    expect(toMobileEndpoint({ ...row, time_spent: 0 }).timeSpentMs).toBe(0);
+  });
 
   it("pairs each sample's trace with its own start, even when durations tie", () => {
     const { slowestRequest, slowestFailedRequest } = toMobileEndpoint(row);
