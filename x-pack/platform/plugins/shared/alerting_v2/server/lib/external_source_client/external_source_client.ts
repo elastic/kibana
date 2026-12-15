@@ -320,10 +320,14 @@ export class ExternalSourceClient {
     try {
       await this.connectorService.delete(connectorId);
     } catch (e) {
-      this.logger.warn({
+      // The connector and its inbound credentials stay until an operator deletes them.
+      this.logger.error({
         message: 'Failed to delete the connector of an external source',
         code: ALERTING_LOG_CODES.EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED,
-        labels: { connector_id: connectorId, external_source_id: externalSourceId },
+        labels: {
+          connector_id: connectorId,
+          ...(externalSourceId !== undefined ? { external_source_id: externalSourceId } : {}),
+        },
         error: e,
       });
     }

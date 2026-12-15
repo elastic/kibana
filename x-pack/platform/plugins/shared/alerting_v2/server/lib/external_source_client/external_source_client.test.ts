@@ -255,19 +255,46 @@ describe('ExternalSourceClient', () => {
       expect(savedObjectService.create).not.toHaveBeenCalled();
     });
 
-    it('logs and keeps the saved object error when the new connector cannot be deleted', async () => {
+    it('logs an error and keeps the saved object error when the new connector cannot be deleted', async () => {
       const failure = new Error('cluster unavailable');
       savedObjectService.create.mockRejectedValue(failure);
       connectorService.delete.mockRejectedValue(new Error('connector delete failed'));
 
       await expect(client.createExternalSource({ data: createData() })).rejects.toBe(failure);
-      expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect(mockLogger.error).toHaveBeenCalledWith(
         expect.any(String),
         expect.objectContaining({
           labels: expect.objectContaining({
             code: ALERTING_LOG_CODES.EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED,
             connector_id: 'connector-1',
           }),
+        })
+      );
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+    });
+
+    it('leaves the external source id out of the rollback log when none was supplied', async () => {
+      savedObjectService.create.mockRejectedValue(new Error('cluster unavailable'));
+      connectorService.delete.mockRejectedValue(new Error('connector delete failed'));
+
+      await client.createExternalSource({ data: createData() }).catch((e) => e);
+
+      const [, meta] = mockLogger.error.mock.calls[0];
+      expect(meta.labels).not.toHaveProperty('external_source_id');
+    });
+
+    it('labels the rollback log with the supplied external source id', async () => {
+      savedObjectService.create.mockRejectedValue(new Error('cluster unavailable'));
+      connectorService.delete.mockRejectedValue(new Error('connector delete failed'));
+
+      await client
+        .createExternalSource({ data: createData({ id: 'external-source-1' }) })
+        .catch((e) => e);
+
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          labels: expect.objectContaining({ external_source_id: 'external-source-1' }),
         })
       );
     });
