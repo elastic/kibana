@@ -1643,12 +1643,13 @@ On 5,000 sessions of synthtrace data, the `FORK` version takes 10% to 27% less t
 less data-node CPU than aggregating per page URL first, depending on the segment layout, with
 identical rows ([#306059](https://github.com/elastic/kibana/issues/306059)), and the vitals branch
 another 19% to 32%. Cleaning raw attribute columns before `COALESCE` saved another 18% to 22% wall
-time on the 3.4M-event synthtrace dataset only (final coordinator driver CPU from 150 to 56 ms at
-3,170 ids and 238 to 91 ms at 5,000 ids). The gain depends on how many attributes fall past their
-first `COALESCE` candidate, so other datasets differ: from 40% faster on browser data that mostly
-resolves on the first candidate and 70% faster on data built to hit fallbacks, to no change on mobile
-in a 6,000 session local run. It hasn't been measured on production data. The measurements behind
-the task's design, where the time goes, and what was tried and dropped are in
+time on the 3.4M-event synthtrace dataset (final coordinator driver CPU from 150 to 56 ms at
+3,170 ids and 238 to 91 ms at 5,000 ids). On synthetic datasets with other attribute mixes it
+ranged from no change to 80% faster and was never slower: the gain follows how many attributes
+are only partly populated across the sessions of a batch, and is nil when every session has its
+value on the same candidate or every earlier candidate is blank. It hasn't been measured on
+production data. The measurements behind the task's design, where the time goes, and what was
+tried and dropped are in
 [`server/services/sessions/query_performance.md`](server/services/sessions/query_performance.md),
 with how to check a change: run the old and new query on the same session ids and compare every
 column of every row.

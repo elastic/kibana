@@ -378,8 +378,53 @@ How much the lazy path costs depends on how many attributes fall past their firs
 primary populated dataset, the 10 attributes present on their first candidate took 0.4 to 1.5 ms
 each, while `attribute_user` (80% null across 6 candidates) alone took 361.5 ms of the 373.2 ms
 final `EvalOperator` (compared to 25.0 ms `CaseLazyEvaluator` + 0.7 ms
-`CoalesceBytesRefEagerEvaluator` after). Still to check on a real production dataset before
-merging.
+`CoalesceBytesRefEagerEvaluator` after). Not measured on a production dataset yet.
+
+#### Dataset sweep (December 15, 2026)
+
+The same two queries, run on synthetic datasets that differ only in where each session attribute's
+value lives among its `COALESCE` candidates. Each dataset has 6,000 sessions, of which the first
+5,000 are asked for: 40 events per session unless named, one segment per backing index, query
+cache off, single node ES 9.7.0-SNAPSHOT, medians of 9 alternating wall runs and 5 profiled runs.
+Every pair returned identical rows and columns (70 browser, 38 mobile).
+
+| Dataset | Wall before / after | Total CPU before / after | Final driver CPU before / after |
+| --- | --- | --- | --- |
+| **Browser** | | | |
+| Every attribute on its first candidate | 455 / 401 ms (−12%) | 799 / 749 ms (−6%) | 190 / 142 ms |
+| Every attribute on its last candidate | 398 / 403 ms (+1%) | 769 / 765 ms (−1%) | 136 / 142 ms |
+| Earlier candidates blank (`""`, `"null"`), value on the last | 724 / 728 ms (+1%) | 1,376 / 1,416 ms (+3%) | 155 / 172 ms |
+| Mixed, realistic spread over candidates | 1,598 / 521 ms (−67%) | 2,069 / 1,004 ms (−51%) | 1,214 / 141 ms |
+| Mixed, 1,000 ids | 360 / 145 ms (−60%) | 446 / 228 ms (−49%) | 247 / 29 ms |
+| Mixed, 5 events per session | 1,150 / 225 ms (−80%) | 1,140 / 239 ms (−79%) | 955 / 49 ms |
+| Mixed, 400 events per session | 4,767 / 3,319 ms (−30%) | 8,884 / 7,570 ms (−15%) | 1,930 / 521 ms |
+| Each candidate equally likely | 2,302 / 675 ms (−71%) | 2,846 / 1,319 ms (−54%) | 1,691 / 153 ms |
+| 92% of attributes missing everywhere | 2,563 / 643 ms (−75%) | 3,244 / 1,207 ms (−63%) | 2,095 / 144 ms |
+| **Mobile** | | | |
+| Every attribute on its first candidate | 546 / 519 ms (−5%) | 626 / 641 ms (+2%) | 42 / 33 ms |
+| Every attribute on its last candidate | 483 / 487 ms (+1%) | 606 / 613 ms (+1%) | 27 / 32 ms |
+| Earlier candidates blank, value on the last | 764 / 763 ms (0%) | 1,040 / 1,053 ms (+1%) | 50 / 55 ms |
+| Mixed | 1,012 / 652 ms (−36%) | 1,181 / 819 ms (−31%) | 399 / 38 ms |
+| Mixed, 5 events per session | 504 / 143 ms (−72%) | 522 / 163 ms (−69%) | 396 / 36 ms |
+| Mixed, 400 events per session | 6,841 / 6,530 ms (−5%) | 8,650 / 8,061 ms (−7%) | 396 / 37 ms |
+| 92% of attributes missing everywhere | 2,554 / 1,220 ms (−52%) | 1,505 / 843 ms (−44%) | 680 / 30 ms |
+
+What decides the gain:
+
+- **Only partly populated attributes.** The saving is in the final driver, and it grows with the
+  number of attributes that some sessions of the batch have on a candidate and others don't. Where
+  every session has its value on the same candidate, or every earlier candidate is blank, the two
+  forms cost the same within run-to-run noise (about ±2%, the spread of the 9 runs).
+- **Sessions per batch, not events.** The saving is about the same size per session whatever the
+  events per session, so it is a larger share of short sessions (−80% at 5 events) and a smaller
+  one of long sessions (−30% at 400 events, −5% for mobile, where the event scan dominates).
+- **Never slower.** No dataset got slower beyond that noise, so cleaning every raw column up front
+  costs nothing measurable even when no attribute needs a fallback.
+- **Mobile.** Most mobile attributes have one candidate, so only user, environment and geo can
+  gain. The earlier −25% (80k events) and the flat 6,000 session run differ by how many of those
+  are partly populated.
+
+These datasets are synthetic: the spread over candidates is chosen, not sampled from production.
 
 ## Tried and dropped
 
