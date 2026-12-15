@@ -51,7 +51,10 @@ interface OpenInChatServices {
  * Both are returned because the control is a link: the href makes the full page openable in a new
  * tab and readable on hover, while the click is intercepted to open the chat in the sidebar.
  */
-export const createOpenInChat = ({ application, agentBuilder }: OpenInChatServices): OpenInChat => ({
+export const createOpenInChat = ({
+  application,
+  agentBuilder,
+}: OpenInChatServices): OpenInChat => ({
   getChatHref: (conversationId, agentId) => {
     if (!conversationId) {
       return undefined;
