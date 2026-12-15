@@ -300,6 +300,33 @@ describe('generateExecutorFunction', () => {
       });
     });
 
+    it("passes the token URLs declared for the connector's auth type", async () => {
+      const executor = generateExecutorFunction({
+        actions: makeActions(mockHandler),
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+        declaredTokenUrls: {
+          gcp_service_account: ['https://oauth2.googleapis.com/token'],
+          kubernetes_aks: ['https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token'],
+        },
+      });
+
+      await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        secrets: { authType: 'gcp_service_account', serviceAccountJson: '{}' },
+      });
+      await executor(makeExecOptions({ subAction: 'testAction', subActionParams: {} }));
+
+      expect(mockGetAxiosInstanceWithAuth).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ declaredTokenUrls: ['https://oauth2.googleapis.com/token'] })
+      );
+      expect(mockGetAxiosInstanceWithAuth.mock.calls[1][0]).not.toHaveProperty('declaredTokenUrls');
+    });
+
     it('passes fetchOptions max_content_length to getAxiosInstanceWithAuth', async () => {
       const executor = makeExecutor();
 

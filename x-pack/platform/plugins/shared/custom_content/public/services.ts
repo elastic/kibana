@@ -6,15 +6,18 @@
  */
 
 import type { CoreStart } from '@kbn/core/public';
-import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import type { DataPublicPluginStart, FilterManager } from '@kbn/data-plugin/public';
 import type { ISearchMethods } from '@kbn/search-types';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
+import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 
 interface Services {
   core: CoreStart;
   search: Pick<ISearchMethods, 'esql'>;
   nowProvider: Pick<DataPublicPluginStart['nowProvider'], 'get'>;
   agentBuilder: AgentBuilderPluginStart | undefined;
+  uiActions: UiActionsStart;
+  filterManager: FilterManager;
 }
 
 let services: Services | undefined;
@@ -23,9 +26,11 @@ export const setServices = (
   core: CoreStart,
   search: Pick<ISearchMethods, 'esql'>,
   nowProvider: Pick<DataPublicPluginStart['nowProvider'], 'get'>,
-  agentBuilder: AgentBuilderPluginStart | undefined
+  agentBuilder: AgentBuilderPluginStart | undefined,
+  uiActions: UiActionsStart,
+  filterManager: FilterManager
 ) => {
-  services = { core, search, nowProvider, agentBuilder };
+  services = { core, search, nowProvider, agentBuilder, uiActions, filterManager };
 };
 
 export const getServices = (): Services => {
