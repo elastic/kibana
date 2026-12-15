@@ -72,7 +72,19 @@ describe('hasRegression', () => {
 
   it('is true when the Core Web Vitals assessment starts to fail', () => {
     expect(hasRegression(report({ current: 'failed', previous: 'passed' }))).toBe(true);
-    expect(hasRegression(report({ current: 'failed', previous: 'notAssessed' }))).toBe(true);
+    expect(
+      hasRegression(report({ current: 'failed', previous: 'notAssessed', directions: ['neutral'] }))
+    ).toBe(true);
+  });
+
+  it('does not treat missing comparison history as a new failure', () => {
+    const scorecard = report({
+      current: 'failed',
+      previous: 'notAssessed',
+      directions: ['unknown'],
+    });
+    scorecard.sections[0].measures[0].previous = null;
+    expect(hasRegression(scorecard)).toBe(false);
   });
 
   it('is false for an assessment that failed before as well, or that improved', () => {

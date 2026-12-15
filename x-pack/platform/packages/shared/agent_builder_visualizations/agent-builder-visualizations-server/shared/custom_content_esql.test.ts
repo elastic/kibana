@@ -47,6 +47,15 @@ describe('generateCustomContentEsql', () => {
     expect(result).toBe('FROM logs-*');
   });
 
+  it('tells the model to keep a grouping column under the name of its field, so a button can filter on it', () => {
+    expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
+      'Keep a grouping column under the name of the field'
+    );
+    expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
+      'the human-readable aliases above do not apply to grouping columns'
+    );
+  });
+
   it('adds the multi-query instructions when the query is one of several', async () => {
     await generateCustomContentEsql({ ...params, queryCount: 2 });
 
