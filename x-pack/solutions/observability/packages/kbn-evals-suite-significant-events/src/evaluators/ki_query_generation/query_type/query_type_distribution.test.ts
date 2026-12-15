@@ -7,7 +7,12 @@
 
 import { queryTypeDistributionEvaluator } from './query_type_distribution';
 
-const query = (esql: string) => ({ esql, title: 'A', category: 'error', severity_score: 50 });
+const query = (esql: string) => ({
+  esql,
+  title: 'A',
+  category: 'error' as const,
+  severity_score: 50,
+});
 
 const evaluate = (esqls: string[]) =>
   queryTypeDistributionEvaluator.evaluate({
