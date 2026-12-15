@@ -628,7 +628,7 @@ export const IAC_PROVISIONER_CALLBACK_WAIT_ENDED_EVENT: EventTypeOpts<IacCallbac
         type: 'keyword',
         _meta: {
           description:
-            "How the wait ended: 'received' (identity created from the report), 'expired' (poll deadline passed), 'not_found' (record vanished), 'cancelled_by_user', 'cancelled_template_error' (a later render failed so the stack could never report), 'cancelled_for_manual_create' (the user created the identity by hand), 'superseded' (a later Launch replaced it), 'unmounted' (the form went away).",
+            "How the wait ended: 'received' (identity created from the report), 'expired' (poll deadline passed), 'not_found' (record vanished), 'cancelled_by_user', 'cancelled_template_error' (a later render failed so the stack could never report), 'cancelled_for_manual_create' (the user created the identity by hand), 'superseded' (a later Launch replaced it), 'unmounted' (the form went away), 'unwatched' (the poll deadline passed but the record of a stack update was left live for a late report, which the server applies on its own).",
         },
       },
       waitMs: {
