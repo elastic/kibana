@@ -156,41 +156,38 @@ apiTest.describe('response action step fixtures', { tag: ['@local-stateful-class
     }
   );
 
-  apiTest(
-    'findHostActionIds: follows search_after past one page',
-    async ({ esClient, config }) => {
-      // A host id of its own, so the count is exact and nothing touches the seeded hosts.
-      const agentId = randomUUID();
-      const actionIds = Array.from({ length: 250 }, () => randomUUID());
-      const systemEs = await createSystemIndicesEsClient(esClient, config);
-      try {
-        const bulk = await systemEs.bulk({
-          refresh: 'wait_for',
-          operations: actionIds.flatMap((actionId) => [
-            { create: { _index: ENDPOINT_ACTIONS_INDEX } },
-            endpointActionGenerator.generate({
-              agent: { id: [agentId] },
-              EndpointActions: { action_id: actionId },
-            }),
-          ]),
-        });
-        expect(bulk.errors).toBe(false);
+  apiTest('findHostActionIds: follows search_after past one page', async ({ esClient, config }) => {
+    // A host id of its own, so the count is exact and nothing touches the seeded hosts.
+    const agentId = randomUUID();
+    const actionIds = Array.from({ length: 250 }, () => randomUUID());
+    const systemEs = await createSystemIndicesEsClient(esClient, config);
+    try {
+      const bulk = await systemEs.bulk({
+        refresh: 'wait_for',
+        operations: actionIds.flatMap((actionId) => [
+          { create: { _index: ENDPOINT_ACTIONS_INDEX } },
+          endpointActionGenerator.generate({
+            agent: { id: [agentId] },
+            EndpointActions: { action_id: actionId },
+          }),
+        ]),
+      });
+      expect(bulk.errors).toBe(false);
 
-        const found = await findHostActionIds(systemEs, agentId);
-        expect(found).toStrictEqual(new Set(actionIds));
-      } finally {
-        await systemEs
-          .deleteByQuery({
-            index: `${ENDPOINT_ACTIONS_DS}-*`,
-            ignore_unavailable: true,
-            refresh: true,
-            conflicts: 'proceed',
-            query: { term: { 'agent.id': agentId } },
-          })
-          .finally(() => systemEs.close());
-      }
+      const found = await findHostActionIds(systemEs, agentId);
+      expect(found).toStrictEqual(new Set(actionIds));
+    } finally {
+      await systemEs
+        .deleteByQuery({
+          index: `${ENDPOINT_ACTIONS_DS}-*`,
+          ignore_unavailable: true,
+          refresh: true,
+          conflicts: 'proceed',
+          query: { term: { 'agent.id': agentId } },
+        })
+        .finally(() => systemEs.close());
     }
-  );
+  });
 
   apiTest(
     'findActionIdsSince: finds an action no case recorded, for the worker teardown',
