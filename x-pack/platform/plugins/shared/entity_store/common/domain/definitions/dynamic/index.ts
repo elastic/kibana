@@ -32,7 +32,7 @@ export {
 export type {
   DynamicAttribute,
   DynamicBlock,
-  DynamicCategory,
+  DefinitionCategory,
   DynamicDisplayLabel,
   DynamicMetric,
   DynamicMetricAgg,

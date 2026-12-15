@@ -310,4 +310,4 @@ export type DynamicValueLabels = z.infer<typeof dynamicValueLabelsSchema>;
 export type DynamicMetricAgg = (typeof METRIC_AGGS)[number];
 /** Unit of a dynamic metric. */
 export type DynamicMetricUnit = (typeof METRIC_UNITS)[number];
-export type DynamicCategory = (typeof DEFINITION_CATEGORIES)[number];
+export type DefinitionCategory = (typeof DEFINITION_CATEGORIES)[number];

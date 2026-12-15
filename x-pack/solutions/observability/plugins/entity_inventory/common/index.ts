@@ -7,12 +7,12 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type {
-  DynamicCategory,
+  DefinitionCategory,
   DynamicMetricAgg,
   DynamicMetricUnit,
 } from '@kbn/entity-store/common';
 
-export type { DynamicCategory, DynamicMetricAgg, DynamicMetricUnit };
+export type { DefinitionCategory, DynamicMetricAgg, DynamicMetricUnit };
 
 /** The most rows one list request may ask for, and the route's default `limit`. */
 export const MAX_LIST_LIMIT = 9_999;
@@ -110,7 +110,7 @@ export interface InventoryType {
    */
   defaultColumns?: string[];
   /** The definition's `dynamic.category`, the family the type is grouped under; absent when it declares none. */
-  category?: DynamicCategory;
+  category?: DefinitionCategory;
 }
 
 export interface GetTypesResponse {

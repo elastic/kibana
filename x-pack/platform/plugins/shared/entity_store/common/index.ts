@@ -146,7 +146,7 @@ export {
 export type { EntityDefinitionManagedBy } from './domain/definitions/entity_schema';
 export type {
   DynamicAttribute,
-  DynamicCategory,
+  DefinitionCategory,
   DynamicDisplayLabel,
   DynamicMetric,
   DynamicMetricAgg,
