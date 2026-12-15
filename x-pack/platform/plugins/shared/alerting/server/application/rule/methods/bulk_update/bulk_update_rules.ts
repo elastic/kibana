@@ -45,6 +45,7 @@ import type {
   Pending,
   PreparedUpdate,
 } from './types';
+import { prefetchConnectors } from '../../../../rules_client/lib/prefetch_connectors';
 import { loadPending, prepareUpdate, reloadPending, updateTaskSchedules } from './utils';
 
 export async function bulkUpdateRules<Params extends RuleParams = never>(
@@ -362,6 +363,17 @@ async function putAttempt<Params extends RuleParams>({
   const invalidKeys: ApiKeyEntry[] = [];
   const errors: BulkOperationError[] = [];
 
+  // Ensure there is one batched connector fetch instead of N per-rule lookups.
+  const connectorsById = await withSpan(
+    { name: 'bulkUpdateRules.putAttempt.prefetchConnectors', type: 'rules' },
+    () =>
+      prefetchConnectors(
+        actionsClient,
+        pending.map(({ item }) => item.data),
+        context.logger
+      )
+  );
+
   await withSpan(
     {
       name: 'bulkUpdateRules.putAttempt.pMap.prepareUpdate',
@@ -382,6 +394,7 @@ async function putAttempt<Params extends RuleParams>({
             allowMissingConnectorSecrets,
             apiKeys,
             invalidKeys,
+            connectorsById,
           });
           if (prepared) preparedRules.set(item.id, prepared);
           else if (error) errors.push(error);

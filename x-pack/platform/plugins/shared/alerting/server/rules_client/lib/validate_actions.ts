@@ -16,6 +16,9 @@ import type { UntypedNormalizedRuleType } from '../../rule_type_registry';
 import type { NormalizedAlertAction, NormalizedSystemAction } from '../types';
 import type { RulesClientContext } from '../types';
 import { parseDuration } from '../../lib';
+import { getConnectorsForIds, type ConnectorsById } from './prefetch_connectors';
+
+export type { ConnectorsById } from './prefetch_connectors';
 
 export type ValidateActionsData = Pick<RawRule, 'notifyWhen' | 'throttle' | 'schedule'> & {
   actions: NormalizedAlertAction[];
@@ -29,7 +32,8 @@ export async function validateActions(
   context: RulesClientContext,
   ruleType: UntypedNormalizedRuleType,
   data: ValidateActionsData,
-  allowMissingConnectorSecrets?: boolean
+  allowMissingConnectorSecrets?: boolean,
+  connectors?: ConnectorsById
 ): Promise<void> {
   const { actions, notifyWhen, throttle, systemActions = [] } = data;
   const hasRuleLevelNotifyWhen = typeof notifyWhen !== 'undefined';
@@ -54,8 +58,11 @@ export async function validateActions(
   const actionsClient = await context.getActionsClient();
   const actionIds = [...new Set(actions.map((action) => action.id))];
 
-  const actionResults =
-    (await actionsClient.getBulk({ ids: actionIds, throwIfSystemAction: false })) || [];
+  let actionResults = getConnectorsForIds(connectors, actionIds);
+  if (!actionResults) {
+    actionResults =
+      (await actionsClient.getBulk({ ids: actionIds, throwIfSystemAction: false })) ?? [];
+  }
 
   const actionsUsingConnectorsWithMissingSecrets = actionResults.filter(
     (result) => result.isMissingSecrets
