@@ -133,6 +133,10 @@ The engine runs a space as the deployment's `nightshift_detection` service accou
 creates the account: a user with the `manage_security` cluster privilege and the Nightshift manage
 privilege runs the setup, and the server only binds the space to the account it is given.
 
+Like the rest of Nightshift, the engine writes in the default space only, unless the
+`nightshift.multiSpace.enabled` feature flag is on. Elsewhere `_enable`, `_tick` and `_reconcile`
+answer 400; the reads (and `_judge_case_replay`, which writes nothing) stay open in every space.
+
 `POST /internal/nightshift/detection/service_account/_enable` with `{ "serviceAccountId": "<id>" }`
 binds the space to an existing account. Calling it again with the same id changes nothing; another
 space can reuse the account. Two `_enable` calls for the same space never run together: the second answers 409 while the first

@@ -87,6 +87,11 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
     super(ctx, request);
   }
 
+  // A POST only for its body: the replay writes nothing, so it stays open in every space.
+  protected isSpaceGated(): boolean {
+    return false;
+  }
+
   protected async execute(): Promise<IKibanaResponse> {
     const limit = this.request.body?.limit ?? JUDGE_CASE_REPLAY_DEFAULT_LIMIT;
 

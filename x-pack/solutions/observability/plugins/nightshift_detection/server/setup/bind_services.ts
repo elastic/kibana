@@ -8,10 +8,12 @@
 import type { ContainerModuleLoadOptions } from 'inversify';
 import { Logger } from '@kbn/core-di';
 import { CoreStart } from '@kbn/core-di-server';
+import { createNightshiftSpaceGate } from '@kbn/nightshift-shared';
 import { AvailabilityService } from '../lib/availability/availability_service';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
 import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
+import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
 
 /**
  * Binds the services every phase builds on. A binding that resolves lazily can sit in any
@@ -19,6 +21,11 @@ import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
  */
 export function bindServices({ bind }: ContainerModuleLoadOptions): void {
   bind(AvailabilityService).toSelf().inSingletonScope();
+
+  // One gate for the plugin: the start follows the multi-space flag on it, the routes read it.
+  bind(NightshiftSpaceGate)
+    .toResolvedValue(() => createNightshiftSpaceGate())
+    .inSingletonScope();
 
   bind(DetectionEngineSystemClient)
     .toResolvedValue(
