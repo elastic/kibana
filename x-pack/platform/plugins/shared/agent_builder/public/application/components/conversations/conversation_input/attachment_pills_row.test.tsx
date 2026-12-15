@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type {
   ConversationAttachment,
   AttachmentGroup,
@@ -81,6 +81,34 @@ describe('AttachmentPillsRow', () => {
   it('renders nothing when the attachments list is empty', () => {
     const { container } = render(<AttachmentPillsRow attachments={[]} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it('shows a tile with a status for an image that is uploading', () => {
+    render(<AttachmentPillsRow attachments={[]} uploadingNames={new Set(['shot.png'])} />);
+
+    expect(screen.getByRole('status', { name: 'Uploading shot.png' })).toBeInTheDocument();
+  });
+
+  it('cancels an uploading image from its tile when removable', () => {
+    const onRemoveUploadingName = jest.fn();
+    render(
+      <AttachmentPillsRow
+        attachments={[]}
+        uploadingNames={new Set(['shot.png'])}
+        removable
+        onRemoveUploadingName={onRemoveUploadingName}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove attachment' }));
+
+    expect(onRemoveUploadingName).toHaveBeenCalledWith('shot.png');
+  });
+
+  it('has no cancel button on an uploading tile when not removable', () => {
+    render(<AttachmentPillsRow attachments={[]} uploadingNames={new Set(['shot.png'])} />);
+
+    expect(screen.queryByRole('button', { name: 'Remove attachment' })).not.toBeInTheDocument();
   });
 
   it('renders AttachmentGroupPill for an AttachmentGroup', () => {

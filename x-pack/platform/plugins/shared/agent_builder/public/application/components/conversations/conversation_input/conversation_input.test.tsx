@@ -485,7 +485,7 @@ describe('ConversationInput', () => {
       steerable: true,
     });
     const { onUnsent } = mockSteerIfBusy.mock.calls[0][1];
-    onUnsent('hello agent');
+    act(() => onUnsent('hello agent'));
     expect(editorController.setContent).toHaveBeenCalledWith('hello agent');
   });
 
@@ -539,7 +539,7 @@ describe('ConversationInput', () => {
       steerable: false,
     });
     const { onUnsent } = mockSteerIfBusy.mock.calls[0][1];
-    onUnsent('hello agent');
+    act(() => onUnsent('hello agent'));
     expect(editorController.setContent).toHaveBeenCalledWith('hello agent');
   });
 
@@ -575,10 +575,16 @@ describe('ConversationInput', () => {
 
     const sendAndGetRejectionHandler = () => {
       fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
-      return submitMessage.mock.calls[0][1].onRejected as (
-        error: Error,
-        sentTo: { conversationId: string }
-      ) => boolean;
+      const { onRejected } = submitMessage.mock.calls[0][1] as {
+        onRejected: (error: Error, sentTo: { conversationId: string }) => boolean;
+      };
+      return (error: Error, sentTo: { conversationId: string }): boolean => {
+        let handled = false;
+        act(() => {
+          handled = onRejected(error, sentTo);
+        });
+        return handled;
+      };
     };
 
     const typeMeanwhile = (typed: string) => {

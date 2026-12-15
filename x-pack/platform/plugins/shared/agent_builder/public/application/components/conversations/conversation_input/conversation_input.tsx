@@ -410,6 +410,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     handleAfterInput,
     handleRemoveAttachment,
     handleRemoveLoadingFile,
+    handleRemoveUploadingImage,
     adoptAttachments,
   } = useAttachmentUploads({
     addErrorToast,
@@ -788,6 +789,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           <AttachmentPillsRow
             attachments={visibleAttachments}
             uploadingNames={uploadingNames}
+            onRemoveUploadingName={handleRemoveUploadingImage}
             loadingFiles={loadingFiles}
             onRemoveLoadingFile={handleRemoveLoadingFile}
             removable

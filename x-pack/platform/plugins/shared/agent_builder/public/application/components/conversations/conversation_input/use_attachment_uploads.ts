@@ -64,6 +64,7 @@ export const useAttachmentUploads = ({
     uploadingNames,
     handlePasteFile: handlePasteImage,
     handleAfterInput: handleAfterImageInput,
+    handleRemoveUploadingImage,
     handleRemoveAttachment: handleRemoveImageAttachment,
   } = useImageUpload({
     addErrorToast,
@@ -232,6 +233,7 @@ export const useAttachmentUploads = ({
     handleAfterInput,
     handleRemoveAttachment,
     handleRemoveLoadingFile,
+    handleRemoveUploadingImage,
     adoptAttachments,
   };
 };

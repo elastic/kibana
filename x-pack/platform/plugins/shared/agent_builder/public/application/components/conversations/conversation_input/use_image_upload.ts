@@ -30,6 +30,7 @@ export interface UseImageUploadResult {
   uploadingNames: Set<string>;
   handlePasteFile?: (file: File) => string | undefined;
   handleAfterInput: () => void;
+  handleRemoveUploadingImage: (name: string) => void;
   handleRemoveAttachment?: (attachment: ConversationAttachment) => void;
 }
 
@@ -126,18 +127,26 @@ export const useImageUpload = ({
     [upsertAttachments, filesClient, addErrorToast, services.analytics, messageEditorController]
   );
 
+  const abortUpload = useCallback((name: string) => {
+    uploadControllers.current.get(name)?.abort();
+    uploadControllers.current.delete(name);
+    setUploadingNames((prev) => {
+      const next = new Set(prev);
+      next.delete(name);
+      return next;
+    });
+  }, []);
+
+  const handleRemoveUploadingImage = useCallback(
+    (name: string) => {
+      messageEditorController.removePlaceholderByName(name, 'image');
+      abortUpload(name);
+    },
+    [messageEditorController, abortUpload]
+  );
+
   const handleAfterInput = useCallback(() => {
     const placeholderNames = new Set(messageEditorController.getPlaceholderNames('image'));
-
-    const abortUpload = (name: string) => {
-      uploadControllers.current.get(name)?.abort();
-      uploadControllers.current.delete(name);
-      setUploadingNames((prev) => {
-        const next = new Set(prev);
-        next.delete(name);
-        return next;
-      });
-    };
 
     const current = attachmentsRef.current;
     if (current && removeAttachment) {
@@ -158,7 +167,7 @@ export const useImageUpload = ({
         abortUpload(name);
       }
     }
-  }, [removeAttachment, messageEditorController, uploadingNames]);
+  }, [removeAttachment, messageEditorController, uploadingNames, abortUpload]);
 
   const handleRemoveAttachment = useCallback(
     (attachment: ConversationAttachment) => {
@@ -187,6 +196,7 @@ export const useImageUpload = ({
     uploadingNames,
     handlePasteFile,
     handleAfterInput,
+    handleRemoveUploadingImage,
     handleRemoveAttachment,
   };
 };

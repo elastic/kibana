@@ -15608,7 +15608,6 @@
     "xpack.agentBuilder.attachmentHeader.previewOnly": "Aperçu en lecture seule",
     "xpack.agentBuilder.attachmentPill.removeAriaLabel": "Supprimer la pièce jointe",
     "xpack.agentBuilder.attachmentPillsRow.attachments": "Pièces jointes",
-    "xpack.agentBuilder.attachmentPillsRow.uploadingLabel": "Téléchargement de {name}",
     "xpack.agentBuilder.attachmentReferences.added": "Ajouté",
     "xpack.agentBuilder.attachmentReferences.attachments": "Pièces jointes",
     "xpack.agentBuilder.attachments.renderErrorBoundary.title": "Impossible d'afficher cette liaison",

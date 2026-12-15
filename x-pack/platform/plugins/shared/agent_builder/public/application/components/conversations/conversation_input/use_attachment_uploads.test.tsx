@@ -312,6 +312,23 @@ describe('useAttachmentUploads', () => {
       expect(addErrorToast).toHaveBeenCalledTimes(1);
     });
 
+    it('cancels an uploading image: aborts the upload and drops its chip', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+      paste(result, [createFile('a.png', 'image/png')]);
+      expect(result.current.uploads.uploadingNames).toEqual(new Set(['a.png']));
+      const [{ abortSignal }] = jest.mocked(processImageFile).mock.calls[0];
+
+      act(() => result.current.uploads.handleRemoveUploadingImage('a.png'));
+
+      expect(abortSignal?.aborted).toBe(true);
+      expect(messageEditorController.removePlaceholderByName).toHaveBeenCalledWith(
+        'a.png',
+        'image'
+      );
+      expect(result.current.uploads.uploadingNames.size).toBe(0);
+    });
+
     it('gives 2 images with the same name their own names and uploads', () => {
       jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
       const { result } = renderUploads();

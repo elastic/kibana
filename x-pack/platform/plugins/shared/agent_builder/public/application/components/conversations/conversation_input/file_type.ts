@@ -53,7 +53,8 @@ export const isTextFileMimeType = (value: unknown): value is TextFileMimeType =>
 const isFileMimeType = (value: string | undefined): value is FileMimeType =>
   isSupportedBinaryMimeType(value) || isTextFileMimeType(value);
 
-const getExtension = (name: string): string | undefined => {
+/** The lower-case extension of a file name, undefined when it has none. */
+export const getExtension = (name: string): string | undefined => {
   const dotIndex = name.lastIndexOf('.');
   if (dotIndex === -1) return undefined;
   return name.slice(dotIndex + 1).toLowerCase();
