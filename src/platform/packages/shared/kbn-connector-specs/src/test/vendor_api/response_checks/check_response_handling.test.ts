@@ -557,6 +557,38 @@ describe('checkResponseHandling', () => {
     );
   });
 
+  it('uses connector-level _secrets from fixtures when configuring auth', async () => {
+    const pinnedTokenUrl = 'https://auth.vendor.example/tenant-1/oauth2/token';
+    const strictTokenAuth: ConnectorSpec = {
+      ...connector,
+      auth: {
+        types: [
+          {
+            type: 'oauth_client_credentials',
+            defaults: {},
+            overrides: {
+              fields: {
+                tokenUrl: z.literal(pinnedTokenUrl),
+              },
+            },
+          },
+        ],
+      },
+      actions: {
+        getItem: connector.actions.getItem,
+      },
+    };
+
+    const result = await checkResponseHandling({
+      connector: strictTokenAuth,
+      specs,
+      pagination,
+      modes: ['boundary'],
+      fixtures: { _secrets: { tokenUrl: pinnedTokenUrl } },
+    });
+    expect(result).toEqual([]);
+  });
+
   it('finds the operations an action calls with every generated input', () => {
     // The default input calls only one of the two.
     expect(findings).toContainEqual(

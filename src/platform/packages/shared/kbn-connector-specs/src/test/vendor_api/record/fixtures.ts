@@ -139,8 +139,17 @@ const actionFixtureSchema = z
   })
   .strict();
 
-/** `vendor_api/fixtures.json`: per-action inputs, config, query operations and response overrides. */
-export const vendorApiFixturesSchema = z.record(z.string(), actionFixtureSchema);
+/** Key in `vendor_api/fixtures.json` holding connector-level auth secret overrides. */
+export const FIXTURE_SECRETS_KEY = '_secrets';
+
+const secretsFixtureSchema = z.record(z.string(), z.unknown());
+
+/** `vendor_api/fixtures.json`: optional `_secrets` plus per-action inputs, config, query operations and response overrides. */
+export const vendorApiFixturesSchema = z
+  .object({
+    [FIXTURE_SECRETS_KEY]: secretsFixtureSchema.optional(),
+  })
+  .catchall(actionFixtureSchema);
 
 /** A list of response overrides on its own, as `node scripts/connector_emulate --fixtures` reads. */
 export const responseOverridesSchema = z.array(responseOverrideSchema);
@@ -148,7 +157,23 @@ export const responseOverridesSchema = z.array(responseOverrideSchema);
 export type ActionFixture = z.infer<typeof actionFixtureSchema>;
 export type QueryOperation = z.infer<typeof queryOperationSchema>;
 export type ResponseOverride = z.infer<typeof responseOverrideSchema>;
-export type VendorApiFixtures = z.infer<typeof vendorApiFixturesSchema>;
+export type SecretsFixture = z.infer<typeof secretsFixtureSchema>;
+export interface VendorApiFixtures {
+  readonly [FIXTURE_SECRETS_KEY]?: Readonly<SecretsFixture>;
+  readonly [action: string]: ActionFixture | Readonly<SecretsFixture> | undefined;
+}
+
+/** Per-action fixtures, omitting connector-level entries such as `_secrets`. */
+export const actionFixturesOf = (
+  fixtures: VendorApiFixtures
+): Readonly<Record<string, ActionFixture>> =>
+  Object.fromEntries(
+    Object.entries(fixtures).filter(([key]) => key !== FIXTURE_SECRETS_KEY)
+  ) as Readonly<Record<string, ActionFixture>>;
+
+/** Connector-level secret overrides from `_secrets`, or empty when none are declared. */
+export const fixtureSecretsOf = (fixtures: VendorApiFixtures): Readonly<Record<string, unknown>> =>
+  fixtures[FIXTURE_SECRETS_KEY] ?? {};
 
 const toStoredResponse = ({ status, headers, body }: z.infer<typeof storedResponseSchema>) => ({
   status,

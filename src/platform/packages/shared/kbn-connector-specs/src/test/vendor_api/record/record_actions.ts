@@ -25,7 +25,7 @@ import { createFieldUse, FIELD_USE_KINDS } from '../field_use';
 import type { ActionRun, LooseInput } from './check_input_strictness';
 import { checkInputStrictness } from './check_input_strictness';
 import type { ActionFixture, QueryOperation, VendorApiFixtures } from './fixtures';
-import { toResponseFixtures } from './fixtures';
+import { actionFixturesOf, fixtureSecretsOf, toResponseFixtures } from './fixtures';
 import type { GeneratedInputs, RejectedInput } from './generate_action_inputs';
 import { generateActionInputs, toInputJsonSchema } from './generate_action_inputs';
 import type { ManifestCall, ManifestOperation } from '../manifest';
@@ -349,8 +349,10 @@ export const recordActions = async ({
       throw new Error(`${subject} is invalid: ${result.error.message}`);
     }
   };
+  const actionFixtures = actionFixturesOf(fixtures);
+  const fixtureSecrets = fixtureSecretsOf(fixtures);
   await validateConfig(connectorConfig, 'The connector config');
-  for (const [action, { config: overrides }] of Object.entries(fixtures)) {
+  for (const [action, { config: overrides }] of Object.entries(actionFixtures)) {
     if (overrides) {
       await validateConfig({ ...connectorConfig, ...overrides }, `The config of ${action}`);
     }
@@ -374,7 +376,7 @@ export const recordActions = async ({
 
   const actions = recordedActionsOf(connector);
   for (const action of Object.keys(actions).sort()) {
-    const fixture = fixtures[action] ?? {};
+    const fixture = actionFixtures[action] ?? {};
     const { inputs, rejected } = await generateFixtureInputs(actions[action], fixture.input);
     if (inputs.length === 0) {
       findings.push({ kind: 'no-input', action, rejected });
@@ -394,6 +396,7 @@ export const recordActions = async ({
         const contextFor = (tracked: boolean) =>
           createContractContext({
             ...contextOptions,
+            secrets: { ...fixtureSecrets, ...contextOptions.secrets },
             onCall: (call, request) => {
               contextOptions.onCall?.(call, request);
               const source = call.matched?.source;

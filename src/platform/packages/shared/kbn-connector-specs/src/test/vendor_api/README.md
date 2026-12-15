@@ -221,6 +221,9 @@ Keys are sorted at every depth (`serializeManifest`), so regenerating without ve
 
 ```json
 {
+  "_secrets": {
+    "tokenUrl": "https://auth.example.com/oauth2/token"
+  },
   "getCard": {
     "input": { "cardId": "5f0c1e2d3b4a596877665544" },
     "responses": [{ "method": "GET", "path": "/cards/{id}", "status": 200, "body": { "id": "5f0c1e2d3b4a596877665544" } }]
@@ -230,6 +233,10 @@ Keys are sorted at every depth (`serializeManifest`), so regenerating without ve
   }
 }
 ```
+
+Connector-level:
+
+- `_secrets`: merged into the auth secrets before `sampleAuthSecrets` fills the remaining fields. Use this when a connector's auth schema restricts a field to a vendor-specific format (such as a fixed token URL host or path) that the generic placeholders don't match.
 
 Per action:
 

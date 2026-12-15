@@ -22,7 +22,7 @@ import type { ConnectorSpec } from '../../../connector_spec';
 import type { ContractContext } from '../create_contract_context';
 import { createContractContext } from '../create_contract_context';
 import type { ActionFixture, VendorApiFixtures } from '../record/fixtures';
-import { toResponseFixtures } from '../record/fixtures';
+import { actionFixturesOf, fixtureSecretsOf, toResponseFixtures } from '../record/fixtures';
 import { authTypeIdsOf, generateFixtureInputs, sampleConfig } from '../record/record_actions';
 import type { MatchedOperation } from '../matched_operation';
 import {
@@ -151,6 +151,7 @@ export interface CheckResponseHandlingOptions {
   /** The operations the manifest recorded, which win over the same path in other sources. */
   readonly preferredOperations?: ReadonlyArray<MatchedOperation>;
   readonly config?: Readonly<Record<string, unknown>>;
+  readonly secrets?: Readonly<Record<string, unknown>>;
   /** The auth type to run under; defaults to the first one each action sends a request under. */
   readonly authType?: string;
   /** Defaults to all of them. */
@@ -666,16 +667,19 @@ const runChecks = async ({
   pagination = [],
   preferredOperations,
   config,
+  secrets,
   authType,
   modes = ALL_MODES,
 }: CheckResponseHandlingOptions): Promise<ResponseHandlingFinding[]> => {
   const findings: ResponseHandlingFinding[] = [];
   const connectorConfig = config ?? (await sampleConfig(connector));
+  const actionFixtures = actionFixturesOf(fixtures);
+  const fixtureSecrets = fixtureSecretsOf(fixtures);
   const authTypes = authType === undefined ? authTypeIdsOf(connector) : [authType];
 
   const actions = recordedActionsOf(connector);
   for (const action of Object.keys(actions).sort()) {
-    const fixture = fixtures[action] ?? {};
+    const fixture = actionFixtures[action] ?? {};
     // A reason opts the action out of the check; `{ reason, operations }` only those operations.
     const enabled = (mode: ResponseCheckMode) =>
       modes.includes(mode) && typeof fixture.responseChecks?.[mode] !== 'string';
@@ -695,6 +699,7 @@ const runChecks = async ({
         connector,
         authType: selectedAuthType,
         config: { ...connectorConfig, ...fixture.config },
+        secrets: { ...fixtureSecrets, ...secrets },
         specs,
         fixtures: overrides ? toResponseFixtures(fixture.responses) : [],
         pagination,

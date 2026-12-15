@@ -1,4 +1,7 @@
 {
+  "_secrets": {
+    "tokenUrl": "https://contract-mock.invalid/api/token"
+  },
   "addAttribute": { "input": { "objectType": "indicators" } },
   "addTags": { "input": { "objectType": "events" } },
   "createObject": { "input": { "objectType": "adversaries" } },

@@ -1,4 +1,7 @@
 {
+  "_secrets": {
+    "tokenUrl": "https://auth.pingone.com/00000000-0000-4000-8000-000000000000/as/token"
+  },
   "getUser": {
     "input": [
       {

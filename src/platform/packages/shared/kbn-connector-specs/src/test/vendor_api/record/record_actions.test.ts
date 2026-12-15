@@ -416,6 +416,45 @@ describe('recordActions', () => {
       expect(findings).not.toContainEqual(expect.objectContaining({ action: 'basicOnly' }));
     });
 
+    it('uses connector-level _secrets from fixtures when an auth schema rejects generic placeholders', async () => {
+      const pinnedTokenUrl = 'https://auth.vendor.example/tenant-1/oauth2/token';
+      const strictTokenAuth: ConnectorSpec = {
+        ...connector,
+        auth: {
+          types: [
+            {
+              type: 'oauth_client_credentials',
+              defaults: {},
+              overrides: {
+                fields: {
+                  tokenUrl: z.literal(pinnedTokenUrl),
+                },
+              },
+            },
+          ],
+        },
+        actions: {
+          listItems: action(
+            z.object({}),
+            async ({ client }) => (await client.get(`${V1}/items`)).data
+          ),
+        },
+      };
+
+      await expect(recordActions({ connector: strictTokenAuth, specs })).rejects.toThrow(
+        NoUsableAuthTypeError
+      );
+
+      const { operations, findings } = await recordActions({
+        connector: strictTokenAuth,
+        specs,
+        fixtures: { _secrets: { tokenUrl: pinnedTokenUrl } },
+      });
+
+      expect(operations.listItems).toEqual([{ source: 'v1', method: 'get', path: '/items' }]);
+      expect(findings).toEqual([]);
+    });
+
     it('reports an action that sends no request under any auth type', async () => {
       const { findings } = await recordActions({ connector: multiAuth, specs: multiAuthSpecs });
 

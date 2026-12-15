@@ -1,4 +1,7 @@
 {
+  "_secrets": {
+    "tokenUrl": "https://contract-mock.zslogin.net/oauth2/v1/token"
+  },
   "addUrlToCategory": {
     "input": {
       "categoryId": "CUSTOM_01",

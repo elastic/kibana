@@ -7,7 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { toResponseFixtures, vendorApiFixturesSchema } from './record/fixtures';
+import {
+  actionFixturesOf,
+  fixtureSecretsOf,
+  toResponseFixtures,
+  vendorApiFixturesSchema,
+} from './record/fixtures';
 import type { VendorApiManifest } from './manifest';
 import { parseManifest, serializeManifest, SOURCE_NAME_PATTERN } from './manifest';
 
@@ -308,7 +313,7 @@ describe('fixtures', () => {
       },
     });
 
-    expect(toResponseFixtures(fixtures.getCard.responses)).toEqual([
+    expect(toResponseFixtures(actionFixturesOf(fixtures).getCard.responses)).toEqual([
       {
         operation: { source: 'v1', method: 'GET', path: '/cards/{id}' },
         response: { status: 200, body: {} },
@@ -316,7 +321,21 @@ describe('fixtures', () => {
     ]);
   });
 
-  it('rejects unknown fields', () => {
+  it('accepts connector-level _secrets and keeps it separate from action fixtures', () => {
+    const fixtures = vendorApiFixturesSchema.parse({
+      _secrets: { tokenUrl: 'https://auth.example.com/oauth2/token' },
+      getCard: { input: { cardId: '5f0c1e2d3b4a596877665544' } },
+    });
+
+    expect(fixtureSecretsOf(fixtures)).toEqual({
+      tokenUrl: 'https://auth.example.com/oauth2/token',
+    });
+    expect(Object.keys(actionFixturesOf(fixtures))).toEqual(['getCard']);
+  });
+
+  it('rejects non-object _secrets and unknown action fields', () => {
+    expect(() => vendorApiFixturesSchema.parse({ _secrets: 'not-an-object' })).toThrow();
+    expect(() => vendorApiFixturesSchema.parse({ _secrets: [] })).toThrow();
     expect(() => vendorApiFixturesSchema.parse({ getCard: { readOnly: true } })).toThrow();
   });
 });
