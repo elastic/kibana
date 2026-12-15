@@ -259,11 +259,18 @@ export const useEntityFilterOverrides = (options: OverridesOptions) =>
 
 export const useEntityGridData = (
   requestedOptions: UseEntityGridDataOptions,
-  /** Enrich only the rows the grid reports in view, through `onRowsInViewChange`. */
-  { enrichRowsInView = false }: { enrichRowsInView?: boolean } = {}
+  {
+    enrichRowsInView = false,
+    includeAnomalyJobs = true,
+  }: {
+    /** Enrich only the rows the grid reports in view, through `onRowsInViewChange`. */
+    enrichRowsInView?: boolean;
+    /** `false` for a view without anomaly columns: the jobs are not requested, nothing waits for them. */
+    includeAnomalyJobs?: boolean;
+  } = {}
 ) => {
   const options = useMemo(() => limitPageSize(requestedOptions), [requestedOptions]);
-  const context = useGridContext();
+  const context = useGridContext({ includeAnomalyJobs });
   const resolvedEntityFilterOverrides = useResolvedEntityFilterOverrides(context, options);
   // Every query of the view waits for the overrides of its filters.
   const isReady =

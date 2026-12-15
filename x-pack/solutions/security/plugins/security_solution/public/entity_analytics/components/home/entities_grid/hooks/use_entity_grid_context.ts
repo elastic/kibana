@@ -119,7 +119,9 @@ export const buildQueryArgs = (
 });
 
 /** What the grid queries read from the app, see `GridContext`. */
-export const useGridContext = (): GridContext => {
+export const useGridContext = ({
+  includeAnomalyJobs = true,
+}: { includeAnomalyJobs?: boolean } = {}): GridContext => {
   const queryClient = useQueryClient();
   const {
     data: { search: searchService },
@@ -141,7 +143,9 @@ export const useGridContext = (): GridContext => {
         : undefined),
     [resolveError, resolvedIndex]
   );
-  const { jobIds: anomalyJobIds, loading: isAnomalyJobsLoading } = useInstalledSecurityJobsIds();
+  const { jobIds: anomalyJobIds, loading: isAnomalyJobsLoading } = useInstalledSecurityJobsIds({
+    enabled: includeAnomalyJobs,
+  });
 
   return useMemo(
     () => ({
