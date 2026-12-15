@@ -385,4 +385,38 @@ describe('validateToolCalls', () => {
       })
     ).toThrow('were invalid');
   });
+  describe('extra trailing brace', () => {
+    const schema = asToolSchema({
+      type: 'object',
+      properties: { a: { type: 'number' } },
+      required: ['a'],
+    });
+    const run = (args: string) =>
+      validateToolCalls({
+        logger,
+        toolCalls: [{ function: { name: 'my_function', arguments: args }, toolCallId: '1' }],
+        tools: { my_function: { description: 'description', schema } },
+      });
+
+    it('repairs one extra trailing brace and validates the result', () => {
+      expect(run('{"a":1}}')[0].function.arguments).toEqual({ a: 1 });
+      expect(logger.debug).toHaveBeenCalled();
+    });
+
+    it('repairs one extra trailing brace followed by whitespace', () => {
+      expect(run('{"a":1}} \n')[0].function.arguments).toEqual({ a: 1 });
+    });
+
+    it('does not repair two extra trailing braces', () => {
+      expect(() => run('{"a":1}}}')).toThrow('Failed parsing arguments for my_function');
+    });
+
+    it('does not repair garbage', () => {
+      expect(() => run('not json}')).toThrow('Failed parsing arguments for my_function');
+    });
+
+    it('still schema-validates the repaired value', () => {
+      expect(() => run('{"a":"x"}}')).toThrow('were invalid');
+    });
+  });
 });
