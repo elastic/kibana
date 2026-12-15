@@ -23,6 +23,7 @@ import { ExecutionAbortedEvent } from './items/execution_aborted_event';
 import { PendingPrompts } from './items/pending_prompts';
 import type { AgentTurnItem } from './types';
 import { useHoverOrFocus } from './use_hover_or_focus';
+import { useIsMultiUserView } from './conversation_view_context';
 import { TURN_COLUMN_GUTTER, turnAvatarColumnWidth } from './turn_content_inset';
 import {
   isCompletedTurn,
@@ -139,9 +140,11 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const { isActive, handlers } = useHoverOrFocus();
+  const isMultiUser = useIsMultiUserView();
   const conversationId = useConversationId();
   const { status, startedAt, origin } = item;
   const isLoading = status === 'running' || isResuming;
+  const showAvatar = isMultiUser || isLatest;
 
   const avatarColumnStyles = css`
     min-inline-size: ${turnAvatarColumnWidth(euiTheme)};
@@ -170,15 +173,16 @@ const AgentTurnComponent: React.FC<AgentTurnProps> = ({
         css={avatarColumnStyles}
         data-test-subj="agentBuilderTimelineAvatar"
       >
-        {isLoading ? (
-          <EuiLoadingElastic size="l" aria-label={loadingLabel} />
-        ) : (
-          agent && <AgentAvatar agent={agent} size="s" iconSize="l" />
-        )}
+        {showAvatar &&
+          (isLoading ? (
+            <EuiLoadingElastic size="l" aria-label={loadingLabel} />
+          ) : (
+            agent && <AgentAvatar agent={agent} size="s" iconSize="l" />
+          ))}
       </EuiFlexItem>
       <EuiFlexItem grow={true} css={contentColumnStyles}>
         <EuiFlexGroup direction="column" gutterSize="xs">
-          {agent && (
+          {isMultiUser && agent && (
             <EuiFlexItem grow={false}>
               <AuthorHeader name={agent.name} origin={origin} isActive={isActive} />
             </EuiFlexItem>

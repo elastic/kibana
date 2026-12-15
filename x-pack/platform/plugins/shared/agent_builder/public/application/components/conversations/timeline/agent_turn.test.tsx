@@ -17,9 +17,11 @@ import { createExecutionTerminatedEvent } from './items/execution_terminated_eve
 import { createExecutionPausedEvent } from './items/execution_paused_event.factory';
 import { createExecutionFailedEvent } from './items/execution_failed_event.factory';
 import { createExecutionAbortedEvent } from './items/execution_aborted_event.factory';
+import type { AgentDefinition } from '@kbn/agent-builder-common';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import type { TimelineItem } from './types';
 import { Timeline } from './timeline';
+import { ConversationViewProvider } from './conversation_view_context';
 
 jest.mock('../../../context/conversation/use_conversation_id', () => ({
   useConversationId: () => 'conv-1',
@@ -334,6 +336,40 @@ describe('AgentTurn', () => {
 
       fireEvent.focus(first);
       expect(first).toHaveAttribute('data-active', 'true');
+    });
+  });
+
+  describe('in a conversation with a single person', () => {
+    const agent = { id: 'agent-1', name: 'Elastic AI Agent' } as AgentDefinition;
+    const older: TimelineItem = { ...completedSaved, key: 'older', executionId: 'older' };
+    const newer: TimelineItem = { ...completedSaved, key: 'newer', executionId: 'newer' };
+
+    const renderReplies = (isMultiUser: boolean) =>
+      render(
+        <I18nProvider>
+          <EuiProvider>
+            <ConversationViewProvider isMultiUser={isMultiUser}>
+              <Timeline items={[older, newer]} agent={agent} />
+            </ConversationViewProvider>
+          </EuiProvider>
+        </I18nProvider>
+      );
+
+    it('has no agent name and puts the avatar on the newest reply only', () => {
+      renderReplies(false);
+
+      const [olderColumn, newerColumn] = screen.getAllByTestId('agentBuilderTimelineAvatar');
+      expect(screen.queryByText('Elastic AI Agent')).not.toBeInTheDocument();
+      expect(olderColumn).toBeEmptyDOMElement();
+      expect(newerColumn).not.toBeEmptyDOMElement();
+    });
+
+    it('shows the name and avatar on every reply when several people take part', () => {
+      renderReplies(true);
+
+      const columns = screen.getAllByTestId('agentBuilderTimelineAvatar');
+      expect(screen.getAllByText('Elastic AI Agent')).toHaveLength(2);
+      columns.forEach((column) => expect(column).not.toBeEmptyDOMElement());
     });
   });
 });

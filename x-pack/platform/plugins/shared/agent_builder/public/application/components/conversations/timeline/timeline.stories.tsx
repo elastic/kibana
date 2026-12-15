@@ -28,6 +28,7 @@ import {
 } from '../../../__storybook__/agent_builder_services';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { Timeline } from './timeline';
+import { ConversationViewProvider } from './conversation_view_context';
 import { DevSseEmitter } from './dev_sse_emitter';
 import type { AddItemButton } from './dev_sse_emitter';
 import { sseToEvents, emptyLiveEventsState } from '../../../../services/events/sse_to_events';
@@ -123,6 +124,30 @@ export const Default: Story = {
         }),
       }),
       createStreamingTurnItem({ key: 'execution-2' }),
+    ],
+  },
+};
+
+export const SingleUser: Story = {
+  decorators: [
+    (Story) => (
+      <ConversationViewProvider isMultiUser={false}>
+        <Story />
+      </ConversationViewProvider>
+    ),
+  ],
+  args: {
+    items: [
+      createUserMessageItem(),
+      createCompletedTurnItem(),
+      createUserMessageItem({
+        key: 'user-2',
+        event: createUserMessageEvent({
+          id: 'user-2',
+          data: { message: 'And what about the last 24 hours?' },
+        }),
+      }),
+      createCompletedTurnItem({ key: 'execution-2' }),
     ],
   },
 };
