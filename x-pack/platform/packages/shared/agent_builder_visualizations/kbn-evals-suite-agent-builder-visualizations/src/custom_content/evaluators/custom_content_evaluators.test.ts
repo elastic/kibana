@@ -1524,6 +1524,21 @@ describe('Custom Content Click To Filter', () => {
     expect(result.score).toBe(1);
   });
 
+  it('fills max and pct as the panel does, so buttons behind a condition on them count', async () => {
+    const result = await run(
+      evaluator,
+      outputWith({
+        esql: PLAIN_QUERY,
+        template: `{% if max["requests"] > 0 %}${button(
+          'data-cc-action="filter" data-cc-field="host.keyword" data-cc-value="{{ r["host.keyword"].value }}" style="width: {{ r["requests"].pct }}%"'
+        )}{% endif %}`,
+      }),
+      expected
+    );
+    expect(result.score).toBe(1);
+    expect(result.metadata?.buttons).toHaveLength(2);
+  });
+
   it('matches a value that the template escapes, as the browser reads it', async () => {
     const result = await run(
       withRows({ columns: HOSTS.columns, values: [['a "b" <c> & d', 1]] }),
@@ -1845,15 +1860,45 @@ describe('Custom Content Filter Button Label', () => {
     expect(result.explanation).toContain('"Filter by artifacts.elastic.co"');
   });
 
-  it('is skipped when there is no filter button or no panel, which Click To Filter scores', async () => {
+  it('fails buttons that do not show their own value: empty, a count only, or another value', async () => {
+    const evaluator = createFilterButtonLabelEvaluator({
+      runQuery: jest.fn().mockResolvedValue({
+        columns: [
+          { name: 'host.keyword', type: 'keyword' },
+          { name: 'requests', type: 'long' },
+        ],
+        values: [
+          ['artifacts.elastic.co', 9000],
+          ['www.elastic.co', 7000],
+        ],
+      }),
+    });
+    const empty = await run(evaluator, panel('', ''), expected);
+    const count = await run(evaluator, panel('', '{{ r["requests"].value }}'), expected);
+    const other = await run(evaluator, panel('', 'artifacts.elastic.co'), expected);
+    expect(empty.score).toBe(0);
+    expect(empty.label).toBe('hides-values');
+    expect(count.score).toBe(0);
+    expect(count.explanation).toContain('"9000" for artifacts.elastic.co');
+    expect(other.score).toBe(0.5);
+    expect(other.explanation).toContain('"artifacts.elastic.co" for www.elastic.co');
+  });
+
+  it('is skipped when no button filters by a value, or there is no panel: Click To Filter scores that', async () => {
     const evaluator = evaluatorWith(['a']);
     const noButton = await run(
       evaluator,
       outputWith({ esql: HOSTS_QUERY, template: '<p>x</p>' }),
       expected
     );
+    const excludeOnly = await run(
+      evaluator,
+      panel(' data-cc-op="is_not"', 'Hide {{ r["host.keyword"].value }}'),
+      expected
+    );
     const noPanel = await run(evaluator, outputWith(undefined), expected);
     expect(noButton.score).toBeNull();
+    expect(excludeOnly.score).toBeNull();
     expect(noPanel.score).toBeNull();
   });
 });

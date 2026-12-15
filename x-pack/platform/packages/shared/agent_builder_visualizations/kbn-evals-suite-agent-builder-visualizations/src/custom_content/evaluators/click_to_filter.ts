@@ -7,8 +7,7 @@
 
 import { load } from 'cheerio';
 import type { EvaluationResult } from '@kbn/evals';
-import { CUSTOM_CONTENT_LIQUID_OPTIONS } from '@kbn/custom-content-common';
-import { createSafeLiquidEngine } from '@kbn/liquid-engine';
+import { fillTemplateDatasets } from '@kbn/custom-content-renderer';
 import type { EsqlQueryResult, EsqlQueryRunner } from '../../evaluators/esql_query_runner';
 import { skippedResult } from '../../evaluator_utils';
 import { getQueries, type CustomContentTaskOutput } from '../custom_content_output';
@@ -24,8 +23,6 @@ export const CUSTOM_CONTENT_FILTER_BUTTON_LABEL_EVALUATOR_NAME =
 // renderer.
 const MAX_VALUE_LENGTH = 1024;
 
-const liquid = createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
-
 interface FilterButton {
   field?: string;
   value?: string;
@@ -39,23 +36,7 @@ interface RenderedPanel {
   results: EsqlQueryResult[];
 }
 
-/**
- * The panel's data model as far as reading values goes: `rows` and `queries`. The renderer also
- * computes `max` and each cell's `pct`, which are left empty here, so a template that hides its
- * buttons behind a condition on them can render differently.
- */
-const fillTemplate = (template: string, results: EsqlQueryResult[]): string => {
-  const queries = results.map(({ columns = [], values = [] }) => ({
-    rows: values.map((row) =>
-      Object.fromEntries(columns.map(({ name }, index) => [name, { value: row[index] }]))
-    ),
-    max: {},
-  }));
-  const [first = { rows: [], max: {} }] = queries;
-  return liquid.parseAndRenderSync(template.trim(), { rows: first.rows, max: first.max, queries });
-};
-
-/** The stored panel rendered with the rows of its queries, or why it cannot be. */
+/** The stored panel rendered as the panel renders it, with the rows of its queries, or why not. */
 const renderPanel = async (
   output: CustomContentTaskOutput,
   runQuery: EsqlQueryRunner
@@ -66,7 +47,11 @@ const renderPanel = async (
   }
   try {
     const results = await Promise.all(getQueries(output.after).map((query) => runQuery(query)));
-    return { html: fillTemplate(template, results), results };
+    const html = await fillTemplateDatasets(
+      template,
+      results.map(({ columns = [], values = [] }) => ({ columns, rows: values }))
+    );
+    return { html, results };
   } catch (error) {
     return {
       score: 0,
@@ -241,6 +226,23 @@ export const createClickToFilterEvaluator = ({
   },
 });
 
+const normalize = (text: string): string =>
+  text.toLowerCase().split(/\s+/).filter(Boolean).join(' ');
+
+/** What is wrong with what a filter button shows, if anything. */
+const labelProblem = ({
+  text,
+  value = '',
+}: FilterButton): 'hides-value' | 'describes-action' | undefined => {
+  const shown = normalize(text);
+  const shownValue = normalize(value);
+  if (!shownValue || !shown.includes(shownValue)) {
+    return 'hides-value';
+  }
+  // Without the value itself, so that a value that contains "filter" passes.
+  return shown.split(shownValue).join(' ').includes('filter') ? 'describes-action' : undefined;
+};
+
 /** Scores whether the filter buttons show their value, not the action ("Filter by …"). */
 export const createFilterButtonLabelEvaluator = ({
   runQuery,
@@ -258,27 +260,44 @@ export const createFilterButtonLabelEvaluator = ({
     if (!isRendered(rendered)) {
       return skippedResult('The panel could not be rendered; Click To Filter scores that.');
     }
-    const buttons = readFilterButtons(rendered.html);
+    const buttons = readFilterButtons(rendered.html).filter(filtersByValue);
     if (buttons.length === 0) {
-      return skippedResult('The panel has no filter button; Click To Filter scores that.');
+      return skippedResult(
+        'The panel has no button that filters by a value; Click To Filter scores that.'
+      );
     }
 
-    // Only what the button shows counts, without the value itself: a `title` that repeats a long
-    // value is fine, and so is a value that contains "filter", in any case.
-    const described = buttons.filter(({ text, value }) => {
-      const shown = text.toLowerCase();
-      return (value ? shown.split(value.toLowerCase()).join(' ') : shown).includes('filter');
-    });
+    // Only what the button shows counts: a `title` that repeats the value is not seen.
+    const hidden = buttons.filter((button) => labelProblem(button) === 'hides-value');
+    const described = buttons.filter((button) => labelProblem(button) === 'describes-action');
+    if (hidden.length === 0 && described.length === 0) {
+      return {
+        score: 1,
+        label: 'shows-values',
+        explanation: 'Every filter button shows the value it filters on.',
+      };
+    }
+    const problems: string[] = [];
+    if (hidden.length > 0) {
+      problems.push(
+        `Filter buttons do not show the value they filter on: ${hidden
+          .slice(0, 3)
+          .map(({ text, value }) => `"${text}" for ${value}`)
+          .join(', ')}.`
+      );
+    }
+    if (described.length > 0) {
+      problems.push(
+        `Filter buttons describe the action: ${described
+          .slice(0, 3)
+          .map(({ text }) => `"${text}"`)
+          .join(', ')}.`
+      );
+    }
     return {
-      score: (buttons.length - described.length) / buttons.length,
-      label: described.length === 0 ? 'shows-values' : 'describes-action',
-      explanation:
-        described.length === 0
-          ? 'Every filter button shows the value it filters on.'
-          : `Filter buttons describe the action: ${described
-              .slice(0, 3)
-              .map(({ text }) => `"${text}"`)
-              .join(', ')}.`,
+      score: (buttons.length - hidden.length - described.length) / buttons.length,
+      label: hidden.length > 0 ? 'hides-values' : 'describes-action',
+      explanation: problems.join(' '),
     };
   },
 });
