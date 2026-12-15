@@ -133,7 +133,7 @@ describe('Security Side Nav', () => {
     );
   });
 
-  it('builds the navigation tree with the new Entity analytics group when the reimagine flag is on', async () => {
+  it('builds the navigation tree with the new Entity analytics group when the new navigation flag is on', async () => {
     (services.featureFlags.getBooleanValue$ as jest.Mock).mockReturnValueOnce(of(true));
 
     await registerSolutionNavigation(services, []);

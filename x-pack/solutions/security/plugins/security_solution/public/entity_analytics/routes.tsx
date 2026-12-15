@@ -21,7 +21,7 @@ import {
   ENTITY_ANALYTICS_LANDING_PATH,
   ENTITY_ANALYTICS_OVERVIEW_PATH,
   ENTITY_ANALYTICS_ALL_ENTITIES_PATH,
-  ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG,
+  ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
   SecurityPageName,
   USE_NEW_ENTITY_ANALYTICS_HOME_PAGE_FLAG,
 } from '../../common/constants';
@@ -173,15 +173,15 @@ const EntityAnalyticsHomePageContainer: React.FC<HomePageContainerProps> = React
 
 EntityAnalyticsHomePageContainer.displayName = 'EntityAnalyticsHomePageContainer';
 
-// With the reimagine navigation, the home page is replaced by All entities.
+// With the new navigation, the home page is replaced by All entities.
 const HomeRouteContainer: React.FC = () => {
   const { featureFlags } = useKibana().services;
-  const isReimagineNavigationEnabled = featureFlags.useBooleanValue(
-    ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG,
+  const isNewNavigationEnabled = featureFlags.useBooleanValue(
+    ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
     false
   );
 
-  return isReimagineNavigationEnabled ? (
+  return isNewNavigationEnabled ? (
     <Route
       render={({ location }) => (
         <Redirect to={{ ...location, pathname: ENTITY_ANALYTICS_ALL_ENTITIES_PATH }} />
@@ -209,14 +209,14 @@ const AllEntitiesRouteContainer: React.FC = () => (
 // Without it they fall back to the home page.
 const EntityAnalyticsLandingContainer: React.FC = () => {
   const { featureFlags } = useKibana().services;
-  const isEntityAnalyticsReimagineNavigationEnabled = featureFlags.useBooleanValue(
-    ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG,
+  const isEntityAnalyticsNewNavigationEnabled = featureFlags.useBooleanValue(
+    ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
     false
   );
   return (
     <Redirect
       to={
-        isEntityAnalyticsReimagineNavigationEnabled
+        isEntityAnalyticsNewNavigationEnabled
           ? ENTITY_ANALYTICS_OVERVIEW_PATH
           : ENTITY_ANALYTICS_HOME_PAGE_PATH
       }
@@ -226,12 +226,12 @@ const EntityAnalyticsLandingContainer: React.FC = () => {
 
 const EntityAnalyticsOverviewContainer: React.FC = () => {
   const { featureFlags } = useKibana().services;
-  const isEntityAnalyticsReimagineNavigationEnabled = featureFlags.useBooleanValue(
-    ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG,
+  const isEntityAnalyticsNewNavigationEnabled = featureFlags.useBooleanValue(
+    ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
     false
   );
 
-  if (!isEntityAnalyticsReimagineNavigationEnabled) {
+  if (!isEntityAnalyticsNewNavigationEnabled) {
     return <Redirect to={ENTITY_ANALYTICS_HOME_PAGE_PATH} />;
   }
 

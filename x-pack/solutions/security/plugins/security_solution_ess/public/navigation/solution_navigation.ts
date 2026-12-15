@@ -6,7 +6,7 @@
  */
 
 import { map, combineLatest, distinctUntilChanged } from 'rxjs';
-import { ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG } from '@kbn/security-solution-plugin/common';
+import { ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG } from '@kbn/security-solution-plugin/common';
 import { defaultNavigationTree } from '@kbn/security-solution-navigation/navigation_tree';
 import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
 import type { AIChatExperience } from '@kbn/ai-assistant-common';
@@ -25,22 +25,22 @@ export const registerSolutionNavigation = async (services: Services) => {
     distinctUntilChanged()
   );
 
-  const entityAnalyticsReimagineNavigation$ = services.featureFlags.getBooleanValue$(
-    ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG,
+  const entityAnalyticsNewNavigation$ = services.featureFlags.getBooleanValue$(
+    ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
     false
   );
 
   const navigationTree$ = combineLatest([
     chatExperience$,
     alertZeroEnabled$,
-    entityAnalyticsReimagineNavigation$,
+    entityAnalyticsNewNavigation$,
   ]).pipe(
-    map(([chatExperience, alertZeroEnabled, isEntityAnalyticsReimagineNavigationEnabled]) =>
+    map(([chatExperience, alertZeroEnabled, isEntityAnalyticsNewNavigationEnabled]) =>
       createNavigationTree(
         services,
         chatExperience,
         alertZeroEnabled,
-        isEntityAnalyticsReimagineNavigationEnabled
+        isEntityAnalyticsNewNavigationEnabled
       )
     )
   );
@@ -49,13 +49,13 @@ export const registerSolutionNavigation = async (services: Services) => {
     navigation.isSolutionNavEnabled$,
     chatExperience$,
     alertZeroEnabled$,
-    entityAnalyticsReimagineNavigation$,
+    entityAnalyticsNewNavigation$,
   ]).subscribe(
     ([
       isSolutionNavigationEnabled,
       chatExperience,
       alertZeroEnabled,
-      isEntityAnalyticsReimagineNavigationEnabled,
+      isEntityAnalyticsNewNavigationEnabled,
     ]) => {
       if (isSolutionNavigationEnabled) {
         securitySolution.setSolutionNavigationTree(
@@ -63,7 +63,7 @@ export const registerSolutionNavigation = async (services: Services) => {
             services,
             chatExperience,
             alertZeroEnabled,
-            isEntityAnalyticsReimagineNavigationEnabled
+            isEntityAnalyticsNewNavigationEnabled
           )
         );
       } else {

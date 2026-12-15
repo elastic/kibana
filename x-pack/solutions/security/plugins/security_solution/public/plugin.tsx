@@ -60,7 +60,7 @@ import {
   APP_ID,
   APP_PATH,
   APP_UI_ID,
-  ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG,
+  ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
 } from '../common/constants';
 
 import type { AppLinkItems } from './common/links';
@@ -1063,14 +1063,14 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
 
     const appLinksToUpdate$ = new BehaviorSubject<AppLinkItems>(initialAppLinks);
 
-    const entityAnalyticsReimagineNavigation$ = core.featureFlags.getBooleanValue$(
-      ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG,
+    const entityAnalyticsNewNavigation$ = core.featureFlags.getBooleanValue$(
+      ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
       false
     );
 
     appLinksToUpdate$
-      .pipe(combineLatestWith(license$, entityAnalyticsReimagineNavigation$))
-      .subscribe(([appLinks, license, isEntityAnalyticsReimagineNavigationEnabled]) => {
+      .pipe(combineLatestWith(license$, entityAnalyticsNewNavigation$))
+      .subscribe(([appLinks, license, isEntityAnalyticsNewNavigationEnabled]) => {
         const params: ApplicationLinksUpdateParams = {
           experimentalFeatures: this.experimentalFeatures,
           upselling: upsellingService,
@@ -1079,7 +1079,7 @@ export class Plugin implements IPlugin<PluginSetup, PluginStart, SetupPlugins, S
           ...(license.type != null && { license }),
         };
         applicationLinksUpdater.update(
-          withEntityAnalyticsLinks(appLinks, isEntityAnalyticsReimagineNavigationEnabled),
+          withEntityAnalyticsLinks(appLinks, isEntityAnalyticsNewNavigationEnabled),
           params
         );
       });

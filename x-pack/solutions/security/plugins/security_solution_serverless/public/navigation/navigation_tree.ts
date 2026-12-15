@@ -19,7 +19,7 @@ export const createNavigationTree = async (
   services: Services,
   chatExperience: AIChatExperience = AIChatExperience.Classic,
   alertZeroEnabled: boolean = false,
-  isEntityAnalyticsReimagineNavigationEnabled: boolean = false
+  isEntityAnalyticsNewNavigationEnabled: boolean = false
 ): Promise<NavigationTreeDefinition> => {
   const showAgentBuilder = chatExperience === AIChatExperience.Agent;
   const agentBuilderLink = {
@@ -75,7 +75,7 @@ export const createNavigationTree = async (
         link: securityLink(SecurityPageName.cloudSecurityPostureFindings),
       },
       defaultNavigationTree.cases(),
-      defaultNavigationTree.entityAnalytics(isEntityAnalyticsReimagineNavigationEnabled),
+      defaultNavigationTree.entityAnalytics(isEntityAnalyticsNewNavigationEnabled),
       defaultNavigationTree.explore(),
       defaultNavigationTree.investigations(),
       {

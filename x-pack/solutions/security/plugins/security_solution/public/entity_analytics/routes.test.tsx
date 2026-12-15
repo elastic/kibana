@@ -16,7 +16,7 @@ import {
   ENTITY_ANALYTICS_HOME_PAGE_PATH,
   ENTITY_ANALYTICS_LANDING_PATH,
   ENTITY_ANALYTICS_OVERVIEW_PATH,
-  ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG,
+  ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG,
   USE_NEW_ENTITY_ANALYTICS_HOME_PAGE_FLAG,
 } from '../../common/constants';
 import { routes } from './routes';
@@ -96,9 +96,9 @@ describe('Entity analytics routes', () => {
     mockFlags[USE_NEW_ENTITY_ANALYTICS_HOME_PAGE_FLAG] = true;
   });
 
-  describe('with the reimagine navigation on', () => {
+  describe('with the new navigation on', () => {
     beforeEach(() => {
-      mockFlags[ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG] = true;
+      mockFlags[ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG] = true;
     });
 
     it('sends the landing path to the overview', () => {
@@ -134,9 +134,9 @@ describe('Entity analytics routes', () => {
     });
   });
 
-  describe('with the reimagine navigation off', () => {
+  describe('with the new navigation off', () => {
     beforeEach(() => {
-      mockFlags[ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG] = false;
+      mockFlags[ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG] = false;
     });
 
     it.each([ENTITY_ANALYTICS_LANDING_PATH, ENTITY_ANALYTICS_OVERVIEW_PATH])(

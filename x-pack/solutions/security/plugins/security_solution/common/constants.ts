@@ -154,12 +154,12 @@ export const RESPONSE_ACTIONS_HISTORY_PATH = `${MANAGEMENT_PATH}/response_action
 export const SCRIPT_LIBRARY_PATH = `${MANAGEMENT_PATH}/script_library` as const;
 export const ENTITY_ANALYTICS_PATH = '/entity_analytics' as const;
 /**
- * Redirects to {@link ENTITY_ANALYTICS_OVERVIEW_PATH} when the reimagine navigation flag is on,
+ * Redirects to {@link ENTITY_ANALYTICS_OVERVIEW_PATH} when the new navigation flag is on,
  * otherwise to {@link ENTITY_ANALYTICS_HOME_PAGE_PATH}.
  */
 export const ENTITY_ANALYTICS_LANDING_PATH = '/entity_analytics_landing' as const;
 /**
- * The Overview page when the reimagine navigation flag is on, otherwise it only redirects
+ * The Overview page when the new navigation flag is on, otherwise it only redirects
  * old bookmarks to {@link ENTITY_ANALYTICS_HOME_PAGE_PATH}.
  */
 export const ENTITY_ANALYTICS_OVERVIEW_PATH = '/entity_analytics_overview' as const;
@@ -171,7 +171,7 @@ export const ENTITY_ANALYTICS_ENTITY_STORE_MANAGEMENT_PATH =
 export const ENTITY_ANALYTICS_PRIVILEGED_USER_MONITORING_PATH =
   '/entity_analytics_privileged_user_monitoring' as const;
 /**
- * Deprecated when the reimagine navigation flag is on: it then redirects to
+ * Deprecated when the new navigation flag is on: it then redirects to
  * {@link ENTITY_ANALYTICS_ALL_ENTITIES_PATH}.
  */
 export const ENTITY_ANALYTICS_HOME_PAGE_PATH = '/entity_analytics_home_page' as const;
@@ -179,8 +179,8 @@ export const ENTITY_ANALYTICS_ALL_ENTITIES_PATH = '/entity_analytics_all_entitie
 export const USE_NEW_ENTITY_ANALYTICS_HOME_PAGE_FLAG =
   'securitySolution.useNewEntityAnalyticsPage' as const;
 /** Turns Entity analytics into a navigation group (Overview, All entities). */
-export const ENTITY_ANALYTICS_REIMAGINE_NAVIGATION_FLAG =
-  'securitySolution.entityAnalyticsReimagineNavigation' as const;
+export const ENTITY_ANALYTICS_NEW_NAVIGATION_FLAG =
+  'securitySolution.entityAnalyticsNewNavigation' as const;
 export const APP_ALERTS_PATH = `${APP_PATH}${ALERTS_PATH}` as const;
 export const APP_CASES_PATH = `${APP_PATH}${CASES_PATH}` as const;
 export const APP_ENDPOINTS_PATH = `${APP_PATH}${ENDPOINTS_PATH}` as const;

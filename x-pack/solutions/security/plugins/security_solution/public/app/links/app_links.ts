@@ -28,7 +28,7 @@ import { launchPadLinks, onboardingLinks } from '../../onboarding/links';
 import { findingsLinks } from '../../cloud_security_posture/links';
 import type { StartPlugins } from '../../types';
 import { dashboardsLinks } from '../../dashboards/links';
-import { entityAnalyticsLinks, reimagineEntityAnalyticsLinks } from '../../entity_analytics/links';
+import { entityAnalyticsLinks, newEntityAnalyticsLinks } from '../../entity_analytics/links';
 
 export const appLinks: AppLinkItems = Object.freeze([
   dashboardsLinks,
@@ -103,13 +103,13 @@ export const getFilteredLinks = async (
   ]);
 };
 
-/** Swaps the Entity analytics links for the reimagine navigation ones when its flag is on. */
+/** Swaps the Entity analytics links for the new navigation ones when its flag is on. */
 export const withEntityAnalyticsLinks = (
   links: AppLinkItems,
-  isReimagineNavigationEnabled: boolean
+  isNewNavigationEnabled: boolean
 ): AppLinkItems =>
-  isReimagineNavigationEnabled
+  isNewNavigationEnabled
     ? links.map((link) =>
-        link.id === entityAnalyticsLinks.id ? reimagineEntityAnalyticsLinks : link
+        link.id === entityAnalyticsLinks.id ? newEntityAnalyticsLinks : link
       )
     : links;

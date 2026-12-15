@@ -45,7 +45,7 @@ export const entityAnalyticsLinks: LinkItem = {
   path: ENTITY_ANALYTICS_HOME_PAGE_PATH,
 };
 
-export const reimagineEntityAnalyticsLinks: LinkItem = {
+export const newEntityAnalyticsLinks: LinkItem = {
   ...commonLinkProps,
   ...topLevelLinkProps,
   id: SecurityPageName.entityAnalyticsLanding,
