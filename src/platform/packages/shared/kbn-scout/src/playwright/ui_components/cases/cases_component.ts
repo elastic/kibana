@@ -18,7 +18,8 @@ export interface CasesComponentOptions {
 /**
  * UI component object for the Cases plugin UI that any "Add to case" action opens: the case
  * selector modal, the create-case form, the case-created toast and the case view. It knows no
- * app: navigation to a case and attachment-type parts belong to the solution's wrapper.
+ * app: navigation to a case and attachment-specific locators (accordions, rows) belong to the
+ * solution's wrapper.
  *
  * @example
  * const cases = new CasesComponent(page, { timeout: 30_000 });
@@ -62,7 +63,7 @@ export class CasesComponent {
     return this.selectCaseModal.getByTestId(`cases-table-row-select-${caseId}`);
   }
 
-  /** The Activity comments of one attachment type, such as `security.indicator`. */
+  /** The Activity comments of one attachment type, given as a registered attachment type id. */
   activityComments(attachmentType: string): Locator {
     return this.page.testSubj.locator(`comment-${attachmentType}-${attachmentType}`);
   }
