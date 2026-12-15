@@ -20,6 +20,7 @@ import {
   preCreateSecurityIndexesViaSamlAuth,
   runElasticsearch,
   runKibanaServer,
+  shouldPreCreateSecurityIndexes,
 } from '../../servers';
 import { getConfigRootDir, loadServersConfig } from '../../servers/configs';
 import { getExtraKbnOpts } from '../../servers/run_kibana_server';
@@ -154,7 +155,8 @@ async function runLocalServersAndTests(
     await silence(log, 5000);
 
     // Pre-create Elasticsearch Security indexes after server startup. Skipped for `prebootOnly`
-    if (!config.get('prebootOnly')) {
+    // and `securityDisabled` config sets.
+    if (shouldPreCreateSecurityIndexes(config)) {
       await preCreateSecurityIndexesViaSamlAuth(config, log);
     }
 

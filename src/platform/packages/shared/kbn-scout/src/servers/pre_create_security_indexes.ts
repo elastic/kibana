@@ -12,6 +12,14 @@ import { createSamlSessionManager, ScoutLogger } from '../common';
 import type { Config } from './configs';
 
 /**
+ * Whether the post-startup SAML login that pre-creates the Security indexes can run. It cannot
+ * for `prebootOnly` sets (Kibana is held in the `preboot` stage and serves no SAML endpoints) or
+ * for `securityDisabled` sets (Elasticsearch runs without security, so there is no SAML realm).
+ */
+export const shouldPreCreateSecurityIndexes = (config: Pick<Config, 'get'>): boolean =>
+  !config.get('prebootOnly') && !config.get('securityDisabled');
+
+/**
  * Pre-creates Elasticsearch Security indexes (.security-tokens, .security-profile)
  * by performing SAML authentication. This prevents race conditions when parallel tests
  * perform their first SAML authentication, as the security indexes will already exist.

@@ -51,6 +51,8 @@ export const MUST_STAY_SEPARATE: Readonly<Record<string, string>> = {
     'tests run on every serverless project type and service_accounts only has configs for two of them',
   ai_value_report:
     'tests also run on serverless security_ease and security_attacks_alignment has no config for it',
+  ui_capabilities_spaces_only:
+    'tests need Elasticsearch security disabled and a basic license, which would break the other suites on a shared cluster',
 };
 
 /** Config keys core lets tests change at runtime through `/internal/core/_settings`. */

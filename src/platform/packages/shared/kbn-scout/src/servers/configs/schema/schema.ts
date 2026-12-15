@@ -72,6 +72,12 @@ export const schema = Joi.object()
      * pre-creating the Elasticsearch Security indexes via SAML authentication.
      */
     prebootOnly: Joi.boolean().default(false),
+    /**
+     * Set when Elasticsearch runs with `xpack.security.enabled=false`. There is no SAML realm to
+     * log in to, so Scout skips the post-startup SAML login that pre-creates the Security indexes.
+     * Suites on such a set cannot use `requestAuth`, `samlAuth` or `browserAuth`.
+     */
+    securityDisabled: Joi.boolean().default(false),
     servers: Joi.object()
       .keys({
         kibana: urlPartsSchema(),

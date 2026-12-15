@@ -16,7 +16,10 @@ import { silence } from '../common';
 import { getPlaywrightGrepTag } from '../playwright/utils';
 import { getConfigRootDir, loadServersConfig } from './configs';
 import type { StartServerOptions } from './flags';
-import { preCreateSecurityIndexesViaSamlAuth } from './pre_create_security_indexes';
+import {
+  preCreateSecurityIndexesViaSamlAuth,
+  shouldPreCreateSecurityIndexes,
+} from './pre_create_security_indexes';
 import { ensureDefaultSpaceNPRE } from './ensure_default_space_npre';
 import { runElasticsearch } from './run_elasticsearch';
 import { getExtraKbnOpts, runKibanaServer } from './run_kibana_server';
@@ -69,9 +72,9 @@ export async function startServers(log: ToolingLog, options: StartServerOptions)
     await silence(log, 5000);
 
     // Pre-create Elasticsearch Security indexes after server startup. Skipped for `prebootOnly`
-    // config sets: Kibana is deliberately held in the `preboot` stage, so it serves no SAML
-    // endpoints to authenticate against.
-    if (!config.get('prebootOnly')) {
+    // config sets (Kibana is deliberately held in the `preboot` stage, so it serves no SAML
+    // endpoints) and for `securityDisabled` sets (Elasticsearch has no SAML realm).
+    if (shouldPreCreateSecurityIndexes(config)) {
       await preCreateSecurityIndexesViaSamlAuth(config, log);
     }
 

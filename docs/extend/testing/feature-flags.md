@@ -133,6 +133,10 @@ Scout detects a custom config in two ways:
 1. **Path convention**: name your test directory `test/scout_<name>/` instead of `test/scout/` and Scout automatically maps it to the `<name>` config set.
 2. **Explicit flag**: pass `--serverConfigSet <name>` when starting the local server.
 
+::::::{note}
+A config set that runs Elasticsearch with `xpack.security.enabled=false` must also set `securityDisabled: true`. Without security there is no SAML realm, so Scout can't log in after startup to pre-create the Elasticsearch Security indexes, and the flag makes it skip that step. Suites on such a set can't use `requestAuth`, `samlAuth` or `browserAuth`, and run locally only.
+::::::
+
 ### Example [scout-feature-flags-custom-config-example]
 
 The `uiam_local` config set extends the default serverless config to enable UIAM authentication with a mock IdP:

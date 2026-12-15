@@ -23,6 +23,12 @@ export interface ScoutServerConfig {
    * Elasticsearch Security indexes via SAML authentication.
    */
   prebootOnly?: boolean;
+  /**
+   * Set when Elasticsearch runs with `xpack.security.enabled=false`. There is no SAML realm to log
+   * in to, so Scout skips the post-startup SAML login that pre-creates the Security indexes.
+   * Suites on such a set cannot use `requestAuth`, `samlAuth` or `browserAuth`.
+   */
+  securityDisabled?: boolean;
   servers: {
     kibana: ServerUrlParts;
     elasticsearch: ServerUrlParts;
