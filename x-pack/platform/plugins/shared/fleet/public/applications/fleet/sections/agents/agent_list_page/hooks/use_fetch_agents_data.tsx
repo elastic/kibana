@@ -303,6 +303,13 @@ export function useFetchAgentsData() {
   kuery =
     includeUnenrolled && kuery ? `status:* AND (${kuery})` : includeUnenrolled ? `status:*` : kuery;
 
+  // The search and filters of the list but the Status filter: the counts by status of the insights
+  // panel ignore it, so that every status stays on show whichever one is picked
+  const kueryWithoutStatus = useMemo(
+    () => getKuery({ search, selectedAgentPolicies, selectedTags }),
+    [search, selectedAgentPolicies, selectedTags]
+  );
+
   const [allTags, setAllTags] = useState<string[]>();
   const [latestAgentActionErrors, setLatestAgentActionErrors] = useState<string[]>([]);
 
@@ -596,6 +603,7 @@ export function useFetchAgentsData() {
     page,
     pageSizeOptions,
     kuery,
+    kueryWithoutStatus,
     draftKuery,
     setDraftKuery,
     fetchData,

@@ -158,6 +158,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     page,
     pageSizeOptions,
     kuery,
+    kueryWithoutStatus,
     draftKuery,
     setDraftKuery,
     fetchData,
@@ -205,7 +206,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
           showByVersion(action.behindLatestOnly);
           break;
         case 'status':
-          showAgentsInList({ selectedStatus: [action.status] });
+          showAgentsInList({ selectedStatus: action.statuses });
           break;
         case 'kuery':
           // Clicking the same tile again must not add its query a second time
@@ -642,22 +643,6 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
           <EuiSpacer size="l" />
         </>
       )}
-      {isAgentListOverviewEnabled && (
-        <>
-          <FleetInsightsPanel
-            kuery={kuery}
-            showInactive={showInactive}
-            showAgentless={showAgentless}
-            agentPolicies={allAgentPolicies}
-            isCollapsed={insightsCollapsed}
-            onToggleCollapsed={() => setInsightsCollapsed(!insightsCollapsed)}
-            onAction={onInsightAction}
-            isUsingFilter={isUsingFilter}
-            onResetFilters={clearFilters}
-          />
-          <EuiSpacer size="l" />
-        </>
-      )}
       {/* Search and filter bar */}
       <SearchAndFilterBar
         agentPolicies={allAgentPolicies}
@@ -698,6 +683,24 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
       <EuiSpacer size="m" />
       {isAgentListOverviewEnabled && (
         <>
+          <FleetInsightsPanel
+            kuery={kuery}
+            statusFreeKuery={kueryWithoutStatus}
+            showInactive={showInactive}
+            showAgentless={showAgentless}
+            agentPolicies={allAgentPolicies}
+            isCollapsed={insightsCollapsed}
+            onToggleCollapsed={() => setInsightsCollapsed(!insightsCollapsed)}
+            onAction={onInsightAction}
+            isUsingFilter={isUsingFilter}
+            onResetFilters={clearFilters}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
+      {/* In the list, the toggle shares the row of the number of agents */}
+      {isAgentListOverviewEnabled && viewMode === 'byVersion' && (
+        <>
           <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
             <EuiFlexItem grow={false}>
               <AgentListViewToggle viewMode={viewMode} onChange={setViewMode} />
@@ -736,6 +739,12 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
             }}
             clearFilters={clearFilters}
             isUsingFilter={isUsingFilter}
+            hideStatusLegend={isAgentListOverviewEnabled}
+            endContent={
+              isAgentListOverviewEnabled ? (
+                <AgentListViewToggle viewMode={viewMode} onChange={setViewMode} />
+              ) : undefined
+            }
           />
           <EuiSpacer size="s" />
           {/* Agent list table */}

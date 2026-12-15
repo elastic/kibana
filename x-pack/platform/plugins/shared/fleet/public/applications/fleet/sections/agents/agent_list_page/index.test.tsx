@@ -294,10 +294,11 @@ describe('agent_list_page', () => {
           {
             id: 'offline',
             count: 4,
-            action: { type: 'status', status: 'unhealthy' },
+            total: 20,
+            action: { type: 'status', statuses: ['unhealthy'] },
           },
         ],
-        totalAgents: 20,
+        enrolledAgents: 20,
         isLoading: false,
         isError: false,
       });
@@ -334,6 +335,27 @@ describe('agent_list_page', () => {
         expect(utils.getByTestId('fleetInsightsPanel')).toBeInTheDocument();
       });
       expect(utils.getByTestId('fleetInsightTileCount-upgradeProblems')).toHaveTextContent('5');
+    });
+
+    it('shows the status legend with the flag off and hides it with the flag on', async () => {
+      mockListResponses();
+
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: false }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('agentStatusLegend')).toBeInTheDocument();
+      });
+      utils.unmount();
+
+      mockListResponses();
+      await act(async () => {
+        ({ utils } = renderAgentList({ isAgentListOverviewEnabled: true }));
+      });
+      await waitFor(() => {
+        expect(utils.getByTestId('fleetInsightsPanel')).toBeInTheDocument();
+      });
+      expect(utils.queryByTestId('agentStatusLegend')).not.toBeInTheDocument();
     });
 
     it('lists the agents of a tile that has a query, within the search of the list', async () => {

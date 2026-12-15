@@ -14,7 +14,8 @@ import { sendGetAgentsForRq } from '../../../../hooks';
 import { groupAgentVersions } from '../utils/group_agent_versions';
 import {
   FAILED_UPGRADES_KUERY,
-  LONG_OFFLINE_KUERY,
+  ROLLBACK_AVAILABLE_KUERY,
+  ROLLED_BACK_UPGRADES_KUERY,
   STUCK_UPGRADES_KUERY,
 } from '../utils/insight_signals';
 
@@ -54,7 +55,7 @@ const mockVersionSummary = () => {
     latestVersion: '9.2.1',
     totalAgents: 19,
     otherAgents: 0,
-    agentPolicyIds: ['policy-a', 'policy-without-news#9.2'],
+    agentPolicyIds: ['policy-a', 'policy-without-news#9.2', 'policy-hosted'],
     isSuccess: true,
     isLoading: false,
     isError: false,
@@ -71,6 +72,7 @@ describe('useAgentInsights', () => {
     { id: 'policy-empty', revision: 4 },
     // At revision 1, no agent can be behind
     { id: 'policy-without-news', revision: 1 },
+    { id: 'policy-hosted', revision: 1, is_managed: true },
   ] as any;
 
   beforeEach(() => {
@@ -82,14 +84,27 @@ describe('useAgentInsights', () => {
     mockVersionSummary();
     mockedSendGetAgentsForRq.mockImplementation(async (query: any) => {
       const kuery: string = query.kuery ?? '';
-      if (query.perPage === 1) {
-        return { items: [{ last_checkin: '2026-11-01T00:00:00Z' }], total: 12 } as any;
+      if (query.getStatusSummary) {
+        return {
+          total: 30,
+          statusSummary: {
+            ...statusSummary,
+            online: 14,
+            error: 2,
+            degraded: 1,
+            offline: 12,
+            updating: 1,
+          },
+        } as any;
       }
       // The stuck query also leaves out the failed upgrades, so it holds their text: check it first
       if (kuery.includes(STUCK_UPGRADES_KUERY)) return { total: 4 } as any;
+      if (kuery.includes(ROLLED_BACK_UPGRADES_KUERY)) return { total: 2 } as any;
+      if (kuery.includes(ROLLBACK_AVAILABLE_KUERY)) return { total: 6 } as any;
       if (kuery.includes(FAILED_UPGRADES_KUERY)) return { total: 3 } as any;
       if (kuery.includes('policy_revision_idx')) return { total: 17 } as any;
-      if (kuery.includes(LONG_OFFLINE_KUERY)) return { total: 12 } as any;
+      if (kuery.includes('and not (')) return { total: 250 } as any;
+      if (kuery.includes('policy-hosted')) return { total: 13 } as any;
       return { total: 0 } as any;
     });
   });
@@ -107,59 +122,80 @@ describe('useAgentInsights', () => {
       { wrapper }
     );
 
-  it('builds the tiles from the version summary and the counts of agents', async () => {
+  it('builds the tiles from the status counts, the version summary and the counts of agents', async () => {
     const { result } = renderInsights();
 
-    await waitFor(() => expect(result.current.tiles).toHaveLength(6));
+    await waitFor(() => expect(result.current.tiles).toHaveLength(10));
 
+    expect(result.current.enrolledAgents).toBe(30);
     expect(result.current.tiles).toEqual([
-      // The online agents of the version summary, out of all its agents
-      expect.objectContaining({ id: 'healthy', count: 14, total: 19 }),
-      expect.objectContaining({ id: 'unhealthy', count: 3 }),
-      expect.objectContaining({
-        id: 'upgradeProblems',
-        count: 3 + 4,
-        failedUpgrades: 3,
-        stuckUpgrades: 4,
-      }),
+      expect.objectContaining({ id: 'enrolled', count: 30 }),
+      expect.objectContaining({ id: 'healthy', count: 14, total: 30 }),
+      expect.objectContaining({ id: 'unhealthy', count: 3, total: 30 }),
+      expect.objectContaining({ id: 'offline', count: 12 }),
+      expect.objectContaining({ id: 'userManaged', count: 250 }),
+      expect.objectContaining({ id: 'outOfSync', count: 17 }),
+      expect.objectContaining({ id: 'hosted', count: 13 }),
       expect.objectContaining({
         id: 'upgradeAvailable',
         count: 9,
         versions: 2,
         oldestVersion: '8.19.x',
       }),
-      expect.objectContaining({ id: 'outOfSync', count: 17 }),
+      expect.objectContaining({ id: 'updating', count: 1 }),
+      // Failed and stuck upgrades are counted in the upgrade problems
       expect.objectContaining({
-        id: 'offline',
-        count: 12,
-        oldestCheckin: '2026-11-01T00:00:00Z',
+        id: 'upgradeProblems',
+        count: 3 + 2 + 4,
+        failedUpgrades: 3,
+        rolledBackUpgrades: 2,
+        stuckUpgrades: 4,
       }),
     ]);
   });
 
   it('counts the agents within the search and filters of the list', async () => {
-    renderInsights();
+    renderInsights({ statusFreeKuery: 'tags:prod' });
 
-    await waitFor(() => expect(mockedSendGetAgentsForRq).toHaveBeenCalled());
+    await waitFor(() => expect(mockedSendGetAgentsForRq).toHaveBeenCalledTimes(7));
 
     const kueries = mockedSendGetAgentsForRq.mock.calls.map(([query]) => query.kuery);
     expect(kueries).toContain(`(tags:prod) and ${FAILED_UPGRADES_KUERY}`);
-    expect(kueries).toContain(`(tags:prod) and ${LONG_OFFLINE_KUERY}`);
     expect(mockedSendGetAgentsForRq).toHaveBeenCalledWith(
       expect.objectContaining({ perPage: 0, showInactive: false, showAgentless: true })
     );
   });
 
-  it('only asks for the oldest offline agent when there are offline agents', async () => {
-    mockedSendGetAgentsForRq.mockResolvedValue({ total: 0, items: [] } as any);
+  it('counts the statuses without the Status filter, and with the inactive agents', async () => {
+    renderInsights({ kuery: 'status:offline and tags:prod', statusFreeKuery: 'tags:prod' });
 
-    const { result } = renderInsights();
+    await waitFor(() => expect(mockedSendGetAgentsForRq).toHaveBeenCalled());
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(mockedSendGetAgentsForRq).toHaveBeenCalledWith({
+      perPage: 0,
+      kuery: 'tags:prod',
+      showInactive: true,
+      showAgentless: true,
+      getStatusSummary: true,
+    });
+  });
 
-    expect(
-      mockedSendGetAgentsForRq.mock.calls.filter(([query]) => query.perPage === 1)
-    ).toHaveLength(0);
+  it('counts the agents that can be rolled back only when the rollback is available', async () => {
+    const { result } = renderInsights({ isRollbackEnabled: true });
+    await waitFor(() =>
+      expect(result.current.tiles.map((tile) => tile.id)).toContain('rollbackAvailable')
+    );
+
+    mockedSendGetAgentsForRq.mockClear();
+    queryClient.clear();
+    const withoutRollback = renderInsights();
+    await waitFor(() => expect(withoutRollback.result.current.tiles.length).toBeGreaterThan(0));
+
+    expect(withoutRollback.result.current.tiles.map((tile) => tile.id)).not.toContain(
+      'rollbackAvailable'
+    );
+    const kueries = mockedSendGetAgentsForRq.mock.calls.map(([query]) => query.kuery ?? '');
+    expect(kueries.some((kuery) => kuery.includes(ROLLBACK_AVAILABLE_KUERY))).toBe(false);
   });
 
   it('only checks the policies that have agents', async () => {
@@ -176,7 +212,7 @@ describe('useAgentInsights', () => {
     expect(outOfSyncKueries[0]).not.toContain('policy-without-news');
   });
 
-  it('waits for the policies of the agents before counting', () => {
+  it('waits for the policies of the agents before counting the upgrades and policies', () => {
     mockedUseAgentVersionSummary.mockReturnValue({
       ...mockedUseAgentVersionSummary(),
       isSuccess: false,
@@ -185,7 +221,8 @@ describe('useAgentInsights', () => {
 
     const { result } = renderInsights();
 
-    expect(mockedSendGetAgentsForRq).not.toHaveBeenCalled();
+    const kueries = mockedSendGetAgentsForRq.mock.calls.map(([query]) => query.kuery ?? '');
+    expect(kueries.some((kuery) => kuery.includes(FAILED_UPGRADES_KUERY))).toBe(false);
     expect(result.current.isLoading).toBe(true);
   });
 
@@ -195,7 +232,7 @@ describe('useAgentInsights', () => {
 
     mockedSendGetAgentsForRq.mockRejectedValue(new Error('request too long'));
     await act(async () => {
-      await queryClient.refetchQueries({ queryKey: ['agent-insights'] });
+      await queryClient.refetchQueries();
     });
 
     expect(result.current.isError).toBe(false);

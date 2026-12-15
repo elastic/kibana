@@ -30,7 +30,7 @@ export const ResetFiltersTile: React.FC<{ onClick: () => void }> = ({ onClick })
         defaultMessage: 'Reset search and filters',
       })}
       data-test-subj="fleetInsightsResetFilters"
-      css={{ borderStyle: 'dashed' }}
+      css={{ borderStyle: 'dashed', flex: '0 0 175px' }}
     >
       <EuiFlexGroup
         direction="column"

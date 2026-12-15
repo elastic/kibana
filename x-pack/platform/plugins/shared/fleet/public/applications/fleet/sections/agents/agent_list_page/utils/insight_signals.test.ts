@@ -7,49 +7,66 @@
 
 import type { InsightCounts } from './insight_signals';
 import {
+  buildHostedKuery,
   buildInsightTiles,
   buildOutOfSyncKuery,
+  ENROLLED_STATUSES,
   FAILED_UPGRADES_KUERY,
-  LONG_OFFLINE_KUERY,
+  ROLLBACK_AVAILABLE_KUERY,
+  ROLLED_BACK_UPGRADES_KUERY,
+  isStatusInsightTile,
   MAX_OUT_OF_SYNC_KUERY_LENGTH,
   MAX_OUT_OF_SYNC_POLICIES,
+  STATUS_TILE_IDS,
   STUCK_UPGRADES_KUERY,
   UPGRADE_PROBLEMS_KUERY,
 } from './insight_signals';
 
-const noCounts: InsightCounts = {
+const noStatuses = {
+  enrolled: 0,
   healthy: 0,
-  totalAgents: 0,
   unhealthy: 0,
+  offline: 0,
+  updating: 0,
+  inactive: 0,
+};
+
+const noCounts: InsightCounts = {
+  statuses: noStatuses,
   failedUpgrades: 0,
+  rolledBackUpgrades: 0,
   stuckUpgrades: 0,
+  rollbackAvailable: 0,
   outOfSync: 0,
   outOfSyncKuery: '',
-  offline: 0,
+  hostedAgents: 0,
+  userManagedAgents: 0,
+  hostedKuery: '',
   behindAgents: 0,
   behindVersions: 0,
 };
 
 describe('insight queries', () => {
   it('uses stored fields only, never the status that a script computes', () => {
-    for (const kuery of [FAILED_UPGRADES_KUERY, STUCK_UPGRADES_KUERY, LONG_OFFLINE_KUERY]) {
+    for (const kuery of [FAILED_UPGRADES_KUERY, STUCK_UPGRADES_KUERY]) {
       expect(kuery).not.toMatch(/status\s*:/);
     }
   });
 
-  it('matches upgrades that failed, got stuck, and agents offline for long', () => {
+  it('matches upgrades that failed or got stuck', () => {
     expect(FAILED_UPGRADES_KUERY).toBe('fleet-agents.upgrade_details.state : "UPG_FAILED"');
     expect(STUCK_UPGRADES_KUERY).toBe(
-      'fleet-agents.upgrade_started_at < now-2h and not fleet-agents.upgraded_at : * and not fleet-agents.upgrade_details.state : "UPG_FAILED"'
+      'fleet-agents.upgrade_started_at < now-2h and not fleet-agents.upgraded_at : * and not fleet-agents.upgrade_details.state : ("UPG_FAILED" or "UPG_ROLLBACK")'
     );
-    expect(LONG_OFFLINE_KUERY).toBe('fleet-agents.last_checkin < now-7d');
+    expect(ROLLED_BACK_UPGRADES_KUERY).toBe('fleet-agents.upgrade_details.state : "UPG_ROLLBACK"');
+    expect(ROLLBACK_AVAILABLE_KUERY).toBe('fleet-agents.upgrade.rollbacks.valid_until > now');
   });
 });
 
 describe('UPGRADE_PROBLEMS_KUERY', () => {
-  it('matches the failed or the stuck upgrades, wrapped to be added with `and`', () => {
+  it('matches the failed, rolled back or stuck upgrades, wrapped to be added with `and`', () => {
     expect(UPGRADE_PROBLEMS_KUERY).toBe(
-      `((${FAILED_UPGRADES_KUERY}) or (${STUCK_UPGRADES_KUERY}))`
+      `((${FAILED_UPGRADES_KUERY}) or (${ROLLED_BACK_UPGRADES_KUERY}) or (${STUCK_UPGRADES_KUERY}))`
     );
   });
 });
@@ -141,81 +158,98 @@ describe('buildOutOfSyncKuery', () => {
 });
 
 describe('buildInsightTiles', () => {
+  const statuses = (overrides: Partial<typeof noStatuses>) => ({
+    ...noStatuses,
+    ...overrides,
+  });
+
   it('has no tile when there is nothing to show', () => {
     expect(buildInsightTiles(noCounts)).toEqual([]);
   });
 
-  it('has a first tile for the healthy agents, that lists them by status', () => {
-    const tiles = buildInsightTiles({ ...noCounts, healthy: 100, totalAgents: 283, unhealthy: 5 });
-
-    expect(tiles.map((tile) => tile.id)).toEqual(['healthy', 'unhealthy']);
-    expect(tiles[1]).toMatchObject({ id: 'unhealthy', count: 5, total: 283 });
-    expect(tiles[0]).toEqual({
-      id: 'healthy',
-      count: 100,
-      total: 283,
-      action: { type: 'status', status: 'healthy' },
+  it('has a tile for each status, in the order of the dashboard of the fleet', () => {
+    const tiles = buildInsightTiles({
+      ...noCounts,
+      statuses: statuses({
+        enrolled: 283,
+        healthy: 99,
+        unhealthy: 72,
+        offline: 88,
+        updating: 24,
+        inactive: 10,
+      }),
     });
-  });
 
-  it('has no healthy tile when no agent is healthy', () => {
-    expect(buildInsightTiles({ ...noCounts, unhealthy: 5 }).map((tile) => tile.id)).toEqual([
+    expect(tiles.map((tile) => tile.id)).toEqual([
+      'enrolled',
+      'healthy',
       'unhealthy',
+      'inactive',
+      'offline',
+      'updating',
     ]);
+    expect([...STATUS_TILE_IDS].sort()).toEqual(tiles.map((tile) => tile.id).sort());
   });
 
-  it('has a tile for the unhealthy agents that lists them by status', () => {
-    const [tile] = buildInsightTiles({ ...noCounts, unhealthy: 72, behindAgents: 100 });
+  it('counts each status out of the enrolled agents and lists the agents of that status', () => {
+    const tiles = buildInsightTiles({
+      ...noCounts,
+      statuses: statuses({ enrolled: 283, healthy: 99, unhealthy: 72 }),
+    });
 
-    expect(tile).toEqual({
+    expect(tiles.find((tile) => tile.id === 'healthy')).toEqual({
+      id: 'healthy',
+      count: 99,
+      total: 283,
+      action: { type: 'status', statuses: ['healthy'] },
+    });
+    expect(tiles.find((tile) => tile.id === 'unhealthy')).toEqual({
       id: 'unhealthy',
       count: 72,
-      total: 0,
-      action: { type: 'status', status: 'unhealthy' },
+      total: 283,
+      action: { type: 'status', statuses: ['unhealthy'] },
     });
   });
 
-  it('has a separate tile for the failed and stuck upgrades, which lists both', () => {
+  it('lists all the enrolled agents from the enrolled tile, not the unenrolled ones', () => {
+    const [tile] = buildInsightTiles({ ...noCounts, statuses: statuses({ enrolled: 5 }) });
+
+    expect(tile).toMatchObject({
+      id: 'enrolled',
+      count: 5,
+      action: { type: 'status', statuses: ENROLLED_STATUSES },
+    });
+    expect(ENROLLED_STATUSES).not.toContain('unenrolled');
+  });
+
+  it('leaves out the statuses no agent has', () => {
     const tiles = buildInsightTiles({
       ...noCounts,
-      unhealthy: 72,
+      statuses: statuses({ enrolled: 10, healthy: 10 }),
+    });
+
+    expect(tiles.map((tile) => tile.id)).toEqual(['enrolled', 'healthy']);
+  });
+
+  it('has a tile for the failed, rolled back and stuck upgrades, that lists them all', () => {
+    const tiles = buildInsightTiles({
+      ...noCounts,
       failedUpgrades: 5,
+      rolledBackUpgrades: 2,
       stuckUpgrades: 4,
     });
 
-    expect(tiles.map((tile) => tile.id)).toEqual(['unhealthy', 'upgradeProblems']);
-    expect(tiles[1]).toEqual({
-      id: 'upgradeProblems',
-      // Failed and stuck upgrades are different agents: the number is the number listed
-      count: 9,
-      failedUpgrades: 5,
-      stuckUpgrades: 4,
-      action: { type: 'kuery', kuery: UPGRADE_PROBLEMS_KUERY },
-    });
-  });
-
-  it('does not mix the unhealthy agents with the upgrade problems', () => {
-    expect(buildInsightTiles({ ...noCounts, failedUpgrades: 2 }).map((tile) => tile.id)).toEqual([
-      'upgradeProblems',
+    expect(tiles).toEqual([
+      {
+        id: 'upgradeProblems',
+        // Failed and stuck upgrades are different agents: the number is the number listed
+        count: 11,
+        failedUpgrades: 5,
+        rolledBackUpgrades: 2,
+        stuckUpgrades: 4,
+        action: { type: 'kuery', kuery: UPGRADE_PROBLEMS_KUERY },
+      },
     ]);
-    expect(buildInsightTiles({ ...noCounts, unhealthy: 2 }).map((tile) => tile.id)).toEqual([
-      'unhealthy',
-    ]);
-  });
-
-  it('leaves out the tiles that count nothing', () => {
-    const tiles = buildInsightTiles({
-      ...noCounts,
-      offline: 12,
-      oldestOfflineCheckin: '2026-11-01T00:00:00Z',
-    });
-
-    expect(tiles.map((tile) => tile.id)).toEqual(['offline']);
-    expect(tiles[0]).toMatchObject({
-      count: 12,
-      oldestCheckin: '2026-11-01T00:00:00Z',
-      action: { type: 'kuery', kuery: LONG_OFFLINE_KUERY },
-    });
   });
 
   it('opens the by version view from the upgrade available tile', () => {
@@ -245,26 +279,82 @@ describe('buildInsightTiles', () => {
     });
   });
 
-  it('orders the tiles from the most severe', () => {
+  it('has the hosted tile only when agents are on hosted policies', () => {
+    // Without hosted policies, all the agents are managed by the user, and the tile lists them all
+    expect(buildInsightTiles({ ...noCounts, userManagedAgents: 30 })).toEqual([
+      { id: 'userManaged', count: 30, total: 30, action: { type: 'kuery', kuery: '' } },
+    ]);
+
     const tiles = buildInsightTiles({
-      healthy: 1,
-      totalAgents: 8,
-      unhealthy: 1,
-      failedUpgrades: 0,
+      ...noCounts,
+      hostedAgents: 4,
+      userManagedAgents: 26,
+      hostedKuery: '(h)',
+    });
+
+    expect(tiles).toEqual([
+      { id: 'userManaged', count: 26, total: 30, action: { type: 'kuery', kuery: 'not (h)' } },
+      { id: 'hosted', count: 4, total: 30, action: { type: 'kuery', kuery: '(h)' } },
+    ]);
+  });
+
+  it('builds the query of the hosted policies, empty when there is none', () => {
+    expect(buildHostedKuery([])).toBe('');
+    expect(buildHostedKuery(['a', 'b'])).toMatch(/^\(.*policy_base_id.*a.*b.*\)$/);
+  });
+
+  it('orders the tiles in groups: the statuses, the policies, the upgrades', () => {
+    const tiles = buildInsightTiles({
+      statuses: statuses({ enrolled: 8, healthy: 1, unhealthy: 1, offline: 1, updating: 1 }),
+      failedUpgrades: 1,
+      rolledBackUpgrades: 0,
       stuckUpgrades: 0,
+      rollbackAvailable: 3,
       outOfSync: 1,
       outOfSyncKuery: '(a)',
-      offline: 1,
+      hostedAgents: 2,
+      userManagedAgents: 6,
+      hostedKuery: '(h)',
       behindAgents: 1,
       behindVersions: 1,
     });
 
     expect(tiles.map((tile) => tile.id)).toEqual([
+      'enrolled',
       'healthy',
       'unhealthy',
-      'upgradeAvailable',
-      'outOfSync',
       'offline',
+      'userManaged',
+      'outOfSync',
+      'hosted',
+      'upgradeAvailable',
+      'rollbackAvailable',
+      'updating',
+      'upgradeProblems',
+    ]);
+  });
+
+  it('has a tile for the agents that can be rolled back, that lists them', () => {
+    expect(buildInsightTiles({ ...noCounts, rollbackAvailable: 6 })).toEqual([
+      {
+        id: 'rollbackAvailable',
+        count: 6,
+        action: { type: 'kuery', kuery: ROLLBACK_AVAILABLE_KUERY },
+      },
+    ]);
+  });
+
+  it('tells the tiles of the statuses from the others', () => {
+    const tiles = buildInsightTiles({
+      ...noCounts,
+      statuses: statuses({ enrolled: 8, healthy: 8 }),
+      behindAgents: 1,
+      behindVersions: 1,
+    });
+
+    expect(tiles.filter(isStatusInsightTile).map((tile) => tile.id)).toEqual([
+      'enrolled',
+      'healthy',
     ]);
   });
 });

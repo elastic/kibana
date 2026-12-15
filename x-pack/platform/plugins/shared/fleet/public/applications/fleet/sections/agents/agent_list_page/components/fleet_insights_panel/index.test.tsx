@@ -11,25 +11,41 @@ import { fireEvent } from '@testing-library/react';
 import { createFleetTestRendererMock } from '../../../../../../../mock';
 import { useAgentInsights } from '../../hooks/use_agent_insights';
 import type { InsightTile } from '../../utils/insight_signals';
-import { LONG_OFFLINE_KUERY, UPGRADE_PROBLEMS_KUERY } from '../../utils/insight_signals';
+import {
+  ENROLLED_STATUSES,
+  ROLLBACK_AVAILABLE_KUERY,
+  UPGRADE_PROBLEMS_KUERY,
+} from '../../utils/insight_signals';
 
 import { FleetInsightsPanel } from '.';
-import { INSIGHT_TILE_COLOR } from './insight_tile';
+import { BADGE_COLOR, INSIGHT_TILE_COLOR } from './insight_tile';
 
 jest.mock('../../hooks/use_agent_insights');
+jest.mock('../../hooks/use_is_rollback_enabled', () => ({ useIsRollbackEnabled: () => true }));
 
 const mockedUseAgentInsights = jest.mocked(useAgentInsights);
 
+const statusAction = (...statuses: string[]) => ({ type: 'status' as const, statuses });
+
 const allTiles: InsightTile[] = [
-  { id: 'healthy', count: 100, total: 283, action: { type: 'status', status: 'healthy' } },
-  { id: 'unhealthy', count: 72, total: 283, action: { type: 'status', status: 'unhealthy' } },
   {
-    id: 'upgradeProblems',
-    count: 9,
-    failedUpgrades: 5,
-    stuckUpgrades: 4,
-    action: { type: 'kuery', kuery: UPGRADE_PROBLEMS_KUERY },
+    id: 'enrolled',
+    count: 283,
+    total: 283,
+    action: statusAction(...ENROLLED_STATUSES),
   },
+  { id: 'healthy', count: 100, total: 283, action: statusAction('healthy') },
+  { id: 'unhealthy', count: 72, total: 283, action: statusAction('unhealthy') },
+  { id: 'inactive', count: 11, total: 283, action: statusAction('inactive') },
+  { id: 'offline', count: 88, total: 283, action: statusAction('offline') },
+  {
+    id: 'userManaged',
+    count: 270,
+    total: 283,
+    action: { type: 'kuery', kuery: 'not (hosted)' },
+  },
+  { id: 'outOfSync', count: 17, action: { type: 'kuery', kuery: '(policy)' } },
+  { id: 'hosted', count: 13, total: 283, action: { type: 'kuery', kuery: '(hosted)' } },
   {
     id: 'upgradeAvailable',
     count: 440,
@@ -37,19 +53,24 @@ const allTiles: InsightTile[] = [
     oldestVersion: '8.19.x',
     action: { type: 'byVersion', behindLatestOnly: true },
   },
-  { id: 'outOfSync', count: 17, action: { type: 'kuery', kuery: '(policy)' } },
+  { id: 'rollbackAvailable', count: 6, action: { type: 'kuery', kuery: ROLLBACK_AVAILABLE_KUERY } },
+  { id: 'updating', count: 12, total: 283, action: statusAction('updating') },
   {
-    id: 'offline',
-    count: 12,
-    oldestCheckin: new Date(Date.now() - 41 * 24 * 60 * 60 * 1000).toISOString(),
-    action: { type: 'kuery', kuery: LONG_OFFLINE_KUERY },
+    id: 'upgradeProblems',
+    count: 9,
+    failedUpgrades: 5,
+    rolledBackUpgrades: 0,
+    stuckUpgrades: 4,
+    action: { type: 'kuery', kuery: UPGRADE_PROBLEMS_KUERY },
   },
 ];
+
+const tileById = (id: string) => allTiles.find((tile) => tile.id === id) as InsightTile;
 
 const mockInsights = (overrides: Partial<ReturnType<typeof useAgentInsights>> = {}) =>
   mockedUseAgentInsights.mockReturnValue({
     tiles: allTiles,
-    totalAgents: 1240,
+    enrolledAgents: 283,
     isLoading: false,
     isError: false,
     ...overrides,
@@ -87,19 +108,28 @@ describe('FleetInsightsPanel', () => {
 
     expect(mockedUseAgentInsights).toHaveBeenCalledWith({
       kuery: 'tags:prod',
+      statusFreeKuery: undefined,
       showInactive: false,
       showAgentless: true,
       agentPolicies: [],
+      isRollbackEnabled: true,
     });
   });
 
-  it('shows a tile for each thing that needs attention, with its number and detail', () => {
+  it('shows a tile for each status and for what is worth a look, with its number and detail', () => {
     const { getByTestId } = render();
 
+    expect(getByTestId('fleetInsightTileCount-enrolled')).toHaveTextContent('283');
+    expect(getByTestId('fleetInsightTileSubtext-enrolled')).toHaveTextContent(
+      'all the agents in Fleet'
+    );
     expect(getByTestId('fleetInsightTileCount-unhealthy')).toHaveTextContent('72');
     expect(getByTestId('fleetInsightTileSubtext-unhealthy')).toHaveTextContent(
       '25% of the agents · error or degraded'
     );
+    expect(getByTestId('fleetInsightTileSubtext-offline')).toHaveTextContent('31% of the agents');
+    expect(getByTestId('fleetInsightTileCount-updating')).toHaveTextContent('12');
+    expect(getByTestId('fleetInsightTileCount-inactive')).toHaveTextContent('11');
     expect(getByTestId('fleetInsightTileCount-upgradeProblems')).toHaveTextContent('9');
     expect(getByTestId('fleetInsightTileSubtext-upgradeProblems')).toHaveTextContent(
       '5 failed · 4 stuck updating'
@@ -108,16 +138,20 @@ describe('FleetInsightsPanel', () => {
     expect(getByTestId('fleetInsightTileSubtext-upgradeAvailable')).toHaveTextContent(
       'across 2 minor versions, oldest 8.19.x'
     );
+    expect(getByTestId('fleetInsightTileCount-rollbackAvailable')).toHaveTextContent('6');
+    expect(getByTestId('fleetInsightTileSubtext-rollbackAvailable')).toHaveTextContent(
+      'can go back to the previous version'
+    );
     expect(getByTestId('fleetInsightTileSubtext-outOfSync')).toHaveTextContent(
       'not on the latest policy revision'
     );
-    expect(getByTestId('fleetInsightTileSubtext-offline')).toHaveTextContent('oldest last seen');
-    expect(getByTestId('fleetInsightsSummary')).toHaveTextContent('5 areas need attention');
   });
 
   it('only shows the kinds of upgrade problems that are not zero', () => {
     mockInsights({
-      tiles: [{ ...allTiles[2], stuckUpgrades: 0, failedUpgrades: 1 } as InsightTile],
+      tiles: [
+        { ...tileById('upgradeProblems'), stuckUpgrades: 0, failedUpgrades: 1 } as InsightTile,
+      ],
     });
 
     const { getByTestId } = render();
@@ -128,7 +162,9 @@ describe('FleetInsightsPanel', () => {
 
   it('describes a single minor version in the singular', () => {
     mockInsights({
-      tiles: [{ ...allTiles[3], versions: 1, oldestVersion: undefined } as InsightTile],
+      tiles: [
+        { ...tileById('upgradeAvailable'), versions: 1, oldestVersion: undefined } as InsightTile,
+      ],
     });
 
     const { getByTestId } = render();
@@ -147,44 +183,98 @@ describe('FleetInsightsPanel', () => {
 
     expect(onAction).toHaveBeenNthCalledWith(1, { type: 'byVersion', behindLatestOnly: true });
     expect(onAction).toHaveBeenNthCalledWith(2, { type: 'kuery', kuery: UPGRADE_PROBLEMS_KUERY });
-    expect(onAction).toHaveBeenNthCalledWith(3, { type: 'status', status: 'unhealthy' });
+    expect(onAction).toHaveBeenNthCalledWith(3, statusAction('unhealthy'));
   });
 
-  it('shows the healthy agents first, with their share of all the agents', () => {
+  it('shows the enrolled agents first, then the healthy ones with their share of all the agents', () => {
     const { getByTestId, getAllByTestId } = render();
 
     expect(getByTestId('fleetInsightTileCount-healthy')).toHaveTextContent('100');
     expect(getByTestId('fleetInsightTileSubtext-healthy')).toHaveTextContent('35% of the agents');
-    expect(getAllByTestId(/^fleetInsightTile-/)[0]).toHaveAttribute(
-      'data-test-subj',
-      'fleetInsightTile-healthy'
-    );
+    expect(
+      getAllByTestId(/^fleetInsightTile-/).map((tile) => tile.getAttribute('data-test-subj'))
+    ).toEqual([
+      'fleetInsightTile-enrolled',
+      'fleetInsightTile-healthy',
+      'fleetInsightTile-unhealthy',
+      'fleetInsightTile-inactive',
+      'fleetInsightTile-offline',
+      'fleetInsightTile-userManaged',
+      'fleetInsightTile-outOfSync',
+      'fleetInsightTile-hosted',
+      'fleetInsightTile-upgradeAvailable',
+      'fleetInsightTile-rollbackAvailable',
+      'fleetInsightTile-updating',
+      'fleetInsightTile-upgradeProblems',
+    ]);
   });
 
-  it('does not count the healthy agents among the areas that need attention', () => {
-    mockInsights({ tiles: [allTiles[0], allTiles[1]] });
-
+  it('shows the share of the agents on the policy tiles', () => {
     const { getByTestId } = render();
 
-    expect(getByTestId('fleetInsightsSummary')).toHaveTextContent('1 area needs attention');
+    expect(getByTestId('fleetInsightTileSubtext-userManaged')).toHaveTextContent(
+      '95% of the agents'
+    );
+    expect(getByTestId('fleetInsightTileSubtext-hosted')).toHaveTextContent('5% of the agents');
   });
 
-  it('says everything is fine when only the healthy agents are left', () => {
-    mockInsights({ tiles: [allTiles[0]] });
-
+  it('names each group', () => {
     const { getByTestId } = render();
 
-    expect(getByTestId('fleetInsightTile-healthy')).toBeInTheDocument();
-    expect(getByTestId('fleetInsightsSummary')).toHaveTextContent(
-      'All 1,240 agents are healthy and up to date'
-    );
+    expect(getByTestId('fleetInsightsTileGroup-0')).toHaveTextContent('Status');
+    expect(getByTestId('fleetInsightsTileGroup-1')).toHaveTextContent('Policies');
+    expect(getByTestId('fleetInsightsTileGroup-2')).toHaveTextContent('Upgrades');
+  });
+
+  it('keeps the name of a group when the group before it is left out', () => {
+    mockInsights({ tiles: [tileById('upgradeAvailable')] });
+
+    const { getByTestId, queryByTestId } = render();
+
+    expect(queryByTestId('fleetInsightsTileGroup-0')).not.toBeInTheDocument();
+    expect(getByTestId('fleetInsightsTileGroup-2')).toHaveTextContent('Upgrades');
+  });
+
+  it('groups the statuses, the policies and the upgrades apart', () => {
+    const { getByTestId } = render();
+
+    const has = (group: string, id: string) =>
+      getByTestId(`fleetInsightsTileGroup-${group}`).querySelector(
+        `[data-test-subj="fleetInsightTile-${id}"]`
+      ) !== null;
+
+    expect(has('0', 'offline')).toBe(true);
+    expect(has('0', 'outOfSync')).toBe(false);
+    expect(has('1', 'outOfSync')).toBe(true);
+    expect(has('1', 'userManaged')).toBe(true);
+    expect(has('1', 'hosted')).toBe(true);
+    expect(has('1', 'upgradeAvailable')).toBe(false);
+    expect(has('2', 'upgradeAvailable')).toBe(true);
+    expect(has('2', 'updating')).toBe(true);
+    expect(has('2', 'upgradeProblems')).toBe(true);
+    expect(has('2', 'rollbackAvailable')).toBe(true);
+  });
+
+  it('has a single group when only one kind of tile is left', () => {
+    mockInsights({ tiles: [tileById('healthy')] });
+
+    const { getByTestId, queryByTestId } = render();
+
+    expect(getByTestId('fleetInsightsTileGroup-0')).toBeInTheDocument();
+    expect(queryByTestId('fleetInsightsTileGroup-1')).not.toBeInTheDocument();
+  });
+
+  it('lists the enrolled agents from the enrolled tile', () => {
+    const { getByTestId, onAction } = render();
+
+    fireEvent.click(getByTestId('fleetInsightTile-enrolled'));
+
+    expect(onAction).toHaveBeenCalledWith(statusAction(...ENROLLED_STATUSES));
   });
 
   it('shows the share of the unhealthy agents, as for the healthy ones', () => {
     mockInsights({
-      tiles: [
-        { id: 'unhealthy', count: 72, total: 283, action: { type: 'status', status: 'unhealthy' } },
-      ],
+      tiles: [{ id: 'unhealthy', count: 72, total: 283, action: statusAction('unhealthy') }],
     });
 
     const { getByTestId } = render();
@@ -196,9 +286,7 @@ describe('FleetInsightsPanel', () => {
 
   it('shows a share under 1 percent as under 1, not as 0', () => {
     mockInsights({
-      tiles: [
-        { id: 'unhealthy', count: 2, total: 1000, action: { type: 'status', status: 'unhealthy' } },
-      ],
+      tiles: [{ id: 'unhealthy', count: 2, total: 1000, action: statusAction('unhealthy') }],
     });
 
     const { getByTestId } = render();
@@ -225,7 +313,7 @@ describe('FleetInsightsPanel', () => {
     });
 
     it('keeps the button when filters leave no tile to show', () => {
-      mockInsights({ tiles: [], totalAgents: 0 });
+      mockInsights({ tiles: [], enrolledAgents: 0 });
 
       const { getByTestId } = render({ isUsingFilter: true });
 
@@ -233,7 +321,7 @@ describe('FleetInsightsPanel', () => {
     });
 
     it('says that no agent matches when the filters leave none', () => {
-      mockInsights({ tiles: [], totalAgents: 0 });
+      mockInsights({ tiles: [], enrolledAgents: 0 });
 
       const { getByTestId } = render({ isUsingFilter: true });
 
@@ -256,15 +344,10 @@ describe('FleetInsightsPanel', () => {
     });
   });
 
-  it('has no tile when nothing needs attention, and says so', () => {
-    mockInsights({ tiles: [] });
+  it('has no summary when there are agents', () => {
+    const { getByTestId } = render();
 
-    const { getByTestId, queryByTestId } = render();
-
-    expect(queryByTestId('fleetInsightTile-unhealthy')).not.toBeInTheDocument();
-    expect(getByTestId('fleetInsightsSummary')).toHaveTextContent(
-      'All 1,240 agents are healthy and up to date'
-    );
+    expect(getByTestId('fleetInsightsSummary')).toBeEmptyDOMElement();
   });
 
   it('shows placeholders for the tiles while loading', () => {
@@ -286,13 +369,20 @@ describe('FleetInsightsPanel', () => {
 
   it('gives each tile the colour that says what it means', () => {
     expect(INSIGHT_TILE_COLOR).toEqual({
+      enrolled: 'primary',
       healthy: 'success',
       unhealthy: 'warning',
+      offline: 'subdued',
+      updating: 'primary',
+      inactive: 'neutral',
       upgradeProblems: 'danger',
       upgradeAvailable: 'primary',
+      rollbackAvailable: 'neutral',
       outOfSync: 'warning',
-      offline: 'warning',
+      userManaged: 'neutral',
+      hosted: 'neutral',
     });
+    expect(BADGE_COLOR.success).toBe('success');
   });
 
   describe('when collapsed', () => {
@@ -300,8 +390,9 @@ describe('FleetInsightsPanel', () => {
       const { getByTestId, queryByTestId } = render({ isCollapsed: true });
 
       expect(queryByTestId('fleetInsightTile-unhealthy')).not.toBeInTheDocument();
-      // The healthy agents are not a problem: no badge for them
-      expect(queryByTestId('fleetInsightBadge-healthy')).not.toBeInTheDocument();
+      // The enrolled agents are all the others together: no badge for them
+      expect(queryByTestId('fleetInsightBadge-enrolled')).not.toBeInTheDocument();
+      expect(getByTestId('fleetInsightBadge-healthy')).toHaveTextContent('100 healthy');
       expect(getByTestId('fleetInsightBadge-unhealthy')).toHaveTextContent('72 unhealthy');
       expect(getByTestId('fleetInsightBadge-upgradeProblems')).toHaveTextContent(
         '9 upgrade problems'
