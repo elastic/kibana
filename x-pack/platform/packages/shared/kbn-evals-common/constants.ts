@@ -32,6 +32,8 @@ export const EVALS_EXPERIMENT_DATASET_EXAMPLES_URL =
   `${EVALS_INTERNAL_URL}/experiments/{experimentId}/datasets/{datasetId}/examples` as const;
 export const EVALS_EXPERIMENT_EXAMPLE_DETAILS_URL =
   `${EVALS_EXPERIMENT_DATASET_EXAMPLES_URL}/{exampleId}/repetitions/{repetitionIndex}` as const;
+export const EVALS_EXPERIMENT_EXAMPLE_TRANSCRIPT_URL =
+  `${EVALS_EXPERIMENT_EXAMPLE_DETAILS_URL}/transcript` as const;
 export const EVALS_EXAMPLE_SCORES_URL =
   `${EVALS_INTERNAL_URL}/examples/{exampleId}/scores` as const;
 export const EVALS_ONLINE_SCORES_URL = `${EVALS_INTERNAL_URL}/online_scores` as const;
@@ -86,6 +88,11 @@ const EVALUATION_INDEX_PREFIX = '.evaluation' as const;
 
 export const EvaluationIndices = {
   SCORES: `${EVALUATION_INDEX_PREFIX}-scores`,
+  // Scores of individual turns of multi-turn examples, kept apart so the scores stream
+  // keeps one score per example, repetition and evaluator.
+  TURN_SCORES: `${EVALUATION_INDEX_PREFIX}-turn-scores`,
+  // One transcript per multi-turn example and repetition, pointed to by its scores.
+  TRANSCRIPTS: `${EVALUATION_INDEX_PREFIX}-transcripts`,
   ONLINE_SCORES: `${EVALUATION_INDEX_PREFIX}-online-scores`,
   DATASETS: `${EVALUATION_INDEX_PREFIX}-datasets`,
   DATASET_EXAMPLES: `${EVALUATION_INDEX_PREFIX}-dataset-examples`,

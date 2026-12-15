@@ -1,0 +1,58 @@
+{
+  "description": "Which turns an evaluator grades. `transcript` names an entry in examples.json. `scope` is an EvaluatorScopeConfig; `default_scope` is the evaluator's own.",
+  "cases": [
+    {
+      "description": "final turn is the last turn of the last conversation",
+      "transcript": "sessions_then_question",
+      "scope": { "scope": "final_turn" },
+      "expected_turn_ids": ["q1"]
+    },
+    {
+      "description": "final turn skips a failed last turn",
+      "transcript": "failed_midway",
+      "scope": { "scope": "final_turn" },
+      "expected_turn_ids": ["t1"]
+    },
+    {
+      "description": "summed grades every turn",
+      "transcript": "single_conversation",
+      "scope": { "scope": "summed" },
+      "expected_turn_ids": ["t1", "t2", "t3"]
+    },
+    {
+      "description": "conversation grades every turn across conversations",
+      "transcript": "sessions_then_question",
+      "scope": { "scope": "conversation" },
+      "expected_turn_ids": ["s1-t1", "q1"]
+    },
+    {
+      "description": "per turn grades every turn",
+      "transcript": "single_conversation",
+      "scope": { "scope": "turn" },
+      "expected_turn_ids": ["t1", "t2", "t3"]
+    },
+    {
+      "description": "per turn with a chosen list keeps transcript order",
+      "transcript": "single_conversation",
+      "scope": { "scope": "turn", "turn_ids": ["t3", "t1"] },
+      "expected_turn_ids": ["t1", "t3"]
+    },
+    {
+      "description": "a chosen turn missing from the transcript is an error",
+      "transcript": "failed_midway",
+      "scope": { "scope": "turn", "turn_ids": ["t1", "t9"] },
+      "expected_error": "Turns not found in the transcript: t9"
+    },
+    {
+      "description": "no override uses the evaluator's default scope",
+      "transcript": "single_conversation",
+      "default_scope": "summed",
+      "expected_turn_ids": ["t1", "t2", "t3"]
+    },
+    {
+      "description": "no override and no default grades the final turn",
+      "transcript": "single_conversation",
+      "expected_turn_ids": ["t3"]
+    }
+  ]
+}

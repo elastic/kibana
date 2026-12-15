@@ -32,6 +32,7 @@ export function createConversationCoherenceEvaluator(config: {
     name: 'conversation-coherence',
     kind: 'LLM',
     direction: 'maximize',
+    defaultScope: 'conversation',
     evaluate: async ({ output }) => {
       const conversation = typeof output === 'string' ? output : JSON.stringify(output, null, 2);
 
