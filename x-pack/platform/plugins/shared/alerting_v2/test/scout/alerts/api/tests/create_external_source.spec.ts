@@ -108,8 +108,8 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
     expect(response).toHaveStatusCode(409);
     expect(response.body.code).toBe('EXTERNAL_SOURCE_ALREADY_EXISTS');
 
-    // The connector made for the rejected request is rolled back. Match by its unique name so
-    // connectors other suites create in parallel do not change the result.
+    // No connector is left for the rejected request. Match by its unique name so connectors other
+    // suites create in parallel do not change the result.
     const connectorsResponse = await apiClient.get(getConnectorsUrl(), { headers: writerHeaders });
     expect(connectorsResponse).toHaveStatusCode(200);
     expect(
