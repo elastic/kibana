@@ -1789,6 +1789,92 @@ describe('Attack Discovery worker chain', () => {
         it('continues past a failed refresh', () => {
           expect(refresh?.['on-failure']?.continue).toBe(true);
         });
+
+        // Evaluates the authored expressions rather than a copy of them, so an edit to
+        // the guard or to the verdict mapping is a failed test, not a comment drift.
+        describe('when the analysis fails on a re-review', () => {
+          const liquid = createWorkflowLiquidEngine();
+          const evaluate = (expression: string, context: Record<string, unknown>): unknown =>
+            liquid.evalValueSync(
+              expression
+                .replace(/^\$?\{\{/, '')
+                .replace(/\}\}$/, '')
+                .trim(),
+              context
+            );
+
+          // The verdict `resolve_analysis` produces for a given child result.
+          const resolveVerdict = (childOutput: Record<string, unknown> | undefined) =>
+            createWorkflowLiquidEngine().parseAndRender(
+              asWith(stepIn(reviewSteps, 'resolve_analysis')).verdict,
+              {
+                consts: review.consts,
+                steps: { run_fp_tp_analysis: { output: childOutput } },
+              }
+            );
+
+          // `error` is set on the 409 path of the add, and absent when the add wrote.
+          const refreshRuns = (verdict: string, addError: unknown): unknown =>
+            evaluate(String(refresh?.if), {
+              consts: review.consts,
+              steps: {
+                attach_verdict: { error: addError },
+                resolve_analysis: { output: { verdict } },
+              },
+            });
+          const CONFLICT = { message: 'Attachment already exists' };
+
+          it.each(['true_positive', 'false_positive', 'inconclusive'])(
+            'refreshes the attachment for a completed %s verdict',
+            (verdict) => {
+              expect(refreshRuns(verdict, CONFLICT)).toBe(true);
+            }
+          );
+
+          // The issue's scenario: the add 409s because a completed verdict is already
+          // attached, and the analysis failed. The attachment must be left untouched.
+          it('leaves the completed verdict untouched when the analysis failed', () => {
+            expect(refreshRuns('failed', CONFLICT)).toBe(false);
+          });
+
+          it('does not refresh when the add wrote the verdict', () => {
+            expect(refreshRuns('true_positive', null)).toBe(false);
+          });
+
+          // A failed child hands its parent nothing, so every shape of "no verdict"
+          // has to resolve to `failed` for the guard to see it.
+          it.each([
+            ['no output at all', undefined],
+            ['an empty output', {}],
+            ['an empty verdict', { verdict: '' }],
+            ['a null verdict', { verdict: null }],
+          ])('resolves %s to the failed verdict and skips the refresh', async (_name, output) => {
+            const verdict = await resolveVerdict(output);
+            expect(verdict).toBe(review.consts?.failed_verdict);
+            expect(refreshRuns(verdict, CONFLICT)).toBe(false);
+          });
+
+          it.each(['true_positive', 'false_positive', 'inconclusive'])(
+            'passes a completed %s verdict through to the refresh',
+            async (completed) => {
+              const verdict = await resolveVerdict({ verdict: completed });
+              expect(verdict).toBe(completed);
+              expect(refreshRuns(verdict, CONFLICT)).toBe(true);
+            }
+          );
+
+          // The guard compares with a literal because no `if` in these workflows
+          // compares against a const. Tying both to `consts.failed_verdict` keeps the
+          // literal and the fallback from drifting apart.
+          it('compares with the same value the failed fallback uses', () => {
+            const failed = review.consts?.failed_verdict;
+            expect(failed).toBeDefined();
+            expect(refresh?.if).toContain(`steps.resolve_analysis.output.verdict != '${failed}'`);
+            expect(asWith(stepIn(reviewSteps, 'resolve_analysis')).verdict).toContain(
+              'default: consts.failed_verdict'
+            );
+          });
+        });
       });
     });
 
