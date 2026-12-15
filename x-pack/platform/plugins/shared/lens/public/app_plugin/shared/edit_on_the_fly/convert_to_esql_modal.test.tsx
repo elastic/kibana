@@ -12,6 +12,7 @@ import type { ConvertibleLayer } from './esql_conversion_types';
 import { ConvertToEsqlModal } from './convert_to_esql_modal';
 import userEvent from '@testing-library/user-event';
 import { IconChartBarAnnotations, IconChartBarReferenceLine } from '@kbn/chart-icons';
+import { I18nProvider } from '@kbn/i18n-react';
 import { layerTypes } from '../../..';
 
 const mockConversionData = {
@@ -81,12 +82,14 @@ const renderComponent = (
   propsOverrides?: Partial<React.ComponentProps<typeof ConvertToEsqlModal>>
 ) => {
   return render(
-    <ConvertToEsqlModal
-      layers={mockLayers}
-      onCancel={mockOnCancel}
-      onConfirm={mockOnConfirm}
-      {...propsOverrides}
-    />
+    <I18nProvider>
+      <ConvertToEsqlModal
+        layers={mockLayers}
+        onCancel={mockOnCancel}
+        onConfirm={mockOnConfirm}
+        {...propsOverrides}
+      />
+    </I18nProvider>
   );
 };
 
@@ -110,6 +113,7 @@ describe('ConvertToEsqlModal', () => {
 
       expect(screen.getByText(/will be converted to use an ES\|QL query/)).toBeInTheDocument();
       expect(screen.queryByText(/All data layers/)).not.toBeInTheDocument();
+      expect(screen.getByText('ES|QL', { selector: 'a' })).toBeInTheDocument();
     });
 
     it('calls onConfirm callback', () => {
@@ -216,6 +220,7 @@ describe('ConvertToEsqlModal', () => {
 
       expect(screen.getByText(/All data layers and query-based annotations/)).toBeInTheDocument();
       expect(screen.getByText(/Static annotations and reference lines/)).toBeInTheDocument();
+      expect(screen.getByText('ES|QL', { selector: 'a' })).toBeInTheDocument();
     });
 
     it('renders table with all layers', () => {

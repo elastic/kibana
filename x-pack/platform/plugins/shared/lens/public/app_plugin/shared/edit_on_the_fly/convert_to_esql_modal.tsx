@@ -24,6 +24,7 @@ import {
 } from '@elastic/eui';
 
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
   CONVERTED_ANNOTATION_QUERY_LIMIT,
@@ -63,6 +64,23 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
   onConfirm: (queryChoiceByLayerId: QueryChoiceByLayerId) => void;
 }> = ({ layers, onCancel, onConfirm }) => {
   const { euiTheme } = useEuiTheme();
+
+  // TODO: Add link to docs
+  const esqlLink = (
+    <EuiLink href="" target="_blank" external={false}>
+      {layers.length === 1 ? (
+        <FormattedMessage
+          id="xpack.lens.config.queryModeSingleLayerDescription.esqlLinkText"
+          defaultMessage="ES|QL"
+        />
+      ) : (
+        <FormattedMessage
+          id="xpack.lens.config.queryModeMultiLayerDescription.esqlLinkText"
+          defaultMessage="ES|QL"
+        />
+      )}
+    </EuiLink>
+  );
 
   // Layers that offer a choice between queries start on the default one.
   const [queryChoiceByLayerId, setQueryChoiceByLayerId] = useState<QueryChoiceByLayerId>(() =>
@@ -252,20 +270,19 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
       data-test-subj="lnsConvertToEsqlModal"
     >
       <p>
-        {layers.length === 1
-          ? i18n.translate('xpack.lens.config.queryModeSingleLayerDescription', {
-              defaultMessage: 'This visualization will be converted to use an ES|QL query.',
-            })
-          : i18n.translate('xpack.lens.config.queryModeMultiLayerDescription', {
-              defaultMessage:
-                'All data layers and query-based annotations in this visualization will be converted to use ES|QL queries. Static annotations and reference lines will remain unchanged.',
-            })}{' '}
-        {/* TODO: Add link to docs */}
-        <EuiLink href="" target="_blank" external={false}>
-          {i18n.translate('xpack.lens.config.readMoreLinkText', {
-            defaultMessage: 'Read more.',
-          })}
-        </EuiLink>
+        {layers.length === 1 ? (
+          <FormattedMessage
+            id="xpack.lens.config.queryModeSingleLayerDescription.singleLayerDetail"
+            defaultMessage="This visualization will be converted to use an ES|QL query. Learn more about {esqlLink}."
+            values={{ esqlLink }}
+          />
+        ) : (
+          <FormattedMessage
+            id="xpack.lens.config.queryModeMultiLayerDescription.multiLayerDetail"
+            defaultMessage="All data layers and query-based annotations in this visualization will be converted to use ES|QL queries. Static annotations and reference lines will remain unchanged. Learn more about {esqlLink}."
+            values={{ esqlLink }}
+          />
+        )}
       </p>
 
       <KbnWarningCallout
