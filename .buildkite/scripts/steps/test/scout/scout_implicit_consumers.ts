@@ -101,6 +101,21 @@ const IMPLICIT_REGISTRY_CONSUMERS: readonly ImplicitConsumerRule[] = [
       'registerStepDefinition|createServerStepDefinition|createPollServerStepDefinition|createPublicStepDefinition|CommonStepDefinition',
     consumers: ['@kbn/workflows-extensions'],
   },
+  {
+    reason:
+      'Saved object types are registered into core at runtime. Changes to their mappings would not select the saved objects field count capture in the core Scout API tests by default.',
+    // Mappings often live in their own files next to the type definition, without naming the
+    // saved objects API.
+    patterns: ['**/server/**/*saved_object*/**/*.ts', '**/server/**/*saved_object*.ts'],
+    consumers: ['@kbn/core'],
+  },
+  {
+    reason:
+      'Saved object types are registered into core at runtime, from files without a common path convention. Changes to these files would not select the saved objects field count capture in the core Scout API tests by default.',
+    patterns: ['**/*.ts'],
+    contentPattern: 'SavedObjectsType|registerType|addedMappings|mappings_addition',
+    consumers: ['@kbn/core'],
+  },
 ];
 
 /**
