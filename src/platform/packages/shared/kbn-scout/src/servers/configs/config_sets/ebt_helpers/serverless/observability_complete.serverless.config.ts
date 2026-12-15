@@ -13,16 +13,14 @@ import { servers as defaultConfig } from '../../default/serverless/observability
 import type { ScoutServerConfig } from '../../../../../types';
 
 /**
- * Serverless variant of the alerting_v2 escape-hatch config set. The `rules` and
- * `action_policies` EBT telemetry suites run here (`@local-serverless-observability_complete`).
- * The alerts EBT suite is stateful-classic until it has been run on serverless.
- * The cleanup suite is stateful-classic only, so this variant omits the dispatcher arg.
+ * Serverless Observability variant of the `ebt_helpers` set: the default config plus the
+ * `analytics_ftr_helpers` test plugin, for any suite under a `test/scout_ebt_helpers` directory.
  */
 
-// Buffers server-side EBT events behind `/internal/analytics_ftr_helpers/events` so the
-// rules and action policies tests can assert on change EBT. Loaded as a server arg, so
-// those assertions are local-only: Cloud attaches to an existing deployment.
-const analyticsFtrHelpersPluginPath = `--plugin-path=${resolve(
+// Buffers browser EBT events on `window.__analytics_ftr_helpers__` and server EBT events behind
+// `/internal/analytics_ftr_helpers/events`. A plugin can only be loaded at boot, so its suites
+// are local-only: Cloud attaches to a running deployment.
+const pluginPath = `--plugin-path=${resolve(
   REPO_ROOT,
   'src/platform/test_plugins/analytics/analytics_ftr_helpers'
 )}`;
@@ -31,6 +29,6 @@ export const servers: ScoutServerConfig = {
   ...defaultConfig,
   kbnTestServer: {
     ...defaultConfig.kbnTestServer,
-    serverArgs: [...defaultConfig.kbnTestServer.serverArgs, analyticsFtrHelpersPluginPath],
+    serverArgs: [...defaultConfig.kbnTestServer.serverArgs, pluginPath],
   },
 };
