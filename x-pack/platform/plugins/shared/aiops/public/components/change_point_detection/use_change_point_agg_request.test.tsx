@@ -68,13 +68,14 @@ describe('useChangePointResults', () => {
     expect(useCancellableSearch).toHaveBeenCalledWith(data, undefined);
   });
 
-  it('passes the search session to the request', async () => {
-    jest.mocked(useAiopsAppContext).mockReturnValue({
+  it('passes the search session and fetches once on refresh with a new one', async () => {
+    const context = {
       data,
       notifications: { toasts: { addError } },
-      searchSessionId: 'dashboard-session',
-    } as unknown as ReturnType<typeof useAiopsAppContext>);
-    runRequest.mockResolvedValueOnce(null);
+      searchSessionId: 'first-session',
+    } as unknown as ReturnType<typeof useAiopsAppContext>;
+    jest.mocked(useAiopsAppContext).mockReturnValue(context);
+    runRequest.mockResolvedValue(null);
 
     const requestParams: ChangePointDetectionRequestParams = {
       fieldConfigs: [],
@@ -83,15 +84,20 @@ describe('useChangePointResults', () => {
       filters: [],
     };
     const query = {};
-    const { result } = renderHook(() =>
+    const { rerender } = renderHook(() =>
       useChangePointResults({ fn: 'avg', metricField: 'bytes' }, requestParams, query, 10000)
     );
+    expect(runRequest).toHaveBeenLastCalledWith(expect.any(Object), { sessionId: 'first-session' });
 
-    await waitFor(() => {
-      expect(result.current.isLoading).toBe(false);
-    });
-    expect(runRequest).toHaveBeenCalledWith(expect.any(Object), {
-      sessionId: 'dashboard-session',
+    // On a dashboard refresh the new session arrives one render before the refresh timestamp
+    context.searchSessionId = 'second-session';
+    rerender();
+    jest.mocked(useReload).mockReturnValue({ refreshTimestamp: 2 } as ReturnType<typeof useReload>);
+    rerender();
+
+    await waitFor(() => expect(runRequest).toHaveBeenCalledTimes(2));
+    expect(runRequest).toHaveBeenLastCalledWith(expect.any(Object), {
+      sessionId: 'second-session',
     });
   });
 });

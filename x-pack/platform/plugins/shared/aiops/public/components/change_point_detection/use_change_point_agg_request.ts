@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import useLatest from 'react-use/lib/useLatest';
 import { type QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { i18n } from '@kbn/i18n';
 import { isDefined } from '@kbn/ml-is-defined';
@@ -131,6 +132,7 @@ export function useChangePointResults(
     searchSessionId,
     cps,
   } = useAiopsAppContext();
+  const latestSearchSessionId = useLatest(searchSessionId);
 
   const { dataView } = useDataSource();
   const { splitFieldsOptions, metricFieldOptions } = useChangePointDetectionControlsContext();
@@ -213,7 +215,7 @@ export function useChangePointResults(
         const result = await runRequest<
           { params: SearchRequest },
           { rawResponse: ChangePointAggResponse }
-        >({ params: requestPayload }, { sessionId: searchSessionId });
+        >({ params: requestPayload }, { sessionId: latestSearchSessionId.current });
 
         if (usageCollection?.reportUiCounter && embeddingOrigin) {
           usageCollection.reportUiCounter(
@@ -343,7 +345,7 @@ export function useChangePointResults(
       cps?.cpsManager,
       usageCollection,
       embeddingOrigin,
-      searchSessionId,
+      latestSearchSessionId,
       runRequest,
       toasts,
     ]
