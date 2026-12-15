@@ -6,7 +6,7 @@
  */
 
 import { createPageRateLimits, getPageKey, limitPageRequest } from './page_rate_limits';
-import type { PageResponse } from './page_submission';
+import type { PageResult } from './page_submission';
 import { config } from '../config';
 
 const ref = { workflowId: 'wf-1', pageId: 'default', spaceId: 'default' };
@@ -91,27 +91,28 @@ describe('getPageKey', () => {
 });
 
 describe('limitPageRequest', () => {
-  const served: PageResponse = { statusCode: 200, html: '<form>', outcome: 'served' };
+  const page = { spaceId: 'default', pageObjectId: 'page-object-1' };
+  const served: PageResult = { status: 'shell', outcome: 'served' };
   const limitsFor = (pages: Record<string, unknown> = {}) =>
     createPageRateLimits(config.schema.validate({ pages }).pages);
 
   it('answers 429 while the page is at its in-flight cap, and admits again after release', async () => {
     const limits = limitsFor({ admission: { maxInFlight: 2, maxInFlightPerPage: 1 } });
-    let finish: (response: PageResponse) => void = () => undefined;
+    let finish: (response: PageResult) => void = () => undefined;
     const slow = limitPageRequest({
       limits,
-      ref,
-      run: () => new Promise<PageResponse>((resolve) => (finish = resolve)),
+      page,
+      run: () => new Promise<PageResult>((resolve) => (finish = resolve)),
     });
 
     const denied = await limitPageRequest({
       limits,
-      ref,
+      page,
       run: async () => served,
     });
     expect(denied).toEqual(
       expect.objectContaining({
-        statusCode: 429,
+        status: 'rate_limited',
         reason: 'in_flight_limit',
         retryAfterSeconds: 1,
       })
@@ -119,12 +120,12 @@ describe('limitPageRequest', () => {
 
     finish(served);
     await slow;
-    expect(await limitPageRequest({ limits, ref, run: async () => served })).toBe(served);
+    expect(await limitPageRequest({ limits, page, run: async () => served })).toBe(served);
   });
 
   it('releases the slot and answers 404 when the run throws', async () => {
     const limits = limitsFor({ admission: { maxInFlight: 1, maxInFlightPerPage: 1 } });
-    const args = { limits, ref };
+    const args = { limits, page };
 
     const failed = await limitPageRequest({
       ...args,
@@ -134,7 +135,7 @@ describe('limitPageRequest', () => {
     });
 
     expect(failed).toEqual(
-      expect.objectContaining({ statusCode: 404, outcome: 'error', reason: 'unexpected_error' })
+      expect.objectContaining({ status: 'not_found', outcome: 'error', reason: 'unexpected_error' })
     );
     expect(await limitPageRequest({ ...args, run: async () => served })).toBe(served);
   });

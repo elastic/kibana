@@ -221,6 +221,20 @@ describe('DatatableUtilitiesService', () => {
       });
     });
 
+    it('writes an ES|QL quarter bucket as three months', () => {
+      const column = {
+        id: 'test',
+        name: 'test',
+        meta: {
+          type: 'date',
+          esMeta: { bucket: { interval: 1, unit: 'quarter' } },
+        },
+      } satisfies DatatableColumn;
+
+      expect(datatableUtilitiesService.getDateHistogramMeta(column)?.interval).toBe('3M');
+      expect(datatableUtilitiesService.getNumberHistogramInterval(column)).toBeUndefined();
+    });
+
     it('ignores a malformed computedDomain on an ES|QL column', () => {
       const column = {
         id: 'test',
