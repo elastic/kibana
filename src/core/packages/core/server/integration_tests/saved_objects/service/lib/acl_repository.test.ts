@@ -209,6 +209,71 @@ describe('races in Saved Objects writes with object-level security', () => {
     expect(await getStored('bulk-other')).toMatchObject({ [TYPE]: { title: 'Changed' } });
   });
 
+  it('reports a race in a bulk create overwrite for that object only', async () => {
+    await seed('bulk-create-raced', 'edit');
+    await seed('bulk-create-other', 'edit');
+    raceBefore('bulk', () => setGeneralAccess('bulk-create-raced', 'none'));
+
+    const { saved_objects: savedObjects } = await repository.bulkCreate(
+      [
+        { type: TYPE, id: 'bulk-create-raced', attributes: { title: 'Changed' } },
+        { type: TYPE, id: 'bulk-create-other', attributes: { title: 'Changed' } },
+      ],
+      { overwrite: true }
+    );
+
+    expect(savedObjects[0]).toMatchObject({
+      id: 'bulk-create-raced',
+      error: { statusCode: 409, metadata: { isStale: true } },
+    });
+    expect(savedObjects[1]).not.toHaveProperty('error');
+    expect(await getStored('bulk-create-raced')).toMatchObject({
+      acl: { general: { access: 'none' } },
+      [TYPE]: { title: 'Original' },
+    });
+    expect(await getStored('bulk-create-other')).toMatchObject({ [TYPE]: { title: 'Changed' } });
+  });
+
+  it('reports a race in a bulk delete for that object only', async () => {
+    await seed('bulk-delete-raced', 'edit');
+    await seed('bulk-delete-other', 'edit');
+    raceBefore('bulk', () => setGeneralAccess('bulk-delete-raced', 'none'));
+
+    const { statuses } = await repository.bulkDelete([
+      { type: TYPE, id: 'bulk-delete-raced' },
+      { type: TYPE, id: 'bulk-delete-other' },
+    ]);
+
+    expect(statuses[0]).toMatchObject({
+      id: 'bulk-delete-raced',
+      success: false,
+      error: { statusCode: 409, metadata: { isStale: true } },
+    });
+    expect(statuses[1]).toMatchObject({ id: 'bulk-delete-other', success: true });
+    expect(await getStored('bulk-delete-raced')).toMatchObject({
+      acl: { general: { access: 'none' } },
+    });
+    expect(await getStored('bulk-delete-other')).toBeUndefined();
+  });
+
+  it('never replaces an object created after an upsert found none', async () => {
+    raceBefore('create', () =>
+      repositoryWithoutOls
+        .create(TYPE, { title: 'Theirs' }, { id: 'upserted' })
+        .then(() => setGeneralAccess('upserted', 'none'))
+    );
+
+    // The upsert conflicts. The retry reads the new object, and OLS hides it.
+    await expect(
+      repository.update(TYPE, 'upserted', { title: 'Mine' }, { upsert: { title: 'Mine' } })
+    ).rejects.toMatchObject({ output: { statusCode: 404 } });
+
+    expect(await getStored('upserted')).toMatchObject({
+      acl: { general: { access: 'none' } },
+      [TYPE]: { title: 'Theirs' },
+    });
+  });
+
   it('never writes back revoked access, without the OLS extension', async () => {
     await seed('without-ols', 'edit');
     raceBefore('index', () => setGeneralAccess('without-ols', 'none'));

@@ -28,6 +28,7 @@ import {
   type TestElasticsearchUtils,
 } from '@kbn/core-test-helpers-kbn-server';
 import type { AccessPolicy } from '@kbn/ols';
+import type { AuditEvent } from '@kbn/security-plugin-types-server';
 import { systemIndicesSuperuser } from '@kbn/test';
 
 import { licenseMock } from '../../common/licensing/index.mock';
@@ -86,18 +87,18 @@ describe('the audit stream of Saved Objects calls with object-level security', (
     savedObjects = start.savedObjects;
     esClient = start.elasticsearch.client.asInternalUser;
 
-    // Only another user can view the object.
-    await savedObjects
-      .createInternalRepository()
-      .create(TYPE, { title: 'Hidden' }, { id: 'hidden' });
-    await esClient.update({
-      index: MAIN_SAVED_OBJECT_INDEX,
-      id: `${TYPE}:hidden`,
-      doc: {
-        acl: { version: 1, owner: { type: 'user', id: 'u_other' }, general: { access: 'none' } },
-      },
-      refresh: 'wait_for',
-    });
+    // Only another user can view these objects.
+    for (const id of ['hidden', 'hidden-2']) {
+      await savedObjects.createInternalRepository().create(TYPE, { title: 'Hidden' }, { id });
+      await esClient.update({
+        index: MAIN_SAVED_OBJECT_INDEX,
+        id: `${TYPE}:${id}`,
+        doc: {
+          acl: { version: 1, owner: { type: 'user', id: 'u_other' }, general: { access: 'none' } },
+        },
+        refresh: 'wait_for',
+      });
+    }
   });
 
   afterAll(async () => {
@@ -201,21 +202,34 @@ describe('the audit stream of Saved Objects calls with object-level security', (
       ),
     });
 
-    /** Returns the action, outcome, error code, and trace ID of each written event. */
-    const getWrittenEvents = async () => {
+    /** Returns the meta of each written event. */
+    const getWrittenMeta = async () => {
       // The scoped audit logger writes after an await that nobody awaits.
       for (let i = 0; i < 10; i++) {
         await Promise.resolve();
       }
-      return auditServiceLogger.info.mock.calls.map(([, meta]) => ({
+      return auditServiceLogger.info.mock.calls.map(([, meta]) => meta as AuditEvent | undefined);
+    };
+
+    /** Returns the action, outcome, error code, and trace ID of each written event. */
+    const getWrittenEvents = async () =>
+      (await getWrittenMeta()).map((meta) => ({
         action: meta?.event?.action,
         outcome: meta?.event?.outcome,
         errorCode: meta?.error?.code,
         traceId: meta?.trace?.id,
       }));
-    };
 
-    return { repository, getWrittenEvents };
+    /** Returns `action:outcome:objectId` for each written event, sorted. */
+    const getWrittenObjectEvents = async () =>
+      (await getWrittenMeta())
+        .map(
+          (meta) =>
+            `${meta?.event?.action}:${meta?.event?.outcome}:${meta?.kibana?.saved_object?.id}`
+        )
+        .sort();
+
+    return { repository, getWrittenEvents, getWrittenObjectEvents };
   };
 
   /**
@@ -298,5 +312,65 @@ describe('the audit stream of Saved Objects calls with object-level security', (
       id: `${TYPE}:created`,
     });
     expect(source?.acl.owner).toEqual({ type: 'user', id: 'u_user' });
+  });
+
+  it('logs a refused delete of a hidden object like a read, and deletes nothing', async () => {
+    const request = createRequest();
+    const { repository, getWrittenEvents } = createRepository(request);
+
+    await expect(repository.delete(TYPE, 'hidden')).rejects.toMatchObject({
+      output: { statusCode: 404 },
+    });
+
+    expect(await getWrittenEvents()).toEqual([
+      {
+        action: 'saved_object_delete',
+        outcome: 'failure',
+        errorCode: 'OlsDeniedError',
+        traceId: request.id,
+      },
+      { action: 'ols_denied', outcome: 'failure', errorCode: undefined, traceId: request.id },
+    ]);
+    const { found } = await esClient.get({ index: MAIN_SAVED_OBJECT_INDEX, id: `${TYPE}:hidden` });
+    expect(found).toBe(true);
+  });
+
+  it('logs one failure and one OLS denial for each hidden object of a bulk write', async () => {
+    const request = createRequest();
+    const { repository, getWrittenObjectEvents } = createRepository(request);
+
+    const { saved_objects: results } = await repository.bulkUpdate([
+      { type: TYPE, id: 'hidden', attributes: { title: 'Changed' } },
+      { type: TYPE, id: 'hidden-2', attributes: { title: 'Changed' } },
+    ]);
+
+    expect(
+      results.map((result) => ('error' in result ? result.error?.statusCode : undefined))
+    ).toEqual([404, 404]);
+    expect(await getWrittenObjectEvents()).toEqual([
+      'ols_denied:failure:hidden',
+      'ols_denied:failure:hidden-2',
+      'saved_object_update:failure:hidden',
+      'saved_object_update:failure:hidden-2',
+    ]);
+  });
+
+  it('logs a create at a hidden, taken ID as attempted, with no OLS event', async () => {
+    const request = createRequest();
+    const { repository, getWrittenEvents } = createRepository(request);
+
+    // Without overwrite, a taken ID is a plain conflict. OLS makes no decision, so it logs nothing.
+    await expect(
+      repository.create(TYPE, { title: 'Mine' }, { id: 'hidden' })
+    ).rejects.toMatchObject({ output: { statusCode: 409 } });
+
+    expect(await getWrittenEvents()).toEqual([
+      {
+        action: 'saved_object_create',
+        outcome: 'unknown',
+        errorCode: undefined,
+        traceId: request.id,
+      },
+    ]);
   });
 });
