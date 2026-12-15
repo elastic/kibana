@@ -12,7 +12,9 @@ import type { StatefulSearchBarProps } from '@kbn/unified-search-plugin/public';
 import { encodeOverviewFilters, readOverviewFilters } from '../../../common/overview_filters_param';
 import { decodeTabFacets } from '../../../common/tab_facets';
 import type { ApplicationNetworkResponse } from '../../../common/types/network';
+import { LOCAL_INDICES } from '../../../common/indices';
 import { useEnvironment } from '../../hooks/use_environment';
+import { useIndices } from '../../hooks/use_indices';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { renderApplicationTab } from '../../test_utils/render_application_tab';
@@ -22,6 +24,8 @@ import { NetworkTab } from './network_tab';
 jest.mock('@kbn/server-route-repository-client');
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_environment');
+// The trace links read whether cross-project search is on; the count of route calls is the tab's.
+jest.mock('../../hooks/use_indices');
 jest.mock('../../hooks/use_time_range', () => {
   return {
     ...jest.requireActual('../../hooks/use_time_range'),
@@ -122,6 +126,9 @@ const mockKibanaServices = (services: object = {}) => {
 };
 
 beforeEach(() => {
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   jest.clearAllMocks();
   fetch.mockResolvedValue(RESPONSE);
   jest
@@ -296,6 +303,7 @@ describe('NetworkTab', () => {
     renderNetwork();
 
     const trace = `/app/apm/link-to/trace/${'a'.repeat(32)}`;
+    fireEvent.click(await screen.findByTestId('digitalExperienceNetworkTraceMenuButton'));
     const slowest = await screen.findByTestId('digitalExperienceNetworkSlowestTraceLink');
     expect(slowest.getAttribute('href')).toContain(trace);
     expect(

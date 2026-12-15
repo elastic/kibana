@@ -318,7 +318,7 @@ export const PackagePoliciesPage = ({
               }}
               addAgentToPolicyIdFromParams={addAgentToPolicyIdFromParams}
               showAddAgentHelpForPolicyId={showAddAgentHelpForPolicyId}
-              from={embedded ? 'installed-integrations' : undefined}
+              returnTarget={embedded ? 'installed-integrations' : 'integration-policies'}
             />
           ) : (
             <>
@@ -363,7 +363,7 @@ export const PackagePoliciesPage = ({
                       pageSizeOptions: agentlessPageSizeOptions,
                       setPagination: agentlessSetPagination,
                     }}
-                    from={embedded ? 'installed-integrations' : undefined}
+                    returnTarget={embedded ? 'installed-integrations' : 'integration-policies'}
                   />
                 </EuiPanel>
               </EuiAccordion>
@@ -412,7 +412,7 @@ export const PackagePoliciesPage = ({
                         }}
                         addAgentToPolicyIdFromParams={addAgentToPolicyIdFromParams}
                         showAddAgentHelpForPolicyId={showAddAgentHelpForPolicyId}
-                        from={embedded ? 'installed-integrations' : undefined}
+                        returnTarget={embedded ? 'installed-integrations' : 'integration-policies'}
                       />
                     </EuiPanel>
                   </EuiAccordion>

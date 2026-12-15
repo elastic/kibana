@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { isResponseError } from '@kbn/es-errors';
 import { termQuery } from '@kbn/es-query';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { toComparedValue } from '../../../../common/compared_value';
@@ -18,9 +19,13 @@ import {
 } from '../../../../common/overview_filters';
 import type { ApplicationOverviewKpisResponse } from '../../../../common/types/overview';
 import { runEsql, timeFilter } from '../../../lib/esql';
-import { serviceDocuments } from '../../../lib/otel/queries';
+import { otelSearchDefaults, serviceDocuments } from '../../../lib/otel/queries';
 import type { SummariesReach } from '../../../services/sessions/summaries_reach';
-import { summariesCover } from '../../../services/sessions/summaries_cover';
+import {
+  retainedSummaries,
+  summariesCover,
+  summariesCoverPeriod,
+} from '../../../services/sessions/summaries_cover';
 import type { ApplicationSearch } from '../../application_tab_route';
 import { extrapolatedCount } from '../../../../common/session_sampling';
 import { overviewDiscoverQueries } from './discover_queries';
@@ -116,6 +121,95 @@ export const periodFilter = (
   },
 });
 
+/**
+ * Probe retention before replacing a valid current summary with an event comparison. It reads the
+ * logs unless `index` says otherwise.
+ */
+export const firstBrowserEvent = async (
+  { esClient, ...application }: Omit<ApplicationSearch, 'start' | 'end'>,
+  through: number,
+  index: string = application.indices.telemetryLogs
+): Promise<number | undefined> => {
+  try {
+    const { hits } = await esClient.search('get_first_browser_event', {
+      ...otelSearchDefaults(index),
+      size: 1,
+      _source: false,
+      query: periodFilter(application, 0, through + 1),
+      sort: [{ '@timestamp': { order: 'asc', format: 'epoch_millis', numeric_type: 'date' } }],
+    });
+    const timestamp = hits.hits[0]?.sort?.[0];
+    return timestamp == null ? undefined : Number(timestamp);
+  } catch (error) {
+    if (isResponseError(error) && error.statusCode === 403) {
+      return undefined;
+    }
+    throw error;
+  }
+};
+
+/**
+ * Where the events stand in for the summaries and fall short of them: a page filter or a KQL query
+ * reads events only, so the range can reach back beyond them. `from` is the first event of the
+ * application, `null` without any, however recent. Nothing when the events reach the start of the
+ * range, or the summaries don't reach the range.
+ */
+const getEventsCoverage = async ({
+  esClient,
+  start,
+  end,
+  filters,
+  application,
+  summaries,
+}: KpisSearch): Promise<{ from: number | null } | undefined> => {
+  if (
+    canReadSummaries(filters, application.kuery) ||
+    !summariesCoverPeriod(start, end, retainedSummaries(summaries))
+  ) {
+    return undefined;
+  }
+  // The first event of the application, not of the query: it says how far the events reach, also
+  // for a range that ended before them. The KPIs count the sessions of the logs and the traces, so
+  // the events reach as far as either does.
+  const first = await firstBrowserEvent(
+    { esClient, ...application, kuery: undefined },
+    Date.now(),
+    `${application.indices.telemetryLogs},${application.indices.traces}`
+  );
+  return first !== undefined && first <= start ? undefined : { from: first ?? null };
+};
+
+const COMPARED_KPIS = [
+  'sessions',
+  'errorFreeSessions',
+  'pageLoads',
+  'loadTime',
+  'jsErrors',
+  'failedHttpRequests',
+  'requestLatency',
+] as const;
+
+/**
+ * Events that start after the time range hold nothing of the period before it, which is not zero
+ * sessions or page loads: no comparison, as with summaries that don't reach it.
+ */
+const withoutPrevious = (
+  kpis: Omit<ApplicationOverviewKpisResponse, 'discover'>
+): Omit<ApplicationOverviewKpisResponse, 'discover'> => ({
+  ...kpis,
+  ...Object.fromEntries(COMPARED_KPIS.map((kpi) => [kpi, toComparedValue(kpis[kpi].value, null)])),
+});
+
+/** Without events there is nothing to count, which is not zero sessions, page loads or errors. */
+const withoutCounts = (
+  kpis: Omit<ApplicationOverviewKpisResponse, 'discover'>
+): Omit<ApplicationOverviewKpisResponse, 'discover'> => ({
+  ...kpis,
+  sessions: toComparedValue(null, null),
+  pageLoads: toComparedValue(null, null),
+  jsErrors: toComparedValue(null, null),
+});
+
 /** The KPIs of one period, `start` included and `end` not. */
 export type PeriodKpis = ReturnType<typeof toKpis>;
 
@@ -200,11 +294,7 @@ const getEventsKpis = async ({
   };
 };
 
-/**
- * Every KPI from the session summaries, which are cheap to read. `undefined` where the summaries
- * can't answer, don't cover both periods (`summariesCover`), or the request has a filter or a KQL
- * query that reads single events.
- */
+/** Compare only fully retained periods, without losing current KPIs when older events expire. */
 const getSummariesKpis = async ({
   esClient,
   start,
@@ -215,7 +305,15 @@ const getSummariesKpis = async ({
   previousPeriod,
   summaries,
 }: KpisSearch) => {
-  if (!canReadSummaries(filters, application.kuery) || !summariesCover(start, end, summaries)) {
+  const reach = retainedSummaries(summaries);
+  if (!canReadSummaries(filters, application.kuery) || !summariesCoverPeriod(start, end, reach)) {
+    return undefined;
+  }
+  const compare = summariesCover(start, end, reach);
+  if (
+    !compare &&
+    (await firstBrowserEvent({ esClient, ...application }, previousPeriod.start)) !== undefined
+  ) {
     return undefined;
   }
   const sessions = await getSessionsKpis(
@@ -229,28 +327,18 @@ const getSummariesKpis = async ({
       percentile,
       indices: application.indices,
     },
-    previousPeriod
+    compare ? previousPeriod : null
   );
   if (!sessions) {
     return undefined;
   }
-  const toPeriodKpis = ({
-    counts,
-    load_time: loadTime,
-    load_time_samples: loadTimeSamples,
-    request_latency_ms: requestLatencyMs,
-  }: SessionsKpisRow) =>
-    toKpis(
-      {
-        load_time: loadTime,
-        load_time_samples: loadTimeSamples,
-        request_latency_ms: requestLatencyMs,
-      },
-      // Scaled up by the sessions' rates in the query, as the events' counts are.
-      counts
-    );
-  return { current: toPeriodKpis(sessions.current), previous: toPeriodKpis(sessions.previous) };
+  return {
+    current: toSessionPeriodKpis(sessions.current),
+    previous: sessions.previous ? toSessionPeriodKpis(sessions.previous) : null,
+  };
 };
+
+export const toSessionPeriodKpis = (row: SessionsKpisRow): PeriodKpis => toKpis(row, row.counts);
 
 export const getOtelOverviewKpis = async ({
   esClient,
@@ -279,9 +367,17 @@ export const getOtelOverviewKpis = async ({
     previousPeriod,
     summaries,
   };
-  const { current, previous } = (await getSummariesKpis(search)) ?? (await getEventsKpis(search));
+  const [{ current, previous }, eventsCoverage] = await Promise.all([
+    getSummariesKpis(search).then((kpis) => kpis ?? getEventsKpis(search)),
+    getEventsCoverage(search),
+  ]);
+  const compared = comparePeriodKpis(current, previous, percentile);
+  const covered = eventsCoverage ? withoutPrevious(compared) : compared;
+  // No event up to the end of the range: nothing to count, which is not zero.
+  const noEvents = eventsCoverage && (eventsCoverage.from === null || eventsCoverage.from >= end);
   return {
-    percentile,
+    ...(noEvents ? withoutCounts(covered) : covered),
+    ...(eventsCoverage && { eventsCoverage }),
     discover: overviewDiscoverQueries({
       serviceName: application.serviceName,
       environment: application.environment,
@@ -289,13 +385,25 @@ export const getOtelOverviewKpis = async ({
       kuery: kueryText,
       indices: application.indices,
     }),
-    sessions: toComparedValue(current.sessions, previous.sessions),
-    errorFreeSessions: toComparedValue(current.errorFreeSessions, previous.errorFreeSessions),
-    pageLoads: toComparedValue(current.pageLoads, previous.pageLoads),
-    loadTime: toComparedValue(current.loadTime, previous.loadTime),
-    jsErrors: toComparedValue(current.jsErrors, previous.jsErrors),
-    failedHttpRequests: toComparedValue(current.failedHttpRatio, previous.failedHttpRatio),
-    requestLatency: toComparedValue(current.requestLatency, previous.requestLatency),
+  };
+};
+
+export const comparePeriodKpis = (
+  current: PeriodKpis,
+  previous: PeriodKpis | null,
+  percentile: OverviewPercentile = DEFAULT_OVERVIEW_PERCENTILE
+): Omit<ApplicationOverviewKpisResponse, 'discover'> => {
+  const compared = (key: keyof PeriodKpis) =>
+    toComparedValue(current[key], previous?.[key] ?? null);
+  return {
+    percentile,
+    sessions: compared('sessions'),
+    errorFreeSessions: compared('errorFreeSessions'),
+    pageLoads: compared('pageLoads'),
+    loadTime: compared('loadTime'),
+    jsErrors: compared('jsErrors'),
+    failedHttpRequests: compared('failedHttpRatio'),
+    requestLatency: compared('requestLatency'),
     counts: {
       sessionsWithErrors: current.sessionsWithErrors,
       loadTimeSamples: current.loadTimeSamples,

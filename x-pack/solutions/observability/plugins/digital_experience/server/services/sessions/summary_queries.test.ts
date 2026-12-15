@@ -26,6 +26,31 @@ import {
 const WINDOW = { changedFrom: '2026-11-10T10:00:00.000Z', changedTo: '2026-11-10T10:01:00.000Z' };
 const REBUILD = { changedTo: WINDOW.changedTo, rebuildFrom: '2026-11-09T10:00:00.000Z' };
 
+describe('SESSION_ATTRIBUTE_FIELDS geo', () => {
+  it('reads the ECS names of an ingest pipeline before the OTel names of the collector', () => {
+    expect(SESSION_ATTRIBUTE_FIELDS.countryIso).toEqual([
+      'attributes.client.geo.country_iso_code',
+      'resource.attributes.client.geo.country_iso_code',
+      'attributes.geo.country.iso_code',
+      'resource.attributes.geo.country.iso_code',
+    ]);
+    expect(SESSION_ATTRIBUTE_FIELDS.region).toEqual([
+      'attributes.client.geo.region_name',
+      'resource.attributes.client.geo.region_name',
+      'attributes.geo.region_name',
+      'resource.attributes.geo.region_name',
+      'attributes.geo.region.iso_code',
+      'resource.attributes.geo.region.iso_code',
+    ]);
+    expect(SESSION_ATTRIBUTE_FIELDS.city).toEqual([
+      'attributes.client.geo.city_name',
+      'resource.attributes.client.geo.city_name',
+      'attributes.geo.city_name',
+      'resource.attributes.geo.city_name',
+    ]);
+  });
+});
+
 describe('browserSessionEvents', () => {
   const REPLAY_EVENTS = '(event_name IS NULL OR event_name != "elastic.replay.event")';
 

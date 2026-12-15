@@ -8,6 +8,9 @@
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../fixtures';
 import {
+  MOBILE_NETWORK_APPS,
+  MOBILE_NETWORK_EXPECTED,
+  MOBILE_NETWORK_HOST,
   SUMMARIES_APP,
   SUMMARIES_BUSY_APP,
   SUMMARIES_BUSY_RELEASE,
@@ -328,6 +331,82 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       await expect(digitalExperience.mobilePill('release')).toBeHidden();
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
       await expect(digitalExperience.mobileReleaseFilter('2.0.0')).toBeVisible();
+    });
+  });
+
+  test('lists the Network tab and shows the normalized endpoints of an application', async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await test.step('opens from the tab list', async () => {
+      // The tab reads the request spans the global setup writes, an hour back.
+      await digitalExperience.gotoApplication(MOBILE_NETWORK_APPS.ui, {
+        ...SUMMARIES_TIME_RANGE,
+        source: 'otel',
+        applicationType: 'mobile',
+      });
+      await expect(digitalExperience.mobileNetworkTab).toBeVisible();
+
+      await digitalExperience.mobileNetworkTab.click();
+
+      await expect(page).toHaveURL(/\/network\?/);
+      await expect(digitalExperience.mobileNetworkEndpoints).toBeVisible();
+    });
+
+    await test.step('shows a row per normalized endpoint, on its host', async () => {
+      const { orders, search } = MOBILE_NETWORK_EXPECTED;
+      const rows = digitalExperience.mobileNetworkEndpoints.getByRole('row');
+
+      await expect(rows.filter({ hasText: search.endpoint })).toHaveCount(1);
+      const ordersRow = rows.filter({ hasText: orders.endpoint });
+      await expect(ordersRow).toHaveCount(1);
+      await expect(ordersRow.getByTestId('digitalExperienceMobileNetworkHost')).toHaveText(
+        MOBILE_NETWORK_HOST
+      );
+      // One 404 in the ten requests with an outcome.
+      await expect(
+        ordersRow.getByTestId('digitalExperienceMobileNetworkClientErrors')
+      ).toContainText('10');
+    });
+
+    await test.step("narrows the endpoints by the Network tab's own KQL query", async () => {
+      const { orders, search } = MOBILE_NETWORK_EXPECTED;
+      const rows = digitalExperience.mobileNetworkEndpoints.getByRole('row');
+
+      const searchRequests = rows
+        .filter({ hasText: search.endpoint })
+        .getByTestId('digitalExperienceMobileNetworkRequests');
+      await expect(searchRequests).toHaveText(String(search.count));
+
+      await digitalExperience.submitOverviewKuery(`attributes.url.path : "${search.endpoint}"`);
+
+      await expect(page).toHaveURL(/networkKuery=/);
+      await expect(page).not.toHaveURL(/[?&]kuery=/);
+      // Only iOS sends `url.path`, so the loaded result has its requests alone, and no orders.
+      await expect(searchRequests).toHaveText(String(search.iosCount));
+      await expect(rows.filter({ hasText: orders.endpoint })).toHaveCount(0);
+
+      await digitalExperience.submitOverviewKuery('');
+      await expect(searchRequests).toHaveText(String(search.count));
+      await expect(rows.filter({ hasText: orders.endpoint })).toHaveCount(1);
+    });
+
+    await test.step('has no accessibility violations on the Network tab', async () => {
+      const { violations } = await page.checkA11y({ include: ['main'] });
+      expect(violations).toHaveLength(0);
+    });
+
+    await test.step('keeps the endpoint path visible beside its host on a phone', async () => {
+      const { orders } = MOBILE_NETWORK_EXPECTED;
+      await page.setViewportSize({ width: 390, height: 844 });
+
+      // The table renders cards here, where a host on one line with its path left the path no width.
+      const path = digitalExperience.mobileNetworkEndpoints
+        .getByRole('row')
+        .filter({ hasText: orders.endpoint })
+        .getByTestId('digitalExperienceMobileNetworkEndpointPath');
+      await expect(path).toBeVisible();
+      expect((await path.boundingBox())?.width ?? 0).toBeGreaterThan(0);
     });
   });
 
