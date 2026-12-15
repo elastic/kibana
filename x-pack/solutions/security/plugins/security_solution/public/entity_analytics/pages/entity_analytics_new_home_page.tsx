@@ -95,8 +95,9 @@ import { useAgentBuilderAvailability } from '../../agent_builder/hooks/use_agent
 import { useReportAddToChat } from '../../agent_builder/hooks/use_report_add_to_chat';
 import { useSearchedTileEntityIds } from '../components/home/needs_attention_tiles/hooks';
 import { useNeedsAttentionSignals } from '../components/needs_attention/use_needs_attention_signals';
-import { useNeedsAttentionAccess } from '../components/needs_attention/use_needs_attention_access';
+import { useEntityAnalyticsReadAccess } from '../components/needs_attention/use_entity_analytics_read_access';
 import { SignalCards } from '../components/home/needs_attention_tiles/signal_cards';
+import { FLYOUT_ORIGIN } from '../../common/lib/telemetry';
 import { getEntityAnalyticsNewHomeScopeId } from '../common/scope_time_ranges';
 import { HuntWithAiButton } from '../components/home/hunt_with_ai_button';
 import {
@@ -221,7 +222,7 @@ export const EntityAnalyticsNewHomePage: React.FC<EntityAnalyticsNewHomePageProp
     anomalyPrivilegesQuery,
     alertsIndexPrivileges,
     alertsFeatureMissing,
-  } = useNeedsAttentionAccess();
+  } = useEntityAnalyticsReadAccess();
   const { euiTheme } = useEuiTheme();
 
   const isRiskEngineReadPrivilegesLoading =
@@ -327,7 +328,10 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
   // The scope pins every time-bounded section of the flyouts opened from here (alerts, observed
   // data, anomalies, highlights, graph) to the selected range — see `SCOPE_FLYOUT_TIME_RANGES`.
   const scopeId = getEntityAnalyticsNewHomeScopeId(timeRange);
-  const { openEntity, investigateEntityInTimeline } = useEntityRowActions(scopeId);
+  const { openEntity, investigateEntityInTimeline } = useEntityRowActions({
+    scopeId,
+    origin: FLYOUT_ORIGIN.ENTITIES_TABLE,
+  });
 
   const [isGridFullScreen, setIsGridFullScreen] = useState(false);
   const [pinnedBarsHeight, gridAreaRef] = usePinnedBarsHeight(isGridFullScreen);

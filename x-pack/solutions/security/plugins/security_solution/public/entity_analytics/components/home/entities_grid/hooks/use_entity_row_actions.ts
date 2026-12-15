@@ -12,7 +12,7 @@ import type { EntityViewMode } from '../../../../../../common/entity_analytics/e
 import { createDataProviders } from '../../../../../app/actions/add_to_timeline/data_provider';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
 import { useInvestigateInTimeline } from '../../../../../common/hooks/timeline/use_investigate_in_timeline';
-import { FLYOUT_ORIGIN } from '../../../../../common/lib/telemetry';
+import type { FlyoutOrigin } from '../../../../../common/lib/telemetry';
 import { useFlyoutApi } from '../../../../../flyout_v2/use_flyout_api';
 import { ENTITY_TYPE_FIELD, getEntityId, getString } from '../common';
 import type { Row, RowsMode } from '../common';
@@ -36,7 +36,12 @@ export const getRowEntity = (row: Row) => {
 export const getEntityViewMode = (rowsMode: RowsMode): EntityViewMode =>
   rowsMode === 'resolved' ? 'resolved' : 'single';
 
-export const useEntityRowActions = (scopeId: string) => {
+interface UseEntityRowActionsParams {
+  scopeId: string;
+  origin: Extract<FlyoutOrigin, 'entity_analytics_overview' | 'entities_table'>;
+}
+
+export const useEntityRowActions = ({ scopeId, origin }: UseEntityRowActionsParams) => {
   const { openEntityFlyout } = useFlyoutApi();
   const { investigateInTimeline } = useInvestigateInTimeline();
   const euidApi = useEntityStoreEuidApi();
@@ -54,11 +59,11 @@ export const useEntityRowActions = (scopeId: string) => {
         engineType: entity.entityType,
         scopeId,
         contextID: scopeId,
-        origin: FLYOUT_ORIGIN.ENTITIES_TABLE,
+        origin,
         mode: getEntityViewMode(rowsMode),
       });
     },
-    [openEntityFlyout, scopeId]
+    [openEntityFlyout, origin, scopeId]
   );
 
   const investigateEntityInTimeline = useMemo(

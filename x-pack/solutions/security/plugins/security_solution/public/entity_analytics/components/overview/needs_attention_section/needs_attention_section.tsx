@@ -17,7 +17,7 @@ import { SecurityPageName } from '../../../../app/types';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { EMPTY_ENTITY_FILTERS } from '../../home/entities_grid/common';
 import { ENTITY_ANALYTICS_URL_PARAMS } from '../../home/entities_grid/hooks/use_entity_analytics_url_state';
-import { useNeedsAttentionAccess } from '../../needs_attention/use_needs_attention_access';
+import type { ReadAccess } from '../../home/entities_grid';
 import { useNeedsAttentionSignals } from '../../needs_attention/use_needs_attention_signals';
 import { OverviewSection } from '../overview_section';
 import { NeedsAttentionRow } from './needs_attention_row';
@@ -83,12 +83,15 @@ const getSummaryText = (summary: NeedsAttentionSummary): React.ReactNode => {
 
 interface NeedsAttentionSectionProps {
   timeRange: TimeRange;
+  readAccess: ReadAccess;
 }
 
-export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({ timeRange }) => {
+export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({
+  timeRange,
+  readAccess,
+}) => {
   const spaceId = useSpaceId();
   const getLinkProps = useGetLinkProps();
-  const { readAccess } = useNeedsAttentionAccess();
   const { cards, tileEntityIds } = useNeedsAttentionSignals({
     page: 'overview',
     spaceId: spaceId ?? 'default',
@@ -122,12 +125,12 @@ export const NeedsAttentionSection: React.FC<NeedsAttentionSectionProps> = ({ ti
         summary.status === 'pending' ? (
           <EuiSkeletonRectangle
             width={220}
-            height={16}
+            height={14}
             borderRadius="m"
             contentAriaLabel={SUMMARY_SKELETON_LABEL}
           />
         ) : (
-          <EuiText size="s" color="subdued">
+          <EuiText size="xs" color="subdued">
             {summaryText}
           </EuiText>
         )

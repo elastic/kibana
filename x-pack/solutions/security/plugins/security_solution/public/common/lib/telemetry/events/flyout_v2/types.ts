@@ -181,6 +181,8 @@ export const FLYOUT_ORIGIN = {
   USER_RISK_TABLE: 'user_risk_table',
   // Entity Analytics entities table row or grouped-row preview.
   ENTITIES_TABLE: 'entities_table',
+  // Entity Analytics Overview page entity row.
+  ENTITY_ANALYTICS_OVERVIEW: 'entity_analytics_overview',
   // Entity Analytics Entity Store list preview button.
   ENTITY_STORE_LIST: 'entity_store_list',
   // Entity Analytics dashboard risk score table entity link.
