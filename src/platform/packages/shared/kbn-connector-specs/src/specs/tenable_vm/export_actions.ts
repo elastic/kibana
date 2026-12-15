@@ -123,7 +123,7 @@ export const exportActions: ConnectorSpec['actions'] = {
         data: { format, ...(chapters ? { chapters: chapters.join(';') } : {}) },
       });
       // Only the file id: the temporary download token in the response is not returned.
-      return { scanId, file: data.file === undefined ? null : String(data.file) };
+      return { scanId: String(scanId), file: data.file === undefined ? null : String(data.file) };
     },
   },
 
@@ -159,7 +159,7 @@ export const exportActions: ConnectorSpec['actions'] = {
       });
       const bytes = toBuffer(data);
       const truncated = bytes.length > maxBytes;
-      const result = { scanId, fileId, format, sizeBytes: bytes.length, truncated };
+      const result = { scanId: String(scanId), fileId, format, sizeBytes: bytes.length, truncated };
       if (format === 'pdf') {
         return truncated
           ? { ...result, encoding: 'base64', content: null }

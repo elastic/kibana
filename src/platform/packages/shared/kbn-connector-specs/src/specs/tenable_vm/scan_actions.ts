@@ -85,7 +85,7 @@ export const scanActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Get the results of a scan run: info (status, targets, start and end time), hosts with their finding counts, vulnerabilities by plugin and the run history. The latest run by default; historyId selects an earlier run from getScanHistory. Runs older than 35 days are archived (info.archived true) and have no hosts or vulnerabilities.',
+      'Get the results of a scan run: info (status, targets, start and end time), hosts with their finding counts, vulnerabilities by plugin and the run history. The latest run by default; historyId selects an earlier run from getScanHistory. Runs older than 35 days are archived (info.is_archived true) and have no hosts or vulnerabilities.',
     input: GetScanResultsInputSchema,
     handler: async (ctx, { scanId, historyId }: GetScanResultsInput) => {
       const { data } = await tenableRequest<Record<string, unknown>>(ctx, 'getScanResults', {
@@ -127,7 +127,7 @@ export const scanActions: ConnectorSpec['actions'] = {
         method: 'POST',
         url: `/scans/${segment(scanId)}/stop`,
       });
-      return { scanId, stopRequested: true };
+      return { scanId: String(scanId), stopRequested: true };
     },
   },
 

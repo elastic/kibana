@@ -41,8 +41,17 @@ describe('getScan', () => {
     expect(sent(1).url).toBe(`${API}/scans/${SCHEDULE_UUID}/latest-status`);
   });
 
+  it('accepts the numeric id exactly as listScans returns it', async () => {
+    mockClient.request.mockResolvedValue({ data: { status: 'running' } });
+    await run('getScan', { scanId: 45 });
+    expect(sent().url).toBe(`${API}/scans/45/latest-status`);
+  });
+
   it('rejects a scan id that could change the path', () => {
     for (const scanId of ['..', '45/stop', '%2e%2e', '45?x=1', '', '  ']) {
+      expect(parses('getScan', { scanId })).toBe(false);
+    }
+    for (const scanId of [-1, 1.5, 2 ** 31]) {
       expect(parses('getScan', { scanId })).toBe(false);
     }
   });
@@ -94,7 +103,7 @@ describe('getScanResults', () => {
   });
 
   it('returns the archived result of a run older than 35 days as it is', async () => {
-    const archived = { info: { status: 'completed', archived: true } };
+    const archived = { info: { status: 'completed', is_archived: true } };
     mockClient.request.mockResolvedValue({ data: archived });
     expect(await run('getScanResults', { scanId: '45', historyId: 1234 })).toEqual(archived);
   });

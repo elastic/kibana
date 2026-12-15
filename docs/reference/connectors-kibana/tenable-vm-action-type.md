@@ -83,7 +83,7 @@ The Tenable Vulnerability Management connector exposes the following actions.
 :   Gets the latest status of a scan, for example `pending`, `running`, `completed`, `stopped`, `canceled`, or `aborted`. `scanId` is the numeric ID or the schedule UUID from `listScans`.
 
 `getScanResults`
-:   Gets the results of a scan run: `info` (status, targets, start and end time), `hosts` with their finding counts, `vulnerabilities` by plugin, and `history`. By default it reads the latest run. `historyId` selects an earlier run from `getScanHistory`. Tenable archives results after 35 days: an archived run has `info.archived` set to `true` and no hosts or vulnerabilities.
+:   Gets the results of a scan run: `info` (status, targets, start and end time), `hosts` with their finding counts, `vulnerabilities` by plugin, and `history`. By default it reads the latest run. `historyId` selects an earlier run from `getScanHistory`. Tenable archives results after 35 days: an archived run has `info.is_archived` set to `true` and no hosts or vulnerabilities.
 
 `getScanHistory`
 :   Lists the earlier runs of a scan (`id`, `scan_uuid`, `status`, start and end time). `limit` (default 50, at most 200) and `offset` page through the runs, and `pagination.total` is the number of runs. `sort` takes `field:asc` or `field:desc`, for example `start_date:desc`. Set `excludeRollover` to `true` to leave rollover runs out.

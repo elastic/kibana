@@ -44,9 +44,15 @@ const pageLimit = (what: string) =>
 const unixTime = (description: string) =>
   int32(0, `${description} Unix time in seconds, for example 1764547200.`).optional();
 
+// listScans returns the numeric id, so a workflow passes it as it is; the schedule_uuid is a string.
 const scanIdField = () =>
-  text(64)
-    .regex(/^[A-Za-z0-9-]+$/, { message: 'scanId is a numeric scan id or a schedule UUID' })
+  z
+    .union([
+      z.number().int().min(0).max(INT32_MAX),
+      text(64).regex(/^[A-Za-z0-9-]+$/, {
+        message: 'scanId is a numeric scan id or a schedule UUID',
+      }),
+    ])
     .describe('Scan id: the numeric id or the schedule_uuid of a scan, from listScans.');
 
 const fileIdField = () =>
