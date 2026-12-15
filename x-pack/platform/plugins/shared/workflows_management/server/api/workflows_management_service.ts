@@ -104,7 +104,7 @@ import {
   waitForManagedWorkflowInstallReadiness,
 } from '../lib/wait_for_managed_workflow_install_readiness';
 import { WorkflowsElasticsearchUnavailableError } from '../lib/workflows_elasticsearch_unavailable_error';
-import type { WorkflowPageRef } from '../pages/page_secret';
+import type { WorkflowPageObjectRef } from '../pages/page_secret';
 import type { WorkflowPageDto } from '../pages/types';
 import type { WorkflowPagesClient } from '../pages/workflow_pages_client';
 import type {
@@ -402,19 +402,19 @@ export class WorkflowsService {
 
   /** Returns the workflow behind a page URL, or why the page must not run. */
   public async resolveWorkflowPage(
-    ref: WorkflowPageRef,
+    page: WorkflowPageObjectRef,
     secret: string
   ): Promise<ResolveWorkflowPageResult> {
     await this.ensureInitialized();
     if (!this.pages) throw new Error('Workflow pages are not set up');
     return resolveWorkflowPage(
       {
-        getWorkflowSource: (id, spaceId) =>
-          this.crudService.getWorkflowDocumentSource(id, spaceId, { includeGlobal: false }),
+        getWorkflowSource: (id, workflowSpaceId) =>
+          this.crudService.getWorkflowDocumentSource(id, workflowSpaceId, { includeGlobal: false }),
         pagesSystemClient: this.pages.getSystemClient(),
         serviceAccountBindings: this.workflowsExecutionEngine.serviceAccountBindings,
       },
-      { ref, secret }
+      { page, secret }
     );
   }
 
