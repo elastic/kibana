@@ -103,6 +103,7 @@ paths:
       summary: Create an Elastic Endpoint rule exception list
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
   /api/endpoint_list/items:
     delete:
       description: Delete an Elastic Endpoint exception list item, specified by the
