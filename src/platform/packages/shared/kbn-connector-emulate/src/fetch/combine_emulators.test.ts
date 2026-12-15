@@ -394,6 +394,34 @@ describe('combineEmulators', () => {
     expect((await token.json()).authed_user.access_token).toMatch(/^emulate-slack2\./);
   });
 
+  it('tags the token where the grant puts it, whatever the field is called', async () => {
+    const { fetch, calls } = combineEmulators({
+      outlook: createEmulatorFetch({ specs: [graphSpec('/me')] }),
+      one_drive: createEmulatorFetch({
+        specs: [graphSpec('/me')],
+        oauth: {
+          tokenUrls: [
+            {
+              url: 'https://login.example.com/token',
+              grants: [{ grantType: 'client_credentials', accessTokenPath: 'data.token' }],
+            },
+          ],
+        },
+      }),
+    });
+
+    const response = await fetch('https://login.example.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=client_credentials&client_id=${emulatorCredential('one_drive')}`,
+    });
+    const { token } = (await response.json()).data;
+    await fetch(`${GRAPH}/me`, bearer(token));
+
+    expect(token).toMatch(/^emulate-one_drive\./);
+    expect(calls.map(({ connector }) => connector)).toEqual(['one_drive', 'one_drive']);
+  });
+
   it('leaves a response alone when a token request overlaps it', async () => {
     let release = () => {};
     const released = new Promise<void>((resolve) => {

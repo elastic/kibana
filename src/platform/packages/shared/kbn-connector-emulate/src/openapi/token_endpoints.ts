@@ -449,6 +449,8 @@ export const findAuthorizationEndpoints = (
 export interface TokenExchange {
   readonly response: ContractResponse;
   readonly violations: readonly Violation[];
+  /** Where the response has the access token, when the grant moved it from `access_token`. */
+  readonly accessTokenPath?: string;
 }
 
 const oauthError = (
@@ -687,7 +689,7 @@ const placeAccessToken = (
     (value, segment) => ({ [segment]: value }),
     { ...rest, [field]: accessToken }
   );
-  return { ...exchange, response: { ...response, body: placed } };
+  return { ...exchange, response: { ...response, body: placed }, accessTokenPath };
 };
 
 /**

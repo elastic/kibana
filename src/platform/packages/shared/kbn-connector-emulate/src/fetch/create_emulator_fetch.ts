@@ -103,6 +103,8 @@ export interface ContractCall {
    * itself.
    */
   readonly token?: true;
+  /** Set with `token` when the grant has the response carry the access token somewhere else. */
+  readonly accessTokenPath?: string;
   /**
    * Set for answered OpenAPI operations: whether the response came from a fixture set while the
    * emulator runs (`runtime-fixture`), a fixture, a recording, the spec's examples and samples
@@ -744,11 +746,12 @@ export const createEmulatorFetch = ({
       return response;
     }
     if (grants) {
-      const { response, violations } = respondToTokenRequest(grants, request);
+      const { response, violations, accessTokenPath } = respondToTokenRequest(grants, request);
       record({
         request: description,
         operation: 'OAuth token',
         token: true,
+        ...(accessTokenPath === undefined ? {} : { accessTokenPath }),
         status: response.statusCode,
         requestViolations: violations,
         responseViolations: [],

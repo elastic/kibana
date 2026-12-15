@@ -127,12 +127,32 @@ const tagTokenFields = (value: unknown, tag: string): void => {
   }
 };
 
-const tagTokens = async (response: Response, tag: string): Promise<Response> => {
+// A grant can have the access token anywhere, under any name, such as `data.token`.
+const tagTokenAt = (body: unknown, path: string, tag: string): void => {
+  const segments = path.split('.');
+  const field = segments.pop() ?? '';
+  const parent = segments.reduce<unknown>(
+    (value, segment) => (isRecord(value) ? value[segment] : undefined),
+    body
+  );
+  if (isRecord(parent) && typeof parent[field] === 'string' && !TOKEN_FIELDS.has(field)) {
+    parent[field] = `${tag}.${parent[field]}`;
+  }
+};
+
+const tagTokens = async (
+  response: Response,
+  tag: string,
+  accessTokenPath?: string
+): Promise<Response> => {
   if (!/json/.test(response.headers.get('content-type') ?? '')) {
     return response;
   }
   const body: unknown = await response.json();
   tagTokenFields(body, tag);
+  if (accessTokenPath !== undefined) {
+    tagTokenAt(body, accessTokenPath, tag);
+  }
   const headers = new Headers(response.headers);
   headers.delete('content-length');
   return new Response(JSON.stringify(body), { status: response.status, headers });
@@ -325,9 +345,11 @@ export const combineEmulators = (
     // Other requests may have been recorded meanwhile, so only this URL's token calls count.
     const issuedToken = emulator.calls
       .slice(recorded)
-      .some(({ token, request: called }) => token && called === description);
+      .find(({ token, request: called }) => token && called === description);
     collect(connector);
-    return tagged && issuedToken ? tagTokens(response, emulatorCredential(tagged)) : response;
+    return tagged && issuedToken
+      ? tagTokens(response, emulatorCredential(tagged), issuedToken.accessTokenPath)
+      : response;
   };
 
   return {
