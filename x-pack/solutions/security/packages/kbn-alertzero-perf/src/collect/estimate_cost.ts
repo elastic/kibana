@@ -28,10 +28,12 @@ const asNumber = (value: unknown): number =>
  */
 export const enrichDocsWithEstimatedCost = ({
   docs,
+  labels,
   catalog,
   llmMode,
 }: {
   docs: ResultDoc[];
+  labels: ResultDoc;
   catalog: PriceCatalog;
   llmMode: 'mock' | 'eis';
 }): ResultDoc[] => {
@@ -137,27 +139,22 @@ export const enrichDocsWithEstimatedCost = ({
     )
     .reduce((sum, doc) => sum + asNumber(doc.completed), 0);
 
-  const labels = docs[0];
-  if (labels) {
-    const { metric: _metric, error: _error, estimated_cost_usd: _cost, ...runLabels } = labels;
-
-    enriched.push({
-      ...runLabels,
-      ...catalogLabels,
-      cost_estimate_kind: isMock ? COST_ESTIMATE_PROMPT_SIZE_SIGNAL : COST_ESTIMATE_LIST_PRICE_USD,
-      metric: 'estimated_cost_summary',
-      estimated_cost_usd: priceableCost,
-      priceable_tokens: priceableTokens,
-      unpriced_tokens: unpricedTokens,
-      unpriced_token_rows: unpricedRows,
-      alerts,
-      worker_runs_completed: workerRunsCompleted,
-      estimated_cost_per_alert_usd: !isMock && alerts > 0 ? priceableCost / alerts : null,
-      estimated_cost_per_worker_run_usd:
-        !isMock && workerRunsCompleted > 0 ? priceableCost / workerRunsCompleted : null,
-      cost_unpriced_reason: isMock ? 'mock_llm' : unpricedRows > 0 ? 'partial' : null,
-    });
-  }
+  enriched.push({
+    ...labels,
+    ...catalogLabels,
+    cost_estimate_kind: isMock ? COST_ESTIMATE_PROMPT_SIZE_SIGNAL : COST_ESTIMATE_LIST_PRICE_USD,
+    metric: 'estimated_cost_summary',
+    estimated_cost_usd: priceableCost,
+    priceable_tokens: priceableTokens,
+    unpriced_tokens: unpricedTokens,
+    unpriced_token_rows: unpricedRows,
+    alerts,
+    worker_runs_completed: workerRunsCompleted,
+    estimated_cost_per_alert_usd: !isMock && alerts > 0 ? priceableCost / alerts : null,
+    estimated_cost_per_worker_run_usd:
+      !isMock && workerRunsCompleted > 0 ? priceableCost / workerRunsCompleted : null,
+    cost_unpriced_reason: isMock ? 'mock_llm' : unpricedRows > 0 ? 'partial' : null,
+  });
 
   return enriched;
 };

@@ -38,6 +38,12 @@ describe('enrichDocsWithEstimatedCost', () => {
     const docs: ResultDoc[] = [
       {
         ...runLabels,
+        metric: 'task_runs_by_type',
+        task_type: 'workflow:run',
+        runs: 40,
+      },
+      {
+        ...runLabels,
         metric: 'token_usage_by_feature',
         feature_id: 'alertzero_alert_triage',
         model_id: 'openai-gpt-6-luna',
@@ -61,13 +67,21 @@ describe('enrichDocsWithEstimatedCost', () => {
       },
     ];
 
-    const enriched = enrichDocsWithEstimatedCost({ docs, catalog, llmMode: 'eis' });
+    const enriched = enrichDocsWithEstimatedCost({
+      docs,
+      labels: runLabels,
+      catalog,
+      llmMode: 'eis',
+    });
     const token = enriched.find((doc) => doc.metric === 'token_usage_by_feature')!;
     const summary = enriched.find((doc) => doc.metric === 'estimated_cost_summary')!;
 
     expect(token.cost_estimate_kind).toBe(COST_ESTIMATE_LIST_PRICE_USD);
     expect(token.estimated_cost_usd).toBeCloseTo((3074 * 0.15 + 155 * 0.7) / 1_000_000, 10);
     expect(token.price_tier).toBe('standard');
+    expect(summary).toMatchObject(runLabels);
+    expect(summary).not.toHaveProperty('task_type');
+    expect(summary).not.toHaveProperty('runs');
     expect(summary.estimated_cost_usd).toBe(token.estimated_cost_usd);
     expect(summary.alerts).toBe(10);
     expect(summary.worker_runs_completed).toBe(2);
@@ -97,7 +111,12 @@ describe('enrichDocsWithEstimatedCost', () => {
       { ...runLabels, metric: 'alerts_per_hour', alerts: 5 },
     ];
 
-    const enriched = enrichDocsWithEstimatedCost({ docs, catalog, llmMode: 'mock' });
+    const enriched = enrichDocsWithEstimatedCost({
+      docs,
+      labels: { ...runLabels, llm_mode: 'mock' },
+      catalog,
+      llmMode: 'mock',
+    });
     const token = enriched.find((doc) => doc.metric === 'token_usage_by_feature')!;
     const summary = enriched.find((doc) => doc.metric === 'estimated_cost_summary')!;
 
@@ -137,7 +156,12 @@ describe('enrichDocsWithEstimatedCost', () => {
       { ...runLabels, llm_mode: 'mock', metric: 'alerts_per_hour', alerts: 5 },
     ];
 
-    const enriched = enrichDocsWithEstimatedCost({ docs, catalog, llmMode: 'mock' });
+    const enriched = enrichDocsWithEstimatedCost({
+      docs,
+      labels: { ...runLabels, llm_mode: 'mock' },
+      catalog,
+      llmMode: 'mock',
+    });
     const [mockRow, realRow] = enriched.filter((doc) => doc.metric === 'token_usage_by_feature');
     const summary = enriched.find((doc) => doc.metric === 'estimated_cost_summary')!;
 

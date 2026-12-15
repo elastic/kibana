@@ -419,12 +419,13 @@ export const runCli = (): Promise<void> =>
           from: manifest.load?.startedAt ?? manifest.createdAt,
           to: flagsReader.string('to') ?? collectedAt,
         };
+        const labels = buildRunLabels(manifest, window, collectedAt);
         const collected = withCanonicalWorkflowIds(
           await collectMetrics({
             esUrl: manifest.project.esUrl,
             auth: auth.es,
             queries: buildMetricQueries(window),
-            labels: buildRunLabels(manifest, window, collectedAt),
+            labels,
             log,
           })
         );
@@ -434,6 +435,7 @@ export const runCli = (): Promise<void> =>
         );
         const docs = enrichDocsWithEstimatedCost({
           docs: collected,
+          labels,
           catalog,
           llmMode: manifest.llm.mode,
         });
