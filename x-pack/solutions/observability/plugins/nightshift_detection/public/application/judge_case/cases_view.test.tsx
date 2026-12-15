@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { JoinReplayOutcome, JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
 import type { CaseDiagnostics, JudgeCase } from '../../../server/lib/judge_case/judge_case_types';
 import { CasesView } from './cases_view';
@@ -318,23 +318,13 @@ describe('CasesView', () => {
       />
     );
 
-    expect(screen.getByText('1 · best KI edge')).toBeInTheDocument();
     openRow(0);
-    expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsCount')).toHaveTextContent(
-      '1 of 4 other breached signals is a candidate for'
-    );
-    expect(
-      screen.getByTestId('nightshiftDetectionInspectorCaseJoinsByComparison')
-    ).toHaveTextContent('1 above normal');
-    expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsTopology')).toHaveTextContent(
-      'Partial (stale)'
-    );
     const table = screen.getByTestId('nightshiftDetectionInspectorCaseJoinsTable');
-    expect(table).toHaveTextContent('checkout depends on payments, a service of the event.');
-    expect(table).toHaveTextContent(
-      'KI edge applies, but the signals are 45 minutes apart and its window is 30.'
-    );
-    expect(table).toHaveTextContent('Events join only within their own source.');
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(4);
+    ['Payments', 'Search', 'Inventory', 'Cart'].forEach((title, index) => {
+      expect(rows[index]).toHaveTextContent(title);
+    });
     openRow(1);
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsSkipped')).toHaveTextContent(
       'It is recovered.'

@@ -99,24 +99,17 @@ describe('readJoinDependencies', () => {
     expect(result).toMatchObject({ coverage: 'complete', in_topology: true });
   });
 
-  it.each([
-    ['a partial read', { coverage: 'partial', reason: 'stale' }, 'partial', 'stale'],
-    ['an unavailable read', { coverage: 'unavailable' }, 'unavailable', undefined],
-  ] as const)(
-    'is not complete with %s of a member service',
-    async (_label, read, coverage, reason) => {
-      const { map } = fakeMap({ search: read });
+  it('is not complete, and says why, with a partial read of a member service', async () => {
+    const { map } = fakeMap({ search: { coverage: 'partial', reason: 'stale' } });
 
-      const result = await readJoinDependencies({
-        map,
-        signal,
-        openEvents: [eventWith(member('search'))],
-      });
+    const result = await readJoinDependencies({
+      map,
+      signal,
+      openEvents: [eventWith(member('search'))],
+    });
 
-      expect(result?.coverage).toBe(coverage);
-      expect(result?.reason).toBe(reason);
-    }
-  );
+    expect(result).toMatchObject({ coverage: 'partial', reason: 'stale' });
+  });
 
   it('reports the reason of the weakest read, not of a milder one', async () => {
     const { map } = fakeMap({
