@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
+import { hasUiamCredential } from '@kbn/core-security-server';
 import type { RouteOptions } from '.';
 import { ORGANIZATION_ACCESS_ROUTE } from '../../common/constants';
 import type { CloudOrganizationAccessResponse } from '../../common/types';
@@ -25,8 +25,7 @@ export const setOrganizationAccessRoute = ({ router }: RouteOptions) => {
     .addVersion({ version: '1', validate: false }, async (context, request, response) => {
       const { uiam } = (await context.core).security.authz;
       // Sessions such as cloud-basic do not carry UIAM credentials even when UIAM is enabled.
-      const authorization = uiam ? HTTPAuthorizationHeader.parseFromRequest(request) : null;
-      if (!uiam || !authorization || !isUiamCredential(authorization)) {
+      if (!uiam || !hasUiamCredential(request)) {
         const body: CloudOrganizationAccessResponse = { access: null };
         return response.ok({ body });
       }
