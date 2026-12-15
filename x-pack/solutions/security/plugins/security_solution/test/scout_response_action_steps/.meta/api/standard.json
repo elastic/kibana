@@ -1,5 +1,5 @@
 {
-  "sha1": "db07534aaa7ec99fbbf9ccc2c0fbf2c6dee47a8e",
+  "sha1": "bde843803cd1e0e3b828b96a5065a71962fce596",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -39,8 +39,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/emulated_endpoint.spec.ts",
-        "line": 146,
-        "column": 15
+        "line": 148,
+        "column": 13
       }
     },
     {
@@ -52,8 +52,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/emulated_endpoint.spec.ts",
-        "line": 183,
-        "column": 42
+        "line": 187,
+        "column": 24
       }
     },
     {
