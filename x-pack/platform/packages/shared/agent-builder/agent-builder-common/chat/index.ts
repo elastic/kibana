@@ -42,6 +42,7 @@ export {
   isThread,
   getConversationRoundAuthorDisplayName,
   type ConversationParentLink,
+  type ConversationGetOptions,
   type ConversationAction,
   type RoundInput,
   type WorkflowContext,

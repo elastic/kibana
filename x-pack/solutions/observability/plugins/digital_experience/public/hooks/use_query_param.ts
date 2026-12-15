@@ -12,21 +12,21 @@ import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useUpdateUrlQuery } from './use_update_url_query';
 
 /**
- * Filters kept in the URL, each with the route that declares it: the list's, and the mobile page's
- * OS, release, Compare toggle and what its Crashes tab groups, and the scheduled report open on the
- * Reports tab. The time range has its own hook,
- * `useTimeRange`.
+ * Filters kept in the URL, each with the route that declares it: the list's, the mobile page's
+ * Compare toggle, what its Crashes tab groups and that tab's KQL query, and the scheduled report
+ * open on the Reports tab. The time range has its own hook, `useTimeRange`, and the mobile page's filters theirs,
+ * `useMobileFilters`.
  */
 const QUERY_PARAM_ROUTES = {
   environment: '/',
   sourceFilter: '/',
   platformFilter: '/',
   applicationType: '/',
-  osName: '/{serviceName}',
-  release: '/{serviceName}',
   compare: '/{serviceName}',
   crashKind: '/{serviceName}',
+  crashesKuery: '/{serviceName}',
   crashGroup: '/{serviceName}/crashes',
+  errorGroup: '/{serviceName}/errors',
   schedule: '/{serviceName}/reports',
 } as const;
 
@@ -35,6 +35,7 @@ type QueryParam = keyof typeof QUERY_PARAM_ROUTES;
 type ListQuery = TypeOf<DigitalExperienceRoutes, '/'>['query'];
 type ApplicationQuery = TypeOf<DigitalExperienceRoutes, '/{serviceName}'>['query'];
 type CrashesQuery = TypeOf<DigitalExperienceRoutes, '/{serviceName}/crashes'>['query'];
+type ErrorsQuery = TypeOf<DigitalExperienceRoutes, '/{serviceName}/errors'>['query'];
 type ReportsQuery = TypeOf<DigitalExperienceRoutes, '/{serviceName}/reports'>['query'];
 
 /** Their values as the routes validate them, e.g. an application source for `sourceFilter`. */
@@ -42,8 +43,9 @@ type QueryParams = Pick<
   ListQuery,
   'environment' | 'sourceFilter' | 'platformFilter' | 'applicationType'
 > &
-  Pick<ApplicationQuery, 'osName' | 'release' | 'compare' | 'crashKind'> &
+  Pick<ApplicationQuery, 'compare' | 'crashKind' | 'crashesKuery'> &
   Pick<CrashesQuery, 'crashGroup'> &
+  Pick<ErrorsQuery, 'errorGroup'> &
   Pick<ReportsQuery, 'schedule'>;
 
 export interface QueryParamState<TValue> {

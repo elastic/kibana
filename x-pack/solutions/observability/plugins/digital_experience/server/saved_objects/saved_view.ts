@@ -7,6 +7,9 @@
 
 import { schema } from '@kbn/config-schema';
 import type { SavedObjectsType } from '@kbn/core/server';
+import { FILTERS_PARAM_MAX_LENGTH } from '../../common/filters_param';
+import { translateKuery } from '../../common/kuery';
+import { mobileFiltersParam } from '../../common/mobile/mobile_filters';
 import { OVERVIEW_KUERY_MAX_LENGTH, OVERVIEW_PERCENTILES } from '../../common/overview_filters';
 import { OVERVIEW_FILTERS_PARAM_MAX_LENGTH } from '../../common/overview_filters_param';
 import {
@@ -14,7 +17,11 @@ import {
   SAVED_VIEW_NAME_MAX_LENGTH,
   SAVED_VIEW_RANGE_MAX_LENGTH,
   SAVED_VIEW_TYPE,
+  hasValidViewScope,
+  isMobileViewTab,
 } from '../../common/saved_views';
+import { decodeSessionView, SESSION_VIEW_MAX_LENGTH } from '../../common/session_view';
+import { TAB_FACETS_MAX_LENGTH } from '../../common/tab_facets';
 
 const OFFERED_PERCENTILES = OVERVIEW_PERCENTILES.map(String);
 
@@ -39,15 +46,58 @@ const viewAttributesV1 = schema.object({
   rangeTo: schema.maybe(schema.string({ maxLength: SAVED_VIEW_RANGE_MAX_LENGTH })),
 });
 
-/**
- * The attributes of a stored view, as the routes read them. What an older or newer version did not
- * know is ignored, and what a person put there through the generic saved objects API, which does
- * not check an update against the type, fails it.
- */
-export const savedViewAttributesSchema = viewAttributesV1.extends({}, { unknowns: 'ignore' });
+const viewAttributesV2 = viewAttributesV1.extends(
+  {
+    tab: schema.maybe(
+      schema.oneOf([
+        schema.literal('errors'),
+        schema.literal('network'),
+        schema.literal('mobileOverview'),
+        schema.literal('mobileCrashes'),
+      ])
+    ),
+    mobileFilters: schema.maybe(
+      schema.string({
+        minLength: 1,
+        maxLength: FILTERS_PARAM_MAX_LENGTH,
+        validate: mobileFiltersParam.issue,
+      })
+    ),
+    crashKind: schema.maybe(schema.literal('freezes')),
+    errorFacets: schema.maybe(schema.string({ maxLength: TAB_FACETS_MAX_LENGTH })),
+    networkFacets: schema.maybe(schema.string({ maxLength: TAB_FACETS_MAX_LENGTH })),
+    sessions: schema.maybe(
+      schema.string({
+        maxLength: SESSION_VIEW_MAX_LENGTH,
+        validate: (value) => (decodeSessionView(value) ? undefined : 'Invalid Sessions view'),
+      })
+    ),
+  },
+  {
+    validate: (view) => {
+      if (!hasValidViewScope(view)) {
+        return 'Invalid filters for this view’s tab';
+      }
+      if (!isMobileViewTab(view.tab)) {
+        return undefined;
+      }
+      const { kuery, rangeFrom, rangeTo } = view;
+      if ((rangeFrom !== undefined || rangeTo !== undefined) && !(rangeFrom && rangeTo)) {
+        return '`rangeFrom` and `rangeTo` come together';
+      }
+      if (kuery === '' || (kuery?.trim() && 'issue' in translateKuery(kuery))) {
+        return 'Invalid mobile view query';
+      }
+      return undefined;
+    },
+  }
+);
+
+/** Ignore unknown attributes on read, but reject invalid ones from generic saved object updates. */
+export const savedViewAttributesSchema = viewAttributesV2.extends({}, { unknowns: 'ignore' });
 
 /**
- * A named view of the Overview, shared with everyone who can read the space's views. Nothing is
+ * A named view shared with everyone who can read the space's views. Nothing is
  * searched or sorted on in Elasticsearch, as a space holds few views and the routes read them
  * whole, so no field is mapped.
  *
@@ -72,8 +122,15 @@ export const savedViewSavedObjectType: SavedObjectsType = {
     1: {
       changes: [],
       schemas: {
-        forwardCompatibility: savedViewAttributesSchema,
+        forwardCompatibility: viewAttributesV1.extends({}, { unknowns: 'ignore' }),
         create: viewAttributesV1,
+      },
+    },
+    2: {
+      changes: [],
+      schemas: {
+        forwardCompatibility: savedViewAttributesSchema,
+        create: viewAttributesV2,
       },
     },
   },

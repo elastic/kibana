@@ -54,5 +54,8 @@ process.stdout.write(
     weeklyEisModelGroups: Array.isArray(suite.weeklyEisModelGroups)
       ? suite.weeklyEisModelGroups
       : [],
+    // The models a run that names none (an on-demand run with an empty EVAL_MODEL_GROUPS) falls
+    // back to, matching what a label-only PR run gets.
+    defaultModelGroups: Array.isArray(suite.defaultModelGroups) ? suite.defaultModelGroups : [],
   })
 );

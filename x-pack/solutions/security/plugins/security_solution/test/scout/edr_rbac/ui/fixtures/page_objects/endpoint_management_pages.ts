@@ -6,21 +6,30 @@
  */
 
 import type { Locator, ScoutPage } from '@kbn/scout-security';
-import { ArtifactListPage } from '../../../../edr_artifacts/ui/fixtures/page_objects/artifact_list';
+import type { ArtifactListPage } from '../../../../edr_artifacts/ui/fixtures/page_objects/artifact_list';
 import type { EndpointManagementArea } from '../endpoint_management_areas';
-
-const ARTIFACT_LIST_CONTAINER_SUFFIX = '-container';
 
 /** The routed Endpoint management pages and the Fleet agent list, opened by URL. */
 export class EndpointManagementPagesPage {
   readonly noPrivilegesPage: Locator;
   readonly fleetAgentListTable: Locator;
   readonly fleetMissingPrivilegesPrompt: Locator;
+  /**
+   * Kibana's own denial page, served instead of an app the role has no feature privilege for. Scoped by
+   * its title because the unauthenticated page renders the same `promptPage` test subject.
+   */
+  readonly appAccessDeniedPage: Locator;
 
-  constructor(private readonly page: ScoutPage) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly artifactListPage: ArtifactListPage
+  ) {
     this.noPrivilegesPage = this.page.testSubj.locator('noPrivilegesPage');
     this.fleetAgentListTable = this.page.testSubj.locator('fleetAgentListTable');
     this.fleetMissingPrivilegesPrompt = this.page.testSubj.locator('missingPrivilegesPrompt');
+    this.appAccessDeniedPage = this.page.testSubj
+      .locator('promptPage')
+      .filter({ hasText: 'You do not have permission to access the requested page' });
   }
 
   readyContent({ readyTestSubj }: EndpointManagementArea): Locator {
@@ -31,15 +40,14 @@ export class EndpointManagementPagesPage {
    * The add control of an artifact list page: the header button when the list has items, the empty
    * state's button when it has none. Neither renders for a role without write access.
    */
-  artifactAddControl({ pagePath, readyTestSubj }: EndpointManagementArea): Locator {
-    if (!readyTestSubj.endsWith(ARTIFACT_LIST_CONTAINER_SUFFIX)) {
+  artifactAddControl({ pagePath, artifactTestSubjPrefix }: EndpointManagementArea): Locator {
+    if (!artifactTestSubjPrefix) {
       throw new Error(`${pagePath} is not an artifact list page`);
     }
-    const prefix = readyTestSubj.slice(0, -ARTIFACT_LIST_CONTAINER_SUFFIX.length);
 
-    const artifactList = new ArtifactListPage(this.page);
-
-    return artifactList.pageAddButton(prefix).or(artifactList.emptyStateAddButton(prefix));
+    return this.artifactListPage
+      .pageAddButton(artifactTestSubjPrefix)
+      .or(this.artifactListPage.emptyStateAddButton(artifactTestSubjPrefix));
   }
 
   /**
@@ -54,7 +62,9 @@ export class EndpointManagementPagesPage {
 
   async gotoFleetAgents(): Promise<void> {
     await this.page.gotoApp('fleet', {
-      readyWhen: this.fleetAgentListTable.or(this.fleetMissingPrivilegesPrompt),
+      readyWhen: this.fleetAgentListTable
+        .or(this.fleetMissingPrivilegesPrompt)
+        .or(this.appAccessDeniedPage),
     });
   }
 }

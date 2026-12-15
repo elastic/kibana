@@ -36,6 +36,7 @@ import {
   type ChangedWindow,
   type RebuildWindow,
   type SessionEvents,
+  type SessionKey,
   type SummaryQuery,
 } from './summary_queries';
 import { sessionDocumentId, toEsqlRows, type EsqlRow } from './summary_documents';
@@ -88,6 +89,19 @@ export interface SummarizeSessionsParams {
   /** Summarizes no event from it on; the sync delay bounds it either way. */
   until?: number;
   /**
+   * Summarizes up to now rather than the sync delay before it, but returns a checkpoint no later
+   * than the delay: the events inside it may still be arriving, so the next run summarizes them
+   * again, from the checkpoint, and rewrites these summaries. For the sessions nobody could see
+   * otherwise, as every session summarized twice would double the work of a run.
+   */
+  reachNow?: boolean;
+  /**
+   * With `reachNow`, the checkpoint goes no further than it either: where the events have landed,
+   * from `syncWatermark`, so a lagging ingest pipeline's events are still summarized as they land.
+   * Never before the checkpoint the run started from.
+   */
+  settledUntil?: number;
+  /**
    * Rebuilds the sessions from their events up to it rather than up to their window's end: a
    * reconcile pass must not drop the events the regular pass has summarized past the window.
    */
@@ -117,6 +131,13 @@ export interface SummarizeSessionsParams {
    * run diffs against them, and Elasticsearch shows a write to searches only once it refreshes.
    */
   waitForRefreshAfter?: number;
+  /**
+   * Whether the window that ends the run writes with `refresh=wait_for`, so a caught up run saves
+   * a state that readers can trust. A run that is already slow leaves it out: the wait is up to a
+   * refresh interval for each round of the window, which for a window that spans the whole run
+   * adds to what makes it slow. Defaults to true.
+   */
+  waitForRefreshAtEnd?: boolean;
 }
 
 export interface SummarizeSessionsResult {
@@ -144,11 +165,14 @@ export const lookbackStart = (now: number): number => {
 
 export const queryEsql = (
   esClient: ElasticsearchClient,
-  { query, params }: SummaryQuery,
+  { query, params, filter }: SummaryQuery,
   signal: AbortSignal
 ): Promise<estypes.EsqlEsqlResult> =>
   // A shard that fails fails the query, so a failure never writes partial summaries.
-  esClient.esql.query({ query, params, allow_partial_results: false }, { signal });
+  esClient.esql.query(
+    { query, params, ...(filter ? { filter } : {}), allow_partial_results: false },
+    { signal }
+  );
 
 export const runEsql = async (
   esClient: ElasticsearchClient,
@@ -343,6 +367,8 @@ const isNothingToClear = ({ error }: BulkItem): boolean =>
  * three times as long. A batch holds at most one ES|QL response's rows (`esqlMaxRows`, 10,000), and
  * its body is streamed as it is built rather than held whole with every summary: that took a batch
  * of 5,000 browser sessions from about 16 MB of Kibana memory to 8 (see `query_performance.md`).
+ * With `waitForRefresh` the answer comes once the summaries are searchable, which takes up to the
+ * index's refresh interval; only a window that ends a run asks for it (see `summarizeSessions`).
  */
 const writeSummaries = async <T>(
   esClient: ElasticsearchClient,
@@ -469,6 +495,73 @@ async function* companionPages(
   }
 }
 
+const SESSION_KEY_COLUMNS = ['service', 'session'] as const;
+
+/** The batch ids of the sessions of `keys`, as sent, so a supplement reads those sessions alone. */
+export const supplementSessionIdsOf = (
+  batch: readonly string[],
+  keys: readonly SessionKey[]
+): string[] => {
+  const sessions = new Set(keys.map(({ session }) => session));
+  return batch.filter((id) => sessions.has(id.toLowerCase()));
+};
+
+/** The sessions of the summary rows, as their `service` and `session` columns key them. */
+export const sessionKeysOf = ({ columns, values }: estypes.EsqlEsqlResult): SessionKey[] => {
+  const [serviceAt, sessionAt] = SESSION_KEY_COLUMNS.map((key) =>
+    columns.findIndex(({ name }) => name === key)
+  );
+  if (serviceAt < 0 || sessionAt < 0) {
+    return [];
+  }
+  return values.flatMap((row) => {
+    const service = row[serviceAt];
+    const session = row[sessionAt];
+    return typeof service === 'string' && typeof session === 'string' ? [{ service, session }] : [];
+  });
+};
+
+/**
+ * The summary rows with the other columns of each supplement's row of the same `service` and
+ * `session`, null where a supplement has none for the session.
+ */
+export const joinSessionColumns = (
+  response: estypes.EsqlEsqlResult,
+  supplements: readonly estypes.EsqlEsqlResult[]
+): estypes.EsqlEsqlResult => {
+  if (supplements.length === 0) {
+    return response;
+  }
+  const keyOf = (columns: estypes.EsqlEsqlColumnInfo[], row: estypes.FieldValue[]): string => {
+    const indexes = SESSION_KEY_COLUMNS.map((key) => columns.findIndex(({ name }) => name === key));
+    return JSON.stringify(indexes.map((index) => (index < 0 ? null : (row[index] ?? null))));
+  };
+  const joined = supplements.map(({ columns, values }) => {
+    const extra = columns.flatMap((column, index) =>
+      (SESSION_KEY_COLUMNS as readonly string[]).includes(column.name) ? [] : [{ column, index }]
+    );
+    const byKey = new Map(values.map((row) => [keyOf(columns, row), row]));
+    return { extra, byKey };
+  });
+  return {
+    ...response,
+    columns: [
+      ...response.columns,
+      ...joined.flatMap(({ extra }) => extra.map(({ column }) => column)),
+    ],
+    values: response.values.map((row) => {
+      const key = keyOf(response.columns, row);
+      return [
+        ...row,
+        ...joined.flatMap(({ extra, byKey }) => {
+          const match = byKey.get(key);
+          return extra.map(({ index }) => match?.[index] ?? null);
+        }),
+      ];
+    }),
+  };
+};
+
 /** The sessions written, or the two halves of a batch whose rows filled the ES|QL response. */
 type BatchResult = { written: number } | { halves: [string[], string[]] };
 
@@ -482,28 +575,47 @@ const summarizeBatch = async (
   maxRows: number,
   waitForRefresh: boolean
 ): Promise<BatchResult> => {
-  const { companions } = platform;
-  const [response, ...companionResponses] = await Promise.all([
+  const { companions, supplementQueries = [] } = platform;
+  const [summaryResponse, companionResponses] = await Promise.all([
     queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal),
-    ...companions.map((companion) =>
-      queryEsql(esClient, companion.summaryQuery(window, batch, maxRows), signal)
+    Promise.all(
+      companions.map((companion) =>
+        queryEsql(esClient, companion.summaryQuery(window, batch, maxRows), signal)
+      )
     ),
   ]);
   // Any query filling its response may have left rows out, so the batch is split for all of them.
-  const filled = [response, ...companionResponses].some(({ values }) => values.length >= maxRows);
+  const filled = [summaryResponse, ...companionResponses].some(
+    ({ values }) => values.length >= maxRows
+  );
   if (filled && batch.length > 1) {
     const half = Math.ceil(batch.length / 2);
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
+  // Read for the sessions the summary returned, so a cut response never joins another's row.
+  const keys = sessionKeysOf(summaryResponse);
+  const sessionIds = supplementSessionIdsOf(batch, keys);
+  const supplementResponses =
+    keys.length === 0
+      ? []
+      : await Promise.all(
+          supplementQueries.map((query) =>
+            queryEsql(esClient, query(window, sessionIds, keys, maxRows), signal)
+          )
+        );
   const written = await writeSummaries(
     esClient,
-    response,
+    joinSessionColumns(summaryResponse, supplementResponses),
     platform.toDocuments,
     (documents) => toBulkLines(platform.indexBase, documents),
     signal,
     logger,
     waitForRefresh
   );
+  if (companions.length === 0) {
+    return { written };
+  }
+  const sessionRows = toEsqlRows(summaryResponse);
   for (const [index, companion] of companions.entries()) {
     for await (const page of companionPages(
       esClient,
@@ -517,7 +629,7 @@ const summarizeBatch = async (
       await writeSummaries(
         esClient,
         page,
-        companion.toPlacedDocuments,
+        (rows) => companion.toPlacedDocuments(rows, sessionRows),
         (placed) => toCompanionBulkLines(companion.indexBase, placed),
         signal,
         logger,
@@ -632,10 +744,14 @@ export const summarizeSessions = async ({
   concurrency,
   logger,
   maxRows = ESQL_MAX_ROWS,
+  reachNow = false,
+  settledUntil = Infinity,
   bucketTracking,
   waitForRefreshAfter = Infinity,
+  waitForRefreshAtEnd = true,
 }: SummarizeSessionsParams): Promise<SummarizeSessionsResult> => {
-  const until = Math.min(untilParam, now - SESSIONS_SYNC_DELAY_SECONDS * 1000);
+  const settledAt = now - SESSIONS_SYNC_DELAY_SECONDS * 1000;
+  const until = Math.min(untilParam, reachNow ? now : settledAt);
   const earliest = Math.max(lookbackStart(now), earliestParam ?? 0);
   const started = Date.now();
   const deadline = started + budgetMs;
@@ -643,6 +759,8 @@ export const summarizeSessions = async ({
   const maxSessions = maxSessionsPerWindow(maxRows);
   let from = Math.max(checkpoint ? Date.parse(checkpoint) : earliest, earliest);
   const runFrom = from;
+  const checkpointAt = (time: number): string =>
+    iso(reachNow ? Math.max(runFrom, Math.min(time, settledAt, settledUntil)) : time);
   let size = Math.min(Math.max(windowMs, MIN_WINDOW_MS), MAX_WINDOW_MS);
   let sessions = 0;
   const trackFromMs = bucketTracking
@@ -688,7 +806,14 @@ export const summarizeSessions = async ({
           logger,
           maxRows,
           stopAt,
-          { waitForRefresh: to > waitForRefreshAfter }
+          {
+            // The window that ends the run: a run that is caught up saves its state next, which tells
+            // readers the sessions are there, so they must be searchable by then. One refresh shows
+            // every write before it, and waiting on every window would slow a backfill by up to the
+            // refresh interval for each batch. The ones inside the probes' horizon wait too, as a
+            // probe later in the run diffs against them.
+            waitForRefresh: (waitForRefreshAtEnd && to >= until) || to > waitForRefreshAfter,
+          }
         );
         sessions += written;
         if (!finished) {
@@ -697,7 +822,7 @@ export const summarizeSessions = async ({
           if (from !== runFrom) {
             return {
               from: iso(runFrom),
-              checkpoint: iso(from),
+              checkpoint: checkpointAt(from),
               windowMs: Math.max(MIN_WINDOW_MS, to - from),
               caughtUp: false,
               sessions,
@@ -711,7 +836,7 @@ export const summarizeSessions = async ({
           // summaries this run wrote are rebuilt again, which only costs the work.
           return {
             from: iso(runFrom),
-            checkpoint: iso(from),
+            checkpoint: checkpointAt(from),
             windowMs: Math.max(MIN_WINDOW_MS, Math.floor((to - from) / 2)),
             caughtUp: false,
             sessions,
@@ -733,7 +858,7 @@ export const summarizeSessions = async ({
 
   return {
     from: iso(runFrom),
-    checkpoint: iso(from),
+    checkpoint: checkpointAt(from),
     windowMs: size,
     caughtUp: from >= until,
     sessions,
