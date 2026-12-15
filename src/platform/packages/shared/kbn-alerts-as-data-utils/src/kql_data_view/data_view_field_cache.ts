@@ -10,6 +10,11 @@
 import { LRUCache } from 'lru-cache';
 import type { DataViewFieldBase } from '@kbn/es-query';
 
+// Entries expire because they are stored per index pattern (`.alerts-*` by default), not per
+// index, and the type of a field under a pattern can change while Kibana runs. For example,
+// `kibana.alert.evaluation.value` is a `keyword` in the stack alerts index and a `scaled_float`
+// in the observability ones, so it becomes a conflict once both exist. Without a time limit the
+// type that was read first would be used until Kibana restarts.
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_MAX_SIZE = 1000;
 
@@ -36,8 +41,6 @@ export class DataViewFieldCache {
     ttlMs = DEFAULT_TTL_MS,
     maxSize = DEFAULT_MAX_SIZE,
   }: DataViewFieldCacheOptions = {}) {
-    // The type of a field in one index does not change, but an index pattern can gain an index
-    // that maps the same field with another type, so entries expire.
     this.entries = new LRUCache({ max: maxSize, ttl: ttlMs });
   }
 
