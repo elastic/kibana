@@ -181,9 +181,17 @@ describe('FleetInsightsPanel', () => {
     fireEvent.click(getByTestId('fleetInsightTile-upgradeProblems'));
     fireEvent.click(getByTestId('fleetInsightTile-unhealthy'));
 
-    expect(onAction).toHaveBeenNthCalledWith(1, { type: 'byVersion', behindLatestOnly: true });
-    expect(onAction).toHaveBeenNthCalledWith(2, { type: 'kuery', kuery: UPGRADE_PROBLEMS_KUERY });
-    expect(onAction).toHaveBeenNthCalledWith(3, statusAction('unhealthy'));
+    expect(onAction).toHaveBeenNthCalledWith(
+      1,
+      { type: 'byVersion', behindLatestOnly: true },
+      'upgradeAvailable'
+    );
+    expect(onAction).toHaveBeenNthCalledWith(
+      2,
+      { type: 'kuery', kuery: UPGRADE_PROBLEMS_KUERY },
+      'upgradeProblems'
+    );
+    expect(onAction).toHaveBeenNthCalledWith(3, statusAction('unhealthy'), 'unhealthy');
   });
 
   it('shows the enrolled agents first, then the healthy ones with their share of all the agents', () => {
@@ -269,7 +277,7 @@ describe('FleetInsightsPanel', () => {
 
     fireEvent.click(getByTestId('fleetInsightTile-enrolled'));
 
-    expect(onAction).toHaveBeenCalledWith(statusAction(...ENROLLED_STATUSES));
+    expect(onAction).toHaveBeenCalledWith(statusAction(...ENROLLED_STATUSES), 'enrolled');
   });
 
   it('shows the share of the unhealthy agents, as for the healthy ones', () => {
@@ -407,8 +415,18 @@ describe('FleetInsightsPanel', () => {
 
       fireEvent.click(getByTestId('fleetInsightBadge-upgradeAvailable'));
 
-      expect(onAction).toHaveBeenCalledWith({ type: 'byVersion', behindLatestOnly: true });
+      expect(onAction).toHaveBeenCalledWith(
+        { type: 'byVersion', behindLatestOnly: true },
+        'upgradeAvailable'
+      );
     });
+  });
+
+  it('marks the selected tile', () => {
+    const { getByTestId } = render({ selectedTileId: 'upgradeProblems' });
+
+    expect(getByTestId('fleetInsightTile-upgradeProblems')).toHaveAttribute('aria-pressed', 'true');
+    expect(getByTestId('fleetInsightTile-healthy')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('asks to collapse and expand', () => {

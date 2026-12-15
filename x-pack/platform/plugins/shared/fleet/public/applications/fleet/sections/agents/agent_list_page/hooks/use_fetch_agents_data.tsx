@@ -236,8 +236,8 @@ export function useFetchAgentsData() {
 
   // Open the "By version" view, with or without the versions that are up to date, in one update
   const showByVersion = useCallback(
-    (onlyBehindLatest: boolean) =>
-      updateTableState({ viewMode: 'byVersion', behindLatestOnly: onlyBehindLatest }),
+    (onlyBehindLatest: boolean, filters: { search?: string; selectedStatus?: string[] } = {}) =>
+      updateTableState({ viewMode: 'byVersion', behindLatestOnly: onlyBehindLatest, ...filters }),
     [updateTableState]
   );
 

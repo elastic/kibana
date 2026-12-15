@@ -216,7 +216,9 @@ const ICON: Record<InsightTileId, string> = {
 export const InsightTile: React.FC<{
   tile: InsightTileModel;
   onClick: (tile: InsightTileModel) => void;
-}> = ({ tile, onClick }) => {
+  /** Its action is applied to the list. */
+  isSelected?: boolean;
+}> = ({ tile, onClick, isSelected = false }) => {
   const { euiTheme } = useEuiTheme();
   const label = getInsightTileLabel(tile);
 
@@ -236,6 +238,13 @@ export const InsightTile: React.FC<{
       paddingSize="m"
       onClick={() => onClick(tile)}
       aria-label={label}
+      aria-pressed={isSelected}
+      css={
+        isSelected && {
+          borderColor: euiTheme.colors.primary,
+          boxShadow: `0 0 0 1px ${euiTheme.colors.primary}`,
+        }
+      }
       data-test-subj={`fleetInsightTile-${tile.id}`}
     >
       <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>

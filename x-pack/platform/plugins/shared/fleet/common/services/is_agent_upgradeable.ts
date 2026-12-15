@@ -166,10 +166,12 @@ export function getRecentUpgradeInfoForAgent(agent: Agent): {
   timeToWaitMins: number;
 } {
   // no need for 10m wait if agent has upgrade details watching state
-  const agentHasUpgradeDetailsSupport = semverGte(
-    agent.local_metadata.elastic.agent.version,
-    AGENT_UPGARDE_DETAILS_SUPPORTED_VERSION
-  );
+  // An agent can have no version, or one that cannot be parsed: it is not known to support them
+  const agentVersion = agent.local_metadata?.elastic?.agent?.version;
+  const agentHasUpgradeDetailsSupport =
+    typeof agentVersion === 'string' &&
+    semverParse(agentVersion) !== null &&
+    semverGte(agentVersion, AGENT_UPGARDE_DETAILS_SUPPORTED_VERSION);
   if (!agent.upgraded_at || agentHasUpgradeDetailsSupport) {
     return {
       hasBeenUpgradedRecently: false,

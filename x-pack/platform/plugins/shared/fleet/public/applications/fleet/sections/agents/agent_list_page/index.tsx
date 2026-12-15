@@ -68,7 +68,9 @@ import {
 import { AddCollectorFlyout } from './components/add_collector_flyout';
 import { useAgentSoftLimit, useMissingEncryptionKeyCallout, useFetchAgentsData } from './hooks';
 import { combineKuery } from './utils/group_agent_versions';
-import type { InsightAction } from './utils/insight_signals';
+import type { InsightAction, InsightTileId } from './utils/insight_signals';
+import type { InsightListState, SelectedInsight } from './utils/insight_selection';
+import { isInsightApplied, resolveInsightClick } from './utils/insight_selection';
 
 export const AgentListPage: React.FunctionComponent<{}> = () => {
   const { cloud } = useStartServices();
@@ -199,24 +201,28 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
     [showAgentsInList, search]
   );
 
+  // The tile whose action is applied: one at a time, clicking another one replaces it
+  const [selectedInsight, setSelectedInsight] = useState<SelectedInsight>();
+  const insightListState: InsightListState = useMemo(
+    () => ({ viewMode, behindLatestOnly, search, selectedStatus }),
+    [viewMode, behindLatestOnly, search, selectedStatus]
+  );
+  const activeInsightId = isInsightApplied(selectedInsight, insightListState)
+    ? selectedInsight?.id
+    : undefined;
+
   const onInsightAction = useCallback(
-    (action: InsightAction) => {
-      switch (action.type) {
-        case 'byVersion':
-          showByVersion(action.behindLatestOnly);
-          break;
-        case 'status':
-          showAgentsInList({ selectedStatus: action.statuses });
-          break;
-        case 'kuery':
-          // Clicking the same tile again must not add its query a second time
-          showAgentsInList({
-            search: search.includes(action.kuery) ? search : combineKuery(search, action.kuery),
-          });
-          break;
+    (action: InsightAction, tileId: InsightTileId) => {
+      const result = resolveInsightClick({ id: tileId, action }, selectedInsight, insightListState);
+      setSelectedInsight(result.selected);
+      const filters = { search: result.search, selectedStatus: result.selectedStatus };
+      if (result.view === 'byVersion') {
+        showByVersion(result.behindLatestOnly ?? true, filters);
+      } else {
+        showAgentsInList(filters);
       }
     },
-    [showByVersion, showAgentsInList, search]
+    [showByVersion, showAgentsInList, selectedInsight, insightListState]
   );
 
   // `agentPoliciesIndexedById` is keyed by base policy id; resolve with suffix stripped so that
@@ -692,6 +698,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
             isCollapsed={insightsCollapsed}
             onToggleCollapsed={() => setInsightsCollapsed(!insightsCollapsed)}
             onAction={onInsightAction}
+            selectedTileId={activeInsightId}
             isUsingFilter={isUsingFilter}
             onResetFilters={clearFilters}
           />

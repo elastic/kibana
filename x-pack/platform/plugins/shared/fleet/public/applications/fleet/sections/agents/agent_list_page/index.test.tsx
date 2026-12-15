@@ -376,6 +376,8 @@ describe('agent_list_page', () => {
       expect(mockUpdateTableState).toHaveBeenCalledWith({
         viewMode: 'list',
         search: `(tags:prod) and ${FAILED_UPGRADES_KUERY}`,
+        // The Status filter, as it was
+        selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],
         page: expect.objectContaining({ index: 0 }),
       });
     });
@@ -436,6 +438,8 @@ describe('agent_list_page', () => {
       expect(mockUpdateTableState).toHaveBeenCalledWith({
         viewMode: 'byVersion',
         behindLatestOnly: true,
+        search: '',
+        selectedStatus: ['healthy', 'unhealthy', 'orphaned', 'updating', 'offline'],
       });
     });
 

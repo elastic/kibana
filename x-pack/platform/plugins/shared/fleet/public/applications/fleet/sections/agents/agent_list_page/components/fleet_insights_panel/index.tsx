@@ -23,7 +23,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import type { AgentPolicy } from '../../../../../types';
 import { useIsRollbackEnabled } from '../../hooks/use_is_rollback_enabled';
 import { useAgentInsights } from '../../hooks/use_agent_insights';
-import type { InsightAction } from '../../utils/insight_signals';
+import type { InsightAction, InsightTileId } from '../../utils/insight_signals';
 
 import { INSIGHT_TILE_GROUPS } from '../../utils/insight_signals';
 
@@ -74,7 +74,9 @@ export const FleetInsightsPanel: React.FC<{
   agentPolicies: AgentPolicy[];
   isCollapsed: boolean;
   onToggleCollapsed: () => void;
-  onAction: (action: InsightAction) => void;
+  onAction: (action: InsightAction, tileId: InsightTileId) => void;
+  /** The tile whose action is applied to the list. */
+  selectedTileId?: InsightTileId;
   /** Whether a search or filter is applied to the list: there is then something to reset. */
   isUsingFilter: boolean;
   onResetFilters: () => void;
@@ -87,6 +89,7 @@ export const FleetInsightsPanel: React.FC<{
   isCollapsed,
   onToggleCollapsed,
   onAction,
+  selectedTileId,
   isUsingFilter,
   onResetFilters,
 }) => {
@@ -149,7 +152,8 @@ export const FleetInsightsPanel: React.FC<{
                 <EuiBadge
                   color={BADGE_COLOR[INSIGHT_TILE_COLOR[tile.id]]}
                   data-test-subj={`fleetInsightBadge-${tile.id}`}
-                  onClick={() => onAction(tile.action)}
+                  onClick={() => onAction(tile.action, tile.id)}
+                  isSelected={tile.id === selectedTileId}
                   onClickAriaLabel={getInsightTileLabel(tile)}
                 >
                   {tile.count.toLocaleString()} {getInsightTileLabel(tile).toLowerCase()}
@@ -223,7 +227,8 @@ export const FleetInsightsPanel: React.FC<{
                       <InsightTile
                         key={tile.id}
                         tile={tile}
-                        onClick={() => onAction(tile.action)}
+                        onClick={() => onAction(tile.action, tile.id)}
+                        isSelected={tile.id === selectedTileId}
                       />
                     ))}
                   </div>
