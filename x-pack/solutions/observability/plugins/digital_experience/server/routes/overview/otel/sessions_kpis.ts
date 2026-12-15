@@ -8,8 +8,8 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewPercentile } from '../../../../common/overview_filters';
-import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import { runEsql } from '../../../lib/esql';
 import {
   crossingEdgesCondition,
@@ -23,6 +23,8 @@ import { summariesScopeQuery, type SummariesScope } from './summary_filters';
 export interface SessionsKpisParams extends SummariesScope {
   /** The percentile of the load time. */
   percentile: OverviewPercentile;
+  /** The index expressions the summaries are read from. */
+  indices: DigitalExperienceIndices;
 }
 
 /** The counts each sampled session scales up, by the summary field they add up. */
@@ -71,7 +73,8 @@ export const sessionsKpisQuery = ({
   start,
   end,
   percentile,
-}: Pick<SessionsKpisParams, 'start' | 'end' | 'percentile'>): ComposerQuery => {
+  indices,
+}: Pick<SessionsKpisParams, 'start' | 'end' | 'percentile' | 'indices'>): ComposerQuery => {
   const counts = (where = '') =>
     COUNT_FIELDS.map(
       ([name, field]) => `${where ? 'crossing_' : ''}${name} = SUM(${field} * weight)${where}`
@@ -83,7 +86,7 @@ export const sessionsKpisQuery = ({
   const crossing = ' WHERE is_crossing';
   return esql(
     [
-      `FROM ${SESSIONS_INDEX_PATTERN}`,
+      `FROM ${indices.browserSessions}`,
       `| EVAL weight = 1 / TO_DOUBLE(session.sampling_rate),
        has_error = js_error_count >= 1 OR http_failed_request_count >= 1,
        is_crossing = ${crossingEdgesCondition(start, end)}`,

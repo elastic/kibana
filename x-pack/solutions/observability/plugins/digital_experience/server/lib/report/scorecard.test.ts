@@ -6,7 +6,7 @@
  */
 
 import { NO_WEB_VITALS } from '../../../common/core_web_vitals';
-import { toComparedValue } from '../../../common/mobile/kpis';
+import { toComparedValue } from '../../../common/compared_value';
 import type { WebVitals } from '../../../common/types/applications';
 import type { ApplicationOverviewKpisResponse } from '../../../common/types/overview';
 import type { ScorecardMeasure } from '../../../common/types/scorecard';

@@ -7,16 +7,24 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { getRequestAbortedSignal } from '../get_request_aborted_signal';
+import { getIndices } from '../../lib/helpers/get_indices';
 import { OVERVIEW_PERCENTILES } from '../../../common/overview_filters';
 import { readOverviewFilters } from '../../../common/overview_filters_param';
+import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import type {
   ApplicationEntryPagesResponse,
   ApplicationOverviewKpisResponse,
   ApplicationOverviewResponse,
 } from '../../../common/types/overview';
+import type {
+  VersionComparisonResponse,
+  VersionTrendsResponse,
+  VersionsResponse,
+} from '../../../common/types/versions';
+import { MAX_TREND_VERSIONS } from '../../../common/versions';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import { kueryToQuery } from '../../lib/helpers/kuery';
-import { getSummariesReach } from '../../services/sessions/summaries_reach';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -36,6 +44,7 @@ import {
 import { getEntryPages } from './otel/get_entry_pages';
 import { getOtelOverview } from './otel/get_otel_overview';
 import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
+import { getVersionComparison, getVersionTrends, getVersions } from './otel/get_versions';
 
 export const APPLICATION_OVERVIEW_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview';
@@ -45,6 +54,33 @@ export const APPLICATION_ENTRY_PAGES_ENDPOINT =
 
 export const APPLICATION_OVERVIEW_KPIS_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/kpis';
+
+export const APPLICATION_VERSIONS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions';
+
+export const APPLICATION_VERSION_COMPARISON_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions/comparison';
+
+export const APPLICATION_VERSION_TRENDS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions/trends';
+
+/** The longest `versions` param of the trends: a JSON array of the versions. */
+const MAX_TREND_VERSIONS_PARAM_LENGTH = MAX_TREND_VERSIONS * (MAX_RELEASE_LENGTH + 3) + 2;
+
+/** The versions of the trends, as a JSON array in one query param. */
+const trendVersionsParam = () =>
+  z
+    .string()
+    .max(MAX_TREND_VERSIONS_PARAM_LENGTH)
+    .transform((raw, context) => {
+      try {
+        return JSON.parse(raw) as unknown;
+      } catch {
+        context.addIssue({ code: 'custom', message: '`versions` must be a JSON array' });
+        return z.NEVER;
+      }
+    })
+    .pipe(z.array(z.string().min(1).max(MAX_RELEASE_LENGTH)).min(1).max(MAX_TREND_VERSIONS));
 
 /** The percentile of the load time, as a string like the rest of the query; 75 when left out. */
 const percentileParam = () =>
@@ -85,10 +121,11 @@ const overviewRoute = createDigitalExperienceServerRoute({
     const start = Date.parse(params.query.start);
     const end = Date.parse(params.query.end);
 
-    const [{ elasticsearch }, summaries] = await Promise.all([
+    const [{ elasticsearch }, indices] = await Promise.all([
       context.core,
-      getSessionsServices().then(({ taskManager }) => getSummariesReach(taskManager, logger)),
+      getIndices(context.core, logger),
     ]);
+    const summaries = await getSummariesReachFor({ indices, getSessionsServices, logger });
     const esClient = elasticsearch.client.asCurrentUser;
     const signal = getRequestAbortedSignal(request.events.aborted$);
 
@@ -104,6 +141,7 @@ const overviewRoute = createDigitalExperienceServerRoute({
       histogram: { interval: getHistogramInterval(start, end), timeZone },
       signal,
       summaries,
+      indices,
     });
   },
 });
@@ -128,10 +166,12 @@ const overviewKpisRoute = createDigitalExperienceServerRoute({
     logger,
     getSessionsServices,
   }): Promise<ApplicationOverviewKpisResponse> => {
-    const [search, summaries] = await Promise.all([
-      toApplicationSearch({ params, context, request, logger }),
-      getSessionsServices().then(({ taskManager }) => getSummariesReach(taskManager, logger)),
-    ]);
+    const search = await toApplicationSearch({ params, context, request, logger });
+    const summaries = await getSummariesReachFor({
+      indices: search.indices,
+      getSessionsServices,
+      logger,
+    });
     return getOtelOverviewKpis({
       ...search,
       percentile: params.query.percentile,
@@ -153,6 +193,7 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
   handler: async ({ params, context, logger, request }): Promise<ApplicationEntryPagesResponse> => {
     const { elasticsearch } = await context.core;
     const { start, end, environment, filters } = params.query;
+    const indices = await getIndices(context.core, logger);
     try {
       return await getEntryPages(
         elasticsearch.client.asCurrentUser,
@@ -162,6 +203,7 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
           end: Date.parse(end),
           environment,
           filters: readOverviewFilters(filters),
+          indices,
         },
         getRequestAbortedSignal(request.events.aborted$)
       );
@@ -171,9 +213,92 @@ const entryPagesRoute = createDigitalExperienceServerRoute({
   },
 });
 
+/** The busiest and the newest versions of the application, with their metrics. */
+const versionsRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_VERSIONS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: z
+        .object({
+          ...filteredTimeRangeShape(),
+          // For the versions page's environment picker, which the Overview has no use for
+          includeEnvironments: z.union([z.boolean(), z.stringbool()]).optional(),
+        })
+        .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+    })
+  ),
+  handler: async ({ params, context, request, logger }): Promise<VersionsResponse> => {
+    const search = await toApplicationSearch({ params, context, request, logger });
+    try {
+      return await getVersions(search, { includeEnvironments: params.query.includeEnvironments });
+    } catch (error) {
+      throw toReadError(error, logger, 'the versions');
+    }
+  },
+});
+
+/** One version against the one before it and all before it, and its new JS error groups. */
+const versionComparisonRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_VERSION_COMPARISON_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: z
+        .object({
+          ...filteredTimeRangeShape(),
+          version: z.string().min(1).max(MAX_RELEASE_LENGTH),
+        })
+        .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+    })
+  ),
+  handler: async ({ params, context, request, logger }): Promise<VersionComparisonResponse> => {
+    const search = await toApplicationSearch({ params, context, request, logger });
+    try {
+      return await getVersionComparison(search, params.query.version);
+    } catch (error) {
+      throw toReadError(error, logger, 'the version comparison');
+    }
+  },
+});
+
+/** LCP and JS errors per page load of some versions over the time range, for the comparison's charts. */
+const versionTrendsRoute = createDigitalExperienceServerRoute({
+  endpoint: APPLICATION_VERSION_TRENDS_ENDPOINT,
+  options: APPLICATION_TAB_ROUTE_OPTIONS,
+  security: APPLICATION_TAB_ROUTE_SECURITY,
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ serviceName: serviceNameParam() }),
+      query: z
+        .object({
+          ...filteredTimeRangeShape(),
+          ...timeZoneShape(),
+          versions: trendVersionsParam(),
+        })
+        .refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+    })
+  ),
+  handler: async ({ params, context, request, logger }): Promise<VersionTrendsResponse> => {
+    const search = await toApplicationSearch({ params, context, request, logger });
+    try {
+      return await getVersionTrends(search, params.query.versions, params.query.timeZone);
+    } catch (error) {
+      throw toReadError(error, logger, 'the version trends');
+    }
+  },
+});
+
 /** The Overview's routes, keyed by their endpoints; `plugin.ts` registers them. */
 export const overviewRouteRepository = {
   ...overviewRoute,
   ...overviewKpisRoute,
   ...entryPagesRoute,
+  ...versionsRoute,
+  ...versionComparisonRoute,
+  ...versionTrendsRoute,
 };

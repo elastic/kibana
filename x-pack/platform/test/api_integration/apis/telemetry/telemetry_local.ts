@@ -43,6 +43,8 @@ const disableCollection = {
 export default function ({ getService }: FtrProviderContext) {
   const supertest = getService('supertest');
   const es = getService('es');
+  const kibanaServer = getService('kibanaServer');
+  const retry = getService('retry');
 
   // Failing: See https://github.com/elastic/kibana/issues/309697
   describe.skip('/internal/telemetry/clusters/_stats with monitoring disabled', () => {
@@ -51,6 +53,13 @@ export default function ({ getService }: FtrProviderContext) {
     before('disable monitoring and pull local stats', async () => {
       await es.cluster.putSettings(disableCollection);
       await new Promise((r) => setTimeout(r, 1000));
+
+      await retry.waitForWithTimeout('apm-telemetry-task to store APM usage', 120_000, async () => {
+        const { saved_objects: savedObjects } = await kibanaServer.savedObjects.find<{
+          services_per_agent?: Record<string, number>;
+        }>({ type: 'apm-telemetry' });
+        return savedObjects.some(({ attributes }) => attributes.services_per_agent !== undefined);
+      });
 
       const { body } = await supertest
         .post('/internal/telemetry/clusters/_stats')

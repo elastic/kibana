@@ -70,7 +70,7 @@ export default ({ getService }: FtrProviderContext) => {
       ? req.set(restrictedUserApiKeyHeader)
       : req.auth(kibanaOnlyUser, USER_PASSWORD);
 
-    authedReq
+    void authedReq
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');

@@ -19,8 +19,7 @@
       "dataViews",
       "kql",
       "contentManagement",
-      "embeddable",
-      "uiActions"
+      "embeddable"
     ],
     "optionalPlugins": [
       "savedObjectsTagging",

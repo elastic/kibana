@@ -46,6 +46,35 @@ responses:
                   delete: true
                 created_at: "2025-08-01T10:00:00.000Z"
                 updated_at: "2025-09-20T08:30:00.000Z"
+          listConversationsWithThreadsExample:
+            description: "Example response with include_threads: `threads.results` holds up to 5 of each conversation's most recently created threads, newest first, and `threads.total` is how many it has"
+            value:
+              pagination:
+                total: 1
+                page: 1
+                per_page: 1000
+              results:
+              - id: bcc176c5-38f6-40be-be0c-898e34fa1480
+                agent_id: elastic-ai-agent
+                user:
+                  username: elastic
+                title: Checkout latency investigation
+                permissions:
+                  rename: true
+                  delete: true
+                created_at: "2025-09-19T17:45:39.554Z"
+                updated_at: "2025-09-20T09:12:04.120Z"
+                threads:
+                  total: 1
+                  results:
+                  - id: 5d0c1a52-7e0f-4f0e-9c1f-3a1d2b4c6e90
+                    user:
+                      username: elastic
+                    title: Why is the disk full?
+                    created_at: "2025-09-20T09:10:11.000Z"
+                    updated_at: "2025-09-20T09:12:04.120Z"
+                    read: true
+                    status: completed
 x-codeSamples:
 - lang: curl
   source: |
@@ -63,3 +92,10 @@ x-codeSamples:
 - lang: Console
   source: |
     GET kbn://api/agent_builder/conversations?page=1&sort_order=desc
+- lang: curl
+  label: "Include each conversation's threads"
+  source: |
+    curl \
+      -X GET "${KIBANA_URL}/api/agent_builder/conversations?include_threads=true" \
+      -H "Authorization: ApiKey ${API_KEY}" \
+      -H "elastic-api-version: 2023-10-31"

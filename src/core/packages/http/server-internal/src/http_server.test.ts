@@ -127,6 +127,36 @@ afterEach(async () => {
   jest.clearAllMocks();
 });
 
+describe('HTTP response log redaction', () => {
+  test.each([true, false])('httpResponseLogRedact=%s', async (redact) => {
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    router.get(
+      {
+        path: '/redirect',
+        validate: false,
+        security: { authz: { enabled: false, reason: 'test' } },
+        options: { access: 'internal', httpResponseLogRedact: redact },
+      },
+      (_context, _req, res) =>
+        res.redirected({ headers: { location: '/next?code=redirect-secret' } })
+    );
+    const { registerRouter, server: innerServer } = await server.setup({ config$ });
+    registerRouter(router);
+    await server.start();
+    jest.mocked(logger.debug).mockClear();
+
+    await supertest(innerServer.listener).get('/redirect?code=query-secret').expect(302);
+
+    const calls = JSON.stringify(jest.mocked(logger.debug).mock.calls);
+    if (redact) {
+      expect(calls).toContain('GET /redirect 302');
+      expect(calls).not.toMatch(/query-secret|redirect-secret/);
+    } else {
+      expect(calls).toMatch(/query-secret/);
+    }
+  });
+});
+
 test('log listening address after started', async () => {
   expect(server.isListening()).toBe(false);
 
@@ -2565,4 +2595,17 @@ describe('space extraction in onRequest', () => {
       });
     });
   }
+});
+
+test('logs when reloaded config is invalid, instead of silently stopping TLS reloads', async () => {
+  const sslConfig$ = new BehaviorSubject(configWithSSL);
+  await server.setup({ config$: sslConfig$ });
+
+  // An error terminates the subscription. Without the handler it does so silently, and TLS is
+  // never hot-reloaded again for the rest of the process lifetime.
+  sslConfig$.error(new Error('invalid config'));
+
+  expect(loggingSystemMock.collect(loggingService).error.flat().join(' ')).toContain(
+    'TLS configuration will no longer be reloaded'
+  );
 });

@@ -130,6 +130,23 @@ describe('redactInspectedSecrets', () => {
     });
   });
 
+  it('redacts output.api_key as defense in depth while keeping output.hosts', () => {
+    const publicConfigs = [
+      {
+        output: {
+          hosts: ['https://es.example.com:9243'],
+          api_key: 'live-key-id:live-secret-value',
+        },
+        monitors: [],
+      },
+    ];
+
+    const [{ output }] = redactInspectedSecrets(publicConfigs);
+
+    expect(output.api_key).toBe(INSPECT_SECRET_REDACTED_VALUE);
+    expect(output.hosts).toEqual(['https://es.example.com:9243']);
+  });
+
   it('handles null and primitive values', () => {
     expect(redactInspectedSecrets(null)).toBeNull();
     expect(redactInspectedSecrets(undefined)).toBeUndefined();

@@ -27,6 +27,8 @@ export const dreamingMemorySchema = lazySchema(() =>
     title: z.string(),
     content: z.string(),
     updated_at: z.string(),
+    /** When it happened, if that is not `updated_at`. */
+    occurred_at: z.string().optional(),
     attributes: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
     permissions: z.object({
       kibana: z.object({ privileges: z.array(z.object({ space: z.string() })) }),

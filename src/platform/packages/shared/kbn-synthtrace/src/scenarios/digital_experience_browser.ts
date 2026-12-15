@@ -167,6 +167,13 @@
  *   data without GeoIP, which shows no countries
  * - edgeCases (boolean, default: false): add the edge cases listed above. Use a `scale` of 3 for an
  *   hour, or run for several hours, to see all the stack traces of support-center-web.
+ * - backendSpans (boolean, default: false): give each app a backend that continues the trace of its
+ *   own requests, for the traces of the Network tab and of the session's requests. Most requests to
+ *   the app's origin get a server span of `<app>-api` (e.g. `storefront-web-api`) in
+ *   `traces-generic.otel-default`, with the request's `trace_id` and its span as the parent. About
+ *   one request in five does not, as when the browser did not send the trace context; requests to
+ *   other origins and requests with no response have none. The browser data is the same with or
+ *   without it.
  * - replayRate (number from 0 to 1, default: 0): share of sessions recorded from the start. Which
  *   sessions record is decided by their `session.id`, as EDOT Browser does
  * - errorReplayRate (number from 0 to 1, default: 0): share of the other sessions that start
@@ -207,6 +214,7 @@
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts environments=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts geo=false
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts edgeCases=true,scale=3
+ *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts backendSpans=true
  *   node scripts/synthtrace digital_experience_browser --from=now-1h --to=now --scenarioOpts replayRate=0.3,errorReplayRate=0.5
  *   node scripts/synthtrace digital_experience_browser --from=now-3h --to=now --scenarioOpts replayRate=1,sessionLength=marathon,scale=0.05
  *   node scripts/synthtrace digital_experience_browser --live --scenarioOpts sessionLength=long,ongoingSessions=true

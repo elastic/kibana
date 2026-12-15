@@ -9,6 +9,7 @@
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
 import { isRecord } from '../values';
+import { pathItemOf } from '../openapi_paths';
 
 /** Where a path, or an operation on it, is in a spec. */
 export type OperationLocation =
@@ -34,21 +35,6 @@ const serverPaths = (document: OpenApiDocument): string[] => [
       .filter((serverPath) => serverPath !== '')
   ),
 ];
-
-// Azure specs keep the paths that differ only in their query in `x-ms-paths`.
-export const pathItemOf = (
-  document: OpenApiDocument,
-  path: string
-): Record<string, unknown> | undefined => {
-  for (const key of ['paths', 'x-ms-paths']) {
-    const paths = document[key];
-    const item = isRecord(paths) ? paths[path] : undefined;
-    if (isRecord(item)) {
-      return item;
-    }
-  }
-  return undefined;
-};
 
 const has = (document: OpenApiDocument, path: string, method?: string): boolean => {
   const item = pathItemOf(document, path);

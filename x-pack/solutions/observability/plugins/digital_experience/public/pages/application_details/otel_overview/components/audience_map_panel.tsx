@@ -21,6 +21,8 @@ import type { SessionsListUrlQuery } from '../../../../utils/sessions_list_query
 import { DataPanel } from '../../../../components/data_panel';
 import { LoadErrorPrompt } from '../../../../components/load_error_prompt';
 import { useEnvironment } from '../../../../hooks/use_environment';
+import { useIndices } from '../../../../hooks/use_indices';
+import { useProjectRouting } from '../../../../hooks/use_project_routing';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
 import { useOverviewKuery } from '../../../../hooks/use_overview_search';
@@ -163,6 +165,8 @@ export function AudienceMapPanel({
   lastReloadRequestTime?: number;
 }) {
   const { lens } = useKibanaServices();
+  const projectRouting = useProjectRouting();
+  const { indices, isLoading: isIndicesLoading } = useIndices();
   const { environment } = useEnvironment();
   const { filters } = useOverviewFilters();
   const { kuery } = useOverviewKuery();
@@ -184,11 +188,13 @@ export function AudienceMapPanel({
           vital,
           title: chartTitle(vital),
           ...(summariesQuery
-            ? { query: audienceMapSummariesQuery(vital), scope: summariesQuery }
-            : { query: audienceMapQuery(vital, { serviceName, environment, filters }) }),
+            ? { query: audienceMapSummariesQuery(vital, indices), scope: summariesQuery }
+            : {
+                query: audienceMapQuery(vital, { serviceName, environment, filters, indices }),
+              }),
         })
       ),
-    [vital, serviceName, environment, filters, summariesQuery]
+    [vital, serviceName, environment, filters, summariesQuery, indices]
   );
   const query = useMemo(() => ({ language: 'kuery', query: kuery ?? '' }), [kuery]);
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
@@ -235,7 +241,8 @@ export function AudienceMapPanel({
         </EuiFlexGroup>
       }
       // The map waits for the usage too: it says whether the map reads the summaries or the events.
-      isLoading={isUsageLoading}
+      // And for the indices, so it never draws this cluster's data before the remote ones arrive.
+      isLoading={isUsageLoading || isIndicesLoading}
       isEmpty={isMap ? !hasMapData : !usageError && countries.length === 0}
       emptyMessage={isMap ? EMPTY_MESSAGE : LIST_EMPTY_MESSAGE}
       showInstrumentationDocs
@@ -245,6 +252,7 @@ export function AudienceMapPanel({
         // Mounted anew for another vital or source: the embeddable keeps the title and filters it
         // was mounted with.
         <EmbeddableComponent
+          projectRouting={projectRouting}
           key={`${vital}-${summariesQuery ? 'summaries' : 'events'}`}
           id={`digitalExperienceOverviewAudienceMap-${vital}`}
           attributes={attributes}
