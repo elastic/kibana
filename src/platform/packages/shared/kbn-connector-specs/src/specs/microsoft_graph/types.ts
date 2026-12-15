@@ -9,7 +9,7 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { MAX_JSON_BODY_BYTES } from '../microsoft_entra_id/constants';
-import { isCredentialPath } from '../microsoft_entra_id/graph_client';
+import { isAllowedGraphOperation } from '../microsoft_entra_id/graph_client';
 import {
   hasCredentialKey,
   jsonByteLength,
@@ -44,13 +44,9 @@ export const RequestInputSchema = lazySchema(() =>
       method: EntraRequestSchema.shape.method
         .default('GET')
         .describe('GET (default), POST, PUT, PATCH, or DELETE.'),
-      path: EntraRequestSchema.shape.path
-        .refine((path) => !isCredentialPath(path), {
-          message: 'Credential operations and batch requests are not allowed in workflow history.',
-        })
-        .describe(
-          'Graph path starting with /, without a host, version or query, for example /users.'
-        ),
+      path: EntraRequestSchema.shape.path.describe(
+        'Graph path starting with /, without a host, version or query, for example /users.'
+      ),
       query: EntraRequestSchema.shape.query,
       headers: z
         .record(
@@ -87,6 +83,10 @@ export const RequestInputSchema = lazySchema(() =>
     .refine(({ body, method }) => body === undefined || ['POST', 'PUT', 'PATCH'].includes(method), {
       path: ['body'],
       message: 'Only POST, PUT and PATCH accept a body.',
+    })
+    .refine(isAllowedGraphOperation, {
+      path: ['path'],
+      message: 'Credential operations and batch requests are not allowed in workflow history.',
     })
 );
 

@@ -25,7 +25,12 @@ import {
   PROPERTY_NAME_PATTERN,
   UPN_PATTERN,
 } from './constants';
-import { PATH_ID_RULE, isAllowedRawPath, isCredentialPath, isSafePathId } from './graph_client';
+import {
+  PATH_ID_RULE,
+  isAllowedGraphOperation,
+  isAllowedRawPath,
+  isSafePathId,
+} from './graph_client';
 
 const GUID_LENGTH = 36;
 
@@ -384,7 +389,7 @@ export const RequestInputSchema = lazySchema(() =>
     .refine((v) => v.body === undefined || ['POST', 'PATCH', 'PUT'].includes(v.method), {
       message: 'body is only sent with POST, PATCH and PUT',
     })
-    .refine((v) => !(v.method !== 'GET' && v.method !== 'DELETE' && isCredentialPath(v.path)), {
+    .refine(isAllowedGraphOperation, {
       message: CREDENTIAL_REFUSAL,
       path: ['path'],
     })

@@ -117,10 +117,23 @@ describe('MicrosoftGraph', () => {
     '/beta/users',
     '/users?query',
     '/users#fragment',
-    '/$batch',
-    '/applications/123/addPassword',
   ])('rejects the path %s', (path) => {
     expect(RequestInputSchema.safeParse({ path }).success).toBe(false);
+  });
+
+  it.each(['GET', 'DELETE'])('allows %s on an existing temporary access pass', (method) => {
+    const path = '/users/123/authentication/temporaryAccessPassMethods/456';
+    expect(RequestInputSchema.parse({ method, path })).toMatchObject({ method, path });
+  });
+
+  it.each([
+    ['POST', '/$batch'],
+    ['POST', '/applications/123/addPassword'],
+    ['POST', '/users/123/authentication/temporaryAccessPassMethods'],
+    ['PUT', '/users/123/authentication/temporaryAccessPassMethods/456'],
+    ['PATCH', '/users/123/authentication/temporaryAccessPassMethods/456'],
+  ])('rejects %s %s', (method, path) => {
+    expect(RequestInputSchema.safeParse({ method, path }).success).toBe(false);
   });
 
   it.each(['Authorization', 'aUtHoRiZaTiOn', 'Host', 'Cookie', 'Content-Length'])(

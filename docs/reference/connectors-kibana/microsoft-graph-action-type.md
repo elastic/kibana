@@ -70,7 +70,7 @@ The `request` action accepts these inputs:
 `body`
 :   (Optional) Up to 256 KiB for `POST`, `PUT`, or `PATCH`. The connector sends strings unchanged and converts other values to JSON. The default content type is `application/json`.
 
-Workflows saves inputs and results in the execution history. Keep secrets out of requests and responses. The connector blocks batch requests and some credential operations, such as `addPassword`.
+Workflows saves inputs and results in the execution history. Keep secrets out of requests and responses. The connector blocks batch requests and some credential operations, such as `addPassword`. You can use `GET` and `DELETE` on an existing temporary access pass because neither operation returns the pass itself.
 
 ### Count accounts that allow sign-in [microsoft-graph-example]
 
