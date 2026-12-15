@@ -46,11 +46,13 @@ function roundAbsoluteInterval(
   dateRange: DateRange,
   { targetBars, timeZone }: TimeShiftRounding
 ) {
-  const intervalMs = pickDateRounding(targetBars, {
-    from: moment(dateRange.fromDate).valueOf(),
-    to: moment(dateRange.toDate).valueOf(),
-    timeZone: ianaTimeZoneOrUtc(timeZone),
-  }).nominalMs;
+  const from = moment(dateRange.fromDate).valueOf();
+  const to = moment(dateRange.toDate).valueOf();
+  // An empty or invalid range has no buckets to line up with, so the shift is kept as is.
+  const intervalMs =
+    Number.isFinite(from) && Number.isFinite(to) && from < to
+      ? pickDateRounding(targetBars, { from, to, timeZone: ianaTimeZoneOrUtc(timeZone) }).nominalMs
+      : 1;
   const duration = parseTimeShiftWrapper(timeShift, dateRange);
   if (typeof duration !== 'string') {
     const roundingOffset = timeShift.startsWith('end') ? intervalMs : 0;
