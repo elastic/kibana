@@ -69,7 +69,13 @@ const AuthorName: React.FC<{ name?: string; isActive: boolean }> = ({ name, isAc
   );
 };
 
-const authorDetailItemStyles = ({ euiTheme }: UseEuiTheme, fontSize: string, lineHeight: string) =>
+type FontMetrics = ReturnType<typeof useEuiFontSize>;
+
+const authorDetailItemStyles = (
+  { euiTheme }: UseEuiTheme,
+  fontSize: FontMetrics['fontSize'],
+  lineHeight: FontMetrics['lineHeight']
+) =>
   css`
     display: inline-flex;
     align-items: center;
@@ -139,13 +145,12 @@ const AuthorTime: React.FC<{ startedAt: string }> = ({ startedAt }) => {
   const euiThemeContext = useEuiTheme();
   const { fontSize, lineHeight } = useEuiFontSize('xs');
   const m = moment(startedAt).locale(i18n.getLocale());
-  const displayTime = m.format('LT');
   const fullDateTime = m.format('LLL');
 
   return (
     <EuiToolTip content={fullDateTime}>
       <span css={authorDetailItemStyles(euiThemeContext, fontSize, lineHeight)} tabIndex={0}>
-        {displayTime}
+        {formatMessageTime(startedAt)}
       </span>
     </EuiToolTip>
   );
@@ -194,6 +199,20 @@ export const AuthorHeader: React.FC<AuthorHeaderProps> = ({
   isActive = false,
 }) => {
   const { euiTheme } = useEuiTheme();
+  const parts = [
+    name && {
+      key: 'name',
+      node: (
+        <>
+          <AuthorName name={name} isActive={isActive} />
+          {showAgentBadge && <AgentBadge />}
+        </>
+      ),
+    },
+    label && { key: 'label', node: <AuthorLabel label={label} /> },
+    origin && { key: 'origin', node: <AuthorOrigin origin={origin} /> },
+    startedAt && { key: 'time', node: <AuthorTime startedAt={startedAt} /> },
+  ].filter(<T,>(part: T | '' | undefined): part is T => Boolean(part));
 
   return (
     <div
@@ -211,24 +230,12 @@ export const AuthorHeader: React.FC<AuthorHeaderProps> = ({
           flex-wrap: wrap;
         `}
       >
-        {[
-          name && (
-            <React.Fragment key="name">
-              <AuthorName name={name} isActive={isActive} />
-              {showAgentBadge && <AgentBadge />}
-            </React.Fragment>
-          ),
-          label && <AuthorLabel key="label" label={label} />,
-          origin && <AuthorOrigin key="origin" origin={origin} />,
-          startedAt && <AuthorTime key="time" startedAt={startedAt} />,
-        ]
-          .filter(Boolean)
-          .map((part, index) => (
-            <React.Fragment key={index}>
-              {index > 0 && <AuthorSeparator />}
-              {part}
-            </React.Fragment>
-          ))}
+        {parts.map(({ key, node }, index) => (
+          <React.Fragment key={key}>
+            {index > 0 && <AuthorSeparator />}
+            {node}
+          </React.Fragment>
+        ))}
       </span>
     </div>
   );

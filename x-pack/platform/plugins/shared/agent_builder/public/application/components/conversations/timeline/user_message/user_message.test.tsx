@@ -163,7 +163,7 @@ describe('UserMessage', () => {
     expect(header).not.toHaveTextContent(/\d{2}:\d{2}/);
   });
 
-  it('keeps the footer row when the message has no text', () => {
+  it('shows the time but no copy action when the message has no text', () => {
     render(
       <UserMessage
         input=""
@@ -173,7 +173,9 @@ describe('UserMessage', () => {
       />
     );
 
-    expect(screen.getByTestId('agentBuilderUserMessageFooter')).toBeEmptyDOMElement();
+    const footer = screen.getByTestId('agentBuilderUserMessageFooter');
+    expect(footer.querySelector('time')).toBeInTheDocument();
+    expect(footer.querySelector('button')).not.toBeInTheDocument();
   });
 
   it('renders UserMessageImages inside the panel when attachments are present', () => {

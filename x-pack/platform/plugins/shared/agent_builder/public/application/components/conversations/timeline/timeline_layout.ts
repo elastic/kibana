@@ -7,6 +7,7 @@
 
 import moment from 'moment';
 import type { TimelineItem } from './types';
+import { isAbortedTurn, isFailedTurn } from './timeline_item_utils';
 
 export const itemDate = (item: TimelineItem): string =>
   item.kind === 'agentTurn' ? item.startedAt : item.event.created_at;
@@ -33,19 +34,22 @@ export const showsDateDivider = (items: TimelineItem[], index: number): boolean 
   return !previous || !moment(itemDate(item)).isSame(moment(itemDate(previous)), 'day');
 };
 
-export type TimelineSpace = 'xs' | 'l' | 'xl';
+export type TimelineSpace = 'xs' | 'l' | 'xl' | 'xlWithoutActions';
 
 /**
  * The space above an item, or none when it is undefined. A person's message reserves its footer
  * row, so a reply directly under it needs none, and the next message after a person's is only 4px
- * away. A reply is followed by 32px, measured from the bottom of its own footer row.
+ * away. A reply is followed by 32px, measured from the bottom of its own footer row; a failed or
+ * aborted reply has no actions row, so it gets that row's height added to keep the same rhythm.
  */
 export const spaceBefore = (
   previous: TimelineItem | undefined,
   item: TimelineItem
 ): TimelineSpace | undefined => {
   if (!previous) return undefined;
-  if (previous.kind === 'agentTurn') return 'xl';
+  if (previous.kind === 'agentTurn') {
+    return isFailedTurn(previous) || isAbortedTurn(previous) ? 'xlWithoutActions' : 'xl';
+  }
   if (previous.kind === 'userMessage' && item.kind === 'userMessage') return 'xs';
   if (previous.kind === 'userMessage' && item.kind === 'agentTurn') return undefined;
   return 'l';

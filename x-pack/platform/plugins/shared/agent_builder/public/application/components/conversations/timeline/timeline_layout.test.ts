@@ -41,6 +41,11 @@ describe('spaceBefore', () => {
     expect(spaceBefore(reply('t1'), reply('t2'))).toBe('xl');
   });
 
+  it('adds the missing actions row after a failed or aborted reply', () => {
+    const failed: TimelineItem = { ...reply('t1'), status: 'failed' } as TimelineItem;
+    expect(spaceBefore(failed, person('u2'))).toBe('xlWithoutActions');
+  });
+
   it('falls back to 24px around other items', () => {
     expect(spaceBefore(person('u1'), createAttachmentItem({ key: 'a1' }))).toBe('l');
   });

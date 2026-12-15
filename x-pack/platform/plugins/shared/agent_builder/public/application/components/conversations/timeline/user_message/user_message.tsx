@@ -129,6 +129,9 @@ export const UserMessage = ({
     padding-inline-${side}: ${textInset};
     opacity: ${isActive ? 1 : 0};
     transition: opacity 0.2s ease;
+    @media (hover: none) {
+      opacity: 1;
+    }
   `;
 
   return (
@@ -169,12 +172,8 @@ export const UserMessage = ({
       />
       {/* The footer row keeps its height while hidden, so nothing shifts on hover. */}
       <div css={footerStyles} data-test-subj="agentBuilderUserMessageFooter">
-        {hasText && (
-          <>
-            <ResponseActions content={input} isVisible copyTarget="prompt" />
-            <MessageTime startedAt={startedAt} />
-          </>
-        )}
+        {hasText && <ResponseActions content={input} isVisible copyTarget="prompt" />}
+        <MessageTime startedAt={startedAt} />
       </div>
     </div>
   );

@@ -55,9 +55,11 @@ const actionsStyles =
     css`
       opacity: ${isVisible ? 1 : 0};
       transition: opacity 0.2s ease;
-      .euiButtonIcon:not([aria-pressed='true']),
-      .euiButtonEmpty {
+      button:not([aria-pressed='true']) {
         color: ${euiTheme.colors.textSubdued};
+      }
+      @media (hover: none) {
+        opacity: 1;
       }
     `;
 
@@ -68,6 +70,9 @@ const timeStyles =
       margin-inline-start: calc(${euiTheme.size.base} - ${euiTheme.size.xs});
       opacity: ${isVisible ? 1 : 0};
       transition: opacity 0.2s ease;
+      @media (hover: none) {
+        opacity: 1;
+      }
     `;
 
 interface ResponseActionsProps {

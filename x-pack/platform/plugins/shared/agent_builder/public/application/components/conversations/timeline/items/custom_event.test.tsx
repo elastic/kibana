@@ -6,7 +6,6 @@
  */
 
 import React from 'react';
-import moment from 'moment';
 import { render, screen } from '@testing-library/react';
 import { EventActorType } from '@kbn/agent-builder-common';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
@@ -15,6 +14,7 @@ import { useConversationId } from '../../../../context/conversation/use_conversa
 import { CUSTOM_EVENT_TYPE, createCustomEvent } from './custom_event.factory';
 import { createCustomEventItem } from './timeline_item.factory';
 import { CustomEvent } from './custom_event';
+import { formatMessageTime } from '../author_header';
 
 jest.mock('../../../../context/conversation/use_conversation_id', () => ({
   useConversationId: jest.fn(),
@@ -113,7 +113,7 @@ describe('CustomEvent', () => {
     expect(icon).toHaveTextContent('Note icon');
     expect(screen.getByText('elastic')).toBeInTheDocument();
     expect(screen.getByText('Text Note')).toBeInTheDocument();
-    expect(screen.getByText(moment(event.created_at).format('LT'))).toBeInTheDocument();
+    expect(screen.getByText(formatMessageTime(event.created_at))).toBeInTheDocument();
   });
 
   it('shows the profile name when the actor username is not readable', () => {

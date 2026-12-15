@@ -18,6 +18,7 @@ import { ConversationDateDivider } from './conversation_date_divider';
 import { ThreadStartedDivider } from './thread_started_divider';
 import type { TimelineItem } from './types';
 import { itemDate, showsDateDivider, spaceBefore } from './timeline_layout';
+import type { TimelineSpace } from './timeline_layout';
 
 interface TimelineProps {
   items: TimelineItem[];
@@ -44,6 +45,10 @@ export const Timeline: React.FC<TimelineProps> = ({
   );
 
   const { euiTheme } = useEuiTheme();
+  const { size } = euiTheme;
+  const actionsRowHeight = `calc(${size.l} + ${size.l} + ${size.s})`;
+  const marginForSpace = (space: TimelineSpace): string =>
+    space === 'xlWithoutActions' ? `calc(${size.xl} + ${size.l} + ${size.s})` : size[space];
 
   return (
     <>
@@ -98,14 +103,17 @@ export const Timeline: React.FC<TimelineProps> = ({
                 <ConversationDateDivider
                   date={itemDate(item)}
                   css={css`
-                    margin-block: ${index === 0 ? 0 : euiTheme.size.l} ${euiTheme.size.base};
+                    margin-block: ${
+                        space === 'xlWithoutActions' ? actionsRowHeight : euiTheme.size.l
+                      }
+                      ${euiTheme.size.base};
                   `}
                 />
               )}
               <EuiFlexItem
                 grow={false}
                 css={css`
-                  margin-block-start: ${showDivider || !space ? 0 : euiTheme.size[space]};
+                  margin-block-start: ${showDivider || !space ? 0 : marginForSpace(space)};
                 `}
                 data-timeline-item-key={item.key}
               >
