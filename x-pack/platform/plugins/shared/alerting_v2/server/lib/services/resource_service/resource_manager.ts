@@ -11,10 +11,14 @@ import type { IRetryService } from '../retry_service/types';
 import type { LoggerServiceContract } from '../logger_service/logger_service';
 import { LoggerServiceToken } from '../logger_service/logger_service';
 import { ALERTING_LOG_CODES } from '../../errors/error_codes';
-import { RetryServiceToken } from '../retry_service/tokens';
+import { StartupRetryServiceToken } from '../retry_service/tokens';
 
 export interface IResourceInitializer {
   initialize(): Promise<void>;
+}
+
+export interface WaitForResourcesOptions {
+  signal?: AbortSignal;
 }
 
 interface ResourceState {
@@ -27,8 +31,9 @@ interface ResourceState {
 export interface ResourceManagerContract {
   registerResource(key: string, initializer: IResourceInitializer): void;
   startInitialization(options?: { resourceKeys?: string[] }): void;
-  waitForResources(keys: readonly string[]): Promise<void>;
+  waitForResources(keys: readonly string[], options?: WaitForResourcesOptions): Promise<void>;
   isReady(key: string): boolean;
+  getInitializationError(key: string): Error | undefined;
   ensureResourceReady(key: string): Promise<void>;
 }
 
@@ -39,7 +44,7 @@ export class ResourceManager implements ResourceManagerContract {
 
   constructor(
     @inject(LoggerServiceToken) loggerService: LoggerServiceContract,
-    @inject(RetryServiceToken) private readonly retryService: IRetryService
+    @inject(StartupRetryServiceToken) private readonly retryService: IRetryService
   ) {
     this.logger = loggerService.forSubsystem('resources');
   }
@@ -95,12 +100,41 @@ export class ResourceManager implements ResourceManagerContract {
    *
    * If a listed resource permanently fails, this rejects (fail-fast) with the stored error.
    */
-  public async waitForResources(keys: readonly string[]): Promise<void> {
-    await Promise.all(keys.map((key) => this.ensureResourceReady(key)));
+  public async waitForResources(
+    keys: readonly string[],
+    { signal }: WaitForResourcesOptions = {}
+  ): Promise<void> {
+    if (signal?.aborted) {
+      throw signal.reason;
+    }
+
+    const ready = Promise.all(keys.map((key) => this.ensureResourceReady(key)));
+
+    if (!signal) {
+      await ready;
+      return;
+    }
+
+    let onAbort = () => {};
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+
+    try {
+      await Promise.race([ready, aborted]);
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
   }
 
   public isReady(key: string): boolean {
     return this.resources.get(key)?.status === 'ready';
+  }
+
+  public getInitializationError(key: string): Error | undefined {
+    const state = this.resources.get(key);
+    return state?.status === 'failed' ? state.error : undefined;
   }
 
   /**

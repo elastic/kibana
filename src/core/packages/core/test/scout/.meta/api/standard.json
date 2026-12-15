@@ -1,5 +1,5 @@
 {
-  "sha1": "93496d9c837bc0f01288ac6a9825186fbd4f49d4",
+  "sha1": "c0175985bac01666a13b4284802ae5ef75d7671d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -343,6 +343,19 @@
       }
     },
     {
+      "id": "5eb07c12a1c42b6-758fd93e2449608",
+      "title": "status page without credentials renders the anonymous core app instead of redirecting to login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/status_page_anonymous.spec.ts",
+        "line": 16,
+        "column": 97
+      }
+    },
+    {
       "id": "26d01d6e2740e1e-ab33734347ca58f",
       "title": "kibana status api returns version, status and metrics fields",
       "expectedStatus": "passed",
@@ -363,8 +376,8 @@
       }
     },
     {
-      "id": "26d01d6e2740e1e-872c3803747abcc",
-      "title": "kibana status api returns at least the overall status level to a viewer",
+      "id": "26d01d6e2740e1e-033955f329ca2f4",
+      "title": "kibana status api returns at least the overall status level without credentials",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -380,6 +393,26 @@
         "file": "src/core/packages/core/test/scout/api/tests/status.spec.ts",
         "line": 58,
         "column": 12
+      }
+    },
+    {
+      "id": "26d01d6e2740e1e-872c3803747abcc",
+      "title": "kibana status api returns at least the overall status level to a viewer",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/status.spec.ts",
+        "line": 75,
+        "column": 23
       }
     },
     {
@@ -560,6 +593,86 @@
         "file": "src/core/packages/core/test/scout/api/tests/ui_settings_crud.spec.ts",
         "line": 112,
         "column": 12
+      }
+    },
+    {
+      "id": "bea776dc2850b5d-c862887a4f44f2d",
+      "title": "ui settings metadata without credentials rejects unauthenticated requests for the namespace definitions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata_unauthenticated.spec.ts",
+        "line": 21,
+        "column": 15
+      }
+    },
+    {
+      "id": "bea776dc2850b5d-40fd2cb7c068035",
+      "title": "ui settings metadata without credentials rejects unauthenticated requests for the global definitions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata_unauthenticated.spec.ts",
+        "line": 21,
+        "column": 15
+      }
+    },
+    {
+      "id": "7be93aea40d2d31-bb376e0540ee199",
+      "title": "ui settings metadata returns the namespace definitions without saved values to a read-only user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata.spec.ts",
+        "line": 52,
+        "column": 11
+      }
+    },
+    {
+      "id": "7be93aea40d2d31-4191936e6b94586",
+      "title": "ui settings metadata returns the global definitions without saved values to a read-only user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/core/packages/core/test/scout/api/tests/ui_settings_metadata.spec.ts",
+        "line": 68,
+        "column": 13
       }
     },
     {

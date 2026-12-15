@@ -61,7 +61,7 @@ export const extractedIocSchema = schema.object({
   tier_basis: schema.string({ minLength: 1, maxLength: MAX_IOC_TIER_BASIS_LENGTH }),
   port: schema.maybe(schema.number()),
   deferred_unreviewed: schema.maybe(schema.boolean()),
-  // Prompt-only source-text window (url/domain/hash candidates). Never persisted:
+  // Prompt-only source-text window (url/domain/hash/email candidates). Never persisted:
   // enrich_report_core strips it before its output reaches persist_extractions.
   context: schema.maybe(schema.string({ maxLength: MAX_IOC_CONTEXT_LENGTH })),
 });
@@ -118,6 +118,10 @@ const reportArtifactSchema = schema.object({
   context: schema.string({ maxLength: 1_000 }),
 });
 
+/** Shared by the response schema and the enrich_report_core service cap, so the two cannot drift. */
+export const ENRICH_REPORT_CORE_MAX_BEHAVIORS = 100;
+export const ENRICH_REPORT_CORE_MAX_ARTIFACTS = 200;
+
 export const enrichReportCoreResponseSchema = schema.object({
   categories: schema.arrayOf(schema.string(), { maxSize: THREAT_CATEGORIES.length }),
   regions: schema.arrayOf(schema.string(), { maxSize: THREAT_REGIONS.length }),
@@ -142,8 +146,8 @@ export const enrichReportCoreResponseSchema = schema.object({
     deterministic_references: schema.number(),
     deferred_unreviewed: schema.number(),
   }),
-  behaviors: schema.arrayOf(reportBehaviorSchema, { maxSize: 100 }),
-  artifacts: schema.arrayOf(reportArtifactSchema, { maxSize: 200 }),
+  behaviors: schema.arrayOf(reportBehaviorSchema, { maxSize: ENRICH_REPORT_CORE_MAX_BEHAVIORS }),
+  artifacts: schema.arrayOf(reportArtifactSchema, { maxSize: ENRICH_REPORT_CORE_MAX_ARTIFACTS }),
   context: schema.object({
     mode: schema.oneOf([schema.literal('full'), schema.literal('degraded_context')]),
     original_chars: schema.number(),

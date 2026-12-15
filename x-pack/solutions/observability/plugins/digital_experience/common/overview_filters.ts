@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { FilterValue } from './filter_values';
+import type { FilterSelection } from './filters_param';
 import { SESSIONS_LIST_MAX_FACET_LENGTHS, type FacetBucket } from './sessions';
 
 /** The filters of the Overview, in display order. */
@@ -29,8 +29,11 @@ export type OverviewFilterName = (typeof OVERVIEW_FILTER_NAMES)[number];
  */
 export const URL_FILTER_NAMES = ['pageContains'] as const satisfies readonly OverviewFilterName[];
 
-/** The filters that leave some data whole (the HTTP requests, or more), which the Overview notes. */
-export const PAGE_FILTER_NOTE_NAMES = [
+/**
+ * The filters on a page, which read single events: the session summaries keep no URL to match, so
+ * the entry pages leave them out.
+ */
+export const PAGE_FILTER_NAMES = [
   'pageUrl',
   'pageContains',
 ] as const satisfies readonly OverviewFilterName[];
@@ -51,12 +54,8 @@ export type ListedFilterName = Exclude<OverviewFilterName, FreeTextFilterName>;
 export const isFreeTextFilter = (name: OverviewFilterName): name is FreeTextFilterName =>
   FREE_TEXT_FILTER_NAMES.some((freeText) => freeText === name);
 
-/**
- * The selected values of each filter, included or excluded; a filter without any is not applied.
- * Several included values keep the documents with any of them, and the excluded values leave out
- * those with any of them.
- */
-export type OverviewFilters = Partial<Record<OverviewFilterName, FilterValue[]>>;
+/** The selected values of each of the Overview's filters (see `FilterSelection`). */
+export type OverviewFilters = FilterSelection<OverviewFilterName>;
 
 /**
  * What narrows the Overview's data in a request: the filters as one `filters` param (see
@@ -76,7 +75,7 @@ export const OVERVIEW_FILTER_MAX_LENGTHS = {
   os: SESSIONS_LIST_MAX_FACET_LENGTHS.os,
   device: 256,
   country: SESSIONS_LIST_MAX_FACET_LENGTHS.country,
-  appVersion: 256,
+  appVersion: SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion,
   pageUrl: 1024,
   pageContains: 256,
 } as const satisfies Record<OverviewFilterName, number>;

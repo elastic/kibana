@@ -20,6 +20,7 @@ dependsOn:
   - '@kbn/core-http-browser'
   - '@kbn/core-ui-settings-browser'
   - '@kbn/custom-content-common'
+  - '@kbn/data-plugin'
   - '@kbn/data-service'
   - '@kbn/datemath'
   - '@kbn/es-query'
@@ -34,6 +35,7 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/std'
   - '@kbn/core-spaces-common'
+  - '@kbn/liquid-engine'
 tags:
   - shared-browser
   - package

@@ -11,6 +11,7 @@ import { CommandRegistry } from './registry';
 import { limitCommand } from './limit';
 import { dedupCommand } from './dedup';
 import { dropCommand } from './drop';
+import { describeCommand } from './describe';
 import { keepCommand } from './keep';
 import { forkCommand } from './fork';
 import { renameCommand } from './rename';
@@ -47,6 +48,7 @@ import { tsInfoCommand } from './ts_info';
 import { highlightCommand } from './highlight';
 import { denseVectorCommand } from './dense_vector';
 import { fillNullCommand } from './fillnull';
+import { intoCommand } from './into';
 
 const esqlCommandRegistry = new CommandRegistry();
 
@@ -54,6 +56,7 @@ const baseCommands = [
   limitCommand,
   dedupCommand,
   dropCommand,
+  describeCommand,
   forkCommand,
   renameCommand,
   changePointCommand,
@@ -89,6 +92,7 @@ const baseCommands = [
   highlightCommand,
   denseVectorCommand,
   fillNullCommand,
+  intoCommand,
 ];
 
 baseCommands.forEach((command) => {

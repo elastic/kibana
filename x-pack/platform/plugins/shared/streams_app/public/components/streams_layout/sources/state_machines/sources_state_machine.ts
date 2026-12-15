@@ -8,6 +8,7 @@
 import { getPlaceholderFor } from '@kbn/xstate-utils';
 import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
+import { collectUnitComponentIds } from '@kbn/streams-schema';
 import { and, assign, fromPromise, sendTo, setup, stateIn } from 'xstate';
 import type { ActionArgs, ActorRefFrom, AnyActorRef, MachineImplementationsFrom } from 'xstate';
 import {
@@ -33,6 +34,7 @@ import { createSourceId, getAvailableSourceTypes, type SourceEnvironment } from 
 import { notifyUnitUpdated } from '../../notify_unit_updated';
 import { getFormattedError } from '../../../../util/errors';
 import { removeComponentFromPipelines } from '../../../../services/unit_connections';
+import { withReservedComponents } from '../../../../services/unit_pipeline';
 import type { Unit } from '../../../../services/unit_repository';
 import type {
   ConfiguredSource,
@@ -89,6 +91,7 @@ export interface SourceCreationContext {
 
 export interface SourcesStateContext {
   unitDefinition: Unit;
+  persistedUnitDefinition: Unit;
   metadataBySourceId: Record<string, SourceRuntimeMetadata>;
   apiKeysBySourceId: Record<string, SourceApiKey[]>;
   sourceEnvironment: SourceEnvironment;
@@ -100,19 +103,40 @@ export interface SourcesStateContext {
   sourceEnvironmentError?: string;
   selectedSourceId?: string;
   pendingApiKeyId?: string;
+  /** Ids that were on the Map since the last save or load, which Undo and Redo can restore. */
+  reservedIds: readonly string[];
   hasReceivedUnit: boolean;
   parentRef: AnyActorRef;
 }
 
+const getReservedUnitDefinition = ({
+  unitDefinition,
+  persistedUnitDefinition,
+}: Pick<SourcesStateContext, 'unitDefinition' | 'persistedUnitDefinition'>): Unit =>
+  withReservedComponents(unitDefinition, persistedUnitDefinition);
+
 export type SourcesStateEvent =
-  | { type: 'unit.loaded'; unitDefinition: Unit }
+  | {
+      type: 'unit.loaded';
+      unitDefinition: Unit;
+      persistedUnitDefinition?: Unit;
+      reservedIds?: readonly string[];
+    }
+  | { type: 'unit.staged' }
   | { type: 'unit.save.started' }
   | { type: 'unit.save.finished' }
-  | { type: 'unit.persisted'; sourceIds: string[]; unitDefinition: Unit }
+  | {
+      type: 'unit.persisted';
+      sourceIds: string[];
+      unitDefinition: Unit;
+      persistedUnitDefinition?: Unit;
+      reservedIds?: readonly string[];
+    }
   | {
       type: 'unit.persistenceFailed';
       sourceIds: string[];
       unitDefinition: Unit;
+      persistedUnitDefinition?: Unit;
       message: string;
       intent: 'create' | 'delete';
     }
@@ -342,6 +366,8 @@ export const sourcesStateMachine = setup({
       const sourceIds = new Set(getConfiguredSources(event.unitDefinition).map(({ id }) => id));
       return {
         ...sidecars,
+        persistedUnitDefinition: event.persistedUnitDefinition ?? event.unitDefinition,
+        reservedIds: event.reservedIds ?? [],
         hasReceivedUnit: true,
         creationContext: context.creationContext?.createdSource
           ? {
@@ -386,7 +412,10 @@ export const sourcesStateMachine = setup({
       const name = sourceName.trim();
       const id = createSourceId({
         name,
-        existingIds: getUnitSources(context.unitDefinition).map((source) => source.id),
+        existingIds: [
+          ...collectUnitComponentIds(getReservedUnitDefinition(context).unit),
+          ...context.reservedIds,
+        ],
       });
       const unitSource = createUnitSource({
         id,
@@ -617,7 +646,7 @@ export const sourcesStateMachine = setup({
           }
         : {};
     }),
-    storePersistenceError: assign(({ context, event }) => {
+    storePersistenceError: assign(({ event }) => {
       if (event.type !== 'unit.persistenceFailed') {
         return {};
       }
@@ -627,6 +656,7 @@ export const sourcesStateMachine = setup({
       }
       return {
         unitDefinition: event.unitDefinition,
+        persistedUnitDefinition: event.persistedUnitDefinition ?? event.unitDefinition,
         apiKeyError: {
           operation: 'persist' as const,
           sourceId,
@@ -636,7 +666,10 @@ export const sourcesStateMachine = setup({
     }),
     restoreUnitAfterPersistenceFailure: assign(({ context, event }) =>
       event.type === 'unit.persistenceFailed'
-        ? rebuildSourceSidecars(context, event.unitDefinition)
+        ? {
+            ...rebuildSourceSidecars(context, event.unitDefinition),
+            persistedUnitDefinition: event.persistedUnitDefinition ?? event.unitDefinition,
+          }
         : {}
     ),
   },
@@ -645,7 +678,7 @@ export const sourcesStateMachine = setup({
       event.type === 'source.create' &&
       canSubmitSourceForm({
         formData: event.formData,
-        unitDefinition: context.unitDefinition,
+        unitDefinition: getReservedUnitDefinition(context),
         availableSourceTypes: context.availableSourceTypes,
       }),
     isCreatedSource: ({ context, event }) => {
@@ -670,9 +703,17 @@ export const sourcesStateMachine = setup({
       (event.type === 'unit.loaded' || event.type === 'unit.persisted') &&
       Boolean(
         context.selectedSourceId &&
-          !getConfiguredSources(event.unitDefinition).some(
-            ({ id }) => id === context.selectedSourceId
-          )
+        !getConfiguredSources(event.unitDefinition).some(
+          ({ id }) => id === context.selectedSourceId
+        )
+      ),
+    viewsUnsavedSource: ({ context, event }) =>
+      event.type === 'source.view' && !hasSource(context.persistedUnitDefinition, event.sourceId),
+    loadedUnitPersistedViewedSource: ({ context, event }) =>
+      (event.type === 'unit.loaded' || event.type === 'unit.persisted') &&
+      Boolean(
+        context.selectedSourceId &&
+        hasSource(event.persistedUnitDefinition ?? event.unitDefinition, context.selectedSourceId)
       ),
     targetsViewedSource: ({ context, event }) =>
       (event.type === 'apiKey.generate' || event.type === 'apiKey.delete') &&
@@ -690,10 +731,12 @@ export const sourcesStateMachine = setup({
   type: 'parallel',
   context: ({ input }) => ({
     unitDefinition: input.unitDefinition,
+    persistedUnitDefinition: input.unitDefinition,
     metadataBySourceId: input.metadataBySourceId,
     apiKeysBySourceId: input.apiKeysBySourceId ?? {},
     sourceEnvironment: input.sourceEnvironment ?? {},
     availableSourceTypes: getAvailableSourceTypes(input.sourceEnvironment ?? {}),
+    reservedIds: [],
     hasReceivedUnit: false,
     parentRef: input.parentRef,
   }),
@@ -779,6 +822,7 @@ export const sourcesStateMachine = setup({
         },
         persisting: {
           on: {
+            'unit.staged': { target: 'idle', actions: 'clearCreate' },
             'unit.persisted': [
               {
                 guard: 'isCreatedSourceWithEndpoint',
@@ -837,7 +881,10 @@ export const sourcesStateMachine = setup({
     flyout: {
       initial: 'closed',
       on: {
-        'source.view': { target: '.loading', actions: 'selectViewedSource' },
+        'source.view': [
+          { guard: 'viewsUnsavedSource', target: '.unsaved', actions: 'selectViewedSource' },
+          { target: '.loading', actions: 'selectViewedSource' },
+        ],
         'flyout.close': { target: '.closed', actions: 'closeFlyout' },
         'modal.openCreate': { target: '.closed', actions: 'closeFlyout' },
         'source.delete': {
@@ -853,6 +900,21 @@ export const sourcesStateMachine = setup({
       },
       states: {
         closed: {},
+        // A source that is only on the Map has no endpoint, API keys or privileges to load yet.
+        unsaved: {
+          on: {
+            'unit.loaded': {
+              guard: 'loadedUnitPersistedViewedSource',
+              target: 'loading',
+              actions: 'syncLoadedUnit',
+            },
+            'unit.persisted': {
+              guard: 'loadedUnitPersistedViewedSource',
+              target: 'loading',
+              actions: 'syncLoadedUnit',
+            },
+          },
+        },
         loading: {
           invoke: {
             id: 'loadSourceApiKeys',

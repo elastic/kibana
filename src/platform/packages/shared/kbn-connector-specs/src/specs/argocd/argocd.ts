@@ -270,15 +270,15 @@ const normalizeArgoError = (error: unknown): Error => {
       typeof body.message === 'string'
         ? body.message
         : typeof body.error === 'string'
-        ? body.error
-        : undefined;
+          ? body.error
+          : undefined;
     if (message) {
       const code =
         typeof body.code === 'number'
           ? ` (${body.code})`
           : typeof status === 'number'
-          ? ` (${status})`
-          : '';
+            ? ` (${status})`
+            : '';
       return new Error(`Argo CD API error${code}: ${message}`);
     }
   }
@@ -326,8 +326,8 @@ const slimApplication = (app: ArgoApplication) => {
   const sources = app.spec?.sources?.length
     ? app.spec.sources.map(summarizeSource)
     : summarizeSource(app.spec?.source)
-    ? [summarizeSource(app.spec?.source)]
-    : undefined;
+      ? [summarizeSource(app.spec?.source)]
+      : undefined;
 
   return {
     metadata: {
@@ -426,7 +426,7 @@ export const ArgocdConnector: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {
@@ -455,7 +455,7 @@ export const ArgocdConnector: ConnectorSpec = {
               }),
               helpText: i18n.translate('connectorSpecs.argocd.auth.bearerWithTls.caHelpText', {
                 defaultMessage:
-                  'Paste the PEM-encoded certificate authority used to verify the Argo CD server. Leave empty to rely on the system trust store or to disable verification.',
+                  'Upload the PEM-encoded certificate authority used to verify the Argo CD server. Leave empty to rely on the system trust store or to disable verification.',
               }),
             },
             verificationMode: {

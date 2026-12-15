@@ -17,11 +17,17 @@ import type { DetectionSignal } from '../../common/detection_signal';
 import { NIGHTSHIFT_DETECTION_TIERED_FEATURES } from '../../common/constants';
 import { module } from '..';
 import { AvailabilityService } from '../lib/availability/availability_service';
+import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
+import { DependencyMap } from '../lib/dependency_map/tokens';
+import { AccountScope } from '../lib/engine/account_scope';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
 import { ScopedTickRunner } from '../lib/engine/scoped_tick_runner';
 import { ScopedReconcileRunner } from '../lib/reconcile/scoped_reconcile_runner';
 import { SpaceReconcileLock } from '../lib/reconcile/space_reconcile_lock';
+import { getStrategyTag, MANAGED_RULE_TAG } from '../lib/rules/rule_identity';
+import { MaxRunsPerMinute } from '../lib/rules/tokens';
+import { EngineHealthService } from '../lib/health/engine_health_service';
 import { DetectionAccountService } from '../lib/service_account/detection_account';
 import { DetectionSetupService } from '../lib/service_account/setup_service';
 import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
@@ -44,14 +50,19 @@ function createContainer() {
   container.bind(CoreSetup('savedObjects')).toConstantValue(coreSetup.savedObjects);
   container.bind(CoreStart('savedObjects')).toConstantValue(core.savedObjects);
   container.bind(CoreStart('elasticsearch')).toConstantValue(core.elasticsearch);
+  container.bind(CoreStart('dataStreams')).toConstantValue(core.dataStreams);
+  container.bind(CoreSetup('dataStreams')).toConstantValue(coreSetup.dataStreams);
   container.bind(CoreStart('featureFlags')).toConstantValue(core.featureFlags);
   container.bind(Logger).toConstantValue(loggingSystemMock.createLogger());
   container.bind(CoreStart('pricing')).toConstantValue(core.pricing);
   container.bind(CoreStart('security')).toConstantValue(core.security);
   container.bind(CoreSetup('security')).toConstantValue(coreSetup.security);
-  container
-    .bind(PluginInitializer('env'))
-    .toConstantValue(coreMock.createPluginInitializerContext().env);
+  const initializerContext = coreMock.createPluginInitializerContext({
+    enabled: true,
+    rules: { maxRunsPerMinute: 123 },
+  });
+  container.bind(PluginInitializer('env')).toConstantValue(initializerContext.env);
+  container.bind(PluginInitializer('config')).toConstantValue(initializerContext.config);
   container.bind(Request).toConstantValue(httpServerMock.createKibanaRequest());
   const createSignalEvent = jest.fn().mockResolvedValue({ group_hash: 'hash' });
   const alerting = {
@@ -76,6 +87,17 @@ function createContainer() {
     getKnowledgeIndicatorReader: () => ({
       listQueries: async () => [],
       listFeatures: async () => [],
+    }),
+    getTopologySnapshotReader: () => ({
+      get: async () => ({
+        built_at: '2026-01-01T00:00:00.000Z',
+        source_ids: [],
+        nodes: [],
+        edges: [],
+        node_count: 0,
+        edge_count: 0,
+        truncated: false,
+      }),
     }),
   });
   container.bind(PluginStart('workflowsExtensions')).toConstantValue({});
@@ -104,7 +126,10 @@ describe('module', () => {
   it('resolves every token the module binds and registers the pricing feature', () => {
     const { container, core, coreSetup } = createContainer();
 
+    // The rule budget comes from the plugin config, not from a constant in the binding.
+    expect(container.get(MaxRunsPerMinute)).toBe(123);
     container.get(AvailabilityService);
+    expect(container.get(DependencyMapCache)).toBe(container.get(DependencyMapCache));
     container.get(StrategyCatalog);
     container.get(DetectionSignalStore);
     container.get(DetectionStateClient);
@@ -116,6 +141,7 @@ describe('module', () => {
     container.get(SpaceSetupLock);
     container.get(ScopedReconcileRunner);
     container.get(SpaceReconcileLock);
+    container.get(EngineHealthService);
     container.getAll(OnStart);
     container.getAll(OnSetup).forEach((onSetup) => onSetup(container));
 
@@ -133,10 +159,31 @@ describe('module', () => {
     );
   });
 
+  it('resolves the dependency map in a forked scope, over the cache the module shares', async () => {
+    const { container, core } = createContainer();
+    core.dataStreams.initializeClient.mockResolvedValue({ create: jest.fn() } as never);
+
+    const edges = await container.get(AccountScope).run({
+      accountRequest: httpServerMock.createKibanaRequest(),
+      spaceId: 'default',
+      runId: 'map-run',
+      // No source is listed, so the map is unavailable, which reaches the cache and the lister.
+      fn: (scope) => scope.get(DependencyMap).edgesOf({ service: 'web', sourceId: 'src-1' }),
+    });
+
+    expect(edges).toEqual({ edges: [], coverage: 'unavailable' });
+    expect(container.get(DependencyMapCache).get('default', 'src-1')).toEqual(
+      expect.objectContaining({ unlisted: true })
+    );
+  });
+
   // The runner is bound in a scope forked per tick, which no route test reaches, so this is where a
   // missing token between the runner and the module shows up.
-  it('runs a tick through a forked scope', async () => {
-    const { container } = createContainer();
+  /** A container that runs ticks through the real scope, with the given lock and a stored-entries spy. */
+  const createTickContainer = async (lock: Pick<SpaceRunLock, 'run'>) => {
+    const { container, core } = createContainer();
+    const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
+    core.dataStreams.initializeClient.mockResolvedValue({ create } as never);
     jest
       .spyOn(container.get(AvailabilityService), 'getUnavailableReason')
       .mockResolvedValue(undefined);
@@ -146,26 +193,97 @@ describe('module', () => {
       .toConstantValue(
         new DetectionStateClient(new InMemorySavedObjectsRepository().asRepository())
       );
-    // The real lock writes to Elasticsearch; this test is about the scope, not the lock.
+    // The real lock writes to Elasticsearch; these tests are about the scope, not the lock.
     await container.unbind(SpaceRunLock);
-    const lock: Pick<SpaceRunLock, 'run'> = {
-      run: async ({ callback }) => ({ ran: true, result: await callback() }),
-    };
     container.bind(SpaceRunLock).toConstantValue(lock as unknown as SpaceRunLock);
 
-    const result = await container.get(ScopedTickRunner).run({
-      accountRequest: httpServerMock.createKibanaRequest(),
-      spaceId: 'default',
-      skipBacklog: false,
-      abortSignal: new AbortController().signal,
+    const onRunnerStart = jest.fn();
+    const runTick = () =>
+      container.get(ScopedTickRunner).run({
+        accountRequest: httpServerMock.createKibanaRequest(),
+        spaceId: 'default',
+        runId: 'tick-run',
+        skipBacklog: false,
+        abortSignal: new AbortController().signal,
+        onRunnerStart,
+      });
+
+    return { runTick, create, onRunnerStart };
+  };
+
+  it('runs a tick through a forked scope', async () => {
+    const { runTick, create, onRunnerStart } = await createTickContainer({
+      run: async ({ callback }) => ({ ran: true, result: await callback() }),
     });
 
-    expect(result).toMatchObject({ status: 'completed', strategies: [] });
+    const result = await runTick();
+
+    // The route stores no summary of a failure after this call, since the runner stores its own. It
+    // has to come before the runner's first write, or a runner failure would also count as refused.
+    expect(onRunnerStart).toHaveBeenCalledTimes(1);
+    expect(onRunnerStart.mock.invocationCallOrder[0]).toBeLessThan(
+      create.mock.invocationCallOrder[0]
+    );
+
+    // Known failures is due on a first tick and finds nothing: no managed rule, no knowledge.
+    expect(result).toMatchObject({
+      status: 'completed',
+      strategies: [expect.objectContaining({ id: 'known_failures', signals: 0, notes: [] })],
+    });
+    // A failed strategy also stores nothing and leaves no note; only `error` tells them apart.
+    expect(result).not.toHaveProperty('strategies.0.error');
+    // The tick's entries carry the run id it answers with, the one the activity log is queried by.
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documents: [
+          expect.objectContaining({ step: 'generate', run_id: result.run_id }),
+          expect.objectContaining({ step: 'write', run_id: result.run_id }),
+        ],
+      })
+    );
+  });
+
+  it('stores what a tick recorded when the tick throws', async () => {
+    const { runTick, create } = await createTickContainer({
+      run: async ({ callback }) => {
+        await callback();
+        throw new Error('the lock was lost');
+      },
+    });
+
+    await expect(runTick()).rejects.toThrow('the lock was lost');
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documents: [
+          expect.objectContaining({ step: 'generate' }),
+          expect.objectContaining({ step: 'write' }),
+        ],
+      })
+    );
   });
 
   // Same reason as the tick: the reconciler and its rule reader are bound in the fork.
   it('reconciles rules through a forked scope and reports a strategy whose resources fail', async () => {
-    const { container } = createContainer();
+    const { container, core, alerting } = createContainer();
+    const create = jest.fn().mockResolvedValue({ errors: false, items: [] });
+    core.dataStreams.initializeClient.mockResolvedValue({ create } as never);
+    // A rule of a strategy that is gone: nobody wants it, so it is deleted.
+    jest.mocked(alerting.getRulesClientWithRequestInSpace).mockResolvedValue({
+      findRules: async () => ({
+        items: [
+          {
+            id: 'orphan',
+            enabled: true,
+            schedule: { every: '5m' },
+            created_at: '2026-11-13T10:00:00.000Z',
+            metadata: { name: 'Gone: orphan', tags: [MANAGED_RULE_TAG, getStrategyTag('gone')] },
+          },
+        ],
+        total: 1,
+      }),
+      bulkDeleteRules: async () => ({ affected_count: 1, errors: [] }),
+    } as never);
     // Reported, the reconciler keeps the strategy's rules; dropped, it would delete them all.
     container.bind(DetectionStrategy).toConstantValue({
       descriptor: {
@@ -197,9 +315,20 @@ describe('module', () => {
     expect(result).toMatchObject({
       status: 'completed',
       created: 0,
+      deleted: 1,
       failures: [],
       strategy_errors: [{ strategy: 'flaky', message: 'knowledge unreadable' }],
     });
+    // The reconciliation's entries are flushed once it is done, under the run id it answers with.
+    const runId = result.status === 'completed' ? result.run_id : undefined;
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        documents: [
+          expect.objectContaining({ action: 'strategy_error', strategy: 'flaky', run_id: runId }),
+          expect.objectContaining({ action: 'deleted', rule_id: 'orphan', run_id: runId }),
+        ],
+      })
+    );
   });
 
   it('gives every tick scope the signal store of its own request', async () => {

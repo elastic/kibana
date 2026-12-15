@@ -11,9 +11,10 @@ import fsPromises from 'node:fs/promises';
 import type { ManagedWorker, ManagedWorkerOptions } from '@kbn/core-threads-server-internal';
 import { createManagedWorker } from '@kbn/core-threads-server-internal';
 import { loggerMock } from '@kbn/logging-mocks';
-import { EventLoopWatchdog } from './event_loop_watchdog';
+import { EventLoopWatchdog, type EventLoopWatchdogParams } from './event_loop_watchdog';
+import { uninstallExecutionContextReader } from './execution_context_reader';
 import type { WatchdogWorkerData } from './types';
-import { HEARTBEAT_INTERVAL_MS, Slot, WATCHDOG_WORKER_NAME } from './constants';
+import { CONTEXT_READER_KEY, HEARTBEAT_INTERVAL_MS, Slot, WATCHDOG_WORKER_NAME } from './constants';
 import { PROFILING_DIR_MAX_LENGTH } from './sanitize';
 
 jest.mock('@kbn/core-threads-server-internal', () => ({ createManagedWorker: jest.fn() }));
@@ -41,18 +42,20 @@ describe('EventLoopWatchdog', () => {
   const options = () => createWorker.mock.calls[0][0] as ManagedWorkerOptions<WatchdogWorkerData>;
   const slots = (call = 0) =>
     new BigInt64Array(
-      (
-        createWorker.mock.calls[call][0] as ManagedWorkerOptions<WatchdogWorkerData>
-      ).workerData!.shared
+      (createWorker.mock.calls[call][0] as ManagedWorkerOptions<WatchdogWorkerData>).workerData!
+        .shared
     );
-  const create = ({ diagnosticDir }: { diagnosticDir?: string } = profiling) =>
+  const create = (
+    { diagnosticDir }: { diagnosticDir?: string } = profiling,
+    overrides: Partial<EventLoopWatchdogParams> = {}
+  ) =>
     new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 300, running: 200 },
-      statsIntervalMs: 600_000,
       logging,
       profiling: { ...profiling, diagnosticDir },
       workerEntry: '/entry.js',
+      ...overrides,
     });
 
   beforeEach(() => {
@@ -83,7 +86,6 @@ describe('EventLoopWatchdog', () => {
       workerData: {
         shared: expect.any(SharedArrayBuffer),
         thresholdsMs: { starting: 300, running: 200 },
-        statsIntervalMs: 600_000,
         logging,
         profiling,
       },
@@ -96,7 +98,6 @@ describe('EventLoopWatchdog', () => {
     new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 200, running: 200 },
-      statsIntervalMs: 600_000,
       logging,
       profiling,
     }).start();
@@ -195,6 +196,34 @@ describe('EventLoopWatchdog', () => {
     expect(slots(1)[Slot.profiling]).toBe(1n);
   });
 
+  it('writes the initial startAfter to the shared slots before the worker starts', () => {
+    create().start();
+    expect(slots()[Slot.startAfterStarting]).toBe(30_000n);
+    expect(slots()[Slot.startAfterRunning]).toBe(30_000n);
+  });
+
+  it('updates startAfter without restarting the worker', () => {
+    const watchdog = create();
+    watchdog.start();
+    watchdog.setStartAfter({ starting: 5_000, running: 1_000 });
+    expect(slots()[Slot.startAfterStarting]).toBe(5_000n);
+    expect(slots()[Slot.startAfterRunning]).toBe(1_000n);
+    expect(createWorker).toHaveBeenCalledTimes(1);
+  });
+
+  it('carries startAfter over to a worker started later', async () => {
+    const watchdog = create();
+    watchdog.setStartAfter({ starting: 5_000, running: 1_000 });
+    watchdog.start();
+    const stopped = watchdog.stop();
+    watchdog.setStartAfter({ starting: 4_000, running: 2_000 });
+    resolveStop();
+    await stopped;
+    watchdog.start();
+    expect(slots(1)[Slot.startAfterStarting]).toBe(4_000n);
+    expect(slots(1)[Slot.startAfterRunning]).toBe(2_000n);
+  });
+
   describe('profiling log line', () => {
     const ON = 'Event loop watchdog profiling on for this node. Profile directory: /diag';
     const OFF = 'Event loop watchdog profiling off for this node';
@@ -245,6 +274,80 @@ describe('EventLoopWatchdog', () => {
       expect(profilingLines()).toEqual([ON, OFF]);
       resolveStop();
       await stopped;
+    });
+  });
+
+  describe('execution context sampling', () => {
+    const task = { type: 'task manager', name: 'run alerting:example', id: 'task-1' };
+    const readExecutionContext = () => task;
+    const reader = () => Reflect.get(globalThis, Symbol.for(CONTEXT_READER_KEY));
+
+    // A test that leaves its watchdog running leaves the reader too.
+    afterEach(() => uninstallExecutionContextReader());
+
+    const ON = 'Event loop watchdog execution context sampling on';
+    const OFF = 'Event loop watchdog execution context sampling off';
+    const samplingLines = () =>
+      logger.info.mock.calls
+        .map(([message]) => message)
+        .filter((message) => String(message).includes('execution context sampling'));
+
+    it('starts with sampling off and no reader installed', () => {
+      create(profiling, { readExecutionContext }).start();
+      expect(slots()[Slot.contextSampling]).toBe(0n);
+      expect(reader()).toBeUndefined();
+      expect(samplingLines()).toEqual([]);
+    });
+
+    it('turns sampling on and off without restarting the worker', () => {
+      const watchdog = create(profiling, { readExecutionContext });
+      watchdog.start();
+      watchdog.setContextSampling(true);
+      expect(slots()[Slot.contextSampling]).toBe(1n);
+      expect(reader()()).toEqual(task);
+      watchdog.setContextSampling(true);
+      watchdog.setContextSampling(false);
+      expect(slots()[Slot.contextSampling]).toBe(0n);
+      expect(reader()).toBeUndefined();
+      expect(samplingLines()).toEqual([ON, OFF]);
+      expect(createWorker).toHaveBeenCalledTimes(1);
+      expect(worker.stop).not.toHaveBeenCalled();
+    });
+
+    it("leaves sampling off when it can't read the execution context", () => {
+      const watchdog = create();
+      watchdog.start();
+      watchdog.setContextSampling(true);
+      expect(slots()[Slot.contextSampling]).toBe(0n);
+      expect(reader()).toBeUndefined();
+      expect(samplingLines()).toEqual([]);
+    });
+
+    it('removes the reader when the worker stops', async () => {
+      const watchdog = create(profiling, { readExecutionContext });
+      watchdog.start();
+      watchdog.setContextSampling(true);
+      const stopped = watchdog.stop();
+      expect(reader()).toBeUndefined();
+      expect(samplingLines()).toEqual([ON, OFF]);
+      resolveStop();
+      await stopped;
+    });
+
+    it('carries sampling over to a worker started later', async () => {
+      const watchdog = create(profiling, { readExecutionContext });
+      watchdog.setContextSampling(true);
+      expect(reader()).toBeUndefined();
+      expect(samplingLines()).toEqual([]);
+      watchdog.start();
+      expect(slots()[Slot.contextSampling]).toBe(1n);
+      const stopped = watchdog.stop();
+      resolveStop();
+      await stopped;
+      watchdog.start();
+      expect(slots(1)[Slot.contextSampling]).toBe(1n);
+      expect(reader()()).toEqual(task);
+      expect(samplingLines()).toEqual([ON, OFF, ON]);
     });
   });
 
@@ -406,7 +509,6 @@ describe('EventLoopWatchdog', () => {
     new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 200, running: 200 },
-      statsIntervalMs: 600_000,
       logging: { ...logging, format: undefined },
       profiling,
       workerEntry: '/entry.js',
@@ -416,17 +518,19 @@ describe('EventLoopWatchdog', () => {
     );
   });
 
-  it('warns when its logger level hides the stats log line', () => {
-    new EventLoopWatchdog({
+  it('warns when profiling turns on and its logger level hides the profile log lines without a file', () => {
+    const watchdog = new EventLoopWatchdog({
       logger,
       thresholdsMs: { starting: 200, running: 200 },
-      statsIntervalMs: 600_000,
       logging: { ...logging, level: 'warn' },
       profiling,
       workerEntry: '/entry.js',
-    }).start();
+    });
+    watchdog.start();
+    expect(logger.warn).not.toHaveBeenCalled();
+    watchdog.setProfiling(true);
     expect(logger.warn).toHaveBeenCalledWith(
-      'Event loop watchdog stats log lines are off: logger [metrics.event_loop_watchdog] has level [warn], and they are written at [info]'
+      'Event loop watchdog profile log lines without a file are off: logger [metrics.event_loop_watchdog] has level [warn], and they are written at [info]'
     );
   });
 
@@ -436,7 +540,6 @@ describe('EventLoopWatchdog', () => {
       new EventLoopWatchdog({
         logger,
         thresholdsMs: { starting: 200, running: 200 },
-        statsIntervalMs: 600_000,
         logging: { ...logging, level },
         profiling,
         workerEntry: '/entry.js',

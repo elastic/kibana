@@ -116,3 +116,5 @@ EOF
 Add one `--label` flag per label.
 
 Always include the type label (`bug` or `enhancement`) plus all validated labels. Report the new issue URL to the user when done.
+
+To file it as a sub-issue, add `--parent <number>`.

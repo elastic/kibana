@@ -13,10 +13,12 @@
   ],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/elastic-apps-common",
     "@kbn/dev-cli-runner",
     "@kbn/share-plugin",
     "@kbn/deeplinks-observability",
     "@kbn/nightshift-decision-trees",
+    "@kbn/nightshift-investigation-evaluators",
     "@kbn/config",
     "@kbn/config-schema",
     "@kbn/core",
@@ -88,6 +90,7 @@
     "@kbn/core-security-server",
     "@kbn/evals",
     "@kbn/dev-cli-errors",
+    "@kbn/dev-utils",
     "@kbn/repo-info",
     "@kbn/setup-node-env",
     "@kbn/user-profile-components"

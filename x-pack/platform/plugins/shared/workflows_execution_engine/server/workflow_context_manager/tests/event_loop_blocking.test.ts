@@ -14,8 +14,8 @@ import type {
   StackFrame,
   WorkflowYaml,
 } from '@kbn/workflows';
-import type { AtomicGraphNode } from '@kbn/workflows/graph';
 import { WorkflowGraph } from '@kbn/workflows/graph';
+import { executionIoId } from '@kbn/workflows/server';
 import { mockContextDependencies } from '../../execution_functions/__mock__/context_dependencies';
 import { WorkflowTemplatingEngine } from '../../templating_engine';
 import type { StepIoService } from '../step_io_service';
@@ -142,21 +142,20 @@ const createBroaderSurfaceContainer = () => {
         name: 'renderCombinedPayload',
         type: 'console',
         with: {
-          message: '{{ steps.fetchCaseA.output.case.title }}',
+          message:
+            '{{ steps.fetchCaseA.output.case.title }} {{ steps.fetchCaseB.output.case.title }} {{ steps.fetchCaseC.output.case.title }}',
         },
       } as ConnectorStep,
     ],
   };
 
-  const node: AtomicGraphNode = {
-    id: 'renderCombinedPayload',
-    type: 'atomic',
-    stepId: 'renderCombinedPayload',
-    stepType: 'console',
-    configuration: {},
-  };
-
   const workflowExecutionGraph = WorkflowGraph.fromWorkflowDefinition(workflow);
+  const node = workflowExecutionGraph
+    .getAllNodes()
+    .find((candidate) => candidate.stepId === 'renderCombinedPayload');
+  if (!node) {
+    throw new Error('renderCombinedPayload node missing');
+  }
   const workflowExecutionState: WorkflowExecutionState = {} as WorkflowExecutionState;
   workflowExecutionState.getWorkflowExecution = jest.fn().mockReturnValue({
     scopeStack: [] as StackFrame[],
@@ -179,6 +178,8 @@ const createBroaderSurfaceContainer = () => {
     });
   workflowExecutionState.getStepExecution = jest.fn().mockReturnValue(undefined);
   workflowExecutionState.getAllStepExecutions = jest.fn().mockReturnValue([]);
+  workflowExecutionState.getDataSetStepExecutions = jest.fn().mockReturnValue([]);
+  workflowExecutionState.getDataSetStepExecutionCount = jest.fn().mockReturnValue(0);
 
   const esClient = {
     search: jest.fn(),
@@ -195,29 +196,21 @@ const createBroaderSurfaceContainer = () => {
     return actualRender(obj, context);
   });
 
-  // IO maps live entirely in the service mock now (state holds metadata only).
   const stepIoService = {
-    hasEvictedOutputs: jest.fn().mockReturnValue(false),
-    prepareForRead: jest.fn().mockResolvedValue(undefined),
-    releaseReadPins: jest.fn(),
-    releaseTransientlyRehydratedOutputs: jest.fn(),
-    getStepInput: jest.fn().mockReturnValue(undefined),
-    getStepOutput: jest.fn(
-      (id: string) =>
-        (largeStepOutputs as Record<string, unknown>)[id as keyof typeof largeStepOutputs]
-    ),
-    getStepError: jest.fn().mockReturnValue(undefined),
-    getLatestStepIO: jest.fn((stepId: string) => {
-      if (stepId in largeStepOutputs) {
-        return {
-          input: undefined,
-          output: largeStepOutputs[stepId as keyof typeof largeStepOutputs],
-          error: undefined,
-        };
+    readBatch: jest.fn(
+      async (refs: ReadonlyArray<{ executionId: string; type: 'input' | 'output' }>) => {
+        const values = new Map<string, unknown>();
+        for (const ref of refs) {
+          const output = largeStepOutputs[ref.executionId as keyof typeof largeStepOutputs];
+          if (ref.type === 'output' && output) {
+            values.set(executionIoId('output', ref.executionId), output);
+          }
+        }
+        return values;
       }
-      return undefined;
-    }),
-    getDataSetVariables: jest.fn((): Record<string, unknown> => ({})),
+    ),
+    write: jest.fn(),
+    getOutputSizeStats: jest.fn(() => ({ totalBytes: 0, stepCount: 0 })),
   } as unknown as StepIoService;
 
   const contextManager = new WorkflowContextManager({
@@ -241,8 +234,9 @@ const createBroaderSurfaceContainer = () => {
 };
 
 describe('WorkflowContextManager post-fix regressions', () => {
-  it('narrows the render context to referenced paths only, excluding heavy predecessor fields', () => {
+  it('narrows the render context to referenced paths only, excluding heavy predecessor fields', async () => {
     const { contextManager, renderSpy, largeStepOutputs } = createBroaderSurfaceContainer();
+    await contextManager.prepareContext();
 
     const rendered = contextManager.renderValueAccordingToContext(createLightweightRenderPayload());
 
@@ -271,8 +265,9 @@ describe('WorkflowContextManager post-fix regressions', () => {
     expect(narrowedSize * 100).toBeLessThan(fullStepsSize);
   });
 
-  it('reuses the same narrowed context shape across repeated lightweight renders', () => {
+  it('reuses the same narrowed context shape across repeated lightweight renders', async () => {
     const { contextManager, renderSpy } = createBroaderSurfaceContainer();
+    await contextManager.prepareContext();
 
     for (let index = 0; index < 5; index++) {
       contextManager.renderValueAccordingToContext(createLightweightRenderPayload());

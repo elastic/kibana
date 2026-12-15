@@ -24,6 +24,7 @@ import { IAC_FEDERATED_IDENTITY_WORKFLOW } from '../../../common/types/rest_spec
 import { PROVISIONING_CALLBACK_TOKEN_HEADER } from '../../../common/constants';
 import type { CloudConnectorCallback } from '../../../common/types/models/provisioning_callback';
 import {
+  reportIacProvisionerCallbackUnavailable,
   reportIacProvisionerRenderCompleted,
   reportIacProvisionerRenderRequested,
 } from '../../services/telemetry/iac_provisioner_telemetry';
@@ -65,7 +66,7 @@ const mockedGetAvailability = jest.mocked(getProvisioningCallbackAvailability);
 const buildContext = () =>
   ({
     fleet: Promise.resolve({ internalSoClient: {} }),
-  } as any);
+  }) as any;
 
 const buildRequest = (body: Record<string, unknown>) =>
   httpServerMock.createKibanaRequest({ body });
@@ -470,6 +471,11 @@ const mockedAppContext = jest.mocked(appContextService);
 const PAYLOAD = {
   role_arn: 'arn:aws:iam::123456789012:role/ElasticWorkloadIdentity-abc',
   stack_arn: 'arn:aws:cloudformation:us-east-1:123456789012:stack/elastic/uuid-1',
+  origin_proof: {
+    region: 'us-east-1',
+    headers: { Authorization: 'AWS4-HMAC-SHA256 ...', 'x-elastic-callback-id': 'cb-1' },
+    body: 'Action=GetCallerIdentity&Version=2011-06-15',
+  },
 };
 
 const ITEM: CloudConnectorCallback = {
@@ -483,7 +489,7 @@ const ITEM: CloudConnectorCallback = {
 };
 
 const realmUser = () =>
-  ({ username: 'elastic', authentication_type: 'realm' } as unknown as AuthenticatedUser);
+  ({ username: 'elastic', authentication_type: 'realm' }) as unknown as AuthenticatedUser;
 
 const buildCallbackContext = (spaceId = 'default') =>
   ({
@@ -491,7 +497,7 @@ const buildCallbackContext = (spaceId = 'default') =>
       spaceId,
       internalSoClient: {},
     }),
-  } as any);
+  }) as any;
 
 describe('Provisioning callback handlers', () => {
   let response: ReturnType<typeof httpServerMock.createResponseFactory>;
@@ -540,10 +546,39 @@ describe('Provisioning callback handlers', () => {
       });
     });
 
+    it('reports nothing when the callback is available', async () => {
+      await getProvisioningCallbackAvailabilityHandler(
+        buildCallbackContext(),
+        httpServerMock.createKibanaRequest(),
+        response
+      );
+
+      expect(reportIacProvisionerCallbackUnavailable).not.toHaveBeenCalled();
+    });
+
+    it('reports why the callback is not available, by code', async () => {
+      mockedGetAvailability.mockReturnValue({
+        available: false,
+        reasonCode: 'no_public_url',
+        reason: 'Kibana has no public URL: server.publicBaseUrl is not set.',
+      });
+
+      await getProvisioningCallbackAvailabilityHandler(
+        buildCallbackContext(),
+        httpServerMock.createKibanaRequest(),
+        response
+      );
+
+      expect(reportIacProvisionerCallbackUnavailable).toHaveBeenCalledWith({
+        reason: 'no_public_url',
+      });
+    });
+
     it('returns the reason when the callback is not available', async () => {
       mockedGetAvailability.mockReturnValue({
         available: false,
         kibanaUrl: 'http://kb.example.com',
+        reasonCode: 'not_https',
         reason:
           'The public Kibana URL http://kb.example.com is not https. CloudFormation only accepts an https callback URL.',
       });
@@ -640,6 +675,24 @@ describe('Provisioning callback handlers', () => {
         identity: {},
       });
       expect(response.ok).toHaveBeenCalledWith({ body: { item: ITEM, token: 'tok-1' } });
+    });
+
+    it('passes the launch surface to the record, apart from the identity', async () => {
+      getCurrentUser.mockReturnValue(realmUser());
+      mockedService.create.mockResolvedValue({ item: ITEM, token: 'tok-1' });
+      const request = httpServerMock.createKibanaRequest({
+        body: { provider: 'aws', surface: 'package_policy_editor', connector_name: 'my-identity' },
+      });
+
+      await createProvisioningCallbackHandler(buildCallbackContext(), request, response);
+
+      expect(mockedService.create).toHaveBeenCalledWith(soClient, {
+        provider: 'aws',
+        createdBy: 'elastic',
+        spaceId: 'default',
+        surface: 'package_policy_editor',
+        identity: { connector_name: 'my-identity' },
+      });
     });
 
     it('passes the name, account type and template details to the record', async () => {
@@ -851,6 +904,24 @@ describe('Provisioning callback handlers', () => {
       mockedService.receive.mockResolvedValue({ outcome: 'invalid', message: 'mismatch' });
       await receive(withToken);
       expect(response.badRequest).toHaveBeenCalledWith({ body: { message: 'mismatch' } });
+    });
+
+    it('answers 401 without the reason when the proof of the sending account does not verify, and logs the reason', async () => {
+      const logger = loggingSystemMock.createLogger();
+      mockedAppContext.getLogger.mockReturnValue(logger);
+      mockedService.receive.mockResolvedValue({
+        outcome: 'unverified',
+        reason: 'account_mismatch',
+      });
+
+      await receive(withToken);
+
+      expect(response.unauthorized).toHaveBeenCalledWith({
+        body: { message: 'The report was not signed from the account of what it reports' },
+      });
+      expect(loggingSystemMock.collect(logger).info).toEqual([
+        ['Provisioning callback report [id=cb-1] outcome=unverified reason=account_mismatch'],
+      ]);
     });
   });
 });

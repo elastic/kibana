@@ -11,16 +11,23 @@ import type { KibanaRequest, ElasticsearchClient, Logger } from '@kbn/core/serve
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { RawConnector } from '@kbn/inference-common';
 import {
+  COMPLETION_TASK_TYPE,
   createInferenceRequestError,
   InferenceConnectorType,
   type InferenceConnector,
 } from '@kbn/inference-common';
 import type { ActionsClientProvider } from '../types';
-import { getConnectorList } from './get_connector_list';
+import { getConnectorList, type GetConnectorListFilter } from './get_connector_list';
 
 type GetActionsClient = () => Promise<PublicMethodsOf<ActionsClient>>;
 
 const isForbiddenError = (e: unknown): boolean => isBoom(e) && e.output.statusCode === 403;
+
+const createConnectorNotFoundError = (connectorId: string) =>
+  createInferenceRequestError(
+    `No connector or inference endpoint found for ID '${connectorId}'`,
+    404
+  );
 
 /**
  * Lists raw stack connectors for alias resolution. Stack connectors being unavailable
@@ -59,13 +66,11 @@ const getRawStackConnectors = async (
 const findConnectorById = async ({
   connectorId,
   connectors,
-  getActionsClient,
-  logger,
+  listRawStackConnectors,
 }: {
   connectorId: string;
   connectors: InferenceConnector[];
-  getActionsClient: GetActionsClient;
-  logger: Logger;
+  listRawStackConnectors: () => Promise<RawConnector[]>;
 }): Promise<InferenceConnector | undefined> => {
   const match = connectors.find((c) => c.connectorId === connectorId);
   if (match) {
@@ -75,7 +80,7 @@ const findConnectorById = async ({
   // The requested ID may belong to a stack `.inference` connector whose underlying inference
   // endpoint was already returned in the list under `inferenceId`. Look up the raw stack
   // connector to resolve the alias.
-  const rawStackConnectors = await getRawStackConnectors(getActionsClient, logger);
+  const rawStackConnectors = await listRawStackConnectors();
   const stackConnector = rawStackConnectors.find((c) => c.id === connectorId);
   if (stackConnector?.actionTypeId === InferenceConnectorType.Inference) {
     const inferenceId = stackConnector.config?.inferenceId as string | undefined;
@@ -86,6 +91,14 @@ const findConnectorById = async ({
 
   return undefined;
 };
+
+interface GetConnectorByIdOptions extends GetConnectorListFilter {
+  actions: ActionsClientProvider;
+  request: KibanaRequest;
+  connectorId: string;
+  esClient: ElasticsearchClient;
+  logger: Logger;
+}
 
 /**
  * Retrieves a connector or inference endpoint given the provided `connectorId`.
@@ -100,29 +113,66 @@ export const getConnectorById = async ({
   request,
   esClient,
   logger,
-}: {
-  actions: ActionsClientProvider;
-  request: KibanaRequest;
-  connectorId: string;
-  esClient: ElasticsearchClient;
-  logger: Logger;
-}): Promise<InferenceConnector> => {
-  const connectors = await getConnectorList({ actions, request, esClient, logger });
+  taskType,
+}: GetConnectorByIdOptions): Promise<InferenceConnector> => {
+  const connectors = await getConnectorList({ actions, request, esClient, logger, taskType });
 
-  const result = await findConnectorById({
-    connectorId,
-    connectors,
-    getActionsClient: () => actions.getActionsClientWithRequest(request),
-    logger,
-  });
+  const result =
+    taskType && taskType !== COMPLETION_TASK_TYPE
+      ? connectors.find((connector) => connector.connectorId === connectorId)
+      : await findConnectorById({
+          connectorId,
+          connectors,
+          listRawStackConnectors: () =>
+            getRawStackConnectors(() => actions.getActionsClientWithRequest(request), logger),
+        });
   if (result) {
     return result;
   }
 
-  throw createInferenceRequestError(
-    `No connector or inference endpoint found for ID '${connectorId}'`,
-    404
-  );
+  throw createConnectorNotFoundError(connectorId);
+};
+
+/**
+ * Retrieves the connectors or inference endpoints for several IDs, listing connectors and raw
+ * stack connectors at most once. IDs that match nothing are left out of the returned map.
+ */
+export const getConnectorsByIds = async ({
+  connectorIds,
+  actions,
+  request,
+  esClient,
+  logger,
+}: {
+  connectorIds: string[];
+  actions: ActionsClientProvider;
+  request: KibanaRequest;
+  esClient: ElasticsearchClient;
+  logger: Logger;
+}): Promise<Map<string, InferenceConnector>> => {
+  if (connectorIds.length === 0) {
+    return new Map();
+  }
+
+  const connectors = await getConnectorList({ actions, request, esClient, logger });
+
+  let rawStackConnectorsPromise: Promise<RawConnector[]> | undefined;
+  const listRawStackConnectors = () => {
+    rawStackConnectorsPromise ??= getRawStackConnectors(
+      () => actions.getActionsClientWithRequest(request),
+      logger
+    );
+    return rawStackConnectorsPromise;
+  };
+
+  const connectorsById = new Map<string, InferenceConnector>();
+  for (const connectorId of new Set(connectorIds)) {
+    const connector = await findConnectorById({ connectorId, connectors, listRawStackConnectors });
+    if (connector) {
+      connectorsById.set(connectorId, connector);
+    }
+  }
+  return connectorsById;
 };
 
 /**
@@ -148,15 +198,11 @@ export const getConnectorByIdWithoutClientRequest = async ({
   const result = await findConnectorById({
     connectorId,
     connectors,
-    getActionsClient: async () => actionsClient,
-    logger,
+    listRawStackConnectors: () => getRawStackConnectors(async () => actionsClient, logger),
   });
   if (result) {
     return result;
   }
 
-  throw createInferenceRequestError(
-    `No connector or inference endpoint found for ID '${connectorId}'`,
-    404
-  );
+  throw createConnectorNotFoundError(connectorId);
 };

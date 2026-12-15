@@ -58,7 +58,7 @@ const makeStoredEvent = (
     summary: 'P99 latency breached SLO',
     confidence: 0.8,
     ...overrides,
-  } as SignificantEvent);
+  }) as SignificantEvent;
 
 type DetectionSignal = Extract<SignalEntry, { type: 'detection' }>;
 
@@ -135,7 +135,7 @@ const makeAlertEventsClient = (
       alert_id: 'alert-1',
     })),
     ...overrides,
-  } as jest.Mocked<AlertEventsClientApi>);
+  }) as jest.Mocked<AlertEventsClientApi>;
 
 let alertEventsClient: jest.Mocked<AlertEventsClientApi>;
 
@@ -153,7 +153,7 @@ const writtenDocs = (): SignificantEvent[] =>
         event_id: ruleEvent.fingerprint,
         status: ruleEvent.alert_status,
         severity: ruleEvent.severity,
-      } as unknown as SignificantEvent)
+      }) as unknown as SignificantEvent
   );
 
 const makeLogger = (): jest.Mocked<Logger> =>
@@ -162,7 +162,7 @@ const makeLogger = (): jest.Mocked<Logger> =>
     warn: jest.fn(),
     info: jest.fn(),
     debug: jest.fn(),
-  } as unknown as jest.Mocked<Logger>);
+  }) as unknown as jest.Mocked<Logger>;
 
 describe('eventsWriteHandler', () => {
   it('writes a new event', async () => {
@@ -1371,6 +1371,43 @@ describe('eventsWriteBulkHandler — narrative hijack guard', () => {
     expect(writtenDocs()[0]).toMatchObject({
       title: 'EIS gateway — authorization endpoint HTTP errors',
       symptom_hypothesis: 'EIS auth route returns >=400 for all clients.',
+    });
+  });
+
+  it('narrative guard: keeps the title and hypothesis when a new rule only refutes', async () => {
+    const eventId = 'event-narrative-refute';
+    const stored = makeStoredEventWithRules(eventId, ['rule-a'], {
+      causal_features: [makeCausal('svc-notifier')],
+    });
+    stored.title = 'Notifier — max-retry notification cancellations';
+    stored.symptom_hypothesis = 'Notifier cancels deliveries after the configured maximum retries.';
+
+    const eventClient = makeEventSearchClient({
+      findByEventId: jest.fn().mockResolvedValue({ hits: [stored] }),
+    });
+
+    const [result] = await eventsWriteBulkHandler({
+      eventSearchClient: eventClient,
+      inputs: [
+        makeSnapshotInput(eventId, {
+          signals: [
+            makeDetectionSignal({ ruleUuid: 'rule-a', sourceId: 'logs.app' }),
+            makeDetectionSignal({
+              ruleUuid: 'rule-b',
+              sourceId: 'logs.app',
+              verdict: 'refutes',
+            }),
+          ],
+          title: 'Monitoring — query execution and shard-ratio warnings',
+          symptom_hypothesis: 'Monitoring high-shards replication query is failing to execute.',
+        }),
+      ],
+    });
+
+    expect(result).toMatchObject({ written: true, narrative_preserved: true });
+    expect(writtenDocs()[0]).toMatchObject({
+      title: 'Notifier — max-retry notification cancellations',
+      symptom_hypothesis: 'Notifier cancels deliveries after the configured maximum retries.',
     });
   });
 });

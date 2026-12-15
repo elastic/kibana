@@ -6,15 +6,10 @@
  */
 
 import React, { useEffect, useMemo } from 'react';
-import {
-  EuiAvatar,
-  EuiButtonEmpty,
-  EuiPageTemplate,
-  EuiTitle,
-  useEuiShadow,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiPageTemplate, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { AppHeader } from '@kbn/app-header';
+import type { AppHeaderMenu, AppHeaderTab } from '@kbn/app-header';
 import type { DataViewsContract } from '@kbn/data-views-plugin/public';
 import { useLoadConnectors } from '@kbn/inference-connectors';
 import * as i18n from './translations';
@@ -41,6 +36,7 @@ interface Props {
   dataViews: DataViewsContract;
   onTabChange?: (tabId: string) => void;
   currentTab: ManagementSettingsTabs;
+  menu?: AppHeaderMenu;
 }
 
 /**
@@ -48,14 +44,15 @@ interface Props {
  * anonymization, knowledge base, and evaluation via the `isModelEvaluationEnabled` feature flag.
  */
 export const AssistantSettingsManagement: React.FC<Props> = React.memo(
-  ({ dataViews, onTabChange, currentTab: selectedSettingsTab }) => {
+  ({ dataViews, onTabChange, currentTab: selectedSettingsTab, menu }) => {
     const {
       assistantFeatures: { assistantModelEvaluation: modelEvaluatorEnabled },
       http,
       selectedSettingsTab: contextSettingsTab,
       setSelectedSettingsTab,
       navigateToApp,
-      assistantAvailability: { isAssistantManagementEnabled, hasConnectorsAllPrivilege },
+      docLinks,
+      assistantAvailability: { isAssistantManagementEnabled },
       settings,
     } = useAssistantContext();
 
@@ -72,13 +69,9 @@ export const AssistantSettingsManagement: React.FC<Props> = React.memo(
       featureId: 'elastic_assistant',
       settings,
     });
-    const defaultConnector = useMemo(
-      () => getDefaultConnector(connectors, settings),
-      [connectors, settings]
-    );
+    const defaultConnector = useMemo(() => getDefaultConnector(connectors), [connectors]);
 
     const { euiTheme } = useEuiTheme();
-    const headerIconShadow = useEuiShadow('s');
 
     const tabsConfig = useMemo(
       () => [
@@ -114,7 +107,7 @@ export const AssistantSettingsManagement: React.FC<Props> = React.memo(
       [modelEvaluatorEnabled]
     );
 
-    const tabs = useMemo(() => {
+    const tabs = useMemo<AppHeaderTab[]>(() => {
       return tabsConfig.map((t) => ({
         ...t,
         'data-test-subj': `settingsPageTab-${t.id}`,
@@ -131,42 +124,12 @@ export const AssistantSettingsManagement: React.FC<Props> = React.memo(
 
     return (
       <>
-        <EuiPageTemplate.Header
-          pageTitle={
-            <>
-              <EuiAvatar
-                iconType="logoSecurity"
-                iconSize="m"
-                color="plain"
-                name={i18n.SECURITY_AI_SETTINGS}
-                css={css`
-                  ${headerIconShadow};
-                  margin-right: ${euiTheme.base * 0.75}px;
-                `}
-              />
-              <EuiTitle size="m" className="eui-displayInlineBlock">
-                <span>{i18n.SECURITY_AI_SETTINGS}</span>
-              </EuiTitle>
-            </>
-          }
-          rightSideItems={[
-            ...(hasConnectorsAllPrivilege
-              ? [
-                  <EuiButtonEmpty
-                    iconType="gear"
-                    size="m"
-                    onClick={() =>
-                      navigateToApp('management', { path: 'modelManagement/model_settings' })
-                    }
-                    data-test-subj="genAiSettingsButton"
-                  >
-                    {i18n.GEN_AI_SETTINGS_BUTTON}
-                  </EuiButtonEmpty>,
-                ]
-              : []),
-          ]}
+        <AppHeader
+          title={i18n.SECURITY_AI_SETTINGS}
           tabs={tabs}
-          paddingSize="none"
+          menu={menu}
+          docLink={docLinks.links.securitySolution.aiAssistant.home}
+          spacing="bleed"
         />
         <EuiPageTemplate.Section
           paddingSize="none"

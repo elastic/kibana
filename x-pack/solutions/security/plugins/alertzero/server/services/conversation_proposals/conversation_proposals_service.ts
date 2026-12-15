@@ -112,7 +112,7 @@ export class ConversationProposalsService {
         origin: ALERTZERO_PROPOSAL_ORIGIN,
         // A failed attempt that a retry replaced is not shown: the retry carries its error
         // as `previousExecutionError`. Earlier revisions go too, since settling one as
-        // `expired` stamps `decidedAt`, so the recency window alone would let it in.
+        // `expired` or `aborted` stamps `decidedAt`, so the recency window alone would let it in.
         excludeSuperseded: true,
         excludeExpired: false,
         size,
@@ -140,9 +140,8 @@ export class ConversationProposalsService {
   ): Promise<{ matchesNothing: boolean; filter: { conversationIds?: string[] } }> {
     if (entity === undefined) return { matchesNothing: false, filter: {} };
 
-    const conversationIds = await this.getImpactClient(request).searchConversationIdsByEntityId(
-      entity
-    );
+    const conversationIds =
+      await this.getImpactClient(request).searchConversationIdsByEntityId(entity);
     return { matchesNothing: conversationIds.length === 0, filter: { conversationIds } };
   }
 

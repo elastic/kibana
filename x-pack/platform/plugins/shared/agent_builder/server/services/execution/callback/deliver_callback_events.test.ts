@@ -62,7 +62,7 @@ const createConversationExecution = (url: string | null = callbackUrl): AgentExe
       nextInput: { message: 'hello' },
       ...(url ? { callback: { url } } : {}),
     },
-  } as unknown as AgentExecution);
+  }) as unknown as AgentExecution;
 const createSlackExecution = (): AgentExecution => {
   const execution = createConversationExecution();
 
@@ -84,19 +84,19 @@ const createStandaloneExecution = (): AgentExecution =>
     agentParams: {
       nextInput: { message: 'hello' },
     },
-  } as unknown as AgentExecution);
+  }) as unknown as AgentExecution;
 
 const createReasoningEvent = (reasoning: string): ChatEvent =>
   ({
     type: ChatEventType.reasoning,
     data: { reasoning },
-  } as unknown as ChatEvent);
+  }) as unknown as ChatEvent;
 
 const createMessageChunkEvent = (text: string): ChatEvent =>
   ({
     type: ChatEventType.messageChunk,
     data: { text_chunk: text, message_id: 'message-1' },
-  } as ChatEvent);
+  }) as ChatEvent;
 
 const createRoundCompleteEvent = (
   message = 'Hello',
@@ -109,7 +109,7 @@ const createRoundCompleteEvent = (
       round: { id: 'round-1', input: { message: 'hello' }, response: { message }, steps },
       attachments,
     },
-  } as unknown as ChatEvent);
+  }) as unknown as ChatEvent;
 
 const createExecutionStartedEvent = (): ChatEvent =>
   ({
@@ -120,7 +120,7 @@ const createExecutionStartedEvent = (): ChatEvent =>
     execution_id: 'round-1::execution',
     trigger_event_id: 'round-1::user_message',
     data: { trigger_type: 'user_message' },
-  } as unknown as ChatEvent);
+  }) as unknown as ChatEvent;
 
 const createExecutionTerminatedEvent = (
   outcome: unknown = { type: 'responded', response: { message: 'Hello' } }
@@ -133,16 +133,16 @@ const createExecutionTerminatedEvent = (
     execution_id: 'round-1::execution',
     trigger_event_id: 'round-1::user_message',
     data: { outcome },
-  } as unknown as ChatEvent);
+  }) as unknown as ChatEvent;
 
 const createToolCallEvent = (data: Record<string, unknown>): ChatEvent =>
-  ({ type: ChatEventType.toolCall, data } as unknown as ChatEvent);
+  ({ type: ChatEventType.toolCall, data }) as unknown as ChatEvent;
 
 const createToolResultEvent = (toolCallId: string): ChatEvent =>
   ({
     type: ChatEventType.toolResult,
     data: { tool_call_id: toolCallId, tool_id: 'search', results: [] },
-  } as unknown as ChatEvent);
+  }) as unknown as ChatEvent;
 
 /** Stores the attachments of the conversation the callback reads once the stream completes. */
 const storeAttachments = (attachments: unknown[]) =>
@@ -162,7 +162,7 @@ const createExecutionFailedEvent = (): ChatEvent =>
     execution_id: 'round-1::execution',
     trigger_event_id: 'round-1::user_message',
     data: { time_to_last_token: 1, error: { code: 'internalError', message: 'boom' } },
-  } as unknown as ChatEvent);
+  }) as unknown as ChatEvent;
 
 const createExecutionAbortedEvent = (): ChatEvent =>
   ({
@@ -173,7 +173,7 @@ const createExecutionAbortedEvent = (): ChatEvent =>
     execution_id: 'round-1::execution',
     trigger_event_id: 'round-1::user_message',
     data: { time_to_last_token: 1 },
-  } as unknown as ChatEvent);
+  }) as unknown as ChatEvent;
 
 const createCallbackDeliveryServiceMock = () => {
   const service = {
@@ -271,7 +271,7 @@ describe('deliverCallbackEvents', () => {
     );
   });
 
-  it('filters out message_chunk + execution_started events and delivers the rest', async () => {
+  it('filters out message_chunk, execution_started and round_complete events and delivers the rest', async () => {
     const { service } = createCallbackDeliveryServiceMock();
     const reasoningEvent = createReasoningEvent('progress');
     const executionStartedEvent = createExecutionStartedEvent();
@@ -300,7 +300,6 @@ describe('deliverCallbackEvents', () => {
     expect(deliveredEvents).toEqual([
       reasoningEvent,
       { ...executionTerminatedEvent, tool_calls: [] },
-      roundCompleteEvent,
     ]);
     expect(deliveredEvents.some((event) => event.type === ChatEventType.messageChunk)).toBe(false);
     expect(deliveredEvents.some((event) => event.type === TimelineEventType.executionStarted)).toBe(
@@ -314,7 +313,7 @@ describe('deliverCallbackEvents', () => {
       type: ChatEventType.modelReasoning,
       data: { message_id: 'message-1', reasoning: 'Let me think.' },
     } as ChatEvent;
-    const roundCompleteEvent = createRoundCompleteEvent();
+    const executionTerminatedEvent = createExecutionTerminatedEvent();
 
     await deliverCallbackEvents({
       execution: createConversationExecution(),
@@ -324,7 +323,7 @@ describe('deliverCallbackEvents', () => {
           data: { message_id: 'message-1', text_chunk: 'Let me think.' },
         } as ChatEvent,
         modelReasoningEvent,
-        roundCompleteEvent
+        executionTerminatedEvent
       ),
       callbackDeliveryService: service,
       ...surfacesDeps,
@@ -334,10 +333,13 @@ describe('deliverCallbackEvents', () => {
     const deliveredEvents = service.makeCallbackRequest.mock.calls.map(
       ([{ payload }]) => (payload as { event: ChatEvent }).event
     );
-    expect(deliveredEvents).toEqual([modelReasoningEvent, roundCompleteEvent]);
+    expect(deliveredEvents).toEqual([
+      modelReasoningEvent,
+      { ...executionTerminatedEvent, tool_calls: [] },
+    ]);
   });
 
-  it('retries only the terminal events; other events are delivered at-most-once', async () => {
+  it('retries only the terminal event; other events are delivered at-most-once', async () => {
     const { service } = createCallbackDeliveryServiceMock();
     const progressEvent = createReasoningEvent('progress');
     const executionTerminatedEvent = createExecutionTerminatedEvent();
@@ -369,20 +371,10 @@ describe('deliverCallbackEvents', () => {
         retry: true,
       })
     );
-    expect(service.makeCallbackRequest).toHaveBeenNthCalledWith(
-      3,
-      expect.objectContaining({
-        payload: {
-          execution_id: 'execution-1',
-          event: roundCompleteEvent,
-          idempotency_key: 'execution-1',
-        },
-        retry: true,
-      })
-    );
+    expect(service.makeCallbackRequest).toHaveBeenCalledTimes(2);
   });
 
-  it('defers execution_terminated until the stream completes, delivering it before round_complete', async () => {
+  it('defers execution_terminated until the stream completes, delivering it after later events', async () => {
     const { service } = createCallbackDeliveryServiceMock();
     const roundCompleteEvent = createRoundCompleteEvent();
     const executionTerminatedEvent = createExecutionTerminatedEvent();
@@ -400,38 +392,29 @@ describe('deliverCallbackEvents', () => {
       ([{ payload }]) => (payload as { event: ChatEvent }).event
     );
 
-    expect(deliveredEvents).toEqual([
-      laterEvent,
-      { ...executionTerminatedEvent, tool_calls: [] },
-      roundCompleteEvent,
-    ]);
+    expect(deliveredEvents).toEqual([laterEvent, { ...executionTerminatedEvent, tool_calls: [] }]);
   });
 
-  it('defers round_complete until the stream completes, delivering it after later events', async () => {
+  it('never delivers round_complete, even without execution_terminated', async () => {
     const { service } = createCallbackDeliveryServiceMock();
-    const roundCompleteEvent = createRoundCompleteEvent();
     const laterEvent = createReasoningEvent('after round complete');
 
     await deliverCallbackEvents({
       execution: createConversationExecution(),
-      events$: of(roundCompleteEvent, laterEvent),
+      events$: of(createRoundCompleteEvent(), laterEvent),
       callbackDeliveryService: service,
       ...surfacesDeps,
       logger: loggerMock.create(),
     });
 
-    const deliveredEvents = service.makeCallbackRequest.mock.calls.map(
-      ([{ payload }]) => (payload as { event: ChatEvent }).event
-    );
-
-    expect(deliveredEvents).toEqual([laterEvent, roundCompleteEvent]);
+    expect(getDeliveredEvents(service)).toEqual([laterEvent]);
   });
 
-  it('adds the surface payload to both terminal events, rendering it once', async () => {
+  it('adds the surface payload to execution_terminated, rendering it once', async () => {
     const { service } = createCallbackDeliveryServiceMock();
     const renderPayload = jest.spyOn(surfacesDeps.surfacesService, 'renderPayload');
     const reasoningEvent = createReasoningEvent('thinking');
-    // round_complete is only forwarded: its message is never rendered.
+    // round_complete is not delivered: its message is never rendered.
     const roundCompleteEvent = createRoundCompleteEvent('Not rendered');
     const executionTerminatedEvent = createExecutionTerminatedEvent({
       type: 'responded',
@@ -468,11 +451,9 @@ describe('deliverCallbackEvents', () => {
     expect(getDeliveredEvents(service)).toEqual([
       reasoningEvent,
       { ...executionTerminatedEvent, surface_payload: surfacePayload, tool_calls: [] },
-      { ...roundCompleteEvent, surface_payload: surfacePayload },
     ]);
     expect(renderPayload).toHaveBeenCalledTimes(1);
     expect(executionTerminatedEvent).not.toHaveProperty('surface_payload');
-    expect(roundCompleteEvent).not.toHaveProperty('surface_payload');
 
     renderPayload.mockRestore();
   });
@@ -511,7 +492,7 @@ describe('deliverCallbackEvents', () => {
       { tool_call_id: 'tc_1', tool_id: 'search', intent: 'Searching checkout service logs' },
       { tool_call_id: 'tc_2', tool_id: 'execute_api' },
     ]);
-    expect(deliveredEvents.find(isRoundCompleteEvent)).not.toHaveProperty('tool_calls');
+    expect(deliveredEvents.some(isRoundCompleteEvent)).toBe(false);
   });
 
   it("renders the stored conversation's attachments as the execution's owner, through their type mapping", async () => {
@@ -652,7 +633,7 @@ describe('deliverCallbackEvents', () => {
     renderPayload.mockRestore();
   });
 
-  it('delivers both terminal events without a surface payload when the attachments read fails', async () => {
+  it('delivers execution_terminated without a surface payload when the attachments read fails', async () => {
     const { service } = createCallbackDeliveryServiceMock();
     const logger = loggerMock.create();
     const roundCompleteEvent = createRoundCompleteEvent();
@@ -667,10 +648,7 @@ describe('deliverCallbackEvents', () => {
       logger,
     });
 
-    expect(getDeliveredEvents(service)).toEqual([
-      { ...executionTerminatedEvent, tool_calls: [] },
-      roundCompleteEvent,
-    ]);
+    expect(getDeliveredEvents(service)).toEqual([{ ...executionTerminatedEvent, tool_calls: [] }]);
     expect(logger.warn).toHaveBeenCalledWith(
       'Failed to read the attachments of execution execution-1 for its callback: read boom'
     );
@@ -679,7 +657,7 @@ describe('deliverCallbackEvents', () => {
     );
   });
 
-  it('does not deliver the terminal events when the stream errors after them, sending a failure instead', async () => {
+  it('does not deliver execution_terminated when the stream errors after it, sending a failure instead', async () => {
     const { service } = createCallbackDeliveryServiceMock();
     const roundCompleteEvent = createRoundCompleteEvent();
     const executionTerminatedEvent = createExecutionTerminatedEvent();
@@ -735,37 +713,6 @@ describe('deliverCallbackEvents', () => {
     });
 
     expect(calls).toEqual(['start:one', 'end:one', 'start:two', 'end:two']);
-  });
-
-  it('does not start round_complete until the delivery of execution_terminated settles', async () => {
-    const { service } = createCallbackDeliveryServiceMock();
-    let settleTerminated = () => {};
-    service.makeCallbackRequest.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          settleTerminated = resolve;
-        })
-    );
-
-    const delivery = deliverCallbackEvents({
-      execution: createConversationExecution(),
-      events$: of(createRoundCompleteEvent(), createExecutionTerminatedEvent()),
-      callbackDeliveryService: service,
-      ...surfacesDeps,
-      logger: loggerMock.create(),
-    });
-
-    await new Promise((resolve) => setImmediate(resolve));
-
-    expect(getDeliveredEvents(service).map(({ type }) => type)).toEqual(['execution_terminated']);
-
-    settleTerminated();
-    await delivery;
-
-    expect(getDeliveredEvents(service).map(({ type }) => type)).toEqual([
-      'execution_terminated',
-      'round_complete',
-    ]);
   });
 
   it('continues with the next event when a delivery fails', async () => {

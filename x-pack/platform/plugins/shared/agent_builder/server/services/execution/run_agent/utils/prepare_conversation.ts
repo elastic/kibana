@@ -18,6 +18,7 @@ import {
   EventActorType,
   isAttachmentEvent,
   isSteerMessageEvent,
+  isThreadEvent,
   isTimelineEvent,
   isMessageEvent,
 } from '@kbn/agent-builder-common';
@@ -34,6 +35,7 @@ import type { AgentHandlerContext } from '@kbn/agent-builder-server/agents';
 import { mergeAttachmentInputs } from '../../../attachments/merge_attachment_inputs';
 import { authorAndOrigin } from '../../../conversation/client/events_to_rounds';
 import { formatAttachmentEvent } from './attachment_event_presentation';
+import { formatThreadEvent } from './thread_event_presentation';
 import type { ResumeAnchors } from './attachment_placement';
 import { formatAttachmentsMetadata } from './attachment_presentation';
 import type {
@@ -134,13 +136,7 @@ export const prepareConversation = async ({
       continue;
     }
     if (isTimelineStandaloneEvent(round)) {
-      // Rendered unescaped, so never taken from the stored event.
-      const processedEvent = isAttachmentEvent(round.event)
-        ? {
-            ...round.event,
-            representation: { type: 'text' as const, value: formatAttachmentEvent(round.event) },
-          }
-        : await processCustomEvent({ event: round.event, context });
+      const processedEvent = await processStandaloneEvent({ event: round.event, context });
       if (processedEvent) {
         processedTimeline.push(processedEvent);
       }
@@ -241,6 +237,28 @@ export const prepareConversation = async ({
     ...(metadata !== undefined ? { metadata } : {}),
     ...(templateId !== undefined ? { template_id: templateId } : {}),
   };
+};
+
+/**
+ * A standalone event with the text the model sees. Built-in events are rendered unescaped from
+ * their data, never from the stored event; custom events resolve it through their type.
+ */
+const processStandaloneEvent = async ({
+  event,
+  context,
+}: {
+  event: ConversationEvent;
+  context: AgentHandlerContext;
+}): Promise<ProcessedStandaloneEvent | undefined> => {
+  if (isAttachmentEvent(event)) {
+    return { ...event, representation: { type: 'text', value: formatAttachmentEvent(event) } };
+  }
+
+  if (isThreadEvent(event)) {
+    return { ...event, representation: { type: 'text', value: formatThreadEvent(event) } };
+  }
+
+  return processCustomEvent({ event, context });
 };
 
 /**

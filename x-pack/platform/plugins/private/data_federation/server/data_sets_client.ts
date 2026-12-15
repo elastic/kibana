@@ -6,6 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
+import { isNotFoundError } from '@kbn/es-errors';
 
 import type { DataSetWithName, Dataset } from '../common';
 
@@ -39,7 +40,22 @@ export class DataSetsClient {
   }
 
   /**
-   * Calls Elasticsearch `PUT /_query/data_set/{id}` (create data set).
+   * Whether a data set named `id` exists, based on Elasticsearch `GET /_query/data_set/{id}`.
+   */
+  public async exists(id: string): Promise<boolean> {
+    try {
+      await this.get(id);
+      return true;
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return false;
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * Calls Elasticsearch `PUT /_query/data_set/{id}`, which creates or replaces the data set.
    */
   public async put(id: string, body: Dataset): Promise<void> {
     const encoded = encodeURIComponent(id);
