@@ -34,9 +34,24 @@ describe('buildEntryPagesRequest', () => {
         { term: { 'service.name': 'storefront-web' } },
         { range: { start_time: { lte: new Date(3 * HOUR).toISOString() } } },
         { range: { end_time: { gte: new Date(2 * HOUR).toISOString() } } },
-        { exists: { field: 'entry_page' } },
+        {
+          bool: {
+            should: [{ exists: { field: 'entry_route' } }, { exists: { field: 'entry_page' } }],
+            minimum_should_match: 1,
+          },
+        },
       ])
     );
+  });
+
+  it('names a page by its route, and by its path in a summary without routes', () => {
+    const { aggs } = buildEntryPagesRequest(PARAMS);
+
+    expect(aggs.by_route.aggs.pages.terms.field).toBe('entry_route');
+    expect(aggs.by_path.filter).toEqual({
+      bool: { must_not: [{ exists: { field: 'entry_route' } }] },
+    });
+    expect(aggs.by_path.aggs.pages.terms.field).toBe('entry_page');
   });
 
   it('keeps the sessions of the environment', () => {
@@ -91,19 +106,52 @@ describe('getEntryPages', () => {
       _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
       hits: { total: { value: 50, relation: 'eq' }, hits: [] },
       aggregations: {
-        entry_pages: {
-          buckets: [
-            { key: '/', doc_count: 30, bounced: { doc_count: 12 } },
-            { key: '/products', doc_count: 15, bounced: { doc_count: 0 } },
-          ],
+        by_route: {
+          pages: {
+            buckets: [
+              { key: '/', doc_count: 30, bounced: { doc_count: 12 } },
+              { key: '/products/{slug}', doc_count: 15, bounced: { doc_count: 0 } },
+            ],
+          },
         },
+        by_path: { pages: { buckets: [] } },
       },
     });
 
     await expect(getEntryPages(client, PARAMS)).resolves.toEqual({
       entryPages: [
         { page: '/', sessions: 30, bounceRate: 0.4 },
-        { page: '/products', sessions: 15, bounceRate: 0 },
+        { page: '/products/{slug}', sessions: 15, bounceRate: 0 },
+      ],
+    });
+  });
+
+  it('counts a page once from summaries written before and after routes, most sessions first', async () => {
+    const client = elasticsearchServiceMock.createElasticsearchClient();
+    client.search.mockResolvedValue({
+      took: 1,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+      hits: { total: { value: 60, relation: 'eq' }, hits: [] },
+      aggregations: {
+        by_route: {
+          pages: { buckets: [{ key: '/cart', doc_count: 10, bounced: { doc_count: 2 } }] },
+        },
+        by_path: {
+          pages: {
+            buckets: [
+              { key: '/products/jacket', doc_count: 40, bounced: { doc_count: 4 } },
+              { key: '/cart', doc_count: 10, bounced: { doc_count: 8 } },
+            ],
+          },
+        },
+      },
+    });
+
+    await expect(getEntryPages(client, PARAMS)).resolves.toEqual({
+      entryPages: [
+        { page: '/products/jacket', sessions: 40, bounceRate: 0.1 },
+        { page: '/cart', sessions: 20, bounceRate: 0.5 },
       ],
     });
   });

@@ -128,7 +128,10 @@ export interface ApplicationOverviewKpisResponse {
 
 /** A page that sessions started on, and how those sessions went. */
 export interface EntryPage {
-  /** The path the session landed on, as the session summaries name it. */
+  /**
+   * The page the sessions landed on, as Top pages names it: its route (`/products/{slug}`), or the
+   * path of its URL without one, or in a summary written before routes were kept.
+   */
   page: string;
   sessions: number;
   /** The share of these sessions that left without visiting another page, from 0 to 1. */

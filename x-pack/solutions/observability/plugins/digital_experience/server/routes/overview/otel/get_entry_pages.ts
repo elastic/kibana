@@ -24,9 +24,24 @@ interface EntryPageBucket {
   bounced: { doc_count: number };
 }
 
-interface EntryPagesAggs {
-  entry_pages: Omit<CountedTermsAggregation, 'buckets'> & { buckets: EntryPageBucket[] };
+interface EntryPageTerms {
+  pages: Omit<CountedTermsAggregation, 'buckets'> & { buckets: EntryPageBucket[] };
 }
+
+interface EntryPagesAggs {
+  by_route: EntryPageTerms;
+  by_path: EntryPageTerms;
+}
+
+/** The sessions that started on each page, and those of them that bounced. */
+const entryPageTerms = (field: string) => ({
+  pages: {
+    terms: { field, size: ENTRY_PAGES_SIZE },
+    aggs: { bounced: { filter: { term: { bounced: true } } } },
+  },
+});
+
+const HAS_ENTRY_ROUTE = { exists: { field: 'entry_route' } };
 
 export const buildEntryPagesRequest = ({
   serviceName,
@@ -58,20 +73,55 @@ export const buildEntryPagesRequest = ({
           end: new Date(end).toISOString(),
           environment,
         }),
-        { exists: { field: 'entry_page' } },
+        {
+          bool: {
+            should: [HAS_ENTRY_ROUTE, { exists: { field: 'entry_page' } }],
+            minimum_should_match: 1,
+          },
+        },
         ...summaryFilterClauses(filters),
       ],
     },
   },
   aggs: {
-    entry_pages: {
-      terms: { field: 'entry_page', size: ENTRY_PAGES_SIZE },
-      aggs: { bounced: { filter: { term: { bounced: true } } } },
+    // Each page named as Top pages names it: by its route, or by its path without one
+    by_route: { filter: HAS_ENTRY_ROUTE, aggs: entryPageTerms('entry_route') },
+    // Summaries written before they named pages by route have the path only
+    by_path: {
+      filter: { bool: { must_not: [HAS_ENTRY_ROUTE] } },
+      aggs: entryPageTerms('entry_page'),
     },
   },
 });
 
-/** The pages the application's sessions started on, from the session summaries. */
+/**
+ * The pages of both lists, a page in both counted once, with the most sessions first: a range
+ * with summaries written before and after the routes has a page's sessions in both.
+ */
+const mergeEntryPages = (lists: EntryPageBucket[][]): ApplicationEntryPagesResponse['entryPages'] => {
+  const pages = new Map<string, { sessions: number; bounced: number }>();
+  for (const { key, doc_count: sessions, bounced } of lists.flat()) {
+    const page = String(key);
+    const counted = pages.get(page) ?? { sessions: 0, bounced: 0 };
+    pages.set(page, {
+      sessions: counted.sessions + sessions,
+      bounced: counted.bounced + bounced.doc_count,
+    });
+  }
+  return [...pages]
+    .map(([page, { sessions, bounced }]) => ({
+      page,
+      sessions,
+      bounceRate: sessions > 0 ? bounced / sessions : 0,
+    }))
+    .sort((a, b) => b.sessions - a.sessions || a.page.localeCompare(b.page))
+    .slice(0, ENTRY_PAGES_SIZE);
+};
+
+/**
+ * The pages the application's sessions started on, from the session summaries, named as Top pages
+ * names them.
+ */
 export const getEntryPages = async (
   client: ElasticsearchClient,
   params: Parameters<typeof buildEntryPagesRequest>[0],
@@ -83,10 +133,9 @@ export const getEntryPages = async (
   );
   const aggs = response.aggregations;
   return {
-    entryPages: (aggs?.entry_pages.buckets ?? []).map((bucket) => ({
-      page: String(bucket.key),
-      sessions: bucket.doc_count,
-      bounceRate: bucket.doc_count > 0 ? bucket.bounced.doc_count / bucket.doc_count : 0,
-    })),
+    entryPages: mergeEntryPages([
+      aggs?.by_route.pages.buckets ?? [],
+      aggs?.by_path.pages.buckets ?? [],
+    ]),
   };
 };

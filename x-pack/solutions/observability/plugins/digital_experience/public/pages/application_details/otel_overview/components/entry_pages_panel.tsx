@@ -33,7 +33,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.entryPages.title'
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.entryPages.subtitle', {
   defaultMessage:
-    'The pages sessions started on the most, with the share of their sessions that left without visiting another page. Select a page to open its sessions.',
+    'The pages sessions started on the most, named by route like Top pages, with the share of their sessions that left without visiting another page. Select a page to open its sessions.',
 });
 
 const FILTERS_NOTE = i18n.translate('xpack.digitalExperience.overview.entryPages.filtersNote', {
