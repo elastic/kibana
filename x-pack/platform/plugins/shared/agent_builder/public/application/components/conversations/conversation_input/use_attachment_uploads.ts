@@ -69,6 +69,7 @@ export const useAttachmentUploads = ({
   } = useImageUpload({
     addErrorToast,
     messageEditorController,
+    inFlightAttachments,
   });
 
   const supportedBinaryMimeTypes = useSupportedBinaryTypes();

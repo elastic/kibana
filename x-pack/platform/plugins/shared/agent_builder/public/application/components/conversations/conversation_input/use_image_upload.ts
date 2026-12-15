@@ -19,11 +19,14 @@ import {
 import { reportFileAdded } from './file_events';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
 import { useKibana } from '../../../hooks/use_kibana';
+import { removeMatchingAttachments } from '../../../context/conversation/remove_matching_attachments';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 
 export interface UseImageUploadParams {
   addErrorToast: (input: ToastInput) => void;
   messageEditorController: MessageEditorController;
+  /** Attachments of the message being answered. They do not count for the names or the limit. */
+  inFlightAttachments?: readonly ConversationAttachment[];
 }
 
 export interface UseImageUploadResult {
@@ -37,6 +40,7 @@ export interface UseImageUploadResult {
 export const useImageUpload = ({
   addErrorToast,
   messageEditorController,
+  inFlightAttachments = [],
 }: UseImageUploadParams): UseImageUploadResult => {
   const { filesClient } = useAgentBuilderServices();
   const { services } = useKibana();
@@ -47,6 +51,8 @@ export const useImageUpload = ({
 
   const attachmentsRef = useRef(attachments);
   attachmentsRef.current = attachments;
+  const inFlightAttachmentsRef = useRef(inFlightAttachments);
+  inFlightAttachmentsRef.current = inFlightAttachments;
 
   // Abort every in-flight upload when navigating away from this conversation
   useEffect(() => {
@@ -69,7 +75,10 @@ export const useImageUpload = ({
       ) {
         return undefined;
       }
-      const current = attachmentsRef.current ?? [];
+      const current = removeMatchingAttachments(
+        attachmentsRef.current ?? [],
+        inFlightAttachmentsRef.current
+      );
       const existingImageNames = new Set(
         current.flatMap((a) =>
           !('items' in a) && a.type === AttachmentType.image

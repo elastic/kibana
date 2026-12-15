@@ -312,6 +312,21 @@ describe('useAttachmentUploads', () => {
       expect(addErrorToast).toHaveBeenCalledTimes(1);
     });
 
+    it('does not count the images of the message being answered for the names or the limit', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const sentImages: ConversationAttachment[] = Array.from({ length: 10 }, (_, index) => ({
+        type: 'image',
+        data: { file_id: `file-${index}`, name: index === 0 ? 'a.png' : `sent-${index}.png` },
+      }));
+      const { result } = renderUploads(sentImages);
+      act(() => result.current.upsertAttachments?.(sentImages));
+
+      paste(result, [createFile('a.png', 'image/png')]);
+
+      expect(chips.image).toEqual(['a.png']);
+      expect(addErrorToast).not.toHaveBeenCalled();
+    });
+
     it('cancels an uploading image: aborts the upload and drops its chip', () => {
       jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
       const { result } = renderUploads();
