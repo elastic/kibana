@@ -58,16 +58,17 @@ export interface IacKeyCheckProps {
   /**
    * Store the rendered key and blueprint on the connector as soon as the Update click renders
    * (default). Hosts that must not record the template before their own flow succeeds pass
-   * false and take the template details from `onTemplateRecorded` instead. The deferral is
-   * about the launch, which proves nothing: once the updated stack reports back, the server
-   * records the template on the connector whatever the host does, since the stack now runs it.
+   * false and take the template details from `onTemplateRecorded` instead. One writer per
+   * launch: when the launch made a callback record, the stack's report records the template on
+   * the connector and the host is handed nothing; the host is handed the details only for a
+   * launch the stack cannot report, as the fallback.
    */
   writeOnRender?: boolean;
   /**
-   * Called with the rendered template details when `writeOnRender` is false, together with the
-   * identity and the integration set the update was launched for. The render is asynchronous, so
-   * by the time it lands the host may have selected another identity or changed the selection;
-   * the details belong to this identity and this set.
+   * Called with the rendered template details when `writeOnRender` is false and the launch made
+   * no callback record, together with the identity and the integration set the update was
+   * launched for. The render is asynchronous, so by the time it lands the host may have selected
+   * another identity or changed the selection; the details belong to this identity and this set.
    */
   onTemplateRecorded?: (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => void;
   /** The UI surface reported with the check's telemetry events. */
@@ -185,6 +186,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
       if (!key || !cloudConnectorId) {
         return;
       }
+      const launchMadeRecord = launchHoldsRecordRef.current;
       launchHoldsRecordRef.current = false;
       setLaunchedFor({ connectorId: cloudConnectorId, integrationsKey });
 
@@ -194,8 +196,14 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
         if (!isMountedRef.current) {
           return;
         }
-        // The host records the template details once its own flow succeeds (the onboarding writes it
-        // after Deploy), so a launch the user never applies leaves the connector untouched.
+        // One writer per launch. With a record, the stack's report records the template, once
+        // the stack really runs it; the host has nothing to write, and an update launched but
+        // never applied leaves the connector as it is. Without a record (the stack cannot report
+        // back to this Kibana) the host records the details once its own flow succeeds (a Save,
+        // a Deploy), as manual Create is the fallback for a new identity.
+        if (launchMadeRecord) {
+          return;
+        }
         onTemplateRecordedRef.current?.(
           {
             iac_key: key,
@@ -235,7 +243,8 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   // The record carries the rendered template details, which the report writes to the identity.
   // Hosts that defer the click-time write (`writeOnRender` false) defer it because a launch is
   // no proof the template was applied. The report is that proof, so it is written on arrival
-  // even when the host's own flow (a Save, a Deploy) has not happened yet, or never does.
+  // even when the host's own flow (a Save, a Deploy) has not happened yet, or never does, and
+  // the host is handed nothing for a launch that has a record.
   const getLaunchStackParams = useCallback(
     async (iac: CloudConnectorIacState | undefined) => {
       handledReportIdRef.current = undefined;

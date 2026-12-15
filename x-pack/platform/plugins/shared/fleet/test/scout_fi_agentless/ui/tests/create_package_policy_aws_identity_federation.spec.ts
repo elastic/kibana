@@ -669,7 +669,7 @@ test.describe(
       expectIdentityOnSavedPolicy(await saveAndCapture(page, saved), 'connector-1');
     });
 
-    test('holds Save for an existing identity that needs a stack update, then saves and records the template', async ({
+    test('holds Save for an existing identity that needs a stack update, and leaves the template to the stack’s report once it is launched', async ({
       apiServices,
       page,
     }) => {
@@ -729,18 +729,13 @@ test.describe(
       ]);
       expect(stackParams.getAll('param_ElasticCallbackToken')).toStrictEqual([callbackToken]);
       await expect(page.getByTestId(saveButton)).toBeEnabled();
-      // Launching the update does not touch the identity; only a saved policy records the template.
+      // Launching the update does not touch the identity, and neither does the save: the record's
+      // report is the one writer of the template, once the stack really runs it.
       expect(store.updates).toHaveLength(0);
 
       expectIdentityOnSavedPolicy(await saveAndCapture(page, saved), 'connector-1');
-      await expect
-        .poll(() => store.updates)
-        .toStrictEqual([
-          {
-            id: 'connector-1',
-            body: expect.objectContaining({ iac_key: 'sha256:test-template' }),
-          },
-        ]);
+      await expect(page.getByTestId('globalToastList')).toContainText('integration added');
+      expect(store.updates).toHaveLength(0);
     });
 
     test('waits for the updated stack of an existing identity to report, then says it did', async ({
@@ -801,9 +796,10 @@ test.describe(
           [ENABLE_IAC_PROVISIONER_FLAG]: true,
         },
       });
-      await mockIdentityStore(page, [
+      const store = await mockIdentityStore(page, [
         storedIdentity('connector-1', 'First', { iac_deployment_id: stackArn }),
       ]);
+      const saved = await captureAgentlessPolicySave(page);
       await page.route(callbackAvailabilityRoute, (route) =>
         route.fulfill({
           json: {
@@ -827,6 +823,17 @@ test.describe(
       expect(record.created).toHaveLength(0);
       await expect(page.getByTestId(waitingForReport)).toHaveCount(0);
       await expect(page.getByTestId(saveButton)).toBeEnabled();
+      // No stack can report to this Kibana, so the save is the one writer of the launched template.
+      expect(store.updates).toHaveLength(0);
+      expectIdentityOnSavedPolicy(await saveAndCapture(page, saved), 'connector-1');
+      await expect
+        .poll(() => store.updates)
+        .toStrictEqual([
+          {
+            id: 'connector-1',
+            body: expect.objectContaining({ iac_key: 'sha256:test-template' }),
+          },
+        ]);
     });
 
     test('closes the console tab and shows the error when the update record cannot be created', async ({

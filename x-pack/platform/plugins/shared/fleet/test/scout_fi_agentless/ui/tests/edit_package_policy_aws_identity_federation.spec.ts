@@ -848,10 +848,10 @@ test.describe(
       page,
     }) => {
       await setFlags(apiServices);
-      await mockIdentityStore(page, [identityA]);
+      const store = await mockIdentityStore(page, [identityA]);
       await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
       const { record } = await mockUpdateLaunch(page);
-      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
       // Registered last, so it answers instead of the launch mock's availability.
       await page.route(callbackAvailabilityRoute, (route) =>
         route.fulfill({
@@ -875,6 +875,14 @@ test.describe(
       expect(record.created).toHaveLength(0);
       await expect(page.getByTestId(saveButton)).toBeEnabled();
       await expect(page.getByTestId(waitingForReport)).toHaveCount(0);
+
+      // No stack can report to this Kibana, so the save is the one writer of the launched template.
+      await saveAndCapture(page, saved);
+      await expect
+        .poll(() => store.updates)
+        .toStrictEqual([
+          { id: 'connector-a', body: expect.objectContaining({ iac_key: 'sha256:test-template' }) },
+        ]);
     });
 
     test('closes the console tab and shows the error when the record cannot be created', async ({
@@ -1004,7 +1012,7 @@ test.describe(
       expect(store.updates).toHaveLength(0);
     });
 
-    test('saves after the stack reported, with the post-save write going through without an error', async ({
+    test('saves after the stack reported without writing the template again', async ({
       apiServices,
       page,
     }) => {
@@ -1024,12 +1032,9 @@ test.describe(
       const body = await saveAndCapture(page, saved);
 
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
-      // The save writes the launched template again, the same one the report recorded.
-      await expect
-        .poll(() => store.updates)
-        .toStrictEqual([
-          { id: 'connector-a', body: expect.objectContaining({ iac_key: 'sha256:test-template' }) },
-        ]);
+      // The report recorded the template; the save has nothing to write.
+      await expect(page.getByTestId('globalToastList')).toContainText('Successfully updated');
+      expect(store.updates).toHaveLength(0);
       await expect(page.getByTestId('globalToastList')).not.toContainText(/could not|failed/i);
     });
 

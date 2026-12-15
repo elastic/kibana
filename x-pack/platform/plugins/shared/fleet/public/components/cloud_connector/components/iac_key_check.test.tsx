@@ -765,7 +765,7 @@ describe('IacKeyCheck', () => {
         expect(onTemplateRecorded).not.toHaveBeenCalled();
       });
 
-      it('hands the template details to the host instead of writing the connector', async () => {
+      it('hands the template details to the host, instead of writing the connector, when the launch made no record', async () => {
         mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
         const getOnTemplateRendered = captureOnTemplateRendered();
         const onTemplateRecorded = jest.fn();
@@ -797,6 +797,58 @@ describe('IacKeyCheck', () => {
         );
         expect(mockUpdateCloudConnector).not.toHaveBeenCalled();
         expect(invalidateQueriesSpy).not.toHaveBeenCalled();
+      });
+
+      it('hands nothing to the host when the launch made a record: the stack’s report writes the connector', async () => {
+        mockVerifyResult({ matches: false, reason: 'key_mismatch', integrations: [] });
+        mockStartCallback.mockResolvedValue({
+          ElasticCallbackUrl: 'https://kb.example.com/api/fleet/iac_provisioner/callbacks/cb-2',
+          ElasticCallbackToken: 'tok-2',
+        });
+        const launch: Partial<
+          Pick<
+            Parameters<typeof useCloudConnectorTemplate>[0],
+            'getLaunchStackParams' | 'onTemplateRendered'
+          >
+        > = {};
+        mockUseCloudConnectorTemplate.mockImplementation(
+          ({ getLaunchStackParams, onTemplateRendered }) => {
+            launch.getLaunchStackParams = getLaunchStackParams;
+            launch.onTemplateRendered = onTemplateRendered;
+            return {
+              launchButtonProps: { onClick: mockLaunchOnClick },
+              isDisabled: false,
+              isGeneratingTemplate: false,
+              clearIacConfirm: jest.fn(),
+              isIacProvisionerEnabled: true,
+            };
+          }
+        );
+        const onTemplateRecorded = jest.fn();
+
+        renderWithIntl(
+          <IacKeyCheck
+            {...defaultProps}
+            writeOnRender={false}
+            onTemplateRecorded={onTemplateRecorded}
+          />
+        );
+        // The click makes the record, then the console opens on it.
+        await act(async () => {
+          await launch.getLaunchStackParams?.({
+            iac_key: 'sha256:new',
+            iac_blueprint_id: 'federated-identity',
+            iac_blueprint_version: '1.0.0',
+          });
+        });
+        await act(async () => {
+          launch.onTemplateRendered?.(rendered);
+        });
+
+        // An update launched but never applied must leave the connector as it is; the report
+        // of one that is applied records the template on the server.
+        expect(onTemplateRecorded).not.toHaveBeenCalled();
+        expect(mockUpdateCloudConnector).not.toHaveBeenCalled();
       });
 
       it('still lifts the block and shows the launched state', async () => {
