@@ -144,9 +144,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
   async list(ids?: string[]): Promise<AiIndexItem[]> {
     const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
     try {
-      const registry = await aiIndexService.list(spaceId);
-      const requested = ids && new Set(ids);
-      const aiIndices = requested ? registry.filter(({ id }) => requested.has(id)) : registry;
+      const aiIndices = await aiIndexService.list(spaceId, ids);
       const readable = await filterReadableAiIndices({ esClient, aiIndices, logger });
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST }));
       return readable;

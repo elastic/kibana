@@ -10,6 +10,7 @@ import type { EsqlQueryRequest, FieldValue } from '@elastic/elasticsearch/lib/ap
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import {
+  MAX_AI_INDICES,
   MAX_AI_INDEX_QUERY_LENGTH,
   MAX_AI_INDEX_QUERY_LIMIT,
   MAX_MEMORY_USER_ID_LENGTH,
@@ -103,7 +104,9 @@ describe('searchAiIndices', () => {
   };
 
   const givenAiIndices = (...aiIndices: AiIndexItem[]): void => {
-    aiIndexService.list.mockResolvedValue(aiIndices);
+    aiIndexService.list.mockImplementation(async (_spaceId: string, ids?: readonly string[]) =>
+      ids ? aiIndices.filter(({ id }) => ids.includes(id)) : aiIndices.slice(0, MAX_AI_INDICES)
+    );
   };
 
   const givenProbes = (...probes: ProbedAiIndex[]): void => {
@@ -181,12 +184,16 @@ describe('searchAiIndices', () => {
   });
 
   describe('target selection', () => {
+    const firstPage = Array.from({ length: MAX_AI_INDICES }, (_, index) =>
+      aiIndex(`idx-${index}`, 'index', `ai-index-idx-${index}`)
+    );
+
     it('searches every AI index of the space when aiIndexIds is omitted', async () => {
       givenAiIndices(PLAIN, OTHER_PLAIN);
 
       await searchAiIndices(baseParams);
 
-      expect(aiIndexService.list).toHaveBeenCalledWith('default');
+      expect(aiIndexService.list).toHaveBeenCalledWith('default', undefined);
       expect(esqlRequest().query).toMatch(
         /^FROM "ai-index-idx-plain", "ai-index-idx-other" METADATA/
       );
@@ -213,6 +220,35 @@ describe('searchAiIndices', () => {
       );
       expect(probeAiIndicesMock).not.toHaveBeenCalled();
       expect(esClient.esql.query).not.toHaveBeenCalled();
+    });
+
+    it('finds a requested index beyond the first page and skips unknown ids and patterns', async () => {
+      const late = aiIndex('z-late', 'index', 'ai-index-idx-z-late');
+      const latePattern = aiIndex('z-pattern', 'index', 'ai-index-idx-z-*');
+      givenAiIndices(...firstPage, late, latePattern);
+      mockRows(row('ai-index-idx-z-late', 'ki-late'));
+
+      await expect(
+        resultSources({ aiIndexIds: ['z-late', 'z-pattern', 'unknown'] })
+      ).resolves.toEqual([['ki-late', 'z-late']]);
+      expect(probeAiIndicesMock).toHaveBeenCalledWith({
+        esClient,
+        aiIndices: [late],
+        logger,
+      });
+      expect(esqlRequest().query).toMatch(/^FROM "ai-index-idx-z-late" METADATA/);
+    });
+
+    it('attributes a shared destination to the first registry entry regardless of request order', async () => {
+      const primary = aiIndex('m-primary', 'index', 'ai-index-idx-shared');
+      const alias = aiIndex('z-alias', 'index', 'ai-index-idx-shared');
+      givenAiIndices(...firstPage, primary, alias);
+      mockRows(row('ai-index-idx-shared', 'ki-1'));
+
+      await expect(resultSources({ aiIndexIds: ['z-alias', 'm-primary'] })).resolves.toEqual([
+        ['ki-1', 'm-primary'],
+      ]);
+      expect(esqlRequest().query).toMatch(/^FROM "ai-index-idx-shared" METADATA/);
     });
 
     it('skips AI indices whose backing index is missing or whose probe failed', async () => {

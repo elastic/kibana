@@ -54,6 +54,25 @@ import {
 import { buildTraceQueries } from './trace_queries';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 
+const createAiIndexIdsDslFilter = (
+  spaceId: string,
+  ids: string[]
+): estypes.QueryDslQueryContainer => ({
+  bool: {
+    filter: createSpaceDslFilter(spaceId),
+    should: [
+      { terms: { id: ids } },
+      {
+        bool: {
+          filter: { ids: { values: ids } },
+          must_not: { exists: { field: 'id' } },
+        },
+      },
+    ],
+    minimum_should_match: 1,
+  },
+});
+
 const withoutLegacyEdges = (dreaming: StoredDreamingConfig): AiIndexDreamingConfig => {
   if (!dreaming.entities || !('edges' in dreaming.entities)) {
     return dreaming;
@@ -740,19 +759,24 @@ export class AiIndexService {
     );
   }
 
-  async list(spaceId: string): Promise<AiIndexItem[]> {
-    const items = await this.searchSpace(spaceId);
-    const managedIds = this.managedBootstrap?.getManagedIds() ?? [];
+  async list(spaceId: string, aiIndexIds?: readonly string[]): Promise<AiIndexItem[]> {
+    if (aiIndexIds?.length === 0) {
+      return [];
+    }
+
+    const requestedIds = aiIndexIds && [...new Set(aiIndexIds)];
+    const items = await this.searchSpace(spaceId, requestedIds);
+    const managedIds = (this.managedBootstrap?.getManagedIds() ?? []).filter(
+      (id) => requestedIds === undefined || requestedIds.includes(id)
+    );
     if (managedIds.length === 0) {
       return items;
     }
 
-    // A full window means `searchSpace` may have cut off managed ids that sort past the cap, so
-    // their absence from it says nothing about whether they exist.
-    const presentIds =
-      items.length < MAX_AI_INDICES
-        ? new Set(items.map(({ id }) => id))
-        : await this.findExistingManagedIds(managedIds, spaceId);
+    const mayBeTruncated = requestedIds === undefined && items.length >= MAX_AI_INDICES;
+    const presentIds = mayBeTruncated
+      ? await this.findExistingManagedIds(managedIds, spaceId)
+      : new Set(items.map(({ id }) => id));
     const missingManagedIds = managedIds.filter((id) => !presentIds.has(id));
     if (missingManagedIds.length === 0) {
       return items;
@@ -773,7 +797,7 @@ export class AiIndexService {
         }
       })
     );
-    return this.searchSpace(spaceId);
+    return this.searchSpace(spaceId, requestedIds);
   }
 
   /**
@@ -798,12 +822,12 @@ export class AiIndexService {
     }
   }
 
-  private async searchSpace(spaceId: string): Promise<AiIndexItem[]> {
+  private async searchSpace(spaceId: string, ids?: string[]): Promise<AiIndexItem[]> {
     await this.ensureLegacyMigrated();
     const response = await this.storageClient.search({
-      size: MAX_AI_INDICES,
+      size: ids?.length ?? MAX_AI_INDICES,
       track_total_hits: false,
-      query: createSpaceDslFilter(spaceId),
+      query: ids ? createAiIndexIdsDslFilter(spaceId, ids) : createSpaceDslFilter(spaceId),
       // Pre-upgrade documents have no `id` to sort on and land at the end, where `_doc` keeps
       // their order stable rather than leaving it undefined under the `size` cap.
       sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],

@@ -356,7 +356,7 @@ describe('AiIndexDataReadService', () => {
 
       const result = await service.list();
 
-      expect(aiIndexService.list).toHaveBeenCalledWith('marketing');
+      expect(aiIndexService.list).toHaveBeenCalledWith('marketing', undefined);
       expect(filterReadableAiIndicesMock).toHaveBeenCalledWith({
         esClient,
         aiIndices: registry,
@@ -376,11 +376,12 @@ describe('AiIndexDataReadService', () => {
     });
 
     it('narrows the registry to the requested ids before probing', async () => {
-      aiIndexService.list.mockResolvedValue(registry);
+      aiIndexService.list.mockResolvedValue([registry[0]]);
       filterReadableAiIndicesMock.mockResolvedValue([registry[0]]);
 
       const result = await service.list(['readable', 'not-registered']);
 
+      expect(aiIndexService.list).toHaveBeenCalledWith('marketing', ['readable', 'not-registered']);
       expect(filterReadableAiIndicesMock).toHaveBeenCalledWith(
         expect.objectContaining({ aiIndices: [registry[0]] })
       );
