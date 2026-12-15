@@ -866,7 +866,7 @@ export const GET_ALL_OBSERVABLES_STEP_DOCUMENTATION_DETAILS = i18n.translate(
   'xpack.cases.workflowSteps.getAllObservables.documentation.details',
   {
     defaultMessage:
-      'This step returns every observable of a case without pagination, up to 10,000, with their type keys, values, descriptions, and dates. A cases.getCase step lists at most 50 observables of a case. The observables are returned oldest first, then by type key, value, and ID. Set type_keys to return only the observables of those types. A step fails when its output is larger than its max-step-size, 10mb by default. 10,000 short observables, such as IP addresses without a description, take about 2 MB, but 10,000 with values and descriptions at their maximum lengths take more than 30 MB. If a case holds many long observables, set type_keys or raise max-step-size on the step or the workflow. The step fails if the case does not exist or the workflow cannot read it.',
+      'This step returns every observable of a case without pagination, up to 10,000, with their type keys, values, descriptions, and dates. A cases.getCase step lists at most 50 observables of a case. The observables are returned oldest first, then by type key, value, and ID. Set type_keys to return only the observables of those types. A step fails when its output is larger than its max-step-size, 10 MB by default. 10,000 short observables, such as IP addresses without a description, take about 2 MB, but 10,000 with values and descriptions at their maximum lengths take more than 30 MB. If a case holds many long observables, set type_keys or raise max-step-size on the step or the workflow. The step fails if the case does not exist or the workflow cannot read it.',
   }
 );
 
