@@ -15,19 +15,25 @@ import {
   buildCreateExternalSourceData,
   getConnectorUrl,
   getConnectorsUrl,
+  getExternalSourceUrl,
   getListExternalSourcesUrl,
   NO_ACCESS_ROLE,
   testData,
 } from '../fixtures';
 
+const OTHER_SPACE_ID = 'external-source-create-other';
+
 apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG }, () => {
   let writerHeaders: Record<string, string>;
 
-  apiTest.beforeAll(async ({ samlAuth }) => {
+  apiTest.beforeAll(async ({ samlAuth, apiServices }) => {
     const { cookieHeader } = await samlAuth.asInteractiveUser(
       ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE
     );
     writerHeaders = { ...cookieHeader, ...testData.COMMON_HEADERS };
+
+    await apiServices.spaces.delete(OTHER_SPACE_ID);
+    await apiServices.spaces.create({ id: OTHER_SPACE_ID, name: OTHER_SPACE_ID });
   });
 
   apiTest.beforeEach(async ({ apiServices }) => {
@@ -36,6 +42,7 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
 
   apiTest.afterAll(async ({ apiServices }) => {
     await apiServices.alertingV2.externalSources.cleanUp();
+    await apiServices.spaces.delete(OTHER_SPACE_ID);
   });
 
   apiTest(
@@ -79,6 +86,7 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
     });
 
     expect(response).toHaveStatusCode(400);
+    expect(response.body.code).toBe('BAD_REQUEST');
   });
 
   apiTest('should create an external source with the supplied id', async ({ apiClient }) => {
@@ -126,6 +134,7 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
     });
 
     expect(response).toHaveStatusCode(400);
+    expect(response.body.code).toBe('BAD_REQUEST');
   });
 
   apiTest('should return 400 for an unknown type', async ({ apiClient }) => {
@@ -135,6 +144,7 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
     });
 
     expect(response).toHaveStatusCode(400);
+    expect(response.body.code).toBe('BAD_REQUEST');
   });
 
   apiTest(
@@ -146,6 +156,45 @@ apiTest.describe('Create external source API', { tag: testData.API_ENGINE_TAG },
       });
 
       expect(response).toHaveStatusCode(400);
+      expect(response.body.code).toBe('BAD_REQUEST');
+    }
+  );
+
+  apiTest(
+    'space: should create the external source and its connector in the non-default space in the URL',
+    async ({ apiClient }) => {
+      const response = await apiClient.post(getListExternalSourcesUrl(undefined, OTHER_SPACE_ID), {
+        headers: writerHeaders,
+        body: buildCreateExternalSourceData({ id: 'scout-external-source-other-space' }),
+      });
+
+      expect(response).toHaveStatusCode(201);
+      const { id, connector_id: connectorId } = response.body;
+
+      try {
+        const sourceInSpace = await apiClient.get(getExternalSourceUrl(id, OTHER_SPACE_ID), {
+          headers: writerHeaders,
+        });
+        const sourceInDefault = await apiClient.get(getExternalSourceUrl(id), {
+          headers: writerHeaders,
+        });
+        const connectorInSpace = await apiClient.get(getConnectorUrl(connectorId, OTHER_SPACE_ID), {
+          headers: writerHeaders,
+        });
+        const connectorInDefault = await apiClient.get(getConnectorUrl(connectorId), {
+          headers: writerHeaders,
+        });
+
+        expect(sourceInSpace).toHaveStatusCode(200);
+        expect(sourceInDefault).toHaveStatusCode(404);
+        expect(connectorInSpace).toHaveStatusCode(200);
+        expect(connectorInDefault).toHaveStatusCode(404);
+      } finally {
+        // Deleting the space removes the connector saved object but not its inbound credentials.
+        await apiClient.delete(getConnectorUrl(connectorId, OTHER_SPACE_ID), {
+          headers: writerHeaders,
+        });
+      }
     }
   );
 
