@@ -6,8 +6,9 @@
  */
 
 import { EuiProvider } from '@elastic/eui';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Viewport } from '@xyflow/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
 import type { RenderedNode } from '../../types';
@@ -16,14 +17,21 @@ import type { DiscoveryFlowNode } from './to_flow_node';
 
 const mockZoomIn = jest.fn();
 const mockZoomOut = jest.fn();
+const mockGetViewport = jest.fn<Viewport, []>();
 const mockUseIsAtHome = jest.fn<boolean, []>();
+
+type MoveHandler = (event: MouseEvent | TouchEvent | WheelEvent | null, viewport: Viewport) => void;
 
 interface MockReactFlowProps {
   nodes: readonly DiscoveryFlowNode[];
   onPaneClick?: (event: React.MouseEvent<Element>) => void;
   onNodeClick?: (event: React.MouseEvent, node: DiscoveryFlowNode) => void;
+  onMove?: MoveHandler;
   children?: React.ReactNode;
 }
+
+// Captured on every render so tests can invoke onMove directly with chosen viewports.
+let lastReactFlowProps: MockReactFlowProps | undefined;
 
 jest.mock('./use_is_at_home', () => ({
   useIsAtHome: () => mockUseIsAtHome(),
@@ -33,24 +41,28 @@ jest.mock('@xyflow/react', () => {
   const actual = jest.requireActual('@xyflow/react');
   return {
     ...actual,
-    ReactFlow: ({ nodes, onPaneClick, onNodeClick, children }: MockReactFlowProps) => (
-      <div data-test-subj="mockDiscoveryReactFlow">
-        <div
-          data-test-subj="mockDiscoveryReactFlowPane"
-          onClick={onPaneClick}
-          role="presentation"
-        />
-        {nodes.map((node) => (
-          <button
-            key={node.id}
-            type="button"
-            data-test-subj={`mockDiscoveryNode-${node.id}`}
-            onClick={(event) => onNodeClick?.(event, node)}
+    ReactFlow: (props: MockReactFlowProps) => {
+      lastReactFlowProps = props;
+      const { nodes, onPaneClick, onNodeClick, children } = props;
+      return (
+        <div data-test-subj="mockDiscoveryReactFlow">
+          <div
+            data-test-subj="mockDiscoveryReactFlowPane"
+            onClick={onPaneClick}
+            role="presentation"
           />
-        ))}
-        {children}
-      </div>
-    ),
+          {nodes.map((node) => (
+            <button
+              key={node.id}
+              type="button"
+              data-test-subj={`mockDiscoveryNode-${node.id}`}
+              onClick={(event) => onNodeClick?.(event, node)}
+            />
+          ))}
+          {children}
+        </div>
+      );
+    },
     Background: () => <div data-test-subj="mockDiscoveryReactFlowBackground" />,
     Panel: ({ children }: { children?: React.ReactNode }) => (
       <div data-test-subj="mockDiscoveryReactFlowPanel">{children}</div>
@@ -58,9 +70,13 @@ jest.mock('@xyflow/react', () => {
     useReactFlow: () => ({
       zoomIn: mockZoomIn,
       zoomOut: mockZoomOut,
+      getViewport: mockGetViewport,
     }),
   };
 });
+
+const USER_MOVE_VIEWPORT: Viewport = { x: 100, y: 200, zoom: 1.5 };
+const AFTER_ZOOM_VIEWPORT: Viewport = { x: 0, y: 0, zoom: 2 };
 
 const createDiscoveryNode = (
   overrides: Partial<RenderedNode['node']> = {}
@@ -89,6 +105,7 @@ const defaultProps = (): DiscoveryGraphCanvasProps => ({
   canFocusUp: true,
   onFocusChange: jest.fn(),
   onFocusUp: jest.fn(),
+  onUserMove: jest.fn(),
 });
 
 const renderCanvas = (overrides: Partial<DiscoveryGraphCanvasProps> = {}) =>
@@ -104,7 +121,12 @@ describe('DiscoveryGraphCanvas', () => {
   beforeEach(() => {
     mockZoomIn.mockReset();
     mockZoomOut.mockReset();
+    mockGetViewport.mockReset();
     mockUseIsAtHome.mockReturnValue(false);
+    mockZoomIn.mockResolvedValue(true);
+    mockZoomOut.mockResolvedValue(true);
+    mockGetViewport.mockReturnValue(AFTER_ZOOM_VIEWPORT);
+    lastReactFlowProps = undefined;
   });
 
   it('calls onFocusUp when the pane is clicked on empty space', () => {
@@ -176,4 +198,42 @@ describe('DiscoveryGraphCanvas', () => {
 
     expect(onFocusChange).toHaveBeenCalledWith(undefined);
   });
+
+  it('calls onUserMove with the viewport on a user-driven onMove', () => {
+    const onUserMove = jest.fn();
+    renderCanvas({ onUserMove });
+
+    lastReactFlowProps?.onMove?.(new WheelEvent('wheel'), USER_MOVE_VIEWPORT);
+
+    expect(onUserMove).toHaveBeenCalledWith(USER_MOVE_VIEWPORT);
+  });
+
+  it('does not call onUserMove on a programmatic onMove (null event)', () => {
+    const onUserMove = jest.fn();
+    renderCanvas({ onUserMove });
+
+    lastReactFlowProps?.onMove?.(null, USER_MOVE_VIEWPORT);
+
+    expect(onUserMove).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['zoom in', 'contextDiscoveryGraphZoomIn', mockZoomIn],
+    ['zoom out', 'contextDiscoveryGraphZoomOut', mockZoomOut],
+  ] as const)(
+    'calls %s with the duration option and then onUserMove with getViewport',
+    async (_label, testSubj, zoomFn) => {
+      const onUserMove = jest.fn();
+      const user = userEvent.setup();
+      renderCanvas({ onUserMove });
+
+      await user.click(screen.getByTestId(testSubj));
+
+      expect(zoomFn).toHaveBeenCalledWith({ duration: expect.any(Number) });
+      await waitFor(() => {
+        expect(onUserMove).toHaveBeenCalledWith(AFTER_ZOOM_VIEWPORT);
+      });
+      expect(mockGetViewport).toHaveBeenCalled();
+    }
+  );
 });
