@@ -48,6 +48,7 @@ export const streamsWithIndicatorsRoute = createServerRoute({
     server,
     workflowClients,
     maintenanceService,
+    logger,
   }): Promise<StreamsWithIndicatorsResponse> => {
     const {
       getKnowledgeIndicatorClient,
@@ -72,6 +73,7 @@ export const streamsWithIndicatorsRoute = createServerRoute({
       onboardingClient: workflowClients.streamsKIsOnboardingClient,
       maintenanceService,
       request,
+      logger,
     });
     const enabledSourceIds = new Set(
       sources.filter((source) => source.enabled).map((source) => source.id)

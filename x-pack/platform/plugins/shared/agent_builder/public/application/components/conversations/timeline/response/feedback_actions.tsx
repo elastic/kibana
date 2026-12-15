@@ -12,7 +12,6 @@ import type { ExecutionTerminalEvent } from '@kbn/agent-builder-common';
 import { TimelineEventType, isExecutionTerminalEvent } from '@kbn/agent-builder-common';
 import { useConversationId } from '../../../../context/conversation/use_conversation_id';
 import { useConversation, useConversationReadOnly } from '../../../../hooks/use_conversation';
-import { useCurrentUser } from '../../../../hooks/use_current_user';
 import { ThumbButton } from './feedback_controls/thumb_button';
 import { FeedbackModal } from './feedback_controls/feedback_modal';
 import { UpInvite } from './feedback_controls/up_invite';
@@ -36,7 +35,6 @@ const hiddenStyle = css`
 export const FeedbackActions: React.FC<FeedbackActionsProps> = ({ executionId }) => {
   const conversationId = useConversationId();
   const { conversation } = useConversation();
-  const { currentUser } = useCurrentUser();
   const { isReadOnly } = useConversationReadOnly();
   const inviteRef = useRef<HTMLButtonElement>(null);
 
@@ -94,14 +92,11 @@ export const FeedbackActions: React.FC<FeedbackActionsProps> = ({ executionId })
     if (inviteVisible) inviteRef.current?.focus();
   }, [inviteVisible]);
 
-  const isOwner =
-    Boolean(conversationId) &&
-    Boolean(conversation?.user?.id) &&
-    conversation?.user?.id === currentUser?.uid;
+  const canGiveFeedback = Boolean(conversationId) && Boolean(conversation?.permissions.feedback);
 
   const showInvite = inviteVisible || (modalOpen && vote === 'up');
 
-  if (!isOwner || isReadOnly || !isRoundCompleted) return null;
+  if (!canGiveFeedback || isReadOnly || !isRoundCompleted) return null;
 
   return (
     <>

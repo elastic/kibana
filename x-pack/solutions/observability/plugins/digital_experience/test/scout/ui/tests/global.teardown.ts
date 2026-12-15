@@ -11,6 +11,7 @@ import {
   deleteMobileCrashData,
 } from '../../common/fixtures/mobile_crash_data';
 import { deleteMobileData, deleteMobileSummariesEvents } from '../../common/fixtures/mobile_data';
+import { deleteJsErrorData } from '../../common/fixtures/js_error_data';
 import { deleteOtelRumData } from '../../common/fixtures/otel_rum_data';
 import { deleteSessionsData } from '../../common/fixtures/sessions_data';
 import { FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -25,6 +26,7 @@ globalTeardownHook(
     // Every cleanup runs, whichever fails; the failures are reported together.
     const results = await Promise.allSettled([
       deleteOtelRumData(esClient),
+      deleteJsErrorData(esClient),
       deleteMobileData(esClient),
       deleteMobileSummariesEvents(esClient),
       deleteMobileCrashData(esClient, CRASH_DATA_NAMESPACES.ui),

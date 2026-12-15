@@ -8,6 +8,7 @@
  */
 
 import React from 'react';
+import axe from 'axe-core';
 import { fireEvent, screen, waitFor, within, act, render } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
@@ -83,6 +84,17 @@ describe('Both modes', () => {
     const { container } = render(<TestComponent items={basicMock.navItems} />);
 
     expect(container).toMatchSnapshot();
+  });
+
+  it('should have no axe violations in the primary menu', async () => {
+    jest.useRealTimers();
+    render(<TestComponent items={basicMock.navItems} />);
+
+    const { violations } = await axe.run(screen.getByTestId(primaryNavigationId), {
+      rules: { 'color-contrast': { enabled: false } },
+    });
+
+    expect(violations.map(({ id }) => id)).toEqual([]);
   });
 
   describe('Responsive mode', () => {
