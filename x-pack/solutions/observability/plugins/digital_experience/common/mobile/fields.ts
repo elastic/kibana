@@ -90,9 +90,14 @@ export const MOBILE_FIELDS = {
   errorType: attributeField(ERROR_TYPE),
   /** The connection an event was sent on, e.g. `wifi` or `cell`; `exception` span events have none. */
   networkConnectionType: attributeField('network.connection.type'),
-  /** From GeoIP at ingest, on the event or its resource, as the session summaries read it. */
+  /**
+   * From GeoIP at ingest, on the event or its resource, as the session summaries read it: the ECS
+   * names of an Elasticsearch ingest pipeline, then the OTel names of the collector's processor.
+   */
   countryIso: attributeField('client.geo.country_iso_code'),
   resourceCountryIso: resourceAttributeField('client.geo.country_iso_code'),
+  otelCountryIso: attributeField('geo.country.iso_code'),
+  otelResourceCountryIso: resourceAttributeField('geo.country.iso_code'),
   screenName: attributeField(APP_SCREEN_NAME),
   widgetName: attributeField(APP_WIDGET_NAME),
   widgetId: attributeField(APP_WIDGET_ID),

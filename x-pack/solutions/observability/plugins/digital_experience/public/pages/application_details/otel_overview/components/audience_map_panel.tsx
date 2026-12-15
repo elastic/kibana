@@ -59,7 +59,8 @@ const LIST_SUBTITLE = i18n.translate('xpack.digitalExperience.overview.audienceM
 const LIST_EMPTY_MESSAGE = i18n.translate(
   'xpack.digitalExperience.overview.audienceMap.listEmpty',
   {
-    defaultMessage: 'No page loads with a country in this time range.',
+    defaultMessage:
+      'No page loads with a country in this time range. The country comes from GeoIP enrichment of the client IP at ingest, in the collector or an Elasticsearch ingest pipeline.',
   }
 );
 
@@ -86,7 +87,7 @@ const VIEW_OPTIONS = [
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.audienceMap.empty', {
   defaultMessage:
-    'No country data in this time range. The country comes from GeoIP enrichment of the client IP in the collector, so proxies in front of it must forward the client IP.',
+    'No country data in this time range. The country comes from GeoIP enrichment of the client IP at ingest, in the collector or an Elasticsearch ingest pipeline, so proxies in front of it must forward the client IP.',
 });
 
 const VITAL_LEGEND = i18n.translate('xpack.digitalExperience.overview.audienceMap.vitalLegend', {
