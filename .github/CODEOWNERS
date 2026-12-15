@@ -4185,10 +4185,11 @@ x-pack/solutions/observability/plugins/synthetics/server/saved_objects/synthetic
 /.mise.toml @elastic/kibana-operations
 
 # PNPM
-pnpm-workspace.yaml @elastic/kibana-operations
+/pnpm-workspace.yaml @elastic/kibana-operations
 .pnpmfile.cjs @elastic/kibana-operations
+/deps.pnpm-workspace.yaml # Unowned, included from pnpm-workspace.yaml
 
-/knip.jsonc @elastic/kibana-security
+/knip.ts @elastic/kibana-security
 
 # Lint overrides
 /.oxlint/eui.mts @elastic/eui-team
