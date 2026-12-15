@@ -9,11 +9,7 @@ const MAX_IDS = 1000;
 
 // Alert Triage batches wrap each alert in `<alert id="...">`; Attack Discovery sends alerts as
 // `field,value` lines; JSON tool results carry `"_id": "..."`.
-const ID_PATTERNS = [
-  /<alert\s+id="([^"]+)"/g,
-  /^_id,(\S+)$/gm,
-  /"_id"\s*:\s*"([^"]+)"/g,
-] as const;
+const ID_PATTERNS = [/<alert\s+id="([^"]+)"/g, /^_id,(\S+)$/gm, /"_id"\s*:\s*"([^"]+)"/g] as const;
 
 // The Attack Discovery refine step sends no alerts, only the insights from the generate step.
 const ID_LIST_PATTERN = /"alertIds"\s*:\s*\[([^\]]*)\]/g;
