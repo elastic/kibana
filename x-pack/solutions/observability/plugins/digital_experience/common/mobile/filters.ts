@@ -81,6 +81,8 @@ export const MOBILE_FILTER_VALUES: MobileFilterValues = {
   country: () =>
     esql.exp`COALESCE(${nonEmpty(mobileColumn('countryIso'))}, ${nonEmpty(
       mobileColumn('resourceCountryIso')
+    )}, ${nonEmpty(mobileColumn('otelCountryIso'))}, ${nonEmpty(
+      mobileColumn('otelResourceCountryIso')
     )})`,
 };
 
