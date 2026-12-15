@@ -68,17 +68,10 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
   // TODO: Add link to docs
   const esqlLink = (
     <EuiLink href="" target="_blank" external={false}>
-      {layers.length === 1 ? (
-        <FormattedMessage
-          id="xpack.lens.config.queryModeSingleLayerDescription.esqlLinkText"
-          defaultMessage="ES|QL"
-        />
-      ) : (
-        <FormattedMessage
-          id="xpack.lens.config.queryModeMultiLayerDescription.esqlLinkText"
-          defaultMessage="ES|QL"
-        />
-      )}
+      <FormattedMessage
+        id="xpack.lens.config.queryModeDescription.esqlLinkText"
+        defaultMessage="ES|QL"
+      />
     </EuiLink>
   );
 
