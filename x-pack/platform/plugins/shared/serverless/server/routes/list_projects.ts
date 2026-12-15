@@ -5,14 +5,22 @@
  * 2.0.
  */
 
+import { timeoutSignal } from '@kbn/std';
 import Boom from '@hapi/boom';
 
 import type { CoreSetup, Logger } from '@kbn/core/server';
 import type { IRouter } from '@kbn/core-http-server';
 
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+
 import type { ServerlessServerStartDependencies } from '../types';
 
-const SERVERLESS_PROJECT_TYPES = ['elasticsearch', 'observability', 'security', 'vectordb'] as const;
+const SERVERLESS_PROJECT_TYPES = [
+  'elasticsearch',
+  'observability',
+  'security',
+  'vectordb',
+] as const;
 
 type ServerlessProjectType = (typeof SERVERLESS_PROJECT_TYPES)[number];
 
@@ -36,10 +44,12 @@ export function defineListServerlessProjectsRoute({
   router,
   logger,
   getStartServices,
+  getSecurity,
 }: {
   router: IRouter;
   logger: Logger;
   getStartServices: CoreSetup<ServerlessServerStartDependencies>['getStartServices'];
+  getSecurity: () => Promise<SecurityPluginStart | undefined>;
 }) {
   router.get(
     {
@@ -57,13 +67,14 @@ export function defineListServerlessProjectsRoute({
       },
     },
     async (_context, request, response) => {
-      const [, { cloud, security }] = await getStartServices();
+      const [, { cloud }] = await getStartServices();
       const cloudBaseUrl = cloud.baseUrl;
       if (!cloudBaseUrl) {
         return response.badRequest({
           body: { message: 'Cloud base URL is not configured' },
         });
       }
+      const security = await getSecurity();
       if (!security) {
         return response.badRequest({
           body: { message: 'Security is not available' },
@@ -106,14 +117,19 @@ async function listProjectsOfType(
   const url = new URL(`/api/v1/serverless/projects/${type}`, cloudBaseUrl);
   let projectResponse: Response;
   try {
-    projectResponse = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(PROJECT_LIST_TIMEOUT_MS),
-    });
+    const deadline = timeoutSignal(PROJECT_LIST_TIMEOUT_MS);
+    try {
+      projectResponse = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: 'application/json',
+        },
+        signal: deadline,
+      });
+    } finally {
+      deadline.dispose();
+    }
   } catch {
     throw Boom.badGateway(`Project API list for ${type} projects failed`);
   }

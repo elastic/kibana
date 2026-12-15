@@ -11,7 +11,8 @@ import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { IRouter } from '@kbn/core-http-server';
 
 import { defineListServerlessProjectsRoute } from './list_projects';
-import type { ServerlessServerStartDependencies } from '../types';
+import type { CloudStart } from '@kbn/cloud-plugin/server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 
 const ACCESS_TOKEN = 'essu_session_token';
 const CLOUD_BASE_URL = 'https://cloud.elastic.co';
@@ -28,7 +29,7 @@ describe('List serverless projects route', () => {
   });
 
   function setup(
-    start: ServerlessServerStartDependencies = {
+    start: { cloud: CloudStart; security?: SecurityPluginStart } = {
       cloud: {
         baseUrl: CLOUD_BASE_URL,
         isCloudEnabled: true,
@@ -41,17 +42,19 @@ describe('List serverless projects route', () => {
             .fn()
             .mockResolvedValue({ status: 'present', accessToken: ACCESS_TOKEN }),
         },
-      } as unknown as NonNullable<ServerlessServerStartDependencies['security']>,
+      } as unknown as SecurityPluginStart,
     }
   ) {
     const router = { get: jest.fn() } as unknown as jest.Mocked<IRouter>;
     const logger = loggingSystemMock.create().get();
-    const getStartServices = jest.fn().mockResolvedValue([{}, start, {}]);
+    const getStartServices = jest.fn().mockResolvedValue([{}, { cloud: start.cloud }, {}]);
+    const getSecurity = jest.fn().mockResolvedValue(start.security);
 
     defineListServerlessProjectsRoute({
       router,
       logger,
       getStartServices,
+      getSecurity,
     });
 
     const [routeConfig, handler] = router.get.mock.calls.find(
@@ -101,7 +104,7 @@ describe('List serverless projects route', () => {
       },
       security: {
         authc: { getUiamSessionAccessToken: jest.fn() },
-      } as unknown as NonNullable<ServerlessServerStartDependencies['security']>,
+      } as unknown as SecurityPluginStart,
     });
 
     const response = await routeHandler(

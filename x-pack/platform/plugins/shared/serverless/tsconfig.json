@@ -19,6 +19,7 @@
     "@kbn/core-chrome-browser",
     "@kbn/core-chrome-browser-internal",
     "@kbn/cloud-plugin",
+    "@kbn/security-plugin-types-server",
     "@kbn/serverless-common-settings",
     "@kbn/i18n",
     "@kbn/management-cards-navigation",

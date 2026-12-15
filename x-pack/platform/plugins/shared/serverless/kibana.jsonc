@@ -19,7 +19,10 @@
     "requiredPlugins": [
       "cloud"
     ],
-    "optionalPlugins": ["security"],
+    "optionalPlugins": [],
+    // Runtime only: a static dependency on security would be a cycle,
+    // management -> serverless -> security -> management.
+    "runtimePluginDependencies": ["security"],
     "requiredBundles": []
   }
 }

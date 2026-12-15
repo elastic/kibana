@@ -6,7 +6,6 @@
  */
 
 import type { CloudStart } from '@kbn/cloud-plugin/server';
-import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 
 export interface ServerlessServerSetup {
   setupProjectSettings(keys: string[]): void;
@@ -20,5 +19,4 @@ export interface ServerlessServerSetupDependencies {}
 
 export interface ServerlessServerStartDependencies {
   cloud: CloudStart;
-  security?: SecurityPluginStart;
 }

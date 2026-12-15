@@ -12,6 +12,7 @@ import type {
   Plugin,
   PluginInitializerContext,
 } from '@kbn/core/server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import { ALL_COMMON_SETTINGS } from '@kbn/serverless-common-settings';
 
 import { defineListServerlessProjectsRoute } from './routes/list_projects';
@@ -46,6 +47,14 @@ export class ServerlessPlugin implements Plugin<
       router: core.http.createRouter(),
       logger: this.logger,
       getStartServices: () => core.getStartServices(),
+      // Resolved at runtime because a static dependency on security would be a cycle:
+      // management -> serverless -> security -> management.
+      getSecurity: async () => {
+        const { security } = await core.plugins.onStart<{ security: SecurityPluginStart }>(
+          'security'
+        );
+        return security.found ? security.contract : undefined;
+      },
     });
 
     return {
