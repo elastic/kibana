@@ -42,13 +42,13 @@ export async function getDashboardCRUResponseBody(
     savedObjectsClient,
   }: DashboardCRUResponseBodyOptions
 ) {
+  const isRead = operation === 'read';
   const timer = serverTiming?.start('transform-dashboard-out');
 
   let dashboardState: DashboardState;
   const warnings: Warnings = [];
   try {
     let dashboardStateWarnings;
-    const isRead = operation === 'read';
     ({ dashboardState, warnings: dashboardStateWarnings } = await transformDashboardOut(
       savedObject.attributes,
       savedObject.references,
@@ -60,7 +60,7 @@ export async function getDashboardCRUResponseBody(
       }
     ));
     warnings.push(...dashboardStateWarnings);
-    if (!isDashboardAppRequest && operation === 'read') {
+    if (!isDashboardAppRequest && isRead) {
       const { data: scopedDashboardState, warnings: scopeWarnings } = stripUnmappedKeys(
         dashboardState as Partial<DashboardState>
       );
@@ -82,7 +82,7 @@ export async function getDashboardCRUResponseBody(
       }),
     },
     meta: getMeta(savedObject),
-    ...(operation === 'read' && warnings?.length && { warnings }),
+    ...(isRead && warnings?.length && { warnings }),
   };
 
   return result;
