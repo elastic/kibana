@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import '@kbn/code-editor-mock/jest_helper';
 import type { WorkflowMigrationWorkflow } from '../../../../../common/siem_migrations/model/workflow_migration.gen';
 import {
   MigrationTranslationResult,
@@ -309,6 +310,11 @@ describe('MigrationWorkflowsTable', () => {
     });
 
     it('should show the Translation and Summary tabs in the details', async () => {
+      mockWorkflows([
+        getWorkflow({
+          elastic_workflow: { title: 'Phishing triage', yaml: 'name: Phishing triage\nsteps: []' },
+        }),
+      ]);
       renderTable();
 
       fireEvent.click((await screen.findAllByTestId('workflowName'))[0]);
@@ -343,6 +349,43 @@ describe('MigrationWorkflowsTable', () => {
   describe('details flyout navigation', () => {
     const openFirstWorkflow = async () =>
       fireEvent.click((await screen.findAllByTestId('workflowName'))[0]);
+
+    it('should show the current workflow YAML and clear it when none was generated', async () => {
+      const partial = 'name: Triage\n# TINES-PARTIAL: Configure the connector\nsteps: []';
+      const unsupported = 'name: Review\n# TINES-UNTRANSLATABLE: Unsupported action';
+      mockWorkflows([
+        getWorkflow({
+          translation_result: MigrationTranslationResult.PARTIAL,
+          elastic_workflow: { title: 'Triage', yaml: partial },
+        }),
+        getWorkflow({
+          id: 'item-2',
+          translation_result: MigrationTranslationResult.UNTRANSLATABLE,
+          elastic_workflow: { title: 'Review', yaml: unsupported },
+        }),
+        getWorkflow({
+          id: 'item-3',
+          translation_result: MigrationTranslationResult.UNTRANSLATABLE,
+          elastic_workflow: { title: 'Unsupported trigger' },
+        }),
+      ]);
+      renderTable();
+      await openFirstWorkflow();
+      const translation = await screen.findByRole('tabpanel', { name: 'Translation' });
+      expect(within(translation).getByText('Partially translated')).toBeInTheDocument();
+      expect(within(translation).getByRole('textbox')).toHaveValue(partial);
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavNextButton'));
+      expect(within(translation).getByText('Not translated')).toBeInTheDocument();
+      expect(within(translation).getByRole('textbox')).toHaveValue(unsupported);
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavNextButton'));
+      expect(screen.queryByTestId('tabTranslation')).not.toBeInTheDocument();
+      expect(screen.getByTestId('tabSummary')).toHaveAttribute('aria-selected', 'true');
+
+      fireEvent.click(screen.getByTestId('flyoutPrevNextNavPreviousButton'));
+      expect(within(screen.getByRole('tabpanel')).getByRole('textbox')).toHaveValue(unsupported);
+    });
 
     const comment = (message: string) => ({
       message,
