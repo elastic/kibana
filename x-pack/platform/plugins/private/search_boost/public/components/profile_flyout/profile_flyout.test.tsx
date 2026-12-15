@@ -424,6 +424,16 @@ describe('ProfileFlyout', () => {
       expect(getField('searchBoostProfileFlyoutMaxAge-recent')).not.toHaveAttribute('readonly');
     });
 
+    it('explains on hover that the read-only boost fields will be editable later', async () => {
+      renderFlyout({ limits: bothTypes({ minBoost: 1, maxBoost: 1, integersOnly: true }) });
+
+      await userEvent.hover(getField('searchBoostProfileFlyoutMinBoost-indices'));
+
+      expect(
+        await screen.findByText('Min and max boost will be editable in the future.')
+      ).toBeInTheDocument();
+    });
+
     it('keeps the boost fields editable when the limits allow more than one value', () => {
       renderFlyout();
 

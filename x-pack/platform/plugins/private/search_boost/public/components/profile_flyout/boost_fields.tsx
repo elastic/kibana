@@ -20,6 +20,7 @@ import {
   EuiPanel,
   EuiPopover,
   EuiTitle,
+  EuiToolTip,
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -54,6 +55,7 @@ import {
   MAX_AGE_UNIT_MENU_LABEL,
   MAX_BOOST_LABEL,
   MIN_BOOST_LABEL,
+  READ_ONLY_BOOST_TOOLTIP,
   getMaxAgeUnitButtonLabel,
 } from './translations';
 
@@ -98,32 +100,42 @@ const NumberField = ({
   onChange,
   onBlur,
   'data-test-subj': dataTestSubj,
-}: NumberFieldProps) => (
-  <EuiFormRow
-    fullWidth
-    display="rowCompressed"
-    label={label}
-    isInvalid={Boolean(error)}
-    error={error}
-  >
-    <EuiFieldNumber
+}: NumberFieldProps) => {
+  const row = (
+    <EuiFormRow
       fullWidth
-      compressed
-      min={min}
-      max={max}
-      step={step}
-      value={value}
-      append={append}
+      display="rowCompressed"
+      label={label}
       isInvalid={Boolean(error)}
-      disabled={isDisabled}
-      readOnly={isReadOnly}
-      inputRef={inputRef}
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={onBlur}
-      data-test-subj={dataTestSubj}
-    />
-  </EuiFormRow>
-);
+      error={error}
+    >
+      <EuiFieldNumber
+        fullWidth
+        compressed
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        append={append}
+        isInvalid={Boolean(error)}
+        disabled={isDisabled}
+        readOnly={isReadOnly}
+        inputRef={inputRef}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
+        data-test-subj={dataTestSubj}
+      />
+    </EuiFormRow>
+  );
+
+  return isReadOnly ? (
+    <EuiToolTip content={READ_ONLY_BOOST_TOOLTIP} display="block">
+      {row}
+    </EuiToolTip>
+  ) : (
+    row
+  );
+};
 
 interface MaxAgeUnitMenuProps {
   name: AgedPeriodName;

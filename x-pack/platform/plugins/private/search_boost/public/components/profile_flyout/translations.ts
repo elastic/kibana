@@ -112,6 +112,11 @@ export const getFixedBoostDescription = (boost: number): string =>
     values: { boost },
   });
 
+export const READ_ONLY_BOOST_TOOLTIP = i18n.translate(
+  'xpack.searchBoost.profileFlyout.readOnlyBoostTooltip',
+  { defaultMessage: 'Min and max boost will be editable in the future.' }
+);
+
 export const LEARN_MORE_LINK = i18n.translate('xpack.searchBoost.profileFlyout.learnMoreLink', {
   defaultMessage: 'Learn more',
 });
