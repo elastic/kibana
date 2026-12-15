@@ -3025,6 +3025,8 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 /x-pack/solutions/security/plugins/discoveries @elastic/siem-beacon
 /x-pack/solutions/security/plugins/security_solution/public/attack_discovery @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/server/lib/attack_discovery_inference_feature @elastic/siem-beacon
+/x-pack/solutions/security/plugins/elastic_assistant/server/lib/attack_discovery @elastic/siem-beacon
+/x-pack/solutions/security/plugins/elastic_assistant/server/routes/attack_discovery @elastic/siem-beacon
 /x-pack/solutions/security/test/security_solution_cypress/cypress/e2e/ai_assistant @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution_ess/public/upselling/pages/attack_discovery @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/configurations @elastic/security-investigations
@@ -3837,6 +3839,7 @@ x-pack/solutions/security/test/security_solution_cypress/cypress/tasks/entity_an
 
 ## Security Solution sub teams - GenAI
 x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/genai @elastic/security-investigations
+x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/genai/attack_discovery @elastic/siem-beacon
 
 ## Security Solution sub teams - Automatic Import
 x-pack/platform/test/automatic_import_api_integration @elastic/siem-conduit
