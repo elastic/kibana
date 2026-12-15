@@ -7,8 +7,8 @@
 
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewFilters } from '../../../../common/overview_filters';
-import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import { PAGE_LIST_ROWS } from '../../../../common/top_rows';
 import type { ApplicationEntryPagesResponse } from '../../../../common/types/overview';
 import type { CountedTermsAggregation } from '../../../lib/helpers/aggregations';
@@ -34,14 +34,17 @@ export const buildEntryPagesRequest = ({
   end,
   environment,
   filters = {},
+  indices,
 }: {
   serviceName: string;
   start: number;
   end: number;
   environment?: string;
   filters?: OverviewFilters;
+  /** The index expressions the summaries are read from. */
+  indices: DigitalExperienceIndices;
 }) => ({
-  index: SESSIONS_INDEX_PATTERN,
+  index: indices.browserSessions,
   ignore_unavailable: true,
   allow_no_indices: true,
   size: 0,

@@ -5,6 +5,7 @@ images:
   - docker.elastic.co/kibana-ci/elasticsearch-serverless:latest-verified
   - docker.elastic.co/kibana-ci/uiam:latest-verified
   - docker.elastic.co/kibana-ci/uiam-azure-cosmos-emulator:latest-verified
+  - docker.elastic.co/cloud-ci/k8s-arch/relay-dev:latest
 services:
   elasticsearch:
     # Services can't declare dependency ordering, so wait for bootstrap to link

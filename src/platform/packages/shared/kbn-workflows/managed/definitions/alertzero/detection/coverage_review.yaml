@@ -139,6 +139,24 @@ steps:
     with:
       technique: "{{ steps.read_ki.output.hits.hits[0]._source.attributes.technique | truncate: 32, '' }}"
       description: "{{ steps.read_ki.output.hits.hits[0]._source.title | truncate: 2000, '' }}"
+      # The description for the unfenced proposal markdown. Outside code spans `\`, `*`
+      # and `_` are escaped, so `*.exe and *.bat` keeps its asterisks; inside them an
+      # escape would show, so code spans pass as written. `split` drops trailing empty
+      # segments, so a sentinel segment is appended and skipped, and a title ending in
+      # a code span keeps its closing backtick.
+      description_markdown: |-
+        {%- assign parts = steps.read_ki.output.hits.hits[0]._source.title | truncate: 2000, '' | append: '` ' | split: '`' -%}
+        {%- for part in parts -%}
+          {%- unless forloop.last -%}
+            {%- unless forloop.first -%}`{%- endunless -%}
+            {%- assign in_code = forloop.index0 | modulo: 2 -%}
+            {%- if in_code == 1 -%}
+              {{- part -}}
+            {%- else -%}
+              {{- part | replace: '\\', '\\\\' | replace: '*', '\\*' | replace: '_', '\\_' -}}
+            {%- endif -%}
+          {%- endunless -%}
+        {%- endfor -%}
       evidence: "{{ steps.read_ki.output.hits.hits[0]._source.content | truncate: 4000, '' }}"
       # The indicator for the check. Text fields are cut one by one and the attributes
       # pass whole, so the JSON stays valid and new attributes need no change here.
@@ -265,10 +283,12 @@ steps:
 
               **Detection gap**
               {% if steps.gap.output.technique != null and steps.gap.output.technique != '' %}ATT&CK technique: {{ steps.gap.output.technique }}
-              {% endif %}{{ steps.gap.output.description }}
+              {% endif %}{{ steps.gap.output.description_markdown }}
               {% if steps.gap.output.evidence != null and steps.gap.output.evidence != '' %}
               **Evidence**
-              {{ steps.gap.output.evidence }}
+              ~~~text
+              {{ steps.gap.output.evidence | replace: '~~~', '~ ~ ~' }}
+              ~~~
               {% endif %}
               **On approval**
               If you approve, the agent checks whether a rule already covers this gap. It then makes one proposal: enable a disabled rule, install a prebuilt rule, confirm an enabled rule, or draft a new rule. You must approve this second proposal before anything changes. If you dismiss, the gap is removed from future coverage checks.
@@ -609,7 +629,9 @@ steps:
 
   # Evidence shared by every proposal comment below. Links carry the space prefix:
   # the review runs in the space of the sweep that started it, and a link without
-  # it opens the default space.
+  # it opens the default space. The indicator content is fenced as in post_indicator,
+  # so its `*` and `#` lines render as text, not as emphasis and headings. The
+  # description is one line of prose, so it is escaped instead (`gap.description_markdown`).
   - name: compose_evidence
     type: data.set
     with:
@@ -630,10 +652,12 @@ steps:
       gap_block: |-
         **Detection gap**
         {% if steps.gap.output.technique != null and steps.gap.output.technique != '' %}ATT&CK technique: {{ steps.gap.output.technique }}{% if steps.coverage_check.output.structured_output.technique_matches == false %} (does not match the content, so the check ignored it){% endif %}
-        {% endif %}{{ steps.gap.output.description }}
+        {% endif %}{{ steps.gap.output.description_markdown }}
         {% if steps.gap.output.evidence != null and steps.gap.output.evidence != '' %}
         **Evidence**
-        {{ steps.gap.output.evidence }}
+        ~~~text
+        {{ steps.gap.output.evidence | replace: '~~~', '~ ~ ~' }}
+        ~~~
         {% endif %}
 
   # Body shared by the four report proposals below: what the check found and that
@@ -823,6 +847,9 @@ steps:
                 actionInput:
                   rule_id: "{{ steps.coverage_check.output.structured_output.rule_id }}"
                   version: "${{ steps.coverage_check.output.structured_output.prebuilt_version }}"
+                  # Empty when the lookup failed or matched another rule. The action then
+                  # treats a rule it cannot find as possibly hidden from the approver.
+                  type: "{% if steps.fetch_prebuilt_rule.output.rules[0].rule_id == steps.coverage_check.output.structured_output.rule_id %}{{ steps.fetch_prebuilt_rule.output.rules[0].type }}{% endif %}"
                 impact: medium
                 confidence: medium
                 autoApprove: false
@@ -1028,12 +1055,36 @@ steps:
     on-failure:
       continue: true
 
+  # A stale action only says the rule changed, is gone, or was installed meanwhile, so read
+  # it again. A 404 means it is not installed. An install proposal has no saved-object id,
+  # so it reads by signature id, like `refetch_rule`.
+  - name: recheck_rule
+    type: kibana.request
+    if: "${{ steps.propose_enable.output.status == 'failed' or steps.propose_install.output.status == 'failed' }}"
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?{% if steps.resolve_rule.output.id != null %}id={{ steps.resolve_rule.output.id | url_encode }}{% else %}rule_id={{ steps.coverage_check.output.structured_output.rule_id | url_encode }}{% endif %}"
+      headers:
+        kbn-xsrf: string
+        elastic-api-version: "2023-10-31"
+        Content-Type: application/json
+    on-failure:
+      continue: true
+
   # Step 8 of 10: decide whether each approved action was applied, and whether anyone
   # decided at all. The gate's `succeeded` only says the action workflow completed;
   # each flag below also reads the re-read rule, so a re-read that failed or found the
-  # rule unchanged counts as not applied. `close_investigation`, `mark_processed` and
-  # `emit_result` all read these flags, so the investigation, the queue write and the
-  # report cannot disagree.
+  # rule unchanged counts as not applied.
+  #
+  # Two questions are kept apart. `*_approved_not_applied` says the approved change did not
+  # land, the same as `approved_not_applied` in the Rule Tuning worker, and feeds the report.
+  # `*_gap_pending` says the gap stays pending for the next sweep, and feeds
+  # `close_investigation`, `mark_processed` and the note. They differ for an action that
+  # failed as non-retryable (status `failed`): its target is stale, so the change did not
+  # land but the gap may be done. After a stale enable, the gap stays pending when the rule
+  # was deleted or could not be re-read. After a stale install, it stays pending unless the
+  # rule is now installed and enabled. A rule installed by hand starts disabled, and the next
+  # sweep can then propose enabling it.
   #
   # `decided` is the no-decision hole for the proposal paths: an expired gate
   # completes with neither `approved` nor `dismissed`. `creation_unreviewed` is the
@@ -1057,6 +1108,25 @@ steps:
           and not (steps.refetch_rule.error == null
             and steps.refetch_rule.output.id != null
             and steps.refetch_rule.output.enabled == true) }}
+      enable_gap_pending: >-
+        ${{ steps.propose_enable.output.decision == 'approved'
+          and not (steps.refetch_rule.error == null
+            and steps.refetch_rule.output.enabled == true)
+          and not (steps.propose_enable.output.status == 'failed'
+            and steps.recheck_rule.error == null
+            and steps.recheck_rule.output.id != null) }}
+      install_gap_pending: >-
+        ${{ steps.propose_install.output.decision == 'approved'
+          and not (steps.refetch_rule.error == null
+            and steps.refetch_rule.output.id != null
+            and steps.refetch_rule.output.enabled == true)
+          and not (steps.propose_install.output.status == 'failed'
+            and steps.recheck_rule.error == null
+            and steps.recheck_rule.output.id != null
+            and steps.recheck_rule.output.enabled == true) }}
+      action_failed: >-
+        ${{ steps.propose_enable.output.status == 'failed'
+          or steps.propose_install.output.status == 'failed' }}
       creation_no_rule: >-
         ${{ steps.coverage_check.output.structured_output.verdict == 'no_coverage'
           and steps.run_rule_creation.error == null
@@ -1078,19 +1148,41 @@ steps:
         ${{ steps.read_ki.output.hits.total.value > 0
           and steps.gap.output.ready != true }}
 
+  # An approved action that found its target stale tells the analyst why nothing changed,
+  # since the chat would otherwise show an approval with no effect.
+  - name: note_action_failed
+    type: workflow.execute
+    if: >-
+      ${{ steps.find_or_create_investigation.output.investigationConversationId != null
+        and steps.resolve_outcome.output.action_failed == true }}
+    on-failure:
+      continue: true
+    with:
+      workflow-id: system-alertzero-journal-note
+      run-as-mode: inherit
+      inputs:
+        author_name: "{{ consts.author_name }}"
+        conversation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
+        message: |-
+          **The approved action could not be applied.** The rule changed, was deleted, or is no longer available since this proposal was created.
+
+          {% if steps.resolve_outcome.output.enable_gap_pending == true or steps.resolve_outcome.output.install_gap_pending == true %}The gap stays pending, and the next sweep checks it again.{% else %}Nothing was changed. The gap is being marked as handled.{% endif %}
+
   # Step 9 of 10: close the investigation. Metadata writes fire the
   # ai.conversation.metadataUpdated trigger, which is the emit point for downstream
   # feedback signals. A gap no rule can be drafted for closes without a proposal,
   # because the indicator is marked processed and no later review would close it. A
   # draft that was not proposed but may pass next time also closes: the indicator
-  # stays pending, and the next sweep reopens this investigation. Two outcomes match no
-  # case, and the investigation stays open on purpose: an expired gate, because nobody
-  # decided, and an approval whose change did not land, because the indicator stays
-  # pending and the gap is not resolved.
+  # stays pending, and the next sweep reopens this investigation. An approval whose action
+  # failed on a stale target closes the same way, as the Rule Tuning worker does, whether or
+  # not the gap stays pending. Two outcomes match no case, and the investigation stays open
+  # on purpose: an expired gate, because nobody decided, and an approval whose change did
+  # not land for another reason, because the indicator stays pending and the gap is not
+  # resolved.
   - name: close_investigation
     type: switch
     if: "${{ steps.find_or_create_investigation.output.investigationConversationId != null }}"
-    expression: "{% if steps.record_decision.output.approved == true and steps.resolve_outcome.output.enable_approved_not_applied == false and steps.resolve_outcome.output.install_approved_not_applied == false %}approved{% elsif steps.record_decision.output.dismissed == true %}dismissed{% elsif steps.resolve_outcome.output.creation_no_rule == true %}no_rule{% elsif steps.resolve_outcome.output.creation_retry == true %}retry{% endif %}"
+    expression: "{% if steps.record_decision.output.approved == true and steps.resolve_outcome.output.enable_gap_pending == false and steps.resolve_outcome.output.install_gap_pending == false %}approved{% elsif steps.record_decision.output.approved == true and steps.resolve_outcome.output.action_failed == true %}approved{% elsif steps.record_decision.output.dismissed == true %}dismissed{% elsif steps.resolve_outcome.output.creation_no_rule == true %}no_rule{% elsif steps.resolve_outcome.output.creation_retry == true %}retry{% endif %}"
     cases:
       - match: approved
         steps:
@@ -1100,7 +1192,7 @@ steps:
               conversation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
               updates:
                 status: closed
-                close_reason: "{% if steps.report_unresolved_rule.output.decision == 'approved' or steps.report_unconfirmed_rule.output.decision == 'approved' or steps.report_missing_version.output.decision == 'approved' or steps.report_unknown_verdict.output.decision == 'approved' %}other{% else %}resolved{% endif %}"
+                close_reason: "{% if steps.resolve_outcome.output.action_failed == true or steps.report_unresolved_rule.output.decision == 'approved' or steps.report_unconfirmed_rule.output.decision == 'approved' or steps.report_missing_version.output.decision == 'approved' or steps.report_unknown_verdict.output.decision == 'approved' %}other{% else %}resolved{% endif %}"
             on-failure:
               continue: true
 
@@ -1221,9 +1313,9 @@ steps:
   # A gap no rule can be drafted for is also marked processed, so it does not come back.
   # A check without a verdict asked nobody. An expired proposal decided nothing. A failed
   # rule-creation run decided nothing, and one whose draft could not be attached asked
-  # nobody. An approved action that changed nothing did not apply the decision. In each
-  # case the indicator stays pending for the next sweep, except when `mark_invalid`
-  # retires it.
+  # nobody. An approved action that changed nothing did not apply the decision, unless
+  # its target was stale (see `resolve_outcome`). In each case the indicator stays pending
+  # for the next sweep, except when `mark_invalid` retires it.
   #
   # Only `attributes.status` is written. `attributes` merges on update. `tags` is a list,
   # and a partial update replaces the full list. This workflow does not write tags.
@@ -1241,8 +1333,8 @@ steps:
         and steps.run_rule_creation.error == null
         and steps.resolve_outcome.output.decided == true
         and steps.resolve_outcome.output.creation_unreviewed == false
-        and steps.resolve_outcome.output.enable_approved_not_applied == false
-        and steps.resolve_outcome.output.install_approved_not_applied == false }}
+        and steps.resolve_outcome.output.enable_gap_pending == false
+        and steps.resolve_outcome.output.install_gap_pending == false }}
     with:
       ai_index_id: "{{ inputs.ai_index_id }}"
       ki_id: "{{ inputs.ki_id }}"
@@ -1421,8 +1513,8 @@ steps:
         ${{ steps.propose_install.output.status == 'succeeded'
           and steps.refetch_rule.error == null
           and steps.refetch_rule.output.id != null }}
-      # Approved but not applied. One flag per action, read from `resolve_outcome`, so a
-      # true flag here also means the indicator is still pending.
+      # Approved but the change did not land. One flag per action, read from `resolve_outcome`.
+      # The indicator is usually still pending too, but not after a stale target.
       enable_approved_not_applied: "${{ steps.resolve_outcome.output.enable_approved_not_applied }}"
       install_approved_not_applied: "${{ steps.resolve_outcome.output.install_approved_not_applied }}"
       check_error: "{{ steps.resolve_failure.output.check_error }}"

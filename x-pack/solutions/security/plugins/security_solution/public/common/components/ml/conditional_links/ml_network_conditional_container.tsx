@@ -10,7 +10,7 @@ import React from 'react';
 
 import { Redirect, useRouteMatch } from 'react-router-dom';
 import { Routes, Route } from '@kbn/shared-ux-router';
-import { url as urlUtils } from '@kbn/kibana-utils-plugin/public';
+import { url as urlUtils } from '@kbn/kibana-utils-browser';
 import { addEntitiesToKql } from './add_entities_to_kql';
 import { replaceKQLParts } from './replace_kql_parts';
 import { emptyEntity, getMultipleEntities, multipleEntities } from './entity_helpers';

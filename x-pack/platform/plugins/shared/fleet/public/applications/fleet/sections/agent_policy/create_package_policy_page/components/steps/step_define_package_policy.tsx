@@ -96,6 +96,17 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     provider: CloudProvider;
     onReadyChange: (isReady: boolean) => void;
     onIacTemplateRecorded?: AwsIdentityFederationSetupProps['onIacTemplateRecorded'];
+    onCallbackWaitingChange?: AwsIdentityFederationSetupProps['onCallbackWaitingChange'];
+    /** True while a launched stack is being created; locks the credential choice. */
+    isCallbackWaiting?: boolean;
+    /** True when no input is enabled: Save is blocked and a callout says why. */
+    hasNoEnabledInputs?: boolean;
+    newIdentityLaunch?: AwsIdentityFederationSetupProps['newIdentityLaunch'];
+    onNewIdentityLaunchChange?: AwsIdentityFederationSetupProps['onNewIdentityLaunchChange'];
+    /** Edit page: Save is not held on the check for this selection, so a failed check is a notice. */
+    isIacUpdateOptional?: boolean;
+    newIdentityDraft?: AwsIdentityFederationSetupProps['newIdentityDraft'];
+    onNewIdentityDraftChange?: AwsIdentityFederationSetupProps['onNewIdentityDraftChange'];
   };
 }> = memo(
   ({
@@ -869,7 +880,10 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                           selectedOptionName={varGroupSelections[varGroup.name]}
                           onSelectionChange={handleVarGroupSelectionChange}
                           isAgentlessEnabled={isAgentlessSelected}
-                          disabled={isEditPage && isCloudConnectorSelected}
+                          disabled={
+                            (isEditPage && isCloudConnectorSelected) ||
+                            !!identityFederation?.isCallbackWaiting
+                          }
                           hideTitle={true}
                           hideInVarGroupOptions={effectiveHideInVarGroupOptions}
                         />
@@ -878,6 +892,40 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                       {/* Cloud connector and required credential vars follow in the same right column */}
                       {isLastGroup && isCloudConnectorSelected && cloudProvider && (
                         <EuiFlexItem>
+                          {cloudProvider === 'aws' &&
+                            identityFederation?.provider === cloudProvider &&
+                            identityFederation.hasNoEnabledInputs && (
+                              <>
+                                <KbnWarningCallout
+                                  data-test-subj="identityFederationNoInputsCallout"
+                                  size="s"
+                                  title={i18n.translate(
+                                    'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsTitle',
+                                    { defaultMessage: 'No inputs are enabled' }
+                                  )}
+                                  // On edit, saving with every input off pauses collection; on
+                                  // create there is nothing for a new identity to grant.
+                                  text={
+                                    isEditPage
+                                      ? i18n.translate(
+                                          'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsPausedText',
+                                          {
+                                            defaultMessage:
+                                              'Saving pauses collection. This identity keeps its permissions until its CloudFormation stack is updated or removed.',
+                                          }
+                                        )
+                                      : i18n.translate(
+                                          'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsText',
+                                          {
+                                            defaultMessage:
+                                              'Turn on at least one input to save. To stop collecting with this identity, remove its CloudFormation stack instead.',
+                                          }
+                                        )
+                                  }
+                                />
+                                <EuiSpacer size="m" />
+                              </>
+                            )}
                           {cloudProvider === 'aws' &&
                           identityFederation?.provider === cloudProvider ? (
                             <PackagePolicyAwsIdentityFederationSetup
@@ -889,6 +937,15 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                               iacTemplateUrl={iacTemplateUrl}
                               onReadyChange={identityFederation.onReadyChange}
                               onIacTemplateRecorded={identityFederation.onIacTemplateRecorded}
+                              isEditPage={isEditPage}
+                              onCallbackWaitingChange={identityFederation.onCallbackWaitingChange}
+                              newIdentityLaunch={identityFederation.newIdentityLaunch}
+                              onNewIdentityLaunchChange={
+                                identityFederation.onNewIdentityLaunchChange
+                              }
+                              isIacUpdateOptional={identityFederation.isIacUpdateOptional}
+                              newIdentityDraft={identityFederation.newIdentityDraft}
+                              onNewIdentityDraftChange={identityFederation.onNewIdentityDraftChange}
                             />
                           ) : (
                             <CloudConnectorSetup

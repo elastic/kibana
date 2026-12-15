@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { BoostLimits } from './profile_validation';
 import {
   formatMaxAge,
   getBoostInputBounds,
@@ -15,6 +14,7 @@ import {
   validateMaxBoost,
   validateMinBoost,
 } from './profile_validation';
+import type { BoostLimits } from './profile_validation';
 
 const LIMITS: BoostLimits = { minBoost: 1, maxBoost: 19, integersOnly: true };
 const ELASTICSEARCH_LIMITS: BoostLimits = { minBoost: 0, maxBoost: 5000 };

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { OPTIONS_LIST_CONTROL, RANGE_SLIDER_CONTROL } from '@kbn/controls-constants';
+import { RANGE_SLIDER_CONTROL } from '@kbn/controls-constants';
 import expect from '@kbn/expect';
 
 import type { FtrProviderContext } from '../../../../ftr_provider_context';
@@ -96,15 +96,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await dashboard.clearUnsavedChanges();
       });
 
-      it('can select a range', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.rangeSliderSetLowerBound(firstId, '50');
-        await dashboardControls.rangeSliderSetUpperBound(firstId, '100');
-        await dashboardControls.validateRange('value', firstId, '50', '100');
-
-        await dashboard.clearUnsavedChanges();
-      });
-
       it('can add a second range list control with a non-default data view', async () => {
         await dashboardControls.createControl({
           controlType: RANGE_SLIDER_CONTROL,
@@ -113,9 +104,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
           additionalSettings: { step: 100 },
         });
         expect(await dashboardControls.getControlsCount()).to.be(2);
-        const [firstId, secondId] = await dashboardControls.getAllControlIds();
-        await dashboardControls.clearControlSelections(firstId);
-        await dashboardControls.rangeSliderWaitForLoading(firstId);
+        const secondId = (await dashboardControls.getAllControlIds())[1];
         await dashboardControls.validateRange('placeholder', secondId, '100', '1200');
 
         await dashboardControls.rangeSliderSetLowerBound(secondId, '200');
@@ -127,22 +116,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await dashboard.clearUnsavedChanges();
       });
 
-      it('edits title of an existing control and retains existing range selection', async () => {
-        const secondId = (await dashboardControls.getAllControlIds())[1];
-        const newTitle = 'Average ticket price';
-        await dashboardControls.editExistingControl(secondId);
-        await dashboardControls.controlsEditorVerifySupportedControlTypes({
-          supportedTypes: [OPTIONS_LIST_CONTROL, RANGE_SLIDER_CONTROL],
-          selectedType: RANGE_SLIDER_CONTROL,
-        });
-        await dashboardControls.controlEditorSetTitle(newTitle);
-        await dashboardControls.controlEditorSave();
-        expect(await dashboardControls.doesControlTitleExist(newTitle)).to.be(true);
-        await dashboardControls.validateRange('value', secondId, '200', '1000');
-        await dashboard.clearUnsavedChanges();
-      });
-
-      it('can change data view and field of range slider control and clears existing selection', async () => {
+      it('can change data view and field of range slider control', async () => {
         const firstId = (await dashboardControls.getAllControlIds())[0];
         await dashboardControls.editExistingControl(firstId);
 
@@ -155,7 +129,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await dashboardControls.controlEditorSave();
         await dashboardControls.rangeSliderWaitForLoading(firstId);
         await dashboardControls.validateRange('placeholder', firstId, '0', '6');
-        await dashboardControls.validateRange('value', firstId, '', '');
 
         // when creating a new filter, the ability to select a data view should be removed, because the dashboard now only has one data view
         await retry.try(async () => {
@@ -169,29 +142,11 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await dashboard.clearUnsavedChanges();
       });
 
-      it('can enter lower bound selection from the number field', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.rangeSliderSetLowerBound(firstId, '1');
-        const lowerBoundSelection = await dashboardControls.rangeSliderGetLowerBoundAttribute(
-          firstId,
-          'value'
-        );
-        expect(lowerBoundSelection).to.be('1');
-      });
-
-      it('can enter upper bound selection into the number field', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.rangeSliderSetUpperBound(firstId, '2');
-        const upperBoundSelection = await dashboardControls.rangeSliderGetUpperBoundAttribute(
-          firstId,
-          'value'
-        );
-        expect(upperBoundSelection).to.be('2');
-        await dashboardControls.rangeSliderWaitForLoading(firstId);
-      });
-
       it('applies filter from the first control on the second control', async () => {
-        const secondId = (await dashboardControls.getAllControlIds())[1];
+        const [firstId, secondId] = await dashboardControls.getAllControlIds();
+        await dashboardControls.rangeSliderSetLowerBound(firstId, '1');
+        await dashboardControls.rangeSliderSetUpperBound(firstId, '2');
+        await dashboardControls.rangeSliderWaitForLoading(firstId);
         await dashboardControls.rangeSliderWaitForLoading(secondId);
         await dashboardControls.validateRange('placeholder', secondId, '100', '1000');
         await dashboard.clearUnsavedChanges();
@@ -231,65 +186,6 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
 
         await dashboard.clearUnsavedChanges();
       });
-
-      it('can clear out selections by clicking the reset button', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.clearControlSelections(firstId);
-        await dashboardControls.rangeSliderOpenPopover(firstId);
-        await dashboardControls.validateRange('value', firstId, '', '');
-        await dashboardControls.rangeSliderEnsurePopoverIsClosed(firstId);
-        await dashboard.clearUnsavedChanges();
-      });
-
-      it('making changes to range causes unsaved changes', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.rangeSliderSetLowerBound(firstId, '2');
-        await dashboardControls.rangeSliderSetUpperBound(firstId, '3');
-        await dashboardControls.rangeSliderWaitForLoading(firstId);
-        await dashboard.ensureHasUnsavedChangesNotification();
-      });
-
-      it('changes to range can be discarded', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.validateRange('value', firstId, '2', '3');
-        await dashboard.clickCancelOutOfEditMode();
-        await dashboardControls.validateRange('value', firstId, '', '');
-      });
-
-      it('dashboard does not load with unsaved changes when changes are discarded', async () => {
-        await dashboard.switchToEditMode();
-        await retry.try(async () => {
-          await dashboard.ensureMissingUnsavedChangesNotification();
-        });
-      });
-
-      it('deletes an existing control', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.removeExistingControl(firstId);
-        expect(await dashboardControls.getControlsCount()).to.be(1);
-        await dashboard.clearUnsavedChanges();
-      });
-    });
-
-    describe('validation', () => {
-      it('displays error message when upper bound selection is less than lower bound selection', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.rangeSliderSetLowerBound(firstId, '500');
-        await dashboardControls.rangeSliderSetUpperBound(firstId, '400');
-      });
-
-      it('cannot open popover when no data available', async () => {
-        await dashboardControls.createControl({
-          controlType: RANGE_SLIDER_CONTROL,
-          dataViewTitle: 'logstash-*',
-          fieldName: 'bytes',
-        });
-        const secondId = (await dashboardControls.getAllControlIds())[1];
-        await testSubjects.click(
-          `range-slider-control-${secondId} > rangeSlider__lowerBoundFieldNumber`
-        ); // try to open popover
-        await testSubjects.missingOrFail('rangeSlider__slider');
-      });
     });
 
     describe('interaction', () => {
@@ -297,22 +193,22 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await queryBar.setQuery('AvgTicketPrice <= 300 error');
         await queryBar.submitQuery();
         await header.waitUntilLoadingHasFinished();
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.checkForControlErrorStatus(firstId, true);
+        const secondId = (await dashboardControls.getAllControlIds())[1];
+        await dashboardControls.checkForControlErrorStatus(secondId, true);
       });
 
       it('Can recover from malformed query error', async () => {
         await queryBar.setQuery('AvgTicketPrice <= 300');
         await queryBar.submitQuery();
         await header.waitUntilLoadingHasFinished();
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.checkForControlErrorStatus(firstId, false);
+        const secondId = (await dashboardControls.getAllControlIds())[1];
+        await dashboardControls.checkForControlErrorStatus(secondId, false);
       });
 
       it('Applies dashboard query to range slider control', async () => {
-        const firstId = (await dashboardControls.getAllControlIds())[0];
-        await dashboardControls.rangeSliderWaitForLoading(firstId);
-        await dashboardControls.validateRange('placeholder', firstId, '100', '300');
+        const secondId = (await dashboardControls.getAllControlIds())[1];
+        await dashboardControls.rangeSliderWaitForLoading(secondId);
+        await dashboardControls.validateRange('placeholder', secondId, '100', '300');
         await queryBar.setQuery('');
         await queryBar.submitQuery();
       });

@@ -6,6 +6,7 @@
  */
 
 import type { AttributeSelections, TimeWindow } from './generator';
+import type { EntityIdentity } from './generator';
 
 /** What `InventoryService.list` and `plan` read: one type, a window and how many rows to return. */
 export interface ListRequest {
@@ -31,5 +32,14 @@ export interface ListAttributeValuesRequest {
   window: TimeWindow;
   limit: number;
   /** Aborts the probes and values queries, for example when the client disconnects. */
+  signal?: AbortSignal;
+}
+
+/** What `InventoryService.details` reads: one type, a window and the identity field values of each requested entity. */
+export interface DetailsRequest {
+  type: string;
+  window: TimeWindow;
+  entities: EntityIdentity[];
+  /** Aborts the probes and details queries, for example when the client disconnects. */
   signal?: AbortSignal;
 }

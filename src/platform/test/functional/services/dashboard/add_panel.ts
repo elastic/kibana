@@ -21,7 +21,8 @@ export class DashboardAddPanelService extends FtrService {
   private readonly appMenu = this.ctx.getPageObject('appMenu');
 
   private async dismissToastsAndClick(element: WebElementWrapper) {
-    await this.toasts.dismissAll();
+    // The default find timeout waits 10s when no toast is showing; a toast that appears later is handled by the click-intercepted retry below.
+    await this.toasts.dismissAll({ timeout: 500 });
     try {
       await element.click();
     } catch (err) {

@@ -69,7 +69,11 @@ const grantAll = (client: Client) => {
 const requestedIndexPrivileges = [
   { names: SOURCE_INDICES, privileges: ['read', 'view_index_metadata'] },
   {
-    names: ['digital-experience-sessions-browser-*', 'digital-experience-sessions-mobile-*'],
+    names: [
+      'digital-experience-sessions-browser-*',
+      'digital-experience-sessions-mobile-*',
+      'digital-experience-sessions-crashes-mobile-*',
+    ],
     privileges: ['read', 'view_index_metadata', 'index', 'create_index', 'delete', 'delete_index'],
   },
 ];

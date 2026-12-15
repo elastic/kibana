@@ -16,6 +16,7 @@ import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import {
   getExecutionState,
   hasWorkflowExecutePrivilege,
+  hasWorkflowExecutionReadManagedPrivilege,
   hasWorkflowExecutionReadPrivilege,
 } from '@kbn/agent-builder-tools-base/workflows';
 import { errorResult, otherResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
@@ -66,12 +67,18 @@ const createWaitingInputLoader = ({
   return () => {
     waitingInput ??= (async () => {
       try {
-        if (
-          !(await hasWorkflowExecutionReadPrivilege({ security: getSecurity(), request, spaceId }))
-        ) {
+        const security = getSecurity();
+        if (!(await hasWorkflowExecutionReadPrivilege({ security, request, spaceId }))) {
           return undefined;
         }
-        const execution = await getExecutionState({ executionId, spaceId, workflowApi, request });
+        const execution = await getExecutionState({
+          executionId,
+          spaceId,
+          workflowApi,
+          request,
+          canReadManagedExecution: () =>
+            hasWorkflowExecutionReadManagedPrivilege({ security, request, spaceId }),
+        });
         return execution?.waiting_input;
       } catch {
         // The dialog still shows the input, and the resume finds the paused step itself.
@@ -206,10 +213,16 @@ export const resumeWorkflowExecutionTool = ({
       // Failure here is non-fatal & the resume already happened so the LLM must not retry it
       let execution: Awaited<ReturnType<typeof getExecutionState>> = null;
       try {
-        if (
-          await hasWorkflowExecutionReadPrivilege({ security: getSecurity(), request, spaceId })
-        ) {
-          execution = await getExecutionState({ executionId, spaceId, workflowApi, request });
+        const security = getSecurity();
+        if (await hasWorkflowExecutionReadPrivilege({ security, request, spaceId })) {
+          execution = await getExecutionState({
+            executionId,
+            spaceId,
+            workflowApi,
+            request,
+            canReadManagedExecution: () =>
+              hasWorkflowExecutionReadManagedPrivilege({ security, request, spaceId }),
+          });
         }
       } catch {
         execution = null;

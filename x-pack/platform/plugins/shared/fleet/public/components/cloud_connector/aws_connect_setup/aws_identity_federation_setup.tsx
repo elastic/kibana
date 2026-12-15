@@ -29,7 +29,11 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { CloudSetupForCloudConnector } from '../types';
 
 import type { AccountType } from '../../../types';
-import { useDisabledIdentityFederationProviders, useIacProvisioner } from '../../../hooks';
+import {
+  useDisabledIdentityFederationProviders,
+  useIacProvisioner,
+  useStartServices,
+} from '../../../hooks';
 import { hasPendingIacConfirm } from '../../../hooks/use_request/pending_cloud_connector_iac';
 import type {
   IacPolicyTemplateSelection,
@@ -53,6 +57,7 @@ import {
   type IacRenderedTemplate,
   type IacTemplateLaunchedFor,
 } from '../components/iac_key_check';
+import { IacKeyCheckCallout } from '../components/iac_key_check_callout';
 import { LaunchCloudFormationButton } from '../components/launch_cloud_formation_button';
 import { StackArnField } from '../components/stack_arn_field';
 import {
@@ -61,7 +66,33 @@ import {
   isRoleArnInvalid,
   isStackArnInvalid,
 } from '../utils';
+import {
+  IAC_PROVISIONER_CALLBACK_MANUAL_CREATE_EVENT,
+  type IacCallbackManualCreateReason,
+  type IacKeyCheckActionSurface,
+} from '../../../../common/telemetry/iac_provisioner_events';
 import { TABS } from '../constants';
+
+/**
+ * A New Identity launch that has not created an identity yet (its wait was cancelled or ran out):
+ * the integration set and template it was rendered for, and the name typed at Launch.
+ */
+export interface NewIdentityLaunch {
+  integrationsKey: string;
+  iac: CloudConnectorIacState;
+  connectorName: string;
+}
+
+/**
+ * What the user has typed on New Identity, and the tab they are on, held by the host so it
+ * survives the remount on an input change.
+ */
+export interface NewIdentityDraft {
+  connectorName: string;
+  roleArn: string;
+  stackArn: string;
+  tabId: string;
+}
 
 export interface AwsIdentityFederationSetupProps {
   accountType?: AccountType;
@@ -99,6 +130,36 @@ export interface AwsIdentityFederationSetupProps {
   manualEntryActions?: React.ReactNode;
   /** Fired on mount and whenever the tab changes: true while the New Identity tab is shown. */
   onNewIdentityTabChange?: (isNewIdentityTab: boolean) => void;
+  /** The UI surface the coverage check reports in telemetry; 'onboarding' when omitted. */
+  telemetrySurface?: IacKeyCheckActionSurface;
+  /**
+   * Fired with true while the form waits on a launched stack (its template grants the inputs
+   * enabled at Launch), and with false when the wait ends or the setup unmounts.
+   */
+  onCallbackWaitingChange?: (isWaiting: boolean) => void;
+  /**
+   * The last New Identity launch that has not created an identity, held by the host so it
+   * survives the remount on an input change. While the enabled inputs differ from it, the tab
+   * asks for the stack to be launched again and Create is blocked; when they match, Create
+   * stores its template.
+   */
+  newIdentityLaunch?: NewIdentityLaunch;
+  /** Fired with each successful New Identity render, and with undefined once an identity exists. */
+  onNewIdentityLaunchChange?: (launch: NewIdentityLaunch | undefined) => void;
+  /**
+   * Existing Identity only. The host saves the current selection whatever the coverage check
+   * says (an edit that keeps its saved identity and inputs), so a failed check is shown as an
+   * available update rather than a required one.
+   */
+  isIacUpdateOptional?: boolean;
+  /**
+   * Create page only (ignored on edit): the New Identity fields and tab as last reported through
+   * `onNewIdentityDraftChange`, restored when the setup is remounted. Its name wins over the one
+   * typed at Launch, since it is newer.
+   */
+  newIdentityDraft?: NewIdentityDraft;
+  /** Fired with the New Identity fields and the selected tab whenever any of them changes. */
+  onNewIdentityDraftChange?: (draft: NewIdentityDraft) => void;
 }
 
 export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProps> = ({
@@ -116,11 +177,19 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   onIacTemplateRecorded,
   manualEntryActions,
   onNewIdentityTabChange,
+  telemetrySurface,
+  onCallbackWaitingChange,
+  newIdentityLaunch,
+  onNewIdentityLaunchChange,
+  isIacUpdateOptional = false,
+  newIdentityDraft,
+  onNewIdentityDraftChange,
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const isAwsIdentityFederationEnabled =
     !useDisabledIdentityFederationProviders().includes(AWS_CLOUD_PROVIDER);
   const { notifications } = useKibana().services;
+  const { analytics } = useStartServices();
   const queryClient = useQueryClient();
   const { data: cloudConnectors = [], isLoading: isLoadingConnectors } = useGetCloudConnectors({
     cloudProvider: 'aws',
@@ -128,10 +197,32 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     packageName,
   });
 
-  const [selectedTabId, setSelectedTabId] = useState<string>(TABS.NEW_CONNECTION);
-  const [connectorName, setConnectorName] = useState('');
-  const [roleArn, setRoleArn] = useState('');
-  const [stackArn, setStackArn] = useState('');
+  // The host remounts the setup when the inputs change. What the user typed on New Identity and
+  // the tab they were on come back from the host's draft (create page only), and the name typed
+  // at Launch from the held launch. Once an identity is on the policy (selected, or created by the
+  // stack), the draft is not restored: that identity's check runs on Existing Identity, and New
+  // Identity must not reopen with the stack's reported ARNs, unlocked for a second Create.
+  const restoredDraft = useRef(
+    isEditPage || initialConnectorId ? undefined : newIdentityDraft
+  ).current;
+  const [selectedTabId, setSelectedTabId] = useState<string>(
+    restoredDraft?.tabId ?? TABS.NEW_CONNECTION
+  );
+  const [connectorName, setConnectorName] = useState(
+    restoredDraft?.connectorName ?? newIdentityLaunch?.connectorName ?? ''
+  );
+  const [roleArn, setRoleArn] = useState(restoredDraft?.roleArn ?? '');
+  const [stackArn, setStackArn] = useState(restoredDraft?.stackArn ?? '');
+  const onNewIdentityDraftChangeRef = useRef(onNewIdentityDraftChange);
+  onNewIdentityDraftChangeRef.current = onNewIdentityDraftChange;
+  useEffect(() => {
+    onNewIdentityDraftChangeRef.current?.({
+      connectorName,
+      roleArn,
+      stackArn,
+      tabId: selectedTabId,
+    });
+  }, [connectorName, roleArn, stackArn, selectedTabId]);
   const [selected, setSelected] = useState<{ id: string; name?: string } | undefined>(
     initialConnectorId ? { id: initialConnectorId } : undefined
   );
@@ -139,7 +230,11 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   // and while its first verdict is pending. Readiness therefore starts pessimistic exactly when
   // a check will run (same condition IacKeyCheck uses), so Deploy cannot be pressed during the
   // verify round-trip; with no check coming, nothing would ever flip it back to true.
-  const willRunIacCheck = isIacProvisionerEnabled && (integrations?.length ?? 0) > 0;
+  // With no input enabled there is nothing to check: the host blocks Save in that state, so a
+  // stack update offered here could never be saved, and would narrow the stack under the saved
+  // policy's inputs.
+  const hasCheckableSet = (integrations?.length ?? 0) > 0;
+  const willRunIacCheck = isIacProvisionerEnabled && hasCheckableSet;
   // Stable identity of the set, for the check key below.
   const integrationsKey = useMemo(() => JSON.stringify(integrations ?? []), [integrations]);
   const initialCheckValidity = !willRunIacCheck;
@@ -157,6 +252,15 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     (isValid: boolean) => setCheckVerdict({ key: checkKey, isValid }),
     [checkKey]
   );
+  // Exposed on the Existing Identity tab so tests can wait for the first verdict to land.
+  const checkVerdictState =
+    willRunIacCheck && selected?.id
+      ? checkVerdict?.key === checkKey
+        ? checkVerdict.isValid
+          ? 'valid'
+          : 'invalid'
+        : 'pending'
+      : undefined;
 
   // Validate what Create will post: a pasted ARN often carries surrounding whitespace.
   const trimmedStackArn = stackArn.trim();
@@ -176,7 +280,11 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     created: callbackCreated,
     start: startCallback,
     cancel: cancelCallback,
-  } = useProvisioningCallback({ enabled: isAwsIdentityFederationEnabled, provider: 'aws' });
+  } = useProvisioningCallback({
+    enabled: isAwsIdentityFederationEnabled,
+    provider: 'aws',
+    surface: telemetrySurface ?? 'onboarding',
+  });
   // True while a manual Create is retiring the pending record.
   const [isHandingOff, setIsHandingOff] = useState(false);
   // Waiting on the stack, or on the server making the identity from its report.
@@ -184,11 +292,18 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   // The ARN fields only show values while the form waits, and afterwards, when they hold what
   // the stack reported and the identity already exists.
   const isManualEntryLocked = isWaiting || callbackStatus === 'received';
+  const onCallbackWaitingChangeRef = useRef(onCallbackWaitingChange);
+  onCallbackWaitingChangeRef.current = onCallbackWaitingChange;
+  useEffect(() => {
+    onCallbackWaitingChangeRef.current?.(isWaiting);
+  }, [isWaiting]);
+  useEffect(() => () => onCallbackWaitingChangeRef.current?.(false), []);
 
   // The initial tab is decided once, from the list as first loaded. Deciding again whenever the
   // list turns non-empty would move the user to Existing Identity the moment the stack creates
   // the first identity of a project, away from the stages still being shown.
-  const hasSetInitialTab = useRef(false);
+  // A restored draft already carries the tab the user was on.
+  const hasSetInitialTab = useRef(restoredDraft !== undefined);
   useEffect(() => {
     if (hasSetInitialTab.current) return;
     if (isEditPage) {
@@ -198,10 +313,18 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     }
     if (isLoadingConnectors) return;
     hasSetInitialTab.current = true;
-    if (cloudConnectors.length > 0) {
+    // A launch still waiting for its identity keeps the user on New Identity, where it was made,
+    // unless an identity is already selected: then its check on Existing Identity applies.
+    if (cloudConnectors.length > 0 && (!newIdentityLaunch || initialConnectorId)) {
       setSelectedTabId(TABS.EXISTING_CONNECTION);
     }
-  }, [cloudConnectors.length, isEditPage, isLoadingConnectors]);
+  }, [
+    cloudConnectors.length,
+    isEditPage,
+    isLoadingConnectors,
+    newIdentityLaunch,
+    initialConnectorId,
+  ]);
 
   useEffect(() => {
     onNewIdentityTabChange?.(selectedTabId === TABS.NEW_CONNECTION);
@@ -267,6 +390,42 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     getLaunchStackParams: isCallbackAvailable ? getLaunchStackParams : undefined,
   });
 
+  // Each successful render is a launch the host keeps until an identity exists: the setup is
+  // remounted when the inputs change, and the launch must outlive that.
+  const connectorNameRef = useRef(connectorName);
+  connectorNameRef.current = connectorName;
+  const onNewIdentityLaunchChangeRef = useRef(onNewIdentityLaunchChange);
+  onNewIdentityLaunchChangeRef.current = onNewIdentityLaunchChange;
+  useEffect(() => {
+    if (!iacConfirm) return;
+    // A static-template fallback carries no key: it is not rendered for an input set, so no
+    // input change can make it out of date.
+    if (!iacConfirm.iac_key) {
+      onNewIdentityLaunchChangeRef.current?.(undefined);
+      return;
+    }
+    onNewIdentityLaunchChangeRef.current?.({
+      integrationsKey,
+      iac: iacConfirm,
+      connectorName: connectorNameRef.current,
+    });
+  }, [iacConfirm, integrationsKey]);
+  const clearNewIdentityLaunch = useCallback(() => {
+    onNewIdentityLaunchChangeRef.current?.(undefined);
+  }, []);
+  // The stack from that launch grants what the inputs were at Launch. While they differ, it must
+  // be launched again: Create would make an identity whose role grants the wrong set.
+  const isNewIdentityLaunchOutdated =
+    !!newIdentityLaunch &&
+    newIdentityLaunch.integrationsKey !== integrationsKey &&
+    callbackStatus !== 'received';
+  // After a remount the hook holds no render; the launch's template applies while it matches.
+  const createIac = hasPendingIacConfirm(iacConfirm)
+    ? iacConfirm
+    : newIdentityLaunch && !isNewIdentityLaunchOutdated
+      ? newIdentityLaunch.iac
+      : undefined;
+
   const notifyCancelFailed = useCallback(() => {
     notifications?.toasts.addDanger({
       title: i18n.translate('xpack.fleet.cloudConnector.provisioningCallback.cancelFailed', {
@@ -280,7 +439,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   // earlier launch created.
   useEffect(() => {
     if (callbackStatus === 'pending' && templateGenerationError) {
-      cancelCallback().then((outcome) => {
+      cancelCallback('template_error').then((outcome) => {
         if (outcome === 'failed') {
           notifyCancelFailed();
         }
@@ -293,7 +452,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   const [isCancelling, setIsCancelling] = useState(false);
   const handleCancelWait = useCallback(async () => {
     setIsCancelling(true);
-    const outcome = await cancelCallback();
+    const outcome = await cancelCallback('user');
     setIsCancelling(false);
     if (outcome === 'failed') {
       notifyCancelFailed();
@@ -347,6 +506,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     }
     // The template details belong to the identity the stack just created.
     clearIacConfirm();
+    clearNewIdentityLaunch();
   }, [
     callbackCreated,
     selectedTabId,
@@ -354,10 +514,24 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     queryClient,
     notifications,
     clearIacConfirm,
+    clearNewIdentityLaunch,
   ]);
+
+  // Why the identity being created by hand is not coming from a stack's report, set when Create
+  // is pressed and counted only once the server has made it: a refused create is not an identity.
+  const manualCreateReasonRef = useRef<IacCallbackManualCreateReason | undefined>(undefined);
 
   const { mutate: createConnector, isLoading: isCreating } = useCreateCloudConnector(
     (connector) => {
+      const reason = manualCreateReasonRef.current;
+      manualCreateReasonRef.current = undefined;
+      if (reason) {
+        analytics.reportEvent(IAC_PROVISIONER_CALLBACK_MANUAL_CREATE_EVENT.eventType, {
+          provider: 'aws',
+          surface: telemetrySurface ?? 'onboarding',
+          reason,
+        });
+      }
       setSelected({ id: connector.id, name: connector.name });
       setSelectedTabId(TABS.EXISTING_CONNECTION);
       setRoleArn('');
@@ -366,15 +540,27 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
       // The template details belong to the identity just created; a second Create without a new
       // Launch must not re-post them.
       clearIacConfirm();
+      clearNewIdentityLaunch();
     }
   );
+
+  // Why the identity is being typed in rather than made from a stack's report, for telemetry:
+  // the feature is off, the callback cannot be used here, a wait ended without an identity, or
+  // the user chose to while the callback was available.
+  const manualCreateReason: IacCallbackManualCreateReason = !isAwsIdentityFederationEnabled
+    ? 'callback_disabled'
+    : hasCallbackGivenUp
+      ? 'callback_gave_up'
+      : !isCallbackAvailable
+        ? 'callback_unavailable'
+        : 'user_choice';
 
   const handleCreate = useCallback(async () => {
     // A record the deadline could not retire is still live, so retire it first: a late report
     // must not create a second identity. When the stack got there first, its identity is picked
     // up instead of creating one by hand.
     setIsHandingOff(true);
-    const outcome = await cancelCallback();
+    const outcome = await cancelCallback('manual_create');
     setIsHandingOff(false);
     if (outcome === 'created') {
       return;
@@ -383,6 +569,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
       notifyCancelFailed();
       return;
     }
+    manualCreateReasonRef.current = manualCreateReason;
     createConnector({
       name: connectorName,
       cloudProvider: 'aws',
@@ -390,17 +577,18 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
       vars: {
         role_arn: { value: trimmedRoleArn, type: 'text' },
       },
-      ...(hasPendingIacConfirm(iacConfirm) ? iacConfirm : {}),
+      ...(createIac ?? {}),
       ...(trimmedStackArn && !stackArnInvalid ? { iac_deployment_id: trimmedStackArn } : {}),
     });
   }, [
     cancelCallback,
     notifyCancelFailed,
+    manualCreateReason,
     createConnector,
     connectorName,
     accountType,
     trimmedRoleArn,
-    iacConfirm,
+    createIac,
     trimmedStackArn,
     stackArnInvalid,
   ]);
@@ -415,6 +603,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   // switch, on nothing. Wait for it to settle; a failed render fails open once it does.
   const isCreateDisabled =
     isManualEntryLocked ||
+    isNewIdentityLaunchOutdated ||
     isGeneratingTemplate ||
     !trimmedRoleArn ||
     roleArnFormatInvalid ||
@@ -492,6 +681,21 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
                     </p>
                   </>
                 }
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
+          {isNewIdentityLaunchOutdated && (
+            <>
+              <IacKeyCheckCallout
+                isNewIdentity
+                result={{
+                  matches: false,
+                  reason: 'key_mismatch',
+                  outcome: 'key_mismatch',
+                  integrations: integrations ?? [],
+                }}
+                integrationCount={integrations?.length}
               />
               <EuiSpacer size="m" />
             </>
@@ -665,7 +869,10 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
         />
       ),
       content: (
-        <>
+        <div
+          data-test-subj="awsIdentityFederationSetup-existingIdentity"
+          data-iac-check-verdict={checkVerdictState}
+        >
           <CloudConnectorSelector
             provider="aws"
             cloudConnectorId={selected?.id}
@@ -678,7 +885,7 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
             accountType={accountType}
             packageName={packageName}
           />
-          {integrations && integrations.length > 0 && (
+          {integrations && hasCheckableSet && (
             <>
               <EuiSpacer size="m" />
               {/* Keyed per identity AND integration set so the check's change-only reporting,
@@ -692,13 +899,15 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
                 accountType={accountType}
                 iacTemplateUrl={iacTemplateUrl}
                 onValidityChange={handleCheckValidityChange}
+                telemetrySurface={telemetrySurface}
+                isUpdateOptional={isIacUpdateOptional}
                 {...(onIacTemplateRecorded
                   ? { writeOnRender: false, onTemplateRecorded: onIacTemplateRecorded }
                   : {})}
               />
             </>
           )}
-        </>
+        </div>
       ),
     },
   ];

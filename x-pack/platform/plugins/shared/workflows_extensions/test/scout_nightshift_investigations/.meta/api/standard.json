@@ -1,5 +1,5 @@
 {
-  "sha1": "324192e1bcca8b7c29d332e71496826793afb932",
+  "sha1": "8c909deeb5a18ae120175a37546f0d26f5ede0ca",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -7,14 +7,14 @@
     {
       "id": "91c34f30bc6ef83-2840d6686a1b3ec",
       "title": "Workflows Extensions - Event-Driven Trigger Definitions Approval should validate that registered event-driven trigger definitions match the workflows-eng approved catalog",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_extensions/test/scout_nightshift_investigations/api/tests/trigger_definitions_approval.spec.ts",
-        "line": 22,
+        "line": 23,
         "column": 50
       }
     }

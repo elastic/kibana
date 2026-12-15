@@ -8,6 +8,7 @@
 import type {
   CoreSetup,
   CoreStart,
+  KibanaRequest,
   Logger,
   PluginInitializerContext,
   Plugin as PluginType,
@@ -16,7 +17,9 @@ import type {
   PluginSetupContract as ActionsPluginSetup,
   PluginStartContract as ActionsPluginStart,
 } from '@kbn/actions-plugin/server';
+import type { AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { ApmDataAccessPluginSetup } from '@kbn/apm-data-access-plugin/server';
+import type { CPSServerSetup } from '@kbn/cps/server';
 import type { EncryptedSavedObjectsPluginSetup } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
@@ -35,11 +38,13 @@ import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugi
 import { DigitalExperienceLocatorDefinition } from '../common/locator';
 import type { DigitalExperienceConfig } from './config';
 import { describeError } from './lib/helpers/errors';
+import { getIndices } from './lib/helpers/get_indices';
 import { MANAGED_WORKFLOW_OWNER } from './lib/report/scheduled_reports_service';
 import { registerDigitalExperienceFeature } from './register_feature';
 import { getGlobalDigitalExperienceServerRouteRepository } from './routes/get_global_digital_experience_route_repository';
 import { sessionsSettingsSavedObjectType } from './saved_objects';
 import { savedViewSavedObjectType } from './saved_objects/saved_view';
+import { settingsSavedObjectType } from './saved_objects/settings';
 import { SESSIONS_PLATFORMS } from './services/sessions/sessions_platforms';
 import { createSessionsSetUpBackoff } from './services/sessions/sessions_set_up_backoff';
 import { createSessionsSettingsGetter } from './services/sessions/sessions_settings';
@@ -55,6 +60,8 @@ interface DigitalExperienceSetupDeps {
   apmDataAccess?: ApmDataAccessPluginSetup;
   /** Optional: only its presence is read, as the Classic RUM source needs it. */
   ux?: unknown;
+  /** Optional: says whether cross-project search is on, which routes the searches by space. */
+  cps?: CPSServerSetup;
   /** Optional: it runs the summaries task, so sessions need it. */
   taskManager?: TaskManagerSetupContract;
   /** Optional: without it, or without an encryption key, the task's API key can't be stored. */
@@ -74,6 +81,7 @@ interface DigitalExperienceStartDeps {
   actions?: ActionsPluginStart;
   licensing?: LicensingPluginStart;
   workflowsExtensions?: WorkflowsExtensionsServerPluginStart;
+  alertingVTwo?: AlertingServerStart;
 }
 
 export class Plugin implements PluginType<
@@ -96,16 +104,43 @@ export class Plugin implements PluginType<
     registerDigitalExperienceFeature(plugins.features);
     // Always registered, not behind a setting, so the saved objects check sees the type.
     core.savedObjects.registerType(savedViewSavedObjectType);
+    core.savedObjects.registerType(settingsSavedObjectType);
     core.savedObjects.registerType(sessionsSettingsSavedObjectType);
     // A short URL names its locator, and the server looks it up to create one.
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
 
     plugins.workflowsExtensions?.registerManagedWorkflowOwner(MANAGED_WORKFLOW_OWNER);
     plugins.workflowsExtensions?.registerStepDefinition(
-      getScorecardReportStepDefinition(this.logger, async () => {
-        const [, pluginsStart] = await core.getStartServices();
-        return pluginsStart.security?.authz;
-      })
+      getScorecardReportStepDefinition(
+        this.logger,
+        async () => {
+          const [, pluginsStart] = await core.getStartServices();
+          return pluginsStart.security?.authz;
+        },
+        async (request) => {
+          const [coreStart] = await core.getStartServices();
+          const isCrossProjectSearch = plugins.cps?.getCpsEnabled() === true;
+          const indices = await getIndices(
+            Promise.resolve({
+              savedObjects: { client: coreStart.savedObjects.getScopedClient(request) },
+              elasticsearch: {
+                client: { asInternalUser: coreStart.elasticsearch.client.asInternalUser },
+              },
+              isCrossProjectSearch,
+            }),
+            this.logger
+          );
+          // As the routes do under cross-project search: the user's client routed by the space.
+          return isCrossProjectSearch
+            ? {
+                indices,
+                esClient: coreStart.elasticsearch.client.asScoped(request, {
+                  projectRouting: 'space',
+                }).asCurrentUser,
+              }
+            : { indices };
+        }
+      )
     );
     plugins.workflowsExtensions?.registerStepDefinition(renderScorecardPdfStepDefinition());
 
@@ -135,6 +170,11 @@ export class Plugin implements PluginType<
         sessionsSettingsDefaults: this.config.sessions,
         getSessionsSettings,
         sessionsSetUpBackoff: createSessionsSetUpBackoff(),
+        isCrossProjectSearch: () => plugins.cps?.getCpsEnabled() === true,
+        getCpsScopedClient: async (request: KibanaRequest) => {
+          const [coreStart] = await core.getStartServices();
+          return coreStart.elasticsearch.client.asScoped(request, { projectRouting: 'space' });
+        },
         getSessionsServices: async () => {
           const [, pluginsStart] = await core.getStartServices();
           return {
@@ -158,6 +198,13 @@ export class Plugin implements PluginType<
             // Init per call because the managed client captures license availability at init time.
             getManagedWorkflowsClient: async () =>
               workflowsExtensions?.initManagedWorkflowsClient(MANAGED_WORKFLOW_OWNER),
+          };
+        },
+        getAlertsServices: async () => {
+          const [coreStart, pluginsStart] = await core.getStartServices();
+          return {
+            alertingVTwo: pluginsStart.alertingVTwo,
+            publicBaseUrl: coreStart.http.basePath.publicBaseUrl,
           };
         },
       },
