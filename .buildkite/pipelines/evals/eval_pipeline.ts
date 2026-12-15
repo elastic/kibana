@@ -197,6 +197,35 @@ function normalizeEvaluationConnectorId(raw: string): string {
   return raw;
 }
 
+/** A role name is lowercase words joined by `-`; `judge` has its own label handling. */
+const MODEL_ROLE_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+/** Env var a suite reads its `<role>` model from, e.g. `dreaming` => `EVAL_MODEL_DREAMING`. */
+export function modelRoleEnvName(role: string): string {
+  return `EVAL_MODEL_${role.toUpperCase().replace(/-/g, '_')}`;
+}
+
+/**
+ * `models:<role>:<model>` labels (other than `judge`) as `{ role: connectorId }`, so any suite can
+ * pick a model for one of its own components. The first label wins when a role repeats.
+ */
+function parseModelRoleLabels(labels: string[]): Record<string, string> {
+  const roles: Record<string, string> = {};
+  for (const label of labels) {
+    if (!label.startsWith('models:') || label.startsWith('models:judge:')) {
+      continue;
+    }
+    const rest = label.slice('models:'.length);
+    const separator = rest.indexOf(':');
+    const role = rest.slice(0, separator);
+    const model = rest.slice(separator + 1).trim();
+    if (separator > 0 && model && MODEL_ROLE_PATTERN.test(role) && !(role in roles)) {
+      roles[role] = normalizeEvaluationConnectorId(model);
+    }
+  }
+  return roles;
+}
+
 /**
  * Boot disk (GB) for eval agents. These steps spell out their own agent block, so they do not
  * inherit the repo-wide agent defaults. `undefined` uses the agent manager default; set a number
@@ -225,10 +254,12 @@ function buildEvalsYaml({
   selectedSuites,
   resolveModelGroups,
   resolveJudge,
+  resolveModelRoles,
 }: {
   selectedSuites: EvalsSuiteMetadataEntry[];
   resolveModelGroups: (suite: EvalsSuiteMetadataEntry) => string[];
   resolveJudge: (suite: EvalsSuiteMetadataEntry) => EvalJudge;
+  resolveModelRoles: (suite: EvalsSuiteMetadataEntry) => Record<string, string>;
 }): string {
   const preemptible = isPreemptibleEnabled();
   const suiteSteps = selectedSuites
@@ -237,6 +268,11 @@ function buildEvalsYaml({
       const label = suite.name ? `Evals: ${suite.name}` : `Evals: ${suite.id}`;
       const suiteModelGroups = resolveModelGroups(suite);
       const { evaluationConnectorId, hasEisJudge } = resolveJudge(suite);
+      const modelRoles = Object.entries(resolveModelRoles(suite));
+      const modelRolesEnv = modelRoles.map(
+        ([role, connectorId]) =>
+          `          ${modelRoleEnvName(role)}: ${toBuildkiteYamlString(connectorId)}`
+      );
       // Label-derived values cross a pipeline boundary; serialize as `$`-safe YAML.
       const modelGroupsEnv =
         suiteModelGroups.length > 0
@@ -246,7 +282,9 @@ function buildEvalsYaml({
         ? `          EVAL_CONNECTOR_ID: ${toBuildkiteYamlString(evaluationConnectorId)}`
         : null;
       const includeEisModels =
-        hasEisJudge || suiteModelGroups.some((group) => group.startsWith('eis/'));
+        hasEisJudge ||
+        modelRoles.some(([, connectorId]) => connectorId.startsWith('eis-')) ||
+        suiteModelGroups.some((group) => group.startsWith('eis/'));
       const includeEisModelsEnv = includeEisModels
         ? `          EVAL_INCLUDE_EIS_MODELS: '1'`
         : null;
@@ -271,6 +309,7 @@ function buildEvalsYaml({
         `          EVAL_SUITE_ID: ${toBuildkiteYamlString(suite.id)}`,
         `          EVAL_FANOUT: '1'`,
         ...(evaluationConnectorIdEnv ? [evaluationConnectorIdEnv] : []),
+        ...modelRolesEnv,
         ...(includeEisModelsEnv ? [includeEisModelsEnv] : []),
         ...(modelGroupsEnv ? [modelGroupsEnv] : []),
         ...(evalServerConfigSetEnv ? [evalServerConfigSetEnv] : []),
@@ -317,6 +356,7 @@ interface EvalSelection {
   runnableSuites: EvalsSuiteMetadataEntry[];
   resolveModelGroups: (suite: EvalsSuiteMetadataEntry) => string[];
   resolveJudge: (suite: EvalsSuiteMetadataEntry) => EvalJudge;
+  resolveModelRoles: (suite: EvalsSuiteMetadataEntry) => Record<string, string>;
 }
 
 /**
@@ -360,11 +400,13 @@ function resolveEvalSelection(githubPrLabels: string): EvalSelection | null {
   const labelEvaluationConnectorId = rawEvaluationConnectorId
     ? normalizeEvaluationConnectorId(rawEvaluationConnectorId)
     : undefined;
+  const labelModelRoles = parseModelRoleLabels(parsedLabels);
 
   // Extract model groups + expand aliases. `weekly-eis-models` resolves per-suite (see above).
   const rawModelSelectors = parsedLabels
     .filter((label) => label.startsWith('models:') && !label.startsWith('models:judge:'))
     .map((label) => label.slice('models:'.length))
+    .filter((value) => !(value.includes(':') && value.split(':')[0] in labelModelRoles))
     .map((value) => value.trim())
     .filter(Boolean);
 
@@ -405,6 +447,11 @@ function resolveEvalSelection(githubPrLabels: string): EvalSelection | null {
     };
   };
 
+  // Baselines are matched on the task model only, so gated suites ignore role models like they
+  // ignore a label judge.
+  const resolveModelRoles = (suite: EvalsSuiteMetadataEntry): Record<string, string> =>
+    suite.regressionGate ? {} : labelModelRoles;
+
   if (selectedEvalSuites.length === 0) {
     return null;
   }
@@ -424,6 +471,7 @@ function resolveEvalSelection(githubPrLabels: string): EvalSelection | null {
     runnableSuites,
     resolveModelGroups,
     resolveJudge,
+    resolveModelRoles,
   };
 }
 
@@ -448,6 +496,7 @@ export function getEvalPipeline(githubPrLabels: string): string | null {
     selectedSuites: selection.runnableSuites,
     resolveModelGroups: selection.resolveModelGroups,
     resolveJudge: selection.resolveJudge,
+    resolveModelRoles: selection.resolveModelRoles,
   });
 }
 

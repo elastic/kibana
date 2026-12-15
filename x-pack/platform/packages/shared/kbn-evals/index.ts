@@ -94,6 +94,7 @@ export type { Direction } from '@kbn/evals-common';
 export type { EvaluationCriterion, EvaluationCriterionStructured } from './src/evaluators/criteria';
 export { createCriteriaEvaluator } from './src/evaluators/criteria';
 export { createPlaywrightEvalsConfig } from './src/config/create_playwright_eval_config';
+export { getModelRoleConnectorId } from './src/config/model_role';
 export type {
   Example,
   TaskOutput,
