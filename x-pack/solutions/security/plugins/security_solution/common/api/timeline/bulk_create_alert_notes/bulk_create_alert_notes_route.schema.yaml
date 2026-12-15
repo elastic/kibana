@@ -26,37 +26,29 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                notes:
-                  type: array
-                  minItems: 1
-                  maxItems: 2000
-                  items:
-                    $ref: '#/components/schemas/BulkCreateAlertNotesEntry'
-                  description: The notes to create, each with the alerts it goes on.
-                query:
-                  type: object
-                  additionalProperties: true
-                  description: Elasticsearch query that selects the alerts to add `note` to.
-                runtime_fields:
-                  type: object
-                  maxProperties: 100
-                  additionalProperties:
-                    $ref: '../../detection_engine/signals/set_signal_status/set_signals_status_route.schema.yaml#/components/schemas/RuntimeFieldType'
-                  description: Map of field name to runtime field type, read from `_source`, for fields that `query` references.
-                runtime_mappings:
-                  type: object
-                  maxProperties: 100
-                  additionalProperties:
-                    $ref: '../../detection_engine/signals/set_signal_status/set_signals_status_route.schema.yaml#/components/schemas/RuntimeFieldMapping'
-                  description: Runtime field mappings with scripts, for data view runtime fields that `query` references.
-                note:
-                  type: string
-                  minLength: 1
-                  maxLength: 60000
-                  format: nonempty
-                  description: The text of the note to add to every alert that `query` matches.
+              oneOf:
+                - $ref: '#/components/schemas/BulkCreateAlertNotesByNotes'
+                - $ref: '#/components/schemas/BulkCreateAlertNotesByQuery'
+            examples:
+              differentNotesPerAlertGroup:
+                summary: Add a different note to each group of alerts
+                value:
+                  notes:
+                    - alert_ids: ['5d4f1a7e9c1b3d2e8f6a0b11', '7a1c3e5f9b2d4c6e8a0f1d22']
+                      note: Confirmed malicious. Host isolated.
+                    - alert_ids: ['9b8d6f4e2c0a1b3d5f7e9a33']
+                      note: Benign. Scheduled backup job.
+              oneNoteForQueryMatches:
+                summary: Add one note to every alert a query matches
+                value:
+                  query:
+                    bool:
+                      filter:
+                        - term:
+                            host.name: web-01
+                        - term:
+                            kibana.alert.workflow_status: open
+                  note: Reviewed as part of the web-01 incident.
       responses:
         '200':
           description: The created notes and the alerts that failed.
@@ -89,6 +81,14 @@ paths:
                   value:
                     message: 'Alert [id=5d4f1a7e9c1b3d2e8f6a0b11] is listed in more than one notes entry'
                     status_code: 400
+                queryOverLimit:
+                  value:
+                    message: The query matches more than 2000 alerts
+                    status_code: 400
+                bothSelectors:
+                  value:
+                    message: '[request body]: Invalid input'
+                    status_code: 400
         '403':
           description: The user does not have the Timeline and Notes write privilege.
           content:
@@ -104,6 +104,45 @@ paths:
                     message: 'API [POST /api/note/alerts/_bulk_create] is unauthorized for user, this action is granted by the Kibana privileges [notes_write]'
 components:
   schemas:
+    BulkCreateAlertNotesByNotes:
+      type: object
+      additionalProperties: false
+      required: [notes]
+      properties:
+        notes:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items:
+            $ref: '#/components/schemas/BulkCreateAlertNotesEntry'
+          description: The notes to create, each with the alerts it goes on.
+    BulkCreateAlertNotesByQuery:
+      type: object
+      additionalProperties: false
+      required: [query, note]
+      properties:
+        query:
+          type: object
+          additionalProperties: true
+          description: Elasticsearch query that selects the alerts to add `note` to.
+        runtime_fields:
+          type: object
+          maxProperties: 100
+          additionalProperties:
+            $ref: '../../detection_engine/signals/set_signal_status/set_signals_status_route.schema.yaml#/components/schemas/RuntimeFieldType'
+          description: Map of field name to runtime field type, read from `_source`, for fields that `query` references.
+        runtime_mappings:
+          type: object
+          maxProperties: 100
+          additionalProperties:
+            $ref: '../../detection_engine/signals/set_signal_status/set_signals_status_route.schema.yaml#/components/schemas/RuntimeFieldMapping'
+          description: Runtime field mappings with scripts, for data view runtime fields that `query` references.
+        note:
+          type: string
+          minLength: 1
+          maxLength: 60000
+          format: nonempty
+          description: The text of the note to add to every alert that `query` matches.
     BulkCreateAlertNotesEntry:
       type: object
       required: [alert_ids, note]

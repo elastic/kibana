@@ -333,39 +333,9 @@ paths:
                         - 9b8d6f4e2c0a1b3d5f7e9a33
                       note: Benign. Scheduled backup job.
             schema:
-              type: object
-              properties:
-                note:
-                  description: The text of the note to add to every alert that `query` matches.
-                  format: nonempty
-                  maxLength: 60000
-                  minLength: 1
-                  type: string
-                notes:
-                  description: The notes to create, each with the alerts it goes on.
-                  items:
-                    $ref: '#/components/schemas/BulkCreateAlertNotesEntry'
-                  maxItems: 2000
-                  minItems: 1
-                  type: array
-                query:
-                  additionalProperties: true
-                  description: Elasticsearch query that selects the alerts to add `note` to.
-                  type: object
-                runtime_fields:
-                  additionalProperties:
-                    $ref: '#/components/schemas/RuntimeFieldType'
-                  description: Map of field name to runtime field type, read from `_source`, for
-                    fields that `query` references.
-                  maxProperties: 100
-                  type: object
-                runtime_mappings:
-                  additionalProperties:
-                    $ref: '#/components/schemas/RuntimeFieldMapping'
-                  description: Runtime field mappings with scripts, for data view runtime fields
-                    that `query` references.
-                  maxProperties: 100
-                  type: object
+              oneOf:
+                - $ref: '#/components/schemas/BulkCreateAlertNotesByNotes'
+                - $ref: '#/components/schemas/BulkCreateAlertNotesByQuery'
         required: true
       responses:
         '200':
@@ -1567,6 +1537,50 @@ components:
         - alert_id
         - message
         - status_code
+    BulkCreateAlertNotesByNotes:
+      additionalProperties: false
+      type: object
+      properties:
+        notes:
+          description: The notes to create, each with the alerts it goes on.
+          items:
+            $ref: '#/components/schemas/BulkCreateAlertNotesEntry'
+          maxItems: 2000
+          minItems: 1
+          type: array
+      required:
+        - notes
+    BulkCreateAlertNotesByQuery:
+      additionalProperties: false
+      type: object
+      properties:
+        note:
+          description: The text of the note to add to every alert that `query` matches.
+          format: nonempty
+          maxLength: 60000
+          minLength: 1
+          type: string
+        query:
+          additionalProperties: true
+          description: Elasticsearch query that selects the alerts to add `note` to.
+          type: object
+        runtime_fields:
+          additionalProperties:
+            $ref: '#/components/schemas/RuntimeFieldType'
+          description: Map of field name to runtime field type, read from `_source`, for
+            fields that `query` references.
+          maxProperties: 100
+          type: object
+        runtime_mappings:
+          additionalProperties:
+            $ref: '#/components/schemas/RuntimeFieldMapping'
+          description: Runtime field mappings with scripts, for data view runtime fields
+            that `query` references.
+          maxProperties: 100
+          type: object
+      required:
+        - query
+        - note
     BulkCreateAlertNotesEntry:
       type: object
       properties:

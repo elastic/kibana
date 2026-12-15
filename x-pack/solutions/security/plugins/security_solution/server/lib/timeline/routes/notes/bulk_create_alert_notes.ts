@@ -7,7 +7,6 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { IKibanaResponse } from '@kbn/core-http-server';
-import { i18n } from '@kbn/i18n';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
@@ -25,6 +24,7 @@ import {
 import { buildFrameworkRequest } from '../../utils/common';
 import {
   BulkCreateAlertNotesRequestBody,
+  type BulkCreateAlertNotesByNotes,
   type BulkCreateAlertNotesResponse,
 } from '../../../../../common/api/timeline';
 import { bulkCreateAlertNotes } from '../../saved_object/notes/bulk_create_alert_notes';
@@ -56,29 +56,8 @@ const findAlertIdsByQuery = async ({
   return hits.hits.flatMap(({ _id }) => (_id ? [_id] : []));
 };
 
-const ALERT_SELECTOR_VALIDATION_ERROR = i18n.translate(
-  'xpack.securitySolution.api.bulkCreateAlertNotes.selectorValidationError',
-  {
-    defaultMessage:
-      'Either notes, or query with note, must be provided and not both in the same request.',
-  }
-);
-
-const hasValidSelector = ({ notes, query, note }: BulkCreateAlertNotesRequestBody): boolean =>
-  notes !== undefined
-    ? query === undefined && note === undefined
-    : query !== undefined && note !== undefined;
-
-// The generated schema has every selector field optional, so it accepts any combination of them.
-// A refinement keeps the Zod schema on the validator, which the OpenAPI generator reads.
-const requestBodySchema = BulkCreateAlertNotesRequestBody.superRefine((body, context) => {
-  if (!hasValidSelector(body)) {
-    context.addIssue({ code: 'custom', message: ALERT_SELECTOR_VALIDATION_ERROR });
-  }
-});
-
 const mapNotesToAlertIds = (
-  notes: NonNullable<BulkCreateAlertNotesRequestBody['notes']>
+  notes: BulkCreateAlertNotesByNotes['notes']
 ): { noteByAlertId: Map<string, string> } | { error: string } => {
   const noteByAlertId = new Map<string, string>();
   for (const { alert_ids: alertIds, note } of notes) {
@@ -118,7 +97,7 @@ export const bulkCreateAlertNotesRoute = (
     .addVersion(
       {
         validate: {
-          request: { body: buildRouteValidationWithZod(requestBodySchema) },
+          request: { body: buildRouteValidationWithZod(BulkCreateAlertNotesRequestBody) },
         },
         version: '2023-10-31',
       },
@@ -128,13 +107,9 @@ export const bulkCreateAlertNotesRoute = (
         response
       ): Promise<IKibanaResponse<BulkCreateAlertNotesResponse>> => {
         const siemResponse = buildSiemResponse(response);
-        const {
-          notes,
-          query,
-          runtime_fields: runtimeFields,
-          runtime_mappings: passthroughRuntimeMappings,
-          note,
-        } = request.body;
+        const { body } = request;
+        const { runtime_fields: runtimeFields, runtime_mappings: passthroughRuntimeMappings } =
+          'query' in body ? body : {};
 
         const runtimeFieldUnion = new Set([
           ...Object.keys(runtimeFields ?? {}),
@@ -157,7 +132,8 @@ export const bulkCreateAlertNotesRoute = (
 
           let noteByAlertId: Map<string, string>;
           let notFoundErrors: BulkCreateAlertNotesResponse['errors'] = [];
-          if (query != null && note != null) {
+          if ('query' in body) {
+            const { query, note } = body;
             const alertIds = await findAlertIdsByQuery({
               esClient,
               index,
@@ -175,7 +151,7 @@ export const bulkCreateAlertNotesRoute = (
             }
             noteByAlertId = new Map(alertIds.map((alertId) => [alertId, note]));
           } else {
-            const mapped = mapNotesToAlertIds(notes ?? []);
+            const mapped = mapNotesToAlertIds(body.notes);
             if ('error' in mapped) {
               return siemResponse.error({ statusCode: 400, body: mapped.error });
             }

@@ -282,6 +282,7 @@ describe('bulkCreateAlertNotesRoute', () => {
         { notes, query, note: 'text' },
         { notes, query },
         { notes, note: 'text' },
+        { notes, runtime_fields: { 'custom.field': 'keyword' } },
         { query },
         { note: 'text' },
         {},
@@ -289,9 +290,7 @@ describe('bulkCreateAlertNotesRoute', () => {
         const { badRequest } = server.validate(
           requestMock.create({ method: 'post', path: BULK_CREATE_ALERT_NOTES_URL, body })
         );
-        expect(badRequest).toHaveBeenCalledWith(
-          'Either notes, or query with note, must be provided and not both in the same request.'
-        );
+        expect(badRequest).toHaveBeenCalled();
       }
     });
 

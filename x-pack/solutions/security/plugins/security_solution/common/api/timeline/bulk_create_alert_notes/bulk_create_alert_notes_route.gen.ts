@@ -45,6 +45,66 @@ export const BulkCreateAlertNotesEntry = lazySchema(() =>
 );
 export type BulkCreateAlertNotesEntry = z.infer<typeof BulkCreateAlertNotesEntry>;
 
+export const BulkCreateAlertNotesByNotes = lazySchema(() =>
+  z
+    .object({
+      /**
+       * The notes to create, each with the alerts it goes on.
+       */
+      notes: z
+        .array(BulkCreateAlertNotesEntry)
+        .min(1)
+        .max(2000)
+        .describe('The notes to create, each with the alerts it goes on.'),
+    })
+    .strict()
+);
+export type BulkCreateAlertNotesByNotes = z.infer<typeof BulkCreateAlertNotesByNotes>;
+
+export const BulkCreateAlertNotesByQuery = lazySchema(() =>
+  z
+    .object({
+      /**
+       * Elasticsearch query that selects the alerts to add `note` to.
+       */
+      query: z
+        .object({})
+        .catchall(z.unknown())
+        .describe('Elasticsearch query that selects the alerts to add `note` to.'),
+      /**
+       * Map of field name to runtime field type, read from `_source`, for fields that `query` references.
+       */
+      runtime_fields: z
+        .object({})
+        .catchall(RuntimeFieldType)
+        .optional()
+        .describe(
+          'Map of field name to runtime field type, read from `_source`, for fields that `query` references.'
+        ),
+      /**
+       * Runtime field mappings with scripts, for data view runtime fields that `query` references.
+       */
+      runtime_mappings: z
+        .object({})
+        .catchall(RuntimeFieldMapping)
+        .optional()
+        .describe(
+          'Runtime field mappings with scripts, for data view runtime fields that `query` references.'
+        ),
+      /**
+       * The text of the note to add to every alert that `query` matches.
+       */
+      note: z
+        .string()
+        .min(1)
+        .max(60000)
+        .superRefine(isNonEmptyString)
+        .describe('The text of the note to add to every alert that `query` matches.'),
+    })
+    .strict()
+);
+export type BulkCreateAlertNotesByQuery = z.infer<typeof BulkCreateAlertNotesByQuery>;
+
 /**
  * A note that was created on an alert.
  */
@@ -107,55 +167,7 @@ export const BulkCreateAlertNotesResult = lazySchema(() =>
 export type BulkCreateAlertNotesResult = z.infer<typeof BulkCreateAlertNotesResult>;
 
 export const BulkCreateAlertNotesRequestBody = lazySchema(() =>
-  z.object({
-    /**
-     * The notes to create, each with the alerts it goes on.
-     */
-    notes: z
-      .array(BulkCreateAlertNotesEntry)
-      .min(1)
-      .max(2000)
-      .optional()
-      .describe('The notes to create, each with the alerts it goes on.'),
-    /**
-     * Elasticsearch query that selects the alerts to add `note` to.
-     */
-    query: z
-      .object({})
-      .catchall(z.unknown())
-      .optional()
-      .describe('Elasticsearch query that selects the alerts to add `note` to.'),
-    /**
-     * Map of field name to runtime field type, read from `_source`, for fields that `query` references.
-     */
-    runtime_fields: z
-      .object({})
-      .catchall(RuntimeFieldType)
-      .optional()
-      .describe(
-        'Map of field name to runtime field type, read from `_source`, for fields that `query` references.'
-      ),
-    /**
-     * Runtime field mappings with scripts, for data view runtime fields that `query` references.
-     */
-    runtime_mappings: z
-      .object({})
-      .catchall(RuntimeFieldMapping)
-      .optional()
-      .describe(
-        'Runtime field mappings with scripts, for data view runtime fields that `query` references.'
-      ),
-    /**
-     * The text of the note to add to every alert that `query` matches.
-     */
-    note: z
-      .string()
-      .min(1)
-      .max(60000)
-      .superRefine(isNonEmptyString)
-      .optional()
-      .describe('The text of the note to add to every alert that `query` matches.'),
-  })
+  z.union([BulkCreateAlertNotesByNotes, BulkCreateAlertNotesByQuery])
 );
 export type BulkCreateAlertNotesRequestBody = z.infer<typeof BulkCreateAlertNotesRequestBody>;
 export type BulkCreateAlertNotesRequestBodyInput = z.input<typeof BulkCreateAlertNotesRequestBody>;
