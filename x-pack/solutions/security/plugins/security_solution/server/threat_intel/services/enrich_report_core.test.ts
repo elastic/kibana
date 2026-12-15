@@ -13,6 +13,8 @@ import { z } from '@kbn/zod/v4';
 import {
   ENRICH_REPORT_CORE_MAX_ARTIFACTS as MAX_REPORT_ARTIFACTS,
   ENRICH_REPORT_CORE_MAX_BEHAVIORS as MAX_REPORT_BEHAVIORS,
+  ENRICH_REPORT_CORE_MAX_TECHNOLOGIES as MAX_REPORT_TECHNOLOGIES,
+  TECHNOLOGY_KINDS,
   enrichReportCoreResponseSchema,
 } from '../../../common/threat_intel';
 import {
@@ -61,6 +63,7 @@ const OUTPUT: ReportCoreModelOutput = {
     },
   ],
   artifacts: [{ type: 'filename', value: 'Stage2.exe', context: 'staged payload' }],
+  technologies: [],
 };
 
 const buildModel = (invoke: jest.Mock) => {
@@ -72,6 +75,43 @@ const buildModel = (invoke: jest.Mock) => {
 };
 
 describe('reportCoreModelOutputSchema', () => {
+  describe('technologies', () => {
+    const technology = {
+      vendor: 'Siemens',
+      product: 'SIMATIC S7-1500',
+      kind: 'ot_ics_device' as const,
+      platforms: [],
+      evidence_quote: 'the SIMATIC S7-1500 PLC',
+    };
+
+    it('keeps a valid entry', () => {
+      const parsed = reportCoreModelOutputSchema.parse({ ...OUTPUT, technologies: [technology] });
+      expect(parsed.technologies).toEqual([technology]);
+    });
+
+    it('requires the field so that an empty list is always an explicit assessment', () => {
+      const { technologies: _technologies, ...withoutTechnologies } = OUTPUT;
+      expect(() => reportCoreModelOutputSchema.parse(withoutTechnologies)).toThrow();
+    });
+
+    it('rejects a kind outside the closed set', () => {
+      expect(() =>
+        reportCoreModelOutputSchema.parse({
+          ...OUTPUT,
+          technologies: [{ ...technology, kind: 'firmware' }],
+        })
+      ).toThrow();
+    });
+
+    it('accepts every kind in the closed set', () => {
+      for (const kind of TECHNOLOGY_KINDS) {
+        expect(() =>
+          reportCoreModelOutputSchema.parse({ ...OUTPUT, technologies: [{ ...technology, kind }] })
+        ).not.toThrow();
+      }
+    });
+  });
+
   it('canonicalizes slash-separated and lowercase ATT&CK technique ids', () => {
     const parsed = reportCoreModelOutputSchema.parse({
       ...OUTPUT,
@@ -210,6 +250,68 @@ describe('enrichReportCore', () => {
         MAX_REPORT_ARTIFACTS + 5
       } artifacts; keeping the first ${MAX_REPORT_ARTIFACTS}`
     );
+  });
+
+  it('returns technologies, and an explicit empty list when none are named', async () => {
+    const technology = {
+      vendor: 'Siemens',
+      product: 'SIMATIC S7-1500',
+      kind: 'ot_ics_device' as const,
+      platforms: [],
+      evidence_quote: 'the SIMATIC S7-1500 PLC',
+    };
+    const named = jest.fn().mockResolvedValue({
+      raw: { response_metadata: {} },
+      parsed: { ...OUTPUT, technologies: [technology] },
+    });
+    const none = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+    const params = { text: `The attacker downloaded ${URL}.`, iocs };
+
+    const withTech = await enrichReportCore(buildModel(named), logger, params);
+    const withoutTech = await enrichReportCore(buildModel(none), logger, params);
+
+    expect(withTech.technologies).toEqual([technology]);
+    expect(withoutTech.technologies).toEqual([]);
+    expect(() => enrichReportCoreResponseSchema.validate(withTech)).not.toThrow();
+  });
+
+  it('caps technologies in model order and logs a warning when it drops any', async () => {
+    const warnLogger = loggingSystemMock.createLogger();
+    const invoke = jest.fn().mockResolvedValue({
+      raw: { response_metadata: {} },
+      parsed: {
+        ...OUTPUT,
+        technologies: Array.from({ length: MAX_REPORT_TECHNOLOGIES + 3 }, (_, index) => ({
+          vendor: 'Acme',
+          product: `product-${index}`,
+          kind: 'host_software' as const,
+          platforms: [],
+          evidence_quote: `product-${index}`,
+        })),
+      },
+    });
+    const result = await enrichReportCore(buildModel(invoke), warnLogger, {
+      text: `The attacker downloaded ${URL}.`,
+      iocs,
+    });
+
+    expect(result.technologies).toHaveLength(MAX_REPORT_TECHNOLOGIES);
+    expect(result.technologies?.[0].product).toBe('product-0');
+    expect(() => enrichReportCoreResponseSchema.validate(result)).not.toThrow();
+    expect(warnLogger.warn).toHaveBeenCalledWith(
+      `enrich_report_core returned ${
+        MAX_REPORT_TECHNOLOGIES + 3
+      } technologies; keeping the first ${MAX_REPORT_TECHNOLOGIES}`
+    );
+  });
+
+  it('asks the model for technologies with the closed set of kinds', async () => {
+    const invoke = jest.fn().mockResolvedValue({ raw: { response_metadata: {} }, parsed: OUTPUT });
+    await enrichReportCore(buildModel(invoke), logger, { text: `Text ${URL}.`, iocs });
+
+    const prompt = String(invoke.mock.calls[0][0]);
+    expect(prompt).toContain('Technologies are the products');
+    expect(prompt).toContain(JSON.stringify(TECHNOLOGY_KINDS));
   });
 
   it('does not warn when behaviors and artifacts are within the caps', async () => {
