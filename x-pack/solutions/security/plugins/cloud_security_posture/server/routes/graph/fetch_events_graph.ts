@@ -29,6 +29,7 @@ import {
   concatJsonObjectPropertyEsqlExprAsString,
   concatJsonObjectPropertyString,
   buildPinnedEsql,
+  buildPinnedSortEsql,
 } from './utils';
 import {
   type EuidSourceFields,
@@ -397,6 +398,17 @@ const buildActorSourceFieldsEsql = (): string =>
 const buildTargetSourceFieldsEsql = (): string =>
   buildSourceFieldsJson(GRAPH_TARGET_EUID_SOURCE_FIELDS, 'targetEntityId');
 
+// Pinned output column -> source column, one per role. `pinnedEvent` is for pinning by document:
+// the API accepts event/alert document `_id`s in `pinnedIds`, and pinning an event isolates its own
+// row, so its actor and target become single nodes. The UI does not send document ids yet; the
+// behavior is covered by the FTR test "should pin an event by document id and pin related
+// entities" (x-pack/solutions/security/test/cloud_security_posture_api/routes/graph.ts).
+const EVENTS_PINNED_COLUMNS = {
+  pinnedEvent: '_id',
+  pinnedActor: 'actorEntityId',
+  pinnedTarget: 'targetEntityId',
+} as const;
+
 const buildEsqlQuery = ({
   indexPatterns,
   originEventIds,
@@ -448,7 +460,7 @@ ${buildV2TargetResolution()}
 ${buildSaveSourceFieldsEsql()}
 | MV_EXPAND actorEntityId
 | MV_EXPAND targetEntityId
-${buildPinnedEsql(['_id', 'actorEntityId', 'targetEntityId'], pinnedIds)}
+${buildPinnedEsql(EVENTS_PINNED_COLUMNS, pinnedIds)}
 // sourceFields is nested inside "entity" so these strings are schema-valid as-is.
 // rebuildDocData rewrites doc.entity with enrichment data (reading sourceFields from entity.sourceFields),
 // but if JSON parsing fails it returns the raw string unchanged — which must already pass validation.
@@ -507,11 +519,12 @@ ${buildPinnedEsql(['_id', 'actorEntityId', 'targetEntityId'], pinnedIds)}
         : ''
     }
   "}")
-// Pre-aggregate by the dimensions available WITHOUT entity-store enrichment:
-// action, isOrigin/isOriginAlert/pinned. Actor/target entity IDs and type/sub-type
-// are NOT used here as group keys — IDs are collected via VALUES() and type/sub-type
-// are not available (entity-store join is CPS-unsafe). The follow-up enrichment query
-// supplies type/sub-type and regroupEvents performs the final type-level merge in TypeScript.
+// Pre-aggregate by the dimensions available WITHOUT entity-store enrichment: action,
+// isOrigin/isOriginAlert and one pinned column per role (pinnedEvent/pinnedActor/pinnedTarget).
+// Actor/target entity IDs and type/sub-type are NOT used here as group keys — IDs are collected
+// via VALUES() and type/sub-type are not available (entity-store join is CPS-unsafe). The
+// follow-up enrichment query supplies type/sub-type and regroupEvents performs the final
+// type-level merge in TypeScript.
 | STATS badge = COUNT_DISTINCT(_id),
   isAlert = MV_MAX(VALUES(isAlert)),
   docs = VALUES(docData),
@@ -528,8 +541,10 @@ ${buildPinnedEsql(['_id', 'actorEntityId', 'targetEntityId'], pinnedIds)}
     BY action,
       isOrigin,
       isOriginAlert,
-      pinned
-| EVAL pinnedSort = CASE(pinned IS NULL, 1, 0)
+      pinnedEvent,
+      pinnedActor,
+      pinnedTarget
+${buildPinnedSortEsql(Object.keys(EVENTS_PINNED_COLUMNS))}
 | SORT action DESC, pinnedSort ASC, isOrigin
 | LIMIT 1000
 | DROP pinnedSort`;

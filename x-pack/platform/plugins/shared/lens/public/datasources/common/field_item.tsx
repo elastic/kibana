@@ -79,7 +79,7 @@ export interface FieldItemIndexPatternFieldProps extends FieldItemBaseProps {
   getCustomFieldType?: never;
 }
 
-export interface FieldItemDatatableColumnProps extends FieldItemBaseProps {
+interface FieldItemDatatableColumnProps extends FieldItemBaseProps {
   field: DatatableColumn;
   indexPattern?: never;
   query?: never;

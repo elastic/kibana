@@ -13,7 +13,12 @@ import { useTable } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
 
 import type { DataGridApi, DataGridCommandResult } from './data_grid_api';
-import { DataGrid, type DataGridViewport } from './data_grid';
+import {
+  DataGrid,
+  type DataGridAppearance,
+  type DataGridCellDensity,
+  type DataGridViewport,
+} from './data_grid';
 import type { DataGridColumn } from './data_grid_column';
 import { createDataGridColumnHelper } from './data_grid_column';
 
@@ -232,6 +237,8 @@ export interface TestDataGridProps {
   readonly ariaLabel?: string;
   readonly viewport?: DataGridViewport | null;
   readonly dataTestSubj?: string;
+  readonly density?: DataGridCellDensity;
+  readonly appearance?: DataGridAppearance;
 }
 
 export const TestDataGrid = ({
@@ -241,6 +248,8 @@ export const TestDataGrid = ({
   ariaLabel = 'Example data',
   viewport = { mode: 'fixed', height: 160 },
   dataTestSubj,
+  density,
+  appearance,
 }: TestDataGridProps): React.ReactElement => (
   <DataGrid
     ariaLabel={ariaLabel}
@@ -250,6 +259,8 @@ export const TestDataGrid = ({
     viewport={viewport ?? undefined}
     data-test-subj={dataTestSubj}
     apiRef={apiRef}
+    density={density}
+    appearance={appearance}
     virtualization={{
       rows: {
         estimatedHeight: ROW_HEIGHT,

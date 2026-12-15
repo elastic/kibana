@@ -6,6 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
+import type { SavedObjectBulkResult } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { serializerMock } from '@kbn/core-saved-objects-base-server-mocks';
 import { loggerMock } from '@kbn/logging-mocks';
@@ -13,6 +14,7 @@ import { CASE_OBSERVABLE_SAVED_OBJECT, CASE_SAVED_OBJECT } from '../../../common
 import { CASE_REF_NAME } from '../../common/constants';
 import type { ObservableToCreate } from '.';
 import { ObservableService } from '.';
+import type { ObservableGetter } from './operations/get';
 import {
   attributes,
   bulkResponse,
@@ -304,6 +306,178 @@ describe('ObservableService', () => {
 
       await expect(service.bulkDelete([savedObject('observable-1')])).rejects.toThrow(
         'Failed to delete 1 observables: observable-1: es down'
+      );
+    });
+  });
+
+  describe('deleteForDeletedCases', () => {
+    const ids = (count: number, prefix = 'observable') =>
+      Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
+    /** A case `bulkGet` found, or failed to get with `statusCode`. */
+    const caseResult = (id: string, statusCode?: number): SavedObjectBulkResult =>
+      statusCode == null
+        ? { id, type: CASE_SAVED_OBJECT, attributes: {}, references: [] }
+        : { ...errorResult(id, statusCode, 'Error'), type: CASE_SAVED_OBJECT };
+
+    let findIdsForCases: jest.SpiedFunction<ObservableGetter['findIdsForCases']>;
+
+    beforeEach(() => {
+      findIdsForCases = jest.spyOn(service.getter, 'findIdsForCases');
+      unsecuredSavedObjectsClient.bulkGet.mockImplementation(async (objects) => ({
+        saved_objects: objects.map(({ id }) => caseResult(id, 404)),
+      }));
+      unsecuredSavedObjectsClient.bulkDelete.mockImplementation(async (objects) => ({
+        statuses: objects.map(({ id, type }) => ({ id, type, success: true })),
+      }));
+    });
+
+    it('deletes a page of 1,000 at a time until a page comes back short', async () => {
+      findIdsForCases
+        .mockResolvedValueOnce(ids(1_000, 'first'))
+        .mockResolvedValueOnce(ids(3, 'second'));
+
+      await service.deleteForDeletedCases(['case-1', 'case-2']);
+
+      expect(unsecuredSavedObjectsClient.bulkGet).toHaveBeenCalledWith([
+        { type: CASE_SAVED_OBJECT, id: 'case-1', fields: ['owner'] },
+        { type: CASE_SAVED_OBJECT, id: 'case-2', fields: ['owner'] },
+      ]);
+      expect(findIdsForCases).toHaveBeenCalledTimes(2);
+      expect(findIdsForCases).toHaveBeenNthCalledWith(1, ['case-1', 'case-2'], 1_000);
+      expect(findIdsForCases).toHaveBeenNthCalledWith(2, ['case-1', 'case-2'], 1_000);
+      const { calls } = unsecuredSavedObjectsClient.bulkDelete.mock;
+      expect(calls).toHaveLength(2);
+      expect(calls[0][0]).toHaveLength(1_000);
+      expect(calls[1][0]).toEqual(
+        ids(3, 'second').map((id) => ({ type: CASE_OBSERVABLE_SAVED_OBJECT, id }))
+      );
+      expect(calls[1][1]).toEqual({ refresh: 'wait_for' });
+      expect(log.debug).toHaveBeenCalledWith(
+        'Deleted 1003 observables of deleted cases [case-1, case-2]'
+      );
+    });
+
+    it('does not call bulk delete when the cases have no objects', async () => {
+      findIdsForCases.mockResolvedValueOnce([]);
+
+      await service.deleteForDeletedCases([CASE_ID]);
+
+      expect(unsecuredSavedObjectsClient.bulkDelete).not.toHaveBeenCalled();
+      expect(log.debug).toHaveBeenCalledWith('Deleted 0 observables of deleted cases [case-1]');
+    });
+
+    it('stops after a full page that deleted nothing, which the next find would return again', async () => {
+      findIdsForCases.mockResolvedValue(ids(1_000));
+      unsecuredSavedObjectsClient.bulkDelete.mockImplementation(async (objects) => ({
+        statuses: objects.map(({ id }) => ({
+          ...errorResult(id, 404, 'Not found'),
+          success: false,
+        })),
+      }));
+
+      await service.deleteForDeletedCases([CASE_ID]);
+
+      expect(findIdsForCases).toHaveBeenCalledTimes(1);
+      expect(log.debug).toHaveBeenCalledWith('Deleted 0 observables of deleted cases [case-1]');
+    });
+
+    it('keeps the objects of a case that still exists or could not be read', async () => {
+      unsecuredSavedObjectsClient.bulkGet.mockResolvedValueOnce({
+        saved_objects: [caseResult('case-1'), caseResult('case-2', 404), caseResult('case-3', 500)],
+      });
+      findIdsForCases.mockResolvedValueOnce(ids(3));
+
+      await service.deleteForDeletedCases(['case-1', 'case-2', 'case-3']);
+
+      expect(findIdsForCases).toHaveBeenCalledTimes(1);
+      expect(findIdsForCases).toHaveBeenCalledWith(['case-2'], 1_000);
+      expect(log.warn).toHaveBeenCalledWith(
+        'Did not delete the observables of cases [case-1, case-3], which still exist or could not be read'
+      );
+    });
+
+    it('does not delete anything when every case still exists', async () => {
+      unsecuredSavedObjectsClient.bulkGet.mockResolvedValueOnce({
+        saved_objects: [caseResult(CASE_ID)],
+      });
+
+      await service.deleteForDeletedCases([CASE_ID]);
+
+      expect(unsecuredSavedObjectsClient.find).not.toHaveBeenCalled();
+      expect(unsecuredSavedObjectsClient.bulkDelete).not.toHaveBeenCalled();
+      expect(log.debug).toHaveBeenCalledWith('Deleted 0 observables of deleted cases [case-1]');
+    });
+
+    it('does not check any case when no case was deleted', async () => {
+      await service.deleteForDeletedCases([]);
+
+      expect(unsecuredSavedObjectsClient.bulkGet).not.toHaveBeenCalled();
+      expect(unsecuredSavedObjectsClient.bulkDelete).not.toHaveBeenCalled();
+    });
+
+    /**
+     * FAILURE SCENARIO: Observables of deleted cases keep coming back
+     * Symptom: The case delete succeeds, but some of its observables stay in `.kibana_alerting_cases`
+     * Log signature: `Failed to delete the observables of deleted cases [case-1], so they stay in the index: Error: Deleted 11000 observables in 11 pages, the most the cases can hold, and more are left`
+     * Trigger: The cases hold more objects than their limit allows, or every page re-finds new ids
+     * Recovery: None yet; the orphaned objects are invisible, because their case is gone
+     */
+    it('stops and logs an error after more pages than the cases can hold', async () => {
+      findIdsForCases.mockImplementation(async () => ids(1_000));
+
+      await expect(service.deleteForDeletedCases([CASE_ID])).resolves.toBeUndefined();
+
+      expect(findIdsForCases).toHaveBeenCalledTimes(11);
+      expect(log.error).toHaveBeenCalledWith(
+        'Failed to delete the observables of deleted cases [case-1], so they stay in the index: Error: Deleted 11000 observables in 11 pages, the most the cases can hold, and more are left',
+        { error: expect.any(Error) }
+      );
+    });
+
+    it('logs an error and resolves when checking that the cases are deleted fails', async () => {
+      const error = new Error('es down');
+      unsecuredSavedObjectsClient.bulkGet.mockRejectedValueOnce(error);
+
+      await expect(service.deleteForDeletedCases([CASE_ID])).resolves.toBeUndefined();
+
+      expect(findIdsForCases).not.toHaveBeenCalled();
+      expect(log.error).toHaveBeenCalledWith(
+        'Failed to delete the observables of deleted cases [case-1], so they stay in the index: Error: es down',
+        { error }
+      );
+    });
+
+    /**
+     * FAILURE SCENARIO: Observables of deleted cases cannot be deleted
+     * Symptom: The case delete succeeds, but its observables stay in `.kibana_alerting_cases`
+     * Log signature: `Failed to delete the observables of deleted cases [case-1], so they stay in the index: Error: Failed to delete 1 observables: observable-0: es down`
+     * Trigger: Elasticsearch fails a find or a page of the delete
+     * Recovery: None yet; the orphaned objects are invisible, because their case is gone
+     */
+    it('logs an error and resolves when an object fails to delete for a reason other than not found', async () => {
+      findIdsForCases.mockResolvedValueOnce(ids(1));
+      unsecuredSavedObjectsClient.bulkDelete.mockResolvedValueOnce({
+        statuses: [{ ...errorResult('observable-0', 500, 'es down'), success: false }],
+      });
+
+      await expect(service.deleteForDeletedCases([CASE_ID])).resolves.toBeUndefined();
+
+      expect(log.error).toHaveBeenCalledWith(
+        'Failed to delete the observables of deleted cases [case-1], so they stay in the index: Error: Failed to delete 1 observables: observable-0: es down',
+        { error: expect.any(Error) }
+      );
+    });
+
+    it('logs an error and resolves when finding the objects fails', async () => {
+      const error = new Error('es down');
+      findIdsForCases.mockRejectedValueOnce(error);
+
+      await expect(service.deleteForDeletedCases([CASE_ID])).resolves.toBeUndefined();
+
+      expect(unsecuredSavedObjectsClient.bulkDelete).not.toHaveBeenCalled();
+      expect(log.error).toHaveBeenCalledWith(
+        'Failed to delete the observables of deleted cases [case-1], so they stay in the index: Error: es down',
+        { error }
       );
     });
   });

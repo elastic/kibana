@@ -499,4 +499,132 @@ describe('layoutGraph', () => {
       expect(getTargetsGap({ target1: true, target2: true }, overrides)).toBe(baseline);
     });
   });
+
+  describe('fan-out target that has its own outgoing chain', () => {
+    it('should not move a target with a single-child chain into its sibling target', () => {
+      // Graph structure: Actor → Event → Target1
+      //                              └─→ Target2 → Relationship → Entity
+      const entity = (id: string): Node<NodeViewModel> => ({
+        id,
+        type: 'entity',
+        position: { x: 0, y: 0 },
+        data: { id, label: id, color: 'primary', kind: 'entity', icon: 'storage' },
+      });
+      // Node and edge order as the graph API returns them (Dagre output depends on it).
+      const nodes: Array<Node<NodeViewModel>> = [
+        {
+          id: 'rel',
+          type: 'relationship',
+          position: { x: 0, y: 0 },
+          data: { id: 'rel', label: 'Communicates with', kind: 'relationship' },
+        },
+        {
+          id: 'event',
+          type: 'event',
+          position: { x: 0, y: 0 },
+          data: { id: 'event', label: 'Action', color: 'primary', kind: 'event' },
+        },
+        entity('actor'),
+        entity('target1'),
+        entity('target2'),
+        entity('related'),
+      ];
+      const edges: Array<Edge<EdgeViewModel>> = [
+        { id: 'target2-rel', source: 'target2', target: 'rel' },
+        { id: 'rel-related', source: 'rel', target: 'related' },
+        { id: 'event-target2', source: 'event', target: 'target2' },
+        { id: 'event-target1', source: 'event', target: 'target1' },
+        { id: 'actor-event', source: 'actor', target: 'event' },
+      ];
+
+      const { nodes: laidOut } = layoutGraph(nodes, edges);
+      const y = (id: string) => laidOut.find((n) => n.id === id)!.position.y;
+
+      // The layout reserves ENTITY_NODE_TOTAL_HEIGHT per entity card so cards never overlap;
+      // aligning target2's chain must not pull it closer to its sibling than that.
+      expect(Math.abs(y('target1') - y('target2'))).toBeGreaterThanOrEqual(
+        ENTITY_NODE_TOTAL_HEIGHT
+      );
+
+      // The chain hanging off target2 stays horizontally aligned with it.
+      expect(y('related')).toBe(y('target2'));
+    });
+
+    it('should not centre a node between its children into a node below it in the same column', () => {
+      // Graph structure (node and edge order as the graph API returns them):
+      //   Caller → callerRel ─┐
+      //   Root → owns → Host  │
+      //            ├──→ Identity ←┘ → group[dependsOn, supervises] → Delegate
+      //            │        └──→ identityRel → Vpc
+      //            └──→ Service
+      //   Root → event → Host, Identity
+      // Centring Identity between its two children used to pull it onto Service below it.
+      const entity = (id: string): Node<NodeViewModel> => ({
+        id,
+        type: 'entity',
+        position: { x: 0, y: 0 },
+        data: { id, label: id, color: 'primary', kind: 'entity', icon: 'user' },
+      });
+      const relationship = (id: string, parentId?: string): Node<NodeViewModel> => ({
+        id,
+        type: 'relationship',
+        position: { x: 0, y: 0 },
+        ...(parentId ? { parentId } : {}),
+        data: { id, label: id, kind: 'relationship', ...(parentId ? { parentId } : {}) },
+      });
+      const nodes: Array<Node<NodeViewModel>> = [
+        {
+          id: 'group',
+          type: 'connectorGroup',
+          position: { x: 0, y: 0 },
+          data: { id: 'group', kind: 'connectorGroup' },
+        },
+        relationship('callerRel'),
+        relationship('identityRel'),
+        relationship('dependsOn', 'group'),
+        relationship('owns'),
+        relationship('supervises', 'group'),
+        {
+          id: 'event',
+          type: 'event',
+          position: { x: 0, y: 0 },
+          data: { id: 'event', label: 'Action', color: 'primary', kind: 'event' },
+        },
+        entity('root'),
+        entity('host'),
+        entity('identity'),
+        entity('caller'),
+        entity('vpc'),
+        entity('delegate'),
+        entity('service'),
+      ];
+      const edges: Array<Edge<EdgeViewModel>> = [
+        ['group', 'dependsOn'],
+        ['group', 'supervises'],
+        ['callerRel', 'identity'],
+        ['identityRel', 'vpc'],
+        ['dependsOn', 'group'],
+        ['supervises', 'group'],
+        ['owns', 'host'],
+        ['owns', 'service'],
+        ['owns', 'identity'],
+        ['caller', 'callerRel'],
+        ['identity', 'identityRel'],
+        ['root', 'owns'],
+        ['event', 'host'],
+        ['event', 'identity'],
+        ['root', 'event'],
+        ['group', 'delegate'],
+        ['identity', 'group'],
+      ].map(([source, target]) => ({ id: `${source}-${target}`, source, target }));
+
+      const { nodes: laidOut } = layoutGraph(nodes, edges);
+      const position = (id: string) => laidOut.find((n) => n.id === id)!.position;
+
+      expect(position('identity').x).toBe(position('service').x);
+      expect(Math.abs(position('identity').y - position('service').y)).toBeGreaterThanOrEqual(
+        ENTITY_NODE_TOTAL_HEIGHT
+      );
+    });
+  });
 });

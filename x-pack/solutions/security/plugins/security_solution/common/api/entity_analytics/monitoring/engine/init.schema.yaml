@@ -11,7 +11,7 @@ paths:
       operationId: InitMonitoringEngine
       deprecated: true
       summary: Initialize the Privilege Monitoring Engine
-      description: '**Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.'
+      description: '**Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.'
 
       responses:
         "200":
@@ -25,6 +25,23 @@ paths:
                   summary: Engine initialized successfully
                   value:
                     status: started
+        "410":
+          description: Gone - the privilege monitoring engine has been retired
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+              examples:
+                InitMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: "The privilege monitoring engine has been retired, so this API no longer does anything. Use Watchlists instead."
+                    status_code: 410
         "500":
           description: Internal Server Error
           content:
