@@ -46,7 +46,7 @@ test.describe('Create rule flyout - search sections', { tag: testData.UI_TAG }, 
 
   test.afterAll(async ({ apiServices }) => {
     await apiServices.alertingV2.rules.delete(ruleId);
-    await apiServices.alertingV2.ruleTemplates.cleanUp();
+    await apiServices.alertingV2.ruleTemplates.delete(MOCK_RULE_TEMPLATES.nginxErrorRate.id);
   });
 
   test('lists the Universal options that match the search', async ({ pageObjects }) => {

@@ -21,6 +21,8 @@ export interface RuleTemplatesApiService {
   create: (params: SeedRuleTemplateParams) => Promise<void>;
   /** Creates a rule from `data` through the install route, recording `templateId` on it. */
   install: (templateId: string, data: CreateRuleData) => Promise<RuleResponse>;
+  /** Deletes a single template, ignoring one that does not exist. */
+  delete: (id: string, spaceId?: string) => Promise<void>;
   cleanUp: () => Promise<void>;
 }
 
@@ -61,6 +63,21 @@ export const getRuleTemplatesApiService = ({
           body: data,
         });
         return response.data;
+      }),
+
+    delete: (id, spaceId) =>
+      measurePerformanceAsync(log, 'ruleTemplates.delete', async () => {
+        await kbnClient.savedObjects
+          .delete({
+            type: RULE_TEMPLATE_SAVED_OBJECT_TYPE,
+            id,
+            ...(spaceId ? { space: spaceId } : {}),
+          })
+          .catch((error: { response?: { status?: number } }) => {
+            if (error.response?.status !== 404) {
+              throw error;
+            }
+          });
       }),
 
     cleanUp: () =>
