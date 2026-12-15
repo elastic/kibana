@@ -762,6 +762,20 @@ const readsTheWholeUnitNow: ExpectedToolCall['params'] = ({ window, components }
   return components === undefined ? undefined : 'it reads only some components';
 };
 
+/** The call reads these components and no others, in any order. Each is written `kind:id`. */
+const readsOnly =
+  (...expected: string[]): ExpectedToolCall['params'] =>
+  ({ components }) => {
+    if (!Array.isArray(components)) {
+      return 'it reads the whole unit';
+    }
+    const read = components
+      .map((component: { kind?: string; id?: string }) => `${component.kind}:${component.id}`)
+      .sort()
+      .join(', ');
+    return read === [...expected].sort().join(', ') ? undefined : `it reads ${read}`;
+  };
+
 /** Questions about the running unit, and what the menu of a node sends. */
 const NODE_AND_STATS_CASES: readonly UnitCopilotEvaluationCase[] = [
   {
@@ -775,14 +789,15 @@ const NODE_AND_STATS_CASES: readonly UnitCopilotEvaluationCase[] = [
     forbidToolCalls: [DESIGN_UNIT_TOOL],
   },
   {
-    // What "Explain with AI" on a processing node sends.
+    // What "Explain with AI" on a processing node sends: how the node is built, and how it runs.
     id: 'node-menu-explain',
     startingUnit: CASH_UNIT,
     turns: [
-      'Explain the processing node of pipeline "cash-logs": what reaches it, what it does with it, and where the data goes next.',
+      'Explain the processing node of pipeline "cash-logs": what reaches it, what it does with it, and where the data goes next. Also say how it is running: its numbers, and any errors on it.',
     ],
     expectUnchanged: true,
-    forbidToolCalls: [DESIGN_UNIT_TOOL, GET_UNIT_STATS_TOOL],
+    expectToolCalls: [{ tool: GET_UNIT_STATS_TOOL, params: readsOnly('processor:add-team-field') }],
+    forbidToolCalls: [DESIGN_UNIT_TOOL],
     answerIncludes: ['cash-endpoint', 'add-team-field', 'CashTeam'],
   },
   {

@@ -59,11 +59,11 @@ export const describeMapNode = (node: ClassicCanvasNode): string | undefined => 
   }
 };
 
-/** The question "Explain with AI" sends about a node. */
+/** The question "Explain with AI" sends about a node: how it is built, and how it is running. */
 export const getExplainNodeMessage = (node: string): string =>
   i18n.translate('xpack.streams.canvas.copilot.node.explainMessage', {
     defaultMessage:
-      'Explain {node}: what reaches it, what it does with it, and where the data goes next.',
+      'Explain {node}: what reaches it, what it does with it, and where the data goes next. Also say how it is running: its numbers, and any errors on it.',
     values: { node },
   });
 

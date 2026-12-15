@@ -91,7 +91,7 @@ describe('describeMapNode', () => {
 describe('node messages', () => {
   it('asks a whole question to explain a node', () => {
     expect(getExplainNodeMessage('the routing node of pipeline "shop"')).toBe(
-      'Explain the routing node of pipeline "shop": what reaches it, what it does with it, and where the data goes next.'
+      'Explain the routing node of pipeline "shop": what reaches it, what it does with it, and where the data goes next. Also say how it is running: its numbers, and any errors on it.'
     );
   });
 

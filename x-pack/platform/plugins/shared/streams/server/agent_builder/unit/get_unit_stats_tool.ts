@@ -60,7 +60,7 @@ const getUnitStatsSchema = lazySchema(() =>
       .max(MAX_STREAMS_UNIT_STATS_COMPONENTS)
       .optional()
       .describe(
-        'The components to read, by kind and id. Leave out to read every source, processor and destination of the unit, which is what a question about the whole pipeline needs.'
+        'The components to read, by kind and id. Name them when the question is about one node of the Map. Leave out to read every source, processor and destination of the unit, which is what a question about the whole pipeline needs.'
       ),
   })
 );
@@ -118,6 +118,7 @@ export const createGetUnitStatsTool = (
     **When to use:**
     - The user asks whether data is flowing or arriving, how much, which data streams are written, or why nothing reaches a destination
     - The user asks whether anything is failing, slow or refused
+    - The user asks how one node is running, or to explain a node with its numbers and errors: pass only the components of that node
     - Before you say that a pipeline works: the unit being valid does not mean data flows
 
     **When NOT to use:**
