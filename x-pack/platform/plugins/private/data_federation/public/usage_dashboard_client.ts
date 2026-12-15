@@ -7,7 +7,10 @@
 
 import { lastValueFrom } from 'rxjs';
 import type { HttpStart } from '@kbn/core/public';
+import { ESQL_SEARCH_STRATEGY } from '@kbn/data-plugin/common';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import type { ESQLSearchParams, ESQLSearchResponse } from '@kbn/es-types';
+import type { IKibanaSearchRequest, IKibanaSearchResponse } from '@kbn/search-types';
 import { QUERY_LOG_DATA_STREAM, USAGE_DASHBOARD_ROUTE_PATH } from '../common';
 
 interface InstallUsageDashboardResponse {
@@ -26,22 +29,20 @@ export class UsageDashboardClient {
     return id;
   }
 
-  /** Returns whether the query log holds at least one document, as seen by the current user. */
+  /**
+   * Returns whether the query log holds at least one document, as seen by the current user. Rejects
+   * when the query fails, for instance because the data stream does not exist yet.
+   */
   public async hasQueryLogData(): Promise<boolean> {
     const { rawResponse } = await lastValueFrom(
-      this.data.search.search({
-        params: {
-          index: QUERY_LOG_DATA_STREAM,
-          size: 1,
-          terminate_after: 1,
-          track_total_hits: false,
-          _source: false,
-          // A missing data stream simply means there is no data yet.
-          ignore_unavailable: true,
-          allow_no_indices: true,
-        },
-      })
+      this.data.search.search<
+        IKibanaSearchRequest<ESQLSearchParams>,
+        IKibanaSearchResponse<ESQLSearchResponse>
+      >(
+        { params: { query: `FROM ${QUERY_LOG_DATA_STREAM} | LIMIT 1` } },
+        { strategy: ESQL_SEARCH_STRATEGY }
+      )
     );
-    return (rawResponse.hits?.hits.length ?? 0) > 0;
+    return rawResponse.values.length > 0;
   }
 }

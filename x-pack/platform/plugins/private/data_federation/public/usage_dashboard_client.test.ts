@@ -8,6 +8,7 @@
 import type { HttpStart } from '@kbn/core/public';
 import { of, throwError } from 'rxjs';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
+import { ESQL_SEARCH_STRATEGY } from '@kbn/data-plugin/common';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 
 import { QUERY_LOG_DATA_STREAM, USAGE_DASHBOARD_ID, USAGE_DASHBOARD_ROUTE_PATH } from '../common';
@@ -49,24 +50,25 @@ describe('UsageDashboardClient', () => {
       };
     };
 
-    it('searches the query log for a single document', async () => {
-      const { data, client } = createClient({ hits: { hits: [] } });
+    it('queries the query log for a single document with ES|QL', async () => {
+      const { data, client } = createClient({ columns: [], values: [] });
 
       await client.hasQueryLogData();
 
-      expect(data.search.search).toHaveBeenCalledWith({
-        params: expect.objectContaining({ index: QUERY_LOG_DATA_STREAM, size: 1 }),
-      });
+      expect(data.search.search).toHaveBeenCalledWith(
+        { params: { query: `FROM ${QUERY_LOG_DATA_STREAM} | LIMIT 1` } },
+        { strategy: ESQL_SEARCH_STRATEGY }
+      );
     });
 
     it('is true when a document is found', async () => {
-      const { client } = createClient({ hits: { hits: [{ _id: '1' }] } });
+      const { client } = createClient({ columns: [], values: [['row']] });
 
       await expect(client.hasQueryLogData()).resolves.toBe(true);
     });
 
     it('is false when the query log is empty', async () => {
-      const { client } = createClient({ hits: { hits: [] } });
+      const { client } = createClient({ columns: [], values: [] });
 
       await expect(client.hasQueryLogData()).resolves.toBe(false);
     });
