@@ -17,8 +17,8 @@ export interface AiIndexCatalogEntry {
    */
   esqlTarget?: string;
   description?: string;
-  /** Whether this resolved AI Index accepts memory writes. */
-  memoryEnabled?: boolean;
+  /** Whether the caller can write memories to this resolved AI Index. */
+  canWriteMemories?: boolean;
 }
 
 export interface ResolvedConfiguration {

@@ -27,6 +27,8 @@ export interface ComparedKpiPanelProps {
   tooltip: string;
   /** A button that opens the events behind the value in Discover. */
   discoverAction?: ReactNode;
+  /** A button that creates an alert rule from this KPI. */
+  alertAction?: ReactNode;
   value: ComparedValue | undefined;
   formatValue: (value: number) => string;
   changeUnit: ChangeUnit;
@@ -78,6 +80,7 @@ export function ComparedKpiPanel({
   title,
   tooltip,
   discoverAction,
+  alertAction,
   value,
   formatValue,
   changeUnit,
@@ -96,6 +99,7 @@ export function ComparedKpiPanel({
       label={title}
       hint={tooltip}
       discoverAction={discoverAction}
+      alertAction={alertAction}
       isLoading={isLoading}
       isEmpty={!value || value.value === null}
       value={
