@@ -22,7 +22,10 @@ import {
   buildScenarioListResponse,
   createScenarioEntityInventoryApiClient,
 } from '../../../__fixtures__/inventory_scenarios';
-import type { FixtureScenario } from '../../../__fixtures__/inventory_scenarios';
+import type {
+  AlertCountsScenario,
+  FixtureScenario,
+} from '../../../__fixtures__/inventory_scenarios';
 import { createAppServicesMock, MockEntityInventoryProvider } from '../../../mocks';
 import { EntityTablePreferencesProvider } from '../../context/entity_table_preferences_context';
 import { ALERT_COUNT_COLUMN_ID } from '../../utils/alert_counts';
@@ -34,18 +37,22 @@ jest.setTimeout(30_000);
 
 const renderSection = ({
   scenario,
+  alertCounts,
   onTruncatedChange,
+  onMissingAlertCountsChange = jest.fn(),
   entityType = HOST_TYPE_FIXTURE,
   getEntityDetails,
   getEntities: getEntitiesOverride,
 }: {
   scenario: FixtureScenario;
+  alertCounts?: AlertCountsScenario;
   onTruncatedChange: (truncated: boolean) => void;
+  onMissingAlertCountsChange?: (sectionId: string, isMissing: boolean) => void;
   entityType?: InventoryType;
   getEntityDetails?: EntityInventoryApiClient['getEntityDetails'];
   getEntities?: EntityInventoryApiClient['getEntities'];
 }) => {
-  const scenarioClient = createScenarioEntityInventoryApiClient({ scenario });
+  const scenarioClient = createScenarioEntityInventoryApiClient({ scenario, alertCounts });
   const inventoryApi = {
     ...scenarioClient,
     ...(getEntityDetails && { getEntityDetails }),
@@ -63,7 +70,11 @@ const renderSection = ({
             services={createAppServicesMock({ inventoryApi })}
             history={history}
           >
-            <EntitySection entityType={entityType} onTruncatedChange={onTruncatedChange} />
+            <EntitySection
+              entityType={entityType}
+              onTruncatedChange={onTruncatedChange}
+              onMissingAlertCountsChange={onMissingAlertCountsChange}
+            />
           </MockEntityInventoryProvider>
         </EntityTablePreferencesProvider>
       </EuiProvider>
@@ -181,6 +192,54 @@ describe('EntitySection', () => {
       expect(getCell(1, 'host.name')).toHaveTextContent(String(first['host.name']));
       expect(getCell(2, ALERT_COUNT_COLUMN_ID)).toHaveTextContent(getActiveAlertsBadgeLabel(0));
     });
+  });
+
+  describe('missing alert counts reporting', () => {
+    it('reports its missing alert counts once, and not again on every render of the page', async () => {
+      const onMissingAlertCountsChange = jest.fn();
+      const { rerenderSection } = renderSection({
+        scenario: 'normal',
+        alertCounts: 'v2Failed',
+        onTruncatedChange: jest.fn(),
+        onMissingAlertCountsChange,
+      });
+
+      await waitFor(() => expect(onMissingAlertCountsChange).toHaveBeenCalledWith('host', true));
+      rerenderSection();
+
+      expect(onMissingAlertCountsChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes its missing alert counts back when the section leaves the page', async () => {
+      const onMissingAlertCountsChange = jest.fn();
+      const { unmount } = renderSection({
+        scenario: 'normal',
+        alertCounts: 'v2Failed',
+        onTruncatedChange: jest.fn(),
+        onMissingAlertCountsChange,
+      });
+      await waitFor(() => expect(onMissingAlertCountsChange).toHaveBeenCalledWith('host', true));
+
+      unmount();
+
+      expect(onMissingAlertCountsChange).toHaveBeenLastCalledWith('host', false);
+    });
+
+    it.each(['classicOnly', 'bothSystems', 'classicFailed'] as const)(
+      'reports nothing when the alert counts are %s',
+      async (alertCounts) => {
+        const onMissingAlertCountsChange = jest.fn();
+        renderSection({
+          scenario: 'normal',
+          alertCounts,
+          onTruncatedChange: jest.fn(),
+          onMissingAlertCountsChange,
+        });
+
+        expect(await screen.findByTestId('entityInventoryTable')).toBeInTheDocument();
+        expect(onMissingAlertCountsChange).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('truncation reporting', () => {
