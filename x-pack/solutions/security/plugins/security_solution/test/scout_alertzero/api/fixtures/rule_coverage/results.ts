@@ -11,10 +11,8 @@ import type { FindRulesResponse } from '../../../../../common/api/detection_engi
 import { expectStatus, type SpaceArgs } from '../review_harness';
 import { GAP_INDICATOR_INDEX } from './common';
 
-/** A rule as the detection engine lists it. */
 export type ListedRule = FindRulesResponse['data'][number];
 
-/** The status the review left on the gap indicator, such as `pending` or `processed`. */
 export const readGapStatus = async (
   esClient: EsClient,
   indicatorId: string
@@ -26,7 +24,6 @@ export const readGapStatus = async (
   return source?.attributes?.status;
 };
 
-/** Every rule of the space. The space starts with none, so these are the rules the review created. */
 export const listSpaceRules = async ({
   apiClient,
   headers,

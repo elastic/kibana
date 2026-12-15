@@ -16,15 +16,7 @@ import {
   startReviewHarness,
 } from '../fixtures';
 
-/**
- * Runs the managed rule coverage review end to end in assisted mode: the worker finds a pending
- * coverage gap, the review finds no rule for it and drafts one on a scripted model, and the test
- * decides the proposal to create the rule the way an analyst does. The tests check the rules of
- * the space and the gap, not what the workflow reports.
- *
- * Each test has its own space: the worker reviews every pending gap of its space, so a space with
- * one gap gets exactly one review.
- */
+// Each test has its own space: the worker reviews every pending gap of its space.
 apiTest.describe(
   'Rule Coverage review - end to end - assisted',
   // Local only: the scripted model listens on the loopback of the test runner, which a Kibana on
@@ -35,7 +27,6 @@ apiTest.describe(
     let llmProxy: LlmProxy | undefined;
     let stopHarness: (() => void) | undefined;
 
-    /** The proxy `beforeAll` started. A failed `beforeAll` fails the tests before this runs. */
     const startedProxy = (): LlmProxy => {
       if (!llmProxy) {
         throw new Error('The LLM proxy did not start');
@@ -77,7 +68,6 @@ apiTest.describe(
               query: drafted.query,
               enabled: true,
             });
-            // The decision settles the gap, so the next sweep does not ask about it again.
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
         );
@@ -100,7 +90,6 @@ apiTest.describe(
             },
           },
           async ({ indicatorId }) => {
-            // The decision settles the gap, so the next sweep does not ask about it again.
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
         );

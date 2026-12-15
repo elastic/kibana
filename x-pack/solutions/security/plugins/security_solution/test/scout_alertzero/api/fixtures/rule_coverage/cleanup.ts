@@ -12,10 +12,7 @@ import { GAP_INDICATOR_INDEX } from './common';
 import { listSpaceRules } from './results';
 import { gapEventsIndex, gapIndicatorId } from './seed';
 
-/**
- * The steps that remove the rules the review created, and the seeded gap and its events. They work
- * from the name the case chose before seeding, so a failed seed still gets cleaned up.
- */
+/** Removes the rules the review created, and the seeded gap and its events. */
 export const coverageCleanUpSteps = ({
   apiClient,
   headers,
@@ -24,7 +21,6 @@ export const coverageCleanUpSteps = ({
   gapName,
 }: SpaceArgs & {
   esClient: EsClient;
-  /** The name the gap is seeded under. */
   gapName: string;
 }): CleanupStep[] => [
   {

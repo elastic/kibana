@@ -37,43 +37,26 @@ import { COVERAGE_ENTRY_PROPOSAL_TITLE, COVERAGE_REVIEW_WORKFLOW_ID } from './co
 import { listSpaceRules, type ListedRule } from './results';
 import { ELSER_DOWNLOAD_TIMEOUT_MS, seedCoverageGap } from './seed';
 
-/**
- * Covers every wait at its full budget, so a slow run fails in a wait and still cleans up: the
- * setup, the ELSER download, five review steps and the cleanup.
- */
+/** Covers every wait at its full budget, so a slow run fails in a wait and still cleans up. */
 export const COVERAGE_TEST_TIMEOUT_MS =
   120_000 + ELSER_DOWNLOAD_TIMEOUT_MS + 5 * STEP_TIMEOUT_MS + 180_000;
 
 export interface CoverageCaseResult {
   review: WorkflowExecutionDto;
-  /** The rule the scripted draft agent returned. */
   drafted: DraftedRule;
-  /** The rules of the space after the review ended. The space starts with none. */
   rules: ListedRule[];
-  /** The id of the seeded gap indicator. */
   indicatorId: string;
   space: SpaceArgs;
 }
 
 export interface ScriptedCoverageCaseInput {
-  /** Makes the case's space, gap and events unique, so cases do not share them. */
   name: string;
   adminHeaders: Record<string, string>;
-  /**
-   * In manual mode the review stops at the entry gate, which the analyst sees before the coverage
-   * check, and then at the creation proposal. In assisted mode it stops only at the creation
-   * proposal.
-   */
   scenario: ReviewScenario;
   proxy: LlmProxy;
 }
 
-/**
- * Runs the Rule Coverage worker on one seeded coverage gap, with a scripted model that always finds
- * no coverage and drafts the same rule, so each review reaches rule creation. Besides `check`, it
- * checks that the coverage check and the draft ran exactly when the path reaches them, and that the
- * drafted rule exists when its proposal was approved and no rule exists otherwise.
- */
+/** Runs the Rule Coverage worker on one seeded gap, with a scripted model that finds no coverage. */
 export const runScriptedCoverageCase = async (
   fixtures: ReviewCaseFixtures,
   { name, adminHeaders, scenario, proxy }: ScriptedCoverageCaseInput,
@@ -83,7 +66,6 @@ export const runScriptedCoverageCase = async (
   // The gap is named after the space before seeding, so cleanup finds it even when seeding fails.
   const gapName = spaceId;
   const scripted = scriptedReview({ proxy, log: fixtures.log });
-  /** The agents the review asked for an answer. */
   const askedAgents = new Set<CoverageAgent>();
 
   await runWorkerReviewCase(
@@ -128,7 +110,6 @@ export const runScriptedCoverageCase = async (
       cleanUpSteps: (space) =>
         coverageCleanUpSteps({ ...space, esClient: fixtures.esClient, gapName }),
       onPoll: scripted.onPoll,
-      // The entry gate comes before the coverage check, so no agent must have been asked yet.
       beforeDecision: (gate) => {
         if (gate === 'entry_proposal') {
           expect(
@@ -141,10 +122,8 @@ export const runScriptedCoverageCase = async (
     },
     async ({ review, seeded: { indicatorId, drafted }, space }) => {
       const { decisions } = scenario;
-      // A dismissed entry gate ends the review before the coverage check.
       const checked = !isDecidedAs(decisions, 'entry_proposal', 'dismiss');
       expect([...askedAgents].sort()).toStrictEqual(checked ? ['draft', 'verdict'] : []);
-      // An approved draft is created as one rule. A dismissed draft creates none.
       const rules = await listSpaceRules(space);
       const approved = isDecidedAs(decisions, 'coverage_proposal', 'approve');
       expect(rules.map(({ name: ruleName }) => ruleName)).toStrictEqual(

@@ -16,14 +16,7 @@ import {
   startReviewHarness,
 } from '../fixtures';
 
-/**
- * Runs the managed rule coverage review end to end in manual mode, where the review parks at an
- * entry gate before the coverage check, and then at the creation proposal for the drafted rule.
- * The tests check the rules of the space and the gap, not what the workflow reports.
- *
- * Each test has its own space: the worker reviews every pending gap of its space, so a space with
- * one gap gets exactly one review.
- */
+// Each test has its own space: the worker reviews every pending gap of its space.
 apiTest.describe(
   'Rule Coverage review - end to end - manual',
   // Local only: the scripted model listens on the loopback of the test runner, which a Kibana on
@@ -34,7 +27,6 @@ apiTest.describe(
     let llmProxy: LlmProxy | undefined;
     let stopHarness: (() => void) | undefined;
 
-    /** The proxy `beforeAll` started. A failed `beforeAll` fails the tests before this runs. */
     const startedProxy = (): LlmProxy => {
       if (!llmProxy) {
         throw new Error('The LLM proxy did not start');
@@ -69,7 +61,6 @@ apiTest.describe(
             },
           },
           async ({ indicatorId }) => {
-            // The decision settles the gap, so the next sweep does not ask about it again.
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
         );
@@ -102,7 +93,6 @@ apiTest.describe(
               query: drafted.query,
               enabled: true,
             });
-            // The decision settles the gap, so the next sweep does not ask about it again.
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
         );
@@ -128,7 +118,6 @@ apiTest.describe(
             },
           },
           async ({ indicatorId }) => {
-            // The decision settles the gap, so the next sweep does not ask about it again.
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
           }
         );

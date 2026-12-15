@@ -9,7 +9,6 @@ import type { EsClient } from '@kbn/scout-security';
 import { pollFor } from '../helpers';
 import { GAP_INDICATOR_INDEX } from './common';
 
-/** The process the gap reports. The drafted rule alerts on it. */
 export const GAP_PROCESS_NAME = 'ncat';
 const GAP_EVENT_COUNT = 2;
 /** Errors ELSER returns until it can embed: while it downloads, then while its deployment starts. */
@@ -18,24 +17,14 @@ const ELSER_NOT_READY = [
   'not allocated to any nodes',
   'timed out',
 ];
-/** Budget of the ELSER download on a fresh cluster. */
 export const ELSER_DOWNLOAD_TIMEOUT_MS = 300_000;
 
-/** The id of the gap indicator seeded under `name`. Known before seeding, so cleanup can use it. */
 export const gapIndicatorId = (name: string): string => `${name}-gap`;
 
-/**
- * The data stream with the events the drafted rule queries. It matches the `logs-*-*` template, so
- * ES creates a data stream with ECS mappings, and the worker's role can read `logs-*`, so the
- * backtest can run.
- */
+/** Matches `logs-*-*`, so it gets ECS mappings and the worker can read it for the backtest. */
 export const gapEventsIndex = (name: string): string => `logs-${name}-events`;
 
-/**
- * Writes a pending coverage gap indicator for the space, as Hunt Watch does, and the events behind
- * it. The coverage worker reviews every pending gap of its space, so a space with one gap gets
- * exactly one review.
- */
+/** Writes a pending coverage gap for the space, as Hunt Watch does, and the events behind it. */
 export const seedCoverageGap = async ({
   esClient,
   spaceId,
@@ -93,9 +82,8 @@ export const seedCoverageGap = async ({
         },
       },
     });
-  // The title, description and content embed with ELSER. On a fresh cluster the first write
-  // starts the model download, and Elasticsearch rejects writes until the model is deployed.
-  // Other errors can also read `timed out`, so a wait that runs out reports the last one it retried.
+  // On a fresh cluster ELSER rejects writes until it is downloaded and deployed. Other errors can
+  // also read `timed out`, so a wait that runs out reports the last one it retried.
   let lastRetried = '';
   await pollFor(
     'ELSER to embed the gap indicator',
