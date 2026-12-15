@@ -104,17 +104,27 @@ describe('createAlertsTableValueConverters', () => {
       ).toBe('Inactive');
     });
 
-    it('returns undefined when status is missing', () => {
+    it('returns Unknown when status is missing or unrecognized', () => {
       const converters = createConverters();
+      const dataView = makeDataView();
 
       expect(
         converters['episode.status']({
           row: makeRow({}),
           columnId: 'episode.status',
-          dataView: makeDataView(),
+          dataView,
           fieldFormats,
         })
-      ).toBeUndefined();
+      ).toBe('Unknown');
+
+      expect(
+        converters['episode.status']({
+          row: makeRow({ 'episode.status': 'unexpected-status' }),
+          columnId: 'episode.status',
+          dataView,
+          fieldFormats,
+        })
+      ).toBe('Unknown');
     });
   });
 

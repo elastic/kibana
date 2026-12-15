@@ -159,8 +159,8 @@ export const formatAlertDuration = (
   columnId: string,
   dataView: DataView
 ): string | undefined => {
-  const duration = row.flattened[columnId] as number | null | undefined;
-  if (duration == null) {
+  const duration = row.flattened[columnId];
+  if (typeof duration !== 'number') {
     return undefined;
   }
   const field = dataView.getFieldByName(columnId);
@@ -271,7 +271,8 @@ export const getAlertGroupingCopyValues = (
   rulesCache: Record<string, Rule>,
   sourceDataViewsByRule?: Map<string, DataView>
 ): string[] | undefined => {
-  const ruleId = row.flattened['rule.id'] as string | undefined;
+  const rawRuleId = row.flattened['rule.id'];
+  const ruleId = typeof rawRuleId === 'string' ? rawRuleId : undefined;
   const rule = ruleId && Object.hasOwn(rulesCache, ruleId) ? rulesCache[ruleId] : undefined;
   const dataView = ruleId ? sourceDataViewsByRule?.get(ruleId) : undefined;
   const { groupingFields, groupingData } = getEpisodeGroupingFromRow(
@@ -413,13 +414,17 @@ export interface EpisodeRuleCellProps extends CellRendererProps {
 }
 
 const getFallbackRuleDisplayName = (row: CellRendererProps['row']): string | undefined => {
-  const eventRuleName = row.flattened['rule.name'] as string | undefined;
+  const rawEventRuleName = row.flattened['rule.name'];
+  const eventRuleName =
+    typeof rawEventRuleName === 'string' && rawEventRuleName.length > 0
+      ? rawEventRuleName
+      : undefined;
   const alertData = parseEpisodeDataJson(row.flattened.episode_data);
   const dataRuleName =
     typeof alertData.rule_name === 'string' && alertData.rule_name.length > 0
       ? alertData.rule_name
       : undefined;
-  return dataRuleName ?? (eventRuleName || undefined);
+  return dataRuleName ?? eventRuleName;
 };
 
 export const getAlertRuleCopyValue = (
@@ -427,7 +432,8 @@ export const getAlertRuleCopyValue = (
   columnId: string,
   rulesCache: Record<string, Rule>
 ): string | undefined => {
-  const ruleId = row.flattened[columnId] as string | undefined;
+  const rawRuleId = row.flattened[columnId];
+  const ruleId = typeof rawRuleId === 'string' ? rawRuleId : undefined;
   const rule = ruleId && Object.hasOwn(rulesCache, ruleId) ? rulesCache[ruleId] : undefined;
   return rule?.metadata.name || getFallbackRuleDisplayName(row) || ruleId || undefined;
 };
