@@ -511,12 +511,10 @@ export default function updateGapsTests({ getService }: FtrProviderContext) {
 
       // Both days are in progress
       await retry.try(async () => {
-        const inProgressResponse = await findGaps({
-          ruleId,
-          start: gapStart,
-          end: twoDaysGapEnd,
-          spaceId: space.id,
-        });
+        const inProgressResponse = await supertest
+          .post(`${getUrlPrefix(space.id)}/internal/alerting/rules/gaps/_find`)
+          .set('kbn-xsrf', 'foo')
+          .send({ rule_id: ruleId, start: gapStart, end: twoDaysGapEnd });
 
         expect(inProgressResponse.statusCode).to.eql(200);
         expect(inProgressResponse.body.total).to.eql(1);
@@ -535,12 +533,10 @@ export default function updateGapsTests({ getService }: FtrProviderContext) {
 
       // The gap state is recalculated from the remaining backfill of the space
       await retry.try(async () => {
-        const finalGapResponse = await findGaps({
-          ruleId,
-          start: gapStart,
-          end: twoDaysGapEnd,
-          spaceId: space.id,
-        });
+        const finalGapResponse = await supertest
+          .post(`${getUrlPrefix(space.id)}/internal/alerting/rules/gaps/_find`)
+          .set('kbn-xsrf', 'foo')
+          .send({ rule_id: ruleId, start: gapStart, end: twoDaysGapEnd });
 
         expect(finalGapResponse.statusCode).to.eql(200);
         expect(finalGapResponse.body.total).to.eql(1);
