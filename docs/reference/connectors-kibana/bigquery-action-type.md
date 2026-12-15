@@ -54,9 +54,11 @@ Run query
 Execute query
 :   Run any GoogleSQL query with no statement-type restrictions. Use it for deliberate write, DDL, script, stored procedure, dry run, or multi-statement requests. This action can change data and schema, so review statements before they run.
 
-    {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` AI agents and workflows can both call this action, unless the connector's **Actions** setting limits it. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
+    Your deployment and connector settings can limit how you call this action: 
+    
+      - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` AI agents and workflows can both call this action, unless the connector's **Actions** setting limits it. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
 
-    {applies_to}`stack: preview =9.5` Workflows and direct API callers can call this action, but AI agents can't. Agent Builder connector tools also require the `agentBuilder:experimentalFeatures` advanced setting to be on.
+      - {applies_to}`stack: preview =9.5` Workflows and direct API callers can call this action, but AI agents can't. Agent Builder connector tools also require the `agentBuilder:experimentalFeatures` advanced setting to be on.
 
     - `query` (required): GoogleSQL query to run.
     - `location`, `maxResults`, `timeoutMs`, `useQueryCache` (optional): Same semantics as *Run query*.
