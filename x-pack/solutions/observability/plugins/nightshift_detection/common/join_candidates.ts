@@ -16,8 +16,8 @@ import type { DetectionSignal } from './detection_signal';
  *   One way: a source-level signal against a service member has no relation.
  * - `ki_edge`: a node of each is one edge apart, in either direction.
  * - `shared_node`: a member names a node the signal names, but not under the `same_entity` terms:
- *   the signal names several nodes, the member is not a service, or the map was not read in full.
- *   Weaker than `same_entity`: it only ever asks.
+ *   the signal names several nodes, the member is not a service, the map was not read in full, or
+ *   more services depend on the node than the cap allows. Weaker than `same_entity`: it only ever asks.
  * - `shared_dependency`: a node of each depends on the same target (a shared caller is not one).
  * - `same_source`: both are about the source itself and name no node.
  */

@@ -137,9 +137,10 @@ const getRelationMatches = ({
     });
   }
 
-  // The same entity by a shared node takes a signal about that one node and a service member, and
-  // a node that many services depend on links nothing (the same cap as `shared_dependency`). The
-  // cap needs the whole map: without it a hub looks unused, so the pair is only worth asking about.
+  // The same entity by a shared node takes a signal about that one node, a service member, and a
+  // node that few services depend on (the same cap as `shared_dependency`). The cap needs the
+  // whole map: without it a hub looks unused. Every other shared node is only worth asking about,
+  // a hub over the cap included: when it fails its callers name it, so the pair is not dropped.
   const sharedNodes = signalNodes.filter((node) => memberNodes.includes(node));
   if (matches.length === 0 && sharedNodes.length > 0) {
     const [sharedNode] = sharedNodes;
@@ -154,6 +155,12 @@ const getRelationMatches = ({
         relation: 'same_entity',
         via: sharedNode,
         reason: `The signal and a member of the event are both about ${sharedNode}.`,
+      });
+    } else {
+      matches.push({
+        relation: 'shared_node',
+        via: sharedNode,
+        reason: `The signal and a member of the event both name ${sharedNode}, but more than ${maxFanIn} services depend on it, so naming it is not enough to say they are about the same thing.`,
       });
     }
   }

@@ -268,7 +268,8 @@ describe('scoreJoinCandidates', () => {
       ).toEqual(expected);
     });
 
-    it('links nothing through a single node that more services depend on than the cap allows', () => {
+    // A hub that fails is named by its callers, so the pair is asked about and not dropped.
+    it('only asks about a single node that more services depend on than the cap allows', () => {
       expect(
         joined({
           signal: signalFor(aboutNodes('gateway')),
@@ -276,7 +277,7 @@ describe('scoreJoinCandidates', () => {
           dependencies: dependencies([edge('checkout', 'gateway'), edge('payment', 'gateway')]),
           settings: { ...JOIN_SETTINGS, max_shared_dependency_fan_in: 1 },
         })
-      ).toEqual([]);
+      ).toEqual([{ eventId: 'a', relation: 'shared_node', via: 'gateway' }]);
     });
 
     // Without the whole map a hub looks unused, so the cap cannot vouch for the node.

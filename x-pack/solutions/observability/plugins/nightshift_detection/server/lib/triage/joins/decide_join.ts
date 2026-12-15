@@ -23,11 +23,16 @@ const rankCandidates = (candidates: readonly JoinCandidate[]): JoinCandidate[] =
     });
 };
 
+/** Not a number counts as 1, like any value under 1; `Infinity` lifts the cap. */
+const getAskLimit = (maxAskCandidates: number): number =>
+  Number.isNaN(maxAskCandidates) ? 1 : Math.max(1, Math.floor(maxAskCandidates));
+
 /**
- * Settles the clear cases from `scoreJoinCandidates`: the best candidate joins when its relation is
- * accepted and no other candidate shares its rank, no candidate means a new event, and anything
- * else goes to the judge with at most `max_ask_candidates` of them. A lower candidate never joins
- * past a stronger one. It never re-checks a window; scoring owns those.
+ * Settles the clear cases from `scoreJoinCandidates`: with acceptance on, the best candidate joins
+ * when its relation is accepted and no other candidate shares its rank; no candidate means a new
+ * event; anything else goes to the judge with at most `max_ask_candidates` of them, or every
+ * candidate of a tie at the top. A lower candidate never joins past a stronger one. It never
+ * re-checks a window; scoring owns those.
  */
 export const decideJoin = ({
   candidates,
@@ -41,20 +46,22 @@ export const decideJoin = ({
     return { decision: 'new', rule: 'no_candidates' };
   }
 
-  const askCandidates = ranked.slice(
-    0,
-    Number.isFinite(settings.max_ask_candidates)
-      ? Math.max(1, Math.floor(settings.max_ask_candidates))
-      : 1
-  );
+  const askLimit = getAskLimit(settings.max_ask_candidates);
+  const askCandidates = ranked.slice(0, askLimit);
   const [best] = ranked;
   if (!settings.accept_relations.includes(best.relation)) {
     return { decision: 'ask', rule: 'uncertain', candidates: askCandidates };
   }
 
-  // Two live events at the same accepted rank: picking one by tie-break would be a guess.
-  if (ranked.some((candidate) => candidate !== best && candidate.score === best.score)) {
-    return { decision: 'ask', rule: 'tied_accept', candidates: askCandidates };
+  // Two live events at the same accepted rank: picking one by tie-break would be a guess, and so
+  // would cutting the tie to the limit, so every tied candidate goes even past it.
+  const tiedCount = ranked.filter(({ score }) => score === best.score).length;
+  if (tiedCount > 1) {
+    return {
+      decision: 'ask',
+      rule: 'tied_accept',
+      candidates: ranked.slice(0, Math.max(askLimit, tiedCount)),
+    };
   }
   if (!settings.deterministic_accept) {
     return {

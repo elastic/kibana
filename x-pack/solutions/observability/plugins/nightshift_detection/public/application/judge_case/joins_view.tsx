@@ -23,7 +23,7 @@ import type {
   JoinReplayStandIn,
 } from '../../../common/judge_case_replay';
 import type { JoinRelation, JoinTopology } from '../../../common/join_candidates';
-import type { JoinDecision } from '../../../common/join_decision';
+import type { JoinDecision, JoinDecisionSettings } from '../../../common/join_decision';
 
 const RELATION_LABEL: Record<JoinRelation, string> = {
   same_entity: 'Same entity',
@@ -34,7 +34,16 @@ const RELATION_LABEL: Record<JoinRelation, string> = {
   same_source: 'Same source',
 };
 
-const formatDecision = (decision: JoinDecision, getTitle: (eventId: string) => string): string => {
+const formatDecision = ({
+  decision,
+  candidateCount,
+  getTitle,
+}: {
+  decision: JoinDecision;
+  /** Every candidate of the signal, of which the judge is shown the best few. */
+  candidateCount: number;
+  getTitle: (eventId: string) => string;
+}): string => {
   switch (decision.decision) {
     case 'join':
       return `join "${getTitle(decision.candidate.event_id)}", because its relation is accepted`;
@@ -42,7 +51,10 @@ const formatDecision = (decision: JoinDecision, getTitle: (eventId: string) => s
       return 'open a new event, because there is no candidate';
     case 'ask': {
       const count = decision.candidates.length;
-      const subject = `ask the judge about ${count} ${count === 1 ? 'candidate' : 'candidates'}`;
+      const subject =
+        count < candidateCount
+          ? `ask the judge about the best ${count} of ${candidateCount} candidates`
+          : `ask the judge about ${count} ${count === 1 ? 'candidate' : 'candidates'}`;
       switch (decision.rule) {
         case 'tied_accept':
           return `${subject}, because the best candidate is tied with another`;
@@ -147,15 +159,35 @@ export const formatJoinsSummary = (joins?: JoinReplay): string => {
   return `${candidates.length} · best ${RELATION_LABEL[candidates[0].relation]}`;
 };
 
-/** What the decision does with a candidate, by event id: the judge is shown it, or it would join. */
+/** The settings as the decision line states them; a replay stored without them states none. */
+const formatDecisionSettings = (settings?: JoinDecisionSettings): string => {
+  if (!settings) {
+    return 'With the default settings';
+  }
+  const accepted = settings.deterministic_accept
+    ? settings.accept_relations.map((relation) => RELATION_LABEL[relation].toLowerCase())
+    : [];
+  return accepted.length === 0
+    ? 'With the default settings (no relation joins on its own)'
+    : `With the default settings (only ${accepted.join(', ')} joins on its own)`;
+};
+
+/**
+ * What the decision does with a candidate, by event id: it joins, the judge is shown it, or the
+ * judge is shown it and it would have joined with acceptance on.
+ */
 const getDecisionRoles = (decision?: JoinDecision): Map<string, string> => {
   if (!decision || decision.decision === 'new') {
     return new Map();
   }
   if (decision.decision === 'join') {
-    return new Map([[decision.candidate.event_id, 'Would join']]);
+    return new Map([[decision.candidate.event_id, 'Joins']]);
   }
-  return new Map(decision.candidates.map(({ event_id: id }) => [id, 'Sent to judge']));
+  const roles = new Map(decision.candidates.map(({ event_id: id }) => [id, 'Sent to judge']));
+  if (decision.rule === 'acceptance_off') {
+    roles.set(decision.would_join.event_id, 'Sent to judge, would join');
+  }
+  return roles;
 };
 
 const getColumns = (roles: Map<string, string>): Array<EuiBasicTableColumn<JoinReplayStandIn>> => [
@@ -248,7 +280,12 @@ export function JoinsView({ joins, signalTitle }: JoinsViewProps) {
     );
   }
 
-  const { topology, stand_ins: standIns, debug_decision: decision } = joins;
+  const {
+    topology,
+    stand_ins: standIns,
+    debug_decision: decision,
+    debug_decision_settings: decisionSettings,
+  } = joins;
   const { label, color, note } = getTopologyInfo(topology);
   const candidates = standIns.filter(({ outcome }) => outcome.kind === 'candidate');
   const candidateCount = candidates.length;
@@ -292,11 +329,13 @@ export function JoinsView({ joins, signalTitle }: JoinsViewProps) {
       </EuiText>
       {decision && (
         <EuiText size="xs" data-test-subj="nightshiftDetectionInspectorCaseJoinsDecision">
-          With the default settings (only same entity joins on its own), join scoring would{' '}
-          {formatDecision(
+          {formatDecisionSettings(decisionSettings)}, join scoring would{' '}
+          {formatDecision({
             decision,
-            (eventId) => standIns.find(({ group_hash: id }) => id === eventId)?.title ?? eventId
-          )}
+            candidateCount,
+            getTitle: (eventId) =>
+              standIns.find(({ group_hash: id }) => id === eventId)?.title ?? eventId,
+          })}
           .
         </EuiText>
       )}

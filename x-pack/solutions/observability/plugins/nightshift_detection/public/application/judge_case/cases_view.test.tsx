@@ -297,6 +297,11 @@ describe('CasesView', () => {
                     },
                   ],
                 },
+                debug_decision_settings: {
+                  deterministic_accept: false,
+                  accept_relations: ['same_entity'],
+                  max_ask_candidates: 3,
+                },
                 stand_ins: [
                   standIn(
                     'Payments',
@@ -340,7 +345,7 @@ describe('CasesView', () => {
       expect(rows[index]).toHaveTextContent(title);
     });
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseJoinsDecision')).toHaveTextContent(
-      'ask the judge about 1 candidate, because no candidate has an accepted relation'
+      'With the default settings (no relation joins on its own), join scoring would ask the judge about 1 candidate, because no candidate has an accepted relation'
     );
     expect(
       within(rows[0]).getByTestId('nightshiftDetectionInspectorCaseJoinsRole')

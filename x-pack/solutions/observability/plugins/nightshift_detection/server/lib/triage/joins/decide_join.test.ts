@@ -24,21 +24,50 @@ const withSettings = (overrides: Partial<JoinDecisionSettings>): JoinDecisionSet
   ...overrides,
 });
 
+const ACCEPTANCE_ON = withSettings({ deterministic_accept: true });
+
 describe('decideJoin', () => {
-  it('opens a new event when nothing is related, even with acceptance off', () => {
+  it('opens a new event when nothing is related, with acceptance on or off', () => {
     const expected = { decision: 'new', rule: 'no_candidates' };
     expect(decideJoin({ candidates: [] })).toEqual(expected);
-    expect(
-      decideJoin({ candidates: [], settings: withSettings({ deterministic_accept: false }) })
-    ).toEqual(expected);
+    expect(decideJoin({ candidates: [], settings: ACCEPTANCE_ON })).toEqual(expected);
   });
 
-  it('joins the best candidate when its relation is accepted, and ignores the lower ones', () => {
-    const best = candidateOf('a', 'same_entity');
-    expect(decideJoin({ candidates: [best, candidateOf('b', 'ki_edge')] })).toEqual({
-      decision: 'join',
-      rule: 'accepted_relation',
-      candidate: best,
+  // The accept rules of #2075 that scoring can produce. With acceptance off, the default, each one
+  // asks and names what it would have joined; with acceptance on, it joins and the lower ones wait.
+  describe.each([
+    ['same_entity', JOIN_DECISION_SETTINGS.accept_relations],
+    ['source_wide_event', ['same_entity', 'source_wide_event']],
+  ] as const)('the %s accept rule', (relation, acceptRelations) => {
+    const best = candidateOf('a', relation);
+    const candidates = [best, candidateOf('b', 'ki_edge')];
+
+    it('asks the judge with acceptance off, and says which candidate would have joined', () => {
+      expect(
+        decideJoin({
+          candidates,
+          settings: withSettings({
+            deterministic_accept: false,
+            accept_relations: acceptRelations,
+          }),
+        })
+      ).toEqual({ decision: 'ask', rule: 'acceptance_off', candidates, would_join: best });
+    });
+
+    it('joins the best candidate with acceptance on, and ignores the lower ones', () => {
+      expect(
+        decideJoin({
+          candidates,
+          settings: withSettings({ deterministic_accept: true, accept_relations: acceptRelations }),
+        })
+      ).toEqual({ decision: 'join', rule: 'accepted_relation', candidate: best });
+    });
+  });
+
+  it('asks about a same entity candidate with the default settings', () => {
+    expect(decideJoin({ candidates: [candidateOf('a', 'same_entity')] })).toMatchObject({
+      decision: 'ask',
+      rule: 'acceptance_off',
     });
   });
 
@@ -59,16 +88,6 @@ describe('decideJoin', () => {
       });
     }
   );
-
-  it('joins a source_wide_event candidate once it is accepted', () => {
-    const best = candidateOf('a', 'source_wide_event');
-    expect(
-      decideJoin({
-        candidates: [best],
-        settings: withSettings({ accept_relations: ['same_entity', 'source_wide_event'] }),
-      })
-    ).toMatchObject({ decision: 'join', candidate: best });
-  });
 
   it('passes at most 3 candidates, best first', () => {
     const candidates = [
@@ -98,20 +117,49 @@ describe('decideJoin', () => {
     });
   });
 
-  it('asks with acceptance off, and says which candidate would have joined', () => {
-    const best = candidateOf('a', 'same_entity');
-    const candidates = [best, candidateOf('b', 'ki_edge')];
+  it.each([
+    ['acceptance on', ACCEPTANCE_ON],
+    ['acceptance off', withSettings({ deterministic_accept: false })],
+  ])('keeps the tie rule with %s, and names no candidate that would have joined', (_, settings) => {
+    const candidates = [candidateOf('a', 'same_entity'), candidateOf('b', 'same_entity')];
+    expect(decideJoin({ candidates, settings })).toEqual({
+      decision: 'ask',
+      rule: 'tied_accept',
+      candidates,
+    });
+  });
+
+  it('sends every candidate of a tie, even past max_ask_candidates, and none of the lower ones', () => {
+    const tied = ['a', 'b', 'c', 'd'].map((id) => candidateOf(id, 'same_entity'));
+    expect(decideJoin({ candidates: [...tied, candidateOf('e', 'ki_edge')] })).toEqual({
+      decision: 'ask',
+      rule: 'tied_accept',
+      candidates: tied,
+    });
     expect(
-      decideJoin({ candidates, settings: withSettings({ deterministic_accept: false }) })
-    ).toEqual({ decision: 'ask', rule: 'acceptance_off', candidates, would_join: best });
+      decideJoin({
+        candidates: tied.slice(0, 2),
+        settings: withSettings({ max_ask_candidates: 1 }),
+      })
+    ).toMatchObject({ rule: 'tied_accept', candidates: tied.slice(0, 2) });
   });
 
   describe('input it does not trust', () => {
     it('ranks an unsorted list, and keeps the best candidate of an event listed twice', () => {
       const best = candidateOf('a', 'same_entity');
       expect(
-        decideJoin({ candidates: [candidateOf('a', 'ki_edge'), candidateOf('b', 'ki_edge'), best] })
+        decideJoin({
+          candidates: [candidateOf('a', 'ki_edge'), candidateOf('b', 'ki_edge'), best],
+          settings: ACCEPTANCE_ON,
+        })
       ).toMatchObject({ decision: 'join', candidate: best });
+    });
+
+    it('passes every candidate when max_ask_candidates is Infinity', () => {
+      const candidates = ['a', 'b', 'c', 'd', 'e'].map((id) => candidateOf(id, 'ki_edge'));
+      expect(
+        decideJoin({ candidates, settings: withSettings({ max_ask_candidates: Infinity }) })
+      ).toEqual({ decision: 'ask', rule: 'uncertain', candidates });
     });
 
     it.each([0, -1, 0.5, NaN])('passes one candidate when max_ask_candidates is %s', (max) => {

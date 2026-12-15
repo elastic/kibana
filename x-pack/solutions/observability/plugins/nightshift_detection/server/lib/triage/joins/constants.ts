@@ -33,11 +33,13 @@ export const JOIN_SETTINGS: JoinSettings = {
 };
 
 /**
- * Only the same entity joins without the judge. `source_wide_event` is left out until a replay on
- * real data shows it is needed: it links a service to a source-level event with no node in common.
+ * Nothing joins on its own: the same entity inside a window does not show the same problem, so the
+ * judge picks. `accept_relations` is what would join with acceptance on, and what `would_join`
+ * reports. `source_wide_event` is left out of it until a replay on real data shows it is needed:
+ * it links a service to a source-level event with no node in common.
  */
 export const JOIN_DECISION_SETTINGS: JoinDecisionSettings = {
-  deterministic_accept: true,
+  deterministic_accept: false,
   accept_relations: ['same_entity'],
   max_ask_candidates: 3,
 };

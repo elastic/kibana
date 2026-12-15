@@ -24,7 +24,7 @@ import type {
   JoinSignal,
 } from '../../../common/join_candidates';
 import { getErrorMessage } from '../../lib/errors/get_error_message';
-import { JOIN_SETTINGS } from '../../lib/triage/joins/constants';
+import { JOIN_DECISION_SETTINGS, JOIN_SETTINGS } from '../../lib/triage/joins/constants';
 import { decideJoin } from '../../lib/triage/joins/decide_join';
 import { readJoinDependencies } from '../../lib/triage/joins/read_join_dependencies';
 import { scoreJoinCandidates } from '../../lib/triage/joins/score_join_candidates';
@@ -224,7 +224,11 @@ const replayJoinsOf = async ({
   return {
     topology: scoring.topology,
     candidates: scoring.candidates,
-    debug_decision: decideJoin({ candidates: scoring.candidates }),
+    debug_decision: decideJoin({
+      candidates: scoring.candidates,
+      settings: JOIN_DECISION_SETTINGS,
+    }),
+    debug_decision_settings: JOIN_DECISION_SETTINGS,
     stand_ins: standIns,
   };
 };

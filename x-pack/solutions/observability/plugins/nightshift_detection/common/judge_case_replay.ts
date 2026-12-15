@@ -12,7 +12,7 @@ import { DETECTION_ENGINE_API_PATH } from './constants';
 import type { IdentityResult } from './identity';
 import type { DependencyGraph } from './dependency_map';
 import type { JoinCandidate, JoinRelation, JoinTopology } from './join_candidates';
-import type { JoinDecision } from './join_decision';
+import type { JoinDecision, JoinDecisionSettings } from './join_decision';
 
 /** Path of `POST /internal/nightshift/detection/_judge_case_replay`. */
 export const JUDGE_CASE_REPLAY_PATH = `${DETECTION_ENGINE_API_PATH}/_judge_case_replay`;
@@ -91,8 +91,10 @@ export type JoinReplay =
       topology: JoinTopology;
       /** The scored candidates, best first, so an eval can run `decideJoin` with other settings. */
       candidates?: JoinCandidate[];
-      /** What `decideJoin` makes of `candidates` with its default settings. */
+      /** What `decideJoin` makes of `candidates` with `debug_decision_settings`. */
       debug_decision?: JoinDecision;
+      /** The settings behind `debug_decision`, so a stored replay says what decided it. */
+      debug_decision_settings?: JoinDecisionSettings;
       stand_ins: JoinReplayStandIn[];
     };
 
