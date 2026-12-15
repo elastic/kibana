@@ -245,6 +245,7 @@ describe('AgentBulkActions', () => {
       await act(async () => {
         fireEvent.click(results.getByTestId('agentBulkActionsButton'));
       });
+      await navigateToSubmenu(results, 'Security and removal');
 
       const item = results.getByTestId('agentBulkActionsUninstall');
       expect(item).toBeEnabled();
@@ -275,6 +276,7 @@ describe('AgentBulkActions', () => {
         await act(async () => {
           fireEvent.click(results.getByTestId('agentBulkActionsButton'));
         });
+        await navigateToSubmenu(results, 'Security and removal');
 
         expect(results.getByTestId('agentBulkActionsUninstall')).toBeDisabled();
       } finally {
@@ -294,6 +296,7 @@ describe('AgentBulkActions', () => {
       await act(async () => {
         fireEvent.click(results.getByTestId('agentBulkActionsButton'));
       });
+      await navigateToSubmenu(results, 'Security and removal');
 
       const item = results.getByTestId('agentBulkActionsUninstall');
       expect(item).toBeDisabled();
@@ -318,6 +321,7 @@ describe('AgentBulkActions', () => {
       await act(async () => {
         fireEvent.click(results.getByTestId('agentBulkActionsButton'));
       });
+      await navigateToSubmenu(results, 'Security and removal');
 
       const item = results.getByTestId('agentBulkActionsUninstall');
       expect(item).toBeDisabled();
@@ -341,6 +345,7 @@ describe('AgentBulkActions', () => {
       await act(async () => {
         fireEvent.click(results.getByTestId('agentBulkActionsButton'));
       });
+      await navigateToSubmenu(results, 'Security and removal');
 
       expect(results.getByTestId('agentBulkActionsUninstall')).toBeEnabled();
     });
@@ -356,6 +361,7 @@ describe('AgentBulkActions', () => {
       await act(async () => {
         fireEvent.click(results.getByTestId('agentBulkActionsButton'));
       });
+      await navigateToSubmenu(results, 'Security and removal');
 
       expect(results.getByTestId('agentBulkActionsUninstall')).toBeEnabled();
     });

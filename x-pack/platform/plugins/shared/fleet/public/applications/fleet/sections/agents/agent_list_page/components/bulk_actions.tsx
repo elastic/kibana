@@ -326,48 +326,6 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
             } as MenuItem,
           ]
         : []),
-      ...(isUninstallAgentActionEnabled
-        ? [
-            {
-              id: 'uninstall',
-              name: (
-                <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <FormattedMessage
-                      id="xpack.fleet.agentBulkActions.uninstallAgents"
-                      defaultMessage="Uninstall {agentCount, plural, one {# agent} other {# agents}}"
-                      values={{ agentCount }}
-                    />
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <EuiBetaBadge label="Beta" size="s" />
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              ),
-              icon: 'minusCircle',
-              iconColor: 'danger',
-              disabled: !authz.fleet.allAgents || !hasUninstallEligibleAgents,
-              toolTipContent:
-                authz.fleet.allAgents && !hasUninstallEligibleAgents ? (
-                  hasUninstallCapableAgents ? (
-                    <FormattedMessage
-                      id="xpack.fleet.agentBulkActions.uninstallUnenrollFirstTooltip"
-                      defaultMessage="Unenroll the selected agents first. Uninstall is only available for agents that are unenrolled and still installed."
-                    />
-                  ) : (
-                    <FormattedMessage
-                      id="xpack.fleet.agentBulkActions.uninstallNoCapableAgentsTooltip"
-                      defaultMessage="None of the selected agents support remote uninstall."
-                    />
-                  )
-                ) : undefined,
-              onClick: () => {
-                setIsUninstallModalOpen(true);
-              },
-              'data-test-subj': 'agentBulkActionsUninstall',
-            } as MenuItem,
-          ]
-        : []),
       // Upgrade management submenu
       {
         id: 'upgrade-management',
@@ -510,6 +468,48 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
             },
             'data-test-subj': 'agentBulkActionsForceUnenroll',
           },
+          ...(isUninstallAgentActionEnabled
+            ? [
+                {
+                  id: 'uninstall',
+                  name: (
+                    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                      <EuiFlexItem grow={false}>
+                        <FormattedMessage
+                          id="xpack.fleet.agentBulkActions.uninstallAgents"
+                          defaultMessage="Uninstall {agentCount, plural, one {# agent} other {# agents}}"
+                          values={{ agentCount }}
+                        />
+                      </EuiFlexItem>
+                      <EuiFlexItem grow={false}>
+                        <EuiBetaBadge label="Beta" size="s" />
+                      </EuiFlexItem>
+                    </EuiFlexGroup>
+                  ),
+                  icon: 'minusCircle',
+                  iconColor: 'danger',
+                  disabled: !authz.fleet.allAgents || !hasUninstallEligibleAgents,
+                  toolTipContent:
+                    authz.fleet.allAgents && !hasUninstallEligibleAgents ? (
+                      hasUninstallCapableAgents ? (
+                        <FormattedMessage
+                          id="xpack.fleet.agentBulkActions.uninstallUnenrollFirstTooltip"
+                          defaultMessage="Unenroll the selected agents first. Uninstall is only available for agents that are unenrolled and still installed."
+                        />
+                      ) : (
+                        <FormattedMessage
+                          id="xpack.fleet.agentBulkActions.uninstallNoCapableAgentsTooltip"
+                          defaultMessage="None of the selected agents support remote uninstall."
+                        />
+                      )
+                    ) : undefined,
+                  onClick: () => {
+                    setIsUninstallModalOpen(true);
+                  },
+                  'data-test-subj': 'agentBulkActionsUninstall',
+                } as MenuItem,
+              ]
+            : []),
         ],
       },
     ];
