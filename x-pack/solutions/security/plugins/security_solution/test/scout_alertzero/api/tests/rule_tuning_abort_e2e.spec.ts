@@ -55,7 +55,7 @@ interface ConversationEvent {
  * written for a rule that is no longer there.
  */
 apiTest.describe(
-  'Rule Tuning sweep - expiring stale proposals - end to end',
+  'Rule Tuning sweep - aborting stale proposals - end to end',
   // Local only: the scripted model listens on the loopback of the test runner, which a Kibana on
   // Elastic Cloud cannot reach.
   { tag: [...getPlaywrightTagsFor('stateful', 'classic', 'local')] },
@@ -88,7 +88,7 @@ apiTest.describe(
       async ({ apiClient, apiServices, esClient, log }) => {
         apiTest.setTimeout(TEST_TIMEOUT_MS);
         const proxy = startedProxy();
-        const spaceId = `scout-tuning-expiry-${Date.now()}`;
+        const spaceId = `scout-tuning-abort-${Date.now()}`;
         const space = { apiClient, headers: adminHeaders, spaceId };
         const ruleName = `${spaceId}-rule`;
         let model: ScriptedModel | undefined;
@@ -145,7 +145,7 @@ apiTest.describe(
           );
           expect(patched.statusCode).toBe(200);
 
-          // The worker runs as its service account, which the expiry run inherits.
+          // The worker runs as its service account, which the abort run inherits.
           await runWorkflow(apiClient, adminHeaders, `${WORKER_ID}-${spaceId}`, {}, spaceId);
 
           const aborted = await pollFor(

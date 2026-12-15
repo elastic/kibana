@@ -1,5 +1,5 @@
 version: "1"
-name: Expire stale Detection Watch proposals
+name: Abort stale Detection Watch proposals
 description: >
   Aborts pending Detection Watch proposals whose rule changed after they were created,
   so nobody is asked to approve a change that can't be applied as proposed. Each Worker
@@ -13,7 +13,7 @@ settings:
   # One run per set of actions per space. The sweeps don't wait for it, so a slow run
   # could otherwise overlap the next sweep's and post the same note twice.
   concurrency:
-    key: "expire-stale-proposals-{{ inputs.action_workflow_ids | join: ',' }}"
+    key: "abort-stale-proposals-{{ inputs.action_workflow_ids | join: ',' }}"
     strategy: drop
     max: 1
 triggers:
@@ -139,7 +139,7 @@ steps:
     on-failure:
       continue: true
 
-  - name: expire_stale_proposals
+  - name: abort_stale_proposals
     type: foreach
     foreach: "${{ steps.resolve_proposals.output.proposals }}"
     steps:
@@ -224,7 +224,7 @@ steps:
                     {%- endif -%}
 
       # Reads only the case that ran for this proposal.
-      - name: resolve_expiry
+      - name: resolve_abort
         type: data.set
         with:
           reason: >-
@@ -238,28 +238,28 @@ steps:
             {%- when 'enable', 'install' -%}{{ consts.gap_footer }}
             {%- endcase -%}
 
-      - name: expire_proposal
+      - name: abort_proposal
         type: proposals.abortProposal
-        if: "${{ steps.resolve_expiry.output.reason != blank }}"
+        if: "${{ steps.resolve_abort.output.reason != blank }}"
         with:
           proposalId: "{{ foreach.item.id }}"
-          rationale: "{{ steps.resolve_expiry.output.reason }}"
+          rationale: "{{ steps.resolve_abort.output.reason }}"
         on-failure:
           continue: true
 
-      - name: note_expiry
+      - name: note_abort
         type: ai.conversation.add_user_message
         if: >-
-          ${{ steps.resolve_expiry.output.reason != blank
-            and steps.expire_proposal.error == nil
+          ${{ steps.resolve_abort.output.reason != blank
+            and steps.abort_proposal.error == nil
             and foreach.item.conversationId != blank }}
         with:
           author_name: "{{ inputs.author_name }}"
           conversation_id: "{{ foreach.item.conversationId }}"
           message: |-
-            **Proposal aborted.** {{ steps.resolve_expiry.output.reason }}{% if steps.resolve_expiry.output.footer != blank %}
+            **Proposal aborted.** {{ steps.resolve_abort.output.reason }}{% if steps.resolve_abort.output.footer != blank %}
 
-            {{ steps.resolve_expiry.output.footer }}{% endif %}
+            {{ steps.resolve_abort.output.footer }}{% endif %}
         on-failure:
           continue: true
 

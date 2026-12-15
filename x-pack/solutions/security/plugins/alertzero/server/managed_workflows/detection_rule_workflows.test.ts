@@ -29,7 +29,7 @@ import {
   ALERTZERO_ACTION_ADD_RULE_EXCEPTION_WORKFLOW_ID,
   ALERTZERO_ACTION_EDIT_RULE_WORKFLOW_ID,
   ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
-  ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID,
+  ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW_ID,
   ALERTZERO_RULE_CREATION_WORKFLOW_ID,
   ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
   ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID,
@@ -49,7 +49,7 @@ const DETECTION_WORKFLOW_IDS = [
   ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
-  ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID,
+  ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW_ID,
 ];
 
 const getManagedYaml = (workflowId: string): string => {
@@ -2323,7 +2323,7 @@ describe('detection rule workflows', () => {
         expect(fanOut).not.toHaveProperty('timeout');
         expect(fanOut).not.toHaveProperty('branch-timeout');
 
-        expect(launches.map(({ name }) => name)).toEqual(['expire_stale_proposals', 'run_review']);
+        expect(launches.map(({ name }) => name)).toEqual(['abort_stale_proposals', 'run_review']);
         expect(launches[1].with?.['workflow-id']).toBe(ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID);
         // A start the engine rejects must not stop the remaining rules' reviews.
         expect(launches[1]['on-failure']).toEqual({ continue: true });
@@ -2376,8 +2376,8 @@ describe('detection rule workflows', () => {
       });
     });
 
-    // The workflow itself is tested next to its YAML, in expire_stale_proposals.test.ts.
-    describe('expire stale proposals', () => {
+    // The workflow itself is tested next to its YAML, in abort_stale_proposals.test.ts.
+    describe('abort stale proposals', () => {
       const render = async (template: unknown, context: Record<string, unknown>) =>
         (await createWorkflowLiquidEngine().parseAndRender(String(template), context)).trim();
       const enableAction = 'system-alertzero-action-enable-rule';
@@ -2399,14 +2399,14 @@ describe('detection rule workflows', () => {
       ])('called by %s', (sweepId, actions, author) => {
         const sweep = parse(getManagedYaml(sweepId)) as WorkflowYaml;
         const sweepSteps = flattenSteps(sweep.steps as unknown as NestedStep[]);
-        const call = sweepSteps.find(({ name }) => name === 'expire_stale_proposals')!;
+        const call = sweepSteps.find(({ name }) => name === 'abort_stale_proposals')!;
 
         it('starts it with its own actions and name, without waiting', async () => {
           const context = { consts: sweep.consts };
           const inputs = call.with?.inputs as Record<string, unknown>;
 
           expect(call.type).toBe('workflow.executeAsync');
-          expect(call.with?.['workflow-id']).toBe(ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID);
+          expect(call.with?.['workflow-id']).toBe(ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW_ID);
           expect(call.with?.['run-as-mode']).toBe('inherit');
           expect(call['on-failure']).toEqual({ continue: true });
           expect(resolveExpression(inputs.action_workflow_ids, context)).toEqual(actions);
@@ -2422,8 +2422,8 @@ describe('detection rule workflows', () => {
         it('starts it before any review', () => {
           const names = sweepSteps.map(({ name }) => name);
 
-          expect(names.indexOf('expire_stale_proposals')).toBeGreaterThanOrEqual(0);
-          expect(names.indexOf('expire_stale_proposals')).toBeLessThan(
+          expect(names.indexOf('abort_stale_proposals')).toBeGreaterThanOrEqual(0);
+          expect(names.indexOf('abort_stale_proposals')).toBeLessThan(
             names.indexOf('list_active_reviews')
           );
         });
@@ -2626,7 +2626,7 @@ describe('detection rule workflows', () => {
           'report_worker_blocked',
           'fail_context_engine_unavailable',
           'fail_alertzero_unavailable',
-          'expire_stale_proposals',
+          'abort_stale_proposals',
         ]);
       });
 
@@ -2774,10 +2774,7 @@ describe('detection rule workflows', () => {
 
         expect(loop.type).toBe('foreach');
         expect(String(loop.foreach)).toContain('steps.resolve_dispatch_batch.output.indicators');
-        expect(launches.map(({ name }) => name)).toEqual([
-          'expire_stale_proposals',
-          'start_review',
-        ]);
+        expect(launches.map(({ name }) => name)).toEqual(['abort_stale_proposals', 'start_review']);
         expect(launches[1].with?.['workflow-id']).toBe(ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID);
         expect((launches[1].with?.inputs as Record<string, string>).ki_id).toBe(
           '{{ foreach.item._id }}'

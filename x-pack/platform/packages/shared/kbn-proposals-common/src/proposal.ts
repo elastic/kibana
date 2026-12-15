@@ -34,9 +34,10 @@ export type ProposalDecisionMode = z.infer<typeof proposalDecisionModeSchema>;
  * approval of a proposal that carries no action; without it both would sit at
  * `pending` forever, indistinguishable from awaiting. `expired` means nobody
  * answered in time, so `dismissed` no longer does double duty for "declined"
- * and "deadline passed". `aborted` means nobody answered because the workflow
- * behind the proposal stopped before its deadline (cancelled, timed out, failed,
- * or out of attempts), so a deadline still ahead is never reported as passed.
+ * and "deadline passed". `aborted` means nobody answered and the proposal ended
+ * before its deadline: the workflow behind it stopped (cancelled, timed out, failed,
+ * or out of attempts), or a caller withdrew it because it can no longer be applied.
+ * A deadline still ahead is never reported as passed.
  */
 export const proposalStatusSchema = lazySchema(() =>
   z.enum([

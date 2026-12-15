@@ -8,7 +8,7 @@
  */
 
 import { parse } from 'yaml';
-import { ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW } from '..';
+import { ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW } from '..';
 import { createWorkflowLiquidEngine } from '../../../../common/utils';
 
 interface YamlStep {
@@ -37,10 +37,10 @@ const flatten = (steps: YamlStep[] = []): YamlStep[] =>
     ...(step.cases ?? []).flatMap(({ steps: caseSteps }) => flatten(caseSteps)),
   ]);
 
-const expiry = parse(ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW.yaml) as YamlWorkflow;
-const expirySteps = flatten(expiry.steps);
-const { consts } = expiry;
-const step = (name: string) => expirySteps.find((s) => s.name === name)!;
+const workflow = parse(ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW.yaml) as YamlWorkflow;
+const allSteps = flatten(workflow.steps);
+const { consts } = workflow;
+const step = (name: string) => allSteps.find((s) => s.name === name)!;
 const withOf = (name: string) => step(name).with as Record<string, unknown>;
 const render = async (template: unknown, context: Record<string, unknown>) =>
   (await createWorkflowLiquidEngine().parseAndRender(String(template), context)).trim();
@@ -85,14 +85,14 @@ const found = (...rules: Array<Record<string, unknown>>) => ({ output: { data: r
 const reviewed = (...rules: Array<Record<string, unknown>>) => ({ output: { rules } });
 const gapFooter = 'The gap stays pending, so a later review checks it again.';
 
-describe('expire_stale_proposals', () => {
+describe('abort_stale_proposals', () => {
   it('is billable, like every Detection Watch rule workflow', () => {
-    expect(ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW.billable).toBe(true);
+    expect(ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW.billable).toBe(true);
   });
 
   // The sweeps don't wait for it, so a slow run must not overlap the next one.
   it('runs once at a time per caller', async () => {
-    const { concurrency } = (expiry as unknown as { settings: Record<string, unknown> })
+    const { concurrency } = (workflow as unknown as { settings: Record<string, unknown> })
       .settings as {
       concurrency: { key: string; strategy: string; max: number };
     };
@@ -101,7 +101,7 @@ describe('expire_stale_proposals', () => {
       await render(concurrency.key, {
         inputs: { action_workflow_ids: [editAction, exceptionAction] },
       })
-    ).toBe(`expire-stale-proposals-${editAction},${exceptionAction}`);
+    ).toBe(`abort-stale-proposals-${editAction},${exceptionAction}`);
     expect(concurrency.strategy).toBe('drop');
     expect(concurrency.max).toBe(1);
   });
@@ -149,8 +149,8 @@ describe('expire_stale_proposals', () => {
       'find_installed_rules',
       'review_prebuilt_rules',
       'fetch_missing_rule',
-      'expire_proposal',
-      'note_expiry',
+      'abort_proposal',
+      'note_abort',
     ];
 
     for (const name of names) {
@@ -169,7 +169,7 @@ describe('expire_stale_proposals', () => {
     const steps = failed ? { [failed]: serverError } : {};
 
     expect(resolveExpression(step('fail_on_lookup_error').if, { steps })).toBe(expected);
-    expect(expiry.steps.at(-1)?.name).toBe('fail_on_lookup_error');
+    expect(workflow.steps.at(-1)?.name).toBe('fail_on_lookup_error');
   });
 
   describe('batched lookups', () => {
@@ -423,7 +423,7 @@ describe('expire_stale_proposals', () => {
         resolve_tuning_reason: { output: { reason: 'tuning reason' } },
       },
     };
-    const resolved = withOf('resolve_expiry');
+    const resolved = withOf('resolve_abort');
 
     expect(await render(resolved.reason, context)).toBe(reason);
     expect(await render(resolved.footer, context)).toBe(footer);
@@ -434,21 +434,21 @@ describe('expire_stale_proposals', () => {
       inputs: { author_name: 'Rule Coverage worker' },
       foreach: { item: { id: 'proposal-1', conversationId } },
       steps: {
-        resolve_expiry: { output: { reason, footer } },
-        expire_proposal: aborted,
+        resolve_abort: { output: { reason, footer } },
+        abort_proposal: aborted,
       },
     });
 
     it('is aborted with the reason, and only when there is one', async () => {
       // The step that also cancels the gate parked on the proposal.
-      expect(step('expire_proposal').type).toBe('proposals.abortProposal');
+      expect(step('abort_proposal').type).toBe('proposals.abortProposal');
       expect(
-        await render(withOf('expire_proposal').rationale, context(deletedRule, undefined))
+        await render(withOf('abort_proposal').rationale, context(deletedRule, undefined))
       ).toBe(deletedRule);
-      expect(resolveExpression(step('expire_proposal').if, context(deletedRule, undefined))).toBe(
+      expect(resolveExpression(step('abort_proposal').if, context(deletedRule, undefined))).toBe(
         true
       );
-      expect(resolveExpression(step('expire_proposal').if, context('', undefined))).toBe(false);
+      expect(resolveExpression(step('abort_proposal').if, context('', undefined))).toBe(false);
     });
 
     it.each([
@@ -458,7 +458,7 @@ describe('expire_stale_proposals', () => {
       ['the proposal has no conversation', deletedRule, { output: {} }, undefined, false],
     ])('tells the investigation only when %s', (_, reason, aborted, conversationId, expected) => {
       expect(
-        resolveExpression(step('note_expiry').if, context(reason, aborted, conversationId))
+        resolveExpression(step('note_abort').if, context(reason, aborted, conversationId))
       ).toBe(expected);
     });
 
@@ -466,7 +466,7 @@ describe('expire_stale_proposals', () => {
       ['with', gapFooter, `**Proposal aborted.** ${deletedRule}\n\n${gapFooter}`],
       ['without', '', `**Proposal aborted.** ${deletedRule}`],
     ])('says why, %s what happens next', async (_, footer, expected) => {
-      const note = withOf('note_expiry');
+      const note = withOf('note_abort');
       const rendered = context(deletedRule, { output: {} }, 'conversation-1', footer);
 
       expect(await render(note.message, rendered)).toBe(expected);

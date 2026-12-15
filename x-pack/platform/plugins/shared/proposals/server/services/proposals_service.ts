@@ -1151,8 +1151,8 @@ export class ProposalsService {
     // advance it, so a write arriving here is addressed to the wrong record —
     // unless it comes from the resolve run its approval started. The direct
     // path writes through `applyUpdate` instead. A gated proposal is open to any
-    // workflow that holds the privilege, as a Worker expiring proposals it raised
-    // earlier does; without it, only to its own gate.
+    // workflow that holds the privilege, such as one settling proposals an earlier
+    // run raised; without it, only to its own gate.
     const isGateless = isGatelessProposal(stored.proposal);
     if (
       isGateless

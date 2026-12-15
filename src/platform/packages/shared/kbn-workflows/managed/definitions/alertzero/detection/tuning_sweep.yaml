@@ -107,12 +107,12 @@ steps:
   #
   # The `if` keeps the sweep runnable on its own: an unconditional `inherit` call marks a
   # workflow as runnable only under a parent's identity. A run by hand has no service
-  # account to hand down, so there the call fails and the sweep goes on without expiry.
-  - name: expire_stale_proposals
+  # account to hand down, so there the call fails and the sweep goes on without it.
+  - name: abort_stale_proposals
     type: workflow.executeAsync
     if: "${{ consts.tuning_action_workflow_ids != empty }}"
     with:
-      workflow-id: system-security-expire-stale-proposals
+      workflow-id: system-security-abort-stale-proposals
       run-as-mode: inherit
       inputs:
         action_workflow_ids: "${{ consts.tuning_action_workflow_ids }}"

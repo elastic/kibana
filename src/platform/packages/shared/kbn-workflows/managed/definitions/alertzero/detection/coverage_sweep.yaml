@@ -78,7 +78,7 @@ consts:
   # This constant is the empty-list fallback.
   no_rows: []
   # Coverage actions whose proposals can go stale when their rule changes.
-  expiry_actions:
+  abort_actions:
     - system-alertzero-action-enable-rule
     - system-alertzero-action-install-prebuilt-rule
   author_name: "Rule Coverage worker"
@@ -157,15 +157,15 @@ steps:
   #
   # The `if` keeps the sweep runnable on its own: an unconditional `inherit` call marks a
   # workflow as runnable only under a parent's identity. A run by hand has no service
-  # account to hand down, so there the call fails and the sweep goes on without expiry.
-  - name: expire_stale_proposals
+  # account to hand down, so there the call fails and the sweep goes on without it.
+  - name: abort_stale_proposals
     type: workflow.executeAsync
-    if: "${{ consts.expiry_actions != empty }}"
+    if: "${{ consts.abort_actions != empty }}"
     with:
-      workflow-id: system-security-expire-stale-proposals
+      workflow-id: system-security-abort-stale-proposals
       run-as-mode: inherit
       inputs:
-        action_workflow_ids: "${{ consts.expiry_actions }}"
+        action_workflow_ids: "${{ consts.abort_actions }}"
         author_name: "{{ consts.author_name }}"
     on-failure:
       continue: true
