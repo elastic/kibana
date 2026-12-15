@@ -87,14 +87,8 @@ const locationsField = z
   .array(locationInput)
   .max(MAX_MONITOR_FANOUT_SIZE, { error: maxArraySizeMessage(MAX_MONITOR_FANOUT_SIZE) });
 
-const wallClockField = lazySchema(() =>
-  z.strictObject({
-    type: z.enum(['every_minutes', 'daily']),
-    every_minutes: safeNumber(z.number()).optional(),
-    time: z.string().max(5).optional(),
-    timezone: z.string().max(64).optional(),
-  })
-);
+const MAX_CRON_LENGTH = 100;
+const MAX_TIMEZONE_LENGTH = 64;
 
 const scheduleField = lazySchema(() =>
   z.union([
@@ -103,11 +97,17 @@ const scheduleField = lazySchema(() =>
       .strictObject({
         number: z.union([z.string().max(32), z.number()]),
         unit: ScheduleUnitCodec,
-        // The monitor form sends the derived cadence together with the wall-clock schedule.
-        wall_clock: wallClockField.optional(),
+        // The monitor form sends the derived cadence together with the cron schedule.
+        cron: z.string().max(MAX_CRON_LENGTH).optional(),
+        timezone: z.string().max(MAX_TIMEZONE_LENGTH).optional(),
       })
       .meta({ title: 'Number and unit' }),
-    z.strictObject({ wall_clock: wallClockField }).meta({ title: 'Wall clock' }),
+    z
+      .strictObject({
+        cron: z.string().max(MAX_CRON_LENGTH),
+        timezone: z.string().max(MAX_TIMEZONE_LENGTH).optional(),
+      })
+      .meta({ title: 'Cron' }),
   ])
 );
 

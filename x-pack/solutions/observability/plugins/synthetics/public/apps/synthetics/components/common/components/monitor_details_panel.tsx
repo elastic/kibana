@@ -39,7 +39,7 @@ import {
   MonitorTypeEnum,
 } from '../../../../../../common/runtime_types';
 import { MonitorTypeBadge } from './monitor_type_badge';
-import { describeWallClockSchedule, NextPlannedRun } from './wall_clock_schedule_summary';
+import { describeCronSchedule, NextPlannedRun } from './cron_schedule_summary';
 import { MonitorMaintenanceWindows } from './monitor_maintenance_windows';
 import { useDateFormat } from '../../../../../hooks/use_date_format';
 import { useGetUrlParams } from '../../../hooks';
@@ -88,7 +88,10 @@ export const MonitorDetailsPanel = ({
   // each ping's `monitor.timespan`, so fall back to deriving it for display.
   const schedule =
     savedMonitor?.[ConfigKey.SCHEDULE] ?? getScheduleFromTimespan(latestPing?.monitor?.timespan);
-  const wallClock = savedMonitor?.[ConfigKey.SCHEDULE]?.wall_clock;
+  const savedCron = savedMonitor?.[ConfigKey.SCHEDULE]?.cron;
+  const cronSchedule = savedCron
+    ? { cron: savedCron, timezone: savedMonitor?.[ConfigKey.SCHEDULE]?.timezone || 'UTC' }
+    : undefined;
 
   return (
     <PanelWithTitle
@@ -180,13 +183,13 @@ export const MonitorDetailsPanel = ({
           <>
             <EuiDescriptionListTitle>{FREQUENCY_LABEL}</EuiDescriptionListTitle>
             <EuiDescriptionListDescription>
-              {wallClock ? describeWallClockSchedule(wallClock) : frequencyStr(schedule)}
+              {cronSchedule ? describeCronSchedule(cronSchedule) : frequencyStr(schedule)}
             </EuiDescriptionListDescription>
-            {wallClock && (
+            {cronSchedule && (
               <>
                 <EuiDescriptionListTitle>{NEXT_PLANNED_RUN_LABEL}</EuiDescriptionListTitle>
                 <EuiDescriptionListDescription>
-                  <NextPlannedRun schedule={wallClock} />
+                  <NextPlannedRun schedule={cronSchedule} />
                 </EuiDescriptionListDescription>
               </>
             )}

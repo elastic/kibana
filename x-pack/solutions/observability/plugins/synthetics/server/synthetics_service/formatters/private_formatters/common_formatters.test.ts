@@ -27,21 +27,33 @@ describe('formatters', () => {
       expect(format({ number: '5', unit: ScheduleUnit.MINUTES })).toEqual('"@every 5m"');
     });
 
-    it('sends a UTC cron expression for wall-clock schedules', () => {
+    it('sends a UTC cron expression for cron schedules', () => {
       expect(
         format({
           number: '5',
           unit: ScheduleUnit.MINUTES,
-          wall_clock: { type: 'every_minutes', every_minutes: 5, timezone: 'UTC' },
+          cron: '*/5 * * * *',
+          timezone: 'UTC',
         })
       ).toEqual('"*/5 * * * *"');
       expect(
         format({
           number: '1440',
           unit: ScheduleUnit.MINUTES,
-          wall_clock: { type: 'daily', time: '09:00', timezone: 'UTC' },
+          cron: '0 9 * * *',
         })
       ).toEqual('"0 9 * * *"');
+    });
+
+    it('converts the time zone of a cron schedule to UTC', () => {
+      expect(
+        format({
+          number: '1440',
+          unit: ScheduleUnit.MINUTES,
+          cron: '0 9 * * *',
+          timezone: 'Asia/Kolkata',
+        })
+      ).toEqual('"30 3 * * *"');
     });
   });
 

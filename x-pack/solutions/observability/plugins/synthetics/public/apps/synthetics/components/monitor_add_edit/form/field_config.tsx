@@ -32,7 +32,11 @@ import {
   EuiBadge,
   EuiToolTip,
 } from '@elastic/eui';
-import { WallClockScheduleField } from '../fields/wall_clock_schedule_field';
+import { CronScheduleField, CronTimezoneField } from '../fields/cron_schedule_field';
+import {
+  DEFAULT_CRON_TIMEZONE,
+  getCronScheduleError,
+} from '../../../../../../common/lib/cron_schedule';
 import { MaintenanceWindowsLink } from '../fields/maintenance_windows/create_maintenance_windows_btn';
 import type { MaintenanceWindowsFieldProps } from '../fields/maintenance_windows/maintenance_windows';
 import type { MonitorSpacesProps } from '../fields/monitor_spaces';
@@ -498,29 +502,56 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
       defaultMessage:
         'How often do you want to run this test? Higher frequencies will increase your total cost.',
     }),
-    // A wall-clock schedule replaces the frequency, its cadence is derived from it.
-    dependencies: ['schedule.wall_clock'],
-    hidden: ([wallClock]) => Boolean(wallClock),
+    // A cron schedule replaces the frequency, its cadence is derived from it.
+    dependencies: ['schedule.cron'],
+    hidden: ([cron]) => typeof cron === 'string',
     props: ({ formState }): EuiSelectProps => ({
       'data-test-subj': 'syntheticsMonitorConfigSchedule',
       options: getSchedules(formState.defaultValues?.[ConfigKey.MONITOR_TYPE]),
       disabled: readOnly,
     }),
   },
-  ['schedule.wall_clock']: {
-    fieldKey: 'schedule.wall_clock',
-    component: WallClockScheduleField,
+  ['schedule.cron']: {
+    fieldKey: 'schedule.cron',
+    component: CronScheduleField,
     controlled: true,
-    helpText: i18n.translate('xpack.synthetics.monitorConfig.wallClock.helpText', {
+    helpText: i18n.translate('xpack.synthetics.monitorConfig.cron.helpText', {
       defaultMessage:
-        'Run at fixed times instead of every N minutes after the monitor starts. Monitors with the same schedule run at the same planned times.',
+        'Run at fixed times instead of every N minutes after the monitor starts, so monitors with the same schedule run at the same planned times. The expression is minute, hour, day of month, month and day of week.',
     }),
-    dependencies: [ConfigKey.LOCATIONS],
+    dependencies: ['schedule.timezone'],
+    validation: ([timezone]) => ({
+      validate: {
+        validCron: (value) =>
+          typeof value !== 'string' ||
+          getCronScheduleError({
+            cron: value,
+            timezone: (timezone as string | undefined) || DEFAULT_CRON_TIMEZONE,
+          }) === undefined,
+      },
+    }),
     props: ({ field, dependencies }) => ({
-      value: field?.value,
+      cron: field?.value,
+      timezone: dependencies?.[0],
       onChange: field?.onChange,
       isDisabled: readOnly,
-      hasManagedLocation: ((dependencies?.[0] as FormLocation[] | undefined) ?? []).some(
+    }),
+  },
+  ['schedule.timezone']: {
+    fieldKey: 'schedule.timezone',
+    component: CronTimezoneField,
+    controlled: true,
+    label: i18n.translate('xpack.synthetics.monitorConfig.cron.timezoneLabel', {
+      defaultMessage: 'Cron time zone',
+    }),
+    dependencies: ['schedule.cron', ConfigKey.LOCATIONS],
+    hidden: ([cron]) => typeof cron !== 'string',
+    props: ({ field, dependencies }) => ({
+      timezone: field?.value,
+      cron: dependencies?.[0],
+      onChange: field?.onChange,
+      isDisabled: readOnly,
+      hasManagedLocation: ((dependencies?.[1] as FormLocation[] | undefined) ?? []).some(
         (location) => location.isServiceManaged
       ),
     }),

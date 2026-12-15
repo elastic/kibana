@@ -8,7 +8,11 @@ import { get, pick } from 'lodash';
 import type { MonitorTypeEnum, MonitorFields } from '../types';
 import { ConfigKey, FormMonitorType, ScheduleUnit } from '../types';
 import { DEFAULT_FIELDS } from '../constants';
-import { wallClockToInterval } from '../../../../../../common/lib/wall_clock_schedule';
+import {
+  cronToInterval,
+  DEFAULT_CRON_TIMEZONE,
+  getCronScheduleError,
+} from '../../../../../../common/lib/cron_schedule';
 
 export const serializeNestedFormField = (fields: Record<string, any>) => {
   const monitorType = fields[ConfigKey.MONITOR_TYPE] as MonitorTypeEnum;
@@ -25,10 +29,14 @@ export const serializeNestedFormField = (fields: Record<string, any>) => {
 export const ALLOWED_FIELDS = [ConfigKey.ENABLED, ConfigKey.ALERT_CONFIG];
 
 const formatSchedule = (schedule: MonitorFields[ConfigKey.SCHEDULE]) => {
-  const { wall_clock: wallClock } = schedule;
-  if (wallClock) {
-    // The cadence is derived from the wall-clock schedule, the server keeps it in step as well.
-    return { ...wallClockToInterval(wallClock), wall_clock: wallClock };
+  const { cron, timezone } = schedule;
+  if (cron) {
+    // The cadence is derived from the cron schedule, the server keeps it in step as well.
+    const cronSchedule = { cron, timezone: timezone || DEFAULT_CRON_TIMEZONE };
+    const interval = getCronScheduleError(cronSchedule)
+      ? { number: schedule.number, unit: schedule.unit }
+      : cronToInterval(cronSchedule);
+    return { ...interval, ...cronSchedule };
   }
   const isFrequencyInSeconds = schedule.number.endsWith('s');
   return {

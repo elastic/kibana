@@ -1,0 +1,190 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  cronToInterval,
+  cronToUtcCron,
+  getCronScheduleError,
+  getNextCronRuns,
+  normalizeCron,
+} from './cron_schedule';
+
+const WINTER = Date.UTC(2026, 0, 15, 12, 0); // 15 January 2026, 12:00 UTC
+const utc = (cron: string) => ({ cron, timezone: 'UTC' });
+const kolkata = (cron: string) => ({ cron, timezone: 'Asia/Kolkata' });
+const newYork = (cron: string) => ({ cron, timezone: 'America/New_York' });
+
+describe('cron_schedule', () => {
+  describe('getCronScheduleError', () => {
+    it.each([
+      '* * * * *',
+      '*/5 * * * *',
+      '0 9 * * *',
+      '30 9 * * 1-5',
+      '0,30 8-18/2 * * *',
+      '0 0 1,15 * *',
+      '0 0 29 2 *',
+    ])('accepts %s', (cron) => {
+      expect(getCronScheduleError(utc(cron))).toBeUndefined();
+    });
+
+    it.each([
+      ['0 9 * *', '5 fields'],
+      ['0 9 * * * *', '5 fields'],
+      ['60 * * * *', 'minute'],
+      ['* 24 * * *', 'hour'],
+      ['* * 0 * *', 'day of month'],
+      ['* * * 13 *', 'month'],
+      ['* * * * 7', 'day of week'],
+      ['* * * * MON', 'day of week'],
+      ['5/15 * * * *', 'step needs'],
+      ['*/0 * * * *', 'minute'],
+      ['10-5 * * * *', 'minute'],
+      ['@daily', '5 fields'],
+      ['0 0 1 * 1', 'not both'],
+    ])('rejects %s', (cron, message) => {
+      expect(getCronScheduleError(utc(cron))).toContain(message);
+    });
+
+    it('rejects an unknown time zone', () => {
+      expect(getCronScheduleError({ cron: '0 9 * * *', timezone: 'Mars/Base' })).toContain(
+        'Unknown time zone'
+      );
+    });
+
+    it('rejects an expression that never runs', () => {
+      expect(getCronScheduleError(utc('0 0 31 2 *'))).toContain('never runs');
+    });
+
+    it('rejects expressions that cannot be expressed in UTC for the time zone', () => {
+      // every minute of one local hour is not a whole UTC hour in a half hour offset zone
+      expect(getCronScheduleError(kolkata('* 9 * * *'))).toContain('cannot run in Asia/Kolkata');
+      // a day of month cannot be moved across midnight
+      expect(getCronScheduleError(kolkata('0 1 15 * *'))).toContain('cannot run in Asia/Kolkata');
+    });
+  });
+
+  describe('cronToUtcCron', () => {
+    it('keeps a UTC expression as it is', () => {
+      expect(cronToUtcCron(utc('*/5   * * * *'), WINTER)).toBe('*/5 * * * *');
+    });
+
+    it('moves a fixed time by the UTC offset', () => {
+      expect(cronToUtcCron(kolkata('0 9 * * *'), WINTER)).toBe('30 3 * * *');
+      expect(cronToUtcCron(kolkata('30 9 * * 1-5'), WINTER)).toBe('0 4 * * 1-5');
+    });
+
+    it('moves the day of week when the time crosses midnight', () => {
+      // Monday 01:00 in Kolkata is Sunday 19:30 UTC
+      expect(cronToUtcCron(kolkata('0 1 * * 1'), WINTER)).toBe('30 19 * * 0');
+      // Wednesday 20:00 in New York (UTC-5) is Thursday 01:00 UTC
+      expect(cronToUtcCron(newYork('0 20 * * 3'), WINTER)).toBe('0 1 * * 4');
+    });
+
+    it('uses the UTC offset at the given instant for time zones with DST', () => {
+      const summer = Date.UTC(2026, 6, 15, 12, 0);
+      expect(cronToUtcCron(newYork('0 9 * * *'), WINTER)).toBe('0 14 * * *');
+      expect(cronToUtcCron(newYork('0 9 * * *'), summer)).toBe('0 13 * * *');
+    });
+
+    it('shifts the minutes of an every hour expression', () => {
+      expect(cronToUtcCron(kolkata('*/15 * * * *'), WINTER)).toBe('0,15,30,45 * * * *');
+      expect(cronToUtcCron(kolkata('10 * * * *'), WINTER)).toBe('40 * * * *');
+      expect(cronToUtcCron(newYork('*/5 * * * *'), WINTER)).toBe('*/5 * * * *');
+    });
+
+    it('converts a range of hours', () => {
+      expect(cronToUtcCron(kolkata('0 9-11 * * *'), WINTER)).toBe('30 3,4,5 * * *');
+    });
+
+    it('throws for an expression that cannot be converted', () => {
+      expect(() => cronToUtcCron(kolkata('* 9 * * *'), WINTER)).toThrow('cannot run');
+    });
+  });
+
+  describe('getNextCronRuns', () => {
+    const iso = (runs: number[]) => runs.map((run) => new Date(run).toISOString());
+
+    it('returns the next runs of a UTC expression', () => {
+      expect(iso(getNextCronRuns(utc('0 9 * * *'), WINTER, 3))).toEqual([
+        '2026-01-16T09:00:00.000Z',
+        '2026-01-17T09:00:00.000Z',
+        '2026-01-18T09:00:00.000Z',
+      ]);
+    });
+
+    it('does not return the current instant', () => {
+      expect(iso(getNextCronRuns(utc('0 12 * * *'), WINTER, 1))).toEqual([
+        '2026-01-16T12:00:00.000Z',
+      ]);
+    });
+
+    it('evaluates the expression in the time zone', () => {
+      expect(iso(getNextCronRuns(kolkata('0 9 * * *'), WINTER, 2))).toEqual([
+        '2026-01-16T03:30:00.000Z',
+        '2026-01-17T03:30:00.000Z',
+      ]);
+    });
+
+    it('follows DST in the time zone', () => {
+      // 8 March 2026 is the spring forward day in the US: 09:00 moves from 14:00 UTC to 13:00 UTC
+      const runs = getNextCronRuns(newYork('0 9 * * *'), Date.UTC(2026, 2, 6, 15, 0), 3);
+      expect(iso(runs)).toEqual([
+        '2026-03-07T14:00:00.000Z',
+        '2026-03-08T13:00:00.000Z',
+        '2026-03-09T13:00:00.000Z',
+      ]);
+    });
+
+    it('honors days of week and days of month', () => {
+      // 15 January 2026 is a Thursday
+      expect(iso(getNextCronRuns(utc('0 9 * * 1-5'), WINTER, 3))).toEqual([
+        '2026-01-16T09:00:00.000Z',
+        '2026-01-19T09:00:00.000Z',
+        '2026-01-20T09:00:00.000Z',
+      ]);
+      expect(iso(getNextCronRuns(utc('0 0 1,15 * *'), WINTER, 2))).toEqual([
+        '2026-02-01T00:00:00.000Z',
+        '2026-02-15T00:00:00.000Z',
+      ]);
+    });
+
+    it('finds the next 29th of February', () => {
+      expect(iso(getNextCronRuns(utc('0 0 29 2 *'), WINTER, 1))).toEqual([
+        '2028-02-29T00:00:00.000Z',
+      ]);
+    });
+
+    it('returns nothing for an invalid expression', () => {
+      expect(getNextCronRuns(utc('nope'), WINTER, 1)).toEqual([]);
+    });
+  });
+
+  describe('cronToInterval', () => {
+    it.each([
+      ['*/5 * * * *', 5],
+      ['* * * * *', 1],
+      ['0,30 * * * *', 30],
+      ['0 * * * *', 60],
+      ['0 9 * * *', 1440],
+      ['0 9 * * 1', 10080],
+      ['0 9 1,15 * *', 14 * 1440],
+    ])('derives the shortest gap of %s', (cron, minutes) => {
+      expect(cronToInterval(utc(cron), WINTER)).toEqual({ number: String(minutes), unit: 'm' });
+    });
+
+    it('is not changed by the time zone', () => {
+      expect(cronToInterval(kolkata('0 9 * * *'), WINTER)).toEqual({ number: '1440', unit: 'm' });
+    });
+  });
+
+  describe('normalizeCron', () => {
+    it('collapses whitespace', () => {
+      expect(normalizeCron('  0   9 * *\t1-5 ')).toBe('0 9 * * 1-5');
+    });
+  });
+});

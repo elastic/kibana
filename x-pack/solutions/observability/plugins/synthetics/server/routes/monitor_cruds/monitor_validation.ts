@@ -41,9 +41,11 @@ import { privateLocationCoversAllMonitorSpaces } from './monitor_locations_utils
 import { valueContainsVaultReference } from '../../synthetics_service/formatters/vault_param_formatter';
 import { SCHEDULE_INTERVAL_FIELD } from '../../../common/lib/schedule_to_time';
 import {
-  getWallClockScheduleError,
-  wallClockToInterval,
-} from '../../../common/lib/wall_clock_schedule';
+  cronToInterval,
+  DEFAULT_CRON_TIMEZONE,
+  getCronScheduleError,
+  normalizeCron,
+} from '../../../common/lib/cron_schedule';
 import {
   APIFieldsCodec,
   BrowserFieldsCodec,
@@ -212,31 +214,41 @@ export function validateMonitor(
     }
   }
 
-  const wallClock = monitorFields[ConfigKey.SCHEDULE].wall_clock;
-  if (wallClock) {
-    const wallClockError = getWallClockScheduleError(wallClock);
-    if (wallClockError) {
+  const { cron, timezone } = monitorFields[ConfigKey.SCHEDULE];
+  if (cron !== undefined) {
+    const cronTimezone = timezone ?? DEFAULT_CRON_TIMEZONE;
+    const cronError = getCronScheduleError({ cron, timezone: cronTimezone });
+    if (cronError) {
       return {
         valid: false,
         reason: INVALID_SCHEDULE_ERROR,
-        details: wallClockError,
+        details: cronError,
         payload: monitorFields,
       };
     }
     // Heartbeat on a private location evaluates the cron expression. Whether the Elastic managed
-    // service honors a wall-clock schedule is not confirmed yet.
+    // service honors a cron schedule is not confirmed yet.
     if (monitorFields.locations.some((location) => location.isServiceManaged)) {
       return {
         valid: false,
         reason: INVALID_SCHEDULE_ERROR,
-        details: WALL_CLOCK_PRIVATE_LOCATIONS_ONLY,
+        details: CRON_PRIVATE_LOCATIONS_ONLY,
         payload: monitorFields,
       };
     }
-    // Keep the cadence in number and unit in step with the wall-clock schedule.
+    // Keep the cadence in number and unit in step with the cron schedule.
+    const normalized = { cron: normalizeCron(cron), timezone: cronTimezone };
     monitorFields[ConfigKey.SCHEDULE] = {
       ...monitorFields[ConfigKey.SCHEDULE],
-      ...wallClockToInterval(wallClock),
+      ...cronToInterval(normalized),
+      ...normalized,
+    };
+  } else if (timezone !== undefined) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: TIMEZONE_NEEDS_CRON,
+      payload: monitorFields,
     };
   } else if (!ALLOWED_SCHEDULES_IN_MINUTES.includes(monitorFields[ConfigKey.SCHEDULE].number)) {
     return {
@@ -847,12 +859,16 @@ const INVALID_SCHEDULE_ERROR = i18n.translate(
   }
 );
 
-const WALL_CLOCK_PRIVATE_LOCATIONS_ONLY = i18n.translate(
-  'xpack.synthetics.server.monitors.wallClockPrivateLocationsOnly',
+const CRON_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.server.monitors.cronPrivateLocationsOnly',
   {
-    defaultMessage: 'Wall-clock schedules are only supported on private locations.',
+    defaultMessage: 'Cron schedules are only supported on private locations.',
   }
 );
+
+const TIMEZONE_NEEDS_CRON = i18n.translate('xpack.synthetics.server.monitors.timezoneNeedsCron', {
+  defaultMessage: 'schedule.timezone can only be used together with schedule.cron.',
+});
 
 const INVALID_SCHEDULE_DETAILS = (schedule: string) =>
   i18n.translate('xpack.synthetics.server.monitors.invalidScheduleDetails', {

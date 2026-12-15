@@ -51,29 +51,33 @@ describe('createMonitorRequestBody', () => {
     expect(createMonitorRequestBody.parse(payload)).toEqual(payload);
   });
 
-  it('accepts a wall-clock schedule, alone or with the derived number and unit the form sends', () => {
+  it('accepts a cron schedule, alone or with the derived number and unit the form sends', () => {
     const base = {
       type: 'http',
       urls: 'https://example.com',
       private_locations: ['pl-1'],
     };
-    const wallClock = { type: 'daily', time: '09:00', timezone: 'Asia/Kolkata' };
 
-    const apiPayload = { ...base, schedule: { wall_clock: wallClock } };
+    const apiPayload = { ...base, schedule: { cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' } };
     expect(createMonitorRequestBody.parse(apiPayload)).toEqual(apiPayload);
 
-    const formPayload = { ...base, schedule: { number: '1440', unit: 'm', wall_clock: wallClock } };
+    const withoutTimezone = { ...base, schedule: { cron: '*/5 * * * *' } };
+    expect(createMonitorRequestBody.parse(withoutTimezone)).toEqual(withoutTimezone);
+
+    const formPayload = {
+      ...base,
+      schedule: { number: '1440', unit: 'm', cron: '0 9 * * *', timezone: 'UTC' },
+    };
     expect(createMonitorRequestBody.parse(formPayload)).toEqual(formPayload);
   });
 
-  it('rejects unknown wall-clock fields', () => {
+  it('rejects unknown schedule fields and an unbounded cron expression', () => {
+    const base = { type: 'http', urls: 'https://example.com', private_locations: ['pl-1'] };
     expect(() =>
-      createMonitorRequestBody.parse({
-        type: 'http',
-        urls: 'https://example.com',
-        private_locations: ['pl-1'],
-        schedule: { wall_clock: { type: 'daily', cron: '* * * * *' } },
-      })
+      createMonitorRequestBody.parse({ ...base, schedule: { cron: '* * * * *', every: 5 } })
+    ).toThrow();
+    expect(() =>
+      createMonitorRequestBody.parse({ ...base, schedule: { cron: '*'.repeat(101) } })
     ).toThrow();
   });
 
