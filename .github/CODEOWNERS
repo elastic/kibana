@@ -2931,6 +2931,8 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 
 ## Kibana Cases
 
+/src/platform/packages/shared/kbn-scout/src/playwright/ui_components/cases @elastic/security-investigations @elastic/appex-qa
+
 /x-pack/platform/plugins/shared/stack_connectors/public/connector_types/thehive @elastic/security-investigations
 /x-pack/platform/plugins/shared/stack_connectors/server/connector_types/thehive @elastic/security-investigations
 /src/platform/packages/shared/kbn-connector-schemas/thehive @elastic/security-investigations
