@@ -52,6 +52,7 @@ interface AddResourceButtonProps {
   dataTestSubj: string;
   onClick: () => void;
   isDisabled?: boolean;
+  iconType?: IconType;
 }
 
 function AddResourceButton({
@@ -60,6 +61,7 @@ function AddResourceButton({
   dataTestSubj,
   onClick,
   isDisabled,
+  iconType = 'plus',
 }: AddResourceButtonProps) {
   const { euiTheme } = useEuiTheme();
   return (
@@ -82,7 +84,7 @@ function AddResourceButton({
       >
         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
           <EuiFlexItem grow={false}>
-            <EuiIcon type="plus" aria-hidden />
+            <EuiIcon type={iconType} aria-hidden />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiText
@@ -109,6 +111,8 @@ export interface CanvasToolbarProps {
   canUndo: boolean;
   canRedo: boolean;
   canAdd: boolean;
+  /** Opens the chat that drafts pipelines onto the Map. Left out when the chat is unavailable. */
+  onBuildWithAi?: () => void;
 }
 
 /**
@@ -123,6 +127,7 @@ export function CanvasToolbar({
   canUndo,
   canRedo,
   canAdd,
+  onBuildWithAi,
 }: CanvasToolbarProps) {
   const { euiTheme } = useEuiTheme();
 
@@ -202,6 +207,26 @@ export function CanvasToolbar({
             isDisabled={!canAdd}
           />
         </EuiFlexItem>
+        {onBuildWithAi && (
+          <>
+            <EuiFlexItem grow={false}>{verticalRule}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <AddResourceButton
+                dataTestSubj="streamsCanvasBuildWithAi"
+                iconType="sparkles"
+                label={i18n.translate('xpack.streams.canvas.toolbar.buildWithAi', {
+                  defaultMessage: 'Build with AI',
+                })}
+                tooltip={i18n.translate('xpack.streams.canvas.toolbar.buildWithAiTooltip', {
+                  defaultMessage:
+                    'Describe a pipeline and get a draft on the Map to review before you save',
+                })}
+                onClick={onBuildWithAi}
+                isDisabled={!canAdd}
+              />
+            </EuiFlexItem>
+          </>
+        )}
       </EuiFlexGroup>
     </EuiPanel>
   );

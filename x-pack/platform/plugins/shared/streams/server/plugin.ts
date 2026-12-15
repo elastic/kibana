@@ -53,6 +53,7 @@ import { backfillWiredStreamViews } from './lib/streams/esql_views/backfill_wire
 import { ProcessorSuggestionsService } from './lib/streams/ingest_pipelines/processor_suggestions_service';
 import { getDefaultRootFields } from './lib/streams/root_stream_definition';
 import { registerStreamsAgentBuilder } from './agent_builder/register';
+import { registerStreamsUnitAgentBuilder } from './agent_builder/unit/register';
 import { PatternExtractionService } from './lib/pattern_extraction/pattern_extraction_service';
 import { registerFieldsMetadataExtractors } from './register_fields_metadata_extractors';
 import { createStreamsSettingsStorageClient } from './lib/streams/storage/streams_settings_storage_client';
@@ -374,6 +375,18 @@ export class StreamsPlugin implements Plugin<
         'xpack.streams.distributor.url is not configured; unit publish and validation and the component catalogue are unavailable.'
       );
     }
+
+    if (plugins.agentBuilder && isStreamsAgentBuilderAllowed && this.config.canvas.enabled) {
+      registerStreamsUnitAgentBuilder({
+        agentBuilder: plugins.agentBuilder,
+        core,
+        getScopedClients: this.streamsGetScopedClients,
+        unitConfigHooks,
+        componentCatalogue,
+        logger: this.logger.get('unit-copilot'),
+      });
+    }
+
     this.republishUnitsEnabled = this.config.canvas.enabled && Boolean(this.config.distributor.url);
     registerRepublishUnitsTask({
       taskManager: plugins.taskManager,

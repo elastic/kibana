@@ -67,6 +67,7 @@ import { CanvasShell, getCanvasContainerStyles } from './canvas_shell';
 import { PendingConnectionProvider } from './canvas_connection_highlight';
 import { usePendingConnection } from './use_pending_connection';
 import { CanvasToolbar } from './canvas_toolbar';
+import { useUnitCopilot } from './copilot/use_unit_copilot';
 import { CanvasReadOnlyProvider } from './canvas_read_only_context';
 import { UnitReadOnlyCallout } from '../../../streams_layout/unit_read_only_callout';
 import { applyLayout } from './layout';
@@ -493,6 +494,22 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     },
     [changeUnitConnection, record]
   );
+
+  const unitId = useUnitId();
+  const canStageDraft = useCallback(
+    () => service.getSnapshot().can({ type: 'unit.stage', unitDefinition }),
+    [service, unitDefinition]
+  );
+  const copilot = useUnitCopilot({
+    unitId,
+    unit: unitDefinition,
+    hasUnsavedChanges,
+    readOnly,
+    isReady: !isInitializing && !isUnitUnavailable,
+    canStage: canStageDraft,
+    stageDraft: stageUserEdit,
+  });
+  const buildWithAi = copilot.isAvailable ? copilot.open : undefined;
 
   useSyncCanvasGraph({
     graph,
@@ -993,7 +1010,9 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
                   })}
                 />
               )}
-              {nodes.length === 0 && <CanvasEmptyState onAddSource={addSource} />}
+              {nodes.length === 0 && (
+                <CanvasEmptyState onAddSource={addSource} onBuildWithAi={buildWithAi} />
+              )}
               <CanvasSearchOverlay flow={searchedFlow} />
               <CanvasConnectionTip
                 connection={pendingConnection}
@@ -1086,6 +1105,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
                   canUndo={canUndo && !isSaving}
                   canRedo={canRedo && !isSaving}
                   canAdd={!isSaving}
+                  onBuildWithAi={buildWithAi}
                 />
               )}
               <CanvasContextMenu

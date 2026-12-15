@@ -7,7 +7,14 @@
 
 import React from 'react';
 import { css } from '@emotion/react';
-import { EuiButton, EuiEmptyPrompt, EuiIllustration, EuiText } from '@elastic/eui';
+import {
+  EuiButton,
+  EuiEmptyPrompt,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIllustration,
+  EuiText,
+} from '@elastic/eui';
 import { aerospace } from '@elastic/eui-illustrations';
 import { i18n } from '@kbn/i18n';
 import { useCanvasReadOnly } from './canvas_read_only_context';
@@ -17,7 +24,14 @@ import { useCanvasReadOnly } from './canvas_read_only_context';
  * than replacing it so the surface still reads as a canvas and the floating
  * toolbar, zoom, and minimap stay usable.
  */
-export function CanvasEmptyState({ onAddSource }: { onAddSource: () => void }) {
+export function CanvasEmptyState({
+  onAddSource,
+  onBuildWithAi,
+}: {
+  onAddSource: () => void;
+  /** Opens the chat that drafts pipelines onto the Map. Left out when the chat is unavailable. */
+  onBuildWithAi?: () => void;
+}) {
   const readOnly = useCanvasReadOnly();
 
   return (
@@ -81,20 +95,41 @@ export function CanvasEmptyState({ onAddSource }: { onAddSource: () => void }) {
           }
           actions={
             readOnly ? undefined : (
-              <EuiButton
-                color="primary"
-                fill
-                iconType="plus"
-                onClick={onAddSource}
-                data-test-subj="streamsCanvasEmptyStateAddSource"
-                css={css`
-                  pointer-events: auto;
-                `}
-              >
-                {i18n.translate('xpack.streams.canvas.emptyState.addSourceButton', {
-                  defaultMessage: 'Add source',
-                })}
-              </EuiButton>
+              <EuiFlexGroup gutterSize="s" justifyContent="center" responsive={false} wrap>
+                <EuiFlexItem grow={false}>
+                  <EuiButton
+                    color="primary"
+                    fill
+                    iconType="plus"
+                    onClick={onAddSource}
+                    data-test-subj="streamsCanvasEmptyStateAddSource"
+                    css={css`
+                      pointer-events: auto;
+                    `}
+                  >
+                    {i18n.translate('xpack.streams.canvas.emptyState.addSourceButton', {
+                      defaultMessage: 'Add source',
+                    })}
+                  </EuiButton>
+                </EuiFlexItem>
+                {onBuildWithAi && (
+                  <EuiFlexItem grow={false}>
+                    <EuiButton
+                      color="primary"
+                      iconType="sparkles"
+                      onClick={onBuildWithAi}
+                      data-test-subj="streamsCanvasEmptyStateBuildWithAi"
+                      css={css`
+                        pointer-events: auto;
+                      `}
+                    >
+                      {i18n.translate('xpack.streams.canvas.emptyState.buildWithAiButton', {
+                        defaultMessage: 'Build with AI',
+                      })}
+                    </EuiButton>
+                  </EuiFlexItem>
+                )}
+              </EuiFlexGroup>
             )
           }
         />

@@ -81,5 +81,17 @@ export type {
   UnitPreviewStepResult,
 } from './unit_preview';
 
+export {
+  STREAMS_MAP_CHAT_SESSION_TAG,
+  STREAMS_UNIT_ATTACHMENT_TYPE,
+  STREAMS_UNIT_DRAFT_UI_EVENT,
+  getStreamsUnitAttachmentId,
+} from './unit_copilot';
+export type {
+  StreamsUnitAttachmentData,
+  UnitDraftSetupItem,
+  UnitDraftUiEventData,
+} from './unit_copilot';
+
 export type { StreamSummary } from './stream_summary';
 export type { PaginatedResponse } from './pagination';
