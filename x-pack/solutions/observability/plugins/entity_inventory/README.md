@@ -190,7 +190,7 @@ Errors that fail the request:
 
 ### `POST /internal/entity_inventory/filters/_values`
 
-Returns the distinct values a dropdown can offer for one attribute, merged across the sources of the types in scope, narrowed by the other dropdowns and by the time range.
+Returns the distinct values a dropdown can offer for one attribute, merged across the sources of the types in scope, narrowed by the other dropdowns, by the search bar query and by the time range.
 
 Body, strict (an unknown key such as `documentFilter` is a 400):
 
@@ -200,6 +200,8 @@ Body, strict (an unknown key such as `documentFilter` is a 400):
 | `types`      | required | 1 to 32 type ids. A type that does not suggest the attribute is left out                                                                                                                                                                                                                      |
 | `filters`    | optional | The other dropdowns' selections: column name to the values selected, as the response shows them (value labels applied). At most 16 columns and 100 values each. A source reads each column from the field it declares for it, and a label is matched against every raw value that reads as it |
 | `selected`   | optional | The values currently selected in this dropdown, at most 100                                                                                                                                                                                                                                   |
+| `search` | optional | A text of the dropdown search, trimmed, at most 256 characters. Only the values that contain it are returned, ignoring the case, and no selected value is reported as no longer offered |
+| `query` | optional | The search bar query as `{ language, query }`: `language` is `kuery` or `lucene` and the text has at most 2,048 characters. Only the values of the documents that match it are returned, and a blank text means no query. The server turns it into a Query DSL `filter` of the ES\|QL request, so it narrows the values queries and not the probes. A selected value that no matching document has comes back in `invalidSelections`. The server builds it without a data view, so a field name with a wildcard such as `host.*: web` is not expanded |
 | `from`, `to` | required | As in `_list`                                                                                                                                                                                                                                                                                 |
 | `limit`      | optional | integer 1–9,999, default 9,999                                                                                                                                                                                                                                                                |
 
@@ -221,6 +223,7 @@ Errors that fail the request:
 | No type in `types` suggests `attribute`                                                 | 400    |
 | A type has no entity definition, or has no `dynamic` block                              | 404    |
 | A body key is missing or invalid, `from >= to`, or `limit` is not an integer in 1–9,999 | 400    |
+| A `query` in `kuery` that cannot be parsed                                              | 400    |
 | An unknown body key                                                                     | 400    |
 | The definition cannot be turned into queries                                            | 400    |
 
@@ -272,7 +275,7 @@ registers them.
 | `details_entity_identity_filter.ts` | The `_details` entities as one `WHERE` filter on the raw identity fields: per entity its fields joined with `AND` (`IS NULL` for a null or missing value), the entities joined with `OR`, values as named parameters. |
 | `details_query.ts` | One details query per plan with a computable metric: the metrics of the requested entities per time bucket. |
 
-Attributes only for now; metrics, detail and the document filter are later phases.
+Attributes only for now; metrics, detail and the document filter of the list and count routes are later phases.
 
 **Planning.** `planSources(definition, probes)` takes one `SourceProbe` per source, in source order: `{ hasTimeSeries }`, whether a readable time-series index exists behind its pattern. Every source gives a `FROM` plan; one with `hasTimeSeries` also gives a `TS` plan, listed first. Plans are numbered in the resulting order, carry `sourceIndex` and the pattern as the author wrote it, and the 32-plan budget counts them after the split. The pattern reaches the query exactly as written, the schema only requires a non-empty string within the length limit, with no whitespace or commas (one pattern per source).
 
