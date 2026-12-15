@@ -136,6 +136,50 @@ describe('getShare', () => {
     );
   });
 
+  describe('columns of the classic locator params used for CSV v2', () => {
+    const setColumns = (columns: string[] | undefined) => {
+      toolkit.internalState.dispatch(
+        internalStateActions.updateAppState({
+          tabId: toolkit.getCurrentTab().id,
+          appState: { columns },
+        })
+      );
+    };
+
+    const getSharingColumns = async () => {
+      const shareOptions = await buildShareOptions({
+        services: mockDiscoverService,
+        discoverParams: {
+          dataView: dataViewMock,
+          isEsqlMode: false,
+          adHocDataViews: [],
+          authorizedRuleTypeIds: [],
+        },
+        currentTab: toolkit.getCurrentTab(),
+        runtimeStateManager: toolkit.runtimeStateManager,
+        persistedDiscoverSession: undefined,
+        totalHitsState: { result: 0, fetchStatus: FetchStatus.COMPLETE },
+        hasUnsavedChanges: false,
+      });
+
+      return shareOptions.sharingData.locatorParams[0].params.columns;
+    };
+
+    afterEach(() => setColumns(undefined));
+
+    it('sends an explicit empty array when no columns are selected', async () => {
+      setColumns(undefined);
+
+      expect(await getSharingColumns()).toEqual([]);
+    });
+
+    it('keeps the selected columns', async () => {
+      setColumns(['message', 'extension']);
+
+      expect(await getSharingColumns()).toEqual(['message', 'extension']);
+    });
+  });
+
   it('should include esqlVariables in locator params when in ES|QL mode with active controls', async () => {
     const esqlVariables = [{ key: 'crew_id', value: '123', type: ESQLVariableType.VALUES }];
 

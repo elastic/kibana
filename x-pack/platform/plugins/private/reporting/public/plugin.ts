@@ -27,7 +27,7 @@ import type { UiActionsSetup, UiActionsStart } from '@kbn/ui-actions-plugin/publ
 
 import { durationToNumber, SCHEDULED_REPORT_VALID_LICENSES } from '@kbn/reporting-common';
 import type { ClientConfigType } from '@kbn/reporting-public';
-import { ReportingAPIClient } from '@kbn/reporting-public';
+import { DEFAULT_USE_CSV_V2, ReportingAPIClient } from '@kbn/reporting-public';
 import {
   getSharedComponents,
   reportingCsvExportShareIntegration,
@@ -37,7 +37,6 @@ import {
 import type { InjectedIntl } from '@kbn/i18n-react';
 import type { ActionsPublicPluginSetup } from '@kbn/actions-plugin/public';
 import type { ReportingCSVSharingData } from '@kbn/reporting-public/types';
-import { DEFAULT_USE_CSV_V2 } from '@kbn/reporting-public/share/shared/get_search_csv_job_params';
 import type { ReportingSetup, ReportingStart } from '.';
 import { ReportingNotifierStreamHandler as StreamHandler } from './lib/stream_handler';
 import type { StartServices } from './types';

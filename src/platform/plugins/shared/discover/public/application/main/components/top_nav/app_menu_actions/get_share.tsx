@@ -253,7 +253,13 @@ export const buildShareOptions = async ({
                   ? { esqlVariables: currentTab.esqlVariables }
                   : {}),
               }
-            : params,
+            : {
+                ...params,
+                // The locator omits `columns` when none are selected. CSV v2 reads a missing `columns` as
+                // "use the columns of the saved tab", so an explicit empty array keeps the current state
+                // (no selected columns) from being replaced by the ones of a saved tab.
+                columns: (params.columns as string[] | undefined) ?? [],
+              },
         },
       ],
       ...searchSourceSharingData,
