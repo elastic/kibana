@@ -40,12 +40,12 @@ export class ProxyHandler extends ProjectHandler {
       body.product_types = productTypes;
     }
 
-    const overrides = this.getImageOverrides(commit);
-    if (overrides) {
-      body.overrides = overrides;
-    }
-
     try {
+      const overrides = this.getImageOverrides(commit);
+      if (overrides) {
+        body.overrides = overrides;
+      }
+
       const response = await fetch(`${this.baseEnvUrl}/projects`, {
         method: 'POST',
         headers: {

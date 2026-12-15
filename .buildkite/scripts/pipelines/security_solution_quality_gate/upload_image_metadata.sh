@@ -25,6 +25,16 @@ vcs_ref=$(docker inspect ${KBN_IMAGE} | jq -r '.[0].Config.Labels."org.label-sch
 vcs_url=$(docker inspect ${KBN_IMAGE} | jq -r '.[0].Config.Labels."org.label-schema.vcs-url"')
 version=$(docker inspect ${KBN_IMAGE} | jq -r '.[0].Config.Labels."org.label-schema.version"')
 
+# The Elasticsearch image is only overridden when one is requested, and never on a blocking quality gate run.
+elasticsearch_image="none"
+if [ -n "${ELASTICSEARCH_DOCKER_IMAGE:-}" ]; then
+    if [ "$KIBANA_MKI_QUALITY_GATE" == "1" ] && [ "${KIBANA_MKI_QUALITY_GATE_MONITORING:-}" != "1" ]; then
+        elasticsearch_image="$ELASTICSEARCH_DOCKER_IMAGE (ignored on a blocking quality gate run)"
+    else
+        elasticsearch_image="$ELASTICSEARCH_DOCKER_IMAGE"
+    fi
+fi
+
 markdown_text="""
 #### $triggered_by
 
@@ -38,5 +48,10 @@ markdown_text="""
 - Github Commit Hash    : $vcs_ref
 - Github Repo           : $vcs_url
 - Version               : $version
+
+---
+
+#### Elasticsearch Image Override
+- Requested Image       : $elasticsearch_image
 """
 echo "${markdown_text//[*\\_]/\\&}" | buildkite-agent annotate --style "info"
