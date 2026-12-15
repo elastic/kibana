@@ -31,6 +31,21 @@
       ]
     },
     {
+      "id": "agent-builder-isolated",
+      "name": "Agent Builder Isolated",
+      "slackChannel": "#agent-builder-alerts",
+      "configPath": "x-pack/platform/packages/shared/agent-builder/kbn-evals-suite-agent-builder/isolated.playwright.config.ts",
+      "serverConfigSet": "evals_agent_builder",
+      "description": "Agent Builder specs that assert on Kibana-wide state, so they run on one worker in their own job.",
+      "tags": [
+        "platform",
+        "agent-builder"
+      ],
+      "ciLabels": [
+        "evals:agent-builder"
+      ]
+    },
+    {
       "id": "agent-builder-regression",
       "name": "Agent Builder Regression",
       "slackChannel": "#agent-builder-alerts",

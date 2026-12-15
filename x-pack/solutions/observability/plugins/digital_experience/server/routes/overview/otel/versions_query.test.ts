@@ -1,0 +1,53 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { LOCAL_INDICES } from '../../../../common/indices';
+import { newErrorGroupsQuery, versionsFirstSeenQuery } from './versions_query';
+
+const queryOf = (query: { toRequest: () => { query: string } }): string => query.toRequest().query;
+
+describe('newErrorGroupsQuery', () => {
+  const query = queryOf(
+    newErrorGroupsQuery({}, LOCAL_INDICES, {
+      version: '1.1.0',
+      previousVersions: ['1.0.0'],
+      rangeStart: 1000,
+    })
+  );
+
+  it('counts per distinct stack before it fingerprints, as the Errors tab does', () => {
+    const perStack = query.indexOf('BY `exception.type`, stored_fingerprint, stack_body');
+    const fingerprint = query.indexOf('EVAL fingerprint =');
+    const perFingerprint = query.indexOf('BY fingerprint');
+
+    expect(perStack).toBeGreaterThan(-1);
+    // The chain of regular expressions runs on the distinct stacks, not on each error
+    expect(fingerprint).toBeGreaterThan(perStack);
+    expect(perFingerprint).toBeGreaterThan(fingerprint);
+  });
+
+  it('keeps the groups that the version has and the earlier versions do not', () => {
+    expect(query).toContain('events = COUNT(*) WHERE app_version == "1.1.0"');
+    expect(query).toContain('earlier = COUNT(*) WHERE (app_version IN ("1.0.0"))');
+    expect(query).toMatch(/WHERE events > 0 AND earlier == 0/);
+  });
+});
+
+describe('versionsFirstSeenQuery', () => {
+  const query = queryOf(versionsFirstSeenQuery(LOCAL_INDICES));
+
+  it('reads page views and page loads only, not every document of the application', () => {
+    expect(query).toMatch(
+      /WHERE event_name IN \("browser.navigation", "browser.navigation_timing"\)/
+    );
+  });
+
+  it('lists the newest versions first, capped', () => {
+    expect(query).toContain('MIN(@timestamp) BY app_version');
+    expect(query).toMatch(/SORT first_seen DESC, app_version \| LIMIT 200/);
+  });
+});

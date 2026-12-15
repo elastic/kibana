@@ -111,6 +111,7 @@ const renderComposeDiscoverDetailsStep = (defaultValues: FormValues = BASE_COMPO
       onRecoveryTypeChange={jest.fn()}
       onKindChange={jest.fn()}
       isEditing={false}
+      preserveInitialGrouping={false}
     />,
     { wrapper: createComposeFormWrapper(defaultValues) }
   );
@@ -315,6 +316,7 @@ describe('step validation', () => {
           onRecoveryTypeChange={jest.fn()}
           onKindChange={jest.fn()}
           isEditing={ruleId !== undefined}
+          preserveInitialGrouping={ruleId !== undefined}
         />,
         { wrapper: createComposeFormWrapper() }
       );
@@ -364,6 +366,7 @@ describe('shell shared fields', () => {
         onRecoveryTypeChange={jest.fn()}
         onKindChange={jest.fn()}
         isEditing={isEditing}
+        preserveInitialGrouping={isEditing}
       />,
       { wrapper: createComposeFormWrapper({ ...BASE_COMPOSE_VALUES, ...formOverrides }, services) }
     );
@@ -414,6 +417,7 @@ describe('shell shared fields', () => {
           onRecoveryTypeChange={jest.fn()}
           onKindChange={jest.fn()}
           isEditing={false}
+          preserveInitialGrouping={false}
           builderType="threshold"
         />
       </BuilderStateProvider>,
