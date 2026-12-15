@@ -782,6 +782,39 @@ export class ProposalsService {
   }
 
   /**
+   * Settles an undecided proposal as `aborted` and cancels the gate parked on it, for a caller
+   * that knows it can no longer be applied. The write comes first, under the loaded sequence
+   * number, so it and a concurrent release cannot both land. The cancel is best effort: a gate
+   * left parked finds the proposal settled and ends at its deadline.
+   */
+  async abort(id: string, { rationale, spaceId, request }: AbortProposalParams): Promise<Proposal> {
+    const stored = await this.load(id, spaceId);
+    const { proposal } = stored;
+
+    this.assertDecidable(proposal);
+    this.assertNotReleased(proposal);
+    // The live gate expires the proposal itself at the deadline.
+    if (isPastDeadline(proposal, Date.now())) {
+      throw new ProposalConflictError(`Proposal [${id}] passed its decision deadline`);
+    }
+
+    const aborted = await this.applyUpdate(stored, { id, status: 'aborted', rationale });
+
+    const executionId = blankToUndefined(proposal.workflowExecutionId);
+    if (executionId !== undefined) {
+      try {
+        await this.deps.getWorkflowsApi().cancelWorkflowExecution(executionId, spaceId, request);
+      } catch (error) {
+        this.deps.logger.warn(
+          `Could not cancel gate execution [${executionId}] of aborted proposal [${id}]: ${error}`
+        );
+      }
+    }
+
+    return aborted;
+  }
+
+  /**
    * Writes the decision of a proposal no gate owns, through `applyUpdate()` so
    * that every decision — gated or not — passes the same guards: the valid
    * decision/status pairs, the terminal-status check and decision immutability.
@@ -2762,6 +2795,13 @@ export interface ReleaseGateParams {
    * according to the decision's `decisionMode` either way.
    */
   fastResume?: boolean;
+}
+
+export interface AbortProposalParams {
+  /** Why the proposal can no longer be applied, shown to the analyst. */
+  rationale?: string;
+  spaceId: string;
+  request: KibanaRequest;
 }
 
 export interface CloneProposalParams {

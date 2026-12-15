@@ -1555,6 +1555,100 @@ describe('ProposalsService', () => {
     });
   });
 
+  describe('abort', () => {
+    const abortParams = () => ({
+      rationale: 'The rule was deleted.',
+      spaceId: SPACE_ID,
+      request: httpServerMock.createKibanaRequest(),
+    });
+
+    it('should settle the proposal as aborted, then cancel its gate', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, workflowsApi } = createService(storage);
+      const params = abortParams();
+
+      const proposal = await service.abort('proposal-1', params);
+
+      expect(storage.index).toHaveBeenCalledTimes(1);
+      const [[indexArgs]] = storage.index.mock.calls;
+      expect(indexArgs).toEqual(
+        expect.objectContaining({ id: 'proposal-1', if_seq_no: 7, if_primary_term: 1 })
+      );
+      expect(indexArgs.document).toEqual(
+        expect.objectContaining({
+          status: 'aborted',
+          rationale: 'The rule was deleted.',
+          decidedAt: expect.any(String),
+        })
+      );
+      expect(indexArgs.document.decision).toBeUndefined();
+      expect(workflowsApi.cancelWorkflowExecution).toHaveBeenCalledWith(
+        EXECUTION_ID,
+        SPACE_ID,
+        params.request
+      );
+      // Settled first, so an approval racing the cancel finds nothing left to decide.
+      expect(storage.index.mock.invocationCallOrder[0]).toBeLessThan(
+        workflowsApi.cancelWorkflowExecution.mock.invocationCallOrder[0]
+      );
+      expect(proposal.status).toBe('aborted');
+    });
+
+    it('should cancel nothing when a concurrent write moved the proposal first', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, workflowsApi } = createService(storage);
+      storage.index.mockRejectedValue(
+        Object.assign(new Error('version conflict'), { statusCode: 409 })
+      );
+
+      await expect(service.abort('proposal-1', abortParams())).rejects.toBeInstanceOf(
+        ProposalConflictError
+      );
+      expect(workflowsApi.cancelWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['decided', { decision: 'approved' }],
+      ['settled', { status: 'expired' }],
+      ['being decided', { gateReleasedAt: '2026-09-01T00:02:00.000Z' }],
+      ['past its deadline', { expiresAt: PAST_DEADLINE }],
+    ] as const)('should refuse a proposal that is %s', async (_, overrides) => {
+      const storage = createStorage(baseDocument(overrides));
+      const { service, workflowsApi } = createService(storage);
+
+      await expect(service.abort('proposal-1', abortParams())).rejects.toBeInstanceOf(
+        ProposalConflictError
+      );
+      expect(storage.index).not.toHaveBeenCalled();
+      expect(workflowsApi.cancelWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('should keep the proposal aborted when its gate cannot be cancelled', async () => {
+      const storage = createStorage(baseDocument());
+      const { service, workflowsApi, logger } = createService(storage);
+      workflowsApi.cancelWorkflowExecution.mockRejectedValue(new Error('boom'));
+
+      const proposal = await service.abort('proposal-1', abortParams());
+
+      expect(proposal.status).toBe('aborted');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(`Could not cancel gate execution [${EXECUTION_ID}]`)
+      );
+    });
+
+    it('should abort a gateless proposal without cancelling anything', async () => {
+      const storage = createStorage(
+        baseDocument({ gate: 'none', workflowExecutionId: undefined, actionWorkflowId: undefined })
+      );
+      const { service, workflowsApi } = createService(storage);
+
+      const proposal = await service.abort('proposal-1', abortParams());
+
+      expect(proposal.status).toBe('aborted');
+      expect(workflowsApi.cancelWorkflowExecution).not.toHaveBeenCalled();
+    });
+  });
+
   describe('releaseGate annotations', () => {
     it('should write the reason and the rationale alongside the release mark', async () => {
       const storage = createStorage(baseDocument());

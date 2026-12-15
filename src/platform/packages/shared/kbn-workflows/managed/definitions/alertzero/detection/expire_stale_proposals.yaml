@@ -239,12 +239,10 @@ steps:
             {%- endcase -%}
 
       - name: expire_proposal
-        type: proposals.updateProposal
+        type: proposals.abortProposal
         if: "${{ steps.resolve_expiry.output.reason != blank }}"
         with:
           proposalId: "{{ foreach.item.id }}"
-          # `aborted`, not `expired`: the proposal's deadline is still ahead.
-          status: aborted
           rationale: "{{ steps.resolve_expiry.output.reason }}"
         on-failure:
           continue: true

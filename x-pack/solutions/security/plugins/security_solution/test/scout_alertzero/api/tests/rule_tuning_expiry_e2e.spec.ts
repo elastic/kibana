@@ -165,6 +165,21 @@ apiTest.describe(
             /^The rule was changed by ".+" after this proposal was created, so this tuning can't be applied\.$/
           );
 
+          // Aborting also cancels the gate, so the review stops waiting on it.
+          await pollFor(
+            'the gate of the aborted proposal to be cancelled',
+            async () => {
+              const response = await apiClient.get<{ status?: string }>(
+                spaceUrl(`api/workflows/executions/${aborted.workflowExecutionId}`, spaceId),
+                { headers: { ...adminHeaders, ...PUBLIC_HEADERS }, responseType: 'json' }
+              );
+              return response.statusCode === 200 && response.body.status === 'cancelled'
+                ? true
+                : undefined;
+            },
+            { timeoutMs: STEP_TIMEOUT_MS }
+          );
+
           const note = await pollFor(
             'the abort note in the investigation',
             async () => {

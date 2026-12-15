@@ -390,6 +390,7 @@ Conditions use a single `and` or a single comparison throughout. Liquid has no o
 | --- | --- | --- |
 | `proposals.createProposal` | manage | Fails the step |
 | `proposals.updateProposal` | manage | Fails the step |
+| `proposals.abortProposal` | manage | Fails the step |
 | `proposals.settleIncompleteProposal` | none | — |
 | `proposals.getProposal` | read | Fails the step |
 | `proposals.cloneProposal` | manage | Fails the step |

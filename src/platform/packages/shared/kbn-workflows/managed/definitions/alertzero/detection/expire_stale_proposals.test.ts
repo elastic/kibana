@@ -440,7 +440,8 @@ describe('expire_stale_proposals', () => {
     });
 
     it('is aborted with the reason, and only when there is one', async () => {
-      expect(withOf('expire_proposal').status).toBe('aborted');
+      // The step that also cancels the gate parked on the proposal.
+      expect(step('expire_proposal').type).toBe('proposals.abortProposal');
       expect(
         await render(withOf('expire_proposal').rationale, context(deletedRule, undefined))
       ).toBe(deletedRule);
