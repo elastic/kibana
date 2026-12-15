@@ -6,7 +6,17 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiInMemoryTable, EuiText } from '@elastic/eui';
+import {
+  EuiAccordion,
+  EuiBadge,
+  EuiDescriptionList,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiInMemoryTable,
+  EuiSpacer,
+  EuiText,
+  useGeneratedHtmlId,
+} from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
@@ -95,6 +105,17 @@ export const FAILURE_RATE_TOOLTIP = i18n.translate(
   }
 );
 
+const FAILURE_BREAKDOWN_LABEL = i18n.translate(
+  'xpack.digitalExperience.mobile.network.endpoints.failureBreakdown',
+  { defaultMessage: 'Failure breakdown' }
+);
+
+const failedOfKnownOutcome = (failed: string, withOutcome: string) =>
+  i18n.translate('xpack.digitalExperience.mobile.network.endpoints.failedOfKnownOutcome', {
+    defaultMessage: '{failed} of {withOutcome} requests with a known outcome failed',
+    values: { failed, withOutcome },
+  });
+
 const TRACE_LABEL = i18n.translate('xpack.digitalExperience.mobile.network.endpoints.trace', {
   defaultMessage: 'Trace',
 });
@@ -149,6 +170,49 @@ const EndpointCell = ({
   </EuiFlexGroup>
 );
 
+/**
+ * An endpoint's failure rate on a phone's card, with its failures by class folded underneath, as
+ * the card has no room for their columns.
+ */
+const FailureBreakdown = ({
+  endpoint: { clientErrors, serverErrors, networkFailures, withOutcome },
+  rate,
+  formatNumber,
+}: {
+  endpoint: MobileEndpoint;
+  rate: React.ReactNode;
+  formatNumber: (value: number) => string;
+}) => {
+  const accordionId = useGeneratedHtmlId({ prefix: 'failureBreakdown' });
+  const failed = clientErrors + serverErrors + networkFailures;
+  return (
+    // The column keeps its numbers on one line; the breakdown's sentence wraps within the card.
+    <div css={{ whiteSpace: 'normal' }}>
+      {rate}
+      <EuiAccordion
+        id={accordionId}
+        buttonContent={<EuiText size="xs">{FAILURE_BREAKDOWN_LABEL}</EuiText>}
+        paddingSize="s"
+        data-test-subj="digitalExperienceMobileNetworkFailureBreakdown"
+      >
+        <EuiText size="xs" color="subdued">
+          {failedOfKnownOutcome(formatNumber(failed), formatNumber(withOutcome))}
+        </EuiText>
+        <EuiSpacer size="xs" />
+        <EuiDescriptionList
+          type="column"
+          compressed
+          listItems={[
+            { title: CLIENT_ERRORS_LABEL, description: formatNumber(clientErrors) },
+            { title: SERVER_ERRORS_LABEL, description: formatNumber(serverErrors) },
+            { title: NETWORK_FAILURES_LABEL, description: formatNumber(networkFailures) },
+          ]}
+        />
+      </EuiAccordion>
+    </div>
+  );
+};
+
 /** The endpoints the application called, with their latency, time spent and failures by class. */
 export function EndpointsPanel({
   endpoints,
@@ -165,6 +229,21 @@ export function EndpointsPanel({
       return <EmptyCellValue />;
     }
     return `${formatPercent(share)} (${formatNumber(count)})`;
+  };
+
+  const renderFailureRate = (failureRate: number | null) => {
+    if (failureRate === null) {
+      return <EmptyCellValue />;
+    }
+    return (
+      <EuiText
+        size="s"
+        color={failureRate > 0 ? 'danger' : 'subdued'}
+        data-test-subj="digitalExperienceMobileNetworkFailureRate"
+      >
+        {formatPercent(failureRate)}
+      </EuiText>
+    );
   };
 
   const columns: Array<EuiBasicTableColumn<MobileEndpoint>> = [
@@ -228,6 +307,8 @@ export function EndpointsPanel({
       name: CLIENT_ERRORS_LABEL,
       sortable: sortByShare('clientErrors'),
       ...contentMetricColumnPreset<MobileEndpoint>(),
+      // A phone's card folds the failure classes under the failure rate.
+      mobileOptions: { show: false },
       render: (clientErrors: number, endpoint: MobileEndpoint) => {
         return (
           <span data-test-subj="digitalExperienceMobileNetworkClientErrors">
@@ -241,6 +322,7 @@ export function EndpointsPanel({
       name: SERVER_ERRORS_LABEL,
       sortable: sortByShare('serverErrors'),
       ...contentMetricColumnPreset<MobileEndpoint>(),
+      mobileOptions: { show: false },
       render: (serverErrors: number, endpoint: MobileEndpoint) => {
         return (
           <span data-test-subj="digitalExperienceMobileNetworkServerErrors">
@@ -254,6 +336,7 @@ export function EndpointsPanel({
       name: NETWORK_FAILURES_LABEL,
       sortable: sortByShare('networkFailures'),
       ...contentMetricColumnPreset<MobileEndpoint>(),
+      mobileOptions: { show: false },
       render: (networkFailures: number, endpoint: MobileEndpoint) => {
         return (
           <span data-test-subj="digitalExperienceMobileNetworkNetworkFailures">
@@ -270,18 +353,22 @@ export function EndpointsPanel({
       sortable: true,
       ...contentMetricColumnPreset<MobileEndpoint>(),
       render: (failureRate: number | null) => {
-        if (failureRate === null) {
-          return <EmptyCellValue />;
-        }
-        return (
-          <EuiText
-            size="s"
-            color={failureRate > 0 ? 'danger' : 'subdued'}
-            data-test-subj="digitalExperienceMobileNetworkFailureRate"
-          >
-            {formatPercent(failureRate)}
-          </EuiText>
-        );
+        return renderFailureRate(failureRate);
+      },
+      mobileOptions: {
+        render: (endpoint: MobileEndpoint) => {
+          // Without a known outcome there are no failures to break down.
+          if (endpoint.failureRate === null) {
+            return <EmptyCellValue />;
+          }
+          return (
+            <FailureBreakdown
+              endpoint={endpoint}
+              rate={renderFailureRate(endpoint.failureRate)}
+              formatNumber={formatNumber}
+            />
+          );
+        },
       },
     },
     {
