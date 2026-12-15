@@ -9,7 +9,10 @@ import { useMemo } from 'react';
 import { useGetRuleTypesPermissions } from '@kbn/alerts-ui-shared';
 import { PluginStart } from '@kbn/core-di';
 import { CoreStart, useService } from '@kbn/core-di-browser';
-import type { RuleTypeIndexWithDescriptions } from '@kbn/response-ops-rule-form';
+import type {
+  RuleTypeIndexWithDescriptions,
+  RuleTypeWithDescription,
+} from '@kbn/response-ops-rule-form';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 
 export interface UseClassicRuleTypesParams {
@@ -18,14 +21,22 @@ export interface UseClassicRuleTypesParams {
 }
 
 export interface UseClassicRuleTypesResult {
-  /** Classic rule types the user is authorized for, excluding `requiresAppContext` ones. */
+  /** Classic rule types the user can create, excluding `requiresAppContext` ones. */
   readonly ruleTypeIndex: RuleTypeIndexWithDescriptions;
   readonly isLoading: boolean;
 }
 
 /**
+ * The rule types API also returns the types the user can only read. Creating needs `all` on at
+ * least one of the consumers the type is authorized for.
+ */
+const canCreateRuleType = ({ authorizedConsumers }: RuleTypeWithDescription): boolean =>
+  Object.values(authorizedConsumers).some(({ all }) => all);
+
+/**
  * Loads the classic rule type catalog the same way the classic rule type modal does: the client
- * registry provides name and description, and the rule types API provides authorization.
+ * registry provides name and description, and the rule types API provides authorization. Only the
+ * rule types the user can create are returned.
  */
 export const useClassicRuleTypes = ({
   enabled = true,
@@ -42,8 +53,14 @@ export const useClassicRuleTypes = ({
   );
 
   const {
-    ruleTypesState: { data: ruleTypeIndex, isLoading },
+    ruleTypesState: { data: authorizedRuleTypeIndex, isLoading },
   } = useGetRuleTypesPermissions({ http, toasts, registeredRuleTypes, enabled });
+
+  const ruleTypeIndex = useMemo<RuleTypeIndexWithDescriptions>(
+    () =>
+      new Map([...authorizedRuleTypeIndex].filter(([, ruleType]) => canCreateRuleType(ruleType))),
+    [authorizedRuleTypeIndex]
+  );
 
   return { ruleTypeIndex, isLoading };
 };

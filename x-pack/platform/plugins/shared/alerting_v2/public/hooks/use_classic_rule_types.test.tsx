@@ -24,7 +24,24 @@ describe('useClassicRuleTypes', () => {
   const customThreshold = { id: 'observability.rules.custom_threshold' };
   const esQuery = { id: '.es-query' };
   const appContextRuleType = { id: 'xpack.ml.anomaly_detection_alert', requiresAppContext: true };
-  const authorizedIndex = new Map([[customThreshold.id, { id: customThreshold.id }]]);
+  const degradedDocs = { id: 'datasetQuality.degradedDocs' };
+  const logThreshold = { id: 'logs.alert.document.count' };
+  const noConsumers = { id: 'apm.error_rate' };
+  const authorizedIndex = new Map(
+    [
+      { ...customThreshold, authorizedConsumers: { alerts: { read: true, all: true } } },
+      { ...esQuery, authorizedConsumers: { alerts: { read: true, all: false } } },
+      {
+        ...degradedDocs,
+        authorizedConsumers: {
+          alerts: { read: true, all: false },
+          stackAlerts: { read: true, all: true },
+        },
+      },
+      { ...logThreshold, authorizedConsumers: { logs: { read: true, all: false } } },
+      { ...noConsumers, authorizedConsumers: {} },
+    ].map((ruleType) => [ruleType.id, ruleType] as const)
+  );
 
   const createWrapper = () => {
     const container = new Container();
@@ -65,10 +82,20 @@ describe('useClassicRuleTypes', () => {
     );
   });
 
-  it('returns the authorized rule type index and the loading state', () => {
+  it('returns the rule types the user can create with any consumer and the loading state', () => {
     const { result } = renderHook(() => useClassicRuleTypes(), { wrapper: createWrapper() });
 
-    expect(result.current).toEqual({ ruleTypeIndex: authorizedIndex, isLoading: false });
+    expect([...result.current.ruleTypeIndex.keys()]).toEqual([customThreshold.id, degradedDocs.id]);
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it('leaves out the rule types the user can only read or has no consumer for', () => {
+    const { result } = renderHook(() => useClassicRuleTypes(), { wrapper: createWrapper() });
+
+    const { ruleTypeIndex } = result.current;
+    expect(ruleTypeIndex.has(esQuery.id)).toBe(false);
+    expect(ruleTypeIndex.has(logThreshold.id)).toBe(false);
+    expect(ruleTypeIndex.has(noConsumers.id)).toBe(false);
   });
 
   it('passes http, toasts and the enabled flag to the permissions query', () => {
