@@ -1168,6 +1168,21 @@ describe('TaskStore', () => {
       expect(esoClient.createPointInTimeFinderDecryptedAsInternalUser).not.toHaveBeenCalled();
     });
 
+    test('does not call esClient.msearch and returns no candidates when there are no searches', async () => {
+      const result = await store.msearch([]);
+
+      expect(esClient.msearch).not.toHaveBeenCalled();
+      expect(result.docs).toEqual([]);
+      expect(result.versionMap.size).toBe(0);
+    });
+
+    test('does not call esClient.msearch when called without arguments', async () => {
+      const result = await store.msearch();
+
+      expect(esClient.msearch).not.toHaveBeenCalled();
+      expect(result).toEqual({ docs: [], versionMap: new Map() });
+    });
+
     test('pushes error from call cluster to errors$', async () => {
       const firstErrorPromise = store.errors$.pipe(first()).toPromise();
       esClient.msearch.mockResponse({
