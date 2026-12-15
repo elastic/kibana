@@ -8,7 +8,6 @@
 import { createHash } from 'crypto';
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest, tags } from '../fixtures';
-import { createFileIndicators } from '../fixtures/indicators';
 
 const FEED_NAME = 'AbuseCH Malware';
 const DATASET = 'ti_abusech.malware';
@@ -42,9 +41,9 @@ spaceTest.describe(
     const caseIds = new Set<string>();
     let existingCaseId = '';
 
-    spaceTest.beforeAll(async ({ apiServices, esClient, scoutSpace }) => {
+    spaceTest.beforeAll(async ({ apiServices, scoutSpace }) => {
       await scoutSpace.setSolutionView('security');
-      await createFileIndicators(esClient, indicatorIndex(scoutSpace.id), [
+      await apiServices.threatIntelligence.createIndicators(indicatorIndex(scoutSpace.id), [
         {
           feedName: FEED_NAME,
           dataset: DATASET,
