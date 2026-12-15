@@ -42,7 +42,7 @@ import useMountedState from 'react-use/lib/useMountedState';
 import { reportEsqlError } from '@kbn/esql-editor';
 import { ESQLLangEditor } from '../../../create_editor';
 import type { ServiceDeps } from '../../../kibana_services';
-import { AllowAny, ControlLabel, ControlSelectionType } from './shared_form_components';
+import { AllowAny, ControlLabel, ControlSelectionType } from './form_fields';
 import { getSelectedOptions, useAllowAny } from './helpers';
 
 interface ValueControlFormProps {
@@ -421,8 +421,6 @@ export function ValueControlForm({
           />
         </EuiFormRow>
       )}
-      <ControlLabel label={label} onLabelChange={onLabelChange} />
-
       <ControlSelectionType
         singleSelect={singleSelect}
         onSelectionTypeChange={onSelectionTypeChange}
@@ -435,6 +433,8 @@ export function ValueControlForm({
           onAllowAnyChange={setAllowAny}
         />
       )}
+
+      <ControlLabel label={label} onLabelChange={onLabelChange} />
     </>
   );
 }

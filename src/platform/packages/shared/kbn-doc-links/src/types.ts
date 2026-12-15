@@ -339,6 +339,7 @@ export interface DocLinks {
   };
   readonly server: {
     readonly protocol: string;
+    readonly permissionsPolicy: string;
     readonly publicBaseUrl: string;
     readonly troubleshootServerNotReady: string;
   };
@@ -436,6 +437,7 @@ export interface DocLinks {
     readonly queryESQLApproximateResults: string;
     readonly queryESQLAnyControls: string;
     readonly queryESQLMultiValueControls: string;
+    readonly queryESQLVariableControls: string;
     readonly queryESQLMvIntersects: string;
     readonly queryESQLViews: string;
   };
@@ -619,6 +621,7 @@ export interface DocLinks {
     settingsFleetServerHostSettings: string;
     settingsFleetServerProxySettings: string;
     troubleshooting: string;
+    edotCollectorTroubleshooting: string;
     elasticAgent: string;
     datastreams: string;
     datastreamsILM: string;

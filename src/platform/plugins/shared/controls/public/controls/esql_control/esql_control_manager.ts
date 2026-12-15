@@ -176,7 +176,7 @@ export function initializeESQLControlManager(
     ? undefined
     : fetch$({ uuid, parentApi })
         .pipe(
-          filter(({ esqlVariables, timeRange }) => {
+          filter(({ esqlVariables, timeRange, isReload }) => {
             if (hasStartEndParams(esqlQuery$.getValue()) && !timeRange) {
               return false;
             }
@@ -194,6 +194,7 @@ export function initializeESQLControlManager(
 
             const shouldFetch =
               !hasInitialFetch ||
+              isReload ||
               timeRangeChanged ||
               haveVariablesValuesChanged(
                 externalVariables,
@@ -209,7 +210,7 @@ export function initializeESQLControlManager(
 
             return shouldFetch;
           }),
-          switchMap(({ timeRange, esqlVariables }) => {
+          switchMap(({ timeRange, esqlVariables, searchSessionId, projectRouting }) => {
             fetchAbortController.abort();
             fetchAbortController = new AbortController();
             const { signal } = fetchAbortController;
@@ -222,6 +223,8 @@ export function initializeESQLControlManager(
                 search: dataService.search,
                 signal,
                 timeRange,
+                sessionId: searchSessionId,
+                projectRouting,
                 esqlVariables: variablesInParent,
                 timezone: getControlsTimezone(),
               })

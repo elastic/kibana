@@ -30,7 +30,6 @@ const learnsDescription = i18n.translate(
 const renderRows = ({
   facts,
   entitiesSwitchLabel,
-  entitiesDescription,
   renderEntitiesSwitch,
   entityTypes,
   relationshipTypes,
@@ -40,7 +39,7 @@ const renderRows = ({
       {facts}
     </SettingsRow>
     <EuiHorizontalRule margin="m" />
-    <SettingsRow title={entitiesSwitchLabel} description={entitiesDescription}>
+    <SettingsRow title={entitiesSwitchLabel}>
       {renderEntitiesSwitch({ showLabel: false })}
       {entityTypes && (
         <>

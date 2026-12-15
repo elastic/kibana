@@ -308,6 +308,41 @@ export const AZURE_SHARED_KEY_ACCOUNT_KEY_REQUIRED_MESSAGE = i18n.translate(
   }
 );
 
+export const CORTEX_XDR_ADVANCED_KEY_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.label',
+  {
+    defaultMessage: 'Cortex XDR Advanced API key',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_ID_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKeyId.label',
+  {
+    defaultMessage: 'API key ID',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_ID_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKeyId.requiredMessage',
+  {
+    defaultMessage: 'Enter the API key ID.',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_LABEL = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKey.label',
+  {
+    defaultMessage: 'API key',
+  }
+);
+
+export const CORTEX_XDR_ADVANCED_KEY_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.cortexXdrAdvancedKeyAuth.apiKey.requiredMessage',
+  {
+    defaultMessage: 'Enter the Advanced API key.',
+  }
+);
+
 export const AWS_CREDENTIALS_LABEL = i18n.translate('connectorSpecs.awsCredentials.label', {
   defaultMessage: 'AWS Credentials',
 });
@@ -337,6 +372,59 @@ export const AWS_SECRET_ACCESS_KEY_REQUIRED_MESSAGE = i18n.translate(
   'connectorSpecs.awsCredentials.secretAccessKey.requiredMessage',
   {
     defaultMessage: 'Secret Access Key is required',
+  }
+);
+
+export const AWS_IAM_ROLE_LABEL = i18n.translate('connectorSpecs.awsIamRole.label', {
+  defaultMessage: 'AWS IAM Role',
+});
+
+export const AWS_IAM_ROLE_ARN_LABEL = i18n.translate('connectorSpecs.awsIamRole.roleArn.label', {
+  defaultMessage: 'Role ARN',
+});
+
+export const AWS_IAM_ROLE_ARN_REQUIRED_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.roleArn.requiredMessage',
+  {
+    defaultMessage: 'Role ARN is required',
+  }
+);
+
+export const AWS_IAM_ROLE_ARN_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.roleArn.invalidMessage',
+  {
+    defaultMessage:
+      'Role ARN must look like arn:aws:iam::123456789012:role/RoleName (12-digit account ID). Roles in the AWS China partition are not supported.',
+  }
+);
+
+export const AWS_IAM_ROLE_EXTERNAL_ID_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.externalId.invalidMessage',
+  {
+    defaultMessage:
+      'External ID can contain letters, numbers, and the characters + = , . @ : / _ - (up to 1224 characters)',
+  }
+);
+
+export const AWS_IAM_ROLE_SESSION_NAME_INVALID_MESSAGE = i18n.translate(
+  'connectorSpecs.awsIamRole.sessionName.invalidMessage',
+  {
+    defaultMessage:
+      'Session name can contain letters, numbers, and the characters + = , . @ _ - (up to 64 characters)',
+  }
+);
+
+export const AWS_IAM_ROLE_EXTERNAL_ID_LABEL = i18n.translate(
+  'connectorSpecs.awsIamRole.externalId.label',
+  {
+    defaultMessage: 'External ID',
+  }
+);
+
+export const AWS_IAM_ROLE_SESSION_NAME_LABEL = i18n.translate(
+  'connectorSpecs.awsIamRole.sessionName.label',
+  {
+    defaultMessage: 'Session name',
   }
 );
 
@@ -435,6 +523,62 @@ export const API_KEY_HEADER_WITH_TLS_AUTH_LABEL = i18n.translate(
 export const BASIC_WITH_TLS_AUTH_LABEL = i18n.translate('connectorSpecs.basicWithTlsAuth.label', {
   defaultMessage: 'Basic authentication (with TLS)',
 });
+
+export const BASIC_LOGIN_TOKEN_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.label',
+  {
+    defaultMessage: 'Username and password (token login)',
+  }
+);
+
+export const BASIC_LOGIN_TOKEN_AUTH_LOGIN_PATH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.loginPath.label',
+  {
+    defaultMessage: 'Login path',
+  }
+);
+
+export const BASIC_LOGIN_TOKEN_AUTH_LOGIN_PATH_MESSAGE = i18n.translate(
+  'connectorSpecs.basicLoginTokenAuth.loginPath.message',
+  {
+    defaultMessage: 'The login path must start with a single / and hold no query or fragment.',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.label',
+  {
+    defaultMessage: 'Username and password (session token)',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_LOGIN_PATH_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.loginPath.label',
+  {
+    defaultMessage: 'Login path',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_LOGIN_PATH_MESSAGE = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.loginPath.message',
+  {
+    defaultMessage: 'The login path must be an absolute path, without a query or fragment.',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_TOKEN_HEADER_LABEL = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.tokenHeader.label',
+  {
+    defaultMessage: 'Token header',
+  }
+);
+
+export const BASIC_LOGIN_HEADER_TOKEN_AUTH_TOKEN_HEADER_MESSAGE = i18n.translate(
+  'connectorSpecs.basicLoginHeaderTokenAuth.tokenHeader.message',
+  {
+    defaultMessage: 'The token header must be an HTTP header name.',
+  }
+);
 
 export const BEARER_WITH_TLS_AUTH_CA_LABEL = i18n.translate(
   'connectorSpecs.bearerWithTlsAuth.ca.label',

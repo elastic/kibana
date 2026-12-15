@@ -20,7 +20,12 @@ import type {
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { Pipeline } from '@kbn/ingest-pipelines-plugin/common/types';
 import type { estypes } from '@elastic/elasticsearch';
-import type { IntegrationAttributes, DataStreamAttributes } from './schemas/types';
+import type {
+  IntegrationAttributes,
+  DataStreamAttributes,
+  FieldTypeOverride,
+  ApprovedFieldType,
+} from './schemas/types';
 import {
   DATA_STREAM_SAVED_OBJECT_TYPE,
   INTEGRATION_SAVED_OBJECT_TYPE,
@@ -44,9 +49,14 @@ export interface FieldMappingEntry {
 export interface UpdateDataStreamParams {
   integrationId: string;
   dataStreamId: string;
+  expectedVersion?: string;
   ingestPipeline?: Pipeline;
   pipelineDocs?: Array<NonNullable<estypes.IngestSimulateDocumentResult['doc']>['_source']>;
   fieldMapping?: FieldMappingEntry[];
+  /** Only used when `ingestPipeline` is set; omitting it clears stored field type edits. */
+  fieldTypeOverrides?: FieldTypeOverride[];
+  /** Left unchanged when omitted. */
+  approvedFieldTypes?: ApprovedFieldType[];
   status: keyof typeof TASK_STATUSES;
 }
 
@@ -104,6 +114,38 @@ export class AutomaticImportSavedObjectService {
 
       this.logger.error(`Failed to create integration: ${error}`);
       throw error;
+    }
+  }
+
+  /**
+   * Updates an integration from a fresh read, checked against the version it read. Retries when
+   * another write lands in between. `update` returns undefined to skip the write.
+   */
+  public async updateIntegrationAttributes(
+    integrationId: string,
+    update: (current: IntegrationAttributes) => IntegrationAttributes | undefined
+  ): Promise<void> {
+    const maxAttempts = 3;
+    for (let attempt = 1; ; attempt++) {
+      const { attributes, version } = await this.savedObjectsClient.get<IntegrationAttributes>(
+        INTEGRATION_SAVED_OBJECT_TYPE,
+        integrationId
+      );
+      const updated = update(attributes);
+      if (!updated) return;
+      try {
+        await this.savedObjectsClient.update<IntegrationAttributes>(
+          INTEGRATION_SAVED_OBJECT_TYPE,
+          integrationId,
+          updated,
+          { version }
+        );
+        return;
+      } catch (error) {
+        if (!SavedObjectsErrorHelpers.isConflictError(error) || attempt === maxAttempts) {
+          throw error;
+        }
+      }
     }
   }
 
@@ -180,6 +222,19 @@ export class AutomaticImportSavedObjectService {
       this.logger.error(`Failed to get integration ${integrationId}: ${error}`);
       throw error;
     }
+  }
+
+  /**
+   * Get an integration with its saved object version, for writes that must not overwrite a
+   * change made after the read.
+   */
+  public async getIntegrationSavedObject(
+    integrationId: string
+  ): Promise<SavedObject<IntegrationAttributes>> {
+    return this.savedObjectsClient.get<IntegrationAttributes>(
+      INTEGRATION_SAVED_OBJECT_TYPE,
+      integrationId
+    );
   }
 
   /**
@@ -482,16 +537,25 @@ export class AutomaticImportSavedObjectService {
   public async getAllDataStreams(integrationId: string): Promise<DataStreamAttributes[]> {
     try {
       this.logger.debug('Getting all data streams');
-      const dataStreamsResponse: SavedObjectsFindResponse<DataStreamAttributes> =
-        await this.savedObjectsClient.find<DataStreamAttributes>({
-          type: DATA_STREAM_SAVED_OBJECT_TYPE,
-          filter: `${DATA_STREAM_SAVED_OBJECT_TYPE}.attributes.integration_id: ${JSON.stringify(
-            integrationId
-          )}`,
-          sortField: 'updated_at',
-          sortOrder: 'desc',
-        });
-      return dataStreamsResponse.saved_objects.map((dataStream) => dataStream.attributes);
+      // Read every page: approval stamps and checks all of an integration's data streams.
+      const perPage = 100;
+      const dataStreams: DataStreamAttributes[] = [];
+      for (let page = 1; ; page++) {
+        const dataStreamsResponse: SavedObjectsFindResponse<DataStreamAttributes> =
+          await this.savedObjectsClient.find<DataStreamAttributes>({
+            type: DATA_STREAM_SAVED_OBJECT_TYPE,
+            filter: `${DATA_STREAM_SAVED_OBJECT_TYPE}.attributes.integration_id: ${JSON.stringify(
+              integrationId
+            )}`,
+            sortField: 'updated_at',
+            sortOrder: 'desc',
+            page,
+            perPage,
+          });
+        const { saved_objects: savedObjects, total } = dataStreamsResponse;
+        dataStreams.push(...savedObjects.map((dataStream) => dataStream.attributes));
+        if (savedObjects.length < perPage || dataStreams.length >= total) return dataStreams;
+      }
     } catch (error) {
       this.logger.error(`Failed to get all data streams: ${error}`);
       throw error;
@@ -556,6 +620,26 @@ export class AutomaticImportSavedObjectService {
       this.logger.error(`Failed to update data stream ${dataStreamId} status: ${error}`);
       throw error;
     }
+  }
+
+  /** Stores the field types that an approval shipped for a data stream. Returns the new version. */
+  public async updateDataStreamApprovedFieldTypes(
+    dataStreamId: string,
+    integrationId: string,
+    approvedFieldTypes: ApprovedFieldType[],
+    expectedVersion: string
+  ): Promise<string | undefined> {
+    const compositeId = this.getDataStreamCompositeId(integrationId, dataStreamId);
+    const updatedAttributes: Partial<DataStreamAttributes> = {
+      approved_field_types: approvedFieldTypes,
+    };
+    const { version } = await this.savedObjectsClient.update(
+      DATA_STREAM_SAVED_OBJECT_TYPE,
+      compositeId,
+      updatedAttributes,
+      { version: expectedVersion }
+    );
+    return version;
   }
 
   /**
@@ -646,6 +730,9 @@ export class AutomaticImportSavedObjectService {
           job_type: jobType,
           status: TASK_STATUSES.pending,
         },
+        // Reanalysis can't be undone, so the old edits and approval go right away.
+        field_type_overrides: [],
+        approved_field_types: [],
       };
 
       await this.savedObjectsClient.update(
@@ -669,8 +756,17 @@ export class AutomaticImportSavedObjectService {
       throw new Error('Task was cancelled');
     }
 
-    const { integrationId, dataStreamId, ingestPipeline, pipelineDocs, fieldMapping, status } =
-      updateDataStreamParams;
+    const {
+      integrationId,
+      dataStreamId,
+      expectedVersion,
+      ingestPipeline,
+      pipelineDocs,
+      fieldMapping,
+      fieldTypeOverrides,
+      approvedFieldTypes,
+      status,
+    } = updateDataStreamParams;
 
     if (!integrationId) {
       throw new Error('Integration ID is required');
@@ -700,6 +796,9 @@ export class AutomaticImportSavedObjectService {
 
       const updatedDataStreamData: DataStreamAttributes = {
         ...dataStream.attributes,
+        // Reanalysis omits edits and intentionally resets them with the generated results.
+        ...(ingestPipeline ? { field_type_overrides: fieldTypeOverrides ?? [] } : {}),
+        ...(approvedFieldTypes ? { approved_field_types: approvedFieldTypes } : {}),
         result: updatedResult,
         job_info: {
           ...dataStream.attributes.job_info,
@@ -712,7 +811,8 @@ export class AutomaticImportSavedObjectService {
       await this.savedObjectsClient.update(
         DATA_STREAM_SAVED_OBJECT_TYPE,
         compositeId,
-        updatedDataStreamData
+        updatedDataStreamData,
+        expectedVersion ? { version: expectedVersion } : undefined
       );
     } catch (error) {
       this.logger.error(`Failed to update data stream ${dataStreamId}: ${error}`);
