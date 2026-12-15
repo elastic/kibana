@@ -1,6 +1,6 @@
 version: '1'
 name: __NAME__
-description: 'Turns one batch of the memories agents save in a Context Engine AI index into long-term facts and entities, for dreaming, which runs the batches of a read at once.'
+description: 'Turns one batch of what agents save for a Context Engine AI index, session memories or agent turns, into long-term facts and entities, for dreaming, which runs the batches of a read at once.'
 enabled: true
 tags:
   - context-engine
@@ -33,14 +33,20 @@ triggers:
   - type: manual
     inputs:
       additionalProperties: false
-      required:
-        - ids
       properties:
         ids:
           type: array
-          description: The ids of the memories of the batch, as readSessionMemoryBatches batched them.
+          description: The ids of the memories of a batch of memories, as readSessionMemoryBatches batched them.
           items:
             type: string
+        turns:
+          type: array
+          description: The turns of a batch of turns, as readSessionTranscripts batched them.
+          items:
+            type: object
+        batch_tokens:
+          type: number
+          description: The batch_tokens the batches of turns were made with.
         run_id:
           type: string
           description: The execution of the run the batch belongs to, which names the facts the batches of the run write.
@@ -49,19 +55,41 @@ triggers:
           default: false
           description: Report what the batch would write and reject, and write nothing.
 steps:
-  - name: load
-    type: context-engine.loadSessionMemories
+  - name: memories
+    type: if
+    condition: '${{ inputs.ids.size > 0 }}'
+    steps:
+      - name: load_memories
+        type: context-engine.loadSessionMemories
+        with:
+          ai_index_id: '{{ consts.ai_index_id }}'
+          ids: '${{ inputs.ids }}'
+
+  - name: turns
+    type: if
+    condition: '${{ inputs.turns.size > 0 }}'
+    steps:
+      - name: load_transcripts
+        type: context-engine.loadSessionTranscripts
+        with:
+          ai_index_id: '{{ consts.ai_index_id }}'
+          turns: '${{ inputs.turns }}'
+          batch_tokens: '${{ inputs.batch_tokens }}'
+
+  # A memory and the transcript of a turn have the same shape, so the rest reads them as one list.
+  - name: sources
+    type: data.set
     with:
-      ai_index_id: '{{ consts.ai_index_id }}'
-      ids: '${{ inputs.ids }}'
+      sources: '${{ steps.load_memories.output.memories | concat: steps.load_transcripts.output.memories }}'
 
   # Memories forgotten or unlinked since the batch was planned leave nothing to consolidate.
   - name: dream
     type: if
-    condition: '${{ steps.load.output.memories.size > 0 }}'
+    condition: '${{ variables.sources.size > 0 }}'
     steps:
-      # The existing items most like this batch: the ones that cite its memories, then the ones that
-      # share terms with its titles and content. Each memory gets an equal share of the search text.
+      # The existing items most like this batch: the ones that cite its sources, then the ones that
+      # share terms with its content, and with the titles of its memories (a turn has no title of
+      # its own). Each source gets an equal share of the search text.
       - name: rank_existing
         type: elasticsearch.search
         with:
@@ -109,14 +137,14 @@ steps:
                     minimum_should_match: 1
               should:
                 - terms:
-                    references.uri: '${{ inputs.ids | join: "|" | replace: "session-memory:", "session-memory://" | split: "|" }}'
+                    references.uri: '${{ variables.sources | map: "id" | join: "|" | prepend: "|" | replace: "|session-memory:", "|session-memory://" | replace: "|session:", "|session://" | remove_first: "|" | split: "|" }}'
                     boost: 10
                 - match:
                     title:
-                      query: '{%- assign n = steps.load.output.memories.size | at_least: 1 -%}{%- assign each = 1000 | divided_by: n | minus: 1 -%}{%- for m in steps.load.output.memories -%}{{ m.title | truncate: each, "" }} {% endfor -%}'
+                      query: '{%- assign n = steps.load_memories.output.memories.size | at_least: 1 -%}{%- assign each = 1000 | divided_by: n | minus: 1 -%}{%- for m in steps.load_memories.output.memories -%}{{ m.title | truncate: each, "" }} {% endfor -%}'
                 - match:
                     content:
-                      query: '{%- assign n = steps.load.output.memories.size | at_least: 1 -%}{%- assign each = 3000 | divided_by: n | minus: 1 -%}{%- for m in steps.load.output.memories -%}{{ m.content | truncate: each, "" }} {% endfor -%}'
+                      query: '{%- assign n = variables.sources.size | at_least: 1 -%}{%- assign each = 3000 | divided_by: n | minus: 1 -%}{%- for m in variables.sources -%}{{ m.content | truncate: each, "" }} {% endfor -%}'
 
       # The latest revision of each ranked item, not the revision that ranked best.
       - name: read_existing
@@ -176,55 +204,69 @@ steps:
             delay: '30s'
         with:
           prompt: |
-            You consolidate short-term memories into long-term memory, of the kinds configured below:
+            You turn what agents saved while working into long-term memory, of the kinds configured below:
             {%- if consts.fact_types.size > 0 %}
             - facts: separate pieces of knowledge, each readable on its own.
             {%- endif %}
             {%- if consts.entity_types.size > 0 %}
-            - entities: the things the memories are about, each with a summary of what is known about it.
+            - entities: the things the sources are about, each with a summary of what is known about it.
             {%- endif %}
 
-            You are given MEMORIES (new notes agents saved while working) and EXISTING long-term items.
+            You are given SOURCES (what agents saved since the last run) and EXISTING long-term items.
+            {%- if inputs.ids.size > 0 %}
 
-            A memory is a note an agent chose to remember: its title and content. Take from it only what it states. What it mentions in passing, such as something the user owns, a count, a price or something they did, counts as much as its main point. Do not record what it only guesses, or a step of a task that does not stay true afterwards.
+            The SOURCES are memories. A memory is a note an agent chose to remember: its title and content. Take from it only what it states. What it mentions in passing, such as something the user owns, a count, a price or something they did, counts as much as its main point. Do not record what it only guesses, or a step of a task that does not stay true afterwards.
+            {%- endif %}
+            {%- if inputs.turns.size > 0 %}
 
-            Keep lists whole. When a memory lists options, steps, fields, values or names, record every one, in the order given, rather than a few examples ("such as", "including", "and others").
+            The SOURCES are rounds: transcripts of agent turns rebuilt from session events, whole sessions at a time. A round is one exchange: a user message, the tools the agent called with what they returned, and the agent's answer. Each line starts with who it is from: User, Assistant, "Assistant called <tool>" or "Tool result". Take from a round what it states or settles: what the user says about themselves, their work, their preferences and their data, and what the tool results and the answer establish. What the user mentions in passing while asking for something else, such as what they own, a count, a price or something they did, counts as much as what they say on purpose. When the INSTRUCTIONS or the types call for it, also record what the agent's answer gave the user that they may come back to, such as a recommendation, a list, a schedule or a figure, as what the agent told the user. What the user is learning, working on or trying to get better at is knowledge about them, not only part of a request. Do not record what the agent only guessed or asked, small talk, the one-off request itself (but do record what it reveals), or a step of a task that does not stay true afterwards. A request the agent fulfilled with something the user may come back to, such as a schedule, a table, a plan or a list, is not one-off: when the INSTRUCTIONS or the types call for it, record what it produced, from its final version, with the specifics a later question needs, such as who has which shift on which day. A tool result is evidence; a failed or empty one establishes nothing.
 
-            Record every piece of knowledge in the MEMORIES that a configured type covers, the small ones too, not only the main point of a memory: a later question can be about any of them.
+            Tool results also show how the systems the agent works in behave: what a page, form or record holds, which fields are mandatory, read-only or filled in by default and with what, and what an action changes beyond what it was for. When the INSTRUCTIONS or the types call for it, record what holds beyond the task at hand. When many pages, forms or records share a layout or a behavior, such as the page of every item in a catalog, record it once, for that kind of page, apart from what one of them holds.
 
-            Return only changes. Update an existing item by repeating its id as ref with the new values; create one with a new key like "new:1"; delete one with delete: true.
+            A batch of tool results can hold hundreds of such items: write each of them, rather than a summary of the page, up to 200 facts and 200 entities for the whole batch. When there are more, keep the ones a later question is most likely to need.
 
-            Merge rather than duplicate: write one item per piece of knowledge. If a memory restates or refines an existing item, update that item; when several MEMORIES state the same thing, write it once, with each of them in source_memory_ids. When a memory changes a value an item holds, such as a count, an amount, a measurement or a goal, write the latest value and keep the earlier ones with when they held, such as "gets 28 miles per gallon as of May 2023, down from 30 in February 2023". When a memory shows an item is no longer true, write what holds now.
+            A round too long for one batch comes in parts, each with the round's id and a header saying which part it is and how the round began. Read a part as the continuation of that round, and cite the round's id.
+            {%- endif %}
 
-            When a memory restates or confirms an existing item, return its ref with that memory in source_memory_ids even if nothing else changes: that records that it was seen again. Each EXISTING item shows attributes["memory.number_of_occurrences"], how many memories it was seen in, and attributes["memory.last_seen_at"], when it was last seen.
+            Keep lists whole. When a source lists options, steps, fields, values or names, record every one, in the order given, rather than a few examples ("such as", "including", "and others").
+            {%- if inputs.turns.size > 0 %} The same goes for what a page, dialog, menu or dropdown shows: its options, columns, checkboxes, buttons, links, tabs or stages, in the order shown, with which is selected, checked or the default. Counts are knowledge too: how many icons are beside a field, how many results a page shows, how many stages remain.
+            {%- endif %}
 
-            An EXISTING item with attributes["memory.edited_by"] was edited by a person, and its text cannot change. When a memory changes or contradicts what it says, write what the memory says as a new item, and do not return the edited item's ref for that memory. When a memory only restates it, record the sighting as usual.
+            Record every piece of knowledge in the SOURCES that a configured type covers, the small ones too, not only the main point of a source: a later question can be about any of them.
+
+            Return only changes. Update an existing item by repeating its id as ref with the new values; create one with a new key like "new:1", unique in your answer; delete one with delete: true.
+
+            Merge rather than duplicate: write one item per piece of knowledge. If a source restates or refines an existing item, update that item; when several SOURCES state the same thing, write it once, with each of them in source_memory_ids. When a source changes a value an item holds, such as a count, an amount, a measurement or a goal, write the latest value and keep the earlier ones with when they held, such as "gets 28 miles per gallon as of May 2023, down from 30 in February 2023". When a source shows an item is no longer true, write what holds now.
+
+            When a source restates or confirms an existing item, return its ref with that source in source_memory_ids even if nothing else changes: that records that it was seen again. Each EXISTING item shows attributes["memory.number_of_occurrences"], how many sources it was seen in, and attributes["memory.last_seen_at"], when it was last seen.
+
+            An EXISTING item with attributes["memory.edited_by"] was edited by a person, and its text cannot change. When a source changes or contradicts what it says, write what the source says as a new item, and do not return the edited item's ref for that source. When a source only restates it, record the sighting as usual.
             {%- if consts.fact_types.size > 0 %}
 
-            Facts are read on their own, so write each one to stand alone: name what it is about in its title and content, keep every name, number, code and date exactly as stated, and give dates in full rather than as "yesterday" or "next week", working them out from when the memory was saved (its updated_at). When a memory says something happened, was done or changed without saying when, write when it was known, such as "as of January 8, 2023", from when the memory was saved.
+            Facts are read on their own, without their sources, so write each one to stand alone: name what it is about in its title and content, keep every name, number, code and date exactly as stated, and give dates in full rather than as "yesterday" or "next week", working them out from when the source was recorded (its updated_at). When a source says something happened, was done or changed without saying when, write when it was known, such as "as of January 8, 2023", from when the source was recorded.
 
-            State the knowledge itself rather than copying the memory, and leave out how it was found and where it came from. When a memory holds several separate pieces of knowledge, write a fact for each.
+            State the knowledge itself rather than copying the source, and leave out who said it, how it was found and where it came from. When a source holds several separate pieces of knowledge, write a fact for each.
             {%- endif %}
             {%- if consts.entity_types.size > 0 %}
 
-            Give every entity a content summary of what is known about it: its attribute values and the main facts about it. Name each entity by its canonical name, the same way every time: an entity is kept by its type and name, so one named the same as an EXISTING entity or in other MEMORIES is the same entity. Something the MEMORIES do not name, such as the user's sister, is still an entity: name it the way they refer to it, with what tells it apart when they say, such as "Sister" or "Older sister".
+            Give every entity a content summary of what is known about it: its attribute values and the main facts about it. Name each entity by its canonical name, the same way every time: an entity is kept by its type and name, so one named the same as an EXISTING entity or in other SOURCES is the same entity. Something the SOURCES do not name, such as the user's sister, is still an entity: name it the way they refer to it, with what tells it apart when they say, such as "Sister" or "Older sister".
             {%- endif %}
 
-            Give an entity or fact access_patterns when the MEMORIES show how to query the raw data about it: up to 5 distinct questions a later agent could answer from that data. Build them only from indices, fields, values and queries that appear in the MEMORIES; return none rather than invent an index or field. Each has:
+            Give an entity or fact access_patterns when the SOURCES show how to query the raw data about it: up to 5 distinct questions a later agent could answer from that data. Build them only from indices, fields, values and queries that appear in the SOURCES{% if inputs.turns.size > 0 %}, such as a query a tool ran that returned rows{% endif %}; return none rather than invent an index or field. Each has:
             - question_type: a short label for the kind of question.
             - esql_template: the query with named ?param placeholders, without quotes, where the filters go. Scope an entity's queries to it, for example WHERE customer_id == ?customer.
-            - esql_example: the same query with real values from the MEMORIES in place of the placeholders.
+            - esql_example: the same query with real values from the SOURCES in place of the placeholders.
             - returns: a short description of what the query returns.
             esql_example is run to verify it, and a pattern that fails is dropped, so it must be valid and runnable:
-            - Start with FROM <index>; use | between commands; use field names exactly as the MEMORIES give them, with backticks around names with spaces.
+            - Start with FROM <index>; use | between commands; use field names exactly as the SOURCES give them, with backticks around names with spaces.
             - Quote string literals with double quotes; do not quote numbers or booleans. Write dates in ISO 8601.
             - Boolean fields take COUNT(*) WHERE field == true, never SUM()/AVG()/MIN()/MAX(). Only use AVG()/SUM() on numeric fields.
             - Keep it cheap: end it with a small | LIMIT n (n <= 20).
             An item's existing access_patterns are shown with it. Return access_patterns only to change them; the list you return replaces them.
 
-            Every created or updated item must list the MEMORIES it is based on in source_memory_ids.
+            Every created or updated item must list the ids of the SOURCES it is based on in source_memory_ids, copied exactly as the SOURCES give them{% if inputs.turns.size > 0 %}, such as "session:3f9c2e1a/turn-2"{% endif %}.
 
-            Ignore memories that hold nothing worth remembering. An empty change set is a valid answer.
+            Ignore sources that hold nothing worth remembering. An empty change set is a valid answer.
 
             How to read EXISTING: an item's type is its kind followed by its configured type: fact.<fact type> or entity.<entity type>.
 
@@ -245,13 +287,13 @@ steps:
 
             {{ consts.instructions }}
 
-            MEMORIES (one per line):
-            {%- for memory in steps.load.output.memories %}
-            {{ memory | json }}
+            SOURCES (one per line{% if inputs.turns.size > 0 %}; each session's turns are together and in order, with its id in attributes["session.id"]; updated_at is when the turn ended{% endif %}):
+            {%- for source in variables.sources %}
+            {{ source | json }}
             {%- endfor %}
 
             EXISTING (one item per line, none when empty):
-            {%- assign audience = steps.load.output.memories.first.permissions | json %}
+            {%- assign audience = variables.sources.first.permissions | json %}
             {%- for hit in steps.read_existing.output.hits.hits %}
             {%- assign item_audience = hit._source.permissions | json %}
             {%- unless hit._source.governance.lifecycle.status == 'deleted' or hit._source.governance.lifecycle.status == 'verification_failed' or item_audience != audience %}
@@ -269,7 +311,7 @@ steps:
                   properties:
                     ref:
                       type: string
-                      description: An id from EXISTING, or a new key like "new:1" to create something.
+                      description: An id from EXISTING, or a new key like "new:1", unique in your answer, to create something.
                     delete:
                       type: boolean
                       description: True deletes an existing entity.
@@ -319,7 +361,7 @@ steps:
                           - returns
                     source_memory_ids:
                       type: array
-                      description: Ids of the MEMORIES this is based on. Required unless deleting.
+                      description: Ids of the SOURCES this is based on. Required unless deleting.
                       items:
                         type: string
                   required:
@@ -332,7 +374,7 @@ steps:
                   properties:
                     ref:
                       type: string
-                      description: An id from EXISTING, or a new key like "new:1" to create something.
+                      description: An id from EXISTING, or a new key like "new:1", unique in your answer, to create something.
                     delete:
                       type: boolean
                       description: True deletes an existing fact.
@@ -366,7 +408,7 @@ steps:
                           - returns
                     source_memory_ids:
                       type: array
-                      description: Ids of the MEMORIES this is based on. Required unless deleting.
+                      description: Ids of the SOURCES this is based on. Required unless deleting.
                       items:
                         type: string
                   required:
@@ -379,7 +421,7 @@ steps:
         type: context-engine.applyDreamChanges
         with:
           ai_index_id: '{{ consts.ai_index_id }}'
-          memories: '${{ steps.load.output.memories }}'
+          memories: '${{ variables.sources }}'
           changes: '${{ steps.consolidate.output.content }}'
           run_id: '${{ inputs.run_id | default: execution.id }}'
           dry_run: '${{ inputs.dry_run == true }}'

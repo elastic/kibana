@@ -9,7 +9,6 @@ import {
   CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
   CONTEXT_ENGINE_FEEDBACK_ANALYSIS_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import {
   conflictSettingsOf,
@@ -166,10 +165,11 @@ describe('isDreamingAutomation', () => {
 
   it('matches the workflows dreaming attaches to an AI index', () => {
     expect(isDreamingAutomation(workflow(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID))).toBe(true);
-    expect(isDreamingAutomation(workflow(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID))).toBe(
-      true
-    );
     expect(isDreamingAutomation(workflow(CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID))).toBe(true);
+  });
+
+  it('matches the transcript dreaming workflow an AI index can still list', () => {
+    expect(isDreamingAutomation(workflow('system-context-engine-transcript-dreaming'))).toBe(true);
   });
 
   it('does not match other workflows', () => {

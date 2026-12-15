@@ -181,7 +181,7 @@ export const dreamingConfigSchema = schema.object(
         max: MAX_TRANSCRIPT_SETTLE_MINUTES,
         validate: validateWholeNumber,
         meta: {
-          description: `How many minutes transcript dreaming leaves events it has just saved for the next run, so a turn still running is not read half way. Defaults to ${DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.`,
+          description: `How many minutes dreaming leaves events it has just saved for the next run, so a turn still running is not read half way. Defaults to ${DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.`,
         },
       })
     ),

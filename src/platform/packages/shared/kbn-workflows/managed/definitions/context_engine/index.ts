@@ -9,8 +9,6 @@
 
 import DREAMING_YAML from './dreaming.yaml';
 import DREAMING_BATCH_YAML from './dreaming_batch.yaml';
-import TRANSCRIPT_DREAMING_YAML from './dreaming_transcripts.yaml';
-import TRANSCRIPT_DREAMING_BATCH_YAML from './dreaming_transcripts_batch.yaml';
 import FEEDBACK_ANALYSIS_YAML from './feedback_analysis.yaml';
 import MAINTENANCE_YAML from './maintenance.yaml';
 import RELATIONSHIPS_YAML from './relationships.yaml';
@@ -70,8 +68,8 @@ export interface ContextEngineDreamingWorkflowTemplateValues extends ManagedWork
   /** The AI connector id; empty for Context Engine's default model. */
   connectorId: string;
   /**
-   * Minutes the transcript read leaves recently saved events for the next run. Only transcript
-   * dreaming uses it; when missing, it is {@link DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.
+   * Minutes the transcript read leaves recently saved events for the next run. Only dreaming uses
+   * it; when missing, it is {@link DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.
    */
   settleMinutes?: number;
   instructions: string;
@@ -101,11 +99,14 @@ const renderJsonTemplate = (template: string, values: Record<string, unknown>): 
 export const memoryConcurrencyKeyFor = (instanceKey: string): string =>
   `context-engine-memory-${instanceKey}`;
 
-/** Consolidates the session memories of one AI index into long-term facts and entities. */
+/**
+ * Consolidates what agents saved for one AI index, their session memories and the conversations
+ * saved as session events, into long-term facts and entities.
+ */
 export const CONTEXT_ENGINE_DREAMING_WORKFLOW = {
   id: CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 12,
+  version: 13,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(DREAMING_YAML, {
@@ -113,6 +114,7 @@ export const CONTEXT_ENGINE_DREAMING_WORKFLOW = {
       __AI_INDEX_ID__: values.aiIndexId,
       __CONCURRENCY_KEY__: memoryConcurrencyKeyFor(values.instanceKey),
       __INTERVAL_MINUTES__: values.intervalMinutes,
+      __SETTLE_MINUTES__: values.settleMinutes ?? DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
       __BATCH_WORKFLOW_ID__: `${CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID}-${values.instanceKey}`,
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
@@ -125,13 +127,13 @@ export type ContextEngineDreamingBatchWorkflowTemplateValues =
   ContextEngineDreamingWorkflowTemplateValues;
 
 /**
- * Consolidates one batch of memories into long-term facts and entities, against the existing ones
- * most like the batch.
+ * Consolidates one batch of memories or agent turns into long-term facts and entities, against the
+ * existing ones most like the batch.
  */
 export const CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW = {
   id: CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 2,
+  version: 3,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(DREAMING_BATCH_YAML, {
@@ -145,62 +147,6 @@ export const CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW = {
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
 } as const satisfies ManagedWorkflowDefinition<ContextEngineDreamingBatchWorkflowTemplateValues>;
-
-export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID =
-  'system-context-engine-transcript-dreaming';
-
-/** The same config as dreaming, which transcript dreaming runs alongside on the same schedule. */
-export type ContextEngineTranscriptDreamingWorkflowTemplateValues =
-  ContextEngineDreamingWorkflowTemplateValues;
-
-/**
- * Extracts long-term facts and entities from the agent conversations saved as session events for
- * one AI index.
- */
-export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW = {
-  id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
-  pluginId: 'contextEngine',
-  version: 11,
-  billable: false,
-  yamlTemplate: (values) =>
-    renderJsonTemplate(TRANSCRIPT_DREAMING_YAML, {
-      __NAME__: `Transcript dreaming: ${values.aiIndexId}`,
-      __AI_INDEX_ID__: values.aiIndexId,
-      __CONCURRENCY_KEY__: memoryConcurrencyKeyFor(values.instanceKey),
-      __INTERVAL_MINUTES__: values.intervalMinutes,
-      __SETTLE_MINUTES__: values.settleMinutes ?? DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
-      __BATCH_WORKFLOW_ID__: `${CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID}-${values.instanceKey}`,
-    }),
-  management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
-} as const satisfies ManagedWorkflowDefinition<ContextEngineTranscriptDreamingWorkflowTemplateValues>;
-
-export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID =
-  'system-context-engine-transcript-dreaming-batch';
-
-/** The same config as dreaming: a batch is extracted with its types and instructions. */
-export type ContextEngineTranscriptDreamingBatchWorkflowTemplateValues =
-  ContextEngineDreamingWorkflowTemplateValues;
-
-/**
- * Extracts long-term facts and entities from one batch of agent turns, without reading the AI
- * index's existing ones.
- */
-export const CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW = {
-  id: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
-  pluginId: 'contextEngine',
-  version: 8,
-  billable: false,
-  yamlTemplate: (values) =>
-    renderJsonTemplate(TRANSCRIPT_DREAMING_BATCH_YAML, {
-      __NAME__: `Transcript dreaming batch: ${values.aiIndexId}`,
-      __AI_INDEX_ID__: values.aiIndexId,
-      __CONNECTOR_ID__: values.connectorId,
-      __INSTRUCTIONS__: values.instructions,
-      __FACT_TYPES__: values.factTypes,
-      __ENTITY_TYPES__: values.entityTypes,
-    }),
-  management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
-} as const satisfies ManagedWorkflowDefinition<ContextEngineTranscriptDreamingBatchWorkflowTemplateValues>;
 
 export const CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID = 'system-context-engine-relationships';
 

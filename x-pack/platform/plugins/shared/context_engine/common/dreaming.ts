@@ -237,7 +237,7 @@ export interface AiIndexDreamingConfig {
   /** The AI connector dreaming prompts. Missing: Context Engine's default model. */
   connector_id?: string;
   /**
-   * How long, in minutes, transcript dreaming leaves events it has just saved for the next run,
+   * How long, in minutes, dreaming leaves events it has just saved for the next run,
    * so a turn still running is not read half way. 1 to 60. Missing: 5.
    */
   settle_minutes?: number;
@@ -311,6 +311,7 @@ export const isDreamingConfigured = (dreaming: AiIndexDreamingConfig | undefined
 
 const DREAMING_AUTOMATION_WORKFLOW_ID_PREFIXES: readonly string[] = [
   'system-context-engine-dreaming-',
+  // No longer installed: an AI index can still list it, and KIs it wrote still cite it.
   'system-context-engine-transcript-dreaming-',
   'system-context-engine-relationships-',
 ];

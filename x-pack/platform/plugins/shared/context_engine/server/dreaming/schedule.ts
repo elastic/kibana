@@ -13,8 +13,6 @@ import {
   CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import type {
   ContextEngineDreamingWorkflowTemplateValues,
@@ -92,8 +90,8 @@ const isRunInProgressError = (error: unknown): boolean =>
 
 export interface DreamingScheduleService {
   /**
-   * Installs and enables the dreaming and transcript dreaming workflows of an AI index that dreams,
-   * and its maintenance workflow while maintenance is on, and removes them otherwise.
+   * Installs and enables the dreaming workflows of an AI index that dreams, and its maintenance
+   * workflow while maintenance is on, and removes them otherwise.
    */
   reconcile(params: {
     aiIndex: AiIndexItem;
@@ -124,12 +122,15 @@ export interface DreamingScheduleService {
 export const dreamingWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
   `${CONTEXT_ENGINE_DREAMING_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(aiIndexId, spaceId)}`;
 
-/** The id of the transcript dreaming workflow of an AI index. */
-export const transcriptDreamingWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
-  `${CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(
-    aiIndexId,
-    spaceId
-  )}`;
+// Until dreaming read transcripts too, transcript dreaming was a workflow of its own, with its own
+// batch workflow. Neither is installed any more, and the installed ones are removed on start-up.
+const LEGACY_TRANSCRIPT_DREAMING_WORKFLOW_ID = 'system-context-engine-transcript-dreaming';
+const LEGACY_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID =
+  'system-context-engine-transcript-dreaming-batch';
+
+/** The id the transcript dreaming workflow of an AI index had. */
+export const legacyTranscriptDreamingWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
+  `${LEGACY_TRANSCRIPT_DREAMING_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(aiIndexId, spaceId)}`;
 
 /** The id of the workflow dreaming runs each batch of an AI index with. */
 export const dreamingBatchWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
@@ -138,13 +139,6 @@ export const dreamingBatchWorkflowIdFor = (aiIndexId: string, spaceId: string): 
 /** The id of the workflow relationships runs each batch of an AI index with. */
 export const relationshipsBatchWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
   `${CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(
-    aiIndexId,
-    spaceId
-  )}`;
-
-/** The id of the workflow transcript dreaming runs each batch of an AI index with. */
-export const transcriptDreamingBatchWorkflowIdFor = (aiIndexId: string, spaceId: string): string =>
-  `${CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID}-${managedWorkflowIdSuffixFor(
     aiIndexId,
     spaceId
   )}`;
@@ -221,18 +215,6 @@ const DREAMING_WORKFLOWS = [
     attach: true,
   },
   {
-    definitionId: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
-    label: 'the transcript dreaming batch workflow',
-    workflowIdFor: transcriptDreamingBatchWorkflowIdFor,
-    attach: false,
-  },
-  {
-    definitionId: CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
-    label: 'transcript dreaming',
-    workflowIdFor: transcriptDreamingWorkflowIdFor,
-    attach: true,
-  },
-  {
     definitionId: CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
     label: 'the relationships batch workflow',
     workflowIdFor: relationshipsBatchWorkflowIdFor,
@@ -269,13 +251,13 @@ export const attachedDreamingWorkflowIdsFor = (aiIndexId: string, spaceId: strin
     workflowIdFor(aiIndexId, spaceId)
   );
 
-/** Every parent workflow that runs its model calls in a batch workflow of its own. */
+/**
+ * Every parent workflow that runs its model calls in a batch workflow of its own. Transcript
+ * dreaming is kept, so the runs it made still count.
+ */
 const BATCH_DEFINITION_ID_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ...BATCH_DEFINITION_ID_BY_PARENT,
-  [
-    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
-    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
-  ],
+  [LEGACY_TRANSCRIPT_DREAMING_WORKFLOW_ID, LEGACY_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID],
 ];
 
 /**
@@ -490,9 +472,21 @@ export const createDreamingScheduleService = ({
     }
   };
 
+  // The automation outlives the workflow, which is removed on start-up as its definition is gone.
+  const detachLegacyTranscriptDreaming = async (aiIndex: AiIndexItem, spaceId: string) => {
+    const value = legacyTranscriptDreamingWorkflowIdFor(aiIndex.id, spaceId);
+    const isAttached = aiIndex.automations.some(
+      (automation) => automation.type === 'workflow' && automation.value === value
+    );
+    if (isAttached && !aiIndex.managed) {
+      await getAiIndexService().removeAutomation(aiIndex.id, spaceId, { type: 'workflow', value });
+    }
+  };
+
   return {
     async reconcile({ aiIndex, spaceId, request }) {
       const { id: aiIndexId, dreaming } = aiIndex;
+      await detachLegacyTranscriptDreaming(aiIndex, spaceId);
       if (!dreaming || !shouldDream(aiIndex)) {
         for (const workflow of ALL_WORKFLOWS) {
           await detach(workflow, aiIndex, spaceId, request);

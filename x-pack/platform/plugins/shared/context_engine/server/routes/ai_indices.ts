@@ -1363,7 +1363,7 @@ export const registerAiIndexRoutes = ({
       access: 'internal',
       summary: 'Run dreaming workflows for an AI Index now',
       description:
-        'Starts the dreaming, trace dreaming and relationships workflows for an AI Index using its saved configuration. Returns a 404 response while the global memory setting is off.',
+        'Starts the dreaming and relationships workflows for an AI Index using its saved configuration. Returns a 404 response while the global memory setting is off.',
     })
     .addVersion(
       {

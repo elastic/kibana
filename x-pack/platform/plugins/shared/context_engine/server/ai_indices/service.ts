@@ -50,6 +50,7 @@ import type { AiIndexAutomationInterval } from './automation_history';
 import {
   attachedDreamingWorkflowIdsFor,
   dreamingBatchWorkflowPairsFor,
+  legacyTranscriptDreamingWorkflowIdFor,
 } from '../dreaming/schedule';
 import { buildTraceQueries } from './trace_queries';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
@@ -188,9 +189,10 @@ const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[]
   // runs count for it from the start of the window, like an automation with no recorded start.
   const managedDreaming: AiIndexSpendAutomation[] =
     document.managed === true && document.dreaming !== undefined
-      ? attachedDreamingWorkflowIdsFor(document.id, document.space).map(
-          (workflowId): AiIndexSpendAutomation => ({ workflowId })
-        )
+      ? [
+          ...attachedDreamingWorkflowIdsFor(document.id, document.space),
+          legacyTranscriptDreamingWorkflowIdFor(document.id, document.space),
+        ].map((workflowId): AiIndexSpendAutomation => ({ workflowId }))
       : [];
   const history = (document.automation_history ?? []).filter(({ type }) => type === 'workflow');
   const isActive = (workflowId: string) =>

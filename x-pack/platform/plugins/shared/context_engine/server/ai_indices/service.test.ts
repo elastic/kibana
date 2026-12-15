@@ -13,10 +13,9 @@ import {
   attachedDreamingWorkflowIdsFor,
   dreamingBatchWorkflowIdFor,
   dreamingWorkflowIdFor,
+  legacyTranscriptDreamingWorkflowIdFor,
   relationshipsBatchWorkflowIdFor,
   relationshipsWorkflowIdFor,
-  transcriptDreamingBatchWorkflowIdFor,
-  transcriptDreamingWorkflowIdFor,
 } from '../dreaming/schedule';
 import { encodeAfter } from '../dreaming/session_transcripts';
 import { createSpaceDslFilter } from '../utils/space_filter';
@@ -881,9 +880,13 @@ describe('AiIndexService', () => {
           parentId: relationshipsWorkflowIdFor(id, DEFAULT_SPACE),
           batchId: relationshipsBatchWorkflowIdFor(id, DEFAULT_SPACE),
         },
+        // Transcript dreaming is no longer installed, and the runs it made still count.
         {
-          parentId: transcriptDreamingWorkflowIdFor(id, DEFAULT_SPACE),
-          batchId: transcriptDreamingBatchWorkflowIdFor(id, DEFAULT_SPACE),
+          parentId: legacyTranscriptDreamingWorkflowIdFor(id, DEFAULT_SPACE),
+          batchId: legacyTranscriptDreamingWorkflowIdFor(id, DEFAULT_SPACE).replace(
+            'transcript-dreaming-',
+            'transcript-dreaming-batch-'
+          ),
         },
       ];
       const attachedPairs = pairsFor('attached');
