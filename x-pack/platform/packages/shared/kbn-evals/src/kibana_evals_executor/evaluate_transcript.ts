@@ -155,7 +155,19 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
       metadata,
     });
 
+  // A failed run has no final turn or complete conversation to grade.
+  const unavailable = {
+    score: null,
+    label: 'unavailable',
+    explanation: transcript.failure
+      ? `The run failed during ${transcript.failure.phase} before its final turn completed`
+      : 'The run did not complete its final turn',
+  };
+
   if (config.scope === 'conversation') {
+    if (turns.length === 0) {
+      return { name, config, result: unavailable };
+    }
     const result = await runEvaluate({
       input: example.input as TExample['input'],
       output: toConversationOutput(transcript) as TTaskOutput,
@@ -168,11 +180,7 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
   if (config.scope === 'final_turn') {
     const [finalTurn] = turns;
     if (!finalTurn) {
-      return {
-        name,
-        config,
-        result: { score: null, label: 'unavailable', explanation: 'The transcript has no turns' },
-      };
+      return { name, config, result: unavailable };
     }
     return { name, config, result: await evaluateTurn(finalTurn, 'final_turn') };
   }
