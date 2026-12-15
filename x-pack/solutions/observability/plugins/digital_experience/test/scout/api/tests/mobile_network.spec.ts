@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { apiTest, type ApiClientFixture } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import { OTEL_TRACES_INDEX } from '../../../../common/otel_data';
@@ -329,9 +330,9 @@ apiTest.describe('Digital Experience mobile network API', { tag: DIGITAL_EXPERIE
       );
 
       expect(response).toHaveStatusCode(200);
-      // The fixture's spans report no environment, so the picker lists none.
+      // The fixture's spans report no environment, so the picker lists them as not defined.
       expect(response.body as MobileRequestEnvironmentsResponse).toStrictEqual({
-        environments: [],
+        environments: [ENVIRONMENT_NOT_DEFINED_VALUE],
       });
     }
   );
