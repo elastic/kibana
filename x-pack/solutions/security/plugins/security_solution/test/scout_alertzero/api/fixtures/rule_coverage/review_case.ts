@@ -35,7 +35,7 @@ import {
 import { coverageCleanUpSteps } from './cleanup';
 import { COVERAGE_ENTRY_PROPOSAL_TITLE, COVERAGE_REVIEW_WORKFLOW_ID } from './common';
 import { listSpaceRules, type ListedRule } from './results';
-import { ELSER_DOWNLOAD_TIMEOUT_MS, seedCoverageGap } from './seed';
+import { ELSER_DOWNLOAD_TIMEOUT_MS, enableContextEngineInSpace, seedCoverageGap } from './seed';
 
 /** Covers every wait at its full budget, so a slow run fails in a wait and still cleans up. */
 export const COVERAGE_TEST_TIMEOUT_MS =
@@ -77,7 +77,9 @@ export const runScriptedCoverageCase = async (
       reviewWorkflowId: COVERAGE_REVIEW_WORKFLOW_ID,
       entryProposalTitle: COVERAGE_ENTRY_PROPOSAL_TITLE,
       scenario,
-      seed: async () => {
+      seed: async (space) => {
+        // Deleting the space resets the setting.
+        await enableContextEngineInSpace(space);
         const { indicatorId, eventsIndex } = await seedCoverageGap({
           esClient: fixtures.esClient,
           spaceId,

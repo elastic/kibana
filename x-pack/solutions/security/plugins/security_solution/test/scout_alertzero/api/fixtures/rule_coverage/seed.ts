@@ -5,8 +5,10 @@
  * 2.0.
  */
 
+import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import type { EsClient } from '@kbn/scout-security';
-import { pollFor } from '../helpers';
+import { pollFor, spaceUrl } from '../helpers';
+import { expectStatus, type SpaceArgs } from '../review_harness';
 import { GAP_INDICATOR_INDEX } from './common';
 
 export const GAP_PROCESS_NAME = 'ncat';
@@ -23,6 +25,20 @@ export const gapIndicatorId = (name: string): string => `${name}-gap`;
 
 /** Matches `logs-*-*`, so it gets ECS mappings and the worker can read it for the backtest. */
 export const gapEventsIndex = (name: string): string => `logs-${name}-events`;
+
+/** The review marks the gap processed through Context Engine, which is off by default. */
+export const enableContextEngineInSpace = async ({
+  apiClient,
+  headers,
+  spaceId,
+}: SpaceArgs): Promise<void> => {
+  const response = await apiClient.post(spaceUrl('internal/kibana/settings', spaceId), {
+    headers: { ...headers, 'kbn-xsrf': 'true' },
+    responseType: 'json',
+    body: { changes: { [CONTEXT_ENGINE_ENABLED_SETTING_ID]: true } },
+  });
+  expectStatus('Turn on Context Engine in the space', response);
+};
 
 /** Writes a pending coverage gap for the space, as Hunt Watch does, and the events behind it. */
 export const seedCoverageGap = async ({
