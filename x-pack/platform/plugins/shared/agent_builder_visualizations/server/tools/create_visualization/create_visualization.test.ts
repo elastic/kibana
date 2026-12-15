@@ -457,7 +457,11 @@ describe('createVisualizationTool handler', () => {
     });
 
     await runHandler(
-      { query: 'last week', target: attachmentTarget('copy'), time_range: { from: 'now-7d', to: 'now' } },
+      {
+        query: 'last week',
+        target: attachmentTarget('copy'),
+        time_range: { from: 'now-7d', to: 'now' },
+      },
       { attachments }
     );
 
