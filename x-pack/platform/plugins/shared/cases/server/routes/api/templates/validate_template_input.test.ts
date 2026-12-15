@@ -66,3 +66,35 @@ describe('validateTemplateDefinition', () => {
     }
   });
 });
+
+describe('rejectUnknownKeys', () => {
+  const options = { rejectUnknownKeys: true };
+
+  it('drops unknown keys silently by default', () => {
+    expect(validateTemplateStructure('severty: high\nfields: []\n').valid).toBe(true);
+  });
+
+  it('rejects a misspelled top-level key, naming it', () => {
+    const result = validateTemplateStructure('severty: high\nfields: []\n', options);
+    expect(result.valid).toBe(false);
+    if (!result.valid) {
+      expect(result.message).toContain('severty');
+    }
+  });
+
+  it('rejects unknown keys nested inside fields', () => {
+    const definition = yamlStringify({
+      fields: [{ control: 'INPUT_TEXT', name: 'note', type: 'keyword', bogus: true }],
+    });
+    const result = validateTemplateDefinition(definition, options);
+    expect(result.valid).toBe(false);
+    if (!result.valid) {
+      expect(result.message).toContain('fields.0.bogus');
+    }
+  });
+
+  it('accepts a definition with only known keys', () => {
+    const result = validateTemplateDefinition(buildDefinition(['risk_score']), options);
+    expect(result.valid).toBe(true);
+  });
+});
