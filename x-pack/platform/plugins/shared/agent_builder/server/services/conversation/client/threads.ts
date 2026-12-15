@@ -30,7 +30,7 @@ import {
   isThreadStartedEvent,
   isUserMessageEvent,
 } from '@kbn/agent-builder-common';
-import { getThreadPermissions } from '../access_control';
+import { withThreadPermissions } from './converters';
 import { eventsToRounds } from './events_to_rounds';
 import type { ConversationProperties } from './storage';
 import { isReadBy } from './read_by';
@@ -232,20 +232,20 @@ export const toThread = ({
   source: ConversationProperties;
   user: CurrentUser;
   parent: ConversationWithoutRounds;
-}): Thread => {
-  const threadUser = { id: source.user_id, username: source.user_name, type: source.user_type };
-
-  return {
-    id,
-    user: threadUser,
-    title: source.title,
-    created_at: source.created_at,
-    updated_at: source.updated_at,
-    read: isReadBy({ source, user }),
-    permissions: getThreadPermissions({ thread: { user: threadUser }, parent, user }),
-    ...(source.status ? { status: source.status } : {}),
-  };
-};
+}): Thread =>
+  withThreadPermissions({
+    conversation: {
+      id,
+      user: { id: source.user_id, username: source.user_name, type: source.user_type },
+      title: source.title,
+      created_at: source.created_at,
+      updated_at: source.updated_at,
+      read: isReadBy({ source, user }),
+      ...(source.status ? { status: source.status } : {}),
+    },
+    parent,
+    user,
+  });
 
 /** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
 export const toThreadSummary = ({

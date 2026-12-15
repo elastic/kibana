@@ -13,9 +13,9 @@ import {
   type CurrentUser,
 } from '@kbn/agent-builder-common';
 import {
-  getThreadPermissions,
   hasConversationConverseAccess,
   hasConversationDeleteAccess,
+  hasConversationFeedbackAccess,
   hasConversationOwnerAccess,
   hasConversationRenameAccess,
   isConversationMember,
@@ -366,70 +366,25 @@ describe('conversation access control', () => {
     });
   });
 
-  describe('getThreadPermissions', () => {
-    const ownedParent = conversation({ user: { id: user.id, username: user.username } });
-    const otherUsersPublicParent = conversation({
-      access_control: { access_mode: ConversationAccessControlMode.Public, entries: [] },
-    });
-
-    it('grants rename and feedback when the caller owns both parent and thread', () => {
+  describe('hasConversationFeedbackAccess', () => {
+    it('allows the conversation owner to give feedback', () => {
       expect(
-        getThreadPermissions({
-          thread: { user: { id: user.id, username: user.username } },
-          parent: ownedParent,
+        hasConversationFeedbackAccess({
+          conversation: { user: { id: user.id, username: user.username } },
           user,
         })
-      ).toEqual({
-        rename: true,
-        delete: false,
-        update_access_control: false,
-        feedback: true,
-      });
+      ).toBe(true);
     });
 
-    it('grants rename from the parent but denies feedback on another user thread', () => {
+    it('denies feedback access to non-owners, including admins', () => {
       expect(
-        getThreadPermissions({
-          thread: { user: { id: 'other-id', username: 'other' } },
-          parent: ownedParent,
-          user,
-        })
-      ).toEqual({
-        rename: true,
-        delete: false,
-        update_access_control: false,
-        feedback: false,
-      });
-    });
-
-    it('denies rename on another user parent while granting feedback to the thread creator', () => {
-      expect(
-        getThreadPermissions({
-          thread: { user: { id: user.id, username: user.username } },
-          parent: otherUsersPublicParent,
-          user,
-        })
-      ).toEqual({
-        rename: false,
-        delete: false,
-        update_access_control: false,
-        feedback: true,
-      });
-    });
-
-    it('grants rename to an admin on a public parent without granting delete or update_access_control', () => {
-      expect(
-        getThreadPermissions({
-          thread: { user: { id: 'other-id', username: 'other' } },
-          parent: otherUsersPublicParent,
+        hasConversationFeedbackAccess({
+          conversation: conversation({
+            access_control: { access_mode: ConversationAccessControlMode.Public, entries: [] },
+          }),
           user: { ...user, isAdmin: true },
         })
-      ).toEqual({
-        rename: true,
-        delete: false,
-        update_access_control: false,
-        feedback: false,
-      });
+      ).toBe(false);
     });
   });
 });

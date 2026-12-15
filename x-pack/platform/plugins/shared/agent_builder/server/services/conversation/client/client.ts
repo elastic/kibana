@@ -89,6 +89,7 @@ import {
   buildReadAccessFilter,
   hasConversationConverseAccess,
   hasConversationDeleteAccess,
+  hasConversationFeedbackAccess,
   hasConversationOwnerAccess,
   hasConversationRenameAccess,
   hasConversationUpdateAccessControlAccess,
@@ -2238,7 +2239,7 @@ class ConversationClientImpl implements ConversationClient {
 
       case 'feedback':
         allowed =
-          hasConversationOwnerAccess({ conversation, user }) &&
+          hasConversationFeedbackAccess({ conversation, user }) &&
           hasConversationConverseAccess({ conversation: authorizingConversation, user });
         break;
 

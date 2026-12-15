@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-import type {
-  ConversationPermissions,
-  ConversationWithoutRounds,
-  CurrentUser,
-} from '@kbn/agent-builder-common';
+import type { ConversationWithoutRounds, CurrentUser } from '@kbn/agent-builder-common';
 import { isPublicConversation } from '@kbn/agent-builder-common';
 
 export type ConversationAccess =
@@ -87,7 +83,7 @@ export const hasConversationOwnerAccess = ({
   conversation,
   user,
 }: {
-  conversation: ConversationWithoutRounds;
+  conversation: Pick<ConversationWithoutRounds, 'user'>;
   user: CurrentUser;
 }): boolean =>
   isConversationOwner({
@@ -123,20 +119,10 @@ export const hasConversationUpdateAccessControlAccess = ({
   user: CurrentUser;
 }): boolean => hasConversationOwnerAccess({ conversation, user });
 
-export const getThreadPermissions = ({
-  thread,
-  parent,
+export const hasConversationFeedbackAccess = ({
+  conversation,
   user,
 }: {
-  thread: Pick<ConversationWithoutRounds, 'user'>;
-  parent: ConversationWithoutRounds;
+  conversation: Pick<ConversationWithoutRounds, 'user'>;
   user: CurrentUser;
-}): ConversationPermissions => ({
-  rename: hasConversationRenameAccess({ conversation: parent, user }),
-  delete: false,
-  update_access_control: false,
-  feedback: isConversationOwner({
-    owner: { userId: thread.user.id, username: thread.user.username },
-    user,
-  }),
-});
+}): boolean => hasConversationOwnerAccess({ conversation, user });

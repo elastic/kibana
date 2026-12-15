@@ -50,9 +50,8 @@ import type {
   ConversationWithoutRoundsWithPermissions,
 } from '../../../../common/http_api/conversations';
 import {
-  getThreadPermissions,
   hasConversationDeleteAccess,
-  hasConversationOwnerAccess,
+  hasConversationFeedbackAccess,
   hasConversationRenameAccess,
   hasConversationUpdateAccessControlAccess,
 } from '../access_control';
@@ -327,6 +326,24 @@ export const fromEs = (
   return { ...conversation, events };
 };
 
+export const withThreadPermissions = <T extends Pick<ConversationWithoutRounds, 'user'>>({
+  conversation,
+  parent,
+  user,
+}: {
+  conversation: T;
+  parent: ConversationWithoutRounds;
+  user: CurrentUser;
+}): T & { permissions: ConversationPermissions } => ({
+  ...conversation,
+  permissions: {
+    rename: hasConversationRenameAccess({ conversation: parent, user }),
+    delete: false,
+    update_access_control: false,
+    feedback: hasConversationFeedbackAccess({ conversation, user }),
+  },
+});
+
 const withPermissions = <T extends ConversationWithoutRounds>({
   conversation,
   user,
@@ -337,14 +354,11 @@ const withPermissions = <T extends ConversationWithoutRounds>({
   authorizingConversation?: ConversationWithoutRounds;
 }): T & { permissions: ConversationPermissions } => {
   if (isThread(conversation)) {
-    return {
-      ...conversation,
-      permissions: getThreadPermissions({
-        thread: conversation,
-        parent: authorizingConversation,
-        user,
-      }),
-    };
+    return withThreadPermissions({
+      conversation,
+      parent: authorizingConversation,
+      user,
+    });
   }
 
   return {
@@ -353,7 +367,7 @@ const withPermissions = <T extends ConversationWithoutRounds>({
       rename: hasConversationRenameAccess({ conversation: authorizingConversation, user }),
       delete: hasConversationDeleteAccess({ conversation, user }),
       update_access_control: hasConversationUpdateAccessControlAccess({ conversation, user }),
-      feedback: hasConversationOwnerAccess({ conversation, user }),
+      feedback: hasConversationFeedbackAccess({ conversation, user }),
     },
   };
 };
