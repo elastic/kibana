@@ -598,9 +598,13 @@ describe('aiPromptStepDefinition', () => {
           raw: new AIMessage({ content: 'I cannot answer in that format.' }),
         });
 
-        await expect(handler(contextWithSchema)).rejects.toThrow(
-          'The model returned no structured response: it called no tool; text reply: "I cannot answer in that format."'
+        const error = await handler(contextWithSchema).catch((e: Error) => e);
+
+        expect(error).toBeInstanceOf(Error);
+        expect((error as Error).message).toContain(
+          'The model returned no structured response: it called no tool; it replied with 31 characters of text'
         );
+        expect((error as Error).message).not.toContain('I cannot answer');
       });
 
       it('should name the tools a structured reply called instead', async () => {
@@ -667,6 +671,50 @@ describe('aiPromptStepDefinition', () => {
           expect(result.output.content).toEqual({ a: 1 });
           const secondMessages = mockRunnable.invoke.mock.calls[1][0];
           expect(secondMessages[secondMessages.length - 2].content).toBe('{"a":1}}');
+        });
+
+        it('keeps the model output out of a parser failure message', async () => {
+          const text = '{"response":{"secret":"alert data"}}';
+          mockRunnable.invoke.mockRejectedValue(
+            new OutputParserException(`Failed to parse. Text: "${text}". Error: bad`, text)
+          );
+
+          const error = await handler(schemaContext()).catch((e: Error) => e);
+
+          expect((error as Error).message).toContain(
+            `Failed to parse. Text: "<${text.length} characters of model output>". Error: bad`
+          );
+          expect((error as Error).message).not.toContain('alert data');
+          const secondMessages = mockRunnable.invoke.mock.calls[1][0];
+          expect(secondMessages[secondMessages.length - 2].content).toBe(text);
+          expect(secondMessages[secondMessages.length - 1].content).not.toContain('alert data');
+        });
+
+        it('counts a failed attempt whose usage is unknown', async () => {
+          mockRunnable.invoke
+            .mockRejectedValueOnce(new OutputParserException('Failed to parse'))
+            .mockResolvedValueOnce({
+              ...good,
+              raw: {
+                ...good.raw,
+                usage_metadata: { input_tokens: 20, output_tokens: 7, total_tokens: 27 },
+              },
+            });
+
+          const result = await handler(schemaContext());
+
+          expect(result.output.metadata.structuredAttemptsWithoutUsage).toBe(1);
+          expect(result.output.metadata.usage).toMatchObject({ inputTokens: 20, outputTokens: 7 });
+        });
+
+        it('does not add the unknown-usage count when every attempt reported usage', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({ parsed: null, raw: new AIMessage({ content: 'x' }) })
+            .mockResolvedValueOnce(good);
+
+          const result = await handler(schemaContext());
+
+          expect(result.output.metadata).not.toHaveProperty('structuredAttemptsWithoutUsage');
         });
 
         it('adds the failed first attempt token usage to the metadata', async () => {
@@ -757,7 +805,7 @@ describe('aiPromptStepDefinition', () => {
             .mockRejectedValueOnce(new OutputParserException('second failure'));
 
           await expect(handler(schemaContext())).rejects.toThrow(
-            /Attempt 1: .*text reply: "first".*Attempt 2: second failure/
+            /Attempt 1: .*replied with 5 characters of text.*Attempt 2: second failure/
           );
           expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
         });

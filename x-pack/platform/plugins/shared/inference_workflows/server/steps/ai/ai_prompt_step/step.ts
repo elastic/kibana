@@ -89,11 +89,10 @@ const buildMetadata = (
   };
 };
 
-const STRUCTURED_RESPONSE_PREVIEW_LENGTH = 200;
-
 /**
  * Explains why a structured-output reply has no parsed response: which tools the model called and
- * the start of any text it returned instead.
+ * how long its text reply was. The text itself is left out: this message is logged and stored with
+ * the failed step, and the model may echo alert or user data.
  */
 export const describeMissingStructuredResponse = (raw: {
   content?: unknown;
@@ -104,12 +103,15 @@ export const describeMissingStructuredResponse = (raw: {
   const calls = toolNames.length
     ? `it called ${toolNames.join(', ')} instead of extract_structured_response`
     : 'it called no tool';
-  const preview = text
-    ? `; text reply: "${text.slice(0, STRUCTURED_RESPONSE_PREVIEW_LENGTH)}${
-        text.length > STRUCTURED_RESPONSE_PREVIEW_LENGTH ? '…' : ''
-      }"`
-    : '';
-  return `The model returned no structured response: ${calls}${preview}`;
+  const reply = text ? `; it replied with ${text.length} characters of text` : '';
+  return `The model returned no structured response: ${calls}${reply}`;
+};
+
+/** An OutputParserException message with any embedded model output replaced by its length. */
+const describeParserFailure = (error: OutputParserException): string => {
+  const { message, llmOutput } = error;
+  if (!llmOutput || !message.includes(llmOutput)) return message;
+  return message.split(llmOutput).join(`<${llmOutput.length} characters of model output>`);
 };
 
 /** Re-asks after an unusable structured reply. EIS cannot force the tool call, so it is retried. */
@@ -392,12 +394,23 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         let messages: Array<{ role: string; content: string }> = modelInput;
         let invocationResult: Awaited<ReturnType<typeof runnable.invoke>> | undefined;
         const failures: string[] = [];
-        // Token usage of attempts that returned parsed: null; a thrown OutputParserException
-        // carries no message, so that attempt's usage is unavailable.
+        // Token usage of attempts that returned parsed: null. A thrown OutputParserException
+        // carries no message, so that attempt's usage is unknown; it is counted instead, so the
+        // metadata shows that `usage` leaves out a billed attempt.
         let failedUsage: UsageMetadata | undefined;
+        let attemptsWithoutUsage = 0;
         const withFailedUsage = <T extends MessageWithUsage>(raw: T): T => {
-          if (!failedUsage) return raw;
-          return { ...raw, usage_metadata: addUsage(failedUsage, raw.usage_metadata) };
+          const merged = failedUsage
+            ? { ...raw, usage_metadata: addUsage(failedUsage, raw.usage_metadata) }
+            : raw;
+          if (!attemptsWithoutUsage) return merged;
+          return {
+            ...merged,
+            response_metadata: {
+              ...merged.response_metadata,
+              structuredAttemptsWithoutUsage: attemptsWithoutUsage,
+            },
+          };
         };
         for (let attempt = 0; attempt <= STRUCTURED_REASK_RETRIES; attempt++) {
           let previousReply: string;
@@ -419,7 +432,8 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
             if (!(error instanceof OutputParserException) || context.abortSignal?.aborted) {
               throw error;
             }
-            reason = error.message;
+            attemptsWithoutUsage++;
+            reason = describeParserFailure(error);
             previousReply = getParserFailureReply(error);
           }
           failures.push(reason);
