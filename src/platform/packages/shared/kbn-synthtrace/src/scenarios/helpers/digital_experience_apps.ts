@@ -11,20 +11,26 @@ import { v4 as generateUuid } from 'uuid';
 import {
   createSeededRandom,
   edotBrowser,
+  evaluateFeatureFlag,
   GEO_FIELD_NAMES,
+  type BotProfile,
   type BrowserProfileId,
   type EdotBrowserDocument,
   type EdotBrowserClientOptions,
   type GeoFieldNames,
   type EdotBrowserEvent,
   type EdotBrowserExceptionTemplate,
+  type EdotBrowserGeo,
   type EdotBrowserOutage,
   type EdotBrowserPage,
   type EdotBrowserRatedException,
   type EdotBrowserReplayVisit,
   type EdotBrowserRequest,
+  type EdotBrowserResource,
   type EdotBrowserSite,
   type EdotBrowserUser,
+  type FeatureFlag,
+  type FeatureFlagEvaluation,
   type Fields,
   type GeoAudience,
   type HealthProfileName,
@@ -34,6 +40,8 @@ import {
   type Timerange,
 } from '@kbn/synthtrace-client';
 import { DIGITAL_EXPERIENCE_EDGE_CASES } from './digital_experience_edge_cases';
+
+type HealthProfile = (typeof edotBrowser.healthProfiles)[HealthProfileName];
 
 export interface DigitalExperienceEnvironment {
   /** Unset for traffic that reports no environment, like apps that don't set one. */
@@ -58,6 +66,59 @@ export interface DigitalExperienceVersion {
    * CSS selector: a regression of the release, or a bug that it fixed.
    */
   clickExceptions?: Readonly<Record<string, readonly EdotBrowserRatedException[]>>;
+  /**
+   * The release is deployed during the run, at the run's deploy time (see `deploys`): no session runs
+   * it before, and it takes `weightAfterDeploy` of them after.
+   */
+  deployedMidRun?: boolean;
+  /**
+   * The version's share of the sessions once the deploy happened, relative to the other versions'.
+   * Its `weight` when unset.
+   */
+  weightAfterDeploy?: number;
+}
+
+/** What a variant of a feature flag changes in the app for the sessions that get it. */
+export interface DigitalExperienceFlagEffect {
+  /** Resources every full page load loads on top of the site's, like the script of a third party. */
+  resources?: readonly EdotBrowserResource[];
+  /** Uncaught exceptions that clicking an element throws, by the element's CSS selector. */
+  clickExceptions?: Readonly<Record<string, readonly EdotBrowserRatedException[]>>;
+  /** Multiplies the app's LCP. */
+  lcpFactor?: number;
+  /** Multiplies the app's INP. */
+  inpFactor?: number;
+}
+
+/** A feature flag of the app, with what each of its variants changes, if anything. */
+export interface DigitalExperienceFeatureFlag extends FeatureFlag {
+  effects?: Readonly<Record<string, DigitalExperienceFlagEffect>>;
+}
+
+/**
+ * An error that is always there at a low rate on one page and that, once in every period of
+ * `everyHours`, at a time drawn from the seed, escalates to `spikeRate` for `minutes`: a third
+ * party's bad build, or a cache that serves broken data for a while. The page views that start
+ * during the spike throw it at the spike's rate.
+ */
+export interface DigitalExperienceErrorSpike {
+  pagePath: string;
+  /** The exception, with its usual `rate`. */
+  exception: EdotBrowserRatedException;
+  spikeRate: number;
+  everyHours: number;
+  minutes: readonly [min: number, max: number];
+}
+
+/**
+ * A time when most of the app's sessions report nothing, as when a broken deploy of the HTML stops
+ * loading the SDK: once in every period of `everyHours`, at a time drawn from the seed, for
+ * `minutes`, only `remaining` of the sessions show up.
+ */
+export interface DigitalExperienceTrafficDrop {
+  everyHours: number;
+  minutes: readonly [min: number, max: number];
+  remaining: number;
 }
 
 /**
@@ -80,6 +141,12 @@ export interface DigitalExperienceApp {
   versions: readonly [DigitalExperienceVersion, ...DigitalExperienceVersion[]];
   health: HealthProfileName;
   incident?: DigitalExperienceIncident;
+  errorSpike?: DigitalExperienceErrorSpike;
+  trafficDrop?: DigitalExperienceTrafficDrop;
+  /** The app's feature flags, evaluated on every full page load (see `featureFlags`). */
+  featureFlags?: readonly DigitalExperienceFeatureFlag[];
+  /** Sessions a minute of crawlers, scripts and AI agents that run the app's pages (see `bots`). */
+  botSessionsPerMinute?: number;
   sessionsPerMinute: number;
   /** Share of sessions (0 to 1) with a signed-in user; the others are anonymous. */
   signedInRate: number;
@@ -219,7 +286,35 @@ export interface DigitalExperienceScenarioOpts {
    * users, they need sessions: with `withSessionId` off, there are none.
    */
   idleRequests: boolean;
+  /**
+   * Evaluate the apps' feature flags on every full page load, written as OTel
+   * `feature_flag.evaluation` events, and give the sessions of each variant what it changes: a
+   * slower or faster page, a third-party script, an error. A signed-in user keeps their variants
+   * across sessions. Turn off for no flags and no effects.
+   */
+  featureFlags: boolean;
+  /**
+   * Add the sessions of bots that run JavaScript: search engine crawlers, headless browsers of
+   * scripts and AI agents driving a real browser, each with its own behavior, from data centers.
+   * Turn off for real users only.
+   */
+  bots: boolean;
+  /**
+   * Deploy the apps' new releases halfway through the run (30 minutes in when the run has no end),
+   * so their versions appear inside the time range and the errors they bring, fix or bring back
+   * change with them. Turn off to keep the releases that run before the deploy.
+   */
+  deploys: boolean;
+  /**
+   * Share of the sessions (0 to 1) that the SDK keeps, like a session sample rate: the others write
+   * nothing, and the ones kept carry `session.sampling_rate` below 1, from which the backend counts
+   * the sessions they stand for. 1 keeps every session and writes no rate.
+   */
+  sessionSampleRate: number;
 }
+
+/** Options that default when a caller leaves them out, like callers written before them. */
+type RealismOptKey = 'featureFlags' | 'bots' | 'deploys' | 'sessionSampleRate';
 
 const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   withSessionId: true,
@@ -239,6 +334,10 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   signedInRate: undefined,
   frustration: true,
   idleRequests: true,
+  featureFlags: true,
+  bots: true,
+  deploys: true,
+  sessionSampleRate: 1,
 };
 
 export const PRODUCTION_ENVIRONMENT = 'production';
@@ -421,6 +520,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
       {
         version: '4.12.0',
         weight: 55,
+        // Tabs that stayed open since before the deploys
+        weightAfterDeploy: 4,
         // Tabs opened before 4.13.0 shipped ask for a chunk of the cart drawer that is gone
         clickExceptions: {
           '#add-to-cart': [
@@ -441,6 +542,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
       {
         version: '4.13.0',
         weight: 45,
+        weightAfterDeploy: 11,
         // The new size picker leaves the variant unset for products that come in a single size
         clickExceptions: {
           '#add-to-cart': edotBrowser.readPropertyErrors(
@@ -459,8 +561,78 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
           ),
         },
       },
+      {
+        // Deployed during the run: it fixes the size picker, brings back the chunk error of the cart
+        // drawer that 4.13.0 had fixed (a regression), and its new search suggestions throw for
+        // some queries (a new error)
+        version: '4.14.0',
+        weight: 0,
+        deployedMidRun: true,
+        weightAfterDeploy: 85,
+        clickExceptions: {
+          '#add-to-cart': [
+            {
+              type: 'ChunkLoadError',
+              message: `Loading chunk 318 failed.\n(missing: ${STOREFRONT_ORIGIN}/assets/js/chunk-cart-drawer.2b97a0.js)`,
+              rate: 0.08,
+              stacks: [
+                [
+                  { functionName: 'onScriptComplete', file: '/assets/js/vendors-react.9d4e7b.js' },
+                  { functionName: 'async CartDrawer.open' },
+                ],
+              ],
+            },
+          ],
+          '#search': edotBrowser.readPropertyErrors(
+            { variable: 'suggestion', property: 'thumbnailUrl', value: 'null' },
+            {
+              rate: 0.12,
+              stacks: [
+                [
+                  { functionName: 'SuggestionItem' },
+                  { functionName: 'SearchSuggest.renderResults' },
+                  { functionName: 'async SearchSuggest.onInput' },
+                ],
+              ],
+            }
+          ),
+        },
+      },
     ],
     health: 'healthy',
+    featureFlags: [
+      {
+        // A recommendations model under test: its bundle is heavier and its carousel slower to update
+        key: 'recommendations-ml-ranking',
+        provider: 'flagd',
+        variants: [
+          { name: 'control', weight: 50, value: false },
+          { name: 'ml-ranked', weight: 50, value: true },
+        ],
+        effects: {
+          'ml-ranked': {
+            resources: [
+              {
+                path: '/assets/js/chunk-recommendations-ml.a91f0e.js',
+                initiatorType: 'script',
+                sizeBytes: 164_000,
+              },
+            ],
+            inpFactor: 1.2,
+          },
+        },
+      },
+      {
+        // A design test that changes nothing a user could measure
+        key: 'checkout-button-color',
+        provider: 'flagd',
+        variants: [
+          { name: 'blue', weight: 50, value: 'blue' },
+          { name: 'green', weight: 50, value: 'green' },
+        ],
+      },
+    ],
+    botSessionsPerMinute: 0.3,
     incident: {
       url: `${STOREFRONT_ORIGIN}/api/cart/items`,
       failureRate: 0.9,
@@ -544,6 +716,9 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
         {
           path: '/',
           weight: 30,
+          lcpElement: { selector: 'section.hero > img', resource: '/assets/img/hero-autumn.webp' },
+          // The promo strip loads after the hero and pushes the categories down
+          layoutShiftTarget: 'div.promo-strip',
           resources: [
             { path: '/assets/img/hero-autumn.webp', initiatorType: 'img', sizeBytes: 180_000 },
             {
@@ -610,6 +785,12 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
           path: '/products/trail-running-shoes',
           route: PRODUCT_ROUTE,
           weight: 22,
+          lcpElement: {
+            selector: 'div.gallery > img:nth-child(1)',
+            resource: '/assets/img/products/trail-1.webp',
+          },
+          // The reviews widget renders its summary late, above the size picker
+          layoutShiftTarget: 'div.product-info > div.reviews-summary',
           resources: [
             { path: '/assets/img/products/trail-1.webp', initiatorType: 'img', sizeBytes: 120_000 },
             {
@@ -636,6 +817,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
               request: { method: 'POST', url: `${STOREFRONT_ORIGIN}/api/cart/items` },
               weight: 5,
               exceptions: [PRIVATE_BROWSING_STORAGE_ERROR],
+              // Shoppers who can't add to cart go elsewhere
+              abandonRate: 0.35,
             },
             // EDOT Browser only reports dead clicks on clickable-looking elements: the pointer
             // gallery, a reviews link without a handler and a sold-out size
@@ -685,7 +868,14 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
                 slowTail: { rate: 0.6, factor: 6 },
               },
             },
-            { tagName: 'INPUT', cssSelector: '#search', weight: 2 },
+            {
+              tagName: 'INPUT',
+              cssSelector: '#search',
+              weight: 2,
+              // Every key press re-renders the suggestions synchronously
+              inpFactor: 1.8,
+              inpPhases: { inputDelay: 0.2, processing: 0.6, presentation: 0.2 },
+            },
             { tagName: 'DIV', cssSelector: 'ul.results > li:nth-child(1) > div.card', weight: 3 },
           ],
           // Suggestions still in flight are aborted as the shopper types on
@@ -778,6 +968,70 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
       },
     ],
     health: 'erroring',
+    featureFlags: [
+      {
+        // A wallet button that loads a third-party SDK, whose session sometimes expires mid-payment
+        key: 'express-checkout',
+        provider: 'launchdarkly',
+        variants: [
+          { name: 'off', weight: 70, value: false },
+          { name: 'on', weight: 30, value: true },
+        ],
+        effects: {
+          on: {
+            resources: [
+              {
+                path: 'https://pay.example-wallet.com/v2/sdk.js',
+                initiatorType: 'script',
+                sizeBytes: 210_000,
+              },
+            ],
+            clickExceptions: {
+              '#pay-now': [
+                {
+                  type: 'WalletSdkError',
+                  message: 'Wallet session expired before the payment was confirmed',
+                  rate: 0.08,
+                  stacks: [
+                    [
+                      {
+                        functionName: 'WalletSession.confirm',
+                        file: 'https://pay.example-wallet.com/v2/sdk.js',
+                      },
+                      { functionName: 'async ExpressCheckout.pay' },
+                    ],
+                  ],
+                },
+              ],
+            },
+            lcpFactor: 1.1,
+          },
+        },
+      },
+    ],
+    // The payment provider's script ships a bad build now and then, and its mount error escalates
+    errorSpike: {
+      pagePath: '/checkout/payment',
+      exception: {
+        type: 'TypeError',
+        message: "Cannot read properties of undefined (reading 'mount')",
+        rate: 0.01,
+        stacks: [
+          [
+            {
+              functionName: 'PaymentElement.mount',
+              file: 'https://js.example-payments.com/v3/',
+              column: 18342,
+            },
+            { functionName: 'PaymentForm.componentDidMount' },
+          ],
+        ],
+      },
+      spikeRate: 0.45,
+      everyHours: 6,
+      minutes: [30, 60],
+    },
+    botSessionsPerMinute: 0.05,
     incident: {
       url: `${CHECKOUT_ORIGIN}/api/payment`,
       failureRate: 0.85,
@@ -806,6 +1060,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     ],
     site: {
       origin: CHECKOUT_ORIGIN,
+      // Buyers go through the steps in order, and only those who pay see the confirmation
+      journey: ['/checkout/shipping', '/checkout/payment', '/checkout/confirmation'],
       resources: [
         {
           path: '/static/js/checkout.c02e7f.js',
@@ -851,6 +1107,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
       pages: [
         {
           path: '/checkout/shipping',
+          exitTarget: '#continue-to-payment',
           resources: [
             {
               path: '/static/js/chunk-address-autocomplete.4ee6a7.js',
@@ -878,12 +1135,22 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
               weight: 3,
               // It moves on to the payment step
               deadClickRate: 0,
+              abandonRate: 0.5,
             },
-            { tagName: 'INPUT', cssSelector: '#address-line-1', weight: 2 },
+            {
+              tagName: 'INPUT',
+              cssSelector: '#address-line-1',
+              weight: 2,
+              // The address autocomplete filters its suggestions on every key press
+              inpFactor: 1.5,
+            },
           ],
         },
         {
           path: '/checkout/payment',
+          exitTarget: '#pay-now',
+          // The card form's iframe takes its height once it has loaded
+          layoutShiftTarget: 'div.payment-element',
           resources: [
             {
               path: '/static/js/chunk-payment-form.91d0ca.js',
@@ -911,6 +1178,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
                 latencyFactor: 3,
               },
               weight: 4,
+              abandonRate: 0.5,
               exceptions: [
                 {
                   type: 'PaymentTokenizationError',
@@ -1005,6 +1273,21 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     serviceName: 'media-portal-web',
     versions: [{ version: '7.0.4', weight: 1 }],
     health: 'slow',
+    featureFlags: [
+      {
+        // Loading the lead image with a high fetch priority: a test that makes LCP better
+        key: 'hero-image-priority',
+        provider: 'flagd',
+        variants: [
+          { name: 'control', weight: 50, value: 'auto' },
+          { name: 'high', weight: 50, value: 'high' },
+        ],
+        effects: { high: { lcpFactor: 0.75 } },
+      },
+    ],
+    // A purge of the CDN serves stale HTML that doesn't load the SDK for a while
+    trafficDrop: { everyHours: 6, minutes: [10, 25], remaining: 0.15 },
+    botSessionsPerMinute: 0.4,
     sessionsPerMinute: 4,
     // Subscribers only
     signedInRate: 0.2,
@@ -1090,6 +1373,13 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
       pages: [
         {
           path: '/',
+          // The lead story is rendered by the page's script, so the browser finds its image late
+          lcpElement: {
+            selector: 'article.lead-story > picture > img',
+            resource: '/images/front/lead-story.jpg',
+            discovery: 'late',
+          },
+          layoutShiftTarget: 'div.ad-slot.top-banner',
           resources: [
             {
               path: '/images/front/lead-story.jpg',
@@ -1133,6 +1423,12 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
         {
           path: '/articles/2026/10/city-council-approves-new-bike-lanes',
           route: '/articles/{year}/{month}/{slug}',
+          lcpElement: {
+            selector: 'figure.lead > img',
+            resource: '/images/articles/bike-lanes.jpg',
+          },
+          // Ads load into slots that have no reserved height
+          layoutShiftTarget: 'div.ad-slot.in-article',
           resources: [
             {
               path: '/images/articles/bike-lanes.jpg',
@@ -1171,6 +1467,9 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
                 url: `${MEDIA_ORIGIN}/api/comments?article=bike-lanes&page=2`,
                 latencyFactor: 1.5,
               },
+              // Appends a page of comments, with their avatars, in one long task
+              inpFactor: 1.4,
+              inpPhases: { inputDelay: 0.15, processing: 0.35, presentation: 0.5 },
             },
             { tagName: 'IMG', cssSelector: 'figure.lead > img', deadClickRate: 0.3 },
             { tagName: 'A', cssSelector: 'aside.related > a:nth-child(1)', weight: 2 },
@@ -1179,6 +1478,13 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
         {
           path: '/video/weekly-roundup',
           route: '/video/{slug}',
+          // The poster is a CSS background of the player, which the browser finds late
+          lcpElement: {
+            selector: 'div.vjs-poster',
+            resource: '/images/video/roundup-poster.jpg',
+            discovery: 'late',
+          },
+          layoutShiftTarget: 'div.video-js',
           resources: [
             {
               path: '/images/video/roundup-poster.jpg',
@@ -1226,6 +1532,36 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     // Turns page routes off, so its pages are their URLs
     withoutPageRoutes: true,
     health: 'critical',
+    featureFlags: [
+      {
+        // Reply suggestions in the ticket form: heavier typing, and an error on some submits
+        key: 'smart-reply-suggestions',
+        provider: 'unleash',
+        variants: [
+          { name: 'off', weight: 75, value: false },
+          { name: 'on', weight: 25, value: true },
+        ],
+        effects: {
+          on: {
+            inpFactor: 1.4,
+            clickExceptions: {
+              '#submit-ticket': edotBrowser.readPropertyErrors(
+                { variable: 'reply', property: 'suggestions' },
+                {
+                  rate: 0.1,
+                  stacks: [
+                    [
+                      { functionName: 'SmartReply.applySuggestion' },
+                      { functionName: 'TicketForm.handleSubmit' },
+                    ],
+                  ],
+                }
+              ),
+            },
+          },
+        },
+      },
+    ],
     sessionsPerMinute: 2,
     // A B2B help desk, used by the customers' agents
     signedInRate: 0.75,
@@ -1293,6 +1629,9 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
       pages: [
         {
           path: '/tickets',
+          lcpElement: { selector: 'table.ticket-list > tbody > tr:nth-child(1)' },
+          // The filters bar renders once the ticket counts arrive
+          layoutShiftTarget: 'div.ticket-filters',
           requests: [
             {
               method: 'GET',
@@ -1314,6 +1653,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
                 instrumentation: 'xhr',
               },
               weight: 3,
+              abandonRate: 0.3,
               exceptions: [
                 {
                   type: 'AttachmentUploadError',
@@ -1331,6 +1671,9 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
             {
               tagName: 'TEXTAREA',
               cssSelector: '#ticket-description',
+              // A rich text editor that re-parses the whole document on every key press
+              inpFactor: 2.5,
+              inpPhases: { inputDelay: 0.15, processing: 0.7, presentation: 0.15 },
             },
           ],
         },
@@ -1371,6 +1714,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     serviceName: 'docs-web',
     versions: [{ version: '1.0.0', weight: 1 }],
     health: 'healthy',
+    // Public docs are crawled and read by AI agents far more than the other sites
+    botSessionsPerMinute: 0.25,
     sessionsPerMinute: 1,
     // Public docs, read signed in by a few of the SaaS customers
     signedInRate: 0.1,
@@ -1462,6 +1807,17 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     serviceName: 'elastic-co-web',
     versions: [{ version: '2026.12.0', weight: 1 }],
     health: 'healthy',
+    featureFlags: [
+      {
+        key: 'pricing-page-layout',
+        provider: 'flagd',
+        variants: [
+          { name: 'table', weight: 50, value: 'table' },
+          { name: 'cards', weight: 50, value: 'cards' },
+        ],
+      },
+    ],
+    botSessionsPerMinute: 0.2,
     sessionsPerMinute: 2,
     // Public marketing site with some returning Elastic Cloud users
     signedInRate: 0.15,
@@ -1611,7 +1967,10 @@ type BooleanOptKey =
   | 'backendSpans'
   | 'ongoingSessions'
   | 'frustration'
-  | 'idleRequests';
+  | 'idleRequests'
+  | 'featureFlags'
+  | 'bots'
+  | 'deploys';
 
 /** Parses `geoFieldNames`: `ecs` or `otel`, `ecs` when not given. */
 export const parseGeoFieldNames = (value: unknown): GeoFieldNames => {
@@ -1786,7 +2145,20 @@ export const parseDigitalExperienceScenarioOpts = (
         : parseRate('signedInRate', opts.signedInRate, 0),
     frustration: parseBooleanOpt(opts, 'frustration'),
     idleRequests: parseBooleanOpt(opts, 'idleRequests'),
+    featureFlags: parseBooleanOpt(opts, 'featureFlags'),
+    bots: parseBooleanOpt(opts, 'bots'),
+    deploys: parseBooleanOpt(opts, 'deploys'),
+    sessionSampleRate: parseSessionSampleRate(opts?.sessionSampleRate),
   };
+};
+
+/** Parses `sessionSampleRate`: a rate above 0, since a rate of 0 keeps no session at all. */
+const parseSessionSampleRate = (value: unknown): number => {
+  const rate = parseRate('sessionSampleRate', value, DEFAULT_SCENARIO_OPTS.sessionSampleRate);
+  if (rate === 0) {
+    throw new Error('sessionSampleRate must be above 0');
+  }
+  return rate;
 };
 
 const MS_PER_MINUTE = 60_000;
@@ -2040,7 +2412,7 @@ const TRAFFIC_TROUGH = 0.35;
 const TRAFFIC_PEAK_HOUR = 16;
 const TRAFFIC_DRIFT = 0.25;
 const TRAFFIC_DRIFT_MS = 10 * MINUTE_MS;
-const PEAK_TRAFFIC_FACTOR = 1 / (((1 + TRAFFIC_TROUGH) / 2) * (1 - TRAFFIC_DRIFT / 2));
+export const PEAK_TRAFFIC_FACTOR = 1 / (((1 + TRAFFIC_TROUGH) / 2) * (1 - TRAFFIC_DRIFT / 2));
 
 /** The share of its peak traffic that an app has at `time`, the same in every run with the seed. */
 export const trafficShareAt = (seed: string, serviceName: string, time: number): number => {
@@ -2058,7 +2430,10 @@ export const trafficShareAt = (seed: string, serviceName: string, time: number):
 export const incidentWindowAt = (
   seed: string,
   serviceName: string,
-  { everyHours, minutes: [minMinutes, maxMinutes] }: DigitalExperienceIncident,
+  {
+    everyHours,
+    minutes: [minMinutes, maxMinutes],
+  }: Pick<DigitalExperienceIncident, 'everyHours' | 'minutes'>,
   time: number
 ): { start: number; end: number } => {
   const period = everyHours * HOUR_MS;
@@ -2093,6 +2468,85 @@ export const incidentOutagesBetween = (
   return outages;
 };
 
+/** Whether `time` falls in the window of the period of `everyHours` it is in, drawn from the seed. */
+const inWindowAt = (
+  seed: string,
+  key: string,
+  window: Pick<DigitalExperienceIncident, 'everyHours' | 'minutes'>,
+  time: number
+): boolean => {
+  const { start, end } = incidentWindowAt(seed, key, window, time);
+  return time >= start && time < end;
+};
+
+/** Whether the app's error spike is going on at `time`. */
+export const errorSpikeAt = (
+  seed: string,
+  serviceName: string,
+  spike: DigitalExperienceErrorSpike,
+  time: number
+): boolean => inWindowAt(seed, `${serviceName}:error-spike`, spike, time);
+
+/** Whether the app's traffic drop is going on at `time`. */
+export const trafficDropAt = (
+  seed: string,
+  serviceName: string,
+  drop: DigitalExperienceTrafficDrop,
+  time: number
+): boolean => inWindowAt(seed, `${serviceName}:traffic-drop`, drop, time);
+
+/**
+ * When the run deploys the apps' new releases: halfway through it, or 30 minutes after its start
+ * when it has no end, like a live run.
+ */
+export const deployTimeOf = (from: number, to?: number): number =>
+  to !== undefined && to > from ? from + Math.round((to - from) / 2) : from + 30 * MINUTE_MS;
+
+/** Adds what a flag's variant changes, or the exception of an error spike, to a site. */
+const withSiteChanges = (
+  site: EdotBrowserSite,
+  {
+    resources = [],
+    clickExceptions = {},
+    pageExceptions,
+  }: Pick<DigitalExperienceFlagEffect, 'resources' | 'clickExceptions'> & {
+    pageExceptions?: { path: string; exception: EdotBrowserRatedException };
+  }
+): EdotBrowserSite => ({
+  ...site,
+  resources: [...(site.resources ?? []), ...resources],
+  pages: site.pages.map((page) => ({
+    ...page,
+    ...(page.clickTargets
+      ? {
+          clickTargets: page.clickTargets.map((target) => ({
+            ...target,
+            exceptions: [
+              ...(target.exceptions ?? []),
+              ...((target.cssSelector && clickExceptions[target.cssSelector]) || []),
+            ],
+          })),
+        }
+      : {}),
+    ...(pageExceptions && page.path === pageExceptions.path
+      ? { exceptions: [...(page.exceptions ?? []), pageExceptions.exception] }
+      : {}),
+  })),
+});
+
+/** The health profile of the sessions of a flag's variant: a slower or faster LCP and INP. */
+const withHealthFactors = (
+  health: HealthProfile,
+  { lcpFactor = 1, inpFactor = 1 }: Pick<DigitalExperienceFlagEffect, 'lcpFactor' | 'inpFactor'>
+): HealthProfile =>
+  lcpFactor === 1 && inpFactor === 1
+    ? health
+    : {
+        ...health,
+        lcp: { ...health.lcp, median: health.lcp.median * lcpFactor },
+        inp: { ...health.inp, median: health.inp.median * inpFactor },
+      };
+
 /**
  * The site as a version of the app runs it: with the exceptions that its clicks throw and the
  * outages of the endpoint of its incident, which fail the requests sent during them.
@@ -2123,6 +2577,114 @@ const siteOfVersion = (
   return { ...site, pages: site.pages.map(page) };
 };
 
+/** A data center that bots run from, where GeoIP locates its addresses. */
+const dataCenter = (
+  cityName: string,
+  [countryIsoCode, countryName]: [string, string],
+  [regionIsoCode, regionName]: [string, string],
+  [lat, lon]: [number, number],
+  timezone: string
+): EdotBrowserGeo => {
+  const european = timezone.startsWith('Europe/');
+  return {
+    countryIsoCode,
+    countryName,
+    continentCode: european ? 'EU' : 'NA',
+    continentName: european ? 'Europe' : 'North America',
+    regionIsoCode,
+    regionName,
+    cityName,
+    timezone,
+    location: { lat, lon },
+  };
+};
+
+const ASHBURN = dataCenter(
+  'Ashburn',
+  ['US', 'United States'],
+  ['US-VA', 'Virginia'],
+  [39.0438, -77.4874],
+  'America/New_York'
+);
+const COUNCIL_BLUFFS = dataCenter(
+  'Council Bluffs',
+  ['US', 'United States'],
+  ['US-IA', 'Iowa'],
+  [41.2619, -95.8608],
+  'America/Chicago'
+);
+const THE_DALLES = dataCenter(
+  'The Dalles',
+  ['US', 'United States'],
+  ['US-OR', 'Oregon'],
+  [45.5946, -121.1787],
+  'America/Los_Angeles'
+);
+const BOARDMAN = dataCenter(
+  'Boardman',
+  ['US', 'United States'],
+  ['US-OR', 'Oregon'],
+  [45.8399, -119.7006],
+  'America/Los_Angeles'
+);
+const DUBLIN = dataCenter(
+  'Dublin',
+  ['IE', 'Ireland'],
+  ['IE-L', 'Leinster'],
+  [53.3498, -6.2603],
+  'Europe/Dublin'
+);
+const FRANKFURT = dataCenter(
+  'Frankfurt am Main',
+  ['DE', 'Germany'],
+  ['DE-HE', 'Hesse'],
+  [50.1109, 8.6821],
+  'Europe/Berlin'
+);
+
+/** How each kind of bot goes through a site. */
+const BOT_BEHAVIORS: ReadonlyArray<{
+  profile: BotProfile['id'];
+  weight: number;
+  pageViews: readonly [min: number, max: number];
+  dwell: { median: number; sigma: number };
+  /** Crawlers and scripts load every URL in full, agents follow links in the app. */
+  hardNavigationRate: number;
+  clicks: boolean;
+  dataCenters: readonly EdotBrowserGeo[];
+}> = [
+  // A crawler renders a page or a few, as fast as they load, and clicks nothing
+  {
+    profile: 'googlebot',
+    weight: 45,
+    pageViews: [1, 3],
+    dwell: { median: 1_200, sigma: 0.4 },
+    hardNavigationRate: 1,
+    clicks: false,
+    dataCenters: [COUNCIL_BLUFFS, THE_DALLES],
+  },
+  // A script loads a page and leaves at once: a scraper, a link preview, a test
+  {
+    profile: 'headlessChrome',
+    weight: 30,
+    pageViews: [1, 2],
+    dwell: { median: 600, sigma: 0.3 },
+    hardNavigationRate: 1,
+    clicks: false,
+    dataCenters: [ASHBURN, BOARDMAN, FRANKFURT],
+  },
+  // An AI agent reads and clicks through a few pages for its user, quicker than a person
+  {
+    profile: 'agentBrowser',
+    weight: 25,
+    pageViews: [2, 6],
+    dwell: { median: 4_000, sigma: 0.5 },
+    hardNavigationRate: 0.5,
+    clicks: true,
+    dataCenters: [ASHBURN, BOARDMAN, DUBLIN],
+  },
+];
+
 /**
  * One generator per app, and environment of the app, in the catalogue, each producing EDOT Browser
  * sessions over `range`. Without the `environments` option, an app only has the scenario's
@@ -2141,11 +2703,18 @@ const siteOfVersion = (
  */
 export const generateEdotBrowserSessions = (
   range: Timerange,
-  opts: DigitalExperienceScenarioOpts & { environment: string; from: number }
+  opts: Omit<DigitalExperienceScenarioOpts, RealismOptKey> &
+    Partial<Pick<DigitalExperienceScenarioOpts, RealismOptKey>> & {
+      environment: string;
+      from: number;
+      /** The end of the run, for the time of the deploys. */
+      to?: number;
+    }
 ): Array<SynthtraceGenerator<EdotBrowserDocument>> => {
   const {
     environment,
     from,
+    to,
     withSessionId,
     withPageRoute,
     includeRawAttribution,
@@ -2164,8 +2733,13 @@ export const generateEdotBrowserSessions = (
     signedInRate,
     frustration,
     idleRequests,
+    featureFlags: withFeatureFlags = DEFAULT_SCENARIO_OPTS.featureFlags,
+    bots: withBots = DEFAULT_SCENARIO_OPTS.bots,
+    deploys: withDeploys = DEFAULT_SCENARIO_OPTS.deploys,
+    sessionSampleRate = DEFAULT_SCENARIO_OPTS.sessionSampleRate,
   } = opts;
   const { minPageViews, maxPageViews, dwell, maxDuration } = SESSION_LENGTHS[sessionLength];
+  const deployAt = deployTimeOf(from, to);
   // Every option changes the sessions, so ongoing sessions are kept apart for each set of them
   const runKey = JSON.stringify(opts);
   return DIGITAL_EXPERIENCE_APPS.flatMap(
@@ -2185,6 +2759,10 @@ export const generateEdotBrowserSessions = (
       signedInRate: appSignedInRate,
       typicalPageViews,
       accounts,
+      errorSpike,
+      trafficDrop,
+      featureFlags: appFlags = [],
+      botSessionsPerMinute = 0,
     }) => {
       const [appMinPageViews, appMaxPageViews] =
         sessionLength === 'typical' && typicalPageViews
@@ -2229,7 +2807,7 @@ export const generateEdotBrowserSessions = (
         ),
       };
 
-      return deployments.map((deployment) => {
+      return deployments.flatMap((deployment, deploymentIndex) => {
         const { name, weight, exceptions, withoutExceptions, withoutResourceTimings } = deployment;
         const edgeCases = withEdgeCases ? DIGITAL_EXPERIENCE_EDGE_CASES[serviceName] : undefined;
         const deployedSite: EdotBrowserSite = {
@@ -2244,7 +2822,9 @@ export const generateEdotBrowserSessions = (
           ],
         };
         const releases = versions.map((version) => ({
-          weight: version.weight,
+          // A release deployed during the run has no sessions before it
+          weightBeforeDeploy: version.deployedMidRun ? 0 : version.weight,
+          weightAfterDeploy: version.weightAfterDeploy ?? version.weight,
           app: edotBrowser.app({
             serviceName,
             serviceVersion: version.version,
@@ -2255,6 +2835,40 @@ export const generateEdotBrowserSessions = (
           }),
           site: siteOfVersion(deployedSite, version, incidentOutages),
         }));
+        const weightAt = (release: (typeof releases)[number], time: number) =>
+          withDeploys && time >= deployAt ? release.weightAfterDeploy : release.weightBeforeDeploy;
+        // The site a session runs: its release's, with its error spike if one is going on and what
+        // its flags' variants change. Built once for each combination.
+        const sessionSites = new Map<string, EdotBrowserSite>();
+        const siteOf = (
+          release: (typeof releases)[number],
+          spiking: boolean,
+          effects: ReadonlyArray<{ key: string; effect: DigitalExperienceFlagEffect }>
+        ): EdotBrowserSite => {
+          const cacheKey = `${releases.indexOf(release)}:${spiking}:${effects
+            .map(({ key }) => key)
+            .join(',')}`;
+          const cached = sessionSites.get(cacheKey);
+          if (cached) {
+            return cached;
+          }
+          const withSpike = errorSpike
+            ? withSiteChanges(release.site, {
+                pageExceptions: {
+                  path: errorSpike.pagePath,
+                  exception: spiking
+                    ? { ...errorSpike.exception, rate: errorSpike.spikeRate }
+                    : errorSpike.exception,
+                },
+              })
+            : release.site;
+          const built = effects.reduce(
+            (site, { effect }) => withSiteChanges(site, effect),
+            withSpike
+          );
+          sessionSites.set(cacheKey, built);
+          return built;
+        };
         // The sessions of an app are the same whether or not it is spread over environments
         const sessionKey =
           deployments.length > 1 ? `${serviceName}:${name ?? 'no-environment'}` : serviceName;
@@ -2266,10 +2880,21 @@ export const generateEdotBrowserSessions = (
         };
         const perMinute =
           ((sessionsPerMinute * scale * weight) / totalWeight) * PEAK_TRAFFIC_FACTOR;
-        // Drawn apart from the session, like everything that doesn't depend on what it does
-        const isInTraffic = (index: number): boolean =>
-          createSeededRandom(`${seed}:${sessionKey}:${index}:traffic`)() <
-          trafficShareAt(seed, serviceName, sessionTimeOf(index, perMinute));
+        // Drawn apart from the session, like everything that doesn't depend on what it does. A
+        // session the SDK doesn't sample writes nothing.
+        const isInTraffic = (index: number): boolean => {
+          const time = sessionTimeOf(index, perMinute);
+          const dropFactor =
+            trafficDrop && trafficDropAt(seed, serviceName, trafficDrop, time)
+              ? trafficDrop.remaining
+              : 1;
+          return (
+            createSeededRandom(`${seed}:${sessionKey}:${index}:traffic`)() <
+              trafficShareAt(seed, serviceName, time) * dropFactor &&
+            (sessionSampleRate >= 1 ||
+              createSeededRandom(`${seed}:${sessionKey}:${index}:sampling`)() < sessionSampleRate)
+          );
+        };
 
         // The session numbered `index`, ending at `end`, without its events before `notBefore`
         const createSession = (
@@ -2278,19 +2903,24 @@ export const generateEdotBrowserSessions = (
           { notBefore, includeReplay }: { notBefore: number; includeReplay: boolean }
         ): EdotBrowserEvent[] => {
           // The version comes from the session's number, so that a session in progress keeps it,
-          // and so does a run that only simulates it to find its length
-          const { app, site } = edotBrowser.pickWeighted(
-            createSeededRandom(`${seed}:${sessionKey}:${index}:version`),
-            releases,
-            (release) => release.weight
-          );
+          // and so does a run that only simulates it to find its length. Releases deployed during
+          // the run take over the sessions after the deploy.
+          const sessionTime = sessionTimeOf(index, perMinute);
+          // The release live at `time`: an earlier visit before the deploy runs the release of then,
+          // drawn from the same number, so apps without a deploy keep one release per session
+          const releaseAt = (time: number) =>
+            edotBrowser.pickWeighted(
+              createSeededRandom(`${seed}:${sessionKey}:${index}:version`),
+              releases,
+              (candidate) => weightAt(candidate, time)
+            );
+          const release = releaseAt(sessionTime);
           const random = createSeededRandom(`${seed}:${sessionKey}:${index}`);
           const pageViews =
             appMinPageViews + Math.floor(random() * (appMaxPageViews - appMinPageViews + 1));
           // The visitor's country, drawn apart from the session so that it doesn't change its other
           // draws: it decides the language and the devices, how fast the app is, and when the
           // visitor is online. A few have no location, like an address that GeoIP doesn't know.
-          const sessionTime = sessionTimeOf(index, perMinute);
           const geoRandom = withGeo
             ? createSeededRandom(`${seed}:${sessionKey}:${index}:geo`)
             : undefined;
@@ -2348,10 +2978,12 @@ export const generateEdotBrowserSessions = (
           // sessions, and a few users have most of the sessions.
           const userRandom = createSeededRandom(`${seed}:${sessionKey}:${index}:user`);
           const [signedInDraw, userDraw, signInDraw] = [userRandom(), userRandom(), userRandom()];
-          const user =
-            withSessionId && signedInDraw < (signedInRate ?? appSignedInRate)
+          // The app knows who is signed in whatever the SDK records, and targets its flags with it
+          const appSignedInUser =
+            signedInDraw < (signedInRate ?? appSignedInRate)
               ? appUser({ seed, serviceName, accounts }, Math.floor(userCount * userDraw ** 2))
               : undefined;
+          const user = withSessionId ? appSignedInUser : undefined;
           const expired =
             visitKind >= RESUMED_SESSION_RATE &&
             visitKind < RESUMED_SESSION_RATE + EXPIRED_SESSION_RATE;
@@ -2366,11 +2998,31 @@ export const generateEdotBrowserSessions = (
             withSessionId && frustration
               ? createSeededRandom(`${seed}:${sessionKey}:${index}:frustration`)
               : undefined;
+          // Whether the user leaves after a click that failed, apart from the session's draws too
+          const abandonRandom = createSeededRandom(`${seed}:${sessionKey}:${index}:abandon`);
+          // The flags are evaluated for the user, or the visitor's session when anonymous, so a
+          // user keeps their variants across sessions. Each variant changes what it changes.
+          const contextId = appSignedInUser?.id ?? sessionId;
+          const flagEvaluations: FeatureFlagEvaluation[] = withFeatureFlags
+            ? appFlags.map((flag) => evaluateFeatureFlag(seed, flag, contextId))
+            : [];
+          const flagEffects = flagEvaluations.flatMap(({ key, variant }, flagIndex) => {
+            const effect = appFlags[flagIndex].effects?.[variant];
+            return effect ? [{ key: `${key}=${variant}`, effect }] : [];
+          });
+          const spiking =
+            errorSpike !== undefined && errorSpikeAt(seed, serviceName, errorSpike, sessionTime);
+          const site = siteOf(release, spiking, flagEffects);
+          const visitHealth = flagEffects.reduce(
+            (flagHealth, { effect }) => withHealthFactors(flagHealth, effect),
+            sessionHealth
+          );
 
           // A user who signs in during the session is anonymous until then, in every visit before
-          const client = (options: EdotBrowserClientOptions = {}) =>
-            app.client(profile, {
+          const client = (options: EdotBrowserClientOptions = {}, visitRelease = release) =>
+            visitRelease.app.client(profile, {
               includeRawAttribution,
+              sessionSamplingRate: sessionSampleRate,
               ...(signIn ? {} : { user }),
               ...(geo ? { geo, geoFieldNames } : {}),
               ...options,
@@ -2385,10 +3037,11 @@ export const generateEdotBrowserSessions = (
             views: number,
             { resumed = false, last = false }: { resumed?: boolean; last?: boolean } = {}
           ) => {
-            const visitClient = client(options);
+            const visitRelease = releaseAt(Math.min(anchor.end, sessionTime));
+            const visitClient = client(options, visitRelease);
             const { events, documents } = edotBrowser.sessionWithDocuments({
-              site,
-              health: sessionHealth,
+              site: visitRelease === release ? site : siteOf(visitRelease, spiking, flagEffects),
+              health: visitHealth,
               networkSlowdowns,
               random,
               client: visitClient,
@@ -2397,6 +3050,8 @@ export const generateEdotBrowserSessions = (
               resumed,
               ...(last && signIn ? { signIn } : {}),
               frustrationRandom,
+              abandonRandom,
+              featureFlags: flagEvaluations,
               ...reporting,
               ...anchor,
             });
@@ -2491,7 +3146,7 @@ export const generateEdotBrowserSessions = (
               ? edotBrowser.idleTab({
                   client: client({ tabId }),
                   site,
-                  health: sessionHealth,
+                  health: visitHealth,
                   networkSlowdowns,
                   random,
                   start: returnedAt - expiredFor + SESSION_IDLE_TIMEOUT_MS,
@@ -2512,33 +3167,97 @@ export const generateEdotBrowserSessions = (
           );
         };
 
+        // Bots run the app's main deployment, at a steady rate, as fast as its pages load
+        const botGenerators: Array<SynthtraceGenerator<EdotBrowserDocument>> =
+          withBots && botSessionsPerMinute > 0 && deploymentIndex === 0
+            ? [
+                generatePerMinute<EdotBrowserDocument>(
+                  range,
+                  botSessionsPerMinute * scale,
+                  ({ time, index }) => {
+                    const botRandom = createSeededRandom(`${seed}:${sessionKey}:bot:${index}`);
+                    if (sessionSampleRate < 1 && botRandom() >= sessionSampleRate) {
+                      return [];
+                    }
+                    const behavior = edotBrowser.pickWeighted(
+                      botRandom,
+                      BOT_BEHAVIORS,
+                      (candidate) => candidate.weight
+                    );
+                    const botRelease = edotBrowser.pickWeighted(botRandom, releases, (candidate) =>
+                      weightAt(candidate, time)
+                    );
+                    const location = pickFrom(botRandom, behavior.dataCenters);
+                    const [botSessionId, botTabId] = [randomUuid(botRandom), randomUuid(botRandom)];
+                    const [minViews, maxViews] = behavior.pageViews;
+                    const botPageViews =
+                      minViews + Math.floor(botRandom() * (maxViews - minViews + 1));
+                    const botClient = botRelease.app.client(
+                      edotBrowser.botProfiles[behavior.profile],
+                      {
+                        // A bot keeps no storage between visits, so every visit is a new session
+                        ...(withSessionId
+                          ? {
+                              sessionId: botSessionId,
+                              tabId: botTabId,
+                              sessionSamplingRate: sessionSampleRate,
+                            }
+                          : {}),
+                        ...(withGeo ? { geo: location, geoFieldNames } : {}),
+                      }
+                    );
+                    return edotBrowser
+                      .session({
+                        site: siteOf(botRelease, false, []),
+                        health: healthProfile,
+                        random: botRandom,
+                        client: botClient,
+                        pageViews: botPageViews,
+                        dwell: behavior.dwell,
+                        hardNavigationRate: behavior.hardNavigationRate,
+                        clicks: behavior.clicks,
+                        ...reporting,
+                        end: time,
+                      })
+                      .filter((event) => getTimestamp(event) >= from);
+                  }
+                ),
+              ]
+            : [];
+
         if (ongoingSessions) {
-          return generateOngoingPerMinute(range, perMinute, {
-            store: ongoingBrowserSessions,
-            key: `${runKey}:${sessionKey}`,
-            maxDuration,
-            create: ({ time, index, after }) => {
-              if (!isInTraffic(index)) {
-                return [];
-              }
-              // The session that ends at `time` without the option, moved to start there. Simulated
-              // once to find its length, without replay, which has a random source of its own.
-              const draft = createSession(index, time, {
-                notBefore: -Infinity,
-                includeReplay: false,
-              });
-              const end = time + (time - getStart(draft));
-              return end < after
-                ? []
-                : createSession(index, end, { notBefore: from, includeReplay: true });
-            },
-          });
+          return [
+            ...botGenerators,
+            generateOngoingPerMinute(range, perMinute, {
+              store: ongoingBrowserSessions,
+              key: `${runKey}:${sessionKey}`,
+              maxDuration,
+              create: ({ time, index, after }) => {
+                if (!isInTraffic(index)) {
+                  return [];
+                }
+                // The session that ends at `time` without the option, moved to start there. Simulated
+                // once to find its length, without replay, which has a random source of its own.
+                const draft = createSession(index, time, {
+                  notBefore: -Infinity,
+                  includeReplay: false,
+                });
+                const end = time + (time - getStart(draft));
+                return end < after
+                  ? []
+                  : createSession(index, end, { notBefore: from, includeReplay: true });
+              },
+            }),
+          ];
         }
-        return generatePerMinute<EdotBrowserDocument>(range, perMinute, ({ time, index }) =>
-          isInTraffic(index)
-            ? createSession(index, time, { notBefore: from, includeReplay: true })
-            : []
-        );
+        return [
+          ...botGenerators,
+          generatePerMinute<EdotBrowserDocument>(range, perMinute, ({ time, index }) =>
+            isInTraffic(index)
+              ? createSession(index, time, { notBefore: from, includeReplay: true })
+              : []
+          ),
+        ];
       });
     }
   );
