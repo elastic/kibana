@@ -14,6 +14,7 @@ import {
   RouteRenderer,
   RouterProvider,
 } from '@kbn/typed-react-router-config';
+import { encodeSessionFacets } from '../common/session_facets';
 import { mobileFiltersParam } from '../common/mobile/mobile_filters';
 import { digitalExperienceRouter } from './routes';
 
@@ -147,6 +148,21 @@ describe('digitalExperienceRouter', () => {
     });
   });
 
+  it.each([
+    ['network', 'networkFacets'],
+    ['errors', 'errorFacets'],
+  ])('removes invalid %s facets without dropping the environment', (tab, param) => {
+    const location = {
+      ...locationOf(`/shop/${tab}`),
+      search: `?source=otel&environment=prod&${param}=invalid`,
+    };
+    expect(() => digitalExperienceRouter.matchRoutes(location)).toThrow(
+      expect.objectContaining({
+        patched: expect.objectContaining({ query: { source: 'otel', environment: 'prod' } }),
+      })
+    );
+  });
+
   it('matches the Sessions tab and a session, below the application', () => {
     expect(
       digitalExperienceRouter
@@ -199,7 +215,7 @@ describe('digitalExperienceRouter', () => {
         1025
       )}&frustrationPage=&duration=forever&sortField=error_count&page=1001&perPage=30&os=&country=${'X'.repeat(
         17
-      )}&browser=Chrome`,
+      )}&browser=Chrome&facets=invalid`,
     };
 
     expect(() => digitalExperienceRouter.matchRoutes(location)).toThrow(
@@ -212,6 +228,37 @@ describe('digitalExperienceRouter', () => {
             browser: 'Chrome',
           },
         }),
+      })
+    );
+  });
+
+  it('reads compound facets on both the list and detail routes', () => {
+    const { facets } = encodeSessionFacets({ country: [{ value: 'DE', exclude: true }] });
+    const search = `?source=otel&browser=Chrome&facets=${encodeURIComponent(facets ?? '')}`;
+    const query = { source: 'otel', browser: 'Chrome', facets };
+    expect(
+      digitalExperienceRouter.getParams('/{serviceName}/sessions', {
+        ...locationOf('/my-app/sessions'),
+        search,
+      }).query
+    ).toEqual(query);
+    expect(
+      digitalExperienceRouter.getParams('/{serviceName}/sessions/{sessionId}', {
+        ...locationOf('/my-app/sessions/abc'),
+        search,
+      }).query
+    ).toEqual(query);
+  });
+
+  it('drops the encoded param if it duplicates a scalar facet', () => {
+    const { facets } = encodeSessionFacets({ browser: [{ value: 'Safari', exclude: true }] });
+    const location = {
+      ...locationOf('/my-app/sessions'),
+      search: `?source=otel&browser=Chrome&facets=${encodeURIComponent(facets ?? '')}`,
+    };
+    expect(() => digitalExperienceRouter.matchRoutes(location)).toThrow(
+      expect.objectContaining({
+        patched: expect.objectContaining({ query: { source: 'otel', browser: 'Chrome' } }),
       })
     );
   });
@@ -264,6 +311,23 @@ describe('digitalExperienceRouter', () => {
         query: { source: 'otel', rangeFrom: 'now-7d', rangeTo: 'now', environment: 'production' },
       })
     ).toBe('/my-app/frustration?environment=production&rangeFrom=now-7d&rangeTo=now&source=otel');
+  });
+
+  it('matches the versions page below the application, and not as a tab', () => {
+    expect(
+      digitalExperienceRouter
+        .matchRoutes({ ...locationOf('/my-app/versions'), search: '?source=otel' })
+        .map(({ route }) => route.path)
+    ).toEqual(['/', '/{serviceName}', '/{serviceName}/versions']);
+  });
+
+  it('links the versions page with the source', () => {
+    expect(
+      digitalExperienceRouter.link('/{serviceName}/versions', {
+        path: { serviceName: 'my-app' },
+        query: { source: 'otel', rangeFrom: 'now-7d', rangeTo: 'now', environment: 'production' },
+      })
+    ).toBe('/my-app/versions?environment=production&rangeFrom=now-7d&rangeTo=now&source=otel');
   });
 
   describe('rendering', () => {

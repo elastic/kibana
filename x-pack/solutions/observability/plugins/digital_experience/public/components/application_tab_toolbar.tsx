@@ -5,99 +5,121 @@
  * 2.0.
  */
 
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import React from 'react';
 import { EuiFilterGroup, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import { useEnvironment } from '../hooks/use_environment';
 import { EnvironmentFilter } from './environment_filter';
 import { TimeRangePicker } from './time_range_picker';
 
-/**
- * The environment picker and time range of an application's tab. With a query bar, as Kibana's
- * search bars (APM, Infra, Discover): the bar, the tab's actions and the date picker on the first
- * row, and the environment, the filters and the button that clears them on the row below.
- * Without one, all of it on one row, the date picker at its end.
- */
+export function ApplicationFilterGroup({
+  environments,
+  isLoading,
+  layout,
+  children,
+}: {
+  environments?: string[];
+  isLoading?: boolean;
+  layout: 'inline' | 'wrapped' | 'flyout';
+  children: ReactNode;
+}) {
+  const { environment, setEnvironment } = useEnvironment();
+  return (
+    <EuiFilterGroup
+      compressed
+      fullWidth={layout !== 'inline'}
+      css={layout === 'wrapped' ? { minInlineSize: 'max-content' } : undefined}
+    >
+      <EnvironmentFilter
+        environments={environments ?? []}
+        selected={environment}
+        onChange={setEnvironment}
+        isLoading={Boolean(isLoading && !environments)}
+      />
+      {children}
+    </EuiFilterGroup>
+  );
+}
+
+/** The environment picker and time range of an application's tab, shared with the Overview. */
 export function ApplicationTabToolbar({
   environments,
   isLoading,
   onRefresh,
-  searchBar,
+  leading,
   filters,
-  clearFilters,
+  children,
+  showFilters = true,
   actions,
+  containerRef,
+  isFiltersOnOwnRow = false,
 }: {
   /** `undefined` until the tab has loaded once. */
   environments: string[] | undefined;
   isLoading: boolean;
   onRefresh: () => void;
-  /** The query bar, which fills the first row. */
-  searchBar?: ReactNode;
+  /**
+   * A flex item that fills the row before the environment picker, e.g. a query bar; the items are
+   * then aligned to the top, so a bar that grows does not move them.
+   */
+  leading?: ReactNode;
   /** Filter buttons that follow the environment picker in its group. */
   filters?: ReactNode;
-  /** The button that clears the filters, after their group, e.g. a `ClearFiltersButton`. */
-  clearFilters?: ReactNode;
-  /** Buttons of the tab, before the date picker. */
+  /** Applied filter pills stay on the page when the controls move into the push flyout. */
+  children?: ReactNode;
+  showFilters?: boolean;
+  /** Buttons of the tab, before the time range at the end of the row. */
   actions?: ReactNode;
+  /** The positioned element around the row, to measure it or to place what grows over it. */
+  containerRef?: Ref<HTMLDivElement>;
+  /** Move the filters below the search and time range when they no longer fit. */
+  isFiltersOnOwnRow?: boolean;
 }) {
-  const { environment, setEnvironment } = useEnvironment();
-
-  const filterItems = (
-    <>
-      {/* As wide as the buttons' labels: the buttons never stretch to fill the row. */}
-      <EuiFlexItem grow={false}>
-        {/* Compressed, as tall as the date picker. Its buttons wrap when the row is too narrow for
-            them all, as EUI wraps them on small screens only. */}
-        <EuiFilterGroup compressed css={{ flexWrap: 'wrap' }}>
-          <EnvironmentFilter
-            environments={environments ?? []}
-            selected={environment}
-            onChange={setEnvironment}
-            isLoading={isLoading && !environments}
-          />
-          {filters}
-        </EuiFilterGroup>
-      </EuiFlexItem>
-      {clearFilters && <EuiFlexItem grow={false}>{clearFilters}</EuiFlexItem>}
-    </>
-  );
-  // As wide as the picker is, which a range's label changes: a fixed width would leave a gap
-  // before a short label, e.g. "Last 12 years".
-  const endItems = (
-    <>
-      {actions && <EuiFlexItem grow={false}>{actions}</EuiFlexItem>}
-      <EuiFlexItem grow={false} css={{ flexShrink: 0 }}>
-        <TimeRangePicker onRefresh={onRefresh} />
-      </EuiFlexItem>
-    </>
-  );
-
-  if (!searchBar) {
-    return (
-      <EuiFlexGroup gutterSize="s" alignItems="center" wrap>
-        {filterItems}
-        <EuiFlexItem grow={false} css={{ marginInlineStart: 'auto' }}>
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-            {endItems}
-          </EuiFlexGroup>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    );
-  }
-
   return (
-    <>
-      {/* Aligned to the top, so the bar's error under it does not move the date picker. */}
-      <EuiFlexGroup gutterSize="s" alignItems="flexStart" wrap>
-        <EuiFlexItem grow css={{ minInlineSize: 300 }}>
-          {searchBar}
+    <div ref={containerRef} css={{ position: 'relative' }}>
+      <EuiFlexGroup gutterSize="s" alignItems={leading ? 'flexStart' : 'center'} wrap>
+        {leading}
+        {showFilters && (
+          <EuiFlexItem
+            grow={false}
+            css={
+              isFiltersOnOwnRow
+                ? { order: 1, flexBasis: '100%', minInlineSize: 0, overflowX: 'auto' }
+                : undefined
+            }
+          >
+            <ApplicationFilterGroup
+              environments={environments}
+              isLoading={isLoading}
+              layout={isFiltersOnOwnRow ? 'wrapped' : 'inline'}
+            >
+              {filters}
+            </ApplicationFilterGroup>
+          </EuiFlexItem>
+        )}
+        {/*
+          At the end of the row, or of its own when the filters leave no room. As wide as the
+          picker is, which a range's label changes: a fixed width would leave a gap before a short
+          label, e.g. "Last 12 years".
+        */}
+        {actions && (
+          <EuiFlexItem grow={false} css={{ marginInlineStart: 'auto' }}>
+            {actions}
+          </EuiFlexItem>
+        )}
+        <EuiFlexItem
+          grow={false}
+          css={{ flexShrink: 0, marginInlineStart: actions ? undefined : 'auto' }}
+        >
+          <TimeRangePicker onRefresh={onRefresh} />
         </EuiFlexItem>
-        {endItems}
       </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      <EuiFlexGroup gutterSize="s" alignItems="center" wrap>
-        {filterItems}
-      </EuiFlexGroup>
-    </>
+      {children && (
+        <>
+          <EuiSpacer size="s" />
+          {children}
+        </>
+      )}
+    </div>
   );
 }

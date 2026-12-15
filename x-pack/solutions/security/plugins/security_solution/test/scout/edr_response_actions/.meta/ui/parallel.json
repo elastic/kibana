@@ -1,5 +1,5 @@
 {
-  "sha1": "40c4bbaaa55996b1a8de55839404d349f1dd5b45",
+  "sha1": "6b15f3d4def549c5d977ddce1188bb144f664ef3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -212,14 +212,14 @@
     {
       "id": "b0dffb06abbb800-0ad39475aa1614d",
       "title": "Isolate a host from a case adds the isolate and release comments to the case activity",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/isolate_from_case.spec.ts",
-        "line": 67,
+        "line": 68,
         "column": 13
       }
     },
@@ -293,19 +293,6 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_help_panel_soc_manager.spec.ts",
         "line": 52,
         "column": 73
-      }
-    },
-    {
-      "id": "839146df5a1e06b-34bfd1ceb2a9ffc",
-      "title": "Response console help panel on Security Complete with Endpoint Complete as t3_analyst lists the granted response actions and not execute in the help panel",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_help_panel_t3_analyst.spec.ts",
-        "line": 52,
-        "column": 7
       }
     }
   ]
