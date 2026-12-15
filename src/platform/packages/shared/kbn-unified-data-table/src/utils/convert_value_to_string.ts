@@ -8,16 +8,18 @@
  */
 
 import type { DataView } from '@kbn/data-views-plugin/public';
-import { cellHasFormulas, createEscapeValue } from '@kbn/data-plugin/common';
+import { NULL_PLACEHOLDER } from '@kbn/field-formats-common';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { DataTableRecord, ShouldShowFieldInTableHandler } from '@kbn/discover-utils/types';
+import type { CopyValueOptions } from '@kbn/discover-utils';
 import {
   convertSourceToString,
   convertValueToString as commonConvertValueToString,
+  getDataViewFieldFromDataSource,
+  serializeCell,
 } from '@kbn/discover-utils';
 import type { DataSource } from '@kbn/data-source';
-import { getDataViewFieldFromDataSource } from '@kbn/discover-utils';
-import type { CustomCellValueConverter, DocumentsDisplayMode } from '../types';
+import type { CopyValueConverters, DocumentsDisplayMode } from '../types';
 import { SOURCE_COLUMN } from './columns';
 import { sourceDocumentToJsonString } from './build_document_tree';
 
@@ -25,42 +27,6 @@ interface ConvertedResult {
   formattedString: string;
   withFormula: boolean;
 }
-
-const separator = ',';
-const NULL_PLACEHOLDER = '-';
-
-const formatCustomConvertedValue = (
-  value: string | readonly string[] | null | undefined,
-  options?: {
-    compatibleWithCSV?: boolean;
-    compatibleWithMarkdown?: boolean;
-  }
-): ConvertedResult => {
-  if (value == null || value === '') {
-    return { formattedString: NULL_PLACEHOLDER, withFormula: false };
-  }
-
-  const valuesArray: readonly string[] = typeof value === 'string' ? [value] : value;
-  const nonEmptyValues = valuesArray.filter((item) => item !== '');
-  if (nonEmptyValues.length === 0) {
-    return { formattedString: NULL_PLACEHOLDER, withFormula: false };
-  }
-
-  const enableEscapingForValue = options?.compatibleWithCSV ?? false;
-  let withFormula = false;
-
-  const formattedString = nonEmptyValues
-    .map((item) => {
-      withFormula = withFormula || cellHasFormulas(item);
-      return enableEscapingForValue ? escapeFormattedValue(item) : item;
-    })
-    .join(`${separator} `);
-
-  return {
-    formattedString,
-    withFormula: options?.compatibleWithMarkdown ? false : withFormula,
-  };
-};
 
 export const convertValueToString = ({
   rowIndex,
@@ -73,7 +39,7 @@ export const convertValueToString = ({
   documentsDisplayMode,
   shouldShowFieldHandler,
   selectedColumns,
-  externalCustomValueConverters,
+  copyValueConverters,
 }: {
   rowIndex: number;
   rows: DataTableRecord[];
@@ -81,14 +47,11 @@ export const convertValueToString = ({
   dataView: DataView;
   fieldFormats: FieldFormatsStart;
   dataSource: DataSource | undefined;
-  options?: {
-    compatibleWithCSV?: boolean; // values as one-liner + escaping formulas + adding wrapping quotes
-    compatibleWithMarkdown?: boolean; // values as one-liner
-  };
+  options?: CopyValueOptions;
   documentsDisplayMode?: DocumentsDisplayMode;
   shouldShowFieldHandler?: ShouldShowFieldInTableHandler;
   selectedColumns?: string[];
-  externalCustomValueConverters?: CustomCellValueConverter;
+  copyValueConverters?: CopyValueConverters;
 }): ConvertedResult => {
   const row = rows[rowIndex];
   if (!row) {
@@ -109,19 +72,25 @@ export const convertValueToString = ({
     };
   }
 
-  const customValueConverter =
-    externalCustomValueConverters && Object.hasOwn(externalCustomValueConverters, columnId)
-      ? externalCustomValueConverters[columnId]
+  const copyValueConverter =
+    copyValueConverters && Object.hasOwn(copyValueConverters, columnId)
+      ? copyValueConverters[columnId]
       : undefined;
-  if (customValueConverter) {
-    return formatCustomConvertedValue(
-      customValueConverter({
-        row,
-        columnId,
-        dataView,
-        fieldFormats,
-        dataSource,
-      }),
+  if (copyValueConverter) {
+    const convertedValue = copyValueConverter({
+      row,
+      columnId,
+      dataView,
+      fieldFormats,
+      dataSource,
+    });
+    const values: ReadonlyArray<string | null | undefined> =
+      typeof convertedValue === 'string' || convertedValue == null
+        ? [convertedValue]
+        : convertedValue;
+    return serializeCell(
+      values,
+      (item, escapeText) => (item == null ? NULL_PLACEHOLDER : escapeText(item)),
       options
     );
   }
@@ -145,19 +114,5 @@ export const convertValueToString = ({
   });
 };
 
-export const convertNameToString = (name: string): ConvertedResult => {
-  return {
-    formattedString: escapeFormattedValue(name),
-    withFormula: cellHasFormulas(name),
-  };
-};
-
-const escapeValueFn = createEscapeValue({
-  separator,
-  quoteValues: true,
-  escapeFormulaValues: true,
-});
-
-const escapeFormattedValue = (formattedValue: string): string => {
-  return escapeValueFn(formattedValue);
-};
+export const convertNameToString = (name: string): ConvertedResult =>
+  serializeCell([name], (value, escapeText) => escapeText(value), { compatibleWithCSV: true });

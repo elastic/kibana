@@ -789,15 +789,15 @@ describe('EpisodesTable', () => {
     });
   });
 
-  describe('externalCustomValueConverters', () => {
+  describe('copyValueConverters', () => {
     it('passes value converters matching every custom-rendered column to UnifiedDataTable', () => {
       setRulesCache({
         'rule-1': { id: 'rule-1', metadata: { name: 'CPU Spike', tags: ['infra'] } },
       });
       renderTable();
 
-      const { externalCustomRenderers, externalCustomValueConverters } = lastGridProps();
-      expect(Object.keys(externalCustomValueConverters).sort()).toEqual(
+      const { externalCustomRenderers, copyValueConverters } = lastGridProps();
+      expect(Object.keys(copyValueConverters).sort()).toEqual(
         Object.keys(externalCustomRenderers).sort()
       );
 
@@ -812,19 +812,15 @@ describe('EpisodesTable', () => {
         },
       };
 
-      expect(
-        externalCustomValueConverters['episode.status']({ row, columnId: 'episode.status' })
-      ).toBe('Active');
-      expect(externalCustomValueConverters.alerting_source({ row })).toBe('zabbix');
-      expect(externalCustomValueConverters.severity({ row })).toBe('High');
-      expect(externalCustomValueConverters['rule.id']({ row, columnId: 'rule.id' })).toBe(
-        'CPU Spike'
+      expect(copyValueConverters['episode.status']({ row, columnId: 'episode.status' })).toBe(
+        'Active'
       );
-      expect(externalCustomValueConverters.tags({ row })).toEqual(['prod']);
-      expect(externalCustomValueConverters.rule_tags({ row })).toEqual(['infra']);
-      expect(externalCustomValueConverters.suppressed({ row })).toBe(
-        'Suppressed by maintenance window'
-      );
+      expect(copyValueConverters.alerting_source({ row })).toBe('zabbix');
+      expect(copyValueConverters.severity({ row })).toBe('High');
+      expect(copyValueConverters['rule.id']({ row, columnId: 'rule.id' })).toBe('CPU Spike');
+      expect(copyValueConverters.tags({ row })).toEqual(['prod']);
+      expect(copyValueConverters.rule_tags({ row })).toEqual(['infra']);
+      expect(copyValueConverters.suppressed({ row })).toBe('Suppressed by maintenance window');
     });
   });
 });

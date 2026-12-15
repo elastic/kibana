@@ -78,7 +78,7 @@ import type {
   UnifiedDataTableSettings,
   ValueToStringConverter,
   CustomCellRenderer,
-  CustomCellValueConverter,
+  CopyValueConverters,
   CustomGridColumnsConfiguration,
   DataGridPaginationMode,
   CustomBulkActions,
@@ -496,7 +496,7 @@ interface InternalUnifiedDataTableProps {
    * Optional per-column plain-text converters used by copy actions (Copy value, Copy column,
    * Copy selection as text/Markdown) when a column renders derived or custom-formatted content.
    */
-  externalCustomValueConverters?: CustomCellValueConverter;
+  copyValueConverters?: CopyValueConverters;
   /**
    * An optional settings for customising the column
    */
@@ -663,7 +663,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       externalAdditionalControls,
       rowsPerPageOptions,
       externalCustomRenderers,
-      externalCustomValueConverters,
+      copyValueConverters,
       consumer = 'discover',
       gridStyleOverride,
       rowLineHeightOverride,
@@ -851,7 +851,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           documentsDisplayMode,
           shouldShowFieldHandler,
           selectedColumns: columns,
-          externalCustomValueConverters,
+          copyValueConverters,
         });
       },
       [
@@ -862,7 +862,7 @@ const InternalUnifiedDataTable = React.forwardRef<
         documentsDisplayMode,
         shouldShowFieldHandler,
         columns,
-        externalCustomValueConverters,
+        copyValueConverters,
       ]
     );
 

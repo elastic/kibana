@@ -406,10 +406,7 @@ export const getEpisodeRuleCopyValue = (
 ): string | undefined => {
   const ruleId = row.flattened[columnId] as string | undefined;
   const rule = ruleId && Object.hasOwn(rulesCache, ruleId) ? rulesCache[ruleId] : undefined;
-  if (rule && ruleId) {
-    return rule.metadata.name;
-  }
-  return getFallbackRuleDisplayName(row) || ruleId;
+  return rule?.metadata.name || getFallbackRuleDisplayName(row) || ruleId || undefined;
 };
 
 /**

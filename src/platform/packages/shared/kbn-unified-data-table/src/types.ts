@@ -55,7 +55,7 @@ export type DataGridCellValueElementProps = EuiDataGridCellValueElementProps & {
 
 export type CustomCellRenderer = Record<string, FunctionComponent<DataGridCellValueElementProps>>;
 
-export interface CustomCellValueConverterProps {
+export interface CopyValueConverterProps {
   row: DataTableRecord;
   columnId: string;
   dataView: DataView;
@@ -63,10 +63,11 @@ export interface CustomCellValueConverterProps {
   dataSource?: DataSource;
 }
 
-export type CustomCellValueConverter = Record<
-  string,
-  (props: CustomCellValueConverterProps) => string | readonly string[] | null | undefined
->;
+export type CopyValueConverter = (
+  props: CopyValueConverterProps
+) => string | readonly string[] | null | undefined;
+
+export type CopyValueConverters = Record<string, CopyValueConverter>;
 
 export interface CustomGridColumnProps {
   column: EuiDataGridColumn;

@@ -6,7 +6,7 @@
  */
 
 import type { QueryClient } from '@kbn/react-query';
-import type { CustomCellValueConverter } from '@kbn/unified-data-table';
+import type { CopyValueConverters } from '@kbn/unified-data-table';
 import type { AlertEpisodeStatus, FindRulesResponse } from '@kbn/alerting-v2-schemas';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { getUserDisplayName } from '@kbn/user-profile-components';
@@ -33,7 +33,7 @@ export const createEpisodesTableValueConverters = ({
   severityRegistryMap,
   episodeSources,
   queryClient,
-}: CreateEpisodesTableValueConvertersParams): CustomCellValueConverter => ({
+}: CreateEpisodesTableValueConvertersParams): CopyValueConverters => ({
   'episode.status': ({ row, columnId }) => {
     const status = row.flattened[columnId] as AlertEpisodeStatus | null | undefined;
     return status == null ? undefined : getEpisodeStatusBadgeLabel(status);

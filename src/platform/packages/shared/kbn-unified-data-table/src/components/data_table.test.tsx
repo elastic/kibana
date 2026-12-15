@@ -1244,15 +1244,15 @@ describe('UnifiedDataTable', () => {
     );
   });
 
-  describe('externalCustomValueConverters', () => {
+  describe('copyValueConverters', () => {
     it(
-      'should use custom value converters when copying selected rows as text and markdown',
+      'should use copy value converters when copying selected rows as text and markdown',
       async () => {
         await renderComponent({
           ...getProps(),
           columns: ['extension', 'name'],
-          externalCustomValueConverters: {
-            name: ({ row }) => `custom:${String(row.flattened.name ?? '')}`,
+          copyValueConverters: {
+            name: ({ row }) => `converted:${String(row.flattened.name ?? '')}`,
           },
         });
 
@@ -1262,7 +1262,7 @@ describe('UnifiedDataTable', () => {
 
         await waitFor(() => {
           expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-            '"\'@timestamp"\textension\tname\n-\tgif\t"custom:test3"'
+            '"\'@timestamp"\textension\tname\n-\tgif\t"converted:test3"'
           );
         });
 
@@ -1271,7 +1271,7 @@ describe('UnifiedDataTable', () => {
 
         await waitFor(() => {
           expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-            '| @timestamp | extension | name |\n| --- | --- | --- |\n| - | gif | custom:test3 |'
+            '| @timestamp | extension | name |\n| --- | --- | --- |\n| - | gif | converted:test3 |'
           );
         });
       },

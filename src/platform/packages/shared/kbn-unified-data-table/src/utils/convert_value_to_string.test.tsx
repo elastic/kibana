@@ -688,8 +688,8 @@ describe('convertValueToString', () => {
     expect(result.withFormula).toBe(true);
   });
 
-  describe('externalCustomValueConverters', () => {
-    it('should use custom converter string result for matching column', () => {
+  describe('copyValueConverters', () => {
+    it('should use copy value converter string result for matching column', () => {
       const converter = jest.fn(() => 'Derived Label');
 
       const result = convertValueToString({
@@ -699,7 +699,7 @@ describe('convertValueToString', () => {
         columnId: 'synthetic_column',
         rowIndex: 0,
         dataSource: undefined,
-        externalCustomValueConverters: {
+        copyValueConverters: {
           synthetic_column: converter,
         },
       });
@@ -714,7 +714,7 @@ describe('convertValueToString', () => {
       });
     });
 
-    it('should fall back to default conversion for columns without a custom converter', () => {
+    it('should fall back to default conversion for columns without a converter', () => {
       const result = convertValueToString({
         rows: dataTableContextComplexRowsMock,
         dataView: dataTableContextComplexMock.dataView,
@@ -722,7 +722,7 @@ describe('convertValueToString', () => {
         columnId: 'keyword_key',
         rowIndex: 0,
         dataSource: undefined,
-        externalCustomValueConverters: {
+        copyValueConverters: {
           other_column: () => 'Other',
         },
       });
@@ -730,7 +730,7 @@ describe('convertValueToString', () => {
       expect(result).toEqual({ formattedString: 'abcd1', withFormula: false });
     });
 
-    it('should format array values returned by a custom converter', () => {
+    it('should format array values returned by a converter', () => {
       const result = convertValueToString({
         rows: dataTableContextComplexRowsMock,
         dataView: dataTableContextComplexMock.dataView,
@@ -738,7 +738,7 @@ describe('convertValueToString', () => {
         columnId: 'tags',
         rowIndex: 0,
         dataSource: undefined,
-        externalCustomValueConverters: {
+        copyValueConverters: {
           tags: () => ['prod', 'us-east'],
         },
       });
@@ -746,8 +746,28 @@ describe('convertValueToString', () => {
       expect(result).toEqual({ formattedString: 'prod, us-east', withFormula: false });
     });
 
-    it.each([null, undefined, '', [], ['', '']])(
-      'should return unescaped dash placeholder when custom converter returns %p',
+    it.each([null, undefined])(
+      'should return unescaped dash placeholder when converter returns %p',
+      (missingValue) => {
+        const result = convertValueToString({
+          rows: dataTableContextComplexRowsMock,
+          dataView: dataTableContextComplexMock.dataView,
+          fieldFormats: servicesMock.fieldFormats,
+          columnId: 'synthetic_column',
+          rowIndex: 0,
+          dataSource: undefined,
+          options: { compatibleWithCSV: true },
+          copyValueConverters: {
+            synthetic_column: () => missingValue,
+          },
+        });
+
+        expect(result).toEqual({ formattedString: '-', withFormula: false });
+      }
+    );
+
+    it.each(['', []])(
+      'should preserve empty string instead of missing placeholder when converter returns %p',
       (emptyValue) => {
         const result = convertValueToString({
           rows: dataTableContextComplexRowsMock,
@@ -757,12 +777,12 @@ describe('convertValueToString', () => {
           rowIndex: 0,
           dataSource: undefined,
           options: { compatibleWithCSV: true },
-          externalCustomValueConverters: {
+          copyValueConverters: {
             synthetic_column: () => emptyValue,
           },
         });
 
-        expect(result).toEqual({ formattedString: '-', withFormula: false });
+        expect(result).toEqual({ formattedString: '', withFormula: false });
       }
     );
 
@@ -775,7 +795,7 @@ describe('convertValueToString', () => {
         rowIndex: 0,
         dataSource: undefined,
         options: { compatibleWithCSV: true },
-        externalCustomValueConverters: {
+        copyValueConverters: {
           synthetic_column: () => ['=SUM(A1)', 'safe tag'],
         },
       });
@@ -792,7 +812,7 @@ describe('convertValueToString', () => {
         columnId: 'synthetic_column',
         rowIndex: 0,
         dataSource: undefined,
-        externalCustomValueConverters: {
+        copyValueConverters: {
           synthetic_column: () => '=SUM(A1)',
         },
       });
@@ -810,7 +830,7 @@ describe('convertValueToString', () => {
         rowIndex: 0,
         dataSource: undefined,
         options: { compatibleWithMarkdown: true },
-        externalCustomValueConverters: {
+        copyValueConverters: {
           synthetic_column: () => '=SUM(A1)',
         },
       });
@@ -821,7 +841,7 @@ describe('convertValueToString', () => {
       });
     });
 
-    it('should ignore Object.prototype keys when looking up custom converters', () => {
+    it('should ignore Object.prototype keys when looking up converters', () => {
       const rowWithToStringField = {
         ...dataTableContextComplexRowsMock[0],
         flattened: { toString: 'literal value' },
@@ -834,7 +854,7 @@ describe('convertValueToString', () => {
         columnId: 'toString',
         rowIndex: 0,
         dataSource: undefined,
-        externalCustomValueConverters: {},
+        copyValueConverters: {},
       });
 
       expect(result).toEqual({ formattedString: 'literal value', withFormula: false });
@@ -849,7 +869,7 @@ describe('convertValueToString', () => {
         rowIndex: 0,
         dataSource: undefined,
         options: { compatibleWithCSV: true },
-        externalCustomValueConverters: {
+        copyValueConverters: {
           synthetic_column: () => 'line 1\nline 2, with "quotes"',
         },
       });
@@ -861,7 +881,7 @@ describe('convertValueToString', () => {
     });
 
     it('should keep JSON mode precedence for _source column', () => {
-      const customSourceConverter = jest.fn(() => 'custom source');
+      const sourceConverter = jest.fn(() => 'converted source');
 
       const result = convertValueToString({
         rows: dataTableContextRowsMock,
@@ -872,12 +892,12 @@ describe('convertValueToString', () => {
         dataSource: undefined,
         documentsDisplayMode: 'json',
         shouldShowFieldHandler: () => true,
-        externalCustomValueConverters: {
-          _source: customSourceConverter,
+        copyValueConverters: {
+          _source: sourceConverter,
         },
       });
 
-      expect(customSourceConverter).not.toHaveBeenCalled();
+      expect(sourceConverter).not.toHaveBeenCalled();
       expect(JSON.parse(result.formattedString)).toMatchObject({ bytes: 20 });
     });
   });

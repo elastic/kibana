@@ -734,7 +734,7 @@ export const EpisodesTable = ({
     ]
   );
 
-  const externalCustomValueConverters = useMemo(
+  const copyValueConverters = useMemo(
     () =>
       createEpisodesTableValueConverters({
         rulesCache,
@@ -780,7 +780,7 @@ export const EpisodesTable = ({
           showTimeCol={!!dataView.timeFieldName}
           customGridColumnsConfiguration={CUSTOM_GRID_COLUMNS_CONFIGURATION}
           externalCustomRenderers={externalCustomRenderers}
-          externalCustomValueConverters={externalCustomValueConverters}
+          copyValueConverters={copyValueConverters}
           rows={rows}
           totalHits={totalHits}
           loadingState={isLoading ? DataLoadingState.loading : DataLoadingState.loaded}

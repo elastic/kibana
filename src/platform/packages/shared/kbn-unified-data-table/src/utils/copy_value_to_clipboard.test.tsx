@@ -336,8 +336,8 @@ describe('copyValueToClipboard', () => {
     });
   });
 
-  it('should use externalCustomValueConverters for copyValueToClipboard and copyColumnValuesToClipboard', async () => {
-    const customConverter: ValueToStringConverter = (rowIndex, columnId, options) =>
+  it('should use copyValueConverters for copyValueToClipboard and copyColumnValuesToClipboard', async () => {
+    const valueConverter: ValueToStringConverter = (rowIndex, columnId, options) =>
       convertValueToString({
         rows: dataTableContextComplexRowsMock,
         dataView: dataTableContextComplexMock.dataView,
@@ -346,7 +346,7 @@ describe('copyValueToClipboard', () => {
         columnId,
         dataSource: undefined,
         options,
-        externalCustomValueConverters: {
+        copyValueConverters: {
           derived_col: ({ row }) =>
             row === dataTableContextComplexRowsMock[1] ? '=FORMULA(1)' : ['prod', 'ops'],
         },
@@ -357,7 +357,7 @@ describe('copyValueToClipboard', () => {
       toastNotifications: servicesMock.toastNotifications,
       columnId: 'derived_col',
       rowIndex: 0,
-      valueToStringConverter: customConverter,
+      valueToStringConverter: valueConverter,
     });
 
     expect(cellResult).toBe('prod, ops');
@@ -370,7 +370,7 @@ describe('copyValueToClipboard', () => {
       columnId: 'derived_col',
       columnDisplayName: 'Derived',
       rowsCount: 2,
-      valueToStringConverter: customConverter,
+      valueToStringConverter: valueConverter,
     });
 
     expect(columnResult).toBe('Derived\nprod, ops\n"\'=FORMULA(1)"');
