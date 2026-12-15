@@ -128,6 +128,18 @@ export function StepFieldRow({
   const [jsonDraftError, setJsonDraftError] = useState<string | undefined>();
   const fixedOnly = field.templatable === false;
   const testSubj = `workflowStepConfigField-${field.path.join('.')}`;
+  // What a field is, for what drives the form from outside (the Scout page object): the path and the kind it
+  // is declared with, and the value a dropdown holds, so that none of it is read from the controls' markup.
+  const rowAttributes = {
+    'data-field-path': field.path.join('.'),
+    'data-field-kind': field.kind,
+    'data-field-value':
+      (field.kind === 'select' || field.kind === 'connector-id') &&
+      value !== undefined &&
+      value !== null
+        ? String(value)
+        : undefined,
+  };
   // Fixed | Data: any whole reference is "Data". Switching to Data before anything is picked
   // keeps the typed value until a pick replaces it.
   // Lists whose items aren't typed text (`foreach`) usually come from earlier data: start there.
@@ -391,7 +403,7 @@ export function StepFieldRow({
 
   if (!representable) {
     return (
-      <div className="workflowStepConfigFieldRow">
+      <div className="workflowStepConfigFieldRow" {...rowAttributes}>
         <StepValidatedFormRow
           label={labelContent}
           labelAppend={labelAppend}
@@ -415,7 +427,7 @@ export function StepFieldRow({
   if (field.kind === 'boolean') {
     if (source === 'data') {
       return (
-        <div className="workflowStepConfigFieldRow">
+        <div className="workflowStepConfigFieldRow" {...rowAttributes}>
           <StepValidatedFormRow
             label={labelContent}
             labelAppend={labelAppend}
@@ -443,6 +455,7 @@ export function StepFieldRow({
           rowGap: euiTheme.size.xs,
         }}
         data-test-subj={`${testSubj}-row`}
+        {...rowAttributes}
       >
         <div
           css={{
@@ -499,7 +512,9 @@ export function StepFieldRow({
   };
 
   const wrapRow = (child: React.ReactElement) => (
-    <div className="workflowStepConfigFieldRow">{child}</div>
+    <div className="workflowStepConfigFieldRow" {...rowAttributes}>
+      {child}
+    </div>
   );
 
   const codeField: StepFormField = field.kind === 'list' ? asJsonField(field) : field;
