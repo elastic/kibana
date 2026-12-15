@@ -13,7 +13,6 @@ import type {
   Logger,
   RouteSecurity,
 } from '@kbn/core/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import {
   AI_INDEX_INTERNAL_API_VERSION,
   AI_INDEX_REVIEW_ITEMS_PATH,
@@ -91,7 +90,6 @@ export const registerReviewItemRoutes = ({
   getAiIndexService,
   getProposalsProvider,
   getSessionMemoryService,
-  getSpaces,
   isMemoryEnabled,
 }: {
   router: IRouter;
@@ -99,7 +97,6 @@ export const registerReviewItemRoutes = ({
   getAiIndexService: () => Pick<AiIndexService, 'get'>;
   getProposalsProvider: () => ProposalsProvider | undefined;
   getSessionMemoryService: () => Promise<SessionMemoryService>;
-  getSpaces: () => Promise<SpacesPluginStart | undefined>;
   isMemoryEnabled: (request: KibanaRequest) => Promise<boolean>;
 }) => {
   /** The review queue of an AI index of the space, or why there is none. */
@@ -112,7 +109,7 @@ export const registerReviewItemRoutes = ({
     }
     const provider = getProposalsProvider();
     return provider
-      ? { provider, aiIndexId, spaceId: resolveSpaceId(await getSpaces(), request), request }
+      ? { provider, aiIndexId, spaceId: resolveSpaceId(request), request }
       : PROPOSALS_UNAVAILABLE_MESSAGE;
   };
 

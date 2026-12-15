@@ -79,7 +79,6 @@ describe('review item routes', () => {
       getAiIndexService: () => ({ get: getAiIndex }),
       getProposalsProvider: () => provider,
       getSessionMemoryService: jest.fn(),
-      getSpaces: async () => undefined,
       isMemoryEnabled: async () => memoryEnabled,
     });
   });

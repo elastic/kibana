@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { IacCallbackUnavailableReason } from '../../../common/telemetry/iac_provisioner_events';
 import { appContextService } from '../app_context';
 
 /** Whether a launched CloudFormation stack could report back to this Kibana, and why not. */
@@ -12,6 +13,8 @@ export interface ProvisioningCallbackAvailability {
   available: boolean;
   /** The URL the stack is given: `server.publicBaseUrl` without a trailing slash. */
   kibanaUrl?: string;
+  /** Why the callback cannot be used, as telemetry counts it. Set when unavailable. */
+  reasonCode?: IacCallbackUnavailableReason;
   /** Why the callback cannot be used, worded for the operator and the user. Set when unavailable. */
   reason?: string;
 }
@@ -26,6 +29,7 @@ export const getProvisioningCallbackAvailability = (): ProvisioningCallbackAvail
   if (!configured) {
     return {
       available: false,
+      reasonCode: 'no_public_url',
       reason: 'Kibana has no public URL: server.publicBaseUrl is not set.',
     };
   }
@@ -34,6 +38,7 @@ export const getProvisioningCallbackAvailability = (): ProvisioningCallbackAvail
     return {
       available: false,
       kibanaUrl,
+      reasonCode: 'not_https',
       reason: `The public Kibana URL ${kibanaUrl} is not https. CloudFormation only accepts an https callback URL.`,
     };
   }

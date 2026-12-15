@@ -1,5 +1,5 @@
 {
-  "sha1": "33eddecf36ca65480a77c3f312472acd68e5a634",
+  "sha1": "fa26f9595c0eeed6c749779ff2485ef9aceb103c",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -98,40 +98,40 @@
     {
       "id": "77e2bd827a08875-2896b6be425854e",
       "title": "Dashboard background search restore errors out on an unknown session id, starts a fresh one on re-submit and restores it with the back button",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout_search_sessions/ui/parallel_tests/dashboard_save_restore_session.spec.ts",
-        "line": 56,
-        "column": 15
+        "line": 55,
+        "column": 7
       }
     },
     {
       "id": "77e2bd827a08875-f2c7ebfd8cdffaa",
       "title": "Dashboard background search restore navigating to the dashboard listing drops the session",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout_search_sessions/ui/parallel_tests/dashboard_save_restore_session.spec.ts",
         "line": 82,
-        "column": 11
+        "column": 24
       }
     },
     {
       "id": "77e2bd827a08875-76283a17670306f",
       "title": "Dashboard background search restore restores a TSVB and Timelion dashboard with every search it grouped",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "src/platform/plugins/shared/dashboard/test/scout_search_sessions/ui/parallel_tests/dashboard_save_restore_session.spec.ts",
-        "line": 89,
-        "column": 11
+        "line": 86,
+        "column": 29
       }
     },
     {

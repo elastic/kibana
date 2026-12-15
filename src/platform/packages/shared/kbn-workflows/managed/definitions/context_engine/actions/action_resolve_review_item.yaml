@@ -45,6 +45,7 @@ triggers:
                 - person_edited
                 - user_linked
                 - unreadable_sources
+                - merge_limit
               description: Why maintenance left the change for a person.
             confidence:
               type: string

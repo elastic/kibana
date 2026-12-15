@@ -42,7 +42,6 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 import {
   buildAlertRuleData,
   getAlertTemplateDefaults,
-  getErrorGroupId,
   isMobileAlertTemplate,
 } from '../../../common/alert_templates';
 import { CORE_WEB_VITAL_THRESHOLDS } from '../../../common/core_web_vitals';
@@ -146,7 +145,7 @@ export function CreateAlertFlyout({
 }) {
   const apiClient = useApiClient();
   const { http, notifications, alertingVTwo } = useKibanaServices();
-  const { kuery } = useOverviewKuery();
+  const { kuery: overviewKuery } = useOverviewKuery();
   const [isHandedOff, setIsHandedOff] = useState<boolean>(false);
   const flyoutTitleId = useGeneratedHtmlId({ prefix: 'digitalExperienceCreateAlertTitle' });
   const queryAccordionId = useGeneratedHtmlId({ prefix: 'digitalExperienceAlertQuery' });
@@ -154,6 +153,7 @@ export function CreateAlertFlyout({
   const isMobile =
     prefill.isMobile ??
     (prefill.templateId !== undefined && isMobileAlertTemplate(prefill.templateId));
+  const kuery = isMobile ? prefill.kuery : overviewKuery;
   const templateChoices = isMobile ? MOBILE_ALERT_TEMPLATES : WEB_ALERT_TEMPLATES;
   const initialTemplate: AlertTemplateId =
     prefill.templateId && templateChoices.includes(prefill.templateId)
@@ -189,18 +189,12 @@ export function CreateAlertFlyout({
   const [name, setName] = useState<string>(prefill.name ?? '');
   const [routingTags, setRoutingTags] = useState<string[]>([DIGITAL_EXPERIENCE_ALERT_TAG]);
   const [includeErrorGroupScope, setIncludeErrorGroupScope] = useState<boolean>(
-    prefill.errorType !== undefined || prefill.errorStacktrace !== undefined
+    prefill.errorType !== undefined || prefill.errorGroupId !== undefined
   );
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const errorGroupId = useMemo(
-    () =>
-      prefill.errorStacktrace !== undefined
-        ? getErrorGroupId(prefill.errorType ?? '', prefill.errorStacktrace)
-        : undefined,
-    [prefill.errorType, prefill.errorStacktrace]
-  );
+  const { errorGroupId } = prefill;
 
   const applyTemplateDefaults = useCallback(
     (
@@ -667,14 +661,25 @@ export function CreateAlertFlyout({
                   defaultMessage: 'Some filters of this view are not applied to this alert',
                 }
               )}
-              text={i18n.translate(
-                'xpack.digitalExperience.alerts.createFlyout.filtersIgnoredBody',
-                {
-                  defaultMessage:
-                    'Alert rules can only apply the browser, OS and country of this view, so the rule monitors {serviceName} with only the filters shown above.',
-                  values: { serviceName: prefill.serviceName },
-                }
-              )}
+              text={
+                isMobile
+                  ? i18n.translate(
+                      'xpack.digitalExperience.alerts.createFlyout.mobileFiltersIgnoredBody',
+                      {
+                        defaultMessage:
+                          'Alert rules can only apply a single OS and release of this view, so the rule monitors {serviceName} with only the filters shown above.',
+                        values: { serviceName: prefill.serviceName },
+                      }
+                    )
+                  : i18n.translate(
+                      'xpack.digitalExperience.alerts.createFlyout.filtersIgnoredBody',
+                      {
+                        defaultMessage:
+                          'The rule monitors {serviceName} using only the filters shown above. Other filters from this tab are not supported.',
+                        values: { serviceName: prefill.serviceName },
+                      }
+                    )
+              }
               data-test-subj="digitalExperienceAlertFiltersIgnored"
             />
             <EuiSpacer size="m" />

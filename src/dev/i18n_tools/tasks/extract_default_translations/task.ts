@@ -48,7 +48,10 @@ export const extractDefaultMessagesTask: TaskSignature<TaskOptions> = (
           for (const [namespace, namespacePaths] of namespacesDetails) {
             const countMessage = `Extracting i18n messages inside "${namespace}" namespace`;
             task.output = countMessage;
-            const allNamespaceMessages = await runForNamespacePath(namespacePaths);
+            const allNamespaceMessages = await runForNamespacePath(
+              namespacePaths,
+              config.pathOverrides
+            );
             const messagesCount = allNamespaceMessages.size;
             parent.title = `[${iter + 1}/${
               namespacesDetails.length

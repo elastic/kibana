@@ -6,6 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import type { MobilePanelFilters } from '../../../common/mobile/filters';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
 import {
   createTracedEsClientMock,
@@ -24,9 +25,7 @@ const filtersOf = (query: estypes.QueryDslQueryContainer | undefined) =>
 const kpisOf = async (
   days: number,
   responses: Array<ReturnType<typeof esqlResponse>> = [],
-  filters: { serviceName: string; osName?: string; release?: string } = {
-    serviceName: 'shop-mobile',
-  },
+  filters: MobilePanelFilters = { serviceName: 'shop-mobile' },
   environment?: string,
   summariesFrom: number | null = NOW - 30 * DAY
 ) => {
@@ -62,6 +61,8 @@ describe('getMobileKpis', () => {
     expect(kpis.crashFreeSessions).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.crashFreeUsers).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.errorRate.value).toBeNull();
+    expect(kpis.failedHttpRequests).toEqual({ value: null, previous: null, delta: null });
+    expect(kpis.requestLatency).toEqual({ value: null, previous: null, delta: null });
     expect(kpis.coldStart).toEqual({
       value: null,
       previous: null,
@@ -74,7 +75,7 @@ describe('getMobileKpis', () => {
   it('reads the session summaries in every query', async () => {
     const { requests } = await kpisOf(1);
 
-    expect(requests).toHaveLength(5);
+    expect(requests).toHaveLength(4);
     requests.forEach(({ query }) => {
       expect(query).toMatch(
         new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
@@ -82,7 +83,7 @@ describe('getMobileKpis', () => {
     });
   });
 
-  it('compares the last 24 hours with the 24 hours before, and lists the picker options', async () => {
+  it('compares the last 24 hours with the 24 hours before, and lists the platforms and environments', async () => {
     const { kpis, requests } = await kpisOf(
       1,
       [
@@ -98,6 +99,8 @@ describe('getMobileKpis', () => {
             cold_starts: 3,
             warm_start: 400,
             warm_starts: 2,
+            failed_http_requests: 0.25,
+            request_latency: 300,
           },
         ]),
         // No warm start in the previous period: ES|QL drops the columns that are null in every row
@@ -109,20 +112,14 @@ describe('getMobileKpis', () => {
             exceptions: 0,
             cold_start: 1500,
             cold_starts: 2,
+            failed_http_requests: 0.1,
+            request_latency: 200,
           },
         ]),
-        esqlResponse([
-          { sessions: 4, release: '1.0.0' },
-          { sessions: 3, release: '1.1.0' },
-        ]),
-        esqlResponse([
-          { sessions: 3, os_name: 'iOS', platform: 'ios' },
-          { sessions: 1, os_name: 'iPadOS', platform: 'ios' },
-          { sessions: 1, os_name: null, platform: 'android' },
-        ]),
+        esqlResponse([{ platforms: ['ios', 'android'] }]),
         esqlResponse([{ docs: 4, 'service.environment': 'production' }]),
       ],
-      { serviceName: 'shop-mobile', osName: 'iOS' },
+      { serviceName: 'shop-mobile', filters: { os: [{ value: 'iOS', exclude: false }] } },
       'production'
     );
 
@@ -134,48 +131,51 @@ describe('getMobileKpis', () => {
       crashFreeSessions: { value: 0.75, previous: 1, delta: -0.25 },
       crashFreeUsers: { value: 0.5, previous: 1, delta: -0.5 },
       errorRate: { value: 0.5, previous: 0, delta: 0.5 },
+      failedHttpRequests: { value: 0.25, previous: 0.1, delta: 0.15 },
+      requestLatency: { value: 300, previous: 200, delta: 100 },
       coldStart: { value: 2000, previous: 1500, delta: 500, count: 3, previousCount: 2 },
       warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
-      releases: [
-        { key: '1.0.0', count: 4 },
-        { key: '1.1.0', count: 3 },
-      ],
-      osNames: [
-        { key: 'iOS', count: 3 },
-        { key: 'iPadOS', count: 1 },
-      ],
       platforms: ['android', 'ios'],
       environments: ['production'],
     });
-    const [current, previous, releases, osNames, environments] = requests;
+    const [current, previous, platforms, environments] = requests;
     expect(filtersOf(current.filter)).toEqual(
       expect.arrayContaining([
         { term: { 'service.name': 'shop-mobile' } },
-        { term: { 'os.name': 'iOS' } },
+        { terms: { 'os.name': ['iOS'] } },
         { range: { start_time: { lte: new Date(NOW).toISOString() } } },
         { range: { end_time: { gte: new Date(NOW - DAY).toISOString() } } },
       ])
     );
     expect(JSON.stringify(previous.filter)).toContain(new Date(NOW - 2 * DAY).toISOString());
     expect(JSON.stringify(previous.filter)).toContain(new Date(NOW - DAY).toISOString());
-    // The releases are those of the OS; the OS names are all of them, in the environment, and the
-    // environments those of any environment.
-    expect(filtersOf(releases.filter)).toContainEqual({ term: { 'os.name': 'iOS' } });
-    expect(filtersOf(osNames.filter)).not.toContainEqual({ term: { 'os.name': 'iOS' } });
-    expect(JSON.stringify(releases.filter)).toContain('production');
-    expect(JSON.stringify(osNames.filter)).toContain('production');
-    expect(JSON.stringify(environments.filter)).not.toContain('production');
+    // The platforms and environments are the application's, whatever the filters.
+    [platforms, environments].forEach(({ filter }) => {
+      expect(JSON.stringify(filter)).not.toContain('iOS');
+      expect(JSON.stringify(filter)).not.toContain('production');
+    });
     // The page builds its Discover query from its URL, so the response has none.
     expect(kpis).not.toHaveProperty('esql');
   });
 
-  it('filters the KPIs by the release of the session', async () => {
-    const { requests } = await kpisOf(1, [], { serviceName: 'shop-mobile', release: '1.2.3' });
+  it('filters both periods by the included and excluded values of the session', async () => {
+    const { requests } = await kpisOf(1, [], {
+      serviceName: 'shop-mobile',
+      filters: {
+        release: [{ value: '1.2.3', exclude: false }],
+        network: [{ value: 'cell', exclude: true }],
+      },
+    });
 
-    const [current, previous, releases] = requests;
-    expect(filtersOf(current.filter)).toContainEqual({ term: { 'app.version': '1.2.3' } });
-    expect(filtersOf(previous.filter)).toContainEqual({ term: { 'app.version': '1.2.3' } });
-    expect(filtersOf(releases.filter)).not.toContainEqual({ term: { 'app.version': '1.2.3' } });
+    const [current, previous] = requests;
+    [current, previous].forEach(({ filter }) => {
+      expect(filtersOf(filter)).toEqual(
+        expect.arrayContaining([
+          { terms: { 'app.version': ['1.2.3'] } },
+          { bool: { must_not: [{ terms: { 'network.connection_type': ['cell'] } }] } },
+        ])
+      );
+    });
   });
 
   it('has no comparison for 20 days, whose previous period starts before the retention', async () => {
@@ -194,7 +194,7 @@ describe('getMobileKpis', () => {
       ]),
     ]);
 
-    expect(requests).toHaveLength(4);
+    expect(requests).toHaveLength(3);
     expect(kpis.sessions).toEqual({ value: 4, previous: null, delta: null });
     expect(kpis.crashRate).toEqual({ value: 0.25, previous: null, delta: null });
     expect(kpis.coldStart).toEqual({
@@ -215,7 +215,7 @@ describe('getMobileKpis', () => {
       NOW - 8 * DAY
     );
 
-    expect(requests).toHaveLength(4);
+    expect(requests).toHaveLength(3);
     expect(kpis.sessions).toEqual({ value: 4, previous: null, delta: null });
     expect(kpis.users).toEqual({ value: 2, previous: null, delta: null });
   });
@@ -225,7 +225,7 @@ describe('getMobileKpis', () => {
       esqlResponse([{ docs: 9, sessions: 9, users: 3, exceptions: 0 }]),
     ]);
 
-    expect(requests).toHaveLength(4);
+    expect(requests).toHaveLength(3);
     requests.forEach(({ query }) => expect(query).toContain(MOBILE_SESSIONS_READ_PATTERN));
     expect(kpis.sessions).toEqual({ value: 9, previous: null, delta: null });
   });
