@@ -1348,6 +1348,20 @@
       "approvedBy": "@elastic/security-detection-engineering",
       "oasdiffId": "request-property-removed",
       "prUrl": "https://github.com/elastic/kibana/pull/309461"
+    },
+    {
+      "path": "/api/vega",
+      "method": "get",
+      "reason": "Aligning search response schema across as code routes",
+      "approvedBy": "@elastic/kibana-dashboards",
+      "oasdiffId": "response-property-max-length-unset"
+    },
+    {
+      "path": "/api/vega",
+      "method": "get",
+      "reason": "Aligning search response schema across as code routes",
+      "approvedBy": "@elastic/kibana-dashboards",
+      "oasdiffId": "response-property-min-length-decreased"
     }
   ]
 }
