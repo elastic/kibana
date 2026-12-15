@@ -9,34 +9,33 @@ import React, { useCallback } from 'react';
 
 import { EuiWindowEvent, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { AGENT_BUILDER_EVENT_TYPES, AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { SuppressChromeBackButton } from '@kbn/app-header';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { isMac } from '@kbn/shared-ux-utility';
 
-import { useKibana } from '../../hooks/use_kibana';
-import { useIsHostedAppPath } from '../../hooks/use_hosted_apps';
-import { useSidebarCollapsed } from '../../hooks/use_sidebar_collapsed';
+import { useIsHostedAppPath } from './use_hosted_apps';
+import { useSidebarCollapsed } from './use_sidebar_collapsed';
 
-import { AgentsHeader } from './agents_header';
+export const SIDEBAR_WIDTH = 300;
+export const COLLAPSED_SIDEBAR_WIDTH = 64;
 
-import {
-  CONDENSED_SIDEBAR_WIDTH,
-  SIDEBAR_WIDTH,
-  UnifiedSidebar,
-} from './unified_sidebar/unified_sidebar';
+export interface ShellSidebarState {
+  isCollapsed: boolean;
+  onToggleCollapsed: () => void;
+}
 
-interface AppLayoutProps {
+interface ShellLayoutProps {
+  renderSidebar: (state: ShellSidebarState) => React.ReactNode;
   children: React.ReactNode;
 }
 
-export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
+/** Arc's page frame: the sidebar slot, its collapsed state and the page area. */
+export const ShellLayout: React.FC<ShellLayoutProps> = ({ renderSidebar, children }) => {
   const { euiTheme } = useEuiTheme();
-  const {
-    services: { analytics },
-  } = useKibana();
-  const [isCondensed, setIsCondensed] = useSidebarCollapsed();
+  const [isCollapsed, setIsCollapsed] = useSidebarCollapsed();
   const isHostedAppPath = useIsHostedAppPath();
+
+  const onToggleCollapsed = useCallback(() => setIsCollapsed((value) => !value), [setIsCollapsed]);
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
@@ -45,19 +44,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         (isMac ? event.metaKey : event.ctrlKey)
       ) {
         event.preventDefault();
-        const nextIsCondensed = !isCondensed;
-        analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.UiClick, {
-          ebt_element: AGENT_BUILDER_UI_EBT.element.sidebar,
-          ebt_action: AGENT_BUILDER_UI_EBT.action.navSidebar.SIDEBAR_TOGGLE,
-          ebt_detail: nextIsCondensed
-            ? AGENT_BUILDER_UI_EBT.detail.sidebarToggle.CONDENSE
-            : AGENT_BUILDER_UI_EBT.detail.sidebarToggle.EXPAND,
-          element_kind: 'other',
-        });
-        setIsCondensed(nextIsCondensed);
+        onToggleCollapsed();
       }
     },
-    [analytics, isCondensed, setIsCondensed]
+    [onToggleCollapsed]
   );
 
   const sidebarStyles = css`
@@ -81,19 +71,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         paddingSize="none"
         restrictWidth={false}
         responsive={[]}
-        pageSideBar={
-          <UnifiedSidebar
-            isCondensed={isCondensed}
-            onToggleCondensed={() => setIsCondensed((v) => !v)}
-          />
-        }
+        pageSideBar={renderSidebar({ isCollapsed, onToggleCollapsed })}
         pageSideBarProps={{
-          minWidth: isCondensed ? CONDENSED_SIDEBAR_WIDTH : SIDEBAR_WIDTH,
+          minWidth: isCollapsed ? COLLAPSED_SIDEBAR_WIDTH : SIDEBAR_WIDTH,
           css: sidebarStyles,
         }}
       >
         <KibanaPageTemplate.Section paddingSize="none" grow={true} css={contentStyles}>
-          <AgentsHeader />
           {children}
         </KibanaPageTemplate.Section>
       </KibanaPageTemplate>

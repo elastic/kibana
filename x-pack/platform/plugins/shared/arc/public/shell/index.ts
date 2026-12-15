@@ -5,5 +5,4 @@
  * 2.0.
  */
 
-export { HostedAppsService } from './hosted_apps_service';
-export { createPublicHostedAppsContract } from './create_public_hosted_apps_contract';
+export { mountArcShell } from './mount_shell';

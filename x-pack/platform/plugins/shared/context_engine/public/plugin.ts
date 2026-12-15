@@ -66,37 +66,39 @@ export class ContextEnginePlugin implements Plugin<
   start(core: CoreStart, plugins: ContextEngineStartDependencies): ContextEnginePluginStart {
     const canShow = core.application.capabilities.contextEngine?.show === true;
 
+    // Arc hosts Context's pages under its own path segment.
+    plugins.arc.registerHostedApp({
+      id: CONTEXT_ENGINE_HOSTED_APP_ID,
+      title: APP_TITLE,
+      icon: 'tableSparkles',
+      keywords: ['context', 'ai index', 'context engine'],
+      // The setting can change without a page reload, so this is an observable.
+      isAvailable$: core.uiSettings.get$<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID, false).pipe(
+        map((isEnabled) => isEnabled && canShow),
+        distinctUntilChanged()
+      ),
+      mount: async ({ element, history, appId, basePath, setBreadcrumbs }) => {
+        const [{ mountApp }, { createAnalyzeChatOpener }] = await Promise.all([
+          import('./application'),
+          import('./analyze_chat_opener'),
+        ]);
+        const agentBuilder = await this.agentBuilderPromise;
+        const chatOpener = createAnalyzeChatOpener({ coreStart: core, agentBuilder });
+        return mountApp({
+          core,
+          plugins,
+          element,
+          history,
+          host: { appId, basePath, setBreadcrumbs },
+          getChatOpener: () => chatOpener,
+          getAgentBuilderIntegration: () => this.agentBuilderIntegration,
+        });
+      },
+    });
+
     return {
       registerAgentBuilderIntegration: (integration: AgentBuilderIntegration) => {
         this.agentBuilderIntegration = integration;
-      },
-      hostedApp: {
-        id: CONTEXT_ENGINE_HOSTED_APP_ID,
-        title: APP_TITLE,
-        icon: 'tableSparkles',
-        keywords: ['context', 'ai index', 'context engine'],
-        // The setting can change without a page reload, so this is an observable.
-        isAvailable$: core.uiSettings.get$<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID, false).pipe(
-          map((isEnabled) => isEnabled && canShow),
-          distinctUntilChanged()
-        ),
-        mount: async ({ element, history, appId, basePath, setBreadcrumbs }) => {
-          const [{ mountApp }, { createAnalyzeChatOpener }] = await Promise.all([
-            import('./application'),
-            import('./analyze_chat_opener'),
-          ]);
-          const agentBuilder = await this.agentBuilderPromise;
-          const chatOpener = createAnalyzeChatOpener({ coreStart: core, agentBuilder });
-          return mountApp({
-            core,
-            plugins,
-            element,
-            history,
-            host: { appId, basePath, setBreadcrumbs },
-            getChatOpener: () => chatOpener,
-            getAgentBuilderIntegration: () => this.agentBuilderIntegration,
-          });
-        },
       },
     };
   }

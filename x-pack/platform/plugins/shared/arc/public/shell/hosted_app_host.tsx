@@ -10,26 +10,19 @@ import type { ChromeBreadcrumb } from '@kbn/core/public';
 import { EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
 import { APP_WRAPPER_CLASS } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import type { HostedAppRegistration, HostedAppUnmount } from '@kbn/agent-builder-browser';
+import type { ArcHostedAppRegistration, ArcHostedAppUnmount } from '../types';
 
-import { AGENT_BUILDER_FULL_TITLE, AGENTBUILDER_APP_ID } from '../../../../common/features';
-import { useKibana } from '../../hooks/use_kibana';
+import { useArcShellServices } from './shell_services_context';
 
 type MountStatus = 'loading' | 'mounted' | 'failed';
 
 interface HostedAppHostProps {
-  app: HostedAppRegistration;
+  app: ArcHostedAppRegistration;
 }
 
 /** Mounts a hosted app into Arc's layout, on a history scoped to the app's path. */
 export const HostedAppHost: React.FC<HostedAppHostProps> = ({ app }) => {
-  const {
-    services: {
-      application,
-      chrome,
-      appParams: { history },
-    },
-  } = useKibana();
+  const { application, chrome, history, appId, appTitle } = useArcShellServices();
   const elementRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<MountStatus>('loading');
 
@@ -40,11 +33,11 @@ export const HostedAppHost: React.FC<HostedAppHostProps> = ({ app }) => {
     }
 
     let hasLeft = false;
-    let unmount: HostedAppUnmount | undefined;
+    let unmount: ArcHostedAppUnmount | undefined;
     const basePath = `/${app.id}`;
     const arcRootCrumb: ChromeBreadcrumb = {
-      text: AGENT_BUILDER_FULL_TITLE,
-      href: application.getUrlForApp(AGENTBUILDER_APP_ID),
+      text: appTitle,
+      href: application.getUrlForApp(appId),
     };
     const setBreadcrumbs = (breadcrumbs: ChromeBreadcrumb[]) => {
       const trail = [arcRootCrumb, ...breadcrumbs];
@@ -60,7 +53,7 @@ export const HostedAppHost: React.FC<HostedAppHostProps> = ({ app }) => {
         app.mount({
           element,
           history: hostedHistory,
-          appId: AGENTBUILDER_APP_ID,
+          appId,
           basePath,
           setBreadcrumbs,
         })
@@ -83,10 +76,10 @@ export const HostedAppHost: React.FC<HostedAppHostProps> = ({ app }) => {
     return () => {
       hasLeft = true;
       unmount?.();
-      chrome.docTitle.change(AGENT_BUILDER_FULL_TITLE);
+      chrome.docTitle.change(appTitle);
       chrome.setBreadcrumbs([]);
     };
-  }, [app, history, application, chrome]);
+  }, [app, history, application, chrome, appId, appTitle]);
 
   return (
     <>
@@ -98,7 +91,7 @@ export const HostedAppHost: React.FC<HostedAppHostProps> = ({ app }) => {
           data-test-subj="arcHostedAppFailed"
           title={
             <h2>
-              {i18n.translate('xpack.agentBuilder.hostedApp.failedTitle', {
+              {i18n.translate('xpack.arc.hostedApp.failedTitle', {
                 defaultMessage: 'Unable to load {title}',
                 values: { title: app.title },
               })}

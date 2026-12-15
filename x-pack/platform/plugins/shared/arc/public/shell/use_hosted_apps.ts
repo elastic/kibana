@@ -8,22 +8,22 @@
 import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import useObservable from 'react-use/lib/useObservable';
-import type { HostedAppRegistration } from '@kbn/agent-builder-browser';
-import { useAgentBuilderServices } from './use_agent_builder_service';
+import type { ArcHostedAppRegistration } from '../types';
+import { useArcShellServices } from './shell_services_context';
 
-const NO_HOSTED_APPS: readonly HostedAppRegistration[] = [];
+const NO_HOSTED_APPS: readonly ArcHostedAppRegistration[] = [];
 
 /** Apps registered to render inside Arc, whether or not the user can open them. */
-export const useHostedApps = (): readonly HostedAppRegistration[] => {
-  const { hostedAppsService } = useAgentBuilderServices();
-  const apps$ = useMemo(() => hostedAppsService.getApps$(), [hostedAppsService]);
-  return useObservable(apps$, hostedAppsService.getApps());
+export const useHostedApps = (): readonly ArcHostedAppRegistration[] => {
+  const { hostedApps } = useArcShellServices();
+  const apps$ = useMemo(() => hostedApps.getApps$(), [hostedApps]);
+  return useObservable(apps$, hostedApps.getApps());
 };
 
 /** Registered apps the current user can open right now. */
-export const useAvailableHostedApps = (): readonly HostedAppRegistration[] => {
-  const { hostedAppsService } = useAgentBuilderServices();
-  const apps$ = useMemo(() => hostedAppsService.getAvailableApps$(), [hostedAppsService]);
+export const useAvailableHostedApps = (): readonly ArcHostedAppRegistration[] => {
+  const { hostedApps } = useArcShellServices();
+  const apps$ = useMemo(() => hostedApps.getAvailableApps$(), [hostedApps]);
   return useObservable(apps$, NO_HOSTED_APPS);
 };
 

@@ -43,8 +43,6 @@ export class ContextEngineAgentBuilderPlugin implements Plugin<
       }),
     });
 
-    agentBuilder.hostedApps.register(contextEngine.hostedApp);
-
     return {};
   }
 

@@ -25,7 +25,6 @@ import type { PluginsService } from './plugins/plugins_service';
 import type { OAuthClientsService } from './oauth_clients';
 import type { NavigationService } from './navigation';
 import type { EventsService } from './events';
-import type { HostedAppsService } from './hosted_apps';
 import type { SpaceSettingsService } from './space_settings';
 
 export interface AgentBuilderInternalService {
@@ -49,7 +48,6 @@ export interface AgentBuilderInternalService {
   usageCollection?: UsageCollectionSetup;
   accessChecker: AgentBuilderAccessChecker;
   eventsService: EventsService;
-  hostedAppsService: HostedAppsService;
   isEarsEnabled: boolean;
   isEarsExperimentalEnabled: boolean;
   isServerless: boolean;

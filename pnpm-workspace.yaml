@@ -1510,6 +1510,7 @@ packages:
   - 'x-pack/platform/plugins/shared/alerting_v2'
   - 'x-pack/platform/plugins/shared/anonymization'
   - 'x-pack/platform/plugins/shared/apm_sources_access'
+  - 'x-pack/platform/plugins/shared/arc'
   - 'x-pack/platform/plugins/shared/automatic_import'
   - 'x-pack/platform/plugins/shared/cases'
   - 'x-pack/platform/plugins/shared/cloud'

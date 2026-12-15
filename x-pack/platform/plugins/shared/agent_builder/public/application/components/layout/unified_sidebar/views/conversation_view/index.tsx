@@ -15,7 +15,6 @@ import {
   EuiDragDropContext,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHorizontalRule,
   EuiPanel,
   EuiSpacer,
   EuiText,
@@ -29,34 +28,19 @@ import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES, AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { appPaths } from '../../../../../utils/app_paths';
-import {
-  getChatAgentIdFromPath,
-  getConversationIdFromPath,
-  getSidebarViewForRoute,
-  type SidebarNavItem,
-} from '../../../../../route_config';
+import { getChatAgentIdFromPath, getConversationIdFromPath } from '../../../../../route_config';
 import { useKibana } from '../../../../../hooks/use_kibana';
 import { useNavigation } from '../../../../../hooks/use_navigation';
 import { useValidateAgentId } from '../../../../../hooks/agents/use_validate_agent_id';
 import { useAgentBuilderAgents } from '../../../../../hooks/agents/use_agents';
 import { getLastAgentId, useLastAgentId } from '../../../../../hooks/use_last_agent_id';
-import { useAvailableHostedApps } from '../../../../../hooks/use_hosted_apps';
 import { useConversationList } from '../../../../../hooks/use_conversation_list';
 import { useConversationListMutations } from '../../../../../hooks/use_conversation_list_mutations';
-import { SidebarNavList } from '../../shared/sidebar_nav_list';
 
 import { ConversationList } from './conversation_list';
 import { PinnedConversationList } from './pinned_conversation_list';
 import { ConversationSearchModal } from '../../../../conversations/conversation_search_modal';
 import { DROPPABLE_IDS } from './droppable_ids';
-
-const agentsNavItem: SidebarNavItem = {
-  label: i18n.translate('xpack.agentBuilder.sidebar.conversation.agents', {
-    defaultMessage: 'Agents',
-  }),
-  path: appPaths.manage.agents,
-  icon: 'productAgent',
-};
 
 const newLabel = i18n.translate('xpack.agentBuilder.sidebar.conversation.new', {
   defaultMessage: 'New',
@@ -102,6 +86,10 @@ const sectionLabelCss = (euiThemeContext: UseEuiTheme) => css`
   padding: ${euiThemeContext.euiTheme.size.xs} ${euiThemeContext.euiTheme.size.s};
 `;
 
+const panelCss = css`
+  padding-block-start: 0;
+`;
+
 export const ConversationSidebarView: React.FC = () => {
   const { pathname } = useLocation();
   const agentIdFromPath = getChatAgentIdFromPath(pathname);
@@ -117,7 +105,6 @@ export const ConversationSidebarView: React.FC = () => {
   const validateAgentId = useValidateAgentId();
   const { isFetched: isAgentsFetched } = useAgentBuilderAgents();
   const { agentId: lastAgentId, isReady: isLastAgentIdReady } = useLastAgentId();
-  const hostedApps = useAvailableHostedApps();
 
   // Pinned and unpinned conversations are fetched via separate server-side filtered queries.
   const {
@@ -194,21 +181,6 @@ export const ConversationSidebarView: React.FC = () => {
 
   const isNewConversationRoute = conversationId === 'new';
 
-  const navItems = useMemo<SidebarNavItem[]>(
-    () => [
-      agentsNavItem,
-      ...hostedApps.map(({ id, title, icon }) => ({ label: title, path: `/${id}`, icon })),
-    ],
-    [hostedApps]
-  );
-
-  // Chat paths also start with /agents, so the Agents item goes by the kind of route.
-  const isAgentsRoute = getSidebarViewForRoute(pathname) === 'manage';
-  const isActive = (path: string) =>
-    path === agentsNavItem.path
-      ? isAgentsRoute
-      : pathname === path || pathname.startsWith(`${path}/`);
-
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
 
   useEffect(() => {
@@ -271,6 +243,7 @@ export const ConversationSidebarView: React.FC = () => {
               hasShadow={false}
               paddingSize="m"
               className="eui-fullHeight"
+              css={panelCss}
             >
               <EuiFlexGroup
                 direction="column"
@@ -278,14 +251,6 @@ export const ConversationSidebarView: React.FC = () => {
                 responsive={false}
                 className="eui-fullHeight"
               >
-                <EuiFlexItem grow={false}>
-                  <SidebarNavList items={navItems} isActive={isActive} />
-                </EuiFlexItem>
-
-                <EuiFlexItem grow={false}>
-                  <EuiHorizontalRule margin="s" />
-                </EuiFlexItem>
-
                 <EuiFlexItem grow className="eui-fullHeight">
                   <EuiDragDropContext
                     onDragEnd={onDragEnd}

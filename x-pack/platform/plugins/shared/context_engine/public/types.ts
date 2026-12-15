@@ -14,7 +14,7 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
-import type { HostedAppRegistration } from '@kbn/agent-builder-browser';
+import type { ArcPluginStart } from '@kbn/arc-plugin/public';
 import type { AiIndexHttpItem, GetAiIndexResponse } from '../common/http_api/ai_indices';
 import type { ContextEngineAppChromeAdapter } from './app_chrome_adapter';
 
@@ -74,8 +74,6 @@ export interface ContextEnginePluginSetup {
 export interface ContextEnginePluginStart {
   /** Registers suggest-automation hooks used by the Context Engine UI. */
   registerAgentBuilderIntegration: (integration: AgentBuilderIntegration) => void;
-  /** Context's pages, for registering with Arc, which hosts them. */
-  hostedApp: HostedAppRegistration;
 }
 
 export interface ContextEngineSetupDependencies {
@@ -83,6 +81,7 @@ export interface ContextEngineSetupDependencies {
 }
 
 export interface ContextEngineStartDependencies {
+  arc: ArcPluginStart;
   data: DataPublicPluginStart;
   share: SharePluginStart;
   triggersActionsUi: TriggersAndActionsUIPublicPluginStart;

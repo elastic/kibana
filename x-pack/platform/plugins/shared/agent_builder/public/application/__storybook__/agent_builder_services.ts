@@ -219,11 +219,6 @@ const defaultServices: AgentBuilderInternalService = {
   startDependencies: { data: { search: { search: () => EMPTY } } } as never,
   accessChecker: {} as never,
   eventsService: { track: noOp } as never,
-  hostedAppsService: {
-    getApps: () => [],
-    getApps$: () => EMPTY,
-    getAvailableApps$: () => EMPTY,
-  } as never,
   isEarsEnabled: false,
   isEarsExperimentalEnabled: false,
   isServerless: false,

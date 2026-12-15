@@ -20,13 +20,17 @@ import {
   MAX_IMAGE_BYTES,
   SUPPORTED_IMAGE_MIME_TYPES,
 } from '@kbn/agent-builder-common/attachments';
-import { BehaviorSubject, combineLatest, distinctUntilChanged, type Subscription } from 'rxjs';
+import { BehaviorSubject, distinctUntilChanged, map, of, type Subscription } from 'rxjs';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import React from 'react';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/public';
 import { ProjectRoutingAccess } from '@kbn/cps-utils';
 import { registerLocators } from './locator/register_locators';
-import { buildAgentBuilderDeepLinks, registerAnalytics, registerApp } from './register';
+import {
+  AGENT_BUILDER_PATH_SEGMENTS,
+  buildAgentBuilderDeepLinks,
+  registerAnalytics,
+} from './register';
 import { registerLegacyRedirectApp } from './legacy_redirect/register_legacy_redirect';
 import { AgentBuilderNavControlInitiator } from './components/nav_control/lazy_agent_builder_nav_control';
 import {
@@ -46,7 +50,6 @@ import {
   OAuthClientsService,
   PluginsService,
   EventsService,
-  HostedAppsService,
   SpaceSettingsService,
   type AgentBuilderInternalService,
 } from './services';
@@ -59,7 +62,6 @@ import { createPublicToolContract } from './services/tools';
 import { createPublicAgentsContract } from './services/agents';
 import { createPublicEventsContract } from './services/events';
 import { createPublicConversationsContract } from './services/conversations';
-import { createPublicHostedAppsContract } from './services/hosted_apps';
 import { registerWorkflowSteps } from './step_types';
 import type {
   ConfigSchema,
@@ -118,7 +120,6 @@ export class AgentBuilderPlugin implements Plugin<
 > {
   logger: Logger;
   private conversationActiveConfig: EmbeddableConversationProps = {};
-  private internalServices?: AgentBuilderInternalService;
   private setupServices?: {
     navigationService: NavigationService;
     usageCollection?: UsageCollectionSetup;
@@ -130,12 +131,10 @@ export class AgentBuilderPlugin implements Plugin<
     addAttachment: (attachment: AttachmentInput) => void;
     removeAttachmentById: (attachmentId: string) => void;
   } | null = null;
-  private appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
   private legacyRedirectUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
   private isEarsEnabled = true;
   private isEarsExperimentalEnabled = false;
   private readonly isServerless: boolean;
-  private experimentalDeepLinksSubscription?: Subscription;
   private sidebarOpenSubscription?: Subscription;
 
   constructor(context: PluginInitializerContext<ConfigSchema>) {
@@ -159,17 +158,6 @@ export class AgentBuilderPlugin implements Plugin<
       id: CHAT_ATTACHMENT_IMAGES_FILE_KIND,
       allowedMimeTypes: [...SUPPORTED_IMAGE_MIME_TYPES],
       maxSizeBytes: MAX_IMAGE_BYTES,
-    });
-
-    registerApp({
-      core,
-      getServices: () => {
-        if (!this.internalServices) {
-          throw new Error('getServices called before plugin start');
-        }
-        return this.internalServices;
-      },
-      appUpdater$: this.appUpdater$,
     });
 
     registerLegacyRedirectApp({ core, updater$: this.legacyRedirectUpdater$ });
@@ -217,7 +205,6 @@ export class AgentBuilderPlugin implements Plugin<
     const conversationEventsService = new ConversationEventsService();
 
     const eventsService = new EventsService();
-    const hostedAppsService = new HostedAppsService();
     const chatService = new ChatService({ http, events: eventsService });
     const conversationsService = new ConversationsService({ http });
     const conversationTemplatesService = new ConversationTemplatesService();
@@ -320,7 +307,6 @@ export class AgentBuilderPlugin implements Plugin<
       usageCollection,
       accessChecker,
       eventsService,
-      hostedAppsService,
       isEarsEnabled: this.isEarsEnabled,
       isEarsExperimentalEnabled: this.isEarsExperimentalEnabled,
       isServerless: this.isServerless,
@@ -328,8 +314,6 @@ export class AgentBuilderPlugin implements Plugin<
         return openSidebarInternal(options);
       },
     };
-
-    this.internalServices = internalServices;
 
     setSidebarServices(core, internalServices);
 
@@ -380,15 +364,23 @@ export class AgentBuilderPlugin implements Plugin<
       </React.Suspense>
     ));
 
-    this.experimentalDeepLinksSubscription = combineLatest([
-      core.uiSettings
+    // Arc owns the app. Agent Builder's provider, sidebar and pages render inside it.
+    startDependencies.arc.registerResidentApp({
+      id: AGENTBUILDER_APP_ID,
+      pathSegments: AGENT_BUILDER_PATH_SEGMENTS,
+      isAvailable$: of(hasAgentBuilder),
+      deepLinks$: core.uiSettings
         .get$<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
-        .pipe(distinctUntilChanged()),
-      hostedAppsService.getAvailableApps$(),
-    ]).subscribe(([experimentalFeaturesEnabled, hostedApps]) => {
-      this.appUpdater$.next(() => ({
-        deepLinks: buildAgentBuilderDeepLinks(experimentalFeaturesEnabled, hostedApps),
-      }));
+        .pipe(distinctUntilChanged(), map(buildAgentBuilderDeepLinks)),
+      load: async ({ history }) => {
+        const { loadAgentBuilderArcApp } = await import('./application');
+        return loadAgentBuilderArcApp({
+          core,
+          plugins: startDependencies,
+          services: internalServices,
+          history,
+        });
+      },
     });
 
     const publicAttachmentsService = createPublicAttachmentContract({ attachmentsService });
@@ -421,7 +413,6 @@ export class AgentBuilderPlugin implements Plugin<
       events: createPublicEventsContract({ eventsService }),
       conversationEvents: createPublicConversationEventsContract({ conversationEventsService }),
       conversations: createPublicConversationsContract({ conversationsService }),
-      hostedApps: createPublicHostedAppsContract({ hostedAppsService }),
       getAgentBuilderAccess: createPublicEmbeddableChatAccess({
         accessChecker,
         application: core.application,
@@ -487,7 +478,6 @@ export class AgentBuilderPlugin implements Plugin<
   }
 
   stop() {
-    this.experimentalDeepLinksSubscription?.unsubscribe();
     this.sidebarOpenSubscription?.unsubscribe();
   }
 }

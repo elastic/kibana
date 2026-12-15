@@ -9,12 +9,12 @@ import React from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import { EuiEmptyPrompt } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { HostedAppRegistration } from '@kbn/agent-builder-browser';
+import type { ArcHostedAppRegistration } from '../types';
 
 import { HostedAppHost } from './hosted_app_host';
 
 interface HostedAppRouteProps {
-  app: HostedAppRegistration;
+  app: ArcHostedAppRegistration;
 }
 
 /** Gate for a hosted app's paths. Kibana core does this for an app of its own. */
@@ -32,7 +32,7 @@ export const HostedAppRoute: React.FC<HostedAppRouteProps> = ({ app }) => {
         data-test-subj="arcHostedAppUnavailable"
         title={
           <h2>
-            {i18n.translate('xpack.agentBuilder.hostedApp.unavailableTitle', {
+            {i18n.translate('xpack.arc.hostedApp.unavailableTitle', {
               defaultMessage: '{title} is not available',
               values: { title: app.title },
             })}
@@ -40,7 +40,7 @@ export const HostedAppRoute: React.FC<HostedAppRouteProps> = ({ app }) => {
         }
         body={
           <p>
-            {i18n.translate('xpack.agentBuilder.hostedApp.unavailableBody', {
+            {i18n.translate('xpack.arc.hostedApp.unavailableBody', {
               defaultMessage: 'It is turned off, or you do not have permission to use it.',
             })}
           </p>

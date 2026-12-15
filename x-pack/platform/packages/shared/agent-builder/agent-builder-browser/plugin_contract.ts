@@ -6,10 +6,7 @@
  */
 
 import type { ComponentType, RefAttributes } from 'react';
-import type { Observable } from 'rxjs';
 import type { EuiFlyoutMenuAction } from '@elastic/eui';
-import type { ScopedHistory } from '@kbn/core-application-browser';
-import type { ChromeBreadcrumb } from '@kbn/core-chrome-browser';
 import type { ConversationStarter } from '@kbn/agent-builder-common';
 import type {
   AttachmentInput,
@@ -212,47 +209,6 @@ export interface OpenConversationSidebarReturn {
   chatRef: ConversationSidebarRef;
 }
 
-/**
- * What Arc passes to the mount function of an app it hosts.
- */
-export interface HostedAppMountParameters {
-  /** Element inside Arc's layout to render into. */
-  element: HTMLElement;
-  /** History scoped to the hosted app's path under Arc. */
-  history: ScopedHistory;
-  /** Id of the Kibana app the pages render in. The hosted app builds its links from it. */
-  appId: string;
-  /** Path of the hosted app inside that Kibana app, for example `/context`. */
-  basePath: string;
-  /** Sets the breadcrumbs below Arc's root crumb. The hosted app passes its own trail. */
-  setBreadcrumbs: (breadcrumbs: ChromeBreadcrumb[]) => void;
-}
-
-export type HostedAppUnmount = () => void;
-
-/**
- * An app whose pages render inside Arc's layout, under `/app/arc/{id}`.
- */
-export interface HostedAppRegistration {
-  /** Path segment under Arc. It cannot be a segment Arc routes itself. */
-  id: string;
-  title: string;
-  /** EUI icon shown beside the title in Arc's sidebar. */
-  icon?: string;
-  /** Extra terms that find the app in global search. */
-  keywords?: string[];
-  /**
-   * Whether the current user can open the app right now. Arc's route, sidebar item and search
-   * entry follow it, so the hosted app keeps ownership of its own access rule.
-   */
-  isAvailable$: Observable<boolean>;
-  mount: (params: HostedAppMountParameters) => HostedAppUnmount | Promise<HostedAppUnmount>;
-}
-
-export interface HostedAppsServiceStartContract {
-  register: (registration: HostedAppRegistration) => void;
-}
-
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface AgentBuilderPluginSetup {}
 
@@ -300,10 +256,6 @@ export interface AgentBuilderPluginStart {
    * Conversations service contract, can be used to append events to conversations.
    */
   conversations: ConversationsServiceStartContract;
-  /**
-   * Hosted apps contract, can be used to register an app whose pages render inside Arc.
-   */
-  hostedApps: HostedAppsServiceStartContract;
   /**
    * Resolves Agent Builder access (enterprise license, LLM connector). Callers must
    * also require `application.capabilities.agentBuilder.show === true` before

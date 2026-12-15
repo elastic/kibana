@@ -11,17 +11,15 @@ import React, { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { TrackApplicationView } from '@kbn/usage-collection-plugin/public';
 
-import { AppLayout } from './components/layout/app_layout';
+import { AgentsHeader } from './components/layout/agents_header';
 import { RootRedirect } from './components/redirects/root_redirect';
 import { LegacyManageRedirect } from './components/redirects/legacy_manage_redirect';
 import { DroppedAgentPageRedirect } from './components/redirects/dropped_agent_page_redirect';
 import { LegacyConversationRedirect } from './components/redirects/legacy_conversation_redirect';
 import { AgentRouteGuard } from './components/redirects/agent_route_guard';
-import { HostedAppRoute } from './components/hosted_app/hosted_app_route';
 import { getEnabledRoutes, getViewIdForPathname } from './route_config';
 import { useRouteAccessConfig } from './hooks/use_route_access_config';
 import { useKibana } from './hooks/use_kibana';
-import { useHostedApps } from './hooks/use_hosted_apps';
 
 export const AgentBuilderRoutes: React.FC<{}> = () => {
   const routeAccessConfig = useRouteAccessConfig();
@@ -31,7 +29,6 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
   } = useKibana();
 
   const enabledRoutes = useMemo(() => getEnabledRoutes(routeAccessConfig), [routeAccessConfig]);
-  const hostedApps = useHostedApps();
 
   const viewId = useMemo(
     () => getViewIdForPathname(pathname, enabledRoutes),
@@ -41,7 +38,8 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
   useExecutionContext(executionContext, { type: 'application', page: viewId });
 
   return (
-    <AppLayout>
+    <>
+      <AgentsHeader />
       {/* Redirects restricted users off any agent that isn't their space
           default. No-op for admins, unconfigured spaces, and non-agent routes. */}
       <AgentRouteGuard>
@@ -49,13 +47,6 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
           {enabledRoutes.map((route) => (
             <Route key={route.path} path={route.path} exact>
               <TrackApplicationView viewId={route.viewId}>{route.element}</TrackApplicationView>
-            </Route>
-          ))}
-
-          {/* Apps hosted inside Arc - each owns every path below its own segment */}
-          {hostedApps.map((app) => (
-            <Route key={app.id} path={`/${app.id}`}>
-              <HostedAppRoute app={app} />
             </Route>
           ))}
 
@@ -80,6 +71,6 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
           </Route>
         </Routes>
       </AgentRouteGuard>
-    </AppLayout>
+    </>
   );
 };

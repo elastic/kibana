@@ -18,6 +18,7 @@ const createStartDeps = () => ({
   data: dataPluginMock.createStartContract(),
   share: sharePluginMock.createStartContract(),
   triggersActionsUi: triggersActionsUiMock.createStart(),
+  arc: { registerResidentApp: jest.fn(), registerHostedApp: jest.fn() },
 });
 
 describe('ContextEnginePlugin', () => {

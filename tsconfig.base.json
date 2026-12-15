@@ -221,6 +221,8 @@
       "@kbn/app-menu/*": ["./src/core/packages/chrome/app-menu/app-menu/*"],
       "@kbn/application-usage-test-plugin": ["./x-pack/platform/test_plugins/usage_collection/application_usage_test"],
       "@kbn/application-usage-test-plugin/*": ["./x-pack/platform/test_plugins/usage_collection/application_usage_test/*"],
+      "@kbn/arc-plugin": ["./x-pack/platform/plugins/shared/arc"],
+      "@kbn/arc-plugin/*": ["./x-pack/platform/plugins/shared/arc/*"],
       "@kbn/as-code-dashboard-schema": ["./src/platform/packages/shared/as-code/dashboard-schema"],
       "@kbn/as-code-dashboard-schema/*": ["./src/platform/packages/shared/as-code/dashboard-schema/*"],
       "@kbn/as-code-data-views-schema": ["./src/platform/packages/shared/as-code/data-views-schema"],

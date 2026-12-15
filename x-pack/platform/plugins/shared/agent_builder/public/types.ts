@@ -30,6 +30,7 @@ import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/public';
 import type { EvalsPublicStart } from '@kbn/evals-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
+import type { ArcPluginStart } from '@kbn/arc-plugin/public';
 import type {
   FilesSetup as FilesPublicSetup,
   FilesStart as FilesPublicStart,
@@ -70,6 +71,7 @@ export interface AgentBuilderSetupDependencies {
 }
 
 export interface AgentBuilderStartDependencies {
+  arc: ArcPluginStart;
   aiAssistantManagementSelection: AIAssistantManagementSelectionPluginPublicStart;
   files: FilesPublicStart;
   evals?: EvalsPublicStart;
