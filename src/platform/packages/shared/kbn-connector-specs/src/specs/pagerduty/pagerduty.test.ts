@@ -56,7 +56,6 @@ const REST_ACTIONS = [
   'updateIncident',
   'listServices',
   'addResponders',
-  'runResponsePlay',
 ];
 
 describe('PagerdutyConnector', () => {
@@ -604,29 +603,6 @@ describe('PagerdutyConnector', () => {
           message: 'Help',
         })
       ).toThrow();
-    });
-  });
-
-  describe('runResponsePlay action', () => {
-    it('posts to /response_plays/{id}/run with incident and requester', async () => {
-      mockClientPost.mockResolvedValueOnce({ data: {} });
-      const input = parse('runResponsePlay', {
-        from: 'user@example.com',
-        incident_id: 'Q1A2B3C4D5E6F7',
-        response_play_id: 'PABCDEF',
-        requester_id: 'P123ABC',
-      });
-      const result = await PagerdutyConnector.actions.runResponsePlay.handler(mockContext, input);
-
-      expect(mockClientPost).toHaveBeenCalledWith(
-        'https://api.pagerduty.com/response_plays/PABCDEF/run',
-        {
-          incident: { id: 'Q1A2B3C4D5E6F7', type: 'incident_reference' },
-          requester: { id: 'P123ABC', type: 'user_reference' },
-        },
-        expect.objectContaining({ headers: expect.objectContaining({ From: 'user@example.com' }) })
-      );
-      expect(result).toEqual({});
     });
   });
 

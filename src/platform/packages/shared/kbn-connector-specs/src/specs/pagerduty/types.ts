@@ -1021,35 +1021,6 @@ export const AddRespondersInputSchema = lazySchema(() =>
 );
 export type AddRespondersInput = z.infer<typeof AddRespondersInputSchema>;
 
-export const RunResponsePlayInputSchema = lazySchema(() =>
-  z.object({
-    from: z
-      .email()
-      .max(200)
-      .describe(
-        'Email address of the PagerDuty user running the response play. Required for service/org-scoped tokens.'
-      ),
-    incident_id: z
-      .string()
-      .min(1)
-      .max(200)
-      .describe('The PagerDuty incident ID against which to run the response play'),
-    response_play_id: z
-      .string()
-      .min(1)
-      .max(200)
-      .describe('ID of the response play to execute (e.g., "PABCDEF")'),
-    requester_id: z
-      .string()
-      .min(1)
-      .max(200)
-      .describe(
-        'PagerDuty user ID of the requester. Call getUserData to get the current user ID (e.g., "P123ABC").'
-      ),
-  })
-);
-export type RunResponsePlayInput = z.infer<typeof RunResponsePlayInputSchema>;
-
 // =============================================================================
 // MCP write action input schemas
 // =============================================================================
