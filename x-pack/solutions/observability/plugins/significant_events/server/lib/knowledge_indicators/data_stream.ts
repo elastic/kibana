@@ -101,6 +101,7 @@ export interface StoredFeature {
 
 export interface StoredQuery {
   esql: string;
+  query_type?: 'match';
   category?: SignificantEventType;
   rule_backed: boolean;
   rule_id: string;

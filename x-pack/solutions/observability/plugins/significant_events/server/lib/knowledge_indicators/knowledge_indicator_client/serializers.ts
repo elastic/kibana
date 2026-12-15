@@ -129,6 +129,8 @@ export function toStoredQuery({
     ...(expiresAt ? { expires_at: expiresAt } : {}),
     query: {
       esql: query.esql.query,
+      // The previous release filters on this field in ES|QL and drops revisions that lack it.
+      query_type: 'match',
       category: query.category,
       severity_score: query.severity_score,
       rule_backed: ruleBacked,

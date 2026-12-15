@@ -63,6 +63,10 @@ describe('toStoredQuery', () => {
     expect(stored.query.features).toBeUndefined();
   });
 
+  it('stores the query type the previous release filters on', () => {
+    expect(storeQuery(makeQuery()).query.query_type).toBe('match');
+  });
+
   it('keys the revision by source id', () => {
     const stored = storeQuery(makeQuery());
 
