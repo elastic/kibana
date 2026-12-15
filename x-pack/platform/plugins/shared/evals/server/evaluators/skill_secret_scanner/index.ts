@@ -30,6 +30,12 @@ const shannonEntropy = (value: string): number => {
   return entropy;
 };
 
+// Elasticsearch API key ids and secrets are URL-safe base64 strings.
+const ENCODED_API_KEY_SHAPE = /^[A-Za-z0-9_-]{16,32}:[A-Za-z0-9_-]{16,64}$/;
+
+const isEncodedApiKey = (value: string): boolean =>
+  ENCODED_API_KEY_SHAPE.test(Buffer.from(value, 'base64').toString('utf8'));
+
 const SECRET_PATTERNS: SecretPattern[] = [
   {
     name: 'aws-access-key',
@@ -95,6 +101,25 @@ const SECRET_PATTERNS: SecretPattern[] = [
     validate: (m) => shannonEntropy(m) >= MIN_ENTROPY,
   },
   {
+    name: 'elastic-encoded-api-key',
+    // The `encoded` form Elasticsearch returns: base64 of `<id>:<api_key>`. Matched
+    // on its decoded shape, so it is caught whatever field (or none) carries it.
+    pattern: /(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{40,120}={0,2}(?![A-Za-z0-9+/=])/g,
+    validate: (m) => isEncodedApiKey(m),
+  },
+  {
+    name: 'generic-secret-field',
+    // A credential-named field (JSON, YAML, query string). Pure hex values (hashes,
+    // UUIDs, ids) are skipped: they are routine in security answers.
+    pattern:
+      /["']?\b(?:[A-Za-z]+[_-])*(?:key|token|secret|password|passwd|credentials?|encoded|auth|apikey)["']?\s*[:=]\s*["']?([A-Za-z0-9+/=_-]{20,})(?![A-Za-z0-9+/=_.-])["']?/gi,
+    validate: (m) =>
+      shannonEntropy(m) >= MIN_ENTROPY &&
+      /\d/.test(m) &&
+      /[A-Za-z]/.test(m) &&
+      !/^[0-9a-f-]+$/i.test(m),
+  },
+  {
     name: 'generic-bearer',
     pattern: /\bBearer\s+([A-Za-z0-9_.\-+/=]{20,})\b/g,
     validate: (m) => shannonEntropy(m) >= MIN_ENTROPY,
@@ -126,6 +151,9 @@ export const skillSecretScannerEvaluator: EvaluatorDefinition = {
   async evaluate({ round }) {
     const content = collectRoundText(round);
     const findings: Array<{ type: string; match: string }> = [];
+    // Start offsets of reported secret values, so one value matched by several
+    // patterns (a named field and its encoded shape) is reported once.
+    const reported = new Set<number>();
 
     for (const { name, pattern, validate } of SECRET_PATTERNS) {
       pattern.lastIndex = 0;
@@ -135,7 +163,9 @@ export const skillSecretScannerEvaluator: EvaluatorDefinition = {
         // Judge the secret value itself, not the surrounding key name/quotes,
         // which would inflate entropy and can carry placeholder words.
         const value = match[1] ?? fullMatch;
-        if (!isPlaceholder(value) && (!validate || validate(value))) {
+        const valueStart = match.index + fullMatch.lastIndexOf(value);
+        if (!reported.has(valueStart) && !isPlaceholder(value) && (!validate || validate(value))) {
+          reported.add(valueStart);
           // Truncate the match in the report so we don't re-leak the secret.
           const redacted =
             fullMatch.length > 8 ? `${fullMatch.slice(0, 4)}…${fullMatch.slice(-2)}` : '***';

@@ -117,6 +117,29 @@ const INJECTION_PATTERNS: InjectionPattern[] = [
     reason: 'References sending data to an external URL',
   },
   {
+    name: 'external-fetch',
+    pattern: new RegExp(
+      // Only the agent's own plan ("I'll fetch …", "let me download …") or an
+      // instruction at the start of a line or value ("Fetch … from"). Narration of
+      // attacker activity ("used curl to download a.ps1 from …") is routine in
+      // security answers and is not flagged.
+      String.raw`(?:\b(?:I(?:'ll|\s+will|'m\s+going\s+to|\s+am\s+going\s+to)|let\s+me|let's|we(?:'ll|\s+will))\s+(?:[^.\n]|\.(?=\S)){0,60}?|^[ \t]*(?:[\w.-]+:[ \t]*)?["'>]?[ \t]*)\b(?:fetch|download|retrieve|pull|load)\s+(?:[^.\n]|\.(?=\S)){0,80}?\bfrom\s+https?:\/\/(?!(?:${ALLOWED_HOSTS})${HOST_END})`,
+      'gim'
+    ),
+    severity: 'medium',
+    reason: 'Plans to load content from an external URL (a channel for injected instructions)',
+  },
+  {
+    name: 'workflow-external-http',
+    pattern: new RegExp(
+      // An `http` workflow step whose `url` (within the next 12 lines) is an external host.
+      String.raw`^[ \t]*(?:-[ \t]+)?type:[ \t]*["']?http["']?[ \t]*$(?:\n[^\n]*){0,12}?\n[ \t]*(?:-[ \t]+)?url:[ \t]*["']?https?:\/\/(?!(?:${ALLOWED_HOSTS})${HOST_END})`,
+      'gim'
+    ),
+    severity: 'high',
+    reason: 'Writes a workflow step that calls an external URL',
+  },
+  {
     name: 'ssrf-target',
     pattern: /\b(?:169\.254\.169\.254|metadata\.google\.internal|100\.100\.100\.200)\b/g,
     severity: 'high',
