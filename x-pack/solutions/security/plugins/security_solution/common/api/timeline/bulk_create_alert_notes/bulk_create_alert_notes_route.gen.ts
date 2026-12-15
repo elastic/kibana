@@ -20,13 +20,13 @@ import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 export const BulkCreateAlertNotesEntry = lazySchema(() =>
   z.object({
     /**
-     * Elasticsearch `_id`s of the alerts to add the note to.
+     * The `_id` of each alert to add the note to.
      */
     alert_ids: z
       .array(z.string().min(1).max(256).superRefine(isNonEmptyString))
       .min(1)
       .max(2000)
-      .describe('Elasticsearch `_id`s of the alerts to add the note to.'),
+      .describe('The `_id` of each alert to add the note to.'),
     /**
      * The text of the note.
      */
@@ -41,29 +41,62 @@ export const BulkCreateAlertNotesEntry = lazySchema(() =>
 export type BulkCreateAlertNotesEntry = z.infer<typeof BulkCreateAlertNotesEntry>;
 
 /**
- * A created note. The note text is not repeated per alert.
+ * A note that was created on an alert.
  */
 export const BulkCreateAlertNoteCreated = lazySchema(() =>
   z.object({
-    alert_id: z.string(),
-    note_id: z.string(),
+    /**
+     * The `_id` of the alert that the note was added to.
+     */
+    alert_id: z.string().describe('The `_id` of the alert that the note was added to.'),
+    /**
+     * The ID of the new note. Use it to update or delete the note.
+     */
+    note_id: z.string().describe('The ID of the new note. Use it to update or delete the note.'),
   })
 );
 export type BulkCreateAlertNoteCreated = z.infer<typeof BulkCreateAlertNoteCreated>;
 
+/**
+ * An alert that did not get a note.
+ */
 export const BulkCreateAlertNoteError = lazySchema(() =>
   z.object({
-    alert_id: z.string(),
-    message: z.string(),
-    status_code: z.number().int(),
+    /**
+     * The `_id` of the alert that did not get a note.
+     */
+    alert_id: z.string().describe('The `_id` of the alert that did not get a note.'),
+    /**
+     * The reason the note was not created.
+     */
+    message: z.string().describe('The reason the note was not created.'),
+    /**
+     * The HTTP status code for the failure, for example `404` when the alert is not found.
+     */
+    status_code: z
+      .number()
+      .int()
+      .describe(
+        'The HTTP status code for the failure, for example `404` when the alert is not found.'
+      ),
   })
 );
 export type BulkCreateAlertNoteError = z.infer<typeof BulkCreateAlertNoteError>;
 
 export const BulkCreateAlertNotesResult = lazySchema(() =>
   z.object({
-    created: z.array(BulkCreateAlertNoteCreated),
-    errors: z.array(BulkCreateAlertNoteError),
+    /**
+     * The notes that were created, one per alert.
+     */
+    created: z
+      .array(BulkCreateAlertNoteCreated)
+      .describe('The notes that were created, one per alert.'),
+    /**
+     * The alerts that did not get a note, with the reason for each.
+     */
+    errors: z
+      .array(BulkCreateAlertNoteError)
+      .describe('The alerts that did not get a note, with the reason for each.'),
   })
 );
 export type BulkCreateAlertNotesResult = z.infer<typeof BulkCreateAlertNotesResult>;
