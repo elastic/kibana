@@ -161,7 +161,9 @@ export function createEvaluateCustomContentDataset({
       const followUpToolArgs = followUp ? getCustomContentToolArgs(last.steps) : undefined;
       const otherRenderers = getOtherRenderers(steps);
       log.info(
-        `[custom content eval] "${(input?.question ?? '').slice(0, 60)}": stored in ${storedIn}` +
+        `[custom content eval] ${getStringMeta(metadata, 'useCase') ?? '-'} "${(
+          input?.question ?? ''
+        ).slice(0, 60)}": stored in ${storedIn}` +
           `${otherRenderers.length > 0 ? `, also created ${otherRenderers.join('/')}` : ''}; ` +
           `tools: ${getToolIds({ steps: first.steps ?? [] }).join(' > ') || '(none)'}` +
           `${followUpToolIds ? ` | follow-up: ${followUpToolIds.join(' > ') || '(none)'}` : ''}`

@@ -1533,7 +1533,7 @@ describe('Custom Content Click To Filter', () => {
     expect(result.score).toBe(1);
   });
 
-  it('fails when the query aliases the grouping column, which makes the click do nothing', async () => {
+  it('fails a panel whose buttons name a renamed column instead of the field', async () => {
     const result = await run(
       withRows({
         columns: [
@@ -1553,6 +1553,7 @@ describe('Custom Content Click To Filter', () => {
     );
     expect(result.score).toBe(0);
     expect(result.explanation).toContain('names a column of host');
+    expect(result.explanation).not.toContain('grouped by');
   });
 
   it('fails when the column is grouped by under an alias even though the button names the field', async () => {
@@ -1570,8 +1571,82 @@ describe('Custom Content Click To Filter', () => {
       }),
       expected
     );
-    expect(result.score).toBeLessThan(1);
-    expect(result.explanation).toContain('alias or a rename');
+    expect(result.score).toBeCloseTo(2 / 3);
+    expect(result.explanation).toBe(
+      'host is not grouped by under its own name in any query (an alias or a RENAME): the click then only filters when the new name happens to be a field of the index.'
+    );
+  });
+
+  it('names only the missing button when no button is on the field, listing each field once', async () => {
+    const result = await run(
+      evaluator,
+      outputWith({
+        esql: PLAIN_QUERY,
+        template: button(
+          'data-cc-action="filter" data-cc-field="hostname" data-cc-value="{{ r["host.keyword"].value }}"'
+        ),
+      }),
+      expected
+    );
+    expect(result.score).toBe(0);
+    expect(result.explanation).toBe('No filter button names a column of host (found: hostname).');
+  });
+
+  it.each([
+    ['excludes the value', 'is_not'],
+    ['uses an op the panel does not accept', 'contains'],
+  ])('fails a button that %s', async (_, op) => {
+    const result = await run(
+      evaluator,
+      outputWith({
+        esql: PLAIN_QUERY,
+        template: button(
+          `data-cc-action="filter" data-cc-op="${op}" data-cc-field="host.keyword" data-cc-value="{{ r["host.keyword"].value }}"`
+        ),
+      }),
+      expected
+    );
+    expect(result.score).toBe(0);
+    expect(result.explanation).toContain('do not filter by their value');
+  });
+
+  it('passes a panel with an exclude button next to each filter button', async () => {
+    const template =
+      '{% for r in rows %}<button data-cc-action="filter" data-cc-field="host.keyword" data-cc-value="{{ r["host.keyword"].value }}">{{ r["host.keyword"].value }}</button>' +
+      '<button data-cc-action="filter" data-cc-op="is_not" data-cc-field="host.keyword" data-cc-value="{{ r["host.keyword"].value }}">exclude</button>{% endfor %}';
+    const result = await run(evaluator, outputWith({ esql: PLAIN_QUERY, template }), expected);
+    expect(result.score).toBe(1);
+  });
+
+  it('does not count a missing value as one of the values of the column', async () => {
+    const result = await run(
+      withRows({
+        columns: HOSTS.columns,
+        values: [
+          ['artifacts.elastic.co', 9],
+          [null, 1],
+        ],
+      }),
+      outputWith({ esql: PLAIN_QUERY, template: WORKING }),
+      expected
+    );
+    expect(result.score).toBe(1);
+  });
+
+  it('ignores a row without a value, whose button the panel ignores too', async () => {
+    const result = await run(
+      withRows({
+        columns: HOSTS.columns,
+        values: [
+          ['artifacts.elastic.co', 9],
+          ['www.elastic.co', 7],
+          [null, 1],
+        ],
+      }),
+      outputWith({ esql: PLAIN_QUERY, template: WORKING }),
+      expected
+    );
+    expect(result.score).toBe(1);
   });
 
   it.each([
@@ -1581,6 +1656,10 @@ describe('Custom Content Click To Filter', () => {
     ],
     ['a button without the filter action', '<button data-cc-field="host.keyword">x</button>'],
     ['no button at all', '<p>{{ rows.size }}</p>'],
+    [
+      'a disabled button',
+      '<button disabled data-cc-action="filter" data-cc-field="host.keyword" data-cc-value="x">x</button>',
+    ],
   ])('scores 0 for %s', async (_, template) => {
     const result = await run(evaluator, outputWith({ esql: PLAIN_QUERY, template }), expected);
     expect(result.score).toBe(0);
@@ -1661,6 +1740,29 @@ describe('Custom Content Click To Filter', () => {
       expect(added.score).toBe(0);
       expect(added.label).toBe('unrequested-filter');
     });
+
+    it('decides on the template, so a loop of buttons over no rows still counts', async () => {
+      const result = await run(
+        withRows({ columns: HOSTS.columns, values: [] }),
+        outputWith({ esql: PLAIN_QUERY, template: WORKING }),
+        notAsked
+      );
+      expect(result.score).toBe(0);
+    });
+
+    it('needs no data, so a template without buttons passes even when its query fails', async () => {
+      const result = await run(
+        createClickToFilterEvaluator({ runQuery: jest.fn().mockRejectedValue(new Error('boom')) }),
+        outputWith({ esql: PLAIN_QUERY, template: '<p>x</p>' }),
+        notAsked
+      );
+      expect(result.score).toBe(1);
+    });
+
+    it('is skipped when the agent stored no panel, which Custom Content Data scores', async () => {
+      const result = await run(evaluator, outputWith(undefined), notAsked);
+      expect(result.score).toBeNull();
+    });
   });
 
   it('is skipped for an example that does not involve click to filter', async () => {
@@ -1670,12 +1772,13 @@ describe('Custom Content Click To Filter', () => {
 });
 
 describe('readFilterButtons', () => {
-  it('reads only the buttons that declare a filter, with the text they show', () => {
+  it('reads the enabled buttons that declare a filter, with their op and the text they show', () => {
     expect(
       readFilterButtons(
-        '<button data-cc-action="filter" data-cc-field="a" data-cc-value="x &amp; y" title="t"><span>Go</span>  now</button><button class="x">no</button><a data-cc-action="filter">no</a>'
+        '<button data-cc-action="filter" data-cc-field="a" data-cc-value="x &amp; y" data-cc-op="is_not" title="t"><svg><title>Filter</title></svg><span>Go</span>  now<style>.b{}</style></button>' +
+          '<button disabled data-cc-action="filter" data-cc-field="b">off</button><button class="x">no</button><a data-cc-action="filter">no</a>'
       )
-    ).toEqual([{ field: 'a', value: 'x & y', text: 'Go now' }]);
+    ).toEqual([{ field: 'a', value: 'x & y', op: 'is_not', text: 'Go now' }]);
   });
 });
 
@@ -1708,6 +1811,24 @@ describe('Custom Content Filter Button Label', () => {
     const result = await run(
       evaluatorWith(['filter-proxy']),
       panel('', '{{ r["host.keyword"].value }}'),
+      expected
+    );
+    expect(result.score).toBe(1);
+  });
+
+  it('ignores text the viewer does not see, such as an SVG title', async () => {
+    const result = await run(
+      evaluatorWith(['artifacts.elastic.co']),
+      panel('', '<svg aria-hidden="true"><title>Filter</title></svg>{{ r["host.keyword"].value }}'),
+      expected
+    );
+    expect(result.score).toBe(1);
+  });
+
+  it('removes the value in any case, so an upcased value that contains filter passes', async () => {
+    const result = await run(
+      evaluatorWith(['Filter-Proxy']),
+      panel('', '{{ r["host.keyword"].value | upcase }}'),
       expected
     );
     expect(result.score).toBe(1);

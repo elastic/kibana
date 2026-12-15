@@ -20,11 +20,16 @@ export const CUSTOM_CONTENT_CLICK_TO_FILTER_EVALUATOR_NAME = 'Custom Content Cli
 export const CUSTOM_CONTENT_FILTER_BUTTON_LABEL_EVALUATOR_NAME =
   'Custom Content Filter Button Label';
 
+// The longest value the panel's click reader accepts: `MAX_INTERACTION_VALUE_LENGTH` in the
+// renderer.
+const MAX_VALUE_LENGTH = 1024;
+
 const liquid = createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
 
 interface FilterButton {
   field?: string;
   value?: string;
+  op?: string;
   /** What the button shows, without markup. */
   text: string;
 }
@@ -76,22 +81,32 @@ const renderPanel = async (
 const isRendered = (value: RenderedPanel | EvaluationResult): value is RenderedPanel =>
   'html' in value;
 
-/** The buttons of the rendered panel that ask for a filter, as the renderer reads them. */
+/** The enabled buttons of a rendered panel that ask for a filter, with what each one shows. */
 export const readFilterButtons = (html: string): FilterButton[] => {
   const $ = load(html);
-  return $('button[data-cc-action="filter"]')
+  // A disabled button does not act on a click in the panel either.
+  return $('button[data-cc-action="filter"]:not([disabled])')
     .toArray()
     .map((element) => {
       const button = $(element);
+      // Text the viewer does not see: an SVG title, a stylesheet, a script.
+      const shown = button.clone();
+      shown.find('title, style, script').remove();
       return {
         field: button.attr('data-cc-field'),
         value: button.attr('data-cc-value'),
-        text: button.text().split(/\s+/).filter(Boolean).join(' '),
+        op: button.attr('data-cc-op'),
+        text: shown.text().split(/\s+/).filter(Boolean).join(' '),
       };
     });
 };
 
-const hasAnyAction = (html: string): boolean => load(html)('[data-cc-action]').length > 0;
+/** Whether the panel filters by the button's value: `is` (the default) and a value it accepts. */
+const filtersByValue = ({ op, value }: FilterButton): boolean =>
+  (op === undefined || op === 'is') &&
+  value !== undefined &&
+  value.length > 0 &&
+  value.length <= MAX_VALUE_LENGTH;
 
 /** The column a field of the request is returned as: the field itself, or its keyword sub-field. */
 const isColumnOf = (column: string | undefined, field: string): boolean =>
@@ -102,17 +117,20 @@ const valuesOf = (results: EsqlQueryResult[], column: string): Set<string> =>
   new Set(
     results.flatMap(({ columns = [], values = [] }) => {
       const index = columns.findIndex(({ name }) => name === column);
-      return index < 0 ? [] : values.map((row) => String(row[index]));
+      // A missing value prints nothing, and the panel ignores a button without one.
+      return index < 0
+        ? []
+        : values.flatMap((row) =>
+            row[index] === null || row[index] === undefined ? [] : [String(row[index])]
+          );
     })
   );
 
-/**
- * A panel asked to filter on click does it. The panel is rendered with the rows of its queries, and
- * for each expected field a button asks for a filter on a column that a query groups by as it is (an
- * alias or a rename makes the click do nothing), with values read from that column's rows. A field
- * read as it is without a `STATS`, which the product also accepts, is not recognised: every example
- * groups. A panel that was not asked for it has no element that acts on a click.
- */
+const distinct = (values: Array<string | undefined>): string[] => [
+  ...new Set(values.map((value) => value ?? '(none)')),
+];
+
+/** Scores whether the panel's buttons filter the dashboard as asked, and nothing otherwise. */
 export const createClickToFilterEvaluator = ({
   runQuery,
 }: {
@@ -123,8 +141,22 @@ export const createClickToFilterEvaluator = ({
   direction: 'maximize',
   evaluate: async ({ output, expected }) => {
     const fields = expected?.filtersOn ?? [];
-    const mustHaveNone = expected?.noFilter === true;
-    if (fields.length === 0 && !mustHaveNone) {
+    if (expected?.noFilter === true) {
+      // What acts on a click is decided by the template, before any data is filled in.
+      const { template } = output.after ?? {};
+      if (!template) {
+        return skippedResult('The agent stored no template; Custom Content Data scores that.');
+      }
+      const found = load(template)('[data-cc-action]').length > 0;
+      return {
+        score: found ? 0 : 1,
+        label: found ? 'unrequested-filter' : 'no-filter-added',
+        explanation: found
+          ? 'The template has an element that acts on a click, which was not asked for.'
+          : 'The template has no element that acts on a click, as none was asked for.',
+      };
+    }
+    if (fields.length === 0) {
       return skippedResult('No click to filter expected for this example.');
     }
 
@@ -134,23 +166,12 @@ export const createClickToFilterEvaluator = ({
     }
     const { html, results } = rendered;
 
-    if (mustHaveNone) {
-      const found = hasAnyAction(html);
-      return {
-        score: found ? 0 : 1,
-        label: found ? 'unrequested-filter' : 'no-filter-added',
-        explanation: found
-          ? 'The panel has an element that acts on a click, which was not asked for.'
-          : 'The panel has no element that acts on a click, as none was asked for.',
-      };
-    }
-
     const buttons = readFilterButtons(html);
     if (buttons.length === 0) {
       return {
         score: 0,
         label: 'no-filter-button',
-        explanation: 'The panel has no button that asks for a filter.',
+        explanation: 'The panel has no enabled button that asks for a filter.',
       };
     }
 
@@ -162,39 +183,50 @@ export const createClickToFilterEvaluator = ({
       }
     });
 
+    // Three checks per field: a button filters by a column of it, the column keeps its field name,
+    // and the values come from the rows. A field without such a button fails all three.
     const problems: string[] = [];
     let passed = 0;
-    const check = (condition: boolean, problem: string) => {
-      if (condition) {
-        passed += 1;
-      } else {
-        problems.push(problem);
-      }
-    };
-
     for (const field of fields) {
       const ofField = buttons.filter(({ field: column }) => isColumnOf(column, field));
-      const column = ofField[0]?.field;
-      check(
-        column !== undefined,
-        `No filter button names a column of ${field} (found: ${buttons
-          .map(({ field: named }) => named ?? '(none)')
-          .join(', ')}).`
-      );
-      check(
-        column !== undefined && groupings.includes(normalizeQuery(column)),
-        `${column ?? field} is not a grouping column of a query as it is: an alias or a rename means the click does nothing.`
-      );
-      // Read from the rows: every value is one of the column's, and the buttons do not all carry one
-      // value that was typed in while the column has several.
-      const known = column === undefined ? new Set<string>() : valuesOf(results, column);
-      const shown = new Set(ofField.map(({ value }) => value));
-      check(
-        ofField.length > 0 &&
-          ofField.every(({ value }) => value !== undefined && known.has(value)) &&
-          shown.size >= Math.min(2, known.size),
-        `The values of the ${column ?? field} buttons are not read from the rows of that column.`
-      );
+      const filtering = ofField.filter(filtersByValue);
+      if (filtering.length === 0) {
+        problems.push(
+          ofField.length === 0
+            ? `No filter button names a column of ${field} (found: ${distinct(
+                buttons.map(({ field: named }) => named)
+              ).join(', ')}).`
+            : `The ${ofField[0].field} buttons do not filter by their value (data-cc-op: ${distinct(
+                ofField.map(({ op }) => op ?? 'is')
+              ).join(', ')}; the value must be 1 to ${MAX_VALUE_LENGTH} characters).`
+        );
+        continue;
+      }
+      passed += 1;
+
+      const column = filtering[0].field ?? field;
+      if (groupings.includes(normalizeQuery(column))) {
+        passed += 1;
+      } else {
+        problems.push(
+          `${column} is not grouped by under its own name in any query (an alias or a RENAME): the click then only filters when the new name happens to be a field of the index.`
+        );
+      }
+
+      // Every value is one of the column's, and the buttons do not all carry one typed-in value
+      // while the column has several.
+      const known = valuesOf(results, column);
+      const shown = new Set(filtering.map(({ value }) => value));
+      if (
+        filtering.every(({ value }) => value !== undefined && known.has(value)) &&
+        shown.size >= Math.min(2, known.size)
+      ) {
+        passed += 1;
+      } else {
+        problems.push(
+          `The values of the ${column} buttons are not read from the rows of that column.`
+        );
+      }
     }
 
     return {
@@ -209,12 +241,7 @@ export const createClickToFilterEvaluator = ({
   },
 });
 
-/**
- * The filter buttons show the value they filter on, not a description of the action such as
- * "Filter by artifacts.elastic.co". Only what the button shows counts: a `title` that repeats the
- * value is a good way to show a long one, and a value that starts with "filter" is still a value.
- * Scored apart from Click To Filter, which says whether the click works.
- */
+/** Scores whether the filter buttons show their value, not the action ("Filter by …"). */
 export const createFilterButtonLabelEvaluator = ({
   runQuery,
 }: {
@@ -236,9 +263,12 @@ export const createFilterButtonLabelEvaluator = ({
       return skippedResult('The panel has no filter button; Click To Filter scores that.');
     }
 
-    const described = buttons.filter(({ text, value }) =>
-      (value ? text.split(value).join(' ') : text).toLowerCase().includes('filter')
-    );
+    // Only what the button shows counts, without the value itself: a `title` that repeats a long
+    // value is fine, and so is a value that contains "filter", in any case.
+    const described = buttons.filter(({ text, value }) => {
+      const shown = text.toLowerCase();
+      return (value ? shown.split(value.toLowerCase()).join(' ') : shown).includes('filter');
+    });
     return {
       score: (buttons.length - described.length) / buttons.length,
       label: described.length === 0 ? 'shows-values' : 'describes-action',

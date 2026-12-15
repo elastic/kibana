@@ -58,10 +58,16 @@ describe('generateCustomContentEsql', () => {
       'This holds even when the request names the column'
     );
     expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
-      'if it renames a grouping column, give the column its field name back'
-    );
-    expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
       'the human-readable aliases above do not apply to grouping columns'
+    );
+  });
+
+  it('keeps grouping columns out of the multi-query naming rule', () => {
+    expect(CUSTOM_CONTENT_MULTI_QUERY_INSTRUCTIONS).toContain(
+      'Name every measure and computed column after what it holds'
+    );
+    expect(CUSTOM_CONTENT_MULTI_QUERY_INSTRUCTIONS).toContain(
+      'A grouping column keeps its field name'
     );
   });
 

@@ -8,6 +8,7 @@
 import type { Conversation } from '@kbn/agent-builder-common';
 import { getLatestVersion } from '@kbn/agent-builder-common/attachments';
 import {
+  CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
   CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID,
   CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID,
 } from '@kbn/custom-content-common';
@@ -51,8 +52,8 @@ export interface CustomContentTaskOutput {
   /** The panel as it stood after the first turn; only for an example with a follow-up. */
   baseline?: StoredPanelSnapshot;
   /**
-   * Where the agent stored the panel: a standalone visualization, a dashboard, the panel context that
-   * "Refine with chat" attached, or nowhere.
+   * Where the agent stored the panel: a standalone visualization, a dashboard, the panel context
+   * that "Refine with chat" attached, or nowhere.
    */
   storedIn: 'visualization' | 'dashboard' | 'panel_context' | 'none';
   /** Tool ids the agent called, in order, for diagnosing a run that produced no panel. */
@@ -135,7 +136,7 @@ export const readStoredCustomContent = (
 
 const CUSTOM_CONTENT_PANEL_TYPE = 'custom_content';
 
-/** The attachment that the last successful call of a tool wrote, from its result's `attachment_id`. */
+/** The attachment the last successful call of a tool wrote, from its result's `attachment_id`. */
 const getLastAttachmentIdOf = (
   steps: Array<Record<string, unknown>> | undefined,
   isTool: (toolId: string) => boolean
@@ -166,12 +167,6 @@ export const getLastWrittenDashboardId = (
 ): string | undefined =>
   getLastAttachmentIdOf(steps, (toolId) => toolId === CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID);
 
-/**
- * The attachment "Refine with chat" sends with a panel, as the custom content plugin defines it. The
- * plugin is not a dependency of this package, so its id is repeated here.
- */
-export const CUSTOM_CONTENT_PANEL_CONTEXT_ATTACHMENT_TYPE = 'platform.custom_content.panel_context';
-
 /** Id of the panel context the agent updated last with `custom_content_update_panel`. */
 export const getLastUpdatedPanelContextId = (
   steps: Array<Record<string, unknown>> | undefined
@@ -187,7 +182,7 @@ export const readStoredCustomContentFromPanelContext = (
   attachmentId: string
 ): { after?: StoredCustomContent; versionCount: number } => {
   const attachment = conversation.attachments?.find(
-    ({ id, type }) => id === attachmentId && type === CUSTOM_CONTENT_PANEL_CONTEXT_ATTACHMENT_TYPE
+    ({ id, type }) => id === attachmentId && type === CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE
   );
   if (!attachment) {
     return { versionCount: 0 };
@@ -198,7 +193,8 @@ export const readStoredCustomContentFromPanelContext = (
     return { versionCount };
   }
   const after: StoredCustomContent = {};
-  // The main query is `esql_query` and the others `additional_esql_queries`, as the plugin stores them.
+  // The main query is `esql_query` and the others `additional_esql_queries`, as the plugin
+  // stores them.
   const esqls =
     typeof data.esql_query === 'string'
       ? toQueries([
@@ -299,50 +295,52 @@ export const getOtherRenderers = (steps: Array<Record<string, unknown>> | undefi
 
 /** Why a run has no custom content panel, naming what the agent did instead. */
 /**
- * Finds the panel the agent stored in the steps of a conversation and reads it: a standalone
- * visualization or, when there is none, the dashboard written by `generate_dashboard`, or else the
- * panel context updated by `custom_content_update_panel` ("Refine with chat").
+ * Finds the panel the agent stored last in the steps of a conversation and reads it: a standalone
+ * visualization, the dashboard written by `generate_dashboard`, or the panel context updated by
+ * `custom_content_update_panel` ("Refine with chat"), whichever tool stored one last.
  */
 export const findStoredPanel = (
   steps: Array<Record<string, unknown>> | undefined,
   conversation: Conversation
 ): StoredPanelSnapshot & { storedIn: CustomContentTaskOutput['storedIn'] } => {
-  const visualizationId = getLastCustomContentAttachmentId(steps);
-  if (visualizationId) {
-    const { after, versionCount } = readStoredCustomContent(conversation, visualizationId);
-    return {
-      attachmentId: visualizationId,
-      content: after,
-      versionCount,
-      storedIn: 'visualization',
-    };
-  }
-  const dashboardId = getLastWrittenDashboardId(steps);
-  if (dashboardId) {
-    const { after, versionCount, panelId } = readStoredCustomContentFromDashboard(
-      conversation,
-      dashboardId
-    );
-    return {
-      attachmentId: dashboardId,
-      panelId,
-      content: after,
-      versionCount,
-      storedIn: 'dashboard',
-    };
-  }
-  const panelContextId = getLastUpdatedPanelContextId(steps);
-  if (panelContextId) {
-    const { after, versionCount } = readStoredCustomContentFromPanelContext(
-      conversation,
-      panelContextId
-    );
-    return {
-      attachmentId: panelContextId,
-      content: after,
-      versionCount,
-      storedIn: 'panel_context',
-    };
+  for (const step of [...(steps ?? [])].reverse()) {
+    const visualizationId = getLastCustomContentAttachmentId([step]);
+    if (visualizationId) {
+      const { after, versionCount } = readStoredCustomContent(conversation, visualizationId);
+      return {
+        attachmentId: visualizationId,
+        content: after,
+        versionCount,
+        storedIn: 'visualization',
+      };
+    }
+    const dashboardId = getLastWrittenDashboardId([step]);
+    if (dashboardId) {
+      const { after, versionCount, panelId } = readStoredCustomContentFromDashboard(
+        conversation,
+        dashboardId
+      );
+      return {
+        attachmentId: dashboardId,
+        panelId,
+        content: after,
+        versionCount,
+        storedIn: 'dashboard',
+      };
+    }
+    const panelContextId = getLastUpdatedPanelContextId([step]);
+    if (panelContextId) {
+      const { after, versionCount } = readStoredCustomContentFromPanelContext(
+        conversation,
+        panelContextId
+      );
+      return {
+        attachmentId: panelContextId,
+        content: after,
+        versionCount,
+        storedIn: 'panel_context',
+      };
+    }
   }
   return { versionCount: 0, storedIn: 'none' };
 };

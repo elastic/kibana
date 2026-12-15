@@ -6,7 +6,7 @@
  */
 
 import type { AgentBuilderConverseAttachment } from '@kbn/evals';
-import { CUSTOM_CONTENT_PANEL_CONTEXT_ATTACHMENT_TYPE } from '../../../src/custom_content/custom_content_output';
+import { CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE } from '@kbn/custom-content-common';
 import type { CustomContentDatasetExample } from '../../../src/custom_content/types';
 
 const LOGS = 'kibana_sample_data_logs';
@@ -27,7 +27,7 @@ const refineContext = ({
   hostColumn: string;
   countColumn: string;
 }): AgentBuilderConverseAttachment => ({
-  type: CUSTOM_CONTENT_PANEL_CONTEXT_ATTACHMENT_TYPE,
+  type: CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
   data: {
     embeddable_id: 'top-hosts',
     panel_title: 'Top hosts',

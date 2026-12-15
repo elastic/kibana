@@ -6,9 +6,9 @@
  */
 
 import type { Conversation } from '@kbn/agent-builder-common';
+import { CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE } from '@kbn/custom-content-common';
 import { DASHBOARD_ATTACHMENT_TYPE } from '@kbn/agent-builder-dashboards-common';
 import {
-  CUSTOM_CONTENT_PANEL_CONTEXT_ATTACHMENT_TYPE,
   getLastCustomContentAttachmentId,
   getLastUpdatedPanelContextId,
   getLastWrittenDashboardId,
@@ -367,6 +367,48 @@ describe('findStoredPanel', () => {
     });
   });
 
+  describe('a conversation that stored panels with several tools', () => {
+    const dashboardStep = {
+      type: 'tool_call',
+      tool_id: 'platform.dashboard.generate_dashboard',
+      results: [{ type: 'other', data: { attachment_id: 'dash-1' } }],
+    };
+    const conversation = {
+      attachments: [
+        {
+          id: 'att-1',
+          type: 'visualization',
+          current_version: 1,
+          versions: [
+            { version: 1, data: customContentData({ visualization: { template: '<p>viz</p>' } }) },
+          ],
+        },
+        {
+          id: 'dash-1',
+          type: DASHBOARD_ATTACHMENT_TYPE,
+          current_version: 1,
+          versions: [
+            {
+              version: 1,
+              data: { title: 'd', panels: [customContentPanel('p1', 'FROM logs', '<p>dash</p>')] },
+            },
+          ],
+        },
+      ],
+    } as unknown as Conversation;
+
+    it('reads the panel of the tool that stored one last', () => {
+      expect(findStoredPanel([vizStep('att-1'), dashboardStep], conversation)).toMatchObject({
+        storedIn: 'dashboard',
+        content: { template: '<p>dash</p>' },
+      });
+      expect(findStoredPanel([dashboardStep, vizStep('att-1')], conversation)).toMatchObject({
+        storedIn: 'visualization',
+        content: { template: '<p>viz</p>' },
+      });
+    });
+  });
+
   describe('a panel refined with chat', () => {
     const updateStep = (attachmentId?: string) => ({
       type: 'tool_call',
@@ -385,7 +427,7 @@ describe('findStoredPanel', () => {
         attachments: [
           {
             id: 'ctx-1',
-            type: CUSTOM_CONTENT_PANEL_CONTEXT_ATTACHMENT_TYPE,
+            type: CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE,
             current_version: versions.length,
             versions: versions.map((data, index) => ({ version: index + 1, data })),
           },
