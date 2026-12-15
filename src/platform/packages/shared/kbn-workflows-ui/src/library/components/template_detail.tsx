@@ -33,7 +33,7 @@ import type { TemplateBody } from '@kbn/workflows-library';
 import { CatalogTemplateIcons } from './catalog_template_icons';
 import { TemplateInstallSection, type TemplateInstallStep } from './install_form';
 import { WorkflowPreview } from './workflow_preview';
-import type { WorkflowDetailBottomBarView } from '../../components';
+import { preloadWorkflowGraphCanvas, type WorkflowDetailBottomBarView } from '../../components';
 import { useTemplate } from '../hooks/use_template';
 import { getCategoryLabel } from '../lib/category_labels';
 import { getWorkflowTypes } from '../lib/get_workflow_types';
@@ -105,6 +105,14 @@ export const TemplateDetail = React.memo<TemplateDetailProps>(function TemplateD
   // install form. `TemplateInstallSection` stays mounted across both so the
   // form values survive stepping back and forth.
   const [activeStep, setActiveStep] = useState<TemplateInstallStep>('details');
+
+  // The preview is the canvas, a lazy chunk: start fetching it now, in parallel with the
+  // template request, so the graph does not wait for a second download.
+  useEffect(() => {
+    preloadWorkflowGraphCanvas().catch(() => {
+      // Harmless: the canvas requests its chunk again when it renders.
+    });
+  }, []);
 
   // Values and the step belong to a single template; reset them when the source
   // changes (catalog slug or the identity of a pre-loaded/custom template).
@@ -234,9 +242,6 @@ export const TemplateDetail = React.memo<TemplateDetailProps>(function TemplateD
       gap: euiTheme.size.xl,
       minHeight: 0,
       overflowY: 'auto',
-      // Keep the scrollbar off the content while preserving the column width.
-      paddingRight: euiTheme.size.s,
-      scrollbarGutter: 'stable',
     }),
     // 32px between the title block and the details block (Figma "Container" gap).
     header: css({ gap: euiTheme.size.xl }),

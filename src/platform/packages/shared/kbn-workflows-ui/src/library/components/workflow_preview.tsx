@@ -20,6 +20,7 @@ import {
 } from '@kbn/workflows';
 import { WorkflowYamlPreview } from './template_yaml_preview';
 import {
+  preloadWorkflowGraphCanvas,
   ReactFlowProvider,
   type RenderStepIcon,
   TypeIcon,
@@ -113,6 +114,13 @@ export const WorkflowPreview = React.memo<WorkflowPreviewProps>(function Workflo
   const { euiTheme } = useEuiTheme();
   const { workflowsExtensions } = useWorkflowsUiServices();
   const isReady = useWorkflowsExtensionsReady(workflowsExtensions);
+
+  // Fetch the lazy canvas chunk while the registries load, so the graph does not wait twice.
+  useEffect(() => {
+    preloadWorkflowGraphCanvas().catch(() => {
+      // Harmless: the canvas requests its chunk again when it renders.
+    });
+  }, []);
   const [view, setView] = useState<WorkflowDetailBottomBarView>('graph');
   const [selectedStepId, setSelectedStepId] = useState<string | undefined>();
   const flyoutPanelRef = useRef<HTMLDivElement | null>(null);
