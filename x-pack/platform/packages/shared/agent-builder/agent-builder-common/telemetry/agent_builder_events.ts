@@ -815,7 +815,7 @@ const FILE_REJECTED_EVENT: AgentBuilderTelemetryEvent = {
       type: 'keyword',
       _meta: {
         description:
-          'Why the file was refused before it was added (invalid_type|too_large|too_many|text_too_long|agent_running). agent_running: pasted while the agent answers.',
+          'Why the file was refused before it was added (invalid_type|too_large|too_many|text_too_long|agent_running). agent_running: pasted, dropped or picked while the agent answers.',
         optional: false,
       },
     },

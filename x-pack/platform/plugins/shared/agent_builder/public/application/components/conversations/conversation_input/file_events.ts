@@ -17,7 +17,8 @@ type ReportEvent = AnalyticsServiceStart['reportEvent'];
 
 /**
  * File events for images, PDFs and text files. Never send the file name or its content.
- * `mimeType` defaults to the browser's type: pass the resolved one when the browser may not know it.
+ * In `reportFileAdded` and `reportFileRejected`, `mimeType` defaults to the browser's type: pass the
+ * resolved one when the browser may not know it.
  */
 
 /** A file was added to the message. Each added file ends with one `reportFileUploadFinished`. */

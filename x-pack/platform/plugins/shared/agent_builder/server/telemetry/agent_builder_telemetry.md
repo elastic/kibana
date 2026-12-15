@@ -521,7 +521,7 @@ no event.
 | `outcome` | keyword | yes | `success`, `not_available` (no document reader on this deployment), `no_text` (the read worked but found no text, for example a scanned PDF), `extraction_failed`, `timeout`, or `text_too_long`. |
 | `mime_type` | keyword | yes | e.g. `application/pdf`. |
 | `file_size` | long | yes | Size of the file in bytes. |
-| `duration_ms` | long | no | Time of the text extraction call. Absent for `not_available`. |
+| `duration_ms` | long | no | Time of the text extraction call. Absent when the reader was not called (most `not_available` events). |
 | `text_length` | long | yes | Length of the extracted text. `0` for `not_available`, `no_text`, `extraction_failed` and `timeout`. For `text_too_long`, the real length. |
 
 ### File upload events (browser)
