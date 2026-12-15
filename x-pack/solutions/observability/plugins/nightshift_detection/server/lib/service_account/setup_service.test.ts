@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { CoreStart, Logger, PluginInitializerContext } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import Boom from '@hapi/boom';
@@ -101,6 +102,7 @@ function createSetup({
   } as unknown as SpacesPluginStart;
   const env = { packageInfo: { buildFlavor: 'serverless' } } as PluginInitializerContext['env'];
   const logger: Logger = loggingSystemMock.createLogger();
+  const ensureAgent = jest.fn().mockResolvedValue(undefined);
   const setupLock: Pick<SpaceSetupLock, 'run'> = {
     run: async ({ callback }) =>
       isSetupLockHeld ? { ran: false } : { ran: true, result: await callback() },
@@ -114,9 +116,11 @@ function createSetup({
       security,
       elasticsearch,
       spaces,
+      { agents: { ensure: ensureAgent } } as unknown as AgentBuilderPluginStart,
       logger,
       env
     ),
+    ensureAgent,
     bindWorkload,
     unbindWorkload,
     installWorkflow: installWorkflowMock,
@@ -129,7 +133,7 @@ function createSetup({
 
 describe('DetectionSetupService.enable', () => {
   it('binds the space to the account, and binds it again with the same id without undoing it', async () => {
-    const { service, unbindWorkload, enableWorkflow } = createSetup();
+    const { service, unbindWorkload, enableWorkflow, ensureAgent } = createSetup();
 
     const first = await service.enable({
       request,
@@ -147,6 +151,18 @@ describe('DetectionSetupService.enable', () => {
     expect(unbindWorkload).not.toHaveBeenCalled();
     // The workflow is installed off and switched on by the last step of each successful call.
     expect(enableWorkflow).toHaveBeenCalledTimes(2);
+    // The triager agent is ensured by each setup, so a start that failed to install it is covered.
+    expect(ensureAgent).toHaveBeenCalledTimes(2);
+  });
+
+  it('still sets the space up when the triager agent cannot be ensured', async () => {
+    const { service, ensureAgent, enableWorkflow } = createSetup();
+    ensureAgent.mockRejectedValue(new Error('agent builder is down'));
+
+    await expect(
+      service.enable({ request, spaceId: 'default', serviceAccountId: 'account-1' })
+    ).resolves.toEqual({ spaceId: 'default', serviceAccountId: 'account-1' });
+    expect(enableWorkflow).toHaveBeenCalledTimes(1);
   });
 
   it('refuses with 403 a user without manage_security, binding nothing', async () => {

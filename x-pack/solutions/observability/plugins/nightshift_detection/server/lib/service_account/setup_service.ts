@@ -7,6 +7,7 @@
 
 import { isBoom } from '@hapi/boom';
 import { inject, injectable } from 'inversify';
+import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { CoreStart, KibanaRequest, Logger, PluginInitializerContext } from '@kbn/core/server';
 import { Logger as CoreLogger, PluginStart } from '@kbn/core-di';
 import { CoreStart as CoreStartToken, PluginInitializer } from '@kbn/core-di-server';
@@ -29,6 +30,7 @@ import {
   getSetupRequiresManageSecurityMessage,
   getSpaceNotFoundMessage,
 } from '../error_messages';
+import { installDetectionTriagerAgent } from '../../agents/detection_triager/install_detection_triager_agent';
 import { WorkflowInstaller } from '../workflows/workflow_installer';
 import { DetectionAccountService } from './detection_account';
 import { SpaceSetupLock } from './space_setup_lock';
@@ -50,6 +52,8 @@ export class DetectionSetupService {
     @inject(CoreStartToken('elasticsearch'))
     private readonly elasticsearch: CoreStart['elasticsearch'],
     @inject(PluginStart<SpacesPluginStart>('spaces')) private readonly spaces: SpacesPluginStart,
+    @inject(PluginStart<AgentBuilderPluginStart>('agentBuilder'))
+    private readonly agentBuilder: AgentBuilderPluginStart,
     @inject(CoreLogger) private readonly logger: Logger,
     @inject(PluginInitializer('env')) env: PluginInitializerContext['env']
   ) {
@@ -129,6 +133,7 @@ export class DetectionSetupService {
 
       isInstallStarted = true;
       await this.workflows.install({ request, spaceId, serviceAccountId });
+      await this.ensureTriagerAgent(spaceId);
 
       // The setup lock keeps another `_enable` out, so this only catches a binding changed by
       // something else, which a workflow bound to this account must not outlive.
@@ -157,6 +162,22 @@ export class DetectionSetupService {
     }
 
     return { spaceId, serviceAccountId };
+  }
+
+  /**
+   * Ensures the triager agent, which also covers a start that failed to install it. Best effort:
+   * the engine does not depend on the agent, so a failure is logged and never fails the setup.
+   */
+  private async ensureTriagerAgent(spaceId: string): Promise<void> {
+    try {
+      await installDetectionTriagerAgent({ agentBuilder: this.agentBuilder, spaceId });
+    } catch (error) {
+      this.logger.warn(
+        `Could not ensure the detection triager agent in space ${spaceId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
   }
 
   /** What the current user can see about the space's setup. */
