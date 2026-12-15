@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiTextColor, useEuiFontSize } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiTextColor, useEuiFontSize, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { CORE_WEB_VITAL, type CoreWebVital } from '../../../../../common/core_web_vitals';
 import {
@@ -78,6 +78,7 @@ export function CoreWebVitalsCell({
   isCompact?: boolean;
 }) {
   const { fontSize } = useEuiFontSize('xs');
+  const { euiTheme } = useEuiTheme();
   const [lcp, ...others] = VITALS.map(({ vital, field, samplesField }) => (
     <span key={vital}>
       <EuiTextColor color="subdued" css={{ fontSize }}>
@@ -101,7 +102,7 @@ export function CoreWebVitalsCell({
         />
       </EuiFlexItem>
       {isCompact ? (
-        <EuiFlexItem grow={false}>
+        <EuiFlexItem grow={false} css={{ gap: euiTheme.size.xs }}>
           <div>{lcp}</div>
           <EuiFlexGroup gutterSize="m" responsive={false} wrap={false}>
             {others.map((value) => (

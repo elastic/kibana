@@ -6,7 +6,7 @@
  */
 
 import React, { type ReactNode } from 'react';
-import { EuiText, EuiToolTip } from '@elastic/eui';
+import { EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 
@@ -34,8 +34,9 @@ export function UnknownValue({ reason }: { reason: string }) {
  * shows a pair of columns where the panel is too narrow for both.
  */
 export function StackedValue({ primary, secondary }: { primary: ReactNode; secondary: ReactNode }) {
+  const { euiTheme } = useEuiTheme();
   return (
-    <div>
+    <div css={{ display: 'flex', flexDirection: 'column', gap: euiTheme.size.xs }}>
       <div>{primary}</div>
       <EuiText size="xs" color="subdued">
         {secondary}

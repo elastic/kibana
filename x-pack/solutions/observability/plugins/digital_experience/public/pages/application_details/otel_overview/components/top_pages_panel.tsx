@@ -80,8 +80,11 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.topPages.
 
 const NO_SLOS: readonly DigitalExperienceSlo[] = [];
 
-/** Below this width the table pairs values in one column, so it fits without scrolling. */
-const COMPACT_TABLE_MAX_WIDTH = 1400;
+/**
+ * Below this width the table pairs values in one column, so it fits without scrolling: about what
+ * the table needs with a column each, as measured with typical routes.
+ */
+const COMPACT_TABLE_MAX_WIDTH = 1300;
 
 const PAGE_LOADS_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.overview.topPages.pageLoadsTooltip',
