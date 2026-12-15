@@ -150,7 +150,8 @@ export const toGrantMap = (grants: Iterable<TokenGrant>): Map<string, TokenGrant
 
 const ABSOLUTE_URL = /^[a-z][a-z\d+.-]*:/i;
 const ORIGIN = /^([a-z][a-z\d+.-]*:\/\/[^/?#]*)(.*)$/i;
-const TEMPLATE_VARIABLE = /\{[^}]+\}/g;
+// Excluding `{` too keeps it linear on a run of unclosed braces.
+const TEMPLATE_VARIABLE = /\{[^{}]+\}/g;
 // OpenAPI's default when a spec declares no servers.
 const DEFAULT_SERVER: OperationServer = { url: '/', variables: {} };
 
