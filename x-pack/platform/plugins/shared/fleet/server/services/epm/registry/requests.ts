@@ -202,7 +202,7 @@ export function getFetchOptions(targetUrl: string): RequestInit | undefined {
       'User-Agent': `Kibana/${appContextService.getKibanaVersion()} node-fetch`,
     },
   };
-  const proxyUrl = getRegistryProxyUrl();
+  const proxyUrl = getRegistryProxyUrl(targetUrl);
   if (!proxyUrl) {
     return options;
   }

@@ -8,6 +8,7 @@
  */
 
 export * from './client.ts';
+export * from './focus_failed_steps.ts';
 export * from './kibana_distributable.ts';
 export * from './types/index.ts';
 export * from './utils.ts';

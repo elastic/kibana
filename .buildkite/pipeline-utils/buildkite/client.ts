@@ -14,6 +14,7 @@ import { execFileSync, execSync } from 'child_process';
 
 import { stringify } from 'yaml';
 
+import { focusUploadedSteps } from './focus_failed_steps.ts';
 import { parseLinkHeader } from './parse_link_header.ts';
 import type { Artifact } from './types/artifact.ts';
 import type { Build, BuildStatus } from './types/build.ts';
@@ -49,6 +50,7 @@ export interface BuildkiteAgentTargetingRule {
   minCpuPlatform?: string;
   preemptible?: boolean;
   diskSizeGb?: number;
+  citadelEnforced?: string;
 }
 
 export type BuildkiteSignalReason =
@@ -491,7 +493,13 @@ export class BuildkiteClient {
     });
   };
 
-  uploadSteps = (steps: Array<BuildkiteStep>) => {
+  uploadSteps = (allSteps: Array<BuildkiteStep>) => {
+    // THROWAWAY: only upload the steps this test PR is focused on (no-op unless configured)
+    const steps = focusUploadedSteps(allSteps);
+    if (steps.length === 0) {
+      console.warn('[focus] nothing left to upload for this step list');
+      return;
+    }
     this.exec(`buildkite-agent pipeline upload`, {
       input: stringify({ steps }),
       stdio: ['pipe', 'inherit', 'inherit'],

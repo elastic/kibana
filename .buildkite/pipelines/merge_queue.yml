@@ -4,6 +4,7 @@ agents:
   image: family/kibana-ubuntu-2404
   imageProject: elastic-images-prod
   diskSizeGb: 85
+  citadelEnforced: 'true'
 env:
   GITHUB_COMMIT_STATUS_ENABLED: 'true'
   GITHUB_COMMIT_STATUS_CONTEXT: 'kibana-ci'
