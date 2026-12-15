@@ -120,8 +120,8 @@ describe('SlackTriggerEditor', () => {
   it('flags a saved channel that is no longer connected', async () => {
     render(<Editor kind="slack_message" initialChannels={['#legacy']} />);
 
-    expect(screen.getByTestId('automationSlackTriggerCannotPost')).toHaveTextContent(
-      'Cannot post to #legacy until the Elastic bot is invited.'
+    expect(screen.getByTestId('automationSlackTriggerNoNotice')).toHaveTextContent(
+      'The Elastic bot is not in #legacy, so no notice will be posted there.'
     );
     const pill = screen.getByTestId('automationSlackTriggerChannels');
     expect(pill).toHaveAttribute('aria-invalid', 'true');
@@ -161,7 +161,7 @@ describe('SlackTriggerEditor', () => {
   it('does not flag a legacy channel name that matches a connected channel', () => {
     render(<Editor kind="slack_message" initialChannels={['#alerts']} />);
 
-    expect(screen.queryByTestId('automationSlackTriggerCannotPost')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('automationSlackTriggerNoNotice')).not.toBeInTheDocument();
     expect(screen.getByTestId('automationSlackTriggerChannels')).toHaveAttribute(
       'aria-invalid',
       'false'

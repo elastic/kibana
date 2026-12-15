@@ -22,9 +22,9 @@ import { PillPopover } from '../pills/pill_popover';
 import { Sentence, SentenceIcon } from '../pills/sentence';
 import { triggerLabels, slackTriggerLeads } from '../translations';
 
-const getCannotPostMessage = (channels: string) =>
-  i18n.translate('xpack.nightshift.automations.flyout.slackTriggerCannotPost', {
-    defaultMessage: 'Cannot post to {channels} until the Elastic bot is invited.',
+const getNoNoticeMessage = (channels: string) =>
+  i18n.translate('xpack.nightshift.automations.flyout.slackTriggerNoNotice', {
+    defaultMessage: 'The Elastic bot is not in {channels}, so no notice will be posted there.',
     values: { channels },
   });
 
@@ -165,9 +165,9 @@ export const SlackTriggerEditor = ({
       {!readOnly && unconnected.length > 0 && (
         <>
           <EuiSpacer size="xs" />
-          <EuiText size="xs" color="warning" data-test-subj="automationSlackTriggerCannotPost">
+          <EuiText size="xs" color="warning" data-test-subj="automationSlackTriggerNoNotice">
             <EuiIcon type="warning" aria-hidden={true} />{' '}
-            {getCannotPostMessage(
+            {getNoNoticeMessage(
               unconnected.map((value) => formatChannelValue(value, connected.bindings)).join(', ')
             )}
           </EuiText>
