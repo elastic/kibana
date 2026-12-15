@@ -55,9 +55,8 @@ describe('transformMapOut', () => {
   });
 
   // Legacy maps persisted pinned (global) filters in the map state.
-  // Pinned filters are session state shared across apps, not part of the map's state,
-  // so they are not represented in the as code format and are dropped on read.
-  test('pinned filters are dropped', () => {
+  // The as code format has no notion of pinned filters, so they are kept as regular filters on read.
+  test('pinned filters are kept', () => {
     const { filters } = transformMapAttributesOut(
       {
         title: 'my map',
@@ -78,12 +77,14 @@ describe('transformMapOut', () => {
       },
       findReference
     );
-    expect(filters).toHaveLength(1);
-    expect(filters![0]).toEqual(
+    expect(filters).toEqual([
       expect.objectContaining({
         condition: { field: 'host.name', operator: 'is', value: 'a' },
-      })
-    );
+      }),
+      expect.objectContaining({
+        condition: { field: 'host.os', operator: 'is', value: 'b' },
+      }),
+    ]);
   });
 
   test('layerListJSON', () => {

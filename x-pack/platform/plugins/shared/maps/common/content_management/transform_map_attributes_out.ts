@@ -8,7 +8,8 @@
 import type { SavedObjectReference } from '@kbn/core/server';
 import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import type { DataViewSpec } from '@kbn/data-views-types';
-import type { TimeRange } from '@kbn/es-query';
+import { unpinFilter } from '@kbn/es-query';
+import type { Filter, TimeRange } from '@kbn/es-query';
 import type { MapAttributes, MapSettings, StoredLayer, StoredMapAttributes } from '../../server';
 import type { MaybeLegacyCamelCased } from './types';
 import { injectReferences } from '../migrations/references';
@@ -55,7 +56,8 @@ function parseMapStateJSON(mapStateJSON?: string) {
     };
   return {
     ...rest,
-    ...(filters ? { filters: fromStoredFilters(filters) } : {}),
+    // Pinned (global) filters are dropped by fromStoredFilters. Unpin so they are kept as app filters.
+    ...(filters ? { filters: fromStoredFilters((filters as Filter[]).map(unpinFilter)) } : {}),
     ...(settings ? { settings: transformSettingsOut(settings) } : {}),
     ...(refreshConfig
       ? { refreshInterval: { pause: refreshConfig.isPaused, value: refreshConfig.interval } }
