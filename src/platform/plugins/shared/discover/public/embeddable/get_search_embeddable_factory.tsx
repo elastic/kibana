@@ -243,7 +243,11 @@ export const getSearchEmbeddableFactory = ({
         ...editApi,
         ...(editApi && savedObjectId$.getValue()
           ? {
-              onEdit: inlineEditingApi.startInlineEditing,
+              // Errors such as a missing data view are fixed in Discover, not inline
+              onEdit: async (options) => {
+                if (blockingError$.getValue()) return editApi.onEdit(options);
+                return inlineEditingApi.startInlineEditing();
+              },
               overrideHoverActions$: inlineEditingApi.overrideHoverActions$,
               OverriddenHoverActionsComponent: () => (
                 <SearchEmbeddableInlineEditHoverActions

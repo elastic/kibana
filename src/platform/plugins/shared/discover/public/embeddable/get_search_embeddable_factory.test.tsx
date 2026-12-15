@@ -426,6 +426,45 @@ describe('saved search embeddable', () => {
       });
     });
 
+    it('should edit in Discover instead of inline editing when there is a blocking error', async () => {
+      const searchError = new Error('Query failed');
+      const { search, rejectSearch } = createSearchErrorFnMock(searchError);
+      runtimeState = getInitialRuntimeState({
+        searchMock: search,
+        partialState: { savedObjectId: 'id' },
+      });
+      const navigateToEditor = jest.fn();
+      discoverServiceMock.embeddable.getStateTransfer = jest
+        .fn()
+        .mockImplementation(() => ({ navigateToEditor }));
+      (discoverServiceMock.locator.getLocation as jest.Mock).mockResolvedValue({
+        app: 'discover',
+        path: '/mock-url',
+        state: {},
+      });
+
+      const { api, Component } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: { savedObjectId: 'id' },
+        finalizeApi: finalizeEditableApiMock,
+        uuid,
+        parentApi: mockedEditableDashboardApi,
+      });
+      await waitOneTick();
+      renderWithI18n(<Component />);
+
+      rejectSearch();
+      await waitOneTick();
+      expect(api.blockingError$.getValue()).toBe(searchError);
+
+      await act(async () => {
+        await api.onEdit?.();
+      });
+
+      expect(navigateToEditor).toHaveBeenCalledWith('discover', expect.anything());
+      expect(api.overrideHoverActions$?.getValue()).toBe(false);
+    });
+
     it('should keep a query failure non-blocking while inline editing so apply/discard stay reachable', async () => {
       const searchError = new Error('Query failed');
       const { search, rejectSearch } = createSearchErrorFnMock(searchError);
