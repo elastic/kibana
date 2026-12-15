@@ -269,6 +269,12 @@ const appStartStats = (): string[] => [
   `${col('warmStarts')} = SUM(app_start.warm.count)`,
 ];
 
+/** The share of requests with a known outcome that failed, and the mean duration; null without any. */
+const httpRequestStats = (): string[] => [
+  `${col('failedHttpRequests')} = CASE(SUM(http_request_count) > 0, TO_DOUBLE(SUM(http_failed_request_count)) / SUM(http_request_count), NULL)`,
+  `${col('requestLatency')} = CASE(SUM(http_request_duration.count) > 0, TO_DOUBLE(SUM(http_request_duration.sum_ms)) / SUM(http_request_duration.count), NULL)`,
+];
+
 /**
  * The KPIs of `KpiRow` as `STATS` fields over the session summaries: a session is a document, and
  * only the native crashes count as crashes, as the Overview's crash rate reads them.
@@ -281,6 +287,7 @@ export const mobileSummaryKpiStats = (): string[] => [
   MOBILE_SUMMARY_STATS.crashedSessions,
   `${col('crashedUsers')} = COUNT_DISTINCT(app.installation_id) WHERE ${CRASHED}`,
   ...appStartStats(),
+  ...httpRequestStats(),
 ];
 
 /** Releases listed in the release picker. */

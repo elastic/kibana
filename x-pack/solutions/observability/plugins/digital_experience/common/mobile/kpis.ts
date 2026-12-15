@@ -33,4 +33,6 @@ export interface KpiRow extends AppStartStats {
   [RESULT_COLUMNS.exceptions]: number;
   [RESULT_COLUMNS.crashedSessions]?: number;
   [RESULT_COLUMNS.crashedUsers]?: number;
+  [RESULT_COLUMNS.failedHttpRequests]?: number;
+  [RESULT_COLUMNS.requestLatency]?: number;
 }

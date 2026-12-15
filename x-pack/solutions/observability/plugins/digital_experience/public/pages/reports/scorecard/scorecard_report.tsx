@@ -36,12 +36,14 @@ import { CoreWebVitalsAssessment } from './core_web_vitals_assessment';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useFilterFlyout } from '../../../hooks/use_filter_flyout';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useLastEnvironments } from '../../../hooks/use_last_environments';
 import { useOverviewFilters } from '../../../hooks/use_overview_filters';
 import { useOverviewSearchParams } from '../../../hooks/use_overview_search';
 import { AllFiltersFlyout } from '../../application_details/otel_overview/components/all_filters_flyout';
+import { OverviewFilterPills } from '../../application_details/otel_overview/components/overview_filters';
 import { OverviewToolbar } from '../../application_details/otel_overview/components/overview_toolbar';
 import { ScheduleReportButton } from '../scheduled/schedule_report_button';
 import { useWorkflowsAvailable } from '../scheduled/use_workflows_available';
@@ -259,9 +261,9 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
     serviceName: string;
     options: OverviewFilterOptions;
   }>();
-  const [isAllFiltersOpen, setIsAllFiltersOpen] = useState(false);
+  const flyout = useFilterFlyout();
   const { environment } = useEnvironment();
-  const { filters, setFilter, setFilters, clearFilters } = useOverviewFilters();
+  const { filters, setFilter, setFilters, clearFilters, hasActiveFilters } = useOverviewFilters();
   const searchParams = useOverviewSearchParams();
   const canSchedule = canScheduleReports(application.capabilities);
   const isWorkflowsAvailable = useWorkflowsAvailable(canSchedule);
@@ -288,8 +290,7 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
         filterOptions={filterOptions}
         filters={filters}
         setFilter={setFilter}
-        onClearFilters={clearFilters}
-        onOpenAllFilters={() => setIsAllFiltersOpen(true)}
+        flyout={flyout}
         isLoading={isLoading}
         onRefresh={refresh}
         formatters={formatters}
@@ -318,14 +319,21 @@ export function ScorecardReport({ serviceName }: { serviceName: string }) {
             )}
           </EuiFlexGroup>
         }
-      />
-      {isAllFiltersOpen && (
+      >
+        {hasActiveFilters && (
+          <OverviewFilterPills filters={filters} setFilter={setFilter} onClear={clearFilters} />
+        )}
+      </OverviewToolbar>
+      {flyout.isOpen && (
         <AllFiltersFlyout
+          tab="scorecard"
+          environments={environments}
+          isLoading={isLoading}
           options={filterOptions}
           filters={filters}
           formatters={formatters}
           onApply={setFilters}
-          onClose={() => setIsAllFiltersOpen(false)}
+          flyout={flyout}
         />
       )}
       <EuiSpacer size="m" />
