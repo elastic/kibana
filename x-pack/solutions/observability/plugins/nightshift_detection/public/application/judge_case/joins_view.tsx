@@ -191,12 +191,13 @@ const getDecisionRoles = (decision?: JoinDecision): Map<string, string> => {
 const getColumns = (roles: Map<string, string>): Array<EuiBasicTableColumn<JoinReplayStandIn>> => [
   {
     name: 'Outcome',
-    width: '13em',
+    // Fits the longest role badge, "Sent to judge, would join", on one line.
+    width: '16em',
     render: ({ outcome, group_hash: groupHash }: JoinReplayStandIn) => {
       const { label, color } = OUTCOME_BADGE[outcome.kind];
       const role = roles.get(groupHash);
       return (
-        <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+        <EuiFlexGroup direction="column" gutterSize="xs" alignItems="flexStart" responsive={false}>
           <EuiFlexItem grow={false}>
             <EuiBadge color={color}>{label}</EuiBadge>
           </EuiFlexItem>
@@ -213,6 +214,7 @@ const getColumns = (roles: Map<string, string>): Array<EuiBasicTableColumn<JoinR
   },
   {
     name: 'Other signal (standing in as an open event)',
+    width: '30%',
     render: ({ title, entity, strategy, group_hash: groupHash }: JoinReplayStandIn) => (
       <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
         <EuiFlexItem grow={false}>
@@ -250,7 +252,7 @@ const getColumns = (roles: Map<string, string>): Array<EuiBasicTableColumn<JoinR
   },
   {
     name: 'Minutes apart',
-    width: '8em',
+    width: '7em',
     render: ({ outcome }: JoinReplayStandIn) => (isRelated(outcome) ? outcome.minutes_apart : '-'),
   },
   {
