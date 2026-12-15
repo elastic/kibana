@@ -6,7 +6,13 @@
  */
 
 import { httpServerMock } from '@kbn/core/server/mocks';
-import { ProposalAlreadyExistsError } from '@kbn/proposals-plugin/server';
+import { ProposalsError } from '@kbn/context-engine-plugin/server';
+import {
+  ProposalAlreadyExistsError,
+  ProposalConflictError,
+  ProposalForbiddenError,
+  ProposalNotFoundError,
+} from '@kbn/proposals-plugin/server';
 import { createProposalsProvider } from './proposals_provider';
 
 const proposal = {
@@ -22,12 +28,14 @@ const proposal = {
 describe('createProposalsProvider', () => {
   const createProposal = jest.fn();
   const list = jest.fn();
+  const get = jest.fn();
+  const revise = jest.fn();
   const releaseGate = jest.fn();
   const assertCanRead = jest.fn();
   const assertCanManage = jest.fn();
   const provider = createProposalsProvider(async () => ({
     createProposal,
-    getProposalsService: () => ({ list, releaseGate }),
+    getProposalsService: () => ({ list, get, revise, releaseGate }),
     getProposalPrivileges: () => ({ assertCanRead, assertCanManage }),
   }));
   const request = httpServerMock.createKibanaRequest();
@@ -79,13 +87,16 @@ describe('createProposalsProvider', () => {
 
     it('lists the pending Context Engine proposals of the conversation', async () => {
       list.mockResolvedValue({
-        proposals: [{ id: 'p-1', actionInput: { fingerprint: 'a' } }, { id: 'p-2' }],
+        proposals: [
+          { id: 'p-1', status: 'pending', actionInput: { fingerprint: 'a' } },
+          { id: 'p-2', status: 'pending', gateReleasedAt: '2026-12-14T00:00:00.000Z' },
+        ],
         total: 2,
       });
 
       await expect(provider.listPending(args)).resolves.toEqual([
-        { id: 'p-1', actionInput: { fingerprint: 'a' } },
-        { id: 'p-2', actionInput: {} },
+        { id: 'p-1', actionInput: { fingerprint: 'a' }, outcome: 'pending' },
+        { id: 'p-2', actionInput: {}, outcome: 'deciding' },
       ]);
 
       expect(assertCanRead).toHaveBeenCalledWith(request);
@@ -104,10 +115,13 @@ describe('createProposalsProvider', () => {
     });
 
     it('reads every page', async () => {
-      const page = Array.from({ length: 100 }, (_, index) => ({ id: `p-${index}` }));
+      const page = Array.from({ length: 100 }, (_, index) => ({
+        id: `p-${index}`,
+        status: 'pending',
+      }));
       list
         .mockResolvedValueOnce({ proposals: page, total: 101 })
-        .mockResolvedValueOnce({ proposals: [{ id: 'p-100' }], total: 101 });
+        .mockResolvedValueOnce({ proposals: [{ id: 'p-100', status: 'pending' }], total: 101 });
 
       await expect(provider.listPending(args)).resolves.toHaveLength(101);
 
@@ -119,11 +133,123 @@ describe('createProposalsProvider', () => {
     });
 
     it('lists nothing for a user who may not read proposals', async () => {
-      assertCanRead.mockRejectedValue(new Error('forbidden'));
+      assertCanRead.mockRejectedValue(new ProposalForbiddenError('no read'));
 
-      await expect(provider.listPending(args)).rejects.toThrow('forbidden');
+      await expect(provider.listPending(args)).rejects.toEqual(
+        new ProposalsError('forbidden', 'no read')
+      );
 
       expect(list).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('get', () => {
+    const args = {
+      id: 'p-1',
+      conversationId: 'context-engine:support',
+      spaceId: 'default',
+      request,
+    };
+    const stored = {
+      id: 'p-1',
+      origin: 'context_engine',
+      conversationId: 'context-engine:support',
+      actionInput: { winner_id: 'f-new' },
+    };
+
+    it.each([
+      [{ status: 'pending' }, { outcome: 'pending' }],
+      [{ status: 'pending', decision: 'approved' }, { outcome: 'deciding' }],
+      [{ status: 'executing', decision: 'approved' }, { outcome: 'deciding' }],
+      [{ status: 'succeeded', decision: 'approved' }, { outcome: 'succeeded' }],
+      [
+        { status: 'failed', decision: 'approved', executionError: 'an item changed' },
+        { outcome: 'failed', error: 'an item changed' },
+      ],
+      [{ status: 'no_action', decision: 'dismissed' }, { outcome: 'closed' }],
+      [{ status: 'superseded' }, { outcome: 'closed' }],
+    ])('reads where a proposal stands: %j', async (fields, expected) => {
+      get.mockResolvedValue({ ...stored, ...fields });
+
+      await expect(provider.get(args)).resolves.toEqual({
+        id: 'p-1',
+        actionInput: { winner_id: 'f-new' },
+        ...expected,
+      });
+      expect(assertCanRead).toHaveBeenCalledWith(request);
+    });
+
+    it.each([
+      ['another conversation', { conversationId: 'context-engine:sales' }],
+      ['another feature', { origin: 'security' }],
+    ])('finds nothing for a proposal of %s', async (_, fields) => {
+      get.mockResolvedValue({ ...stored, status: 'pending', ...fields });
+
+      await expect(provider.get(args)).resolves.toBeUndefined();
+    });
+
+    it('finds nothing under an unknown id', async () => {
+      get.mockRejectedValue(new ProposalNotFoundError('p-1'));
+
+      await expect(provider.get(args)).resolves.toBeUndefined();
+    });
+  });
+
+  describe('revise', () => {
+    const args = { id: 'p-1', actionInput: { keep_id: 'f-old' }, spaceId: 'default', request };
+
+    it('revises the action input and resolves the id of the revision', async () => {
+      revise.mockResolvedValue({ proposalId: 'p-2', revision: 2 });
+
+      await expect(provider.revise(args)).resolves.toBe('p-2');
+
+      expect(assertCanManage).toHaveBeenCalledWith(request);
+      expect(revise).toHaveBeenCalledWith(
+        { id: 'p-1', actionInput: { keep_id: 'f-old' } },
+        'default',
+        request
+      );
+    });
+
+    it('reports a proposal that was decided in the meantime as a conflict', async () => {
+      revise.mockRejectedValue(new ProposalConflictError('already decided'));
+
+      await expect(provider.revise(args)).rejects.toEqual(
+        new ProposalsError('conflict', 'already decided')
+      );
+    });
+  });
+
+  describe('approve', () => {
+    const args = { id: 'p-1', spaceId: 'default', request };
+
+    it('approves the proposal as the user behind the request', async () => {
+      await provider.approve(args);
+
+      expect(releaseGate).toHaveBeenCalledWith('p-1', {
+        approved: true,
+        spaceId: 'default',
+        request,
+        fastResume: true,
+      });
+    });
+
+    it('approves nothing for a user who may not manage proposals', async () => {
+      assertCanManage.mockRejectedValue(new ProposalForbiddenError('no manage'));
+
+      await expect(provider.approve(args)).rejects.toEqual(
+        new ProposalsError('forbidden', 'no manage')
+      );
+
+      expect(releaseGate).not.toHaveBeenCalled();
+    });
+
+    it('reports an unknown proposal as not found', async () => {
+      releaseGate.mockRejectedValue(new ProposalNotFoundError('p-1'));
+
+      await expect(provider.approve(args)).rejects.toEqual(
+        new ProposalsError('not_found', 'Proposal [p-1] not found')
+      );
     });
   });
 

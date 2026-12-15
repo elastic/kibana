@@ -36,6 +36,29 @@ export interface PendingProposal {
   actionInput: Record<string, unknown>;
 }
 
+/** `deciding`: approved, with its action still running. `closed`: dismissed, expired or replaced. */
+export type ProposalOutcome = 'pending' | 'deciding' | 'succeeded' | 'failed' | 'closed';
+
+/** A proposal and where it stands. */
+export interface ProposalState extends PendingProposal {
+  outcome: ProposalOutcome;
+  /** Why its action failed. */
+  error?: string;
+}
+
+export type ProposalsErrorReason = 'forbidden' | 'not_found' | 'conflict' | 'invalid';
+
+/** A proposals operation that was refused. */
+export class ProposalsError extends Error {
+  constructor(
+    public readonly reason: ProposalsErrorReason,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ProposalsError';
+  }
+}
+
 /** Proposal operations Context Engine uses to put changes up for review. */
 export interface ProposalsProvider {
   /** Resolves `false` when a proposal already exists under the id. */
@@ -43,7 +66,17 @@ export interface ProposalsProvider {
   /** The undecided proposals listed under `conversationId`, without the ones a revision replaced. */
   listPending(
     args: ProposalsProviderContext & { conversationId: string }
-  ): Promise<PendingProposal[]>;
+  ): Promise<ProposalState[]>;
+  /** The proposal, when it is listed under `conversationId`. */
+  get(
+    args: ProposalsProviderContext & { id: string; conversationId: string }
+  ): Promise<ProposalState | undefined>;
+  /** Replaces an undecided proposal with one that has `actionInput` merged into its action input, and resolves the new id. */
+  revise(
+    args: ProposalsProviderContext & { id: string; actionInput: Record<string, unknown> }
+  ): Promise<string>;
+  /** Starts the action of an undecided proposal as the user behind the request. */
+  approve(args: ProposalsProviderContext & { id: string }): Promise<void>;
   /** Closes an undecided proposal without running its action. */
   dismiss(args: ProposalsProviderContext & { id: string; rationale: string }): Promise<void>;
 }

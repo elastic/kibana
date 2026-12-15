@@ -44,6 +44,7 @@ import { registerSessionEventsRoutes } from './routes/session_events';
 import { registerRecallRoutes } from './routes/recall';
 import { registerSessionMemoryRoutes } from './routes/session_memory';
 import { registerSessionMemoryListRoute } from './routes/session_memory_list';
+import { registerReviewItemRoutes } from './routes/review_items';
 import { registerSignalRoutes } from './routes/signals';
 import { registerSpendRoutes } from './routes/spend';
 import { SpendService, createPriceCatalog, createWorkflowExecutionsSpendSource } from './spend';
@@ -501,6 +502,21 @@ export class ContextEnginePlugin implements Plugin<
       return contextEngineStart.getRecallClient(request);
     };
     registerRecallRoutes({ router, logger: this.logger.get('recall'), getRecallClient });
+    registerReviewItemRoutes({
+      router,
+      logger: this.logger.get('routes'),
+      getAiIndexService,
+      getProposalsProvider: () => this.proposalsProvider,
+      getSessionMemoryService: async () => {
+        const [coreStart] = await coreSetup.getStartServices();
+        return createSessionMemoryService(coreStart.elasticsearch.client.asInternalUser);
+      },
+      getSpaces: async () => {
+        const [, startDeps] = await coreSetup.getStartServices();
+        return startDeps.spaces;
+      },
+      isMemoryEnabled,
+    });
 
     return {
       registerAiIndex: (id, properties) => this.aiIndexRegistry.register(id, properties),

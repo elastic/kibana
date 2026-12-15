@@ -34,6 +34,7 @@ import {
   SourcesPanel,
 } from '../components/ai_index_detail';
 import { buildAiIndexOnboardingPrompt } from '../components/ai_index_detail/onboarding_prompt';
+import { ReviewItemsPanel } from '../components/ai_index_detail/review_items/review_items_panel';
 import { SettingsTab } from '../components/ai_index_detail/settings';
 import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/setup_wizard';
 import { KnowledgeDocumentsPanel } from '../components/ki';
@@ -49,6 +50,8 @@ import { useKibanaUrl } from '../hooks/use_kibana_url';
 import { useListKi } from '../hooks/use_list_ki';
 import { useMemoryEnabled } from '../hooks/use_memory_enabled';
 import { useNavigation } from '../hooks/use_navigation';
+import { useReviewItems } from '../hooks/use_review_items';
+import { useReviewItemsAccess } from '../hooks/use_review_items_access';
 import { useSetupWizard } from '../hooks/use_setup_wizard';
 import { useSetupWizardEnabled } from '../hooks/use_setup_wizard_enabled';
 import { useSetupWizardProgress } from '../hooks/use_setup_wizard_progress';
@@ -66,6 +69,7 @@ import {
   getAiIndexDetailPath,
   getAiIndexSourcesPath,
   getAiIndexKnowledgeDocumentsPath,
+  getAiIndexReviewItemsPath,
   getAiIndexSettingsPath,
 } from '../paths';
 import type { AiIndexCreatedLocationState } from '../ai_index_created_location_state';
@@ -93,6 +97,10 @@ const knowledgeIndicatorsTabLabel = i18n.translate(
   }
 );
 
+const reviewItemsTabLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.tabs.reviewItems', {
+  defaultMessage: 'Review items',
+});
+
 const settingsTabLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.tabs.settings', {
   defaultMessage: 'Settings',
 });
@@ -119,12 +127,17 @@ export const AiIndexDetailPage = () => {
       ],
       exact: true,
     }) !== null;
+  const isReviewItemsTab =
+    useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailReviewItems, exact: true }) !== null;
   const isSettingsTab =
     useRouteMatch({
       path: CONTEXT_ENGINE_PATHS.detailSettings,
       exact: true,
     }) !== null;
-  const isOverviewTab = !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab;
+  const isOverviewTab =
+    !isSourcesTab && !isKnowledgeIndicatorsTab && !isReviewItemsTab && !isSettingsTab;
+  const { canShow: showReviewItemsTab } = useReviewItemsAccess();
+  const { total: reviewItemsTotal } = useReviewItems(aiIndex?.id, { enabled: showReviewItemsTab });
   const resolvedAiIndexId = aiIndex?.id ?? id ?? '';
 
   const [showCreatedCallout, setShowCreatedCallout] = useState(
@@ -344,6 +357,17 @@ export const AiIndexDetailPage = () => {
       });
     }
 
+    if (showReviewItemsTab) {
+      tabs.push({
+        id: 'review_items',
+        label: reviewItemsTabLabel,
+        isSelected: isReviewItemsTab,
+        onClick: () => navigateToContextEngine(getAiIndexReviewItemsPath(resolvedAiIndexId)),
+        badge: reviewItemsTotal > 0 ? reviewItemsTotal : undefined,
+        'data-test-subj': 'contextAiIndexDetailTab-review_items',
+      });
+    }
+
     tabs.push({
       id: 'settings',
       label: settingsTabLabel,
@@ -358,11 +382,14 @@ export const AiIndexDetailPage = () => {
     hasKnowledgeIndicators,
     isKnowledgeIndicatorsTab,
     isOverviewTab,
+    isReviewItemsTab,
     isSettingsTab,
     isSourcesTab,
     navigateToContextEngine,
     resolvedAiIndexId,
+    reviewItemsTotal,
     showKnowledgeIndicatorsTabInHeader,
+    showReviewItemsTab,
     sourcesTabBadge,
     summary.total,
   ]);
@@ -518,6 +545,9 @@ export const AiIndexDetailPage = () => {
         exact
       >
         {aiIndex ? <KnowledgeDocumentsPanel aiIndex={aiIndex} discoverHref={discoverHref} /> : null}
+      </Route>
+      <Route path={CONTEXT_ENGINE_PATHS.detailReviewItems} exact>
+        {aiIndex ? <ReviewItemsPanel aiIndexId={aiIndex.id} /> : null}
       </Route>
       <Route path={CONTEXT_ENGINE_PATHS.detailSettings} exact>
         <SettingsTab

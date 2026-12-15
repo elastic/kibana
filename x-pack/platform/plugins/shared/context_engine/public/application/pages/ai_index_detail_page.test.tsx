@@ -57,6 +57,7 @@ const AI_INDEX_DETAIL_ROUTE_PATHS = [
   CONTEXT_ENGINE_PATHS.detail,
   CONTEXT_ENGINE_PATHS.detailSources,
   CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments,
+  CONTEXT_ENGINE_PATHS.detailReviewItems,
   CONTEXT_ENGINE_PATHS.detailSettings,
 ] as const;
 
@@ -154,6 +155,11 @@ jest.mock('../hooks/use_memory_enabled', () => ({
 const mockUseSetupPoll = jest.fn();
 jest.mock('../hooks/use_setup_poll', () => ({
   useSetupPoll: (...args: unknown[]) => mockUseSetupPoll(...args),
+}));
+
+const mockUseReviewItems = jest.fn();
+jest.mock('../hooks/use_review_items', () => ({
+  useReviewItems: (...args: unknown[]) => mockUseReviewItems(...args),
 }));
 
 jest.mock('../hooks/use_setup_wizard_enabled', () => ({
@@ -378,6 +384,7 @@ describe('AiIndexDetailPage', () => {
     mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult());
     mockUseMemoryEnabled.mockReturnValue(true);
     mockUseSetupWizardEnabled.mockReturnValue(true);
+    mockUseReviewItems.mockReturnValue({ items: [], total: 0, isLoading: false });
     mockUseAiIndexDreaming.mockReturnValue({
       dreaming: undefined,
       workflowIds: [],
@@ -829,6 +836,37 @@ describe('AiIndexDetailPage', () => {
       'true'
     );
     expect(screen.queryByTestId('contextAiIndexDreamingPanel')).not.toBeInTheDocument();
+  });
+
+  it('shows the Review items tab, with how many there are, to a user who may see proposed actions', async () => {
+    mockUseReviewItems.mockReturnValue({ items: [], total: 3, isLoading: false });
+    const services = createServices();
+    services.application.capabilities = {
+      ...services.application.capabilities,
+      proposals: { showProposals: true },
+    };
+    services.http.get.mockResolvedValue(aiIndex);
+
+    renderWithProviders(services);
+    await waitForAiIndexDetailLoaded();
+
+    const tab = screen.getByTestId('contextAiIndexDetailTab-review_items');
+    expect(tab).toHaveTextContent('3');
+    fireEvent.click(tab);
+
+    expect(await screen.findByTestId('contextReviewItemsPanel')).toBeInTheDocument();
+    expect(mockUseReviewItems).toHaveBeenCalledWith('my-ai-index', { enabled: true });
+  });
+
+  it('hides the Review items tab from a user who may not see proposed actions', async () => {
+    const services = createServices();
+    services.http.get.mockResolvedValue(aiIndex);
+
+    renderWithProviders(services);
+    await waitForAiIndexDetailLoaded();
+
+    expect(screen.queryByTestId('contextAiIndexDetailTab-review_items')).not.toBeInTheDocument();
+    expect(mockUseReviewItems).toHaveBeenLastCalledWith('my-ai-index', { enabled: false });
   });
 
   it('shows the Settings tab when memory is globally disabled', async () => {

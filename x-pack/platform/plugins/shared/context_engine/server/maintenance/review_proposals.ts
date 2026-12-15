@@ -120,7 +120,7 @@ export const reviewProposalOf = (
 };
 
 const dismissOutdated = async (
-  provider: ProposalsProvider,
+  provider: Pick<ProposalsProvider, 'listPending' | 'dismiss'>,
   { aiIndexId, spaceId, request }: ProposalsProviderContext & { aiIndexId: string },
   current: readonly ActionProposal[]
 ): Promise<void> => {
@@ -160,7 +160,7 @@ const dismissOutdated = async (
  * replaces; a failure is logged and does not stop the others.
  */
 export const proposeReviewItems = async (
-  provider: ProposalsProvider,
+  provider: Pick<ProposalsProvider, 'create' | 'listPending' | 'dismiss'>,
   context: ProposalsProviderContext & { aiIndexId: string; logger: Logger },
   held: readonly MaintenanceHeldChange[],
   kis: ReadonlyMap<string, DreamedKi>

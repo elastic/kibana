@@ -268,6 +268,9 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
     const providerWith = (create: ProposalsProvider['create']): ProposalsProvider => ({
       create,
       listPending: jest.fn().mockResolvedValue([]),
+      get: jest.fn(),
+      revise: jest.fn(),
+      approve: jest.fn(),
       dismiss: jest.fn(),
     });
 

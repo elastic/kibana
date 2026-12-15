@@ -25,6 +25,7 @@ export type { ActionCatalogManagedFilter, ListActionsOptions } from './services/
 export {
   ProposalAlreadyExistsError,
   ProposalConflictError,
+  ProposalForbiddenError,
   ProposalLookupTruncatedError,
   ProposalNotFoundError,
 } from './services/errors';
