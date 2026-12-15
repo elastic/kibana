@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { OutputParserException } from '@langchain/core/output_parsers';
 import { isSpanContextValid, trace } from '@opentelemetry/api';
 import { ByteSizeValue } from '@kbn/config-schema';
 import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
@@ -83,6 +84,42 @@ export const describeMissingStructuredResponse = (raw: {
       }"`
     : '';
   return `The model returned no structured response: ${calls}${preview}`;
+};
+
+/** Re-asks after an unusable structured reply. EIS cannot force the tool call, so it is retried. */
+const STRUCTURED_REASK_RETRIES = 1;
+const STRUCTURED_REASK_MAX_REPLY_LENGTH = 20000;
+const STRUCTURED_REASK_MAX_ERROR_LENGTH = 1000;
+
+const truncate = (value: string, max: number): string =>
+  value.length > max ? `${value.slice(0, max)}…` : value;
+
+const buildReaskMessages = (previousReply: string, reason: string) => [
+  {
+    role: 'assistant',
+    content: truncate(previousReply, STRUCTURED_REASK_MAX_REPLY_LENGTH) || '(empty reply)',
+  },
+  {
+    role: 'user',
+    content:
+      `Your previous reply could not be used: ${truncate(reason, STRUCTURED_REASK_MAX_ERROR_LENGTH)}\n` +
+      'Call extract_structured_response exactly once, with arguments that match its schema. ' +
+      'Do not answer in plain text.',
+  },
+];
+
+/** The model's raw tool-call arguments from an OutputParserException, else its llmOutput. */
+const getParserFailureReply = (error: OutputParserException): string => {
+  if (!error.llmOutput) return '';
+  try {
+    const toolCalls = JSON.parse(error.llmOutput);
+    const args = Array.isArray(toolCalls) ? toolCalls[0]?.args : undefined;
+    if (typeof args === 'string') return args;
+    if (args !== undefined) return JSON.stringify(args);
+  } catch {
+    // llmOutput is not JSON; use it as is
+  }
+  return error.llmOutput;
 };
 
 /**
@@ -324,13 +361,42 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
           }
         );
 
-        const invocationResult = await runnable.invoke(modelInput, {
-          signal: context.abortSignal,
-        });
-        // With includeRaw, a reply without the extract_structured_response tool call parses to null
-        // instead of throwing.
-        if (!invocationResult.parsed) {
-          throw new Error(describeMissingStructuredResponse(invocationResult.raw));
+        let messages: Array<{ role: string; content: string }> = modelInput;
+        let invocationResult: Awaited<ReturnType<typeof runnable.invoke>> | undefined;
+        const failures: string[] = [];
+        for (let attempt = 0; attempt <= STRUCTURED_REASK_RETRIES; attempt++) {
+          let previousReply: string;
+          let reason: string;
+          try {
+            const result = await runnable.invoke(messages, { signal: context.abortSignal });
+            // With includeRaw, a reply without the extract_structured_response tool call parses to
+            // null instead of throwing.
+            if (result.parsed) {
+              invocationResult = result;
+              break;
+            }
+            reason = describeMissingStructuredResponse(result.raw);
+            previousReply = typeof result.raw.content === 'string' ? result.raw.content : '';
+          } catch (error) {
+            if (!(error instanceof OutputParserException) || context.abortSignal?.aborted) {
+              throw error;
+            }
+            reason = error.message;
+            previousReply = getParserFailureReply(error);
+          }
+          failures.push(reason);
+          if (attempt === STRUCTURED_REASK_RETRIES) {
+            throw new Error(
+              failures.length > 1
+                ? `The model gave no usable structured response after ${failures.length} attempts. Attempt 1: ${failures[0]}. Attempt ${failures.length}: ${reason}`
+                : reason
+            );
+          }
+          context.logger.debug(`ai.prompt structured reply unusable, re-asking: ${reason}`);
+          messages = [...modelInput, ...buildReaskMessages(previousReply, reason)];
+        }
+        if (!invocationResult?.parsed) {
+          throw new Error(failures.join('; '));
         }
         return {
           // We modify the output to match the expected schema

@@ -6,6 +6,7 @@
  */
 
 import { INVALID_SPAN_CONTEXT, TraceFlags, trace } from '@opentelemetry/api';
+import { OutputParserException } from '@langchain/core/output_parsers';
 import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { InferenceConnectorType, type InferenceConnector } from '@kbn/inference-common';
@@ -614,6 +615,76 @@ describe('aiPromptStepDefinition', () => {
         await expect(handler(contextWithSchema)).rejects.toThrow(
           'The model returned no structured response: it called other_tool instead of extract_structured_response'
         );
+      });
+
+      describe('structured re-ask', () => {
+        const schemaContext = () => ({
+          ...mockContext,
+          input: { ...mockContext.input, schema: { type: 'object', properties: {} } },
+        });
+        const good = { parsed: { response: { a: 1 } }, raw: { content: '', tool_calls: [] } };
+
+        it('re-asks once after a text-only reply', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({ parsed: null, raw: { content: 'plain text', tool_calls: [] } })
+            .mockResolvedValueOnce(good);
+
+          const result = await handler(schemaContext());
+
+          expect(result.output.content).toEqual({ a: 1 });
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
+          const secondMessages = mockRunnable.invoke.mock.calls[1][0];
+          expect(secondMessages[secondMessages.length - 2]).toEqual({
+            role: 'assistant',
+            content: 'plain text',
+          });
+          expect(secondMessages[secondMessages.length - 1].content).toContain(
+            'extract_structured_response'
+          );
+        });
+
+        it('re-asks once after an OutputParserException, quoting the raw tool arguments', async () => {
+          mockRunnable.invoke
+            .mockRejectedValueOnce(
+              new OutputParserException(
+                'Failed to parse. Error: Failed parsing arguments',
+                JSON.stringify([{ name: 'extract_structured_response', args: '{"a":1}}' }])
+              )
+            )
+            .mockResolvedValueOnce(good);
+
+          const result = await handler(schemaContext());
+
+          expect(result.output.content).toEqual({ a: 1 });
+          const secondMessages = mockRunnable.invoke.mock.calls[1][0];
+          expect(secondMessages[secondMessages.length - 2].content).toBe('{"a":1}}');
+        });
+
+        it('reports both failures when the re-ask also fails', async () => {
+          mockRunnable.invoke
+            .mockResolvedValueOnce({ parsed: null, raw: { content: 'first', tool_calls: [] } })
+            .mockRejectedValueOnce(new OutputParserException('second failure'));
+
+          await expect(handler(schemaContext())).rejects.toThrow(
+            /Attempt 1: .*text reply: "first".*Attempt 2: second failure/
+          );
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(2);
+        });
+
+        it('does not retry errors that are not parser failures', async () => {
+          mockRunnable.invoke.mockRejectedValue(new Error('connector down'));
+
+          await expect(handler(schemaContext())).rejects.toThrow('connector down');
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not retry once aborted', async () => {
+          mockAbortController.abort();
+          mockRunnable.invoke.mockRejectedValue(new OutputParserException('bad'));
+
+          await expect(handler(schemaContext())).rejects.toThrow('bad');
+          expect(mockRunnable.invoke).toHaveBeenCalledTimes(1);
+        });
       });
 
       it('should handle abortion via abortSignal', async () => {
