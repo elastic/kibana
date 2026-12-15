@@ -32,6 +32,7 @@ import {
   useTilesLoadTelemetry,
   useTilesTimeoutNotice,
 } from '../home/needs_attention_tiles/hooks';
+import type { TilesLoadPage } from '../home/needs_attention_tiles/hooks/use_tiles_load_telemetry';
 
 interface SignalSourceOptions {
   spaceId: string;
@@ -691,7 +692,7 @@ export const useNeedsAttentionSignals = ({
   readAccess,
   skip,
   withTrends = true,
-  reportLoadTelemetry = true,
+  page
 }: {
   spaceId: string;
   timeRange: TimeRange;
@@ -700,7 +701,7 @@ export const useNeedsAttentionSignals = ({
   skip: boolean;
   // False leaves out the sparkline series
   withTrends?: boolean;
-  reportLoadTelemetry?: boolean;
+  page: TilesLoadPage;
 }) => {
   const options = { spaceId, timeRange, entityFilters, skip, withTrends };
   const alerts = useAlertSignals({ ...options, hasAccess: readAccess.alerts });
@@ -716,8 +717,10 @@ export const useNeedsAttentionSignals = ({
   );
 
   useTilesLoadTelemetry({
-    skip: skip || !reportLoadTelemetry,
+    skip,
     runKey,
+    page,
+    withTrends,
     timeRange,
     hasEntityFilters: Object.values(entityFilters).some((values) => values.length > 0),
     tiles: {

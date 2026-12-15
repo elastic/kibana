@@ -617,6 +617,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
     tileEntityIds,
     isAnySignalCountPending,
   } = useNeedsAttentionSignals({
+    page: 'all_entities',
     spaceId: resolvedSpaceId,
     timeRange,
     entityFilters,
