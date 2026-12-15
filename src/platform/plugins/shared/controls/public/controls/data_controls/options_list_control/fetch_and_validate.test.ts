@@ -10,8 +10,6 @@
 import type { Subscription } from 'rxjs';
 import { BehaviorSubject, Subject } from 'rxjs';
 
-import { OPTIONS_LIST_CONTROL } from '@kbn/controls-constants';
-
 import { coreServices } from '../../../services/kibana_services';
 import { setStubKibanaServices } from '../../../services/mocks';
 import type { ValuesSourceFetchPlan } from '../types';
@@ -322,7 +320,7 @@ describe('fetchAndValidate$ execution context', () => {
 
   const controlContext = (description: string) => ({
     type: 'control',
-    name: OPTIONS_LIST_CONTROL,
+    name: 'optionsList',
     id: 'test-uuid',
     description,
   });

@@ -29,7 +29,7 @@ import type {
   OptionsListSelection,
   OptionsListSortingType,
 } from '@kbn/controls-schemas';
-import { DEFAULT_DSL_OPTIONS_LIST_STATE, OPTIONS_LIST_CONTROL } from '@kbn/controls-constants';
+import { DEFAULT_DSL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
 
 import type {
   OptionsListFailureResponse,
@@ -56,7 +56,7 @@ const getOptionsListExecutionContext = (api: {
   const { parentApi, uuid, title$, defaultTitle$ } = api;
   const child: KibanaExecutionContext = {
     type: 'control',
-    name: OPTIONS_LIST_CONTROL, // stays fixed so metrics can group on `type:name`
+    name: 'optionsList', // stays fixed so metrics can group on `type:name`
     id: uuid,
     description: title$?.getValue() ?? defaultTitle$?.getValue() ?? '',
   };
