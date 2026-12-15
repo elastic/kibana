@@ -16,6 +16,7 @@ paths:
         Creates one independent note on each listed alert. Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
         An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
         Alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+        An alert that already has 100 notes that are not attached to a timeline gets no note and is reported in `errors` with status code 403.
         A failure on one alert does not fail the request.
 
         Requires the **Timeline and Notes** write privilege (`notes_write`).
@@ -71,6 +72,7 @@ paths:
                   - $ref: '../../model/error_responses.schema.yaml#/components/schemas/SiemErrorResponse'
               examples:
                 duplicateAlert:
+                  summary: An alert listed in two entries
                   value:
                     message: 'Alert [id=5d4f1a7e9c1b3d2e8f6a0b11] is listed in more than one notes entry'
                     status_code: 400
@@ -82,6 +84,7 @@ paths:
                 $ref: '../../model/error_responses.schema.yaml#/components/schemas/PlatformErrorResponse'
               examples:
                 forbidden:
+                  summary: Missing the notes_write privilege
                   value:
                     statusCode: 403
                     error: Forbidden
@@ -101,7 +104,7 @@ components:
             minLength: 1
             maxLength: 256
             format: nonempty
-          description: Elasticsearch `_id`s of the alerts to add the note to.
+          description: The `_id` of each alert to add the note to.
         note:
           type: string
           minLength: 1
@@ -114,28 +117,36 @@ components:
       properties:
         created:
           type: array
+          description: The notes that were created, one per alert.
           items:
             $ref: '#/components/schemas/BulkCreateAlertNoteCreated'
         errors:
           type: array
+          description: The alerts that did not get a note, with the reason for each.
           items:
             $ref: '#/components/schemas/BulkCreateAlertNoteError'
     BulkCreateAlertNoteCreated:
       type: object
-      description: A created note. The note text is not repeated per alert.
+      description: A note that was created on an alert.
       required: [alert_id, note_id]
       properties:
         alert_id:
           type: string
+          description: The `_id` of the alert that the note was added to.
         note_id:
           type: string
+          description: The ID of the new note. Use it to update or delete the note.
     BulkCreateAlertNoteError:
       type: object
+      description: An alert that did not get a note.
       required: [alert_id, message, status_code]
       properties:
         alert_id:
           type: string
+          description: The `_id` of the alert that did not get a note.
         message:
           type: string
+          description: The reason the note was not created.
         status_code:
           type: integer
+          description: The HTTP status code for the failure, for example `404` when the alert is not found.
