@@ -29,7 +29,7 @@ describe('mobilePanelQuery', () => {
     );
   });
 
-  it('reads the device by its identifier and the country from the event or its resource', () => {
+  it('reads the device by its identifier and the country from the event or its resource, by ECS or OTel names', () => {
     const { query } = mobilePanelQuery({
       serviceName: 'shop-mobile',
       filters: { device: include('iPhone15,2'), country: exclude('US') },
@@ -39,7 +39,7 @@ describe('mobilePanelQuery', () => {
       '| WHERE CASE(TRIM(TO_STRING(`resource.attributes.device.model.identifier`)) IN ("", "null"), NULL, TRIM(TO_STRING(`resource.attributes.device.model.identifier`))) IN ("iPhone15,2")'
     );
     expect(query).toContain(
-      'COALESCE(CASE(`attributes.client.geo.country_iso_code` != "", `attributes.client.geo.country_iso_code`, NULL), CASE(`resource.attributes.client.geo.country_iso_code` != "", `resource.attributes.client.geo.country_iso_code`, NULL)) IS NULL OR NOT ('
+      'COALESCE(CASE(`attributes.client.geo.country_iso_code` != "", `attributes.client.geo.country_iso_code`, NULL), CASE(`resource.attributes.client.geo.country_iso_code` != "", `resource.attributes.client.geo.country_iso_code`, NULL), CASE(`attributes.geo.country.iso_code` != "", `attributes.geo.country.iso_code`, NULL), CASE(`resource.attributes.geo.country.iso_code` != "", `resource.attributes.geo.country.iso_code`, NULL)) IS NULL OR NOT ('
     );
   });
 

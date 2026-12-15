@@ -122,6 +122,8 @@ beforeEach(() => {
     networkHref: '/network-href',
     reportsHref: '/reports-href',
     frustrationHref: '/frustration-href',
+    versionsHref: '/versions-href',
+    versionErrorsHref: () => '/version-errors-href',
     crashesHref: '/crashes-href',
     alertsHref: '/alerts-href',
     scorecardReportHref: '/scorecard-href',

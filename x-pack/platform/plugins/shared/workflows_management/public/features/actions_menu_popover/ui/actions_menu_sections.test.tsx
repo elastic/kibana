@@ -9,6 +9,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 
+const mockUseWorkflowsExperimentalUiSetting = jest.fn().mockReturnValue(false);
+jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
+  useWorkflowsExperimentalUiSetting: () => mockUseWorkflowsExperimentalUiSetting(),
+}));
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
     services: {

@@ -13,8 +13,11 @@ import {
   createPageAuditMock,
   getStoredPage,
   noPageDefinition,
+  OTHER_PAGE_SECRET,
+  PAGE_SECRET,
   pageDefinition,
   pageRef as ref,
+  verifyPage,
   WORKFLOW_CREATED_AT,
 } from './fake_page_store.mock';
 import { getWorkflowPageSavedObjectId } from './page_saved_object';
@@ -374,13 +377,14 @@ describe('WorkflowPagesSystemClient', () => {
     const onlinePage = async () => {
       const ctx = setup();
       await ctx.sync(pageDefinition());
-      ctx.putOnline('the-secret');
+      ctx.putOnline(PAGE_SECRET);
       return ctx;
     };
 
     it('returns the workflow created_at of an online page for its secret, without a decrypt', async () => {
       const { client, store } = await onlinePage();
-      await expect(client.verifyPageSecret(ref, 'the-secret')).resolves.toEqual({
+      await expect(verifyPage(client, ref, PAGE_SECRET)).resolves.toEqual({
+        ref,
         workflowCreatedAt: WORKFLOW_CREATED_AT,
       });
       expect(store.encryptedClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
@@ -388,7 +392,7 @@ describe('WorkflowPagesSystemClient', () => {
 
     it('rejects a wrong secret with secret_mismatch', async () => {
       const { client } = await onlinePage();
-      await expect(client.verifyPageSecret(ref, 'wrong')).resolves.toEqual({
+      await expect(verifyPage(client, ref, OTHER_PAGE_SECRET)).resolves.toEqual({
         reason: 'secret_mismatch',
       });
     });
@@ -398,7 +402,7 @@ describe('WorkflowPagesSystemClient', () => {
       ['another space', { ...ref, spaceId: 'other' }],
     ])('rejects a page of %s with page_not_found', async (_, otherRef) => {
       const { client } = await onlinePage();
-      await expect(client.verifyPageSecret(otherRef, 'the-secret')).resolves.toEqual({
+      await expect(verifyPage(client, otherRef, PAGE_SECRET)).resolves.toEqual({
         reason: 'page_not_found',
       });
     });
@@ -410,10 +414,11 @@ describe('WorkflowPagesSystemClient', () => {
       const { client, storedPage } = await onlinePage();
       const page = storedPage();
       if (page) page.attributes = { ...page.attributes, ...attributes };
-      await expect(client.verifyPageSecret(ref, 'the-secret')).resolves.toEqual({
+      await expect(verifyPage(client, ref, PAGE_SECRET)).resolves.toEqual({
         reason: 'page_offline',
+        ref,
       });
-      await expect(client.verifyPageSecret(ref, 'wrong')).resolves.toEqual({
+      await expect(verifyPage(client, ref, OTHER_PAGE_SECRET)).resolves.toEqual({
         reason: 'secret_mismatch',
       });
     });
@@ -426,10 +431,11 @@ describe('WorkflowPagesSystemClient', () => {
         savedObjectsClient,
         audit,
       });
-      await expect(client.verifyPageSecret(ref, 'the-secret')).resolves.toEqual({
+      await expect(verifyPage(client, ref, PAGE_SECRET)).resolves.toEqual({
         reason: 'page_offline',
+        ref,
       });
-      await expect(client.verifyPageSecret(ref, 'wrong')).resolves.toEqual({
+      await expect(verifyPage(client, ref, OTHER_PAGE_SECRET)).resolves.toEqual({
         reason: 'secret_mismatch',
       });
     });
