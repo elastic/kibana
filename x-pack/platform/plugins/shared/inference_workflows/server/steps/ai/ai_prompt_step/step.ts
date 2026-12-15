@@ -51,11 +51,11 @@ const sumOptional = (a?: number, b?: number): number | undefined =>
 /** Adds two usage records; a missing side is ignored. */
 const addUsage = (a?: UsageMetadata, b?: UsageMetadata): UsageMetadata | undefined => {
   if (!a || !b) return a ?? b;
-  const total = sumOptional(a.total_tokens, b.total_tokens);
-  const cached = sumOptional(
-    a.input_token_details?.cache_read,
-    b.input_token_details?.cache_read
+  const total = sumOptional(
+    a.total_tokens ?? a.input_tokens + a.output_tokens,
+    b.total_tokens ?? b.input_tokens + b.output_tokens
   );
+  const cached = sumOptional(a.input_token_details?.cache_read, b.input_token_details?.cache_read);
   return {
     ...b,
     input_tokens: a.input_tokens + b.input_tokens,
