@@ -22,7 +22,7 @@ export const mapUnknownIndex: PanelMessageMapper = (error) => {
   return {
     severity: 'warning',
     title: i18n.translate('presentationPanelMessage.dataSourceNotFound.title', {
-      defaultMessage: 'Data not found',
+      defaultMessage: 'Data source not found',
     }),
     body: (
       <FormattedMessage
