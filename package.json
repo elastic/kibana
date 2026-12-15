@@ -680,6 +680,7 @@
     "@kbn/entity-store": "workspace:*",
     "@kbn/entityManager-plugin": "workspace:*",
     "@kbn/error-boundary-example-plugin": "workspace:*",
+    "@kbn/es-date-rounding": "workspace:*",
     "@kbn/es-errors": "workspace:*",
     "@kbn/es-mappings": "workspace:*",
     "@kbn/es-query": "workspace:*",
