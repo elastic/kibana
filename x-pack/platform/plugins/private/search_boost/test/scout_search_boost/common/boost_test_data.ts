@@ -26,6 +26,19 @@ export const deleteBoostItems = async (
   }
 };
 
+/** The profile or rule as Elasticsearch stores it, to check what the UI saved. */
+export const getBoostItem = async (
+  esClient: EsClient,
+  kind: 'profile' | 'rule',
+  name: string
+): Promise<Record<string, unknown> | undefined> => {
+  const items = await esClient.transport.request<Record<string, Record<string, unknown>>>({
+    method: 'GET',
+    path: `/_boost/${kind}`,
+  });
+  return items[name];
+};
+
 /**
  * The profiles, rules, indices, and data stream a suite tests with. Every name starts with the
  * suite's namespace, so suites sharing a server don't delete each other's data.

@@ -914,6 +914,12 @@ describe('EpisodeReasonCell', () => {
     expect(screen.getByTestId('episodeReasonCell')).toHaveTextContent(reason);
   });
 
+  it('lets the direction follow the text, for reasons in right-to-left scripts', () => {
+    renderCell('שרת web-01 נפל');
+
+    expect(screen.getByTestId('episodeReasonCell')).toHaveAttribute('dir', 'auto');
+  });
+
   it.each([
     ['the field is absent (v2 episodes)', undefined],
     ['the field is empty', ''],

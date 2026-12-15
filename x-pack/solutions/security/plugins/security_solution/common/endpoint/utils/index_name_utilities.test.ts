@@ -41,12 +41,12 @@ describe('index name utilities', () => {
         ).toEqual('logs-foo.bar.*-custom-space');
       });
 
-      test('should still handle regular patterns normally when preserveWildcard is true', () => {
+      test('should keep the wildcard in the dataset segment for -* patterns', () => {
         expect(
-          buildIndexNameWithNamespace('logs-endpoint.foo-*', 'bar', {
+          buildIndexNameWithNamespace('logs-endpoint.events.device-*', 'default', {
             preserveWildcard: true,
           })
-        ).toEqual('logs-endpoint.foo-bar');
+        ).toEqual('logs-endpoint.events.device*-default');
       });
 
       test('should handle patterns without wildcards normally when preserveWildcard is true', () => {

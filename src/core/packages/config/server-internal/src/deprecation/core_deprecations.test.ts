@@ -140,4 +140,20 @@ describe('core deprecations', () => {
       expect(messages).toHaveLength(0);
     });
   });
+
+  describe('xpack.inbox', () => {
+    it('removes the unused settings and logs a warning', () => {
+      const { migrated, messages, levels } = applyCoreDeprecations({
+        xpack: { inbox: { enabled: true } },
+      });
+      expect(migrated).toEqual({});
+      expect(messages).toEqual(['You no longer need to configure "xpack.inbox".']);
+      expect(levels).toEqual(['warning']);
+    });
+
+    it('does not log a warning when the settings are unset', () => {
+      const { messages } = applyCoreDeprecations({ xpack: {} });
+      expect(messages).toHaveLength(0);
+    });
+  });
 });
