@@ -387,7 +387,7 @@ describe('top actions drilldowns', () => {
       type: 'url_drilldown',
       trigger: 'on_click_row',
       label: 'Open sessions with frustration on the element',
-      url: '{{kibanaUrl}}/app/digital_experience/media-portal-web/sessions?source=otel&withFrustration=true&frustrationTarget={{encodeURIComponent event.values.[1]}}&frustrationPage={{encodeURIComponent event.values.[2]}}&rangeFrom={{encodeURIComponent context.panel.timeRange.from}}&rangeTo={{encodeURIComponent context.panel.timeRange.to}}',
+      url: '{{kibanaUrl}}/app/digital_experience/media-portal-web/sessions?source=otel&withFrustration=true{{#if event.values.[1]}}&frustrationTarget={{encodeURIComponent event.values.[1]}}{{/if}}{{#if event.values.[2]}}&frustrationPage={{encodeURIComponent event.values.[2]}}{{/if}}&rangeFrom={{encodeURIComponent context.panel.timeRange.from}}&rangeTo={{encodeURIComponent context.panel.timeRange.to}}',
       encode_url: false,
       open_in_new_tab: true,
     });
@@ -396,7 +396,7 @@ describe('top actions drilldowns', () => {
   it('read the element and the page from the columns of the table', () => {
     // The Overview's table has the type first; a type's own table has the page first
     expect(drilldownOf('frustration-rage-top-actions')?.url).toContain(
-      'frustrationTarget={{encodeURIComponent event.values.[1]}}&frustrationPage={{encodeURIComponent event.values.[0]}}'
+      '{{#if event.values.[1]}}&frustrationTarget={{encodeURIComponent event.values.[1]}}{{/if}}{{#if event.values.[0]}}&frustrationPage={{encodeURIComponent event.values.[0]}}{{/if}}'
     );
   });
 
@@ -405,10 +405,8 @@ describe('top actions drilldowns', () => {
       frustrationSectionConfigs({ ...params, environment }, colors)
         .flatMap(({ panels }) => panels)
         .find(({ id }) => id === 'frustration-top-actions')?.drilldowns?.[0].url;
-    expect(urlIn('production')).toContain(
-      'withFrustration=true&environment=production&frustration'
-    );
-    expect(urlIn('Not defined & more')).toContain('&environment=Not%20defined%20%26%20more&');
+    expect(urlIn('production')).toContain('withFrustration=true&environment=production{{#if');
+    expect(urlIn('Not defined & more')).toContain('&environment=Not%20defined%20%26%20more{{#if');
     expect(urlIn('')).not.toContain('environment=');
     expect(urlIn(ENVIRONMENT_ALL_VALUE)).not.toContain('environment=');
   });

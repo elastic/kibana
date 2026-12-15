@@ -355,6 +355,10 @@ const OPEN_SESSIONS_LABEL = i18n.translate(
   { defaultMessage: 'Open sessions with frustration on the element' }
 );
 
+/** A query param of the value in a cell of the clicked row, left out when the cell has none. */
+const optionalParam = (name: string, cell: number): string =>
+  `{{#if event.values.[${cell}]}}&${name}={{encodeURIComponent event.values.[${cell}]}}{{/if}}`;
+
 /**
  * The drilldown of a table row to the application's Sessions, narrowed to the sessions with
  * frustration on the row's element and page, in the dashboard's time range. A row's cell values
@@ -374,7 +378,9 @@ const sessionsDrilldown = (
     environment && environment !== ENVIRONMENT_ALL_VALUE
       ? `&environment=${encodeURIComponent(environment)}`
       : '',
-    `&frustrationTarget={{encodeURIComponent event.values.[${element}]}}&frustrationPage={{encodeURIComponent event.values.[${page}]}}`,
+    // A row without an element or a page has a null cell, which a template would write as "null"
+    optionalParam('frustrationTarget', element),
+    optionalParam('frustrationPage', page),
     `&rangeFrom={{encodeURIComponent context.panel.timeRange.from}}&rangeTo={{encodeURIComponent context.panel.timeRange.to}}`,
   ].join(''),
   // The values are encoded by the template: encoding the URL would leave a `#` of a selector in it
@@ -425,19 +431,22 @@ const topActionsPanel = (
     width: 90,
   };
 
+  // The cells of a row are in the order of the rows, then the metrics
+  const rows = showType ? [type, element, page] : [page, element];
+
   return {
     id,
     title,
     grid: { ...grid, h: GRID_TABLE_HEIGHT },
     drilldowns: [
-      sessionsDrilldown(queryParams, showType ? { element: 1, page: 2 } : { element: 1, page: 0 }),
+      sessionsDrilldown(queryParams, { element: rows.indexOf(element), page: rows.indexOf(page) }),
     ],
     config: {
       type: 'data_table',
       title,
       ...layerSettings,
       data_source: { type: 'esql', query: esql },
-      rows: showType ? [type, element, page] : [page, element],
+      rows,
       metrics: [
         {
           column: 'signals',
