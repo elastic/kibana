@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 import { DEFAULT_FIELDS } from '../../../common/constants/monitor_defaults';
 import { ConfigKey } from '../../../common/constants/monitor_management';
 import { AlertConfigsCodec } from '../../../common/runtime_types/schemas/alert_config';
@@ -155,7 +155,9 @@ const typedOverlays: Record<string, z.ZodType> = {
       stringMap.meta({ title: 'Key-value object' }),
     ])
     .optional(),
-  [ConfigKey.PROCESSORS]: z.array(JsonObjectCodec).max(MAX_MONITOR_FANOUT_SIZE).optional(),
+  [ConfigKey.PROCESSORS]: lazySchema(() =>
+    z.array(JsonObjectCodec).max(MAX_MONITOR_FANOUT_SIZE).optional()
+  ),
   [ConfigKey.ALERT_CONFIG]: AlertConfigsCodec.optional(),
   [ConfigKey.LABELS]: stringMap.optional(),
   [ConfigKey.KIBANA_SPACES]: optionalIdList,
