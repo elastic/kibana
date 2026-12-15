@@ -288,14 +288,22 @@ describe('createAgentBuilderClient', () => {
       expect(converseCalls()).toHaveLength(2);
     });
 
-    it('treats a finished execution as released even when the lock is still set', async () => {
-      // The server ignores a lock whose execution has ended; a client that only looks at
-      // `active_execution` would wait on it until the deadline.
-      http.fetch.mockRejectedValueOnce(busyError).mockResolvedValueOnce({
-        rounds: [earlierRound, round],
-        active_execution: { execution_id: 'e1' },
-        execution: { status: 'completed' },
-      });
+    it('re-sends the turn when the lock is released and its round was interrupted', async () => {
+      // An aborted or failed attempt persists a `completed` round with an empty message; scoring
+      // it would count the failure as the agent's answer.
+      http.fetch
+        .mockRejectedValueOnce(busyError)
+        .mockResolvedValueOnce({
+          rounds: [
+            earlierRound,
+            {
+              ...round,
+              response: { message: '' },
+              interruption: { type: 'aborted' },
+            },
+          ],
+        })
+        .mockResolvedValueOnce({ response: { message: 'fresh' } });
 
       const pending = client.converse({
         agentId: 'my-agent',
@@ -303,10 +311,10 @@ describe('createAgentBuilderClient', () => {
         conversationId: 'conv-1',
       });
       await Promise.all([
-        expect(pending).resolves.toMatchObject({ message: 'done' }),
+        expect(pending).resolves.toMatchObject({ message: 'fresh' }),
         jest.runAllTimersAsync(),
       ]);
-      expect(converseCalls()).toHaveLength(1);
+      expect(converseCalls()).toHaveLength(2);
     });
 
     it('fails once, without re-sending the turn, when the busy wait times out', async () => {

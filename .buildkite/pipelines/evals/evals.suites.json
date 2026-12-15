@@ -42,7 +42,7 @@
         "agent-builder"
       ],
       "ciLabels": [
-        "evals:agent-builder-isolated"
+        "evals:agent-builder"
       ]
     },
     {

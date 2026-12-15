@@ -95,19 +95,15 @@ interface PersistedRound {
   model_usage?: RoundModelUsage;
   pending_prompts?: unknown[];
   response?: { message?: string; structured_output?: unknown };
+  /** Set when the round's execution failed or was aborted; its `response.message` is empty. */
+  interruption?: unknown;
 }
 
 interface PersistedConversation {
   rounds?: PersistedRound[];
-  /** The run lock. The server ignores it once `execution` has ended, so read both. */
+  /** The run lock, set while an execution holds the conversation. */
   active_execution?: unknown;
-  execution?: { status?: string };
 }
-
-const ENDED_EXECUTION_STATUSES = new Set(['completed', 'failed', 'aborted']);
-
-const isLockReleased = ({ active_execution: lock, execution }: PersistedConversation): boolean =>
-  !lock || (execution?.status !== undefined && ENDED_EXECUTION_STATUSES.has(execution.status));
 
 const RETRIES = 2;
 const MIN_TIMEOUT_MS = 2000;
@@ -232,9 +228,10 @@ export function createAgentBuilderClient({
 
   /**
    * Polls the conversation until its run lock is released, then returns the round that answers
-   * this turn. A released lock with no completed round for the turn means the earlier attempt
-   * died, so the error is a plain one and `retryOnFail` re-sends the turn. A wait that reaches
-   * the deadline is not retried: another attempt would only queue behind the same lock.
+   * this turn. A released lock with no completed round for the turn, or with an interrupted one,
+   * means the earlier attempt died, so the error is a plain one and `retryOnFail` re-sends the
+   * turn. A wait that reaches the deadline is not retried: another attempt would only queue
+   * behind the same lock.
    */
   const awaitInFlightRound = async ({
     conversationId,
@@ -249,7 +246,7 @@ export function createAgentBuilderClient({
     while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, BUSY_POLL_INTERVAL_MS));
       const conversation = await getConversation<PersistedConversation>(conversationId);
-      if (!isLockReleased(conversation)) {
+      if (conversation.active_execution) {
         continue;
       }
       const rounds = conversation.rounds ?? [];
@@ -257,7 +254,7 @@ export function createAgentBuilderClient({
       const round = promptResponses
         ? rounds.at(-1)
         : rounds.findLast((candidate) => candidate.input?.message === input);
-      if (!round || round.status === 'in_progress') {
+      if (!round || round.status === 'in_progress' || round.interruption) {
         throw new Error(
           `Conversation ${conversationId} released its lock without completing a round for this turn`
         );
