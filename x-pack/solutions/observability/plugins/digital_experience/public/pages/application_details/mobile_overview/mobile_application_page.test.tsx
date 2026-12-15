@@ -197,7 +197,7 @@ describe('MobileApplicationPage', () => {
     const discover = screen.getByTestId('digitalExperienceMobileOpenInDiscover');
     expect(discover).toHaveTextContent('Open in Discover');
     expect(discover).toHaveAttribute('href', DISCOVER_HREF);
-    expect(useMobileDiscoverHref).toHaveBeenCalledWith('shop-mobile', 'overview', undefined);
+    expect(useMobileDiscoverHref).toHaveBeenCalledWith('shop-mobile', 'overview');
   });
 
   it('says Open in Discover reads this cluster alone when remote clusters are selected', async () => {
