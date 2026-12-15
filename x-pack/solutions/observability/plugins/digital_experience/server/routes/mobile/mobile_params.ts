@@ -24,8 +24,8 @@ import {
 import type { MobileSummaryIndices } from '../../lib/mobile/summary_queries';
 
 /**
- * The mobile application page's time range, filters and KQL query (over the summaries' fields), the
- * filters as one `filters` param (see `mobile_filters.ts`).
+ * The mobile application page's time range, filters and the tab's KQL query (over the fields of the
+ * data it reads), the filters as one `filters` param (see `mobile_filters.ts`).
  */
 export const mobileFiltersShape = () => ({
   ...timeRangeShape(),

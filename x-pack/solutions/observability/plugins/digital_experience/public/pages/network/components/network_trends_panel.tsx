@@ -18,6 +18,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import type { NetworkTrendQueryParams } from '../../../../common/network_trend_esql';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { usePersistedChoice } from '../../../hooks/use_persisted_choice';
@@ -100,9 +101,11 @@ const TREND_OPTIONS = NETWORK_TRENDS.map((trend) => ({
  */
 export function NetworkTrendsPanel({
   serviceName,
+  filters,
   lastReloadRequestTime,
 }: {
   serviceName: string;
+  filters?: NetworkTrendQueryParams['filters'];
   /**
    * When the tab's Refresh was last clicked: a relative range like `now-24h` stays the same
    * strings, so without it the chart would keep its data while the tables reload.
@@ -127,7 +130,7 @@ export function NetworkTrendsPanel({
       networkTrendAttributes(
         networkTrendConfig({
           trend,
-          params: { serviceName, environment },
+          params: { serviceName, environment, filters },
           colors: {
             p50: euiTheme.colors.vis.euiColorVis0,
             p95: euiTheme.colors.vis.euiColorVis2,
@@ -141,7 +144,7 @@ export function NetworkTrendsPanel({
           },
         })
       ),
-    [trend, serviceName, environment, euiTheme]
+    [trend, serviceName, environment, filters, euiTheme]
   );
   const timeRange = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo]);
   const onBrushEnd = useMemo(() => onLensBrushTimeRange(setTimeRange), [setTimeRange]);
