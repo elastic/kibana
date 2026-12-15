@@ -365,11 +365,13 @@ on serverless and stateful.
   ES|QL `KQL()` in every read: the routes send the user's time zone (`dateFormat:tz`), which Lens
   and Discover also run it in, so a date without an offset means the same everywhere. Lens's and
   Discover's own time filters include the range's end, where the routes' don't, so a document at
-  the very end can count in one and not the other. The filters list each value with its requests,
-  from the same deduped spans (`GET .../network/filter_options`, `mobileRequestFilterSource`): a
-  request's own network and country, not its session's last ones. The environment picker lists the
-  environments of the range's requests, each once, whatever the filters and KQL query, as on the
-  other tabs. Long ranges read many spans, so once a request has loaded for 3 seconds
+  the very end can count in one and not the other. The filters list each value with its requests
+  (`GET .../network/filter_options`, `mobileRequestFilterSource`): a request's own network and
+  country, not its session's last ones. They read the request spans unclassified and count each
+  value's distinct span ids (`COUNT_DISTINCT`, approximate past a few thousand) instead of grouping
+  per trace and span id, which made them several times slower than the tables. The environment
+  picker lists the environments of the range's request spans, whatever the filters and KQL query,
+  as on the other tabs. Long ranges read many spans, so once a request has loaded for 3 seconds
   (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over.
   The header's Discover link reads the
   URL's range, every filter and the KQL query; it lists spans, so a span exported twice is listed

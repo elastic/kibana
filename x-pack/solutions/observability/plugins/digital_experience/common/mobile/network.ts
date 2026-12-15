@@ -7,7 +7,7 @@
 
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { NETWORK_TREND_COLUMNS, TIME_BUCKET_CALL } from '../network_trend_esql';
-import { SPAN_KIND_CLIENT, SPAN_STATUS_ERROR } from '../otel_data';
+import { OTEL_SPAN_ID, SPAN_KIND_CLIENT, SPAN_STATUS_ERROR } from '../otel_data';
 import {
   MOBILE_CONNECTION_ROWS,
   MOBILE_ENDPOINT_ROWS,
@@ -88,28 +88,45 @@ export const mobileHttpRequests = (
   }: MobileRequestOptions
 ): ComposerQuery =>
   classifyMobileHttpRequests(
-    withEnvironment(
-      mobilePanelQuery(filters, mobileDocuments({ indices, metadataFields, kuery })),
-      environment
-    ),
-    cancelledErrorTypes
+    mobileHttpRequestSpans(filters, {
+      environment,
+      indices,
+      cancelledErrorTypes,
+      metadataFields,
+      kuery,
+    })
   );
 
 /**
- * The HTTP requests among mobile `documents`, classified as `mobileHttpRequests` describes. A
- * negative duration, from a clock that went back, counts as no duration.
+ * The spans `mobileHttpRequests` counts as HTTP requests, unclassified: for a read that needs only
+ * the span's own fields, e.g. the filter options, as classifying parses every request's URL.
  */
-const classifyMobileHttpRequests = (
-  documents: ComposerQuery,
-  cancelledErrorTypes: readonly string[] = HTTP_CANCELLED_ERROR_TYPES
+export const mobileHttpRequestSpans = (
+  filters: MobilePanelFilters,
+  {
+    environment,
+    indices,
+    cancelledErrorTypes = HTTP_CANCELLED_ERROR_TYPES,
+    metadataFields,
+    kuery,
+  }: MobileRequestOptions
 ): ComposerQuery => {
-  let query = documents.pipe`WHERE COALESCE(${mobileColumn('spanKind')} == ${SPAN_KIND_CLIENT}, false)
+  const query = withEnvironment(
+    mobilePanelQuery(filters, mobileDocuments({ indices, metadataFields, kuery })),
+    environment
+  ).pipe`WHERE COALESCE(${mobileColumn('spanKind')} == ${SPAN_KIND_CLIENT}, false)
       AND TO_STRING(${mobileColumn('httpMethod')}) IS NOT NULL`;
 
-  if (cancelledErrorTypes.length > 0) {
-    query = query.pipe`WHERE NOT COALESCE(${inValues('errorType', cancelledErrorTypes)}, false)`;
-  }
+  return cancelledErrorTypes.length > 0
+    ? query.pipe`WHERE NOT COALESCE(${inValues('errorType', cancelledErrorTypes)}, false)`
+    : query;
+};
 
+/**
+ * The HTTP request spans `query` reads, classified as `mobileHttpRequests` describes. A negative
+ * duration, from a clock that went back, counts as no duration.
+ */
+const classifyMobileHttpRequests = (query: ComposerQuery): ComposerQuery => {
   const spanIsError = esql.exp`COALESCE(${mobileColumn('spanStatus')} == ${SPAN_STATUS_ERROR}, false)`;
 
   // The SDK's own host and path first, else those `URI_PARTS` reads from `url.full`: an empty path
@@ -438,36 +455,40 @@ export const MOBILE_REQUEST_FILTER_COLUMNS: Readonly<Record<MobileFilterName, st
 };
 
 /**
- * The app's HTTP requests, each once by its trace and span ids as `requestsPerSpan` counts them,
- * with the values the page's filters match on each request: the source of the Network tab's
- * filter options, so a value is listed when a request has it, not when a session ended on it. The
- * OS version is the raw one, which the options query reads its major from.
+ * The app's HTTP request spans with the values the page's filters match on each: the source of the
+ * Network tab's filter options, so a value is listed when a request has it, not when a session
+ * ended on it. The OS version is the raw one, which the options query reads its major from. Spans
+ * aren't grouped per request, as that grouping costs a read per span id; the options count them
+ * with `MOBILE_REQUEST_FILTER_COUNT` instead.
  */
 export const mobileRequestFilterSource = (
   filters: MobilePanelFilters,
   options: MobileRequestOptions
 ): ComposerQuery => {
   const { release, os, osVersion, device, network, country } = MOBILE_REQUEST_FILTER_COLUMNS;
-  return mobileHttpRequests(filters, options).pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`
-    .pipe`STATS
-      ${esql.col(release)} = MAX(${MOBILE_FILTER_VALUES.release()}),
-      ${esql.col(os)} = MAX(${MOBILE_FILTER_VALUES.os()}),
-      ${esql.col(osVersion)} = MAX(${mobileColumn('osVersion')}),
-      ${esql.col(device)} = MAX(${MOBILE_FILTER_VALUES.device()}),
-      ${esql.col(network)} = MAX(${MOBILE_FILTER_VALUES.network()}),
-      ${esql.col(country)} = MAX(${MOBILE_FILTER_VALUES.country()})
-      BY trace_id = ${mobileColumn('traceId')}, span_id = ${mobileColumn('spanId')}`;
+  return mobileHttpRequestSpans(filters, options).pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`
+    .pipe`EVAL
+      ${esql.col(release)} = ${MOBILE_FILTER_VALUES.release()},
+      ${esql.col(os)} = ${MOBILE_FILTER_VALUES.os()},
+      ${esql.col(osVersion)} = ${mobileColumn('osVersion')},
+      ${esql.col(device)} = ${MOBILE_FILTER_VALUES.device()},
+      ${esql.col(network)} = ${MOBILE_FILTER_VALUES.network()},
+      ${esql.col(country)} = ${MOBILE_FILTER_VALUES.country()}`;
 };
 
 /**
- * The app's HTTP requests the Network tab counts, once per trace and span id, with their two
- * environment fields: the source of its environment picker, which lists where requests were made.
+ * Each filter option's requests: its distinct span ids, so a span exported twice counts once as on
+ * the tables, approximately past a few thousand, which is enough to rank the options.
+ */
+export const MOBILE_REQUEST_FILTER_COUNT = `COUNT_DISTINCT(\`${OTEL_SPAN_ID}\`)`;
+
+/**
+ * The app's HTTP request spans with their two environment fields: the source of the Network tab's
+ * environment picker, which lists where requests were made, most first.
  */
 export const mobileRequestEnvironmentSource = (
   serviceName: string,
   { indices }: Pick<MobileRequestOptions, 'indices'>
 ): ComposerQuery =>
-  mobileHttpRequests({ serviceName }, { indices }).pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`
-    .pipe`STATS BY ${mobileColumn('traceId')}, ${mobileColumn('spanId')}, ${mobileColumn(
-    'environment'
-  )}, ${mobileColumn('environmentName')}`;
+  mobileHttpRequestSpans({ serviceName }, { indices })
+    .pipe`WHERE ${mobileColumn('spanId')} IS NOT NULL`;

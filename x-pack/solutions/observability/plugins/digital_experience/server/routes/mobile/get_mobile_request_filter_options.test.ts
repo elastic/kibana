@@ -77,7 +77,12 @@ describe('getMobileRequestFilterOptions', () => {
 
     const network = requestOf(client, 'request_network');
     expect(network?.query).toContain(`FROM ${OTEL_TRACES_INDEX}, eu-west:${OTEL_TRACES_INDEX}`);
-    expect(network?.query).toContain('BY trace_id = trace_id, span_id = span_id');
+    expect(network?.query).toContain('value = request_network');
+    // Counted by span id, not grouped per request, which reads every span id.
+    expect(network?.query).toContain('count = COUNT_DISTINCT(span_id)');
+    expect(network?.query).not.toContain('BY trace_id');
+    // The options read the span's own fields, so its URL isn't parsed.
+    expect(network?.query).not.toContain('URI_PARTS');
     expect(network?.query).not.toContain('IN ("cell")');
     expect(network?.query).toContain('IN ("ES")');
     expect(network?.query).toContain('`service.environment` == "production"');
@@ -87,7 +92,7 @@ describe('getMobileRequestFilterOptions', () => {
     expect(requestOf(client, 'request_country')?.query).toContain('IN ("cell")');
   });
 
-  it('lists every environment of the range once per request, whatever the filters and KQL query', async () => {
+  it('lists every environment of the range, whatever the filters and KQL query', async () => {
     const { client, run } = setup((query) =>
       query.includes('BY `service.environment`')
         ? [
@@ -106,8 +111,9 @@ describe('getMobileRequestFilterOptions', () => {
     expect(request?.filter).toEqual(timeFilter(START, END, undefined));
     expect(request?.query).not.toContain('IN ("cell")');
     expect(request?.query).not.toContain('KQL(');
-    // Each request once: spans without an id are left out, and a span exported twice is one row.
+    // The spans the tab counts, without grouping them per request first.
     expect(request?.query).toContain('WHERE span_id IS NOT NULL');
-    expect(request?.query).toContain('STATS BY trace_id, span_id, `service.environment`');
+    expect(request?.query).not.toContain('BY trace_id');
+    expect(request?.query).not.toContain('URI_PARTS');
   });
 });

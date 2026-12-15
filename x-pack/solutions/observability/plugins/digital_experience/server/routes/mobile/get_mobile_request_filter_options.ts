@@ -9,6 +9,7 @@ import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
 import {
   MOBILE_REQUEST_FILTER_COLUMNS,
+  MOBILE_REQUEST_FILTER_COUNT,
   mobileRequestEnvironmentSource,
   mobileRequestFilterSource,
 } from '../../../common/mobile/network';
@@ -59,13 +60,13 @@ export const getMobileRequestFilterOptions = async ({
           { environment, indices, kuery }
         ),
       fields: MOBILE_REQUEST_FILTER_COLUMNS,
-      count: 'COUNT(*)',
+      count: MOBILE_REQUEST_FILTER_COUNT,
       filters,
       scopeOf: () => range,
       timeZone,
     }),
     // Every environment of the range, whatever the filters and KQL query, as the environment picker
-    // lists them on the other tabs; each request once, as the tab counts it.
+    // lists them on the other tabs.
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_request_environments',
