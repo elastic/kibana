@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import type { EntityNodeViewModel, LabelNodeViewModel, NodeViewModel } from '../types';
+import type { EntityNodeViewModel, EventNodeViewModel, NodeViewModel } from '../types';
 import {
   GRAPH_CALLOUT_METADATA_UNAVAILABLE_ID,
   GRAPH_CALLOUT_NO_DATA_ID,
@@ -22,7 +22,7 @@ const createEntityNode = (overrides: Partial<EntityNodeViewModel> = {}): EntityN
   id: 'user:alice',
   label: 'alice',
   color: 'primary',
-  shape: 'ellipse',
+  kind: 'entity',
   tag: 'User',
   riskScore: { min: 50, max: 50 },
   ...overrides,
@@ -32,15 +32,15 @@ const createUnknownTargetNode = (): EntityNodeViewModel => ({
   id: 'unknown-1',
   label: 'Unknown',
   color: 'primary',
-  shape: 'rectangle',
+  kind: 'entity',
   documentsData: [],
 });
 
-const createLabelNode = (): LabelNodeViewModel => ({
+const createLabelNode = (): EventNodeViewModel => ({
   id: 'label-1',
   label: 'ConsoleLogin',
   color: 'primary',
-  shape: 'label',
+  kind: 'event',
 });
 
 const renderCallouts = (nodes: NodeViewModel[] | undefined, isFetching = false) =>
