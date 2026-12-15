@@ -30,21 +30,21 @@ This issue is resolved in {{stack}} 9.4.9, 9.5.6, and 9.6.0.
 
 ::::
 
-::::{dropdown} {{agent}}s on version-specific agent policies reload their configuration continuously
+::::{dropdown} {{agents}} on version-specific agent policies reload their configuration continuously
 
 Applies to: {{stack}} 9.4.0–9.4.4, 9.5.0
 
 **Details**
 
-When an agent policy contains an integration or input that requires a minimum {{agent}} version, {{fleet}} creates [version-specific agent policies](docs-content://reference/fleet/version-specific-agent-policies.md) and assigns each {{agent}} to the one that matches its version. The policy that {{fleet}} sends to these {{agent}}s contains the ID of the primary agent policy instead of the ID of the version-specific policy. {{agent}} reports this ID when it checks in, so {{fleet-server}} detects a policy mismatch and sends the policy to {{agent}} again. Applying the policy re-creates the mismatch, so the cycle repeats on almost every check-in.
+When an agent policy contains an integration or input that requires a minimum {{agent}} version, {{fleet}} creates [version-specific agent policies](docs-content://reference/fleet/version-specific-agent-policies.md) and assigns each {{agent}} to the one that matches its version. The policy that {{fleet}} sends to these {{agents}} contains the ID of the primary agent policy instead of the ID of the version-specific policy. {{agent}} reports this ID when it checks in, so {{fleet-server}} detects a policy mismatch and sends the policy to {{agent}} again. Applying the policy re-creates the mismatch, so the cycle repeats on almost every check-in.
 
-All {{agent}}s on version-specific agent policies are affected. They keep reloading their configuration and their inputs restart repeatedly, which can look like {{agent}} is restarting continuously.
+All {{agents}} on version-specific agent policies are affected. They keep reloading their configuration and their inputs restart repeatedly, which can look like {{agent}} is restarting continuously.
 
 To confirm that you're affected, set the {{fleet-server}} log level to `debug` and look for repeated `Policy ID mismatch detected, reassigning agent.` messages. In these messages, `agent_policy_id` is the ID of the primary agent policy and `new_policy_id` is the ID of the version-specific policy, which ends in the {{agent}} minor version, for example `#9.4`.
 
 **Workaround**
 
-Upgrade to {{stack}} 9.4.5+ or 9.5.1+. Then, for each affected agent policy, make any change to the policy settings, such as its description, and save it. Saving the agent policy updates its version-specific policies, which stops the cycle for {{agent}}s that are already affected.
+Upgrade to {{stack}} 9.4.5+ or 9.5.1+. Then, for each affected agent policy, make any change to the policy settings, such as its description, and save it. Saving the agent policy updates its version-specific policies, which stops the cycle for {{agents}} that are already affected.
 
 **Resolved**
 
