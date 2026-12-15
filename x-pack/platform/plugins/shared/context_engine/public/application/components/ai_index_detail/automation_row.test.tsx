@@ -579,6 +579,20 @@ describe('AutomationRow', () => {
       expect(screen.getByTestId('contextRunAutomationButton')).toBeEnabled();
     });
 
+    it('does not ask for the execution history, and hides the last run, without access to it', () => {
+      mockCanReadWorkflowExecution = false;
+      renderAutomationRow(runnable);
+
+      expect(mockLatestExecution).toHaveBeenCalledWith(
+        ['workflow-value-id'],
+        expect.objectContaining({ enabled: false })
+      );
+      expect(screen.getByTestId('contextAutomationLastExecution')).toHaveTextContent('-');
+      expect(screen.getByTestId('contextAutomationLastExecution')).not.toHaveTextContent(
+        'Status unavailable'
+      );
+    });
+
     it('shows the status in place of the time for a skipped run without a start time', () => {
       mockLatestExecution.mockReturnValue(
         createLatestWorkflowExecution({

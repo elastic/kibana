@@ -701,7 +701,7 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
           value={
             failedRuns.isIncomplete && failedRuns.count === 0
               ? '-'
-              : failedRuns.isCapped
+              : failedRuns.isCapped || failedRuns.isIncomplete
                 ? `${failedRuns.count}+`
                 : String(failedRuns.count)
           }

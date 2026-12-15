@@ -454,12 +454,37 @@ export const createRunSettingsService = ({
           };
         });
       }
+      const enableIds = toEnable.map(({ workflowId }) => workflowId);
       const warnings = await setEnabled({
-        workflowIds: toEnable.map(({ workflowId }) => workflowId),
+        workflowIds: enableIds,
         enabled: true,
         spaceId,
         request,
       });
+      // A pause that came in while the workflows were being enabled snapshotted them as they
+      // were, off. Its resume would leave them off, and they would run while the AI index reads
+      // as paused. The newer pause wins: they are recorded as on in its snapshot and held again.
+      if (enableIds.length > 0) {
+        const current = await getAiIndexService().get(aiIndexId, spaceId);
+        if (current.run_automations?.paused === true) {
+          await getAiIndexService().updateRunSettings(aiIndexId, spaceId, ({ run_automations }) =>
+            run_automations?.paused === true
+              ? {
+                  run_automations: {
+                    ...run_automations,
+                    snapshot: {
+                      ...run_automations.snapshot,
+                      ...Object.fromEntries(enableIds.map((id) => [id, true])),
+                    },
+                  },
+                }
+              : undefined
+          );
+          warnings.push(
+            ...(await setEnabled({ workflowIds: enableIds, enabled: false, spaceId, request }))
+          );
+        }
+      }
       const { response } = await read({ ...params, memoryEnabled });
       return { ...response, warnings };
     },
@@ -501,6 +526,7 @@ export const createRunSettingsService = ({
           spaceId,
           request,
           intervalOverrides: { [kind]: interval },
+          onlyKinds: [kind],
         });
       } else {
         if (

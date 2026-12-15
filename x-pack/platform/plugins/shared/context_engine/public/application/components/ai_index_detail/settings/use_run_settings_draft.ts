@@ -190,10 +190,11 @@ export const useRunSettingsDraft = (
         applyTier(target);
         return;
       }
-      // From Custom: the saved settings decide what is overwritten, unless some are edited.
-      let overwrites: OverwriteRow[] | undefined;
+      // From Custom: the server lists what the saved settings and the installed schedules have
+      // that the tier would overwrite. A setting edited here is compared as edited instead.
+      let overwrites: OverwriteRow[] = result.overwrites;
       if (hasKnobEdits(edits.knobs)) {
-        overwrites = overwritesOfTier(target, {
+        const edited = overwritesOfTier(target, {
           dreaming: knobs.dreaming,
           learnEvery:
             knobs.learnEvery === MIXED ? TIER_PRESETS[savedTier].learnEvery : knobs.learnEvery,
@@ -203,8 +204,16 @@ export const useRunSettingsDraft = (
             analyzeFeedbackEvery: knobs.analyzeFeedbackEvery,
           }),
         });
-      } else {
-        overwrites = result.overwrites;
+        const isEdited = (knob: OverwriteRow['knob']) => knob in edits.knobs;
+        const fromServer = (knob: OverwriteRow['knob']) =>
+          result.overwrites.find((row) => row.knob === knob);
+        const knobsListed = new Set([...result.overwrites, ...edited].map(({ knob }) => knob));
+        overwrites = [...knobsListed].flatMap((knob) => {
+          const row = isEdited(knob)
+            ? edited.find((candidate) => candidate.knob === knob)
+            : (fromServer(knob) ?? edited.find((candidate) => candidate.knob === knob));
+          return row ? [row] : [];
+        });
       }
       if (overwrites.length === 0 && result.blocked_reason === undefined) {
         applyTier(target);

@@ -111,6 +111,11 @@ export interface DreamingApplyParams {
   mode?: 'intent' | 'preserve';
   /** Runs one automation's workflow at this interval whatever the intent says. */
   intervalOverrides?: Partial<Record<ManagedAutomationKind, string>>;
+  /**
+   * Touches only these automations. The others are left as they are, so their workflows are not
+   * updated, and their API keys are not refreshed, as the caller.
+   */
+  onlyKinds?: readonly ManagedAutomationKind[];
 }
 
 export interface DreamingApplyResult {
@@ -634,6 +639,7 @@ export const createDreamingScheduleService = ({
       previous,
       mode = 'preserve',
       intervalOverrides = {},
+      onlyKinds,
     }) {
       const { id: aiIndexId, dreaming } = aiIndex;
       if (!dreaming || !shouldDream(aiIndex)) {
@@ -657,6 +663,9 @@ export const createDreamingScheduleService = ({
       const installed: string[] = [];
       for (const automation of AUTOMATIONS) {
         const { parent, batch, kind } = automation;
+        if (onlyKinds && !onlyKinds.includes(kind)) {
+          continue;
+        }
         if (!shouldRun(automation, aiIndex)) {
           if (batch) {
             await detach(batch, aiIndex, spaceId, request);

@@ -21,7 +21,7 @@ import type { LatestWorkflowExecution } from '../../../hooks/use_latest_workflow
 import { useRunSettings } from '../../../hooks/use_run_settings';
 import { useSaveDreamingConfig } from '../../../hooks/use_save_dreaming_config';
 import { DreamingPanel } from './dreaming_panel';
-import { normalRunSettings } from './run_settings_fixture';
+import { managedRow, normalRunSettings } from './run_settings_fixture';
 import { SettingsSaveBarProvider } from './settings_save_bar';
 
 jest.mock('../../../hooks/use_ai_index_dreaming', () => ({ useAiIndexDreaming: jest.fn() }));
@@ -287,6 +287,35 @@ describe('DreamingPanel', () => {
       expect(screen.getByTestId('contextAiIndexDreamingStatusBadge')).toHaveTextContent('Failing');
       expect(screen.getByTestId('contextAiIndexDreamingPartlyPausedBadge')).toHaveTextContent(
         'Partly paused'
+      );
+    });
+
+    it('estimates the next run per automation and shows the earliest', () => {
+      const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+      const execution = (id: string, startedAt: string) => ({
+        id,
+        status: ExecutionStatus.COMPLETED,
+        startedAt,
+      });
+      mockLatest.mockReturnValue({
+        ...idle,
+        executions: [
+          { workflowId: 'wf-dreaming', execution: execution('e1', hoursAgo(1)) },
+          { workflowId: 'wf-transcripts', execution: execution('e2', hoursAgo(3)) },
+        ],
+      });
+      renderPanel(
+        factsOnly,
+        normalRunSettings({
+          workflows: [
+            managedRow('dreaming', { workflow_id: 'wf-dreaming', interval: '24h' }),
+            managedRow('transcript_dreaming', { workflow_id: 'wf-transcripts', interval: '6h' }),
+          ],
+        })
+      );
+
+      expect(screen.getByTestId('contextAiIndexDreamingNextRun')).toHaveTextContent(
+        /in 3 hours|in about 3 hours/
       );
     });
 

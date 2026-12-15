@@ -12,6 +12,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { RunSettingsResponse } from '../../../../../common/http_api/run_settings';
+import { MIXED } from '../../../../../common/run_settings_model';
 import { EffortAndCostPanel } from './effort_and_cost_panel';
 import { normalRunSettings } from './run_settings_fixture';
 import { SettingsSaveBarProvider } from './settings_save_bar';
@@ -143,6 +144,12 @@ describe('EffortAndCostPanel', () => {
       mockFailedRuns.mockReturnValue({ count: 100, isIncomplete: false, isCapped: true });
       renderPanel();
       expect(screen.getByTestId('contextRunSettingsStatFailed')).toHaveTextContent('100+');
+    });
+
+    it('shows a lower bound when some of the runs could not be read', () => {
+      mockFailedRuns.mockReturnValue({ count: 3, isIncomplete: true, isCapped: false });
+      renderPanel();
+      expect(screen.getByTestId('contextRunSettingsStatFailed')).toHaveTextContent('3+');
     });
 
     it('shows a dash, not zero, when the runs could not be read', () => {
@@ -430,6 +437,36 @@ describe('EffortAndCostPanel', () => {
       expect(screen.getByTestId('contextRunSettingsLearnEvery')).toHaveValue('6h');
       expect(screen.getByTestId('contextRunSettingsLearnEvery')).not.toBeDisabled();
       expect(screen.getByTestId('contextRunSettingsTidyUpSwitch')).toBeChecked();
+    });
+
+    it('keeps the server list of overwrites for settings that were not edited here, such as a Mixed Learn every', async () => {
+      mockActions.dryRun.mockResolvedValue({
+        overwrites: [{ knob: 'learn_every', now: 'Mixed (6h, 24h)', after: '24h' }],
+      });
+      renderPanel(
+        normalRunSettings({
+          budget: 'custom',
+          based_on: 'normal',
+          knobs: {
+            ...normalRunSettings().knobs,
+            learn_every: {
+              value: MIXED,
+              available: 'available',
+              mixed_sources: [
+                { kind: 'dreaming', interval: '24h' },
+                { kind: 'transcript_dreaming', interval: '6h' },
+              ],
+            },
+          },
+        })
+      );
+
+      await userEvent.selectOptions(screen.getByTestId('contextRunSettingsTidyUpEvery'), '12h');
+      chooseBudget(1);
+
+      const modal = await screen.findByTestId('contextRunSettingsSwitchModal');
+      expect(modal).toHaveTextContent('Mixed (6h, 24h)');
+      expect(modal).toHaveTextContent('Tidy up');
     });
 
     it('sends Tidy up as one setting, with only what changed', async () => {

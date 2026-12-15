@@ -122,7 +122,7 @@ export const AutomationRow = ({
     hasReadableWorkflow(workflowSummary) || (valid && owner === 'managed');
   const awaitedExecutionIds = startedExecutionId === undefined ? undefined : [startedExecutionId];
   const latest = useLatestWorkflowExecution([workflowId], {
-    enabled: valid,
+    enabled: valid && canReadExecutionHistory,
     awaitedExecutionIds,
     onAwaitedObserved: clearStartedExecutionId,
   });
@@ -331,7 +331,9 @@ export const AutomationRow = ({
         </EuiTableRowCell>
         <EuiTableRowCell mobileOptions={{ header: columnLabels.lastRun }} textOnly={false}>
           <span data-test-subj="contextAutomationLastExecution">
-            {latest.isError ? (
+            {!canReadExecutionHistory ? (
+              '-'
+            ) : latest.isError ? (
               i18n.translate('xpack.contextEngine.aiIndexDetail.automations.statusUnavailable', {
                 defaultMessage: 'Status unavailable',
               })

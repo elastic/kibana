@@ -588,6 +588,22 @@ describe('AutomationsPanel', () => {
       expect(screen.getByText(/Nightly refresh/)).toBeInTheDocument();
     });
 
+    it('still lists an attached automation the run settings leave out, next to the managed rows', () => {
+      mockUseAutomationsEditor.mockReturnValue(
+        editorResult({ automations: oneAutomation, workflowIds: ['wf-1'] })
+      );
+      mockUseWorkflowSummaries.mockReturnValue(
+        summariesResult([['wf-1', { id: 'wf-1', name: 'Nightly refresh', enabled: true }]])
+      );
+      withRunSettings({ workflows: [managedRow('transcript_dreaming')] });
+
+      renderPanel();
+
+      expect(screen.getAllByTestId('contextAiIndexAutomationRow')).toHaveLength(2);
+      expect(screen.getByText(/Nightly refresh/)).toBeInTheDocument();
+      expect(screen.queryByTestId('contextAutomationsEmpty')).not.toBeInTheDocument();
+    });
+
     it('changes the schedule of a row through the run settings', () => {
       withRunSettings({ workflows: [managedRow('transcript_dreaming')] });
 

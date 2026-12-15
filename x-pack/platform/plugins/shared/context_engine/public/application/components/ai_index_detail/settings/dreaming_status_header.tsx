@@ -25,6 +25,7 @@ import { ExecutionStatus } from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import React, { useState } from 'react';
 import type { RunSettingsResponse } from '../../../../../common/http_api/run_settings';
+import { parseIntervalMinutes } from '../../../../../common/validation';
 import { useKiTypeCounts } from '../../../hooks/use_ki_type_counts';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useLatestWorkflowExecution } from '../../../hooks/use_latest_workflow_execution';
@@ -193,18 +194,24 @@ export const DreamingStatusHeader = ({
     .filter((startedAt) => startedAt !== undefined && startedAt !== '')
     .sort()
     .at(-1);
-  const interval = runSettings?.workflows.find(({ kind }) => kind === 'dreaming')?.interval;
-  const intervalMinutes = interval
-    ? interval.endsWith('d')
-      ? Number.parseInt(interval, 10) * 1440
-      : interval.endsWith('h')
-        ? Number.parseInt(interval, 10) * 60
-        : Number.parseInt(interval, 10)
-    : undefined;
-  const nextRun =
-    lastStarted && intervalMinutes
-      ? new Date(new Date(lastStarted).getTime() + intervalMinutes * 60_000)
-      : undefined;
+  // Each automation runs on its own schedule, so the next run is estimated for each one from its
+  // own last start, and the earliest of them is shown.
+  const nextRun = (runSettings?.workflows ?? [])
+    .flatMap((row) => {
+      const intervalMinutes =
+        row.enabled && row.valid && row.interval ? parseIntervalMinutes(row.interval) : undefined;
+      const started = executions
+        .filter(({ workflowId }) => workflowId === row.workflow_id)
+        .map(({ execution }) => execution.startedAt)
+        .filter((startedAt) => startedAt !== undefined && startedAt !== '')
+        .sort()
+        .at(-1);
+      return intervalMinutes && started
+        ? [new Date(new Date(started).getTime() + intervalMinutes * 60_000)]
+        : [];
+    })
+    .sort((a, b) => a.getTime() - b.getTime())
+    .at(0);
 
   const badge = {
     notSetUp: (

@@ -97,19 +97,23 @@ export const AutomationsPanel = ({
   });
   const { setSchedule } = useRunSettingsActions(aiIndex?.id ?? '');
   // The rows come from the run settings, which know the owner and the schedule of each automation.
-  // Without them, the attached automations still show, as custom ones.
+  // An attached automation the run settings leave out, because the caller may not read it, or all
+  // of them without run settings, still shows by its id, as a custom one.
   const baseRows = useMemo<RunSettingsWorkflow[]>(() => {
-    if (runSettings) {
-      return runSettings.workflows.filter(
-        (row) =>
-          isMemoryEnabled ||
-          row.kind === 'feedback_analysis' ||
-          (row.kind === undefined &&
-            !isDreamingAutomation({ type: 'workflow', value: row.workflow_id }))
-      );
-    }
-    return visibleAutomations
-      .filter((automation) => automation.type === 'workflow')
+    const known = new Set<string>();
+    const fromRunSettings = runSettings
+      ? runSettings.workflows.filter((row) => {
+          known.add(row.workflow_id);
+          return (
+            isMemoryEnabled ||
+            row.kind === 'feedback_analysis' ||
+            (row.kind === undefined &&
+              !isDreamingAutomation({ type: 'workflow', value: row.workflow_id }))
+          );
+        })
+      : [];
+    const attached = visibleAutomations
+      .filter((automation) => automation.type === 'workflow' && !known.has(automation.value))
       .map(({ value }) => ({
         workflow_id: value,
         name: value,
@@ -120,6 +124,7 @@ export const AutomationsPanel = ({
         edited: false,
         budget_controlled: false,
       }));
+    return [...fromRunSettings, ...attached];
   }, [isMemoryEnabled, runSettings, visibleAutomations]);
   const visibleWorkflowIds = useMemo(() => baseRows.map((row) => row.workflow_id), [baseRows]);
   const {
@@ -127,24 +132,23 @@ export const AutomationsPanel = ({
     isLoading: isLoadingSummaries,
     missingReadPrivilege,
   } = useWorkflowSummaries(visibleWorkflowIds);
-  // Without the run settings, what the workflow itself says about being enabled and scheduled.
-  const rows = useMemo<RunSettingsWorkflow[]>(
-    () =>
-      runSettings
-        ? baseRows
-        : baseRows.map((row) => {
-            const summary = summaries.get(row.workflow_id);
-            const triggers = summary?.definition?.triggers;
-            return {
-              ...row,
-              enabled: summary?.enabled ?? row.enabled,
-              scheduled: triggers
-                ? triggers.some(({ type }) => type === 'scheduled')
-                : row.scheduled,
-            };
-          }),
-    [baseRows, runSettings, summaries]
-  );
+  // For a row the run settings do not describe, what the workflow itself says about being enabled
+  // and scheduled.
+  const rows = useMemo<RunSettingsWorkflow[]>(() => {
+    const described = new Set(runSettings?.workflows.map((row) => row.workflow_id));
+    return baseRows.map((row) => {
+      if (described.has(row.workflow_id)) {
+        return row;
+      }
+      const summary = summaries.get(row.workflow_id);
+      const triggers = summary?.definition?.triggers;
+      return {
+        ...row,
+        enabled: summary?.enabled ?? row.enabled,
+        scheduled: triggers ? triggers.some(({ type }) => type === 'scheduled') : row.scheduled,
+      };
+    });
+  }, [baseRows, runSettings, summaries]);
   const { canSuggest, isSuggesting, suggestAutomation } = useSuggestAutomation({
     aiIndex,
     isManaged,

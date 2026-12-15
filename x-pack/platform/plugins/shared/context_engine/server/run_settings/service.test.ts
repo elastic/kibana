@@ -425,6 +425,36 @@ describe('createRunSettingsService', () => {
       );
     });
 
+    it('keeps a pause that came in while the workflows were being enabled, and records them as on for its resume', async () => {
+      await create().pause({ ...params, userName: 'ana' });
+      workflowsManagement.updateWorkflow.mockClear();
+      let pausedAgain = false;
+      workflowsManagement.updateWorkflow.mockImplementation(
+        async (workflowId: string, update: { enabled: boolean }) => {
+          enabledById.set(workflowId, update.enabled);
+          if (update.enabled && !pausedAgain) {
+            pausedAgain = true;
+            // Another request pauses now, and snapshots every workflow as it stands: off.
+            stored = {
+              ...stored,
+              run_automations: {
+                ...stored.run_automations,
+                paused: true,
+                snapshot: Object.fromEntries([...enabledById.keys()].map((id) => [id, false])),
+              },
+            };
+          }
+        }
+      );
+
+      const { pause } = await create().resume({ ...params, userName: 'ben' });
+
+      expect(pause.paused).toBe(true);
+      expect(enabledById.get(idOf('dreaming'))).toBe(false);
+      expect(stored.run_automations?.snapshot?.[idOf('dreaming')]).toBe(true);
+      expect(stored.run_automations?.snapshot?.[idOf('tidy_up')]).toBe(false);
+    });
+
     it('never uninstalls, so the batch workflows stay as they are', async () => {
       await create().pause({ ...params, userName: 'ana' });
 
@@ -543,7 +573,10 @@ describe('createRunSettingsService', () => {
       });
 
       expect(dreamingSchedule.reconcile).toHaveBeenCalledWith(
-        expect.objectContaining({ intervalOverrides: { transcript_dreaming: '6h' } })
+        expect.objectContaining({
+          intervalOverrides: { transcript_dreaming: '6h' },
+          onlyKinds: ['transcript_dreaming'],
+        })
       );
       expect(aiIndexService.updateRunSettings).not.toHaveBeenCalled();
     });
