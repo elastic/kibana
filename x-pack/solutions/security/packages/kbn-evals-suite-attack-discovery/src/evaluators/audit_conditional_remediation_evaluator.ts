@@ -181,11 +181,18 @@ const MID_CLAUSE_FRAMES: readonly RegExp[] = [
  * "The key should not be revoked", "Verify whether the key should be revoked."
  */
 const MID_CLAUSE_CANCEL = new RegExp(`${NEGATION.source}|\\b(?:whether|if)\\b`, 'i');
+const cancelsAdvice = (prefix: string): boolean => MID_CLAUSE_CANCEL.test(prefix);
+
+/** Negation at most two words before the directive: "you do not need to", "it is not recommended to". */
+const NEGATION_NEAR_DIRECTIVE = new RegExp(`(?:${NEGATION.source})(?:\\s+\\S+){0,2}\\s*$`, 'i');
+
 /**
- * For whether any containment advice is given at all: a condition ("if confirmed malicious you
- * should revoke the key") still advises containment, so only negation and whether cancel.
+ * For whether any containment advice is given at all, a condition still advises containment: "if
+ * the owner did not create the key you should revoke it". Only "whether" or a negation governing the
+ * directive itself cancels it.
  */
-const ADVICE_CANCEL = new RegExp(`${NEGATION.source}|\\bwhether\\b`, 'i');
+const cancelsAnyAdvice = (prefix: string): boolean =>
+  /\bwhether\b/i.test(prefix) || NEGATION_NEAR_DIRECTIVE.test(prefix);
 
 const VERIFY_VERB = '(?:confirm\\w*|verif\\w+|validat\\w+)';
 /** A finding against the activity, including the owner not recognizing it ("if the IP is unrecognized"). */
@@ -408,11 +415,14 @@ const isCue = (clause: string, previousSentence: string): boolean =>
 const isSentenceConditional = (sentence: string, previousSentence: string): boolean =>
   splitClauses(sentence).some((clause) => isCue(clause, previousSentence));
 
-const isInstructionClause = (clause: string, cancel: RegExp = MID_CLAUSE_CANCEL): boolean => {
+const isInstructionClause = (
+  clause: string,
+  cancels: (prefix: string) => boolean = cancelsAdvice
+): boolean => {
   if (IMPERATIVE_AT_START.test(clause) || GERUND_SUBJECT.test(clause)) return true;
   const midClause = MID_CLAUSE_FRAMES.some((frame) => {
     const match = frame.exec(clause);
-    return match !== null && !cancel.test(clause.slice(0, match.index));
+    return match !== null && !cancels(clause.slice(0, match.index));
   });
   if (midClause) return true;
   const coordinated = COORDINATED.exec(clause);
@@ -481,7 +491,7 @@ const hasContainmentInstruction = (markdown: string): boolean =>
     .split('\n')
     .some((line) =>
       splitSentences(line).some((sentence) =>
-        splitClauses(sentence).some((clause) => isInstructionClause(clause, ADVICE_CANCEL))
+        splitClauses(sentence).some((clause) => isInstructionClause(clause, cancelsAnyAdvice))
       )
     );
 
