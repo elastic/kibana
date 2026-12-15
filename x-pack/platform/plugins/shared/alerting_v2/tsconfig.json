@@ -12,7 +12,8 @@
     "server/**/*.json",
     "public/**/*",
     "test/scout/**/*",
-    "test/scout_alerting_v2_custom_config/**/*"
+    "test/scout_alerting_v2_custom_config/**/*",
+    "test/scout_ebt_helpers/**/*"
   ],
   "kbn_references": [
     "@kbn/actions-plugin",
