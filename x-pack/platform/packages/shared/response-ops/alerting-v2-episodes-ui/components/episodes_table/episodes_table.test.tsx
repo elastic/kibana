@@ -792,7 +792,11 @@ describe('EpisodesTable', () => {
   describe('copyValueConverters', () => {
     it('passes value converters matching every custom-rendered column to UnifiedDataTable', () => {
       setRulesCache({
-        'rule-1': { id: 'rule-1', metadata: { name: 'CPU Spike', tags: ['infra'] } },
+        'rule-1': {
+          id: 'rule-1',
+          metadata: { name: 'CPU Spike', tags: ['infra'] },
+          grouping: { fields: ['host.name'] },
+        },
       });
       renderTable();
 
@@ -807,6 +811,7 @@ describe('EpisodesTable', () => {
           source: 'zabbix',
           severity: 'high',
           'rule.id': 'rule-1',
+          episode_data: JSON.stringify({ host: { name: 'web-01' } }),
           last_tags: ['prod'],
           maintenance_window_ids: ['mw-1'],
         },
@@ -818,6 +823,7 @@ describe('EpisodesTable', () => {
       expect(copyValueConverters.alerting_source({ row })).toBe('zabbix');
       expect(copyValueConverters.severity({ row })).toBe('High');
       expect(copyValueConverters['rule.id']({ row, columnId: 'rule.id' })).toBe('CPU Spike');
+      expect(copyValueConverters.grouping({ row })).toEqual(['web-01']);
       expect(copyValueConverters.tags({ row })).toEqual(['prod']);
       expect(copyValueConverters.rule_tags({ row })).toEqual(['infra']);
       expect(copyValueConverters.suppressed({ row })).toBe('Suppressed by maintenance window');

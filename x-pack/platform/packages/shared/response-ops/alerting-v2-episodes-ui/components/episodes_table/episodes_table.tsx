@@ -114,7 +114,7 @@ import {
   SELECTOR_COLUMNS,
   SELECTOR_OPTIONS,
 } from './episodes_table_columns';
-import { createEpisodesTableValueConverters } from './create_episodes_table_value_converters';
+import { createAlertsTableValueConverters } from './create_alerts_table_value_converters';
 import {
   EPISODES_LIST_COLUMN_ALERT_TAGS,
   EPISODES_LIST_COLUMN_ASSIGNEES,
@@ -325,7 +325,7 @@ export const EpisodesTable = ({
   const ariaLabelId = useGeneratedHtmlId({ prefix: 'alertingEpisodesTable' });
   const queryClient = useQueryClient();
   const additionalDataSource = useAdditionalEpisodesDataSource();
-  const episodeSources = useMemo(
+  const alertSources = useMemo(
     () => (additionalDataSource ? [additionalDataSource] : undefined),
     [additionalDataSource]
   );
@@ -736,13 +736,14 @@ export const EpisodesTable = ({
 
   const copyValueConverters = useMemo(
     () =>
-      createEpisodesTableValueConverters({
+      createAlertsTableValueConverters({
         rulesCache,
         severityRegistryMap,
-        episodeSources,
+        alertSources,
         queryClient,
+        sourceDataViewsByRule,
       }),
-    [rulesCache, severityRegistryMap, episodeSources, queryClient]
+    [rulesCache, severityRegistryMap, alertSources, queryClient, sourceDataViewsByRule]
   );
 
   return (

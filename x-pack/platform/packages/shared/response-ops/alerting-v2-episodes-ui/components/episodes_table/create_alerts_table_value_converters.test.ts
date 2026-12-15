@@ -16,15 +16,15 @@ import { ALERTING_V2_EPISODE_SOURCE_ID } from '../../constants';
 import { CLASSIC_EPISODE_SOURCE_ID } from '../../classic_alerts/constants';
 import { buildSeverityRegistry, toSeverityRegistryMap } from '../severity/severity_registry';
 import { getUserProfileQueryKey } from '../user_profile_display';
-import { createEpisodesTableValueConverters } from './create_episodes_table_value_converters';
+import { createAlertsTableValueConverters } from './create_alerts_table_value_converters';
 
 type Rule = FindRulesResponse['items'][number];
 
 const makeRow = (flattened: Record<string, unknown>): DataTableRecord =>
   ({
-    id: 'episode-1',
+    id: 'alert-1',
     flattened,
-    raw: { _id: 'episode-1', _index: 'test', _source: flattened },
+    raw: { _id: 'alert-1', _index: 'test', _source: flattened },
   }) as unknown as DataTableRecord;
 
 const makeDataView = (formattedDuration = '5 minutes'): DataView =>
@@ -49,7 +49,7 @@ const makeRule = (overrides: Partial<Rule> = {}): Rule =>
 
 const fieldFormats = {} as FieldFormatsStart;
 
-describe('createEpisodesTableValueConverters', () => {
+describe('createAlertsTableValueConverters', () => {
   const severityRegistryMap = toSeverityRegistryMap(
     buildSeverityRegistry([
       {
@@ -63,18 +63,21 @@ describe('createEpisodesTableValueConverters', () => {
 
   const createConverters = ({
     rulesCache = {},
-    episodeSources,
+    alertSources,
     queryClient = new QueryClient(),
+    sourceDataViewsByRule,
   }: {
     rulesCache?: Record<string, Rule>;
-    episodeSources?: Array<{ id: string; label: string }>;
+    alertSources?: Array<{ id: string; label: string }>;
     queryClient?: QueryClient;
+    sourceDataViewsByRule?: Map<string, DataView>;
   } = {}) =>
-    createEpisodesTableValueConverters({
+    createAlertsTableValueConverters({
       rulesCache,
       severityRegistryMap,
-      episodeSources,
+      alertSources,
       queryClient,
+      sourceDataViewsByRule,
     });
 
   describe('episode.status', () => {
@@ -131,7 +134,7 @@ describe('createEpisodesTableValueConverters', () => {
 
     it('returns Universal, Classic, or custom additional source label', () => {
       const converters = createConverters({
-        episodeSources: [{ id: 'security', label: 'Elastic Security' }],
+        alertSources: [{ id: 'security', label: 'Elastic Security' }],
       });
       const dataView = makeDataView();
 
@@ -235,13 +238,13 @@ describe('createEpisodesTableValueConverters', () => {
           row: makeRow({
             'rule.id': 'rule-missing',
             'rule.name': 'Event rule name',
-            episode_data: JSON.stringify({ rule_name: 'Episode data rule name' }),
+            episode_data: JSON.stringify({ rule_name: 'Alert data rule name' }),
           }),
           columnId: 'rule.id',
           dataView,
           fieldFormats,
         })
-      ).toBe('Episode data rule name');
+      ).toBe('Alert data rule name');
 
       expect(
         converters['rule.id']({
@@ -438,6 +441,69 @@ describe('createEpisodesTableValueConverters', () => {
         converters.suppressed({
           row: makeRow({ maintenance_window_ids: [] }),
           columnId: 'suppressed',
+          dataView,
+          fieldFormats,
+        })
+      ).toBeUndefined();
+    });
+  });
+
+  describe('grouping', () => {
+    it('returns non-empty formatted grouping values for Universal alerts using sourceDataViewsByRule', () => {
+      const rule = makeRule({
+        grouping: { fields: ['host.name', 'event.duration', 'empty.field'] },
+      } as Partial<Rule>);
+      const sourceDataView = {
+        getFieldByName: jest.fn((name: string) =>
+          name === 'event.duration' ? { name: 'event.duration' } : undefined
+        ),
+        getFormatterForField: jest.fn(() => ({
+          convertToText: jest.fn(() => '250 ms'),
+        })),
+      } as unknown as DataView;
+
+      const converters = createConverters({
+        rulesCache: { 'rule-1': rule },
+        sourceDataViewsByRule: new Map([['rule-1', sourceDataView]]),
+      });
+
+      expect(
+        converters.grouping({
+          row: makeRow({
+            'rule.id': 'rule-1',
+            episode_data: JSON.stringify({
+              host: { name: 'web-01' },
+              event: { duration: 250 },
+              empty: { field: '   ' },
+            }),
+          }),
+          columnId: 'grouping',
+          dataView: makeDataView(),
+          fieldFormats,
+        })
+      ).toEqual(['web-01', '250 ms']);
+    });
+
+    it('returns source_grouping values for Classic/source alerts and undefined when empty', () => {
+      const converters = createConverters();
+      const dataView = makeDataView();
+
+      expect(
+        converters.grouping({
+          row: makeRow({
+            source_id: CLASSIC_EPISODE_SOURCE_ID,
+            source_grouping: { 'host.name': 'db-01', env: 'prod', empty: '' },
+          }),
+          columnId: 'grouping',
+          dataView,
+          fieldFormats,
+        })
+      ).toEqual(['db-01', 'prod']);
+
+      expect(
+        converters.grouping({
+          row: makeRow({ 'rule.id': 'rule-1' }),
+          columnId: 'grouping',
           dataView,
           fieldFormats,
         })
