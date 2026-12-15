@@ -32,15 +32,15 @@ export const createScopedModel = async ({
 export const resolveConnectorId = async ({
   inference,
   request,
-  searchInferenceEndpoints,
+  inferenceManagement,
 }: {
   inference: InferenceServerStart;
   request: KibanaRequest;
-  searchInferenceEndpoints?: FastInferenceEndpointsProvider;
+  inferenceManagement?: FastInferenceEndpointsProvider;
 }): Promise<string | undefined> => {
-  if (searchInferenceEndpoints) {
+  if (inferenceManagement) {
     try {
-      const { endpoints } = await searchInferenceEndpoints.endpoints.getForFeature(
+      const { endpoints } = await inferenceManagement.endpoints.getForFeature(
         AGENT_BUILDER_FAST_INFERENCE_FEATURE_ID,
         request
       );

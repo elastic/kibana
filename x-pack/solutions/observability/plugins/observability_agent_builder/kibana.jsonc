@@ -20,7 +20,7 @@
       "inference",
       "discoverShared",
       "licensing",
-      "searchInferenceEndpoints"
+      "inferenceManagement"
     ],
     "optionalPlugins": ["ml", "spaces", "cloud"],
     "requiredBundles": ["kibanaReact"],

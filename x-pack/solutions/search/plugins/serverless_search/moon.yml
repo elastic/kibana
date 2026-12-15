@@ -40,7 +40,7 @@ dependsOn:
   - '@kbn/core-chrome-browser'
   - '@kbn/discover-plugin'
   - '@kbn/react-kibana-context-render'
-  - '@kbn/search-inference-endpoints'
+  - '@kbn/inference-management'
   - '@kbn/core-http-server'
   - '@kbn/logging'
   - '@kbn/deeplinks-search'

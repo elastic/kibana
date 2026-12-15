@@ -49,7 +49,7 @@ const mockCreateServerStepDefinition = createServerStepDefinition as jest.Mocked
 describe('aiPromptStepDefinition', () => {
   let mockCoreSetup: jest.Mocked<CoreSetup<InferenceWorkflowsStartDeps>>;
   let mockInference: jest.Mocked<InferenceServerStart>;
-  let mockSearchInferenceEndpoints: {
+  let mockInferenceManagement: {
     features: { get: jest.Mock };
     endpoints: { getForFeature: jest.Mock };
   };
@@ -77,7 +77,7 @@ describe('aiPromptStepDefinition', () => {
       getChatModel: jest.fn().mockResolvedValue(mockChatModel),
     } as any;
 
-    mockSearchInferenceEndpoints = {
+    mockInferenceManagement = {
       features: { get: jest.fn() },
       endpoints: { getForFeature: jest.fn() },
     };
@@ -119,7 +119,7 @@ describe('aiPromptStepDefinition', () => {
         .fn()
         .mockResolvedValue([
           {},
-          { inference: mockInference, searchInferenceEndpoints: mockSearchInferenceEndpoints },
+          { inference: mockInference, inferenceManagement: mockInferenceManagement },
         ]),
     } as any;
 
@@ -170,7 +170,7 @@ describe('aiPromptStepDefinition', () => {
           'test-connector-id',
           mockInference,
           expect.any(Object),
-          { featureId: 'ai_prompt', searchInferenceEndpoints: mockSearchInferenceEndpoints }
+          { featureId: 'ai_prompt', inferenceManagement: mockInferenceManagement }
         );
         expect(mockInference.getChatModel).toHaveBeenCalledWith({
           connectorId: 'resolved-connector-id',
@@ -250,7 +250,7 @@ describe('aiPromptStepDefinition', () => {
           undefined,
           mockInference,
           expect.any(Object),
-          { featureId: 'ai_prompt', searchInferenceEndpoints: mockSearchInferenceEndpoints }
+          { featureId: 'ai_prompt', inferenceManagement: mockInferenceManagement }
         );
       });
     });
@@ -693,7 +693,7 @@ describe('aiPromptStepDefinition', () => {
           'test-connector-id',
           mockInference,
           expect.any(Object),
-          { featureId: 'ai_prompt', searchInferenceEndpoints: mockSearchInferenceEndpoints }
+          { featureId: 'ai_prompt', inferenceManagement: mockInferenceManagement }
         );
         expect(mockInference.getChatModel).toHaveBeenCalledWith({
           connectorId: 'resolved-connector-id',
@@ -726,7 +726,7 @@ describe('aiPromptStepDefinition', () => {
           'test-connector-id',
           mockInference,
           mockFakeRequest,
-          { featureId: 'ai_prompt', searchInferenceEndpoints: mockSearchInferenceEndpoints }
+          { featureId: 'ai_prompt', inferenceManagement: mockInferenceManagement }
         );
 
         expect(mockInference.getChatModel).toHaveBeenCalledWith({
@@ -836,8 +836,8 @@ describe('aiPromptStepDefinition', () => {
       });
 
       it('uses the first configured feature ahead of the next id in the list', async () => {
-        mockSearchInferenceEndpoints.features.get.mockReturnValue({ taskType: 'chat_completion' });
-        mockSearchInferenceEndpoints.endpoints.getForFeature.mockImplementation(
+        mockInferenceManagement.features.get.mockReturnValue({ taskType: 'chat_completion' });
+        mockInferenceManagement.endpoints.getForFeature.mockImplementation(
           async (featureId: string) => {
             if (featureId === 'alertzero_template_models') {
               return {
@@ -861,12 +861,12 @@ describe('aiPromptStepDefinition', () => {
         expect(mockInference.getChatModel).toHaveBeenCalledWith(
           expect.objectContaining({ connectorId: 'template-connector' })
         );
-        expect(mockSearchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledWith(
+        expect(mockInferenceManagement.endpoints.getForFeature).toHaveBeenCalledWith(
           'alertzero_template_models',
           expect.anything(),
           { onlyReturnConfigured: true }
         );
-        expect(mockSearchInferenceEndpoints.endpoints.getForFeature).not.toHaveBeenCalledWith(
+        expect(mockInferenceManagement.endpoints.getForFeature).not.toHaveBeenCalledWith(
           'alertzero_efficient',
           expect.anything(),
           expect.anything()
@@ -882,15 +882,15 @@ describe('aiPromptStepDefinition', () => {
           input: { prompt: 'Test prompt', temperature: 0.5 },
         };
 
-        mockSearchInferenceEndpoints.features.get.mockReturnValue({ taskType: 'chat_completion' });
-        mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({
+        mockInferenceManagement.features.get.mockReturnValue({ taskType: 'chat_completion' });
+        mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({
           endpoints: [{ connectorId: 'gemini-flash-connector' }],
         });
         mockChatModel.invoke.mockResolvedValue({ content: 'ok', response_metadata: {} });
 
         await handler(contextWithFeature);
 
-        expect(mockSearchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledWith(
+        expect(mockInferenceManagement.endpoints.getForFeature).toHaveBeenCalledWith(
           'context_engine_prompt',
           expect.any(Object),
           { onlyReturnConfigured: true }
@@ -906,9 +906,9 @@ describe('aiPromptStepDefinition', () => {
           ...mockContext,
           config: { 'connector-id-by-feature': 'context_engine_prompt' },
         };
-        mockSearchInferenceEndpoints.features.get.mockReturnValue({ taskType: 'chat_completion' });
+        mockInferenceManagement.features.get.mockReturnValue({ taskType: 'chat_completion' });
         // No saved-object override: the configured endpoint is the feature's recommended one.
-        mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({
+        mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({
           endpoints: [{ connectorId: 'recommended-connector' }],
           warnings: [],
           soEntryFound: false,
@@ -940,8 +940,8 @@ describe('aiPromptStepDefinition', () => {
             'connector-id-by-feature': 'context_engine_prompt',
           },
         };
-        mockSearchInferenceEndpoints.features.get.mockReturnValue({ taskType: 'chat_completion' });
-        mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({
+        mockInferenceManagement.features.get.mockReturnValue({ taskType: 'chat_completion' });
+        mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({
           endpoints: [{ connectorId: 'feature-connector' }],
         });
 
@@ -958,10 +958,10 @@ describe('aiPromptStepDefinition', () => {
             ...mockContext,
             config: { 'connector-id': blank, 'connector-id-by-feature': 'context_engine_prompt' },
           };
-          mockSearchInferenceEndpoints.features.get.mockReturnValue({
+          mockInferenceManagement.features.get.mockReturnValue({
             taskType: 'chat_completion',
           });
-          mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({
+          mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({
             endpoints: [{ connectorId: 'gemini-flash-connector' }],
           });
           mockChatModel.invoke.mockResolvedValue({ content: 'ok', response_metadata: {} });
@@ -986,7 +986,7 @@ describe('aiPromptStepDefinition', () => {
 
           await handler(contextWithBlankFeature);
 
-          expect(mockSearchInferenceEndpoints.endpoints.getForFeature).not.toHaveBeenCalled();
+          expect(mockInferenceManagement.endpoints.getForFeature).not.toHaveBeenCalled();
           expect(mockResolveConnectorId).toHaveBeenCalledWith(
             'explicit-connector',
             expect.anything(),
@@ -1002,8 +1002,8 @@ describe('aiPromptStepDefinition', () => {
           config: { 'connector-id-by-feature': 'context_engine_prompt' },
         };
 
-        mockSearchInferenceEndpoints.features.get.mockReturnValue({ taskType: 'chat_completion' });
-        mockSearchInferenceEndpoints.endpoints.getForFeature.mockResolvedValue({ endpoints: [] });
+        mockInferenceManagement.features.get.mockReturnValue({ taskType: 'chat_completion' });
+        mockInferenceManagement.endpoints.getForFeature.mockResolvedValue({ endpoints: [] });
         mockChatModel.invoke.mockResolvedValue({ content: 'ok', response_metadata: {} });
 
         await handler(contextWithFeature);
@@ -1020,10 +1020,10 @@ describe('aiPromptStepDefinition', () => {
           config: { 'connector-id-by-feature': 'context_engine_embed' },
         };
 
-        mockSearchInferenceEndpoints.features.get.mockReturnValue({ taskType: 'text_embedding' });
+        mockInferenceManagement.features.get.mockReturnValue({ taskType: 'text_embedding' });
 
         await expect(handler(contextWithFeature)).rejects.toThrow('not a chat completion feature');
-        expect(mockSearchInferenceEndpoints.endpoints.getForFeature).not.toHaveBeenCalled();
+        expect(mockInferenceManagement.endpoints.getForFeature).not.toHaveBeenCalled();
       });
 
       it('skips an unregistered feature id and keeps the explicit connector', async () => {
@@ -1035,12 +1035,12 @@ describe('aiPromptStepDefinition', () => {
           },
         };
 
-        mockSearchInferenceEndpoints.features.get.mockReturnValue(undefined);
+        mockInferenceManagement.features.get.mockReturnValue(undefined);
         mockChatModel.invoke.mockResolvedValue({ content: 'ok', response_metadata: {} });
 
         await handler(contextWithFeature);
 
-        expect(mockSearchInferenceEndpoints.endpoints.getForFeature).not.toHaveBeenCalled();
+        expect(mockInferenceManagement.endpoints.getForFeature).not.toHaveBeenCalled();
         expect(mockResolveConnectorId).toHaveBeenCalledWith(
           'standalone-connector',
           expect.anything(),

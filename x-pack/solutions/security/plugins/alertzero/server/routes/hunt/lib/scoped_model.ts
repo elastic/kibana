@@ -7,7 +7,7 @@
 
 import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { walkHuntTierConnectors } from '../../../services/watches/hunt/common/hunt_tier_connectors';
 
@@ -62,7 +62,7 @@ type ResolveScopedModelOutcome =
 
 export const resolveScopedModel = async ({
   inference,
-  searchInferenceEndpoints,
+  inferenceManagement,
   featureId,
   request,
   uiSettingsClient,
@@ -71,7 +71,7 @@ export const resolveScopedModel = async ({
 }: {
   inference: InferenceServerStart | undefined;
   /** Optional plugin: absent deployments fall back to the connector chain below. */
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  inferenceManagement?: InferenceManagementPluginStart;
   /** AlertZero model tier to resolve, e.g. `alertzero_frontier` for Tier 2. */
   featureId: string;
   request: KibanaRequest;
@@ -94,7 +94,7 @@ export const resolveScopedModel = async ({
   }
 
   const { accepted } = await walkHuntTierConnectors({
-    searchInferenceEndpoints,
+    inferenceManagement,
     inference,
     uiSettingsClient,
     featureId,
@@ -122,14 +122,14 @@ export const resolveScopedModel = async ({
  */
 export const resolveConfiguredScopedModel = async ({
   inference,
-  searchInferenceEndpoints,
+  inferenceManagement,
   featureId,
   request,
   logger,
   chatModelOptions = {},
 }: {
   inference: InferenceServerStart | undefined;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  inferenceManagement?: InferenceManagementPluginStart;
   featureId: string;
   request: KibanaRequest;
   logger: Logger;
@@ -139,15 +139,13 @@ export const resolveConfiguredScopedModel = async ({
    */
   chatModelOptions?: ChatModelOptions;
 }): Promise<ScopedModel | undefined> => {
-  if (!inference || !searchInferenceEndpoints) return undefined;
-  if (searchInferenceEndpoints.features.get(featureId) == null) return undefined;
+  if (!inference || !inferenceManagement) return undefined;
+  if (inferenceManagement.features.get(featureId) == null) return undefined;
 
   try {
-    const { endpoints } = await searchInferenceEndpoints.endpoints.getForFeature(
-      featureId,
-      request,
-      { onlyReturnConfigured: true }
-    );
+    const { endpoints } = await inferenceManagement.endpoints.getForFeature(featureId, request, {
+      onlyReturnConfigured: true,
+    });
     const connectorId = endpoints[0]?.connectorId;
     if (!connectorId) return undefined;
     return await buildScopedModel({ inference, request, connectorId, chatModelOptions });

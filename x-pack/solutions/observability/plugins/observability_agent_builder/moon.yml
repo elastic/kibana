@@ -63,7 +63,7 @@ dependsOn:
   - '@kbn/apm-types-shared'
   - '@kbn/observability-utils-server'
   - '@kbn/calculate-auto'
-  - '@kbn/search-inference-endpoints'
+  - '@kbn/inference-management'
   - '@kbn/inference-connectors'
   - '@kbn/react-query'
   - '@kbn/sse-utils'

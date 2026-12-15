@@ -301,12 +301,12 @@ By default, agents run on the model selected by the user in the Chat UI, or on t
 Agent Builder inference feature. A built-in agent can instead run on a model of its own, by declaring an
 inference feature in its configuration.
 
-First, register a `chat_completion` inference feature with the `searchInferenceEndpoints` plugin, during setup.
+First, register a `chat_completion` inference feature with the `inferenceManagement` plugin, during setup.
 Admins can then pick the models of that feature from the model settings page, and `recommendedEndpoints`
 is used until they do:
 
 ```ts
-const result = searchInferenceEndpoints.features.register({
+const result = inferenceManagement.features.register({
   featureId: 'my_solution_agent',
   parentFeatureId: 'my_solution', // optional, groups the feature under a parent in the UI
   featureName: 'My solution agent',

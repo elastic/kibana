@@ -9,7 +9,7 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import type { InferenceCompleteCallbackHandler } from '@kbn/inference-common/src/chat_complete';
 import type { BoundInferenceClient, InferenceConnector } from '@kbn/inference-common';
 import { InferenceConnectorType } from '@kbn/inference-common';
@@ -34,13 +34,13 @@ interface EndpointMock {
   isRecommended?: boolean;
 }
 
-const createSearchInferenceEndpointsMock = ({
+const createInferenceManagementMock = ({
   mainEndpoints,
   fastEndpoints,
 }: {
   mainEndpoints: EndpointMock[];
   fastEndpoints: EndpointMock[];
-}): jest.Mocked<SearchInferenceEndpointsPluginStart> => {
+}): jest.Mocked<InferenceManagementPluginStart> => {
   return {
     features: {} as any,
     endpoints: {
@@ -51,7 +51,7 @@ const createSearchInferenceEndpointsMock = ({
         soEntryFound: false,
       })),
     },
-  } as unknown as jest.Mocked<SearchInferenceEndpointsPluginStart>;
+  } as unknown as jest.Mocked<InferenceManagementPluginStart>;
 };
 
 const createTrackingServiceMock = (): jest.Mocked<Pick<TrackingService, 'trackLLMUsage'>> => ({
@@ -70,7 +70,7 @@ const setupDeps = ({
   const request = httpServerMock.createKibanaRequest({ spaceId: asSpaceId(SPACE_ID) });
   const logger = loggingSystemMock.createLogger();
   const inference = inferenceMock.createStartContract();
-  const searchInferenceEndpoints = createSearchInferenceEndpointsMock({
+  const inferenceManagement = createInferenceManagementMock({
     mainEndpoints,
     fastEndpoints,
   });
@@ -82,7 +82,7 @@ const setupDeps = ({
     defaultModel,
     trackingService,
     logger,
-    searchInferenceEndpoints,
+    inferenceManagement,
   };
 };
 
@@ -182,7 +182,7 @@ describe('createModelProvider', () => {
       const provider = createModelProvider(deps);
       const model = await provider.getDefaultModel();
 
-      expect(deps.searchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledWith(
+      expect(deps.inferenceManagement.endpoints.getForFeature).toHaveBeenCalledWith(
         AGENT_BUILDER_INFERENCE_FEATURE_ID,
         deps.request
       );
@@ -239,7 +239,7 @@ describe('createModelProvider', () => {
       await provider.getDefaultModel();
       await provider.getDefaultModel();
 
-      expect(deps.searchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledTimes(1);
+      expect(deps.inferenceManagement.endpoints.getForFeature).toHaveBeenCalledTimes(1);
       expect(deps.inference.getChatModel).toHaveBeenCalledTimes(1);
     });
 
@@ -250,7 +250,7 @@ describe('createModelProvider', () => {
       const provider = createModelProvider(deps);
       await provider.getDefaultModel();
 
-      expect(deps.searchInferenceEndpoints.endpoints.getForFeature).not.toHaveBeenCalled();
+      expect(deps.inferenceManagement.endpoints.getForFeature).not.toHaveBeenCalled();
       expect(deps.inference.getChatModel).toHaveBeenCalledWith(
         expect.objectContaining({ connectorId: 'explicit-connector' })
       );
@@ -281,7 +281,7 @@ describe('createModelProvider', () => {
       const provider = createModelProvider(deps);
       const model = await provider.getDefaultModel();
 
-      expect(deps.searchInferenceEndpoints.endpoints.getForFeature).not.toHaveBeenCalled();
+      expect(deps.inferenceManagement.endpoints.getForFeature).not.toHaveBeenCalled();
       expect(deps.inference.getChatModel).toHaveBeenCalledTimes(1);
       expect(deps.inference.getChatModel).toHaveBeenCalledWith(
         expect.objectContaining({ request: deps.request, featureId: 'my_feature' })
@@ -457,7 +457,7 @@ describe('createModelProvider', () => {
       const provider = createModelProvider(deps);
       await provider.selectModel({ effortLevel: 'low' });
 
-      expect(deps.searchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledWith(
+      expect(deps.inferenceManagement.endpoints.getForFeature).toHaveBeenCalledWith(
         AGENT_BUILDER_FAST_INFERENCE_FEATURE_ID,
         deps.request,
         { onlyReturnConfigured: true }
@@ -505,7 +505,7 @@ describe('createModelProvider', () => {
       await provider.selectModel({ effortLevel: 'low' });
       await provider.selectModel({ effortLevel: 'low' });
 
-      expect(deps.searchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledTimes(1);
+      expect(deps.inferenceManagement.endpoints.getForFeature).toHaveBeenCalledTimes(1);
     });
 
     it('logs the fast-model fallback to the default connector once across low-effort calls', async () => {
@@ -550,8 +550,8 @@ describe('createModelProvider', () => {
       expect(deps.inference.getChatModel).toHaveBeenCalledWith(
         expect.objectContaining({ featureId: 'my_feature' })
       );
-      expect(deps.searchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledTimes(1);
-      expect(deps.searchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledWith(
+      expect(deps.inferenceManagement.endpoints.getForFeature).toHaveBeenCalledTimes(1);
+      expect(deps.inferenceManagement.endpoints.getForFeature).toHaveBeenCalledWith(
         AGENT_BUILDER_FAST_INFERENCE_FEATURE_ID,
         deps.request,
         { onlyReturnConfigured: true }
@@ -613,14 +613,14 @@ describe('createModelProvider', () => {
       await provider.hasFastModel();
 
       expect(countFallbackLogs()).toBe(1);
-      expect(deps.searchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledWith(
+      expect(deps.inferenceManagement.endpoints.getForFeature).toHaveBeenCalledWith(
         AGENT_BUILDER_FAST_INFERENCE_FEATURE_ID,
         deps.request,
         { onlyReturnConfigured: true }
       );
       expect(
         jest
-          .mocked(deps.searchInferenceEndpoints.endpoints.getForFeature)
+          .mocked(deps.inferenceManagement.endpoints.getForFeature)
           .mock.calls.filter(([featureId]) => featureId === AGENT_BUILDER_FAST_INFERENCE_FEATURE_ID)
       ).toHaveLength(1);
     });
@@ -897,7 +897,7 @@ describe('createModelProviderFactory', () => {
       inference: deps.inference,
       trackingService: deps.trackingService,
       logger: deps.logger,
-      searchInferenceEndpoints: deps.searchInferenceEndpoints,
+      inferenceManagement: deps.inferenceManagement,
     });
 
     const provider = factory({
@@ -924,7 +924,7 @@ describe('createRuntimeModelProviderFactory', () => {
         inference: deps.inference,
         trackingService: deps.trackingService,
         logger: deps.logger,
-        searchInferenceEndpoints: deps.searchInferenceEndpoints,
+        inferenceManagement: deps.inferenceManagement,
       })
     );
     return { deps, createRuntimeModelProvider };

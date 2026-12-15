@@ -8,7 +8,7 @@
 import type { IndicesGetMappingResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { KibanaRequest, Logger, ElasticsearchClient } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
@@ -35,7 +35,7 @@ export interface ReadinessDeps {
   getBootstrapReady: () => Promise<void>;
   request: KibanaRequest;
   getInference: () => InferenceServerStart | undefined;
-  getSearchInferenceEndpoints: () => SearchInferenceEndpointsPluginStart | undefined;
+  getInferenceManagement: () => InferenceManagementPluginStart | undefined;
 }
 
 const maxAggToIso = (
@@ -128,24 +128,21 @@ const checkDiamondEmbeddingEndpoint = async (esClient: ElasticsearchClient): Pro
 };
 
 const featureHasEndpoint = async ({
-  searchInferenceEndpoints,
+  inferenceManagement,
   featureId,
   request,
   logger,
 }: {
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined;
+  inferenceManagement: InferenceManagementPluginStart | undefined;
   featureId: string;
   request: KibanaRequest;
   logger: Logger;
 }): Promise<boolean> => {
-  if (!searchInferenceEndpoints) return false;
+  if (!inferenceManagement) return false;
   try {
     // An unregistered tier can still resolve the global connector catalog.
-    if (!searchInferenceEndpoints.features.get(featureId)) return false;
-    const { endpoints } = await searchInferenceEndpoints.endpoints.getForFeature(
-      featureId,
-      request
-    );
+    if (!inferenceManagement.features.get(featureId)) return false;
+    const { endpoints } = await inferenceManagement.endpoints.getForFeature(featureId, request);
     return endpoints.some((endpoint) => Boolean(endpoint.connectorId));
   } catch (err) {
     logger.debug(
@@ -219,7 +216,7 @@ export const getThreatIntelReadiness = async ({
   getBootstrapReady,
   request,
   getInference,
-  getSearchInferenceEndpoints,
+  getInferenceManagement,
 }: ReadinessDeps): Promise<ReadinessResponse> => {
   const reasonCodes: string[] = [];
   const optional: string[] = [];
@@ -260,7 +257,7 @@ export const getThreatIntelReadiness = async ({
   }
 
   const inference = getInference();
-  const searchInferenceEndpoints = getSearchInferenceEndpoints();
+  const inferenceManagement = getInferenceManagement();
 
   const embeddingOk = await checkEmbeddingEndpoints(esClient, reportsMapping, logger);
   if (!embeddingOk) {
@@ -270,13 +267,13 @@ export const getThreatIntelReadiness = async ({
   const enrichOk =
     Boolean(inference) &&
     (await featureHasEndpoint({
-      searchInferenceEndpoints,
+      inferenceManagement,
       featureId: ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
       request,
       logger,
     }));
   if (!enrichOk) {
-    // Missing inference or searchInferenceEndpoints plugins also land here.
+    // Missing inference or inferenceManagement plugins also land here.
     reasonCodes.push('no_enrich_connector');
   }
 
@@ -284,7 +281,7 @@ export const getThreatIntelReadiness = async ({
   const diamondConnectorOk =
     Boolean(inference) &&
     (await featureHasEndpoint({
-      searchInferenceEndpoints,
+      inferenceManagement,
       featureId: ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
       request,
       logger,

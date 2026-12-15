@@ -96,9 +96,9 @@ export class ElasticAssistantPlugin implements Plugin<
   ) {
     this.logger.debug('elasticAssistant: Setup');
 
-    if (plugins.searchInferenceEndpoints) {
-      plugins.searchInferenceEndpoints.features.register(securityParentInferenceFeature);
-      plugins.searchInferenceEndpoints.features.register(elasticAiAssistantInferenceFeature);
+    if (plugins.inferenceManagement) {
+      plugins.inferenceManagement.features.register(securityParentInferenceFeature);
+      plugins.inferenceManagement.features.register(elasticAiAssistantInferenceFeature);
     }
 
     registerEventLogProvider(plugins.eventLog);

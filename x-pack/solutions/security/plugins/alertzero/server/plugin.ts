@@ -127,7 +127,7 @@ export class AlertZeroPlugin implements Plugin<
   private agentBuilderAttachments?: NonNullable<
     AlertZeroStartDependencies['agentBuilder']
   >['attachments'];
-  private searchInferenceEndpoints?: AlertZeroStartDependencies['searchInferenceEndpoints'];
+  private inferenceManagement?: AlertZeroStartDependencies['inferenceManagement'];
   private inference?: AlertZeroStartDependencies['inference'];
   private mitreDataClient?: MitreAttackDataClient;
   private fleetAgentService?: AgentService;
@@ -169,7 +169,7 @@ export class AlertZeroPlugin implements Plugin<
       getConversations: () => this.requireAgentBuilderConversations(),
       getProposalsPlugin: () => this.requireProposals(),
       getInference: () => this.inference,
-      getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
+      getInferenceManagement: () => this.inferenceManagement,
       getMitreDataClient: () => this.mitreDataClient,
       getFleetAgentService: () => this.fleetAgentService,
       getTaskManager: () => this.requireStarted(this.taskManager, 'Task Manager'),
@@ -211,7 +211,7 @@ export class AlertZeroPlugin implements Plugin<
       contextEngine,
       cps,
       features,
-      searchInferenceEndpoints,
+      inferenceManagement,
       workflowsExtensions,
       workflowsManagement,
     }: AlertZeroSetupDependencies
@@ -284,7 +284,7 @@ export class AlertZeroPlugin implements Plugin<
       });
     }
 
-    registerAlertZeroInferenceFeatures(searchInferenceEndpoints, this.logger.get('inference'));
+    registerAlertZeroInferenceFeatures(inferenceManagement, this.logger.get('inference'));
     // Steps register during setup but only run after start; deps resolve lazily.
     registerStepDefinitions({
       workflowsExtensions,
@@ -385,7 +385,7 @@ export class AlertZeroPlugin implements Plugin<
     this.proposals = plugins.proposals;
     this.agentBuilderConversations = plugins.agentBuilder?.conversations;
     this.agentBuilderAttachments = plugins.agentBuilder?.attachments;
-    this.searchInferenceEndpoints = plugins.searchInferenceEndpoints;
+    this.inferenceManagement = plugins.inferenceManagement;
     this.inference = plugins.inference;
 
     if (!this.config.enabled) {
@@ -450,7 +450,7 @@ export class AlertZeroPlugin implements Plugin<
               enumerateSpaceIds(core.savedObjects.createInternalRepository(['space'])),
             // security_solution registers after this plugin starts; read lazily.
             getWorkflowInstaller: () => this.threatIntelSupplyWorkflowInstaller,
-            getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
+            getInferenceManagement: () => this.inferenceManagement,
             getInference: () => plugins.inference,
             getUiSettingsClient: (request) =>
               core.uiSettings.asScopedToClient(core.savedObjects.getScopedClient(request)),
@@ -471,7 +471,7 @@ export class AlertZeroPlugin implements Plugin<
         const client = await plugins.workflowsExtensions.getClient(request);
         await installRegisteredWorkerForRequest(client.managedWorkflows, registration, options);
       },
-      createGetWorkerBlockingReasons(plugins.searchInferenceEndpoints, this.logger.get('workers')),
+      createGetWorkerBlockingReasons(plugins.inferenceManagement, this.logger.get('workers')),
       this.threatIntelSupplyService
     );
 
@@ -526,7 +526,7 @@ export class AlertZeroPlugin implements Plugin<
     const core = this.requireCoreStart();
     const outcome = await resolveScopedModel({
       inference: this.inference,
-      searchInferenceEndpoints: this.searchInferenceEndpoints,
+      inferenceManagement: this.inferenceManagement,
       featureId: ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
       request,
       uiSettingsClient: core.uiSettings.asScopedToClient(

@@ -9,14 +9,14 @@ import type { KibanaRequest } from '@kbn/core/server';
 import type { InferenceConnector } from '@kbn/inference-common';
 import { InferenceConnectorType } from '@kbn/inference-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 
 import { resolveConnectorId } from './resolve_connector_id';
 
 describe('resolveConnectorId', () => {
   let mockInferencePlugin: jest.Mocked<InferenceServerStart>;
   let mockKibanaRequest: jest.Mocked<KibanaRequest>;
-  let mockSearchInferenceEndpoints: jest.Mocked<SearchInferenceEndpointsPluginStart>;
+  let mockInferenceManagement: jest.Mocked<InferenceManagementPluginStart>;
 
   const createMockConnector = (partial: Partial<InferenceConnector>): InferenceConnector => ({
     type: InferenceConnectorType.OpenAI,
@@ -40,7 +40,7 @@ describe('resolveConnectorId', () => {
       getConnectorById: jest.fn(),
     } as any;
 
-    mockSearchInferenceEndpoints = {
+    mockInferenceManagement = {
       features: {} as any,
       endpoints: {
         getForFeature: jest.fn(),
@@ -82,10 +82,10 @@ describe('resolveConnectorId', () => {
       expect(mockInferencePlugin.getDefaultConnector).toHaveBeenCalledWith(mockKibanaRequest);
     });
 
-    describe('when searchInferenceEndpoints and featureId are provided', () => {
+    describe('when inferenceManagement and featureId are provided', () => {
       it('should use the first feature endpoint when available', async () => {
         const featureConnectorId = 'feature-connector-id';
-        (mockSearchInferenceEndpoints.endpoints.getForFeature as jest.Mock).mockResolvedValue({
+        (mockInferenceManagement.endpoints.getForFeature as jest.Mock).mockResolvedValue({
           endpoints: [
             createMockConnector({ connectorId: featureConnectorId }),
             createMockConnector({ connectorId: 'second-connector-id' }),
@@ -96,10 +96,10 @@ describe('resolveConnectorId', () => {
 
         const result = await resolveConnectorId(undefined, mockInferencePlugin, mockKibanaRequest, {
           featureId: 'ai.prompt',
-          searchInferenceEndpoints: mockSearchInferenceEndpoints,
+          inferenceManagement: mockInferenceManagement,
         });
 
-        expect(mockSearchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledWith(
+        expect(mockInferenceManagement.endpoints.getForFeature).toHaveBeenCalledWith(
           'ai.prompt',
           mockKibanaRequest
         );
@@ -109,7 +109,7 @@ describe('resolveConnectorId', () => {
 
       it('should fall back to getDefaultConnector when feature returns no endpoints', async () => {
         const defaultConnectorId = 'default-connector-id';
-        (mockSearchInferenceEndpoints.endpoints.getForFeature as jest.Mock).mockResolvedValue({
+        (mockInferenceManagement.endpoints.getForFeature as jest.Mock).mockResolvedValue({
           endpoints: [],
           warnings: [],
           soEntryFound: false,
@@ -120,10 +120,10 @@ describe('resolveConnectorId', () => {
 
         const result = await resolveConnectorId(undefined, mockInferencePlugin, mockKibanaRequest, {
           featureId: 'ai.prompt',
-          searchInferenceEndpoints: mockSearchInferenceEndpoints,
+          inferenceManagement: mockInferenceManagement,
         });
 
-        expect(mockSearchInferenceEndpoints.endpoints.getForFeature).toHaveBeenCalledWith(
+        expect(mockInferenceManagement.endpoints.getForFeature).toHaveBeenCalledWith(
           'ai.prompt',
           mockKibanaRequest
         );
@@ -141,7 +141,7 @@ describe('resolveConnectorId', () => {
           featureId: 'ai.prompt',
         });
 
-        expect(mockSearchInferenceEndpoints.endpoints.getForFeature).not.toHaveBeenCalled();
+        expect(mockInferenceManagement.endpoints.getForFeature).not.toHaveBeenCalled();
         expect(mockInferencePlugin.getDefaultConnector).toHaveBeenCalledWith(mockKibanaRequest);
         expect(result).toBe(defaultConnectorId);
       });

@@ -30,7 +30,7 @@
       "logsDataAccess",
       "spaces",
       "llmTasks",
-      "searchInferenceEndpoints"
+      "inferenceManagement"
     ],
     "optionalPlugins": ["cloud", "agentBuilder"],
     "requiredBundles": ["kibanaReact", "esqlDataGrid", "esUiShared"],

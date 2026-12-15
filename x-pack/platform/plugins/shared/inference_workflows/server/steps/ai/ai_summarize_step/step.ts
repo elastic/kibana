@@ -23,13 +23,13 @@ export const aiSummarizeStepDefinition = (coreSetup: CoreSetup<InferenceWorkflow
   createServerStepDefinition({
     ...AiSummarizeStepCommonDefinition,
     handler: async (context) => {
-      const [, { inference, searchInferenceEndpoints }] = await coreSetup.getStartServices();
+      const [, { inference, inferenceManagement }] = await coreSetup.getStartServices();
 
       const resolvedConnectorId = await resolveConnectorId(
         context.config['connector-id'],
         inference,
         context.contextManager.getFakeRequest(),
-        { featureId: AI_SUMMARIZE_FEATURE_ID, searchInferenceEndpoints }
+        { featureId: AI_SUMMARIZE_FEATURE_ID, inferenceManagement }
       );
 
       const chatModel = await inference.getChatModel({

@@ -39,7 +39,7 @@
     "@kbn/core-application-common",
     "@kbn/i18n",
     "@kbn/features-plugin",
-    "@kbn/search-inference-endpoints",
+    "@kbn/inference-management",
     "@kbn/fields-metadata-plugin",
     "@kbn/task-manager-plugin",
     "@kbn/logging",

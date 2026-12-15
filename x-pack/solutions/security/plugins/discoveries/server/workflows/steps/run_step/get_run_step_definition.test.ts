@@ -295,7 +295,7 @@ describe('getRunStepDefinition', () => {
         inference: undefined,
         logger: mockLogger,
         request: { headers: {} },
-        searchInferenceEndpoints: undefined,
+        inferenceManagement: undefined,
         uiSettingsClient: mockUiSettingsClient,
       });
     });

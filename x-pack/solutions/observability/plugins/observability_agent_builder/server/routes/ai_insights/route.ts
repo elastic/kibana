@@ -133,11 +133,11 @@ export function getObservabilityAgentBuilderAiInsightsRouteRepository(): ServerR
     handler: async ({ core, plugins, dataRegistry, logger, request, params, response }) => {
       const { alertId } = params.body;
       const [, startDeps] = await core.getStartServices();
-      const { inference, ruleRegistry, searchInferenceEndpoints } = startDeps;
+      const { inference, ruleRegistry, inferenceManagement } = startDeps;
 
       try {
         const { connectorId, connector } = await resolveConnectorForFeature({
-          searchInferenceEndpoints,
+          inferenceManagement,
           featureId: OBSERVABILITY_AI_INSIGHTS_SUBFEATURE_ID,
           request,
           logger,
@@ -202,11 +202,11 @@ export function getObservabilityAgentBuilderAiInsightsRouteRepository(): ServerR
       const { errorId, serviceName, start, end, environment = '' } = params.body;
 
       const [, startDeps] = await core.getStartServices();
-      const { inference, searchInferenceEndpoints } = startDeps;
+      const { inference, inferenceManagement } = startDeps;
 
       try {
         const { connectorId, connector } = await resolveConnectorForFeature({
-          searchInferenceEndpoints,
+          inferenceManagement,
           featureId: OBSERVABILITY_AI_INSIGHTS_SUBFEATURE_ID,
           request,
           logger,
@@ -281,10 +281,10 @@ export function getObservabilityAgentBuilderAiInsightsRouteRepository(): ServerR
 
       try {
         const [coreStart, startDeps] = await core.getStartServices();
-        const { inference, searchInferenceEndpoints } = startDeps;
+        const { inference, inferenceManagement } = startDeps;
 
         const { connectorId, connector } = await resolveConnectorForFeature({
-          searchInferenceEndpoints,
+          inferenceManagement,
           featureId: OBSERVABILITY_AI_INSIGHTS_SUBFEATURE_ID,
           request,
           logger,

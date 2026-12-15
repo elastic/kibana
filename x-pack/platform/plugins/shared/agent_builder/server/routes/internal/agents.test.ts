@@ -105,7 +105,7 @@ describe('registerInternalAgentRoutes', () => {
       getStartServices: jest.fn().mockResolvedValue([
         {},
         {
-          searchInferenceEndpoints: { endpoints: { getForFeature: mockGetForFeature } },
+          inferenceManagement: { endpoints: { getForFeature: mockGetForFeature } },
           inference: { resolveFeatureConnector: mockResolveFeatureConnector },
         },
       ]),

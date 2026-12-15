@@ -7,7 +7,7 @@
 
 import type { CloudSetup, CloudStart } from '@kbn/cloud-plugin/public';
 import type { ConsolePluginStart } from '@kbn/console-plugin/public';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/public';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/public';
 import type { ManagementSetup, ManagementStart } from '@kbn/management-plugin/public';
 import type { SecurityPluginStart } from '@kbn/security-plugin/public';
 import type { NavigationPublicPluginStart } from '@kbn/navigation-plugin/public';
@@ -32,7 +32,7 @@ export interface ServerlessSearchPluginSetupDependencies {
 export interface ServerlessSearchPluginStartDependencies {
   cloud: CloudStart;
   console: ConsolePluginStart;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  inferenceManagement?: InferenceManagementPluginStart;
   management: ManagementStart;
   navigation: NavigationPublicPluginStart;
   security: SecurityPluginStart;

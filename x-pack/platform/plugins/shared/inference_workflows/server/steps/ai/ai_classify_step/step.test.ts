@@ -207,7 +207,7 @@ describe('aiClassifyStepDefinition', () => {
         'test-connector-id',
         mockInference,
         expect.any(Object),
-        { featureId: 'ai_classify', searchInferenceEndpoints: undefined }
+        { featureId: 'ai_classify', inferenceManagement: undefined }
       );
       expect(mockInference.getChatModel).toHaveBeenCalledWith({
         connectorId: 'resolved-connector-id',
@@ -490,7 +490,7 @@ describe('aiClassifyStepDefinition', () => {
         'test-connector-id',
         mockInference,
         expect.any(Object),
-        { featureId: 'ai_classify', searchInferenceEndpoints: undefined }
+        { featureId: 'ai_classify', inferenceManagement: undefined }
       );
     });
 
@@ -504,7 +504,7 @@ describe('aiClassifyStepDefinition', () => {
         undefined,
         mockInference,
         expect.any(Object),
-        { featureId: 'ai_classify', searchInferenceEndpoints: undefined }
+        { featureId: 'ai_classify', inferenceManagement: undefined }
       );
     });
 
@@ -620,7 +620,7 @@ describe('aiClassifyStepDefinition', () => {
         'test-connector-id',
         mockInference,
         fakeRequest,
-        { featureId: 'ai_classify', searchInferenceEndpoints: undefined }
+        { featureId: 'ai_classify', inferenceManagement: undefined }
       );
       expect(mockInference.getChatModel).toHaveBeenCalledWith(
         expect.objectContaining({

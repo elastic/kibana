@@ -14,7 +14,7 @@ import type {
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import { SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID } from '@kbn/alertzero-common';
 import {
   THREAT_INTEL_ATTRIBUTE_ALERTS_WORKFLOW_ID,
@@ -113,7 +113,7 @@ describe('ThreatIntelSupplyService', () => {
     spaceIds: string[] = [SPACE_A, SPACE_B],
     opts?: {
       withInstaller?: boolean;
-      searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+      inferenceManagement?: InferenceManagementPluginStart;
     }
   ) =>
     new ThreatIntelSupplyService({
@@ -123,7 +123,7 @@ describe('ThreatIntelSupplyService', () => {
       getEsClient: async () => esClient,
       enumerateSpaceIds: async () => spaceIds,
       getWorkflowInstaller: opts?.withInstaller === false ? undefined : () => ensureInstaller,
-      getSearchInferenceEndpoints: () => opts?.searchInferenceEndpoints,
+      getInferenceManagement: () => opts?.inferenceManagement,
       getInference: () => ({ getDefaultConnector: jest.fn() }) as unknown as InferenceServerStart,
       getUiSettingsClient: () => ({ get: jest.fn() }) as unknown as IUiSettingsClient,
     });
@@ -531,17 +531,17 @@ describe('ThreatIntelSupplyService', () => {
   it('reports where each Hunt model tier gets its model alongside the workflows', async () => {
     seedAllTiWorkflows(true);
     huntEnabledBySpace.set(SPACE_A, true);
-    const searchInferenceEndpoints = {
+    const inferenceManagement = {
       endpoints: {
         getForFeature: jest.fn().mockResolvedValue({
           endpoints: [{ connectorId: 'opus', isRecommended: true }],
           soEntryFound: false,
         }),
       },
-    } as unknown as SearchInferenceEndpointsPluginStart;
+    } as unknown as InferenceManagementPluginStart;
 
     const status = await createService([SPACE_A, SPACE_B], {
-      searchInferenceEndpoints,
+      inferenceManagement,
     }).getSupplyStatus(SPACE_A, request);
 
     expect(status.modelTiers).toEqual([
@@ -551,14 +551,14 @@ describe('ThreatIntelSupplyService', () => {
   });
 
   it('keeps the hard gate open when a model tier is unavailable', async () => {
-    const searchInferenceEndpoints = {
+    const inferenceManagement = {
       endpoints: {
         getForFeature: jest.fn().mockResolvedValue({ endpoints: [], soEntryFound: false }),
       },
-    } as unknown as SearchInferenceEndpointsPluginStart;
+    } as unknown as InferenceManagementPluginStart;
 
     const status = await createService([SPACE_A, SPACE_B], {
-      searchInferenceEndpoints,
+      inferenceManagement,
     }).getSupplyStatus(SPACE_A, request);
 
     expect(status.modelTiers.every(({ state }) => state === 'unavailable')).toBe(true);

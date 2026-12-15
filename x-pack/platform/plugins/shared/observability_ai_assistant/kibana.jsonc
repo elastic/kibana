@@ -19,7 +19,7 @@
       "inference",
       "llmTasks",
       "productDocBase",
-      "searchInferenceEndpoints"
+      "inferenceManagement"
     ],
     "optionalPlugins": [
       "cloud",

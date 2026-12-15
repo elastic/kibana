@@ -151,7 +151,7 @@ export class StreamsPlugin implements Plugin<
     );
 
     registerSuggestionsInferenceFeatures(
-      plugins.searchInferenceEndpoints,
+      plugins.inferenceManagement,
       this.logger.get('inference-features')
     );
 
@@ -581,7 +581,7 @@ export class StreamsPlugin implements Plugin<
       this.server.encryptedSavedObjects = plugins.encryptedSavedObjects;
       this.server.inference = plugins.inference;
       this.server.licensing = plugins.licensing;
-      this.server.searchInferenceEndpoints = plugins.searchInferenceEndpoints;
+      this.server.inferenceManagement = plugins.inferenceManagement;
       this.server.spaces = plugins.spaces;
       this.server.workflowsExtensions = plugins.workflowsExtensions;
       this.server.agentBuilder = plugins.agentBuilder;

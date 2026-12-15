@@ -8,16 +8,16 @@
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
-} from '@kbn/search-inference-endpoints/server';
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
+} from '@kbn/inference-management/server';
 
 export interface InferenceWorkflowsSetupDeps {
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup;
+  inferenceManagement: InferenceManagementPluginSetup;
 }
 
 export interface InferenceWorkflowsStartDeps {
   inference: InferenceServerStart;
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart;
+  inferenceManagement: InferenceManagementPluginStart;
 }

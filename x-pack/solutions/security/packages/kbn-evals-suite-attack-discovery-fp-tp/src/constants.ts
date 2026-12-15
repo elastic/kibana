@@ -14,7 +14,7 @@
  *   - the managed FP/TP analysis workflow id (@kbn/workflows/managed, #19282)
  *   - ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID (@kbn/alertzero-common)
  *   - the workflows_management and agent_builder public API versions
- *   - APIRoutes.GET/PUT_INFERENCE_SETTINGS (search_inference_endpoints common)
+ *   - APIRoutes.GET/PUT_INFERENCE_SETTINGS (inference_management common)
  */
 
 export const FP_TP_MANAGED_WORKFLOW_ID = 'system-security-attack-discovery-fp-tp-analysis';

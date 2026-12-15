@@ -302,7 +302,7 @@ dependsOn:
   - '@kbn/shared-ux-ai-components'
   - '@kbn/shared-ux-markdown'
   - '@kbn/controls-schemas'
-  - '@kbn/search-inference-endpoints'
+  - '@kbn/inference-management'
   - '@kbn/evals-plugin'
   - '@kbn/shared-ux-column-presets'
   - '@kbn/core-overlays-browser'

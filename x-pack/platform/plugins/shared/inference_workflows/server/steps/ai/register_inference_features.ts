@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SearchInferenceEndpointsPluginSetup } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginSetup } from '@kbn/inference-management/server';
 import {
   AI_CLASSIFY_FEATURE_ID,
   AI_PROMPT_FEATURE_ID,
@@ -22,10 +22,8 @@ export {
   WORKFLOWS_AI_RECOMMENDED_ENDPOINTS,
 } from './ai_feature_ids';
 
-export const registerInferenceFeatures = (
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginSetup
-) => {
-  searchInferenceEndpoints.features.register({
+export const registerInferenceFeatures = (inferenceManagement: InferenceManagementPluginSetup) => {
+  inferenceManagement.features.register({
     featureId: WORKFLOWS_AI_PARENT_FEATURE_ID,
     featureName: 'Workflows AI',
     featureDescription: 'AI models used for Workflows AI steps',
@@ -33,7 +31,7 @@ export const registerInferenceFeatures = (
     recommendedEndpoints: [],
   });
 
-  searchInferenceEndpoints.features.register({
+  inferenceManagement.features.register({
     parentFeatureId: WORKFLOWS_AI_PARENT_FEATURE_ID,
     featureId: AI_PROMPT_FEATURE_ID,
     featureName: 'AI Prompt step',
@@ -42,7 +40,7 @@ export const registerInferenceFeatures = (
     recommendedEndpoints: WORKFLOWS_AI_RECOMMENDED_ENDPOINTS,
   });
 
-  searchInferenceEndpoints.features.register({
+  inferenceManagement.features.register({
     parentFeatureId: WORKFLOWS_AI_PARENT_FEATURE_ID,
     featureId: AI_SUMMARIZE_FEATURE_ID,
     featureName: 'AI Summarize step',
@@ -51,7 +49,7 @@ export const registerInferenceFeatures = (
     recommendedEndpoints: WORKFLOWS_AI_RECOMMENDED_ENDPOINTS,
   });
 
-  searchInferenceEndpoints.features.register({
+  inferenceManagement.features.register({
     parentFeatureId: WORKFLOWS_AI_PARENT_FEATURE_ID,
     featureId: AI_CLASSIFY_FEATURE_ID,
     featureName: 'AI Classify step',

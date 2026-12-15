@@ -7,11 +7,11 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 
 export interface ResolveConnectorIdOptions {
   featureId?: string;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  inferenceManagement?: InferenceManagementPluginStart;
 }
 
 export async function resolveConnectorId(
@@ -21,8 +21,8 @@ export async function resolveConnectorId(
   options?: ResolveConnectorIdOptions
 ): Promise<string> {
   if (!nameOrId) {
-    if (options?.featureId && options?.searchInferenceEndpoints) {
-      const { endpoints } = await options.searchInferenceEndpoints.endpoints.getForFeature(
+    if (options?.featureId && options?.inferenceManagement) {
+      const { endpoints } = await options.inferenceManagement.endpoints.getForFeature(
         options.featureId,
         kibanaRequest
       );

@@ -13,7 +13,7 @@ import type {
 } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import { SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID } from '@kbn/alertzero-common';
 import {
   THREAT_INTEL_ATTRIBUTE_ALERTS_WORKFLOW_ID,
@@ -56,7 +56,7 @@ export interface ThreatIntelSupplyServiceDeps {
    */
   getWorkflowInstaller?: () => ThreatIntelSupplyWorkflowInstaller | undefined;
   /** Model-tier registry, for reporting where each Hunt tier gets its model. Optional plugin. */
-  getSearchInferenceEndpoints?: () => SearchInferenceEndpointsPluginStart | undefined;
+  getInferenceManagement?: () => InferenceManagementPluginStart | undefined;
   /** The inference plugin is optional; this returns undefined without it, and every tier then reads unavailable. */
   getInference: () => InferenceServerStart | undefined;
   /** The requesting user's space-scoped settings, for the deployment default connector. */
@@ -250,7 +250,7 @@ export class ThreatIntelSupplyService {
       this.evaluateHardGate(request),
       evaluateHuntModelTiers({
         inference: this.deps.getInference(),
-        searchInferenceEndpoints: this.deps.getSearchInferenceEndpoints?.(),
+        inferenceManagement: this.deps.getInferenceManagement?.(),
         uiSettingsClient: this.deps.getUiSettingsClient(request),
         request,
         logger: this.deps.logger,

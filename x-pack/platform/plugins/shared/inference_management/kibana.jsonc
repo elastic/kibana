@@ -1,0 +1,34 @@
+{
+  "type": "plugin",
+  "id": "@kbn/inference-management",
+  "owner": "@elastic/search-ml-ux",
+  "group": "platform",
+  "visibility": "shared",
+  "plugin": {
+    "id": "inferenceManagement",
+    "server": true,
+    "browser": true,
+    "configPath": [
+      "xpack",
+      "searchInferenceEndpoints"
+    ],
+    "requiredPlugins": [
+      "features",
+      "inference",
+      "licensing",
+      "management",
+      "share",
+    ],
+    "optionalPlugins": [
+      "cloud",
+      "cloudConnect",
+      "console",
+      "serverless",
+      "usageCollection",
+    ],
+    "requiredBundles": [
+      "kibanaReact",
+      "esUiShared"
+    ]
+  }
+}

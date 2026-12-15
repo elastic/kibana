@@ -24,7 +24,7 @@ export const registerAssessRelevanceRoute = ({
   router,
   logger,
   getInference,
-  getSearchInferenceEndpoints,
+  getInferenceManagement,
 }: RouteRegistrationDeps): void => {
   router.versioned
     .post({
@@ -51,7 +51,7 @@ export const registerAssessRelevanceRoute = ({
 
         const modelOutcome = await resolveScopedModel({
           inference: getInference(),
-          searchInferenceEndpoints: getSearchInferenceEndpoints(),
+          inferenceManagement: getInferenceManagement(),
           request,
           uiSettingsClient: core.uiSettings.client,
           featureId: ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,

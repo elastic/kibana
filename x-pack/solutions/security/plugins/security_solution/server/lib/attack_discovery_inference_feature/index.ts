@@ -6,7 +6,7 @@
  */
 
 import { ALERTZERO_FRONTIER_RECOMMENDED_ENDPOINTS } from '@kbn/alertzero-common';
-import type { InferenceFeatureConfig } from '@kbn/search-inference-endpoints/server';
+import type { InferenceFeatureConfig } from '@kbn/inference-management/server';
 
 /**
  * Returns the Attack Discovery Model Settings feature, which recommends the same frontier-class

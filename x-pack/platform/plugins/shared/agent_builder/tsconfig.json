@@ -137,7 +137,7 @@
     "@kbn/app-header",
     "@kbn/fs",
     "@kbn/react-hooks",
-    "@kbn/search-inference-endpoints",
+    "@kbn/inference-management",
     "@kbn/response-ops-oauth-hooks",
     "@kbn/connector-specs",
     "@kbn/security-plugin-types-public",

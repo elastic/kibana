@@ -131,7 +131,7 @@ export const registerExplainErrorRoute = (
       const signal = getRequestAbortedSignal(request.events.aborted$);
       try {
         const { queryString, errorMessage } = request.body;
-        const [, { inference, searchInferenceEndpoints }] = await getStartServices();
+        const [, { inference, inferenceManagement }] = await getStartServices();
 
         if (!inference) {
           return inferenceUnavailableResponse(response);
@@ -140,7 +140,7 @@ export const registerExplainErrorRoute = (
         const chatModel = await getChatModelForRequest({
           inference,
           request,
-          searchInferenceEndpoints,
+          inferenceManagement,
         });
 
         if (!chatModel) {

@@ -12,7 +12,7 @@ import type { AgentService } from '@kbn/fleet-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { ActionCatalogClient, ProposalsPluginStart } from '@kbn/proposals-plugin/server';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/inference-management/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
@@ -43,7 +43,7 @@ export interface WorkerServerContext {
   getConversations: () => AgentBuilderPluginStart['conversations'];
   getProposalsPlugin: () => ProposalsPluginStart;
   getInference: () => InferenceServerStart | undefined;
-  getSearchInferenceEndpoints: () => SearchInferenceEndpointsPluginStart | undefined;
+  getInferenceManagement: () => InferenceManagementPluginStart | undefined;
   getMitreDataClient: () => MitreAttackDataClient | undefined;
   getFleetAgentService: () => AgentService | undefined;
   getTaskManager: () => TaskManagerStartContract;

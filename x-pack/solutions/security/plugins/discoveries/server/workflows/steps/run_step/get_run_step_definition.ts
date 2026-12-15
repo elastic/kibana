@@ -113,7 +113,7 @@ export const getRunStepDefinition = ({
               inference: pluginsStart.inference,
               logger,
               request,
-              searchInferenceEndpoints: pluginsStart.searchInferenceEndpoints,
+              inferenceManagement: pluginsStart.inferenceManagement,
               uiSettingsClient,
             });
 

@@ -15,7 +15,7 @@ export interface EsqlServerPluginSetup {
   getExtensionsRegistry: () => ESQLExtensionsRegistry;
 }
 
-// Should be SearchInferenceEndpointsPluginStart from @kbn/search-inference-endpoints/server but I cant use it due to circular dependency.
+// Should be InferenceManagementPluginStart from @kbn/inference-management/server but I cant use it due to circular dependency.
 export interface FastInferenceEndpointsProvider {
   endpoints: {
     getForFeature: (
@@ -28,5 +28,5 @@ export interface FastInferenceEndpointsProvider {
 export interface EsqlServerPluginStart {
   inference?: InferenceServerStart;
   actions: ActionsPluginStart;
-  searchInferenceEndpoints?: FastInferenceEndpointsProvider;
+  inferenceManagement?: FastInferenceEndpointsProvider;
 }

@@ -27,7 +27,7 @@
       "elasticAssistant",
       "inference",
       "ruleRegistry",
-      "searchInferenceEndpoints",
+      "inferenceManagement",
       "spaces",
       "workflowsManagement"
     ],
