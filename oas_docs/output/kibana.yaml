@@ -24135,7 +24135,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Fully replaces a case template. Every accepted update creates a new template version; previous versions stay retrievable with the `version` query parameter of the get template API, and cases keep the version they were created with. You must have the "Manage templates" sub-privilege for the Cases feature of the owning solution. Set `dry_run=true` to run the full validation without writing. Requires the Cases feature to be enabled in the space.
+        Fully replaces a case template. Optional attributes that you omit, such as `description` and `tags`, are cleared rather than kept, so send them on every request. Every accepted update creates a new template version; previous versions stay retrievable with the `version` query parameter of the get template API, and cases keep the version they were created with. You must have the "Manage templates" sub-privilege for the Cases feature of the owning solution. Set `dry_run=true` to run the full validation without writing. Requires the Cases feature to be enabled in the space.
       operationId: updateCaseTemplateDefaultSpace
       parameters:
         - $ref: '#/components/parameters/Cases_template_id'
@@ -165708,9 +165708,11 @@ components:
           maxLength: 1000
           type: string
         definition:
-          description: The parsed template definition.
+          description: |
+            The parsed template definition. This is derived, read-only output rebuilt from the stored YAML: keys appear in schema order rather than the order you wrote them, keys the schema does not recognize are omitted, and defaults are filled in (for example `type: keyword` on fields and `combine: all` on `show_when` conditions). Treat `definitionString` as the source of truth when storing or diffing a template.
         definitionString:
-          description: The raw YAML definition string.
+          description: |
+            The raw YAML definition string, exactly as stored. Send it back unchanged as `definitionString` (or `definition`) when creating or replacing a template.
           maxLength: 30000
           type: string
         deletedAt:
@@ -165802,7 +165804,7 @@ components:
       properties:
         definition:
           description: |
-            The template definition as a YAML string: case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`. Observable extraction (`settings.extractObservables`) is available only for Security templates. For Stack and Observability templates, setting it to `true` returns a 400 error. An update that keeps an already stored `true` for the same owner is accepted.
+            The template definition, either as a YAML string or as an object (the shape GET returns as `definition`). Keys the schema does not recognize are rejected with a `400`. The definition is: case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`. Observable extraction (`settings.extractObservables`) is available only for Security templates. For Stack and Observability templates, setting it to `true` returns a 400 error. An update that keeps an already stored `true` for the same owner is accepted.
           example: |
             name: Security incident
             severity: high
@@ -165816,6 +165818,14 @@ components:
                   options: [low, medium, high]
                   default: medium
               - $ref: risk_score
+          oneOf:
+            - maxLength: 30000
+              type: string
+            - additionalProperties: true
+              type: object
+        definitionString:
+          description: |
+            The template definition as a YAML string, the same value GET returns as `definitionString`. Exactly one of `definition` or `definitionString` is required; sending both, or neither, returns a `400`.
           maxLength: 30000
           type: string
         description:
@@ -165838,7 +165848,6 @@ components:
           $ref: '#/components/schemas/Cases_template_tags'
       required:
         - owner
-        - definition
       title: Template write request
       type: object
     Cases_templates:
