@@ -83,10 +83,10 @@ The Tenable Security Center connector exposes the following actions:
 ### Investigate hosts and vulnerabilities [tenable-sc-investigate]
 
 `searchAssets`
-:   Find hosts by IP address or by DNS host name, optionally limited to repositories. `ip` takes one address, a range such as `10.0.0.1-10.0.0.9`, a CIDR block, or a comma-separated list. A search by `ip` alone returns host inventory rows (`lookup` is `hosts`). A search with `hostname` returns per-host vulnerability summary rows with severity counts (`lookup` is `analysis`), because the host inventory has no host name filter.
+:   Find hosts by IP address or by DNS host name, optionally limited to repositories. `ip` takes one address, a range such as `10.0.0.1-10.0.0.9`, a CIDR block, or a comma-separated list. A search by `ip` alone returns host inventory rows (`lookup` is `hosts`). A search with `hostname` returns per-host vulnerability summary rows with severity counts (`lookup` is `analysis`), and only for hosts that have at least one finding in the user's repositories.
 
 `searchVulnerabilities`
-:   Search vulnerability findings by CVE id, plugin id, IP address, DNS name, asset list, or scan result, and narrow them by severity, exploit availability, and repositories. Give at least one of `cveId`, `pluginId`, `ip`, `dnsName`, `assetListId`, or `scanResultId`. The filters combine with AND. Set `includeFixed` to `true` to read fixed findings instead of current ones, or set `scanResultId` to read the findings of one scan run once its import has finished; the two can't be combined. Findings covered by an accept-risk rule are left out. Each finding carries host and plugin detail and is about 3 KB, so a page holds at most 20 findings.
+:   Search vulnerability findings by CVE id, plugin id, IP address, DNS name, asset list, or scan result, and narrow them by severity, exploit availability, and repositories. Give at least one of `cveId`, `pluginId`, `ip`, `dnsName`, `assetListId`, or `scanResultId`. The filters combine with AND. Set `includeFixed` to `true` to read fixed findings instead of current ones. Set `scanResultId` to read the findings of one scan run once its import has finished. You can't combine `includeFixed` and `scanResultId`. Findings covered by an accept-risk rule are left out. Each finding carries host and plugin detail. For the page size, refer to [Behavior of the actions](#tenable-sc-action-behavior).
 
 `getPlugin`
 :   Get one plugin (vulnerability check) by id: name, family, description, synopsis, solution, risk factor, CVSS v3 and v4 base scores, VPR and EPSS scores, exploit availability, publication dates, and cross-references such as CVE ids.
@@ -136,7 +136,7 @@ The Tenable Security Center connector exposes the following actions:
 * **Pagination.** `searchAssets`, `searchVulnerabilities`, and `listAcceptRiskRules` return one page per call. `limit` sets the page size, from 1 to 1,000, and defaults to 50. For `searchVulnerabilities` it's from 1 to 20 and defaults to 20, a connector cap that keeps a page small enough for an agent. `startOffset` sets the first row, starting at 0. For the next page, pass the previous `startOffset` plus `returnedRecords`, until you reach `totalRecords`. Security Center returns `totalRecords` as a numeric string. `listRepositories`, `listAssetLists`, `listScans`, `listScanners`, and `listScanZones` return the whole list in one answer.
 * **Errors.** When Security Center refuses a call, the action fails with the HTTP status and the message Security Center returned, for example `Login denied.` for keys that are wrong or turned off.
 
-### Workflow examples [tenable-sc-workflow-examples]
+## Workflow examples [tenable-sc-workflow-examples]
 
 Check whether a host is vulnerable to a CVE, then read the plugin of the first finding:
 
