@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { PAGE_MIN_VITAL_SAMPLES, assessCoreWebVitals, hasEnoughSamples } from './page_assessment';
+import {
+  PAGE_MIN_VITAL_SAMPLES,
+  assessCoreWebVitals,
+  hasEnoughSamples,
+  passingDistance,
+} from './page_assessment';
 
 const page = (overrides = {}) => ({
   lcpP75Ms: 2000,
@@ -62,5 +67,33 @@ describe('hasEnoughSamples', () => {
     expect(hasEnoughSamples(PAGE_MIN_VITAL_SAMPLES)).toBe(true);
     expect(hasEnoughSamples(PAGE_MIN_VITAL_SAMPLES - 1)).toBe(false);
     expect(hasEnoughSamples(null)).toBe(false);
+  });
+});
+
+describe('passingDistance', () => {
+  it('is the worst rated vital over its good limit: above 1 fails', () => {
+    // LCP 3 s over 2.5 s is further from passing than INP 220 ms over 200 ms
+    expect(passingDistance(page({ lcpP75Ms: 3000, inpP75Ms: 220 }))).toBeCloseTo(1.2);
+    expect(passingDistance(page({ lcpP75Ms: 2000, inpP75Ms: 100, clsP75: 0.05 }))).toBeCloseTo(0.8);
+  });
+
+  it('leaves out a vital with too few measurements', () => {
+    expect(
+      passingDistance(page({ lcpP75Ms: 2000, inpP75Ms: 900, inpSamples: 1, clsP75: 0.05 }))
+    ).toBeCloseTo(0.8);
+  });
+
+  it('ranks a page that cannot be rated below every rated one', () => {
+    expect(passingDistance(page({ lcpSamples: 1, inpSamples: 1, clsSamples: 1 }))).toBe(-1);
+    expect(
+      passingDistance({
+        lcpP75Ms: null,
+        inpP75Ms: null,
+        clsP75: null,
+        lcpSamples: null,
+        inpSamples: null,
+        clsSamples: null,
+      })
+    ).toBe(-2);
   });
 });

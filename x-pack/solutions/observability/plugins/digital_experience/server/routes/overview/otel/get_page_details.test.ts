@@ -6,12 +6,12 @@
  */
 
 import { LOCAL_INDICES } from '../../../../common/indices';
+import { summaryPageOf } from '../../../../common/sessions';
 import {
   filtersOfPage,
   getPageDetails,
   pageSessionsSearch,
   pageVitalsSearch,
-  summaryPageOf,
   toPageSegments,
   toPageSessions,
 } from './get_page_details';

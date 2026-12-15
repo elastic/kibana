@@ -143,8 +143,13 @@ export interface EntryPage {
  * summaries have too (browser, OS, device, country and app version), from the most sessions.
  */
 export interface ApplicationEntryPagesResponse {
-  /** Up to `PAGE_LIST_ROWS`, with the most sessions first. */
+  /** The pages with the most sessions first. */
   entryPages: EntryPage[];
+  /**
+   * Whether every page sessions started on is listed, so a page that is not had none; otherwise it
+   * had fewer than the last one listed.
+   */
+  isComplete: boolean;
 }
 
 /**

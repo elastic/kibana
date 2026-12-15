@@ -188,6 +188,7 @@ const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
     { page: '/', sessions: 30, bounceRate: 0.4 },
     { page: '/products', sessions: 10, bounceRate: 0.1 },
   ],
+  isComplete: true,
 };
 
 const versionRow = (version: string, firstSeen: number, sessions: number): VersionRow => ({
@@ -1493,19 +1494,21 @@ describe('OtelOverview', () => {
     expect(screen.queryByTestId('digitalExperienceOverviewUsageError')).not.toBeInTheDocument();
   });
 
-  it('lists the entry pages with their sessions and bounce rate, each opening its sessions', async () => {
+  it('shows the sessions that started on each top page and their bounce rate, opening its sessions', async () => {
     renderOverview();
 
-    const panel = await screen.findByTestId('digitalExperienceOverviewEntryPages');
-    expect(await within(panel).findByTitle('/products')).toBeInTheDocument();
-    expect(within(panel).getByText('30')).toBeInTheDocument();
-    expect(within(panel).getByText('40%')).toBeInTheDocument();
-    expect(
-      within(panel).getAllByTestId('digitalExperienceOverviewEntryPageSessionsLink')[0]
-    ).toHaveAttribute('href', '/sessions');
+    const panel = await screen.findByTestId('digitalExperienceOverviewTopPages');
+    // The page's URL is named by its path in the session summaries
+    const entries = await within(panel).findByTestId('digitalExperienceTopPageEntries');
+    expect(entries).toHaveTextContent('30');
+    expect(entries).toHaveAttribute('href', '/sessions');
+    expect(within(panel).getByTestId('digitalExperienceTopPageBounceRate')).toHaveTextContent(
+      '40%'
+    );
+    expect(screen.queryByTestId('digitalExperienceOverviewEntryPages')).not.toBeInTheDocument();
   });
 
-  it('narrows the entry pages by the Overview filters', async () => {
+  it('narrows the entries of the top pages by the Overview filters', async () => {
     mockFilters({ browser: include('Chrome') });
     renderOverview();
 
@@ -1521,29 +1524,23 @@ describe('OtelOverview', () => {
     );
   });
 
-  it('shows a retryable error instead of the entry pages only', async () => {
-    let entryPagesFail = true;
+  it('keeps the top pages when their entries fail to load, without the entries', async () => {
     fetch.mockImplementation(async (endpoint: string) => {
-      if (endpoint !== ENTRY_PAGES_ENDPOINT) {
-        return respond(endpoint);
-      }
-      if (entryPagesFail) {
+      if (endpoint === ENTRY_PAGES_ENDPOINT) {
         throw new Error('Could not load the entry pages.');
       }
-      return ENTRY_PAGES_RESPONSE;
+      return respond(endpoint);
     });
     renderOverview();
 
-    expect(
-      await screen.findByTestId('digitalExperienceOverviewEntryPagesError')
-    ).toBeInTheDocument();
-    await findPageLoads('1,533');
-    expect(screen.getByTestId('digitalExperienceOverviewTopPages')).toBeInTheDocument();
-
-    entryPagesFail = false;
-    fireEvent.click(screen.getByTestId('digitalExperienceOverviewEntryPagesRetry'));
-
-    expect(await screen.findByTitle('/products')).toBeInTheDocument();
+    const panel = await screen.findByTestId('digitalExperienceOverviewTopPages');
+    expect(await within(panel).findByTitle('https://shop.example.com/')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(panel).queryByTestId('digitalExperienceTopPageEntriesLoading')
+      ).not.toBeInTheDocument()
+    );
+    expect(within(panel).queryByTestId('digitalExperienceTopPageEntries')).not.toBeInTheDocument();
   });
 
   it('lists the versions with their sessions and opens the comparison of one', async () => {

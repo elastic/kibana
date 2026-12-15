@@ -11,7 +11,7 @@ import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { CORE_WEB_VITAL, CORE_WEB_VITAL_THRESHOLDS } from '../../../../common/core_web_vitals';
 import { EVENT_WEB_VITAL, WEB_VITAL_VALUE } from '../../../../common/otel_data';
 import { PAGE_FILTER_NAMES, type OverviewFilters } from '../../../../common/overview_filters';
-import { toPagePath } from '../../../../common/sessions';
+import { summaryPageOf } from '../../../../common/sessions';
 import {
   PAGE_SEGMENT_DIMENSIONS,
   PAGE_SEGMENT_VITALS,
@@ -55,13 +55,6 @@ export const filtersOfPage = (filters: OverviewFilters, page: string): OverviewF
   ...omit(filters, PAGE_FILTER_NAMES),
   pageUrl: [{ value: page, exclude: false }],
 });
-
-/**
- * The page as the session summaries name it: a route as it is, a URL by its path, as the summaries
- * name a page without a route.
- */
-export const summaryPageOf = (page: string): string =>
-  page.includes('://') ? (toPagePath(page) ?? page) : page;
 
 /** The values of each attribute a page is broken down by: those with the most measurements. */
 export const PAGE_SEGMENT_CANDIDATES = 10;

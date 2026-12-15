@@ -801,3 +801,10 @@ export const toPagePath = (raw: string | null | undefined): string | null => {
   }
   return path === '' ? '/' : path;
 };
+
+/**
+ * A page of Top pages as the session summaries name it: a route as it is, a URL by its path, as the
+ * summaries name a page without a route.
+ */
+export const summaryPageOf = (page: string): string =>
+  page.includes('://') ? (toPagePath(page) ?? page) : page;

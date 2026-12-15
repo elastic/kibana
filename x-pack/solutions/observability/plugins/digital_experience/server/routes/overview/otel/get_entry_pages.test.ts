@@ -114,7 +114,7 @@ describe('getEntryPages', () => {
             ],
           },
         },
-        by_path: { pages: { buckets: [] } },
+        by_path: { pages: { buckets: [], sum_other_doc_count: 0 } },
       },
     });
 
@@ -123,6 +123,7 @@ describe('getEntryPages', () => {
         { page: '/', sessions: 30, bounceRate: 0.4 },
         { page: '/products/{slug}', sessions: 15, bounceRate: 0 },
       ],
+      isComplete: true,
     });
   });
 
@@ -153,6 +154,7 @@ describe('getEntryPages', () => {
         { page: '/products/jacket', sessions: 40, bounceRate: 0.1 },
         { page: '/cart', sessions: 20, bounceRate: 0.5 },
       ],
+      isComplete: true,
     });
   });
 
@@ -167,6 +169,28 @@ describe('getEntryPages', () => {
 
     await expect(getEntryPages(client, PARAMS)).resolves.toEqual({
       entryPages: [],
+      isComplete: true,
     });
+  });
+
+  it('says when pages were left out of the list', async () => {
+    const client = elasticsearchServiceMock.createElasticsearchClient();
+    client.search.mockResolvedValue({
+      took: 1,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+      hits: { total: { value: 60, relation: 'eq' }, hits: [] },
+      aggregations: {
+        by_route: {
+          pages: {
+            buckets: [{ key: '/', doc_count: 50, bounced: { doc_count: 5 } }],
+            sum_other_doc_count: 10,
+          },
+        },
+        by_path: { pages: { buckets: [] } },
+      },
+    });
+
+    await expect(getEntryPages(client, PARAMS)).resolves.toMatchObject({ isComplete: false });
   });
 });

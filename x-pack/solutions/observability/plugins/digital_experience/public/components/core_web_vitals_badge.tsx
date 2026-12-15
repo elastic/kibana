@@ -6,24 +6,25 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiToolTip } from '@elastic/eui';
+import { EuiBadge, EuiIconTip, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { PAGE_MIN_VITAL_SAMPLES, type CoreWebVitalsAssessment } from '../../common/page_assessment';
 
-export const CORE_WEB_VITALS_LABEL = i18n.translate(
-  'xpack.digitalExperience.coreWebVitals.assessmentLabel',
-  { defaultMessage: 'Core Web Vitals' }
-);
-
 const ASSESSMENTS: Record<
   CoreWebVitalsAssessment,
-  { label: string; color: 'success' | 'danger' | 'hollow'; tooltip: string }
+  {
+    label: string;
+    color: 'success' | 'danger' | 'hollow';
+    icon: { type: string; color: 'success' | 'danger' | 'subdued' };
+    tooltip: string;
+  }
 > = {
   pass: {
     label: i18n.translate('xpack.digitalExperience.coreWebVitals.pass', {
       defaultMessage: 'Passed',
     }),
     color: 'success',
+    icon: { type: 'checkCircleFill', color: 'success' },
     tooltip: i18n.translate('xpack.digitalExperience.coreWebVitals.passTooltip', {
       defaultMessage:
         'LCP, INP and CLS are good at the 75th percentile: LCP up to 2.5 s, INP up to 200 ms, CLS up to 0.1.',
@@ -34,6 +35,7 @@ const ASSESSMENTS: Record<
       defaultMessage: 'Failed',
     }),
     color: 'danger',
+    icon: { type: 'errorFill', color: 'danger' },
     tooltip: i18n.translate('xpack.digitalExperience.coreWebVitals.failTooltip', {
       defaultMessage:
         'At least one of LCP, INP and CLS is not good at the 75th percentile: LCP above 2.5 s, INP above 200 ms or CLS above 0.1.',
@@ -44,6 +46,7 @@ const ASSESSMENTS: Record<
       defaultMessage: 'Not enough data',
     }),
     color: 'hollow',
+    icon: { type: 'minusCircle', color: 'subdued' },
     tooltip: i18n.translate('xpack.digitalExperience.coreWebVitals.insufficientTooltip', {
       defaultMessage:
         'Each web vital has fewer than {count} measurements, too few to rate the page.',
@@ -55,6 +58,7 @@ const ASSESSMENTS: Record<
       defaultMessage: 'Not reported',
     }),
     color: 'hollow',
+    icon: { type: 'minusCircle', color: 'subdued' },
     tooltip: i18n.translate('xpack.digitalExperience.coreWebVitals.notReportedTooltip', {
       defaultMessage:
         'The web vitals carry the route of their page and no URL, and this app reports no route, so they cannot be attributed to the page.',
@@ -82,5 +86,27 @@ export function CoreWebVitalsBadge({
         {label}
       </EuiBadge>
     </EuiToolTip>
+  );
+}
+
+/** Whether a page passes the Core Web Vitals as an icon, for a cell that shows the vitals too. */
+export function CoreWebVitalsIcon({
+  assessment,
+  'data-test-subj': dataTestSubj,
+}: {
+  assessment: CoreWebVitalsAssessment;
+  'data-test-subj'?: string;
+}) {
+  const { label, icon, tooltip } = ASSESSMENTS[assessment];
+  return (
+    <span data-test-subj={dataTestSubj} data-assessment={assessment} css={{ display: 'flex' }}>
+      <EuiIconTip
+        type={icon.type}
+        color={icon.color}
+        title={label}
+        content={tooltip}
+        aria-label={label}
+      />
+    </span>
   );
 }

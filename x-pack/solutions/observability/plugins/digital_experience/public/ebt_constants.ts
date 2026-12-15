@@ -203,8 +203,6 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   COUNTRY_SESSIONS_LINK: 'overviewCountrySessionsLink',
   FRUSTRATION_SESSIONS_LINK: 'overviewFrustrationSessionsLink',
   ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
-  ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',
-  ENTRIES_RETRY: 'overviewEntryPagesRetry',
   VERSIONS_RETRY: 'overviewVersionsRetry',
   VERSIONS_DASHBOARD_LINK: 'overviewVersionsDashboardLink',
   PAGE_DETAILS_OPEN: 'overviewPageDetailsOpen',

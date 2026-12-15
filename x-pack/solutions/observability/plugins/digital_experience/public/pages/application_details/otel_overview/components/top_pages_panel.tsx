@@ -6,24 +6,23 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { EuiButtonIcon, EuiInMemoryTable, EuiLink, EuiToolTip } from '@elastic/eui';
+import {
+  EuiButtonIcon,
+  EuiInMemoryTable,
+  EuiLink,
+  EuiToolTip,
+  useResizeObserver,
+} from '@elastic/eui';
 import type { Criteria, EuiBasicTableColumn } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import type { CoreWebVital } from '../../../../../common/core_web_vitals';
-import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
 import type {
   OverviewFilterInclusion,
   OverviewFilters,
   OverviewSearchParams,
 } from '../../../../../common/overview_filters';
-import {
-  ASSESSMENT_ORDER,
-  PAGE_MIN_VITAL_SAMPLES,
-  assessCoreWebVitals,
-  hasEnoughSamples,
-} from '../../../../../common/page_assessment';
+import { PAGE_MIN_VITAL_SAMPLES, passingDistance } from '../../../../../common/page_assessment';
 import { toPagePath } from '../../../../../common/sessions';
 import type { TopPage } from '../../../../../common/types/usage';
 import {
@@ -42,14 +41,11 @@ import { sortedTableItems } from '../../../../utils/sorted_table_items';
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import { DataPanel } from '../../../../components/data_panel';
-import { VITAL_LABELS } from '../../../../utils/web_vitals';
-import { WebVitalValue } from '../../../../components/web_vital_badges';
 import { TruncatedCode } from '../../../../components/truncated_code';
-import {
-  CORE_WEB_VITALS_LABEL,
-  CoreWebVitalsBadge,
-} from '../../../../components/core_web_vitals_badge';
+import { CoreWebVitalsCell } from './core_web_vitals_cell';
 import { PageDetailsFlyout } from './page_details_flyout';
+import { pageEntryColumns, type PageEntries } from './page_entries';
+import { NOT_REPORTED, StackedValue, UnknownValue } from './top_page_cells';
 import { useCreateAlert } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 import { PageSloCell } from '../../../slos/application_slo_chips';
@@ -62,7 +58,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', 
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.topPages.subtitle', {
   defaultMessage:
-    'Pages with the most views in the available events: full page loads and in-app route changes, apart, with load time, web vitals (p75) and JS errors. Pages are grouped by route or, if unavailable, by URL without the query string. Select a page to filter the Overview, or expand it for its details.',
+    'Pages with the most views in the available events: full page loads and in-app route changes, apart, with load time, Core Web Vitals (p75), the sessions that started on them and JS errors. Pages are grouped by route or, if unavailable, by URL without the query string. Select a page to filter the Overview, or expand it for its details.',
 });
 
 const NO_ROUTE_NOTE = i18n.translate('xpack.digitalExperience.overview.topPages.noRouteNote', {
@@ -84,20 +80,13 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.topPages.
 
 const NO_SLOS: readonly DigitalExperienceSlo[] = [];
 
-const NOT_REPORTED = i18n.translate('xpack.digitalExperience.overview.topPages.notReported', {
-  defaultMessage:
-    'Not reported for this page: the app reports no route, and the web vitals and JS errors carry the route and no URL.',
-});
+/** Below this width the table pairs values in one column, so it fits without scrolling. */
+const COMPACT_TABLE_MAX_WIDTH = 1400;
 
-const NO_MEASUREMENTS = i18n.translate('xpack.digitalExperience.overview.topPages.noMeasurements', {
-  defaultMessage: 'No measurements of this web vital on the page.',
-});
-
-const TOO_FEW_SAMPLES = i18n.translate('xpack.digitalExperience.overview.topPages.tooFewSamples', {
-  defaultMessage:
-    'Fewer than {count} measurements, too few to show: one slow visit would decide it.',
-  values: { count: PAGE_MIN_VITAL_SAMPLES },
-});
+const PAGE_LOADS_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.overview.topPages.pageLoadsTooltip',
+  { defaultMessage: 'Full page loads, with route changes under them.' }
+);
 
 const ROUTE_CHANGES_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.overview.topPages.routeChangesTooltip',
@@ -121,16 +110,43 @@ const detailsLabel = (page: string) =>
     values: { page },
   });
 
-/** A value the page does not have, with why on hover and focus; never a zero. */
-function UnknownValue({ reason }: { reason: string }) {
-  return (
-    <EuiToolTip content={reason}>
-      <span tabIndex={0} data-test-subj="digitalExperienceTopPageUnknown">
-        <EmptyCellValue />
-      </span>
-    </EuiToolTip>
-  );
-}
+const CORE_WEB_VITALS_HEADER = i18n.translate(
+  'xpack.digitalExperience.overview.topPages.coreWebVitalsHeader',
+  { defaultMessage: 'Core Web Vitals (p75)' }
+);
+
+const CORE_WEB_VITALS_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.overview.topPages.coreWebVitalsTooltip',
+  {
+    defaultMessage:
+      'Whether the page passes, then LCP, INP and CLS at the 75th percentile, each colored by its rating. A page passes when each vital with at least {count} measurements is good. Sorted by how far the page is from passing.',
+    values: { count: PAGE_MIN_VITAL_SAMPLES },
+  }
+);
+
+/*
+ * Headers with a tooltip are made once: the table finds the column it sorts by its name, which an
+ * element made again on each render never matches, leaving the rows unsorted.
+ */
+const ROUTE_CHANGES_HEADER = (
+  <EuiToolTip content={ROUTE_CHANGES_TOOLTIP}>
+    <span tabIndex={0}>{ROUTE_CHANGES_LABEL}</span>
+  </EuiToolTip>
+);
+
+const VIEWS_HEADER = (
+  <EuiToolTip content={`${PAGE_LOADS_TOOLTIP} ${ROUTE_CHANGES_TOOLTIP}`}>
+    <span tabIndex={0}>
+      <StackedValue primary={PAGE_LOADS_LABEL} secondary={ROUTE_CHANGES_LABEL} />
+    </span>
+  </EuiToolTip>
+);
+
+const CORE_WEB_VITALS_COLUMN_HEADER = (
+  <EuiToolTip content={CORE_WEB_VITALS_TOOLTIP}>
+    <span tabIndex={0}>{CORE_WEB_VITALS_HEADER}</span>
+  </EuiToolTip>
+);
 
 const SLO_LABEL = i18n.translate('xpack.digitalExperience.overview.topPages.sloLabel', {
   defaultMessage: 'SLOs',
@@ -150,6 +166,7 @@ export function TopPagesPanel({
   onSelectPage,
   alertContext,
   detailsContext,
+  entries,
   slos = NO_SLOS,
 }: {
   pages: TopPage[];
@@ -171,13 +188,27 @@ export function TopPagesPanel({
     /** Includes each value in its filter at once: the page, and a segment of it. */
     onIncludeFilters: (values: OverviewFilterInclusion) => void;
   };
+  /** The sessions that started on each page, from the session summaries, as two more columns. */
+  entries?: PageEntries;
 }) {
   // The page whose details are open, by URL: it stays open while the rows refresh, if still listed
   const [detailsUrl, setDetailsUrl] = useState<string>();
   // None at first: the rows come most viewed first, page loads and route changes together, which
   // no single column sorts by
   const [sort, setSort] = useState<Criteria<TopPage>['sort']>();
-  const { formatNumber } = useFormatters();
+  const formatters = useFormatters();
+  const { formatNumber } = formatters;
+  // Where the panel is too narrow for a column each, pairs of values share a column, one under the
+  // other, so the table fits instead of scrolling. Zero until measured: a column each.
+  const [tableContainer, setTableContainer] = useState<HTMLDivElement | null>(null);
+  const { width: tableWidth } = useResizeObserver(tableContainer, 'width');
+  const isCompact = tableWidth > 0 && tableWidth < COMPACT_TABLE_MAX_WIDTH;
+  const routeChangesOf = (routeChanges: number | null) =>
+    routeChanges === null ? (
+      <UnknownValue reason={ROUTE_CHANGES_UNKNOWN} />
+    ) : (
+      formatNumber(routeChanges)
+    );
   const { canManageRules } = useCreateAlert();
   const { canWriteSlos, reportPageCount } = useSlos();
   const serviceName = alertContext?.serviceName;
@@ -187,33 +218,33 @@ export function TopPagesPanel({
     }
   }, [serviceName, isLoading, pages.length, reportPageCount]);
 
-  const vitalColumn = (
-    field: 'lcpP75Ms' | 'inpP75Ms' | 'clsP75',
-    samplesField: 'lcpSamples' | 'inpSamples' | 'clsSamples',
-    vital: CoreWebVital
-  ): EuiBasicTableColumn<TopPage> => ({
-    name: VITAL_LABELS[vital],
+  const pageLoadsColumn: EuiBasicTableColumn<TopPage> = {
+    field: 'pageLoads',
+    name: PAGE_LOADS_LABEL,
+    sortable: true,
     ...metricColumnPreset<TopPage>(),
-    // A value too few measurements decide sorts below the others
-    sortable: (page: TopPage) => (hasEnoughSamples(page[samplesField]) ? (page[field] ?? -1) : -1),
-    render: (page: TopPage) => {
-      const value = page[field];
-      const samples = page[samplesField];
-      if (value === null) {
-        return <UnknownValue reason={samples === null ? NOT_REPORTED : NO_MEASUREMENTS} />;
-      }
-      if (!hasEnoughSamples(samples)) {
-        return <UnknownValue reason={TOO_FEW_SAMPLES} />;
-      }
-      return (
-        <WebVitalValue
-          vital={vital}
-          value={value}
-          data-test-subj={`digitalExperienceTopPageVital-${vital}`}
-        />
-      );
-    },
-  });
+    render: (pageLoads: number) => formatNumber(pageLoads),
+  };
+  const routeChangesColumn: EuiBasicTableColumn<TopPage> = {
+    field: 'routeChanges',
+    name: ROUTE_CHANGES_HEADER,
+    sortable: (page: TopPage) => page.routeChanges ?? -1,
+    ...metricColumnPreset<TopPage>(),
+    render: routeChangesOf,
+  };
+  // Both in one column, route changes under page loads, sorted by both together as the rows are picked
+  const viewsColumn: EuiBasicTableColumn<TopPage> = {
+    name: VIEWS_HEADER,
+    ...metricColumnPreset<TopPage>(),
+    sortable: (page: TopPage) => page.pageLoads + (page.routeChanges ?? 0),
+    render: (page: TopPage) => (
+      <StackedValue
+        primary={formatNumber(page.pageLoads)}
+        secondary={routeChangesOf(page.routeChanges)}
+      />
+    ),
+  };
+  const viewsColumns = isCompact ? [viewsColumn] : [pageLoadsColumn, routeChangesColumn];
 
   const columns: Array<EuiBasicTableColumn<TopPage>> = [
     ...(detailsContext
@@ -271,31 +302,7 @@ export function TopPagesPanel({
         );
       },
     },
-    {
-      field: 'pageLoads',
-      name: PAGE_LOADS_LABEL,
-      sortable: true,
-      ...metricColumnPreset<TopPage>(),
-      render: (pageLoads: number) => {
-        return formatNumber(pageLoads);
-      },
-    },
-    {
-      field: 'routeChanges',
-      name: (
-        <EuiToolTip content={ROUTE_CHANGES_TOOLTIP}>
-          <span tabIndex={0}>{ROUTE_CHANGES_LABEL}</span>
-        </EuiToolTip>
-      ),
-      sortable: (page: TopPage) => page.routeChanges ?? -1,
-      ...metricColumnPreset<TopPage>(),
-      render: (routeChanges: number | null) =>
-        routeChanges === null ? (
-          <UnknownValue reason={ROUTE_CHANGES_UNKNOWN} />
-        ) : (
-          formatNumber(routeChanges)
-        ),
-    },
+    ...viewsColumns,
     {
       field: 'loadTimeP75Ms',
       name: loadTimeLabel(TOP_PAGES_PERCENTILE),
@@ -306,20 +313,12 @@ export function TopPagesPanel({
       },
     },
     {
-      name: CORE_WEB_VITALS_LABEL,
-      width: '9em',
-      // Failing pages first when sorted descending, then passing ones, then those not rated
-      sortable: (page: TopPage) => ASSESSMENT_ORDER[assessCoreWebVitals(page)],
-      render: (page: TopPage) => (
-        <CoreWebVitalsBadge
-          assessment={assessCoreWebVitals(page)}
-          data-test-subj="digitalExperienceTopPageAssessment"
-        />
-      ),
+      name: CORE_WEB_VITALS_COLUMN_HEADER,
+      // Descending, the furthest from passing first, then the passing pages, then those not rated
+      sortable: passingDistance,
+      render: (page: TopPage) => <CoreWebVitalsCell page={page} isCompact={isCompact} />,
     },
-    vitalColumn('lcpP75Ms', 'lcpSamples', CORE_WEB_VITAL.lcp),
-    vitalColumn('inpP75Ms', 'inpSamples', CORE_WEB_VITAL.inp),
-    vitalColumn('clsP75', 'clsSamples', CORE_WEB_VITAL.cls),
+    ...(entries ? pageEntryColumns(entries, formatters, { isCompact }) : []),
     {
       field: 'jsErrors',
       name: JS_ERRORS_LABEL,
@@ -395,19 +394,21 @@ export function TopPagesPanel({
       showInstrumentationDocs
       data-test-subj="digitalExperienceOverviewTopPages"
     >
-      <EuiInMemoryTable<TopPage>
-        tableCaption={TITLE}
-        items={pages}
-        columns={columns}
-        rowHeader="url"
-        sorting
-        // The table keeps its sort; the details follow it to step through the rows in its order
-        onTableChange={({ sort: next }: Criteria<TopPage>) => setSort(next)}
-        pagination={pageListPagination(pages.length)}
-        tableLayout="auto"
-        // Its metric columns don't shrink: a narrow panel scrolls them instead of cutting them off.
-        scrollableInline
-      />
+      <div ref={setTableContainer}>
+        <EuiInMemoryTable<TopPage>
+          tableCaption={TITLE}
+          items={pages}
+          columns={columns}
+          rowHeader="url"
+          sorting
+          // The table keeps its sort; the details follow it to step through the rows in its order
+          onTableChange={({ sort: next }: Criteria<TopPage>) => setSort(next)}
+          pagination={pageListPagination(pages.length)}
+          tableLayout="auto"
+          // Its metric columns don't shrink: a narrow panel scrolls them instead of cutting them off.
+          scrollableInline
+        />
+      </div>
       {detailsContext && detailsPage && (
         <PageDetailsFlyout
           serviceName={detailsContext.serviceName}

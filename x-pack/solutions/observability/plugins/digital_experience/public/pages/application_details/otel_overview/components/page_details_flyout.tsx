@@ -29,8 +29,11 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { APPLICATION_SOURCE } from '../../../../../common/application_source';
 import type { OverviewSearchParams } from '../../../../../common/overview_filters';
-import { assessCoreWebVitals } from '../../../../../common/page_assessment';
-import { toPagePath } from '../../../../../common/sessions';
+import {
+  PAGE_MIN_ENTRY_SESSIONS,
+  assessCoreWebVitals,
+} from '../../../../../common/page_assessment';
+import { summaryPageOf } from '../../../../../common/sessions';
 import type { PageSessionsGap } from '../../../../../common/types/overview';
 import type { TopPage } from '../../../../../common/types/usage';
 import { CoreWebVitalsBadge } from '../../../../components/core_web_vitals_badge';
@@ -53,9 +56,6 @@ import { entryPageFilterRt } from '../../../../utils/sessions_list_query';
 import { pageDetailsRequestOf } from '../utils/page_details_request';
 import { CompactWebVitals } from './compact_web_vitals';
 import { PageSegments, type PageSegmentSelection } from './page_segments';
-
-/** The bounce rate needs at least this many sessions that started on the page. */
-const MIN_ENTRY_SESSIONS = 10;
 
 const FETCH_ERROR_TITLE = i18n.translate(
   'xpack.digitalExperience.overview.pageDetails.fetchErrorTitle',
@@ -162,12 +162,14 @@ export function PageDetailsFlyout({
   );
   const { response, isLoading, error, refresh } = useApplicationData(serviceName, request);
   // The sessions name a page by its route, or by the path of a URL without one
-  const sessionsPage = page.url.includes('://') ? (toPagePath(page.url) ?? page.url) : page.url;
+  const sessionsPage = summaryPageOf(page.url);
   // A page the Sessions filter would reject (too long) has no sessions to open
   const sessionsFilter = entryPageFilterRt.is(sessionsPage) ? sessionsPage : undefined;
   const sessions = response?.sessions ?? null;
   const bounceRate =
-    sessions && sessions.started >= MIN_ENTRY_SESSIONS ? sessions.bounced / sessions.started : null;
+    sessions && sessions.started >= PAGE_MIN_ENTRY_SESSIONS
+      ? sessions.bounced / sessions.started
+      : null;
 
   return (
     <EuiFlyout

@@ -15,8 +15,11 @@ import type { CountedTermsAggregation } from '../../../lib/helpers/aggregations'
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { summaryFilterClauses } from './summary_filters';
 
-/** How many entry pages the Overview holds, which its table pages through. */
-export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS;
+/**
+ * How many entry pages are read: more than Top pages lists, so a page of its list is rarely outside
+ * them, as the pages sessions start on the most are among those viewed the most.
+ */
+export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS * 3;
 
 interface EntryPageBucket {
   key: string | number;
@@ -25,7 +28,10 @@ interface EntryPageBucket {
 }
 
 interface EntryPageTerms {
-  pages: Omit<CountedTermsAggregation, 'buckets'> & { buckets: EntryPageBucket[] };
+  pages: Omit<CountedTermsAggregation, 'buckets'> & {
+    buckets: EntryPageBucket[];
+    sum_other_doc_count?: number;
+  };
 }
 
 interface EntryPagesAggs {
@@ -98,7 +104,9 @@ export const buildEntryPagesRequest = ({
  * The pages of both lists, a page in both counted once, with the most sessions first: a range
  * with summaries written before and after the routes has a page's sessions in both.
  */
-const mergeEntryPages = (lists: EntryPageBucket[][]): ApplicationEntryPagesResponse['entryPages'] => {
+const mergeEntryPages = (
+  lists: EntryPageBucket[][]
+): ApplicationEntryPagesResponse['entryPages'] => {
   const pages = new Map<string, { sessions: number; bounced: number }>();
   for (const { key, doc_count: sessions, bounced } of lists.flat()) {
     const page = String(key);
@@ -114,9 +122,10 @@ const mergeEntryPages = (lists: EntryPageBucket[][]): ApplicationEntryPagesRespo
       sessions,
       bounceRate: sessions > 0 ? bounced / sessions : 0,
     }))
-    .sort((a, b) => b.sessions - a.sessions || a.page.localeCompare(b.page))
-    .slice(0, ENTRY_PAGES_SIZE);
+    .sort((a, b) => b.sessions - a.sessions || a.page.localeCompare(b.page));
 };
+
+const isComplete = (terms?: EntryPageTerms) => (terms?.pages.sum_other_doc_count ?? 0) === 0;
 
 /**
  * The pages the application's sessions started on, from the session summaries, named as Top pages
@@ -137,5 +146,6 @@ export const getEntryPages = async (
       aggs?.by_route.pages.buckets ?? [],
       aggs?.by_path.pages.buckets ?? [],
     ]),
+    isComplete: isComplete(aggs?.by_route) && isComplete(aggs?.by_path),
   };
 };

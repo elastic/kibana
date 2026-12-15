@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { EuiProvider } from '@elastic/eui';
+import { EuiProvider, useResizeObserver } from '@elastic/eui';
 import type { TopPage } from '../../../../../common/types/usage';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
@@ -46,6 +46,10 @@ jest.mock('./page_details_flyout', () => ({
 }));
 
 jest.mock('../../../../hooks/use_kibana_services');
+jest.mock('@elastic/eui', () => ({
+  ...jest.requireActual('@elastic/eui'),
+  useResizeObserver: jest.fn(),
+}));
 
 const NO_SIGNALS = {
   routeChanges: 0,
@@ -100,6 +104,8 @@ const renderPanel = (pages = PAGES, isLoading = false, selectedUrls: string[] = 
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // Not measured: a column each
+  jest.mocked(useResizeObserver).mockReturnValue({ width: 0, height: 0 });
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
@@ -294,6 +300,35 @@ describe('TopPagesPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Core Web Vitals/ }));
     fireEvent.click(screen.getByRole('button', { name: /Core Web Vitals/ }));
     expect(pageOrder()).toEqual(['/slow', '/good']);
+  });
+
+  it('sorts by a column whose header has a tooltip, as by any other', () => {
+    renderPanel([
+      routePage({ url: '/busy', pageLoads: 50, routeChanges: 500 }),
+      routePage({ url: '/calm', pageLoads: 100, routeChanges: 60 }),
+    ]);
+    const pageOrder = () =>
+      screen
+        .getAllByTestId('digitalExperienceOverviewTopPageFilter')
+        .map((link) => link.textContent);
+
+    // Ascending: the fewest route changes first
+    fireEvent.click(screen.getByRole('button', { name: /Route changes/ }));
+    expect(pageOrder()).toEqual(['/calm', '/busy']);
+  });
+
+  it('pairs values in one column each where the panel is too narrow for all of them', () => {
+    jest.mocked(useResizeObserver).mockReturnValue({ width: 900, height: 0 });
+    renderPanel([routePage({ url: '/busy', pageLoads: 50, routeChanges: 500 })]);
+
+    expect(screen.queryByRole('button', { name: /^Page loads$/ })).not.toBeInTheDocument();
+    const views = screen.getByRole('button', { name: /Page loads.*Route changes/ });
+    expect(views).toBeInTheDocument();
+    expect(screen.getByText('50')).toBeInTheDocument();
+    expect(screen.getByText('500')).toBeInTheDocument();
+    // Every vital stays, in the one Core Web Vitals column
+    expect(screen.getByTestId('digitalExperienceTopPageVital-lcp')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceTopPageVital-cls')).toBeInTheDocument();
   });
 
   describe('the details of a page', () => {

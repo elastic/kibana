@@ -14,6 +14,9 @@ import type { TopPage } from './types/usage';
  */
 export const PAGE_MIN_VITAL_SAMPLES = 10;
 
+/** The fewest sessions that started on a page before its bounce rate is shown. */
+export const PAGE_MIN_ENTRY_SESSIONS = 10;
+
 /**
  * Whether a page passes the Core Web Vitals, as Google rates them:
  * - `pass`: each vital with enough measurements is good at the 75th percentile;
@@ -53,6 +56,23 @@ export const assessCoreWebVitals = (page: PageVitals): CoreWebVitalsAssessment =
   return rated.every(({ vital, p75 }) => (p75 ?? 0) <= CORE_WEB_VITAL_THRESHOLDS[vital].good)
     ? 'pass'
     : 'fail';
+};
+
+/**
+ * How far a page is from passing, to rank the pages by: the 75th percentile of its worst rated vital
+ * over that vital's good limit, so above 1 fails and the furthest from passing is the highest. A page
+ * that cannot be rated comes below every rated one.
+ */
+export const passingDistance = (page: PageVitals): number => {
+  const rated = vitalsOf(page).filter(
+    ({ p75, samples }) => p75 !== null && hasEnoughSamples(samples)
+  );
+  if (rated.length === 0) {
+    return assessCoreWebVitals(page) === 'insufficient' ? -1 : -2;
+  }
+  return Math.max(
+    ...rated.map(({ vital, p75 }) => (p75 ?? 0) / CORE_WEB_VITAL_THRESHOLDS[vital].good)
+  );
 };
 
 /** The order a failing page comes first in, then a passing one, then one that cannot be rated. */
