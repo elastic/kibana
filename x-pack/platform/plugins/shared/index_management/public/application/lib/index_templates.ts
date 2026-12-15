@@ -9,6 +9,7 @@ import queryString from 'query-string';
 import type { Location } from 'history';
 
 import type { TemplateDeserialized } from '../../../common';
+import { stripManagedMeta } from './strip_managed_meta';
 
 export const getIsLegacyFromQueryParams = (location: Location): boolean => {
   const { legacy } = queryString.parse(location.search.substring(1));
@@ -29,13 +30,12 @@ export const getClonedTemplate = (
   name: string
 ): TemplateDeserialized => {
   const { _meta, _kbnMeta, ...rest } = templateToClone;
-  const { managed: _managed, managed_by: _managedBy, ...remainingMeta } = _meta ?? {};
-  const hasRemainingMeta = Object.keys(remainingMeta).length > 0;
+  const remainingMeta = stripManagedMeta(_meta);
 
   return {
     ...rest,
     name,
-    ...(hasRemainingMeta ? { _meta: remainingMeta } : {}),
+    ...(remainingMeta ? { _meta: remainingMeta } : {}),
     _kbnMeta: {
       ..._kbnMeta,
       type: _kbnMeta.type === 'managed' ? 'default' : _kbnMeta.type,
