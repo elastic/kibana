@@ -128,4 +128,22 @@ describe('loadActionErrorLog', () => {
       ]
     `);
   });
+
+  test('should encode the rule id in the request path', async () => {
+    http.get.mockResolvedValueOnce(mockResponse);
+
+    await loadActionErrorLog({
+      id: 'rule/../1',
+      dateStart: '2022-03-23T16:17:53.482Z',
+      perPage: 10,
+      page: 0,
+      sort: [],
+      http,
+    });
+
+    expect(http.get).toHaveBeenLastCalledWith(
+      '/internal/alerting/rule/rule%2F..%2F1/_action_error_log',
+      expect.anything()
+    );
+  });
 });

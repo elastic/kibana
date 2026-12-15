@@ -117,6 +117,7 @@ const ELASTICSEARCH: DestinationNodeData = {
   subtitle: 'Auto',
   destinationId: 'es-prod',
   destinationType: 'elasticsearch',
+  iconType: 'database',
   hasSavedSource: true,
   signals: ['logs'],
   indexCount: 3,
@@ -125,6 +126,27 @@ const ELASTICSEARCH: DestinationNodeData = {
 /** Delivering, with no failures: the rate and the latency, and no warning. */
 export const Healthy: Story = {
   args: { scenario: 'data', data: ELASTICSEARCH },
+};
+
+/** A name and a subtitle too long for the card: each is cut to one line, with the full text on hover. */
+export const LongNameAndSubtitle: Story = {
+  args: {
+    scenario: 'data',
+    data: {
+      ...ELASTICSEARCH,
+      title: 'application-logs-from-the-acme-shop-storefront-and-checkout-services',
+      subtitle:
+        'Application logs from the acme-shop storefront and checkout services, retained in Elasticsearch.',
+    },
+  },
+};
+
+/** Every signal, listed out of order: the badges keep their order and stay on one row. */
+export const AllSignals: Story = {
+  args: {
+    scenario: 'data',
+    data: { ...ELASTICSEARCH, signals: ['docs', 'traces', 'metrics', 'logs'], indexCount: 12 },
+  },
 };
 
 /** Every item refused with a 401: the class has a stat and no causes. */
@@ -144,6 +166,7 @@ export const S3UploadAttemptFailures: Story = {
       subtitle: 'my-bucket',
       destinationId: 's3-test',
       destinationType: 's3',
+      iconType: 'logoAWS',
       hasSavedSource: true,
       signals: ['logs'],
     },

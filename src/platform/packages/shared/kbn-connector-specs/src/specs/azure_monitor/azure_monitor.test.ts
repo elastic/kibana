@@ -534,6 +534,16 @@ describe('AzureMonitor', () => {
         { params: { 'api-version': '2021-08-01' } }
       );
     });
+
+    it('refuses a rule name with characters Azure does not allow', () => {
+      const { input } = AzureMonitor.actions.setScheduledQueryRuleEnabled;
+      const parse = (ruleName: string) =>
+        input.safeParse({ resourceGroupName: 'rg1', ruleName, enabled: true }).success;
+
+      expect(parse('High CPU (prod)')).toBe(true);
+      expect(parse('cpu/high')).toBe(false);
+      expect(parse('cpu#1')).toBe(false);
+    });
   });
 
   describe('error extraction (extractAzureErrorMessage / throwAzureError)', () => {

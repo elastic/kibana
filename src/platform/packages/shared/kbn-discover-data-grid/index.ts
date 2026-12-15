@@ -9,10 +9,13 @@
 
 export {
   DataGrid,
+  type DataGridAppearance,
+  type DataGridCellDensity,
   type DataGridProps,
   type DataGridViewport,
   type DataGridVirtualizationOptions,
 } from './src/data_grid';
+export { type DataGridScrollAnchor } from './src/use_data_grid_scroll_anchor';
 export {
   type DataGridApi,
   type DataGridCellAddress,
@@ -22,8 +25,10 @@ export {
 } from './src/data_grid_api';
 export {
   createDataGridColumnHelper,
+  type DataGridCellAction,
   type DataGridCellContext,
   type DataGridColumn,
   type DataGridColumnHelper,
   type DataGridColumnOptions,
+  type DataGridColumnSizing,
 } from './src/data_grid_column';

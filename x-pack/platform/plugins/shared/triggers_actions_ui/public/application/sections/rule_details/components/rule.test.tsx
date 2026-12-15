@@ -18,7 +18,7 @@ import { coreMock } from '@kbn/core/public/mocks';
 import { RuleComponent, alertToListItem } from './rule';
 import type { RuleSummary, AlertStatus, RuleType, RuleTypeModel } from '../../../../types';
 import type { AlertStatusValues } from '@kbn/alerting-plugin/common';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import { RULE_DETAILS_FILTER_CONTROLS } from '../../alerts_search_bar/constants';
 import { mockRule, mockLogResponse } from './test_helpers';
 import { ruleTypeRegistryMock } from '../../../rule_type_registry.mock';
@@ -67,8 +67,8 @@ jest.mock('../../alert_summary_widget', () => ({
   AlertSummaryWidget: (props: Record<string, unknown>) => mockAlertSummaryWidget(props),
 }));
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => ({
-  ...jest.requireActual('@kbn/kibana-utils-plugin/public'),
+jest.mock('@kbn/kibana-utils-browser', () => ({
+  ...jest.requireActual('@kbn/kibana-utils-browser'),
   setStateToKbnUrl: jest.fn(() => '/mocked-path'),
 }));
 

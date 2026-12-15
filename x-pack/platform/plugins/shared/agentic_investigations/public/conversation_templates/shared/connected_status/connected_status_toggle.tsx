@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useQueryClient } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
@@ -262,6 +262,15 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
     templateId === 'escalation' ? manageEscalations && manageInvestigations : manageInvestigations;
 
   const [showCloseModal, setShowCloseModal] = useState(false);
+  // The status mutation succeeded, but the refetched conversation may not show it yet.
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const isMounted = useRef(true);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
 
   const setInvestigationStatus = useSetInvestigationStatus();
   const setEscalationStatus = useSetEscalationStatus();
@@ -275,6 +284,18 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
 
   const settleDeclinedProposals = useSettleDeclinedProposals();
 
+  const refreshConversation = useCallback(async () => {
+    if (!refetchConversation) return;
+    setIsRefreshing(true);
+    try {
+      await refetchConversation();
+    } finally {
+      if (isMounted.current) {
+        setIsRefreshing(false);
+      }
+    }
+  }, [refetchConversation]);
+
   const handleSuccess = useCallback(
     (failedProposalIds: string[], dismissedProposalIds: string[] = []) => {
       if (dismissedProposalIds.length > 0) {
@@ -286,7 +307,7 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
         invalidateAll();
         statusSignal.bump();
       }
-      refetchConversation?.();
+      void refreshConversation();
 
       const isClosing = status !== 'closed';
       const successMsg = isClosing
@@ -306,7 +327,7 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
     [
       invalidateAll,
       queryClient,
-      refetchConversation,
+      refreshConversation,
       services,
       settleDeclinedProposals,
       status,
@@ -478,7 +499,7 @@ export const ConnectedStatusToggle: React.FC<ConnectedStatusToggleProps> = ({
       <StatusToggle
         status={status}
         onChange={handleToggle}
-        isLoading={isMutating}
+        isLoading={isMutating || isRefreshing}
         isDisabled={!canToggle}
         data-test-subj="connectedStatusToggle"
       />

@@ -175,12 +175,6 @@ jest.mock('../../common/hooks/use_space_id', () => ({
   useSpaceId: jest.fn(() => 'default'),
 }));
 
-jest.mock('@kbn/expandable-flyout', () => ({
-  useExpandableFlyoutApi: jest.fn(() => ({
-    openRightPanel: jest.fn(),
-  })),
-}));
-
 const mockUseEntityStoreDataView = useEntityStoreDataView as jest.Mock;
 const mockUseIsExperimentalFeatureEnabled = useIsExperimentalFeatureEnabled as jest.Mock;
 const mockUseEntityStoreStatus = useEntityStoreStatus as jest.Mock;

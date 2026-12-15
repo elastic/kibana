@@ -189,6 +189,99 @@ describe('TaskScheduling', () => {
     expect(claimNudgeService.notify).not.toHaveBeenCalled();
   });
 
+  describe('requestImmediateClaim', () => {
+    test('nudges and refreshes the create for an enabled ad-hoc task', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const task = {
+        taskType: 'foo',
+        params: {},
+        state: {},
+      };
+      const mockRequest = httpServerMock.createKibanaRequest();
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+
+      const result = await taskScheduling.schedule(task, {
+        request: mockRequest,
+        requestImmediateClaim: true,
+      });
+
+      expect(mockTaskStore.schedule).toHaveBeenCalledWith(expect.anything(), {
+        request: mockRequest,
+        refresh: true,
+      });
+      expect(result.id).toEqual('my-foo-id');
+      expect(claimNudgeService.notify).toHaveBeenCalledTimes(1);
+      expect(recordClaimNudgeSpy).toHaveBeenCalledWith('schedule');
+    });
+
+    test('ignores requestImmediateClaim when the task is disabled', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const task = {
+        taskType: 'foo',
+        params: {},
+        state: {},
+        enabled: false,
+      };
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+
+      await taskScheduling.schedule(task, { requestImmediateClaim: true });
+
+      expect(mockTaskStore.schedule).toHaveBeenCalledWith(expect.anything(), undefined);
+      expect(claimNudgeService.notify).not.toHaveBeenCalled();
+    });
+
+    test('does not attempt to notify or force a refresh when no claim nudge service is configured', async () => {
+      const taskScheduling = new TaskScheduling(omit(taskSchedulingOpts, 'claimNudgeService'));
+      const task = {
+        taskType: 'foo',
+        params: {},
+        state: {},
+      };
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+
+      await taskScheduling.schedule(task, { requestImmediateClaim: true });
+
+      expect(mockTaskStore.schedule).toHaveBeenCalledWith(expect.anything(), undefined);
+      expect(claimNudgeService.notify).not.toHaveBeenCalled();
+    });
+
+    test('does not fail the request when the claim nudge notification fails', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      const task = {
+        taskType: 'foo',
+        params: {},
+        state: {},
+      };
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+      claimNudgeService.notify.mockRejectedValueOnce(new Error('nudge index unavailable'));
+
+      const result = await taskScheduling.schedule(task, { requestImmediateClaim: true });
+
+      expect(result.id).toEqual('my-foo-id');
+      expect(taskSchedulingOpts.logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('nudge index unavailable')
+      );
+    });
+
+    test('ensureScheduled nudges when it creates a new task', async () => {
+      const taskScheduling = new TaskScheduling(taskSchedulingOpts);
+      mockTaskStore.schedule.mockResolvedValueOnce(taskManagerMock.createTask({ id: 'my-foo-id' }));
+
+      await taskScheduling.ensureScheduled(
+        {
+          id: 'my-foo-id',
+          taskType: 'foo',
+          params: {},
+          state: {},
+        },
+        { requestImmediateClaim: true }
+      );
+
+      expect(mockTaskStore.schedule).toHaveBeenCalledWith(expect.anything(), { refresh: true });
+      expect(claimNudgeService.notify).toHaveBeenCalledTimes(1);
+    });
+  });
+
   test('allows scheduling tasks that are disabled', async () => {
     const taskScheduling = new TaskScheduling(taskSchedulingOpts);
     const task = {

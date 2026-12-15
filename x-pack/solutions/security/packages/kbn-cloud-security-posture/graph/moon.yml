@@ -33,9 +33,9 @@ dependsOn:
   - '@kbn/discover-utils'
   - '@kbn/cloud-security-posture'
   - '@kbn/react-kibana-context-theme'
-  - '@kbn/expandable-flyout'
   - '@kbn/react-query'
   - '@kbn/entity-store'
+  - '@kbn/object-utils'
   - '@kbn/fleet-plugin'
 tags:
   - shared-browser

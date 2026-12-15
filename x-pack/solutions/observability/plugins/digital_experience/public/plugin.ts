@@ -14,6 +14,7 @@ import type {
   Plugin,
 } from '@kbn/core/public';
 import { AppStatus, DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
+import { ProjectRoutingAccess } from '@kbn/cps-utils';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../common/feature';
 import { DIGITAL_EXPERIENCE_ENABLED_FLAG } from '../common/feature_flags';
 import { DigitalExperienceLocatorDefinition } from '../common/locator';
@@ -39,6 +40,11 @@ export class DigitalExperiencePlugin implements Plugin<
     plugins.workflowsExtensions?.registerStepDefinition(() =>
       import('./step_types/get_scorecard_report_step').then(
         ({ getScorecardReportStepDefinition }) => getScorecardReportStepDefinition
+      )
+    );
+    plugins.workflowsExtensions?.registerStepDefinition(() =>
+      import('./step_types/render_scorecard_pdf_step').then(
+        ({ renderScorecardPdfStepDefinition }) => renderScorecardPdfStepDefinition
       )
     );
 
@@ -81,12 +87,23 @@ export class DigitalExperiencePlugin implements Plugin<
           core.getStartServices(),
         ]);
 
-        return renderApp({ core: coreStart, pluginsStart, appMountParameters });
+        return renderApp({
+          core: coreStart,
+          pluginsStart,
+          appMountParameters,
+          validateEmailAddresses: plugins.actions?.validateEmailAddresses,
+        });
       },
     });
   }
 
-  public start(core: CoreStart, { ux }: DigitalExperienceStartDeps) {
+  public start(core: CoreStart, { ux, cps }: DigitalExperienceStartDeps) {
+    // Cross-project search routes the views by the space, so the picker only shows it: a choice
+    // made there would reach the browser's searches and not the routes'.
+    cps?.cpsManager?.registerAppAccess(
+      DIGITAL_EXPERIENCE_FEATURE_ID,
+      () => ProjectRoutingAccess.READONLY
+    );
     core.featureFlags
       .getBooleanValue$(DIGITAL_EXPERIENCE_ENABLED_FLAG, false)
       .pipe(take(1))

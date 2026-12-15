@@ -7,12 +7,12 @@
 
 import React, { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
-import type { EuiFormRowProps, EuiComboBoxOptionOption } from '@elastic/eui';
+import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import { EuiSpacer, EuiComboBox } from '@elastic/eui';
 import type { IUiSettingsClient, HttpSetup } from '@kbn/core/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type {
   FormBasedLayer,
@@ -83,7 +83,6 @@ export interface ReferenceEditorProps {
   operationDefinitionMap: Record<string, GenericOperationDefinition>;
   isInline?: boolean;
   dateRange: DateRange;
-  labelAppend?: EuiFormRowProps['labelAppend'];
   isFullscreen: boolean;
   toggleFullscreen: () => void;
   paramEditorCustomProps?: ParamEditorCustomProps;
@@ -113,7 +112,6 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
     currentIndexPattern,
     validation,
     selectionStyle,
-    labelAppend,
     column,
     incompleteColumn,
     functionLabel,
@@ -321,7 +319,6 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
           }
           fullWidth
           isInvalid={showFieldInvalid || showFieldMissingInvalid}
-          labelAppend={labelAppend}
         >
           <FieldSelect
             fieldIsInvalid={showFieldInvalid || showFieldMissingInvalid}

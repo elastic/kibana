@@ -27,13 +27,3 @@ export const apiPublishesDescription = (
 ): unknownApi is PublishesDescription => {
   return Boolean(unknownApi && (unknownApi as PublishesDescription)?.description$ !== undefined);
 };
-
-export const apiPublishesWritableDescription = (
-  unknownApi: null | unknown
-): unknownApi is PublishesWritableDescription => {
-  return (
-    apiPublishesDescription(unknownApi) &&
-    (unknownApi as PublishesWritableDescription).setDescription !== undefined &&
-    typeof (unknownApi as PublishesWritableDescription).setDescription === 'function'
-  );
-};

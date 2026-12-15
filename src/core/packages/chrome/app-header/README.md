@@ -138,8 +138,8 @@ regions with defaults that match a typical title + overflow + primary header:
 `back` still renders when provided. Once data arrives, replace it with the real `AppHeader`.
 
 The fully supported swap is a **single-row** header: title (optional back) plus the app menu.
-`AppHeaderLoading` does not skeleton tabs, description, metadata, or title actions. Swapping from
-the loading placeholder to a multi-row `AppHeader` will change the header height.
+`AppHeaderLoading` does not skeleton tabs, description, metadata, status summary, or title
+actions. Swapping from the loading placeholder to a multi-row `AppHeader` will change the header height.
 
 The menu skeleton can be customized later if the loaded header will not look like the default
 (for example two icon buttons and no primary). `buttonCount` is clamped to AppMenu's
@@ -172,7 +172,7 @@ Pass a title object when the page title can be renamed from the header:
 The header renders a normal heading until the user edits it. Pressing Enter or leaving the input
 saves, Escape cancels, and returning a string from `onSave` keeps edit mode open.
 
-## Description and metadata
+## Description, metadata, and status summary
 
 Use `description` only when short explanatory text materially helps users understand the page. It
 accepts a string:
@@ -199,6 +199,38 @@ To add a URL rendered with the fixed label "Learn more", use the object form:
 Description and `metadata` share the secondary row and are mutually exclusive. Use metadata for
 structured entity facts such as status, owner, or creation time. Documentation links that are not
 part of a necessary description belong in the app menu via `docLink`.
+
+### Status summary
+
+Use `statusSummary` for a total with a status breakdown, such as agent health:
+
+```tsx
+<AppHeader
+  title={policyName}
+  statusSummary={{
+    total: 220,
+    popoverTitle: 'Agent status',
+    statuses: [
+      { label: 'Healthy', count: 200, color: 'success' },
+      { label: 'Unhealthy', count: 3, color: 'warning' },
+      { label: 'Uninstalled', count: 5, color: 'danger' },
+      { label: 'Offline', count: 5, color: 'unknown' },
+      { label: 'Updating', count: 10, color: 'neutral' },
+      { label: 'Orphaned', count: 2, color: 'risk' },
+    ],
+  }}
+/>
+```
+
+- The first 3 statuses render inline; clicking **Total** opens a popover with all of them, in the
+  given order.
+- Zero counts are shown.
+- `total` is supplied by the app and never summed from `statuses`.
+- `color` renders as the matching `EuiHealth` named color; `unknown` renders as `subdued`.
+- Below the small breakpoint, inline statuses are hidden; Total and its popover remain.
+
+`description`, `metadata`, and `statusSummary` share the secondary row and are mutually exclusive.
+If more than one is passed, precedence is description > metadata > statusSummary.
 
 ## Strict props
 

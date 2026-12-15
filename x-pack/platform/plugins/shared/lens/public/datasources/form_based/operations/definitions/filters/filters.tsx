@@ -156,7 +156,7 @@ export const filtersOperation: OperationDefinition<
   ),
 };
 
-export const FilterList = ({
+const FilterList = ({
   filters,
   setFilters,
   indexPattern,

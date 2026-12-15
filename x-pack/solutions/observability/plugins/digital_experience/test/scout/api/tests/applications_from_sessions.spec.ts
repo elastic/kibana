@@ -10,7 +10,7 @@ import { apiTest, type ApiClientFixture, type EsClient } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import { BROWSER_SDK_LANGUAGE } from '../../../../common/otel_data';
 import {
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_PATTERN,
   SESSIONS_SOURCE_INDICES,
   type SessionsStatus,
 } from '../../../../common/sessions';
@@ -283,7 +283,7 @@ apiTest.describe(
                 async () => {
                   await runSessionsTask(kbnClient);
                   const { count } = await esClient.count({
-                    index: SESSIONS_INDEX,
+                    index: SESSIONS_INDEX_PATTERN,
                     query: { term: { 'service.name': APP } },
                     ignore_unavailable: true,
                   });
@@ -335,9 +335,13 @@ apiTest.describe(
         await apiTest.step('keeps the load time of each session', async () => {
           const { hits } = await esClient.search<{
             session: { id: string };
-            load_time: { p75: number | null; count: number };
+            load_time: {
+              p75: number | null;
+              count: number;
+              histogram?: { values: number[]; counts: number[] };
+            };
           }>({
-            index: SESSIONS_INDEX,
+            index: SESSIONS_INDEX_PATTERN,
             query: { term: { 'service.name': APP } },
             _source: ['session.id', 'load_time'],
           });
@@ -345,9 +349,10 @@ apiTest.describe(
             hits.hits.map(({ _source }) => [_source?.session.id, _source?.load_time])
           );
 
+          // Histogram values are 2% log buckets, so 1200 ms lands in the 1199 bucket.
           expect(loadTimes).toStrictEqual({
-            [ONE]: { p75: 1200, count: 2 },
-            [TWO]: { p75: 2400, count: 1 },
+            [ONE]: { p75: 1200, count: 2, histogram: { values: [1199], counts: [2] } },
+            [TWO]: { p75: 2400, count: 1, histogram: { values: [2398], counts: [1] } },
             [THREE]: { p75: null, count: 0 },
           });
         });

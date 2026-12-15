@@ -83,7 +83,7 @@ function isTimeBasedXAxisSortingDisabled(
   return isTimeSeriesOperation(operation);
 }
 
-export const isBucketed = (op: OperationMetadata) => op.isBucketed && op.scale === 'ordinal';
+const isBucketed = (op: OperationMetadata) => op.isBucketed && op.scale === 'ordinal';
 const isNumericMetric = (op: OperationMetadata) => op.dataType === 'number' && !op.isStaticValue;
 
 export const filterOperationsAxis = (op: OperationMetadata) =>

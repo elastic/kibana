@@ -7,7 +7,11 @@
 
 import type { IUiSettingsClient, Logger } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { type InferenceConnector, InferenceConnectorType } from '@kbn/inference-common';
+import {
+  type InferenceConnector,
+  type InferenceTaskType,
+  InferenceConnectorType,
+} from '@kbn/inference-common';
 import {
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR,
   GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR_DEFAULT_ONLY,
@@ -61,7 +65,8 @@ describe('resolveModelsForFeature', () => {
     uiSettings: UiSettings = {},
     featureId = 'my_feature',
     ignoreGlobalDefault = false,
-    opts?: GetForFeatureOptions
+    opts?: GetForFeatureOptions,
+    taskType?: InferenceTaskType
   ) =>
     resolveModelsForFeature({
       getForFeature,
@@ -70,6 +75,7 @@ describe('resolveModelsForFeature', () => {
       uiSettingsClient: createUiSettingsClient(uiSettings),
       featureId,
       ignoreGlobalDefault,
+      taskType,
       opts,
       logger,
     });
@@ -222,6 +228,39 @@ describe('resolveModelsForFeature', () => {
     });
 
     expect(getConnectorById).not.toHaveBeenCalled();
+    expect(result).toEqual({ connectors: [], warnings: [], soEntryFound: false });
+  });
+
+  it('returns an empty list for a decision feature when defaultConnectorOnly is set with a default', async () => {
+    const result = await resolve(
+      { defaultConnectorId: 'default-id', defaultConnectorOnly: true },
+      'decision_feature',
+      true,
+      undefined,
+      'decision'
+    );
+
+    expect(getConnectorById).not.toHaveBeenCalled();
+    expect(getForFeature).not.toHaveBeenCalled();
+    expect(result).toEqual({ connectors: [], warnings: [], soEntryFound: false });
+  });
+
+  it('returns an empty list for a decision feature when AI is disabled', async () => {
+    getForFeature.mockResolvedValue({
+      endpoints: [inferenceConnector('decision-ep')],
+      warnings: [],
+      soEntryFound: true,
+    });
+
+    const result = await resolve(
+      { defaultConnectorId: 'NO_DEFAULT_CONNECTOR', defaultConnectorOnly: true },
+      'decision_feature',
+      true,
+      { onlyReturnConfigured: true },
+      'decision'
+    );
+
+    expect(getForFeature).not.toHaveBeenCalled();
     expect(result).toEqual({ connectors: [], warnings: [], soEntryFound: false });
   });
 

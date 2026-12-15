@@ -16,6 +16,7 @@ import { isAbortError, type FileUploadResults } from '@kbn/file-upload-common';
 import useMountedState from 'react-use/lib/useMountedState';
 import useUpdateEffect from 'react-use/lib/useUpdateEffect';
 import { CLASH_ERROR_TYPE, STATUS, type FileUploadManager } from '../file_upload_manager';
+import { getImportDisabledReason } from './get_import_disabled_reason';
 
 export enum UPLOAD_TYPE {
   NEW = 'new',
@@ -218,6 +219,13 @@ export function useFileUpload(
     dataViewNameError,
   ]);
 
+  const { mappingsJsonValid, settingsJsonValid, invalidPipelineFileNames } = uploadStatus;
+  const importDisabledReason = useMemo(
+    () =>
+      getImportDisabledReason({ mappingsJsonValid, settingsJsonValid, invalidPipelineFileNames }),
+    [mappingsJsonValid, settingsJsonValid, invalidPipelineFileNames]
+  );
+
   const mappings = useObservable(fileUploadManager.mappings$, fileUploadManager.getMappings());
   const settings = useObservable(fileUploadManager.settings$, fileUploadManager.getSettings());
 
@@ -268,6 +276,7 @@ export function useFileUpload(
     uploadStarted,
     onImportClick,
     canImport,
+    importDisabledReason,
     mappings,
     settings,
     pipelines,

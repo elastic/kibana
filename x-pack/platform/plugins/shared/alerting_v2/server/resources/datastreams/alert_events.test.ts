@@ -53,8 +53,17 @@ describe('getAlertEventsResourceDefinition', () => {
     expect(getAlertEventsResourceDefinition().manageLifecycle).toBe(true);
   });
 
-  it('maps the rendered reason as a keyword', () => {
-    expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toEqual({ type: 'keyword' });
+  it('maps the rendered reason as a keyword with a text sub-field', () => {
+    expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toMatchObject({
+      type: 'keyword',
+      fields: { text: { type: 'text' } },
+    });
+  });
+
+  it('keeps the reason ignore_above equal to MAX_REASON_TEMPLATE_LENGTH; changing either needs a data stream version bump', () => {
+    expect(ALERT_EVENTS_MAPPINGS.properties?.reason).toMatchObject({
+      ignore_above: MAX_REASON_TEMPLATE_LENGTH,
+    });
   });
 
   it('sets data_retention when a retention is provided', () => {

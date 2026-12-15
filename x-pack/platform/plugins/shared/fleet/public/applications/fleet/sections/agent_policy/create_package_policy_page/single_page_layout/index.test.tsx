@@ -52,6 +52,52 @@ jest.mock('../components/steps/components/use_policies', () => {
   };
 });
 
+jest.mock(
+  '../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup',
+  () => ({
+    AwsIdentityFederationSetup: ({
+      onReadyChange,
+      onConnectorIdChange,
+    }: {
+      onReadyChange: (ready: boolean) => void;
+      onConnectorIdChange: (id: string | undefined, name?: string) => void;
+    }) => (
+      <button
+        type="button"
+        onClick={() => {
+          onConnectorIdChange('connector-1', 'First');
+          onReadyChange(true);
+        }}
+      >
+        Report identity ready
+      </button>
+    ),
+  })
+);
+
+jest.mock('../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors', () => ({
+  useGetCloudConnectors: () => ({
+    data: [
+      {
+        id: 'connector-1',
+        name: 'First',
+        cloudProvider: 'aws',
+        accountType: 'single-account',
+        vars: {
+          role_arn: {
+            type: 'text',
+            value: 'arn:aws:iam::123456789012:role/ElasticFederatedIdentity',
+          },
+        },
+        packagePolicyCount: 0,
+        created_at: '2026-11-26T10:00:00.000Z',
+        updated_at: '2026-11-26T10:00:00.000Z',
+      },
+    ],
+    isLoading: false,
+  }),
+}));
+
 jest.mock('../../../../../../hooks/use_request/agentless_policy');
 
 jest.mock('../../../../hooks', () => {
@@ -200,7 +246,7 @@ describe('When on the package policy create page', () => {
     (renderResult = testRenderer.render(
       <Route path={INTEGRATIONS_ROUTING_PATHS.add_integration_to_policy}>
         <CreatePackagePolicySinglePage
-          from="package"
+          returnTarget="integration-overview"
           queryParamsPolicyId={queryParamsPolicyId}
           prerelease={false}
           pkgName={integration ? 'aws' : 'nginx'}
@@ -462,7 +508,7 @@ describe('When on the package policy create page', () => {
         renderResult.rerender(
           <Route path={INTEGRATIONS_ROUTING_PATHS.add_integration_to_policy}>
             <CreatePackagePolicySinglePage
-              from="package"
+              returnTarget="integration-overview"
               prerelease={false}
               pkgName={'nginx'}
               pkgVersion={'1.3.0'}
@@ -1379,6 +1425,29 @@ describe('When on the package policy create page', () => {
           },
         });
         (useGetPackageInfoByKeyQuery as jest.Mock).mockReturnValue(getAwsLikePackageInfo());
+      });
+
+      test('keeps Save disabled until the shared identity setup reports ready', async () => {
+        await act(async () => {
+          render(undefined, 'billing');
+        });
+
+        await act(async () => {
+          fireEvent.change(renderResult.getByTestId('varGroupSelector-credential_type'), {
+            target: { value: 'identity_federation' },
+          });
+        });
+        const identityReady = await renderResult.findByRole('button', {
+          name: 'Report identity ready',
+        });
+        const save = renderResult.getByRole('button', { name: 'Save and continue' });
+        expect(save).toBeDisabled();
+
+        await act(async () => {
+          fireEvent.click(identityReady);
+        });
+
+        expect(save).toBeEnabled();
       });
 
       test('should create an agentless policy on save when the deployment mode was not changed', async () => {

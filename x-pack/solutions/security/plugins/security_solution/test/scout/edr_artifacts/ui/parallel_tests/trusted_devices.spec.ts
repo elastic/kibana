@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { describeArtifactTabPolicyDetails } from '../fixtures/artifact_tabs_suite';
+import { describeArtifactTabPolicyDetailsItemScoped } from '../fixtures/artifact_tabs_item_scoped_suite';
 import { getArtifactTabCase } from '../fixtures/artifact_tabs_test_data';
 
-describeArtifactTabPolicyDetails(getArtifactTabCase('trustedDevices'));
+// Trusted devices has a policy tab suite only, so it stays one file. The suite
+// never wipes the agnostic `endpoint_trusted_devices` list: it creates uniquely
+// named, per-policy items, deletes only those, and mocks the empty states.
+describeArtifactTabPolicyDetailsItemScoped(getArtifactTabCase('trustedDevices'));

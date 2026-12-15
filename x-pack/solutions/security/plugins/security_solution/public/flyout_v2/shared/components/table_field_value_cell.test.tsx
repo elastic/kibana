@@ -197,6 +197,30 @@ describe('TableFieldValueCell', () => {
     });
   });
 
+  describe('values with leading or trailing whitespace', () => {
+    // Whitespace is part of the value (it matters when building exceptions from a selection), so the
+    // cell must not let the browser collapse it.
+    it('should preserve whitespace so the trailing space is rendered and selectable', () => {
+      render(
+        <TestProviders>
+          <DocumentDetailsContext.Provider value={panelContextValue}>
+            <TableFieldValueCell
+              scopeId={scopeId}
+              data={{ ...hostIpData, field: 'process.command_line', type: 'string' }}
+              eventId={eventId}
+              values={['"C:\\PROGRAMM\\test" ']}
+              ruleId="ruleId"
+            />
+          </DocumentDetailsContext.Provider>
+        </TestProviders>
+      );
+
+      expect(screen.getByTestId('event-field-process.command_line')).toHaveStyle(
+        'white-space: pre-wrap'
+      );
+    });
+  });
+
   describe('when `renderFlyoutLink` is provided (new flyout)', () => {
     // Stub renderer standing in for `OpenFlyoutLink`: wraps each value in an identifiable element.
     const renderFlyoutLink: OpenFlyoutLinkRenderer = ({ field, children }) => (

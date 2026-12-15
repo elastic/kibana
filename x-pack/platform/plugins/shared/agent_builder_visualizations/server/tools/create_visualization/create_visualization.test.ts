@@ -942,6 +942,30 @@ describe('createVisualizationTool handler', () => {
       );
     });
 
+    it('builds an update over the stored time range when the call names none, and over the named one when it does', async () => {
+      const attachments = storedAttachment({ time_range: { from: 'now-24h', to: 'now' } });
+
+      await runHandler(
+        { query: 'also show avg bytes', target: attachmentTarget('att-1') },
+        { attachments }
+      );
+      expect(mockBuildCustomContent).toHaveBeenLastCalledWith(
+        expect.objectContaining({ timeRange: { from: 'now-24h', to: 'now' } })
+      );
+
+      await runHandler(
+        {
+          query: 'also show avg bytes',
+          time_range: { from: 'now-7d', to: 'now' },
+          target: attachmentTarget('att-1'),
+        },
+        { attachments }
+      );
+      expect(mockBuildCustomContent).toHaveBeenLastCalledWith(
+        expect.objectContaining({ timeRange: { from: 'now-7d', to: 'now' } })
+      );
+    });
+
     it('hands the stored query and template of the attachment to the builder on an update', async () => {
       const { result, attachments } = await runHandler(
         { query: 'use a darker background', target: attachmentTarget('att-1') },
