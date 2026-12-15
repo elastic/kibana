@@ -30,6 +30,81 @@ Serverless Logs Essentials hides the feature (`xpack.features.overrides`), as th
 
 `xpack.digital_experience.enabled` is deprecated and ignored; Kibana logs a warning when it is set.
 
+## Browser error fingerprinting
+
+The Errors tab and new error group spike rules group browser exceptions at query time in ES|QL.
+No ingest pipeline, session summaries, new index or backfill is required.
+
+The group key is the SHA-256 of the exception type, a `|` separator and the normalized stack
+frames. If stripping the header leaves no stack body, the normalized message replaces the frames.
+If a nonempty body reduces to positions alone, only the type contributes to the key. Source maps
+aren't applied, so renamed minified functions can still split a bug across builds.
+
+Both queries also accept a precomputed `attributes.browser.error.fingerprint` when it is nonempty
+and `attributes.browser.error.fingerprint_version` is `1`. Producers must use the same rules as
+`common/js_error_fingerprint.ts`. Missing, empty or differently versioned keys fall back to ES|QL.
+Stored and computed keys are grouped together before counting errors and selecting examples.
+
+### Investigating browser errors
+
+The Errors tab compares the selected range with the immediately preceding range of equal length,
+using the same environment, filters and KQL. **From 0** means no occurrences in that previous window,
+not necessarily the first occurrence ever. The Overview keeps its lighter current-period query.
+
+- The timeline, group count and occurrence shares include all errors, even when the table lists
+  only the 100 most frequent groups. Hover or focus a group to see its contribution to the timeline.
+- Affected sessions estimates distinct nonempty session IDs from exception events. A session can
+  encounter multiple error groups, so adding the per-group counts can overstate the total.
+  The affected percentage uses sessions observed on matching navigation or error events, not all
+  users or saved session summaries.
+- The JS error rate is occurrences per 100 page views, not a percentage of users. Both periods
+  use navigation events unless neither has any, in which case both use navigation timing events.
+  A period without views from the chosen source has no rate.
+- Version markers indicate when a version first appeared in the two windows, not a deployment.
+  The first observation provides a baseline if there is no earlier version history.
+- **Group overview** compares the top versions and browsers against page views. A highlighted
+  segment has at least twice its traffic share in errors and a gap of at least 10 percentage
+  points, with at least 20 errors in the group and 10 errors and 100 page views in the segment.
+  This is a correlation, not a diagnosis. **Copy group link** pins the time window and selection.
+- **Occurrences** loads one example at a time and remembers it when switching tabs. First,
+  previous, next and latest stay within the selected group and range. Up to eight earlier clicks,
+  navigations, HTTP client spans and errors provide context. Resource timings are excluded.
+  Trace links require a trace ID and APM access. When a recording covers the error, opening the
+  replay starts up to five seconds before it. Neither grouping nor playback requires a session
+  summary; following a session link to the full journey does.
+
+## Recommended alert rules
+
+With Universal Alerting enabled and permission to manage rules, open an application's empty
+**Alerts** tab, or choose **Set up recommended alerts** (bell) on an EDOT application row.
+Review the thresholds, select routing tags for existing action policies, then create the selected
+rules together. Each is a separate Universal Alerting rule. If some fail, retry only those rules.
+
+- Browser: p75 LCP and INP, JavaScript exceptions per page view, and a session-count floor.
+- Mobile: native crash-free sessions and Android ANR rate, or hang rate for iOS-only apps.
+
+The preview uses the same local index patterns as the rules, even when the space includes remote
+clusters. It estimates alert starts from seven days of complete, non-overlapping 15-minute windows.
+Consecutive breaches count once. Live rules run every five minutes, so counts can differ.
+With samples on every day and at least 80% of windows eligible, the vital thresholds can increase
+to the rounded-up p99 of window p75s. Traffic uses half the p10 of session counts, rounded down.
+Empty windows count as zero for the p10 but do not count toward the history requirement.
+Traffic starts unchecked if history is insufficient or the floor would be below five sessions.
+Other signals keep their template thresholds. Saved thresholds do not adapt automatically.
+
+After setup, choose **Recommendations** next to **Create alert**. The count is the number of
+recommended signals without an enabled application-wide rule for the selected environment.
+An all-environments rule evaluates the combined traffic, so it does not replace a per-environment rule.
+Narrowing a rule's query to a page in Universal Alerting leaves the application-wide signal uncovered.
+If a matching rule is disabled, **Review rule** opens it in Universal Alerting instead of offering
+to create a duplicate. When all signals are covered, the button has no count. Active alerts
+and breach frequency do not affect coverage. If the space has more than 1,000 DEX rules, the list
+is incomplete and recommendations are unavailable.
+
+DEX loads history to preview missing rules or identify mobile platforms when the selected time
+range has no platform data. If the last seven days also have no platform data, DEX checks only
+crash-free sessions and reports that platform coverage is unknown.
+
 ## Mobile applications
 
 EDOT Android and EDOT iOS applications (and React Native apps, which run on both) are listed with
@@ -75,7 +150,10 @@ on serverless and stateful.
   range, on any platform, whatever its session count, compared as versions so `2.10.0` is after
   `2.9.0` and `1.10` after `1.9` (`server/lib/mobile/queries.ts`, one row per application, so no
   row limit drops one). Only plain releases are compared (`RELEASE_VERSION_PATTERN`: dot-separated
-  numbers without leading zeros): the `version` type sorts any other string after all of them, so
+  numbers without leading zeros, within the bounds of Elasticsearch's `VersionEncoder`: at most 32
+  numbers, the first three up to 2^31 - 1 and the others under 128 digits, as `TO_VERSION` fails
+  the query or nulls its rows past them): the `version` type sorts any other string after all of
+  them, so
   a pre-release, a build suffix or a debug build (`3.0.0-beta`, `1.2.3+45`, `debug`, `v2.1.0`)
   would otherwise override the rollout. Empty versions are ignored. An application without a plain
   release falls back to the release that first showed up last, and among releases that first
@@ -105,16 +183,36 @@ on serverless and stateful.
   header, as the Session page does: the title, a badge per platform the application reported on,
   Share, the Overview tab, and **Open in Discover**, which opens the application's
   mobile events with the URL's filters, newest first, built in the browser from the URL
-  (`use_mobile_discover_href.ts`, `common/mobile/discover.ts`). It fetches the KPIs
+  (`use_mobile_discover_href.ts`, `common/mobile/discover.ts`). Discover filters each event by its
+  own network and country, where the page filters a session by its last ones, so with either
+  filter set the action says so in its tooltip. It fetches the KPIs
   (`use_mobile_kpis.ts`) for the header's badges and the Overview, and remounts per application, so
   none shows another's badges, options or KPIs while loading. Any other tab's URL is replaced by
   the Overview's.
-- **Mobile Overview:** the toolbar of every application tab (`ApplicationTabToolbar`), with the
-  environment, OS (`osName`, the `os.name` values in the time range, e.g. `iPadOS`) and release
-  filters as `FacetFilter`s, each option with its sessions as the Sessions list's facets, and the
-  date picker pinned to the right. A picked value fits its capped button (`12em`), so picking one
-  never moves the page. The filters are in the URL, so a reload or a shared link keeps them; the
-  router drops a value longer than the KPI route accepts (`common/filter_lengths.ts`). Below, the
+- **Mobile Overview and Crashes:** the responsive web toolbar prioritizes active filters as space
+  narrows. **All filters** opens a single panel with all six mobile filters. Counts reflect
+  sessions on Overview and the selected event type on Crashes.
+  In push mode, Environment and Views move into the panel, which stays open across tabs and reloads.
+- **Mobile KQL:** the bar (the web Overview's `OverviewSearchBar`, with a `KuerySource`) queries the
+  summaries the tab reads: the session summaries on the Overview, the crash and freeze group
+  summaries on the Crashes tab, and suggests their fields through an ad hoc data view. As the two
+  summaries have different fields, each tab keeps its own query (`use_mobile_kuery.ts`): the
+  Overview the same `kuery` URL param as the web Overview's, the Crashes tab `crashesKuery`, so
+  neither reaches the other. Both are validated and translated the same way (`kueryToQuery`, a 400
+  for a query that does not parse), and the summary scopes (`mobileSummariesScopeQuery`,
+  `mobileCrashGroupsScopeQuery`) apply them as they do the filters: not to an application's
+  environments, platforms or crash history. Neither Open in Discover, which reads the events
+  rather than the summaries, nor Create alert applies the query: Discover's tooltip says so, and
+  the alert flyout warns about the tab's own query, which `toMobileAlertScope` passes to it.
+- **Mobile filters:** quick filters apply inclusions and exclusions immediately. The panel offers
+  search, sorting and selected-only mode. Push mode supports auto-apply; overlay requires Apply.
+  Country explains the GeoIP requirement when no session has a country. Remove individual
+  selections (including Environment) using the pills. **Clear filters** keeps the environment
+  and the KQL query. The empty state's **Clear filters**
+  removes all three. The filters are in the URL, so a
+  reload or a shared link keeps them; the router drops a `mobileFilters` param the mobile routes
+  reject (`filtersParamRt` in `public/utils/filters_param_rt.ts`, with `mobileFiltersParam`).
+  Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
   URL, so a reload or Share keeps it) and the KPI tiles in two rows of four (sessions, users, crash
   rate, crash-free sessions, crash-free users, error rate, average cold start, average warm start;
@@ -132,21 +230,21 @@ on serverless and stateful.
   can't read every OTel index, as the counts may then miss data. Without mobile data it links to
   the EDOT Android and iOS setup docs, unless the user can't read every OTel index: then it says
   nothing matched in the indices they can read and asks them to check their access, on this page
-  and on the list's Mobile tab. With a filter set (environment, OS or release) and full access, it
-  says no data matches the filters instead of linking to the setup docs. Both prompts then offer
-  **Clear filters**, which removes the three filters in one history entry, and the list keeps its
+  and on the list's Mobile tab. With a filter set (the environment or a mobile filter) and full
+  access, it says no data matches the filters instead of linking to the setup docs. Both prompts
+  then offer **Clear filters**, which removes them all in one history entry, and the list keeps its
   "Show all environments" action.
-- **Route:** `GET /internal/digital_experience/mobile_applications/{serviceName}/kpis`, with an
-  optional `osName` and `release`. It also lists, for the pickers, the OS names (whatever the OS
-  and release filters) and releases (on the selected OS), each with its sessions, and the
-  platforms and environments.
+- **Route:** `GET /internal/digital_experience/mobile_applications/{serviceName}/kpis`, with the
+  optional `filters`. It also lists the application's platforms and environments; the pickers'
+  options come from the `filter_options` route.
 - **Release health** (`mobile_overview/release_health/`), below the KPI tiles and only when it
   shows: a table of sessions, users, crash rate, error rate (exceptions per session, as the KPI
   tile) and freeze rate (see **Stability**) per release, the crash and error rates by release over time side by side, the release
   adoption (sessions per release, stacked) full width below, each chart marking where a release
   first appears. Releases are grouped as the **top 5 by sessions** in the range, and **Other** for
-  the rest (last in the table, left out when nothing falls outside the top 5; with a release filter
-  there is one group). A release needs **100 sessions** (`MIN_RELEASE_SESSIONS`) in the range for a
+  the rest (last in the table, left out when nothing falls outside the top 5). With included
+  releases in the release filter, those are the groups, each with its own row and series, and there
+  is no "Other"; excluded ones only leave themselves out of the top 5 and "Other". A release needs **100 sessions** (`MIN_RELEASE_SESSIONS`) in the range for a
   crash, error or freeze rate: below it the table shows "Not enough data" and the rate charts leave the
   release out. Both rate charts also leave a gap for a time bucket with fewer than 10 sessions
   (`MIN_BUCKET_SESSIONS`), where one crash or exception would swing the rate from 0 to a spike; with
@@ -158,8 +256,8 @@ on serverless and stateful.
   (`min_doc_count: 0`, `extended_bounds`, same time zone) lists them all, both of an hour repeated
   when clocks fall back included, and the route fills them with no sessions and no rates, so the
   charts never draw across them. A release **first appears** at the start of its first session
-  summary in the selected environment and OS, of any time (`mobileReleaseFirstSeenQuery`, not
-  filtered by release). A top release gets a marker when it first appears in the range, is numeric
+  summary in the selected environment and every filter but the release one, of any time
+  (`mobileReleaseFirstSeenQuery` over `mobileReleaseHistoryScopeQuery`). A top release gets a marker when it first appears in the range, is numeric
   (`RELEASE_VERSION_PATTERN`, so `2024.12.1-beta` gets none), first appears more than
   `RELEASE_MARKER_MIN_GAP_MS` (24 hours) after the application's first summary (so not on its first
   day of data), and is above every numeric release that first appeared before it (so a `1.9.1`
@@ -169,16 +267,19 @@ on serverless and stateful.
   and has its own error state with a retry; the toolbar's refresh reloads both. The route ranks the
   releases with their stats in one query (one more than the top 5, which tells whether any are left
   for "Other", whose stats a second query counts only then), then reads the series, capped at 10,000
-  rows, and when each release first appeared; with the release filter, all at once. Releases with
+  rows, and when each release first appeared; with included releases, all at once. Releases with
   equal sessions keep their order (the highest first) and their colours, which follow every
   release's rank, so a release keeps its colour when the page is filtered to it; the table's sort
   survives a reload.
   The table, in a bordered panel like the KPIs and charts, shows each release's share of the
-  sessions (none while filtered by a release, where it would read 100%), sorts by sessions, users,
-  crash rate, error rate, freeze rate or cold start ("Other" stays last) and shows the rates with
-  two decimals; a release filters the page by it (the `release` filter; not one longer than
-  `MAX_RELEASE_LENGTH`, which the URL and the routes reject, as the release picker leaves it out),
-  and the selected one shows as a pill whose cross takes the filter off. Each chart has a one-line
+  sessions (none with included releases, where it would be a share of those only), sorts by
+  sessions, users, crash rate, error rate, freeze rate or cold start ("Other" stays last) and shows
+  the rates with two decimals. Clicking a release adds it to the included releases of the release
+  filter, or takes it out when it's in (`toggleFilterValue`), keeping the excluded ones; a release
+  longer than `MAX_RELEASE_LENGTH`, which the URL and the routes reject, isn't clickable, as the
+  release picker leaves it out, and with `FILTER_VALUE_CAP` (10) values in the filter, a release not
+  in it isn't either, with a tooltip saying why. The release filter's button counts the values, and
+  its list takes them off. Each chart has a one-line
   header (an `h3` and an info tip with the calculation), so all three plots line up, and a legend
   below it (hover a release to spotlight it, click to hide it); dragging over one narrows the time
   range. Session shares show one decimal at most (`formatKpiPercent`). The table also shows each
@@ -231,6 +332,38 @@ on serverless and stateful.
   retry, and the toolbar's refresh reloads it. Start and end points differ between tools, so these
   numbers won't match the Play Console's or Xcode Organizer's, and an SDK started late in the app's
   launch shortens cold starts or turns them into warm ones.
+- **Request KPIs.** The Health summary also has the browser's **Failed HTTP requests** (the share of
+  requests with a known outcome that failed, `SUM(http_failed_request_count) /
+  SUM(http_request_count)`) and **Avg request latency** (`SUM(http_request_duration.sum_ms) /
+  SUM(http_request_duration.count)`), each null without requests, compared with the previous period.
+  Like every tile they read the session summaries, so a session that overlaps the range counts all
+  of its requests. The summaries count requests as the Network tab classifies them (a 4xx or 5xx
+  status, or no status with an error span status), each span once, so a retried export doesn't
+  weigh twice: the counts by distinct `span.id`, and the duration from a second query of the batch
+  (`mobileSessionRequestDurationQuery`, a `SessionsPlatform.supplementQueries` entry) that takes one
+  duration per trace and span id before summing per session, and whose row per session joins the
+  summary row by `service` and `session`; it reads only the client spans of the traces of the
+  sessions the summary query returned, passed as a Query DSL `terms` filter so its statement does
+  not grow with the batch, and a negative duration counts as none. Requests the SDKs
+  mark as cancelled (`HTTP_CANCELLED_ERROR_TYPES`, empty until the marker is agreed) are left out.
+  The tiles and the tab use the same definition, but needn't match: the tab counts each request at
+  its own time. Mobile summaries stay at version 1 while the feature is in preview, so summaries
+  written before a change to what a field means keep the old values until they're rebuilt; locally,
+  reset the `digital-experience-sessions-mobile-*` indices, their template and the sessions task's
+  state. Outside preview, such a change needs a version bump.
+- **Network tab** (`mobile_network/`, `GET .../mobile_applications/{serviceName}/network`). Its
+  tables and Lens trends read the app's HTTP client spans from the OTel traces, on the space's
+  remote clusters too (`common/mobile/network.ts`). Each span is classified once
+  (`classifyMobileHttpRequests`: the host and path are the SDK's `server.address` and `url.path`,
+  else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
+  `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
+  span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
+  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields, as the
+  ES|QL reads' `filter` and Lens's.
+  Reading the spans is interim: once requests are pre-aggregated at ingestion time the
+  queries in `network.ts` change and the response shape doesn't. A remote cluster's sample is
+  enriched there; a miss counts as no backend spans only when every shard and cluster answered, and
+  remote traces open in Discover on their cluster, never in APM.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
   health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
   ANR, which EDOT Android reports when the main thread doesn't respond within the system's
@@ -274,7 +407,8 @@ on serverless and stateful.
   `MIN_RANGE_USERS` users or `MIN_RANGE_SESSIONS` (100) sessions, with no reference line:
   Apple publishes none, and how many hangs EDOT iOS reports depends on the threshold the app
   configures. An SDK that doesn't detect freezes would read 0%, so each platform's rates need the
-  application to have reported a freeze of its kind (whatever the OS and release filters) in a
+  application to have reported a freeze of its kind (in the environment, whatever the page
+  filters) in a
   session running in the 30 days before the range's end (`FREEZE_REPORTS_LOOKBACK_MS`,
   `getMobileFreezeReports`), however long the range: without
   one, the route answers no ANR rate, points or devices, or no hang rates, and the panel says the
@@ -578,27 +712,46 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
 - **The KQL bar expands:** while it has the focus it takes the whole row, over the filters and the
   date picker beside it (the row keeps its space for the bar, so nothing moves), and goes back to
   its place when the focus leaves.
-- **A narrow window:** the row never wraps while it can help it. It measures where its items are
-  (`useFittingCount`) and, when they do not fit, takes filter buttons away one at a time, the ones
-  without a selection and the least important first (browser, OS, country, page), down to none.
+- **A narrow window:** `useFittingCount` measures the toolbar and keeps selected facets first.
+  When fewer than two quick controls fit beside the search and date picker, the filters move to
+  their own row and fit there independently.
   A filter without a button is still in its pill, the count of **All filters** and the flyout, and
-  its button is back when the window grows. The KQL bar is never narrower than 300px and the date
-  picker takes the width of its label, which a range changes, so below roughly 1350px of window
-  width the date picker still moves down. When it does, or when it wraps with no filter button
-  left, every button comes back, as taking them away does not help.
-- **Filters:** browser, OS, app version, country and page have a button in the row, which counts the
-  values it selects; **All filters** opens a flyout with every filter, device included, whose picks
-  apply together. Each filter lists its ten most
+  its button is back when the window grows.
+- **Filters:** browser, country, device, app version and OS show the first selection and the number
+  of additional values. Quick changes apply immediately. **All filters** opens a single searchable
+  flyout that also includes Page and URL contains. It starts closed and defaults to **Push** (360 px)
+  on wide screens (EUI `xl` and up) and **Overlay** (560 px) otherwise. Saved mode and width take
+  precedence. **Push** mode defaults to **Auto-apply**, which applies
+  changes together 300 ms after the last edit or when the flyout is closed. Turn it off in the
+  footer to use **Cancel** and **Apply filters** instead. The browser remembers this choice across
+  tabs and reloads. The flyout stays open after applying, across reloads and when switching between Overview,
+  Sessions, Errors, Network and the scorecard in the same browser tab. While open, it replaces the
+  quick filters and **All filters** button. **Environment** and **Views** move above the flyout
+  search and apply immediately. Applied pills and **Clear filters** stay on the page. Closing the
+  flyout or switching to **Overlay** returns the controls to the toolbar. Only applied filters
+  carry over, not drafts. **Overlay** always uses manual Apply, closes on Apply and never reopens automatically.
+  The first two sections and those with active filters start expanded. The browser remembers
+  subsequent layout changes separately for each app tab, across services. The
+  flyout restores its scroll position per app tab for the current browser session. Searching opens
+  matching sections temporarily; clearing the search restores the previous layout and position.
+  The sort icon beside **Selected only** switches between **Most frequent**, **A–Z** and **Z–A**.
+  Quick filters and the flyout share each filter's preferred sort order.
+  With at least 480 px of content width, the flyout lists short browser, country, OS, device,
+  HTTP method and status code values in two columns, ordered left to right. Long labels or
+  unavailable selections keep the section in one column.
+  **Selected only** and the search text are temporary. Each filter lists its ten most
   used values with their page loads in the time range, environment and the other selected filters,
-  but not its own selection, so its other values stay selectable. A pinned filter without values,
+  but not its own selection, so its other values stay selectable. Selected values are also counted
+  independently so they remain visible outside the top ten. An explicit zero warns that the
+  selection has no matches without removing it. A pinned filter without values,
   e.g. the country when the collector does no GeoIP processing, is hidden unless it is selected.
   A click on a row of the breakdowns or the top pages filters the Overview by it, or takes the
   filter off when it is selected already; the arrow of a browser or system opens its sessions
   instead.
 - **App version and URL contains:** the version is `service.version` of the resource (or of the
   event). **URL contains** has no list: the text is written in the flyout and matches part of the
-  page URL, whatever its case (`*` and `?` in it are the text itself). Like the page, it narrows the
-  page loads only, and the errors route rejects both.
+  page URL, whatever its case (`*` and `?` in it are the text itself). The Errors tab supports
+  the page route, but not **URL contains**.
 - **Several values, and exclusions:** a filter takes up to ten values, each included or excluded,
   and the other values are disabled once it has ten. The included values keep the documents with any
   of them and the excluded values leave out those with any of them. The filters are one `filters`
@@ -613,21 +766,25 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   can read the app sees the views of the space and applies them. Saving, saving again and deleting
   need `all` (the `manage` API and `save` UI privileges, and the saved object privilege for the
   `digital-experience-view` type). A view belongs to the space, not to an application, and the space
-  holds up to 100, each with a name of its own. The routes are `GET`, `POST`, `PUT` and `DELETE`
+  holds up to 100 across web Overview, Sessions, Errors, Network, mobile Overview and mobile Crashes.
+  Names are unique within each tab. Mobile views restore the shared mobile filters, the current
+  tab's KQL and optionally the time range, leaving Environment and the other tab's query untouched.
+  Crashes views also restore Crashes versus Freezes and close any open group.
+  The routes are `GET`, `POST`, `PUT` and `DELETE`
   `/internal/digital_experience/views`.
 - **Sharing:** the **Share** action in an application's header opens Kibana's Share modal on the
   page the URL shows, any tab. The page is named by the app's locator (`DIGITAL_EXPERIENCE_LOCATOR`,
   `common/locator.ts`): the service, the tab and the URL params it lists (time range, environment,
-  source, the Overview's filters, KQL query and percentile, the Sessions list's state). It is
+  source, the Overview's filters, KQL query and percentile, the Sessions list's state and the
+  `errorFacets` or `networkFacets` of the current tab). It is
   registered on the browser and on the server, which creates short URLs, and other plugins can look
   it up by its id, e.g. for the link of a rule or a report. With the **Short URLs** sub-feature
   privilege (included in `all`) **Copy link** copies a short URL, a `url` saved object of the space,
   and the modal can fix a relative time range; without it the link is the long URL. Following a
   short URL needs no privilege of its own. A param the pages gain has to be added to
-  `DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS`, which a test checks against the params of the Overview
-  and the Sessions list.
-- **Sessions tab:** `browser`, `os` and `country` are the Sessions tab's own params, which take one
-  value, so the tab links carry a filter over only when it is exactly one included value. The
+  `DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS`, which a test checks against the tabs' query params.
+- **Sessions tab:** tab links carry all included and excluded browsers, OSes and countries in both
+  directions. Existing single selections keep the `browser`, `os` and `country` params. The
   Sessions list's **Entry page** facet is its page filter; it is a different question from the
   Overview's page (a session's first page against the URL of a page load), so it stays separate.
 - **Fields:** the raw documents have no field per dimension, so browser, OS, device and country read
@@ -637,11 +794,9 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
 - **Scope:** browser, OS, device, country, app version and the KQL query narrow every panel of the Overview: the
   KPIs, Core Web Vitals and trends (`/overview`), the pages, breakdowns and clicks (`/usage`) and the
   top errors (`/errors`). The Errors tab reads the same URL params, so **View all** lists the errors
-  the Overview counted; the page is left out there. The breakdowns aggregate the same fields the
-  filters do, so each row is a value a filter takes. Web vitals, errors and clicks carry no page URL
-  yet, and an HTTP request's `url.full` is the URL requested, so the page narrows the page loads,
-  with their load time, trend, pages and breakdowns, and the frustration signals only; the page says
-  so while a page is selected.
+  the Overview counted. The breakdowns aggregate the same fields the filters do, so each row is a
+  value a filter takes. The page route also applies to errors. A requested URL on Network is a
+  different field from the page that initiated the request.
 - **Percentile:** the load time (its KPI and its trend) is the 50th, 75th (default), 90th, 95th or
   99th percentile, picked above the trends. The Core Web Vitals stay at the 75th percentile, which
   is how their good, needs improvement and poor ratings are defined.
@@ -661,12 +816,74 @@ it is kept in the URL (`browser`, `os`, `device`, `country`, `pageUrl`, `percent
   that element or page (`withFrustration`, `frustrationTarget` / `frustrationPage`). The page filter
   narrows it, as the signals carry a page URL. A **View dashboard** link in its header opens the
   Frustration page below. See [Frustration signals](#frustration-signals).
+- **Versions:** a panel with a row per `service.version` (`GET .../overview/versions`): sessions,
+  page loads, the 75th percentile of LCP, INP and CLS, JS errors per page load, the share of failed
+  HTTP requests, and when it was first and last seen. It is the web counterpart of the mobile
+  release health. The first time a version shows up acts as its deploy marker, so versions are
+  ordered by it, never by their text (`10.0.0` is newer than `9.0.0` only if it came after), and the
+  newest come first. When the earliest sighting is right after the start of the 30 day lookback,
+  the data may reach further back, and the versions first seen within a day of it were already
+  running: their first sighting is when they were first read and not their release, so they are
+  the baseline (`markBaselineVersions`, the rule mobile release markers use,
+  `common/release_markers.ts`), ordered by their names, and their first seen reads "or earlier". The panel keeps the 10 busiest versions and the 3 first seen last, so a canary
+  with little traffic shows (`selectVersions`, `common/versions.ts`). It reads the events, with the
+  Overview's filters and query but not the app version filter, as it compares versions. The counts
+  are scaled up by the sessions' sampling rates, the percentiles are not. A first sighting looks
+  back 30 days before the time range and ignores the filters, so a version keeps its place in the
+  order whatever is selected; versions beyond the 200 most recent are not looked up. A version
+  opens a flyout (`GET .../overview/versions/comparison?version=`) that compares it with the version
+  first seen right before it, or with all of those before it pooled (the only choice when the one
+  right before it has no data in the range), and lists the JS error groups
+  that the version brought: groups of the Errors tab (the same fingerprint) that have errors in the
+  version and in none of the versions before it, counting per distinct stack, as the Errors tab does.
+  When the versions before it have no data in the time range, the flyout says so instead of
+  calling it the first version. A version needs 50 recorded sessions (before they
+  are scaled up by the sampling rate), and so does the one it is compared with, for a change to be
+  called better or worse (`compareVersionMetrics`); canary
+  and internal traffic skew a young version, so the sessions are shown, and a version below the
+  floor says so. A change within the noise (`negligible_change.ts`) reads as the same, and one under
+  5% (1 point for shares, `SLIGHT_RELATIVE_CHANGE`) reads as slightly better or worse, in grey, with
+  why on hover. A small summary above the table names the metrics that got clearly worse or better and the error groups
+  the version brought (`summarizeVersionComparison`). The values in the table keep the text color,
+  as the badges carry the change; a vital's rating shows on hover. Both sides' sessions are shown,
+  and **Compare with** picks the baseline: the previous version, all previous versions (when more
+  than one came before), the latest version (named, for an old version that long-lived tabs keep
+  running), or any other version of the table, whose metrics the table's rows already
+  have. **Over time** charts the p75 of LCP and the JS errors per page load of the table's versions
+  (`GET .../overview/versions/trends`, the versions as a JSON array in `versions`): the compared
+  version and its baseline in color, the rest in grey, scaled to the compared lines. The footer
+  closes the flyout and, on the Overview, opens the Versions page. Errors with
+  minified stack frames can look new in every build, until stack traces are readable.
+  The flyout links to the Errors tab narrowed to the version (the other filters stay, a selected
+  app version is replaced), and each new error group opens its group there
+  (`versionErrorsHref` of `useApplicationLinks`); and to the Sessions tab on the version.
+  The panel's **View dashboard** link opens the Versions page below,
+  which charts the versions over time.
+
+### Errors (`/{serviceName}/errors`)
+
+The Errors tab shares the Overview's editable KQL query, browser, OS, country, app version,
+device and page route. **Error type** (`errorFacets`) narrows only the Errors tab. Counts are
+exception events, not groups. The tab requests them with `includeFilterOptions=true`; the
+Overview's Top errors panel skips that aggregation.
+
+Errors and Network use the same filter controls, removable pills, **All filters** flyout and
+tab-specific saved views as Sessions. Errors prioritizes error type, app version, browser, OS
+and country. Network prioritizes status code, domain, HTTP method, browser and country; OS and
+exact request URL are in the flyout. Each count applies the other filters but ignores the
+selection in its own group. The `errorFacets` and `networkFacets` parameters are Rison objects
+limited to 8,192 characters each and ten values per field.
 
 ### Network (`/{serviceName}/network`)
 
 The HTTP requests an EDOT Browser application made (the `fetch` and XHR client spans of
 `traces-*.otel-*`), and its slowest resources.
 
+- **Filters:** browser, OS and country carry over from the other tabs. Domain (the lowercase
+  host of an absolute HTTP or HTTPS URL, without the port) and exact request URL also narrow
+  both requests and resources. HTTP method and status code affect requests and trends only.
+  These four Network-specific filters use `networkFacets`. Counts reflect HTTP client spans,
+  not static resources. The Overview's KQL query does not apply here.
 - **Trends:** one Lens chart over the time range and environment, picked from **Latency**,
   **Failure rate** and **Status codes**, with Lens's actions (Inspect, Open in Discover, Add to
   dashboard). Each is an ES|QL query (`common/network_trend_esql.ts`) bucketed like the Overview's
@@ -781,6 +998,40 @@ Overview's Frustration panel with **View dashboard**; it has no tab. Its breadcr
   aren't carried over yet: the dashboard and the panel above it cover the application and
   environment only.
 
+### Versions (`/{serviceName}/versions?source=otel`)
+
+A page of EDOT Browser applications only (Classic RUM shows an empty prompt), opened from the
+Overview's Versions panel with **View dashboard**; it has no tab. Its breadcrumb is Applications >
+{application} > Versions. The time range and environment are the app's and are kept in the URL. It
+is built like the Frustration page above:
+
+- **Table:** the Overview's Versions table (`GET .../overview/versions`) above the dashboard, whose
+  versions open the same comparison flyout; the only table, so its counts and first seen are the
+  ones the Overview shows. It ignores the Overview's filters and query, as the dashboard does, and
+  asks for the application's environments for the picker (`includeEnvironments`), which the
+  Overview doesn't.
+- **Dashboard:** the portable dashboard (`DashboardRenderer`, view mode) with Lens panels built as
+  code from ES|QL (`LensConfigBuilder`, `public/pages/versions/utils/versions_panels.ts`, with the
+  helpers the Frustration page shares in `public/utils/lens_dashboard.ts`), so each has the panel
+  menu's inspect, maximize and **Explore in Discover / Lens**. Two open sections, each with a
+  by-value markdown panel:
+  - **Versions:** the sessions with a page view or a page load by version over time, stacked, which
+    is how a release spreads and the one before it fades; the same sessions as each version's share
+    of every interval (version adoption); and the JS errors per page load by version over time.
+  - **Core Web Vitals:** the 75th percentile of LCP, INP and CLS by version over time.
+- **Save as dashboard:** a header action, with the privilege to save dashboards, as the
+  Frustration page has it, titled `{application} versions`; it keeps the application and
+  environment in the ES|QL of its panels.
+- **Queries:** every panel filters on the application and, unless all environments are picked, the
+  environment, in the ES|QL `WHERE`; the time range goes through `?_tstart` / `?_tend`, and the
+  version is read from the resource attribute, else the event's, like the Overview's. All panels
+  read the events, not the session summaries. The panels count sessions and events as recorded,
+  without scaling them up by the sessions' sampling rates, which the table above does, and they
+  have no failed HTTP requests or new error groups: those need the HTTP spans and the comparison of
+  versions, which the table's flyout has.
+- **Plugins:** `dashboard` and `lens` are optional. Without them the Overview hides the link and
+  the page shows an empty prompt in place of the dashboard.
+
 ### Sessions (`/{serviceName}/sessions?source=otel`)
 
 A tab of EDOT Browser applications only, as sessions are built from EDOT Browser data (see
@@ -794,8 +1045,9 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   are behind. Users who manage sessions in all spaces can turn sessions off from the settings
   flyout, behind a confirmation, get a **Turn sessions on** button once they are off, and a
   **Change settings** button on the callout of summaries that are behind. A line next to the time
-  picker says up to when events are in. While the sessions index is first built, an empty list says
-  sessions are being built.
+  picker says when the list was last read ("Updated 12:52:05 · 15 s ago", counting up), as the list
+  is only as fresh as that; the callouts say when the summaries are behind. While the sessions
+  index is first built, an empty list says sessions are being built.
 - **Settings:** once sessions are set up, users who can manage them in every space (the **Manage
   session summaries** privilege) get **Sessions settings** in the header's ⋮ menu, as the
   settings serve every application. Its flyout picks how often the summaries are built (30 seconds
@@ -804,26 +1056,69 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   back to them, and checks the status again after saving, as a new frequency moves when sessions
   count as behind (see [Session summaries settings](#session-summaries-settings)). Below them, it
   turns sessions off, which reaches as far: every application in every space.
-- **KPIs:** sessions, sessions with JS errors, sessions with failed requests, frustrated sessions,
-  median duration, page views per session and bounce rate, over the listed sessions, so they follow
-  the search and filters.
-- **Filters:** a debounced search (session ID, user, pages, browser, OS, location), **JS errors**,
-  **Failed requests**, **Frustrated** (sessions with a rage, dead or error click; `withFrustration`),
-  **Has replay** (sessions with a recording; `withReplay`, which reads the summary's `has_replay`, so
-  it finds nothing on an index built before that field), duration ranges, and browser, OS, country and entry page facets with their
-  counts. The environment picked in the app filters the sessions too.
-- **Table:** start time, user with browser and OS, journey (entry → number of pages in between →
-  exit), duration, page views, clicks, JS errors and failed requests; sortable and paged on the
-  server. A column selector, kept in local storage, adds frustration (the signals of the session,
-  with their split by type on hover), environment, location, entry and exit page,
-  device, session ID, last activity, events, bounced, has replay (empty for a summary that predates the
-  field), and LCP / INP / CLS colored by rating. The
-  search, filters, sort and page are kept in the URL, and links to a session carry them so its
-  **Sessions** breadcrumb leads back to the same list. The duration of a session with a replay is a
-  play button: hovering it previews the recording's first frame, and it opens the session with the
-  player in view (`?focus=replay`, which the session page scrolls to and focuses, and a shared link
-  keeps). **Page views** count page loads and in-app
-  navigations, unlike the applications list's page loads, and say so on hover.
+- **KPI tiles:** **All sessions** and three checkboxes: **With JS errors**, **With failed requests**
+  and **With frustration signals** (rage, dead or error clicks). Sessions must match every selected
+  issue (`withJsErrors`, `withFailedRequests`, `withFrustration`). The result count reflects this
+  intersection. The tiles keep counting each issue independently within the same search and other
+  filters. **Clear issue filters** keeps the search, facets, duration and Replay filter. Removing
+  the frustration filter also clears its element and page drill-downs.
+  Signed changes compare session counts in percent and issue shares in percentage points against
+  the preceding range of equal length. During normal ingest lag, the comparison omits the same
+  trailing time from the previous period as is missing from the current period. The list skips
+  comparison when summaries haven't reached the current range, are stale, or don't cover the
+  previous period, and when coverage can't be established, including across clusters. A previous
+  period with no sessions also shows no change labels.
+- **Chart:** **Sessions over time**, a stacked bar chart of the sessions by start time, in about 60
+  buckets, between the tiles and the table: the sessions with issues on the bottom, the others
+  above. The chart highlights JS errors or failed requests by default, and sessions matching all
+  checked issues when any are selected. The first bucket includes sessions already active at the
+  start of the range, so the bars count the same sessions as the tiles. Dragging across the bars zooms
+  the time range in (**Clear zoom** goes back to the range before), and the chart collapses, which
+  is kept in local storage. `GET .../sessions_histogram` takes the list's filters and returns the
+  buckets (`intervalMs`, and per bucket `timestamp`, `sessions` and `withIssues`), from a
+  `date_histogram` over the summaries. The chart and list share absolute bounds for a relative
+  time range until a refresh or a change of scope or filters. Paging and sorting keep those bounds.
+- **Filters:** the toolbar above the tiles shares the Overview's environment and date pickers,
+  quick filters and searchable **All filters** flyout. Quick controls prioritize duration, Replay,
+  browser, country, app version and entry page. The flyout also includes OS. A session's app version
+  is the one its latest event reports (`service.version` of the summary), so a session that spans a
+  release counts for the newer version, and the Overview's app version filter carries over like the
+  other shared filters (the Network tab leaves it out: its HTTP spans carry no app version). The toolbar includes a debounced
+  search (session ID, user, pages, browser, OS, location) and a **Replay** toggle
+  (sessions with a recording; `withReplay`, which
+  reads the summary's `has_replay`, so it
+  finds nothing on an index built before that field). With manual Apply the flyout previews matching
+  sessions and updated facet counts without loading rows or comparing previous periods. **Auto-apply**
+  skips the separate preview request. Both modes update the URL once per batch and reset pagination.
+  Links and saved views that select sessions without a user (`withoutUser`) show a removable
+  **Anonymous** pill.
+- **Views:** save the Sessions search, filters and optionally the time range. Applying a view
+  resets the page but keeps sorting, page size and environment. Overview views stay separate.
+- **Table:** **Started** (the time, or the day and time for a session of another day, with the full
+  date on hover, and under it the first 8 characters of the session ID with a button that copies
+  it), **Who** (the user or "Anonymous", with browser and OS icons and a country code;
+  hover or focus for the names and browser version),
+  **Journey**, **Time**, **Issues** and **Replay**; sortable and paged on the server. The row opens the session
+  (the time is its link too, for keyboard and middle clicks); the copy, journey and replay controls
+  keep their own clicks. **Journey** shows the entry and exit paths and a count of distinct
+  recorded paths, not page views. A `+` indicates the summary may have reached its limit.
+  Expand the journey to see the paths in order of first visit, the exit page (even on a return
+  visit) and each page's issues (`js_error_pages`, `failed_request_pages` and
+  `frustration_pages` of the summary, see [Summary query](#summary-query); a summary built before
+  them has no JS error or failed request marks until new events cause it to be rebuilt).
+  **Issues** shows an icon with a count for JS errors, failed requests and frustration (the split
+  by type on hover). **Replay** shows a play button for a
+  session with a replay: hovering it previews the recording's first frame, and it opens the session
+  with the player in view (`?focus=replay`, which the session page scrolls to and focuses, and a
+  shared link keeps). A column selector, an icon button in the last header cell with "Columns, 6 of
+  24 shown" on hover, adds page views (loads and in-app navigations, unlike the applications list's
+  page loads, and says so on hover), clicks, JS errors, failed requests and frustration as columns
+  of their own (the icon then leaves **Issues**), environment, release, country, entry and exit
+  page, device, session ID, last activity, events, bounced and LCP / INP / CLS colored by rating.
+  **Started**, **Who** and **Journey** always show. **Time**, **Issues** and **Replay** are on by
+  default, and the choice is kept in local storage per application. When columns no longer fit,
+  only the table scrolls sideways. The search, filters, sort and page are kept in the URL, and links to a
+  session carry them so its **Sessions** breadcrumb leads back to the same list.
 - **Frustration links:** a link from the Overview's Frustration panel also narrows the list to an
   element (`frustrationTarget`, a CSS selector) or a page (`frustrationPage`, a path), shown as a
   badge that removes it.
@@ -1071,7 +1366,15 @@ after a rollback or while a rolling upgrade still has older nodes: that version 
 and the template, so rebuilding as this one would overwrite them and restart the backfill.
 
 The journey lists distinct pages in first-view order (revisits are not repeated), from the first 30
-page-view URLs, and the exit page is the one viewed last. Each attribute group (environment, user,
+page-view URLs, and the exit page is the one viewed last. The pages where a JS error or a failed
+request happened (`js_error_pages`, `failed_request_pages`) come from the times of the latest 20 of
+each (`js_error_times`, `failed_request_times`) and the latest 30 page visits (`visit_urls`,
+`visit_starts`), including revisits. Each issue belongs to the most recent visit at or before
+its timestamp. A matching `documentLoad` span starts a full-page visit before the navigation
+event, so errors while the page loads stay on that page. Issues older than a truncated visit
+history are omitted. The markers are read from
+`_source` only: not mapped (`dynamic: false`), no `SESSIONS_VERSION` bump, and a summary built
+before them has none. Each attribute group (environment, user,
 user agent, geo) comes from its own latest event that carries any of its fields, and each attribute
 from the first of its fields that has a value (`SESSION_ATTRIBUTE_FIELDS`). A session bounced when
 it never left the page it landed on, counted from the distinct pages it saw rather than its page
@@ -1328,6 +1631,8 @@ uppercase ids), and the query filters each id as sent, lowercased and uppercased
 (by `elastic.error.kind`), `hang_duration_bins` (hangs per `HANG_DURATION_BINS` bin, from
 `elastic.error.duration`), `hang_thresholds_ms` (the distinct `elastic.error.threshold` of its hangs)
 and `app_start.cold` / `app_start.warm` (`sum_ms` and `count` of starts within `MAX_APP_START_MS`).
+`http_request_duration` (`sum_ms` and `count` of the HTTP request spans that report a duration, each
+span once) is shaped like `app_start.<type>`.
 
 #### Companions
 
@@ -1350,7 +1655,9 @@ The same task also writes `digital-experience-sessions-crashes-mobile-<MOBILE_SE
 (`MOBILE_CRASH_GROUPS_INDEX_BASE`; template `digital-experience-sessions-crashes-mobile`): one
 document per crash or freeze group of each session. It is the mobile platform's one companion
 (`MOBILE_CRASH_GROUPS_COMPANION`, named `crash_groups`); the browser platform has none. For each batch it runs a second query (`mobileCrashGroupSummaryQuery`) over
-the same window, ids and `TO_LOWER` key, on the on-time crash and freeze records, fingerprinted with
+the same window, ids and `TO_LOWER` key, on the on-time crash and freeze records of the logs alone
+(`mobileSessionLogEvents`: a span with `elastic.error.kind` is no freeze report, and the session
+query's freeze counts check `data_stream.type == "logs"` alike), fingerprinted with
 `withCrashFingerprint` and grouped `BY service, session, fingerprint, kind`, so a crash and a
 freeze that share a stored grouping key stay two groups. Either query filling the row limit splits
 the batch, and a single session's groups are read in pages. The indices match `digital-experience-sessions-*` (so the documented
@@ -1368,8 +1675,13 @@ them.
   Native JavaScript error), the latest crash's `type`, `count`,
   `first_time` and `last_time` (when the crashes happened, as `CRASH_TIME` dates them), `times`
   (each crash's, one per millisecond, so a range counts only its own), `release`
-  (`crash_release`), `os.name`, `os.version` (`crash_os_version`), `device.model` (`deviceModelOf()`),
-  `app.installation_id`, `environment` and `platform`.
+  (`crash_release`), `os.name`, `os.version` (`crash_os_version`), `device.model` (the
+  `device.model.identifier` the device filter matches, as in the session summaries) and
+  `device.model_name` (`deviceModelOf()`, the name the device breakdown shows), the release, OS and
+  device trimmed and without `""` or `"null"`, as the session summaries clean them,
+  `network.connection_type` and `geo.country_iso` (the session's, not the crash's: taken from the
+  session's row of the same batch's session query, so the network and country filters keep a
+  session and its crashes alike), `app.installation_id`, `environment` and `platform`.
 - **Fingerprint rules:** the fingerprint is stored in the documents, so a change to the rules in
   `common/mobile/crash_fingerprint.ts` leaves the old groups under the old fingerprints until
   `MOBILE_SESSIONS_VERSION` is bumped, which rebuilds both.
@@ -1387,9 +1699,9 @@ never count a session twice. They never fall
 back to raw events; the two exceptions are a group's latest crash record and its session's events
 before the crash, each read for one session located through the summaries.
 
-- **Scope:** `mobileSummariesScopeQuery` filters `service.name`, `os.name` (the session's OS),
-  `app.version` (the session's latest non-crash release) and the environment.
-  `mobileCrashGroupsScopeQuery` filters the crash's own `release` and `os.name`, `kind` (`crashes`
+- **Scope:** `mobileSummariesScopeQuery` filters `service.name`, the page's filters (see
+  **Filters**) and the environment. `mobileCrashGroupsScopeQuery` filters the same, on the crash's
+  own `release`, OS and device, and the session's network and country, `kind` (`crashes`
   are `crash`, `freezes` are `anr` and `hang`) and groups with a crash in range (`times` in
   `[start, end)`). The queries then keep each group's crashes in the range only (`withCrashesIn`:
   `FORK`: the summaries inside the range keep their stored `count` and dates, and only those the
@@ -1407,14 +1719,46 @@ before the crash, each read for one session located through the summaries.
   groups' latest sessions only (a term filter on their ids), each up to the latest crash its summary
   counted, so a crash not summarized yet never relabels it; a user who can't read the logs
   gets the groups without them, as partial. "New in" and the first crash come from the same
-  summaries over `CRASH_NEW_LOOKBACK_DAYS` (or the range, if longer), on every release: a group is
-  new when the newest release, by `withLatestReleases` over the session summaries, is its only one
+  summaries over `CRASH_NEW_LOOKBACK_DAYS` (or the range, if longer), of the service, environment
+  and OS filter whatever the other page filters and the KQL query (the column tooltips say so), so a
+  group is never new for a device or country it only now reached, while an OS whose builds number their releases apart keeps its own newest
+  release: a group is new when the newest release, by `withLatestReleases` over the session summaries, is its only one
   in the lookback, never one of EDOT iOS reports nor one with an unversioned crash, and never when
   the mobile summaries don't reach back over the whole lookback (`SummariesReach.from`) or a
   summaries index is unreadable: a missing older release could be one retention or an unreadable
-  index left out. Unreadable logs only drop the messages and frames, so they keep "New in". The release,
-  OS and environment pickers read the crash group summaries too; the list is partial when either
-  summaries index is unreadable.
+  index left out. Unreadable logs only drop the messages and frames, so they keep "New in". Every
+  filter's options (`filterOptions`) and the environment picker read the crash group summaries too,
+  counting crashes (`SUM(count)`); the list is partial when either summaries index is unreadable.
+- **Filters:** Release, OS, OS version, Device, Network and Country, kept in the URL as Kibana
+  filters in rison (`mobileFilters` on the page, `filters` on every mobile route, bounded and
+  validated by `mobileFiltersParam` in `common/mobile/mobile_filters.ts`). Each takes up to
+  `FILTER_VALUE_CAP` (10) values, each included or excluded; a filter's included values are OR'ed,
+  its excluded ones are left out, and filters are AND'ed. `mobileFilterClauses` turns them into
+  Query DSL on the session summaries (`SESSION_FILTER_FIELDS`: `app.version`, `os.name`,
+  `os.version`, `device.model`, `network.connection_type`, `geo.country_iso`) or the crash group
+  summaries (`CRASH_GROUP_FILTER_FIELDS`: the same, with the crash's `release`). An OS version is
+  the OS and its major, e.g. `iOS 18`: a term on `os.name` and the major or a `major.` prefix on
+  `os.version`. A session's network and country are its last ones, so a session that changed
+  connection counts on its last one; Discover, over the raw events, filters each event by its own
+  (`MOBILE_FILTER_VALUES`), which **Open in Discover**'s tooltip says. Alert rules apply a single included OS and release
+  (`toMobileAlertScope`); the Create alert flyout says when the view has other filters. Their view
+  links carry them back as `mobileFilters`, and a rule grouped by release adds the group's release
+  there from its ES|QL, as a quoted rison string.
+- **Filter options:** `GET .../mobile_applications/{serviceName}/filter_options` lists each
+  filter's values with their sessions over the session summaries, one query per filter
+  (`getMobileFilterOptions`), each narrowed by the other filters and the environment but not by its
+  own, so its other values stay selectable. The most used releases are listed newest first, sorted
+  in the query as the `version` type orders them (`VERSION_PATTERN`: SemVer with at most 32
+  dot-separated identifiers, so `1.10` is before `1.9` and `2.0.0` before `2.0.0-rc.1`), then the values that aren't
+  versions (`v2.1.0`, `debug`), highest as text first; OS versions without a
+  numeric major and values longer than their filter takes are dropped. Without a session that has a
+  country, as it needs GeoIP at ingest, the Country filter's list says so. When the route fails, the Overview says so in a
+  callout with a retry that reloads the options only, and the pickers keep no options of other
+  filters. The KPI route no longer lists options; it keeps the application's platforms and
+  environments.
+- **Release split:** with releases included, the release health lists those releases only (up to
+  10, no "Other"); without, it lists the top 5 by sessions and "Other", and excluded releases are
+  left out of both.
 - **Totals and series:** totals count the sessions that overlap the range (`sessionOverlapFilters`);
   series bucket a session at its `start_time`, in `[start, end)`.
 - **How they count:** a session is a document, so `sessions` is `COUNT(*)` and `users` counts
@@ -1753,8 +2097,10 @@ logged and answer 500 without Elasticsearch details:
 - `GET /internal/digital_experience/applications/{serviceName}/sessions`: search, facets (browser,
   OS, country, entry page), the `environment`, `withJsErrors`, `withFailedRequests`, `withoutUser` (sessions with no user) and
   `minDurationMs` / `maxDurationMs` filters, sorting, pagination, KPIs, and how many days sessions
-  are kept (`retentionDays`). Facets count their values without their own selection; the other
-  filters narrow every count.
+  are kept (`retentionDays`). A single included value uses the existing scalar param. Multiple
+  values or exclusions use a bounded Rison `facets` param (`common/session_facets.ts`), also
+  accepted by `sessions_histogram`. Each facet counts its values without its own selection.
+  `preview=true` requests counts without hits or a previous-period comparison.
 - `GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}`: summary,
   event timeline, per-page journey, and web vitals. The raw events are read from just before the
   session's start up to the longest a session lasts, with only the fields the timeline shows.

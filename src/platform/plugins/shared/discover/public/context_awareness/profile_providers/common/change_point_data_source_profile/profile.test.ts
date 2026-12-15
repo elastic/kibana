@@ -61,6 +61,7 @@ describe('createChangePointDataSourceProfileProvider', () => {
     category: DataSourceCategory.Default,
     typeColumnId: 'type',
     pvalueColumnId: 'pvalue',
+    defaultColumnIds: ['type', SOURCE_COLUMN, 'pvalue'],
     chartSectionProps$: new BehaviorSubject<ChangePointChartSectionSnapshot | undefined>(undefined),
     summarySeriesCache: createChangePointSummarySeriesCache(),
     ...overrides,
@@ -94,6 +95,7 @@ describe('createChangePointDataSourceProfileProvider', () => {
           category: DataSourceCategory.Default,
           typeColumnId: 'type',
           pvalueColumnId: 'pvalue',
+          defaultColumnIds: ['type', SOURCE_COLUMN, 'pvalue'],
         });
         expect(context.chartSectionProps$).toBeInstanceOf(BehaviorSubject);
         expect((context.chartSectionProps$ as BehaviorSubject<unknown>).getValue()).toBeUndefined();
@@ -187,15 +189,38 @@ describe('createChangePointDataSourceProfileProvider', () => {
       });
     });
 
-    it('uses type and pvalue aliases from context', () => {
+    const getResolvedDefaultColumns = async (esql: string) => {
+      const context = await resolveMatch({ query: { esql } });
       const getDefaultAppState = provider.profile.getDefaultAppState!(() => ({}), {
-        context: buildContext({ typeColumnId: 'change_type', pvalueColumnId: 'p_value' }),
+        context,
         toolkit: EMPTY_CONTEXT_AWARENESS_TOOLKIT,
       });
-      expect(getDefaultAppState({ dataView: {} as DataView })).toEqual({
-        columns: [{ name: 'change_type' }, { name: SOURCE_COLUMN }, { name: 'p_value' }],
-        rowHeight: 3,
-      });
+      return getDefaultAppState({ dataView: {} as DataView }).columns;
+    };
+
+    it('uses type and pvalue aliases from the query', async () => {
+      expect(
+        await getResolvedDefaultColumns(
+          'FROM logs-* | STATS avg_val = AVG(bytes) BY bucket = BUCKET(@timestamp, 1h) | CHANGE_POINT avg_val ON bucket AS change_type, p_value'
+        )
+      ).toEqual([{ name: 'change_type' }, { name: SOURCE_COLUMN }, { name: 'p_value' }]);
+    });
+
+    it('puts split (BY) columns first, using their final names after RENAME', async () => {
+      const statsByHost =
+        'FROM logs-* | STATS avg_val = AVG(bytes) BY host.name, bucket = BUCKET(@timestamp, 1h) | CHANGE_POINT avg_val ON bucket BY host.name';
+      expect(await getResolvedDefaultColumns(statsByHost)).toEqual([
+        { name: 'host.name' },
+        { name: 'type' },
+        { name: SOURCE_COLUMN },
+        { name: 'pvalue' },
+      ]);
+      expect(await getResolvedDefaultColumns(`${statsByHost} | RENAME host.name AS host`)).toEqual([
+        { name: 'host' },
+        { name: 'type' },
+        { name: SOURCE_COLUMN },
+        { name: 'pvalue' },
+      ]);
     });
   });
 

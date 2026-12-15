@@ -129,4 +129,24 @@ apiTest.describe('UI counters API', { tag: ['@local-stateful-classic'] }, () => 
       )
       .toStrictEqual([{ counterType: METRIC_TYPE.COUNT, count: 1 }]);
   });
+
+  apiTest('rejects reports with too many ui counter events', async ({ apiClient }) => {
+    const eventName = uniqueEventName();
+    const { report } = new ReportManager().assignReports(
+      Array.from({ length: 1001 }, (_, index) =>
+        createUiCounterEvent(`${eventName}_${index}`, METRIC_TYPE.COUNT)
+      )
+    );
+
+    const response = await apiClient.post(testData.UI_COUNTERS_REPORT_PATH, {
+      headers: { ...viewerApiCredentials.apiKeyHeader, ...testData.INTERNAL_HEADERS },
+      responseType: 'json',
+      body: { report },
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.message).toBe(
+      '[request body.report.uiCounter]: record size is [1001], but cannot be greater than [1000]'
+    );
+  });
 });

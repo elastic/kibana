@@ -1,5 +1,5 @@
 {
-  "sha1": "fca40c8d5f5184b5d3b69b0f648b1958fd9376e3",
+  "sha1": "bf0569ff6a46fb7e725a0afd3c1a76ddd95e199d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -158,6 +158,62 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/secrets.spec.ts",
         "line": 356,
         "column": 16
+      }
+    },
+    {
+      "id": "01180ee155524fd-94a76a86d08a60c",
+      "title": "Workflow runs with secrets sends the value to the service, and stores and returns only its mask",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/workflow_runs_with_secrets.spec.ts",
+        "line": 267,
+        "column": 22
+      }
+    },
+    {
+      "id": "01180ee155524fd-5fadfb0468edabb",
+      "title": "Workflow runs with secrets reads the secret of the space of the workflow, not of another space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/workflow_runs_with_secrets.spec.ts",
+        "line": 299,
+        "column": 38
+      }
+    },
+    {
+      "id": "01180ee155524fd-67a28c2efc3fa2c",
+      "title": "Workflow runs with secrets reads the secret again, and keeps its mask, when the run resumes in another task",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/workflow_runs_with_secrets.spec.ts",
+        "line": 334,
+        "column": 16
+      }
+    },
+    {
+      "id": "01180ee155524fd-43ea761148490ca",
+      "title": "Workflow runs with secrets fails a run whose secret no longer exists before it sends anything",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout_secrets/api/tests/workflow_runs_with_secrets.spec.ts",
+        "line": 353,
+        "column": 23
       }
     }
   ]

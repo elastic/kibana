@@ -18,6 +18,7 @@ import {
 import { CRASH_TIME } from '../../../common/mobile/crash_time';
 import {
   FREEZE_KINDS,
+  cleanedValueOf,
   deviceModelOf,
   inValues,
   mobileColumn,
@@ -41,7 +42,9 @@ const PAGE_KEY_SEPARATOR = '\n';
 /**
  * One row per crash or freeze group of each session of `sessionIds`, from the on-time crash and
  * freeze records since `?rebuild_from`, as the session query reads them. A crash counts at the time
- * it happened, a freeze at its `@timestamp`; the release and OS are the ones that crashed. The rows
+ * it happened, a freeze at its `@timestamp`; the release and OS are the ones that crashed, cleaned
+ * as the session summaries clean them so the same filter matches both. The session's network and
+ * country come from its summary row of the same batch (`toMobileCrashGroupDocuments`). The rows
  * are sorted on a key per group, so a session with more groups than a response holds is read in
  * pages, each from `after` the last.
  */
@@ -67,10 +70,10 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       )}, ${FREEZE_KINDS.hang}, "crash"),
       ${crashRelease} = ${reportRelease()},
       ${crashOsVersion} = ${reportOsVersion()}`
-    .pipe`EVAL ${crashRelease} = COALESCE(${nonEmpty(crashRelease)}, ${nonEmpty(
+    .pipe`EVAL ${crashRelease} = COALESCE(${cleanedValueOf(crashRelease)}, ${cleanedValueOf(
     esql.col(MOBILE_SESSION_ATTRIBUTE_FIELDS.appVersion[0])
   )}),
-      ${crashOsVersion} = COALESCE(${nonEmpty(crashOsVersion)}, ${nonEmpty(
+      ${crashOsVersion} = COALESCE(${cleanedValueOf(crashOsVersion)}, ${cleanedValueOf(
         mobileColumn('osVersion')
       )})`;
   const environment = esql.exp`COALESCE(${MOBILE_SESSION_ATTRIBUTE_FIELDS.environment.map((field) =>
@@ -89,10 +92,11 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       last_time = MAX(${crashTime}),
       times = VALUES(${crashTime}),
       release = LAST(${crashRelease}, ${crashTime}),
-      os_name = LAST(${mobileColumn('osName')}, ${crashTime}),
+      os_name = LAST(${cleanedValueOf(mobileColumn('osName'))}, ${crashTime}),
       sdk_name = LAST(${esql.col(resourceAttributeField(TELEMETRY_SDK_NAME))}, ${crashTime}),
       os_version = LAST(${crashOsVersion}, ${crashTime}),
-      device_model = LAST(${deviceModelOf()}, ${crashTime}),
+      device_model = LAST(${cleanedValueOf(mobileColumn('deviceModelIdentifier'))}, ${crashTime}),
+      device_model_name = LAST(${deviceModelOf()}, ${crashTime}),
       installation_id = LAST(${nonEmpty(mobileColumn('installationId'))}, ${crashTime}),
       environment = LAST(${environment}, ${crashTime}),
       ios_reports = COUNT(*) WHERE ${isIosReport()},

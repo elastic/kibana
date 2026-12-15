@@ -33,5 +33,6 @@
     "@kbn/shared-ux-router",
     "@kbn/rison",
     "@kbn/kibana-utils-common",
+    "@kbn/charts-plugin"
   ]
 }

@@ -12,6 +12,7 @@ import {
   ingestMobileCrashData,
 } from '../../common/fixtures/mobile_crash_data';
 import { indexMobileSummariesFixture, ingestMobileData } from '../../common/fixtures/mobile_data';
+import { ingestJsErrorData } from '../../common/fixtures/js_error_data';
 import { ingestOtelRumData } from '../../common/fixtures/otel_rum_data';
 import { ingestSessionsData } from '../../common/fixtures/sessions_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -22,6 +23,7 @@ globalSetupHook(
   { tag: DIGITAL_EXPERIENCE_TAGS },
   async ({ apiServices, esArchiver, esClient, kbnClient, config }) => {
     await ingestOtelRumData(esClient);
+    await ingestJsErrorData(esClient);
     await ingestMobileData(esClient);
     await ingestMobileCrashData(esClient, CRASH_DATA_NAMESPACES.ui);
 
