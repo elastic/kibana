@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { screen, cleanup, act, fireEvent, within } from '@testing-library/react';
+import { screen, cleanup, act, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
@@ -196,6 +196,7 @@ describe('Trusted devices form', () => {
     (useGetTrustedDeviceSuggestions as jest.Mock).mockReturnValue({
       data: [],
       isLoading: false,
+      isSuccess: true,
       isError: false,
       error: null,
     });
@@ -1028,6 +1029,169 @@ describe('Trusted devices form', () => {
       expect(useGetTrustedDeviceSuggestions).toHaveBeenCalledWith(
         expect.objectContaining({ enabled: false })
       );
+    });
+
+    it('should request suggestions for the typed value text after a debounce', async () => {
+      await render();
+      (useGetTrustedDeviceSuggestions as jest.Mock).mockClear();
+
+      await userEvent.type(getEntryValueField(), 'abc');
+
+      expect(useGetTrustedDeviceSuggestions).not.toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'abc' })
+      );
+
+      await waitFor(() =>
+        expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            field: TrustedDeviceConditionEntryField.DEVICE_ID,
+            query: 'abc',
+          })
+        )
+      );
+    });
+
+    it.each([
+      ['failed', { isInitialLoading: false, isError: true, error: new Error('boom') }],
+      ['is being retried after a failure', { isInitialLoading: true, isError: false, error: null }],
+    ])(
+      'should not search typed text while the default suggestions request %s',
+      async (_, defaultSuggestionsState) => {
+        (useGetTrustedDeviceSuggestions as jest.Mock)
+          .mockImplementation(({ query = '' }) =>
+            query === ''
+              ? { data: undefined, isSuccess: false, ...defaultSuggestionsState }
+              : { data: undefined, isSuccess: false, isError: false, error: null }
+          )
+          .mockClear();
+
+        await render();
+        await userEvent.type(getEntryValueField(), 'abc');
+
+        await waitFor(() =>
+          expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+            expect.objectContaining({ query: 'abc', enabled: false })
+          )
+        );
+        expect(useGetTrustedDeviceSuggestions).not.toHaveBeenCalledWith(
+          expect.objectContaining({ query: 'abc', enabled: true })
+        );
+      }
+    );
+
+    it('should start from an empty search when switching back to a previously searched field', async () => {
+      const hookMock = useGetTrustedDeviceSuggestions as jest.Mock;
+      const selectField = async (field: TrustedDeviceConditionEntryField) => {
+        await userEvent.click(getEntryFieldSelect());
+        await userEvent.click(screen.getByRole('option', { name: CONDITION_FIELD_TITLE[field] }));
+        rerenderWithLatestProps();
+      };
+
+      await render();
+      await userEvent.type(getEntryValueField(), 'abc');
+      await waitFor(() =>
+        expect(hookMock).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'abc' }))
+      );
+
+      await selectField(TrustedDeviceConditionEntryField.HOST);
+      const callsBeforeSwitchingBack = hookMock.mock.calls.length;
+      await selectField(TrustedDeviceConditionEntryField.DEVICE_ID);
+
+      expect(hookMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ field: TrustedDeviceConditionEntryField.DEVICE_ID, query: '' })
+      );
+      expect(
+        hookMock.mock.calls.slice(callsBeforeSwitchingBack).some(([{ query }]) => query === 'abc')
+      ).toBe(false);
+    });
+
+    describe('when typing a value', () => {
+      beforeEach(() => {
+        // Queries without an entry here are still loading
+        const results: Record<string, string[]> = {
+          '': ['Host-Alpha', 'Host-Beta'],
+          'Host-Z': ['Host-Zulu'],
+          'host-a': [],
+        };
+
+        (useGetTrustedDeviceSuggestions as jest.Mock).mockImplementation(({ query = '' }) => ({
+          data: results[query],
+          isInitialLoading: !results[query],
+          isSuccess: Boolean(results[query]),
+          isError: false,
+          error: null,
+        }));
+      });
+
+      it('should offer values returned by the server for the typed text', async () => {
+        await render();
+
+        await userEvent.type(getEntryValueField(), 'Host-Z');
+
+        expect(await screen.findByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
+      });
+
+      it('should keep matching default suggestions case-insensitively when the server returns none', async () => {
+        await render();
+
+        await userEvent.type(getEntryValueField(), 'host-a');
+        await waitFor(() =>
+          expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+            expect.objectContaining({ query: 'host-a' })
+          )
+        );
+
+        expect(screen.getByRole('option', { name: 'Host-Alpha' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'Host-Beta' })).toBeNull();
+      });
+
+      it('should keep the options on screen while the typed search is loading', async () => {
+        await render();
+
+        await userEvent.type(getEntryValueField(), 'Host');
+        await waitFor(() =>
+          expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+            expect.objectContaining({ query: 'Host' })
+          )
+        );
+
+        expect(screen.getByRole('option', { name: 'Host-Alpha' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'Host-Beta' })).toBeInTheDocument();
+        expect(screen.queryByText('Loading options')).toBeNull();
+      });
+
+      it('should keep the previous typed results while a refined search is loading', async () => {
+        await render();
+
+        await userEvent.type(getEntryValueField(), 'Host-Z');
+        expect(await screen.findByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
+
+        await userEvent.type(getEntryValueField(), 'u');
+        await waitFor(() =>
+          expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+            expect.objectContaining({ query: 'Host-Zu' })
+          )
+        );
+
+        expect(screen.getByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
+      });
+
+      it('should not keep typed results for an unrelated search', async () => {
+        await render();
+
+        await userEvent.type(getEntryValueField(), 'Host-Z');
+        expect(await screen.findByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
+
+        await userEvent.clear(getEntryValueField());
+        await userEvent.type(getEntryValueField(), 'zu');
+        await waitFor(() =>
+          expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+            expect.objectContaining({ query: 'zu' })
+          )
+        );
+
+        expect(screen.queryByRole('option', { name: 'Host-Zulu' })).toBeNull();
+      });
     });
   });
 

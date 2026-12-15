@@ -2050,6 +2050,93 @@ export default function (providerContext: FtrProviderContext) {
             });
           });
 
+          // The actor and one of two same-type targets (also the requested origin entity) are
+          // pinned. The pinned target must be isolated as its own node and the separately fetched
+          // origin entity must not show up a second time as an edgeless node.
+          it('should isolate a pinned target when its actor is pinned too, without duplicating the origin entity', async () => {
+            await retry.tryForTime(enrichmentRetryTimeout, async () => {
+              const response = await postGraph(
+                supertest,
+                {
+                  query: {
+                    indexPatterns: ['.alerts-security.alerts-*', 'logs-*'],
+                    originEventIds: [{ id: 'service-host-event-id', isAlert: false }],
+                    entityIds: [{ id: 'host:host-instance-1', isOrigin: true }],
+                    pinnedIds: ['host:host-instance-1', 'service:ServiceAccount123'],
+                    start: '2024-09-01T00:00:00Z',
+                    end: '2024-09-02T00:00:00Z',
+                  },
+                },
+                undefined,
+                entitiesSpaceId
+              ).expect(result(200, logger));
+
+              const entityNodes = response.body.nodes.filter(isEntityNode) as EntityNodeDataModel[];
+              const edges = response.body.edges as EdgeDataModel[];
+
+              // Relationship expansion may add unrelated entity nodes, so scope to the two hosts
+              const hostEntityNodes = entityNodes.filter((node) =>
+                node.documentsData?.some(
+                  (doc) => doc.id === 'host:host-instance-1' || doc.id === 'host:host-instance-2'
+                )
+              );
+
+              // Exactly one node stands for the pinned target (no duplicate origin node)
+              const pinnedTargetNodes = entityNodes.filter((node) =>
+                node.documentsData?.some((doc) => doc.id === 'host:host-instance-1')
+              );
+              expect(pinnedTargetNodes).to.have.length(1);
+              expect(pinnedTargetNodes[0].id).to.equal('host:host-instance-1');
+              expect(edges.some((edge) => edge.target === 'host:host-instance-1')).to.be(true);
+
+              // The other host is its own node, connected to the event
+              const otherTargetNode = entityNodes.find(
+                (node) => node.id === 'host:host-instance-2'
+              );
+              expect(otherTargetNode).not.to.be(undefined);
+              expect(edges.some((edge) => edge.target === 'host:host-instance-2')).to.be(true);
+
+              // The two hosts are not grouped into a single node
+              expect(hostEntityNodes.some((node) => node.count === 2)).to.be(false);
+
+              // No orphan host entity node
+              hostEntityNodes.forEach((node) => {
+                expect(
+                  edges.some((edge) => edge.source === node.id || edge.target === node.id)
+                ).to.be(true);
+              });
+            });
+          });
+
+          // Pinning only the actor must not split the targets: both same-type hosts stay grouped.
+          it('should keep same-type targets grouped when only the actor is pinned', async () => {
+            await retry.tryForTime(enrichmentRetryTimeout, async () => {
+              const response = await postGraph(
+                supertest,
+                {
+                  query: {
+                    indexPatterns: ['.alerts-security.alerts-*', 'logs-*'],
+                    originEventIds: [{ id: 'service-host-event-id', isAlert: false }],
+                    pinnedIds: ['service:ServiceAccount123'],
+                    start: '2024-09-01T00:00:00Z',
+                    end: '2024-09-02T00:00:00Z',
+                  },
+                },
+                undefined,
+                entitiesSpaceId
+              ).expect(result(200, logger));
+
+              const entityNodes = response.body.nodes.filter(isEntityNode) as EntityNodeDataModel[];
+              const groupedNodes = entityNodes.filter((node) => node.count === 2);
+
+              expect(groupedNodes).to.have.length(1);
+              expect(groupedNodes[0].documentsData?.map((doc) => doc.id).sort()).to.eql([
+                'host:host-instance-1',
+                'host:host-instance-2',
+              ]);
+            });
+          });
+
           it('should enrich graph with entity metadata for actor acting on single target', async () => {
             await retry.tryForTime(enrichmentRetryTimeout, async () => {
               const response = await postGraph(
