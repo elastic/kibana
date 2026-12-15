@@ -5,18 +5,8 @@
  * 2.0.
  */
 
-import type {
-  GetInfoResponse,
-  GetPackagePoliciesResponse,
-  CreateAgentPolicyResponse,
-} from '@kbn/fleet-plugin/common';
-import {
-  epmRouteService,
-  packagePolicyRouteService,
-  API_VERSIONS,
-  agentPolicyRouteService,
-} from '@kbn/fleet-plugin/common';
-import type { UpdateAgentPolicyResponse } from '@kbn/fleet-plugin/common/types';
+import type { GetInfoResponse, GetPackagePoliciesResponse } from '@kbn/fleet-plugin/common';
+import { epmRouteService, packagePolicyRouteService, API_VERSIONS } from '@kbn/fleet-plugin/common';
 import type { IndexedFleetEndpointPolicyResponse } from '../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
 import { request } from './common';
 
@@ -59,45 +49,4 @@ export const createAgentPolicyTask = (
     },
     { timeout: timeout ?? 5 * 60 * 1000 }
   );
-};
-
-export const createAgentPolicyWithAgentTamperProtectionsEnabled = (
-  overwrite?: Record<string, unknown>
-) => {
-  return request<CreateAgentPolicyResponse>({
-    method: 'POST',
-    url: agentPolicyRouteService.getCreatePath(),
-    body: {
-      name: `With agent tamper protection enabled ${Math.random().toString(36).substring(2, 7)}`,
-      agent_features: [{ name: 'tamper_protection', enabled: true }],
-      is_protected: true,
-      description: 'test',
-      namespace: 'default',
-      monitoring_enabled: ['logs', 'metrics'],
-      inactivity_timeout: 1209600,
-    },
-    headers: { 'Elastic-Api-Version': API_VERSIONS.public.v1 },
-    ...(overwrite ?? {}),
-  });
-};
-
-export const enableAgentTamperProtectionFeatureFlagInPolicy = (
-  agentPolicyId: string,
-  overwrite?: Record<string, unknown>
-) => {
-  return request<UpdateAgentPolicyResponse>({
-    method: 'PUT',
-    url: agentPolicyRouteService.getUpdatePath(agentPolicyId),
-    body: {
-      name: `With agent tamper protection enabled ${Math.random().toString(36).substring(2, 7)}`,
-      agent_features: [{ name: 'tamper_protection', enabled: true }], // TODO: this can be removed once FF code is removed
-      is_protected: true,
-      description: 'test',
-      namespace: 'default',
-      monitoring_enabled: ['logs', 'metrics'],
-      inactivity_timeout: 1209600,
-    },
-    headers: { 'Elastic-Api-Version': API_VERSIONS.public.v1 },
-    ...(overwrite ?? {}),
-  });
 };
