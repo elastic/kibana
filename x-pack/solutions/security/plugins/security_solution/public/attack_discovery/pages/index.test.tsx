@@ -652,6 +652,43 @@ describe('AttackDiscovery', () => {
         expect.objectContaining({ connectorId: 'custom-connector' })
       );
     });
+
+    it('falls back to the highest-priority connector when the new space has no saved connector', () => {
+      (useSpaceId as jest.Mock).mockReturnValue(undefined);
+      (useLocalStorage as jest.Mock).mockImplementation((key: string) => {
+        if (key.includes('connectorId')) {
+          return [key.endsWith('.custom-space') ? undefined : 'mock-connector-2', jest.fn()];
+        }
+        return [undefined, jest.fn()];
+      });
+      (useLoadConnectors as jest.Mock).mockReturnValue({
+        isFetched: true,
+        data: [
+          { id: 'mock-connector-1', name: 'A', actionTypeId: '.inference' },
+          { id: 'mock-connector-2', name: 'B', actionTypeId: '.inference' },
+        ],
+      });
+
+      const { rerender } = renderPage();
+      expect(useAttackDiscovery).toHaveBeenLastCalledWith(
+        expect.objectContaining({ connectorId: 'mock-connector-2' })
+      );
+
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      rerender(
+        <TestProviders>
+          <Router history={historyMock}>
+            <UpsellingProvider upsellingService={mockUpselling}>
+              <AttackDiscoveryPage />
+            </UpsellingProvider>
+          </Router>
+        </TestProviders>
+      );
+
+      expect(useAttackDiscovery).toHaveBeenLastCalledWith(
+        expect.objectContaining({ connectorId: 'mock-connector-1' })
+      );
+    });
   });
 
   describe('Alerts filtering feature', () => {

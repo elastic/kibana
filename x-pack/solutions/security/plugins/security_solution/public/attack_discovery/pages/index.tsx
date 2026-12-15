@@ -293,7 +293,7 @@ const AttackDiscoveryPageComponent: React.FC = () => {
       // or the feature-recommended connector, first) when nothing has been selected yet.
       setConnectorId((currentConnectorId) => currentConnectorId ?? aiConnectors[0].id);
     }
-  }, [aiConnectors]);
+  }, [aiConnectors, localStorageAttackDiscoveryConnectorId]);
 
   const animatedLogo = useMemo(() => <EuiLoadingLogo logo="logoSecurity" size="xl" />, []);
 
