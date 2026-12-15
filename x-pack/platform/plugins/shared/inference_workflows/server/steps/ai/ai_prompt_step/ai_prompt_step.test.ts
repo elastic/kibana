@@ -33,6 +33,7 @@ jest.mock('@kbn/workflows-extensions/server', () => ({
 }));
 
 import { AGGREGATE_BY_REQUIRES_PLUGIN_ID_MESSAGE } from '../../../../common/steps/ai';
+import { ExecutionError } from '@kbn/workflows/server';
 import { aiPromptStepDefinition } from './step';
 import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 
@@ -343,12 +344,17 @@ describe('aiPromptStepDefinition', () => {
         });
         const responseDetails = JSON.stringify({ content, responseMetadata });
 
-        await expect(handler(contextWithSchema)).rejects.toThrow(
-          `The model response did not match the schema. Response details: ${responseDetails.slice(
+        const error = await handler(contextWithSchema).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ExecutionError);
+        expect(error).toMatchObject({
+          type: 'InvalidModelResponse',
+          message: `The model response did not match the schema. Response details: ${responseDetails.slice(
             0,
             500
-          )}... (truncated)`
-        );
+          )}... (truncated)`,
+          details: { modelResponse: null, metadata: responseMetadata },
+        });
       });
 
       it('includes the refusal when the model refuses', async () => {
@@ -368,9 +374,13 @@ describe('aiPromptStepDefinition', () => {
           },
         });
 
-        await expect(handler(contextWithSchema)).rejects.toThrow(
-          /"refusal":"I cannot help with that\."/
-        );
+        const error = await handler(contextWithSchema).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ExecutionError);
+        expect(error).toMatchObject({
+          type: 'InvalidModelResponse',
+          message: expect.stringMatching(/"refusal":"I cannot help with that\."/),
+        });
       });
 
       it('should report the token usage and connector under metadata.usage', async () => {

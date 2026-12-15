@@ -21,6 +21,7 @@ import {
   resolveFeatureIdFromFeatures,
   type SearchInferenceEndpointsPluginStart,
 } from '@kbn/search-inference-endpoints/server';
+import { ExecutionError } from '@kbn/workflows/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   AGGREGATE_BY_REQUIRES_PLUGIN_ID_MESSAGE,
@@ -322,9 +323,14 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
             responseDetails.length > maxResponseDetailsLength
               ? `${responseDetails.slice(0, maxResponseDetailsLength)}... (truncated)`
               : responseDetails;
-          throw new Error(
-            `The model response did not match the schema. Response details: ${truncatedResponseDetails}`
-          );
+          throw new ExecutionError({
+            type: 'InvalidModelResponse',
+            message: `The model response did not match the schema. Response details: ${truncatedResponseDetails}`,
+            details: {
+              modelResponse: invocationResult.parsed,
+              metadata: responseMetadata,
+            },
+          });
         }
         return {
           // We modify the output to match the expected schema
