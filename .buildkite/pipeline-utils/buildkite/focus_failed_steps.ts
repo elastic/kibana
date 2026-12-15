@@ -206,7 +206,8 @@ export function focusPipelineChunks(chunks: string[]): string[] {
   }
 
   const before = document.steps.length;
-  document.steps = focusSteps(document.steps, config);
-  console.warn(`[focus] kept ${document.steps.length} of ${before} top-level pipeline steps`);
+  const focused = focusSteps(document.steps, config);
+  document.steps = focused;
+  console.warn(`[focus] kept ${focused.length} of ${before} top-level pipeline steps`);
   return [stringify(document, { lineWidth: 0 })];
 }
