@@ -116,9 +116,8 @@ export const CreateProvisioningCallbackRequestSchema = {
       schema.nullable(schema.string({ minLength: 1, maxLength: 64 }))
     ),
     cloud_connector_id: schema.maybe(
-      schema.savedObjectId.warn({
+      schema.savedObjectId({
         minLength: 1,
-        label: 'fleet.iac_provisioner.callbacks.create.cloud_connector_id',
         meta: {
           description:
             'For a stack update: the cloud connector whose stack is being updated. The report records the template details on it instead of creating a cloud connector.',

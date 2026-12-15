@@ -553,11 +553,9 @@ test.describe(
 
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
-      await expect
-        .poll(() => store.updates)
-        .toStrictEqual([
-          { id: 'connector-a', body: expect.objectContaining({ iac_key: 'sha256:test-template' }) },
-        ]);
+      // The launch made a record, so the stack's report is what records the template, not the save.
+      await expect(page.getByTestId('globalToastList')).toContainText('Successfully updated');
+      expect(store.updates).toHaveLength(0);
     });
 
     test('points to the identity details when a widened identity has no stack ARN', async ({
@@ -789,10 +787,11 @@ test.describe(
 
       await expect(page.getByTestId(updateStackButton)).toBeVisible();
       await launchUpdate(page, { record, connectorId: 'connector-a', stackArn: stackArnA });
-      // A launched update is a change on its own: nothing else is edited.
-      await expect(page.getByTestId(saveButton)).toBeEnabled();
-      const body = await saveAndCapture(page, saved);
-      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+      // Nothing else is edited, and the launch made a record for the stack's report to write the
+      // identity: the page has nothing to save.
+      await expect(page.getByTestId(waitingForReport)).toBeVisible();
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+      expect(saved).toHaveLength(0);
     });
 
     /**

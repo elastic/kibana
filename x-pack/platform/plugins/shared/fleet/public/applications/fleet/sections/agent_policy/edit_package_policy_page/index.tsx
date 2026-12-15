@@ -913,7 +913,8 @@ export const EditPackagePolicyForm = memo<{
                           isIdentityFederationSaveBlocked ||
                           hasAgentPolicyError ||
                           !validationResults ||
-                          // A launched stack update is a change: saving records its template.
+                          // A stack update launched without a callback record is a change:
+                          // saving is what records its template.
                           (!isEdited && !isUpgrade && !hasRecordedIacTemplate) ||
                           isAgentVersionAcknowledgementMissing
                         }
