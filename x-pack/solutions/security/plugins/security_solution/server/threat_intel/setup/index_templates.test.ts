@@ -108,6 +108,8 @@ const fullyMigratedReportMappings = () => ({
           },
         },
         artifacts: {},
+        technologies: {},
+        technologies_version: {},
         vulnerability: {},
         iocs: {
           properties: {
@@ -299,6 +301,69 @@ describe('index_templates — migrations', () => {
       .find((iocs): iocs is { type?: string } => iocs !== undefined);
 
     expect(iocsFragment?.type).toBe('nested');
+  });
+
+  describe('extracted.technologies', () => {
+    it('is declared nested with vendor, product, kind, platforms and a non-indexed quote', async () => {
+      const { byIndex } = await runInstall();
+
+      const extracted = (
+        byIndex(THREAT_REPORTS_INDEX)?.template?.mappings as {
+          properties: { extracted: { properties: Record<string, unknown> } };
+        }
+      ).properties.extracted.properties;
+
+      expect(extracted.technologies).toEqual({
+        type: 'nested',
+        properties: {
+          vendor: { type: 'keyword', ignore_above: 2048 },
+          product: { type: 'keyword', ignore_above: 2048 },
+          kind: { type: 'keyword' },
+          platforms: { type: 'keyword' },
+          evidence_quote: { type: 'text', index: false },
+        },
+      });
+      expect(extracted.technologies_version).toEqual({ type: 'integer' });
+    });
+
+    it.each([['technologies'], ['technologies_version']])(
+      'adds extracted.%s to an index that lacks it',
+      async (field) => {
+        const mappings = fullyMigratedReportMappings();
+        delete (mappings.properties.extracted.properties as Record<string, unknown>)[field];
+
+        const { patchedPaths } = await runMigrations({ reportMappings: mappings });
+
+        expect(patchedPaths.some((p) => p.startsWith(`extracted.${field}`))).toBe(true);
+      }
+    );
+
+    it('declares extracted.technologies nested in the migration fragment', async () => {
+      const mappings = fullyMigratedReportMappings();
+      delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
+
+      const { putMappingArgs } = await runMigrations({ reportMappings: mappings });
+
+      const fragment = putMappingArgs
+        .map(
+          (arg) =>
+            (arg.properties as { extracted?: { properties?: Record<string, unknown> } })?.extracted
+              ?.properties?.technologies
+        )
+        .find((technologies): technologies is { type?: string } => technologies !== undefined);
+      expect(fragment?.type).toBe('nested');
+    });
+
+    it('does not fail the install on an index that lacks the field', async () => {
+      const mappings = fullyMigratedReportMappings();
+      delete (mappings.properties.extracted.properties as Record<string, unknown>).technologies;
+      delete (mappings.properties.extracted.properties as Record<string, unknown>)
+        .technologies_version;
+
+      const { verificationError } = await runMigrations({ reportMappings: mappings });
+
+      expect(verificationError).toBeUndefined();
+    });
   });
 
   it('adds lineage.content_scrubbed_at when absent', async () => {

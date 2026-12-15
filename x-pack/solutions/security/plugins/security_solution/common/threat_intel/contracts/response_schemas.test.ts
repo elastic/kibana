@@ -208,6 +208,61 @@ describe('threat intel response schemas', () => {
     );
   });
 
+  describe('enrich_report_core technologies', () => {
+    const technology = {
+      vendor: 'Siemens',
+      product: 'SIMATIC WinCC',
+      kind: 'host_software',
+      platforms: ['windows'],
+      evidence_quote: 'Graphics Designer of SIMATIC WinCC before V8.2',
+    };
+
+    it('accepts a payload that carries technologies', () => {
+      const payload = { ...enrichReportCorePayload, technologies: [technology] };
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies).toEqual([technology]);
+    });
+
+    it('accepts an empty array, which means assessed and none named', () => {
+      const payload = { ...enrichReportCorePayload, technologies: [] };
+      expect(enrichReportCoreResponseSchema.validate(payload).technologies).toEqual([]);
+    });
+
+    it('leaves a payload without the field as not assessed', () => {
+      expect(
+        enrichReportCoreResponseSchema.validate(enrichReportCorePayload).technologies
+      ).toBeUndefined();
+    });
+
+    it.each([
+      'os',
+      'host_software',
+      'network_appliance',
+      'ot_ics_device',
+      'cloud_service',
+      'saas',
+      'library',
+    ])('accepts kind %s', (kind) => {
+      const payload = { ...enrichReportCorePayload, technologies: [{ ...technology, kind }] };
+      expect(() => enrichReportCoreResponseSchema.validate(payload)).not.toThrow();
+    });
+
+    it('rejects a kind outside the closed set', () => {
+      const payload = {
+        ...enrichReportCorePayload,
+        technologies: [{ ...technology, kind: 'firmware' }],
+      };
+      expect(() => enrichReportCoreResponseSchema.validate(payload)).toThrow();
+    });
+
+    it('rejects more entries than the cap', () => {
+      const payload = {
+        ...enrichReportCorePayload,
+        technologies: Array.from({ length: 21 }, () => technology),
+      };
+      expect(() => enrichReportCoreResponseSchema.validate(payload)).toThrow();
+    });
+  });
+
   it('accepts an empty optional URL from workflow interpolation', () => {
     expect(
       assessRelevanceBodySchema.validate({

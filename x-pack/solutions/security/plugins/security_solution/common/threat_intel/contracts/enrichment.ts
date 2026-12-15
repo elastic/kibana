@@ -10,6 +10,7 @@ import {
   IOC_TYPES,
   MAX_URL_LENGTH,
   SEVERITY_LEVELS,
+  TECHNOLOGY_KINDS,
   THREAT_CATEGORIES,
   THREAT_REGIONS,
   type ThreatCategory,
@@ -121,6 +122,15 @@ const reportArtifactSchema = schema.object({
 /** Shared by the response schema and the enrich_report_core service cap, so the two cannot drift. */
 export const ENRICH_REPORT_CORE_MAX_BEHAVIORS = 100;
 export const ENRICH_REPORT_CORE_MAX_ARTIFACTS = 200;
+export const ENRICH_REPORT_CORE_MAX_TECHNOLOGIES = 20;
+
+const reportTechnologySchema = schema.object({
+  vendor: schema.string({ maxLength: MAX_URL_LENGTH }),
+  product: schema.string({ maxLength: MAX_URL_LENGTH }),
+  kind: oneOfLiterals(TECHNOLOGY_KINDS),
+  platforms: schema.arrayOf(schema.string({ maxLength: 64 }), { maxSize: 10 }),
+  evidence_quote: schema.string({ maxLength: 1_000 }),
+});
 
 export const enrichReportCoreResponseSchema = schema.object({
   categories: schema.arrayOf(schema.string(), { maxSize: THREAT_CATEGORIES.length }),
@@ -148,6 +158,10 @@ export const enrichReportCoreResponseSchema = schema.object({
   }),
   behaviors: schema.arrayOf(reportBehaviorSchema, { maxSize: ENRICH_REPORT_CORE_MAX_BEHAVIORS }),
   artifacts: schema.arrayOf(reportArtifactSchema, { maxSize: ENRICH_REPORT_CORE_MAX_ARTIFACTS }),
+  // Missing means not assessed, an empty array means assessed and none named.
+  technologies: schema.maybe(
+    schema.arrayOf(reportTechnologySchema, { maxSize: ENRICH_REPORT_CORE_MAX_TECHNOLOGIES })
+  ),
   context: schema.object({
     mode: schema.oneOf([schema.literal('full'), schema.literal('degraded_context')]),
     original_chars: schema.number(),

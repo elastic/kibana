@@ -182,6 +182,20 @@ const threatReportsTemplate = {
                 context: { type: 'text' as const, index: false },
               },
             },
+            // Technologies the report is about, written once by enrich. Absent means not
+            // assessed; an empty array means assessed and none named. Hunt reads `kind` to
+            // tell a device from software that may run on a monitored host.
+            technologies: {
+              type: 'nested' as const,
+              properties: {
+                vendor: { type: 'keyword' as const, ignore_above: FEED_TEXT_IGNORE_ABOVE },
+                product: { type: 'keyword' as const, ignore_above: FEED_TEXT_IGNORE_ABOVE },
+                kind: { type: 'keyword' as const },
+                platforms: { type: 'keyword' as const },
+                evidence_quote: { type: 'text' as const, index: false },
+              },
+            },
+            technologies_version: { type: 'integer' as const },
             threat_actors: { type: 'keyword' as const },
             target_sectors: { type: 'keyword' as const },
             // Closed-set 15-category taxonomy. Populated by the stage-2
@@ -1601,6 +1615,59 @@ const migrateExistingVulnerabilityMappings = async (
   }
 };
 
+/** `extracted.technologies` and its version, for indices created before the field existed. */
+const migrateExistingTechnologiesMapping = async (
+  esClient: ElasticsearchClient,
+  reportIndices: readonly string[],
+  logger: Logger
+): Promise<void> => {
+  const log = logger.get('technologies-mapping-migration');
+
+  for (const indexName of reportIndices) {
+    try {
+      const { [indexName]: indexMappings } = await esClient.indices.getMapping({
+        index: indexName,
+      });
+      const extractedProps = (
+        indexMappings?.mappings?.properties as
+          | Record<string, { properties?: Record<string, unknown> }>
+          | undefined
+      )?.extracted?.properties;
+
+      if (!extractedProps?.technologies || !extractedProps?.technologies_version) {
+        await esClient.indices.putMapping({
+          index: indexName,
+          properties: {
+            extracted: {
+              properties: {
+                // Declared `nested` in full: an omitted type defaults to `object`.
+                technologies: {
+                  type: 'nested',
+                  properties: {
+                    vendor: { type: 'keyword', ignore_above: FEED_TEXT_IGNORE_ABOVE },
+                    product: { type: 'keyword', ignore_above: FEED_TEXT_IGNORE_ABOVE },
+                    kind: { type: 'keyword' },
+                    platforms: { type: 'keyword' },
+                    evidence_quote: { type: 'text', index: false },
+                  },
+                },
+                technologies_version: { type: 'integer' },
+              },
+            },
+          },
+        });
+        log.info(`Migrated extracted.technologies mappings on ${indexName}`);
+      }
+    } catch (err) {
+      log.error(
+        `Failed to migrate technologies mappings on ${indexName}: ${(err as Error).message}. ` +
+          `Enrichment that writes extracted.technologies will be rejected by dynamic: strict ` +
+          `until the mapping is updated.`
+      );
+    }
+  }
+};
+
 /**
  * KEV reports written before the adapter stamped `rank_score` (and
  * `extracted.relevance`) sort behind every enriched report in the hunt candidates
@@ -1954,6 +2021,7 @@ export const installIndexTemplates = async ({
   await migrateExistingIndicatorKeywordBounds(esClient, log);
   await migrateExistingReportKeywordBounds(esClient, reportIndices, log);
   await migrateExistingVulnerabilityMappings(esClient, reportIndices, log);
+  await migrateExistingTechnologiesMapping(esClient, reportIndices, log);
   await backfillKevRankScore(esClient, reportIndices, log);
   await migrateExistingContentScrubbedMapping(esClient, reportIndices, log);
   await migrateExistingCoreEnrichmentMappings(esClient, reportIndices, log);

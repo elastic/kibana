@@ -147,6 +147,25 @@ export const THREAT_CATEGORIES = [
 ] as const;
 export type ThreatCategory = (typeof THREAT_CATEGORIES)[number];
 
+/**
+ * What a technology named in a report is, for deciding whether an environment could hold data
+ * for it. Only `network_appliance` and `ot_ics_device` are devices Hunt can treat as having no
+ * data without their own dataset; every other kind may run on a host the endpoint monitors.
+ */
+export const TECHNOLOGY_KINDS = [
+  'os',
+  'host_software',
+  'network_appliance',
+  'ot_ics_device',
+  'cloud_service',
+  'saas',
+  'library',
+] as const;
+export type TechnologyKind = (typeof TECHNOLOGY_KINDS)[number];
+
+/** Written beside `extracted.technologies`; readers ignore entries from an older extraction. */
+export const TECHNOLOGIES_MAPPING_VERSION = 1;
+
 export const THREAT_REGIONS = [
   'north-america',
   'south-america',
