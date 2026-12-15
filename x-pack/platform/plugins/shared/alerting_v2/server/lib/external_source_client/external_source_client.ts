@@ -107,6 +107,10 @@ export class ExternalSourceClient {
       'create'
     );
     const actor = await this.userService.getCurrentActor();
+    if (id !== undefined) {
+      await this.assertExternalSourceIdAvailable(id);
+    }
+
     const connectorId = await this.connectorService.create({
       type: data.type,
       name: data.metadata.name,
@@ -127,11 +131,9 @@ export class ExternalSourceClient {
       }));
     } catch (e) {
       await this.deleteConnectorQuietly(connectorId, id);
+      // A concurrent create can still win the id after the check above.
       if (id && SavedObjectsErrorHelpers.isConflictError(e)) {
-        throw Boom.conflict(getExternalSourceAlreadyExistsMessage(id), {
-          code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_ALREADY_EXISTS,
-          details: { external_source_id: id },
-        });
+        throw this.alreadyExists(id);
       }
       throw e;
     }
@@ -268,6 +270,29 @@ export class ExternalSourceClient {
       throw this.notFound(id);
     }
     return { doc, type };
+  }
+
+  /**
+   * Rejects a caller-supplied id that is taken, before the connector is created, so an ordinary
+   * duplicate does not create and then roll back a connector and its API key.
+   */
+  private async assertExternalSourceIdAvailable(id: string): Promise<void> {
+    try {
+      await this.externalSourceSavedObjectService.get(id);
+    } catch (e) {
+      if (e instanceof Error && SavedObjectsErrorHelpers.isNotFoundError(e)) {
+        return;
+      }
+      throw e;
+    }
+    throw this.alreadyExists(id);
+  }
+
+  private alreadyExists(id: string): Boom.Boom {
+    return Boom.conflict(getExternalSourceAlreadyExistsMessage(id), {
+      code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_ALREADY_EXISTS,
+      details: { external_source_id: id },
+    });
   }
 
   private versionConflict(id: string): Boom.Boom {

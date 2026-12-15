@@ -101,6 +101,15 @@ describe('ExternalSourceClient', () => {
   });
 
   describe('createExternalSource', () => {
+    beforeEach(() => {
+      savedObjectService.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
+          'import-1'
+        )
+      );
+    });
+
     it('creates a connector from the type, stores it with the attributes and a connector reference, and returns the external source', async () => {
       savedObjectService.create.mockResolvedValue({ id: 'import-1', version: 'WzEsMV0=' });
 
@@ -167,7 +176,39 @@ describe('ExternalSourceClient', () => {
       expect(result.metadata).toEqual({ name: 'Signals only' });
     });
 
-    it('throws EXTERNAL_SOURCE_ALREADY_EXISTS and deletes the new connector when the id is taken', async () => {
+    it('does not look up the id when it is omitted', async () => {
+      await client.createExternalSource({ data: createData() });
+
+      expect(savedObjectService.get).not.toHaveBeenCalled();
+    });
+
+    it('throws EXTERNAL_SOURCE_ALREADY_EXISTS without creating a connector when the id is taken', async () => {
+      savedObjectService.get.mockResolvedValue(storedDoc());
+
+      const error = await client
+        .createExternalSource({ data: createData({ id: 'import-1' }) })
+        .catch((e) => e);
+
+      expect(error.output.statusCode).toBe(409);
+      expect(getBoomData(error)).toEqual({
+        code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_ALREADY_EXISTS,
+        details: { external_source_id: 'import-1' },
+      });
+      expect(connectorService.create).not.toHaveBeenCalled();
+      expect(savedObjectService.create).not.toHaveBeenCalled();
+    });
+
+    it('does not create a connector when the id lookup fails', async () => {
+      const failure = new Error('cluster unavailable');
+      savedObjectService.get.mockRejectedValue(failure);
+
+      await expect(
+        client.createExternalSource({ data: createData({ id: 'import-1' }) })
+      ).rejects.toBe(failure);
+      expect(connectorService.create).not.toHaveBeenCalled();
+    });
+
+    it('throws EXTERNAL_SOURCE_ALREADY_EXISTS and deletes the new connector when another request takes the id first', async () => {
       savedObjectService.create.mockRejectedValue(
         SavedObjectsErrorHelpers.createConflictError(EXTERNAL_SOURCE_SAVED_OBJECT_TYPE, 'import-1')
       );
