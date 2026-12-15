@@ -193,14 +193,14 @@ export const performBulkUpdate = async <T>(
   const authObjects: Array<WithAuditName<AuthorizeUpdateObject>> = validObjects.map((element) => {
     const { type, id, objectNamespace, esRequestIndex: index, documentToSave } = element.value;
     const preflightResult = bulkGetResponse!.body.docs[index];
+    const preflightDoc = isMgetDoc(preflightResult) ? preflightResult : undefined;
     const name = SavedObjectsUtils.getName(registry.getNameAttribute(type), {
       attributes: documentToSave[type] as SavedObject<T>,
     });
 
     const accessControl =
       registry.supportsAccessControl(type) && securityExtension
-        ? // @ts-expect-error MultiGetHit._source is optional
-          preflightResult._source?.accessControl
+        ? preflightDoc?._source?.accessControl
         : undefined;
 
     if (registry.isMultiNamespace(type)) {
@@ -210,8 +210,7 @@ export const performBulkUpdate = async <T>(
         objectNamespace,
         name,
         ...(accessControl && { accessControl }),
-        // @ts-expect-error MultiGetHit._source is optional
-        existingNamespaces: preflightResult._source?.namespaces ?? [],
+        existingNamespaces: preflightDoc?._source?.namespaces ?? [],
       };
     } else {
       return {

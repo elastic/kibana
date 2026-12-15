@@ -302,7 +302,9 @@ export function getSavedObjectNamespaces(
   return [SavedObjectsUtils.namespaceIdToString(namespace)];
 }
 
-export function isMgetDoc(doc?: estypes.MgetResponseItem<unknown>): doc is estypes.GetGetResult {
+export function isMgetDoc<TDocument = unknown>(
+  doc?: estypes.MgetResponseItem<TDocument>
+): doc is estypes.GetGetResult<TDocument> {
   return Boolean(doc && 'found' in doc);
 }
 
