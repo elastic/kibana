@@ -225,11 +225,12 @@ const createSampleResponder =
         subject: 'Example',
         direction: 'response',
       }).length === 0;
-    const sample = (schema: SpecSchema | undefined, atBoundary = false) =>
+    const sample = (schema: SpecSchema | undefined, atBoundary = false, onExample?: () => void) =>
       sampleSchema(schema?.schema, document, {
         pointer: schema?.pointer,
         conforms,
         boundary: atBoundary,
+        onExample,
       });
     const headers: Record<string, string> = {};
     for (const { name, required, schema } of response.headers) {
@@ -257,10 +258,13 @@ const createSampleResponder =
     if (examples.length > 0) {
       return { statusCode, headers, body: examples[0] };
     }
-    const sampled = sample(content.schema, boundary);
+    let isVendorExample = false;
+    const sampled = sample(content.schema, boundary, () => {
+      isVendorExample = true;
+    });
     const { schema } = content;
     const body =
-      boundary || !schema
+      boundary || isVendorExample || !schema
         ? sampled
         : echoRequest(sampled, request, (value) => conforms(schema, value));
     return { statusCode, headers, body };
@@ -268,8 +272,8 @@ const createSampleResponder =
 
 /**
  * Answers with the operation's success response (see `selectResponse`): the media type's first
- * example that matches its schema, otherwise a deterministic sample of the schema whose
- * top-level properties take the request's values of the same name (see `echoRequest`).
+ * example that matches its schema, otherwise the schema's own example for the whole body, otherwise
+ * a deterministic sample of the schema whose top-level properties take the request's values of the same name (see `echoRequest`).
  */
 export const sampleResponse: Responder = createSampleResponder(false);
 

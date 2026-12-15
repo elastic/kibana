@@ -211,6 +211,8 @@ export interface SampleOptions {
   readonly boundary?: boolean;
   /** Leaves out optional properties at every depth, skipping object and array examples. */
   readonly requiredOnly?: boolean;
+  /** Called when the whole value is one of the schema's examples, not one built from its parts. */
+  readonly onExample?: () => void;
 }
 
 /**
@@ -221,8 +223,9 @@ export interface SampleOptions {
 export const sampleSchema = (
   schema: unknown,
   document: OpenApiDocument,
-  { pointer, conforms, boundary = false, requiredOnly = false }: SampleOptions = {}
+  { pointer, conforms, boundary = false, requiredOnly = false, onExample }: SampleOptions = {}
 ): unknown => {
+  const servedExamples = new Set<unknown>();
   // `at` is the node's pointer; nodes merged from allOf parts have none, and their examples
   // are used unchecked.
   const sample = (node: unknown, at: string | undefined, depth: number): unknown => {
@@ -243,6 +246,9 @@ export const sampleSchema = (
       (value) => at === undefined || !conforms || conforms({ pointer: at, schema: node }, value)
     );
     if (example !== undefined) {
+      if (example !== node.default) {
+        servedExamples.add(example);
+      }
       return example;
     }
     if (node.const !== undefined) {
@@ -377,7 +383,12 @@ export const sampleSchema = (
         return {};
     }
   };
-  return sample(schema, pointer, 0);
+  const value = sample(schema, pointer, 0);
+  // A value built from its parts is a new object, so only a whole example is one of those served.
+  if (servedExamples.has(value)) {
+    onExample?.();
+  }
+  return value;
 };
 
 export interface SampleJsonSchemaOptions {

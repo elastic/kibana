@@ -286,6 +286,21 @@ describe('sampleResponse', () => {
             responses: ok(issue, { id: 1, title: 'From docs' }),
           },
         },
+        '/schema-examples/{id}': {
+          get: {
+            parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+            responses: ok({ ...issue, example: { id: 1, title: 'From docs' } }),
+          },
+        },
+        '/property-examples/{id}': {
+          get: {
+            parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+            responses: ok({
+              type: 'object',
+              properties: { id: { type: 'integer', example: 1 } },
+            }),
+          },
+        },
       },
     };
     const json = async (
@@ -331,9 +346,17 @@ describe('sampleResponse', () => {
         id: 1,
         title: 'From docs',
       });
+      expect(await json({}, 'https://api.example.com/schema-examples/42')).toEqual({
+        id: 1,
+        title: 'From docs',
+      });
       expect(await json({ sampling: 'boundary' }, 'https://api.example.com/issues/42')).toEqual(
         expect.not.objectContaining({ id: 42 })
       );
+    });
+
+    it("replaces a single property's example with the request's value", async () => {
+      expect(await json({}, 'https://api.example.com/property-examples/42')).toEqual({ id: 42 });
     });
   });
 
