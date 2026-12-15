@@ -164240,10 +164240,13 @@ components:
               status:
                 $ref: '#/components/schemas/Cases_case_status'
               tags:
-                allOf:
-                  - $ref: '#/components/schemas/Cases_case_tags'
                 description: |
                   The words and phrases that help categorize the case. The array replaces all of the case's existing tags. To add a tag, send the current tags with the new one. To remove all tags, send an empty array. To keep the current tags, omit this property.
+                items:
+                  maxLength: 256
+                  type: string
+                maxItems: 200
+                type: array
               template:
                 description: |
                   The case template to apply, clear, or leave unchanged. Requires the `xpack.cases.templates.enabled` setting. Omit to keep the current template; set to `null` to clear it; set to `{ id, version }` to switch. Switching is an explicit versioned action: both `id` and `version` are required. If `extended_fields` is also provided in the same request, those values are validated against the new template's fields. Use the get case fields API to see what fields the new template exposes.
