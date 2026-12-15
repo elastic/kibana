@@ -79,9 +79,15 @@ export const applyTierToDreaming = (
 };
 
 /** Writes the maintenance depth of a tier, which Custom has no setting for, into a dreaming config. */
-const applyTierDepth = (dreaming: AiIndexDreamingConfig, tier: BudgetTier): AiIndexDreamingConfig => {
-  const { neighbors: _neighbors, sweep_size: _sweepSize, ...maintenance } =
-    dreaming.maintenance ?? { enabled: false };
+const applyTierDepth = (
+  dreaming: AiIndexDreamingConfig,
+  tier: BudgetTier
+): AiIndexDreamingConfig => {
+  const {
+    neighbors: _neighbors,
+    sweep_size: _sweepSize,
+    ...maintenance
+  } = dreaming.maintenance ?? { enabled: false };
   const { depth } = TIER_PRESETS[tier];
   return {
     ...dreaming,

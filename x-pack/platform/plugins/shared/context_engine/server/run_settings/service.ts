@@ -136,7 +136,10 @@ const editedRowOverwrites = (
   const preset = TIER_PRESETS[tier];
   const rows: OverwriteRow[] = [];
   const add = (row: OverwriteRow) => {
-    if (!listed.some(({ knob }) => knob === row.knob) && !rows.some(({ knob }) => knob === row.knob)) {
+    if (
+      !listed.some(({ knob }) => knob === row.knob) &&
+      !rows.some(({ knob }) => knob === row.knob)
+    ) {
       rows.push(row);
     }
   };
@@ -358,7 +361,10 @@ export const createRunSettingsService = ({
         ({ knob }) => knob !== 'analyze_feedback_every' || hasFeedbackWorkflow
       );
       return {
-        overwrites: [...overwrites, ...editedRowOverwrites(aiIndex, budget, observations, overwrites)],
+        overwrites: [
+          ...overwrites,
+          ...editedRowOverwrites(aiIndex, budget, observations, overwrites),
+        ],
         ...(blocked !== undefined && { blocked_reason: blocked }),
       };
     },

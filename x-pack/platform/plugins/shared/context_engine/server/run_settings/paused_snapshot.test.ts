@@ -100,7 +100,11 @@ describe('paused snapshot', () => {
       SPACE,
       request
     );
-    expect(stored.run_automations?.snapshot).toEqual({ old: false, 'wf-off': false, 'wf-on': true });
+    expect(stored.run_automations?.snapshot).toEqual({
+      old: false,
+      'wf-off': false,
+      'wf-on': true,
+    });
   });
 
   it('leaves a new automation enabled when the AI index is not paused', async () => {

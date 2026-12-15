@@ -49,10 +49,7 @@ export const SettingsTab = ({
     runSettings,
     isLoading: isRunSettingsLoading,
     isError: isRunSettingsError,
-  } = useRunSettings(
-    aiIndex?.id ?? aiIndexId,
-    { enabled: aiIndex !== undefined }
-  );
+  } = useRunSettings(aiIndex?.id ?? aiIndexId, { enabled: aiIndex !== undefined });
 
   return (
     <SettingsSaveBarProvider>

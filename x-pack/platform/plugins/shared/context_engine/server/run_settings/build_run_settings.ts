@@ -117,14 +117,20 @@ export const buildRunSettings = ({
       return { available: 'hidden' };
     }
     if (!dreamingSetUp) {
-      return { available: 'disabled', reason: i18n.translate('xpack.contextEngine.runSettings.reason.notSetUp', {
+      return {
+        available: 'disabled',
+        reason: i18n.translate('xpack.contextEngine.runSettings.reason.notSetUp', {
           defaultMessage: 'Dreaming is not set up yet.',
-        }) };
+        }),
+      };
     }
     if (needsDreamingOn && !dreamingOn) {
-      return { available: 'disabled', reason: i18n.translate('xpack.contextEngine.runSettings.reason.off', {
+      return {
+        available: 'disabled',
+        reason: i18n.translate('xpack.contextEngine.runSettings.reason.off', {
           defaultMessage: 'Dreaming is off.',
-        }) };
+        }),
+      };
     }
     return { available: 'available' };
   };

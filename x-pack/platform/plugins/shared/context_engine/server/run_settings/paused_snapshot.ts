@@ -105,7 +105,8 @@ export const holdNewAutomationsWhilePaused = async ({
     const detail = await workflowsManagement
       .getWorkflow?.(workflowId, spaceId, request)
       .catch(() => null);
-    enabledBefore[workflowId] = (detail as { enabled?: boolean } | null | undefined)?.enabled ?? true;
+    enabledBefore[workflowId] =
+      (detail as { enabled?: boolean } | null | undefined)?.enabled ?? true;
     if (enabledBefore[workflowId]) {
       await workflowsManagement.updateWorkflow(workflowId, { enabled: false }, spaceId, request);
     }
