@@ -252,7 +252,7 @@ describe('toParsedMapParams', () => {
 
   it('keeps commas, quotes and braces in a value, which the string format cannot hold', () => {
     expect(
-      toParsedMapParams([{ name: 'mode', valueType: 'keyword', values: ["a,b", "it's", '{x}'] }])
+      toParsedMapParams([{ name: 'mode', valueType: 'keyword', values: ['a,b', "it's", '{x}'] }])
     ).toEqual({
       mode: { type: 'string', rawType: 'keyword', description: '', values: ['a,b', "it's", '{x}'] },
     });

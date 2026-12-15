@@ -106,9 +106,7 @@ const toParsedMapParameter = (
 };
 
 /** Converts the structured parameters into the format that `parseMapParams` returns. */
-export function toParsedMapParams(
-  definitions: readonly MapParamDefinition[]
-): ParsedMapParameter {
+export function toParsedMapParams(definitions: readonly MapParamDefinition[]): ParsedMapParameter {
   const result: ParsedMapParameter = {};
 
   for (const { name, valueType, values = [], description = '' } of definitions) {
