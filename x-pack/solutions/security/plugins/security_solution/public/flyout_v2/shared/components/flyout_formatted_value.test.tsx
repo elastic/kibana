@@ -123,13 +123,35 @@ describe('FlyoutFormattedValue', () => {
         FlyoutV2EventTypes.FormattedFieldFallback,
         { ...eventBase, formatId: 'bytes', reason: 'render_error' }
       );
+      expect(mockedTelemetry.reportEvent).not.toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldRendered,
+        expect.anything()
+      );
     });
 
-    it('should render a url formatter link with a template', () => {
+    it('should render a url formatter link with a template and report its clicks', () => {
       const formatter = new UrlFormat({ urlTemplate: 'https://example.com/?q={{value}}' });
       renderValue({ kind: 'text', formatter }, 'a b');
 
-      expect(screen.getByRole('link')).toHaveAttribute('href', 'https://example.com/?q=a%20b');
+      const link = screen.getByRole('link');
+      expect(link).toHaveAttribute('href', 'https://example.com/?q=a%20b');
+
+      fireEvent.click(link);
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedLinkClicked,
+        eventBase
+      );
+    });
+
+    it('should not report a link click for a click outside a link', () => {
+      renderValue(createTextFormat(jest.fn().mockReturnValue('1.2KB')), 1234);
+
+      fireEvent.click(screen.getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID));
+
+      expect(mockedTelemetry.reportEvent).not.toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedLinkClicked,
+        expect.anything()
+      );
     });
 
     it('should resolve a javascript value as a Kibana path with the url formatter', () => {
@@ -162,12 +184,17 @@ describe('FlyoutFormattedValue', () => {
   describe('image', () => {
     const imageFormat: FlyoutFieldFormat = { kind: 'image', mimeType: 'image/png' };
 
-    it('should render a data URI image for a valid base64 value', () => {
+    it('should render a data URI image and report it once loaded', () => {
       renderValue(imageFormat, PNG_BASE64);
 
-      expect(screen.getByTestId(FLYOUT_FORMATTED_IMAGE_TEST_ID)).toHaveAttribute(
-        'src',
-        `data:image/png;base64,${PNG_BASE64}`
+      const image = screen.getByTestId(FLYOUT_FORMATTED_IMAGE_TEST_ID);
+      expect(image).toHaveAttribute('src', `data:image/png;base64,${PNG_BASE64}`);
+      expect(mockedTelemetry.reportEvent).not.toHaveBeenCalled();
+
+      fireEvent.load(image);
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldRendered,
+        { ...eventBase, formatId: 'image' }
       );
     });
 
@@ -186,6 +213,7 @@ describe('FlyoutFormattedValue', () => {
 
       expect(screen.queryByTestId(FLYOUT_FORMATTED_IMAGE_TEST_ID)).not.toBeInTheDocument();
       expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledTimes(1);
       expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
         FlyoutV2EventTypes.FormattedFieldFallback,
         { ...eventBase, formatId: 'image', reason: 'invalid_value' }
@@ -234,12 +262,16 @@ describe('FlyoutFormattedValue', () => {
     const scriptUrl = ['javascript', 'alert(1)'].join(':');
 
     it.each([scriptUrl, 'data:text/html,hi', 'not a url', ''])(
-      'should render the fallback for %s',
+      'should render the fallback and report an invalid value for %s',
       (value) => {
         renderValue(trustedLinkFormat, value, 'event.url');
 
         expect(screen.queryByTestId(FLYOUT_FORMATTED_LINK_TEST_ID)).not.toBeInTheDocument();
         expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
+        expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+          FlyoutV2EventTypes.FormattedFieldFallback,
+          { ...eventBase, fieldName: 'event.url', formatId: 'url', reason: 'invalid_value' }
+        );
       }
     );
   });

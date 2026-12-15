@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { useCallback, useEffect } from 'react';
+import type { RefObject } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { FIELD_FORMAT_IDS } from '@kbn/field-formats-plugin/common';
 import { useKibana } from '../../../common/lib/kibana';
@@ -23,7 +24,7 @@ import { reportOncePerDocument } from '../utils/report_once_per_document';
 const IMAGE_FORMAT_ID = 'image';
 
 /**
- * URL formatters render a link, an image or audio, so the URL type is reported instead of url.
+ * URL formatters can render an image or audio, so their type is reported instead of url.
  */
 const URL_TYPE_FORMAT_IDS: Readonly<Record<string, string>> = {
   img: IMAGE_FORMAT_ID,
@@ -71,9 +72,10 @@ export interface UseFormattedValueTelemetryParams {
 }
 
 export interface FormattedValueTelemetry {
+  onRendered: () => void;
   onRenderError: () => void;
   onImageLoadError: () => void;
-  onLinkClick: () => void;
+  linkContainerRef: RefObject<HTMLSpanElement>;
 }
 
 /**
@@ -113,6 +115,17 @@ export const useFormattedValueTelemetry = ({
 
   useEffect(() => {
     if (isValid) {
+      return;
+    }
+    reportFallback(
+      format.kind === 'blocked'
+        ? FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.BLOCKED_FORMATTER
+        : FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.INVALID_VALUE
+    );
+  }, [format.kind, isValid, reportFallback]);
+
+  const onRendered = useCallback(
+    () =>
       reportOnce('rendered', () =>
         telemetry?.reportEvent(FlyoutV2EventTypes.FormattedFieldRendered, {
           flyoutType: FLYOUT_TYPE.DOCUMENT,
@@ -120,22 +133,9 @@ export const useFormattedValueTelemetry = ({
           fieldName: telemetryFieldName,
           formatId,
         })
-      );
-    } else if (format.kind === 'blocked') {
-      reportFallback(FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.BLOCKED_FORMATTER);
-    } else if (format.kind !== 'trustedLink') {
-      reportFallback(FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.INVALID_VALUE);
-    }
-  }, [
-    format.kind,
-    formatId,
-    isValid,
-    reportFallback,
-    reportOnce,
-    tabId,
-    telemetry,
-    telemetryFieldName,
-  ]);
+      ),
+    [formatId, reportOnce, tabId, telemetry, telemetryFieldName]
+  );
 
   const onRenderError = useCallback(
     () => reportFallback(FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.RENDER_ERROR),
@@ -147,15 +147,27 @@ export const useFormattedValueTelemetry = ({
     [reportFallback]
   );
 
-  const onLinkClick = useCallback(
-    () =>
-      telemetry?.reportEvent(FlyoutV2EventTypes.FormattedLinkClicked, {
-        flyoutType: FLYOUT_TYPE.DOCUMENT,
-        tabId,
-        fieldName: telemetryFieldName,
-      }),
-    [tabId, telemetry, telemetryFieldName]
-  );
+  // URL formatter links have no click handler, so clicks on links inside the value are caught here.
+  // Reruns with isValid because the container only mounts for valid values.
+  const linkContainerRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const container = linkContainerRef.current;
+    if (!container) {
+      return;
+    }
+    const onClick = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest('a') : null;
+      if (link && container.contains(link)) {
+        telemetry?.reportEvent(FlyoutV2EventTypes.FormattedLinkClicked, {
+          flyoutType: FLYOUT_TYPE.DOCUMENT,
+          tabId,
+          fieldName: telemetryFieldName,
+        });
+      }
+    };
+    container.addEventListener('click', onClick);
+    return () => container.removeEventListener('click', onClick);
+  }, [isValid, tabId, telemetry, telemetryFieldName]);
 
-  return { onRenderError, onImageLoadError, onLinkClick };
+  return { onRendered, onRenderError, onImageLoadError, linkContainerRef };
 };

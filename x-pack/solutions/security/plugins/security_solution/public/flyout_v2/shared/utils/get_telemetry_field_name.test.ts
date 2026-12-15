@@ -17,7 +17,7 @@ describe('getTelemetryFieldName', () => {
     expect(getTelemetryFieldName(fieldName)).toBe(fieldName);
   });
 
-  it.each(['my_company.secret_field', 'host.name.custom', 'constructor'])(
+  it.each(['my_company.secret_field', 'host.name.custom', 'kibana.customer_secret', 'constructor'])(
     'should return custom for %s',
     (fieldName) => {
       expect(getTelemetryFieldName(fieldName)).toBe(CUSTOM_FIELD_NAME);

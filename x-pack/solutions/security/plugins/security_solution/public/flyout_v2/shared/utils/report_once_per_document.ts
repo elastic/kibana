@@ -9,8 +9,8 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 
 export const MAX_REPORTED_KEYS = 1000;
 
-// Keyed by document id because reopening a document or refetching it after an alert action
-// returns a new hit object. The oldest key is dropped past the cap to bound memory in long sessions.
+// Keyed by document id, since reopening or refetching a document returns a new hit object.
+// The oldest key is dropped past the cap.
 const reportedKeys = new Set<string>();
 
 /**
