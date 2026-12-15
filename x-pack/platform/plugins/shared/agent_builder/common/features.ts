@@ -10,7 +10,9 @@ import { i18n } from '@kbn/i18n';
 export const AGENTBUILDER_FEATURE_ID = 'agentBuilder';
 export const AGENTBUILDER_FEATURE_NAME = 'Agent Builder';
 export const AGENTBUILDER_APP_ID = 'agent_builder';
-export const AGENTBUILDER_PATH = '/app/arc';
+export const AGENTBUILDER_PATH = '/app/arc/chat';
+export const ARC_ROOT_REDIRECT_APP_ID = 'arc_root';
+export const ARC_ROOT_PATH = '/app/arc';
 export const AGENTBUILDER_LEGACY_REDIRECT_APP_ID = 'agent_builder_legacy_redirect';
 export const AGENTBUILDER_LEGACY_PATH = '/app/agent_builder';
 export const AGENT_BUILDER_FULL_TITLE = i18n.translate('xpack.agentBuilder.app.fullTitle', {

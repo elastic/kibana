@@ -28,6 +28,7 @@ import { ProjectRoutingAccess } from '@kbn/cps-utils';
 import { registerLocators } from './locator/register_locators';
 import { buildAgentBuilderDeepLinks, registerAnalytics, registerApp } from './register';
 import { registerLegacyRedirectApp } from './legacy_redirect/register_legacy_redirect';
+import { registerArcRootRedirectApp } from './arc_root_redirect/register_arc_root_redirect';
 import { AgentBuilderNavControlInitiator } from './components/nav_control/lazy_agent_builder_nav_control';
 import {
   AgentBuilderAccessChecker,
@@ -171,6 +172,8 @@ export class AgentBuilderPlugin implements Plugin<
     });
 
     registerLegacyRedirectApp({ core, updater$: this.legacyRedirectUpdater$ });
+    // Registered last, so the apps under /app/arc are matched before this entry.
+    registerArcRootRedirectApp({ core, updater$: this.legacyRedirectUpdater$ });
 
     registerAnalytics({ analytics: core.analytics });
     registerLocators(deps.share);

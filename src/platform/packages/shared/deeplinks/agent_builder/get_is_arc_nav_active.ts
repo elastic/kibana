@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const ARC_APP_ROUTES = ['/app/arc', '/app/context_engine'] as const;
+const ARC_APP_ROUTES = ['/app/arc'] as const;
 
 interface IsArcNavActiveParams {
   /** The current path name including the basePath + hash value but without any query params. */
