@@ -403,18 +403,16 @@ apiTest.describe(
           const consolidated = proxy.interceptors.toolChoice({
             name: STRUCTURED_OUTPUT_TOOL,
             response: createToolCallMessage(STRUCTURED_OUTPUT_TOOL, {
-              response: {
-                entities: [],
-                facts: [
-                  {
-                    ref: 'new:1',
-                    type: 'project',
-                    title: scenario.projectName,
-                    content: scenario.fact,
-                    source_memory_ids: [`session-memory:${rememberId}`],
-                  },
-                ],
-              },
+              entities: [],
+              facts: [
+                {
+                  ref: 'new:1',
+                  type: 'project',
+                  title: scenario.projectName,
+                  content: scenario.fact,
+                  source_memory_ids: [`session-memory:${rememberId}`],
+                },
+              ],
             }),
           });
 
