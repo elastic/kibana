@@ -26,6 +26,8 @@ interface RenderPanelProps {
   defaultValue?: string;
   onChange?: DateRangePickerProps['onChange'];
   onPresetSave?: DateRangePickerProps['onPresetSave'];
+  minDate?: DateRangePickerProps['minDate'];
+  maxDate?: DateRangePickerProps['maxDate'];
   /** Renders a button that hands the provider a new `presets` array identity. */
   withPresetsBump?: boolean;
   /** Label of the preset the bump button hands the provider. */
@@ -69,6 +71,8 @@ const TestHarness = ({
   defaultValue = '-15m',
   onChange = () => {},
   onPresetSave,
+  minDate,
+  maxDate,
   withPresetsBump = false,
   presetsBumpLabel = 'Today',
   presetsBumpStart = 'now/d',
@@ -82,6 +86,8 @@ const TestHarness = ({
       onChange={onChange}
       onPresetSave={onPresetSave}
       presets={presets}
+      minDate={minDate}
+      maxDate={maxDate}
       settings={{ roundRelativeTime: false }}
       onSettingsChange={() => {}}
     >
@@ -325,6 +331,43 @@ describe('CustomTimeRangePanel', () => {
       const applyButton = within(dialog).getByRole('button', { name: 'Apply' });
       expect(applyButton).toBeDisabled();
     });
+
+    it('explains a start before minDate and disables Apply', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15d', minDate: 'now-7d' });
+      openCustomPanel();
+
+      expect(
+        within(getStartFieldset()).getByText(/^Start date must be on or after /)
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^End date must be/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('dateRangePickerCustomRangeApplyButton')).toBeDisabled();
+    });
+
+    it('explains an end after maxDate', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15m to now+1d', maxDate: 'now' });
+      openCustomPanel();
+
+      expect(
+        within(getEndFieldset()).getByText(/^End date must be on or before /)
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Start date must be/)).not.toBeInTheDocument();
+    });
+
+    it('explains both bounds when both cross a limit', () => {
+      renderCustomTimeRangePanel({
+        defaultValue: '-15d to now+1d',
+        minDate: 'now-7d',
+        maxDate: 'now',
+      });
+      openCustomPanel();
+
+      expect(
+        within(getStartFieldset()).getByText(/^Start date must be on or after /)
+      ).toBeInTheDocument();
+      expect(
+        within(getEndFieldset()).getByText(/^End date must be on or before /)
+      ).toBeInTheDocument();
+    });
   });
 
   describe('shorthand display', () => {
@@ -342,6 +385,14 @@ describe('CustomTimeRangePanel', () => {
 
       const shorthandInput = screen.getByLabelText('Shorthand');
       expect(shorthandInput).toHaveValue(customTimeRangePanelTexts.notAvailable);
+    });
+
+    it('keeps the shorthand when the range is only out of the allowed range', () => {
+      renderCustomTimeRangePanel({ defaultValue: '-15d', minDate: 'now-7d' });
+      openCustomPanel();
+
+      expect(screen.getByLabelText('Shorthand')).toHaveValue('-15d');
+      expect(screen.getByTestId('dateRangePickerCopyShorthandButton')).toBeEnabled();
     });
   });
 

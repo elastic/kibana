@@ -230,6 +230,16 @@ export const customTimeRangePanelTexts = {
     'sharedUXPackages.dateRangePicker.customTimeRangePanel.endBeforeStartError',
     { defaultMessage: 'End date must be later than start date' }
   ),
+  beforeMinDateError: (date: string) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.customTimeRangePanel.beforeMinDateError', {
+      defaultMessage: 'Start date must be on or after {date}',
+      values: { date },
+    }),
+  afterMaxDateError: (date: string) =>
+    i18n.translate('sharedUXPackages.dateRangePicker.customTimeRangePanel.afterMaxDateError', {
+      defaultMessage: 'End date must be on or before {date}',
+      values: { date },
+    }),
   notAvailable: i18n.translate(
     'sharedUXPackages.dateRangePicker.customTimeRangePanel.notAvailable',
     { defaultMessage: '(not available)' }
