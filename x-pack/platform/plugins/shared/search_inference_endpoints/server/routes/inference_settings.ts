@@ -14,7 +14,7 @@ import type { InferenceConnector } from '@kbn/inference-common';
 import {
   INFERENCE_SETTINGS_SO_TYPE,
   INFERENCE_SETTINGS_ID,
-  FEATURE_ID,
+  PLUGIN_ID,
   ROUTE_VERSIONS,
 } from '../../common/constants';
 import type {
@@ -105,7 +105,7 @@ export const defineInferenceSettingsRoutes = ({
       path: APIRoutes.GET_INFERENCE_SETTINGS,
       security: {
         authz: {
-          requiredPrivileges: [ApiPrivileges.read(FEATURE_ID)],
+          requiredPrivileges: [ApiPrivileges.read(PLUGIN_ID)],
         },
       },
     })
@@ -113,7 +113,7 @@ export const defineInferenceSettingsRoutes = ({
       {
         security: {
           authz: {
-            requiredPrivileges: [ApiPrivileges.read(FEATURE_ID)],
+            requiredPrivileges: [ApiPrivileges.read(PLUGIN_ID)],
           },
         },
         validate: {},
@@ -169,7 +169,7 @@ export const defineInferenceSettingsRoutes = ({
       path: APIRoutes.PUT_INFERENCE_SETTINGS,
       security: {
         authz: {
-          requiredPrivileges: [ApiPrivileges.manage(FEATURE_ID)],
+          requiredPrivileges: [ApiPrivileges.manage(PLUGIN_ID)],
         },
       },
     })
@@ -177,7 +177,7 @@ export const defineInferenceSettingsRoutes = ({
       {
         security: {
           authz: {
-            requiredPrivileges: [ApiPrivileges.manage(FEATURE_ID)],
+            requiredPrivileges: [ApiPrivileges.manage(PLUGIN_ID)],
           },
         },
         validate: {
