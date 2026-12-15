@@ -39,7 +39,6 @@ export {
   createErrorResult,
   createNonInteractiveDeclinedResult,
   createOtherResult,
-  createDynamicToolsResult,
   isToolResultId,
 } from './utils';
 export { describeSchema, formatSchemaForLlm } from './schema_utils';

@@ -262,12 +262,12 @@ describe('threadWithoutParentHistory', () => {
     );
     const stored = withPermissions({
       ...conversation,
-      state: { ...conversation.state, dynamic_tool_ids: ['tool-1'] },
+      state: { ...conversation.state, prompt: { responses: {} } },
     });
 
     const thread = threadWithoutParentHistory(stored);
 
-    expect(thread.state).toEqual({ dynamic_tool_ids: ['tool-1'] });
+    expect(thread.state).toEqual({ prompt: { responses: {} } });
   });
 
   it('returns a conversation without thread_started as is', () => {

@@ -7130,7 +7130,6 @@ describe('ConversationClient', () => {
           ...document._source,
           state: {
             prompt: { responses: {} },
-            dynamic_tool_ids: [],
             background_executions: Object.fromEntries(
               childIds.map((id) => [id, { execution_id: id, status: ExecutionStatus.running }])
             ),

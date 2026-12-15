@@ -949,11 +949,6 @@ export interface Conversation {
 export interface ConversationInternalState {
   prompt?: PromptStorageState;
   /**
-   * Dynamic tool IDs that were added during conversation rounds.
-   * These tools are persisted across rounds so they remain available.
-   */
-  dynamic_tool_ids?: string[];
-  /**
    * Summary of the context up to its `summarized_up_to` cursor, rendered in place of it.
    * Generated when the context approaches the model's context window limit, possibly mid-round.
    * Reused across rounds until the next compaction replaces it.
