@@ -156,7 +156,10 @@ const ALERT_ANALYSIS_COPIES: AlertAnalysisCopy[] = [
       { name: 'classify_alert_batches', changedFields: ['foreach'] },
       { name: 'build_agent_message', changedFields: ['with'] },
       { name: 'template_alerts_text', changedFields: ['with'] },
-      { name: 'runAgent_step', changedFields: ['connector-id-by-feature'] },
+      {
+        name: 'runAgent_step',
+        changedFields: ['aggregate-by', 'connector-id-by-feature', 'plugin-id'],
+      },
       { name: 'runPrompt_step', changedFields: ['aggregate-by', 'connector-id-by-feature'] },
       { name: 'normalize_batch_result', changedFields: ['with'] },
       { name: 'apply_verdicts', changedFields: ['foreach'] },
