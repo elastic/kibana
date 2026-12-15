@@ -5,29 +5,18 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { getPlaywrightTagsFor } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { UNIFIED_RULE_CREATION_FEATURE_FLAG } from '../../../../../common/feature_flags';
 import {
   agentChatTest as test,
-  buildCreateRuleData,
   mockAgentAnswer,
   mockTitleGeneration,
+  openRulesListWithUnifiedRuleCreation,
+  seedRuleForCreateRuleSearch,
+  setUnifiedRuleCreationFlag,
 } from '../fixtures';
 
 const REQUEST = 'Alert me when the CPU of any host stays above 90 percent';
-// The header "Create rule" button only renders once the list has rules: the empty state shows the
-// create options inline instead of in the flyout.
-const existingRuleId = randomUUID();
-
-const setUnifiedRuleCreationFlag = (
-  apiServices: { core: { settings: (overrides: Record<string, unknown>) => Promise<void> } },
-  enabled: boolean
-) =>
-  apiServices.core.settings({
-    'feature_flags.overrides': { [UNIFIED_RULE_CREATION_FEATURE_FLAG]: enabled },
-  });
 
 /*
  * Unified rule creation behind its feature flag: the search input of the create rule flyout hands
@@ -44,25 +33,14 @@ test.describe(
     ],
   },
   () => {
+    let ruleId: string;
+
     test.beforeAll(async ({ apiServices }) => {
-      const { items, errors } = await apiServices.alertingV2.rules.bulkCreate({
-        items: [
-          buildCreateRuleData({
-            id: existingRuleId,
-            enabled: false,
-            metadata: { name: `Create rule search rule ${existingRuleId}` },
-          }),
-        ],
-      });
-      expect(errors).toStrictEqual([]);
-      expect(items).toHaveLength(1);
+      ruleId = await seedRuleForCreateRuleSearch(apiServices, 'scout-create-rule-search-agent');
     });
 
     test.beforeEach(async ({ apiServices, browserAuth, pageObjects }) => {
-      await setUnifiedRuleCreationFlag(apiServices, true);
-      await browserAuth.loginAsAdmin();
-      await pageObjects.rulesList.goto();
-      await expect(pageObjects.rulesList.createRuleButton).toBeVisible();
+      await openRulesListWithUnifiedRuleCreation({ apiServices, browserAuth, pageObjects });
     });
 
     test.afterEach(async ({ apiServices }) => {
@@ -70,8 +48,7 @@ test.describe(
     });
 
     test.afterAll(async ({ apiServices }) => {
-      const { errors } = await apiServices.alertingV2.rules.bulkDelete({ ids: [existingRuleId] });
-      expect(errors.filter(({ error }) => error.code !== 'RULE_NOT_FOUND')).toStrictEqual([]);
+      await apiServices.alertingV2.rules.delete(ruleId);
     });
 
     test('is not shown while the unified rule creation flag is off', async ({

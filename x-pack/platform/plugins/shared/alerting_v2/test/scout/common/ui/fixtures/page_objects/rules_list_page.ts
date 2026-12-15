@@ -27,6 +27,10 @@ export class RulesListPage {
   public readonly createRuleSearchInput: Locator;
   /** "Send to Agent" button in the footer of the create rule search dropdown. */
   public readonly createRuleSendToAgentButton: Locator;
+  /** A result of the create rule search dropdown, by section and item id. */
+  public createRuleSearchItem(sectionId: string, itemId: string): Locator {
+    return this.page.testSubj.locator(`ruleCreateSearchItem-${sectionId}-${itemId}`);
+  }
   /** Heading tab linking to the classic (v1) Rules page; hidden without v1 read access. */
   public readonly v1RulesTab: Locator;
   /** Heading tab for this (v2) Rules page; hidden alongside v1RulesTab when only one would show. */
