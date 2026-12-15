@@ -194,10 +194,12 @@ describe('transformPanelsIn', () => {
       getPanelToStore.mockReset();
     });
 
-    it.each([
+    const requestTypes: Array<[string, boolean]> = [
       ['public', false],
       ['Dashboard app', true],
-    ])(
+    ];
+
+    it.each(requestTypes)(
       'stores the returned panel as its own type, under the same id and grid (%s request)',
       (_, isDashboardAppRequest) => {
         getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Stored' } });
@@ -232,16 +234,19 @@ describe('transformPanelsIn', () => {
       expect(JSON.parse(panelsJSON)).toEqual([expect.objectContaining({ type: 'target' })]);
     });
 
-    it.each([
-      ['public', false],
-      ['Dashboard app', true],
-    ])('validates the returned panel with its own schema (%s request)', (_, isAppRequest) => {
-      getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Much too long' } });
+    it.each(requestTypes)(
+      'validates the returned panel with its own schema (%s request)',
+      (_, isDashboardAppRequest) => {
+        getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Much too long' } });
 
-      expect(() =>
-        transformPanelsIn([{ type: 'source', config: { legacy: 'x' }, grid }], isAppRequest)
-      ).toThrow('Unable to transform 1 panels');
-    });
+        expect(() =>
+          transformPanelsIn(
+            [{ type: 'source', config: { legacy: 'x' }, grid }],
+            isDashboardAppRequest
+          )
+        ).toThrow('Unable to transform 1 panels');
+      }
+    );
 
     it('stores the panel as it is when nothing is returned', () => {
       getPanelToStore.mockReturnValue(undefined);
