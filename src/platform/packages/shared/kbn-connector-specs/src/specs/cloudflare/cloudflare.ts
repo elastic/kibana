@@ -72,7 +72,7 @@ export const Cloudflare: ConnectorSpec = {
               }),
               helpText: i18n.translate('connectorSpecs.cloudflare.auth.bearer.token.helpText', {
                 defaultMessage:
-                  'A Cloudflare API token (user or account token). Grant only the permissions of the actions you use: Zone Read; Firewall Services; Account Firewall Access Rules; Zone WAF; Account Filter Lists; Account Analytics Read; Cache Purge; DNS; Zone Settings. Read-only use needs only the Read permissions.',
+                  'A Cloudflare API token (user or account token). Grant only the permissions of the actions you use: Zone Read; Firewall Services; Account Firewall Access Rules; Zone WAF; Account Filter Lists; Analytics Read for the zone (Account Analytics Read with the zone under Zone Resources, or Zone Analytics Read); Cache Purge; DNS; Zone Settings. Read-only use needs only the Read permissions.',
               }),
             },
           },

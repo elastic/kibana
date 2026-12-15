@@ -43,7 +43,9 @@ The connector authenticates with a Cloudflare API token, sent as a bearer token.
    * **Account** → **Account Firewall Access Rules** → **Read** or **Edit**: IP Access Rules of the account.
    * **Zone** → **Zone WAF** → **Read** or **Edit**: WAF custom rules.
    * **Account** → **Account Filter Lists** → **Read** or **Edit**: IP lists.
-   * **Account** → **Account Analytics** → **Read**: `getFirewallEvents`.
+   * **Analytics** → **Read** for the zone: `getFirewallEvents`. Cloudflare's GraphQL Analytics guide builds this
+     token as **Account** → **Account Analytics** → **Read** and then selects the zone under **Zone Resources**;
+     a token with **Zone** → **Analytics** → **Read** for that zone also grants it.
    * **Zone** → **Cache Purge** → **Purge**: `purgeCache`.
    * **Zone** → **DNS** → **Read** or **Edit**: DNS records.
    * **Zone** → **Zone Settings** → **Read** or **Edit**: the zone security level.
@@ -181,4 +183,4 @@ Some limits are the connector's own. Cloudflare documents no maximum for these i
 
 Cloudflare allows 1,200 API requests per five minutes for each user or account token. Above that, it answers HTTP 429 and the connector returns the error. Cloudflare's errors, such as an invalid input, a missing permission, or an object that does not exist, are returned with their HTTP status and Cloudflare's own error codes and messages.
 
-The connector does not read an access rule, a DNS record, or an IP list before it changes it. Updating or deleting a WAF custom rule or a DNS record that does not exist, or that was already deleted, returns Cloudflare's error for the unknown ID. `deleteIpList` is the exception: Cloudflare answers success for an IP list ID it does not know and returns that ID, so a successful answer does not prove the list existed. Cloudflare also refuses to delete an IP list that a WAF custom rule still refers to, with HTTP 400 and the message `This list is referenced by at least one ruleset rule`. Change or delete that rule first. Running a create action twice sends two requests. Depending on the object, Cloudflare rejects the duplicate or creates a second one. `removeIpListItem` sends the item IDs as given. Read the result of each change with `getIpListBulkOperation`.
+The connector does not read an access rule, a DNS record, or an IP list before it changes it. Deleting a WAF custom rule or a DNS record that does not exist, or that was already deleted, returns Cloudflare's error for the unknown ID. `updateFirewallRule` is different: it reads the zone's custom rules first, so an ID they do not hold fails before anything is written and the error names the ID. When the zone has no WAF custom rules at all, `updateFirewallRule` and `deleteFirewallRule` both say so. `deleteIpList` is the exception: Cloudflare answers success for an IP list ID it does not know and returns that ID, so a successful answer does not prove the list existed. Cloudflare also refuses to delete an IP list that a WAF custom rule still refers to, with HTTP 400 and the message `This list is referenced by at least one ruleset rule`. Change or delete that rule first. Running a create action twice sends two requests. Depending on the object, Cloudflare rejects the duplicate or creates a second one. `removeIpListItem` sends the item IDs as given. Read the result of each change with `getIpListBulkOperation`.

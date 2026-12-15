@@ -2171,6 +2171,31 @@
         ],
         "type": "object"
       },
+      "firewall_api-response-single-id": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/firewall_api-response-common"
+          },
+          {
+            "properties": {
+              "result": {
+                "nullable": true,
+                "properties": {
+                  "id": {
+                    "$ref": "#/components/schemas/firewall_identifier"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      },
       "firewall_asn_configuration": {
         "properties": {
           "target": {
@@ -3171,6 +3196,7 @@
         "type": "number"
       },
       "lists_num_referencing_filters": {
+        "deprecated": true,
         "readOnly": true,
         "type": "number"
       },
@@ -3217,6 +3243,14 @@
                         "minLength": 1,
                         "title": "Content Type",
                         "type": "string"
+                      },
+                      "headers": {
+                        "items": {
+                          "$ref": "#/components/schemas/rulesets_ResponseHeader"
+                        },
+                        "maxItems": 30,
+                        "title": "Response Headers",
+                        "type": "array"
                       },
                       "status_code": {
                         "maximum": 499,
@@ -4093,6 +4127,44 @@
         "title": "Response",
         "type": "object"
       },
+      "rulesets_ResponseHeader": {
+        "additionalProperties": false,
+        "oneOf": [
+          {
+            "required": [
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "required": [
+              "expression"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "expression": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 4096,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Response Header",
+        "type": "object"
+      },
       "rulesets_ResponseRule": {
         "allOf": [
           {
@@ -4836,6 +4908,14 @@
                       "content_type": {
                         "$ref": "#/components/schemas/rulesets_ServeErrorContentType"
                       },
+                      "headers": {
+                        "items": {
+                          "$ref": "#/components/schemas/rulesets_ResponseHeader"
+                        },
+                        "maxItems": 30,
+                        "title": "Response Headers",
+                        "type": "array"
+                      },
                       "status_code": {
                         "$ref": "#/components/schemas/rulesets_ServeErrorStatusCode"
                       }
@@ -5159,7 +5239,7 @@
           "type": "integer"
         },
         "minItems": 1,
-        "title": "Additional Cacheable Ports (Enterprise-Only)",
+        "title": "Additional Cacheable Ports",
         "type": "array",
         "uniqueItems": true
       },
@@ -5980,6 +6060,13 @@
                       true
                     ],
                     "title": "Disable Apps",
+                    "type": "boolean"
+                  },
+                  "disable_google_tag_gateway": {
+                    "enum": [
+                      true
+                    ],
+                    "title": "Disable Google tag gateway",
                     "type": "boolean"
                   },
                   "disable_pay_per_crawl": {
@@ -9535,6 +9622,56 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/firewall_response_single"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/firewall_api-response-common-failure"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_email": [],
+            "api_key": [],
+            "api_token": []
+          }
+        ]
+      }
+    },
+    "/accounts/{account_id}/firewall/access_rules/rules/{rule_id}": {
+      "delete": {
+        "operationId": "ip-access-rules-for-an-account-delete-an-ip-access-rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rule_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/firewall_rule_identifier"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/firewall_account_identifier"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/firewall_api-response-single-id"
                 }
               }
             }
