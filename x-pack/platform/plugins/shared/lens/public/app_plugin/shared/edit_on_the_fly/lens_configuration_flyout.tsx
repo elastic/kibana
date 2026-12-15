@@ -464,7 +464,7 @@ export function LensEditConfigurationFlyout({
       closeModal();
 
       // This is just to satisfy TS, in practice we don't make the handler available
-      // unless conversion is possible
+      // unless esqlConvertAttributes is defined
       const convertedAttributes = buildAttributes?.(queryChoiceByLayerId);
       if (!convertedAttributes) return;
 

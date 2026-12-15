@@ -11,26 +11,14 @@ import { layerTypes } from '../../..';
 import type { ConvertibleLayer } from './esql_conversion_types';
 
 /*
- * A layer can have two ES|QL versions:
- * - the exact query (`ConvertibleLayer.query`), which reproduces the DSL chart, including the
- *   top N values calculation of every Top values dimension;
- * - the optimized query (`ConvertibleLayer.optimizedQuery`): the same query without the top N
- *   values calculation, so it returns every value. It is faster and easier to read, but the chart
- *   changes.
- *
- * This file decides which layers get an optimized query and attaches it. Choosing between the two
- * is up to the user (see `QueryChoice`).
+ * A layer has an exact query (`query`, reproduces the DSL chart including top N values) and, when
+ * eligible, an optimized one (`optimizedQuery`, no top N calculation so it returns every value).
+ * The user picks between them in `QueryChoice`.
  */
 
 /**
- * Placeholder for the optimized query. It is a fixed query for the sample web logs chart
- * (average of `bytes` by `host.keyword`), not generated from the layer, so it only matches
- * that chart.
- *
- * The real logic does not belong here: it will live next to `generateEsqlQuery` in
- * `@kbn/lens-common` (`esql/`), as a way to generate the layer's query without the top N values
- * calculation. When that exists, this function becomes a call to it and the fixed query is
- * deleted. Eligibility (`canHaveOptimizedQuery`) stays in this file.
+ * Placeholder: a fixed query for the sample web logs chart (average of `bytes` by `host.keyword`).
+ * The real generator will live next to `generateEsqlQuery` in `@kbn/lens-common`.
  */
 const generateOptimizedEsqlQuery = (): string =>
   [
@@ -47,12 +35,7 @@ const generateOptimizedEsqlQuery = (): string =>
 export const hasTopNDimension = (layer: FormBasedLayer): boolean =>
   Object.values(layer.columns).some((column) => column.operationType === 'terms');
 
-/**
- * Whether the user can choose between the exact and the optimized query for this layer:
- * - it is the only data layer;
- * - its exact query was generated, because converting the layer has to work first;
- * - it has a top N dimension.
- */
+/** The only data layer, with a generated exact query and a top N dimension. */
 const canHaveOptimizedQuery = (
   layer: ConvertibleLayer,
   formBasedLayer: FormBasedLayer | undefined,

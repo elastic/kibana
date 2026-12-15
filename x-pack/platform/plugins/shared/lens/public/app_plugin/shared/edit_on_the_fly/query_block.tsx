@@ -28,18 +28,16 @@ const QUERY_MAX_HEIGHT = 160;
 
 const queryBlockStyles = {
   root: css({ position: 'relative' }),
-  // The scroll area clips the code block, so it carries the rounded corners itself.
+  // Clips the code block, so it carries the rounded corners.
   scrollArea: ({ euiTheme }: UseEuiTheme) =>
     css({
       maxHeight: QUERY_MAX_HEIGHT,
       overflow: 'auto',
-      // Avoids the elastic bounce that would open a blank gap above the query when scrolling
-      // past its top.
+      // Avoids the elastic bounce that opens a gap above the query.
       overscrollBehavior: 'none',
       borderRadius: euiTheme.border.radius.medium,
-      // The modal body is an `EuiText`, which adds a bottom margin to every `<pre>`. Inside the
-      // scroll area that margin shows up as blank space after the last line. EuiCodeBlock has no
-      // prop to turn it off, so it is reset here, scoped to this scroll area.
+      // The modal body is an EuiText, which adds a bottom margin to `<pre>`; EuiCodeBlock has no
+      // prop to remove it.
       '& pre': { marginBlockEnd: 0 },
     }),
   // Offset from the right so the button clears the scrollbar of the query area.
@@ -55,10 +53,7 @@ const queryAriaLabel = i18n.translate('xpack.lens.config.queryBlockAriaLabel', {
   defaultMessage: 'ES|QL query',
 });
 
-/**
- * Read-only query that scrolls when it is long. The copy button sits outside the scrolling
- * area so it stays in the corner while the query scrolls underneath.
- */
+/** Read-only query that scrolls when long; the copy button stays in the corner. */
 export const QueryBlock: React.FunctionComponent<{ query: string }> = ({ query }) => {
   const styles = useMemoCss(queryBlockStyles);
   const printedQuery = esql(query).print('wrapping');

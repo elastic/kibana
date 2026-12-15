@@ -75,7 +75,8 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
     </EuiLink>
   );
 
-  // Layers that offer a choice between queries start on the default one.
+  const singleLayer = layers.length === 1 ? layers[0] : undefined;
+
   const [queryChoiceByLayerId, setQueryChoiceByLayerId] = useState<QueryChoiceByLayerId>(() =>
     Object.fromEntries(
       layers.filter(hasQueryChoice).map(({ id }) => [id, DEFAULT_QUERY_CHOICE] as const)
@@ -313,15 +314,15 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
           columns={columns}
           itemIdToExpandedRowMap={itemIdToExpandedRowMap}
         />
-      ) : layers.length === 1 && hasQueryChoice(layers[0]) ? (
+      ) : singleLayer && hasQueryChoice(singleLayer) ? (
         <QueryChoice
-          layer={layers[0]}
-          selectedChoice={queryChoiceByLayerId[layers[0].id] ?? DEFAULT_QUERY_CHOICE}
+          layer={singleLayer}
+          selectedChoice={queryChoiceByLayerId[singleLayer.id] ?? DEFAULT_QUERY_CHOICE}
           onChange={(choice) =>
-            setQueryChoiceByLayerId((current) => ({ ...current, [layers[0].id]: choice }))
+            setQueryChoiceByLayerId((current) => ({ ...current, [singleLayer.id]: choice }))
           }
         />
-      ) : layers.length === 1 && layers[0].isConvertibleToEsql ? (
+      ) : singleLayer?.isConvertibleToEsql ? (
         <EuiFlexGroup direction="column" gutterSize="s">
           <EuiFlexItem grow={false}>
             <QueryHeading>
@@ -331,7 +332,7 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
             </QueryHeading>
           </EuiFlexItem>
           <EuiFlexItem>
-            <QueryBlock query={layers[0].query} />
+            <QueryBlock query={singleLayer.query} />
           </EuiFlexItem>
         </EuiFlexGroup>
       ) : null}

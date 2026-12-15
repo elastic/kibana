@@ -45,9 +45,9 @@ interface EsqlConversionSettings {
   isConvertToEsqlButtonDisabled: boolean;
   convertToEsqlButtonTooltip: string;
   convertibleLayers: ConvertibleLayer[];
-  /** Converted attributes using each layer's exact query; undefined when conversion is not possible. */
+  /** Converted attributes with the exact queries; undefined when conversion is not possible. */
   attributes?: TypedLensSerializedState['attributes'];
-  /** Converted attributes using the query the user picked for each layer. */
+  /** Converted attributes with the query picked for each layer. */
   buildAttributes?: (
     queryChoiceByLayerId: QueryChoiceByLayerId
   ) => TypedLensSerializedState['attributes'] | undefined;
