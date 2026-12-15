@@ -20,6 +20,15 @@ If you change stored document shape, retention behavior, or ES|QL views, this fo
 
 `register_resources.ts` registers datastreams and ES|QL views, then asks `ResourceManager` to start initialization during plugin start.
 
+Initialization runs in the background and retries transient Elasticsearch errors with `STARTUP_RETRY_POLICY` (`lib/services/retry_service/retry_policies.ts`): full jitter backoff from 1s, capped at 30s, for 12 retries. That is about 2 minutes on average and 4 at most, enough to survive the Elasticsearch unavailability seen during rollouts. Permanent errors (e.g. an invalid mapping) fail the resource at once. While a resource initializes:
+
+- the rule executor and the dispatcher wait for it, and stop waiting when Task Manager cancels the run or the dispatcher tick deadline passes;
+- the alert action and alert event clients do not wait: they fail at once with a retryable 503 `ALERTING_NOT_READY`. The alert event client waits only when the caller passes an abort signal, as the Create Alert and Create Signal workflow steps do, so the caller can stop the wait.
+
+A resource that failed does not answer with `ALERTING_NOT_READY`: the clients and the wait fail with the error it failed with.
+
+Writes require a data stream (`require_data_stream`), so a write that arrives before the index template exists is rejected instead of creating a plain index.
+
 ## Design principles
 
 | Topic | Behavior |

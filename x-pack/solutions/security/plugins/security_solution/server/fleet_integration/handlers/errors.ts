@@ -17,3 +17,14 @@ export class EndpointIntegrationFleetError extends EndpointError {
     super(message, meta);
   }
 }
+
+/** A package policy callback error that Fleet rethrows instead of swallowing. */
+export type ApiPassThroughError = Error & { apiPassThrough: true; statusCode: number };
+
+export const isApiPassThroughError = (error: unknown): error is ApiPassThroughError =>
+  typeof error === 'object' &&
+  error !== null &&
+  'apiPassThrough' in error &&
+  Boolean(error.apiPassThrough) &&
+  'statusCode' in error &&
+  typeof error.statusCode === 'number';

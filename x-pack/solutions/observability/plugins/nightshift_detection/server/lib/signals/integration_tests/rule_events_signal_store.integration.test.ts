@@ -18,8 +18,8 @@ import { getSeriesKey } from '../../strategies/series_key';
 import type { DetectionSignalReading } from '../../strategies/types';
 import { RuleEventsSignalStore } from '../rule_events_signal_store';
 import { wrapReading } from '../wrap_reading';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 const WINDOW_START = Date.UTC(2026, 10, 13, 10, 0);
 
 function createSignal({

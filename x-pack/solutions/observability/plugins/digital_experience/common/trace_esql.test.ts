@@ -28,6 +28,16 @@ describe('traceSpansQuery', () => {
     expect(traceSpansQuery(TRACE_ID, null)).toContain('FROM traces-*.otel-*\n');
   });
 
+  it("reads a remote cluster's OTel trace indices with its backend indices, never this cluster's", () => {
+    expect(traceSpansQuery(TRACE_ID, 'eu-west:traces-apm*,eu-west:apm-*')).toContain(
+      'FROM eu-west:traces-apm*,eu-west:apm-*,eu-west:traces-*.otel-*\n'
+    );
+  });
+
+  it('reads the OTel trace indices of the cluster the request was read from, without backend indices', () => {
+    expect(traceSpansQuery(TRACE_ID, null, 'eu-west')).toContain('FROM eu-west:traces-*.otel-*\n');
+  });
+
   it('escapes the trace id', () => {
     expect(traceSpansQuery('a"b')).toContain('trace.id == "a\\"b"');
   });

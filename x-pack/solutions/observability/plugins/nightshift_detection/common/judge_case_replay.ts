@@ -10,6 +10,7 @@ import type { CaseDiagnostics, JudgeCase } from '../server/lib/judge_case/judge_
 import type { BaselineComparisonResult } from './baseline_comparison';
 import { DETECTION_ENGINE_API_PATH } from './constants';
 import type { IdentityResult } from './identity';
+import type { DependencyGraph } from './dependency_map';
 
 /** Path of `POST /internal/nightshift/detection/_judge_case_replay`. */
 export const JUDGE_CASE_REPLAY_PATH = `${DETECTION_ENGINE_API_PATH}/_judge_case_replay`;
@@ -33,17 +34,7 @@ export interface EvidenceStatusCounts {
   skipped: number;
 }
 
-/** What `resolveIdentity` returns for the signal against one synthetic event setup. Temporary. */
-export interface IdentityScenarioResult {
-  /** The heading the scenario is listed under. */
-  group: string;
-  scenario: string;
-  /** The synthetic events of the scenario, one line each. */
-  given: string[];
-  result: IdentityResult;
-}
-
-/** The signal's identity fields and what `resolveIdentity` returns for each scenario. Temporary. */
+/** TEMPORARY (#2080): the signal's series and its identity outcome with no event holding it. */
 export interface IdentityReplay {
   series: {
     group_hash: string;
@@ -54,12 +45,12 @@ export interface IdentityReplay {
     role: string;
     value?: number;
   };
-  scenarios: IdentityScenarioResult[];
+  result: IdentityResult;
 }
 
 /** What names a replayed signal, so it can be found again in Discover. */
 interface JudgeCaseReplaySignalRef {
-  /** Identity outcomes for synthetic events holding the signal's series; temporary, for the inspector. */
+  /** The signal's series and its identity outcome; temporary, for the inspector. */
   identity?: IdentityReplay;
   group_hash: string;
   bucket_start: number;
@@ -69,6 +60,8 @@ interface JudgeCaseReplaySignalRef {
   age_minutes?: number;
   /** TEMPORARY (debugging view until #2080): the signal compared with its own recent history. */
   baseline?: BaselineComparisonResult;
+  /** TEMPORARY (debugging view until #2080): the dependency graph of a `service` signal's service. */
+  dependencies?: DependencyGraph;
 }
 
 /** One replayed signal: its case with the case's counts and size, or why the case could not be built. */
