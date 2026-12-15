@@ -31,6 +31,7 @@ import {
   SOURCE_SERVICE_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
+  SOURCE_URL_TEMPLATE_FIELD,
   DEVICE_DESKTOP_LABEL,
   DEVICE_MOBILE_LABEL,
 } from '../../../../common/otel_source_fields';
@@ -379,14 +380,16 @@ describe('frustration ES|QL', () => {
   });
 
   describe('topActionsQuery', () => {
-    it('counts the clicks per page and element, then keeps only the signals', () => {
+    it('counts the clicks per route and element, then keeps only the signals', () => {
       const query = topActionsQuery(params);
       const clicks = CLICK_EVENTS.map((event) => `"${event}"`).join(', ');
+      expect(query).toContain(`route = COALESCE(TO_STRING(${SOURCE_URL_TEMPLATE_FIELD}), page)`);
       expect(query).toContain(
-        `| INLINE STATS page_clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clicks}) BY page, element\n| INLINE STATS route_clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clicks}) BY route, element\n| WHERE ${SOURCE_EVENT_NAME_FIELD} IN ("${FRUSTRATION_EVENTS.join(
+        `| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clicks}), rage = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_RAGE_CLICK}", dead = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_DEAD_CLICK}", error = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_ERROR_CLICK}"\n    BY route, element\n| WHERE ${SOURCE_EVENT_NAME_FIELD} IN ("${FRUSTRATION_EVENTS.join(
           '", "'
         )}")`
       );
+      expect(query.match(/INLINE STATS/g)).toHaveLength(1);
       expect(statsOf(query)).toHaveLength(1);
     });
 
@@ -405,15 +408,14 @@ describe('frustration ES|QL', () => {
       );
       expect(query).toContain('BY type, element, page');
       expect(query).toContain(`sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE`);
-      expect(query).toContain('page_clicks = MAX(page_clicks)');
+      expect(query).toContain('clicks = MAX(clicks)');
       expect(query).toContain('| SORT signals DESC, page, element, type\n| LIMIT 20');
     });
 
-    it('divides by the clicks of the page, else the signals of the route by the clicks of the route', () => {
+    it("divides the signals of the row's type on the route by its clicks, of the same pages", () => {
       const query = topActionsQuery(params);
-      expect(query).toContain('| INLINE STATS route_signals = COUNT(*) BY route, type, element');
       expect(query).toContain(
-        'page_clicks > 0, TO_DOUBLE(signals) / page_clicks,\n    route_clicks > 0, TO_DOUBLE(route_signals) / route_clicks)'
+        'EVAL per_click = CASE(clicks > 0, TO_DOUBLE(CASE(type == "Rage", rage, type == "Dead", dead, error)) / clicks)'
       );
     });
 

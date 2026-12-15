@@ -277,13 +277,20 @@ const TYPE_LABEL = `CASE(${TYPE_COLUMNS.map(
     )}`
 ).join(', ')})`;
 
+/** The signals of the row's type on its route, from the counts of each type the join adds. */
+const ROUTE_SIGNALS = `CASE(${TYPE_COLUMNS.map(([column], index) =>
+  index < TYPE_COLUMNS.length - 1
+    ? `type == ${escapeStringValue(SIGNAL_TYPE_LABELS[column])}, ${column}`
+    : column
+).join(', ')})`;
+
 /**
  * The elements with the most signals of the given types, by type and page, with their sessions and
- * their signals per click on the element, which can pass 1 as a click can have several. The clicks
- * are the element's on the page, whatever the type of the signal. A click event may carry only the
- * route of its page, not its URL: the clicks of the page are used when there are any, else those
- * of its route, with the signals of the route, so that a click count and a signal count are always
- * of the same pages.
+ * their signals per click, which can pass 1 as a click can have several. The ratio is of the
+ * element's signals of that type and its clicks, whatever the type of the signal, on the route of
+ * the page: a click event may carry only the route (`url.template`), not its URL, so a route is
+ * the page's route, else its path. Both counts are of the same pages, and the clicks are joined
+ * once, by route, which keeps the query light on an app with many more clicks than signals.
  */
 export const topActionsQuery = (
   params: FrustrationQueryParams,
@@ -294,19 +301,15 @@ export const topActionsQuery = (
 | EVAL ${PAGE_EVAL}, element = ${SOURCE_CSS_SELECTOR_FIELD},
        route = COALESCE(TO_STRING(${SOURCE_URL_TEMPLATE_FIELD}), page),
        type = ${TYPE_LABEL}
-| INLINE STATS page_clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clickList}) BY page, element
-| INLINE STATS route_clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clickList}) BY route, element
+| INLINE STATS clicks = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${clickList}), ${COUNTS_BY_TYPE}
+    BY route, element
 | WHERE ${SOURCE_EVENT_NAME_FIELD} IN (${eventsList(events)})
-| INLINE STATS route_signals = COUNT(*) BY route, type, element
 | STATS signals = COUNT(*),
         sessions = COUNT_DISTINCT(${SOURCE_SESSION_ID_FIELD}) WHERE ${NON_EMPTY_SESSION},
-        page_clicks = MAX(page_clicks),
-        route_clicks = MAX(route_clicks),
-        route_signals = MAX(route_signals)
+        clicks = MAX(clicks),
+        ${TYPE_COLUMNS.map(([column]) => `${column} = MAX(${column})`).join(', ')}
     BY type, element, page
-| EVAL per_click = CASE(
-    page_clicks > 0, TO_DOUBLE(signals) / page_clicks,
-    route_clicks > 0, TO_DOUBLE(route_signals) / route_clicks)
+| EVAL per_click = CASE(clicks > 0, TO_DOUBLE(${ROUTE_SIGNALS}) / clicks)
 | SORT signals DESC, page, element, type
 | LIMIT ${TOP_ACTIONS}`;
 

@@ -950,7 +950,8 @@ Overview's Frustration panel with **View dashboard**; it has no tab. Its breadcr
     the count), frustrated sessions (share of all sessions, with their count); signals over time,
     stacked by type, and the frustrated sessions by their number of signals (`10+` caps it); the
     top actions, by type, element (CSS selector) and page, with signals, sessions and signals per
-    click on the element (2 decimals; above 1 when a click has several). A row's actions menu has a
+    click on the element (2 decimals; above 1 when a click has several), counted over the route of
+    the page (`url.template`, else its path), as a click may carry only that. A row's actions menu has a
     URL drilldown to the application's Sessions with frustration on the row's element and page, in
     the dashboard's time range, as the Overview's rows open them; the type tables have it too.
   - **Rage clicks**, **Dead clicks**, **Error clicks:** the average per page view, with the count,
