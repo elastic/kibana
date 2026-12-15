@@ -1,5 +1,5 @@
 {
-  "sha1": "a6ec0aeef322f8e3ef170b573dbe479433f98893",
+  "sha1": "a0171c6ff08e4543e9ae44d1fea6b6594d6c670d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -743,6 +743,136 @@
       }
     },
     {
+      "id": "5bd9d3d29dc2e52-cefcc1a145ea5ae",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as threat_intelligence_analyst opens /administration/endpoints",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_threat_intelligence_analyst.spec.ts",
+        "line": 39,
+        "column": 5
+      }
+    },
+    {
+      "id": "5bd9d3d29dc2e52-dba7ce6fc52ca18",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as threat_intelligence_analyst can add an entry on /administration/blocklist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_threat_intelligence_analyst.spec.ts",
+        "line": 43,
+        "column": 56
+      }
+    },
+    {
+      "id": "5bd9d3d29dc2e52-20e3a1718695a0a",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as threat_intelligence_analyst can add an entry on /administration/endpoint_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_threat_intelligence_analyst.spec.ts",
+        "line": 43,
+        "column": 56
+      }
+    },
+    {
+      "id": "5bd9d3d29dc2e52-42c4d2e834230f5",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as threat_intelligence_analyst shows no privileges on /administration/policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_threat_intelligence_analyst.spec.ts",
+        "line": 52,
+        "column": 69
+      }
+    },
+    {
+      "id": "5bd9d3d29dc2e52-b4d53212897f98e",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as threat_intelligence_analyst shows no privileges on /administration/trusted_apps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_threat_intelligence_analyst.spec.ts",
+        "line": 52,
+        "column": 69
+      }
+    },
+    {
+      "id": "5bd9d3d29dc2e52-2a5c83cb54b1b0f",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as threat_intelligence_analyst shows no privileges on /administration/trusted_devices",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_threat_intelligence_analyst.spec.ts",
+        "line": 52,
+        "column": 69
+      }
+    },
+    {
+      "id": "5bd9d3d29dc2e52-e78bddec416e9bc",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as threat_intelligence_analyst shows no privileges on /administration/event_filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_threat_intelligence_analyst.spec.ts",
+        "line": 52,
+        "column": 69
+      }
+    },
+    {
+      "id": "5bd9d3d29dc2e52-3f0a0f6bda41654",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as threat_intelligence_analyst shows no privileges on /administration/host_isolation_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_threat_intelligence_analyst.spec.ts",
+        "line": 52,
+        "column": 69
+      }
+    },
+    {
+      "id": "5bd9d3d29dc2e52-41135c137dad2f9",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as threat_intelligence_analyst shows no privileges on the Response actions history /administration/response_actions_history",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_threat_intelligence_analyst.spec.ts",
+        "line": 58,
+        "column": 9
+      }
+    },
+    {
+      "id": "5bd9d3d29dc2e52-7eed1e0de94b34e",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as threat_intelligence_analyst is denied the Fleet app",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_threat_intelligence_analyst.spec.ts",
+        "line": 64,
+        "column": 16
+      }
+    },
+    {
       "id": "0935e7610d9250f-d81fe1566eb44b4",
       "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst opens /administration/endpoints",
       "expectedStatus": "passed",
@@ -751,8 +881,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -764,8 +894,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -777,8 +907,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -790,8 +920,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -803,8 +933,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -816,8 +946,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -829,8 +959,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -842,8 +972,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
       }
     },
     {
@@ -855,8 +985,73 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 16,
-        "column": 53
+        "line": 37,
+        "column": 17
+      }
+    },
+    {
+      "id": "0935e7610d9250f-fba5d131288531d",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst can add an entry on /administration/trusted_apps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 42,
+        "column": 22
+      }
+    },
+    {
+      "id": "0935e7610d9250f-cc5bb69d5254a42",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst can add an entry on /administration/trusted_devices",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 42,
+        "column": 22
+      }
+    },
+    {
+      "id": "0935e7610d9250f-a30c0e4c84aa810",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst can add an entry on /administration/event_filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 42,
+        "column": 22
+      }
+    },
+    {
+      "id": "0935e7610d9250f-010c380ceb76226",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst can add an entry on /administration/blocklist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 42,
+        "column": 22
+      }
+    },
+    {
+      "id": "0935e7610d9250f-092a9f2f599dd17",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_operations_analyst can add an entry on /administration/host_isolation_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
+        "line": 42,
+        "column": 22
       }
     },
     {
@@ -868,8 +1063,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access.spec.ts",
-        "line": 21,
-        "column": 70
+        "line": 47,
+        "column": 84
       }
     },
     {

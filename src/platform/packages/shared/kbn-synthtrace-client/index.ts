@@ -107,6 +107,12 @@ export {
   type NetworkConnectionType,
 } from './src/lib/edot_react_native';
 export {
+  GEO_FIELD_NAMES,
+  geoAttributes,
+  type EdotGeo,
+  type GeoFieldNames,
+} from './src/lib/edot_shared/geo_attributes';
+export {
   EVENT_APP_CRASH,
   EVENT_EXCEPTION,
   EVENT_WIDGET_CLICK,
