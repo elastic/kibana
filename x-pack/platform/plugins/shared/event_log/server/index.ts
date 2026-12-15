@@ -26,6 +26,7 @@ export type {
 export { SAVED_OBJECT_REL_PRIMARY } from './types';
 
 export { createReadySignal } from './lib/ready_signal';
+export { getEventLogDataView } from './lib/get_event_log_data_view';
 
 export const config: PluginConfigDescriptor<IEventLogConfig> = {
   schema: ConfigSchema,

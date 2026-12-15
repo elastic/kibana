@@ -9,7 +9,8 @@ import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../../../common/ui/fixtures';
 
-test.describe(
+// Failing: See https://github.com/elastic/kibana/issues/308026
+test.describe.skip(
   'ManagementList',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {

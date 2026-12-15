@@ -251,6 +251,74 @@ describe('secrets on Elasticsearch', () => {
     await expect(client.delete({ name: 'missing_token' })).rejects.toThrow(SecretNotFoundError);
   });
 
+  it('resolves the values of a space, reports what it cannot read, and records each read for its workload', async () => {
+    const readable = 'resolved_token';
+    const broken = 'unreadable_resolved_token';
+    const missing = 'missing_resolved_token';
+    const workload = {
+      plugin_id: 'test',
+      type: 'workflow',
+      id: 'workflow-1',
+      execution_id: 'run-1',
+    };
+    await getClient().create({ name: readable, value: VALUE });
+    await getClient().create({ name: broken, value: NEW_VALUE });
+    // Stands for a value encrypted with a key that Kibana no longer has.
+    await coreStart.elasticsearch.client.asInternalUser.update({
+      index: MAIN_SAVED_OBJECT_INDEX,
+      id: getDocumentId(broken),
+      doc: { [SECRET_SAVED_OBJECT_TYPE]: { value: 'not-a-ciphertext' } },
+      refresh: true,
+    });
+    const { events } = getAuditedClient({ spaceId: DEFAULT_SPACE_ID });
+    const resolver = secrets.getResolver({
+      request: httpServerMock.createKibanaRequest({ spaceId: DEFAULT_SPACE_ID }),
+      workload,
+    });
+
+    const resolved = await resolver.resolve({ names: [readable, broken, missing] });
+
+    expect(resolved).toEqual({
+      values: new Map([[readable, VALUE]]),
+      missing: [missing],
+      unreadable: [{ name: broken, message: expect.any(String) }],
+      invalid: [],
+    });
+    expect(
+      events().map((auditEvent) => [
+        auditEvent?.kibana?.saved_object?.name,
+        auditEvent?.event?.action,
+        auditEvent?.event?.outcome,
+        auditEvent?.error?.code,
+        auditEvent?.kibana?.workload,
+      ])
+    ).toEqual([
+      [readable, 'secret_resolve', 'success', undefined, workload],
+      [missing, 'secret_resolve', 'failure', 'SecretNotFoundError', workload],
+      [broken, 'secret_resolve', 'failure', 'SecretUndecryptableError', workload],
+    ]);
+    expect(JSON.stringify(events())).not.toContain(VALUE);
+    expect(JSON.stringify(events())).not.toContain(NEW_VALUE);
+  });
+
+  it('resolves only the secrets of the space of the request', async () => {
+    const name = 'space_resolved_token';
+    const onlyInDefault = 'default_only_resolved_token';
+    await getClient().create({ name, value: VALUE });
+    await getClient().create({ name: onlyInDefault, value: VALUE });
+    await getClient(OTHER_SPACE_ID).create({ name, value: NEW_VALUE });
+
+    const resolved = await secrets
+      .getResolver({
+        request: httpServerMock.createKibanaRequest({ spaceId: OTHER_SPACE_ID }),
+        workload: { plugin_id: 'test', type: 'workflow', id: 'workflow-1' },
+      })
+      .resolve({ names: [name, onlyInDefault] });
+
+    expect(resolved.values).toEqual(new Map([[name, NEW_VALUE]]));
+    expect(resolved.missing).toEqual([onlyInDefault]);
+  });
+
   describe('update', () => {
     const createSecret = async (name: string) => {
       const client = getClient();

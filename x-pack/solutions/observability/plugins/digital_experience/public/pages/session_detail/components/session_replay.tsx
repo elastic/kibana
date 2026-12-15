@@ -36,11 +36,16 @@ const loadingFallback = (
 export function SessionReplay({
   serviceName,
   sessionId,
+  cluster,
   markers,
+  initialOffsetMs,
 }: {
   serviceName: string;
   sessionId: string;
+  /** The remote cluster the session lives on, whose records the recording is read from. */
+  cluster?: string | null;
   markers: ReplayMarker[];
+  initialOffsetMs?: number;
 }) {
   const apiClient = useApiClient();
 
@@ -50,12 +55,15 @@ export function SessionReplay({
         'GET /internal/digital_experience/applications/{serviceName}/sessions/{sessionId}/replay/events',
         {
           signal,
-          params: { path: { serviceName, sessionId }, query: cursor ? { cursor } : undefined },
+          params: {
+            path: { serviceName, sessionId },
+            query: { ...(cursor ? { cursor } : {}), ...(cluster ? { cluster } : {}) },
+          },
         }
       );
       return { events: parseReplayEvents(page.events), nextCursor: page.nextCursor };
     },
-    [apiClient, serviceName, sessionId]
+    [apiClient, serviceName, sessionId, cluster]
   );
   const recording = useMemo<ReplayRecording>(
     () => ({ status: 'available', loadEvents }),
@@ -68,6 +76,7 @@ export function SessionReplay({
         <SessionReplayPlayer
           sessionId={sessionId}
           recording={recording}
+          initialOffsetMs={initialOffsetMs}
           markers={markers}
           markerStyles={REPLAY_MARKER_STYLES}
           hasBorder

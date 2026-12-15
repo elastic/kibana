@@ -30,11 +30,13 @@ import type {
   ContextEngineSetupDependencies,
   ContextEngineStartDependencies,
   DeleteWorkflowsApi,
+  ReadWorkflowsApi,
   GetAiIndexDataReadServiceParams,
 } from './types';
 import type { KiVerifierWorkflowRunner } from './ki_verification';
 import { registerFeatures } from './features';
 import { registerAiIndexRoutes } from './routes/ai_indices';
+import { registerAiIndexExportRoute } from './routes/ai_index_export';
 import { registerAutomationSuggestionRoutes } from './routes/automation_suggestions';
 import { registerSessionEventsRoutes } from './routes/session_events';
 import { registerRecallRoutes } from './routes/recall';
@@ -60,6 +62,7 @@ import {
 import { AiIndexChangeNotifier } from './ai_indices/changes';
 import { AiIndexDataReadService } from './ai_indices/data_read_service';
 import { AiIndexService } from './ai_indices/service';
+import { migrateLegacyAiIndices } from './ai_indices/migrate_legacy_index';
 import { AiIndexRegistry } from './ai_indices/registry';
 import { ImprovementsService } from './improvements/service';
 import { installImprovementsIndexTemplate } from './improvements/storage';
@@ -118,6 +121,7 @@ export class ContextEnginePlugin implements Plugin<
   private analyticsService?: ContextEngineAnalyticsService;
   private workflowsManagementApiPromise: Promise<
     | (DeleteWorkflowsApi &
+        ReadWorkflowsApi &
         KiVerifierWorkflowRunner &
         DreamingWorkflowsApi &
         AutomationWorkflowsApi)
@@ -373,10 +377,6 @@ export class ContextEnginePlugin implements Plugin<
       },
       getWorkflowsManagementApi: () => this.workflowsManagementApiPromise,
       getDreamingScheduleService,
-      getSpaces: async () => {
-        const [, startDeps] = await coreSetup.getStartServices();
-        return startDeps.spaces;
-      },
       analyticsService,
     });
 
@@ -436,10 +436,6 @@ export class ContextEnginePlugin implements Plugin<
     // Read-only Signals routes (reads run as the current user, scoped to the active space).
     registerSignalRoutes({
       router,
-      getSpaces: async () => {
-        const [, startDeps] = await coreSetup.getStartServices();
-        return startDeps.spaces;
-      },
       // Reads the current value at request time (assigned in start(), after this setup() runs).
       getFeedbackLoopEnabled: () => this.isFeedbackLoopEnabled(),
     });
@@ -449,19 +445,12 @@ export class ContextEnginePlugin implements Plugin<
       router,
       logger: this.logger.get('spend'),
       getSpendService,
-      getSpaces: async () => {
-        const [, startDeps] = await coreSetup.getStartServices();
-        return startDeps.spaces;
-      },
+      getWorkflowsManagement: () => this.workflowsManagementApiPromise,
     });
 
     registerAutomationSuggestionRoutes({
       router,
       getAiIndexService,
-      getSpaces: async () => {
-        const [, startDeps] = await coreSetup.getStartServices();
-        return startDeps.spaces;
-      },
       getSecurity: async () => {
         const [, startDeps] = await coreSetup.getStartServices();
         return startDeps.security;
@@ -476,6 +465,17 @@ export class ContextEnginePlugin implements Plugin<
     registerSessionEventsRoutes({ router, getSessionMemoryClient });
     registerSessionMemoryRoutes({ router, getSessionMemoryClient });
     registerSessionMemoryListRoute({ router, getSessionMemoryClient });
+    registerAiIndexExportRoute({
+      router,
+      logger: this.logger.get('routes'),
+      analyticsService,
+      getAiIndexDataReadService: (params) => {
+        if (!this.createAiIndexDataReadService) {
+          throw new Error('AI index read service not available — plugin has not started');
+        }
+        return this.createAiIndexDataReadService(params);
+      },
+    });
 
     const getRecallClient = async (request: KibanaRequest) => {
       const [, , contextEngineStart] = await coreSetup.getStartServices();
@@ -496,6 +496,7 @@ export class ContextEnginePlugin implements Plugin<
         .onSetup<{
           workflowsManagement: {
             management: DeleteWorkflowsApi &
+              ReadWorkflowsApi &
               KiVerifierWorkflowRunner &
               DreamingWorkflowsApi &
               AutomationWorkflowsApi;
@@ -538,9 +539,12 @@ export class ContextEnginePlugin implements Plugin<
       return true;
     };
 
+    const internalEsClient = this.esClient;
     this.aiIndexService = new AiIndexService({
-      esClient: this.esClient,
+      esClient: internalEsClient,
       logger: aiIndexLogger,
+      migrateLegacy: () =>
+        migrateLegacyAiIndices({ esClient: internalEsClient, logger: aiIndexLogger }),
       managedBootstrap: {
         isManaged: (id) => this.aiIndexRegistry.has(id),
         getManagedIds: () => this.aiIndexRegistry.getManagedIds(),
@@ -556,7 +560,6 @@ export class ContextEnginePlugin implements Plugin<
     });
     const signalsService = this.signalsService;
 
-    const internalEsClient = coreStart.elasticsearch.client.asInternalUser;
     this.spendService = new SpendService({
       aiIndexService,
       priceCatalog: createPriceCatalog({
@@ -564,19 +567,27 @@ export class ContextEnginePlugin implements Plugin<
         baseUrl: this.priceCatalogBaseUrl,
         logger: this.logger.get('spend', 'pricing'),
       }),
-      sources: [createWorkflowExecutionsSpendSource({ getEsClient: () => internalEsClient })],
+      sources: [
+        createWorkflowExecutionsSpendSource({
+          getEsClient: () => internalEsClient,
+          logger: this.logger.get('spend', 'workflow_executions'),
+        }),
+      ],
     });
 
     const sessionEvents = createSessionEventsService(this.esClient);
     const sessionMemory = createSessionMemoryService(this.esClient);
+    if (!this.analyticsService) {
+      throw new Error('Analytics service not available — plugin has not been set up');
+    }
     const sessionMemoryClientDeps: SessionMemoryClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
-      spaces: startDeps.spaces,
       aiIndexService,
       sessionEvents,
       sessionMemory,
       backgroundWrites: this.rememberWriteTracker,
+      analyticsService: this.analyticsService,
       logger: this.logger.get('session_memory'),
     };
 
@@ -590,7 +601,7 @@ export class ContextEnginePlugin implements Plugin<
     this.createAiIndexDataReadService = ({ esClient, request }) =>
       new AiIndexDataReadService({
         esClient,
-        spaceId: resolveSpaceId(startDeps.spaces, request),
+        spaceId: resolveSpaceId(request),
         auditLogger: coreStart.security.audit.asScoped(request),
         aiIndexService,
         logger: this.logger,
@@ -604,13 +615,13 @@ export class ContextEnginePlugin implements Plugin<
     const recallClientDeps: RecallClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
-      spaces: startDeps.spaces,
       recallService: createRecallService({
         sessionMemoryService: sessionMemory,
         sessionEventsService: sessionEvents,
         reranker: createRecallReranker(this.esClient),
       }),
       getAiIndexDataReadService: createAiIndexDataReadService,
+      analyticsService: this.analyticsService,
     };
 
     // Installed as Kibana, with the cluster privilege it already holds. The index is left for the

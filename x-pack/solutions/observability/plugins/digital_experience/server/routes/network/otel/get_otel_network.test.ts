@@ -6,11 +6,13 @@
  */
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { createTracedEsClientMock } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getOtelNetwork } from './get_otel_network';
 
 const getBackendIndices = jest.fn().mockResolvedValue('traces-apm*,traces-*.otel-*');
 const PARAMS = {
+  indices: LOCAL_INDICES,
   serviceName: 'shop',
   start: 10,
   end: 20,
@@ -60,6 +62,43 @@ describe('getOtelNetwork', () => {
       httpRequests: [],
       slowestResources: [],
       environments: [],
+      filterOptions: {
+        browser: [],
+        os: [],
+        country: [],
+        method: [],
+        statusCode: [],
+        domain: [],
+        requestUrl: [],
+      },
+    });
+  });
+
+  it('returns selectable values and exact counts from the client spans', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.search.mockResolvedValueOnce({} as never).mockResolvedValueOnce({
+      aggregations: {
+        environments: { buckets: [] },
+        environmentNames: { buckets: [] },
+        environmentNotDefined: { doc_count: 0 },
+        inEnvironment: { requests: { buckets: [] } },
+        filterOptions: {
+          method: {
+            values: { buckets: [{ key: 'GET', doc_count: 1 }] },
+            selected: { buckets: [{ key: 'GET', doc_count: 2 }] },
+          },
+          statusCode: {
+            values: { buckets: [0, 100, 599, 600, 99].map((key) => ({ key, doc_count: 1 })) },
+          },
+          requestUrl: { values: { buckets: [{ key: 'x'.repeat(1025), doc_count: 8 }] } },
+        },
+      },
+    } as never);
+    const { filterOptions } = await getOtelNetwork({ esClient, ...PARAMS });
+    expect(filterOptions).toMatchObject({
+      method: [{ key: 'GET', count: 2 }],
+      statusCode: ['0', '100', '599'].map((key) => ({ key, count: 1 })),
+      requestUrl: [],
     });
   });
 

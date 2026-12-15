@@ -13,9 +13,9 @@ import { createMockConfig } from '../../routes/__mocks__';
 import { createMockTelemetryEventsSender } from '../../../telemetry/__mocks__';
 import { ruleExecutionLogMock } from '../../rule_monitoring/mocks';
 import { sampleDocNoSortId } from '../__mocks__/es_results';
-import { getQueryRuleParams } from '../../rule_schema/mocks';
+import { getQueryRuleParams, getSavedQueryRuleParams } from '../../rule_schema/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
-import { QUERY_RULE_TYPE_ID } from '@kbn/securitysolution-rules';
+import { QUERY_RULE_TYPE_ID, SAVED_QUERY_RULE_TYPE_ID } from '@kbn/securitysolution-rules';
 import { docLinksServiceMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { IndexPatternsFetcher } from '@kbn/data-views-plugin/server';
@@ -219,7 +219,7 @@ describe('Custom Query Alerts', () => {
     expect(eventsTelemetry.sendAsync).toHaveBeenCalled();
   });
 
-  it('classifies gap errors as user errors', async () => {
+  it('logs the gap notice as a warning so the run is a partial failure, not a failed execution', async () => {
     const queryAlertType = securityRuleTypeWrapper(
       createQueryAlertType({
         id: QUERY_RULE_TYPE_ID,
@@ -246,12 +246,47 @@ describe('Custom Query Alerts', () => {
       previousStartedAt: new Date(Date.now() - 60 * 60 * 1000),
     });
 
-    expect(mockedStatusLogger.error).toHaveBeenCalledWith(
-      expect.stringContaining(
-        'were not queried between this rule execution and the last execution'
-      ),
-      expect.objectContaining({ userError: true })
+    const gapNoticeMatcher = expect.stringContaining(
+      'were not queried between this rule execution and the last execution'
     );
+    expect(mockedStatusLogger.warn).toHaveBeenCalledWith(gapNoticeMatcher);
+    // The run must complete without any error, or the execution would be failed regardless of
+    // how the notice is logged.
+    expect(mockedStatusLogger.error).not.toHaveBeenCalled();
+  });
+
+  it('logs the gap notice as a warning for the saved query rule type', async () => {
+    const savedQueryAlertType = securityRuleTypeWrapper(
+      createQueryAlertType({
+        id: SAVED_QUERY_RULE_TYPE_ID,
+        name: 'Saved Query Rule',
+      })
+    );
+
+    alerting.registerType(savedQueryAlertType);
+
+    services.scopedClusterClient.asCurrentUser.search.mockResolvedValue({
+      hits: {
+        hits: [],
+        total: { relation: 'eq', value: 0 },
+      },
+      took: 0,
+      timed_out: false,
+      _shards: { failed: 0, skipped: 0, successful: 1, total: 1 },
+    });
+
+    await executor({
+      params: getSavedQueryRuleParams(),
+      previousStartedAt: new Date(Date.now() - 60 * 60 * 1000),
+    });
+
+    const gapNoticeMatcher = expect.stringContaining(
+      'were not queried between this rule execution and the last execution'
+    );
+    expect(mockedStatusLogger.warn).toHaveBeenCalledWith(gapNoticeMatcher);
+    // The run must complete without any error, or the execution would be failed regardless of
+    // how the notice is logged.
+    expect(mockedStatusLogger.error).not.toHaveBeenCalled();
   });
 
   it('sends an alert when events are found and logs a warning when hasTimestampFields throws an error', async () => {
