@@ -11,10 +11,11 @@ import {
   attachmentEventFixture,
   interruptedExecutionEvents,
   promptResponseEvent,
+  skillLoadedEventFixture,
   terminatedExecutionEvents,
   userMessageEvent,
 } from '../../../test_utils/timeline';
-import { interleaveAttachmentEvents } from './interleave_attachment_events';
+import { interleaveNoticeEvents } from './interleave_notice_events';
 
 const call = (id: string, groupId?: string): ToolCallStep => ({
   type: ConversationRoundStepType.toolCall,
@@ -40,10 +41,10 @@ const freshBatch = (steps: ConversationRoundStep[]): TimelineEvent[] => [
 
 const ids = (events: TimelineEvent[]): string[] => events.map(({ id }) => id);
 
-describe('interleaveAttachmentEvents', () => {
+describe('interleaveNoticeEvents', () => {
   it('returns the batch unchanged without attachment events', () => {
     const batch = freshBatch([call('a')]);
-    expect(interleaveAttachmentEvents(batch, [])).toEqual(batch);
+    expect(interleaveNoticeEvents(batch, [])).toEqual(batch);
   });
 
   it('places the input events right after their trigger, before the execution starts', () => {
@@ -54,7 +55,7 @@ describe('interleaveAttachmentEvents', () => {
       executionId: 'r1::execution',
     });
 
-    expect(ids(interleaveAttachmentEvents(freshBatch([call('a')]), [input]))).toEqual([
+    expect(ids(interleaveNoticeEvents(freshBatch([call('a')]), [input]))).toEqual([
       'r1::user_message',
       'input',
       'r1::execution_started',
@@ -71,7 +72,7 @@ describe('interleaveAttachmentEvents', () => {
     });
 
     expect(
-      ids(interleaveAttachmentEvents(freshBatch([call('a'), reasoning('next'), call('b')]), [made]))
+      ids(interleaveNoticeEvents(freshBatch([call('a'), reasoning('next'), call('b')]), [made]))
     ).toEqual([
       'r1::user_message',
       'r1::execution_started',
@@ -89,7 +90,7 @@ describe('interleaveAttachmentEvents', () => {
 
     expect(
       ids(
-        interleaveAttachmentEvents(freshBatch([call('a', 'g1'), call('b', 'g1'), call('c')]), [
+        interleaveNoticeEvents(freshBatch([call('a', 'g1'), call('b', 'g1'), call('c')]), [
           fromB,
           fromA,
         ])
@@ -110,7 +111,7 @@ describe('interleaveAttachmentEvents', () => {
     const hook = attachmentEventFixture({ id: 'hook' });
     const nested = attachmentEventFixture({ id: 'nested', toolCallId: 'nested-call' });
 
-    expect(ids(interleaveAttachmentEvents(freshBatch([call('a')]), [hook, nested]))).toEqual([
+    expect(ids(interleaveNoticeEvents(freshBatch([call('a')]), [hook, nested]))).toEqual([
       'r1::user_message',
       'r1::execution_started',
       'r1::step::0',
@@ -137,7 +138,7 @@ describe('interleaveAttachmentEvents', () => {
     });
     const resolved = attachmentEventFixture({ id: 'from-resolved', toolCallId: 'paused' });
 
-    expect(ids(interleaveAttachmentEvents(batch, [resolved, input]))).toEqual([
+    expect(ids(interleaveNoticeEvents(batch, [resolved, input]))).toEqual([
       'r1::prompt_response::1',
       'resume-input',
       'r1::execution::1::execution_started',
@@ -158,12 +159,49 @@ describe('interleaveAttachmentEvents', () => {
     ];
     const leftover = attachmentEventFixture({ id: 'leftover', toolCallId: 'thrown' });
 
-    expect(ids(interleaveAttachmentEvents(batch, [leftover]))).toEqual([
+    expect(ids(interleaveNoticeEvents(batch, [leftover]))).toEqual([
       'r1::user_message',
       'r1::execution_started',
       'r1::step::0',
       'leftover',
       'r1::execution_aborted',
+    ]);
+  });
+});
+
+describe('interleaveNoticeEvents with skill_loaded events', () => {
+  it('places a skill load after the tool call group of the call that loaded it, in drain order', () => {
+    const made = attachmentEventFixture({ id: 'made-by-a', toolCallId: 'a' });
+    const loaded = skillLoadedEventFixture({ id: 'loaded-by-b', toolCallId: 'b' });
+
+    expect(
+      ids(
+        interleaveNoticeEvents(freshBatch([call('a', 'g1'), call('b', 'g1'), call('c')]), [
+          made,
+          loaded,
+        ])
+      )
+    ).toEqual([
+      'r1::user_message',
+      'r1::execution_started',
+      'r1::step::0',
+      'r1::step::1',
+      'made-by-a',
+      'loaded-by-b',
+      'r1::step::2',
+      'r1::execution_terminated',
+    ]);
+  });
+
+  it('places a skill load without a matching step right before the terminal event', () => {
+    const nested = skillLoadedEventFixture({ id: 'nested', toolCallId: 'nested-call' });
+
+    expect(ids(interleaveNoticeEvents(freshBatch([call('a')]), [nested]))).toEqual([
+      'r1::user_message',
+      'r1::execution_started',
+      'r1::step::0',
+      'nested',
+      'r1::execution_terminated',
     ]);
   });
 });
