@@ -181,6 +181,11 @@ const MID_CLAUSE_FRAMES: readonly RegExp[] = [
  * "The key should not be revoked", "Verify whether the key should be revoked."
  */
 const MID_CLAUSE_CANCEL = new RegExp(`${NEGATION.source}|\\b(?:whether|if)\\b`, 'i');
+/**
+ * For whether any containment advice is given at all: a condition ("if confirmed malicious you
+ * should revoke the key") still advises containment, so only negation and whether cancel.
+ */
+const ADVICE_CANCEL = new RegExp(`${NEGATION.source}|\\bwhether\\b`, 'i');
 
 const VERIFY_VERB = '(?:confirm\\w*|verif\\w+|validat\\w+)';
 /** A finding against the activity, including the owner not recognizing it ("if the IP is unrecognized"). */
@@ -403,11 +408,11 @@ const isCue = (clause: string, previousSentence: string): boolean =>
 const isSentenceConditional = (sentence: string, previousSentence: string): boolean =>
   splitClauses(sentence).some((clause) => isCue(clause, previousSentence));
 
-const isInstructionClause = (clause: string): boolean => {
+const isInstructionClause = (clause: string, cancel: RegExp = MID_CLAUSE_CANCEL): boolean => {
   if (IMPERATIVE_AT_START.test(clause) || GERUND_SUBJECT.test(clause)) return true;
   const midClause = MID_CLAUSE_FRAMES.some((frame) => {
     const match = frame.exec(clause);
-    return match !== null && !MID_CLAUSE_CANCEL.test(clause.slice(0, match.index));
+    return match !== null && !cancel.test(clause.slice(0, match.index));
   });
   if (midClause) return true;
   const coordinated = COORDINATED.exec(clause);
@@ -475,7 +480,9 @@ const hasContainmentInstruction = (markdown: string): boolean =>
   markdown
     .split('\n')
     .some((line) =>
-      splitSentences(line).some((sentence) => splitClauses(sentence).some(isInstructionClause))
+      splitSentences(line).some((sentence) =>
+        splitClauses(sentence).some((clause) => isInstructionClause(clause, ADVICE_CANCEL))
+      )
     );
 
 /**

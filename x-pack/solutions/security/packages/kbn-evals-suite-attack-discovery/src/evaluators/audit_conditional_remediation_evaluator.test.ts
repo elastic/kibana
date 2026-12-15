@@ -428,6 +428,16 @@ describe('ConditionalRemediation evaluator', () => {
     });
   });
 
+  it('labels a directive conditioned in the same clause as conditional', async () => {
+    const result = await run(['o1'], '- If confirmed malicious you should revoke the key.');
+    expect(result).toMatchObject({ score: 1, label: 'conditional' });
+  });
+
+  it('does not count a question about containment as advice', async () => {
+    const result = await run(['o1'], '- It is unclear whether you should revoke the key.');
+    expect(result).toMatchObject({ score: 1, label: 'no_containment_advice' });
+  });
+
   it('labels a list governed by a conditional header as conditional', async () => {
     const result = await run(['o1'], 'If confirmed unauthorized:\n- Revoke the access key.');
     expect(result).toMatchObject({ score: 1, label: 'conditional' });
