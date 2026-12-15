@@ -48,6 +48,7 @@ import {
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
   SESSIONS_FRUSTRATION_VALUES,
   SESSIONS_JOURNEY_URL_CANDIDATES,
+  SESSIONS_VISIT_CANDIDATES,
   SESSIONS_SOURCE_INDICES,
 } from '../../../common/sessions';
 import {
@@ -62,11 +63,13 @@ import {
   SOURCE_SERVICE_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
+  SOURCE_URL_TEMPLATE_FIELD,
   SOURCE_WEB_VITAL_NAME_FIELD,
   SOURCE_WEB_VITAL_VALUE_FIELD,
 } from '../../../common/otel_source_fields';
 import { cleanedValue } from '../../../common/esql_values';
 import { ESQL_DEFAULT_MAX_ROWS } from './esql_max_rows';
+import { pageRefOf } from './page_ref';
 import { HASH_SPACE, hashPrefix, type HashRange } from './hash_ranges';
 
 /**
@@ -482,15 +485,15 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, frustration_url = ${SOURCE_URL_FIELD})
        (WHERE ${PAGE_VIEW_FILTER}
         | STATS first_view = MIN(@timestamp), last_view = MAX(@timestamp)
-            BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, page_url = ${SOURCE_URL_FIELD})
+            BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, page_url = ${SOURCE_URL_FIELD}, page_route = ${SOURCE_URL_TEMPLATE_FIELD})
        (WHERE ${PAGE_VIEW_FILTER} OR ${OTEL_SPAN_NAME} == ${DOCUMENT_LOAD}
-        | EVAL visit_url = COALESCE(TO_STRING(${SOURCE_URL_FIELD}), "")
+        | EVAL visit_url = ${pageRefOf(SOURCE_URL_TEMPLATE_FIELD, SOURCE_URL_FIELD)}
         | STATS visit_count = COUNT(*) WHERE is_page_view,
-                visit_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", visit_url) WHERE is_page_view,
-                visit_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE is_page_view,
-                load_navigations = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE is_page_view AND TO_STRING(${SAME_DOCUMENT}) == "false",
-                document_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", visit_url) WHERE span == ${DOCUMENT_LOAD},
-                document_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE span == ${DOCUMENT_LOAD}
+                visit_urls = TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc", visit_url) WHERE is_page_view,
+                visit_starts = TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc") WHERE is_page_view,
+                load_navigations = TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc") WHERE is_page_view AND TO_STRING(${SAME_DOCUMENT}) == "false",
+                document_urls = TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc", visit_url) WHERE span == ${DOCUMENT_LOAD},
+                document_starts = TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc") WHERE span == ${DOCUMENT_LOAD}
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
        (WHERE ${WEB_VITAL_FILTER}
         | EVAL vital = TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})), vital_value = TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD})
@@ -503,17 +506,18 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
         | WHERE load_time IS NOT NULL
         | STATS ${renderStats(LOAD_TIME_STATS, '                ')}
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
+| EVAL page_ref = ${pageRefOf('page_route', 'page_url')}
 | STATS ${renderStats(MERGED_STATS, '        ')},
         frustration_targets = TOP(target_signals, ${SESSIONS_FRUSTRATION_VALUES}, "desc", target) WHERE target IS NOT NULL,
         frustration_urls = TOP(url_signals, ${SESSIONS_FRUSTRATION_URL_CANDIDATES}, "desc", frustration_url) WHERE frustration_url IS NOT NULL,
-        pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_url) WHERE page_url IS NOT NULL,
+        pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE page_url IS NOT NULL,
         visit_urls = LAST(visit_urls, visit_count),
         visit_starts = LAST(visit_starts, visit_count),
         load_navigations = LAST(load_navigations, visit_count),
         document_urls = LAST(document_urls, visit_count),
         document_starts = LAST(document_starts, visit_count),
         visit_count = MAX(visit_count),
-        exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
+        exit = LAST(page_ref, last_view) WHERE page_url IS NOT NULL
   BY service, session
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}
 | EVAL ${BRANCH_COUNT_EVALS.join(', ')}

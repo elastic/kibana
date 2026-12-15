@@ -11,6 +11,7 @@ import {
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
   SESSIONS_FRUSTRATION_VALUES,
   SESSIONS_JOURNEY_URL_CANDIDATES,
+  SESSIONS_VISIT_CANDIDATES,
 } from '../../../common/sessions';
 import { FULL_HASH_RANGE, HASH_SPACE } from './hash_ranges';
 import {
@@ -182,15 +183,18 @@ describe('sessionSummaryQuery', () => {
     // On the source fields, so that Lucene applies the filter.
     expect(query).toContain('(WHERE event_name IN ("browser.navigation")\n');
     expect(query).toContain(
-      'BY service = resource.attributes.service.name, session = attributes.session.id, page_url = attributes.url.full)'
+      'BY service = resource.attributes.service.name, session = attributes.session.id, page_url = attributes.url.full, page_route = attributes.url.template)'
     );
     expect(query).toContain('start_time = MAX(start_time)');
     expect(query).toContain('event_count = MAX(event_count)');
     expect(query).toContain(
-      'pages = TOP(first_view, 30, "asc", page_url) WHERE page_url IS NOT NULL'
+      `pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE page_url IS NOT NULL`
     );
-    expect(query).toContain('exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL');
-    expect(query).not.toContain('CONCAT(');
+    expect(query).toContain('exit = LAST(page_ref, last_view) WHERE page_url IS NOT NULL');
+    // A page's route and URL travel together, split by a tab
+    expect(query).toContain(
+      '| EVAL page_ref = CONCAT(COALESCE(TO_STRING(page_route), ""), "\\t", COALESCE(TO_STRING(page_url), ""))'
+    );
     expect(query).toMatch(
       /BY service, session\n\| EVAL [^|]+\n\| EVAL [^|]+\n\| DROP raw_\*\n\| LIMIT 10000$/
     );
@@ -202,12 +206,14 @@ describe('sessionSummaryQuery', () => {
     expect(query).toContain(
       '(WHERE event_name IN ("browser.navigation") OR name == "documentLoad"'
     );
-    expect(query).toContain('visit_url = COALESCE(TO_STRING(attributes.url.full), "")');
     expect(query).toContain(
-      `visit_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", visit_url) WHERE is_page_view`
+      'visit_url = CONCAT(COALESCE(TO_STRING(attributes.url.template), ""), "\\t", COALESCE(TO_STRING(attributes.url.full), ""))'
     );
     expect(query).toContain(
-      `visit_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE is_page_view`
+      `visit_urls = TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc", visit_url) WHERE is_page_view`
+    );
+    expect(query).toContain(
+      `visit_starts = TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc") WHERE is_page_view`
     );
     expect(query).toContain('visit_urls = LAST(visit_urls, visit_count)');
     expect(query).toContain('visit_starts = LAST(visit_starts, visit_count)');
@@ -225,7 +231,7 @@ describe('sessionSummaryQuery', () => {
 
   it('keeps document starts and their URLs apart from full-page navigation times', () => {
     const { query } = sessionSummaryQuery(REBUILD, ['a']);
-    const top = `TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc"`;
+    const top = `TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc"`;
 
     expect(query).toContain(
       `load_navigations = ${top}) WHERE is_page_view AND TO_STRING(attributes.browser.navigation.same_document) == "false"`
