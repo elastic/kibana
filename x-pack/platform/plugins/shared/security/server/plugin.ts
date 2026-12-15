@@ -488,7 +488,6 @@ export class SecurityPlugin implements Plugin<
       getSpaceId: (request) => request.spaceId,
       serverlessProjectId: cloud?.serverless?.projectId,
       serverlessProjectType: cloud?.serverless?.projectType,
-      cloudBaseUrl: cloud?.baseUrl,
       analyticsService: this.analyticsService.setup({ analytics: core.analytics }),
       buildFlavor: this.initializerContext.env.packageInfo.buildFlavor,
       docLinks: core.docLinks,
@@ -656,6 +655,7 @@ export class SecurityPlugin implements Plugin<
     return Object.freeze<SecurityPluginStart>({
       authc: {
         getCurrentUser: this.authenticationStart.getCurrentUser,
+        getUiamSessionAccessToken: this.authenticationStart.getUiamSessionAccessToken,
         apiKeys: publicApiKeys,
         systemIdentity: this.authenticationStart.systemIdentity,
       },

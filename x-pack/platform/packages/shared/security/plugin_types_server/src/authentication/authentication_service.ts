@@ -30,11 +30,26 @@ export interface SystemIdentity {
 }
 
 /**
+ * The logged-in user's UIAM session access token, for a server-side call to another Elastic
+ * service. Callers must not return the token to the browser or write it to logs.
+ */
+export type UiamSessionAccessTokenResult =
+  | { status: 'unauthenticated' }
+  | { status: 'missing' }
+  | { status: 'present'; accessToken: string };
+
+/**
  * Authentication services available on the security plugin's start contract.
  */
 export interface AuthenticationServiceStart {
   apiKeys: NativeAPIKeysType;
   getCurrentUser: (request: KibanaRequest) => AuthenticatedUser | null;
+  /**
+   * Reads the UIAM session access token stored for the user on this request.
+   * `unauthenticated` when the request has no session. `missing` when the session has no `essu_`
+   * access token. The token stays on the server.
+   */
+  getUiamSessionAccessToken: (request: KibanaRequest) => Promise<UiamSessionAccessTokenResult>;
   /**
    * Kibana's own UIAM identity. `undefined` when UIAM is not configured for this deployment, or
    * when it is configured without the mTLS client certificate UIAM derives the identity from.

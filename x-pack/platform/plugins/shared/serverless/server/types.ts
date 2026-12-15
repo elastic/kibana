@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import type { CloudStart } from '@kbn/cloud-plugin/server';
+import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+
 export interface ServerlessServerSetup {
   setupProjectSettings(keys: string[]): void;
 }
@@ -15,5 +18,7 @@ export interface ServerlessServerStart {}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface ServerlessServerSetupDependencies {}
 
-// eslint-disable-next-line @typescript-eslint/no-empty-interface
-export interface ServerlessServerStartDependencies {}
+export interface ServerlessServerStartDependencies {
+  cloud: CloudStart;
+  security?: SecurityPluginStart;
+}

@@ -1,0 +1,54 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { KibanaRequest } from '@kbn/core/server';
+import type { PublicMethodsOf } from '@kbn/utility-types';
+
+import { readUiamSessionAccessToken } from './authentication_service';
+import type { Session } from '../session_management';
+import { sessionMock } from '../session_management/session.mock';
+
+const request = {} as KibanaRequest;
+
+describe('readUiamSessionAccessToken', () => {
+  it('reports a missing session', async () => {
+    const session = {
+      get: jest.fn().mockResolvedValue({ value: null }),
+    } as unknown as PublicMethodsOf<Session>;
+
+    await expect(readUiamSessionAccessToken(session, request)).resolves.toEqual({
+      status: 'unauthenticated',
+    });
+  });
+
+  it('reports a session that has no UIAM access token', async () => {
+    const session = {
+      get: jest.fn().mockResolvedValue({
+        value: sessionMock.createValue({ state: { accessToken: 'not-a-uiam-token' } }),
+      }),
+    } as unknown as PublicMethodsOf<Session>;
+
+    await expect(readUiamSessionAccessToken(session, request)).resolves.toEqual({
+      status: 'missing',
+    });
+  });
+
+  it('returns the UIAM session access token', async () => {
+    const session = {
+      get: jest.fn().mockResolvedValue({
+        value: sessionMock.createValue({
+          state: { accessToken: 'essu_session_token', refreshToken: 'essu_refresh' },
+        }),
+      }),
+    } as unknown as PublicMethodsOf<Session>;
+
+    await expect(readUiamSessionAccessToken(session, request)).resolves.toEqual({
+      status: 'present',
+      accessToken: 'essu_session_token',
+    });
+  });
+});

@@ -7,19 +7,15 @@
 
 import Boom from '@hapi/boom';
 
-import { isUiamCredential } from '@kbn/core-security-server';
+import type { CoreSetup, Logger } from '@kbn/core/server';
+import type { IRouter } from '@kbn/core-http-server';
 
-import type { RouteDefinitionParams } from '..';
-import { getDetailedErrorMessage, wrapIntoCustomErrorResponse } from '../../errors';
+import type { ServerlessServerStartDependencies } from '../types';
 
 const SERVERLESS_PROJECT_TYPES = ['elasticsearch', 'observability', 'security', 'vectordb'] as const;
 
 type ServerlessProjectType = (typeof SERVERLESS_PROJECT_TYPES)[number];
 
-/**
- * Fields the project API list returns for every project type. `type` is added here because each
- * list call is scoped to one project type.
- */
 export interface ServerlessProjectSummary {
   type: ServerlessProjectType;
   id: string;
@@ -33,19 +29,21 @@ const PROJECT_LIST_TIMEOUT_MS = 30_000;
 /**
  * Lists the serverless projects that belong to the user logged into this Kibana.
  *
- * The UIAM session access token from the Kibana session is sent as `Authorization: Bearer`. Kibana's
- * shared secret and the `sid` cookie stay on this request. The token is not written to the response
- * or the logs.
+ * The UIAM session access token is sent as `Authorization: Bearer`. Kibana's shared secret and the
+ * `sid` cookie stay on this request. The token is not written to the response or the logs.
  */
 export function defineListServerlessProjectsRoute({
   router,
-  getSession,
   logger,
-  cloudBaseUrl,
-}: RouteDefinitionParams) {
+  getStartServices,
+}: {
+  router: IRouter;
+  logger: Logger;
+  getStartServices: CoreSetup<ServerlessServerStartDependencies>['getStartServices'];
+}) {
   router.get(
     {
-      path: '/internal/security/serverless/projects',
+      path: '/internal/serverless/projects',
       security: {
         authz: {
           enabled: false,
@@ -59,19 +57,24 @@ export function defineListServerlessProjectsRoute({
       },
     },
     async (_context, request, response) => {
+      const [, { cloud, security }] = await getStartServices();
+      const cloudBaseUrl = cloud.baseUrl;
       if (!cloudBaseUrl) {
         return response.badRequest({
           body: { message: 'Cloud base URL is not configured' },
         });
       }
-
-      const { value: sessionValue } = await getSession().get(request);
-      if (!sessionValue) {
-        return response.unauthorized({ body: { message: 'A user session is required' } });
+      if (!security) {
+        return response.badRequest({
+          body: { message: 'Security is not available' },
+        });
       }
 
-      const accessToken = readSessionAccessToken(sessionValue.state);
-      if (!accessToken || !isUiamCredential(accessToken)) {
+      const credential = await security.authc.getUiamSessionAccessToken(request);
+      if (credential.status === 'unauthenticated') {
+        return response.unauthorized({ body: { message: 'A user session is required' } });
+      }
+      if (credential.status === 'missing') {
         return response.badRequest({
           body: { message: 'The current session has no UIAM access token' },
         });
@@ -81,27 +84,18 @@ export function defineListServerlessProjectsRoute({
         const projects = (
           await Promise.all(
             SERVERLESS_PROJECT_TYPES.map((type) =>
-              listProjectsOfType(cloudBaseUrl, type, accessToken)
+              listProjectsOfType(cloudBaseUrl, type, credential.accessToken)
             )
           )
         ).flat();
 
         return response.ok({ body: { projects } });
       } catch (error) {
-        logger.error(`Failed to list serverless projects: ${getDetailedErrorMessage(error)}`);
-        return response.customError(wrapIntoCustomErrorResponse(error));
+        logger.error(`Failed to list serverless projects: ${errorMessage(error)}`);
+        return response.customError(customError(error));
       }
     }
   );
-}
-
-function readSessionAccessToken(state: unknown): string | undefined {
-  if (!state || typeof state !== 'object') {
-    return undefined;
-  }
-
-  const accessToken = (state as { accessToken?: unknown }).accessToken;
-  return typeof accessToken === 'string' && accessToken.length > 0 ? accessToken : undefined;
 }
 
 async function listProjectsOfType(
@@ -187,4 +181,20 @@ function readProject(
 
 function readString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function errorMessage(error: unknown): string {
+  if (Boom.isBoom(error)) {
+    return error.message;
+  }
+  return error instanceof Error ? error.message : String(error);
+}
+
+function customError(error: unknown) {
+  const boom = Boom.isBoom(error) ? error : Boom.internal();
+  return {
+    body: boom,
+    headers: boom.output.headers,
+    statusCode: boom.output.statusCode,
+  };
 }

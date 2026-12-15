@@ -62,7 +62,6 @@ export const routeDefinitionParamsMock = {
       getSpaceId: jest.fn().mockReturnValue('default'),
       serverlessProjectId: 'mock-project-id',
       serverlessProjectType: 'search',
-      cloudBaseUrl: undefined,
       analyticsService: analyticsServiceMock.createSetup(),
       buildFlavor: 'traditional',
       docLinks: { links: getDocLinks({ kibanaBranch: 'main', buildFlavor: 'traditional' }) },

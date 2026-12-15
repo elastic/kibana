@@ -7,11 +7,11 @@
 
 import type { RequestHandler, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
-import { httpServerMock } from '@kbn/core/server/mocks';
+import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import type { IRouter } from '@kbn/core-http-server';
 
-import { defineListServerlessProjectsRoute } from './list';
-import { sessionMock } from '../../session_management/session.mock';
-import { routeDefinitionParamsMock } from '../index.mock';
+import { defineListServerlessProjectsRoute } from './list_projects';
+import type { ServerlessServerStartDependencies } from '../types';
 
 const ACCESS_TOKEN = 'essu_session_token';
 const CLOUD_BASE_URL = 'https://cloud.elastic.co';
@@ -27,29 +27,42 @@ describe('List serverless projects route', () => {
     fetchMock.mockRestore();
   });
 
-  function setup(cloudBaseUrl: string | undefined = CLOUD_BASE_URL) {
-    const params = routeDefinitionParamsMock.create();
-    params.cloudBaseUrl = cloudBaseUrl;
+  function setup(
+    start: ServerlessServerStartDependencies = {
+      cloud: {
+        baseUrl: CLOUD_BASE_URL,
+        isCloudEnabled: true,
+        isInTrial: () => false,
+        trialDaysLeft: () => undefined,
+      },
+      security: {
+        authc: {
+          getUiamSessionAccessToken: jest
+            .fn()
+            .mockResolvedValue({ status: 'present', accessToken: ACCESS_TOKEN }),
+        },
+      } as unknown as NonNullable<ServerlessServerStartDependencies['security']>,
+    }
+  ) {
+    const router = { get: jest.fn() } as unknown as jest.Mocked<IRouter>;
+    const logger = loggingSystemMock.create().get();
+    const getStartServices = jest.fn().mockResolvedValue([{}, start, {}]);
 
-    const session = params.getSession();
-    session.get.mockResolvedValue({
-      error: null,
-      value: sessionMock.createValue({
-        state: { accessToken: ACCESS_TOKEN, refreshToken: 'essu_refresh' },
-      }),
+    defineListServerlessProjectsRoute({
+      router,
+      logger,
+      getStartServices,
     });
 
-    defineListServerlessProjectsRoute(params);
-
-    const [routeConfig, handler] = params.router.get.mock.calls.find(
-      ([{ path }]) => path === '/internal/security/serverless/projects'
+    const [routeConfig, handler] = router.get.mock.calls.find(
+      ([{ path }]) => path === '/internal/serverless/projects'
     )!;
 
     return {
-      logger: params.logger,
-      session,
+      logger,
       routeConfig: routeConfig as RouteConfig<any, any, any, 'get'>,
       routeHandler: handler as RequestHandler<any, any, any, any>,
+      getUiamSessionAccessToken: start.security!.authc.getUiamSessionAccessToken as jest.Mock,
     };
   }
 
@@ -70,7 +83,7 @@ describe('List serverless projects route', () => {
   it('registers an internal route for the logged-in user', () => {
     const { routeConfig } = setup();
 
-    expect(routeConfig.path).toBe('/internal/security/serverless/projects');
+    expect(routeConfig.path).toBe('/internal/serverless/projects');
     expect(routeConfig.options?.access).toBe('internal');
     expect(routeConfig.security?.authz).toEqual({
       enabled: false,
@@ -80,7 +93,16 @@ describe('List serverless projects route', () => {
   });
 
   it('rejects a request when the cloud base URL is missing', async () => {
-    const { routeHandler } = setup(undefined);
+    const { routeHandler } = setup({
+      cloud: {
+        isCloudEnabled: true,
+        isInTrial: () => false,
+        trialDaysLeft: () => undefined,
+      },
+      security: {
+        authc: { getUiamSessionAccessToken: jest.fn() },
+      } as unknown as NonNullable<ServerlessServerStartDependencies['security']>,
+    });
 
     const response = await routeHandler(
       {} as any,
@@ -94,8 +116,8 @@ describe('List serverless projects route', () => {
   });
 
   it('rejects a request with no session', async () => {
-    const { routeHandler, session } = setup();
-    session.get.mockResolvedValue({ error: new Error('missing'), value: null });
+    const { routeHandler, getUiamSessionAccessToken } = setup();
+    getUiamSessionAccessToken.mockResolvedValue({ status: 'unauthenticated' });
 
     const response = await routeHandler(
       {} as any,
@@ -109,11 +131,8 @@ describe('List serverless projects route', () => {
   });
 
   it('rejects a session that has no UIAM access token', async () => {
-    const { routeHandler, session } = setup();
-    session.get.mockResolvedValue({
-      error: null,
-      value: sessionMock.createValue({ state: { accessToken: 'not-a-uiam-token' } }),
-    });
+    const { routeHandler, getUiamSessionAccessToken } = setup();
+    getUiamSessionAccessToken.mockResolvedValue({ status: 'missing' });
 
     const response = await routeHandler(
       {} as any,
@@ -131,7 +150,9 @@ describe('List serverless projects route', () => {
     fetchMock.mockImplementation(async (input) => {
       const url = String(input);
       const type = url.split('/').pop();
-      return new Response(JSON.stringify(project(type ?? 'unknown', `${type}-id`)), { status: 200 });
+      return new Response(JSON.stringify(project(type ?? 'unknown', `${type}-id`)), {
+        status: 200,
+      });
     });
 
     const response = await routeHandler(

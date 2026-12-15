@@ -21,13 +21,14 @@ import type {
   LoggerFactory,
 } from '@kbn/core/server';
 import type { APIKeysType, UiamOAuthType } from '@kbn/core-security-server';
-import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
+import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
 import type { UserActivityServiceStart } from '@kbn/core-user-activity-server';
 import type { KibanaFeature } from '@kbn/features-plugin/server';
 import { i18n as i18nLib } from '@kbn/i18n';
 import type {
   AuditServiceSetup,
   AuthenticationServiceStart,
+  UiamSessionAccessTokenResult,
 } from '@kbn/security-plugin-types-server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 
@@ -625,6 +626,27 @@ export class AuthenticationService {
        * @param request
        */
       getCurrentUser,
+
+      getUiamSessionAccessToken: (request) => readUiamSessionAccessToken(session, request),
     };
   }
+}
+
+export async function readUiamSessionAccessToken(
+  session: PublicMethodsOf<Session>,
+  request: KibanaRequest
+): Promise<UiamSessionAccessTokenResult> {
+  const { value } = await session.get(request);
+  if (!value) {
+    return { status: 'unauthenticated' };
+  }
+
+  const state = value.state;
+  const accessToken =
+    state && typeof state === 'object' && 'accessToken' in state ? state.accessToken : undefined;
+  if (typeof accessToken !== 'string' || !isUiamCredential(accessToken)) {
+    return { status: 'missing' };
+  }
+
+  return { status: 'present', accessToken };
 }

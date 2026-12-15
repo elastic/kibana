@@ -31,6 +31,7 @@ export const authenticationServiceMock = {
     login: jest.fn(),
     logout: jest.fn(),
     getCurrentUser: jest.fn(),
+    getUiamSessionAccessToken: jest.fn().mockResolvedValue({ status: 'missing' }),
     acknowledgeAccessAgreement: jest.fn(),
   }),
 };

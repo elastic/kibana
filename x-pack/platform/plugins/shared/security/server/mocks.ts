@@ -47,6 +47,7 @@ function createStartMock() {
     authc: lazyObject({
       apiKeys: mockAuthc.apiKeys,
       getCurrentUser: mockAuthc.getCurrentUser,
+      getUiamSessionAccessToken: mockAuthc.getUiamSessionAccessToken,
       systemIdentity: mockAuthc.systemIdentity,
     }),
     authz: lazyObject({

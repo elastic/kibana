@@ -13,7 +13,7 @@ describe('Serverless Plugin', () => {
   let mockCoreSetup: ReturnType<typeof coreMock.createSetup>;
   let mockCoreStart: ReturnType<typeof coreMock.createStart>;
   beforeEach(() => {
-    plugin = new ServerlessPlugin();
+    plugin = new ServerlessPlugin(coreMock.createPluginInitializerContext());
 
     mockCoreSetup = coreMock.createSetup({
       pluginStartContract: {},

@@ -19,7 +19,7 @@
     "requiredPlugins": [
       "cloud"
     ],
-    "optionalPlugins": [],
+    "optionalPlugins": ["security"],
     "requiredBundles": []
   }
 }
