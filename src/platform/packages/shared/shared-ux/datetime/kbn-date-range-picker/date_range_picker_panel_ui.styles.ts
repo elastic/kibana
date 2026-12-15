@@ -99,8 +99,11 @@ export const panelBodySectionStyles = ({ euiTheme }: UseEuiTheme) => {
 };
 
 export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
+  // Grid rather than flex, so the main button fills the row even when wrapped in a
+  // tooltip anchor (see `disabledReason`), and the extra actions keep their own width.
   const root = css`
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     min-block-size: ${euiTheme.size.xl};
     padding-inline: ${euiTheme.size.xs};
@@ -117,7 +120,7 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
     align-items: center;
     justify-content: space-between;
     gap: ${euiTheme.size.s};
-    flex-grow: 1;
+    inline-size: 100%;
     padding: ${euiTheme.size.xs} ${euiTheme.size.xs};
     font-size: ${euiFontSizeFromScale('s', euiTheme)};
     line-height: ${euiLineHeightFromBaseline('s', euiTheme)};
@@ -125,6 +128,10 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
     color: ${euiTheme.colors.textParagraph};
     cursor: pointer;
     outline-offset: -${euiTheme.focus.width};
+  `;
+  const buttonDisabled = css`
+    color: ${euiTheme.colors.textDisabled};
+    cursor: not-allowed;
   `;
   const suffix = css`
     font-family: ${euiTheme.font.familyCode};
@@ -135,7 +142,6 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
   `;
   const extraActions = css`
     display: none;
-    flex-shrink: 0;
 
     .css-${root.name}:hover > &,
     .css-${root.name}:focus-within > & {
@@ -143,7 +149,7 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
     }
   `;
 
-  return { root, button, suffix, extraActions };
+  return { root, button, buttonDisabled, suffix, extraActions };
 };
 
 export const panelNavItemStyles = ({ euiTheme }: UseEuiTheme) => {

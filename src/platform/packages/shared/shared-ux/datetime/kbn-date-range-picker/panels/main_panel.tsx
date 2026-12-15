@@ -43,6 +43,7 @@ import {
   msToAutoRefreshInterval,
 } from '../utils';
 import { inputControlTexts, mainPanelTexts } from '../translations';
+import { isOutOfRange, textToTimeRange } from '../parse';
 import { panelDividerStyles } from '../date_range_picker_panel_ui.styles';
 import { useTimeZoneDisplay } from '../hooks/use_time_zone_display';
 
@@ -63,6 +64,13 @@ const OptionsList = ({ options, showShorthand, showExtraActions }: OptionsListPr
   const { applyRange, onPresetDelete, transformOptions } = useDateRangePickerContext();
   const euiThemeContext = useEuiTheme();
   const styles = mainPanelStyles(euiThemeContext);
+  const hasDateLimits = Boolean(transformOptions.minDate || transformOptions.maxDate);
+
+  // Parses the option the way selecting it does, so an option is disabled exactly when
+  // applying it would cross `minDate` or `maxDate`.
+  const isOptionOutOfRange = (option: TimeRangeBoundsOption) =>
+    hasDateLimits &&
+    isOutOfRange(textToTimeRange(getOptionInputText(option, transformOptions), transformOptions));
 
   const handleSelect = useCallback(
     (option: TimeRangeBoundsOption) => {
@@ -88,6 +96,9 @@ const OptionsList = ({ options, showShorthand, showExtraActions }: OptionsListPr
             option.label ?? `${option.start}-${option.end}`
           )}
           onClick={() => handleSelect(option)}
+          disabledReason={
+            isOptionOutOfRange(option) ? mainPanelTexts.optionOutOfRangeTooltip : undefined
+          }
           suffix={showShorthand ? (getOptionShorthand(option) ?? undefined) : undefined}
           extraActions={
             showExtraActions && onPresetDelete && option.isEditable !== false ? (

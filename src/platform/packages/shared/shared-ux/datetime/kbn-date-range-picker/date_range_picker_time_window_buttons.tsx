@@ -58,8 +58,16 @@ const BUTTON_ID_NEXT = 'next';
  * Provides step forward/backward and zoom out/in actions.
  */
 export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig }) {
-  const { timeRange, applyRange, compressed, disabled, disabledTooltip, readOnly } =
-    useDateRangePickerContext();
+  const {
+    timeRange,
+    applyRange,
+    compressed,
+    disabled,
+    disabledTooltip,
+    readOnly,
+    minDate,
+    maxDate,
+  } = useDateRangePickerContext();
   const isDisabled = disabled || readOnly;
   const {
     showShiftArrows = true,
@@ -75,6 +83,9 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
     shrinkWindow,
     isWindowDurationZero,
     isInvalid,
+    isPreviousOutOfRange,
+    isNextOutOfRange,
+    isZoomOutOutOfRange,
     durationText,
   } = useTimeWindow(
     timeRange.start,
@@ -82,7 +93,7 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
     timeRange.startDate,
     timeRange.endDate,
     applyRange,
-    { zoomFactor }
+    { zoomFactor, minDate, maxDate }
   );
 
   const onChange = useCallback(
@@ -112,12 +123,14 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
         label: translations.previousLabel,
         title: '',
         iconType: 'chevronSingleLeft',
-        isDisabled: isDisabled || isInvalid || isWindowDurationZero,
+        isDisabled: isDisabled || isInvalid || isWindowDurationZero || isPreviousOutOfRange,
         toolTipContent:
           disabledReason ??
           (isInvalid
             ? translations.cannotShiftInvalid
-            : translations.previousTooltip(durationText)),
+            : isPreviousOutOfRange
+              ? translations.previousOutOfRange
+              : translations.previousTooltip(durationText)),
         'data-test-subj': 'dateRangePickerPreviousButton',
       });
     }
@@ -128,10 +141,14 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
         label: translations.zoomOutLabel,
         title: '',
         iconType: 'magnifyMinus',
-        isDisabled: isDisabled || isInvalid,
+        isDisabled: isDisabled || isInvalid || isZoomOutOutOfRange,
         toolTipContent:
           disabledReason ??
-          (isInvalid ? translations.cannotZoomOutInvalid : translations.zoomOutTooltip),
+          (isInvalid
+            ? translations.cannotZoomOutInvalid
+            : isZoomOutOutOfRange
+              ? translations.zoomOutOutOfRange
+              : translations.zoomOutTooltip),
         'data-test-subj': 'dateRangePickerZoomOutButton',
       });
     }
@@ -160,10 +177,14 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
         label: translations.nextLabel,
         title: '',
         iconType: 'chevronSingleRight',
-        isDisabled: isDisabled || isInvalid || isWindowDurationZero,
+        isDisabled: isDisabled || isInvalid || isWindowDurationZero || isNextOutOfRange,
         toolTipContent:
           disabledReason ??
-          (isInvalid ? translations.cannotShiftInvalid : translations.nextTooltip(durationText)),
+          (isInvalid
+            ? translations.cannotShiftInvalid
+            : isNextOutOfRange
+              ? translations.nextOutOfRange
+              : translations.nextTooltip(durationText)),
         'data-test-subj': 'dateRangePickerNextButton',
       });
     }
@@ -176,6 +197,9 @@ export function TimeWindowButtons({ config }: { config: TimeWindowButtonsConfig 
     isDisabled,
     isInvalid,
     isWindowDurationZero,
+    isPreviousOutOfRange,
+    isNextOutOfRange,
+    isZoomOutOutOfRange,
     durationText,
     disabledReason,
   ]);
@@ -238,7 +262,7 @@ function useTimeWindow(
   startDate: Date | null,
   endDate: Date | null,
   apply: (range: { start: string; end: string }, textOverride?: string) => void,
-  options: { zoomFactor: number | string }
+  options: { zoomFactor: number | string; minDate?: Date; maxDate?: Date }
 ) {
   // Prefer pre-parsed dates when available to avoid passing non-standard date
   // strings (e.g. "Jan 2, 2025, 01:00:00") through dateMath.parse → moment(),
@@ -250,7 +274,47 @@ function useTimeWindow(
   const isWindowDurationZero = windowDuration === 0;
   const durationText = isInvalid ? '' : durationToDisplayFullText(min.toDate(), max.toDate());
   const zoomMultiplier = parseZoomFactor(options.zoomFactor);
-  const zoomDelta = windowDuration * (zoomMultiplier / 2);
+  const minTime = isInvalid ? null : min.valueOf();
+  const maxTime = isInvalid ? null : max.valueOf();
+
+  // Shifts by the elapsed duration of the current window. Range bounds are
+  // inclusive, so the adjacent window starts one ms after the current end
+  // (and ends one ms before the current start); otherwise the boundary ms
+  // would belong to both windows. Since the shift is a fixed number of ms,
+  // a window spanning whole local days drifts by an hour when it crosses a
+  // DST transition.
+  const windows = useMemo(() => {
+    if (minTime === null || maxTime === null) return null;
+    const duration = maxTime - minTime;
+    const zoomDelta = duration * (zoomMultiplier / 2);
+    const zoomOutDelta = zoomDelta === 0 ? ZOOM_DELTA_FALLBACK_MS : zoomDelta;
+    return {
+      previous: {
+        start: moment(minTime).subtract(duration + 1, 'ms'),
+        end: moment(minTime).subtract(1, 'ms'),
+      },
+      next: {
+        start: moment(maxTime).add(1, 'ms'),
+        end: moment(maxTime).add(duration + 1, 'ms'),
+      },
+      zoomOut: {
+        start: moment(minTime).subtract(zoomOutDelta, 'ms'),
+        end: moment(maxTime).add(zoomOutDelta, 'ms'),
+      },
+      zoomIn: {
+        start: moment(minTime).add(zoomDelta, 'ms'),
+        end: moment(maxTime).subtract(zoomDelta, 'ms'),
+      },
+    };
+  }, [minTime, maxTime, zoomMultiplier]);
+
+  const { minDate, maxDate } = options;
+  const crossesDateLimits = (candidate?: { start: moment.Moment; end: moment.Moment }) =>
+    Boolean(
+      candidate &&
+      ((minDate && candidate.start.isBefore(minDate)) ||
+        (maxDate && candidate.end.isAfter(maxDate)))
+    );
 
   const applyDates = useCallback(
     (s: moment.Moment, e: moment.Moment) => {
@@ -262,34 +326,25 @@ function useTimeWindow(
     [apply]
   );
 
-  // Shifts by the elapsed duration of the current window. Range bounds are
-  // inclusive, so the adjacent window starts one ms after the current end
-  // (and ends one ms before the current start); otherwise the boundary ms
-  // would belong to both windows. Since the shift is a fixed number of ms,
-  // a window spanning whole local days drifts by an hour when it crosses a
-  // DST transition.
   const stepForward = useCallback(() => {
-    if (isInvalid || isWindowDurationZero) return;
-    const nextStart = moment(max).add(1, 'ms');
-    applyDates(nextStart, moment(nextStart).add(windowDuration, 'ms'));
-  }, [isInvalid, isWindowDurationZero, max, windowDuration, applyDates]);
+    if (!windows || isWindowDurationZero) return;
+    applyDates(windows.next.start, windows.next.end);
+  }, [windows, isWindowDurationZero, applyDates]);
 
   const stepBackward = useCallback(() => {
-    if (isInvalid || isWindowDurationZero) return;
-    const previousEnd = moment(min).subtract(1, 'ms');
-    applyDates(moment(previousEnd).subtract(windowDuration, 'ms'), previousEnd);
-  }, [isInvalid, isWindowDurationZero, min, windowDuration, applyDates]);
+    if (!windows || isWindowDurationZero) return;
+    applyDates(windows.previous.start, windows.previous.end);
+  }, [windows, isWindowDurationZero, applyDates]);
 
   const expandWindow = useCallback(() => {
-    if (isInvalid) return;
-    const addition = zoomDelta === 0 ? ZOOM_DELTA_FALLBACK_MS : zoomDelta;
-    applyDates(moment(min).subtract(addition, 'ms'), moment(max).add(addition, 'ms'));
-  }, [isInvalid, min, max, zoomDelta, applyDates]);
+    if (!windows) return;
+    applyDates(windows.zoomOut.start, windows.zoomOut.end);
+  }, [windows, applyDates]);
 
   const shrinkWindow = useCallback(() => {
-    if (isInvalid || isWindowDurationZero) return;
-    applyDates(moment(min).add(zoomDelta, 'ms'), moment(max).subtract(zoomDelta, 'ms'));
-  }, [isInvalid, isWindowDurationZero, min, max, zoomDelta, applyDates]);
+    if (!windows || isWindowDurationZero) return;
+    applyDates(windows.zoomIn.start, windows.zoomIn.end);
+  }, [windows, isWindowDurationZero, applyDates]);
 
   return {
     stepForward,
@@ -298,6 +353,9 @@ function useTimeWindow(
     shrinkWindow,
     isWindowDurationZero,
     isInvalid,
+    isPreviousOutOfRange: crossesDateLimits(windows?.previous),
+    isNextOutOfRange: crossesDateLimits(windows?.next),
+    isZoomOutOutOfRange: crossesDateLimits(windows?.zoomOut),
     durationText,
   };
 }

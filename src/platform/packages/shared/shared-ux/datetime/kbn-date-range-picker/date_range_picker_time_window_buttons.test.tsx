@@ -121,6 +121,39 @@ describe('TimeWindowButtons', () => {
     });
   });
 
+  describe('date limits', () => {
+    it('disables the steps that would start before minDate, and says why', () => {
+      renderPicker({ defaultValue: '-2d to now', minDate: 'now-2d' });
+
+      expect(screen.getByTestId('dateRangePickerPreviousButton')).toBeDisabled();
+      expect(screen.getByTestId('dateRangePickerZoomOutButton')).toBeDisabled();
+      expect(screen.getByTestId('dateRangePickerNextButton')).toBeEnabled();
+
+      fireEvent.mouseOver(screen.getByTestId('dateRangePickerPreviousButton'));
+      expect(screen.getByRole('tooltip')).toHaveTextContent(
+        'The previous time window is outside the allowed time range'
+      );
+    });
+
+    it('disables the steps that would end after maxDate', () => {
+      renderPicker({ defaultValue: '-15m to now', maxDate: 'now' });
+
+      expect(screen.getByTestId('dateRangePickerNextButton')).toBeDisabled();
+      expect(screen.getByTestId('dateRangePickerZoomOutButton')).toBeDisabled();
+      expect(screen.getByTestId('dateRangePickerPreviousButton')).toBeEnabled();
+    });
+
+    it('keeps a step enabled when it lands exactly on the limit', () => {
+      // The previous window of a 1-day window starts 1 day and 1 ms earlier
+      renderPicker({
+        defaultValue: '2025-01-02T00:00:00.000Z to 2025-01-03T00:00:00.000Z',
+        minDate: '2024-12-31T23:59:59.999Z',
+      });
+
+      expect(screen.getByTestId('dateRangePickerPreviousButton')).toBeEnabled();
+    });
+  });
+
   describe('readOnly prop', () => {
     it('disables all time window buttons when readOnly is true', () => {
       renderPicker({ readOnly: true });

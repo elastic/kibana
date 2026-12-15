@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithEuiTheme } from '@kbn/test-jest-helpers';
 
 import type { DateRangePickerProps } from '../date_range_picker';
@@ -33,6 +33,50 @@ const renderMainPanel = (props: Partial<DateRangePickerProps> = {}) =>
   );
 
 describe('MainPanel', () => {
+  describe('date limits', () => {
+    const presets = [
+      { label: 'Last 3 days', start: 'now-3d', end: 'now' },
+      { label: 'Last 7 days', start: 'now-7d', end: 'now' },
+    ];
+    const getPresetButton = (testSubj: string) =>
+      within(screen.getByTestId(testSubj)).getByRole('button');
+
+    it('disables the presets outside the limits, and says why', () => {
+      renderMainPanel({ presets, minDate: 'now-3d' });
+
+      expect(getPresetButton('dateRangePickerPresetItem-Last_3_days')).not.toHaveAttribute(
+        'aria-disabled'
+      );
+      const outOfRange = getPresetButton('dateRangePickerPresetItem-Last_7_days');
+      expect(outOfRange).toHaveAttribute('aria-disabled', 'true');
+
+      fireEvent.mouseOver(outOfRange);
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Outside the allowed time range');
+    });
+
+    it('does not apply a disabled preset', () => {
+      const onChange = jest.fn();
+      renderMainPanel({ presets, minDate: 'now-3d', onChange });
+
+      fireEvent.click(getPresetButton('dateRangePickerPresetItem-Last_7_days'));
+      expect(onChange).not.toHaveBeenCalled();
+
+      fireEvent.click(getPresetButton('dateRangePickerPresetItem-Last_3_days'));
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ isInvalid: false }));
+    });
+
+    it('keeps a preset that snaps to the limit enabled', () => {
+      renderMainPanel({
+        presets: [{ label: 'Today', start: 'now/d', end: 'now/d' }],
+        maxDate: 'now',
+      });
+
+      expect(getPresetButton('dateRangePickerPresetItem-Today')).not.toHaveAttribute(
+        'aria-disabled'
+      );
+    });
+  });
+
   describe('auto-refresh', () => {
     const autoRefresh = { isEnabled: false, isPaused: true, intervalMs: 10_000 };
 

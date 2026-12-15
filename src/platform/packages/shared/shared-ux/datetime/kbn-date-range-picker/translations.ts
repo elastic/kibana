@@ -29,6 +29,10 @@ export const timeWindowButtonsTexts = {
     'sharedUXPackages.dateRangePicker.timeWindowButtons.cannotShiftInvalid',
     { defaultMessage: 'Cannot shift invalid time window' }
   ),
+  previousOutOfRange: i18n.translate(
+    'sharedUXPackages.dateRangePicker.timeWindowButtons.previousOutOfRange',
+    { defaultMessage: 'The previous time window is outside the allowed time range' }
+  ),
 
   nextLabel: i18n.translate('sharedUXPackages.dateRangePicker.timeWindowButtons.nextLabel', {
     defaultMessage: 'Next',
@@ -38,6 +42,10 @@ export const timeWindowButtonsTexts = {
       defaultMessage: 'Next {duration}',
       values: { duration },
     }),
+  nextOutOfRange: i18n.translate(
+    'sharedUXPackages.dateRangePicker.timeWindowButtons.nextOutOfRange',
+    { defaultMessage: 'The next time window is outside the allowed time range' }
+  ),
 
   zoomOutLabel: i18n.translate('sharedUXPackages.dateRangePicker.timeWindowButtons.zoomOutLabel', {
     defaultMessage: 'Zoom out',
@@ -49,6 +57,10 @@ export const timeWindowButtonsTexts = {
   cannotZoomOutInvalid: i18n.translate(
     'sharedUXPackages.dateRangePicker.timeWindowButtons.cannotZoomOutInvalid',
     { defaultMessage: 'Cannot zoom out invalid time window' }
+  ),
+  zoomOutOutOfRange: i18n.translate(
+    'sharedUXPackages.dateRangePicker.timeWindowButtons.zoomOutOutOfRange',
+    { defaultMessage: 'Zooming out would go outside the allowed time range' }
   ),
 
   zoomInLabel: i18n.translate('sharedUXPackages.dateRangePicker.timeWindowButtons.zoomInLabel', {
@@ -382,6 +394,10 @@ export const mainPanelTexts = {
   deletePresetAriaLabel: i18n.translate(
     'sharedUXPackages.dateRangePicker.mainPanel.deletePresetAriaLabel',
     { defaultMessage: 'Delete preset' }
+  ),
+  optionOutOfRangeTooltip: i18n.translate(
+    'sharedUXPackages.dateRangePicker.mainPanel.optionOutOfRangeTooltip',
+    { defaultMessage: 'Outside the allowed time range' }
   ),
   settingsAriaLabel: i18n.translate(
     'sharedUXPackages.dateRangePicker.mainPanel.settingsAriaLabel',
