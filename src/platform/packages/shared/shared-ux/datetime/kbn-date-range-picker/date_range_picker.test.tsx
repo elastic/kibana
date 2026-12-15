@@ -27,11 +27,16 @@ const openDialog = async (user: UserEvent) => {
   await screen.findByRole('dialog');
 };
 
-const closeDialog = async (user: UserEvent) => {
-  await user.keyboard('{Escape}');
+/** Waits for the popover to unmount after dismissal. */
+const waitForDialogToClose = async () => {
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+};
+
+const closeDialog = async (user: UserEvent) => {
+  await user.keyboard('{Escape}');
+  await waitForDialogToClose();
 };
 
 const getNavItemButton = (testSubj: string) =>
@@ -61,10 +66,7 @@ describe('DateRangePicker', () => {
     await user.tab();
     expect(dialog.contains(document.activeElement)).toBe(true);
 
-    await user.keyboard('{Escape}');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
+    await closeDialog(user);
   });
 
   describe('reopening the dialog', () => {
@@ -89,6 +91,46 @@ describe('DateRangePicker', () => {
         expect(screen.getByTestId('dateRangePickerMainPanel')).toBeInTheDocument();
       }
     );
+
+    it('reopens on Custom range after applying a range', async () => {
+      const user = userEvent.setup();
+      const onChange = jest.fn();
+      renderWithEuiTheme(<DateRangePicker {...defaultProps} onChange={onChange} />);
+
+      await openDialog(user);
+      await user.click(getNavItemButton('dateRangePickerCustomRangeNavItem'));
+      const startCount = screen.getByTestId('dateRangePickerStartRelativeCount');
+      await user.clear(startCount);
+      await user.type(startCount, '45');
+      await user.click(screen.getByTestId('dateRangePickerCustomRangeApplyButton'));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ start: 'now-45m', end: 'now' })
+      );
+      await waitForDialogToClose();
+      await openDialog(user);
+
+      expect(screen.getByTestId('dateRangePickerCustomRangePanel')).toBeInTheDocument();
+    });
+
+    it('reopens on Calendar after clicking outside the picker', async () => {
+      const user = userEvent.setup();
+      renderWithEuiTheme(
+        <>
+          <button type="button">Outside the picker</button>
+          <DateRangePicker {...defaultProps} />
+        </>
+      );
+      const outsideButton = screen.getByRole('button', { name: 'Outside the picker' });
+
+      await openDialog(user);
+      await user.click(getNavItemButton('dateRangePickerCalendarNavItem'));
+      await user.click(outsideButton);
+      await waitForDialogToClose();
+      await openDialog(user);
+
+      expect(screen.getByTestId('dateRangePickerCalendarPanel')).toBeInTheDocument();
+    });
 
     it.each<[string, () => HTMLElement, Partial<DateRangePickerProps>]>([
       ['Settings', () => screen.getByTestId('dateRangePickerSettingsButton'), {}],
