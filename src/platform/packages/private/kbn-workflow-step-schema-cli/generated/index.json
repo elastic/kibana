@@ -2033,11 +2033,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "749cc58043b24d98e8e05e8e5c9c901b902863ae4b79a533429ab7dfee21137b"
+      "sha256": "1338f17f22a9879fdca0a7ace494dd19bba8d08a31e9b2d5544f64f3eef9d572"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "e45f3a51ff17caed2978cb13926cf6ede74074240eab5316117cb72f3b97617a"
+      "sha256": "577aa2633463de902365d0995ae07e69d1c5848ccc3afc6db005a5a17ddb548b"
     }
   }
 }

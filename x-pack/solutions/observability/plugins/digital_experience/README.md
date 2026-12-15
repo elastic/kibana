@@ -194,16 +194,19 @@ on serverless and stateful.
   sessions on Overview and the selected event type on Crashes.
   In push mode, Environment and Views move into the panel, which stays open across tabs and reloads.
 - **Mobile KQL:** the bar (the web Overview's `OverviewSearchBar`, with a `KuerySource`) queries the
-  summaries the tab reads: the session summaries on the Overview, the crash and freeze group
-  summaries on the Crashes tab, and suggests their fields through an ad hoc data view. As the two
-  summaries have different fields, each tab keeps its own query (`use_mobile_kuery.ts`): the
-  Overview the same `kuery` URL param as the web Overview's, the Crashes tab `crashesKuery`, so
-  neither reaches the other. Both are validated and translated the same way (`kueryToQuery`, a 400
-  for a query that does not parse), and the summary scopes (`mobileSummariesScopeQuery`,
-  `mobileCrashGroupsScopeQuery`) apply them as they do the filters: not to an application's
-  environments, platforms or crash history. Neither Open in Discover, which reads the events
-  rather than the summaries, nor Create alert applies the query: Discover's tooltip says so, and
-  the alert flyout warns about the tab's own query, which `toMobileAlertScope` passes to it.
+  data the tab reads: the session summaries on the Overview, the crash and freeze group summaries
+  on the Crashes tab, the request spans on the Network tab, and suggests their fields through an
+  ad hoc data view. As they have different fields, each tab keeps its own query
+  (`use_mobile_kuery.ts`): the Overview the same `kuery` URL param as the web Overview's, the
+  Crashes tab `crashesKuery`, the Network tab `networkKuery`, so none reaches another; the locator
+  and the tabs' links keep them all. They are validated and translated the same way
+  (`kueryToQuery`, a 400 for a query that does not parse), and the summary scopes
+  (`mobileSummariesScopeQuery`, `mobileCrashGroupsScopeQuery`) apply them as they do the filters:
+  not to an application's environments, platforms or crash history; the Network tab's reads apply
+  it with the time range. Every Network read (tables, filters, Lens trends and Open in Discover)
+  runs it as ES|QL `KQL()` right after `FROM`, on the same span fields; the Overview's and Crashes tab's Open in
+  Discover, which read the events rather than the summaries, don't, and their tooltip says so. Create
+  alert applies no tab's query: the alert flyout warns about it, as `toMobileAlertScope` passes it.
 - **Mobile filters:** quick filters apply inclusions and exclusions immediately. The panel offers
   search, sorting and selected-only mode. Push mode supports auto-apply; overlay requires Apply.
   Country explains the GeoIP requirement when no session has a country. Remove individual
@@ -358,10 +361,27 @@ on serverless and stateful.
   else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
   `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
   span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
-  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields, as the
-  ES|QL reads' `filter` and Lens's.
-  Reading the spans is interim: once requests are pre-aggregated at ingestion time the
-  queries in `network.ts` change and the response shape doesn't. A remote cluster's sample is
+  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields as
+  ES|QL `KQL()` in every read: the routes send the user's time zone (`dateFormat:tz`), which Lens
+  and Discover also run it in, so a date without an offset means the same everywhere. Lens's and
+  Discover's own time filters include the range's end, where the routes' don't: the trends leave
+  out a span at the very end before grouping it per request, as the tables do, while Discover's
+  link can list it. The filters list each value with its requests
+  (`GET .../network/filter_options`, `mobileRequestFilterSource`): a request's own network and
+  country, not its session's last ones. They read the request spans unclassified and count each
+  value's distinct span ids (`COUNT_DISTINCT`, approximate past a few thousand) instead of grouping
+  per trace and span id, which made them several times slower than the tables. The environment
+  picker lists the environments of the range's request spans, whatever the filters and KQL query,
+  as on the other tabs, from its own route (`GET .../network/environments`), so a filter or KQL
+  change doesn't read them again. Long ranges read many spans, so once a request has loaded for 3 seconds
+  (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over.
+  The header's Discover link reads the
+  URL's range, every filter and the KQL query; it lists spans, so a span exported twice is listed
+  twice, and leaves out those without a span id. A request whose trace has no backend spans still
+  links to its own span in Discover. Under cross-project search, trace links carry the space's
+  `project_routing`. Reading the spans is
+  interim: once requests are pre-aggregated at ingestion time the queries in `network.ts` change
+  and the response shape doesn't. A remote cluster's sample is
   enriched there; a miss counts as no backend spans only when every shard and cluster answered, and
   remote traces open in Discover on their cluster, never in APM.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
@@ -1783,19 +1803,20 @@ before the crash, each read for one session located through the summaries.
   the OS and its major, e.g. `iOS 18`: a term on `os.name` and the major or a `major.` prefix on
   `os.version`. A session's network and country are its last ones, so a session that changed
   connection counts on its last one; Discover, over the raw events, filters each event by its own
-  (`MOBILE_FILTER_VALUES`), which **Open in Discover**'s tooltip says. Alert rules apply a single included OS and release
+  (`MOBILE_FILTER_VALUES`), which **Open in Discover**'s tooltip says, and so does the Network tab. Alert rules apply a single included OS and release
   (`toMobileAlertScope`); the Create alert flyout says when the view has other filters. Their view
   links carry them back as `mobileFilters`, and a rule grouped by release adds the group's release
   there from its ES|QL, as a quoted rison string.
 - **Filter options:** `GET .../mobile_applications/{serviceName}/filter_options` lists each
-  filter's values with their sessions over the session summaries, one query per filter
+  filter's values with their sessions over the session summaries (the Network tab's, with their
+  requests over the request spans: `.../network/filter_options`), one query per filter
   (`getMobileFilterOptions`), each narrowed by the other filters and the environment but not by its
   own, so its other values stay selectable. The most used releases are listed newest first, sorted
   in the query as the `version` type orders them (`VERSION_PATTERN`: SemVer with at most 32
   dot-separated identifiers, so `1.10` is before `1.9` and `2.0.0` before `2.0.0-rc.1`), then the values that aren't
   versions (`v2.1.0`, `debug`), highest as text first; OS versions without a
   numeric major and values longer than their filter takes are dropped. Without a session that has a
-  country, as it needs GeoIP at ingest, the Country filter's list says so. When the route fails, the Overview says so in a
+  country, as it needs GeoIP at ingest, the Country filter's list says so. When the route fails, the Overview and Network tab say so in a
   callout with a retry that reloads the options only, and the pickers keep no options of other
   filters. The KPI route no longer lists options; it keeps the application's platforms and
   environments.

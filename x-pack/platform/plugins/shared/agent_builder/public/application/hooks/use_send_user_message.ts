@@ -40,7 +40,7 @@ export const useSendUserMessage = () => {
     },
     onSuccess: (conversation) => {
       queryClient.setQueryData(queryKeys.conversations.byId(conversation.id), conversation);
-      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.lists });
       invalidateParentThreads(queryClient, conversation);
       resetAttachments?.();
     },

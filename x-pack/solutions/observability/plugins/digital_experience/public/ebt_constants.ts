@@ -104,6 +104,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   EXPAND_ACTIVITY: 'expandActivity',
   /** The user leaves for the distributed trace of a request. */
   VIEW_TRACE: 'viewTrace',
+  /** The user opens the menu of a row's request traces. */
+  OPEN_TRACE_MENU: 'openTraceMenu',
   /** The user opens the raw events behind a page in Discover. */
   OPEN_IN_DISCOVER: 'openInDiscover',
   /** The user shows or hides the sessions list beside a session. */
@@ -170,6 +172,10 @@ export const MOBILE_CRASHES_EBT_ELEMENTS = {
   CRASH_GROUP: 'mobileCrashGroup',
   OPEN_SESSION: 'mobileCrashOpenSession',
   KIND_TOGGLE: 'mobileCrashKindToggle',
+} as const;
+
+export const MOBILE_NETWORK_EBT_ELEMENTS = {
+  RETRY: 'mobileNetworkRetry',
 } as const;
 
 export const APPLICATIONS_LIST_EBT_ELEMENTS = {
@@ -289,6 +295,7 @@ export const NETWORK_EBT_ELEMENTS = {
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',
   TRACE_LINK: 'networkTraceLink',
   TRACE_DISCOVER_LINK: 'networkTraceDiscoverLink',
+  TRACE_MENU: 'networkTraceMenu',
 } as const;
 
 export const SESSIONS_EBT_ELEMENTS = {
