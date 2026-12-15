@@ -39,7 +39,7 @@ import {
   INFERENCE_SETTINGS_SO_TYPE,
   INFERENCE_UI_CAPABILITIES,
   MODEL_SETTINGS_APP_ID,
-  FEATURE_ID,
+  PLUGIN_ID,
   PLUGIN_NAME,
 } from '../common/constants';
 
@@ -169,7 +169,7 @@ export class InferenceManagementPlugin implements Plugin<
     });
 
     plugins.features.registerKibanaFeature({
-      id: FEATURE_ID,
+      id: PLUGIN_ID,
       minimumLicense: 'enterprise',
       name: PLUGIN_NAME,
       order: 4000,
@@ -186,7 +186,7 @@ export class InferenceManagementPlugin implements Plugin<
       privileges: {
         all: {
           app: [],
-          api: [ApiPrivileges.manage(FEATURE_ID), ApiPrivileges.read(FEATURE_ID)],
+          api: [ApiPrivileges.manage(PLUGIN_ID), ApiPrivileges.read(PLUGIN_ID)],
           catalogue: [],
           management: {
             modelManagement: [
@@ -203,7 +203,7 @@ export class InferenceManagementPlugin implements Plugin<
         },
         read: {
           app: [],
-          api: [ApiPrivileges.read(FEATURE_ID)],
+          api: [ApiPrivileges.read(PLUGIN_ID)],
           catalogue: [],
           management: {
             modelManagement: [
