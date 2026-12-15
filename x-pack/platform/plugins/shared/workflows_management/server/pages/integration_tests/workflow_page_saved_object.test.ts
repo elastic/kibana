@@ -11,7 +11,12 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { createRootWithCorePlugins, createTestServers } from '@kbn/core-test-helpers-kbn-server';
 import type { TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
 import type { WorkflowYaml } from '@kbn/workflows';
-import { createPageAuditMock } from '../fake_page_store.mock';
+import {
+  createPageAuditMock,
+  OTHER_PAGE_SECRET,
+  PAGE_SECRET,
+  verifyPage,
+} from '../fake_page_store.mock';
 import {
   getWorkflowPageSavedObjectId,
   partiallyUpdateWorkflowPage,
@@ -152,27 +157,31 @@ describe('workflow-page saved object', () => {
   it('accepts the secret of a published page and rejects others', async () => {
     const pageRef = ref('workflow-verify');
     await sync('workflow-verify');
-    await publishWithSecret(pageRef, 'the-secret');
+    await publishWithSecret(pageRef, PAGE_SECRET);
 
-    await expect(systemClient.verifyPageSecret(pageRef, 'the-secret')).resolves.toEqual({
+    await expect(verifyPage(systemClient, pageRef, PAGE_SECRET)).resolves.toEqual({
+      ref: pageRef,
       workflowCreatedAt: CREATED_AT,
     });
-    await expect(systemClient.verifyPageSecret(pageRef, 'wrong')).resolves.toHaveProperty('reason');
+    await expect(verifyPage(systemClient, pageRef, OTHER_PAGE_SECRET)).resolves.toHaveProperty(
+      'reason'
+    );
     await expect(
-      systemClient.verifyPageSecret({ ...pageRef, spaceId: 'default' }, 'the-secret')
+      verifyPage(systemClient, { ...pageRef, spaceId: 'default' }, PAGE_SECRET)
     ).resolves.toHaveProperty('reason');
   });
 
   it('unpublishes a page in its space, and the same secret works after a new publish', async () => {
     const pageRef = ref('workflow-unpublish');
     await sync('workflow-unpublish');
-    await publishWithSecret(pageRef, 'the-secret');
+    await publishWithSecret(pageRef, PAGE_SECRET);
 
     await systemClient.unpublishWorkflowPages(pageRef);
 
     expect((await getPage(pageRef)).attributes.access).toBeNull();
-    await expect(systemClient.verifyPageSecret(pageRef, 'the-secret')).resolves.toEqual({
+    await expect(verifyPage(systemClient, pageRef, PAGE_SECRET)).resolves.toEqual({
       reason: 'page_offline',
+      ref: pageRef,
     });
     await partiallyUpdateWorkflowPage(
       spaceClient(pageRef.spaceId),
@@ -180,7 +189,8 @@ describe('workflow-page saved object', () => {
       { access: { level: 'secret_link' } },
       { refresh: 'wait_for' }
     );
-    await expect(systemClient.verifyPageSecret(pageRef, 'the-secret')).resolves.toEqual({
+    await expect(verifyPage(systemClient, pageRef, PAGE_SECRET)).resolves.toEqual({
+      ref: pageRef,
       workflowCreatedAt: CREATED_AT,
     });
   });

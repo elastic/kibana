@@ -12,6 +12,7 @@ import { useDigitalExperienceParams } from './hooks/use_digital_experience_param
 import type { ApplicationTabId, ReportTemplateId } from '../common/types/applications';
 import { ApplicationPage } from './pages/application_details/application_page';
 import { FrustrationPage } from './pages/frustration/frustration_page';
+import { VersionsPage } from './pages/versions/versions_page';
 import { ApplicationsListPage } from './pages/applications_list/applications_list_page';
 import { SessionDetailPage } from './pages/session_detail/session_detail_page';
 import { createDigitalExperienceRoutes, type DigitalExperienceRoutes } from './route_definitions';
@@ -47,17 +48,27 @@ function FrustrationRoute() {
   return <FrustrationPage serviceName={serviceName} source={source} />;
 }
 
+function VersionsRoute() {
+  const {
+    path: { serviceName },
+    query: { source },
+  } = useDigitalExperienceParams('/{serviceName}/versions');
+  return <VersionsPage serviceName={serviceName} source={source} />;
+}
+
 const digitalExperienceRoutes = createDigitalExperienceRoutes({
   layout: <DigitalExperienceLayout />,
   applicationOutlet: <Outlet />,
   sessionDetail: <SessionDetailRoute />,
   frustration: <FrustrationRoute />,
+  versions: <VersionsRoute />,
   sessions: <ApplicationRoute tab="sessions" />,
   errors: <ApplicationRoute tab="errors" />,
   network: <ApplicationRoute tab="network" />,
   reportsScorecard: <ApplicationRoute tab="reports" report="scorecard" />,
   reports: <ApplicationRoute tab="reports" />,
   crashes: <ApplicationRoute tab="crashes" />,
+  alerts: <ApplicationRoute tab="alerts" />,
   overview: <ApplicationRoute tab="overview" />,
   applicationsList: <ApplicationsListPage />,
 });

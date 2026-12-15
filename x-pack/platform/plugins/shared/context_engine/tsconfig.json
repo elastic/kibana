@@ -93,6 +93,7 @@
     "@kbn/ftr-llm-proxy",
     "@kbn/dev-cli-errors",
     "@kbn/context-engine-common",
-    "@kbn/xyflow-styles"
+    "@kbn/xyflow-styles",
+    "@kbn/core-http-server-mocks"
   ]
 }

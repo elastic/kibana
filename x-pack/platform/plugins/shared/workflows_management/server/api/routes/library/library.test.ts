@@ -75,7 +75,6 @@ describe('Library Routes', () => {
   };
   let mockGlobalUiSettings: { get: jest.Mock };
   let mockApi: { createWorkflow: jest.Mock };
-  let mockSpaces: { getSpaceId: jest.Mock };
   let mockAudit: { logWorkflowCreated: jest.Mock; logWorkflowCreateFailed: jest.Mock };
   let mockAnalytics: { reportEvent: jest.Mock };
 
@@ -121,7 +120,6 @@ describe('Library Routes', () => {
     };
     mockGlobalUiSettings = { get: jest.fn().mockResolvedValue(true) };
     mockApi = { createWorkflow: jest.fn() };
-    mockSpaces = { getSpaceId: jest.fn().mockReturnValue('default') };
     mockAudit = { logWorkflowCreated: jest.fn(), logWorkflowCreateFailed: jest.fn() };
 
     MockedLibraryService.mockImplementation(() => mockLibraryService as unknown as LibraryService);
@@ -167,7 +165,6 @@ describe('Library Routes', () => {
       },
       logger,
       api: mockApi,
-      spaces: mockSpaces,
       audit: mockAudit,
       analytics: mockAnalytics,
     } as unknown as RouteDependencies;

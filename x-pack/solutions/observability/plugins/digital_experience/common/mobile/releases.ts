@@ -19,9 +19,6 @@ export const MIN_RELEASE_SESSIONS = 100;
 /** Sessions a time bucket needs to draw crash and error rates. */
 export const MIN_BUCKET_SESSIONS = 10;
 
-/** A release first seen this soon after the application's first session is its launch, not a rollout. */
-export const RELEASE_MARKER_MIN_GAP_MS = 24 * 60 * 60 * 1000;
-
 /** Empty, so no real release can collide with it: `withRelease` drops empty ones. */
 export const OTHER_RELEASE_KEY = '';
 

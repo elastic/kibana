@@ -33,6 +33,10 @@ import {
   lookbackStart,
   maxSessionsPerWindow,
   summarizeSessions,
+  joinSessionColumns,
+  sessionKeysOf,
+  supplementSessionIdsOf,
+  syncWatermark,
   windowTooLargeMessage,
 } from './summarize_sessions';
 import { crashGroupDocumentId } from './mobile_crash_group_documents';
@@ -60,8 +64,24 @@ const summaryRow = (session: string) => [
   '2026-11-11T11:50:00.000Z',
   '2026-11-11T11:55:00.000Z',
   3,
+  'wifi',
 ];
-const SUMMARY_COLUMNS = ['service', 'session', 'start_time', 'end_time', 'page_view_count'];
+const SUMMARY_COLUMNS = [
+  'service',
+  'session',
+  'start_time',
+  'end_time',
+  'page_view_count',
+  'attribute_network_connection_type',
+];
+/** Picks out the mobile request duration query, whose columns join the summary rows. */
+const REQUEST_DURATION_QUERY = 'http_request_duration_sum_ms = SUM';
+const REQUEST_DURATION_COLUMNS = [
+  'http_request_duration_sum_ms',
+  'http_request_duration_count',
+  'service',
+  'session',
+];
 
 const crashGroupRow = (session: string, fingerprint: string) => [
   'app',
@@ -172,6 +192,12 @@ const setUp = ({
     await beforeSummary();
     if (query.includes('first_time = MIN')) {
       return result(CRASH_GROUP_COLUMNS, crashGroupRows(query));
+    }
+    if (query.includes(REQUEST_DURATION_QUERY)) {
+      return result(
+        REQUEST_DURATION_COLUMNS,
+        summaryRows(query).map(([service, session]) => [1010, 2, service, session])
+      );
     }
     return result(SUMMARY_COLUMNS, summaryRows(query));
   }) as typeof esClient.esql.query);
@@ -913,6 +939,44 @@ describe('summarizeSessions', () => {
     expect(esClient.transport.request).not.toHaveBeenCalled();
   });
 
+  describe('waiting for the summaries to be searchable', () => {
+    /** The `refresh` of each bulk request, `undefined` for one that doesn't wait. */
+    const refreshesOf = (esClient: ReturnType<typeof setUp>) =>
+      esClient.transport.request.mock.calls.map(
+        ([{ querystring }]) => (querystring as { refresh?: string } | undefined)?.refresh
+      );
+
+    it('waits for the refresh when the window reaches the sync delay, so a caught up task state is true', async () => {
+      const esClient = setUp();
+
+      const progress = await run(esClient);
+
+      expect(progress.caughtUp).toBe(true);
+      expect(refreshesOf(esClient)).toEqual(['wait_for']);
+    });
+
+    it('leaves the wait for the end of the run out when asked, as a slow run does', async () => {
+      const esClient = setUp();
+
+      await run(esClient, { waitForRefreshAtEnd: false });
+
+      expect(refreshesOf(esClient)).toEqual([undefined]);
+    });
+
+    it('waits only for the last window of a backfill, not for each of its batches', async () => {
+      // Hour-long windows that double: only the last one ends at the end of the run.
+      const esClient = setUp();
+
+      const progress = await run(esClient, {
+        checkpoint: new Date(UNTIL - 5 * HOUR).toISOString(),
+        windowMs: HOUR,
+      });
+
+      expect(progress.caughtUp).toBe(true);
+      expect(refreshesOf(esClient)).toEqual([undefined, undefined, 'wait_for']);
+    });
+  });
+
   it('keeps windows between a minute and a day', async () => {
     const esClient = setUp({ changed: () => 0 });
 
@@ -920,6 +984,90 @@ describe('summarizeSessions', () => {
 
     expect(progress.windowMs).toBeGreaterThanOrEqual(MIN_WINDOW_MS);
     expect(progress.windowMs).toBeLessThanOrEqual(MAX_WINDOW_MS);
+  });
+
+  it('keeps the checkpoint, and is caught up, when `until` is behind it', async () => {
+    const esClient = setUp();
+    const checkpoint = new Date(UNTIL - 2 * MINUTE).toISOString();
+
+    const progress = await run(esClient, { checkpoint, until: UNTIL - 3 * MINUTE });
+
+    expect(progress).toEqual(expect.objectContaining({ checkpoint, caughtUp: true, sessions: 0 }));
+    expect(esClient.esql.query).not.toHaveBeenCalled();
+  });
+
+  it("waits for Elasticsearch to show the windows inside the probes' horizon, and only them", async () => {
+    const esClient = setUp();
+
+    // Two windows: the first ends before the horizon, the second after it.
+    await run(esClient, {
+      checkpoint: new Date(UNTIL - 2 * HOUR).toISOString(),
+      windowMs: HOUR,
+      waitForRefreshAfter: UNTIL - 30 * MINUTE,
+    });
+
+    expect(esClient.transport.request.mock.calls.map(([{ querystring }]) => querystring)).toEqual([
+      { filter_path: BULK_FILTER_PATH },
+      { filter_path: BULK_FILTER_PATH, refresh: 'wait_for' },
+    ]);
+  });
+
+  describe('reaching now', () => {
+    it('goes up to now instead of the sync delay, with the checkpoint at the delay', async () => {
+      const esClient = setUp({ changed: () => 0 });
+
+      const progress = await run(esClient, {
+        checkpoint: new Date(UNTIL).toISOString(),
+        reachNow: true,
+      });
+
+      // Caught up with now, but the events inside the delay are for the next run to summarize again.
+      expect(progress).toMatchObject({ checkpoint: new Date(UNTIL).toISOString(), caughtUp: true });
+      const [{ params }] = esClient.esql.query.mock.calls[0];
+      expect(paramOf(params as estypes.EsqlNamedValue[], 'changed_to')).toBe(
+        new Date(NOW).toISOString()
+      );
+    });
+
+    it('holds the checkpoint at where the events have landed, when that is before the delay', async () => {
+      const esClient = setUp({ changed: () => 0 });
+      const settledUntil = UNTIL - 2 * MINUTE;
+
+      const progress = await run(esClient, {
+        checkpoint: new Date(UNTIL - 5 * MINUTE).toISOString(),
+        reachNow: true,
+        settledUntil,
+      });
+
+      expect(progress).toMatchObject({ checkpoint: new Date(settledUntil).toISOString() });
+      // The pass itself still goes up to now.
+      const [{ params }] = esClient.esql.query.mock.calls[0];
+      expect(paramOf(params as estypes.EsqlNamedValue[], 'changed_to')).toBe(
+        new Date(NOW).toISOString()
+      );
+    });
+
+    it('never moves the checkpoint back for events that landed before it', async () => {
+      const esClient = setUp({ changed: () => 0 });
+      const checkpoint = new Date(UNTIL - 2 * MINUTE).toISOString();
+
+      const progress = await run(esClient, {
+        checkpoint,
+        reachNow: true,
+        settledUntil: UNTIL - 3 * MINUTE,
+      });
+
+      expect(progress).toMatchObject({ checkpoint });
+    });
+
+    it('keeps an earlier checkpoint when it stopped before the delay', async () => {
+      const esClient = setUp({ changed: () => 0 });
+      const checkpoint = new Date(UNTIL - 2 * HOUR).toISOString();
+
+      const progress = await run(esClient, { checkpoint, reachNow: true, budgetMs: 0 });
+
+      expect(progress).toMatchObject({ checkpoint, caughtUp: false });
+    });
   });
 
   it('stops at `until` when it is before the sync delay, and is caught up there', async () => {
@@ -964,9 +1112,22 @@ describe('summarizeSessions', () => {
     await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
 
     const queries = esClient.esql.query.mock.calls.map(([{ query }]) => query);
-    expect(queries).toHaveLength(4);
+    // Count, ids, then the batch's summary and crash group queries, then the request durations of
+    // the sessions the summary returned.
+    expect(queries).toHaveLength(5);
     queries.forEach((query) => expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")'));
     expect(queries[2]).toContain('crash_count = COUNT(*) WHERE is_crash');
+    expect(queries[4]).toContain(REQUEST_DURATION_QUERY);
+    const [, , [summaryRequest], , [durationRequest]] = esClient.esql.query.mock.calls;
+    expect(summaryRequest).not.toHaveProperty('filter');
+    expect(durationRequest.filter).toEqual({
+      bool: {
+        filter: [
+          { terms: { 'attributes.session.id': ['a', 'A', 'b', 'B'] } },
+          { terms: { 'resource.attributes.service.name': ['app'] } },
+        ],
+      },
+    });
     const [lines] = bulksOf(esClient);
     expect(lines[0]).toEqual({
       index: {
@@ -975,6 +1136,53 @@ describe('summarizeSessions', () => {
       },
     });
     expect(lines[1]).toMatchObject({ session: { id: 'a' }, crash_count: 0 });
+  });
+
+  it('joins each request once into the mobile summaries, from the request duration query', async () => {
+    const esClient = setUp();
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    const [lines] = bulksOf(esClient);
+    // 10 ms once and 1,000 ms retried: 505 ms on average.
+    expect(lines[1]).toMatchObject({ http_request_duration: { sum_ms: 1010, count: 2 } });
+  });
+
+  it('reads the request durations of the sessions a capped summary returned, so none joins another', async () => {
+    // One session id that two services use: the summary, cut at one row, returns one of them. No
+    // crash groups: at one row a page they would be paged, and the mock ignores the page cursor.
+    const esClient = setUp({
+      ids: () => ['a'],
+      summaryRows: () => [summaryRow('a')],
+      crashGroupRows: () => [],
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM, maxRows: 1 });
+
+    const durationRequests = esClient.esql.query.mock.calls
+      .map(([request]) => request)
+      .filter(({ query }) => query.includes(REQUEST_DURATION_QUERY));
+    expect(durationRequests).toHaveLength(1);
+    expect(durationRequests[0].filter).toEqual({
+      bool: {
+        filter: [
+          { terms: { 'attributes.session.id': ['a', 'A'] } },
+          { terms: { 'resource.attributes.service.name': ['app'] } },
+        ],
+      },
+    });
+    const [lines] = bulksOf(esClient);
+    expect(lines[1]).toMatchObject({ http_request_duration: { sum_ms: 1010, count: 2 } });
+  });
+
+  it('reads no request durations when the summary returned no session', async () => {
+    const esClient = setUp({ summaryRows: () => [] });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    expect(
+      esClient.esql.query.mock.calls.some(([{ query }]) => query.includes(REQUEST_DURATION_QUERY))
+    ).toBe(false);
   });
 
   it('writes the crash group summaries of a mobile batch to the week of their first crash', async () => {
@@ -988,6 +1196,21 @@ describe('summarizeSessions', () => {
       expect.objectContaining({ session: { id: 'a' }, fingerprint: 'one', count: 2 }),
       { index: { _index: CRASH_GROUPS_WEEK, _id: crashGroupIdOf('a', 'two') } },
       expect.objectContaining({ session: { id: 'a' }, fingerprint: 'two', count: 2 }),
+    ]);
+  });
+
+  it("gives the crash groups their session's network, from the batch's session rows", async () => {
+    const esClient = setUp({
+      summaryRows: () => [summaryRow('a'), [...summaryRow('b').slice(0, 5), 'cell']],
+      crashGroupRows: () => [crashGroupRow('a', 'one'), crashGroupRow('b', 'one')],
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    const [, groups] = bulksOf(esClient);
+    expect(groups.filter((line) => 'session' in line)).toEqual([
+      expect.objectContaining({ session: { id: 'a' }, network: { connection_type: 'wifi' } }),
+      expect.objectContaining({ session: { id: 'b' }, network: { connection_type: 'cell' } }),
     ]);
   });
 
@@ -1098,5 +1321,167 @@ describe('summarizeSessions', () => {
     expect(paramOf(summaryCall?.[0].params as estypes.EsqlNamedValue[], 'rebuild_from')).toBe(
       new Date(UNTIL - 2 * MINUTE - 48 * HOUR).toISOString()
     );
+  });
+
+  it('records per-bucket event counts before fetching changed session IDs when bucketTracking is set', async () => {
+    const bucketMs = 5 * MINUTE;
+    const bucketStart = Math.floor((UNTIL - 2 * MINUTE) / bucketMs) * bucketMs;
+    const esClient = setUp();
+    const baseImpl = esClient.esql.query.getMockImplementation();
+    esClient.esql.query.mockImplementation(async (request) => {
+      if (request.query.includes('BUCKET(@timestamp')) {
+        return {
+          columns: [
+            { name: 'events', type: 'long' },
+            { name: 'bucket', type: 'date' },
+          ],
+          values: [[42, new Date(bucketStart).toISOString()]],
+        };
+      }
+      return baseImpl!(request);
+    });
+
+    const progress = await run(esClient, {
+      bucketTracking: { bucketMs, horizonMs: 2 * HOUR },
+    });
+
+    const queries = esClient.esql.query.mock.calls.map(([{ query }]) => query);
+    const bucketIdx = queries.findIndex((q) => q.includes('BUCKET(@timestamp'));
+    const idsIdx = queries.findIndex((q) => q.includes('VALUES(session_id)'));
+    expect(bucketIdx).toBeGreaterThan(-1);
+    expect(bucketIdx).toBeLessThan(idsIdx);
+    expect(progress.observedBucketCounts).toEqual({ [String(bucketStart)]: 42 });
+  });
+
+  it('skips bucket count queries for windows outside the tracking horizon or with zero changed sessions', async () => {
+    const esClient = setUp({ changed: () => 0 });
+
+    const progress = await run(esClient, {
+      checkpoint: new Date(UNTIL - 4 * HOUR).toISOString(),
+      windowMs: HOUR,
+      bucketTracking: { bucketMs: 5 * MINUTE, horizonMs: 2 * HOUR },
+    });
+
+    const bucketQueries = esClient.esql.query.mock.calls.filter(([{ query }]) =>
+      query.includes('BUCKET(@timestamp')
+    );
+    expect(bucketQueries).toHaveLength(0);
+    expect(progress.observedBucketCounts).toEqual({});
+  });
+});
+
+describe('syncWatermark', () => {
+  const signal = new AbortController().signal;
+  /** Answers the last-minute check with `recent` rows, then the newest-event query with `newest`. */
+  const watermark = (recent: unknown[][], newest: string | null = null) => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.esql.query.mockImplementation((async ({ query }: { query: string }) =>
+      query.includes('LIMIT 1')
+        ? result(['@timestamp'], recent)
+        : result(['newest'], [[newest]])) as unknown as typeof esClient.esql.query);
+    return {
+      esClient,
+      until: syncWatermark(esClient, BROWSER_SESSIONS_PLATFORM.events, NOW, 3 * MINUTE, signal),
+    };
+  };
+  const paramsOf = (esClient: ReturnType<typeof watermark>['esClient']) =>
+    esClient.esql.query.mock.calls.map(([{ params }]) => params);
+
+  it('keeps the sync delay, after one cheap query, while events land on time', async () => {
+    const { esClient, until } = watermark([['2026-11-11T11:59:58.000Z']]);
+
+    expect(await until).toBe(UNTIL);
+    expect(esClient.esql.query).toHaveBeenCalledTimes(1);
+    expect(esClient.esql.query.mock.calls[0][0].query).toContain('| LIMIT 1');
+    expect(paramsOf(esClient)).toEqual([
+      [
+        { changed_from: new Date(UNTIL).toISOString() },
+        { changed_to: new Date(NOW).toISOString() },
+      ],
+    ]);
+  });
+
+  it('stops just past the newest event of the 3 minutes while the pipeline lags', async () => {
+    const newest = NOW - 2 * MINUTE;
+    const { esClient, until } = watermark([], new Date(newest).toISOString());
+
+    expect(await until).toBe(newest + 1);
+    expect(esClient.esql.query.mock.calls[1][0].query).toContain('STATS newest = MAX(@timestamp)');
+    expect(paramsOf(esClient)[1]).toEqual([
+      { changed_from: new Date(NOW - 3 * MINUTE).toISOString() },
+      { changed_to: new Date(UNTIL).toISOString() },
+    ]);
+  });
+
+  it('includes a newest event with a nanosecond time, which parses to its millisecond', async () => {
+    const { until } = watermark([], '2026-11-11T11:58:00.123456789Z');
+
+    expect(await until).toBe(Date.parse('2026-11-11T11:58:00.123Z') + 1);
+  });
+
+  it('waits no more than 3 minutes when no event that recent has landed', async () => {
+    expect(await watermark([], null).until).toBe(NOW - 3 * MINUTE);
+  });
+});
+
+describe('sessionKeysOf', () => {
+  it('keys each summary row by its service and session, skipping rows without them', () => {
+    expect(
+      sessionKeysOf(result(SUMMARY_COLUMNS, [summaryRow('a'), [null, 'b'], ['app', null]]))
+    ).toEqual([{ service: 'app', session: 'a' }]);
+  });
+
+  it('has no keys without the key columns', () => {
+    expect(sessionKeysOf(result(['other'], [['x']]))).toEqual([]);
+  });
+});
+
+describe('supplementSessionIdsOf', () => {
+  const keyOf = (session: string) => ({ service: 'app', session });
+
+  it('keeps the batch ids of the keys’ sessions alone, as sent', () => {
+    expect(supplementSessionIdsOf(['A', 'b', 'c'], [keyOf('a'), keyOf('c')])).toEqual(['A', 'c']);
+  });
+
+  it('keeps an id once for a session that several services use', () => {
+    expect(supplementSessionIdsOf(['a'], [keyOf('a'), { service: 'other', session: 'a' }])).toEqual(
+      ['a']
+    );
+  });
+
+  it('has no ids without keys', () => {
+    expect(supplementSessionIdsOf(['a'], [])).toEqual([]);
+  });
+});
+
+describe('joinSessionColumns', () => {
+  it('appends each supplement’s columns to the summary row of the same service and session', () => {
+    const joined = joinSessionColumns(
+      result(
+        ['service', 'session', 'event_count'],
+        [
+          ['app', 'a', 3],
+          ['app', 'b', 4],
+        ]
+      ),
+      [result(REQUEST_DURATION_COLUMNS, [[1010, 2, 'app', 'a']])]
+    );
+
+    expect(joined.columns.map(({ name }) => name)).toEqual([
+      'service',
+      'session',
+      'event_count',
+      'http_request_duration_sum_ms',
+      'http_request_duration_count',
+    ]);
+    expect(joined.values).toEqual([
+      ['app', 'a', 3, 1010, 2],
+      ['app', 'b', 4, null, null],
+    ]);
+  });
+
+  it('returns the summary rows as they are without supplements', () => {
+    const response = result(['service', 'session'], [['app', 'a']]);
+    expect(joinSessionColumns(response, [])).toBe(response);
   });
 });

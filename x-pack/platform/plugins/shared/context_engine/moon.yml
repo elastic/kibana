@@ -96,6 +96,7 @@ dependsOn:
   - '@kbn/dev-cli-errors'
   - '@kbn/context-engine-common'
   - '@kbn/xyflow-styles'
+  - '@kbn/core-http-server-mocks'
 tags:
   - plugin
   - prod

@@ -1759,6 +1759,8 @@
               "macros:write": "Create, edit, and delete macros and their attachments.",
               "organizations:read": "View organizations and their details. Includes memberships, subscriptions, and merge history.",
               "organizations:write": "Create, edit, and delete organizations and manage their memberships. Includes adding and removing users, managing subscriptions, and merging organizations.",
+              "qa:read": "QA read scope.",
+              "qa:write": "QA write scope.",
               "read": "Read all data. Gives access to GET endpoints, including permission to sideload related resources.",
               "requests:read": "View support requests and their comments.",
               "requests:write": "Submit and edit support requests. Includes creating new requests and adding comments to existing ones.",

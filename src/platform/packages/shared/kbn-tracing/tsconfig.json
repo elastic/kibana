@@ -17,6 +17,7 @@
     "@kbn/inference-tracing",
     "@kbn/std",
     "@kbn/tracing-config",
+    "@kbn/tracing-utils",
     "@kbn/cleanup-before-exit",
     "@kbn/core-elasticsearch-server",
   ]
