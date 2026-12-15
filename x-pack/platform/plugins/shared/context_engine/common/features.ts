@@ -9,6 +9,8 @@ export const CONTEXT_ENGINE_FEATURE_ID = 'contextEngine';
 
 export const CONTEXT_ENGINE_APP_ID = 'context_engine';
 export const CONTEXT_ENGINE_APP_PATH = '/app/context_engine';
+/** Path segment Context's pages live under inside Arc: `/app/arc/context`. */
+export const CONTEXT_ENGINE_HOSTED_APP_ID = 'context';
 
 export const apiPrivileges = {
   readContextEngine: `${CONTEXT_ENGINE_FEATURE_ID}:read`,

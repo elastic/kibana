@@ -6,7 +6,6 @@
  */
 
 import React, { useCallback } from 'react';
-import { useLocation } from 'react-router-dom';
 
 import { EuiWindowEvent, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -16,8 +15,8 @@ import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
 import { isMac } from '@kbn/shared-ux-utility';
 
 import { useKibana } from '../../hooks/use_kibana';
+import { useIsHostedAppPath } from '../../hooks/use_hosted_apps';
 import { useSidebarCollapsed } from '../../hooks/use_sidebar_collapsed';
-import { getSidebarViewForRoute } from '../../route_config';
 
 import { AgentsHeader } from './agents_header';
 
@@ -37,8 +36,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     services: { analytics },
   } = useKibana();
   const [isCondensed, setIsCondensed] = useSidebarCollapsed();
-  const { pathname } = useLocation();
-  const isChatRoute = getSidebarViewForRoute(pathname) === 'conversation';
+  const isHostedAppPath = useIsHostedAppPath();
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
@@ -68,8 +66,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     }
   `;
 
+  // A hosted app scrolls with the page, as it does as an app of its own. Its sticky header needs
+  // the page to be the nearest scroll container.
   const contentStyles = css`
-    overflow: auto;
+    overflow: ${isHostedAppPath ? 'visible' : 'auto'};
     background-color: ${euiTheme.colors.backgroundBasePlain};
   `;
 
@@ -82,12 +82,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         restrictWidth={false}
         responsive={[]}
         pageSideBar={
-          isChatRoute ? (
-            <UnifiedSidebar
-              isCondensed={isCondensed}
-              onToggleCondensed={() => setIsCondensed((v) => !v)}
-            />
-          ) : undefined
+          <UnifiedSidebar
+            isCondensed={isCondensed}
+            onToggleCondensed={() => setIsCondensed((v) => !v)}
+          />
         }
         pageSideBarProps={{
           minWidth: isCondensed ? CONDENSED_SIDEBAR_WIDTH : SIDEBAR_WIDTH,

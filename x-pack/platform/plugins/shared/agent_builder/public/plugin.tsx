@@ -20,7 +20,7 @@ import {
   MAX_IMAGE_BYTES,
   SUPPORTED_IMAGE_MIME_TYPES,
 } from '@kbn/agent-builder-common/attachments';
-import { BehaviorSubject, distinctUntilChanged, type Subscription } from 'rxjs';
+import { BehaviorSubject, combineLatest, distinctUntilChanged, type Subscription } from 'rxjs';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import React from 'react';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/public';
@@ -46,6 +46,7 @@ import {
   OAuthClientsService,
   PluginsService,
   EventsService,
+  HostedAppsService,
   SpaceSettingsService,
   type AgentBuilderInternalService,
 } from './services';
@@ -58,6 +59,7 @@ import { createPublicToolContract } from './services/tools';
 import { createPublicAgentsContract } from './services/agents';
 import { createPublicEventsContract } from './services/events';
 import { createPublicConversationsContract } from './services/conversations';
+import { createPublicHostedAppsContract } from './services/hosted_apps';
 import { registerWorkflowSteps } from './step_types';
 import type {
   ConfigSchema,
@@ -215,6 +217,7 @@ export class AgentBuilderPlugin implements Plugin<
     const conversationEventsService = new ConversationEventsService();
 
     const eventsService = new EventsService();
+    const hostedAppsService = new HostedAppsService();
     const chatService = new ChatService({ http, events: eventsService });
     const conversationsService = new ConversationsService({ http });
     const conversationTemplatesService = new ConversationTemplatesService();
@@ -317,6 +320,7 @@ export class AgentBuilderPlugin implements Plugin<
       usageCollection,
       accessChecker,
       eventsService,
+      hostedAppsService,
       isEarsEnabled: this.isEarsEnabled,
       isEarsExperimentalEnabled: this.isEarsExperimentalEnabled,
       isServerless: this.isServerless,
@@ -376,14 +380,16 @@ export class AgentBuilderPlugin implements Plugin<
       </React.Suspense>
     ));
 
-    this.experimentalDeepLinksSubscription = core.uiSettings
-      .get$<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
-      .pipe(distinctUntilChanged())
-      .subscribe((experimentalFeaturesEnabled) => {
-        this.appUpdater$.next(() => ({
-          deepLinks: buildAgentBuilderDeepLinks(experimentalFeaturesEnabled),
-        }));
-      });
+    this.experimentalDeepLinksSubscription = combineLatest([
+      core.uiSettings
+        .get$<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
+        .pipe(distinctUntilChanged()),
+      hostedAppsService.getAvailableApps$(),
+    ]).subscribe(([experimentalFeaturesEnabled, hostedApps]) => {
+      this.appUpdater$.next(() => ({
+        deepLinks: buildAgentBuilderDeepLinks(experimentalFeaturesEnabled, hostedApps),
+      }));
+    });
 
     const publicAttachmentsService = createPublicAttachmentContract({ attachmentsService });
 
@@ -415,6 +421,7 @@ export class AgentBuilderPlugin implements Plugin<
       events: createPublicEventsContract({ eventsService }),
       conversationEvents: createPublicConversationEventsContract({ conversationEventsService }),
       conversations: createPublicConversationsContract({ conversationsService }),
+      hostedApps: createPublicHostedAppsContract({ hostedAppsService }),
       getAgentBuilderAccess: createPublicEmbeddableChatAccess({
         accessChecker,
         application: core.application,

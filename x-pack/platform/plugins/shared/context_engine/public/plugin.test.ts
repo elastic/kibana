@@ -6,10 +6,19 @@
  */
 
 import { coreMock } from '@kbn/core/public/mocks';
+import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
+import { sharePluginMock } from '@kbn/share-plugin/public/mocks';
+import { triggersActionsUiMock } from '@kbn/triggers-actions-ui-plugin/public/mocks';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { ContextEnginePlugin } from './plugin';
 
 const createSetupDeps = () => ({ workflowsExtensions: workflowsExtensionsMock.createSetup() });
+
+const createStartDeps = () => ({
+  data: dataPluginMock.createStartContract(),
+  share: sharePluginMock.createStartContract(),
+  triggersActionsUi: triggersActionsUiMock.createStart(),
+});
 
 describe('ContextEnginePlugin', () => {
   it('resolves Agent Builder via core.plugins.onStart', () => {
@@ -45,7 +54,7 @@ describe('ContextEnginePlugin', () => {
       },
     };
 
-    const start = plugin.start(coreStart);
+    const start = plugin.start(coreStart, createStartDeps());
     start.registerAgentBuilderIntegration(integration);
 
     expect(start.registerAgentBuilderIntegration).toEqual(expect.any(Function));

@@ -17,9 +17,11 @@ import { LegacyManageRedirect } from './components/redirects/legacy_manage_redir
 import { DroppedAgentPageRedirect } from './components/redirects/dropped_agent_page_redirect';
 import { LegacyConversationRedirect } from './components/redirects/legacy_conversation_redirect';
 import { AgentRouteGuard } from './components/redirects/agent_route_guard';
+import { HostedAppRoute } from './components/hosted_app/hosted_app_route';
 import { getEnabledRoutes, getViewIdForPathname } from './route_config';
 import { useRouteAccessConfig } from './hooks/use_route_access_config';
 import { useKibana } from './hooks/use_kibana';
+import { useHostedApps } from './hooks/use_hosted_apps';
 
 export const AgentBuilderRoutes: React.FC<{}> = () => {
   const routeAccessConfig = useRouteAccessConfig();
@@ -29,6 +31,7 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
   } = useKibana();
 
   const enabledRoutes = useMemo(() => getEnabledRoutes(routeAccessConfig), [routeAccessConfig]);
+  const hostedApps = useHostedApps();
 
   const viewId = useMemo(
     () => getViewIdForPathname(pathname, enabledRoutes),
@@ -46,6 +49,13 @@ export const AgentBuilderRoutes: React.FC<{}> = () => {
           {enabledRoutes.map((route) => (
             <Route key={route.path} path={route.path} exact>
               <TrackApplicationView viewId={route.viewId}>{route.element}</TrackApplicationView>
+            </Route>
+          ))}
+
+          {/* Apps hosted inside Arc - each owns every path below its own segment */}
+          {hostedApps.map((app) => (
+            <Route key={app.id} path={`/${app.id}`}>
+              <HostedAppRoute app={app} />
             </Route>
           ))}
 

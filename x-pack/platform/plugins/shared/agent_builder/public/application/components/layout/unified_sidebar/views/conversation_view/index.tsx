@@ -26,23 +26,21 @@ import {
 import { css } from '@emotion/react';
 
 import { i18n } from '@kbn/i18n';
-import {
-  agentBuilderDefaultAgentId,
-  AGENT_BUILDER_EVENT_TYPES,
-  AGENT_BUILDER_UI_EBT,
-} from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_EVENT_TYPES, AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { getEbtProps } from '@kbn/ebt-click';
 import { appPaths } from '../../../../../utils/app_paths';
 import {
-  getAgentIdFromPath,
+  getChatAgentIdFromPath,
   getConversationIdFromPath,
+  getSidebarViewForRoute,
   type SidebarNavItem,
 } from '../../../../../route_config';
 import { useKibana } from '../../../../../hooks/use_kibana';
 import { useNavigation } from '../../../../../hooks/use_navigation';
 import { useValidateAgentId } from '../../../../../hooks/agents/use_validate_agent_id';
 import { useAgentBuilderAgents } from '../../../../../hooks/agents/use_agents';
-import { useLastAgentId } from '../../../../../hooks/use_last_agent_id';
+import { getLastAgentId, useLastAgentId } from '../../../../../hooks/use_last_agent_id';
+import { useAvailableHostedApps } from '../../../../../hooks/use_hosted_apps';
 import { useConversationList } from '../../../../../hooks/use_conversation_list';
 import { useConversationListMutations } from '../../../../../hooks/use_conversation_list_mutations';
 import { SidebarNavList } from '../../shared/sidebar_nav_list';
@@ -106,7 +104,10 @@ const sectionLabelCss = (euiThemeContext: UseEuiTheme) => css`
 
 export const ConversationSidebarView: React.FC = () => {
   const { pathname } = useLocation();
-  const agentId = getAgentIdFromPath(pathname) ?? agentBuilderDefaultAgentId;
+  const agentIdFromPath = getChatAgentIdFromPath(pathname);
+  // Off a chat, on the Agents pages and a hosted app's pages, the sidebar lists the last used
+  // agent's chats. Read on every render, as the sidebar header does, so both show the same agent.
+  const agentId = agentIdFromPath ?? getLastAgentId();
   const conversationId = getConversationIdFromPath(pathname);
   const { euiTheme } = useEuiTheme();
   const {
@@ -116,6 +117,7 @@ export const ConversationSidebarView: React.FC = () => {
   const validateAgentId = useValidateAgentId();
   const { isFetched: isAgentsFetched } = useAgentBuilderAgents();
   const { agentId: lastAgentId, isReady: isLastAgentIdReady } = useLastAgentId();
+  const hostedApps = useAvailableHostedApps();
 
   // Pinned and unpinned conversations are fetched via separate server-side filtered queries.
   const {
@@ -192,9 +194,20 @@ export const ConversationSidebarView: React.FC = () => {
 
   const isNewConversationRoute = conversationId === 'new';
 
-  const navItems = useMemo(() => [agentsNavItem], []);
+  const navItems = useMemo<SidebarNavItem[]>(
+    () => [
+      agentsNavItem,
+      ...hostedApps.map(({ id, title, icon }) => ({ label: title, path: `/${id}`, icon })),
+    ],
+    [hostedApps]
+  );
 
-  const isActive = (path: string) => pathname === path;
+  // Chat paths also start with /agents, so the Agents item goes by the kind of route.
+  const isAgentsRoute = getSidebarViewForRoute(pathname) === 'manage';
+  const isActive = (path: string) =>
+    path === agentsNavItem.path
+      ? isAgentsRoute
+      : pathname === path || pathname.startsWith(`${path}/`);
 
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
 
@@ -212,6 +225,7 @@ export const ConversationSidebarView: React.FC = () => {
     // (see useLastAgentId contract). Redirecting to the pre-ready value would send
     // restricted users to their localStorage id and then bounce them via AgentRouteGuard.
     if (
+      agentIdFromPath &&
       isLastAgentIdReady &&
       isAgentsFetched &&
       !conversationId &&
@@ -224,6 +238,7 @@ export const ConversationSidebarView: React.FC = () => {
     isLastAgentIdReady,
     isAgentsFetched,
     conversationId,
+    agentIdFromPath,
     agentId,
     lastAgentId,
     validateAgentId,

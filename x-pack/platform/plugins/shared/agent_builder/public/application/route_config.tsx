@@ -301,6 +301,10 @@ export const getConversationIdFromPath = (pathname: string): string | undefined 
   return match ? match[1] : undefined;
 };
 
+/** The agent of a chat path. An Agents page can hold an agent id too, and that is not the chat agent. */
+export const getChatAgentIdFromPath = (pathname: string): string | undefined =>
+  getConversationIdFromPath(pathname) ? getAgentIdFromPath(pathname) : undefined;
+
 export const getPathWithSwitchedAgent = (newAgentId: string): string =>
   appPaths.agent.conversations.new({ agentId: newAgentId });
 

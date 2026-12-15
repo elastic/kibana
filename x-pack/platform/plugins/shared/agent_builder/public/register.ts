@@ -9,6 +9,7 @@ import type { AppDeepLink, AppMountParameters } from '@kbn/core-application-brow
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core-application-common';
 import type { CoreSetup } from '@kbn/core-lifecycle-browser';
 import type { AnalyticsServiceSetup, AppUpdater } from '@kbn/core/public';
+import type { HostedAppRegistration } from '@kbn/agent-builder-browser';
 import { i18n } from '@kbn/i18n';
 import type { BehaviorSubject } from 'rxjs';
 import { agentBuilderPublicEbtEvents } from '@kbn/agent-builder-common/telemetry';
@@ -55,10 +56,16 @@ const AGENT_BUILDER_DEEP_LINK_SOURCES: readonly AgentBuilderDeepLinkSource[] = [
   },
 ];
 
-export const buildAgentBuilderDeepLinks = (experimentalFeaturesEnabled: boolean): AppDeepLink[] =>
-  AGENT_BUILDER_DEEP_LINK_SOURCES.filter(
+export const buildAgentBuilderDeepLinks = (
+  experimentalFeaturesEnabled: boolean,
+  hostedApps: readonly HostedAppRegistration[] = []
+): AppDeepLink[] => [
+  ...AGENT_BUILDER_DEEP_LINK_SOURCES.filter(
     (link) => !link.isExperimental || experimentalFeaturesEnabled
-  ).map(({ isExperimental: _isExperimental, ...deepLink }) => deepLink);
+  ).map(({ isExperimental: _isExperimental, ...deepLink }) => deepLink),
+  // A hosted app is not a Kibana app, so this is its entry in global search.
+  ...hostedApps.map(({ id, title, keywords }) => ({ id, path: `/${id}`, title, keywords })),
+];
 
 export const registerApp = ({
   core,

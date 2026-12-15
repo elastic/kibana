@@ -8,8 +8,6 @@
 import useDeepCompareEffect from 'react-use/lib/useDeepCompareEffect';
 import type { ChromeBreadcrumb } from '@kbn/core-chrome-browser';
 import { i18n } from '@kbn/i18n';
-import { CONTEXT_ENGINE_APP_ID } from '../../../common/features';
-import { clearAppBreadcrumbsViaCore, setAppBreadcrumbsViaCore } from '../utils/set_app_breadcrumbs';
 import { useKibana } from './use_kibana';
 
 export interface ContextEngineBreadcrumb {
@@ -28,51 +26,25 @@ const contextTitle = i18n.translate('xpack.contextEngine.landing.breadcrumbs.tit
  * (e.g. `[{ text: aiIndexId, path }, { text: kiTitle }]`);
  */
 export const useContextEngineBreadcrumbs = (breadcrumbs: ContextEngineBreadcrumb[] = []) => {
-  const { application, appChrome, chrome } = useKibana().services;
-  const chromeStyle = chrome.getChromeStyle();
+  const {
+    application,
+    host: { appId, basePath, setBreadcrumbs },
+  } = useKibana().services;
 
   // Perf improvement since breadcrumbs might change on every render
   useDeepCompareEffect(() => {
-    const getHref = (path: string) => application.getUrlForApp(CONTEXT_ENGINE_APP_ID, { path });
+    const getHref = (path: string) =>
+      application.getUrlForApp(appId, { path: `${basePath}${path}` });
 
     const tail: ChromeBreadcrumb[] = breadcrumbs.map(({ text, path }) => ({
       text,
       href: path !== undefined ? getHref(path) : undefined,
     }));
 
-    const allBreadcrumbs: ChromeBreadcrumb[] =
-      chromeStyle === 'classic'
-        ? [
-            {
-              text: i18n.translate('xpack.contextEngine.breadcrumbs.build', {
-                defaultMessage: 'Build',
-              }),
-            },
-            { text: contextTitle, href: tail.length > 0 ? getHref('') : undefined },
-            ...tail,
-          ]
-        : tail;
-
-    const didSetBreadcrumbs = chromeStyle === 'classic' || allBreadcrumbs.length > 0;
-
-    if (didSetBreadcrumbs) {
-      if (appChrome) {
-        appChrome.breadcrumbs.setAppBreadcrumbs(allBreadcrumbs);
-      } else {
-        setAppBreadcrumbsViaCore(chrome, chromeStyle, allBreadcrumbs);
-      }
-    }
-
-    return () => {
-      if (!didSetBreadcrumbs) {
-        return;
-      }
-
-      if (appChrome) {
-        appChrome.breadcrumbs.clearBreadcrumbs();
-      } else {
-        clearAppBreadcrumbsViaCore(chrome);
-      }
-    };
-  }, [breadcrumbs, application, appChrome, chrome, chromeStyle]);
+    // The host adds its own root crumb and clears the trail when the user leaves Context.
+    setBreadcrumbs([
+      { text: contextTitle, href: tail.length > 0 ? getHref('') : undefined },
+      ...tail,
+    ]);
+  }, [breadcrumbs, application, appId, basePath, setBreadcrumbs]);
 };

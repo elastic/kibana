@@ -10,17 +10,15 @@ import { useLocation } from 'react-router-dom';
 import { AppHeader, type AppHeaderTab } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 
-import { AGENT_BUILDER_FULL_TITLE } from '../../../../common/features';
 import { useNavigation } from '../../hooks/use_navigation';
 import { useRouteAccessConfig } from '../../hooks/use_route_access_config';
 import { getEnabledRoutes, getManageNavItems, getRouteForPathname } from '../../route_config';
-import { appPaths } from '../../utils/app_paths';
 
 const agentsTitle = i18n.translate('xpack.agentBuilder.agentsHeader.title', {
   defaultMessage: 'Agents',
 });
 
-/** Header for the pages outside chat: tabs and back to chat on the lists, back to the list below them. */
+/** Header for the pages outside chat: tabs on the lists, back to the list below them. */
 export const AgentsHeader: React.FC = () => {
   const { pathname } = useLocation();
   const routeAccessConfig = useRouteAccessConfig();
@@ -57,11 +55,6 @@ export const AgentsHeader: React.FC = () => {
     );
   }
 
-  return (
-    <AppHeader
-      title={agentsTitle}
-      back={{ href: createAgentBuilderUrl(appPaths.root), label: AGENT_BUILDER_FULL_TITLE }}
-      tabs={tabs}
-    />
-  );
+  // No back arrow: the sidebar beside the page is the way out.
+  return <AppHeader title={agentsTitle} tabs={tabs} />;
 };

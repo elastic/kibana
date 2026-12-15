@@ -23,5 +23,7 @@
     "@kbn/i18n",
     "@kbn/core-spaces-common",
     "@kbn/flyout-template",
+    "@kbn/core-application-browser",
+    "@kbn/core-chrome-browser",
   ]
 }
