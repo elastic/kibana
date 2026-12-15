@@ -16,7 +16,6 @@ export {
   getCurrentTime,
   getBulkOperationError,
   createStaleWriteConflictError,
-  getCreateNamespace,
   getExpectedVersionProperties,
   getSavedObjectFromSource,
   setManaged,

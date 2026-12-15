@@ -25,13 +25,12 @@ import { DEFAULT_REFRESH_SETTING } from '../constants';
 import type { PreflightCheckForCreateResult } from './internals/preflight_check_for_create';
 import {
   createStaleWriteConflictError,
-  getCreateNamespace,
   getSavedObjectNamespaces,
   getCurrentTime,
   normalizeNamespace,
   setManaged,
 } from './utils';
-import type { RepositoryAuditScope } from './helpers';
+import { getCreateNamespace, type RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 import { setAccessControl } from './utils/internal_utils';
 

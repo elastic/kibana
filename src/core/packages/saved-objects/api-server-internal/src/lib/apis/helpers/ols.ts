@@ -41,6 +41,21 @@ export interface OlsHelperObject {
 }
 
 /**
+ * Returns the namespace that object-level security checks a created or overwritten object in:
+ * the first of its initial spaces, or the namespace of the call. A type with an access policy is
+ * `multiple-isolated`, so its object is in one space.
+ *
+ * @param namespace The namespace of the call.
+ * @param initialNamespaces The spaces the caller asked to create the object in, if any.
+ * @returns The namespace ID of that space.
+ */
+export function getCreateNamespace(namespace: string | undefined, initialNamespaces?: string[]) {
+  return initialNamespaces?.length
+    ? SavedObjectsUtils.namespaceStringToId(initialNamespaces[0])
+    : namespace;
+}
+
+/**
  * A document that a write read before it, with the sequence number and primary term that
  * Elasticsearch returned for it.
  */

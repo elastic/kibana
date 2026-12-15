@@ -67,23 +67,6 @@ export function getBulkOperationError(
 }
 
 /**
- * Returns the namespace that a created or overwritten object is checked in: the first of its
- * initial spaces, or the namespace of the call. A type with an access policy is
- * `multiple-isolated`, so its object is in one space.
- *
- * @param namespace The namespace of the call.
- * @param initialNamespaces The spaces the caller asked to create the object in, if any.
- * @returns The namespace ID of that space.
- *
- * @internal
- */
-export function getCreateNamespace(namespace: string | undefined, initialNamespaces?: string[]) {
-  return initialNamespaces?.length
-    ? SavedObjectsUtils.namespaceStringToId(initialNamespaces[0])
-    : namespace;
-}
-
-/**
  * Returns the conflict error of a write that was bound to the document it read, when that document
  * changed before the write. Its payload has `metadata.isStale: true`, so that callers can tell it
  * apart from the conflict of an object that already exists. The caller reloads the object and

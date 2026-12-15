@@ -33,7 +33,6 @@ import { DEFAULT_REFRESH_SETTING } from '../constants';
 import {
   createStaleWriteConflictError,
   getBulkOperationError,
-  getCreateNamespace,
   getCurrentTime,
   getExpectedVersionProperties,
   normalizeNamespace,
@@ -41,7 +40,7 @@ import {
 } from './utils';
 import { getSavedObjectNamespaces } from './utils';
 import type { PreflightCheckForCreateObject } from './internals/preflight_check_for_create';
-import type { OlsHelperObject, RepositoryAuditScope } from './helpers';
+import { getCreateNamespace, type OlsHelperObject, type RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 import { setAccessControl } from './utils/internal_utils';
 
