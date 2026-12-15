@@ -54,6 +54,8 @@ Authentication
 | `createAlert` {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` | Create an alert on a project's issues (`project`) or on other monitors (`monitorIds`). Requires the `alerts:write` scope. Parameters: `name` (required), `triggers` (required), `actions` (required), `project` or `monitorIds` (one is required), `filterMatch`, `filters`, `frequency`, `environment`, `enabled`. |
 | `updateAlert` {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` | Update an alert. Any parameter you leave out keeps its current value. Requires the `alerts:write` scope. Parameters: `alertId` (required), `name`, `triggers`, `actions`, `filterMatch`, `filters`, `frequency`, `environment`, `enabled`. |
 
+{applies_to}`stack: preview =9.6` The `listIssueAlertRules`, `createIssueAlertRule`, and `updateIssueAlertRule` actions fail on Sentry SaaS (`sentry.io`), because Sentry removed the API they use in August 2026. They work only with self-hosted Sentry versions that still provide that API. To manage alerts on Sentry SaaS, upgrade to 9.7 or later and use `listAlerts`, `createAlert`, and `updateAlert`.
+
 ## Connector networking configuration [sentry-connector-networking-configuration]
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
