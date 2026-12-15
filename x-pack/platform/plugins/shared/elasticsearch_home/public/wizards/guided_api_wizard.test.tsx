@@ -74,7 +74,7 @@ describe('GuidedApiWizard', () => {
     http.post.mockResolvedValue({ indexName: 'my_semantic_vectors' });
     renderWizard();
 
-    await userEvent.click(screen.getByTestId('elasticsearchHomeGuidedApiCreateApiKeyButton'));
+    await userEvent.click(screen.getByTestId('elasticsearchHomeGenerateApiKey'));
     expect(mockOpenConnectionDetails).toHaveBeenCalledWith({
       props: { options: { defaultTabId: 'apiKeys' } },
     });

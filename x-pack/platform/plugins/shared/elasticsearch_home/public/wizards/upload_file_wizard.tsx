@@ -15,6 +15,7 @@ import {
 } from '@kbn/index-management-shared-types';
 import { FileUploader } from '../components/upload_file/file_uploader';
 import { IndexSearch } from '../components/index_search/index_search';
+import { ApiKeySplitButton } from '../components/api_key_split_button';
 import { useHomeServices, useTelemetryId } from '../context';
 import { WizardPage } from './wizard_page';
 import type { WizardDocumentationEntry, WizardStep } from './wizard_page';
@@ -73,6 +74,7 @@ export const UploadFileWizard = () => {
           mappings={uploadedResults.mappings}
           pipelines={uploadedResults.pipelines}
           documentCount={uploadedResults.importedDocCount}
+          requestFooter={<ApiKeySplitButton fill={false} />}
         />
       ) : (
         <EuiPanel

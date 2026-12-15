@@ -6,7 +6,8 @@
  */
 
 import React, { useState } from 'react';
-import { EuiPanel, EuiSpacer } from '@elastic/eui';
+import type { ReactNode } from 'react';
+import { EuiHorizontalRule, EuiPanel, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { SearchRequestExample } from './search_request_example';
@@ -30,6 +31,7 @@ interface SearchTabProps {
   requestView: RequestView;
   onRequestViewChange: (view: RequestView) => void;
   documentCount: number;
+  requestFooter?: ReactNode;
 }
 
 export const SearchTab = ({
@@ -40,6 +42,7 @@ export const SearchTab = ({
   requestView,
   onRequestViewChange,
   documentCount,
+  requestFooter,
 }: SearchTabProps): JSX.Element => {
   const { fields } = option;
   const [field, setField] = useState(fields[0]);
@@ -69,6 +72,14 @@ export const SearchTab = ({
           view={requestView}
           onViewChange={onRequestViewChange}
         />
+        {requestFooter && (
+          <>
+            <EuiHorizontalRule margin="none" />
+            <EuiPanel paddingSize="s" hasShadow={false} color="transparent" hasBorder={false}>
+              {requestFooter}
+            </EuiPanel>
+          </>
+        )}
         {error !== null && (
           <EuiPanel hasBorder={false} borderRadius="none" paddingSize="m">
             <KbnDangerCallout

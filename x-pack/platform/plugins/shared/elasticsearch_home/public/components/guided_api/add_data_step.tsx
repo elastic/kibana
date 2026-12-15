@@ -15,9 +15,9 @@ import {
   EuiTabs,
   EuiText,
 } from '@elastic/eui';
-import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import { i18n } from '@kbn/i18n';
 import { useTelemetryId } from '../../context';
+import { ApiKeySplitButton } from '../api_key_split_button';
 import {
   GENERATE_EMBEDDINGS_API,
   GENERATE_EMBEDDINGS_INGEST_CODE,
@@ -150,19 +150,7 @@ export const AddDataStep = ({
               </EuiFlexItem>
             )}
             <EuiFlexItem grow={false}>
-              <EuiButton
-                color="text"
-                iconType="key"
-                onClick={() =>
-                  openWiredConnectionDetails({ props: { options: { defaultTabId: 'apiKeys' } } })
-                }
-                data-test-subj="elasticsearchHomeGuidedApiCreateApiKeyButton"
-                data-telemetry-id={getTelemetryId('guidedApi-createApiKey')}
-              >
-                {i18n.translate('xpack.elasticsearchHome.home.connectionDetails.generateApiKey', {
-                  defaultMessage: 'Generate API key',
-                })}
-              </EuiButton>
+              <ApiKeySplitButton fill={false} />
             </EuiFlexItem>
           </EuiFlexGroup>
         }

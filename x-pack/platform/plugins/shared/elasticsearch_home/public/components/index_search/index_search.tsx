@@ -6,6 +6,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { EuiSpacer, EuiTab, EuiTabs, EuiText } from '@elastic/eui';
 import type { FileUploadResults } from '@kbn/file-upload-common';
 import { i18n } from '@kbn/i18n';
@@ -20,6 +21,7 @@ interface IndexSearchProps {
   mappings: FileUploadResults['mappings'];
   pipelines?: FileUploadResults['pipelines'];
   documentCount: number;
+  requestFooter?: ReactNode;
 }
 
 const DESCRIPTION = i18n.translate('xpack.elasticsearchHome.uploadFileSearch.description', {
@@ -51,6 +53,7 @@ export const IndexSearch = ({
   mappings,
   pipelines,
   documentCount,
+  requestFooter,
 }: IndexSearchProps): JSX.Element => {
   const searchOptions = useMemo(() => getSearchOptions(mappings, pipelines), [mappings, pipelines]);
   const [selectedType, setSelectedType] = useState<SearchType | undefined>(searchOptions[0]?.type);
@@ -98,6 +101,7 @@ export const IndexSearch = ({
         requestView={requestView}
         onRequestViewChange={setRequestView}
         documentCount={documentCount}
+        requestFooter={requestFooter}
       />
     </div>
   );

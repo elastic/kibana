@@ -81,6 +81,7 @@ describe('UploadFileWizard', () => {
     expect(screen.getByTestId('elasticsearchHomeUploadFileSearchApiExample')).toHaveTextContent(
       'POST /places/_search'
     );
+    expect(screen.getByTestId('elasticsearchHomeGenerateApiKey')).toBeInTheDocument();
   });
 
   it('offers to open the uploaded index once every document is searchable', async () => {
