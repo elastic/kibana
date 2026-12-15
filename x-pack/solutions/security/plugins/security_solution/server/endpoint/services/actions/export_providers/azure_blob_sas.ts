@@ -9,6 +9,10 @@ import { createHmac } from 'crypto';
 
 export const AZURE_BLOB_SAS_VERSION = '2022-11-02';
 
+/**
+ * The permissions Endpoint expects: read (`r`) lets it get the blob's block list to resume an
+ * upload after a restart, create (`c`) and write (`w`) let it upload and commit the blocks.
+ */
 export const EXPORT_SAS_PERMISSIONS = 'rcw';
 
 export interface CreateAzureBlobServiceSasOptions {
