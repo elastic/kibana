@@ -327,6 +327,74 @@ apiTest.describe(
       expect(response.body.message).toContain('not a suggested filter');
     });
 
+    apiTest('narrows the values by a KQL query of the search bar', async ({ apiClient }) => {
+      const matching = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        query: { language: 'kuery', query: 'kubernetes.deployment.name: ingress' },
+      });
+      const nonMatching = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        query: { language: 'kuery', query: 'kubernetes.deployment.name: no-such-deployment' },
+      });
+
+      expect(matching).toHaveStatusCode(200);
+      expect(matching.body.values).toStrictEqual(['platform']);
+      expect(matching.body.errors).toStrictEqual([]);
+      expect(nonMatching).toHaveStatusCode(200);
+      expect(nonMatching.body.values).toStrictEqual([]);
+      expect(nonMatching.body.errors).toStrictEqual([]);
+    });
+
+    apiTest('narrows the values by a Lucene query of the search bar', async ({ apiClient }) => {
+      const matching = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        query: { language: 'lucene', query: 'kubernetes.deployment.name:ingress' },
+      });
+      const nonMatching = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        query: { language: 'lucene', query: 'kubernetes.deployment.name:no-such-deployment' },
+      });
+
+      expect(matching).toHaveStatusCode(200);
+      expect(matching.body.values).toStrictEqual(['platform']);
+      expect(matching.body.errors).toStrictEqual([]);
+      expect(nonMatching).toHaveStatusCode(200);
+      expect(nonMatching.body.values).toStrictEqual([]);
+      expect(nonMatching.body.errors).toStrictEqual([]);
+    });
+
+    apiTest(
+      'reports a selected value that the query of the search bar leaves out',
+      async ({ apiClient }) => {
+        const response = await postValues(apiClient, {
+          ...BASE,
+          attribute: NAMESPACE,
+          selected: ['checkout', 'platform'],
+          query: { language: 'kuery', query: 'kubernetes.deployment.name: ingress' },
+        });
+
+        expect(response).toHaveStatusCode(200);
+        expect(response.body.values).toStrictEqual(['platform']);
+        expect(response.body.invalidSelections).toStrictEqual(['checkout']);
+        expect(response.body.errors).toStrictEqual([]);
+      }
+    );
+
+    apiTest('rejects a KQL query that cannot be parsed with 400', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        query: { language: 'kuery', query: 'kubernetes.deployment.name: (' },
+      });
+
+      expect(response).toHaveStatusCode(400);
+      expect(response.body.message).toContain('not valid KQL');
+    });
+
     apiTest('answers 404 for a type with no entity definition', async ({ apiClient }) => {
       const response = await postValues(apiClient, {
         ...BASE,
