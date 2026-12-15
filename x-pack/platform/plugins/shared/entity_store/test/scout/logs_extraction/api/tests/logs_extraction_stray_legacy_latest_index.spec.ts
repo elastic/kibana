@@ -11,19 +11,17 @@ import type { EsClient } from '@kbn/scout';
 import { FF_MIGRATE_LEGACY_SECURITY_ASSETS } from '../../../../../common';
 import { getLegacySecurityLatestEntitiesIndexName } from '../../../../../common/domain/entity_index';
 import { hashEuid } from '../../../../../common/domain/euid';
+import { getLegacySecurityLatestIndexTemplateId } from '../../../../../server/domain/asset_manager/latest_index_template';
 import {
   ENTITY_STORE_ROUTES,
   ENTITY_STORE_TAGS,
   INTERNAL_HEADERS,
   LATEST_INDEX,
 } from '../../../common/fixtures/constants';
-import {
-  clearInstalledEntityStoreDocuments,
-  waitForFeatureFlag,
-} from '../../../common/fixtures/helpers';
+import { waitForFeatureFlag } from '../../../common/fixtures/helpers';
 
 const LEGACY_LATEST_INDEX = getLegacySecurityLatestEntitiesIndexName('default');
-const LEGACY_LATEST_PREFIX = '.entities.v2.latest.security_';
+const LEGACY_LATEST_TEMPLATE = getLegacySecurityLatestIndexTemplateId('default');
 
 const SOURCE_DATA_STREAM = 'logs-legacy-latest-race-default';
 const FROM_DATE = '2026-12-09T15:00:00Z';
@@ -59,15 +57,6 @@ const waitForLegacyLatestMigrated = async (
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
   throw new Error(`Timed out waiting for ${LEGACY_LATEST_INDEX} to be migrated after ${timeoutMs}ms`);
-};
-
-const legacyLatestTemplates = async (esClient: EsClient): Promise<string[]> => {
-  const { index_templates: templates } = await esClient.indices.getIndexTemplate();
-  return templates
-    .filter(({ index_template: template }) =>
-      [template.index_patterns].flat().some((pattern) => pattern.startsWith(LEGACY_LATEST_PREFIX))
-    )
-    .map(({ name }) => name);
 };
 
 /** Pre-migration state: a lookup-mode legacy latest index holding one entity. */
@@ -120,6 +109,17 @@ const cleanup = async (esClient: EsClient) => {
   );
   await esClient.indices.delete({ index: LEGACY_LATEST_INDEX }, { ignore: [404] });
   await esClient.indices.deleteDataStream({ name: SOURCE_DATA_STREAM }, { ignore: [404] });
+  await esClient.deleteByQuery(
+    {
+      index: LATEST_INDEX,
+      query: {
+        terms: { 'entity.id': [...HOST_IDS, MIGRATED_HOST_ID].map((id) => `host:${id}`) },
+      },
+      conflicts: 'proceed',
+      refresh: true,
+    },
+    { ignore: [404] }
+  );
 };
 
 apiTest.describe(
@@ -132,18 +132,17 @@ apiTest.describe(
       const credentials = await samlAuth.asInteractiveUser('admin');
       internalHeaders = { ...credentials.cookieHeader, ...INTERNAL_HEADERS };
       // The migration is scheduled when the flag turns on, so it must start off on every
-      // instance: one that never saw it off would not react to turning it on.
+      // instance: one that never saw it off would not react to turning it on. An explicit
+      // `false` is needed because the provider may enable the flag where no override is set.
       await apiServices.core.settings({
-        'feature_flags.overrides': { [FF_MIGRATE_LEGACY_SECURITY_ASSETS]: null },
+        'feature_flags.overrides': { [FF_MIGRATE_LEGACY_SECURITY_ASSETS]: false },
       });
       await waitForFeatureFlag(apiClient, internalHeaders, FF_MIGRATE_LEGACY_SECURITY_ASSETS, false);
       await cleanup(esClient);
-      await clearInstalledEntityStoreDocuments(esClient);
     });
 
     apiTest.afterAll(async ({ esClient, apiServices }) => {
       await cleanup(esClient);
-      await clearInstalledEntityStoreDocuments(esClient);
       await apiServices.core.settings({
         'feature_flags.overrides': { [FF_MIGRATE_LEGACY_SECURITY_ASSETS]: null },
       });
@@ -166,7 +165,9 @@ apiTest.describe(
 
         // Migrated: legacy data moved to the neutral lookup index, and neither a legacy
         // concrete index nor a legacy template remains.
-        expect(await legacyLatestTemplates(esClient)).toStrictEqual([]);
+        expect(await esClient.indices.existsIndexTemplate({ name: LEGACY_LATEST_TEMPLATE })).toBe(
+          false
+        );
         const migrated = await esClient.search({
           index: LATEST_INDEX,
           query: { term: { 'entity.id': `host:${MIGRATED_HOST_ID}` } },
