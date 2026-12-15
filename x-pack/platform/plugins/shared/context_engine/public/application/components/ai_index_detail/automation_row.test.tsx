@@ -23,6 +23,11 @@ import { AutomationRow } from './automation_row';
 const mockRunAutomation = jest.fn();
 let mockCanReadWorkflowExecution = true;
 let mockCanReadManagedWorkflowExecution = true;
+let mockCanUpdateWorkflow = true;
+let mockCanWriteContextEngine = true;
+jest.mock('../../hooks/use_can_write_context_engine', () => ({
+  useCanWriteContextEngine: () => mockCanWriteContextEngine,
+}));
 const mockLatestExecution = jest.fn();
 
 const createLatestWorkflowExecution = (
@@ -117,6 +122,7 @@ jest.mock('@kbn/workflows-ui', () => ({
   useWorkflowsCapabilities: () => ({
     canReadWorkflowExecution: mockCanReadWorkflowExecution,
     canReadManagedWorkflowExecution: mockCanReadManagedWorkflowExecution,
+    canUpdateWorkflow: mockCanUpdateWorkflow,
   }),
 }));
 
@@ -267,6 +273,8 @@ describe('AutomationRow', () => {
     mockRunAutomation.mockClear();
     mockCanReadWorkflowExecution = true;
     mockCanReadManagedWorkflowExecution = true;
+    mockCanUpdateWorkflow = true;
+    mockCanWriteContextEngine = true;
     mockLatestExecution.mockReturnValue(
       createLatestWorkflowExecution({ executions: undefined, isLoading: true })
     );
@@ -651,6 +659,8 @@ describe('AutomationRow table row', () => {
     mockRunAutomation.mockClear();
     mockCanReadWorkflowExecution = true;
     mockCanReadManagedWorkflowExecution = true;
+    mockCanUpdateWorkflow = true;
+    mockCanWriteContextEngine = true;
     mockLatestExecution.mockReturnValue(createLatestWorkflowExecution({ executions: [] }));
   });
 
@@ -849,6 +859,24 @@ describe('AutomationRow table row', () => {
       await waitFor(() =>
         expect(screen.getByTestId('contextChangeScheduleModal')).toBeInTheDocument()
       );
+    });
+
+    it('does not offer Change schedule without the Workflows update privilege', () => {
+      mockCanUpdateWorkflow = false;
+      renderAutomationRow({ row: defaultRow });
+      openActionsMenu();
+
+      expect(screen.queryByTestId('contextChangeScheduleButton')).not.toBeInTheDocument();
+      expect(screen.getByTestId('contextPreviewWorkflowButton')).toBeInTheDocument();
+    });
+
+    it('offers neither Change schedule nor Delete without Context Engine write access', () => {
+      mockCanWriteContextEngine = false;
+      renderAutomationRow({ row: defaultRow });
+      openActionsMenu();
+
+      expect(screen.queryByTestId('contextChangeScheduleButton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextRemoveAutomationButton')).not.toBeInTheDocument();
     });
 
     it('offers no budget note for a custom automation', () => {

@@ -23,9 +23,11 @@ import {
   EuiSwitch,
   EuiText,
   EuiTitle,
+  EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import React from 'react';
 import type { RunSettingsResponse } from '../../../../../common/http_api/run_settings';
@@ -40,6 +42,7 @@ import {
 import { parseIntervalMinutes } from '../../../../../common/validation';
 import { useAiIndexSpend } from '../../../hooks/use_ai_index_spend';
 import { useFailedRunsCount } from '../../../hooks/use_failed_runs_count';
+import { useCanWriteContextEngine } from '../../../hooks/use_can_write_context_engine';
 import { useRunSettingsActions } from '../../../hooks/use_run_settings_actions';
 import { formatUsd } from '../../../utils/spend';
 import { AUTOMATIONS_PANEL_ID, goToAutomations } from '../automations_panel_id';
@@ -552,6 +555,20 @@ interface EffortAndCostPanelProps {
  */
 export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPanelProps) => {
   const draft = useRunSettingsDraft(aiIndexId, runSettings);
+  // Every change here is a write that needs Context Engine write access and the privilege to
+  // update workflows. Without them the controls stay still, and say why.
+  const canWrite = useCanWriteContextEngine();
+  const { canUpdateWorkflow } = useWorkflowsCapabilities();
+  const canEdit = canWrite && canUpdateWorkflow;
+  const missingPrivilege = !canWrite
+    ? i18n.translate('xpack.contextEngine.runSettings.needsWriteAccess', {
+        defaultMessage: 'You need write access to Context Engine to change this.',
+      })
+    : !canUpdateWorkflow
+      ? i18n.translate('xpack.contextEngine.runSettings.needsWorkflowsUpdate', {
+          defaultMessage: 'You need the Workflows update privilege to change this.',
+        })
+      : undefined;
   const { save, pause, resume, isBusy } = useRunSettingsActions(aiIndexId);
   const { spend } = useAiIndexSpend(aiIndexId);
   const failedRuns = useFailedRunsCount(
@@ -599,16 +616,18 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
         </EuiFlexItem>
         <EuiFlexItem />
         <EuiFlexItem grow={false}>
-          <EuiSwitch
-            id={switchId}
-            label={i18n.translate('xpack.contextEngine.runSettings.runAutomations', {
-              defaultMessage: 'Run automations',
-            })}
-            checked={!isPaused}
-            disabled={hasNoAutomations || isBusy}
-            onChange={() => (isPaused ? resume() : pause())}
-            data-test-subj="contextRunSettingsRunAutomations"
-          />
+          <EuiToolTip content={missingPrivilege} data-test-subj="contextRunSettingsNeedsPrivilege">
+            <EuiSwitch
+              id={switchId}
+              label={i18n.translate('xpack.contextEngine.runSettings.runAutomations', {
+                defaultMessage: 'Run automations',
+              })}
+              checked={!isPaused}
+              disabled={hasNoAutomations || isBusy || !canEdit}
+              onChange={() => (isPaused ? resume() : pause())}
+              data-test-subj="contextRunSettingsRunAutomations"
+            />
+          </EuiToolTip>
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="xs" />
@@ -619,6 +638,11 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
           })}
         </p>
       </EuiText>
+      {missingPrivilege !== undefined && (
+        <EuiText size="xs" color="subdued" data-test-subj="contextRunSettingsReadOnly">
+          <p>{missingPrivilege}</p>
+        </EuiText>
+      )}
       {hasNoAutomations && (
         <EuiText size="xs" color="subdued" data-test-subj="contextRunSettingsNoAutomations">
           <p>
@@ -739,7 +763,7 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
                   defaultMessage: 'Resume all',
                 }),
                 onClick: () => resume(),
-                isDisabled: isBusy,
+                isDisabled: isBusy || !canEdit,
                 'data-test-subj': 'contextRunSettingsResumeAll',
               },
             }}
@@ -770,10 +794,12 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
             value: index,
           }))}
           value={budgetTickIndex}
-          disabled={draft.isCheckingSwitch || isSaving}
-          onChange={(event) =>
-            draft.chooseBudget(BUDGET_TICKS[Number(event.currentTarget.value)] ?? 'normal')
-          }
+          disabled={draft.isCheckingSwitch || isSaving || !canEdit}
+          onChange={(event) => {
+            if (canEdit) {
+              draft.chooseBudget(BUDGET_TICKS[Number(event.currentTarget.value)] ?? 'normal');
+            }
+          }}
           data-test-subj="contextRunSettingsBudgetRange"
         />
         <EuiSpacer size="s" />
@@ -796,7 +822,7 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty
                 size="xs"
-                isDisabled={isSaving}
+                isDisabled={isSaving || !canEdit}
                 onClick={() => draft.chooseBudget(draft.basedOn ?? 'normal')}
                 data-test-subj="contextRunSettingsResetToTier"
               >
@@ -843,7 +869,7 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
           <Knobs
             runSettings={runSettings}
             draft={draft}
-            isDisabled={draft.isCheckingSwitch || isSaving}
+            isDisabled={draft.isCheckingSwitch || isSaving || !canEdit}
           />
         )}
         <EuiSpacer size="m" />

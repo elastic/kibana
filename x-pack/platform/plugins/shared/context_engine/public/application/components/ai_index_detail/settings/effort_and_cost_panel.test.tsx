@@ -7,6 +7,7 @@
 
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
+import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
@@ -25,6 +26,16 @@ const mockActions = {
 };
 jest.mock('../../../hooks/use_run_settings_actions', () => ({
   useRunSettingsActions: () => mockActions,
+}));
+
+const mockCanWrite = jest.fn();
+jest.mock('../../../hooks/use_can_write_context_engine', () => ({
+  useCanWriteContextEngine: () => mockCanWrite(),
+}));
+const mockCapabilities = jest.fn();
+jest.mock('@kbn/workflows-ui', () => ({
+  ...jest.requireActual('@kbn/workflows-ui'),
+  useWorkflowsCapabilities: () => mockCapabilities(),
 }));
 
 const mockSpend = jest.fn();
@@ -57,6 +68,8 @@ const chooseBudget = (tick: number) => {
 describe('EffortAndCostPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCanWrite.mockReturnValue(true);
+    mockCapabilities.mockReturnValue(createMockWorkflowsCapabilities());
     mockSpend.mockReturnValue({
       spend: { ai_index: { cost_usd: 12.4 } },
       isLoading: false,
@@ -607,5 +620,65 @@ describe('EffortAndCostPanel', () => {
         '1 unsaved change'
       );
     });
+  });
+
+  describe.each([
+    [
+      'without Context Engine write access',
+      () => mockCanWrite.mockReturnValue(false),
+      /write access/,
+    ],
+    [
+      'without the Workflows update privilege',
+      () =>
+        mockCapabilities.mockReturnValue({
+          ...createMockWorkflowsCapabilities(),
+          canUpdateWorkflow: false,
+        }),
+      /Workflows update privilege/,
+    ],
+  ])('as a viewer %s', (_name, restrict, reason) => {
+    beforeEach(() => restrict());
+
+    it('holds the switch, the budget and the settings still, and says why', () => {
+      renderPanel(normalRunSettings({ budget: 'custom', based_on: 'normal' }));
+
+      expect(screen.getByTestId('contextRunSettingsRunAutomations')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsBudgetRange')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsResetToTier')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsLearnEvery')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsLinkSwitch')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsTidyUpSwitch')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsReadOnly')).toHaveTextContent(reason);
+    });
+
+    it('sends no request when the budget or the switch is tried', async () => {
+      renderPanel();
+
+      chooseBudget(2);
+      fireEvent.click(screen.getByTestId('contextRunSettingsRunAutomations'));
+
+      expect(mockActions.dryRun).not.toHaveBeenCalled();
+      expect(mockActions.pause).not.toHaveBeenCalled();
+      expect(mockActions.save).not.toHaveBeenCalled();
+    });
+
+    it('holds Resume all', () => {
+      renderPanel(
+        normalRunSettings({
+          status: 'partly_paused',
+          paused_automations: [{ workflow_id: 'w', name: 'w', kind: 'transcript_dreaming' }],
+        })
+      );
+
+      expect(screen.getByTestId('contextRunSettingsResumeAll')).toBeDisabled();
+    });
+  });
+
+  it('shows no read-only note to a user who may write', () => {
+    renderPanel();
+
+    expect(screen.queryByTestId('contextRunSettingsReadOnly')).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextRunSettingsRunAutomations')).toBeEnabled();
   });
 });

@@ -36,6 +36,7 @@ import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 import type { RunSettingsWorkflow } from '../../../../common/http_api/run_settings';
 import { parseIntervalMinutes } from '../../../../common/validation';
 import { useAutomationRowMenuItems } from '../../hooks/use_automation_row_menu_items';
+import { useCanWriteContextEngine } from '../../hooks/use_can_write_context_engine';
 import { useKibana } from '../../hooks/use_kibana';
 import { useLatestWorkflowExecution } from '../../hooks/use_latest_workflow_execution';
 import { useRefreshKnowledgeDocumentsAfterRun } from '../../hooks/use_refresh_knowledge_documents_after_run';
@@ -111,7 +112,8 @@ export const AutomationRow = ({
   const {
     services: { application },
   } = useKibana();
-  const { canReadWorkflowExecution, canReadManagedWorkflowExecution } = useWorkflowsCapabilities();
+  const { canReadWorkflowExecution, canReadManagedWorkflowExecution, canUpdateWorkflow } =
+    useWorkflowsCapabilities();
   const canReadExecutionHistory =
     canReadWorkflowExecution && (owner !== 'managed' || canReadManagedWorkflowExecution);
   const displayName = kind ? managedAutomationLabels[kind] : (workflowSummary?.name ?? row.name);
@@ -163,12 +165,20 @@ export const AutomationRow = ({
     }
   }, [hasWorkflowDefinition, needsManualInputs, runAutomation, workflowId]);
 
-  const canChangeSchedule = scheduled && interval !== undefined && valid && !isReadOnly;
+  const canWriteContextEngine = useCanWriteContextEngine();
+  // Rescheduling updates the workflow, and deleting changes the AI index.
+  const canChangeSchedule =
+    scheduled &&
+    interval !== undefined &&
+    valid &&
+    !isReadOnly &&
+    canWriteContextEngine &&
+    canUpdateWorkflow;
   const menuItems = useAutomationRowMenuItems({
     editHref,
     isReadOnly,
     isBusy,
-    canDelete: !isReadOnly && owner !== 'managed',
+    canDelete: !isReadOnly && owner !== 'managed' && canWriteContextEngine,
     ...(canChangeSchedule && { onChangeSchedule: openScheduleModal }),
     onCloseMenu: closeMenu,
     onPreview: openPreview,
