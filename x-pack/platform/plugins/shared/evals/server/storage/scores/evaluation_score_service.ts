@@ -10,20 +10,11 @@ import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { AnyIDataStreamClient, ClientSearchRequest } from '@kbn/data-streams';
 import type { EvaluationScoreDocument, IngestScoresRequestBody } from '@kbn/evals-common';
 import { EvaluationIndices } from '@kbn/evals-common';
+import { DEFAULT_SUITE_ID, toScoreRunFields } from './score_run_fields';
+import { EMPTY_WRITE_RESULT, summarizeCreateResponse, type WriteResult } from './write_result';
 
-export interface IngestFailure {
-  index: number;
-  status: number;
-  reason: string;
-}
+export type { IngestFailure, WriteResult } from './write_result';
 
-export interface WriteResult {
-  ingested: number;
-  conflicted: number;
-  failed: IngestFailure[];
-}
-
-const DEFAULT_SUITE_ID = 'unknown-suite';
 type DataStreamSearchResponse = Awaited<ReturnType<AnyIDataStreamClient['search']>>;
 
 export const computeScoreDocumentId = (document: EvaluationScoreDocument): string => {
@@ -47,7 +38,7 @@ type IngestScore = IngestScoresRequestBody['scores'][number];
  * falls back to the request's `evaluator_model` so callers predating per-evaluator
  * attribution keep writing the same documents.
  */
-const resolveScoreEvaluatorModel = (
+export const resolveScoreEvaluatorModel = (
   evaluator: IngestScore['evaluator'],
   requestEvaluatorModel: IngestScoresRequestBody['evaluator_model']
 ): IngestScoresRequestBody['evaluator_model'] | undefined => {
@@ -68,10 +59,7 @@ const toEvaluationScoreDocuments = (
   return request.scores.map((score) => {
     const evaluatorModel = resolveScoreEvaluatorModel(score.evaluator, request.evaluator_model);
     const payload: EvaluationScoreDocument = {
-      '@timestamp': timestamp,
-      experiment_id: request.experiment_id,
-      experiment_name: request.experiment_name,
-      space_ids: spaceIds,
+      ...toScoreRunFields(request, timestamp, spaceIds),
       example: {
         id: score.example.id,
         index: score.example.index,
@@ -96,19 +84,6 @@ const toEvaluationScoreDocuments = (
         direction: score.evaluator.direction,
         ...(score.evaluator.kind != null && { kind: score.evaluator.kind }),
         ...(evaluatorModel != null && { model: evaluatorModel }),
-      },
-      metadata: {
-        execution_id: request.metadata.execution_id ?? request.experiment_id,
-        ...(request.metadata.suite_id != null && { suite_id: request.metadata.suite_id }),
-        total_repetitions: request.metadata.total_repetitions,
-        hostname: request.metadata.hostname,
-        ...(request.metadata.git != null && {
-          git: {
-            branch: request.metadata.git.branch ?? null,
-            commit_sha: request.metadata.git.commit_sha ?? null,
-          },
-        }),
-        ...(request.metadata.ci != null && { ci: request.metadata.ci }),
       },
     };
 
@@ -160,7 +135,7 @@ export class EvaluationScoreService {
     { waitForRefresh = true }: { waitForRefresh?: boolean } = {}
   ): Promise<WriteResult> {
     if (request.scores.length === 0) {
-      return { ingested: 0, conflicted: 0, failed: [] };
+      return EMPTY_WRITE_RESULT;
     }
 
     const timestamp = new Date().toISOString();
@@ -171,45 +146,11 @@ export class EvaluationScoreService {
       refresh: waitForRefresh ? 'wait_for' : false,
     });
 
-    let conflicted = 0;
-    const failed: IngestFailure[] = [];
-
-    response.items.forEach((item, index) => {
-      const createItem = item.create;
-      const status = createItem?.status;
-      if (!status) {
-        failed.push({
-          index,
-          status: 500,
-          reason: 'unknown failure reason',
-        });
-        return;
-      }
-
-      if (status === 409) {
-        conflicted += 1;
-        return;
-      }
-
-      if (status < 200 || status >= 300) {
-        failed.push({
-          index,
-          status,
-          reason: createItem.error?.reason ?? createItem.error?.type ?? 'unknown failure reason',
-        });
-      }
+    return summarizeCreateResponse({
+      response,
+      documentCount: documents.length,
+      logger: this.logger,
+      label: 'Score',
     });
-
-    if (failed.length > 0) {
-      this.logger.warn(
-        `Score ingestion had ${failed.length} failure(s): ${failed.map((f) => f.reason).join('; ')}`
-      );
-    }
-
-    return {
-      ingested: documents.length - conflicted - failed.length,
-      conflicted,
-      failed,
-    };
   }
 }

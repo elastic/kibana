@@ -81,14 +81,50 @@ export {
 } from './src/cli/utils';
 
 export { evaluate } from './src/evaluate';
-export { createAgentBuilderClient } from './src/utils/agent_builder_client';
+export {
+  createAgentBuilderClient,
+  isExecutionAlreadyExistsError,
+} from './src/utils/agent_builder_client';
 export type {
   AgentBuilderClient,
   AgentBuilderConverseAttachment,
   AgentBuilderConverseParams,
   AgentBuilderClientResponse,
+  AgentBuilderExecutionStream,
+  AgentBuilderStartTurnParams,
+  AgentBuilderFollowParams,
+  AgentBuilderTurnTerminal,
   ConverseStep,
 } from './src/utils/agent_builder_client';
+export {
+  agentBuilderTarget,
+  modelConnectorTarget,
+  customTarget,
+  createConversationTask,
+  scripted,
+  reactive,
+  buildPromptResponses,
+} from './src/conversation';
+export type {
+  ConversationHooks,
+  ConversationTaskOptions,
+  UserPolicy,
+  UserPolicyContext,
+  UserTurn,
+  PromptPolicy,
+  AgentBuilderTargetOptions,
+  ModelConnectorTargetOptions,
+  CustomTargetOptions,
+  AgentPrompt,
+  ConversationHistoryTurn,
+  ConversationMode,
+  ConversationSession,
+  ConversationTarget,
+  ConversationTurnRequest,
+  ConversationTurnResult,
+  ConversationTurnUsage,
+  StartConversationParams,
+} from './src/conversation';
 export type { DefaultEvaluators, EvaluatorKind, ReportDisplayOptions } from './src/types';
 export type { Direction } from '@kbn/evals-common';
 export type { EvaluationCriterion, EvaluationCriterionStructured } from './src/evaluators/criteria';
@@ -98,6 +134,7 @@ export type {
   Example,
   TaskOutput,
   ExperimentTask,
+  ExperimentTaskContext,
   Evaluator,
   EvaluationResult,
   DatasetRunResult,

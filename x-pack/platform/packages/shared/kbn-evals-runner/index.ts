@@ -11,6 +11,23 @@ export type { MapWithConcurrencyOptions } from './src/concurrency';
 export { buildScoreDocuments, composeScoreName } from './src/build_score_documents';
 export type { BuildScoreDocumentsParams } from './src/build_score_documents';
 
+export {
+  DEFAULT_CONVERSATION_ID,
+  getExampleConversations,
+  getTranscriptTurns,
+  isMultiTurnInput,
+  isTranscript,
+  DEFAULT_EVALUATOR_SCOPE,
+  DEFAULT_TURN_SCORE_COMBINE,
+  resolveExpected,
+  resolveScopeConfig,
+  selectTurns,
+  deriveScoreName,
+  composeScopedScoreName,
+  combineTurnValues,
+} from './src/multi_turn';
+export type { ResolvedScopeConfig, TurnValueCombine } from './src/multi_turn';
+
 export type {
   RunnerExample,
   TaskResult,

@@ -89,6 +89,42 @@ describe('KibanaEvalsClient', () => {
     );
   });
 
+  it('passes tasks the example index, repetition and run key', async () => {
+    const client = createClient({ repetitions: 2 });
+    const task = jest.fn().mockResolvedValue({ ok: true });
+
+    await client.runExperiment(
+      {
+        datasets: [
+          {
+            name: 'ds',
+            description: '',
+            examples: [{ id: 'example-a', input: { q: 1 } }, { input: { q: 2 } }],
+          },
+        ],
+        task,
+      },
+      []
+    );
+
+    expect(task).toHaveBeenCalledTimes(4);
+    expect(task).toHaveBeenCalledWith(expect.objectContaining({ id: 'example-a' }), {
+      exampleIndex: 0,
+      repetition: 1,
+      runKey: {
+        execution_id: 'build-run-1',
+        model: 'gpt-4',
+        example_id: 'example-a',
+        repetition: 1,
+      },
+    });
+    expect(task).toHaveBeenCalledWith(expect.objectContaining({ input: { q: 2 } }), {
+      exampleIndex: 1,
+      repetition: 0,
+      runKey: { execution_id: 'build-run-1', model: 'gpt-4', example_id: '1', repetition: 0 },
+    });
+  });
+
   it('computes a stable datasetId for datasets with the same name', async () => {
     const client = createClient();
 
