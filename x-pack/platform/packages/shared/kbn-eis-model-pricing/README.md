@@ -30,5 +30,5 @@ node x-pack/platform/packages/shared/kbn-eis-model-pricing/scripts/generate_snap
 
 This rebuilds the prices from the live catalog. When any price changed, it rewrites
 `src/snapshot.ts` and sets `PRICE_SNAPSHOT_DATE` to today; otherwise it leaves the file alone, so
-the version is the date of the last price change. `--date <YYYY-MM-DD>` prices the catalog as of
+that date is the date of the last price change. `--date <YYYY-MM-DD>` prices the catalog as of
 another date, and `--input <file>` reads a saved catalog instead of fetching it.

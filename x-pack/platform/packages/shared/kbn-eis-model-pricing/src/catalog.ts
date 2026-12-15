@@ -166,15 +166,16 @@ const latestByTier = (
     }
   }
   const flat = latest.get('flat');
-  const tiersStartMs = Math.max(
-    latest.get('lower')?.startMs ?? -Infinity,
-    latest.get('upper')?.startMs ?? -Infinity
-  );
-  if (flat && flat.startMs > tiersStartMs) {
-    latest.delete('lower');
-    latest.delete('upper');
-  } else if (flat && flat.startMs < tiersStartMs) {
-    latest.delete('flat');
+  if (flat) {
+    // Tiers from before the flat price were replaced by it, even if a newer tier came later.
+    for (const kind of ['lower', 'upper'] as const) {
+      if ((latest.get(kind)?.startMs ?? Infinity) < flat.startMs) {
+        latest.delete(kind);
+      }
+    }
+    if ([...latest.values()].some(({ startMs }) => startMs > flat.startMs)) {
+      latest.delete('flat');
+    }
   }
   return latest;
 };

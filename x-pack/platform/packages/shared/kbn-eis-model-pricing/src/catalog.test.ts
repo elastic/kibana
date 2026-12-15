@@ -152,6 +152,25 @@ describe('parseEisPriceCatalog', () => {
     });
   });
 
+  it('does not pair a tier from before a flat price with a newer tier', () => {
+    const warnings: string[] = [];
+    const prices = parseEisPriceCatalog(
+      [
+        row('input_openai-gpt-5-6-sol_0-272k', 7.5),
+        row('input_openai-gpt-5-6-sol_272k-inf', 15),
+        row('input_openai-gpt-5-6-sol', 5, { start: '2026-03-01T00:00:00Z' }),
+        row('input_openai-gpt-5-6-sol_272k-inf', 12, { start: '2026-06-01T00:00:00Z' }),
+        row('output_openai-gpt-5-6-sol', 40),
+        row('input_openai-gpt-6-sol', 3),
+        row('output_openai-gpt-6-sol', 14),
+      ],
+      { effectiveAt, onWarning: (message) => warnings.push(message) }
+    );
+
+    expect(Object.keys(prices)).toEqual(['openai-gpt-6-sol']);
+    expect(warnings).toEqual([expect.stringContaining('"openai-gpt-5-6-sol"')]);
+  });
+
   it('gives a flat model long-context rates when only its cache prices are tiered', () => {
     const prices = parseEisPriceCatalog(
       [
