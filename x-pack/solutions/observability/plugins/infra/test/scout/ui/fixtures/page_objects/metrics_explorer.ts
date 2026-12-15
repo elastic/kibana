@@ -76,6 +76,10 @@ export class MetricsExplorerPage {
     await input.clear();
     await input.pressSequentially(value);
     await input.press('Enter');
+    // The popover closes immediately, so wait until the date has been committed
+    await expect(this.page.getByTestId(`superDatePicker${edge}DatePopoverButton`)).toHaveText(
+      value
+    );
     // Close the popover so the next edge's popover button isn't overlaid by this one.
     await this.page.keyboard.press('Escape');
   }

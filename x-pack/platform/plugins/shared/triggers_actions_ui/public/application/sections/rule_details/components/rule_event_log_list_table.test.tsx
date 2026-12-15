@@ -228,7 +228,6 @@ describe('rule_event_log_list_table', () => {
     fireEvent.click(screen.getByTestId('eventLogStatusFilter-success'));
 
     // Filter by failure as well
-    fireEvent.click(screen.getByTestId('eventLogStatusFilterButton'));
     fireEvent.click(screen.getByTestId('eventLogStatusFilter-failure'));
 
     await waitFor(() => {

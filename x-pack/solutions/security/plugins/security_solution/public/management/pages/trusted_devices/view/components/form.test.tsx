@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { screen, cleanup, act, fireEvent, within } from '@testing-library/react';
+import { screen, cleanup, act, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
@@ -479,6 +479,9 @@ describe('Trusted devices form', () => {
     it('should show performance warning when operator is matches and value contains "**"', async () => {
       await userEvent.click(getEntryOperatorSelect());
       await userEvent.click(screen.getByRole('option', { name: OPERATOR_TITLES.matches }));
+      // The select returns focus to its toggle on the next frame; wait for it so it can't steal
+      // focus from the value field below
+      await waitFor(() => expect(getEntryOperatorSelect()).toHaveFocus());
 
       // ensure the component receives the updated item with type: 'wildcard'
       rerenderWithLatestProps();

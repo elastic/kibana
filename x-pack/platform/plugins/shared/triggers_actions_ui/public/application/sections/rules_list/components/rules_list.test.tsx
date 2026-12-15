@@ -508,8 +508,6 @@ describe('rules_list ', () => {
         ruleLastRunOutcomesFilter: ['failed', 'succeeded'],
       })
     );
-    await waitFor(() => screen.getByTestId('ruleLastRunOutcomeFilterButton'));
-    fireEvent.click(screen.getAllByTestId('ruleLastRunOutcomeFilterButton')[0]);
     fireEvent.click(screen.getAllByTestId('ruleLastRunOutcomefailedFilterOption')[0]);
     expect(loadRulesWithKueryFilter).toHaveBeenLastCalledWith(
       expect.objectContaining({
