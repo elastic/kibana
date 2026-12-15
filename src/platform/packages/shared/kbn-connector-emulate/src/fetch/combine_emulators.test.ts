@@ -422,6 +422,42 @@ describe('combineEmulators', () => {
     expect(calls.map(({ connector }) => connector)).toEqual(['one_drive', 'one_drive']);
   });
 
+  it('tags each token at its own path when exchanges at one URL overlap', async () => {
+    const { fetch } = combineEmulators({
+      outlook: createEmulatorFetch({ specs: [graphSpec('/me')] }),
+      one_drive: createEmulatorFetch({
+        specs: [graphSpec('/me')],
+        oauth: {
+          tokenUrls: [
+            {
+              url: 'https://login.example.com/token',
+              grants: [
+                { grantType: 'client_credentials', accessTokenPath: 'app.token' },
+                { grantType: 'refresh_token', accessTokenPath: 'user.token' },
+              ],
+            },
+          ],
+        },
+      }),
+    });
+    const exchange = async (grant: string) => {
+      const response = await fetch('https://login.example.com/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: `${grant}&client_id=${emulatorCredential('one_drive')}`,
+      });
+      return response.json();
+    };
+
+    const [app, user] = await Promise.all([
+      exchange('grant_type=client_credentials'),
+      exchange('grant_type=refresh_token&refresh_token=issued'),
+    ]);
+
+    expect(app.app.token).toMatch(/^emulate-one_drive\./);
+    expect(user.user.token).toMatch(/^emulate-one_drive\./);
+  });
+
   it('leaves a response alone when a token request overlaps it', async () => {
     let release = () => {};
     const released = new Promise<void>((resolve) => {

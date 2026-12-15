@@ -16,6 +16,7 @@ import type {
 import { isNamedOperationRef, toOperationKey } from '../engine/response_engine';
 import { isRecord } from '../openapi/schema_walk';
 import type { ContractCall, Emulator } from './create_emulator_fetch';
+import { tokenCallOf } from './create_emulator_fetch';
 import { createCaptureWindow } from './capture_call';
 import type { OperationDescription } from './describe_operation';
 
@@ -340,12 +341,8 @@ export const combineEmulators = (
     }
 
     const emulator = emulators[connector];
-    const recorded = emulator.calls.length;
     const response = await emulator.fetch(request);
-    // Other requests may have been recorded meanwhile, so only this URL's token calls count.
-    const issuedToken = emulator.calls
-      .slice(recorded)
-      .find(({ token, request: called }) => token && called === description);
+    const issuedToken = tokenCallOf(response);
     collect(connector);
     return tagged && issuedToken
       ? tagTokens(response, emulatorCredential(tagged), issuedToken.accessTokenPath)

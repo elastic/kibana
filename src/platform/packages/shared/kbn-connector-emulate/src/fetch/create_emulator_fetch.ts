@@ -413,6 +413,13 @@ const isJsonContent = (headers: ContractResponse['headers'] = {}): boolean =>
     ([name, value]) => name.toLowerCase() === 'content-type' && isJsonMediaType(value)
   );
 
+// The token call each response answers, which its URL doesn't tell apart from an overlapping one's.
+const tokenCalls = new WeakMap<Response, ContractCall>();
+
+/** The call to a token or authorization URL that an emulator's response answers, if it was one. */
+export const tokenCallOf = (response: Response): ContractCall | undefined =>
+  tokenCalls.get(response);
+
 const toResponse = ({ statusCode, headers, body }: ContractResponse): Response => {
   const payload =
     body === undefined || NULL_BODY_STATUSES.has(statusCode)
@@ -801,7 +808,12 @@ export const createEmulatorFetch = ({
     let response: ContractResponse | undefined;
     try {
       response = await handle(request, (call) => recorded.push(call));
-      return toResponse(response);
+      const answer = toResponse(response);
+      const tokenCall = recorded.find(({ token }) => token);
+      if (tokenCall) {
+        tokenCalls.set(answer, tokenCall);
+      }
+      return answer;
     } finally {
       keep(recorded, input, response && captureExchange?.(request, withoutNullBody(response)));
     }
