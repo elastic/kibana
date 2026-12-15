@@ -267,7 +267,7 @@ const assertAiIndexAcceptsAutomation = (
 
 /**
  * Manages the AI index registry stored in the hidden
- * `.contextengine-ai-indices` system index. Reads and writes go through the
+ * `.context-engine-ai-indices` system index. Reads and writes go through the
  * internal user; access is enforced at the API layer.
  */
 export class AiIndexService {
@@ -275,20 +275,45 @@ export class AiIndexService {
   private readonly storageClient: AiIndexStorageClient;
   private readonly managedBootstrap?: AiIndexManagedBootstrap;
   private readonly logger: Logger;
+  private readonly migrateLegacy?: () => Promise<void>;
+  private legacyMigration?: Promise<void>;
 
   constructor({
     esClient,
     logger,
     managedBootstrap,
+    migrateLegacy,
   }: {
     esClient: ElasticsearchClient;
     logger: Logger;
     managedBootstrap?: AiIndexManagedBootstrap;
+    migrateLegacy?: () => Promise<void>;
   }) {
     this.esClient = esClient;
     this.storageClient = createAiIndexStorageClient({ esClient, logger });
     this.managedBootstrap = managedBootstrap;
     this.logger = logger;
+    this.migrateLegacy = migrateLegacy;
+    this.ensureLegacyMigrated().catch(() => {});
+  }
+
+  // Registry access waits on this; a failed attempt is retried on the next call.
+  private ensureLegacyMigrated(): Promise<void> {
+    if (!this.migrateLegacy) {
+      return Promise.resolve();
+    }
+    if (!this.legacyMigration) {
+      this.legacyMigration = this.migrateLegacy().catch((err) => {
+        this.legacyMigration = undefined;
+        this.logger.error(
+          `Failed to migrate the legacy AI index registry: ${
+            err instanceof Error ? err.message : String(err)
+          }`
+        );
+        throw err;
+      });
+    }
+    return this.legacyMigration;
   }
 
   /** Creates a new AI index. Duplicate ids throw {@link AiIndexAlreadyExistsError}. */
@@ -577,6 +602,7 @@ export class AiIndexService {
 
   /** Every AI index in the space with the attachment periods of its workflow automations, for spend attribution. */
   async listSpendTargets(spaceId: string): Promise<AiIndexSpendTarget[]> {
+    await this.ensureLegacyMigrated();
     const response = await this.storageClient.search({
       size: MAX_AI_INDICES,
       track_total_hits: false,
@@ -716,10 +742,18 @@ export class AiIndexService {
 
   async list(spaceId: string): Promise<AiIndexItem[]> {
     const items = await this.searchSpace(spaceId);
-    const missingManagedIds =
-      this.managedBootstrap
-        ?.getManagedIds()
-        .filter((id) => !items.some((item) => item.id === id)) ?? [];
+    const managedIds = this.managedBootstrap?.getManagedIds() ?? [];
+    if (managedIds.length === 0) {
+      return items;
+    }
+
+    // A full window means `searchSpace` may have cut off managed ids that sort past the cap, so
+    // their absence from it says nothing about whether they exist.
+    const presentIds =
+      items.length < MAX_AI_INDICES
+        ? new Set(items.map(({ id }) => id))
+        : await this.findExistingManagedIds(managedIds, spaceId);
+    const missingManagedIds = managedIds.filter((id) => !presentIds.has(id));
     if (missingManagedIds.length === 0) {
       return items;
     }
@@ -765,6 +799,7 @@ export class AiIndexService {
   }
 
   private async searchSpace(spaceId: string): Promise<AiIndexItem[]> {
+    await this.ensureLegacyMigrated();
     const response = await this.storageClient.search({
       size: MAX_AI_INDICES,
       track_total_hits: false,
@@ -779,6 +814,36 @@ export class AiIndexService {
       }
       return [this.toItem(toAiIndexDocument(hit._source, hit._id))];
     });
+  }
+
+  /**
+   * Managed ids that already hold a document in the space. A failed lookup reports every id
+   * present, leaving repair to `get` or to the next list.
+   */
+  private async findExistingManagedIds(
+    managedIds: string[],
+    spaceId: string
+  ): Promise<Set<string>> {
+    try {
+      const response = await this.storageClient.search({
+        size: managedIds.length,
+        track_total_hits: false,
+        _source: ['id'],
+        query: {
+          bool: { filter: [createSpaceDslFilter(spaceId), { terms: { id: managedIds } }] },
+        },
+      });
+      return new Set(
+        response.hits.hits.flatMap((hit) => (hit._source?.id ? [hit._source.id] : []))
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to resolve managed AI indices in space '${spaceId}': ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return new Set(managedIds);
+    }
   }
 
   /** Managed documents are resolved against their registration on read; user-owned ones are returned as stored. */
@@ -801,6 +866,7 @@ export class AiIndexService {
       }
     | undefined
   > {
+    await this.ensureLegacyMigrated();
     const response = await this.storageClient.search({
       size: 1,
       track_total_hits: false,

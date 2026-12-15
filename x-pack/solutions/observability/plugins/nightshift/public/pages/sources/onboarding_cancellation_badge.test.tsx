@@ -7,7 +7,10 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { OnboardingCancellationBadge } from './onboarding_cancellation_badge';
+import {
+  getCancellationBadgeColor,
+  OnboardingCancellationBadge,
+} from './onboarding_cancellation_badge';
 
 jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({ services: { uiSettings: { get: () => 'YYYY-MM-DD' } } }),
@@ -20,3 +23,12 @@ it.each([undefined, { code: 'future_code' }])(
     expect(screen.getByText('Canceled')).toBeInTheDocument();
   }
 );
+
+it.each([
+  { code: 'invalid_query', expectedColor: 'warning' },
+  { code: 'no_documents', expectedColor: 'hollow' },
+  { code: undefined, expectedColor: 'hollow' },
+  { code: 'future_code', expectedColor: 'hollow' },
+])('maps $code to $expectedColor', ({ code, expectedColor }) => {
+  expect(getCancellationBadgeColor(code)).toBe(expectedColor);
+});

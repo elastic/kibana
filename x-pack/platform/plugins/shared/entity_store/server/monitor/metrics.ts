@@ -284,6 +284,39 @@ export const entityStoreMetrics = {
     valueType: ValueType.INT,
   }),
 
+  extractionRowsContentChanged: counter<ExtractionAttributes>(
+    m('extraction.rows.content_changed'),
+    {
+      description:
+        'Extraction rows that are new or whose content differs from the stored entity, so they are written in full. Recorded only while the experimental change detection is enabled',
+      unit: '{row}',
+      valueType: ValueType.INT,
+    }
+  ),
+
+  extractionRowsUnchanged: counter<ExtractionAttributes>(m('extraction.rows.unchanged'), {
+    description: 'Extraction rows identical to the stored entity, with nothing newer. Not written',
+    unit: '{row}',
+    valueType: ValueType.INT,
+  }),
+
+  extractionRowsUnchangedWithinWindow: counter<ExtractionAttributes>(
+    m('extraction.rows.unchanged_within_window'),
+    {
+      description:
+        'Extraction rows identical to the stored entity apart from timestamps newer by less than the staleness window. Not written: the stored last_seen may lag by up to the window',
+      unit: '{row}',
+      valueType: ValueType.INT,
+    }
+  ),
+
+  extractionRowsTimestampOnly: counter<ExtractionAttributes>(m('extraction.rows.timestamp_only'), {
+    description:
+      'Extraction rows identical to the stored entity apart from timestamps newer by the staleness window or more. Sent as a timestamp-only update in the same bulk as the full writes',
+    unit: '{row}',
+    valueType: ValueType.INT,
+  }),
+
   extractionBulkDropped: counter<ExtractionAttributes>(m('extraction.bulk.dropped'), {
     description:
       'Entity documents rejected by the ES bulk API during ingest (mapping error, version conflict, etc.)',
@@ -300,11 +333,23 @@ export const entityStoreMetrics = {
   }),
 
   extractionIngestDurationMs: histogram<ExtractionAttributes>(m('extraction.ingest.duration_ms'), {
-    description: 'Duration of each ingestEntities bulk write call',
+    description:
+      'Duration of each ingestEntities bulk write call, one per entity page. It does not include the refresh, which runs once per slice and is in extraction.ingest.refresh.duration_ms',
     unit: 'ms',
     valueType: ValueType.DOUBLE,
     advice: { explicitBucketBoundaries: DURATION_MS_BOUNDARIES },
   }),
+
+  extractionIngestRefreshDurationMs: histogram<ExtractionAttributes>(
+    m('extraction.ingest.refresh.duration_ms'),
+    {
+      description:
+        'Duration of the refresh of the latest index at the end of a log slice, so the next slice can read what this slice wrote',
+      unit: 'ms',
+      valueType: ValueType.DOUBLE,
+      advice: { explicitBucketBoundaries: DURATION_MS_BOUNDARIES },
+    }
+  ),
 
   extractionProbeQueryDurationMs: histogram<ExtractionAttributes>(
     m('extraction.probe_query.duration_ms'),

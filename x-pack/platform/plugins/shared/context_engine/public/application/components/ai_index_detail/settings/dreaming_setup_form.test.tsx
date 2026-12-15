@@ -115,7 +115,7 @@ describe('DreamingSetupForm', () => {
       expect(onApply).toHaveBeenCalledWith(
         expect.objectContaining({
           facts: [{ type: 'solution' }],
-          entities: null,
+          entities: { nodes: [{ type: 'issue' }] },
           instructions: 'Acme support.',
         })
       )

@@ -1635,6 +1635,72 @@ describe('UnifiedDataTable', () => {
     );
 
     it(
+      'should render a custom comparison grid body when provided',
+      async () => {
+        await renderDataTable({
+          enableComparisonMode: true,
+          renderCustomComparisonGridBody: () => (
+            <div data-test-subj="test-custom-comparison-grid-body" />
+          ),
+        });
+
+        await goToComparisonMode();
+
+        expect(screen.getByTestId('test-custom-comparison-grid-body')).toBeInTheDocument();
+      },
+      EXTENDED_JEST_TIMEOUT
+    );
+
+    it(
+      'should decorate the comparison toolbar when provided',
+      async () => {
+        await renderDataTable({
+          enableComparisonMode: true,
+          renderCustomComparisonToolbar: ({ toolbar }) => (
+            <div data-test-subj="test-decorated-comparison-toolbar">{toolbar}</div>
+          ),
+        });
+
+        await goToComparisonMode();
+
+        expect(screen.getByTestId('test-decorated-comparison-toolbar')).toContainElement(
+          screen.getByTestId('unifiedDataTableComparisonDisplay')
+        );
+      },
+      EXTENDED_JEST_TIMEOUT
+    );
+
+    it(
+      'should stay in full screen when entering and exiting comparison mode',
+      async () => {
+        const onFullScreenChange = jest.fn();
+        await renderDataTable({ enableComparisonMode: true, onFullScreenChange });
+
+        await userEvent.click(screen.getByTestId('dataGridFullScreenButton'));
+        expect(onFullScreenChange).toHaveBeenLastCalledWith(true);
+
+        await goToComparisonMode();
+
+        expect(getFullScreenButton()).toHaveAttribute('aria-pressed', 'true');
+        await waitFor(() =>
+          expect(document.body).toHaveClass(UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS)
+        );
+
+        await userEvent.click(screen.getByTestId('unifiedDataTableExitDocumentComparison'));
+        await waitFor(() =>
+          expect(screen.queryByTestId('unifiedDataTableCompareDocuments')).not.toBeInTheDocument()
+        );
+
+        expect(getFullScreenButton()).toHaveAttribute('aria-pressed', 'true');
+        expect(onFullScreenChange).toHaveBeenCalledTimes(1);
+        await waitFor(() =>
+          expect(document.body).toHaveClass(UNIFIED_DATA_TABLE_FULL_SCREEN_CLASS)
+        );
+      },
+      EXTENDED_JEST_TIMEOUT
+    );
+
+    it(
       'should show full screen button if showFullScreenButton is true',
       async () => {
         await renderDataTable({ enableComparisonMode: true, showFullScreenButton: true });

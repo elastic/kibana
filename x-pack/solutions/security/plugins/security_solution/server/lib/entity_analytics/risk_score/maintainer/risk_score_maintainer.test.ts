@@ -14,7 +14,10 @@ import { scoreBaseEntities } from './steps/score_base_entities';
 import { runResolutionScoringStep } from './steps/run_resolution_scoring_step';
 import { resetToZero } from './steps/reset_to_zero';
 import { fetchWatchlistConfigs } from './utils/fetch_watchlist_configs';
-import { RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT } from '../../../telemetry/event_based/events';
+import {
+  RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT,
+  RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT,
+} from '../../../telemetry/event_based/events';
 
 jest.mock('../risk_score_data_client');
 jest.mock('../configuration/saved_object_configuration');
@@ -108,6 +111,10 @@ describe('createRiskScoreMaintainer run', () => {
     jest.mocked(runResolutionScoringStep).mockResolvedValue({
       ...summary,
       skippedReason: undefined,
+      resolutionCounts: {
+        resolutionTargetsCount: 5,
+        resolutionAliasesCount: 14,
+      },
     } as Awaited<ReturnType<typeof runResolutionScoringStep>>);
     jest.mocked(resetToZero).mockImplementation(async () => {
       callOrder.push('resetToZero');
@@ -184,6 +191,65 @@ describe('createRiskScoreMaintainer run', () => {
       })
     );
     expect(resetToZero).toHaveBeenCalledWith(expect.objectContaining({ skipResolution: true }));
+  });
+
+  it('correlates run, stage, and performance telemetry and forwards resolution counts', async () => {
+    await runMaintainer();
+
+    const { calculationRunId } = jest.mocked(scoreBaseEntities).mock.calls[0][0];
+    expect(reportEvent).toHaveBeenCalledWith(
+      RISK_SCORE_MAINTAINER_STAGE_SUMMARY_EVENT.eventType,
+      expect.objectContaining({
+        calculationRunId,
+        entityType: 'host',
+        stage: 'phase1_base_scoring',
+      })
+    );
+    expect(reportEvent).toHaveBeenCalledWith(
+      RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType,
+      expect.objectContaining({
+        calculationRunId,
+        entityType: 'host',
+        totalWallTimeMs: expect.any(Number),
+        resolutionTargetsCount: 5,
+        resolutionAliasesCount: 14,
+      })
+    );
+    expect(reportEvent).toHaveBeenCalledWith(
+      'risk_score_maintainer_performance',
+      expect.objectContaining({ calculationRunId, entityType: 'host' })
+    );
+  });
+
+  it('includes pre-scoring initialization and config loading in totalWallTimeMs', async () => {
+    let now = 10_000;
+    const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    jest.mocked(getConfiguration).mockImplementation(async () => {
+      now += 400;
+      return {
+        identifierType: 'host',
+        dataViewId: 'security-solution-default',
+      } as Awaited<ReturnType<typeof getConfiguration>>;
+    });
+    jest.mocked(scoreBaseEntities).mockImplementation(async () => {
+      now += 100;
+      return summary;
+    });
+
+    try {
+      await runMaintainer();
+    } finally {
+      nowSpy.mockRestore();
+    }
+
+    expect(reportEvent).toHaveBeenCalledWith(
+      RISK_SCORE_MAINTAINER_RUN_SUMMARY_EVENT.eventType,
+      expect.objectContaining({
+        entityType: 'host',
+        durationMs: 100,
+        totalWallTimeMs: 500,
+      })
+    );
   });
 
   it('skips the entity store refresh when the run is aborted after the base stage', async () => {

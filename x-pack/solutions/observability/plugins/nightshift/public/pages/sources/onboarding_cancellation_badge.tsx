@@ -7,7 +7,10 @@
 
 import { EuiBadge, EuiSpacer, EuiToolTip } from '@elastic/eui';
 import { FormattedRelative } from '@kbn/i18n-react';
-import type { SignificantEventsWorkflowCancellation } from '@kbn/significant-events-schema';
+import type {
+  OnboardingBlockerCode,
+  SignificantEventsWorkflowCancellation,
+} from '@kbn/significant-events-schema';
 import React from 'react';
 import { formatTimestamp } from '../../common/format_timestamp';
 import { useKibana } from '../../hooks/use_kibana';
@@ -18,6 +21,21 @@ interface OnboardingCancellationBadgeProps {
   finishedAt?: string;
 }
 
+type CancellationBadgeColor = 'warning' | 'hollow';
+
+const BADGE_COLOR_BY_CODE: Readonly<Record<OnboardingBlockerCode, CancellationBadgeColor>> = {
+  invalid_query: 'warning',
+  invalid_timestamp: 'warning',
+  index_not_found: 'warning',
+  no_documents: 'hollow',
+  no_recent_documents: 'hollow',
+};
+
+export const getCancellationBadgeColor = (code?: string): CancellationBadgeColor =>
+  code && Object.hasOwn(BADGE_COLOR_BY_CODE, code)
+    ? BADGE_COLOR_BY_CODE[code as OnboardingBlockerCode]
+    : 'hollow';
+
 export const OnboardingCancellationBadge = ({
   cancellation,
   finishedAt,
@@ -25,7 +43,7 @@ export const OnboardingCancellationBadge = ({
   const dateFormat = useKibana().services.uiSettings.get<string>('dateFormat');
   const reason = cancellation?.reason;
   const label = getOnboardingCancellationLabel(cancellation?.code);
-  const color = cancellation ? 'warning' : 'hollow';
+  const color = getCancellationBadgeColor(cancellation?.code);
   if (!reason && !finishedAt) {
     return <EuiBadge color={color}>{label}</EuiBadge>;
   }

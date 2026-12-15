@@ -9,9 +9,12 @@ import type { Client } from '@elastic/elasticsearch';
 
 import type { ScoutTestConfig } from '@kbn/scout';
 
-import { createSystemIndicesEsClient, SYSTEM_INDICES_HEADERS } from './system_indices_es_client';
 import { ES_SERVICE_ACCOUNT_TOKEN_NAME } from '../../../../common/service_accounts';
 import { SERVICE_ACCOUNT_CREDENTIAL_TYPE } from '../../../../server/service_accounts/credentials';
+import {
+  createSystemIndicesEsClient,
+  SYSTEM_INDICES_HEADERS,
+} from '../../../scout/api/fixtures/system_indices_es_client';
 
 /** Alias of the main saved objects index, which the credential type lands in. */
 const KIBANA_INDEX = '.kibana';
