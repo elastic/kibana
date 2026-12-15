@@ -411,6 +411,7 @@ export const CustomYaraSignaturesForm = memo<ArtifactFormComponentProps>(
       [
         disabled,
         getTestId,
+        handleOnSignatureBlur,
         handleOnSignatureChange,
         handleSignatureEditorDidMount,
         handleSignatureEditorResize,
