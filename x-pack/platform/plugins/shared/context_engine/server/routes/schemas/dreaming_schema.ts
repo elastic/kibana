@@ -9,8 +9,12 @@ import { schema } from '@kbn/config-schema';
 import {
   DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION,
   DEFAULT_MAINTENANCE_INTERVAL,
+  DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT,
+  DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT,
   DEFAULT_MAINTENANCE_NEIGHBORS,
   DEFAULT_MAINTENANCE_SWEEP_SIZE,
+  MIN_MAINTENANCE_BATCH_REMOVALS,
+  MIN_MAINTENANCE_STALE_REMOVALS,
   DREAMING_TYPE_PATTERN,
   MAINTENANCE_CONFLICT_RESOLUTIONS,
   MAINTENANCE_MODES,
@@ -130,6 +134,26 @@ const maintenanceSchema = schema.object(
           },
         }
       )
+    ),
+    max_stale_removals_percent: schema.maybe(
+      schema.number({
+        min: 1,
+        max: 100,
+        validate: validateWholeNumber,
+        meta: {
+          description: `The percent of the facts and entities one run may remove because all their memories were deleted, and at least ${MIN_MAINTENANCE_STALE_REMOVALS}. The rest wait for later runs. Defaults to ${DEFAULT_MAINTENANCE_MAX_STALE_REMOVALS_PERCENT}.`,
+        },
+      })
+    ),
+    max_model_removals_percent: schema.maybe(
+      schema.number({
+        min: 1,
+        max: 100,
+        validate: validateWholeNumber,
+        meta: {
+          description: `The percent of the reviewed items the model may remove in one run, as duplicates or conflicts, and at least ${MIN_MAINTENANCE_BATCH_REMOVALS}. Over it, the run makes none of the model's changes. Defaults to ${DEFAULT_MAINTENANCE_MAX_MODEL_REMOVALS_PERCENT}.`,
+        },
+      })
     ),
   },
   {
