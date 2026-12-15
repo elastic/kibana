@@ -73,7 +73,7 @@ describe('useDreamingSetupDraft', () => {
     expect(result.current.selectedId).toBe('customer_support');
     expect(result.current.isCustom).toBe(false);
     expect(result.current.summary).toBe('Customer support knowledge base.');
-    expect(result.current.draft).toEqual(draftOf(SUPPORT.dreaming, { entitiesEnabled: false }));
+    expect(result.current.draft).toEqual(draftOf(SUPPORT.dreaming));
     expect(result.current.canApply).toBe(true);
   });
 
@@ -91,7 +91,7 @@ describe('useDreamingSetupDraft', () => {
 
     expect(result.current.selectedId).toBe('legal_assistant');
     expect(result.current.summary).toBe('Legal knowledge.');
-    expect(result.current.draft).toEqual(draftOf(LEGAL.dreaming, { entitiesEnabled: false }));
+    expect(result.current.draft).toEqual(draftOf(LEGAL.dreaming));
   });
 
   it('uses an empty draft and summary for Custom', () => {
@@ -117,7 +117,7 @@ describe('useDreamingSetupDraft', () => {
     expect(result.current.buildConfig()).toEqual({
       instructions: 'Acme customer support knowledge base.\n\nRecord confirmed fixes.',
       facts: SUPPORT.dreaming.facts,
-      entities: null,
+      entities: SUPPORT.dreaming.entities,
       relationships: [],
     });
   });
@@ -184,7 +184,7 @@ describe('useDreamingSetupDraft', () => {
       result.current.select('legal_assistant');
     });
 
-    expect(result.current.draft).toEqual(draftOf(LEGAL.dreaming, { entitiesEnabled: false }));
+    expect(result.current.draft).toEqual(draftOf(LEGAL.dreaming));
   });
 
   it('returns undefined config while templates are loading', () => {

@@ -34,7 +34,7 @@ describe('AttachButton', () => {
   it('is named for screen readers', () => {
     renderButton();
 
-    expect(screen.getByTestId(BUTTON)).toHaveAccessibleName('Attach images');
+    expect(screen.getByTestId(BUTTON)).toHaveAccessibleName('Attach files');
   });
 
   it('opens the file picker, which takes several images', () => {

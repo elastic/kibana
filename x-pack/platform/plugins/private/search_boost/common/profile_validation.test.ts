@@ -56,6 +56,13 @@ describe('validateMinBoost', () => {
     }
   );
 
+  it('asks for the single allowed value when the limits are fixed', () => {
+    expect(validateMinBoost(2, { minBoost: 1, maxBoost: 1 })).toEqual({
+      code: 'outOfRange',
+      message: 'Boost must be 1.',
+    });
+  });
+
   it('formats the limits in the message', () => {
     expect(validateMinBoost(6000, ELASTICSEARCH_LIMITS)?.message).toBe(
       'Enter a value from 0 to 5,000.'
