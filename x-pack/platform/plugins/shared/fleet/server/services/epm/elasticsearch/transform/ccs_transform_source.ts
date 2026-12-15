@@ -11,7 +11,7 @@ import { isNonLocalIndexName } from '@kbn/es-query';
 import { FLEET_ENDPOINT_PACKAGE } from '../../../../../common/constants';
 import { TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY } from '../../../../../common/services/transform_remote_source';
 import { appContextService } from '../../../app_context';
-import { isPackageUsingRemoteElasticsearchOutput } from '../../../agent_policies/outputs_helpers';
+import { agentPolicyService } from '../../../agent_policy';
 
 // The only transform that ships a cross-cluster (`*:`) source today is Elastic Defend's
 // `metadata_united`. The strip below is scoped to it by package and name to keep the blast
@@ -38,7 +38,7 @@ const shouldKeepRemoteSources = async (
   logger: Logger
 ): Promise<boolean> => {
   try {
-    return await isPackageUsingRemoteElasticsearchOutput(FLEET_ENDPOINT_PACKAGE);
+    return await agentPolicyService.isPackageUsingRemoteElasticsearchOutput(FLEET_ENDPOINT_PACKAGE);
   } catch (error) {
     logger.warn(
       `Failed to check whether an Elastic Defend policy uses a remote Elasticsearch output; removing cross-cluster source indices from transform [${transform.installationName}]: ${error}`

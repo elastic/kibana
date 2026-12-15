@@ -9,18 +9,14 @@ import { loggerMock } from '@kbn/logging-mocks';
 
 import { appContextService } from '../../../app_context';
 import { createAppContextStartContractMock } from '../../../../mocks';
-import { isPackageUsingRemoteElasticsearchOutput } from '../../../agent_policies/outputs_helpers';
+import { agentPolicyService } from '../../../agent_policy';
 
 import { removeUnusedRemoteClusterSourceIndices } from './ccs_transform_source';
 
-jest.mock('../../../agent_policies/outputs_helpers', () => ({
-  isPackageUsingRemoteElasticsearchOutput: jest.fn(),
-}));
-
-const isPackageUsingRemoteElasticsearchOutputMock =
-  isPackageUsingRemoteElasticsearchOutput as jest.MockedFunction<
-    typeof isPackageUsingRemoteElasticsearchOutput
-  >;
+const isPackageUsingRemoteElasticsearchOutputMock = jest.spyOn(
+  agentPolicyService,
+  'isPackageUsingRemoteElasticsearchOutput'
+);
 
 describe('removeUnusedRemoteClusterSourceIndices', () => {
   type TransformArg = Parameters<typeof removeUnusedRemoteClusterSourceIndices>[0];

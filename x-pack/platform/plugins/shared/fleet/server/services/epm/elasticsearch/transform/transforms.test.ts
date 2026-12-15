@@ -27,13 +27,13 @@ import { createAppContextStartContractMock } from '../../../../mocks';
 import type { InstallSource, PackageInstallContext } from '../../../../../common/types';
 import { FleetUnauthorizedError } from '../../../../errors';
 
-import { isPackageUsingRemoteElasticsearchOutput } from '../../../agent_policies/outputs_helpers';
+import { agentPolicyService } from '../../../agent_policy';
 
 import { installTransforms } from './install';
 
-jest.mock('../../../agent_policies/outputs_helpers', () => ({
-  isPackageUsingRemoteElasticsearchOutput: jest.fn().mockResolvedValue(false),
-}));
+const isPackageUsingRemoteElasticsearchOutputMock = jest
+  .spyOn(agentPolicyService, 'isPackageUsingRemoteElasticsearchOutput')
+  .mockResolvedValue(false);
 
 jest.mock('../../packages/get', () => {
   return { getInstallation: jest.fn(), getInstallationObject: jest.fn() };
@@ -1984,11 +1984,7 @@ describe('installTransforms - cross-cluster source indices', () => {
 
   it('keeps the `*:` source on stateful when a Defend policy uses a remote ES output (legacy json path)', async () => {
     appContextService.start(createAppContextStartContractMock());
-    (
-      isPackageUsingRemoteElasticsearchOutput as jest.MockedFunction<
-        typeof isPackageUsingRemoteElasticsearchOutput
-      >
-    ).mockResolvedValueOnce(true);
+    isPackageUsingRemoteElasticsearchOutputMock.mockResolvedValueOnce(true);
 
     await installLegacyEndpointTransform();
 
@@ -2003,11 +1999,7 @@ describe('installTransforms - cross-cluster source indices', () => {
 
   it('strips the `*:` source on stateful when no Defend policy uses a remote ES output (legacy json path)', async () => {
     appContextService.start(createAppContextStartContractMock());
-    (
-      isPackageUsingRemoteElasticsearchOutput as jest.MockedFunction<
-        typeof isPackageUsingRemoteElasticsearchOutput
-      >
-    ).mockResolvedValueOnce(false);
+    isPackageUsingRemoteElasticsearchOutputMock.mockResolvedValueOnce(false);
 
     await installLegacyEndpointTransform();
 
