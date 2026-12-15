@@ -72,7 +72,8 @@ export function DraggableDimensionButton({
 
   let getDropProps;
 
-  if (dragging) {
+  // A read-only dimension takes no drops: nothing can replace, swap or combine with it
+  if (dragging && !group.isReadOnly) {
     if (!layerDatasource) {
       getDropProps = activeVisualization.getDropProps;
     } else if (
@@ -153,6 +154,7 @@ export function DraggableDimensionButton({
       `}
     >
       <Draggable
+        isDisabled={group.isReadOnly}
         dragType={isOperation(dragging) ? 'move' : 'copy'}
         order={order}
         reorderableGroup={reorderableGroup.length > 1 ? reorderableGroup : undefined}

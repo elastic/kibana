@@ -17,6 +17,7 @@ import {
   ON_OPEN_PANEL_MENU,
   ADD_PANEL_TRIGGER,
   ALERT_RULE_TRIGGER,
+  ANNOTATION_CLICK_TRIGGER,
   VISUALIZE_FIELD_TRIGGER,
   VISUALIZE_GEO_FIELD_TRIGGER,
   CONTROL_HOVER_TRIGGER_ID,
@@ -129,6 +130,15 @@ export const triggers: { [key: string]: Trigger } = {
     }),
     description: i18n.translate('uiActions.triggers.dashboard.alertRule.description', {
       defaultMessage: 'Create an alert rule from this dashboard panel',
+    }),
+  },
+  [ANNOTATION_CLICK_TRIGGER]: {
+    id: ANNOTATION_CLICK_TRIGGER,
+    title: i18n.translate('uiActions.triggers.annotationClick.title', {
+      defaultMessage: 'Annotation click',
+    }),
+    description: i18n.translate('uiActions.triggers.annotationClick.description', {
+      defaultMessage: 'A click on an event annotation marker or range in a chart',
     }),
   },
   [VISUALIZE_FIELD_TRIGGER]: {

@@ -80,6 +80,7 @@
     "@kbn/es-query",
     "@kbn/deeplinks-workflows",
     "@kbn/lens-plugin",
+    "@kbn/lens-common",
     "@kbn/core-security-server-mocks",
     "@kbn/kql",
     "@kbn/scout",

@@ -193,8 +193,12 @@ export const annotationLayerHasUnsavedChanges = (layer: XYAnnotationLayerConfig)
     'annotations' | 'ignoreGlobalFilters' | 'indexPatternId'
   >;
 
+  // A layer narrowed by its group owner's controls draws annotations resolved from the group,
+  // not edited ones: they never count as changes
+  const annotationsAreResolved = layer.annotationGroupParams !== undefined;
+
   const currentConfig: PropsToCompare = {
-    annotations: layer.annotations,
+    annotations: annotationsAreResolved ? layer.__lastSaved.annotations : layer.annotations,
     ignoreGlobalFilters: layer.ignoreGlobalFilters,
     indexPatternId: layer.indexPatternId,
   };

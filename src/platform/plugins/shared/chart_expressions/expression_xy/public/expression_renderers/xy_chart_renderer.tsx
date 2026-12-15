@@ -19,7 +19,7 @@ import {
 } from '@kbn/ebt-tools';
 import type { PaletteRegistry } from '@kbn/coloring';
 import type { PersistedState } from '@kbn/visualizations-common';
-import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
+import type { ChartsPluginStart, RenderAnnotationTooltip } from '@kbn/charts-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { EventAnnotationServiceType } from '@kbn/event-annotation-plugin/public';
 import type {
@@ -62,6 +62,8 @@ export interface GetStartDeps {
   paletteService: PaletteRegistry;
   timeZone: string;
   eventAnnotationService: EventAnnotationServiceType;
+  /** Draws annotation hovers a plugin registered a renderer for. */
+  renderAnnotationTooltip?: RenderAnnotationTooltip;
   usageCollection?: UsageCollectionStart;
   timeFormat: string;
   startServices: StartServices;
@@ -303,6 +305,7 @@ export const getXyChartRenderer = ({
             timeZone={deps.timeZone}
             timeFormat={deps.timeFormat}
             eventAnnotationService={deps.eventAnnotationService}
+            renderAnnotationTooltip={deps.renderAnnotationTooltip}
             minInterval={calculateMinInterval(deps.data.datatableUtilities, config)}
             interactive={handlers.isInteractive()}
             onClickValue={onClickValue}

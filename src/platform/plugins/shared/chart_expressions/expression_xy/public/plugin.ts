@@ -78,7 +78,7 @@ export class ExpressionXyPlugin {
         usageCollection,
         fieldFormats,
         eventAnnotation,
-        charts: { activeCursor, theme, palettes },
+        charts: { activeCursor, theme, palettes, annotationTooltips },
       } = deps;
 
       const paletteService = await palettes.getPalettes();
@@ -95,6 +95,7 @@ export class ExpressionXyPlugin {
         activeCursor,
         paletteService,
         eventAnnotationService,
+        renderAnnotationTooltip: annotationTooltips.render,
         timeZone: getTimeZone(core.uiSettings),
         timeFormat: core.uiSettings.get('dateFormat'),
         startServices: coreStart,

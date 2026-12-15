@@ -290,7 +290,10 @@ export const applyFilterState = (query: ComposerQuery, filterState: EpisodesFilt
 export type EpisodesBaseFilterState = Pick<
   EpisodesFilterState,
   'queryString' | 'ruleId' | 'groupHash'
->;
+> & {
+  /** Only these rules' episodes, such as the rules shown on a chart. An empty list matches none. */
+  ruleIds?: readonly string[] | null;
+};
 
 /**
  * Builds an ES|QL query that aggregates episode data from `.rule-events` and
@@ -320,6 +323,15 @@ export const buildEpisodesBaseQuery = (
   }
   if (filterState?.groupHash) {
     query.where`group_hash == ${filterState.groupHash}`;
+  }
+  if (filterState?.ruleIds) {
+    if (filterState.ruleIds.length === 0) {
+      query.pipe('WHERE false');
+    } else {
+      const inList = filterState.ruleIds.map((id) => escapeStringValue(id)).join(', ');
+      // Both the events' nested `rule.id` and the actions' flat `rule_id`, as for `ruleId`
+      query.pipe(`WHERE rule.id IN (${inList}) OR rule_id IN (${inList})`);
+    }
   }
 
   query.where`type == "alert" OR action_type IN ("snooze", "unsnooze", "tag", "ack", "unack", "assign")`;

@@ -25,8 +25,11 @@ export function LoadAnnotationLibraryFlyout({
   setLoadLibraryFlyoutVisible,
   addLayer,
   isInlineEditing,
+  hideQueryAnnotationGroups = false,
 }: {
   isLoadLibraryVisible: boolean;
+  /** ES|QL charts have no data view, so they can't use groups with query annotations. */
+  hideQueryAnnotationGroups?: boolean;
   setLoadLibraryFlyoutVisible: (visible: boolean) => void;
   eventAnnotationService: EventAnnotationServiceType;
   addLayer: (argument?: ExtraAppendLayerArg) => void;
@@ -82,11 +85,13 @@ export function LoadAnnotationLibraryFlyout({
         `}
       >
         <EventAnnotationGroupSavedObjectFinder
+          hideQueryAnnotationGroups={hideQueryAnnotationGroups}
           onChoose={({ id }) => {
-            loadAnnotationGroup(id).then((loadedGroup) => {
-              addLayer({ ...loadedGroup, annotationGroupId: id });
-              setLoadLibraryFlyoutVisible(false);
-            });
+            loadAnnotationGroup(id)
+              .then((loadedGroup) => {
+                addLayer({ ...loadedGroup, annotationGroupId: id });
+              })
+              .finally(() => setLoadLibraryFlyoutVisible(false));
           }}
           onCreateNew={() => {
             addLayer();

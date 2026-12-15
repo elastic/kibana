@@ -114,7 +114,7 @@ const toAnnotationRows = ({
       type: endTime ? 'range' : 'point',
       time,
       ...(endTime
-        ? { endTime, outside: annotation.outside }
+        ? { endTime, outside: annotation.outside, hideTooltip: annotation.hideTooltip }
         : {
             icon: annotation.icon,
             lineStyle: annotation.lineStyle,

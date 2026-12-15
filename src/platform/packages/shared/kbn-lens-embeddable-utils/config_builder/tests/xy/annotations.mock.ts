@@ -13,6 +13,7 @@ import type {
   MaxIndexPatternColumn,
   XYByReferenceAnnotationLayerConfig,
   XYPersistedByReferenceAnnotationLayerConfig,
+  XYVisualizationState,
 } from '@kbn/lens-common';
 import type { LensAttributes } from '../../types';
 
@@ -397,3 +398,74 @@ export const runtimeByRefAnnotationXY: LensAttributes = {
     },
   ],
 };
+
+const ANNOTATION_LAYER_REFERENCE = 'xy-visualization-layer-16f0980e-4f7a-43d0-b5aa-e8c75c4cd930';
+
+/** ES|QL point and range annotations as Lens stores them; they carry their own query. */
+export const esqlStateAnnotations = [
+  {
+    id: 'esql-point',
+    type: 'esql',
+    key: { type: 'point_in_time' },
+    label: 'Deployments',
+    query: { esql: 'FROM deployments | KEEP @timestamp, version' },
+    timeColumn: '@timestamp',
+    textColumn: 'version',
+    textVisibility: true,
+    color: '#ff0000',
+    icon: 'flag',
+  },
+  {
+    id: 'esql-range',
+    type: 'esql',
+    key: { type: 'range' },
+    label: 'Maintenance',
+    query: { esql: 'FROM maintenance | KEEP start, end' },
+    timeColumn: 'start',
+    endTimeColumn: 'end',
+    outside: false,
+  },
+];
+
+const withAnnotations = (
+  attributes: LensAttributes,
+  annotations: unknown[],
+  references: LensAttributes['references']
+): LensAttributes => {
+  const visualization = attributes.state.visualization as XYVisualizationState;
+  return {
+    ...attributes,
+    state: {
+      ...attributes.state,
+      visualization: {
+        ...visualization,
+        layers: visualization.layers.map((layer) =>
+          layer.layerType === 'annotations' ? { ...layer, annotations } : layer
+        ),
+      },
+    },
+    references,
+  } as LensAttributes;
+};
+
+/**
+ * A data view chart whose annotation layer holds only ES|QL annotations. The layer needs no data
+ * view, so its `xy-visualization-layer-` reference is not written back and is left out here.
+ */
+export const annotationXYWithEsqlAnnotations: LensAttributes = withAnnotations(
+  annotationXY,
+  esqlStateAnnotations,
+  annotationXY.references.filter(({ name }) => name !== ANNOTATION_LAYER_REFERENCE)
+);
+
+/** A data view chart whose annotation layer mixes a query annotation and ES|QL annotations. */
+export const annotationXYWithMixedAnnotations: LensAttributes = withAnnotations(
+  annotationXY,
+  [
+    ...(annotationXY.state.visualization as XYVisualizationState).layers.flatMap((layer) =>
+      'annotations' in layer ? layer.annotations : []
+    ),
+    ...esqlStateAnnotations,
+  ],
+  annotationXY.references
+);

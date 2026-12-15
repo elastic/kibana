@@ -102,9 +102,19 @@ export interface XYByValueAnnotationLayerConfig {
   };
 }
 
+/** Values of the controls a library group's owner adds to the layers of that group. */
+export type AnnotationGroupParams = Readonly<
+  Record<string, string | number | boolean | readonly string[]>
+>;
+
 export type XYByReferenceAnnotationLayerConfig = XYByValueAnnotationLayerConfig & {
   annotationGroupId: string;
   __lastSaved: EventAnnotationGroupConfig;
+  /**
+   * The layer's choices in the controls the group's owner adds (see `LensAnnotationGroupExtension`).
+   * The layer's annotations are then resolved from the group and these, not taken as saved.
+   */
+  annotationGroupParams?: AnnotationGroupParams;
 };
 
 export type XYAnnotationLayerConfig =

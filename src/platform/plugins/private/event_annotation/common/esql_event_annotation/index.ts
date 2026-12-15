@@ -23,6 +23,7 @@ export type EsqlEventAnnotationArgs = PointStyleProps & {
   textColumn?: string;
   extraColumns?: string[];
   outside?: boolean;
+  hideTooltip?: boolean;
 };
 
 export type EsqlEventAnnotationOutput = EsqlEventAnnotationArgs & {
@@ -53,6 +54,12 @@ export const esqlEventAnnotation: ExpressionFunctionDefinition<
       'isHidden',
     ]),
     outside: manualRangeEventAnnotation.args.outside,
+    hideTooltip: {
+      types: ['boolean'],
+      help: i18n.translate('eventAnnotation.esqlAnnotation.hideTooltipDescription', {
+        defaultMessage: 'Hide the tooltip a range shows on hover',
+      }),
+    },
     query: {
       types: ['string'],
       required: true,

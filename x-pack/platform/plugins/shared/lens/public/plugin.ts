@@ -54,6 +54,7 @@ import {
   type VisualizationMap,
   type LensTopNavMenuEntryGenerator,
   type LensXYOverlayProvider,
+  type LensAnnotationGroupExtension,
   type VisualizeEditorContext,
   type EditorFrameSetup,
   type LensDocument,
@@ -155,6 +156,7 @@ import type { Visualization, LensSerializedState, TypedLensByValueInput, Suggest
 import type { LensEmbeddableStartServices } from './react_embeddable/types';
 import type { EditorFrameServiceValue } from './editor_frame_service/editor_frame_service_context';
 import { setLensBuilder } from './lazy_builder';
+import { registerAnnotationGroupExtension } from './annotation_group_extensions';
 import {
   createXYOverlayProviderRegistry,
   type XYOverlayProviderRegistry,
@@ -240,6 +242,15 @@ export interface LensPublicSetup {
    * @experimental
    */
   registerXYOverlayProvider: (provider: LensXYOverlayProvider) => void;
+  /**
+   * Register controls for the layers that show a library annotation group you own, so each chart
+   * can narrow the group without editing it.
+   *
+   * This API might undergo breaking changes even in minor versions.
+   *
+   * @experimental
+   */
+  registerAnnotationGroupExtension: (extension: LensAnnotationGroupExtension) => void;
 }
 
 export interface LensPublicStart {
@@ -627,6 +638,7 @@ export class LensPlugin {
       registerXYOverlayProvider: (provider: LensXYOverlayProvider) => {
         this.xyOverlayProviderRegistry.register(provider);
       },
+      registerAnnotationGroupExtension,
     };
   }
 

@@ -52,7 +52,11 @@ import type {
   PointEventAnnotationRow,
   ManualRangeEventAnnotationRow,
 } from '@kbn/event-annotation-plugin/common';
-import type { ChartsPluginSetup, ChartsPluginStart } from '@kbn/charts-plugin/public';
+import type {
+  ChartsPluginSetup,
+  ChartsPluginStart,
+  RenderAnnotationTooltip,
+} from '@kbn/charts-plugin/public';
 import { useActiveCursor } from '@kbn/charts-plugin/public';
 import type { ChartSizeSpec } from '@kbn/chart-expressions-common';
 import type { PersistedState } from '@kbn/visualizations-common';
@@ -104,6 +108,7 @@ import {
   getOriginalAxisPosition,
   getMaximumFractionDigits,
   mapAnnotationClickEvents,
+  withLayerIds,
 } from '../helpers';
 import { getXDomain, getXValues, XyEndzones } from './x_domain';
 import { getLegendAction } from './legend_action';
@@ -171,6 +176,8 @@ export type XYChartRenderProps = Omit<XYChartProps, 'canNavigateToLens'> & {
   syncTooltips: boolean;
   syncCursor: boolean;
   eventAnnotationService: EventAnnotationServiceType;
+  /** Draws annotation hovers a plugin registered a renderer for. */
+  renderAnnotationTooltip?: RenderAnnotationTooltip;
   renderComplete: () => void;
   uiState?: PersistedState;
   timeFormat: string;
@@ -242,6 +249,7 @@ export function XYChart({
   timeFormat,
   overrides,
   overlays$,
+  renderAnnotationTooltip,
 }: XYChartRenderProps) {
   const {
     legend,
@@ -503,7 +511,8 @@ export function XYChart({
     annotations?.datatable.columns,
     formatFactory,
     timeFormat,
-    darkMode
+    darkMode,
+    renderAnnotationTooltip
   );
 
   const visualConfigs = [
@@ -753,12 +762,15 @@ export function XYChart({
   };
 
   const annotationClickHandler: AnnotationClickListener = ({ lines, rects }) => {
-    const clickedAnnotations = mapAnnotationClickEvents({
-      lines,
-      rects,
-      groupedLineAnnotations,
-      rangeAnnotations: rangeAnnotations as ManualRangeEventAnnotationRow[],
-    });
+    const clickedAnnotations = withLayerIds(
+      mapAnnotationClickEvents({
+        lines,
+        rects,
+        groupedLineAnnotations,
+        rangeAnnotations: rangeAnnotations as ManualRangeEventAnnotationRow[],
+      }),
+      annotations?.layers
+    );
     if (clickedAnnotations.length === 0) {
       return;
     }
@@ -1173,6 +1185,7 @@ export function XYChart({
                 isBarChart={filteredBarLayers.length > 0}
                 minInterval={minInterval}
                 simpleView={shouldHideDetails}
+                renderAnnotationTooltip={renderAnnotationTooltip}
                 outsideDimension={
                   rangeAnnotations.length && shouldHideDetails
                     ? OUTSIDE_RECT_ANNOTATION_WIDTH_SUGGESTION

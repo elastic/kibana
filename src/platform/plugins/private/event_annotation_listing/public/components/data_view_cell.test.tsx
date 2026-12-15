@@ -63,8 +63,8 @@ describe('DataViewCell', () => {
     expect(screen.getByText('No longer exists')).toBeInTheDocument();
   });
 
-  it('renders the "No longer exists" marker when indexPatternId is also missing', () => {
+  it('renders "None" when the group has no data view', () => {
     renderCell(buildItem({}));
-    expect(screen.getByText('No longer exists')).toBeInTheDocument();
+    expect(screen.getByText('None')).toBeInTheDocument();
   });
 });

@@ -391,14 +391,27 @@ export async function saveUpdatedLinkedAnnotationsToLibrary(
 
   for (let i = 0; i < XYVisualizationState.layers.length; i++) {
     const layer = XYVisualizationState.layers[i];
+    // A group saved without a data view keeps none: the layer then runs on the chart's data view,
+    // which must neither count as a change nor be written into the group.
+    const groupIndexPatternId =
+      '__lastSaved' in layer &&
+      (layer as XYByReferenceAnnotationLayerConfig).__lastSaved.indexPatternId === undefined
+        ? undefined
+        : 'indexPatternId' in layer
+          ? layer.indexPatternId
+          : undefined;
     if (
       'annotationGroupId' in layer &&
       '__lastSaved' in layer &&
+      // A managed group is never written from a chart, even if its layer drifted
+      !(layer as XYByReferenceAnnotationLayerConfig).__lastSaved.managed &&
+      // Nor is a group a layer narrows with its owner's controls: its annotations are resolved
+      (layer as XYByReferenceAnnotationLayerConfig).annotationGroupParams === undefined &&
       !fastIsEqual(
         {
           annotations: layer.annotations,
           ignoreGlobalFilters: layer.ignoreGlobalFilters,
-          indexPatternId: layer.indexPatternId,
+          indexPatternId: groupIndexPatternId,
         },
         {
           annotations: (layer as XYByReferenceAnnotationLayerConfig).__lastSaved.annotations,
@@ -411,7 +424,7 @@ export async function saveUpdatedLinkedAnnotationsToLibrary(
       const refLayer = layer as XYByReferenceAnnotationLayerConfig;
       const groupConfig: EventAnnotationGroupConfig = {
         annotations: refLayer.annotations,
-        indexPatternId: refLayer.indexPatternId,
+        indexPatternId: groupIndexPatternId,
         ignoreGlobalFilters: refLayer.ignoreGlobalFilters,
         title: refLayer.__lastSaved.title,
         description: refLayer.__lastSaved.description,

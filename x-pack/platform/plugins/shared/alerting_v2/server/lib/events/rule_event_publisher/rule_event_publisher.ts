@@ -8,12 +8,17 @@
 import { inject, injectable } from 'inversify';
 import { v4 as uuidv4 } from 'uuid';
 import type { RuleResponse } from '@kbn/alerting-v2-schemas';
+import { DASHBOARD_ARTIFACT_TYPE } from '@kbn/alerting-v2-constants';
 import {
   AlertingDomainEventBusToken,
   type AlertingDomainEvent,
   type AlertingPublisherContext,
 } from '../domain_events';
 import type { EventBus } from '../event_bus';
+import {
+  DASHBOARD_ANNOTATIONS_REMOVAL_REQUESTED_EVENT_TYPE,
+  DASHBOARD_ANNOTATIONS_REQUESTED_EVENT_TYPE,
+} from '../dashboard_annotations_subscriber/events';
 import {
   RULE_CREATED_EVENT_TYPE,
   RULE_DELETED_EVENT_TYPE,
@@ -41,6 +46,22 @@ export interface EventRule {
   templateId?: string;
   prevRule?: RuleResponse;
 }
+
+/** Ids of the dashboards a rule links with `add_alert_annotations` set. */
+const getAnnotatedDashboardIds = (rule: RuleResponse | undefined): Set<string> => {
+  const dashboardIds = new Set<string>();
+  for (const { type, data } of rule?.artifacts ?? []) {
+    const { dashboard_id: dashboardId, add_alert_annotations: addAlertAnnotations } = data;
+    if (
+      type === DASHBOARD_ARTIFACT_TYPE &&
+      addAlertAnnotations === true &&
+      typeof dashboardId === 'string'
+    ) {
+      dashboardIds.add(dashboardId);
+    }
+  }
+  return dashboardIds;
+};
 
 /**
  * Public contract for the rule-lifecycle event publisher.
@@ -102,6 +123,41 @@ export class RuleEventPublisher implements RuleEventPublisherContract {
         type: eventType,
         payload: this.toEventPayload(rule, correlationId),
       });
+      if (eventType === RULE_CREATED_EVENT_TYPE || eventType === RULE_UPDATED_EVENT_TYPE) {
+        this.requestDashboardAnnotations(context, rule);
+      }
+    }
+  }
+
+  /**
+   * Asks for the alert annotations on every linked dashboard artifact that has
+   * `add_alert_annotations` set, and for their removal from the dashboards that had them
+   * before the update and no longer do.
+   */
+  private requestDashboardAnnotations(
+    context: AlertingPublisherContext,
+    { ruleId, spaceId, rule, prevRule }: EventRule
+  ): void {
+    const requested = getAnnotatedDashboardIds(rule);
+    for (const dashboardId of requested) {
+      this.eventBus.publish(
+        {
+          type: DASHBOARD_ANNOTATIONS_REQUESTED_EVENT_TYPE,
+          payload: { ruleId, spaceId, dashboardId },
+        },
+        context
+      );
+    }
+    for (const dashboardId of getAnnotatedDashboardIds(prevRule)) {
+      if (!requested.has(dashboardId)) {
+        this.eventBus.publish(
+          {
+            type: DASHBOARD_ANNOTATIONS_REMOVAL_REQUESTED_EVENT_TYPE,
+            payload: { ruleId, spaceId, dashboardId },
+          },
+          context
+        );
+      }
     }
   }
 

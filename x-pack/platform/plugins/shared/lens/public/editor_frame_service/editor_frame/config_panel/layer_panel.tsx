@@ -797,10 +797,14 @@ export function LayerPanel(props: LayerPanelProps) {
                                     openColumnId: id,
                                   });
                                 }}
-                                onRemoveClick={(id: string) => {
-                                  props.onRemoveDimension({ columnId: id, layerId });
-                                  removeButtonRef(id);
-                                }}
+                                onRemoveClick={
+                                  group.isReadOnly
+                                    ? undefined
+                                    : (id: string) => {
+                                        props.onRemoveDimension({ columnId: id, layerId });
+                                        removeButtonRef(id);
+                                      }
+                                }
                                 message={
                                   firstMessage
                                     ? {
@@ -1031,6 +1035,7 @@ export function LayerPanel(props: LayerPanelProps) {
                       isInlineEditing,
                       esqlVariables,
                       isApproximate,
+                      isReadOnly: openColumnGroup.isReadOnly,
                     }}
                   />
                   {activeVisualization.DimensionEditorAdditionalSectionComponent && (

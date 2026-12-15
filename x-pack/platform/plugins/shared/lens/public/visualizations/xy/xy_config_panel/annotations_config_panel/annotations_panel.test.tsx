@@ -65,7 +65,14 @@ const esqlVariables: ESQLControlVariable[] = [
   { key: 'service', value: 'api', type: ESQLVariableType.VALUES },
 ];
 
-const renderPanel = (variables?: ESQLControlVariable[], projectRouting?: string) => {
+const renderPanel = (
+  variables?: ESQLControlVariable[],
+  projectRouting?: string,
+  {
+    datasourceId = 'textBased',
+    layerOverrides = {},
+  }: { datasourceId?: string; layerOverrides?: Record<string, unknown> } = {}
+) => {
   const state = {
     layers: [
       {
@@ -74,6 +81,7 @@ const renderPanel = (variables?: ESQLControlVariable[], projectRouting?: string)
         indexPatternId: 'logs',
         ignoreGlobalFilters: true,
         annotations: [annotation],
+        ...layerOverrides,
       },
     ],
   } as unknown as XYVisualizationState;
@@ -83,12 +91,12 @@ const renderPanel = (variables?: ESQLControlVariable[], projectRouting?: string)
     layerId: 'annotations',
     accessor: annotation.id,
     frame: {
-      datasourceLayers: { data: { datasourceId: 'textBased' } },
+      datasourceLayers: { data: { datasourceId } },
       absDateRange: { fromDate: '2026-01-01T00:00:00Z', toDate: '2026-01-02T00:00:00Z' },
       dataViews: { indexPatterns: {} },
     },
     datatableUtilities: {},
-    dataViewsService: {},
+    dataViewsService: { getIds: jest.fn().mockResolvedValue([]) },
     esqlVariables: variables,
   } as unknown as React.ComponentProps<typeof AnnotationsPanelType>;
   return renderWithReduxStore(<AnnotationsPanel {...props} />, undefined, {
@@ -176,5 +184,22 @@ describe('AnnotationsPanel ES|QL annotations', () => {
     expect(getESQLQueryColumns).toHaveBeenCalledWith(
       expect.objectContaining({ variables: undefined })
     );
+  });
+
+  describe('on data view charts', () => {
+    it('renders ES|QL controls without waiting for a data view', () => {
+      renderPanel(undefined, undefined, { datasourceId: 'formBased' });
+
+      expect(EsqlAnnotationControls).toHaveBeenCalled();
+    });
+
+    it('offers ES|QL controls on a layer linked to a library group', () => {
+      renderPanel(undefined, undefined, {
+        datasourceId: 'formBased',
+        layerOverrides: { annotationGroupId: 'group', __lastSaved: {} },
+      });
+
+      expect(EsqlAnnotationControls).toHaveBeenCalled();
+    });
   });
 });

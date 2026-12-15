@@ -44,6 +44,8 @@ interface StyleSharedProps {
 
 export type RangeStyleProps = StyleSharedProps & {
   outside?: boolean;
+  /** Draws the range without the tooltip that otherwise shows on hover. */
+  hideTooltip?: boolean;
 };
 
 export type RangeEventAnnotationConfig = {
@@ -92,14 +94,20 @@ export type EventAnnotationConfig =
 
 export interface EventAnnotationGroupConfig {
   annotations: EventAnnotationConfig[];
-  indexPatternId: string;
+  /**
+   * The data view query annotations run against. A group with no query annotations (only static and
+   * ES|QL ones) may have none, which lets it be used on ES|QL charts.
+   */
+  indexPatternId?: string;
   ignoreGlobalFilters: boolean;
   title: string;
   description: string;
   tags: string[];
   dataViewSpec?: DataViewSpec;
+  /** Set on groups that Kibana creates and keeps up to date: they are shown read-only. */
+  managed?: boolean;
 }
 
 export type EventAnnotationGroupContent = UserContentCommonSchema & {
-  attributes: { indexPatternId: string; dataViewSpec?: DataViewSpec };
+  attributes: { indexPatternId?: string; dataViewSpec?: DataViewSpec };
 };

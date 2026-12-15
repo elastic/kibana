@@ -18,6 +18,7 @@ import type { DatatableColumn } from '@kbn/expressions-plugin/common';
 import type { QueryInputServices } from '@kbn/visualization-ui-components';
 import AnnotationEditorControls from './annotation_editor_controls';
 import { ConfigPanelEsqlAnnotation } from './esql_annotation_panel';
+import { getRangeToPointOverrides } from './helpers';
 
 const annotation: EsqlEventAnnotationConfig = {
   id: 'deployments',
@@ -42,7 +43,10 @@ const columns: DatatableColumn[] = [
 
 const renderEditor = (
   currentAnnotation: EventAnnotationConfig = annotation,
-  { isLoadingColumns = false }: { isLoadingColumns?: boolean } = {}
+  {
+    isLoadingColumns = false,
+    hideQueryBasedControls = true,
+  }: { isLoadingColumns?: boolean; hideQueryBasedControls?: boolean } = {}
 ) => {
   const onAnnotationChange = jest.fn();
   render(
@@ -52,7 +56,7 @@ const renderEditor = (
       getDefaultRangeEnd={() => '2026-01-02T00:00:00Z'}
       queryInputServices={{} as QueryInputServices}
       appName="lens"
-      hideQueryBasedControls
+      hideQueryBasedControls={hideQueryBasedControls}
       esql={{
         columns: isLoadingColumns ? [] : columns,
         isLoadingColumns,
@@ -445,6 +449,75 @@ describe('ES|QL annotation editor', () => {
       timeColumn: 'start',
       label: 'Maintenance',
       color: '#FF0000',
+    });
+  });
+
+  describe('on data view charts', () => {
+    const rangeAnnotation: EsqlEventAnnotationConfig = {
+      id: 'maintenance',
+      type: 'esql',
+      query: { esql: 'FROM maintenance | KEEP start, end' },
+      key: { type: 'range' },
+      timeColumn: 'start',
+      endTimeColumn: 'end',
+      label: 'Event range',
+      color: '#FF00001A',
+      outside: false,
+    };
+
+    it('offers static, query and ES|QL placement together', () => {
+      renderEditor(annotation, { hideQueryBasedControls: false });
+
+      expect(screen.getByTestId('lnsXY_annotation_manual')).toBeInTheDocument();
+      expect(screen.getByTestId('lnsXY_annotation_query')).toBeInTheDocument();
+      expect(screen.getByTestId('lnsXY_annotation_esql')).toBeInTheDocument();
+    });
+
+    it('clears the query time field when switching a query annotation to ES|QL', () => {
+      const onChange = renderEditor(
+        {
+          id: 'errors',
+          type: 'query',
+          key: { type: 'point_in_time' },
+          label: 'Errors',
+          timeField: '@timestamp',
+          filter: { type: 'kibana_query', query: 'log.level : "error"', language: 'kuery' },
+        },
+        { hideQueryBasedControls: false }
+      );
+
+      fireEvent.click(screen.getByTestId('lnsXY_annotation_esql'));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'esql', timeField: undefined })
+      );
+    });
+
+    it('resets range styling when switching an ES|QL range to a query annotation', () => {
+      const onChange = renderEditor(rangeAnnotation, { hideQueryBasedControls: false });
+
+      fireEvent.click(screen.getByTestId('lnsXY_annotation_query'));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'query',
+          key: { type: 'point_in_time' },
+          ...getRangeToPointOverrides(rangeAnnotation),
+        })
+      );
+    });
+
+    it('resets range styling when switching an ES|QL range to a static date', () => {
+      const onChange = renderEditor(rangeAnnotation, { hideQueryBasedControls: false });
+
+      fireEvent.click(screen.getByTestId('lnsXY_annotation_manual'));
+
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'manual',
+          ...getRangeToPointOverrides(rangeAnnotation),
+        })
+      );
     });
   });
 });

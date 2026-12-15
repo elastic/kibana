@@ -31,9 +31,16 @@ import {
   xyWithFormulaRefColumnsAndRankByTermsBucketOperationAttributes,
 } from './basicXY.mock';
 import { dualReferenceLineXY, referenceLineXY } from './referenceLines.mock';
-import { annotationXY, byRefAnnotationXY, runtimeByRefAnnotationXY } from './annotations.mock';
+import {
+  annotationXY,
+  annotationXYWithEsqlAnnotations,
+  annotationXYWithMixedAnnotations,
+  byRefAnnotationXY,
+  runtimeByRefAnnotationXY,
+} from './annotations.mock';
 import {
   esqlChart,
+  esqlChartWithByRefAnnotationLayer,
   esqlChartWithBreakdownColorMapping,
   esqlChartWithManualAnnotationLayer,
   esqlChartWithReferenceLineLayer,
@@ -497,7 +504,41 @@ describe('XY', () => {
         validator.xy.fromState(esqlChartWithManualAnnotationLayer);
       });
 
-      describe('rejects Lens state that mixes annotation modes', () => {
+      describe('ES|QL annotations on data view charts', () => {
+        it('should convert a data view chart with ES|QL annotations', () => {
+          validator.xy.fromState(annotationXYWithEsqlAnnotations);
+        });
+
+        it('should convert a data view chart mixing query and ES|QL annotations in one layer', () => {
+          validator.xy.fromState(annotationXYWithMixedAnnotations);
+        });
+
+        it('should emit no data source for an annotation layer with only ES|QL annotations', () => {
+          const api = new LensConfigBuilder(undefined, true).toAPIFormat(
+            annotationXYWithEsqlAnnotations
+          );
+          const annotationLayer =
+            'layers' in api ? api.layers.find(({ type }) => type === 'annotations') : undefined;
+          expect(annotationLayer).toBeDefined();
+          expect(annotationLayer).not.toHaveProperty('data_source');
+        });
+
+        it('should keep the data source for a layer mixing query and ES|QL annotations', () => {
+          const api = new LensConfigBuilder(undefined, true).toAPIFormat(
+            annotationXYWithMixedAnnotations
+          );
+          const annotationLayer =
+            'layers' in api ? api.layers.find(({ type }) => type === 'annotations') : undefined;
+          expect(annotationLayer).toHaveProperty('data_source');
+          expect(
+            annotationLayer && 'events' in annotationLayer
+              ? annotationLayer.events.map(({ type }) => type)
+              : []
+          ).toEqual(['query', 'esql', 'esql']);
+        });
+      });
+
+      describe('rejects Lens state with annotations an ES|QL chart cannot hold', () => {
         const replaceAnnotations = (
           attributes: LensAttributes,
           annotations: unknown[]
@@ -516,22 +557,6 @@ describe('XY', () => {
             },
           } as LensAttributes;
         };
-        const esqlAnnotation = {
-          id: 'esql-annotation',
-          type: 'esql',
-          key: { type: 'point_in_time' },
-          label: 'Deployments',
-          query: { esql: 'FROM deployments | KEEP @timestamp' },
-          timeColumn: '@timestamp',
-        };
-
-        it('throws for ES|QL annotations in a DSL chart', () => {
-          const builder = new LensConfigBuilder(undefined, true);
-          expect(() =>
-            builder.toAPIFormat(replaceAnnotations(annotationXY, [esqlAnnotation]))
-          ).toThrow('ES|QL annotations are not supported in non-ESQL charts');
-        });
-
         it('throws for query annotations in an ES|QL chart', () => {
           const builder = new LensConfigBuilder(undefined, true);
           const [queryAnnotation] = (
@@ -553,8 +578,12 @@ describe('XY', () => {
                 ...annotationDataViewReferences,
               ],
             })
-          ).toThrow('Query-based and library annotations are not supported in ES|QL charts');
+          ).toThrow('Query-based annotations are not supported in ES|QL charts');
         });
+      });
+
+      it('should convert an ES|QL chart with a library annotation group layer', () => {
+        validator.xy.fromState(esqlChartWithByRefAnnotationLayer);
       });
 
       it('should convert an ES|QL chart with a form-based reference line layer', () => {
@@ -766,33 +795,76 @@ describe('XY', () => {
           expect(result.success).toBe(false);
         });
 
-        it('should reject ES|QL annotations on DSL charts', () => {
+        describe('ES|QL annotations on DSL charts', () => {
           const dslDataLayer = {
-            type: 'bar',
+            type: 'bar' as const,
             data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'logs-*' },
             ignore_global_filters: false,
             sampling: 1,
-            y: [{ operation: 'count' }],
+            x: {
+              operation: 'date_histogram' as const,
+              field: '@timestamp',
+              include_empty_rows: false,
+              suggested_interval: 'auto',
+              use_original_time_range: true,
+              drop_partial_intervals: false,
+            },
+            y: [{ operation: 'count' as const, empty_as_null: false }],
           };
-          const [manualEvent, esqlEvent] = esqlAnnotationLayer.events;
-          const parse = (events: Array<typeof manualEvent | typeof esqlEvent>) =>
-            xyConfigSchema.safeParse({
-              type: 'xy',
-              title: 'DSL chart with annotations',
-              layers: [dslDataLayer, { ...esqlAnnotationLayer, events }],
-            }).success;
 
-          expect(parse([manualEvent])).toBe(true);
-          expect(parse([esqlEvent])).toBe(false);
+          it('should accept ES|QL annotations on DSL charts', () => {
+            const [manualEvent, esqlEvent] = esqlAnnotationLayer.events;
+            const parse = (events: Array<typeof manualEvent | typeof esqlEvent>) =>
+              xyConfigSchema.safeParse({
+                type: 'xy',
+                title: 'DSL chart with annotations',
+                layers: [dslDataLayer, { ...esqlAnnotationLayer, events }],
+              }).success;
+
+            expect(parse([manualEvent])).toBe(true);
+            expect(parse([esqlEvent])).toBe(true);
+          });
+
+          it('should round-trip ES|QL annotations on a DSL chart', () => {
+            validator.xy.fromApi({
+              type: 'xy',
+              title: 'DSL chart with ES|QL annotations',
+              layers: [dslDataLayer, esqlAnnotationLayer],
+            });
+          });
+
+          it('should round-trip a DSL annotation layer mixing query and ES|QL annotations', () => {
+            const [, esqlEvent] = esqlAnnotationLayer.events;
+            validator.xy.fromApi({
+              type: 'xy',
+              title: 'DSL chart with mixed annotations',
+              layers: [
+                dslDataLayer,
+                {
+                  type: 'annotations',
+                  data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'logs-*' },
+                  ignore_global_filters: true,
+                  events: [
+                    {
+                      type: 'query',
+                      label: 'Errors',
+                      query: { language: 'kql', expression: 'log.level : "error"' },
+                      time_field: '@timestamp',
+                    },
+                    esqlEvent,
+                  ],
+                },
+              ],
+            });
+          });
         });
 
-        it('should reject by-reference annotation groups on ES|QL charts', () => {
-          const result = xyConfigSchema.safeParse({
+        it('should round-trip a library annotation group on an ES|QL chart', () => {
+          validator.xy.fromApi({
             type: 'xy',
             title: 'ES|QL chart with by-ref annotation group',
             layers: [esqlDataLayer, { type: 'annotation_group', group_id: 'my-group' }],
           });
-          expect(result.success).toBe(false);
         });
 
         it('should reject non-static reference line thresholds on ES|QL charts', () => {

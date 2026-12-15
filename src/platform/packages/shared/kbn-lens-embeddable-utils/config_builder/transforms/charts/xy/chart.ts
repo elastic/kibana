@@ -25,6 +25,7 @@ import { nonNullable, isFormBasedLayer, isTextBasedLayer } from '../../utils';
 import { getReversibleMappings, getScaleTypeFromColumnType } from '../utils';
 import {
   buildAPIAnnotationsLayer,
+  isEmptyByValueAnnotationsLayer,
   buildAPIDataLayer,
   buildAPIReferenceLinesLayer,
 } from './api_layers';
@@ -204,9 +205,9 @@ export function buildVisualizationState(
   };
 }
 
-// The chart mode is derived from data layers only. Annotation layers are checked
-// against that mode separately (see hasDslOnlyAnnotations / hasEsqlAnnotations), and
-// reference line layers may be ES|QL or data-view based alongside ES|QL data layers.
+// The chart mode is derived from data layers only. Annotation layers on ES|QL charts are checked
+// separately (see hasQueryAnnotations), and reference line layers may be ES|QL or data-view
+// based alongside ES|QL data layers.
 function areAllDataLayersEsql(apiLayers: XYLayer[]): apiLayers is XYConfigESQL['layers'] {
   const dataLayers = apiLayers.filter(isAPIDataLayer);
   return dataLayers.length > 0 && dataLayers.every(isAPIesqlXYLayer);
@@ -217,23 +218,15 @@ function areAllDataLayersNoEsql(apiLayers: XYLayer[]): apiLayers is XYConfigNoES
   return dataLayers.length > 0 && dataLayers.every((l) => !isAPIesqlXYLayer(l));
 }
 
-// A chart is either ES|QL or DSL; annotations must match the mode, like the API schema requires.
-function hasDslOnlyAnnotations(apiLayers: XYLayer[]): boolean {
-  return apiLayers.filter(isAPIAnnotationLayer).some((layer) => {
-    if (layer.type === 'annotation_group') {
-      return true;
-    }
-    return layer.events.some((event) => event.type === 'query');
-  });
-}
-
-function hasEsqlAnnotations(apiLayers: XYLayer[]): boolean {
-  return apiLayers.filter(isAPIAnnotationLayer).some((layer) => {
-    if (layer.type === 'annotation_group') {
-      return false;
-    }
-    return layer.events.some((event) => event.type === 'esql');
-  });
+// ES|QL charts have no data view, so their by-value layers cannot hold query annotations. Library
+// groups are allowed: the API only knows the group id, so the Lens editor keeps groups with query
+// annotations off ES|QL charts. Data view charts accept every annotation kind.
+function hasQueryAnnotations(apiLayers: XYLayer[]): boolean {
+  return apiLayers
+    .filter(isAPIAnnotationLayer)
+    .some(
+      (layer) => layer.type === 'annotations' && layer.events.some(({ type }) => type === 'query')
+    );
 }
 
 export function buildVisualizationAPI(
@@ -272,8 +265,8 @@ export function buildVisualizationAPI(
   const legend = convertLegendToAPIFormat(config.legend);
 
   if (areAllDataLayersEsql(apiLayers)) {
-    if (hasDslOnlyAnnotations(apiLayers)) {
-      throw new Error('Query-based and library annotations are not supported in ES|QL charts');
+    if (hasQueryAnnotations(apiLayers)) {
+      throw new Error('Query-based annotations are not supported in ES|QL charts');
     }
     return {
       type: 'xy',
@@ -284,9 +277,6 @@ export function buildVisualizationAPI(
     };
   }
   if (areAllDataLayersNoEsql(apiLayers)) {
-    if (hasEsqlAnnotations(apiLayers)) {
-      throw new Error('ES|QL annotations are not supported in non-ESQL charts');
-    }
     return {
       type: 'xy',
       layers: apiLayers,
@@ -527,7 +517,8 @@ function buildXYLayerAPI(
         );
       }
     }
-    if (visLayer.layerType === 'annotations') {
+    // An annotation layer left without annotations draws nothing: it is dropped, not saved
+    if (visLayer.layerType === 'annotations' && !isEmptyByValueAnnotationsLayer(visLayer)) {
       apiLayers.push(
         buildAPIAnnotationsLayer(visLayer, adHocDataViews, references, adhocReferences)
       );

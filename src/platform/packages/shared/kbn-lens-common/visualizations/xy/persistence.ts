@@ -9,6 +9,7 @@
 
 import { LENS_LAYER_TYPES } from '../constants';
 import type {
+  AnnotationGroupParams,
   XYByReferenceAnnotationLayerConfig,
   XYByValueAnnotationLayerConfig,
   XYDataLayerConfig,
@@ -48,6 +49,8 @@ export type XYPersistedByReferenceAnnotationLayerConfig = Pick<
 > & {
   persistanceType: 'byReference';
   annotationGroupRef: string;
+  /** The layer's choices in the group owner's controls; its annotations are resolved from them. */
+  annotationGroupParams?: AnnotationGroupParams;
 };
 
 export type XYPersistedAnnotationLayerConfig =

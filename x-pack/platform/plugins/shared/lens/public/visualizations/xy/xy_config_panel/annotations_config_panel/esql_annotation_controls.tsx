@@ -29,6 +29,8 @@ interface Props {
     abortController: AbortController
   ) => Promise<ESQLDataGridAttrs>;
   isApproximate?: boolean;
+  /** Shows the query without letting it be changed or run. */
+  isReadOnly?: boolean;
 }
 
 const noop = () => {};
@@ -40,6 +42,7 @@ export const EsqlAnnotationControls = ({
   onColumnsChange,
   fetchResults,
   isApproximate = false,
+  isReadOnly = false,
 }: Props) => {
   const [query, setQuery] = useState(annotation.query);
   // `undefined` until the columns of the saved query arrive, so bound fields are not flagged as missing
@@ -166,6 +169,10 @@ export const EsqlAnnotationControls = ({
             isLoading={isLoading}
             editorIsInline
             allowQueryCancellation
+            // The editor is not a form control, so a disabled fieldset does not reach it
+            isDisabled={isReadOnly}
+            hideRunQueryButton={isReadOnly}
+            disableSubmitAction={isReadOnly}
             dataTestSubj="lnsXY-annotation-esql-editor"
           />
         </div>

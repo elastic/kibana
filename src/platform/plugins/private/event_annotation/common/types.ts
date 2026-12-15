@@ -49,6 +49,7 @@ export const annotationColumns: DatatableColumn[] = [
   { id: 'textVisibility', name: 'textVisibility', meta: { type: 'boolean' } },
   { id: 'textField', name: 'textField', meta: { type: 'string' } },
   { id: 'outside', name: 'outside', meta: { type: 'number' } },
+  { id: 'hideTooltip', name: 'hideTooltip', meta: { type: 'boolean' } },
   { id: 'type', name: 'type', meta: { type: 'string' } },
   { id: 'skippedCount', name: 'skippedCount', meta: { type: 'number' } },
 ];

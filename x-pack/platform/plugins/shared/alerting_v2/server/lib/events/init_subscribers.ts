@@ -6,6 +6,12 @@
  */
 
 import type { Container } from 'inversify';
+import { CoreStart } from '@kbn/core-di-server';
+import { PluginStart } from '@kbn/core-di';
+import type { DashboardPluginStart } from '@kbn/dashboard-plugin/server';
+import { LoggerServiceToken } from '../services/logger_service/logger_service';
+import { AlertingDomainEventBusToken } from './domain_events';
+import { DashboardAnnotationsSubscriber } from './dashboard_annotations_subscriber/dashboard_annotations_subscriber';
 import { AlertActionWorkflowSubscriber } from './alert_action_workflow_subscriber/alert_action_workflow_subscriber';
 import { AlertActionTelemetrySubscriber } from './alert_action_telemetry_subscriber/alert_action_telemetry_subscriber';
 import { RuleWorkflowSubscriber } from './rule_workflow_subscriber/rule_workflow_subscriber';
@@ -31,4 +37,13 @@ export function initSubscribers(container: Container): void {
   container.get(AlertStatusChangedWorkflowSubscriber).start();
   container.get(RuleTelemetrySubscriber).start();
   container.get(ActionPolicyTelemetrySubscriber).start();
+
+  // The dashboard plugin is optional, so its client is looked up instead of injected.
+  const dashboardToken = PluginStart<DashboardPluginStart>('dashboard');
+  new DashboardAnnotationsSubscriber(
+    container.get(AlertingDomainEventBusToken),
+    container.get(LoggerServiceToken),
+    container.get(CoreStart('savedObjects')),
+    container.isBound(dashboardToken) ? container.get(dashboardToken).client : undefined
+  ).start();
 }

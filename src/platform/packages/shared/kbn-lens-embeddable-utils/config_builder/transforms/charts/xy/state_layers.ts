@@ -296,6 +296,7 @@ export function buildXYLayer(
         persistanceType: 'byReference',
         layerId,
         annotationGroupRef: `ref-${layerId}`,
+        ...(layer.params ? { annotationGroupParams: layer.params } : {}),
       };
       return persistedLayer;
     }

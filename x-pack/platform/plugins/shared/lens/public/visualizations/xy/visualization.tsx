@@ -124,6 +124,7 @@ import {
   isBucketed,
   isByReferenceAnnotationsLayer,
   isDataLayer,
+  isManagedAnnotationsLayer,
   isNumericDynamicMetric,
   isReferenceLayer,
   newLayerState,
@@ -393,9 +394,9 @@ export const getXyVisualization = ({
           registerLibraryAnnotationGroup,
           core,
           isSaveable,
-          // Annotation library groups are data-view-based. Until the library supports
-          // ES|QL static annotations, hide both loading and saving library groups.
-          isAnnotationLibrarySupported: !isEsqlChart(framePublicAPI?.datasourceLayers ?? {}),
+          // Library groups hold static, query and ES|QL annotations. An ES|QL chart's layers hold no
+          // query annotations, and are saved as groups without a data view.
+          isAnnotationLibrarySupported: true,
           eventAnnotationService,
           savedObjectsTagging,
           dataViews: data.dataViews,
@@ -417,7 +418,8 @@ export const getXyVisualization = ({
   hasLayerSettings({ state, layerId: currentLayerId }) {
     const layer = state.layers?.find(({ layerId }) => layerId === currentLayerId);
     return {
-      data: Boolean(layer && isAnnotationsLayer(layer)),
+      // A managed group's settings (ignore global filters) are not the user's to change
+      data: Boolean(layer && isAnnotationsLayer(layer) && !isManagedAnnotationsLayer(layer)),
       appearance: false,
     };
   },
@@ -922,9 +924,11 @@ export const getXyVisualization = ({
           { extraArg: loadedGroupInfo, ignoreInitialValues, seriesType, datasourceId } = {}
         ) => {
           if (layerType === LayerTypes.ANNOTATIONS && loadedGroupInfo) {
-            await props.ensureIndexPattern(
-              loadedGroupInfo.dataViewSpec ?? loadedGroupInfo.indexPatternId
-            );
+            // a group with only static and ES|QL annotations may have no data view to load
+            const groupDataView = loadedGroupInfo.dataViewSpec ?? loadedGroupInfo.indexPatternId;
+            if (groupDataView) {
+              await props.ensureIndexPattern(groupDataView);
+            }
 
             props.registerLibraryAnnotationGroup({
               id: loadedGroupInfo.annotationGroupId,

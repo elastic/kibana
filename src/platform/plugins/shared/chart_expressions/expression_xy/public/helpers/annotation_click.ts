@@ -24,6 +24,28 @@ const CHART_ELEMENT_ID_SEPARATOR = '__';
 const isElementOfSpec = (elementId: string, specId: string): boolean =>
   elementId === specId || elementId.startsWith(`${specId}${CHART_ELEMENT_ID_SEPARATOR}`);
 
+// ES|QL annotations key extra columns as `JSON.stringify([annotationId, columnName])`.
+const toExtraName = (fieldId: string): string => {
+  try {
+    const parsed: unknown = JSON.parse(fieldId);
+    return Array.isArray(parsed) && typeof parsed[1] === 'string' ? parsed[1] : fieldId;
+  } catch {
+    return fieldId;
+  }
+};
+
+/** Adds the id of the layer owning each clicked annotation. Range ids carry a `:<index>` suffix. */
+export const withLayerIds = (
+  clicked: AnnotationClickDatum[],
+  layers: Array<{ layerId: string; annotations: Array<{ id: string }> }> = []
+): AnnotationClickDatum[] =>
+  clicked.map((datum) => {
+    const layer = layers.find(({ annotations }) =>
+      annotations.some(({ id }) => datum.id === id || datum.id.startsWith(`${id}:`))
+    );
+    return layer ? { ...datum, layerId: layer.layerId } : datum;
+  });
+
 export const getLineAnnotationChartId = (configId: string, time: string): string =>
   snakeCase(`${configId}-${time}`);
 
@@ -34,7 +56,7 @@ export const toAnnotationClickDatum = (
   const extras: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(row)) {
     if (key.startsWith(EXTRA_FIELD_PREFIX)) {
-      extras[key.slice(EXTRA_FIELD_PREFIX.length)] = value;
+      extras[toExtraName(key.slice(EXTRA_FIELD_PREFIX.length))] = value;
     }
   }
 
@@ -43,9 +65,12 @@ export const toAnnotationClickDatum = (
     type: row.type,
     time: row.time,
     label: row.label,
+    ...('icon' in row && typeof row.icon === 'string' ? { icon: row.icon } : {}),
+    ...(typeof row.color === 'string' ? { color: row.color } : {}),
     ...('endTime' in row ? { endTime: row.endTime } : {}),
     ...(isGrouped ? { isGrouped: true } : {}),
     ...(Object.keys(extras).length > 0 ? { extras } : {}),
+    ...(typeof row.skippedCount === 'number' ? { skippedCount: row.skippedCount } : {}),
   };
 };
 
