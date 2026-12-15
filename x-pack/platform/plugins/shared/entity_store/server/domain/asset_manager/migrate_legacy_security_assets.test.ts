@@ -268,7 +268,9 @@ describe('migrateLegacySecurityAssets', () => {
     );
     // The legacy name must never be free: a stale writer would auto-create it in standard mode.
     expect(mockDeleteIndex).not.toHaveBeenCalled();
-    const aliasRequests = esClient.indices.updateAliases.mock.calls.map(([request]: any[]) => request);
+    const aliasRequests = esClient.indices.updateAliases.mock.calls.map(
+      ([request]: any[]) => request
+    );
     const swapAt = aliasRequests.findIndex(
       (request: unknown) =>
         JSON.stringify(request) === JSON.stringify(latestSwapRequest(legacyIndex, newIndex))

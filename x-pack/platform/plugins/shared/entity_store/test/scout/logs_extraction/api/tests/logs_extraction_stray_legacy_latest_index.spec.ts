@@ -56,7 +56,9 @@ const waitForLegacyLatestMigrated = async (
     if (!(await isConcreteIndex(esClient, LEGACY_LATEST_INDEX))) return;
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
-  throw new Error(`Timed out waiting for ${LEGACY_LATEST_INDEX} to be migrated after ${timeoutMs}ms`);
+  throw new Error(
+    `Timed out waiting for ${LEGACY_LATEST_INDEX} to be migrated after ${timeoutMs}ms`
+  );
 };
 
 /** Pre-migration state: a lookup-mode legacy latest index holding one entity. */
@@ -137,7 +139,12 @@ apiTest.describe(
       await apiServices.core.settings({
         'feature_flags.overrides': { [FF_MIGRATE_LEGACY_SECURITY_ASSETS]: false },
       });
-      await waitForFeatureFlag(apiClient, internalHeaders, FF_MIGRATE_LEGACY_SECURITY_ASSETS, false);
+      await waitForFeatureFlag(
+        apiClient,
+        internalHeaders,
+        FF_MIGRATE_LEGACY_SECURITY_ASSETS,
+        false
+      );
       await cleanup(esClient);
     });
 
