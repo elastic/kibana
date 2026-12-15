@@ -100,7 +100,8 @@ export const toTranscript = (subject: MultiTurnEvaluationSubject): Transcript =>
       conversation.turns.push(turn);
     }
   );
-  return { conversations };
+  const failure = subject.transcript?.failure;
+  return { conversations, ...(failure ? { failure } : {}) };
 };
 
 /**
@@ -352,6 +353,22 @@ export const executeMultiTurnEvaluators = async ({
       turns = selectTurns(transcript, config);
     } catch (error) {
       throw new EvaluationExecutionError((error as Error).message, 'badRequest');
+    }
+
+    // A failed run has no final turn or complete conversation to grade.
+    if (turns.length === 0) {
+      const { failure } = transcript;
+      return {
+        status: 'error',
+        evaluator: await runner.describeEvaluator(definition, evaluator.connectorId),
+        error: {
+          code: 'evidence_unmet',
+          message: failure
+            ? `The run failed during ${failure.phase} before its final turn completed`
+            : 'The run did not complete its final turn',
+        },
+        scope,
+      };
     }
 
     if (config.scope === 'conversation') {

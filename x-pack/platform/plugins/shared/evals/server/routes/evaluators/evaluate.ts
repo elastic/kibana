@@ -18,6 +18,8 @@ import { EvaluationExecutionError } from '../../evaluation/evaluation_execution_
 import { createEvaluationService } from '../../evaluation/evaluation_service';
 import type { RouteDependencies } from '../register_routes';
 
+// A multi-turn subject can carry a transcript of up to 1 MB plus reference data for each turn.
+const EVALUATE_PAYLOAD_CAP_BYTES = 5 * 1024 * 1024;
 export const registerEvaluateRoute = ({
   router,
   logger,
@@ -36,6 +38,11 @@ export const registerEvaluateRoute = ({
       path: EVALS_EVALUATE_URL,
       access: INTERNAL_API_ACCESS,
       enableQueryVersion: true,
+      options: {
+        body: {
+          maxBytes: EVALUATE_PAYLOAD_CAP_BYTES,
+        },
+      },
       security: {
         authz: { requiredPrivileges: [EVALS_API_PRIVILEGES.manage] },
       },

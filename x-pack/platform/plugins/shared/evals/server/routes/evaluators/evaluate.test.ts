@@ -1032,6 +1032,59 @@ describe('POST /internal/evals/_evaluate', () => {
       expect(results[0].scope).toEqual({ scope: 'conversation', name: 'judge (conversation)' });
     });
 
+    it('does not grade the final turn or conversation of a failed run, but still sums', async () => {
+      const failedSubject = {
+        ...subject,
+        transcript: {
+          conversations: [
+            {
+              id: 'default',
+              turns: subject.turns.map(({ turn_id: id, trace_ids: traceIds }, index) => ({
+                id,
+                index,
+                conversation_id: 'default',
+                message: `q${index + 1}`,
+                trace_ids: traceIds,
+                status: 'completed',
+              })),
+            },
+          ],
+          failure: { phase: 'next_message', message: 'policy threw' },
+        },
+      };
+      const judge = jest.fn().mockResolvedValue({ scores: [{ name: 'judge', score: 1 }] });
+      const latency = jest.fn().mockResolvedValue({ scores: [{ name: 'latency', score: 1 }] });
+      const definitions = [
+        buildEvaluator({ name: 'judge', kind: 'code', evaluate: judge }),
+        {
+          ...buildEvaluator({ name: 'latency', kind: 'code', evaluate: latency }),
+          defaultScope: 'summed',
+        },
+      ] as EvaluatorDefinition[];
+
+      const [finalTurn, conversation, summed] = await Promise.all([
+        run(definitions, { subject: failedSubject, evaluators: [{ name: 'judge' }] }),
+        run(definitions, {
+          subject: { ...failedSubject, scope: { scope: 'conversation' } },
+          evaluators: [{ name: 'judge' }],
+        }),
+        run(definitions, { subject: failedSubject, evaluators: [{ name: 'latency' }] }),
+      ]);
+
+      expect(judge).not.toHaveBeenCalled();
+      for (const { status, results } of [finalTurn, conversation]) {
+        expect(status).toBe(200);
+        expect(results[0]).toMatchObject({
+          status: 'error',
+          error: {
+            code: 'evidence_unmet',
+            message: 'The run failed during next_message before its final turn completed',
+          },
+        });
+      }
+      expect(summed.results[0]).toMatchObject({ status: 'ok', scores: [{ score: 4 }] });
+    });
+
     it('reports turns whose reference data does not match as errors', async () => {
       const evaluate = jest.fn().mockResolvedValue({ scores: [{ name: 'judge', score: 1 }] });
       const definition = {
