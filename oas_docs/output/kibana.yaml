@@ -17301,6 +17301,7 @@ paths:
       summary: Create an APM agent key
       tags:
         - APM agent keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -17389,6 +17390,7 @@ paths:
       summary: Save APM server schema
       tags:
         - APM server schema
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -17485,6 +17487,7 @@ paths:
                 },
                 "message": "Deployment 1.2"
                 }'
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -17644,6 +17647,7 @@ paths:
       summary: Delete agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -17699,6 +17703,7 @@ paths:
       summary: Get a list of agent configurations
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -17780,6 +17785,7 @@ paths:
       summary: Create or update agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -17972,6 +17978,7 @@ paths:
       summary: Lookup single agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -18040,6 +18047,7 @@ paths:
       summary: Get single agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -18122,6 +18130,7 @@ paths:
             -H 'Content-Type: application/json' \
             -H 'kbn-xsrf: true' \
             -H 'Authorization: ApiKey ${YOUR_API_KEY}'
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -18217,6 +18226,7 @@ paths:
             -F 'service_version="1.0.0"' \
             -F 'bundle_filepath="/test/e2e/general-usecase/bundle.js"' \
             -F 'sourcemap="{\"version\":3,\"file\":\"static/js/main.chunk.js\",\"sources\":[\"fleet-source-map-client/src/index.css\",\"fleet-source-map-client/src/App.js\",\"webpack:///./src/index.css?bb0a\",\"fleet-source-map-client/src/index.js\",\"fleet-source-map-client/src/reportWebVitals.js\"],\"sourcesContent\":[\"content\"],\"mappings\":\"mapping\",\"sourceRoot\":\"\"}"' 
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -18307,6 +18317,7 @@ paths:
             -H 'Content-Type: application/json' \
             -H 'kbn-xsrf: true' \
             -H 'Authorization: ApiKey ${YOUR_API_KEY}'
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
