@@ -122,7 +122,8 @@ const CustomEuiBottomBar = styled(EuiBottomBar)`
 `;
 
 export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
-  from,
+  mode = 'add',
+  returnTarget,
   queryParamsPolicyId,
   prerelease,
   pkgName,
@@ -376,7 +377,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
   const agentPolicyIds = agentPolicies.map((policy) => policy.id);
 
   const { cancelClickHandler, cancelUrl } = useCancelAddPackagePolicy({
-    from,
+    returnTarget,
     pkgkey: pkgVersion ? `${pkgName}-${pkgVersion}` : pkgName,
     agentPolicyId: agentPolicyIds[0],
   });
@@ -503,7 +504,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
 
   const layoutProps = useMemo(
     () => ({
-      from,
+      mode,
       cancelUrl,
       onCancel: cancelClickHandler,
       agentPolicies,
@@ -515,7 +516,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       agentPolicies,
       cancelClickHandler,
       cancelUrl,
-      from,
+      mode,
       integrationInfo,
       packageInfo,
       defaultPolicyData,
