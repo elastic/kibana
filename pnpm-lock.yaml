@@ -320,8 +320,6 @@ overrides:
   vega-util: 2.1.0
   vscode-languageserver-types: 3.17.5
 
-pnpmfileChecksum: sha256-JL9Z/8IecLxwanP1rhrhbsvFTvupuyak+iLixXT5Rmk=
-
 importers:
 
   .:
@@ -4686,8 +4684,8 @@ importers:
         specifier: 3.4.17
         version: 3.4.17
       elastic-apm-node:
-        specifier: 4.18.0
-        version: 4.18.0(supports-color@10.2.2)
+        specifier: 4.19.0
+        version: 4.19.0(supports-color@10.2.2)
       email-addresses:
         specifier: 5.0.0
         version: 5.0.0
@@ -5050,13 +5048,13 @@ importers:
         version: 2.6.5
       redux-devtools-extension:
         specifier: 2.13.8
-        version: 2.13.8
+        version: 2.13.8(redux@5.0.1)
       redux-saga:
         specifier: 1.3.0
         version: 1.3.0
       redux-thunk-v2:
         specifier: npm:redux-thunk@2.4.2
-        version: redux-thunk@2.4.2
+        version: redux-thunk@2.4.2(redux@5.0.1)
       redux-toolkit-v1:
         specifier: npm:@reduxjs/toolkit@1.9.7
         version: '@reduxjs/toolkit@1.9.7(react-redux@9.2.0(@types/react@18.2.79)(react@18.2.0)(redux@5.0.1))(react@18.2.0)'
@@ -18079,8 +18077,8 @@ packages:
     engines: {node: '>=0.12.18'}
     hasBin: true
 
-  elastic-apm-node@4.18.0:
-    resolution: {integrity: sha512-qOjG+Z1pu7mwQESw9XsCBUPKqsrc6uOr8CYl7LE8iQlscviEs7P/3NtKuA/Jn5mktEM7NAZcdG3n+TCZRGJxmA==}
+  elastic-apm-node@4.19.0:
+    resolution: {integrity: sha512-1LD1T69MaGfgGE2w5CWs7a4v8Y7UrXBG/EIyDfWmaqD4nYSJyfPKSQQpC/cDPTwQbAfrM+IKhXpz9DwHxR+rsg==}
     engines: {node: '>=14.17.0'}
 
   elasticsearch@16.7.3:
@@ -20586,6 +20584,10 @@ packages:
     resolution: {integrity: sha512-ME4Fb83LgEgwNw96RKNvKV4VTLuXfoKudAmm2lP8Kk87KaMK0/Xrx/aAkMWmT8mDb+3MlFDspfbCs7adjRxA2g==}
     engines: {node: '>=20.0.0'}
 
+  load-source-map@3.0.1:
+    resolution: {integrity: sha512-TMYgVXwivT/VeOk0h+chnlhgCclG9xaB8v0Z07gOGDuvE1Vg60fW4NOIPMQ+h64jYYgfgenp0AsdczQWfRAoVw==}
+    engines: {node: '>=12'}
+
   loader-runner@4.3.2:
     resolution: {integrity: sha512-DFEqQ3ihfS9blba08cLfYf1NRAIEm+dDjic073DRDc3/JspI/8wYmtDsHwd3+4hwvdxSK7PGaElfTmm0awWJ4w==}
     engines: {node: '>=6.11.5'}
@@ -22894,12 +22896,16 @@ packages:
   redux-devtools-extension@2.13.8:
     resolution: {integrity: sha512-8qlpooP2QqPtZHQZRhx3x3OP5skEV1py/zUdMY28WNAocbafxdG2tRD1MWE7sp8obGMNYuLWanhhQ7EQvT1FBg==}
     deprecated: Package moved to @redux-devtools/extension.
+    peerDependencies:
+      redux: ^3.1.0 || ^4.0.0
 
   redux-saga@1.3.0:
     resolution: {integrity: sha512-J9RvCeAZXSTAibFY0kGw6Iy4EdyDNW7k6Q+liwX+bsck7QVsU78zz8vpBRweEfANxnnlG/xGGeOvf6r8UXzNJQ==}
 
   redux-thunk@2.4.2:
     resolution: {integrity: sha512-+P3TjtnP0k/FEjcBL5FZpoovtvrTNT/UXd4/sluaSyrURlSlhLSzEdfsTBW7WsKB6yPvgd7q/iZPICFjW4o57Q==}
+    peerDependencies:
+      redux: ^4
 
   redux-thunk@3.1.0:
     resolution: {integrity: sha512-NW2r5T6ksUKXCabzhL9z+h206HQw/NJkcLm1GPImRQ8IzfXwRGqjVhKJGauHirT0DAuyy6hjdnMZaRoAcy0Klw==}
@@ -30008,7 +30014,7 @@ snapshots:
     dependencies:
       immer: 9.0.21
       redux: 4.2.1
-      redux-thunk: 2.4.2
+      redux-thunk: 2.4.2(redux@4.2.1)
       reselect: 4.1.8
     optionalDependencies:
       react: 18.2.0
@@ -34440,7 +34446,7 @@ snapshots:
 
   ejs@7.0.2: {}
 
-  elastic-apm-node@4.18.0(supports-color@10.2.2):
+  elastic-apm-node@4.19.0(supports-color@10.2.2):
     dependencies:
       '@elastic/ecs-pino-format': 1.5.0
       '@opentelemetry/api': 1.10.0
@@ -34462,6 +34468,7 @@ snapshots:
       http-headers: 3.0.2
       import-in-the-middle: 1.15.0
       json-bigint: 1.0.0
+      load-source-map: 3.0.1
       lru-cache: 10.2.0
       measured-reporting: 1.51.1
       module-details-from-path: 1.0.4
@@ -34475,7 +34482,6 @@ snapshots:
       require-in-the-middle: 8.0.1(supports-color@10.2.2)
       semver: 7.8.6
       shallow-clone-shim: 2.0.0
-      source-map: 0.8.0
       sql-summary: 1.0.1
       stream-chopper: 3.0.1
       unicode-byte-truncate: 1.0.0
@@ -37686,6 +37692,10 @@ snapshots:
       rfdc: 1.4.1
       wrap-ansi: 9.0.2
 
+  load-source-map@3.0.1:
+    dependencies:
+      source-map: 0.8.0
+
   loader-runner@4.3.2: {}
 
   loader-utils@2.0.4:
@@ -40518,17 +40528,21 @@ snapshots:
       reduce-reducers: 0.4.3
       to-camel-case: 1.0.0
 
-  redux-devtools-extension@2.13.8:
+  redux-devtools-extension@2.13.8(redux@5.0.1):
     dependencies:
-      redux: 4.2.1
+      redux: 5.0.1
 
   redux-saga@1.3.0:
     dependencies:
       '@redux-saga/core': 1.3.0
 
-  redux-thunk@2.4.2:
+  redux-thunk@2.4.2(redux@4.2.1):
     dependencies:
       redux: 4.2.1
+
+  redux-thunk@2.4.2(redux@5.0.1):
+    dependencies:
+      redux: 5.0.1
 
   redux-thunk@3.1.0(redux@5.0.1):
     dependencies:
