@@ -262,6 +262,8 @@ export const createContextEngineServiceMock = (): ContextEngineServiceMock => {
   return {
     isAvailable: jest.fn().mockReturnValue(false),
     recall: jest.fn().mockResolvedValue([]),
+    remember: jest.fn().mockResolvedValue({ id: 'memory-id' }),
+    forget: jest.fn().mockResolvedValue([]),
   };
 };
 

@@ -14,6 +14,8 @@ export const contextEngineQueryKeys = {
     list: () => ['context_engine', 'ai_index', 'list'] as const,
     detail: (aiIndexId: string) => ['context_engine', 'ai_index', aiIndexId] as const,
     dreaming: (aiIndexId: string) => ['context_engine', 'ai_index', aiIndexId, 'dreaming'] as const,
+    sessionMemoryExists: (aiIndexId: string) =>
+      ['context_engine', 'ai_index', aiIndexId, 'session_memory_exists'] as const,
     listKi: (
       aiIndexId: string,
       size: number,
@@ -37,30 +39,21 @@ export const contextEngineQueryKeys = {
         excludeTypes !== undefined ? [...excludeTypes].sort() : [],
       ] as const,
     // Under the `list_ki` prefix, so the KI edit / delete / restore invalidation refreshes it too.
-    listKiGroups: (
+    kiTypeCounts: (
       aiIndexId: string,
-      maxGroups: number,
-      previewSize: number,
-      query: string | undefined,
-      status: readonly KiStatus[],
-      sort: KiListSort,
       types?: readonly string[],
-      excludeTypes?: readonly string[]
+      status?: readonly KiStatus[],
+      query?: string
     ) =>
       [
         'context_engine',
         'ai_index',
         aiIndexId,
         'list_ki',
-        '_groups',
-        maxGroups,
-        previewSize,
-        query ?? '',
-        status.join(','),
-        sort,
-        // Arrays, not joined strings: type names may contain commas.
+        '_type_counts',
         types !== undefined ? [...types] : [],
-        excludeTypes !== undefined ? [...excludeTypes].sort() : [],
+        status?.join(',') ?? '',
+        query ?? '',
       ] as const,
     // Prefix of every `list_ki` key, for invalidation.
     listKiPrefix: (aiIndexId: string) =>
@@ -96,6 +89,9 @@ export const contextEngineQueryKeys = {
   },
   indices: {
     list: (search: string) => ['context_engine', 'indices', 'list', search] as const,
+  },
+  agentBuilder: {
+    agents: () => ['context_engine', 'agent_builder_agents'] as const,
   },
   signals: {
     groups: () => ['context_engine', 'signals', 'groups'] as const,

@@ -443,6 +443,31 @@ describe('RebalancePrivateLocationShardsTask', () => {
       expect(mockRebalanceShards).not.toHaveBeenCalled();
     });
 
+    it('warns once while a location stays without healthy agents, then warns again after recovery', async () => {
+      jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([location()]);
+      const getAgentInfo = jest
+        .spyOn(getAgentInfoModule, 'getAgentInfo')
+        .mockResolvedValue(new Map([['agent-1', agentInfo(NOW - STALE_CHECKIN_MS - 1)]]));
+      jest.spyOn(getActiveAgentIdsModule, 'getRecentlyActiveAgentIds').mockResolvedValue(new Set());
+
+      const first = await run();
+      expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+
+      mockLogger.warn.mockClear();
+      mockLogger.debug.mockClear();
+      const second = await run(first.state);
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+      expect(mockLogger.debug).toHaveBeenCalledWith(expect.stringContaining('No healthy agents'));
+
+      getAgentInfo.mockResolvedValueOnce(new Map([['agent-1', agentInfo(NOW)]]));
+      const recovered = await run(second.state);
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+
+      await run(recovered.state);
+      expect(mockLogger.warn).toHaveBeenCalledTimes(1);
+      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('No healthy agents'));
+    });
+
     it('isolates a failing location and still processes the others', async () => {
       jest
         .spyOn(getPrivateLocationsModule, 'getPrivateLocations')

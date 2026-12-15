@@ -6,8 +6,11 @@
  */
 
 import type { EvidenceReaderStats } from '../server/lib/judge_case/evidence_reader';
-import type { JudgeCase } from '../server/lib/judge_case/judge_case_types';
+import type { CaseDiagnostics, JudgeCase } from '../server/lib/judge_case/judge_case_types';
+import type { BaselineComparisonResult } from './baseline_comparison';
 import { DETECTION_ENGINE_API_PATH } from './constants';
+import type { IdentityResult } from './identity';
+import type { DependencyGraph } from './dependency_map';
 
 /** Path of `POST /internal/nightshift/detection/_judge_case_replay`. */
 export const JUDGE_CASE_REPLAY_PATH = `${DETECTION_ENGINE_API_PATH}/_judge_case_replay`;
@@ -31,14 +34,34 @@ export interface EvidenceStatusCounts {
   skipped: number;
 }
 
+/** TEMPORARY (#2080): the signal's series and its identity outcome with no event holding it. */
+export interface IdentityReplay {
+  series: {
+    group_hash: string;
+    strategy: string;
+    source_id?: string;
+    fingerprint: string;
+    status: string;
+    role: string;
+    value?: number;
+  };
+  result: IdentityResult;
+}
+
 /** What names a replayed signal, so it can be found again in Discover. */
 interface JudgeCaseReplaySignalRef {
+  /** The signal's series and its identity outcome; temporary, for the inspector. */
+  identity?: IdentityReplay;
   group_hash: string;
   bucket_start: number;
   '@timestamp'?: string;
   title: string;
   /** Minutes from the signal's schedule time to the replay; left out when no timestamp parses. */
   age_minutes?: number;
+  /** TEMPORARY (debugging view until #2080): the signal compared with its own recent history. */
+  baseline?: BaselineComparisonResult;
+  /** TEMPORARY (debugging view until #2080): the dependency graph of a `service` signal's service. */
+  dependencies?: DependencyGraph;
 }
 
 /** One replayed signal: its case with the case's counts and size, or why the case could not be built. */
@@ -46,8 +69,14 @@ export type JudgeCaseReplayEntry = JudgeCaseReplaySignalRef &
   (
     | {
         case: JudgeCase;
+        /** How the case was built; for this replay and the UI, not part of what the judge reads. */
+        diagnostics: CaseDiagnostics;
         evidence_status: EvidenceStatusCounts;
-        /** Characters of the case serialized as JSON. */
+        /**
+         * Characters of the case serialized as JSON, without the diagnostics. No item holds row
+         * values: the judge reads them with a tool, so they are not in the case or this size. A
+         * found item is a pointer, its `id` and `query`.
+         */
         size_chars: number;
       }
     | { error: string }

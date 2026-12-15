@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { RequestHandler, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
@@ -53,56 +52,42 @@ describe('Invalidate sessions routes', () => {
         requiredPrivileges: [ReservedPrivilegesSet.superuser],
       });
 
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
-      expect(() => bodySchema.validate({})).toThrowErrorMatchingInlineSnapshot(
-        `"[match]: expected at least one defined value but got [undefined]"`
+      const bodySchema = (routeConfig.validate as any).body;
+      expect(bodySchema.safeParse({}).success).toBe(false);
+      expect(bodySchema.safeParse({ match: 'current' }).success).toBe(false);
+      expect(
+        bodySchema.safeParse({ match: 'all', query: { provider: { type: 'basic' } } }).success
+      ).toBe(false);
+      expect(bodySchema.safeParse({ match: 'query' }).success).toBe(false);
+      expect(bodySchema.safeParse({ match: 'query', query: { username: 'user' } }).success).toBe(
+        false
       );
-      expect(() => bodySchema.validate({ match: 'current' })).toThrowErrorMatchingInlineSnapshot(`
-        "[match]: types that failed validation:
-        - [match.0]: expected value to equal [all]
-        - [match.1]: expected value to equal [query]"
-      `);
-      expect(() =>
-        bodySchema.validate({ match: 'all', query: { provider: { type: 'basic' } } })
-      ).toThrowErrorMatchingInlineSnapshot(`"[query]: a value wasn't expected to be present"`);
-      expect(() => bodySchema.validate({ match: 'query' })).toThrowErrorMatchingInlineSnapshot(
-        `"[query.provider.type]: expected value of type [string] but got [undefined]"`
-      );
-      expect(() =>
-        bodySchema.validate({ match: 'query', query: { username: 'user' } })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[query.provider.type]: expected value of type [string] but got [undefined]"`
-      );
-      expect(() =>
-        bodySchema.validate({
+      expect(
+        bodySchema.safeParse({
           match: 'query',
           query: { provider: { name: 'basic1' }, username: 'user' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[query.provider.type]: expected value of type [string] but got [undefined]"`
-      );
+        }).success
+      ).toBe(false);
 
-      expect(bodySchema.validate({ match: 'all' })).toEqual({ match: 'all' });
-      expect(
-        bodySchema.validate({ match: 'query', query: { provider: { type: 'basic' } } })
-      ).toEqual({
+      expect(bodySchema.parse({ match: 'all' })).toEqual({ match: 'all' });
+      expect(bodySchema.parse({ match: 'query', query: { provider: { type: 'basic' } } })).toEqual({
         match: 'query',
         query: { provider: { type: 'basic' } },
       });
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           match: 'query',
           query: { provider: { type: 'basic', name: 'basic1' } },
         })
       ).toEqual({ match: 'query', query: { provider: { type: 'basic', name: 'basic1' } } });
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           match: 'query',
           query: { provider: { type: 'basic' }, username: 'user' },
         })
       ).toEqual({ match: 'query', query: { provider: { type: 'basic' }, username: 'user' } });
       expect(
-        bodySchema.validate({
+        bodySchema.parse({
           match: 'query',
           query: { provider: { type: 'basic', name: 'basic1' }, username: 'user' },
         })

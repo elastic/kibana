@@ -24,7 +24,6 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/logging-mocks'
   - '@kbn/security-plugin-types-server'
-  - '@kbn/spaces-plugin'
   - '@kbn/storage-adapter'
   - '@kbn/workflows'
   - '@kbn/workflows-execution-engine'
@@ -49,6 +48,7 @@ tags:
   - prod
   - group-platform
   - shared
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests

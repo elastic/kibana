@@ -9,6 +9,7 @@ import { createHash } from 'crypto';
 import type { estypes } from '@elastic/elasticsearch';
 import { CORE_WEB_VITAL, type CoreWebVital } from '../../../common/core_web_vitals';
 import {
+  SESSIONS_HISTOGRAM_BUCKET_RATIO,
   SESSIONS_FRUSTRATION_VALUES,
   SESSIONS_JOURNEY_SIZE,
   toPagePath,
@@ -16,8 +17,10 @@ import {
 import { DEVICE_DESKTOP_LABEL, DEVICE_MOBILE_LABEL } from '../../../common/otel_source_fields';
 import type { SessionAttribute } from '../../../common/session_attribute_fields';
 import { numberOr, stringOrNull, stringsOf } from '../../lib/helpers/values';
-import type { SessionDocument, WebVitalSamples } from './sessions_index';
+import type { SessionDocument, SessionHistogram, WebVitalSamples } from './sessions_index';
 import { attributeColumn } from './summary_queries';
+
+const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
 export type EsqlRow = Record<string, estypes.FieldValue | estypes.FieldValue[]>;
 
@@ -53,6 +56,62 @@ const distinctCapped = (values: string[]): string[] =>
 const toFrustrationPages = (urls: string[]): string[] =>
   distinctCapped(urls.flatMap((url) => toPagePath(url) ?? []));
 
+// A navigation without a URL still ends the preceding visit. Keep its empty placeholder.
+const urlsOf = (value: EsqlRow[string]): string[] =>
+  (Array.isArray(value) ? value : [value]).filter((url): url is string => typeof url === 'string');
+
+// EDOT logs full-page navigations at DOMContentLoaded, after the page may have thrown errors.
+const visitStartsOf = (row: EsqlRow, visitUrls: string[]): string[] => {
+  const starts = stringsOf(row.visit_starts);
+  if (!row.load_navigations || !row.document_starts) return starts;
+
+  const loads = new Set(stringsOf(row.load_navigations));
+  const documentStarts = stringsOf(row.document_starts);
+  const documentUrls = urlsOf(row.document_urls);
+  if (documentStarts.length !== documentUrls.length) return starts;
+
+  const times = documentStarts.map(Date.parse);
+  return starts.map((start, index) => {
+    // Without a preceding navigation the span could belong to a truncated visit.
+    if (!loads.has(start) || index === starts.length - 1) return start;
+    const page = toPagePath(visitUrls[index]);
+    const end = Date.parse(start);
+    const previous = Date.parse(starts[index + 1]);
+    const match = times.findIndex(
+      (time, i) => time <= end && time > previous && toPagePath(documentUrls[i]) === page
+    );
+    return match < 0 ? start : documentStarts[match];
+  });
+};
+
+/** Match each issue to the latest visit at or before it, with visits ordered newest first. */
+export const toIssuePages = (
+  issueTimes: unknown,
+  visitUrls: string[],
+  visitStarts: unknown,
+  visitCount = visitUrls.length
+): string[] => {
+  const starts = (Array.isArray(visitStarts) ? visitStarts : [visitStarts]).map((start) =>
+    typeof start === 'string' ? Date.parse(start) : NaN
+  );
+  if (visitUrls.length === 0 || starts.length !== visitUrls.length || starts.some(Number.isNaN)) {
+    return [];
+  }
+  const times = (Array.isArray(issueTimes) ? issueTimes : [issueTimes]).flatMap((time) =>
+    typeof time === 'string' && !Number.isNaN(Date.parse(time)) ? [Date.parse(time)] : []
+  );
+  return distinctCapped(
+    times.flatMap((time) => {
+      const index = starts.findIndex((start) => start <= time);
+      // An issue before navigation belongs to the first page, unless that visit was truncated.
+      if (index < 0 && visitCount > starts.length) {
+        return [];
+      }
+      return toPagePath(visitUrls[index < 0 ? starts.length - 1 : index]) ?? [];
+    })
+  );
+};
+
 const byVital = <T>(valueOf: (vital: CoreWebVital) => T): Record<CoreWebVital, T> => ({
   lcp: valueOf(CORE_WEB_VITAL.lcp),
   inp: valueOf(CORE_WEB_VITAL.inp),
@@ -72,6 +131,55 @@ const toWebVitalSamples = (row: EsqlRow, vital: CoreWebVital): WebVitalSamples =
     poor: samples - upToNeedsImprovement,
   };
 };
+
+const LOG_BUCKET_RATIO = Math.log(SESSIONS_HISTOGRAM_BUCKET_RATIO);
+
+/**
+ * The bucket a sample falls in: the nearest power of the bucket ratio, to 4 significant digits,
+ * which keeps the stored values short. A sample that is not positive, like a CLS of 0, is its own.
+ */
+const bucketOf = (sample: number): number =>
+  sample > 0
+    ? Number(
+        (
+          SESSIONS_HISTOGRAM_BUCKET_RATIO ** Math.round(Math.log(sample) / LOG_BUCKET_RATIO)
+        ).toPrecision(4)
+      )
+    : sample;
+
+/**
+ * A session's samples as a histogram, `undefined` without any. A session that had more samples
+ * (`total`) than the summary keeps has its counts scaled up to them.
+ */
+export const toHistogram = (samples: unknown, total: number): SessionHistogram | undefined => {
+  const counts = new Map<number, number>();
+  (Array.isArray(samples) ? samples : [samples]).forEach((sample) => {
+    if (typeof sample === 'number' && Number.isFinite(sample)) {
+      const bucket = bucketOf(sample);
+      counts.set(bucket, (counts.get(bucket) ?? 0) + 1);
+    }
+  });
+  if (counts.size === 0) {
+    return undefined;
+  }
+  const buckets = [...counts].sort(([a], [b]) => a - b);
+  const kept = buckets.reduce((sum, [, bucketCount]) => sum + bucketCount, 0);
+  const scale = total > kept ? total / kept : 1;
+  return {
+    values: buckets.map(([value]) => value),
+    counts: buckets.map(([, bucketCount]) => Math.max(1, Math.round(bucketCount * scale))),
+  };
+};
+
+const withHistogram = (histogram: SessionHistogram | undefined) => (histogram ? { histogram } : {});
+
+/** Each vital's histogram, leaving out the vitals without samples. */
+const toVitalHistograms = (row: EsqlRow): SessionDocument['web_vital_histograms'] =>
+  Object.fromEntries(
+    Object.entries(
+      byVital((vital) => toHistogram(row[`${vital}_values`], numberOr(row[`${vital}_samples`], 0)))
+    ).filter(([, histogram]) => histogram !== undefined)
+  );
 
 /** The document id of a session: the same id can be reused by another application. */
 export const sessionDocumentId = (serviceName: string, sessionId: string): string =>
@@ -95,6 +203,9 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
       return [];
     }
     const journey = toJourney(stringsOf(row.pages));
+    const visitUrls = urlsOf(row.visit_urls);
+    const visitStarts = visitStartsOf(row, visitUrls);
+    const visitCount = numberOr(row.visit_count, visitUrls.length);
     const [lastUrl] = stringsOf(row.exit);
     const lastPage = lastUrl ? toPagePath(lastUrl) : null;
     const pageViewCount = numberOr(row.page_view_count, 0);
@@ -110,7 +221,7 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
 
     return [
       {
-        session: { id: sessionId },
+        session: { id: sessionId, sampling_rate: numberOr(row.sampling_rate, 1) },
         service: { name: serviceName, version: attributeOf(row, 'appVersion') },
         start_time: startTime,
         end_time: endTime,
@@ -123,6 +234,7 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
         load_time: {
           p75: numberOr(row.load_time_p75, null),
           count: numberOr(row.load_time_samples, 0),
+          ...withHistogram(toHistogram(row.load_time_values, numberOr(row.load_time_samples, 0))),
         },
         rage_click_count: numberOr(row.rage_click_count, 0),
         dead_click_count: numberOr(row.dead_click_count, 0),
@@ -130,8 +242,19 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
         frustration_count: numberOr(row.frustration_count, 0),
         frustration_targets: distinctCapped(stringsOf(row.frustration_targets)),
         frustration_pages: toFrustrationPages(stringsOf(row.frustration_urls)),
+        js_error_pages: toIssuePages(row.js_error_times, visitUrls, visitStarts, visitCount),
+        failed_request_pages: toIssuePages(
+          row.failed_request_times,
+          visitUrls,
+          visitStarts,
+          visitCount
+        ),
         http_request_count: numberOr(row.http_request_count, 0),
         http_failed_request_count: numberOr(row.http_failed_request_count, 0),
+        http_request_duration: {
+          sum_ms: numberOr(row.http_request_duration_sum, 0) / NANOSECONDS_PER_MILLISECOND,
+          count: numberOr(row.http_timed_request_count, 0),
+        },
         // Bounced when the visit never left the page it landed on: the pages it saw, not the
         // page views, which a browser can report several of for one page. The journey is capped
         // at the first URLs, so the exit page, which is not, has the last word. A session with no
@@ -152,6 +275,7 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
         geo: { country_iso: countryIso, region: attributeOf(row, 'region'), city },
         web_vitals: byVital((vital) => numberOr(row[`${vital}_p75`], null)),
         web_vital_samples: byVital((vital) => toWebVitalSamples(row, vital)),
+        web_vital_histograms: toVitalHistograms(row),
         search: searchValues([
           sessionId,
           user,

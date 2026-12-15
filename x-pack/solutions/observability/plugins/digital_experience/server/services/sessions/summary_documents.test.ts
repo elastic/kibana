@@ -9,6 +9,8 @@ import { SESSIONS_FRUSTRATION_VALUES } from '../../../common/sessions';
 import {
   sessionDocumentId,
   toEsqlRows,
+  toHistogram,
+  toIssuePages,
   toSessionDocuments,
   type EsqlRow,
 } from './summary_documents';
@@ -30,6 +32,10 @@ const summaryRow = (overrides: EsqlRow = {}): EsqlRow => ({
   frustration_count: 3,
   http_request_count: 5,
   http_failed_request_count: 1,
+  // Nanoseconds, as the spans store them.
+  http_request_duration_sum: 1_250_000_000,
+  http_timed_request_count: 5,
+  sampling_rate: 0.25,
   attribute_environment: 'production',
   attribute_user: 'Ana@Example.com',
   attribute_browser: 'Chrome',
@@ -50,6 +56,9 @@ const summaryRow = (overrides: EsqlRow = {}): EsqlRow => ({
   inp_up_to_needs_improvement: 0,
   load_time_p75: 1800,
   load_time_samples: 1,
+  // A single sample is a single value, the latest ones a list.
+  load_time_values: 1800,
+  lcp_values: [2000, 2010, 2100, 2500],
   ...overrides,
 });
 
@@ -62,6 +71,50 @@ const JOURNEY: EsqlRow = {
   ],
   exit: 'https://shop.example.com/checkout#/done',
 };
+
+describe('toIssuePages', () => {
+  const urls = [
+    'https://shop.example/pay',
+    'https://shop.example/cart?a=1',
+    'https://shop.example/',
+  ];
+  const starts = [
+    '2026-11-10T10:03:00.000Z',
+    '2026-11-10T10:01:00.000Z',
+    '2026-11-10T10:00:00.000Z',
+  ];
+
+  it('puts each issue on the page viewed last before it', () => {
+    expect(
+      toIssuePages(['2026-11-10T10:02:59.000Z', '2026-11-10T10:03:00.000Z'], urls, starts)
+    ).toEqual(['/cart', '/pay']);
+  });
+
+  it('puts an issue before the first page view on the first page', () => {
+    expect(toIssuePages('2026-11-10T09:59:00.000Z', urls, starts)).toEqual(['/']);
+  });
+
+  it('does not guess the page of an issue older than the retained visits', () => {
+    expect(
+      toIssuePages('2026-11-10T10:00:30.000Z', urls.slice(0, 2), starts.slice(0, 2), 3)
+    ).toEqual([]);
+  });
+
+  it('lists a page once, however many issues it had', () => {
+    expect(
+      toIssuePages(['2026-11-10T10:01:10.000Z', '2026-11-10T10:01:20.000Z'], urls, starts)
+    ).toEqual(['/cart']);
+  });
+
+  it('has none without issues, or without page views to tell the page by', () => {
+    expect(toIssuePages(null, urls, starts)).toEqual([]);
+    expect(toIssuePages('2026-11-10T10:02:00.000Z', [], null)).toEqual([]);
+  });
+
+  it('has none when the page views do not match their times', () => {
+    expect(toIssuePages('2026-11-10T10:02:00.000Z', urls, starts.slice(0, 2))).toEqual([]);
+  });
+});
 
 describe('toEsqlRows', () => {
   it('keys each row by its column names', () => {
@@ -82,7 +135,7 @@ describe('toSessionDocuments', () => {
     const [document] = toSessionDocuments([summaryRow(JOURNEY)]);
 
     expect(document).toEqual({
-      session: { id: 'Session-A' },
+      session: { id: 'Session-A', sampling_rate: 0.25 },
       service: { name: 'storefront-web', version: '2.4.0' },
       start_time: '2026-11-10T10:00:00.000Z',
       end_time: '2026-11-10T10:05:00.000Z',
@@ -98,8 +151,11 @@ describe('toSessionDocuments', () => {
       frustration_count: 3,
       frustration_targets: [],
       frustration_pages: [],
+      js_error_pages: [],
+      failed_request_pages: [],
       http_request_count: 5,
       http_failed_request_count: 1,
+      http_request_duration: { sum_ms: 1250, count: 5 },
       bounced: false,
       has_replay: false,
       // In first-view order, query strings dropped, repeats kept once.
@@ -118,7 +174,9 @@ describe('toSessionDocuments', () => {
         fcp: { count: 0, good: 0, needs_improvement: 0, poor: 0 },
         ttfb: { count: 0, good: 0, needs_improvement: 0, poor: 0 },
       },
-      load_time: { p75: 1800, count: 1 },
+      // Each sample is stored as its 2% bucket, to 4 significant digits.
+      load_time: { p75: 1800, count: 1, histogram: { values: [1817], counts: [1] } },
+      web_vital_histograms: { lcp: { values: [2007, 2088, 2495], counts: [2, 1, 1] } },
       search: [
         'session-a',
         'ana@example.com',
@@ -131,6 +189,116 @@ describe('toSessionDocuments', () => {
         '/cart',
       ],
     });
+  });
+
+  const products = 'https://shop.example.com/products';
+  const cartPage = 'https://shop.example.com/cart?step=1';
+  const cartNavigation = '2026-11-10T10:00:05.500Z';
+  const cartLoad = {
+    pages: [products, cartPage],
+    visit_count: 2,
+    page_view_count: 2,
+    visit_urls: [cartPage, products],
+    visit_starts: [cartNavigation, '2026-11-10T10:00:00.000Z'],
+    load_navigations: cartNavigation,
+    document_urls: 'https://shop.example.com/cart',
+    document_starts: '2026-11-10T10:00:05.000Z',
+    js_error_times: '2026-11-10T10:00:05.200Z',
+    failed_request_times: '2026-11-10T10:00:05.300Z',
+  };
+
+  it('attributes issues before DOMContentLoaded to the loading page without adding a visit', () => {
+    const [document] = toSessionDocuments([summaryRow(cartLoad)]);
+
+    expect(document).toMatchObject({
+      journey: ['/products', '/cart'],
+      page_view_count: 2,
+      js_error_pages: ['/cart'],
+      failed_request_pages: ['/cart'],
+    });
+  });
+
+  it.each<[string, EsqlRow]>([
+    ['an in-app navigation', { load_navigations: null }],
+    ['a different page', { document_urls: 'https://shop.example.com/other' }],
+    ['a span before the previous navigation', { document_starts: '2026-11-10T09:59:59.000Z' }],
+    ['a span after the navigation', { document_starts: '2026-11-10T10:00:06.000Z' }],
+  ])('does not move issues for %s', (_, overrides) => {
+    const [document] = toSessionDocuments([summaryRow({ ...cartLoad, ...overrides })]);
+
+    expect(document.js_error_pages).toEqual(['/products']);
+    expect(document.failed_request_pages).toEqual(['/products']);
+  });
+
+  it('matches the load of a revisit without moving earlier issues to the returning page', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        ...cartLoad,
+        pages: [cartPage, products],
+        visit_count: 3,
+        page_view_count: 3,
+        visit_urls: [cartPage, products, cartPage],
+        visit_starts: [cartNavigation, '2026-11-10T10:00:03.000Z', '2026-11-10T10:00:01.000Z'],
+        load_navigations: [cartNavigation, '2026-11-10T10:00:01.000Z'],
+        document_urls: [cartPage, cartPage],
+        document_starts: [cartLoad.document_starts, '2026-11-10T10:00:00.000Z'],
+        failed_request_times: '2026-11-10T10:00:04.999Z',
+      }),
+    ]);
+
+    expect(document.js_error_pages).toEqual(['/cart']);
+    expect(document.failed_request_pages).toEqual(['/products']);
+  });
+
+  it('does not extend the oldest retained visit across a truncated navigation', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        ...cartLoad,
+        visit_urls: cartPage,
+        visit_starts: cartNavigation,
+        document_starts: '2026-11-10T09:59:59.000Z',
+      }),
+    ]);
+
+    expect(document.js_error_pages).toEqual([]);
+    expect(document.failed_request_pages).toEqual([]);
+  });
+
+  it('does not blame the previous page for issues after a navigation without a URL', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        ...cartLoad,
+        visit_urls: ['', products],
+        js_error_times: '2026-11-10T10:00:06.000Z',
+      }),
+    ]);
+
+    expect(document.js_error_pages).toEqual([]);
+    expect(document.failed_request_pages).toEqual(['/products']);
+  });
+
+  it('places JS errors and failed requests on a revisited URL without repeating it in the journey', () => {
+    const home = 'https://shop.example.com/home';
+    const cart = 'https://shop.example.com/cart';
+    const [document] = toSessionDocuments([
+      summaryRow({
+        pages: [home, cart],
+        exit: home,
+        visit_count: 3,
+        visit_urls: [home, cart, home],
+        visit_starts: [
+          '2026-11-10T10:02:00.000Z',
+          '2026-11-10T10:01:00.000Z',
+          '2026-11-10T10:00:00.000Z',
+        ],
+        js_error_times: ['2026-11-10T10:01:30.000Z', '2026-11-10T10:02:00.000Z'],
+        failed_request_times: '2026-11-10T10:04:00.000Z',
+      }),
+    ]);
+
+    expect(document.journey).toEqual(['/home', '/cart']);
+    expect(document.js_error_pages).toEqual(['/cart', '/home']);
+    expect(document.failed_request_pages).toEqual(['/home']);
   });
 
   it('counts a visit that never left its landing page as a bounce', () => {
@@ -152,6 +320,14 @@ describe('toSessionDocuments', () => {
 
     expect(one.has_replay).toBe(true);
     expect(several.has_replay).toBe(true);
+  });
+
+  it('keeps the sampling rate of the session, and 1 for one recorded in full', () => {
+    const [sampled] = toSessionDocuments([summaryRow({ sampling_rate: 0.1 })]);
+    const [full] = toSessionDocuments([summaryRow({ sampling_rate: null })]);
+
+    expect(sampled.session.sampling_rate).toBe(0.1);
+    expect(full.session.sampling_rate).toBe(1);
   });
 
   it('has no replay without a replay start record, as a value rather than a missing one', () => {
@@ -198,7 +374,7 @@ describe('toSessionDocuments', () => {
 
   it('has no load time without a page load that finished loading', () => {
     const [document] = toSessionDocuments([
-      summaryRow({ load_time_p75: null, load_time_samples: 0 }),
+      summaryRow({ load_time_p75: null, load_time_samples: 0, load_time_values: null }),
     ]);
 
     expect(document.load_time).toEqual({ p75: null, count: 0 });
@@ -308,5 +484,31 @@ describe('sessionDocumentId', () => {
   it('tells the same session id of two applications apart', () => {
     expect(sessionDocumentId('a', 'session')).not.toBe(sessionDocumentId('b', 'session'));
     expect(sessionDocumentId('a', 'session')).toBe(sessionDocumentId('a', 'session'));
+  });
+});
+
+describe('toHistogram', () => {
+  it('stores each sample as its 2% bucket, in ascending order, with the samples in it', () => {
+    expect(toHistogram([2500, 2000, 2010, 2100], 4)).toEqual({
+      values: [2007, 2088, 2495],
+      counts: [2, 1, 1],
+    });
+  });
+
+  it('keeps a sample that is not positive as it is, like a CLS of 0', () => {
+    expect(toHistogram([0, 0, 0.1], 3)).toEqual({ values: [0, 0.1005], counts: [2, 1] });
+  });
+
+  it('scales the counts up to every sample of a session that had more than it keeps', () => {
+    // 50 kept of 200: each kept sample stands for four.
+    const histogram = toHistogram([...Array(25).fill(1000), ...Array(25).fill(3000)], 200);
+
+    expect(histogram?.counts).toEqual([100, 100]);
+  });
+
+  it('has no histogram without samples, and skips what is not a number', () => {
+    expect(toHistogram(null, 0)).toBeUndefined();
+    expect(toHistogram([], 0)).toBeUndefined();
+    expect(toHistogram(['x', null, Number.NaN], 3)).toBeUndefined();
   });
 });

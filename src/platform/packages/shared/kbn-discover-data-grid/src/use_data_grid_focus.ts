@@ -33,15 +33,22 @@ interface UseDataGridFocusOptions {
   readonly columnIds: readonly string[];
   readonly gridRef: RefObject<HTMLDivElement>;
   readonly scrollToRow: (rowIndex: number) => boolean;
+  readonly getFirstRowIdInView: () => string | undefined;
   readonly onCommandFailure: (reason: DataGridCommandFailureReason) => void;
   readonly onRowsBecameEmpty: () => void;
 }
 
 interface UseDataGridFocusResult {
   readonly activeCell: DataGridCellAddress | null;
+  readonly hasEntered: boolean;
   readonly api: DataGridApi;
   readonly focusCell: DataGridApi['focusCell'];
-  readonly registerCell: (address: DataGridCellAddress, element: HTMLDivElement | null) => void;
+  readonly enterGrid: () => void;
+  readonly registerCell: (
+    address: DataGridCellAddress,
+    element: HTMLDivElement | null,
+    ownedOverlay?: HTMLElement | null
+  ) => void;
   readonly activateFocusedCell: (address: DataGridCellAddress) => void;
 }
 
@@ -74,7 +81,7 @@ const setAddressedElement = <TElement extends HTMLElement>(
   return previousElement;
 };
 
-const elementOwnsFocus = (element: HTMLElement | undefined): boolean =>
+const elementOwnsFocus = (element: HTMLElement | null | undefined): boolean =>
   Boolean(
     element && (document.activeElement === element || element.contains(document.activeElement))
   );
@@ -93,6 +100,7 @@ export const useDataGridFocus = ({
   columnIds,
   gridRef,
   scrollToRow,
+  getFirstRowIdInView,
   onCommandFailure,
   onRowsBecameEmpty,
 }: UseDataGridFocusOptions): UseDataGridFocusResult => {
@@ -108,6 +116,11 @@ export const useDataGridFocus = ({
   const activeCellRef = useRef(activeCell);
   activeCellRef.current = activeCell;
 
+  // Until the user or a command first moves focus into the grid, the first cell only holds the
+  // composite tab stop: the grid does not retain its row, and the first entry focuses the first row
+  // in view instead.
+  const [hasEntered, setHasEntered] = useState(false);
+
   // Maps logical cell addresses to the DOM elements that are currently mounted.
   const cellElementsRef = useRef(new Map<string, Map<string, HTMLDivElement>>());
 
@@ -120,8 +133,9 @@ export const useDataGridFocus = ({
   // Records which request still has permission to move browser focus.
   const focusOwnershipRef = useRef<number | null>(null);
 
-  // Remembers an active cell whose focused DOM element was removed with its row or column. The grid
-  // keeps the active row rendered, so virtualization never removes it.
+  // Remembers an active cell whose focused DOM element, or focused overlay such as its details, was
+  // removed with its row or column. The grid keeps the active row rendered, so virtualization never
+  // removes it.
   const lostOwnedFocusRef = useRef<DataGridCellAddress | null>(null);
 
   // Keeps stable callbacks connected to the latest virtualizer and announcement handlers.
@@ -181,6 +195,7 @@ export const useDataGridFocus = ({
     (address: DataGridCellAddress, element: HTMLDivElement): void => {
       activeCellRef.current = address;
       setActiveCell(address);
+      setHasEntered(true);
       lostOwnedFocusRef.current = null;
       focusOwnershipRef.current = null;
       scrollElementIntoView(element);
@@ -244,10 +259,14 @@ export const useDataGridFocus = ({
 
   // Tracks mounted cells and completes pending focus when elements appear.
   const registerCell = useCallback(
-    (address: DataGridCellAddress, element: HTMLDivElement | null) => {
+    (
+      address: DataGridCellAddress,
+      element: HTMLDivElement | null,
+      ownedOverlay?: HTMLElement | null
+    ) => {
       const previousElement = setAddressedElement(cellElementsRef.current, address, element);
       if (!element) {
-        if (elementOwnsFocus(previousElement)) {
+        if (elementOwnsFocus(previousElement) || elementOwnsFocus(ownedOverlay)) {
           lostOwnedFocusRef.current = address;
         }
         return;
@@ -284,9 +303,36 @@ export const useDataGridFocus = ({
       activeCellRef.current = address;
       lostOwnedFocusRef.current = null;
       setActiveCell(address);
+      setHasEntered(true);
     },
     [cancelPendingFocus]
   );
+
+  // Focus entering the grid goes to the active cell, brought into view. The first entry goes to the
+  // first cell of the first row in view instead, without scrolling the rows, and the cell's own focus
+  // handler makes it active.
+  const enterGrid = useCallback(() => {
+    const grid = gridRef.current;
+    if (!activeCell) {
+      grid?.focus();
+      return;
+    }
+    const rowId = hasEntered ? undefined : getFirstRowIdInView();
+    const [columnId] = columnIds;
+    const firstCellInView =
+      rowId !== undefined && columnId !== undefined
+        ? getAddressedElement(cellElementsRef.current, { rowId, columnId })
+        : undefined;
+    if (firstCellInView) {
+      // The first column starts at the grid's inline start, so scrolling there reveals the cell.
+      if (grid) {
+        grid.scrollLeft = 0;
+      }
+      firstCellInView.focus({ preventScroll: true });
+      return;
+    }
+    void focusCell(activeCell);
+  }, [activeCell, columnIds, focusCell, getFirstRowIdInView, gridRef, hasEntered]);
 
   // Cancels pending work when the grid no longer owns browser focus.
   const releaseFocusOwnership = useCallback(() => {
@@ -380,8 +426,10 @@ export const useDataGridFocus = ({
 
   return {
     activeCell,
+    hasEntered,
     api,
     focusCell,
+    enterGrid,
     registerCell,
     activateFocusedCell,
   };

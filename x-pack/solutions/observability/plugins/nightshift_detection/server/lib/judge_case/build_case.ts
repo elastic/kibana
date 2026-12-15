@@ -7,10 +7,9 @@
 
 import { cutText } from '../../utils/string_utils';
 import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from './constants';
-import type { EvidenceRow, ReadEvidenceResult } from './evidence_types';
+import type { FoundEvidence, ReadEvidenceResult } from './evidence_types';
 import type {
   BuildCaseParams,
-  CaseAlert,
   CaseCandidate,
   CaseCandidateSummary,
   CaseEvent,
@@ -19,30 +18,32 @@ import type {
   CaseMember,
   CaseOmitted,
   CaseSignal,
+  CaseSignalView,
   CaseSkippedEvidence,
-  JudgeCase,
+  BuiltCase,
+  FoundRowsCaseEvidence,
 } from './judge_case_types';
 import { trimToBudget } from './trim_to_budget';
 
 const {
   max_candidates: MAX_CANDIDATES,
   members_per_event: MEMBERS_PER_EVENT,
-  member_rows: MEMBER_ROWS,
   max_reasons: MAX_REASONS,
-  max_alerts: MAX_ALERTS,
-  max_notes: MAX_NOTES,
   text_max_length: TEXT_MAX_LENGTH,
 } = JUDGE_CASE_SETTINGS;
 
 /** A query to read, in the order of its evidence id. */
 interface PlannedItem {
   id: string;
-  title: string;
+  /** A member's title; E1 has none. */
+  title?: string;
+  /** The knowledge indicator the query comes from, when the signal or the member says. */
+  ki_id?: string;
   query: string;
-  earlierEpisode: boolean;
-  /** Evidence of an event's member, not of the signal itself. */
-  member: boolean;
 }
+
+/** A read result as an evidence item carries it. */
+type CaseReadResult = FoundRowsCaseEvidence | Exclude<ReadEvidenceResult, FoundEvidence>;
 
 /** An event as the case shows it, and what reading its members asks for. */
 interface PlannedEvent {
@@ -92,9 +93,8 @@ const planEvent = ({
   const items = kept.map((member: CaseMember, index): PlannedItem => ({
     id: `E${firstNumber + index}`,
     title: cutFreeText(member.title),
+    ...(member.ki_id === undefined ? {} : { ki_id: member.ki_id }),
     query: member.evidence_esql,
-    earlierEpisode,
-    member: true,
   }));
   const { members: _members, ...eventFields } = event;
   return {
@@ -102,7 +102,7 @@ const planEvent = ({
       ...eventFields,
       title: cutFreeText(event.title),
       summary: cutFreeText(event.summary),
-      members: kept.map(({ evidence_esql: _query, ...member }, index) => ({
+      members: kept.map(({ evidence_esql: _query, ki_id: _kiId, ...member }, index) => ({
         ...member,
         title: cutFreeText(member.title),
         evidence_id: items[index].id,
@@ -113,54 +113,21 @@ const planEvent = ({
   };
 };
 
-/** Drops the columns that have no value in any of the rows, so they do not count against the budget. */
-const dropEmptyColumns = (rows: EvidenceRow[]): EvidenceRow[] => {
-  const withValue = new Set(
-    rows.flatMap((row) =>
-      Object.entries(row)
-        .filter(([, cell]) => cell !== null)
-        .map(([column]) => column)
-    )
-  );
-  return rows.map((row) =>
-    Object.fromEntries(Object.entries(row).filter(([column]) => withValue.has(column)))
-  );
-};
-
-const hasValue = (row: EvidenceRow): boolean => Object.values(row).some((cell) => cell !== null);
-
 /**
- * The first rows of a member that have a value in some column, so an empty head does not hide the
- * rows that do. When no row has a value, the first rows stay: the query matched, with empty cells.
+ * A read result as the case shows it, never with row values or column names: the judge reads the
+ * rows the reader holds, every column included, with a tool. A found result is `result: 'found'`
+ * and nothing else: a pointer, with its `id` and `query`. `empty`, `error` and `skipped` keep their
+ * `result`, which is all they say.
  */
-const pickMemberRows = (rows: EvidenceRow[]): EvidenceRow[] => {
-  const withValue = rows.filter(hasValue).slice(0, MEMBER_ROWS);
-  return withValue.length > 0 ? withValue : rows.slice(0, MEMBER_ROWS);
-};
-
-/**
- * A member's evidence is context for a join, so it keeps fewer rows than the signal's own, and only
- * the columns that have a value in the kept rows. `cells_truncated` keeps describing the sample the
- * query returned, before this cut.
- */
-const limitMemberRows = (result: ReadEvidenceResult): ReadEvidenceResult => {
-  if (result.result !== 'found') {
-    return result;
-  }
-  const picked = pickMemberRows(result.rows);
-  return {
-    ...result,
-    rows: dropEmptyColumns(picked),
-    rows_truncated: result.rows_truncated || picked.length < result.rows.length,
-  };
-};
+const toCaseResult = (result: ReadEvidenceResult): CaseReadResult =>
+  result.result === 'found' ? { result: 'found' } : result;
 
 const toEvidence = (item: PlannedItem, result: ReadEvidenceResult): CaseEvidence => ({
   id: item.id,
-  ...(item.earlierEpisode ? { earlier_episode: true } : {}),
-  title: item.title,
+  ...(item.title === undefined ? {} : { title: item.title }),
+  ...(item.ki_id === undefined ? {} : { ki_id: item.ki_id }),
   query: item.query,
-  ...(item.member ? limitMemberRows(result) : result),
+  ...toCaseResult(result),
 });
 
 /** How many items were not read, by why. */
@@ -171,27 +138,89 @@ const countSkippedEvidence = (evidence: CaseEvidence[]): CaseSkippedEvidence => 
     .length,
 });
 
-const keepAlerts = (alerts: CaseAlert[]): CaseAlert[] =>
-  alerts.slice(0, MAX_ALERTS).map((alert) => ({ ...alert, title: cutFreeText(alert.title) }));
+/**
+ * Projects the stored signal for the judge: a denylist, because strategies other than Known failures
+ * have other `details`. An entity named by the source's id takes the source's title when there is
+ * one, which `details` then does not repeat. The value, its unit and `details.value_is` become one
+ * `measure`. `details.ki_id` moves to the `ki_id` of the evidence item (E1); `details.linked_feature_ids`
+ * stays: the judge's tools take it.
+ */
+const toSignalView = (signal: CaseSignal): CaseSignalView => {
+  const {
+    group_hash: _groupHash,
+    type: _type,
+    source: _source,
+    space_id: _spaceId,
+    scheduled_timestamp: _scheduledTimestamp,
+    '@timestamp': _timestamp,
+    severity,
+    status,
+    data,
+  } = signal;
+  const {
+    value,
+    unit,
+    title,
+    description,
+    importance,
+    strategy,
+    fingerprint: _fingerprint,
+    rule_id: _ruleId,
+    source_id: sourceId,
+    strategy_version: _strategyVersion,
+    evidence_esql: _query,
+    role: _role,
+    compare_with_normal: _compareWithNormal,
+    quiet_period_minutes: _quietPeriodMinutes,
+    bucket_start: bucketStart,
+    bucket_end: bucketEnd,
+    entity,
+    details,
+  } = data;
+  const { value_is: valueIs, source_title: sourceTitle, ki_id: _kiId, ...otherDetails } = details;
+  const isEntityNamedBySourceId =
+    entity.type === 'source' && entity.name === sourceId && typeof sourceTitle === 'string';
+  return {
+    title,
+    description,
+    importance,
+    entity: { ...entity, name: isEntityNamedBySourceId ? sourceTitle : entity.name },
+    status,
+    ...(severity ? { severity } : {}),
+    window: { from: new Date(bucketStart).toISOString(), to: new Date(bucketEnd).toISOString() },
+    measure: {
+      ...(value === undefined ? {} : { value }),
+      unit,
+      ...(typeof valueIs === 'string' ? { meaning: valueIs } : {}),
+    },
+    strategy,
+    details: {
+      ...otherDetails,
+      ...(sourceTitle !== undefined && !isEntityNamedBySourceId
+        ? { source_title: sourceTitle }
+        : {}),
+    },
+  };
+};
 
 /**
  * Builds the case the judge reads for one signal: its own evidence as E1, the evidence of up to
- * two members of each candidate event (or of the closed event) as E2 to En, the alerts and the
- * notes, within a size budget. All evidence is read in the same tick, in id order, so a query cap
+ * two members of each candidate event (or of the closed event) as E2 to En, within a size
+ * budget. All evidence is read in the same tick, in id order, so a query cap
  * that falls inside the case skips its last items and never E1 before a member. A query already
  * read in the run is not run again: that is the reader's memo. It does not throw for a failed,
- * empty or skipped item; they stay in the case with their status.
+ * empty or skipped item; they stay in the case with their status. With an `activity` log, a case
+ * that has items skipped for the query cap records one entry naming its signal.
  */
-export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => {
-  const { kind, signal, reader, alerts, notes, maxEvidenceChars } = params;
+export const buildCase = async (params: BuildCaseParams): Promise<BuiltCase> => {
+  const { kind, signal, reader, maxEvidenceChars, activity } = params;
 
+  const { ki_id: kiId } = signal.data.details;
   const planned: PlannedItem[] = [
     {
       id: SIGNAL_EVIDENCE_ID,
-      title: cutFreeText(signal.data.title),
+      ...(typeof kiId === 'string' ? { ki_id: kiId } : {}),
       query: signal.data.evidence_esql,
-      earlierEpisode: false,
-      member: false,
     },
   ];
   const plannedQueries = new Set([signal.data.evidence_esql]);
@@ -199,8 +228,6 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
     candidates: 0,
     members: 0,
     reasons: 0,
-    alerts: 0,
-    notes: 0,
   };
   let candidates: CaseCandidateSummary[] = [];
   let closedEvent: CaseEventSummary | undefined;
@@ -239,9 +266,10 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
     omitted.members += plan.omittedMembers;
     closedEvent = plan.summary;
   }
-  omitted.alerts = Math.max(0, alerts.length - MAX_ALERTS);
-  omitted.notes = Math.max(0, notes.length - MAX_NOTES);
 
+  // Probably temporary. The case runs every evidence query only to tell found, empty, error and
+  // skipped, and to warm the run's reader for the judge's tools. What the case runs, if anything,
+  // depends on what the judge needs (#2077): this can move out of the case and into those tools.
   const results = await Promise.all(planned.map(({ query }) => reader.read(query)));
   const evidence = planned.map((item, index) => toEvidence(item, results[index]));
 
@@ -250,16 +278,32 @@ export const buildCase = async (params: BuildCaseParams): Promise<JudgeCase> => 
     maxEvidenceChars,
   });
 
+  const skippedEvidence = countSkippedEvidence(fitted);
+  if (activity && skippedEvidence.query_cap > 0) {
+    activity.record({
+      step: 'cap',
+      action: 'evidence_query_cap',
+      message: `Evidence query cap of ${reader.stats().max_queries} reached: ${
+        skippedEvidence.query_cap
+      } of ${fitted.length} evidence items of the ${kind} case for "${signal.data.title}" were not read`,
+      strategy: signal.data.strategy,
+      signal_group_hash: signal.group_hash,
+      count: skippedEvidence.query_cap,
+    });
+  }
+
   return {
-    kind,
-    signal,
-    candidates,
-    ...(closedEvent ? { closed_event: closedEvent } : {}),
-    alerts: keepAlerts(alerts),
-    notes: notes.slice(0, MAX_NOTES).map(cutFreeText),
-    evidence: fitted,
-    omitted,
-    skipped_evidence: countSkippedEvidence(fitted),
-    budget,
+    case: {
+      kind,
+      signal: toSignalView(signal),
+      ...(candidates.length > 0 ? { candidates } : {}),
+      ...(closedEvent ? { closed_event: closedEvent } : {}),
+      evidence: fitted,
+    },
+    diagnostics: {
+      omitted,
+      skipped_evidence: skippedEvidence,
+      budget,
+    },
   };
 };

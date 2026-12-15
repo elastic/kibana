@@ -26,14 +26,14 @@ const STATUS_COLOR: Record<TickResult['status'], string> = {
 };
 
 const STRATEGY_COLUMNS: Array<EuiBasicTableColumn<StrategyRunResult>> = [
-  { field: 'id', name: 'Strategy', width: '18%' },
+  { field: 'id', name: 'Strategy', width: '12em' },
   {
     name: 'Window',
-    width: '22%',
+    width: '18em',
     render: ({ from, to }: StrategyRunResult) => `${formatMinute(from)} → ${formatMinute(to)}`,
   },
-  { field: 'signals', name: 'Signals', width: '8%', dataType: 'number' },
-  { field: 'skipped_minutes', name: 'Skipped min', width: '9%', dataType: 'number' },
+  { field: 'signals', name: 'Signals', width: '6em', dataType: 'number' },
+  { field: 'skipped_minutes', name: 'Skipped min', width: '8em', dataType: 'number' },
   {
     field: 'notes',
     name: 'Notes',
@@ -53,7 +53,7 @@ const STRATEGY_COLUMNS: Array<EuiBasicTableColumn<StrategyRunResult>> = [
   {
     field: 'error',
     name: 'Error',
-    width: '20%',
+    width: '16em',
     render: (error?: string) =>
       error ? (
         <EuiText size="xs" color="danger">

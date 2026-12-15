@@ -6,9 +6,9 @@
  */
 
 import React from 'react';
+import { getEbtProps } from '@kbn/ebt-click';
 import { EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { getEbtProps } from '@kbn/ebt-click';
 import {
   NIGHTSHIFT_EBT_ACTIONS,
   NIGHTSHIFT_EBT_ELEMENTS,
@@ -90,6 +90,10 @@ export const TriggerRow = ({
               aria-label={triggerLabels.removeTrigger}
               onClick={onRemove}
               data-test-subj="automationRemoveTrigger"
+              {...getEbtProps({
+                action: NIGHTSHIFT_EBT_ACTIONS.REMOVE_AUTOMATION_TRIGGER,
+                element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
+              })}
             />
           </EuiToolTip>
         </EuiFlexItem>

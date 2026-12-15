@@ -109,15 +109,18 @@ describe('#getUiamContainers()', () => {
     ]);
   });
 
-  test.each(['PT1M', 'PT90S', 'PT2M30S', 'PT5M', 'PT0H1M'])('accepts %s', (expiration) => {
-    expect(() => getUiamContainers({ ephemeralTokenExpiration: expiration })).not.toThrow();
-  });
+  test.each(['PT1M', 'PT90S', 'PT2M30S', 'PT5M', 'PT0H1M', 'PT10M', 'PT1H', 'PT72H'])(
+    'accepts %s',
+    (expiration) => {
+      expect(() => getUiamContainers({ ephemeralTokenExpiration: expiration })).not.toThrow();
+    }
+  );
 
-  test.each(['PT', 'PT0S', 'PT30S', 'PT5M1S', 'PT10M', 'P1D', '60', 'PT1H'])(
+  test.each(['PT', 'PT0S', 'PT30S', 'PT72H0M1S', 'PT73H', 'P1D', '60'])(
     'rejects %s',
     (expiration) => {
       expect(() => getUiamContainers({ ephemeralTokenExpiration: expiration })).toThrow(
-        `Invalid UIAM ephemeral token expiration [${expiration}]: expected an ISO-8601 duration from PT1M to PT5M, such as PT1M or PT90S.`
+        `Invalid UIAM ephemeral token expiration [${expiration}]: expected an ISO-8601 duration from PT1M to PT72H, such as PT1M or PT90S.`
       );
     }
   );
@@ -159,7 +162,7 @@ describe('#getUiamContainers()', () => {
       getUiamContainers({ ephemeralTokenExpiration: 'PT5M', accessTokenExpiration: 'PT1H' })
     ).not.toThrow();
     expect(() =>
-      getUiamContainers({ ephemeralTokenExpiration: 'PT1H', accessTokenExpiration: 'PT1M' })
+      getUiamContainers({ ephemeralTokenExpiration: 'PT73H', accessTokenExpiration: 'PT1M' })
     ).toThrow('Invalid UIAM ephemeral token expiration');
     expect(() =>
       getUiamContainers({ ephemeralTokenExpiration: 'PT1M', accessTokenExpiration: 'PT59S' })

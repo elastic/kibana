@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { sendCreateAgentlessPolicy, sendGetPackageInfoByKey } from '../../../..';
+import { sendCreateAgentlessPolicy } from '../../../../hooks/use_request/agentless_policy';
+import { sendGetPackageInfoByKey } from '../../../../hooks/use_request/epm';
 
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import { getDefaultEnabledDataStreams } from '../../aws_service_matrix';

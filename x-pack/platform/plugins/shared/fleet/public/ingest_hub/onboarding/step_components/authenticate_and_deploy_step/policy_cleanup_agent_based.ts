@@ -9,8 +9,8 @@ import {
   sendDeletePackagePolicy,
   sendUpdatePackagePolicy,
   sendGetOnePackagePolicy,
-  sendGetPackageInfoByKey,
-} from '../../../..';
+} from '../../../../hooks/use_request/package_policy';
+import { sendGetPackageInfoByKey } from '../../../../hooks/use_request/epm';
 
 import { getEffectiveNamespace } from '../../common/effective_namespace';
 import { getDefaultEnabledDataStreams } from '../../aws_service_matrix';

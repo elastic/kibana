@@ -548,6 +548,34 @@ describe('getAxiosInstance', () => {
     expect(typeof result.defaults.beforeRedirect).toBe('function');
   });
 
+  test('beforeRedirect drops headers set by the auth type on a cross-origin redirect', async () => {
+    const getAxios = getAxiosInstanceWithAuth({
+      authTypeRegistry,
+      configurationUtilities,
+      logger,
+    });
+    const result = await getAxios({
+      connectorId: '1',
+      additionalHeaders: { 'Accept-Language': 'en' },
+      // The secret is stored under a header name that is on the cross-origin safe list.
+      secrets: { authType: 'api_key_header', Accept: 'secret-api-key' },
+    });
+    const headers: Record<string, string> = {
+      Accept: 'secret-api-key',
+      'Accept-Language': 'en',
+    };
+
+    const { beforeRedirect } = result.defaults;
+    expect(beforeRedirect).toBeDefined();
+    beforeRedirect?.(
+      { hostname: 'other.example.com', href: 'https://other.example.com/', headers },
+      { headers: {}, statusCode: 302 },
+      { headers: { ...headers }, method: 'GET', url: 'https://api.example.com/' }
+    );
+
+    expect(headers).toEqual({ 'Accept-Language': 'en' });
+  });
+
   test('allowlist interceptor validates the effective URL before dispatch', async () => {
     const getAxios = getAxiosInstanceWithAuth({
       authTypeRegistry,
@@ -598,6 +626,39 @@ describe('getAxiosInstance', () => {
       allowlistError
     );
     expect(adapterCalled).toBe(false);
+  });
+
+  test("allowlist interceptor lets through POSTs to the auth type's declared token URLs only", async () => {
+    const getAxios = getAxiosInstanceWithAuth({
+      authTypeRegistry,
+      configurationUtilities,
+      logger,
+    });
+    const result = await getAxios({
+      connectorId: '1',
+      secrets: { authType: 'basic', username: 'u', password: 'p' },
+      declaredTokenUrls: ['https://login.example.com/{tenant}/token'],
+    });
+    result.defaults.adapter = async (config) => ({
+      data: {},
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+    });
+
+    await result.request({ method: 'post', url: 'https://login.example.com/my-tenant/token' });
+    expect(configurationUtilities.ensureUriAllowed).not.toHaveBeenCalled();
+
+    await result.request({ url: 'https://login.example.com/my-tenant/token' });
+    expect(configurationUtilities.ensureUriAllowed).toHaveBeenLastCalledWith(
+      'https://login.example.com/my-tenant/token'
+    );
+
+    await result.request({ method: 'post', url: 'https://login.example.com/my-tenant/userinfo' });
+    expect(configurationUtilities.ensureUriAllowed).toHaveBeenLastCalledWith(
+      'https://login.example.com/my-tenant/userinfo'
+    );
   });
 
   test('allowlist interceptor resolves relative URLs against instance baseURL', async () => {

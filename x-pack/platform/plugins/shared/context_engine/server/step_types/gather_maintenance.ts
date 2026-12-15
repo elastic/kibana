@@ -13,7 +13,7 @@ import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { AiIndexNotFoundError } from '../ai_indices/errors';
 import { gatherMaintenance } from '../maintenance/gather';
 import { createMaintenanceReader } from '../maintenance/reader';
-import type { DreamingKiStepDependencies } from './helpers';
+import type { DreamingKiStepDependencies, DreamingStepDependencies } from './helpers';
 import { assertDreamingAvailable, assertKiWritePrivilege, kiWriterFromContext } from './helpers';
 
 /** Resolves an AI index with a dreaming config, failing the step when there is none. */
@@ -48,8 +48,9 @@ export const getGatherMaintenanceStepDefinition = ({
   getAiIndexService,
   isDreamingAvailable,
   checkWritePrivilege,
+  getSessionMemoryService,
   logger,
-}: DreamingKiStepDependencies) =>
+}: DreamingKiStepDependencies & Pick<DreamingStepDependencies, 'getSessionMemoryService'>) =>
   createServerStepDefinition({
     ...gatherMaintenanceStepCommonDefinition,
     handler: async (context) => {
@@ -75,6 +76,8 @@ export const getGatherMaintenanceStepDefinition = ({
           esClient: context.contextManager.getScopedEsClient(),
           dest: aiIndex.dest,
           spaceId,
+          aiIndexId,
+          sessionMemoryService: await getSessionMemoryService(),
           abortSignal: context.abortSignal,
         }),
         {

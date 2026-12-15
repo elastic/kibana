@@ -116,12 +116,15 @@ const removeDestinationFromRoutes = (
   routes: readonly RouteRule[],
   destinationId: string
 ): RouteRule[] =>
-  routes.flatMap((route) => {
+  routes.map((route) => {
     if (isDelegatingRoute(route) || !route.destinations.includes(destinationId)) {
-      return [route];
+      return route;
     }
-    const destinations = route.destinations.filter((id) => id !== destinationId);
-    return destinations.length > 0 ? [{ ...route, destinations }] : [];
+
+    return {
+      ...route,
+      destinations: route.destinations.filter((id) => id !== destinationId),
+    };
   });
 
 const replacePipelines = (unit: Unit, pipelines: Unit['unit']['pipelines']): Unit =>
@@ -436,8 +439,14 @@ const writePipeline = (
   return replacePipelines(unit, pipelines);
 };
 
-const pipelineIdForSource = (unit: Unit, sourceId: string): string =>
-  allocateComponentId(`p-${sourceId}`, usedComponentIds(unit), { bareFirst: true });
+const pipelineIdForSource = (
+  unit: Unit,
+  sourceId: string,
+  reservedIds?: ReadonlySet<string>
+): string => {
+  const taken = new Set([...usedComponentIds(unit), ...(reservedIds ?? [])]);
+  return allocateComponentId(`p-${sourceId}`, taken, { bareFirst: true });
+};
 
 const insertSourcePipeline = (
   unit: Unit,
@@ -460,11 +469,12 @@ const appendSourcePipeline = (
   unit: Unit,
   sourceId: string,
   supportedTelemetry: readonly UnitSignal[],
-  forwarding: PipelineConfig
+  forwarding: PipelineConfig,
+  reservedIds?: ReadonlySet<string>
 ): Unit =>
   insertSourcePipeline(
     unit,
-    pipelineIdForSource(unit, sourceId),
+    pipelineIdForSource(unit, sourceId, reservedIds),
     sourceId,
     supportedTelemetry,
     forwarding
@@ -680,17 +690,13 @@ export const connectSourceToDestination = (
   );
 };
 
-/** Drops one direct line drawn from the source, from the pipeline without processors that owns it. */
-export const disconnectSourceFromDestination = (
+const removeSourceLineFromPipeline = (
   unit: Unit,
+  pipelineIndex: number,
   sourceId: string,
-  destinationId: string
+  destinationId: string,
+  reservedIds?: ReadonlySet<string>
 ): Unit => {
-  const pipelineIndex = findUnprocessedSourcePipelineIndex(
-    unit.unit.pipelines,
-    sourceId,
-    destinationId
-  );
   if (pipelineIndex === -1) {
     return unit;
   }
@@ -710,9 +716,96 @@ export const disconnectSourceFromDestination = (
   if (remaining.length === 0) {
     return detached;
   }
-  return appendSourcePipeline(detached, sourceId, pipeline.supported_telemetry, [
-    { name: PIPELINE_ENTRY.destinations, value: remaining },
-  ]);
+  return appendSourcePipeline(
+    detached,
+    sourceId,
+    pipeline.supported_telemetry,
+    [{ name: PIPELINE_ENTRY.destinations, value: remaining }],
+    reservedIds
+  );
+};
+
+/** Drops one direct line drawn from the source, from the pipeline without processors that owns it. */
+export const disconnectSourceFromDestination = (
+  unit: Unit,
+  sourceId: string,
+  destinationId: string
+): Unit =>
+  removeSourceLineFromPipeline(
+    unit,
+    findUnprocessedSourcePipelineIndex(unit.unit.pipelines, sourceId, destinationId),
+    sourceId,
+    destinationId
+  );
+
+/** The config without sources, with destinations in one order, since a line drawn again appends. */
+const withoutSources = (config: PipelineConfig): PipelineConfig =>
+  config.flatMap((entry): PipelineConfigEntry[] => {
+    if (entry.name === PIPELINE_ENTRY.sources) {
+      return [];
+    }
+    return entry.name === PIPELINE_ENTRY.destinations
+      ? [{ ...entry, value: [...entry.value].sort() }]
+      : [entry];
+  });
+
+/** What every part of a split pipeline shares with it: all but its id, sources and signals. */
+const splitShape = (pipeline: UnitPipeline) => ({
+  ...omit(pipeline, ['id', 'supported_telemetry', 'config']),
+  config: withoutSources(pipeline.config),
+});
+
+/** A saved pipeline this module splits when one of its sources gets a line of its own. */
+const isSplittable = ({ config }: UnitPipeline): boolean =>
+  readEntryIds(config, PIPELINE_ENTRY.sources).length > 1 &&
+  !pipelineHasProcessors(config) &&
+  !pipelineUsesRoutes(config) &&
+  !hasScopedWiring(config);
+
+/**
+ * Puts back each saved shared pipeline once all its sources sit again in pipelines that match it,
+ * so lines connected and unhooked in any order leave the unit as saved. A matching pipeline keeps
+ * the saved id, or is a new one holding only what a split gives it. Nothing is merged while the
+ * saved id holds a pipeline that does not match. Signals do not count, since this module derives
+ * them for a pipeline without processors or routes.
+ */
+const mergeSplitPipelines = (unit: Unit, saved: Unit): Unit => {
+  const savedIds = new Set(saved.unit.pipelines.map(({ id }) => id));
+  return saved.unit.pipelines.filter(isSplittable).reduce((current, original) => {
+    const sourceIds = readEntryIds(original.config, PIPELINE_ENTRY.sources);
+    const shape = splitShape(original);
+    const parts = current.unit.pipelines.filter((pipeline) => {
+      const ids = readEntryIds(pipeline.config, PIPELINE_ENTRY.sources);
+      if (ids.length === 0 || ids.some((id) => !sourceIds.includes(id))) {
+        return false;
+      }
+      return pipeline.id === original.id
+        ? isEqual(splitShape(pipeline), shape)
+        : !savedIds.has(pipeline.id) && isEqual(splitShape(pipeline), { config: shape.config });
+    });
+    const covered = new Set(
+      parts.flatMap(({ config }) => readEntryIds(config, PIPELINE_ENTRY.sources))
+    );
+    const partIds = new Set(parts.map(({ id }) => id));
+    const at = current.unit.pipelines.findIndex(({ id }) => id === original.id);
+    if (
+      parts.length < 2 ||
+      sourceIds.some((id) => !covered.has(id)) ||
+      (at !== -1 && !partIds.has(original.id))
+    ) {
+      return current;
+    }
+    const target = at === -1 ? current.unit.pipelines.findIndex(({ id }) => partIds.has(id)) : at;
+    return replacePipelines(
+      current,
+      current.unit.pipelines.flatMap((pipeline, index) => {
+        if (index === target) {
+          return [original];
+        }
+        return partIds.has(pipeline.id) ? [] : [pipeline];
+      })
+    );
+  }, unit);
 };
 
 /**
@@ -722,17 +815,26 @@ export const disconnectSourceFromDestination = (
 export const isolateSourceLine = (
   unit: Unit,
   sourceId: string,
-  destinationId: string
+  destinationId: string,
+  reservedIds?: ReadonlySet<string>
 ): { unit: Unit; pipelineId: string } | undefined => {
-  const pipeline =
-    unit.unit.pipelines[
-      findUnprocessedSourcePipelineIndex(unit.unit.pipelines, sourceId, destinationId)
-    ];
+  const pipelineIndex = findUnprocessedSourcePipelineIndex(
+    unit.unit.pipelines,
+    sourceId,
+    destinationId
+  );
+  const pipeline = unit.unit.pipelines[pipelineIndex];
   if (!pipeline) {
     return undefined;
   }
-  const released = disconnectSourceFromDestination(unit, sourceId, destinationId);
-  const pipelineId = pipelineIdForSource(released, sourceId);
+  const released = removeSourceLineFromPipeline(
+    unit,
+    pipelineIndex,
+    sourceId,
+    destinationId,
+    reservedIds
+  );
+  const pipelineId = pipelineIdForSource(released, sourceId, reservedIds);
   return {
     unit: insertSourcePipeline(released, pipelineId, sourceId, pipeline.supported_telemetry, [
       { name: PIPELINE_ENTRY.destinations, value: [destinationId] },
@@ -1255,8 +1357,7 @@ const lineOrigin = (origin: UnitLineOrigin): UnitLineOrigin =>
       }
     : origin;
 
-/** Draws a line from `origin` to `target`, or returns `unit` unchanged when it cannot be drawn. */
-export const connectLine = (unit: Unit, origin: UnitLineOrigin, target: UnitLineTarget): Unit => {
+const addLine = (unit: Unit, origin: UnitLineOrigin, target: UnitLineTarget): Unit => {
   const from = lineOrigin(origin);
   switch (from.kind) {
     case GRAPH_ENDPOINT_KIND.source:
@@ -1272,22 +1373,27 @@ export const connectLine = (unit: Unit, origin: UnitLineOrigin, target: UnitLine
   }
 };
 
+/**
+ * Draws a line from `origin` to `target`, or returns `unit` unchanged when it cannot be drawn.
+ * With the saved unit, a split saved shared pipeline is put back as in {@link disconnectLine}.
+ */
+export const connectLine = (
+  unit: Unit,
+  origin: UnitLineOrigin,
+  target: UnitLineTarget,
+  saved?: Unit
+): Unit => {
+  const next = addLine(unit, origin, target);
+  return saved && next !== unit ? mergeSplitPipelines(next, saved) : next;
+};
+
 export const canConnectLine = (
   unit: Unit,
   origin: UnitLineOrigin,
   target: UnitLineTarget
 ): boolean => connectLine(unit, origin, target) !== unit;
 
-/**
- * Removes one drawn line. A source pipeline left forwarding nowhere is dropped;
- * processing nodes, routing nodes and delegated children stay, unconnected,
- * until they are reconnected or removed.
- */
-export const disconnectLine = (
-  unit: Unit,
-  origin: UnitLineOrigin,
-  target: UnitLineTarget
-): Unit => {
+const removeLine = (unit: Unit, origin: UnitLineOrigin, target: UnitLineTarget): Unit => {
   const from = lineOrigin(origin);
   switch (from.kind) {
     case GRAPH_ENDPOINT_KIND.source:
@@ -1301,6 +1407,22 @@ export const disconnectLine = (
     case GRAPH_ENDPOINT_KIND.rule:
       return disconnectRouteFromTarget(unit, from.rule, target);
   }
+};
+
+/**
+ * Removes one drawn line. A source pipeline left forwarding nowhere is dropped;
+ * processing nodes, routing nodes and delegated children stay, unconnected,
+ * until they are reconnected or removed. With the saved unit, a saved shared
+ * pipeline whose sources were split apart is put back once its parts match it again.
+ */
+export const disconnectLine = (
+  unit: Unit,
+  origin: UnitLineOrigin,
+  target: UnitLineTarget,
+  saved?: Unit
+): Unit => {
+  const next = removeLine(unit, origin, target);
+  return saved && next !== unit ? mergeSplitPipelines(next, saved) : next;
 };
 
 export interface UnitLineMove {
@@ -1318,7 +1440,7 @@ const isSameLine = ({ previousOrigin, previousTarget, origin, target }: UnitLine
  * Moves an existing line onto another start or end handle, judged with the
  * line itself released. Returns `unit` unchanged when the move is not allowed.
  */
-export const moveLine = (unit: Unit, move: UnitLineMove): Unit => {
+export const moveLine = (unit: Unit, move: UnitLineMove, saved?: Unit): Unit => {
   if (isSameLine(move)) {
     return unit;
   }
@@ -1336,11 +1458,11 @@ export const moveLine = (unit: Unit, move: UnitLineMove): Unit => {
       move.target
     );
   }
-  const released = disconnectLine(unit, previousOrigin, move.previousTarget);
+  const released = disconnectLine(unit, previousOrigin, move.previousTarget, saved);
   if (released === unit) {
     return unit;
   }
-  const connected = connectLine(released, origin, move.target);
+  const connected = connectLine(released, origin, move.target, saved);
   return connected === released ? unit : connected;
 };
 
@@ -1567,14 +1689,7 @@ const withoutUnfedDestinations = (unit: Unit, pipelines: UnitPipeline[]): UnitPi
   );
 };
 
-/**
- * The unit without the wiring the distributor would reject: destination lines
- * that carry nothing, rules left without a target, scoped wiring whose signals
- * no longer reach it, then every pipeline `getUnconnectedPipelines` reports,
- * until none is left. The canvas Save refuses such a unit; a component save
- * persists the staged unit while lines are unhooked, so the published copy is
- * cleaned up here. A connected unit comes back as it is.
- */
+/** Removes wiring the distributor rejects, including pipelines disconnected by earlier removals. */
 export const withoutUnconnectedWiring = (unit: Unit): Unit => {
   let pipelines = withoutUnreachableScopes(
     unit,
@@ -1653,10 +1768,17 @@ const removeComponentReferences = (unit: Unit, componentId: string): Unit =>
 
 /**
  * Drops a deleted component id from pipeline source and destination lists, then
- * removes processing pipelines (and their processors) the deletion orphaned.
+ * removes processing pipelines (and their processors) the deletion orphaned. With
+ * the saved unit, saved shared pipelines are put back as in {@link disconnectLine}.
  */
-export const removeComponentFromPipelines = (unit: Unit, componentId: string): Unit =>
-  pruneUnit(unit, removeComponentReferences(unit, componentId));
+export const removeComponentFromPipelines = (
+  unit: Unit,
+  componentId: string,
+  saved?: Unit
+): Unit => {
+  const next = pruneUnit(unit, removeComponentReferences(unit, componentId));
+  return saved ? mergeSplitPipelines(next, saved) : next;
+};
 
 /** A drawn line into a destination that a routing node can be put on. */
 export interface UnitRoutableLine {
@@ -1737,7 +1859,9 @@ const routeRuleLine = (
   if (
     !pipeline ||
     !pipelineUsesRoutes(pipeline.config) ||
-    !isEqual(targets, [{ kind: LINE_TARGET_KIND.destination, id: destinationId }])
+    !targets?.some(
+      (target) => target.kind === LINE_TARGET_KIND.destination && target.id === destinationId
+    )
   ) {
     return unit;
   }
@@ -1794,19 +1918,31 @@ export const getNewRoutingRules = (
   { origin, destinationId }: UnitRoutableLine
 ): RouteRule[] => {
   const from = lineOrigin(origin);
-  const pipeline =
-    from.kind === GRAPH_ENDPOINT_KIND.processing
-      ? unit.unit.pipelines[findWirableProcessingPipelineIndex(unit, from.ref)]
-      : undefined;
-  const others = pipeline
-    ? readEntryIds(pipeline.config, PIPELINE_ENTRY.destinations).filter(
-        (id) => id !== destinationId
-      )
-    : [];
-  return [
-    ...(others.length > 0 ? [{ action: 'copy' as const, destinations: others }] : []),
-    { destinations: [destinationId] },
-  ];
+
+  const siblings: string[] = [];
+
+  switch (from.kind) {
+    case GRAPH_ENDPOINT_KIND.processing: {
+      const pipeline = unit.unit.pipelines[findWirableProcessingPipelineIndex(unit, from.ref)];
+
+      if (pipeline) {
+        siblings.push(...readEntryIds(pipeline.config, PIPELINE_ENTRY.destinations));
+      }
+      break;
+    }
+
+    case GRAPH_ENDPOINT_KIND.rule:
+      siblings.push(
+        ...(findRuleTargets(unit, from.rule)?.targets ?? [])
+          .filter(({ kind }) => kind === LINE_TARGET_KIND.destination)
+          .map(({ id }) => id)
+      );
+      break;
+  }
+
+  const routes = new Set([destinationId, ...siblings]);
+
+  return [{ destinations: [...routes] }];
 };
 
 /** Whether {@link routeLine} can put a routing node on the line. */

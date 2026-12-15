@@ -12,12 +12,15 @@ jest.mock('../../onboarding_flow_context', () => ({ useOnboardingFlow: jest.fn()
 jest.mock('@kbn/kibana-react-plugin/public', () => ({ useKibana: jest.fn() }));
 jest.mock('@kbn/react-query', () => ({ useQuery: jest.fn() }));
 jest.mock('./use_agent_detection', () => ({ useAgentDetection: jest.fn() }));
-jest.mock('../../../..', () => ({ useGetOutputs: jest.fn() }));
+jest.mock('../../../../hooks/use_request/outputs', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/outputs'),
+  useGetOutputs: jest.fn(),
+}));
 
 import useSessionStorage from 'react-use/lib/useSessionStorage';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useQuery } from '@kbn/react-query';
-import { useGetOutputs } from '../../../..';
+import { useGetOutputs } from '../../../../hooks/use_request/outputs';
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import type { ServiceSettingsPersistedState } from '../service_settings_step/use_service_settings';

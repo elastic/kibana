@@ -1257,24 +1257,21 @@ describe('runDefaultAgentMode', () => {
         );
 
         return {
-          rememberAndForget: selectToolsMock.mock.calls[0][0].memoryToolsEnabled,
-          recall: registerInternalToolsMock.mock.calls[0][0].memoryToolsEnabled,
+          tools: registerInternalToolsMock.mock.calls[0][0].memoryToolsEnabled,
           prompt: createPromptFactoryMock.mock.calls[0][0].memoryToolsEnabled,
         };
       };
 
       it('offers them, with the prompt section, in a private conversation of an agent with an AI index', async () => {
         await expect(memoryToolsOffered(ConversationAccessControlMode.Private)).resolves.toEqual({
-          rememberAndForget: true,
-          recall: true,
+          tools: true,
           prompt: true,
         });
       });
 
       it('offers none of them, and no prompt section, in a shared conversation', async () => {
         await expect(memoryToolsOffered(ConversationAccessControlMode.Public)).resolves.toEqual({
-          rememberAndForget: false,
-          recall: false,
+          tools: false,
           prompt: false,
         });
       });
@@ -1302,6 +1299,56 @@ describe('runDefaultAgentMode', () => {
         expect(registerInternalToolsMock.mock.calls[0][0].aiIndexCatalog).toEqual(catalog);
         expect(createPromptFactoryMock.mock.calls[0][0].configuration.aiIndexCatalog).toEqual(
           catalog
+        );
+      });
+
+      it('gives the after-execution hooks the resolved AI indices the caller can write memories to', async () => {
+        const { context } = setup();
+        context.experimentalFeatures = { ...context.experimentalFeatures, memoryTools: true };
+        context.contextEngine.isAvailable.mockReturnValue(true);
+        context.aiIndexResolver = jest.fn().mockResolvedValue([
+          { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks', canWriteMemories: true },
+          { id: 'elastic', esqlTarget: 'sml-main', canWriteMemories: false },
+          { id: 'notes', esqlTarget: 'ai-index-idx-notes' },
+        ]);
+
+        await runDefaultAgentMode(
+          {
+            nextInput: { message: 'Who is on call?' },
+            agentConfiguration: {
+              tools: [],
+              ai_indices: ['runbooks', 'elastic', 'notes', 'deleted'],
+            },
+          },
+          context
+        );
+
+        expect(context.hooks.run).toHaveBeenCalledWith(
+          HookLifecycle.afterExecution,
+          expect.objectContaining({ memoryWritableAiIndexIds: ['runbooks'] })
+        );
+      });
+
+      it('gives the after-execution hooks no AI index while memory tools are off', async () => {
+        const { context } = setup();
+        context.aiIndexResolver = jest
+          .fn()
+          .mockResolvedValue([
+            { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks', canWriteMemories: true },
+          ]);
+
+        await runDefaultAgentMode(
+          {
+            nextInput: { message: 'Who is on call?' },
+            agentConfiguration: { tools: [], ai_indices: ['runbooks'] },
+          },
+          context
+        );
+
+        expect(context.aiIndexResolver).not.toHaveBeenCalled();
+        expect(context.hooks.run).toHaveBeenCalledWith(
+          HookLifecycle.afterExecution,
+          expect.objectContaining({ memoryWritableAiIndexIds: [] })
         );
       });
     });

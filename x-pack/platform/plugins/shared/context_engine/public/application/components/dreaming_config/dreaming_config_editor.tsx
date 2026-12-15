@@ -252,7 +252,6 @@ const replaced = <T,>(items: readonly T[], index: number | undefined, item: T): 
 export interface DreamingConfigEditorParts {
   facts: ReactNode;
   entitiesSwitchLabel: string;
-  entitiesDescription: string;
   renderEntitiesSwitch: (options: { showLabel: boolean }) => ReactNode;
   entityTypes: ReactNode;
   relationshipTypes: ReactNode;
@@ -300,8 +299,7 @@ export const DreamingConfigEditor = ({
       })}
       count={facts.length}
       description={i18n.translate('xpack.contextEngine.dreamingConfig.factsDescription', {
-        defaultMessage:
-          'What dreaming writes down: the kinds of knowledge your agent can recall later.',
+        defaultMessage: 'Statements worth remembering.',
       })}
       addLabel={i18n.translate('xpack.contextEngine.dreamingConfig.addFact', {
         defaultMessage: 'Add fact type',
@@ -331,15 +329,8 @@ export const DreamingConfigEditor = ({
   );
 
   const entitiesSwitchLabel = i18n.translate('xpack.contextEngine.dreamingConfig.entitiesSwitch', {
-    defaultMessage: 'Also learn entities',
+    defaultMessage: 'Also learn entities and relationships',
   });
-  const entitiesDescription = i18n.translate(
-    'xpack.contextEngine.dreamingConfig.entitiesSwitchDescription',
-    {
-      defaultMessage:
-        'Entities are the things your memories are about, each with a summary of what is known about it. Turn them on once facts are useful, or now.',
-    }
-  );
   const renderEntitiesSwitch = ({ showLabel }: { showLabel: boolean }) => (
     <EuiSwitch
       label={entitiesSwitchLabel}
@@ -358,7 +349,7 @@ export const DreamingConfigEditor = ({
       })}
       count={nodes.length}
       description={i18n.translate('xpack.contextEngine.dreamingConfig.entitiesDescription', {
-        defaultMessage: 'The things your agent remembers: the nouns of your domain.',
+        defaultMessage: 'The key nouns of your domain.',
       })}
       addLabel={i18n.translate('xpack.contextEngine.dreamingConfig.addEntity', {
         defaultMessage: 'Add entity type',
@@ -405,8 +396,7 @@ export const DreamingConfigEditor = ({
       })}
       count={relationships.length}
       description={i18n.translate('xpack.contextEngine.dreamingConfig.relationshipsDescription', {
-        defaultMessage:
-          'How the entities dreaming writes are linked, such as member_of or uses. Facts link to the entities they are about with the built-in "about" type. Each relationship is stored as its own knowledge item.',
+        defaultMessage: 'Links between entities.',
       })}
       addLabel={i18n.translate('xpack.contextEngine.dreamingConfig.addRelationship', {
         defaultMessage: 'Add relationship type',
@@ -438,7 +428,6 @@ export const DreamingConfigEditor = ({
   const parts: DreamingConfigEditorParts = {
     facts: factsSection,
     entitiesSwitchLabel,
-    entitiesDescription,
     renderEntitiesSwitch,
     entityTypes: entityTypesSection,
     relationshipTypes: relationshipTypesSection,
@@ -453,10 +442,6 @@ export const DreamingConfigEditor = ({
           {factsSection}
           <EuiHorizontalRule margin="l" />
           {renderEntitiesSwitch({ showLabel: true })}
-          <EuiSpacer size="s" />
-          <EuiText size="xs" color="subdued">
-            <p>{entitiesDescription}</p>
-          </EuiText>
           {entityTypesSection && (
             <>
               <EuiSpacer size="l" />

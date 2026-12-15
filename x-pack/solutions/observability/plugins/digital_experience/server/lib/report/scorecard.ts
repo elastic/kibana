@@ -10,7 +10,8 @@ import { CORE_WEB_VITAL, getVitalRating } from '../../../common/core_web_vitals'
 import type { CoreWebVital } from '../../../common/core_web_vitals';
 import type { VitalRatings, WebVitals } from '../../../common/types/applications';
 import type { ApplicationOverviewKpisResponse } from '../../../common/types/overview';
-import { isNegligibleChange, type ChangeUnit } from '../../../common/negligible_change';
+import { getDirection, type BetterWhen } from '../../../common/change_direction';
+import type { ChangeUnit } from '../../../common/negligible_change';
 import {
   ASSESSED_CORE_WEB_VITALS,
   type CoreWebVitalsAssessment,
@@ -18,11 +19,8 @@ import {
   type ScorecardMeasure,
   type ScorecardPeriod,
   type ScorecardReport,
-  type ScorecardVerdict,
+  type ScorecardWorstPage,
 } from '../../../common/types/scorecard';
-
-/** Which direction of change is an improvement; traffic is neither. */
-export type BetterWhen = 'lower' | 'higher' | 'neutral';
 
 /** Shares change in percentage points, as on the Overview, and any other measure relatively. */
 const changeUnitOf = (unit: MeasureUnit): ChangeUnit =>
@@ -40,25 +38,6 @@ const getChange = (
     return value - previous;
   }
   return previous === 0 ? null : (value - previous) / previous;
-};
-
-const getDirection = (
-  betterWhen: BetterWhen,
-  value: number | null,
-  previous: number | null,
-  changeUnit: ChangeUnit
-): ScorecardVerdict => {
-  if (value === null || previous === null) {
-    return 'unknown';
-  }
-  // Noise by the Overview's cutoffs, so that both pages call the same change unchanged.
-  if (isNegligibleChange(value, previous, changeUnit)) {
-    return 'unchanged';
-  }
-  if (betterWhen === 'neutral') {
-    return 'neutral';
-  }
-  return value > previous === (betterWhen === 'higher') ? 'better' : 'worse';
 };
 
 interface MeasureInput {
@@ -195,6 +174,8 @@ export interface BuildScorecardParams {
   previousPeriod: ScorecardPeriod;
   baselinePeriod: ScorecardPeriod;
   generatedAt: number;
+  /** The pages of the period that fail the Core Web Vitals, the most loaded first. */
+  worstPages: ScorecardWorstPage[];
   /** Omit JS errors per 100 page loads when URL-text filters narrow only page loads. */
   suppressJsErrorsPer100?: boolean;
 }
@@ -212,6 +193,7 @@ export const buildScorecard = ({
   previousPeriod,
   baselinePeriod,
   generatedAt,
+  worstPages,
   suppressJsErrorsPer100 = false,
 }: BuildScorecardParams): ScorecardReport => {
   const {
@@ -369,5 +351,6 @@ export const buildScorecard = ({
         measures: webVitals,
       },
     ],
+    worstPages,
   };
 };

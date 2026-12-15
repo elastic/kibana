@@ -8,7 +8,7 @@
 import React, { useMemo } from 'react';
 import { EuiComboBox, EuiFormRow, EuiIconTip, type EuiComboBoxOptionOption } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useGetEpmDatastreams } from '../../../..';
+import { useGetEpmDatastreams } from '../../../../hooks/use_request/epm';
 
 export interface ReroutePermissionsFieldProps {
   value: string[];

@@ -6,8 +6,8 @@
  */
 
 import React, { useState } from 'react';
-import { EuiButton, EuiPanel, EuiSpacer, EuiText } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
+import { EuiButton, EuiPanel, EuiSpacer, EuiText } from '@elastic/eui';
 import {
   NIGHTSHIFT_EBT_ACTIONS,
   NIGHTSHIFT_EBT_ELEMENTS,

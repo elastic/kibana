@@ -8,6 +8,7 @@
 import { stringify } from 'yaml';
 import { IF_CONDITION_MAX_LENGTH } from '@kbn/workflows';
 import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
+import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '@kbn/elastic-apps-common';
 import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import {
   CLASSIC_ALERT_SOURCE,
@@ -25,8 +26,7 @@ import {
 } from '../../routes/error_messages';
 
 // Defaults to the Elastic Slack app when no connector is selected; the channel remains user-selected.
-// Mirrors significant_events/server/lib/slack_app/service.ts, which depends on this plugin.
-export const ELASTIC_APPS_SLACK_CONNECTOR_ID = 'elastic-apps-slack';
+export { ELASTIC_APPS_SLACK_CONNECTOR_ID };
 
 const ALERT_TRIGGER_TYPE = 'alerting.v1.alertStatusChanged';
 const ALERT_V2_TRIGGER_TYPE = 'alerting.alertStatusChanged';

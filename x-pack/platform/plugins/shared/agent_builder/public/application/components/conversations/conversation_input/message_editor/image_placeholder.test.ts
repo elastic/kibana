@@ -7,6 +7,7 @@
 
 import {
   createImagePlaceholderElement,
+  getTruncatedPlaceholderTarget,
   isElementImagePlaceholder,
   getPlaceholderNamesFromElement,
   removePlaceholderByName,
@@ -114,5 +115,33 @@ describe('removePlaceholderByName', () => {
     container.appendChild(createImagePlaceholderElement('dup.png'));
     removePlaceholderByName(container, 'dup.png');
     expect(getPlaceholderNamesFromElement(container)).toHaveLength(1);
+  });
+});
+
+describe('getTruncatedPlaceholderTarget', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('returns the name and position of a chip whose label is truncated', () => {
+    jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+    const chip = createImagePlaceholderElement('a-very-long-screenshot-name.png');
+    jest
+      .spyOn(chip, 'getBoundingClientRect')
+      .mockReturnValue({ left: 10, top: 20, width: 100, height: 20 } as DOMRect);
+
+    expect(getTruncatedPlaceholderTarget(chip)).toEqual({
+      name: 'a-very-long-screenshot-name.png',
+      rect: { left: 10, top: 20, width: 100, height: 20 },
+    });
+  });
+
+  it('returns null when the label fits', () => {
+    jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100);
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+    const chip = createImagePlaceholderElement('photo.png');
+
+    expect(getTruncatedPlaceholderTarget(chip)).toBeNull();
   });
 });
