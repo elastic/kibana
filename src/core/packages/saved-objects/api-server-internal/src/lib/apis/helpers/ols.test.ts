@@ -126,13 +126,31 @@ describe('OlsHelper', () => {
         helper.authorize(
           'view',
           undefined,
-          [{ type: ACL_TYPE, id: 'a' }],
+          [{ type: ACL_TYPE, id: 'a', source: { type: ACL_TYPE, namespaces: ['default'] } }],
           new RepositoryAuditScope()
         )
       ).rejects.toMatchObject({
         message: expect.stringContaining(`No object-level security decision for ${ACL_TYPE}:a`),
         output: { statusCode: 500 },
       });
+    });
+
+    it('fails, rather than deciding it without an ACL, when an enforced object has no document', async () => {
+      await expect(
+        helper.authorize(
+          'edit',
+          undefined,
+          [
+            { type: ACL_TYPE, id: 'a' },
+            { type: OTHER_TYPE, id: 'b' },
+          ],
+          new RepositoryAuditScope()
+        )
+      ).rejects.toMatchObject({
+        message: expect.stringContaining(`No stored document for ${ACL_TYPE}:a`),
+        output: { statusCode: 500 },
+      });
+      expect(olsExtension.authorizeObjects).not.toHaveBeenCalled();
     });
   });
 

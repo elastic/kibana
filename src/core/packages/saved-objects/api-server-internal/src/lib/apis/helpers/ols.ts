@@ -140,7 +140,8 @@ export class OlsHelper {
    * @param objects The objects to decide, found in that namespace.
    * @param auditScope The audit scope of the call.
    * @returns The decisions, keyed by `getOlsObjectKey`.
-   * @throws A general error when the extension returns no decision for an enforced object.
+   * @throws A general error when an enforced object has no stored document, or when the extension
+   * returns no decision for an enforced object.
    */
   public async authorize(
     operation: OlsRepositoryOperation,
@@ -151,6 +152,15 @@ export class OlsHelper {
     const enforcedObjects = objects.filter(({ type }) => this.isEnforced(type));
     if (!this.olsExtension || enforcedObjects.length === 0) {
       return new Map();
+    }
+
+    // An object without its stored document has no ACL to read. Deciding it as an object without
+    // an ACL would give it the default access, so it would fail open.
+    const unread = enforcedObjects.find(({ source }) => !source);
+    if (unread) {
+      throw SavedObjectsErrorHelpers.decorateGeneralError(
+        new Error(`No stored document for ${unread.type}:${unread.id}`)
+      );
     }
 
     const decisions = await this.olsExtension.authorizeObjects({
