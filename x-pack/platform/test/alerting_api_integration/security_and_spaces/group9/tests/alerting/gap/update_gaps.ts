@@ -463,6 +463,107 @@ export default function updateGapsTests({ getService }: FtrProviderContext) {
       });
     });
 
+    it('should keep in_progress intervals of the remaining backfills when another backfill is deleted in a non-default space', async () => {
+      const { space } = SuperuserAtSpace1;
+      expect(space.id).to.not.eql('default');
+
+      const twoDaysGapEnd = moment(gapStart).add(2, 'days').toISOString();
+
+      // Create a rule with timeout pattern to ensure the backfills stay in progress
+      const ruleResponse = await supertest
+        .post(`${getUrlPrefix(space.id)}/api/alerting/rule`)
+        .set('kbn-xsrf', 'foo')
+        .send(
+          getRule({
+            params: {
+              pattern: {
+                instance: ['timeout'],
+              },
+            },
+          })
+        )
+        .expect(200);
+      const ruleId = ruleResponse.body.id;
+      objectRemover.add(space.id, ruleId, 'rule', 'alerting');
+
+      // Report a gap that covers both backfill ranges
+      await supertest
+        .post(`${getUrlPrefix(space.id)}/_test/report_gap`)
+        .set('kbn-xsrf', 'foo')
+        .send({
+          ruleId,
+          start: gapStart,
+          end: twoDaysGapEnd,
+          spaceId: space.id,
+        });
+
+      // Schedule one backfill per day of the gap
+      const scheduleResponse = await supertest
+        .post(`${getUrlPrefix(space.id)}/internal/alerting/rules/backfill/_schedule`)
+        .set('kbn-xsrf', 'foo')
+        .send([
+          { rule_id: ruleId, ranges: [{ start: gapStart, end: gapEnd }] },
+          { rule_id: ruleId, ranges: [{ start: gapEnd, end: twoDaysGapEnd }] },
+        ]);
+
+      expect(scheduleResponse.statusCode).to.eql(200);
+      expect(scheduleResponse.body).to.have.length(2);
+      const [firstBackfillId, secondBackfillId] = scheduleResponse.body.map(
+        (result: { id: string }) => result.id
+      );
+
+      // Both days are in progress
+      await retry.try(async () => {
+        const inProgressResponse = await findGaps({
+          ruleId,
+          start: gapStart,
+          end: twoDaysGapEnd,
+          spaceId: space.id,
+        });
+
+        expect(inProgressResponse.statusCode).to.eql(200);
+        expect(inProgressResponse.body.total).to.eql(1);
+        const gap = inProgressResponse.body.data[0];
+        expect(gap.unfilled_intervals).to.have.length(0);
+        expect(gap.in_progress_intervals).to.have.length(1);
+        expect(gap.in_progress_intervals[0].gte).to.eql(gapStart);
+        expect(gap.in_progress_intervals[0].lte).to.eql(twoDaysGapEnd);
+      });
+
+      // Delete the first backfill; the second one still exists in the same space
+      await supertest
+        .delete(`${getUrlPrefix(space.id)}/internal/alerting/rules/backfill/${firstBackfillId}`)
+        .set('kbn-xsrf', 'foo')
+        .expect(204);
+
+      // The gap state is recalculated from the remaining backfill of the space
+      await retry.try(async () => {
+        const finalGapResponse = await findGaps({
+          ruleId,
+          start: gapStart,
+          end: twoDaysGapEnd,
+          spaceId: space.id,
+        });
+
+        expect(finalGapResponse.statusCode).to.eql(200);
+        expect(finalGapResponse.body.total).to.eql(1);
+        const gap = finalGapResponse.body.data[0];
+        expect(gap.status).to.eql('unfilled');
+        expect(gap.unfilled_intervals).to.have.length(1);
+        expect(gap.unfilled_intervals[0].gte).to.eql(gapStart);
+        expect(gap.unfilled_intervals[0].lte).to.eql(gapEnd);
+        expect(gap.in_progress_intervals).to.have.length(1);
+        expect(gap.in_progress_intervals[0].gte).to.eql(gapEnd);
+        expect(gap.in_progress_intervals[0].lte).to.eql(twoDaysGapEnd);
+        expect(gap.filled_intervals).to.have.length(0);
+      });
+
+      await supertest
+        .delete(`${getUrlPrefix(space.id)}/internal/alerting/rules/backfill/${secondBackfillId}`)
+        .set('kbn-xsrf', 'foo')
+        .expect(204);
+    });
+
     it('should handle task failures', async () => {
       const { space } = SuperuserAtSpace1;
 
