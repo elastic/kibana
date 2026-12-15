@@ -89,16 +89,19 @@ dependsOn:
   - '@kbn/react-kibana-context-render'
   - '@kbn/ui-callout'
   - '@kbn/app-header'
+  - '@kbn/scout-search'
 tags:
   - plugin
   - prod
   - group-search
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
     - public/**/*
     - server/**/*
+    - test/scout/**/*
     - '!target/**/*'
 tasks: {}

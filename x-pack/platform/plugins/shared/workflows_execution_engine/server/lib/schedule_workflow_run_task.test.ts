@@ -86,6 +86,22 @@ describe('schedule_workflow_run_task', () => {
       await scheduleRunTaskOrMarkFailed(deps, tasks[0], request);
 
       expect(bulkUpdateWorkflowExecutions).not.toHaveBeenCalled();
+      expect(taskManager.schedule).toHaveBeenCalledWith(tasks[0], {
+        request,
+        cloneApiKey: true,
+      });
+    });
+
+    it('requests an immediate claim with the create when asked to', async () => {
+      taskManager.schedule.mockImplementation(async (task) => task as never);
+
+      await scheduleRunTaskOrMarkFailed(deps, tasks[0], request, { requestImmediateClaim: true });
+
+      expect(taskManager.schedule).toHaveBeenCalledWith(tasks[0], {
+        request,
+        cloneApiKey: true,
+        requestImmediateClaim: true,
+      });
     });
 
     it('logs and still rethrows the schedule error when marking the execution FAILED also fails', async () => {

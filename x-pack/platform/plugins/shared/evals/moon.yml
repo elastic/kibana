@@ -73,6 +73,7 @@ tags:
   - prod
   - group-platform
   - shared
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
 fileGroups:

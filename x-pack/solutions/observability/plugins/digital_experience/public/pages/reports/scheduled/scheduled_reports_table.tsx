@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBadge,
@@ -17,6 +17,7 @@ import {
   EuiFlexItem,
   EuiLink,
   EuiSpacer,
+  EuiText,
   EuiTitle,
   EuiToolTip,
   useGeneratedHtmlId,
@@ -36,6 +37,8 @@ import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
+import { useQueryParam } from '../../../hooks/use_query_param';
+import { getChannelLabel, getReportChannels } from './delivery_channels';
 import { describeSchedule, REPORT_TYPE_LABELS } from './describe_schedule';
 import { ScheduleReportFlyout } from './schedule_report_flyout';
 import { useScheduledReportActions } from './use_scheduled_report_actions';
@@ -163,11 +166,39 @@ const renderRecipients = (recipients: string[]): React.ReactNode => {
   );
 };
 
+/** Where a report goes: its recipients when it is emailed, and a line for each chat channel. */
+const renderDelivery = (report: ScheduledReport): React.ReactNode => {
+  const channels = getReportChannels(report);
+  // A report that goes by email alone is described by its recipients, as before there were more channels.
+  if (channels.length === 1 && channels[0] === 'email') {
+    return renderRecipients(report.recipients);
+  }
+  return (
+    <EuiFlexGroup direction="column" gutterSize="none" data-test-subj="scheduledReportDelivery">
+      {channels.map((channel) => (
+        <EuiFlexItem key={channel} grow={false}>
+          <span>
+            <strong>{getChannelLabel(channel)}</strong>{' '}
+            {channel === 'email'
+              ? renderRecipients(report.recipients)
+              : channel === 'slack'
+                ? (report.slack?.channel ?? report.slack?.connectorName ?? '')
+                : (report.teams?.connectorName ?? '')}
+          </span>
+        </EuiFlexItem>
+      ))}
+    </EuiFlexGroup>
+  );
+};
+
 type FlyoutState = { mode: 'create' } | { mode: 'edit'; report: ScheduledReport };
 
 /** Lists and manages the scheduled reports of one application. */
 export function ScheduledReports({ serviceName }: { serviceName: string }) {
-  const { application } = useKibanaServices();
+  const {
+    application,
+    notifications: { toasts },
+  } = useKibanaServices();
   const { formatDate } = useFormatters();
   const canManage = canManageReports(application.capabilities);
   const canSchedule = canScheduleReports(application.capabilities);
@@ -203,6 +234,32 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
   const [reportToDelete, setReportToDelete] = useState<ScheduledReport | undefined>();
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [flyout, setFlyout] = useState<FlyoutState | undefined>();
+
+  // The link at the end of a report opens that schedule's flyout. The param is dropped once it has
+  // been handled, so closing the flyout does not open it again and a reload shows the table.
+  const { value: scheduleParam, setValue: setScheduleParam } = useQueryParam('schedule');
+  useEffect(() => {
+    if (!scheduleParam || isLoading || error) {
+      return;
+    }
+    const linked = reports?.find(({ id }) => id === scheduleParam);
+    if (linked && canSchedule) {
+      setFlyout({ mode: 'edit', report: linked });
+    } else if (available) {
+      // Someone who follows the link from a message should learn why no flyout opened.
+      toasts.addWarning(
+        linked
+          ? i18n.translate('xpack.digitalExperience.reports.scheduled.linkedReportNotEditable', {
+              defaultMessage: 'You do not have permission to edit scheduled reports.',
+            })
+          : i18n.translate('xpack.digitalExperience.reports.scheduled.linkedReportNotFound', {
+              defaultMessage:
+                'The scheduled report from the link no longer exists. It may have been deleted.',
+            })
+      );
+    }
+    setScheduleParam(undefined);
+  }, [scheduleParam, isLoading, error, available, reports, canSchedule, toasts, setScheduleParam]);
 
   const runRowAction = async (id: string, operation: () => Promise<void>) => {
     setPendingIds((prev) => new Set(prev).add(id));
@@ -361,14 +418,27 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
       name: i18n.translate('xpack.digitalExperience.reports.scheduled.scheduleColumn', {
         defaultMessage: 'Schedule',
       }),
-      render: (schedule: ScheduledReport['schedule']) => describeSchedule(schedule),
+      render: (schedule: ScheduledReport['schedule'], report: ScheduledReport) =>
+        report.onlyOnRegression ? (
+          // One block, as the cell lays its children out in a row.
+          <div>
+            <div>{describeSchedule(schedule)}</div>
+            <EuiText size="xs" color="subdued" data-test-subj="scheduledReportOnlyOnRegression">
+              {i18n.translate('xpack.digitalExperience.reports.scheduled.onlyOnRegression', {
+                defaultMessage: 'Only when something got worse',
+              })}
+            </EuiText>
+          </div>
+        ) : (
+          describeSchedule(schedule)
+        ),
     },
     {
       field: 'recipients',
-      name: i18n.translate('xpack.digitalExperience.reports.scheduled.recipientsColumn', {
-        defaultMessage: 'Recipients',
+      name: i18n.translate('xpack.digitalExperience.reports.scheduled.deliveryColumn', {
+        defaultMessage: 'Delivery',
       }),
-      render: (recipients: string[]) => renderRecipients(recipients),
+      render: (_recipients: string[], report: ScheduledReport) => renderDelivery(report),
     },
     {
       field: 'enabled',

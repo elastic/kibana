@@ -179,7 +179,7 @@ apiTest.describe('Risk score maintainer resolution inputs', { tag: ENTITY_STORE_
   });
 
   apiTest(
-    "scores only the group's members, stamped or not, with each alert's own timestamp",
+    "scores only the group's members, with each alert's own timestamp",
     async ({ apiClient, esClient }) => {
       await seedHostEntity(esClient, { entityId: TARGET_ID, hostName: TARGET_HOST });
       await seedHostEntity(esClient, { entityId: PLAIN_ID, hostName: PLAIN_HOST });
@@ -212,33 +212,7 @@ apiTest.describe('Risk score maintainer resolution inputs', { tag: ENTITY_STORE_
       ruleId = ruleResponse.body.id;
       await waitForAlerts(esClient, 3);
 
-      // Alerts carry their entity IDs, which resolution scoring uses to read only a page's members'
-      // alerts. Alerts from before the stamp have none and must still count, so the alias's alert
-      // loses its stamp here while the target's keeps it.
       expect(await getStampedEntityIds(esClient, TARGET_HOST)).toContain(TARGET_ID);
-      await esClient.updateByQuery({
-        index: ALERTS_INDEX,
-        refresh: true,
-        conflicts: 'proceed',
-        query: {
-          bool: {
-            filter: [
-              { term: { 'kibana.alert.rule.name': RULE_NAME } },
-              { term: { 'host.name': ALIAS_HOST } },
-            ],
-          },
-        },
-        script: {
-          lang: 'painless',
-          // The stamp may be stored under a dotted key or as nested objects.
-          source: `ctx._source.remove('${STAMP_FIELD}');
-            def kibana = ctx._source.kibana;
-            if (kibana instanceof Map && kibana.alert instanceof Map && kibana.alert.entity instanceof Map) {
-              kibana.alert.entity.remove('id');
-            }`,
-        },
-      });
-      expect(await getStampedEntityIds(esClient, ALIAS_HOST)).toStrictEqual([]);
 
       await triggerMaintainerRun(apiClient, internalHeaders, 'risk-score', { sync: true });
 

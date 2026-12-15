@@ -136,18 +136,12 @@ describe('duration anomaly alert', () => {
   const mockDate = 'date';
   beforeAll(() => {
     Date.now = jest.fn().mockReturnValue(new Date('2021-05-13T12:33:37.000Z'));
-    jest.spyOn(Intl, 'DateTimeFormat').mockImplementation(() => ({
-      format: jest.fn(),
-      formatToParts: jest.fn(),
-      formatRange: jest.fn(),
-      formatRangeToParts: jest.fn(),
-      resolvedOptions: () => ({
-        locale: '',
-        calendar: '',
-        numberingSystem: '',
-        timeZone: 'UTC',
-      }),
-    }));
+    const { resolvedOptions } = Intl.DateTimeFormat.prototype;
+    jest
+      .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockImplementation(function (this: Intl.DateTimeFormat) {
+        return { ...resolvedOptions.call(this), timeZone: 'UTC' };
+      });
     toISOStringSpy = jest.spyOn(Date.prototype, 'toISOString');
   });
 

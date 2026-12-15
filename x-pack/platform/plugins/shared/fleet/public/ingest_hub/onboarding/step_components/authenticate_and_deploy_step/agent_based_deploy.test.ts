@@ -5,24 +5,28 @@
  * 2.0.
  */
 
-import type { RegistryVarsEntry } from '../../../../../common';
+import type { RegistryVarsEntry } from '../../../../../common/types/models/epm';
 
-// Bare factory (not requireActual) — the Fleet barrel is heavy and we only need these senders.
-jest.mock('../../../..', () => ({
+jest.mock('../../../../hooks/use_request/agent_policy', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/agent_policy'),
   sendCreateAgentPolicyWithPackagePolicies: jest.fn(),
-  sendCreatePackagePolicy: jest.fn(),
-  sendGetPackageInfoByKeyForRq: jest.fn(),
   sendGetAgentPolicies: jest.fn(),
-  // Use the real implementation so buildAgentPolicyName gets consistent naming.
-  incrementPolicyName: jest.requireActual('../../../..').incrementPolicyName,
+}));
+jest.mock('../../../../hooks/use_request/package_policy', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/package_policy'),
+  sendCreatePackagePolicyForRq: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_request/epm', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/epm'),
+  sendGetPackageInfoByKeyForRq: jest.fn(),
 }));
 
 import {
   sendCreateAgentPolicyWithPackagePolicies,
-  sendCreatePackagePolicy,
-  sendGetPackageInfoByKeyForRq,
   sendGetAgentPolicies,
-} from '../../../..';
+} from '../../../../hooks/use_request/agent_policy';
+import { sendCreatePackagePolicyForRq as sendCreatePackagePolicy } from '../../../../hooks/use_request/package_policy';
+import { sendGetPackageInfoByKeyForRq } from '../../../../hooks/use_request/epm';
 import {
   buildAgentBasedTargets,
   deployNewAgentPolicy,

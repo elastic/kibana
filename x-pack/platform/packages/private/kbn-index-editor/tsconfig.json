@@ -22,7 +22,6 @@
     "@kbn/data-source",
     "@kbn/i18n",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/unified-data-table",
     "@kbn/cell-actions",
     "@kbn/shared-ux-utility",
@@ -44,5 +43,6 @@
     "@kbn/field-utils",
     "@kbn/es-query",
     "@kbn/kql",
+    "@kbn/kibana-utils-browser",
   ]
 }

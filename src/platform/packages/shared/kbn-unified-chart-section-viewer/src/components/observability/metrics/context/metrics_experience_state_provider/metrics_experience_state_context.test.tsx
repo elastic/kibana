@@ -269,6 +269,7 @@ describe('MetricsExperienceStateProvider', () => {
         gaugeAggregation: 'avg',
         histogramPercentile: 'p95',
         histogramVisualization: 'lnsHeatmap',
+        showExemplars: false,
         dimensions: [],
         searchTerm: '',
       });
@@ -283,6 +284,7 @@ describe('MetricsExperienceStateProvider', () => {
             gaugeAggregation: 'min',
             histogramPercentile: 'p50',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: ['host.name'],
             searchTerm: 'host',
           }}
@@ -297,6 +299,7 @@ describe('MetricsExperienceStateProvider', () => {
         gaugeAggregation: 'min',
         histogramPercentile: 'p50',
         histogramVisualization: 'lnsXY',
+        showExemplars: false,
         dimensions: ['host.name'],
         searchTerm: 'host',
       });

@@ -13,6 +13,7 @@ import type {
 } from '@kbn/core-saved-objects-api-server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import type { ApiExecutionContext } from './types';
+import type { RepositoryAuditScope } from './helpers';
 import { internalBulkResolve } from './internals/internal_bulk_resolve';
 import { incrementCounterInternal } from './internals/increment_counter_internal';
 
@@ -20,10 +21,12 @@ export interface PerformCreateParams<T = unknown> {
   type: string;
   id: string;
   options: SavedObjectsResolveOptions;
+  /** The audit scope of the call, which holds the extensions' events. */
+  auditScope: RepositoryAuditScope;
 }
 
 export const performResolve = async <T>(
-  { type, id, options }: PerformCreateParams<T>,
+  { type, id, options, auditScope }: PerformCreateParams<T>,
   apiExecutionContext: ApiExecutionContext
 ): Promise<SavedObjectsResolveResponse<T>> => {
   const { common: commonHelper } = apiExecutionContext.helpers;
@@ -32,6 +35,7 @@ export const performResolve = async <T>(
     {
       objects: [{ type, id }],
       options: { ...options, namespace },
+      auditScope,
       incrementCounterInternal: (t, i, counterFields, opts = {}) =>
         incrementCounterInternal(
           { type: t, id: i, counterFields, options: opts },

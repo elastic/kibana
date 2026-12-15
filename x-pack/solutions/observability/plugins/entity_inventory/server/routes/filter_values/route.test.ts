@@ -6,6 +6,7 @@
  */
 
 import { AuthzDisabled } from '@kbn/core-security-server';
+import { MAX_FILTER_VALUES } from '../../../common';
 import { filterValuesRoute } from './route';
 
 const ENDPOINT = 'POST /internal/entity_inventory/filters/_values';
@@ -83,19 +84,70 @@ describe(ENDPOINT, () => {
       expect(parseRequest(withKey('a'.repeat(513)))?.success).toBe(false);
     });
 
-    it('accepts 100 values per filter and rejects 101', () => {
-      expect(parseRequest({ ...VALID, filters: { f: values(100) } })?.success).toBe(true);
-      expect(parseRequest({ ...VALID, filters: { f: values(101) } })?.success).toBe(false);
+    it('accepts as many values per filter as the dropdowns allow, and no more', () => {
+      expect(parseRequest({ ...VALID, filters: { f: values(MAX_FILTER_VALUES) } })?.success).toBe(
+        true
+      );
+      expect(
+        parseRequest({ ...VALID, filters: { f: values(MAX_FILTER_VALUES + 1) } })?.success
+      ).toBe(false);
     });
 
-    it('accepts 100 selected values and rejects 101', () => {
-      expect(parseRequest({ ...VALID, selected: values(100) })?.success).toBe(true);
-      expect(parseRequest({ ...VALID, selected: values(101) })?.success).toBe(false);
+    it('accepts as many selected values as the dropdowns allow, and no more', () => {
+      expect(parseRequest({ ...VALID, selected: values(MAX_FILTER_VALUES) })?.success).toBe(true);
+      expect(parseRequest({ ...VALID, selected: values(MAX_FILTER_VALUES + 1) })?.success).toBe(
+        false
+      );
     });
 
     it('rejects an empty or over-long value', () => {
       expect(parseRequest({ ...VALID, selected: [''] })?.success).toBe(false);
       expect(parseRequest({ ...VALID, selected: ['a'.repeat(257)] })?.success).toBe(false);
+    });
+  });
+
+  describe('search', () => {
+    it('accepts a search text', () => {
+      expect(parseRequest({ ...VALID, search: 'prod-eu' })).toMatchObject({
+        success: true,
+        data: { body: { search: 'prod-eu' } },
+      });
+    });
+
+    it('accepts the longest value and rejects one more', () => {
+      expect(parseRequest({ ...VALID, search: 'a'.repeat(256) })?.success).toBe(true);
+      expect(parseRequest({ ...VALID, search: 'a'.repeat(257) })?.success).toBe(false);
+    });
+
+    it('does not require a search', () => {
+      expect(parseRequest(VALID)?.success).toBe(true);
+    });
+
+    it('trims the text, so every layer sees the same search', () => {
+      expect(parseRequest({ ...VALID, search: '  prod-eu ' })).toMatchObject({
+        success: true,
+        data: { body: { search: 'prod-eu' } },
+      });
+    });
+
+    it('turns a text of only spaces into an empty search, which means no search', () => {
+      expect(parseRequest({ ...VALID, search: '   ' })).toMatchObject({
+        success: true,
+        data: { body: { search: '' } },
+      });
+    });
+
+    it('counts the length after trimming the text', () => {
+      expect(parseRequest({ ...VALID, search: ` ${'a'.repeat(256)} ` })?.success).toBe(true);
+      expect(parseRequest({ ...VALID, search: ` ${'a'.repeat(257)} ` })?.success).toBe(false);
+    });
+
+    it('accepts an empty search, which means no search', () => {
+      expect(parseRequest({ ...VALID, search: '' })?.success).toBe(true);
+    });
+
+    it('rejects a search that is not text', () => {
+      expect(parseRequest({ ...VALID, search: 5 })?.success).toBe(false);
     });
   });
 

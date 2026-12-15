@@ -42,12 +42,14 @@ plugins:
     - discoverCustomizationExamples
     - discoveries
     - embeddable_alerts_table
+    - enterprise_search
     - entity_inventory
     - entity_store
     - error_boundary_example
     - esql_views
     - event_annotation_listing
     - exploratory_view
+    - features
     - files_management
     - fleet
     - flyoutSystemExamples
@@ -97,6 +99,8 @@ plugins:
     - search_getting_started
     - search_homepage
     - search_inference_endpoints
+    - search_query_rules
+    - search_synonyms
     - searchprofiler
     - security
     - security_solution
@@ -116,6 +120,7 @@ plugins:
     - synthetics
     - task_manager
     - telemetry
+    - telemetry_collection_xpack
     - transform
     - triggers_actions_ui
     - unified_search
@@ -153,6 +158,7 @@ excluded_configs:
   - x-pack/platform/plugins/shared/workflows_management/test/scout_workflows_oom_testing/api/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_cps_local/ui/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_cps_local/api/playwright.config.ts
+  - x-pack/solutions/security/plugins/security_solution/test/scout_alertzero_real_llm/api/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/api/playwright.config.ts
   - x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/tamper_protection/api/playwright.config.ts

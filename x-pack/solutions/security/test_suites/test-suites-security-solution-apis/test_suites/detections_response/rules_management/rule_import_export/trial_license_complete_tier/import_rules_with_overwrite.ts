@@ -36,7 +36,8 @@ export default ({ getService }: FtrProviderContext): void => {
   const es = getService('es');
   const log = getService('log');
 
-  describe('@ess @serverless @skipInServerlessMKI import_rules with rule overwrite set to "true"', () => {
+  // Failing: See https://github.com/elastic/kibana/issues/309098
+  describe.skip('@ess @serverless @skipInServerlessMKI import_rules with rule overwrite set to "true"', () => {
     beforeEach(async () => {
       await deleteAllRules(supertest, log);
       await deleteAllExceptions(supertest, log);

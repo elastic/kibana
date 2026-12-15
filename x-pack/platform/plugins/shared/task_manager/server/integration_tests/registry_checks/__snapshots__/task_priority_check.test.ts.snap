@@ -8,6 +8,10 @@ Array [
   },
   Object {
     "priority": 1,
+    "taskType": "service_account_binding_cleanup",
+  },
+  Object {
+    "priority": 1,
     "taskType": "ad_hoc_run-backfill",
   },
   Object {
@@ -23,6 +27,10 @@ Array [
     "taskType": "alerting_v2:alert_actions_cleanup",
   },
   Object {
+    "priority": 40,
+    "taskType": "nightshiftInvestigations:knowledgePurge",
+  },
+  Object {
     "priority": 1,
     "taskType": "nightshiftInvestigations:detectionSnapshotTelemetry",
   },
@@ -36,7 +44,11 @@ Array [
   },
   Object {
     "priority": 1,
-    "taskType": "security-solution-ea-backfill-alert-entity-id",
+    "taskType": "slo:sli-empty-index-cleanup-task",
+  },
+  Object {
+    "priority": 1,
+    "taskType": "digital_experience:sessions-retention",
   },
 ]
 `;
