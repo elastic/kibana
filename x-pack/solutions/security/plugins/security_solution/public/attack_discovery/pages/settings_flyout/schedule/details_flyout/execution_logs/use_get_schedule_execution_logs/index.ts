@@ -8,12 +8,12 @@
 import type { HttpSetup, IHttpFetchError, ResponseErrorBody } from '@kbn/core/public';
 import type { IExecutionLog, IExecutionLogResult } from '@kbn/alerting-plugin/common';
 import { INTERNAL_BASE_ALERTING_API_PATH } from '@kbn/alerting-plugin/common';
-import datemath from '@kbn/datemath';
 import type { QueryObserverResult, RefetchOptions, RefetchQueryFilters } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import { useCallback, useRef } from 'react';
 
 import { useAppToasts } from '../../../../../../../common/hooks/use_app_toasts';
+import { getParsedDate } from '../../../../../utils/get_parsed_date';
 import * as i18n from './translations';
 
 type ServerError = IHttpFetchError<ResponseErrorBody>;
@@ -42,14 +42,6 @@ interface UseGetScheduleExecutionLogs {
   status: 'error' | 'idle' | 'loading' | 'success';
 }
 
-const getParsedDate = (date: string): string => {
-  if (date.includes('now')) {
-    return datemath.parse(date)?.toISOString() ?? date;
-  }
-
-  return date;
-};
-
 /**
  * Fetches the Alerting Framework execution log for a schedule's rule. This
  * returns *every* run (including failures that produced no generation), keyed
@@ -73,7 +65,7 @@ export const useGetScheduleExecutionLogs = ({
       `${INTERNAL_BASE_ALERTING_API_PATH}/rule/${encodeURIComponent(ruleId)}/_execution_log`,
       {
         query: {
-          date_end: getParsedDate(dateEnd),
+          date_end: getParsedDate(dateEnd, true),
           date_start: getParsedDate(dateStart),
           page: 1,
           per_page: perPage,

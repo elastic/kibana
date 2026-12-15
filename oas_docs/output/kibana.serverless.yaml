@@ -126,7 +126,7 @@ tags:
 
       - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
-      - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
+      - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path. Dashboard IDs are unique across all spaces, so a `PUT` request with an ID that already exists in another space returns a `409` conflict.
 
       ### Try it now
 
@@ -208,6 +208,8 @@ tags:
       |------|-------------|
       | `vis` | Visualization (bar, line, metric, and so on), supports both data view and ES&#124;QL queries |
       | `discover_session` | Discover session |
+      | `change_point_grid` | Change point charts added from Discover |
+      | `custom_content` | Custom panel made from an HTML template and optional ES&#124;QL queries |
       | `image` | Image |
       | `markdown` | Markdown text |
       | `links` | Navigation links to dashboards and external URLs |
@@ -242,7 +244,7 @@ tags:
       | `field_stats_table` | Field statistics table |
 
       > info
-      > The following panel types are supported in the Kibana UI but not yet by the REST API: `map`, `legacy_vis`, `alerts_table`. Write operations (`POST`, `PUT`) return a `400` error when these panel types are included. Read operations (`GET`) strip these panels from the response and include them in a list of warnings.
+      > The following panel types are supported in the Kibana UI but not yet by the REST API: `map`, `legacy_vis`, `alerts_table`. Write operations (`POST`, `PUT`) return a `400` error when these panel types are included. Read operations (`GET`) strip these panels from the response and include them in a list of warnings. A `GET` response also leaves out dashboard properties that fail validation, or resets them to their default values, and lists them in `warnings`. Because `PUT` replaces the whole dashboard, check `warnings` before you send a `GET` response back.
 
       ### Panel type availability
 
@@ -252,6 +254,8 @@ tags:
       | --- | --- | --- |
       | Visualizations | Since 9.4 | Since 9.4 |
       | Discover sessions | Since 9.4 | Since 9.4 |
+      | Discover change point charts | Since 9.7 | N/A |
+      | Custom panels | Since 9.6 | N/A |
       | Images | Since 9.4 | N/A |
       | Markdown | Since 9.4 | Since 9.4 |
       | Links | Since 9.5 | Since 9.5 |
@@ -301,7 +305,7 @@ tags:
         }
         ```
 
-      - **Linked from library**: references an item in your library by its ID. Use `ref_id` with any supported panel type (`vis`, `discover_session`, `markdown`, `links`). Use the [Visualizations API](../operation/operation-create-visualization) to create and retrieve IDs for visualization items.
+      - **Linked from library**: references an item in your library by its ID. Use `ref_id` with any supported panel type (`vis`, `discover_session`, `markdown`, `links`, `vega`). Use the [Visualizations API](../operation/operation-create-visualization) to create and retrieve IDs for visualization items.
 
         ```json
         {
@@ -28422,6 +28426,9 @@ paths:
         > This is a full replacement. Any panels not included in the request body are permanently
         > removed. To make targeted changes, retrieve the current state first with
         > GET /api/dashboards/{id}, apply your changes, and submit the full updated object.
+        > Before you submit it, check `warnings` in the GET response. The GET response leaves out
+        > panels that the API does not support, and leaves out or resets settings that fail
+        > validation. Submitting that response removes those panels and settings from the dashboard, or overwrites them with default values.
 
         You can optionally include `access_control.access_mode` to change the dashboard access mode.
         If the authenticated user is not authorized to change access mode for the target dashboard,
@@ -71775,6 +71782,10 @@ paths:
                 configOverrideGlobalSettingsResponse:
                   summary: Saved settings overridden in kibana.yml
                   value:
+                    sliIndexRounding:
+                      rounding: weekly
+                      source: settings
+                      updatedAt: '2026-11-21T10:00:00.000Z'
                     sliRetention:
                       effective:
                         enabled: true
@@ -71786,6 +71797,10 @@ paths:
                 defaultGlobalSettingsResponse:
                   summary: Global SLO settings that were never saved
                   value:
+                    sliIndexRounding:
+                      rounding: monthly
+                      source: default
+                      updatedAt: null
                     sliRetention:
                       effective:
                         enabled: false
@@ -71874,7 +71889,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. You must also have the `delete_index` index privilege on `.slo-observability.sli-*`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is replaced as a whole. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed.<br/><br/>[Required authorization] Route required privileges: slo_write.
+        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. To update `sliRetention`, you must also have the `delete_index` index privilege on `.slo-observability.sli-*`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed. A saved `sliIndexRounding` is not applied to SLI data yet.<br/><br/>[Required authorization] Route required privileges: slo_write.
       operationId: updateSloGlobalSettingsOp
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -71894,10 +71909,29 @@ paths:
                   sliRetention:
                     enabled: true
                     periodDays: 365
+              setSliIndexRounding:
+                summary: Save weekly as the requested SLI index rounding
+                value:
+                  sliIndexRounding:
+                    rounding: weekly
             schema:
               additionalProperties: false
               type: object
               properties:
+                sliIndexRounding:
+                  additionalProperties: false
+                  description: The SLI index rounding settings. The request replaces the whole block. The saved rounding is not applied to SLI data yet.
+                  type: object
+                  properties:
+                    rounding:
+                      description: The period covered by each dated SLI index
+                      enum:
+                        - monthly
+                        - weekly
+                        - daily
+                      type: string
+                  required:
+                    - rounding
                 sliRetention:
                   additionalProperties: false
                   description: The SLI retention settings. The request replaces the whole block.
@@ -71914,8 +71948,6 @@ paths:
                   required:
                     - enabled
                     - periodDays
-              required:
-                - sliRetention
       responses:
         '200':
           content:
@@ -71924,6 +71956,10 @@ paths:
                 updateGlobalSettingsResponse:
                   summary: Saved global SLO settings
                   value:
+                    sliIndexRounding:
+                      rounding: monthly
+                      source: default
+                      updatedAt: null
                     sliRetention:
                       effective:
                         enabled: true
@@ -71955,6 +71991,19 @@ paths:
                             "periodDays"
                           ],
                           "message": "Too small: expected number to be >=180"
+                        }
+                      ]
+                    statusCode: 400
+                missingSettingsBlockExample:
+                  summary: No settings block in the request body
+                  value:
+                    error: Bad Request
+                    message: |-
+                      [
+                        {
+                          "code": "custom",
+                          "path": [],
+                          "message": "At least one settings block is required"
                         }
                       ]
                     statusCode: 400
@@ -149880,7 +149929,7 @@ paths:
                     workflowId: workflow-a1b2c3d4-e5f6-7890-abcd-ef1234567890
                     workflowRunId: exec-a1b2c3d4-e5f6-7890
                 getWaitForInputStepExecutionResponseExample:
-                  description: Example response for a Human-In-The-Loop `wait_for_input` step. Once a responder submits via any client (Kibana Inbox UI, Slack, Agent Builder, raw API/MCP), the `hitl` envelope is populated synchronously — before Task Manager runs the resume — so every reader can detect the "responded but not yet resumed" state from this single doc.
+                  description: Example response for a Human-In-The-Loop `wait_for_input` step. Once a responder submits via any client (Kibana UI, Slack, Agent Builder, raw API/MCP), the `hitl` envelope is populated synchronously — before Task Manager runs the resume — so every reader can detect the "responded but not yet resumed" state from this single doc.
                   value:
                     error: null
                     executionTimeMs: 329000
@@ -151829,7 +151878,7 @@ paths:
             application/json:
               examples:
                 getWorkflowStepExecutionsResponseExample:
-                  description: 'Example response returning step execution records for a workflow. The second entry shows a Human-In-The-Loop `wait_for_input` step that has been responded to: the `hitl` envelope is populated synchronously by the inbox respond path so every reader (Kibana Inbox UI, Slack, Agent Builder, raw API/MCP) sees a single canonical responder for the step.'
+                  description: 'Example response returning step execution records for a workflow. The second entry shows a Human-In-The-Loop `wait_for_input` step that has been responded to: the `hitl` envelope is populated synchronously by the resume path so every reader (Kibana UI, Slack, Agent Builder, raw API/MCP) sees a single canonical responder for the step.'
                   value:
                     results:
                       - executionTimeMs: 1000
@@ -173219,7 +173268,7 @@ components:
       type: object
     Kibana_HTTP_APIs_kbn-dashboard-dropped-property-warning:
       additionalProperties: false
-      description: A property that was excluded from the response because it failed validation.
+      description: A dashboard property that failed validation. The response leaves out `time_range`, `refresh_interval`, `project_routing`, and `query`, leaves out invalid entries in `filters`, and returns `title`, `description`, `tags`, and `options` with their default values.
       properties:
         key:
           description: The name of the property that was dropped.
@@ -173398,6 +173447,61 @@ components:
               default: true
               description: When true, the panel uses the dashboard filters, query, and ES|QL variables. When false, it uses static_context.
               type: boolean
+            configuration:
+              description: Optional Dashboard form configuration used to reopen the change point editor.
+              oneOf:
+                - additionalProperties: false
+                  type: object
+                  properties:
+                    aggregation_function:
+                      description: The aggregation function used to calculate the metric values.
+                      enum:
+                        - avg
+                        - sum
+                        - min
+                        - max
+                      type: string
+                    data_view_id:
+                      description: The data view ID used to generate the change point query.
+                      maxLength: 512
+                      minLength: 1
+                      type: string
+                    metric_field:
+                      description: The metric field used by the aggregation function.
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                    mode:
+                      enum:
+                        - form
+                      type: string
+                    partitions:
+                      description: Optional split field values included in the query.
+                      items:
+                        maxLength: 2048
+                        minLength: 1
+                        type: string
+                      maxItems: 100
+                      type: array
+                    split_field:
+                      description: The optional field used to split change point results.
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                  required:
+                    - mode
+                    - data_view_id
+                    - aggregation_function
+                    - metric_field
+                - additionalProperties: false
+                  type: object
+                  properties:
+                    mode:
+                      enum:
+                        - esql
+                      type: string
+                  required:
+                    - mode
             description:
               description: A short description of the panel.
               type: string
@@ -189435,6 +189539,34 @@ components:
       description: The saved global SLO settings, the date they were last saved, and the resolved settings
       type: object
       properties:
+        sliIndexRounding:
+          additionalProperties: true
+          description: '`rounding` holds the saved value, or the default when nothing was saved.'
+          type: object
+          properties:
+            rounding:
+              description: The period covered by each dated SLI index
+              enum:
+                - monthly
+                - weekly
+                - daily
+              type: string
+            source:
+              description: 'Where the rounding comes from: `default` is the value Elastic chooses when nothing is saved, and `settings` is the saved value'
+              enum:
+                - default
+                - settings
+              type: string
+            updatedAt:
+              description: When the SLI index rounding was last saved, or null when it was never saved
+              format: date-time
+              maxLength: 128
+              nullable: true
+              type: string
+          required:
+            - rounding
+            - source
+            - updatedAt
         sliRetention:
           additionalProperties: true
           description: '`enabled` and `periodDays` hold the saved values, or the defaults when nothing was saved.'
@@ -189464,6 +189596,7 @@ components:
             - effective
       required:
         - sliRetention
+        - sliIndexRounding
     Kibana_HTTP_APIs_SLOGroupBy:
       anyOf:
         - anyOf:
@@ -201311,7 +201444,7 @@ components:
             - enum:
                 - hidden
               type: string
-          description: Legend visibility.
+          description: Legend visibility. `auto` shows the legend only when the chart has more than one series. `visible` always shows it, even for a single series. `hidden` never shows it.
       required:
         - placement
       title: Inside
@@ -201429,7 +201562,7 @@ components:
             - enum:
                 - hidden
               type: string
-          description: Legend visibility.
+          description: Legend visibility. `auto` shows the legend only when the chart has more than one series. `visible` always shows it, even for a single series. `hidden` never shows it.
       title: Outside horizontal
       type: object
     Kibana_HTTP_APIs_visXyLegendOutsideVertical:
@@ -201537,7 +201670,7 @@ components:
             - enum:
                 - hidden
               type: string
-          description: Legend visibility.
+          description: Legend visibility. `auto` shows the legend only when the chart has more than one series. `visible` always shows it, even for a single series. `hidden` never shows it.
       title: Outside vertical
       type: object
     Kibana_HTTP_APIs_visXyLegendSeriesHeader:
