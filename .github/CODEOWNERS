@@ -2699,6 +2699,7 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_credentials*
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_login_header_token* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_login_token* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_with_tls* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/cortex_xdr_advanced_key* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/duo_hmac* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_jwt_helpers* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_service_account* @elastic/workflows-eng

@@ -15,12 +15,16 @@ import {
   GetCaseDetailsInputSchema,
   GetCasesInputSchema,
   GetIssuesInputSchema,
+  UpdateCaseInputSchema,
+  UpdateIssueInputSchema,
 } from './types';
 import type {
   GetCaseArtifactsInput,
   GetCaseDetailsInput,
   GetCasesInput,
   GetIssuesInput,
+  UpdateCaseInput,
+  UpdateIssueInput,
 } from './types';
 
 interface SearchBody {
@@ -62,6 +66,81 @@ const getCaseDetails = async (ctx: ActionContext, { caseId }: GetCaseDetailsInpu
   });
   const caseRecord = found.reply?.DATA?.[0];
   return caseRecord ? { found: true, case: caseRecord } : { found: false, caseId };
+};
+
+/** update_data with the fields that were given (undefined is never sent). */
+const definedFields = (fields: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+
+const updateCase = async (ctx: ActionContext, input: UpdateCaseInput) => {
+  const updateData = definedFields({
+    status_progress: input.status,
+    resolve_reason: input.resolveReason,
+    resolve_comment: input.resolveComment,
+    user_severity: input.userSeverity,
+    assigned_user: input.assignedUser,
+    notes: input.notes,
+  });
+  await xdrRequest(ctx, {
+    path: `/case/update/${input.caseId}`,
+    body: { request_data: { update_data: updateData } },
+    stateChanging: { action: 'updateCase', check: 'getCases' },
+  });
+  return { success: true, caseId: input.caseId, updatedFields: Object.keys(updateData) };
+};
+
+interface IssueResult {
+  issueId: number;
+  outcome: 'updated' | 'failed' | 'notAttempted';
+  status?: number;
+  error?: string;
+}
+
+/**
+ * One request per issue id, one after another (the API has no bulk route). The first failure
+ * stops the loop and the results so far are returned; when the first request fails nothing was
+ * changed, so its error is thrown.
+ */
+const updateIssues = async (ctx: ActionContext, input: UpdateIssueInput) => {
+  const updateData = definedFields({
+    status: input.status,
+    severity: input.severity,
+    status_resolution_reason: input.resolutionReason,
+    status_resolution_comment: input.resolutionComment,
+  });
+  const ids = [...new Set(input.issueIds)];
+  const results: IssueResult[] = [];
+  for (const issueId of ids) {
+    if (results.some((result) => result.outcome === 'failed')) {
+      results.push({ issueId, outcome: 'notAttempted' });
+      continue;
+    }
+    try {
+      await xdrRequest(ctx, {
+        path: `/issue/${issueId}`,
+        body: { request_data: { update_data: updateData } },
+        stateChanging: { action: 'updateIssue', check: 'getIssues' },
+      });
+      results.push({ issueId, outcome: 'updated' });
+    } catch (error) {
+      if (results.length === 0) throw error;
+      const status = (error as { response?: { status?: number } }).response?.status;
+      results.push({
+        issueId,
+        outcome: 'failed',
+        ...(status !== undefined ? { status } : {}),
+        error: (error as Error).message,
+      });
+    }
+  }
+  const idsWith = (outcome: IssueResult['outcome']) =>
+    results.filter((result) => result.outcome === outcome).map((result) => result.issueId);
+  return {
+    results,
+    succeeded: idsWith('updated'),
+    failed: idsWith('failed'),
+    notAttempted: idsWith('notAttempted'),
+  };
 };
 
 export const caseActions: ConnectorSpec['actions'] = {
@@ -133,5 +212,21 @@ export const caseActions: ConnectorSpec['actions'] = {
         input
       );
     },
+  },
+  updateCase: {
+    isTool: true,
+    scope: 'destroy',
+    description:
+      'Update one case: status (New, In Progress, Resolved or a custom status), manual severity, assignee email or notes; resolving needs resolveReason. Returns success with the fields sent.',
+    input: UpdateCaseInputSchema,
+    handler: async (ctx, input: UpdateCaseInput) => updateCase(ctx, input),
+  },
+  updateIssue: {
+    isTool: true,
+    scope: 'destroy',
+    description:
+      'Update the status, severity or resolution of 1 to 50 issues, one request per id in order. Stops at the first failure and returns succeeded, failed and notAttempted ids; throws when the first update fails.',
+    input: UpdateIssueInputSchema,
+    handler: async (ctx, input: UpdateIssueInput) => updateIssues(ctx, input),
   },
 };

@@ -11,7 +11,16 @@ import http from 'http';
 import type { AddressInfo } from 'net';
 import axios, { AxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
-import { getApiBase, pushFilter, readPage, vendorErrorText, xdrPost, xdrRequest } from './client';
+import {
+  endpointIdFilter,
+  expectTrue,
+  getApiBase,
+  pushFilter,
+  readPage,
+  vendorErrorText,
+  xdrPost,
+  xdrRequest,
+} from './client';
 import type { Filter } from './client';
 
 const API_URL = 'https://api-mytenant.xdr.us.paloaltonetworks.com';
@@ -81,6 +90,19 @@ describe('Cortex XDR client', () => {
     expect(error).not.toHaveProperty('config');
   });
 
+  it('shows a body without err_msg or err_extra as it is, and nothing when there is no body', async () => {
+    const { ctx, request } = createContext();
+    request.mockRejectedValueOnce(httpError(400, { detail: 'request_data: field required' }));
+    request.mockRejectedValueOnce(httpError(400, ''));
+    const fail = () => xdrPost(ctx, '/indicators/insert_jsons', {}).catch((e: Error) => e.message);
+    await expect(fail()).resolves.toBe(
+      'Cortex XDR request to /indicators/insert_jsons failed (HTTP 400): {"detail":"request_data: field required"}'
+    );
+    await expect(fail()).resolves.toBe(
+      'Cortex XDR request to /indicators/insert_jsons failed (HTTP 400)'
+    );
+  });
+
   it('keeps the vendor body of a 500 on error.response and nothing of the signed request', async () => {
     const { ctx, request } = createContext();
     const body = { reply: { err_code: 500, err_msg: 'file_path param is missing' } };
@@ -128,6 +150,9 @@ describe('Cortex XDR client', () => {
     expect(error).toHaveProperty('code', 'ECONNABORTED');
     expect(error).not.toHaveProperty('response');
     expect(Object.getOwnPropertyNames(error).sort()).toEqual(['code', 'message', 'stack']);
+    expect(error).not.toHaveProperty('config');
+    expect(error).not.toHaveProperty('request');
+    expect(error).not.toHaveProperty('cause');
   });
 
   it('keeps the size-limit text of a response that is too large, without the signed request', async () => {
@@ -220,5 +245,99 @@ describe('Cortex XDR client', () => {
       request.mockResolvedValueOnce({ status: 200, data: { reply: { total_count: total, rows } } });
       await expect(page(ctx, 0, 10)).resolves.toMatchObject({ nextSearchFrom: null });
     });
+  });
+  describe('state-changing requests', () => {
+    const change = { action: 'scanEndpoint', check: 'getActionStatus' };
+
+    it('adds the dispatched warning to a 5xx answer and keeps the status', async () => {
+      const { ctx, request } = createContext();
+      request.mockRejectedValueOnce(httpError(503, { reply: { err_msg: 'busy' } }));
+      const error = (await xdrPost(ctx, '/endpoints/scan', {}, change).catch((e) => e)) as Error & {
+        response?: unknown;
+      };
+      expect(error.message).toBe(
+        'Cortex XDR request to /endpoints/scan failed (HTTP 503): busy. The request may already have been dispatched: check getActionStatus before sending it again.'
+      );
+      expect(error.response).toEqual({
+        status: 503,
+        headers: {},
+        data: { reply: { err_msg: 'busy' } },
+      });
+      expect(error).not.toHaveProperty('config');
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the action when no answer came back', async () => {
+      const { ctx, request } = createContext();
+      request.mockRejectedValueOnce(
+        Object.assign(new Error('socket hang up'), {
+          isAxiosError: true,
+          code: 'ECONNRESET',
+          config: { headers: { Authorization: 'signed' } },
+        })
+      );
+      const error = (await xdrPost(ctx, '/endpoints/scan', {}, change).catch((e) => e)) as Error & {
+        response?: unknown;
+      };
+      expect(error.message).toBe(
+        'scanEndpoint may already have been dispatched: Cortex XDR did not answer (ECONNRESET). Check getActionStatus before sending it again.'
+      );
+      expect(error).not.toHaveProperty('config');
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the size-limit text and adds the dispatched warning to a reply that is too large', async () => {
+      const server = http.createServer((_req, res) => {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ reply: { data: 'x'.repeat(2048) } }));
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      try {
+        const { port } = server.address() as AddressInfo;
+        const { ctx, request } = createContext(`http://127.0.0.1:${port}`);
+        const client = axios.create({ adapter: 'http', proxy: false, maxContentLength: 1024 });
+        request.mockImplementation((config) =>
+          client.request({ ...config, headers: { Authorization: 'signed-key-hash' } })
+        );
+        const error = (await xdrPost(ctx, '/endpoints/scan', {}, change).catch((e) => e)) as Error;
+        expect(error.message).toBe(
+          'Cortex XDR response to /endpoints/scan is too large: maxContentLength size of 1024 exceeded. Ask for fewer rows (a lower maxResults or limit, or a narrower filter). scanEndpoint may already have been dispatched: check getActionStatus before sending it again.'
+        );
+        expect(error.message).toMatch(/maxContentLength size of (\d+) exceeded/);
+        expect(Object.getOwnPropertyNames(error).sort()).toEqual(['code', 'message', 'stack']);
+        expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain('signed');
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    });
+
+    it('leaves 4xx and 429 answers as they are', async () => {
+      const { ctx, request } = createContext();
+      request.mockRejectedValueOnce(httpError(400, { reply: { err_msg: 'bad' } }));
+      await expect(xdrPost(ctx, '/endpoints/scan', {}, change)).rejects.toThrow(
+        /^Cortex XDR request to \/endpoints\/scan failed \(HTTP 400\): bad$/
+      );
+      request.mockRejectedValueOnce(httpError(429));
+      await expect(xdrPost(ctx, '/endpoints/scan', {}, change)).rejects.toThrow(
+        /^Cortex XDR rate limit reached \(HTTP 429\)/
+      );
+    });
+  });
+
+  it('accepts only a true answer as a confirmed change', () => {
+    expect(() => expectTrue(true, 'addEndpointTag')).not.toThrow();
+    expect(() => expectTrue({ reply: true }, 'addEndpointTag')).not.toThrow();
+    expect(() => expectTrue(false, 'addEndpointTag')).toThrow(
+      'addEndpointTag: Cortex XDR did not confirm the change: false'
+    );
+    expect(() => expectTrue({ reply: { err_msg: 'no' } }, 'addEndpointTag')).toThrow(
+      'addEndpointTag: Cortex XDR did not confirm the change: no'
+    );
+  });
+
+  it('builds the endpoint id filter', () => {
+    expect(endpointIdFilter(['e1', 'e2'])).toEqual([
+      { field: 'endpoint_id_list', operator: 'in', value: ['e1', 'e2'] },
+    ]);
   });
 });

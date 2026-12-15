@@ -174,4 +174,177 @@ describe('Cortex XDR endpoint actions', () => {
       reply: { total_count: 1, result_count: 1, violations: [{ violation_id: 1 }] },
     });
   });
+  describe.each([
+    ['isolateEndpoint', '/endpoints/isolate', 'AGENT_ISOLATED', 'AGENT_UNISOLATED'],
+    ['unisolateEndpoint', '/endpoints/unisolate', 'AGENT_UNISOLATED', 'AGENT_ISOLATED'],
+  ])('%s', (action, path, targetState, otherState) => {
+    const lookup = (endpoints: unknown[]) => ({
+      data: { reply: { total_count: endpoints.length, endpoints } },
+    });
+
+    it('reads the ids in one page, skips those in the target state and lists unknown ids', async () => {
+      const { ctx, request } = createContext();
+      request
+        .mockResolvedValueOnce(
+          lookup([
+            { endpoint_id: 'e1', is_isolated: otherState },
+            { endpoint_id: 'e2', is_isolated: targetState },
+          ])
+        )
+        .mockResolvedValueOnce({
+          data: { reply: { action_id: '1234567890123456', endpoints_count: 1 } },
+        });
+      const result = await runAction(ctx, action, { endpointIds: ['e1', 'e2', 'e3'], caseId: '7' });
+      expect(sent(request)).toEqual([
+        {
+          url: `${BASE}/endpoints/get_endpoint`,
+          body: {
+            filters: [{ field: 'endpoint_id_list', operator: 'in', value: ['e1', 'e2', 'e3'] }],
+            search_from: 0,
+            search_to: 100,
+          },
+        },
+        {
+          url: `${BASE}${path}`,
+          body: {
+            filters: [{ field: 'endpoint_id_list', operator: 'in', value: ['e1'] }],
+            incident_id: '7',
+          },
+        },
+      ]);
+      expect(result).toEqual({
+        reply: { action_id: '1234567890123456', endpoints_count: 1 },
+        requested: ['e1'],
+        skipped: ['e2'],
+        notFound: ['e3'],
+      });
+    });
+
+    it('sends nothing when every known id is already in the target state', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce(lookup([{ endpoint_id: 'e1', is_isolated: targetState }]));
+      await expect(runAction(ctx, action, { endpointIds: ['e1', 'e9'] })).resolves.toEqual({
+        reply: null,
+        requested: [],
+        skipped: ['e1'],
+        notFound: ['e9'],
+      });
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails when none of the ids is known', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce(lookup([]));
+      await expect(runAction(ctx, action, { endpointIds: ['e8', 'e9'] })).rejects.toThrow(
+        `${action} found none of the endpoint ids: e8, e9`
+      );
+      expect(request).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes at most one lookup page of ids', () => {
+      const parse = (endpointIds: string[]) =>
+        CortexXdr.actions[action].input.parse({ endpointIds });
+      expect(() => parse(Array.from({ length: 100 }, (_, i) => `e${i}`))).not.toThrow();
+      expect(() => parse(Array.from({ length: 101 }, (_, i) => `e${i}`))).toThrow('<=100 items');
+      expect(() => parse([])).toThrow('>=1 items');
+    });
+
+    it('says a request without an answer may already have been dispatched', async () => {
+      const { ctx, request } = createContext();
+      request
+        .mockResolvedValueOnce(lookup([{ endpoint_id: 'e1', is_isolated: otherState }]))
+        .mockRejectedValueOnce(
+          Object.assign(new Error('timeout of 60000ms exceeded'), {
+            isAxiosError: true,
+            code: 'ECONNABORTED',
+          })
+        );
+      await expect(runAction(ctx, action, { endpointIds: ['e1'] })).rejects.toThrow(
+        `${action} may already have been dispatched: Cortex XDR did not answer (ECONNABORTED). Check getEndpoints (is_isolated) or getActionStatus before sending it again.`
+      );
+      expect(request).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('getActionStatus', () => {
+    it('sends the action id as a JSON integer', async () => {
+      const { ctx, request } = createContext();
+      const reply = { data: { [EP]: 'COMPLETED_SUCCESSFULLY' } };
+      request.mockResolvedValueOnce({ data: { reply } });
+      await expect(
+        runAction(ctx, 'getActionStatus', { actionId: '9007199254740991' })
+      ).resolves.toEqual({ reply });
+      expect(sent(request)).toEqual([
+        {
+          url: `${BASE}/actions/get_action_status`,
+          body: { group_action_id: 9007199254740991 },
+        },
+      ]);
+    });
+
+    it('refuses an id above 9007199254740991 instead of rounding it', () => {
+      expect(() =>
+        CortexXdr.actions.getActionStatus.input.parse({ actionId: '9007199254740992' })
+      ).toThrow('getActionStatus takes action ids up to 9007199254740991');
+    });
+  });
+
+  describe.each([
+    ['scanEndpoint', '/endpoints/scan'],
+    ['cancelScan', '/endpoints/abort_scan'],
+  ])('%s', (action, path) => {
+    it('targets exactly the given endpoints and returns the vendor answer', async () => {
+      const { ctx, request } = createContext();
+      const reply = { action_id: '1234567890123456', endpoints_count: 2 };
+      request.mockResolvedValueOnce({ data: { reply } });
+      await expect(runAction(ctx, action, { endpointIds: [EP, 'e2'] })).resolves.toEqual({
+        reply,
+      });
+      expect(sent(request)).toEqual([
+        {
+          url: `${BASE}${path}`,
+          body: { filters: [{ field: 'endpoint_id_list', operator: 'in', value: [EP, 'e2'] }] },
+        },
+      ]);
+    });
+
+    it('refuses an empty endpoint list, so the scan-all value is never sent', () => {
+      expect(() => CortexXdr.actions[action].input.parse({ endpointIds: [] })).toThrow('>=1 items');
+      expect(() => CortexXdr.actions[action].input.parse({ endpointIds: 'all' })).toThrow();
+    });
+  });
+
+  describe.each([
+    ['addEndpointTag', '/tags/agents/assign'],
+    ['removeEndpointTag', '/tags/agents/remove'],
+  ])('%s', (action, path) => {
+    it('sends the tag with the endpoint filter and reports success', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce({ data: true });
+      await expect(runAction(ctx, action, { endpointIds: [EP], tag: 'triage' })).resolves.toEqual({
+        success: true,
+        tag: 'triage',
+        endpointIds: [EP],
+      });
+      expect(sent(request)).toEqual([
+        {
+          url: `${BASE}${path}`,
+          body: {
+            filters: [{ field: 'endpoint_id_list', operator: 'in', value: [EP] }],
+            tag: 'triage',
+          },
+        },
+      ]);
+    });
+
+    it('fails with the vendor message when the change is not confirmed', async () => {
+      const { ctx, request } = createContext();
+      request.mockResolvedValueOnce({
+        data: { reply: { err_code: 500, err_msg: 'tag rejected' } },
+      });
+      await expect(runAction(ctx, action, { endpointIds: [EP], tag: 'triage' })).rejects.toThrow(
+        `${action}: Cortex XDR did not confirm the change: tag rejected`
+      );
+    });
+  });
 });

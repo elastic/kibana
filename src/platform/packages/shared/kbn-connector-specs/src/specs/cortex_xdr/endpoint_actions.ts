@@ -7,29 +7,114 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorSpec } from '../../connector_spec';
-import { pushFilter, readPage, xdrPost } from './client';
+import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { endpointIdFilter, expectTrue, pushFilter, readPage, xdrPost } from './client';
 import type { Filter } from './client';
+import { ISOLATED_STATES, PAGE_SIZE, UNISOLATED_STATES } from './constants';
 import {
+  EndpointTagInputSchema,
+  GetActionStatusInputSchema,
   GetDeviceControlViolationsInputSchema,
   GetEndpointsInputSchema,
   GetPolicyInputSchema,
   GetQuarantineStatusInputSchema,
+  IsolationInputSchema,
+  ScanInputSchema,
 } from './types';
 import type {
+  EndpointTagInput,
+  GetActionStatusInput,
   GetDeviceControlViolationsInput,
   GetEndpointsInput,
   GetPolicyInput,
   GetQuarantineStatusInput,
+  IsolationInput,
+  ScanInput,
 } from './types';
 
 interface EndpointsBody {
-  reply?: { total_count?: number; result_count?: number; endpoints?: unknown[] };
+  reply?: {
+    total_count?: number;
+    result_count?: number;
+    endpoints?: Array<{ endpoint_id?: string; is_isolated?: string }>;
+  };
 }
 
 interface ViolationsBody {
   reply?: { total_count?: number; result_count?: number; violations?: unknown[] };
 }
+
+const ISOLATION_CHECK = 'getEndpoints (is_isolated) or getActionStatus';
+const SCAN_CHECK = 'getActionStatus or getEndpoints (scan_status)';
+
+/**
+ * Isolate and unisolate read the state of every id in ONE get_endpoint page (the ids are capped at
+ * the page size) and send the request only for known ids that are not already in, or moving to,
+ * the target state.
+ */
+const changeIsolation =
+  (action: string, path: string, skipStates: readonly string[]) =>
+  async (ctx: ActionContext, input: IsolationInput) => {
+    const ids = [...new Set(input.endpointIds)];
+    const lookup = await xdrPost<EndpointsBody>(ctx, '/endpoints/get_endpoint', {
+      filters: endpointIdFilter(ids),
+      search_from: 0,
+      search_to: PAGE_SIZE,
+    });
+    const states = new Map(
+      (lookup?.reply?.endpoints ?? []).map((endpoint) => [
+        endpoint.endpoint_id,
+        endpoint.is_isolated,
+      ])
+    );
+    const requested: string[] = [];
+    const skipped: string[] = [];
+    const notFound: string[] = [];
+    for (const id of ids) {
+      if (!states.has(id)) notFound.push(id);
+      else if (skipStates.includes(states.get(id) ?? '')) skipped.push(id);
+      else requested.push(id);
+    }
+    if (notFound.length === ids.length) {
+      throw new Error(
+        `${action} found none of the endpoint ids: ${notFound.join(', ')}. Check the ids with getEndpoints.`
+      );
+    }
+    if (requested.length === 0) return { reply: null, requested, skipped, notFound };
+    const body = await xdrPost<{ reply?: unknown }>(
+      ctx,
+      path,
+      {
+        filters: endpointIdFilter(requested),
+        ...(input.caseId ? { incident_id: input.caseId } : {}),
+      },
+      { action, check: ISOLATION_CHECK }
+    );
+    return { reply: body?.reply ?? null, requested, skipped, notFound };
+  };
+
+const scanAction = (action: string, path: string) => async (ctx: ActionContext, input: ScanInput) =>
+  xdrPost(
+    ctx,
+    path,
+    {
+      filters: endpointIdFilter(input.endpointIds),
+      ...(input.caseId ? { incident_id: input.caseId } : {}),
+    },
+    { action, check: SCAN_CHECK }
+  );
+
+const changeTag =
+  (action: string, path: string) => async (ctx: ActionContext, input: EndpointTagInput) => {
+    const body = await xdrPost(
+      ctx,
+      path,
+      { filters: endpointIdFilter(input.endpointIds), tag: input.tag },
+      { action, check: 'getEndpoints (tags)' }
+    );
+    expectTrue(body, action);
+    return { success: true, tag: input.tag, endpointIds: input.endpointIds };
+  };
 
 export const endpointActions: ConnectorSpec['actions'] = {
   getEndpoints: {
@@ -127,5 +212,65 @@ export const endpointActions: ConnectorSpec['actions'] = {
         },
       };
     },
+  },
+  isolateEndpoint: {
+    isTool: false,
+    scope: 'destroy',
+    description:
+      'Network-isolate endpoints by id (1 to 100). Endpoints already isolated or being isolated are skipped; unknown ids are listed in notFound, and the call fails when none is known. Returns reply.action_id for getActionStatus (HTTP 200 only means the request was dispatched). Undo with unisolateEndpoint.',
+    input: IsolationInputSchema,
+    handler: changeIsolation('isolateEndpoint', '/endpoints/isolate', ISOLATED_STATES),
+  },
+  unisolateEndpoint: {
+    isTool: false,
+    scope: 'destroy',
+    description:
+      'Release the network isolation of endpoints by id (1 to 100). Endpoints already released or being released are skipped; unknown ids are listed in notFound, and the call fails when none is known. Returns reply.action_id for getActionStatus. Undo with isolateEndpoint.',
+    input: IsolationInputSchema,
+    handler: changeIsolation('unisolateEndpoint', '/endpoints/unisolate', UNISOLATED_STATES),
+  },
+  getActionStatus: {
+    isTool: true,
+    scope: 'read',
+    description:
+      'Get the per-endpoint state of an asynchronous response action from its action id. reply.data maps each endpoint id to PENDING, IN_PROGRESS, CANCELLED, PENDING_ABORT, ABORTED, EXPIRED, COMPLETED_PARTIAL, COMPLETED_SUCCESSFULLY, FAILED or TIMEOUT. Call it again to poll.',
+    input: GetActionStatusInputSchema,
+    handler: async (ctx, input: GetActionStatusInput) =>
+      // The vendor types group_action_id as an integer; the schema caps the id at 2^53 - 1.
+      xdrPost(ctx, '/actions/get_action_status', {
+        group_action_id: Number(String(input.actionId)),
+      }),
+  },
+  scanEndpoint: {
+    isTool: true,
+    scope: 'write',
+    description:
+      'Start a malware scan on specific endpoints (1 to 1000 ids; never all endpoints). Returns reply.action_id for getActionStatus. Cancel with cancelScan.',
+    input: ScanInputSchema,
+    handler: scanAction('scanEndpoint', '/endpoints/scan'),
+  },
+  cancelScan: {
+    isTool: true,
+    scope: 'destroy',
+    description:
+      'Cancel a pending or running malware scan on specific endpoints (1 to 1000 ids). Returns reply.action_id for getActionStatus.',
+    input: ScanInputSchema,
+    handler: scanAction('cancelScan', '/endpoints/abort_scan'),
+  },
+  addEndpointTag: {
+    isTool: true,
+    scope: 'write',
+    description:
+      'Add one tag to endpoints (1 to 1000 ids). Returns success true when Cortex XDR confirms. Undo with removeEndpointTag.',
+    input: EndpointTagInputSchema,
+    handler: changeTag('addEndpointTag', '/tags/agents/assign'),
+  },
+  removeEndpointTag: {
+    isTool: true,
+    scope: 'destroy',
+    description:
+      'Remove one tag from endpoints (1 to 1000 ids). Returns success true when Cortex XDR confirms. Undo with addEndpointTag.',
+    input: EndpointTagInputSchema,
+    handler: changeTag('removeEndpointTag', '/tags/agents/remove'),
   },
 };
