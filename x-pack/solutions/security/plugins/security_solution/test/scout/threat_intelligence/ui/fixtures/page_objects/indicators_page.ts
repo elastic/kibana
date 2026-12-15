@@ -6,7 +6,7 @@
  */
 
 import type { Locator, ScoutPage } from '@kbn/scout-security';
-import { APP_LOAD_TIMEOUT_MS, SecurityCasesPage } from '@kbn/scout-security';
+import { SecurityCasesPage } from '@kbn/scout-security';
 import { INDICATOR_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
 
 const INDICATORS_APP = 'security/threat_intelligence/indicators';
@@ -65,9 +65,9 @@ export class IndicatorsPage {
   async goto(timeRange: AbsoluteTimeRange): Promise<void> {
     await this.page.gotoApp(INDICATORS_APP, {
       params: { timerange: toTimerangeParam(timeRange) },
-      readyWhen: this.table,
       // The grid renders only once the integrations check and the indicators search resolve.
-      readyTimeout: APP_LOAD_TIMEOUT_MS,
+      // gotoApp's default readiness timeout (30 s locally, 55 s on Cloud) stays under the test's.
+      readyWhen: this.table,
     });
   }
 

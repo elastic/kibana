@@ -71,19 +71,22 @@ spaceTest.describe(
     });
 
     spaceTest.afterAll(async ({ apiServices, esClient, scoutSpace }) => {
-      // Also finds a case created in the UI whose id was not read because a step failed first.
-      for (const title of Object.values(caseTitles(scoutSpace.id))) {
-        const { data } = await apiServices.cases.find(
-          { search: title, searchFields: 'title' },
-          scoutSpace.id
-        );
-        data.filter((found) => found.title === title).forEach(({ id }) => caseIds.add(id));
+      try {
+        // Also finds a case created in the UI whose id was not read because a step failed first.
+        for (const title of Object.values(caseTitles(scoutSpace.id))) {
+          const { data } = await apiServices.cases.find(
+            { search: title, searchFields: 'title' },
+            scoutSpace.id
+          );
+          data.filter((found) => found.title === title).forEach(({ id }) => caseIds.add(id));
+        }
+        await apiServices.cases.delete([...caseIds], scoutSpace.id);
+      } finally {
+        await esClient.indices.delete({
+          index: indicatorIndex(scoutSpace.id),
+          ignore_unavailable: true,
+        });
       }
-      await apiServices.cases.delete([...caseIds], scoutSpace.id);
-      await esClient.indices.delete({
-        index: indicatorIndex(scoutSpace.id),
-        ignore_unavailable: true,
-      });
     });
 
     spaceTest(

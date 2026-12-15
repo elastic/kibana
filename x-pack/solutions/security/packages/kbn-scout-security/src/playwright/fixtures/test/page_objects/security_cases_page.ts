@@ -6,8 +6,7 @@
  */
 
 import type { Locator, ScoutPage } from '@kbn/scout';
-
-const CASE_VIEW_TIMEOUT_MS = 30_000;
+import { DATA_LOAD_TIMEOUT_MS } from '../../../constants/timeouts';
 
 /**
  * The generic Cases plugin UI a Security "Add to case" action opens: the case selector modal, the
@@ -67,6 +66,8 @@ export class SecurityCasesPage {
 
   /** Follows the "View case" link of the case success toast and waits for the case view. */
   async openCaseFromToast(): Promise<void> {
+    // The toast shows only after the case create and attachment requests resolve.
+    await this.caseToastLink.waitFor({ state: 'visible', timeout: DATA_LOAD_TIMEOUT_MS });
     await this.caseToastLink.click();
     await this.waitForCaseView();
   }
@@ -78,7 +79,7 @@ export class SecurityCasesPage {
 
   /** `case-view-tabs` renders only once the case fetch resolves. */
   async waitForCaseView(): Promise<void> {
-    await this.caseViewTabs.waitFor({ state: 'visible', timeout: CASE_VIEW_TIMEOUT_MS });
+    await this.caseViewTabs.waitFor({ state: 'visible', timeout: DATA_LOAD_TIMEOUT_MS });
   }
 
   /** The id of the open case, read from the case view URL. */
@@ -94,8 +95,8 @@ export class SecurityCasesPage {
 
   /** The case view opens on Activity; attachment sections live in the Attachments tab. */
   async openAttachmentsTab(): Promise<void> {
-    await this.attachmentsTab.waitFor({ state: 'visible', timeout: CASE_VIEW_TIMEOUT_MS });
+    await this.attachmentsTab.waitFor({ state: 'visible', timeout: DATA_LOAD_TIMEOUT_MS });
     await this.attachmentsTab.click();
-    await this.attachmentsContainer.waitFor({ state: 'visible', timeout: CASE_VIEW_TIMEOUT_MS });
+    await this.attachmentsContainer.waitFor({ state: 'visible', timeout: DATA_LOAD_TIMEOUT_MS });
   }
 }
