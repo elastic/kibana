@@ -18,6 +18,7 @@ import { ServiceAccountsPage } from './service_accounts_page';
 
 describe('ServiceAccountsPage', () => {
   const renderPage = ({
+    isServerless = false,
     canCreate = true,
     serviceAccounts = [],
     loadError,
@@ -26,6 +27,7 @@ describe('ServiceAccountsPage', () => {
     nextResponseCursor,
     loadMoreError,
   }: {
+    isServerless?: boolean;
     canCreate?: boolean;
     serviceAccounts?: Array<{
       id: string;
@@ -66,6 +68,7 @@ describe('ServiceAccountsPage', () => {
       <EuiProvider>
         <MockAppHeaderProvider>
           <ServiceAccountsPage
+            isServerless={isServerless}
             canCreate={canCreate}
             serviceAccountsAPIClient={{ list }}
             onCreateAccount={onCreateAccount}

@@ -6,7 +6,7 @@
  */
 
 import { EuiProvider } from '@elastic/eui';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import user from '@testing-library/user-event';
 import React from 'react';
 
@@ -68,6 +68,63 @@ describe('getServiceAccountPicker UI API', () => {
     expect(onSelect).toHaveBeenCalledWith(account);
     expect(core.http.get).toHaveBeenCalledWith('/internal/security/service_account', {
       query: { limit: 100 },
+    });
+  });
+
+  describe('full names', () => {
+    const named = {
+      ...account,
+      id: 'named-id',
+      name: 'investigation-reader',
+      fullName: 'Night Reader',
+    };
+    const directoryOf = (...accounts: Array<typeof account & { fullName?: string }>) => ({
+      accounts,
+      status: 'ready' as const,
+      onRetry: jest.fn(),
+    });
+
+    it('shows the full name first, with the name subdued after it', async () => {
+      const { render } = setup();
+      await render({ directory: directoryOf(named) });
+
+      const option = await screen.findByRole('option', { name: /Night Reader/ });
+      expect(option).toHaveTextContent(/^Night Reader investigation-reader/);
+      expect(within(option).getByText('investigation-reader')).toBeVisible();
+    });
+
+    it.each(['investigation-reader', 'Night Reader', 'night'])(
+      'finds the account by searching for %j',
+      async (search) => {
+        const { render } = setup();
+        await render({ directory: directoryOf(named), search });
+
+        expect(await screen.findByRole('option', { name: /Night Reader/ })).toBeVisible();
+      }
+    );
+
+    it('does not find the account by something else', async () => {
+      const { render } = setup();
+      await render({ directory: directoryOf(named), search: 'unrelated' });
+
+      expect(screen.queryByRole('option')).not.toBeInTheDocument();
+    });
+
+    it('shows only the name of an account with no full name', async () => {
+      const { render } = setup();
+      await render({ directory: directoryOf({ ...account, name: 'plain-reader' }) });
+
+      const option = await screen.findByRole('option', { name: /plain-reader/ });
+      expect(within(option).getAllByText(/plain-reader/)).toHaveLength(1);
+      expect(option).not.toHaveTextContent('Night Reader');
+    });
+
+    it('shows a full name that equals the name once', async () => {
+      const { render } = setup();
+      await render({ directory: directoryOf({ ...account, fullName: account.name }) });
+
+      const option = await screen.findByRole('option', { name: /Investigation reader/ });
+      expect(within(option).getAllByText(/Investigation reader/)).toHaveLength(1);
     });
   });
 

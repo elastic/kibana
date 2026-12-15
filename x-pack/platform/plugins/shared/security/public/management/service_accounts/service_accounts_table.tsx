@@ -31,6 +31,7 @@ import React, { useMemo, useState } from 'react';
 
 import { i18n } from '@kbn/i18n';
 
+import { getServiceAccountLabel } from '../../../common/service_accounts';
 import type {
   ServiceAccountDirectoryCreator,
   ServiceAccountDirectoryEntry,
@@ -39,6 +40,7 @@ import type {
 export type ServiceAccountTableItem = ServiceAccountDirectoryEntry;
 
 export interface ServiceAccountsTableProps {
+  isServerless: boolean;
   serviceAccounts: ServiceAccountTableItem[];
   hasMore: boolean;
   isLoadingMore: boolean;
@@ -161,6 +163,7 @@ const getCreatorLabel = (creator?: ServiceAccountDirectoryCreator) => {
 };
 
 export const ServiceAccountsTable = ({
+  isServerless,
   serviceAccounts,
   hasMore,
   isLoadingMore,
@@ -216,18 +219,36 @@ export const ServiceAccountsTable = ({
 
   const columns = useMemo<Array<EuiBasicTableColumn<ServiceAccountTableItem>>>(
     () => [
+      // Elasticsearch accounts have a full name and a name. A UIAM account has one name, which the
+      // directory reports as its label.
+      ...(isServerless
+        ? []
+        : [
+            {
+              field: 'fullName',
+              name: i18n.translate(
+                'xpack.security.management.serviceAccounts.table.fullNameColumn',
+                { defaultMessage: 'Full name' }
+              ),
+              sortable: true,
+              render: (fullName?: string) => fullName || unavailableValue(),
+            } satisfies EuiBasicTableColumn<ServiceAccountTableItem>,
+          ]),
       {
         field: 'name',
         name: i18n.translate('xpack.security.management.serviceAccounts.table.nameColumn', {
           defaultMessage: 'Name',
         }),
         sortable: true,
-        render: (name: string, { enabled }: ServiceAccountTableItem) =>
-          enabled ? (
-            name
+        render: (_name: string, serviceAccount: ServiceAccountTableItem) => {
+          const label = isServerless
+            ? getServiceAccountLabel(serviceAccount)
+            : (serviceAccount.name ?? '');
+          return serviceAccount.enabled ? (
+            label
           ) : (
             <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
-              <EuiFlexItem grow={false}>{name}</EuiFlexItem>
+              <EuiFlexItem grow={false}>{label}</EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiToolTip
                   content={i18n.translate(
@@ -244,7 +265,8 @@ export const ServiceAccountsTable = ({
                 </EuiToolTip>
               </EuiFlexItem>
             </EuiFlexGroup>
-          ),
+          );
+        },
       },
       {
         field: 'description',
@@ -260,8 +282,8 @@ export const ServiceAccountsTable = ({
           defaultMessage: 'Roles',
         }),
         sortable: ({ roles }) => [...roles].sort().join(','),
-        render: (roles: string[], { name }: ServiceAccountTableItem) => (
-          <ServiceAccountRoles roles={roles} name={name} />
+        render: (roles: string[], serviceAccount: ServiceAccountTableItem) => (
+          <ServiceAccountRoles roles={roles} name={getServiceAccountLabel(serviceAccount)} />
         ),
       },
       {
@@ -322,7 +344,7 @@ export const ServiceAccountsTable = ({
                       'xpack.security.management.serviceAccounts.table.viewWorkloadsAriaLabel',
                       {
                         defaultMessage: 'View the workloads bound to {name}',
-                        values: { name: serviceAccount.name },
+                        values: { name: getServiceAccountLabel(serviceAccount) },
                       }
                     )}
                     data-test-subj="serviceAccountViewWorkloads"
@@ -339,7 +361,7 @@ export const ServiceAccountsTable = ({
         },
       },
     ],
-    [onViewWorkloads]
+    [isServerless, onViewWorkloads]
   );
 
   const columnsWithActions = useMemo(() => {

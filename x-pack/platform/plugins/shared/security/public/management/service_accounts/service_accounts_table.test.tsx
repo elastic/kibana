@@ -38,12 +38,14 @@ describe('ServiceAccountsTable', () => {
   };
 
   const renderTable = ({
+    isServerless = false,
     hasMore = false,
     hasLoadMoreError = false,
     onDeleteAccount,
     onViewWorkloads,
     serviceAccounts = [firstAccount, secondAccount],
   }: {
+    isServerless?: boolean;
     hasMore?: boolean;
     hasLoadMoreError?: boolean;
     onDeleteAccount?: (account: ServiceAccountTableItem) => void;
@@ -55,6 +57,7 @@ describe('ServiceAccountsTable', () => {
     renderWithI18n(
       <EuiProvider>
         <ServiceAccountsTable
+          isServerless={isServerless}
           serviceAccounts={serviceAccounts}
           hasMore={hasMore}
           isLoadingMore={false}
@@ -80,6 +83,7 @@ describe('ServiceAccountsTable', () => {
       const [loadedAccounts, setLoadedAccounts] = useState<ServiceAccountTableItem[]>(accounts);
       return (
         <ServiceAccountsTable
+          isServerless={false}
           serviceAccounts={loadedAccounts}
           hasMore={true}
           isLoadingMore={false}
@@ -117,6 +121,91 @@ describe('ServiceAccountsTable', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByText('Actions')).not.toBeInTheDocument();
+  });
+
+  describe('full name', () => {
+    const named = { ...firstAccount, fullName: 'Alpha Relay' };
+    const unnamed = secondAccount;
+    const columnHeaders = () =>
+      screen.getAllByRole('columnheader').map((header) => header.textContent);
+
+    it('shows a Full name column before Name on Elasticsearch', () => {
+      renderTable({ serviceAccounts: [named, unnamed] });
+
+      expect(columnHeaders().slice(0, 2)).toEqual([
+        expect.stringContaining('Full name'),
+        expect.stringContaining('Name'),
+      ]);
+      expect(columnHeaders().filter((header) => header?.startsWith('Name'))).toHaveLength(1);
+    });
+
+    it('shows the full name, or a dash when the account has none, and keeps the name', () => {
+      renderTable({ serviceAccounts: [named, unnamed] });
+
+      const namedRow = screen.getByText('nightshift-relay').closest('tr')!;
+      expect(within(namedRow).getAllByRole('cell')[0]).toHaveTextContent('Alpha Relay');
+      expect(within(namedRow).getByRole('rowheader')).toHaveTextContent('nightshift-relay');
+
+      const unnamedRow = screen.getByText('incident-responder').closest('tr')!;
+      expect(within(unnamedRow).getAllByRole('cell')[0]).toHaveTextContent('—');
+      expect(within(unnamedRow).getByRole('rowheader')).toHaveTextContent('incident-responder');
+    });
+
+    it('sorts by full name in both directions', () => {
+      renderTable({
+        serviceAccounts: [named, { ...unnamed, fullName: 'Zulu Responder' }],
+      });
+      const sortButton = within(screen.getByRole('columnheader', { name: /Full name/ })).getByRole(
+        'button'
+      );
+      const ascending = ['nightshift-relay', 'incident-responder'];
+
+      fireEvent.click(sortButton);
+      screen.getAllByRole('rowheader').forEach((header, index) => {
+        expect(header).toHaveTextContent(ascending[index]);
+      });
+
+      fireEvent.click(sortButton);
+      const descending = [...ascending].reverse();
+      screen.getAllByRole('rowheader').forEach((header, index) => {
+        expect(header).toHaveTextContent(descending[index]);
+      });
+    });
+
+    it('finds an account by its full name', async () => {
+      renderTable({ serviceAccounts: [named, unnamed] });
+
+      fireEvent.change(screen.getByTestId('serviceAccountsSearch'), {
+        target: { value: 'Alpha' },
+      });
+
+      expect(await screen.findByText('nightshift-relay')).toBeVisible();
+      expect(screen.queryByText('incident-responder')).not.toBeInTheDocument();
+    });
+
+    it('has one Name column and no Full name column on serverless', () => {
+      renderTable({ isServerless: true, serviceAccounts: [named, unnamed] });
+
+      expect(screen.queryByRole('columnheader', { name: /Full name/ })).not.toBeInTheDocument();
+      expect(columnHeaders().filter((header) => header?.startsWith('Name'))).toHaveLength(1);
+    });
+
+    it('shows the label of the account in the serverless Name column', () => {
+      renderTable({ isServerless: true, serviceAccounts: [named, unnamed] });
+
+      expect(screen.getByText('Alpha Relay')).toBeVisible();
+      expect(screen.queryByText('nightshift-relay')).not.toBeInTheDocument();
+      // An account with no full name still shows its name.
+      expect(screen.getByText('incident-responder')).toBeVisible();
+    });
+
+    it('names the account by its full name where a label is announced', () => {
+      renderTable({ serviceAccounts: [named], onViewWorkloads: jest.fn() });
+
+      expect(
+        screen.getByRole('button', { name: 'View the workloads bound to Alpha Relay' })
+      ).toBeVisible();
+    });
   });
 
   it('shows all roles directly when an account has three roles', () => {

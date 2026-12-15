@@ -26,7 +26,11 @@ import { i18n } from '@kbn/i18n';
 import { CreateServiceAccountFlyout } from './create_service_account_flyout';
 import { ServiceAccountPickerPanel } from './service_account_picker_panel';
 import type { ServiceAccountDirectoryEntry } from '../../../common/service_accounts';
-import { SERVICE_ACCOUNT_LIST_MAX_PAGE_SIZE } from '../../../common/service_accounts';
+import {
+  getServiceAccountLabel,
+  getServiceAccountSecondaryName,
+  SERVICE_ACCOUNT_LIST_MAX_PAGE_SIZE,
+} from '../../../common/service_accounts';
 import { ServiceAccountsAPIClient } from '../../service_accounts';
 import type {
   ServiceAccountPickerDirectory,
@@ -38,6 +42,25 @@ type Props = ServiceAccountPickerProps & {
   core: CoreStart;
   isServerless: boolean;
   roleManagementEnabled: boolean;
+};
+
+/** The account's label, followed by its name in subdued text when the name adds something. */
+const AccountLabel = ({ account }: { account: ServiceAccountDirectoryEntry }) => {
+  const label = getServiceAccountLabel(account);
+  const secondary = getServiceAccountSecondaryName(account);
+  return (
+    <span>
+      {label}
+      {secondary && (
+        <>
+          {' '}
+          <EuiText size="xs" color="subdued" component="span">
+            {secondary}
+          </EuiText>
+        </>
+      )}
+    </span>
+  );
 };
 
 export const ServiceAccountPicker = ({
@@ -137,7 +160,9 @@ export const ServiceAccountPicker = ({
         (account) =>
           account.enabled &&
           account.assumable &&
-          `${account.name} ${account.id} ${account.description ?? ''}`
+          `${getServiceAccountLabel(account)} ${account.name ?? ''} ${account.id} ${
+            account.description ?? ''
+          }`
             .toLocaleLowerCase()
             .includes(query)
       )
@@ -167,7 +192,7 @@ export const ServiceAccountPicker = ({
     allowCurrentUser && active === 0
       ? currentUserLabel
       : selected
-        ? `${selected.name} ${selected.roles.join(', ')}`
+        ? `${getServiceAccountLabel(selected)} ${selected.roles.join(', ')}`
         : hasMore
           ? loadMoreLabel
           : '';
@@ -271,7 +296,7 @@ export const ServiceAccountPicker = ({
                       />
                     </EuiFlexItem>
                     <EuiFlexItem css={css({ minWidth: 0, overflowWrap: 'anywhere' })}>
-                      <span>{account.name}</span>
+                      <AccountLabel account={account} />
                       {account.description && (
                         <EuiText size="xs" color="subdued" component="span">
                           {account.description}
@@ -342,7 +367,7 @@ export const ServiceAccountPicker = ({
             core.notifications.toasts.addSuccess(
               i18n.translate('xpack.security.management.serviceAccounts.create.successTitle', {
                 defaultMessage: 'Created service account "{name}"',
-                values: { name: account.name },
+                values: { name: getServiceAccountLabel(account) },
               })
             );
             onSelect({ ...account, enabled: true, assumable: true });
