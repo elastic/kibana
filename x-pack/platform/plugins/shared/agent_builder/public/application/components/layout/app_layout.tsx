@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 
-import { EuiWindowEvent, useEuiTheme } from '@elastic/eui';
+import { EuiFlyout, EuiWindowEvent, useEuiTheme, useIsWithinMaxBreakpoint } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES, AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
 import { SuppressChromeBackButton } from '@kbn/app-header';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
@@ -23,6 +25,10 @@ import {
   UnifiedSidebar,
 } from './unified_sidebar/unified_sidebar';
 
+const sidebarFlyoutLabel = i18n.translate('xpack.agentBuilder.layout.sidebarFlyout.ariaLabel', {
+  defaultMessage: 'Agent Builder navigation',
+});
+
 interface AppLayoutProps {
   children: React.ReactNode;
 }
@@ -33,6 +39,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
     services: { analytics },
   } = useKibana();
   const [isCondensed, setIsCondensed] = useSidebarCollapsed();
+  const isNarrow = useIsWithinMaxBreakpoint('s');
+  const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    setIsFlyoutOpen(false);
+  }, [pathname, isNarrow]);
+
+  const closeFlyout = useCallback(() => setIsFlyoutOpen(false), []);
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
@@ -41,6 +56,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         (isMac ? event.metaKey : event.ctrlKey)
       ) {
         event.preventDefault();
+        if (isNarrow) {
+          setIsFlyoutOpen((isOpen) => !isOpen);
+          return;
+        }
         const nextIsCondensed = !isCondensed;
         analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.UiClick, {
           ebt_element: AGENT_BUILDER_UI_EBT.element.sidebar,
@@ -53,14 +72,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         setIsCondensed(nextIsCondensed);
       }
     },
-    [analytics, isCondensed, setIsCondensed]
+    [analytics, isCondensed, isNarrow, setIsCondensed]
   );
-
-  const sidebarStyles = css`
-    @media (max-width: ${euiTheme.breakpoint.m - 1}px) {
-      display: none;
-    }
-  `;
 
   const contentStyles = css`
     overflow: auto;
@@ -77,19 +90,33 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         responsive={[]}
         pageSideBar={
           <UnifiedSidebar
-            isCondensed={isCondensed}
-            onToggleCondensed={() => setIsCondensed((v) => !v)}
+            isCondensed={isNarrow || isCondensed}
+            onToggleCondensed={
+              isNarrow ? () => setIsFlyoutOpen(true) : () => setIsCondensed((v) => !v)
+            }
           />
         }
         pageSideBarProps={{
-          minWidth: isCondensed ? CONDENSED_SIDEBAR_WIDTH : SIDEBAR_WIDTH,
-          css: sidebarStyles,
+          minWidth: isNarrow || isCondensed ? CONDENSED_SIDEBAR_WIDTH : SIDEBAR_WIDTH,
         }}
       >
         <KibanaPageTemplate.Section paddingSize="none" grow={true} css={contentStyles}>
           {children}
         </KibanaPageTemplate.Section>
       </KibanaPageTemplate>
+      {isNarrow && isFlyoutOpen && (
+        <EuiFlyout
+          side="left"
+          size={SIDEBAR_WIDTH}
+          paddingSize="none"
+          hideCloseButton
+          onClose={closeFlyout}
+          aria-label={sidebarFlyoutLabel}
+          data-test-subj="agentBuilderSidebarFlyout"
+        >
+          <UnifiedSidebar isCondensed={false} onToggleCondensed={closeFlyout} />
+        </EuiFlyout>
+      )}
     </>
   );
 };

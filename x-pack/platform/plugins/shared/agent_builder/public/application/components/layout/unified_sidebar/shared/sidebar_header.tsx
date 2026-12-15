@@ -133,7 +133,12 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({
 
   return (
     <EuiFlexGroup direction="column" css={headerStyles}>
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="s">
+      <EuiFlexGroup
+        alignItems="center"
+        justifyContent="spaceBetween"
+        gutterSize="s"
+        responsive={false}
+      >
         {sidebarView === 'conversation' ? (
           <EuiFlexItem grow={true}>
             <AgentSelector agentId={agentId} getNavigationPath={getNavigationPath} />
