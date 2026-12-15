@@ -40,7 +40,10 @@ import {
 } from './api';
 import { createSetConversationMetadataTool } from '../../../tools/builtin/set_conversation_metadata';
 import { builtinToolToExecutable } from '../utils/select_tools';
-import { getResolvedAiIndices } from '../utils/resolve_ai_index_catalog';
+import {
+  getMemoryWritableAiIndexIds,
+  getResolvedAiIndices,
+} from '../utils/resolve_ai_index_catalog';
 import type { BackgroundExecutionService } from '../background_execution_service';
 import type { SubagentTracker } from '../subagent_tracker';
 import type { AiIndexCatalogEntry, ResolvedCapabilities } from '../types';
@@ -265,11 +268,9 @@ export const registerInternalTools = async ({
   // The conversation of this run, not of a parent run. A transient sub-agent has none.
   const conversationId = parentConversationId;
 
-  // remember and forget — always offered together, for the resolved AI indices that take memories.
-  // Context Engine refuses a managed AI index, and a memory belongs to a conversation.
-  const rememberAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? [])
-    .filter(({ memoryEnabled }) => memoryEnabled)
-    .map(({ id }) => id);
+  // remember and forget — always offered together, for the resolved AI indices the caller can write
+  // memories to. A memory belongs to a conversation.
+  const rememberAiIndexIds = getMemoryWritableAiIndexIds(aiIndexCatalog ?? []);
   if (memoryToolsEnabled && rememberAiIndexIds.length > 0 && conversationId) {
     tools.push(
       createRememberTool({

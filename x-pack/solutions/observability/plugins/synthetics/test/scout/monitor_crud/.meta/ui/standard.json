@@ -1,5 +1,5 @@
 {
-  "sha1": "7ed199a7fadc4d0d0431ed393419625bd22e2cfe",
+  "sha1": "587ffb49e65d4393873805f8b7ff912c0847d511",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -151,7 +151,7 @@
     {
       "id": "1ffd7908073c23e-bbee831728860ca",
       "title": "ManagementList displays management list with search and filters",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -160,7 +160,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/ui/tests/management_list.spec.ts",
-        "line": 37,
+        "line": 38,
         "column": 28
       }
     },

@@ -8,29 +8,36 @@
 import { useEffect, useState } from 'react';
 
 /** A loaded tab's application and the environments it reported. */
-interface WithEnvironments {
+interface TabOptions<Options> {
   serviceName: string;
   environments: string[];
+  filterOptions?: Options;
 }
 
-/**
- * The environments the picker of a tab offers for `serviceName`: those of its last loaded response,
- * kept while the next one loads or fails, and `undefined` until one has loaded.
- */
-export const useLastEnvironments = (
+/** Keep picker values selectable while the next request loads, but never across applications. */
+export const useLastTabOptions = <Options>(
   serviceName: string,
-  response: WithEnvironments | undefined
-): string[] | undefined => {
-  const [lastLoaded, setLastLoaded] = useState<WithEnvironments>();
+  response: TabOptions<Options> | undefined
+): TabOptions<Options> | undefined => {
+  const [lastLoaded, setLastLoaded] = useState<TabOptions<Options>>();
 
   useEffect(() => {
     if (response) {
-      setLastLoaded({ serviceName: response.serviceName, environments: response.environments });
+      setLastLoaded({
+        serviceName: response.serviceName,
+        environments: response.environments,
+        filterOptions: response.filterOptions,
+      });
     }
   }, [response]);
 
   if (response?.serviceName === serviceName) {
-    return response.environments;
+    return response;
   }
-  return lastLoaded?.serviceName === serviceName ? lastLoaded.environments : undefined;
+  return lastLoaded?.serviceName === serviceName ? lastLoaded : undefined;
 };
+
+export const useLastEnvironments = (
+  serviceName: string,
+  response: { serviceName: string; environments: string[] } | undefined
+): string[] | undefined => useLastTabOptions(serviceName, response)?.environments;

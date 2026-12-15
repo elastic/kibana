@@ -29,8 +29,10 @@ import {
   ALL_SEEDED_REPORT_IDS,
   buildCanaryReportDoc,
   buildIocDumpReportDoc,
+  buildTechniquesOnlyReportDoc,
   HUNT_INVESTIGATION_ID_NAMESPACE,
   HUNT_INVESTIGATION_UUID_NAMESPACE,
+  TECHNIQUES_ONLY_TECHNIQUE_ID,
 } from './seed_hunt_data';
 
 const readRepoFile = (...segments: string[]): string =>
@@ -191,6 +193,34 @@ describe('canary report', () => {
   });
 });
 
+describe('techniques-only report', () => {
+  const doc = buildTechniquesOnlyReportDoc('2026-01-01T00:00:00.000Z');
+  const body = `${doc.content.title} ${doc.content.body_text}`;
+
+  it('stamps content.published_at to match generator historic reports', () => {
+    expect(doc.content.published_at).toBe('2026-01-01T00:00:00.000Z');
+  });
+
+  it('returns the pinned technique and no IOCs', () => {
+    expect(doc.extracted.ttps.techniques).toEqual([TECHNIQUES_ONLY_TECHNIQUE_ID]);
+    expect(doc.extracted.iocs).toEqual([]);
+  });
+
+  it('keeps the ATT&CK id off the body Tier 2 reads', () => {
+    expect(body).not.toMatch(/\bT\d{4}(\.\d{3})?\b/);
+  });
+
+  it('returns text that describes no behavior Tier 2 could extract a technique from', () => {
+    expect(body).not.toMatch(
+      /scan|recon|prob(e|ing)|brute|exploit|phish|malware|beacon|command.and.control|c2\b|exfiltrat|lateral|credential|password|guess|intrusion|technique|mapped/i
+    );
+  });
+
+  it('returns no seeded evidence', () => {
+    expect(doc).not.toHaveProperty('evidence');
+  });
+});
+
 describe('IOC dump report', () => {
   const doc = buildIocDumpReportDoc('2026-01-01T00:00:00.000Z');
 
@@ -309,13 +339,14 @@ describe('dataset bindings', () => {
     ]);
   });
 
-  it('returns the six hard rows the README documents', () => {
+  it('returns the seven hard rows the README documents', () => {
     expect(hardCases.map((row) => row.id)).toEqual([
       'hard-multi-candidate',
       'hard-clean-repeat',
       'hard-no-candidates-missing-report',
       'hard-difficult-hit-ioc-only',
       'hard-partial-ioc-dump',
+      'hard-techniques-only-nothing-searched',
       'hard-failed-locked-investigation',
     ]);
   });

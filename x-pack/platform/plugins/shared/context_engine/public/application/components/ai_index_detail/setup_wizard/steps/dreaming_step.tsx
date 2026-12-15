@@ -28,11 +28,11 @@ import { useNavigation } from '../../../../hooks/use_navigation';
 import { getAiIndexSettingsPath } from '../../../../paths';
 import {
   DreamingConfigEditor,
+  draftBuildsAnything,
   isDreamingSetUp,
 } from '../../../dreaming_config/dreaming_config_editor';
 import { DreamingTemplatePicker } from '../../../dreaming_setup/dreaming_template_picker';
 import {
-  applyDisabledTitle,
   customHelpText,
   loadErrorTitle,
   startFromLabel,
@@ -62,11 +62,11 @@ const saveAndFinishLabel = i18n.translate(
   { defaultMessage: 'Save and finish setup' }
 );
 
-const LearnsNothingHint = () => (
+const DraftErrorHint = ({ message }: { message: string }) => (
   <>
     <EuiSpacer size="m" />
     <EuiText size="s" color="subdued" data-test-subj="contextSetupWizardDreamingLearnsNothing">
-      <p>{applyDisabledTitle}</p>
+      <p>{message}</p>
     </EuiText>
   </>
 );
@@ -121,6 +121,7 @@ const DreamingEditForm = ({ aiIndexId, dreaming, layout }: DreamingEditFormProps
     instructions,
     setInstructions,
     isDirty,
+    draftError,
     canSave,
     save,
   } = useDreamingEditor(aiIndexId, dreaming);
@@ -157,7 +158,7 @@ const DreamingEditForm = ({ aiIndexId, dreaming, layout }: DreamingEditFormProps
         isDisabled={layout.isBusy}
         {...(suggestedEntities && { suggestedEntities })}
       />
-      {!canSave && <LearnsNothingHint />}
+      {draftError && <DraftErrorHint message={draftError} />}
     </SetupWizardStepLayout>
   );
 };
@@ -176,6 +177,7 @@ const DreamingTemplateForm = ({ aiIndex, layout }: SetupWizardStepContentProps) 
     setSummary,
     draft,
     setDraft,
+    draftError,
     canApply,
     buildConfig,
   } = useDreamingSetupDraft();
@@ -187,7 +189,7 @@ const DreamingTemplateForm = ({ aiIndex, layout }: SetupWizardStepContentProps) 
 
   const layoutProps = {
     ...layout,
-    hasChanges: canApply && !layout.isDone,
+    hasChanges: draft !== undefined && draftBuildsAnything(draft) && !layout.isDone,
     canContinue: canApply || layout.isDone,
     onSave: save,
   };
@@ -231,7 +233,7 @@ const DreamingTemplateForm = ({ aiIndex, layout }: SetupWizardStepContentProps) 
           </EuiFormRow>
           <EuiSpacer size="l" />
           <DreamingConfigEditor draft={draft} onChange={setDraft} isDisabled={layout.isBusy} />
-          {!canApply && <LearnsNothingHint />}
+          {draftError && <DraftErrorHint message={draftError} />}
         </>
       )}
     </SetupWizardStepLayout>
@@ -264,11 +266,11 @@ export const dreamingStep: SetupWizardStep = {
       defaultMessage: 'Shape dreaming',
     }),
     title: i18n.translate('xpack.contextEngine.setupWizard.dreaming.title', {
-      defaultMessage: 'Shape what dreaming learns',
+      defaultMessage: 'What should dreaming learn?',
     }),
     description: i18n.translate('xpack.contextEngine.setupWizard.dreaming.description', {
       defaultMessage:
-        'Dreaming reads what your agent saves and turns it into facts. Pick the template closest to your agent.',
+        'Start from your agent’s use case or from scratch. Dreaming turns agent memories and conversations into facts, entities, and relationships.',
     }),
     docsLinkLabel: i18n.translate('xpack.contextEngine.setupWizard.dreaming.docsLink', {
       defaultMessage: 'How dreaming works',

@@ -38,7 +38,7 @@ export const useMobilePanelData = <TResponse>(
 ): MobilePanelDataState<TResponse> => {
   const apiClient = useApiClient();
   const { timeZone } = useFormatters();
-  const { toQuery, key } = useMobileFiltersQuery(timeZone);
+  const { toQuery, key } = useMobileFiltersQuery({ timeZone });
   // The URL's params, not the times they resolve to, so a refresh resolves "now" again
   const paramsKey = JSON.stringify([serviceName, key]);
 

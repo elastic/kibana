@@ -18,6 +18,7 @@ export type {
   InternalHttpServiceStart,
 } from './src/types';
 export { BasePath } from './src/base_path_service';
+export { CDN_ENABLED_FEATURE_FLAG } from './src/cdn_config';
 export { type InternalStaticAssets, StaticAssets } from './src/static_assets';
 
 export { cspConfig, CspConfig, type CspConfigType } from './src/csp';
@@ -30,7 +31,12 @@ export {
 
 export type { PermissionsPolicyConfigType } from './src/permissions_policy';
 
-export { permissionsPolicyConfig } from './src/permissions_policy';
+export {
+  analyzeLegacyPolicy,
+  getReportingEndpoint,
+  KNOWN_PERMISSIONS_POLICY_DIRECTIVES,
+  permissionsPolicyConfig,
+} from './src/permissions_policy';
 
 export { createCookieSessionStorageFactory } from './src/cookie_session_storage';
 

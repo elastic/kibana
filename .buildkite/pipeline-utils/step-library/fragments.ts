@@ -13,6 +13,7 @@ import { parse } from 'yaml';
 import { renderSteps } from './render.ts';
 import { normalizeSemantics } from './semantic_normalization.ts';
 import type { Step } from './types.ts';
+import type { BuildkiteAgentTargetingRule } from '../buildkite/index.ts';
 import { getKibanaDir } from '#pipeline-utils/get_kibana_dir';
 
 export interface Fragment {
@@ -24,6 +25,8 @@ export interface Fragment {
   steps?: () => readonly Step[];
   // The document's top-level `env`, for a fragment that sets one.
   env?: Readonly<Record<string, string>>;
+  // The document's top-level `agents`, for a whole pipeline whose bootstrap emits it separately.
+  agents?: Readonly<BuildkiteAgentTargetingRule>;
 }
 
 export const yamlFragment = (name: string): Fragment => ({
@@ -36,6 +39,7 @@ export const yamlFragment = (name: string): Fragment => ({
 //   { ...yamlFragment('pull_request/name'), steps: nameSteps },
 // prettier-ignore
 export const FRAGMENTS: readonly Fragment[] = [
+  yamlFragment('merge_queue'),
 ];
 
 // The parsed, semantically normalized document of a fragment: from its TypeScript function once it
@@ -43,6 +47,9 @@ export const FRAGMENTS: readonly Fragment[] = [
 export const loadFragmentDocument = (fragment: Fragment): unknown =>
   normalizeSemantics(
     fragment.steps
-      ? parse(renderSteps(fragment.steps(), { header: true, env: fragment.env }))
+      ? {
+          ...(fragment.agents && { agents: fragment.agents }),
+          ...parse(renderSteps(fragment.steps(), { header: true, env: fragment.env })),
+        }
       : parse(fs.readFileSync(path.join(getKibanaDir(), fragment.yamlPath), 'utf8'))
   );

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiPageTemplate } from '@elastic/eui';
+import { EuiButtonIcon, EuiPageTemplate, EuiToolTip } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { selectUnit } from '@formatjs/intl-utils';
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
@@ -18,12 +18,18 @@ import { ChangeHistoryModalContext } from '@kbn/change-history-ui';
 import type { AppMenuConfig, AppMenuItemType } from '@kbn/core-chrome-app-menu-components';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
-import { getPageTriggerId, isPageTrigger } from '@kbn/workflows';
+import {
+  getPageTriggerId,
+  isPageTrigger,
+  WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
+} from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import { WorkflowAccessControlModal } from './workflow_access_control_modal';
+import { WorkflowSettingsFlyout } from './workflow_settings_flyout';
 import { PLUGIN_ID, WORKFLOWS_DOCUMENTATION_URL } from '../../../../common';
 import { useUpdateWorkflow } from '../../../entities/workflows/model/use_update_workflow';
 import {
+  selectEditorWorkflowDefinition,
   selectHasChanges,
   selectHasYamlSchemaValidationErrors,
   selectIsSaveInProgress,
@@ -44,7 +50,9 @@ import {
   getDependentsBadge,
 } from '../../../features/workflow_dependents/ui/get_dependents_badge';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useWorkflowEditorReadOnly } from '../../../hooks/use_workflow_editor_read_only';
 import { useWorkflowUrlState } from '../../../hooks/use_workflow_url_state';
+import { useWorkflowsExperimentalUiSetting } from '../../../hooks/use_workflows_experimental_ui_setting';
 import { getSaveWorkflowTooltipContent } from '../../../shared/ui';
 import { getAddConnectorsMenuItem } from '../../../shared/ui/get_add_connectors_menu_item';
 import {
@@ -144,29 +152,54 @@ export const WorkflowDetailHeader = React.memo(
     const isExecutionsTab = activeTab === 'executions';
 
     const workflow = useSelector(selectWorkflow);
+    const editorDefinition = useSelector(selectEditorWorkflowDefinition);
     const canUpdateWorkflow = hasUpdatePrivilege && workflow?.permissions?.edit !== false;
     const canManageAccess = hasUpdatePrivilege && workflow?.permissions?.manage === true;
     // The page API checks this workflow's ACL, like Run and Test do.
     const canSharePage = canExecuteWorkflow && workflow?.permissions?.execute !== false;
     const isManagedWorkflow = workflow?.managed === true;
+    const isEditorReadOnly = useWorkflowEditorReadOnly();
+    const isVisualEditorEnabled = useWorkflowsExperimentalUiSetting(
+      WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID
+    );
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    // The settings flyout is always reachable, but only editable with the visual editor on and
+    // when the user can edit the workflow.
+    const isSettingsReadOnly = !isVisualEditorEnabled || isEditorReadOnly;
     const canReadVisibleWorkflowExecution =
       canReadWorkflowExecution && (!isManagedWorkflow || canReadManagedWorkflowExecution);
+
     const executionsTabDisabledTooltip = isManagedWorkflow
       ? executionsTabReadManagedExecutionDisabledTooltip
       : executionsTabReadExecutionDisabledTooltip;
     const isSyntaxValid = useSelector(selectIsYamlSyntaxValid);
     const hasYamlSchemaValidationErrors = useSelector(selectHasYamlSchemaValidationErrors);
     const hasUnsavedChanges = useSelector(selectHasChanges);
+    // A workflow that was never saved has nothing to be unchanged from, even when it was seeded (a
+    // remix): only a saved one has no reason to save without a change. This is Save's rule; the
+    // "Unsaved changes" badge keeps `hasUnsavedChanges`, so a seeded page still shows none.
+    const hasSomethingToSave = !workflowId || hasUnsavedChanges;
     const isYamlSynced = useSelector(selectIsYamlSynced);
 
     const { name, isEnabled, lastUpdatedAt } = useMemo(
       () => ({
-        name: workflow?.name ?? 'New workflow',
+        name: editorDefinition?.name ?? workflow?.name ?? 'New workflow',
         isEnabled: workflow?.enabled ?? false,
         lastUpdatedAt: workflow ? new Date(workflow.lastUpdatedAt) : null,
       }),
-      [workflow]
+      [editorDefinition?.name, workflow]
     );
+
+    const openSettings = useCallback(() => {
+      setIsSettingsOpen(true);
+    }, []);
+    const closeSettings = useCallback(() => {
+      setIsSettingsOpen(false);
+    }, []);
+
+    const settingsAriaLabel = i18n.translate('workflows.workflowDetailHeader.settingsAriaLabel', {
+      defaultMessage: 'Workflow settings',
+    });
 
     const { confirmDisable, confirmModal: disableConfirmModal } = useDisableWorkflowsConfirmation();
     const saveYaml = useSaveYamlWithConfirmation(confirmDisable);
@@ -231,7 +264,7 @@ export const WorkflowDetailHeader = React.memo(
         isExecutionsTab: isViewingExecution,
         canSaveWorkflow: isCreate ? canCreateWorkflow : canUpdateWorkflow,
         isCreate,
-        hasUnsavedChanges,
+        hasUnsavedChanges: hasSomethingToSave,
         isManagedWorkflow,
       });
     }, [
@@ -239,7 +272,7 @@ export const WorkflowDetailHeader = React.memo(
       workflowId,
       canCreateWorkflow,
       canUpdateWorkflow,
-      hasUnsavedChanges,
+      hasSomethingToSave,
       isManagedWorkflow,
     ]);
 
@@ -389,6 +422,22 @@ export const WorkflowDetailHeader = React.memo(
     const badges = useMemo<AppHeaderBadge[]>(() => {
       const result: AppHeaderBadge[] = [];
 
+      result.push({
+        label: settingsAriaLabel,
+        // Custom gear control sits beside the title; AppHeader has no public titleAppend.
+        renderCustomBadge: () => (
+          <EuiToolTip content={settingsAriaLabel} disableScreenReaderOutput>
+            <EuiButtonIcon
+              iconType="gear"
+              color="text"
+              aria-label={settingsAriaLabel}
+              onClick={openSettings}
+              data-test-subj="workflowSettingsButton"
+            />
+          </EuiToolTip>
+        ),
+      });
+
       if (pageShareStatus) {
         result.push({
           label: pageShareStatus.label,
@@ -421,7 +470,7 @@ export const WorkflowDetailHeader = React.memo(
           label: i18n.translate('workflows.unsavedChangesBadge', {
             defaultMessage: 'Unsaved changes',
           }),
-          color: 'primary',
+          color: 'warning',
           // A new workflow has no saved version to diff against, so the badge is not a toggle.
           ...(workflowId && {
             onClick: () => setHighlightDiff((state) => !state),
@@ -461,6 +510,8 @@ export const WorkflowDetailHeader = React.memo(
       return result;
     }, [
       pageShareStatus,
+      settingsAriaLabel,
+      openSettings,
       isManagedWorkflow,
       hasUnsavedChanges,
       workflowId,
@@ -503,7 +554,7 @@ export const WorkflowDetailHeader = React.memo(
             isSaving ||
             isManagedWorkflow ||
             !isYamlSynced ||
-            !hasUnsavedChanges,
+            !hasSomethingToSave,
           isLoading: isSaving,
           tooltipContent: saveWorkflowTooltipContent ?? undefined,
           testId: 'saveWorkflowHeaderButton',
@@ -514,8 +565,8 @@ export const WorkflowDetailHeader = React.memo(
     }, [
       isViewingExecution,
       workflowId,
-      executionsToggleItem,
       historyItem,
+      executionsToggleItem,
       sharePageItem,
       addConnectorsMenuItem,
       enabledSwitchConfig,
@@ -525,7 +576,7 @@ export const WorkflowDetailHeader = React.memo(
       isSaving,
       isManagedWorkflow,
       isYamlSynced,
-      hasUnsavedChanges,
+      hasSomethingToSave,
       saveWorkflowTooltipContent,
     ]);
 
@@ -564,6 +615,11 @@ export const WorkflowDetailHeader = React.memo(
             spacing="compact"
           />
         </EuiPageTemplate>
+        <WorkflowSettingsFlyout
+          isOpen={isSettingsOpen}
+          onClose={closeSettings}
+          readOnly={isSettingsReadOnly}
+        />
         {isAccessOpen && workflow && (
           <WorkflowAccessControlModal workflow={workflow} onClose={() => setIsAccessOpen(false)} />
         )}

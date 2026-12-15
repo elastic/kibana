@@ -14,6 +14,20 @@ import type { PolicyArtifactKind } from './page_objects';
  * cover hash normalization. Keep in sync with Cypress `artifacts_page.ts`
  * criteria strings.
  */
+export type EndpointArtifactListDefinition =
+  (typeof ENDPOINT_ARTIFACT_LISTS)[keyof typeof ENDPOINT_ARTIFACT_LISTS];
+
+/** The id, name and description of an endpoint artifact list, by list id. */
+export const getEndpointArtifactListDefinition = (
+  listId: string
+): EndpointArtifactListDefinition => {
+  const definition = Object.values(ENDPOINT_ARTIFACT_LISTS).find(({ id }) => id === listId);
+  if (!definition) {
+    throw new Error(`No endpoint artifact list definition for list id "${listId}"`);
+  }
+  return definition;
+};
+
 export const TRUSTED_APP_HASH = 'a4370c0cf81686c0b696fa6261c9d3e0d810ae704ab8301839dffd5d5112f476';
 
 /**
