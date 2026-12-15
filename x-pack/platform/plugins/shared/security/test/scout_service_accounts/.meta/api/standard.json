@@ -1,5 +1,5 @@
 {
-  "sha1": "bf060bcfb753ad8663744b8615eb9976a8fe3a55",
+  "sha1": "a1f80a48a7a67532d81b65ed3c77f8c9918f6caa",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -793,8 +793,21 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/principal_uiam_service_account.spec.ts",
-        "line": 30,
+        "line": 31,
         "column": 15
+      }
+    },
+    {
+      "id": "3626ea7464c7b98-ae1c20f0e50f155",
+      "title": "Classify real requests authenticated with a UIAM service account token returns null for the current user profile",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/principal_uiam_service_account.spec.ts",
+        "line": 53,
+        "column": 17
       }
     },
     {
@@ -871,8 +884,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/service_account_created_workloads.spec.ts",
-        "line": 170,
-        "column": 25
+        "line": 144,
+        "column": 26
       }
     },
     {
@@ -884,8 +897,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/service_account_created_workloads.spec.ts",
-        "line": 200,
-        "column": 66
+        "line": 169,
+        "column": 32
       }
     },
     {
@@ -897,8 +910,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/service_account_created_workloads.spec.ts",
-        "line": 214,
-        "column": 30
+        "line": 184,
+        "column": 15
       }
     },
     {
@@ -910,8 +923,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/service_account_created_workloads.spec.ts",
-        "line": 238,
-        "column": 31
+        "line": 206,
+        "column": 49
       }
     },
     {
@@ -923,8 +936,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/service_account_created_workloads.spec.ts",
-        "line": 257,
-        "column": 17
+        "line": 225,
+        "column": 21
       }
     },
     {
@@ -936,8 +949,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/uiam_service_account_created_workloads.spec.ts",
-        "line": 184,
-        "column": 70
+        "line": 152,
+        "column": 25
       }
     },
     {
@@ -949,8 +962,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/uiam_service_account_created_workloads.spec.ts",
-        "line": 202,
-        "column": 17
+        "line": 170,
+        "column": 29
       }
     },
     {
@@ -962,8 +975,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/uiam_service_account_created_workloads.spec.ts",
-        "line": 218,
-        "column": 27
+        "line": 189,
+        "column": 31
       }
     },
     {
@@ -975,8 +988,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/security/test/scout_service_accounts/api/tests/uiam_service_account_created_workloads.spec.ts",
-        "line": 246,
-        "column": 15
+        "line": 214,
+        "column": 27
       }
     }
   ]

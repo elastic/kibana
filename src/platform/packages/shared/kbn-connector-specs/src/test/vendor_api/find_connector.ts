@@ -13,7 +13,10 @@ import type { ConnectorSpec } from '../../connector_spec';
 
 export interface FoundConnector {
   readonly connector: ConnectorSpec;
+  /** The connector's `vendor_api` folder. */
   readonly directory: string;
+  /** The module that exports it, without extension: its owners are the connector's owners. */
+  readonly specModule: string;
 }
 
 const SRC = path.resolve(__dirname, '../..');
@@ -36,7 +39,7 @@ export const listConnectors = async (): Promise<FoundConnector[]> => {
     const exports: Record<string, unknown> = await import(path.join(SRC, modulePath));
     const directory = path.join(SRC, path.dirname(modulePath), 'vendor_api');
     for (const connector of Object.values(exports).filter(isConnectorSpec)) {
-      found.push({ connector, directory });
+      found.push({ connector, directory, specModule: path.join(SRC, modulePath) });
     }
   }
   return found;

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { serverUnavailable } from '@hapi/boom';
 import { getInvestigationRoundJudges } from '@kbn/nightshift-investigation-evaluators';
 import type {
   CoreSetup,
@@ -769,6 +770,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         plugins.workflowsExtensions.registerStepDefinition(
           decisionTreeReinforceStepDefinition({
             getAgentBuilder: () => this.agentBuilder,
+            getSandboxStart: getGatedSandboxStart,
             getSavedObjects: () => this.savedObjects,
             getUiSettings: () => this.uiSettings,
             isEnabled: () => this.decisionTreesEnabled,
@@ -863,6 +865,16 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             this.logger.get('purge')
           ),
           getAlertOutcomeServices: () => alertOutcomeServices,
+          getSandboxStart: getGatedSandboxStart,
+          assertCanAccessConversation: async (request: KibanaRequest, conversationId: string) => {
+            if (!this.agentBuilder) {
+              throw serverUnavailable('agentBuilder is not available');
+            }
+            const conversations = await this.agentBuilder.conversations.getScopedClient({
+              request,
+            });
+            await conversations.get(conversationId);
+          },
         },
         core,
         logger: this.logger,

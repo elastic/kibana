@@ -34,9 +34,11 @@ const SESSIONS_ALERT_FILTERS = {
 };
 
 const historyReplace = jest.fn();
+const mockLocation = { search: '' };
 jest.mock('react-router-dom', () => {
   return {
     ...jest.requireActual('react-router-dom'),
+    useLocation: () => mockLocation,
     useHistory: () => {
       return { replace: historyReplace };
     },
@@ -164,6 +166,8 @@ const LINKS: ReturnType<typeof useApplicationLinks> = {
   networkHref: '/network-href',
   reportsHref: '/reports-href',
   frustrationHref: '/frustration-href',
+  versionsHref: '/versions-href',
+  versionErrorsHref: () => '/version-errors-href',
   crashesHref: '/crashes-href',
   alertsHref: '/alerts-href',
   scorecardReportHref: '/scorecard-href',
@@ -636,8 +640,8 @@ describe('ApplicationPage', () => {
   it.each([
     ['overview', { filters: OVERVIEW_FILTERS }],
     ['reports', { filters: OVERVIEW_FILTERS }],
-    ['errors', { filters: { browser: OVERVIEW_FILTERS.browser } }],
-    ['network', {}],
+    ['errors', { filters: { browser: OVERVIEW_FILTERS.browser }, hasUnsupportedFilters: false }],
+    ['network', { filters: { browser: OVERVIEW_FILTERS.browser }, hasUnsupportedFilters: false }],
     ['sessions', SESSIONS_ALERT_FILTERS],
     ['alerts', {}],
   ] as const)('scopes the Alerts menu to the %s tab', (tab, expected) => {
@@ -661,6 +665,22 @@ describe('ApplicationPage', () => {
     render(<ApplicationPage serviceName="my-app" source="classic" selectedTab="overview" />);
 
     expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it.each([
+    ['network', 'networkFacets'],
+    ['errors', 'errorFacets'],
+  ] as const)('warns when the %s alert cannot use a tab-specific filter', (tab, param) => {
+    mockLocation.search = `?${param}=selected`;
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab={tab} />);
+    mockLocation.search = '';
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        filters: { browser: OVERVIEW_FILTERS.browser },
+        hasUnsupportedFilters: true,
+      })
+    );
   });
 
   it('opens a template from the Alerts submenu in the header overflow', async () => {

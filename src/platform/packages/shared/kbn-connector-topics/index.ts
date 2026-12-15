@@ -48,6 +48,12 @@ export {
   servicenowSearchWorkNoteAdded,
 } from './src/events/servicenow_search';
 export {
+  SUPABASE_IDENTIFIER_MAX,
+  supabaseRowDeleted,
+  supabaseRowInserted,
+  supabaseRowUpdated,
+} from './src/events/supabase';
+export {
   SLACK_EVENT_EMAIL_MAX,
   SLACK_EVENT_ID_MAX,
   SLACK_EVENT_NAME_MAX,

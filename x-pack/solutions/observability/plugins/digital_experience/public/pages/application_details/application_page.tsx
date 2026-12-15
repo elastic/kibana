@@ -7,12 +7,12 @@
 
 import React, { useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useLocation } from 'react-router-dom';
 import { EuiEmptyPrompt, EuiLoadingLogo, EuiPageSection } from '@elastic/eui';
 import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
-import { omit } from 'lodash';
+import { omit, pick } from 'lodash';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../common/application_source';
 import { URL_FILTER_NAMES, type OverviewFilters } from '../../../common/overview_filters';
 import {
@@ -34,6 +34,7 @@ import { useEnvironment } from '../../hooks/use_environment';
 import { useOverviewFilters } from '../../hooks/use_overview_filters';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../../labels';
+import { NETWORK_SHARED_FILTER_NAMES } from '../../utils/overview_filters_query';
 import { AlertsTab } from '../alerts/alerts_tab';
 import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
 import { useCreateSloMenuItem } from '../slos/use_create_slo_menu_item';
@@ -66,12 +67,20 @@ const isTabOf = (source: ApplicationSource, tab: ApplicationTabId): boolean =>
 const getTabAlertFilters = (
   tab: ApplicationTabId,
   filters: OverviewFilters,
-  sessionsFilters: SessionsAlertFilters
+  sessionsFilters: SessionsAlertFilters,
+  search: string
 ): { filters?: OverviewFilters; hasUnsupportedFilters?: boolean } => {
   switch (tab) {
     case 'errors':
-      return { filters: omit(filters, URL_FILTER_NAMES) };
+      return {
+        filters: omit(filters, URL_FILTER_NAMES),
+        hasUnsupportedFilters: new URLSearchParams(search).has('errorFacets'),
+      };
     case 'network':
+      return {
+        filters: pick(filters, NETWORK_SHARED_FILTER_NAMES),
+        hasUnsupportedFilters: new URLSearchParams(search).has('networkFacets'),
+      };
     case 'alerts':
       return {};
     case 'sessions':
@@ -223,6 +232,7 @@ function WebApplicationPage({
 }) {
   const applicationsHref = useApplicationsHref();
   const history = useHistory();
+  const { search } = useLocation();
   const {
     overviewHref,
     overviewPath,
@@ -252,7 +262,7 @@ function WebApplicationPage({
       ? {
           serviceName,
           environment,
-          ...getTabAlertFilters(selectedTab, filters, sessionsAlertFilters),
+          ...getTabAlertFilters(selectedTab, filters, sessionsAlertFilters, search),
         }
       : undefined
   );
