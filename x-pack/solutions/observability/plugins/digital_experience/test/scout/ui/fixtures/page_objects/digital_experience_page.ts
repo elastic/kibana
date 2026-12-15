@@ -16,14 +16,12 @@ import type {
 import {
   MOBILE_FILTERS_URL_PARAM,
   mobileFiltersParam,
+  type MobileFilterName,
   type MobileFilters,
 } from '../../../../../common/mobile/mobile_filters';
 import { TIME_RANGE } from '../../../common/fixtures/constants';
 
 const APP_PATH = '/app/digital_experience';
-
-/** What EUI's selectable tells a screen reader of an excluded option, which it shows no text for. */
-const EXCLUDED_OPTION_TEXT = 'Excluded option';
 
 const panelHeadingTestId = (title: string) => `embeddablePanelHeading-${title.replace(/\s/g, '')}`;
 
@@ -35,9 +33,6 @@ type OverviewFilterName =
   | 'appVersion'
   | 'pageUrl'
   | 'pageContains';
-
-/** A mobile filter's name in its test subjects, e.g. `OsVersion`. */
-type MobileFilterSubject = 'Os' | 'OsVersion' | 'Release' | 'Device' | 'Network' | 'Country';
 
 /** The KPIs of the mobile page's row. */
 type MobileKpi =
@@ -69,7 +64,6 @@ export class DigitalExperiencePage {
   public readonly otelOverviewPageLoads: Locator;
   public readonly otelOverviewTopPages: Locator;
   public readonly otelOverviewBreakdowns: Locator;
-  public readonly otelOverviewAudienceListView: Locator;
   public readonly otelOverviewCountries: Locator;
   public readonly errorsTab: Locator;
   public readonly errorsPanel: Locator;
@@ -92,6 +86,8 @@ export class DigitalExperiencePage {
   public readonly overviewClearFilters: Locator;
   public readonly overviewAllFilters: Locator;
   public readonly overviewFiltersFlyout: Locator;
+  public readonly overviewFiltersOverlay: Locator;
+  public readonly overviewFiltersAutoApply: Locator;
   public readonly overviewFiltersApply: Locator;
   public readonly overviewFiltersCancel: Locator;
   public readonly overviewFiltersReset: Locator;
@@ -105,8 +101,9 @@ export class DigitalExperiencePage {
   public readonly sessionsTab: Locator;
   public readonly sessionsTable: EuiBasicTableObject;
   public readonly sessionsSearch: Locator;
-  public readonly sessionsJsErrorsFilter: Locator;
-  public readonly sessionsFrustrationFilter: Locator;
+  public readonly sessionsChart: Locator;
+  public readonly sessionsColumnHeaders: Locator;
+  public readonly sessionsColumnSelector: Locator;
   public readonly sessionsClearFilters: Locator;
   public readonly sessionsKpis: Locator;
   public readonly sessionsEmpty: Locator;
@@ -145,10 +142,15 @@ export class DigitalExperiencePage {
   public readonly mobileColdStartChart: Locator;
   public readonly mobileWarmStartChart: Locator;
   public readonly mobilePagePlatforms: Locator;
-  public readonly mobileOsFilter: Locator;
-  public readonly mobileReleaseFilterPicker: Locator;
-  /** The button below the mobile pills that clears every filter and the environment. */
+  public readonly mobileAllFilters: Locator;
+  public readonly mobileFiltersFlyout: Locator;
+  public readonly mobileFiltersAutoApply: Locator;
+  public readonly mobileFiltersOverlay: Locator;
+  public readonly mobileFiltersSearch: Locator;
+  public readonly mobileFiltersApply: Locator;
   public readonly mobileClearFilters: Locator;
+  public readonly mobileOverviewSavedViews: Locator;
+  public readonly mobileCrashesSavedViews: Locator;
   public readonly mobileCompareToggle: Locator;
   public readonly mobileOpenInDiscover: Locator;
   public readonly mobileOverviewTab: Locator;
@@ -188,9 +190,6 @@ export class DigitalExperiencePage {
     this.otelOverviewPageLoads = page.getByTestId('digitalExperienceOverviewPageLoads');
     this.otelOverviewTopPages = page.getByTestId('digitalExperienceOverviewTopPages');
     this.otelOverviewBreakdowns = page.getByTestId('digitalExperienceOverviewBreakdowns');
-    this.otelOverviewAudienceListView = page.getByTestId(
-      'digitalExperienceOverviewAudienceMapView-list'
-    );
     this.otelOverviewCountries = page.getByTestId('digitalExperienceOverviewCountries');
     this.errorsTab = page.getByTestId('digitalExperienceTab-errors');
     this.errorsPanel = page.getByTestId('digitalExperienceErrorsPanel');
@@ -223,6 +222,8 @@ export class DigitalExperiencePage {
     this.overviewClearFilters = page.getByTestId('digitalExperienceOverviewClearFilters');
     this.overviewAllFilters = page.getByTestId('digitalExperienceOverviewAllFilters');
     this.overviewFiltersFlyout = page.getByTestId('digitalExperienceOverviewFiltersFlyout');
+    this.overviewFiltersOverlay = page.getByTestId('digitalExperienceOverviewFiltersFlyoutOverlay');
+    this.overviewFiltersAutoApply = page.getByTestId('digitalExperienceOverviewFiltersAutoApply');
     this.overviewFiltersApply = page.getByTestId('digitalExperienceOverviewFiltersApply');
     this.overviewFiltersCancel = page.getByTestId('digitalExperienceOverviewFiltersCancel');
     this.overviewFiltersReset = page.getByTestId('digitalExperienceOverviewFiltersReset');
@@ -237,8 +238,11 @@ export class DigitalExperiencePage {
     this.sessionsTab = page.getByTestId('digitalExperienceTab-sessions');
     this.sessionsTable = page.components.basicTable('digitalExperienceSessionsTable');
     this.sessionsSearch = page.getByTestId('digitalExperienceSessionsSearch');
-    this.sessionsJsErrorsFilter = page.getByTestId('digitalExperienceSessionsJsErrorsFilter');
-    this.sessionsFrustrationFilter = page.getByTestId('digitalExperienceSessionsFrustrationFilter');
+    this.sessionsChart = page.getByTestId('digitalExperienceSessionsChart');
+    this.sessionsColumnHeaders = page
+      .getByTestId('digitalExperienceSessionsTable')
+      .getByRole('columnheader');
+    this.sessionsColumnSelector = page.getByTestId('digitalExperienceColumnSelector');
     this.sessionsClearFilters = page.getByTestId('digitalExperienceSessionsClearFilters');
     this.sessionsKpis = page.getByTestId('digitalExperienceSessionsKpis');
     this.sessionsEmpty = page.getByTestId('digitalExperienceSessionsEmpty');
@@ -288,9 +292,21 @@ export class DigitalExperiencePage {
     this.mobileWarmStartChart = page.getByTestId('digitalExperienceMobileWarmStartChart');
     // The header's badges, one per platform the application reported on.
     this.mobilePagePlatforms = page.getByTestId(/^digitalExperienceMobilePlatformBadge-/);
-    this.mobileOsFilter = page.getByTestId('digitalExperienceMobileOsFilter');
-    this.mobileReleaseFilterPicker = page.getByTestId('digitalExperienceMobileReleaseFilter');
+    this.mobileAllFilters = page.getByTestId('digitalExperienceMobileToolbarAllFilters');
+    this.mobileFiltersFlyout = page.getByTestId('digitalExperienceMobileToolbarFiltersFlyout');
+    this.mobileFiltersAutoApply = page.getByTestId(
+      'digitalExperienceMobileToolbarFiltersAutoApply'
+    );
+    this.mobileFiltersOverlay = page.getByTestId(
+      'digitalExperienceMobileToolbarFiltersFlyoutOverlay'
+    );
+    this.mobileFiltersSearch = page.getByTestId(
+      'digitalExperienceMobileToolbarFiltersFlyoutSearch'
+    );
+    this.mobileFiltersApply = page.getByTestId('digitalExperienceMobileToolbarFiltersApply');
     this.mobileClearFilters = page.getByTestId('digitalExperienceMobileToolbarClearFilters');
+    this.mobileOverviewSavedViews = page.getByTestId('digitalExperienceMobileOverviewSavedViews');
+    this.mobileCrashesSavedViews = page.getByTestId('digitalExperienceMobileCrashesSavedViews');
     this.mobileCompareToggle = page.getByTestId('digitalExperienceMobileCompareToggle');
     this.mobileOpenInDiscover = page.getByTestId('digitalExperienceMobileOpenInDiscover');
     this.mobileOverviewTab = page.getByTestId('digitalExperienceTab-overview');
@@ -329,24 +345,33 @@ export class DigitalExperiencePage {
     return chart.locator(`[data-ech-series-name="${name}"]`);
   }
 
-  /** A mobile filter's button, e.g. `OsVersion`, which opens its popover. */
-  mobileFilter(filter: MobileFilterSubject): Locator {
-    return this.page.getByTestId(`digitalExperienceMobile${filter}Filter`);
+  mobileFilter(name: MobileFilterName): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileFilter-${name}`);
   }
 
-  /**
-   * The option of a value in a mobile filter's popover, e.g. `('Release', '2.0.0')`; open it first.
-   * A click includes the value, a second excludes it, and a third takes it off.
-   */
-  mobileFilterOption(filter: MobileFilterSubject, value: string): Locator {
-    return this.page.getByTestId(`digitalExperienceMobile${filter}FilterOption-${value}`);
+  mobileFilterOption(name: MobileFilterName, value: string): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileFilter-${name}Option-${value}`);
   }
 
-  /** Includes `value` in a mobile filter from its popover, and closes it, which applies it. */
-  async selectMobileFilterValue(filter: MobileFilterSubject, value: string): Promise<void> {
-    await this.mobileFilter(filter).click();
-    await this.mobileFilterOption(filter, value).click();
-    await this.page.keyboard.press('Escape');
+  mobileFilterExclude(name: MobileFilterName, value: string): Locator {
+    return this.page.getByTestId(`digitalExperienceMobileFilter-${name}Option-${value}-exclude`);
+  }
+
+  mobilePill(name: MobileFilterName, { exclude = false }: { exclude?: boolean } = {}): Locator {
+    return this.page.getByTestId(
+      `digitalExperienceMobileToolbarPill-${name}${exclude ? '-excluded' : ''}`
+    );
+  }
+
+  mobileFlyoutOption(name: MobileFilterName, value: string): Locator {
+    return this.mobileFiltersFlyout.getByTestId(
+      `digitalExperienceMobileToolbarFiltersFlyout-${name}Option-${value}`
+    );
+  }
+
+  async applyMobileCrashesView(name: string): Promise<void> {
+    await this.mobileCrashesSavedViews.click();
+    await this.page.getByTestId(`digitalExperienceSavedViewApply-${name}`).click();
   }
 
   /** The mobile page's filters in the URL, read as the page reads them. */
@@ -384,16 +409,6 @@ export class DigitalExperiencePage {
   /** A mobile KPI's value in the previous period, shown with Compare on. */
   mobileKpiPrevious(kpi: MobileKpi): Locator {
     return this.page.getByTestId(`digitalExperienceMobileKpi${kpi}Previous`);
-  }
-
-  /**
-   * Narrows the mobile page to one OS, e.g. `iPadOS`, by its value: its option's label also has its
-   * sessions, as the Sessions list's facets. Closes the popover, which applies it.
-   */
-  async selectMobileOs(osName: string): Promise<void> {
-    await this.mobileOsFilter.click();
-    await this.page.getByTestId(`digitalExperienceMobileOsFilterOption-${osName}`).click();
-    await this.page.keyboard.press('Escape');
   }
 
   /** Turns Compare on or off from the mobile page's Health summary. */
@@ -491,17 +506,29 @@ export class DigitalExperiencePage {
     return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}`);
   }
 
-  /**
-   * The option of a value in an Overview filter's popover; open the popover first. A click includes
-   * the value, a second excludes it, and a third takes it off.
-   */
+  /** The list of an Overview filter's popover, with the values and their page loads. */
+  overviewFilterList(name: OverviewFilterName): Locator {
+    return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}List`);
+  }
+
+  /** The checkbox of a value in an Overview filter's popover; open the popover first. */
   overviewFilterOption(name: OverviewFilterName, value: string): Locator {
     return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}Option-${value}`);
   }
 
-  /** The button in an Overview filter's popover that takes off all its values. */
-  overviewFilterClear(name: OverviewFilterName): Locator {
-    return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}Clear`);
+  /**
+   * The pill of the values a filter includes, or with `exclude` the values it excludes, e.g.
+   * `('browser')`; its cross removes those values.
+   */
+  overviewPill(name: OverviewFilterName, { exclude = false }: { exclude?: boolean } = {}): Locator {
+    return this.page.getByTestId(
+      `digitalExperienceOverviewPill-${name}${exclude ? '-excluded' : ''}`
+    );
+  }
+
+  /** The button that excludes a value in an Overview filter's popover. */
+  overviewFilterExclude(name: OverviewFilterName, value: string): Locator {
+    return this.page.getByTestId(`digitalExperienceOverviewFilter-${name}Option-${value}-exclude`);
   }
 
   /** The row of the breakdowns that filters the Overview by a value, e.g. `('browser', 'Safari')`. */
@@ -516,37 +543,43 @@ export class DigitalExperiencePage {
       .filter({ hasText: path });
   }
 
-  /**
-   * Includes one value of a filter, e.g. `('browser', 'Firefox')`, and closes the popover, which
-   * applies it.
-   */
+  /** Includes one value of a filter, e.g. `('browser', 'Firefox')`, and closes the popover. */
   async selectOverviewFilter(name: OverviewFilterName, value: string): Promise<void> {
     await this.overviewFilter(name).click();
     await this.overviewFilterOption(name, value).click();
     await this.page.keyboard.press('Escape');
   }
 
-  /**
-   * Excludes one value of a filter that has none selected, e.g. `('browser', 'Firefox')`: the first
-   * click includes it, the second excludes it, and closing the popover applies it.
-   */
+  /** Excludes one value of a filter, e.g. `('browser', 'Firefox')`, and closes the popover. */
   async excludeOverviewFilter(name: OverviewFilterName, value: string): Promise<void> {
     await this.overviewFilter(name).click();
-    const option = this.overviewFilterOption(name, value);
-    await option.click();
-    await option.and(this.page.getByRole('option', { checked: true })).waitFor();
-    await option.click();
-    await option.filter({ hasText: EXCLUDED_OPTION_TEXT }).waitFor();
+    await this.overviewFilterExclude(name, value).click();
     await this.page.keyboard.press('Escape');
   }
 
-  /**
-   * The option of a value in the "All filters" flyout. A click includes the value, a second
-   * excludes it, and a third takes it off.
-   */
+  async expandOverviewFilter(label: string): Promise<void> {
+    await this.overviewFiltersFlyout
+      .getByRole('button', { name: label, exact: true, expanded: false })
+      .click();
+  }
+
+  overviewFlyoutValues(name: OverviewFilterName): Locator {
+    return this.overviewFiltersFlyout.getByTestId(
+      `digitalExperienceOverviewFiltersFlyout-${name}Values`
+    );
+  }
+
+  /** The checkbox of a value in the "All filters" flyout. */
   overviewFlyoutOption(name: OverviewFilterName, value: string): Locator {
     return this.overviewFiltersFlyout.getByTestId(
       `digitalExperienceOverviewFiltersFlyout-${name}Option-${value}`
+    );
+  }
+
+  /** The button that excludes a value in the "All filters" flyout. */
+  overviewFlyoutExclude(name: OverviewFilterName, value: string): Locator {
+    return this.overviewFiltersFlyout.getByTestId(
+      `digitalExperienceOverviewFiltersFlyout-${name}Option-${value}-exclude`
     );
   }
 
@@ -623,17 +656,16 @@ export class DigitalExperiencePage {
     return this.sessionRow(sessionId).getByTestId('digitalExperienceSessionLink');
   }
 
-  sessionsKpi(
-    id:
-      | 'total'
-      | 'withJsErrors'
-      | 'withFailedRequests'
-      | 'withFrustration'
-      | 'medianDuration'
-      | 'avgPageViews'
-      | 'bounceRate'
-  ): Locator {
+  /** A KPI tile of the Sessions list, which lists the sessions it counts when selected. */
+  sessionsKpi(id: 'total' | 'jsErrors' | 'failedRequests' | 'frustration'): Locator {
     return this.page.getByTestId(`digitalExperienceSessionsKpi-${id}`);
+  }
+
+  /** Shows or hides a column of the Sessions list through its column selector. */
+  async toggleSessionsColumn(columnId: string): Promise<void> {
+    await this.sessionsColumnSelector.click();
+    await this.page.getByTestId(`digitalExperienceColumnSelectorOption-${columnId}`).click();
+    await this.page.keyboard.press('Escape');
   }
 
   /** Narrows the sessions to one value of a facet, e.g. `('browser', 'Firefox')`. */
@@ -644,6 +676,7 @@ export class DigitalExperiencePage {
     const testSubj = `digitalExperienceSessionsFacet-${facet}`;
     await this.page.getByTestId(testSubj).click();
     await this.page.getByTestId(`${testSubj}Option-${value}`).click();
+    await this.page.keyboard.press('Escape');
   }
 
   async gotoSessionsPage(pageNumber: number): Promise<void> {

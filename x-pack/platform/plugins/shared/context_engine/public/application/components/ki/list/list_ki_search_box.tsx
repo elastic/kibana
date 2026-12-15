@@ -58,9 +58,12 @@ export const ListKiSearchBox = ({
       isClearable
       isLoading={isLoading}
       maxLength={MAX_KI_SEARCH_QUERY_LENGTH}
-      placeholder={i18n.translate('xpack.contextEngine.aiIndexDetail.listKi.searchPlaceholder', {
-        defaultMessage: 'Search by title or description',
-      })}
+      placeholder={i18n.translate(
+        'xpack.contextEngine.aiIndexDetail.listKi.searchShortPlaceholder',
+        {
+          defaultMessage: 'Search',
+        }
+      )}
       aria-label={i18n.translate('xpack.contextEngine.aiIndexDetail.listKi.searchLabel', {
         defaultMessage: 'Search Knowledge documents',
       })}

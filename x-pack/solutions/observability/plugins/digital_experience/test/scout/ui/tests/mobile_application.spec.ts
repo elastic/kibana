@@ -73,6 +73,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
 
     await test.step('opens the mobile page, which keeps its EDOT source and type on reload', async () => {
+      await page.setViewportSize({ width: 1800, height: 900 });
       await digitalExperience.mobileApplicationLink(SUMMARIES_APP).click();
 
       await expect(page).toHaveURL(/applicationType=mobile/);
@@ -103,15 +104,35 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       expect(violations).toHaveLength(0);
     });
 
-    await test.step('narrows the KPIs to an OS, kept in the URL and counted on its button', async () => {
-      await digitalExperience.selectMobileOs('iOS');
+    await test.step('applies the OS immediately while the quick filter is open', async () => {
+      await digitalExperience.mobileFilter('os').click();
+      await digitalExperience.mobileFilterOption('os', 'iOS').click();
       await expect
         .poll(() => digitalExperience.mobileFiltersInUrl())
         .toStrictEqual({
           os: include('iOS'),
         });
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
-      await expect(digitalExperience.mobileFilter('Os')).toHaveText(/^OS\s*1/);
+      await expect(digitalExperience.mobileFilter('os')).toHaveText('OS: iOS');
+      await expect(digitalExperience.mobilePill('os')).toContainText('OS: iOS');
+    });
+
+    await test.step('excludes the same OS instead, then removes its pill', async () => {
+      await digitalExperience.mobileFilterExclude('os', 'iOS').click();
+      await page.keyboard.press('Escape');
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
+      await expect
+        .poll(() => digitalExperience.mobileFiltersInUrl())
+        .toStrictEqual({
+          os: [{ value: 'iOS', exclude: true }],
+        });
+      const excluded = digitalExperience.mobilePill('os', { exclude: true });
+      await expect(excluded).toContainText('NOT OS: iOS');
+      await excluded.getByRole('button', { name: 'Remove NOT OS: iOS' }).click();
+      await expect(page).not.toHaveURL(/mobileFilters=/);
+      await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(
+        String(SUMMARIES_EXPECTED.sessions)
+      );
     });
 
     await test.step('explains a missing comparison only with Compare on, kept across a reload', async () => {
@@ -297,12 +318,14 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
           release: include('2.0.0'),
         });
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('3');
+      await expect(digitalExperience.mobilePill('release')).toContainText('Release: 2.0.0');
       await expect(digitalExperience.mobileReleaseFilterRemove('2.0.0')).toBeVisible();
     });
 
     await test.step('takes the filter off from its pill', async () => {
       await digitalExperience.mobileReleaseFilterRemove('2.0.0').click();
       await expect(page).not.toHaveURL(/mobileFilters=/);
+      await expect(digitalExperience.mobilePill('release')).toBeHidden();
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
       await expect(digitalExperience.mobileReleaseFilter('2.0.0')).toBeVisible();
     });
@@ -320,11 +343,26 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     const allSessions = '5';
     await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
 
-    await test.step('narrows the page to an OS version, then to a network too', async () => {
-      await digitalExperience.selectMobileFilterValue('OsVersion', 'Android 15');
+    await test.step('applies the OS version only after confirming the overlay draft', async () => {
+      await digitalExperience.mobileAllFilters.click();
+      await digitalExperience.mobileFiltersOverlay.click();
+      await digitalExperience.mobileFiltersSearch.fill('Android 15');
+      await digitalExperience.mobileFlyoutOption('osVersion', 'Android 15').click();
+      await expect(digitalExperience.mobileFiltersApply).toBeEnabled();
+      await expect(page).not.toHaveURL(/mobileFilters=/);
+      await digitalExperience.mobileFiltersApply.click();
+      await expect(digitalExperience.mobileFiltersFlyout).toBeHidden();
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
+      await expect(digitalExperience.mobilePill('osVersion')).toContainText(
+        'OS version: Android 15'
+      );
+    });
 
-      await digitalExperience.selectMobileFilterValue('Network', 'cell');
+    await test.step('narrows the page to a network too', async () => {
+      await digitalExperience.mobileAllFilters.click();
+      await digitalExperience.mobileFiltersSearch.fill('Network');
+      await digitalExperience.mobileFlyoutOption('network', 'cell').click();
+      await digitalExperience.mobileFiltersApply.click();
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
       const releaseRow = digitalExperience.mobileReleaseTable
         .getByRole('row')
@@ -338,20 +376,22 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
           osVersion: include('Android 15'),
           network: include('cell'),
         });
-      await expect(digitalExperience.mobileFilter('OsVersion')).toHaveText(/^OS version\s*1/);
-      await expect(digitalExperience.mobileFilter('Network')).toHaveText(/^Network\s*1/);
+      await expect(digitalExperience.mobilePill('network')).toContainText('Network: cell');
     });
 
     await test.step('keeps the filters on reload', async () => {
       await page.reload();
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('1');
-      await expect(digitalExperience.mobileFilter('Network')).toHaveText(/^Network\s*1/);
+      await expect(digitalExperience.mobilePill('osVersion')).toContainText(
+        'OS version: Android 15'
+      );
+      await expect(digitalExperience.mobilePill('network')).toContainText('Network: cell');
     });
 
     await test.step('restores the previous filters with Back', async () => {
       await page.goBack();
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('2');
-      await expect(digitalExperience.mobileFilter('Network')).toHaveText(/^Network$/);
+      await expect(digitalExperience.mobilePill('network')).toBeHidden();
       await expect
         .poll(() => digitalExperience.mobileFiltersInUrl())
         .toStrictEqual({
@@ -363,8 +403,8 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       await digitalExperience.mobileClearFilters.click();
       await expect(page).not.toHaveURL(/mobileFilters=/);
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
-      await expect(digitalExperience.mobileFilter('OsVersion')).toHaveText(/^OS version$/);
-      await expect(digitalExperience.mobileClearFilters).toBeDisabled();
+      await expect(digitalExperience.mobilePill('osVersion')).toBeHidden();
+      await expect(digitalExperience.mobileClearFilters).toBeHidden();
     });
   });
 
