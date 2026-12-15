@@ -15,17 +15,16 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
-  EuiPopover,
   type UseEuiTheme,
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { ErrorLike } from '@kbn/expressions-plugin/common';
 import { i18n } from '@kbn/i18n';
-import { FormattedMessage } from '@kbn/i18n-react';
 import type { EmbeddableApiContext } from '@kbn/presentation-publishing';
 import { useStateFromPublishingSubject } from '@kbn/presentation-publishing';
 import { PanelMessage, resolvePanelMessage } from '@kbn/presentation-panel-message';
+import type { PanelMessageProps } from '@kbn/presentation-panel-message';
 import { useErrorTextStyle } from '@kbn/react-hooks';
 import { renderSearchError } from '@kbn/search-errors';
 import { Markdown } from '@kbn/shared-ux-markdown';
@@ -164,6 +163,28 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     };
   }, [panelSize, euiTheme.breakpoint.s]);
 
+  // Errors without a standard message only need PanelMessage when the panel is too short for the
+  // full error, where it collapses the message into a popover.
+  const messageProps: PanelMessageProps | undefined =
+    panelMessageProps ??
+    (isNarrow
+      ? {
+          severity: 'error',
+          title: i18n.translate('embeddableApi.error.popoverButton', {
+            defaultMessage: 'An error occurred.',
+          }),
+          body: (
+            <>
+              {error.message?.length
+                ? error.message
+                : i18n.translate('embeddableApi.emptyErrorMessage', {
+                    defaultMessage: 'Error',
+                  })}
+            </>
+          ),
+        }
+      : undefined);
+
   return (
     <div
       ref={panelRef}
@@ -171,10 +192,8 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
       data-test-subj="embeddableError"
       css={[styles.fullWidthAndHeight, styles.outerWrapperStyles]}
     >
-      {isNarrow ? (
-        <NarrowError error={error} />
-      ) : panelMessageProps ? (
-        <PanelMessage {...panelMessageProps} />
+      {messageProps ? (
+        <PanelMessage {...messageProps} />
       ) : (
         <EuiFlexGroup direction="column" gutterSize="l" css={styles.innerWrapperStyles}>
           <EuiFlexItem grow={false}>
@@ -209,50 +228,6 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
   );
 };
 
-const NarrowError = ({ error }: { error: ErrorLike }) => {
-  const errorTextStyle = useErrorTextStyle();
-  const [isPopoverOpen, setPopoverOpen] = useState(false);
-
-  const popoverButton = (
-    <EuiButtonEmpty
-      color="danger"
-      iconSize="m"
-      iconType="error"
-      onClick={() => setPopoverOpen((open) => !open)}
-      css={[styles.fullWidthAndHeight]}
-      size="s"
-    >
-      <FormattedMessage
-        id="embeddableApi.error.popoverButton"
-        defaultMessage="An error occurred. View more..."
-      />
-    </EuiButtonEmpty>
-  );
-
-  return (
-    <EuiPopover
-      button={popoverButton}
-      isOpen={isPopoverOpen}
-      closePopover={() => setPopoverOpen(false)}
-      css={[styles.fullWidthAndHeight]}
-      panelProps={{
-        css: styles.popoverErrorStyles,
-      }}
-      aria-label={i18n.translate('embeddableApi.error.popover.ariaLabel', {
-        defaultMessage: 'An error occurred. View more...',
-      })}
-    >
-      <Markdown data-test-subj="errorMessageMarkdown" readOnly css={errorTextStyle}>
-        {error.message?.length
-          ? error.message
-          : i18n.translate('embeddableApi.emptyErrorMessage', {
-              defaultMessage: 'Error',
-            })}
-      </Markdown>
-    </EuiPopover>
-  );
-};
-
 const styles = {
   fullWidthAndHeight: css({
     width: '100%',
@@ -267,8 +242,4 @@ const styles = {
   outerWrapperStyles: css({ overflow: 'auto', display: 'flex' }),
   innerWrapperStyles: ({ euiTheme }: UseEuiTheme) =>
     css({ padding: euiTheme.size.m, margin: 'auto' }),
-  popoverErrorStyles: ({ euiTheme }: UseEuiTheme) =>
-    css({
-      maxWidth: `calc(${euiTheme.size.xxxl} * 10)`,
-    }),
 };

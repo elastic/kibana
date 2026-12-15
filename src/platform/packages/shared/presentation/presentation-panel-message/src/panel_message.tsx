@@ -7,9 +7,18 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
-import { EuiButton, EuiEmptyPrompt, EuiIcon, EuiLink } from '@elastic/eui';
+import {
+  EuiButton,
+  EuiEmptyPrompt,
+  EuiIcon,
+  EuiIconTip,
+  EuiLink,
+  EuiText,
+  useEuiTheme,
+  useResizeObserver,
+} from '@elastic/eui';
 import type { IconColor, IconType, UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -86,6 +95,21 @@ const SEVERITY_ICONS: Readonly<
   },
 };
 
+/** How the collapsed message looks for each severity: icon, plus text and icon color. */
+const NARROW_SEVERITY_STYLES: Readonly<
+  Record<
+    PanelMessageSeverity,
+    {
+      readonly icon: IconType;
+      readonly color: 'danger' | 'warning' | 'primary';
+    }
+  >
+> = {
+  error: { icon: 'error', color: 'danger' },
+  warning: { icon: 'warning', color: 'warning' },
+  info: { icon: 'info', color: 'primary' },
+};
+
 const VIEW_DETAILS_LABEL = i18n.translate('presentationPanelMessage.viewDetailsLinkLabel', {
   defaultMessage: 'View details',
 });
@@ -103,9 +127,31 @@ const styles = {
       overflow: 'auto',
       paddingInline: euiTheme.size.base,
     }),
+  // Label at the start and the icon at the end.
+  // Outlines the message in its severity color.
+  narrowWrapper:
+    (severity: PanelMessageSeverity) =>
+    ({ euiTheme }: UseEuiTheme) =>
+      css({
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        width: '100%',
+        height: '100%',
+        overflow: 'hidden',
+        paddingInline: euiTheme.size.m,
+        outline: `${euiTheme.border.width.thin} solid ${euiTheme.colors[NARROW_SEVERITY_STYLES[severity].color]}`,
+        // Inset by two widths, so a border drawn over the edge by a parent, such as a form control, does not cover it.
+        outlineOffset: `calc(${euiTheme.border.width.thin} * -2)`,
+        borderRadius: euiTheme.border.radius.control,
+      }),
 };
 
-/** Shared message for dashboard panel states, such as errors, warnings and expected empty states. */
+/**
+ * Shared message for dashboard panel states, such as errors, warnings and expected empty states.
+ * When the panel is too short to fit the full message, it collapses into the title with an icon
+ * whose tooltip shows the message.
+ */
 export const PanelMessage = ({
   severity,
   title,
@@ -116,6 +162,12 @@ export const PanelMessage = ({
   onViewDetails,
   'data-test-subj': dataTestSubj = 'panelMessage',
 }: PanelMessageProps): JSX.Element => {
+  const { euiTheme } = useEuiTheme();
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
+  const { height } = useResizeObserver(wrapper, 'height');
+  // A height of 0 means the panel has not been measured yet.
+  const isNarrow = height > 0 && height < euiTheme.breakpoint.s / 10;
+
   const { type: iconType, color: iconColor, label: iconLabel } = SEVERITY_ICONS[severity];
 
   const links: readonly PanelMessageAction[] = onViewDetails
@@ -150,8 +202,48 @@ export const PanelMessage = ({
     body
   );
 
+  const actionButton = primaryAction ? (
+    <EuiButton
+      color="text"
+      size="s"
+      {...getActionLinkProps(primaryAction)}
+      data-test-subj={primaryAction['data-test-subj'] ?? `${dataTestSubj}-primaryAction`}
+    >
+      {primaryAction.label}
+    </EuiButton>
+  ) : undefined;
+
+  if (isNarrow) {
+    return (
+      <div
+        ref={setWrapper}
+        css={styles.narrowWrapper(severity)}
+        data-test-subj={dataTestSubj}
+        data-severity={severity}
+      >
+        <EuiText size="s" color={NARROW_SEVERITY_STYLES[severity].color}>
+          {title}
+        </EuiText>
+        <EuiIconTip
+          title={title}
+          content={body}
+          position="top"
+          type={NARROW_SEVERITY_STYLES[severity].icon}
+          color={NARROW_SEVERITY_STYLES[severity].color}
+          size="m"
+          iconProps={{ 'data-test-subj': `${dataTestSubj}-narrowIcon` }}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div css={styles.wrapper} data-test-subj={dataTestSubj} data-severity={severity}>
+    <div
+      ref={setWrapper}
+      css={styles.wrapper}
+      data-test-subj={dataTestSubj}
+      data-severity={severity}
+    >
       <EuiEmptyPrompt
         color="plain"
         hasBorder={false}
@@ -171,18 +263,7 @@ export const PanelMessage = ({
         }
         title={<h2 data-test-subj={`${dataTestSubj}-title`}>{title}</h2>}
         body={<p data-test-subj={`${dataTestSubj}-body`}>{bodyWithLinks}</p>}
-        actions={
-          primaryAction ? (
-            <EuiButton
-              color="text"
-              size="s"
-              {...getActionLinkProps(primaryAction)}
-              data-test-subj={primaryAction['data-test-subj'] ?? `${dataTestSubj}-primaryAction`}
-            >
-              {primaryAction.label}
-            </EuiButton>
-          ) : undefined
-        }
+        actions={actionButton}
       />
     </div>
   );

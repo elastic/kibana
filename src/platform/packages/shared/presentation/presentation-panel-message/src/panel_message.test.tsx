@@ -10,10 +10,15 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { EuiThemeProvider } from '@elastic/eui';
+import { EuiThemeProvider, useResizeObserver } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { PanelMessage } from './panel_message';
 import type { PanelMessageProps } from './panel_message';
+
+jest.mock('@elastic/eui', () => ({
+  ...jest.requireActual('@elastic/eui'),
+  useResizeObserver: jest.fn(() => ({ width: 0, height: 0 })),
+}));
 
 const renderPanelMessage = (props: Partial<PanelMessageProps> = {}) =>
   render(
@@ -160,5 +165,32 @@ describe('PanelMessage', () => {
     const body = screen.getByTestId('panelMessage-body');
     expect(body.textContent).toBe('Kibana could not find logs-*. View details');
     expect(within(body).getByText('logs-*').tagName).toBe('STRONG');
+  });
+
+  describe('when the panel is too short', () => {
+    beforeEach(() => {
+      (useResizeObserver as jest.Mock).mockReturnValue({ width: 300, height: 20 });
+    });
+
+    afterEach(() => {
+      (useResizeObserver as jest.Mock).mockReturnValue({ width: 0, height: 0 });
+    });
+
+    it('collapses the message into the title with an icon tooltip', async () => {
+      renderPanelMessage({ severity: 'error' });
+
+      expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('panelMessage-body')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Data view not found' })).not.toBeInTheDocument();
+      expect(screen.getByText('Data view not found')).toBeInTheDocument();
+
+      await userEvent.hover(screen.getByTestId('panelMessage-narrowIcon'));
+
+      expect(
+        await screen.findByText(
+          "Kibana couldn't find logs-*. Edit the panel to use another data view."
+        )
+      ).toBeInTheDocument();
+    });
   });
 });
