@@ -210,7 +210,7 @@ describe('DiscoveryGraphCanvas', () => {
     expect(screen.getByTestId('contextDiscoveryGraphGoUp')).toBeDisabled();
   });
 
-  it('calls onFocusChange with undefined when Reset view is clicked', async () => {
+  it('calls onFocusChange with undefined when Reset zoom is clicked', async () => {
     const user = userEvent.setup();
     const onFocusChange = jest.fn();
     renderCanvas({ onFocusChange });
