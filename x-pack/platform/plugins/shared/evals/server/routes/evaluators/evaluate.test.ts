@@ -866,27 +866,222 @@ describe('POST /internal/evals/_evaluate', () => {
     );
   });
 
-  it('returns 400 for multi-turn mode', async () => {
-    const { handler } = setup({
-      evaluatorRegistry: buildEvaluatorRegistry([buildEvaluator({ name: 'groundedness' })]),
+  describe('multi-turn subjects', () => {
+    const TRACE = {
+      t1: '1af7651916cd43dd8448eb211c80319c',
+      t2a: '2af7651916cd43dd8448eb211c80319c',
+      t2b: '3af7651916cd43dd8448eb211c80319c',
+      t3: '4af7651916cd43dd8448eb211c80319c',
+    };
+    const ROUNDS: Record<string, EvidenceRound> = {
+      [TRACE.t1]: { input: { message: 'q1' }, response: { message: 'a1' }, steps: [] },
+      [TRACE.t2a]: {
+        input: { message: 'q2' },
+        response: { message: '' },
+        steps: [{ tool_id: 'x' }],
+      },
+      [TRACE.t2b]: { input: { message: '' }, response: { message: 'a2' }, steps: [] },
+      [TRACE.t3]: { input: { message: 'q3' }, response: { message: 'a3' }, steps: [] },
+    };
+    const subject = {
+      mode: 'multi-turn',
+      turns: [
+        { turn_id: 't1', conversation_id: 'default', trace_ids: [TRACE.t1] },
+        {
+          turn_id: 't2',
+          conversation_id: 'default',
+          trace_ids: [TRACE.t2a, TRACE.t2b],
+          reference_data: { expected: 'turn two' },
+        },
+        {
+          turn_id: 't3',
+          conversation_id: 'default',
+          trace_ids: [TRACE.t3],
+          reference_data: { expected: 'turn three' },
+        },
+      ],
+      reference_data: { expected: 'whole conversation' },
+    };
+
+    const run = async (
+      definitions: EvaluatorDefinition[],
+      body: Record<string, unknown>
+    ): Promise<{ status: number; results: EvaluateResponse['results'] }> => {
+      const { handler } = setup({ evaluatorRegistry: buildEvaluatorRegistry(definitions) });
+      const response = await handler(
+        buildContext() as unknown as Parameters<typeof handler>[0],
+        { body } as unknown as Parameters<typeof handler>[1],
+        kibanaResponseFactory
+      );
+      return {
+        status: response.status,
+        results: (response.payload as EvaluateResponse)?.results,
+      };
+    };
+
+    beforeEach(() => {
+      awaitTraceReadyMock.mockImplementation(async (accessor) =>
+        buildReadyResult(ROUNDS[(accessor as { traceId: string }).traceId])
+      );
     });
 
-    const response = await handler(
-      buildContext() as unknown as Parameters<typeof handler>[0],
-      {
-        body: {
-          subject: {
-            mode: 'multi-turn',
-            traces: [{ trace_id: 'trace-1' }, { trace_id: 'trace-2' }],
-          },
-          evaluators: [{ name: 'groundedness', connector_id: 'connector-1' }],
-        },
-      } as unknown as Parameters<typeof handler>[1],
-      kibanaResponseFactory
-    );
+    it('refuses multi-turn subjects that send traces at the request boundary', () => {
+      expect(
+        EvaluateRequestBody.safeParse({
+          subject: { mode: 'multi-turn', traces: [{ trace_id: TRACE.t1 }] },
+          evaluators: [{ name: 'groundedness' }],
+        }).success
+      ).toBe(false);
+    });
 
-    expect(response.status).toBe(400);
-    expect(response.payload).toEqual({ message: 'multi-turn evaluation is not yet supported' });
+    it('grades the final turn by default with its expected answer and earlier turns', async () => {
+      const evaluate = jest.fn().mockResolvedValue({ scores: [{ name: 'judge', score: 1 }] });
+
+      const { status, results } = await run(
+        [buildEvaluator({ name: 'judge', kind: 'code', evaluate })],
+        { subject, evaluators: [{ name: 'judge' }] }
+      );
+
+      expect(status).toBe(200);
+      expect(evaluate).toHaveBeenCalledTimes(1);
+      expect(evaluate.mock.calls[0][0]).toMatchObject({
+        round: ROUNDS[TRACE.t3],
+        referenceData: { expected: 'turn three' },
+        conversation: [
+          ROUNDS[TRACE.t1],
+          expect.objectContaining({ input: { message: 'q2' } }),
+          ROUNDS[TRACE.t3],
+        ],
+      });
+      expect(results[0]).toMatchObject({
+        status: 'ok',
+        scores: [{ name: 'judge', score: 1 }],
+        scope: { scope: 'final_turn', name: 'judge' },
+      });
+      expect(results[0].turns).toBeUndefined();
+    });
+
+    it('grades each turn and combines the scores under a derived name', async () => {
+      const scoresByQuestion: Record<string, number> = { q1: 1, q2: 0.5, q3: 0 };
+      const evaluate = jest.fn(async ({ round }) => ({
+        scores: [{ name: 'judge', score: scoresByQuestion[round.input.message] }],
+      }));
+
+      const { results } = await run([buildEvaluator({ name: 'judge', kind: 'code', evaluate })], {
+        subject: { ...subject, scope: { scope: 'turn', combine: 'min' } },
+        evaluators: [{ name: 'judge' }],
+      });
+
+      expect(evaluate.mock.calls.map(([{ round }]) => round)).toEqual([
+        ROUNDS[TRACE.t1],
+        { input: { message: 'q2' }, response: { message: 'a2' }, steps: [{ tool_id: 'x' }] },
+        ROUNDS[TRACE.t3],
+      ]);
+      expect(results[0]).toMatchObject({
+        status: 'ok',
+        scope: { scope: 'turn', combine: 'min', name: 'judge (per turn, lowest)' },
+        scores: [{ name: 'judge', score: 0 }],
+        turns: [
+          { turn_id: 't1', turn_index: 0, status: 'ok', scores: [{ name: 'judge', score: 1 }] },
+          { turn_id: 't2', turn_index: 1, status: 'ok', scores: [{ name: 'judge', score: 0.5 }] },
+          { turn_id: 't3', turn_index: 2, status: 'ok', scores: [{ name: 'judge', score: 0 }] },
+        ],
+      });
+    });
+
+    it('sums trace metrics over every trace of every turn and keeps the name', async () => {
+      const latencyByTrace: Record<string, number> = {
+        [TRACE.t1]: 1,
+        [TRACE.t2a]: 2,
+        [TRACE.t2b]: 3,
+        [TRACE.t3]: 4,
+      };
+      const evaluate = jest.fn(async ({ trace }) => ({
+        scores: [{ name: 'latency', score: latencyByTrace[trace.traceId] }],
+      }));
+
+      const { results } = await run(
+        [
+          {
+            ...buildEvaluator({ name: 'latency', kind: 'code', evaluate }),
+            defaultScope: 'summed',
+          },
+        ],
+        { subject, evaluators: [{ name: 'latency' }] }
+      );
+
+      expect(evaluate).toHaveBeenCalledTimes(4);
+      expect(results[0]).toMatchObject({
+        scope: { scope: 'summed', combine: 'sum', name: 'latency' },
+        scores: [{ name: 'latency', score: 10 }],
+      });
+      expect(results[0].turns?.map(({ scores }) => scores?.[0].score)).toEqual([1, 5, 4]);
+    });
+
+    it('grades the whole conversation once with every turn', async () => {
+      const evaluate = jest.fn().mockResolvedValue({ scores: [{ name: 'judge', score: 1 }] });
+
+      const { results } = await run([buildEvaluator({ name: 'judge', kind: 'code', evaluate })], {
+        subject: { ...subject, scope: { scope: 'conversation' } },
+        evaluators: [{ name: 'judge' }],
+      });
+
+      expect(evaluate).toHaveBeenCalledTimes(1);
+      expect(evaluate.mock.calls[0][0].conversation).toHaveLength(3);
+      expect(evaluate.mock.calls[0][0].referenceData).toEqual({ expected: 'whole conversation' });
+      expect(results[0].scope).toEqual({ scope: 'conversation', name: 'judge (conversation)' });
+    });
+
+    it('reports turns whose reference data does not match as errors', async () => {
+      const evaluate = jest.fn().mockResolvedValue({ scores: [{ name: 'judge', score: 1 }] });
+      const definition = {
+        ...buildEvaluator({ name: 'judge', kind: 'code', evaluate }),
+        referenceDataSchema: z.object({ expected: z.string() }),
+      };
+
+      const { results } = await run([definition], {
+        subject: { ...subject, scope: { scope: 'turn' } },
+        evaluators: [{ name: 'judge' }],
+      });
+
+      expect(results[0].status).toBe('ok');
+      expect(results[0].turns?.[0]).toMatchObject({
+        turn_id: 't1',
+        status: 'error',
+        error: { code: 'reference_data_invalid' },
+      });
+      expect(results[0].scores?.[0].score).toBe(1);
+      expect(evaluate).toHaveBeenCalledTimes(2);
+    });
+
+    it('reports a turn whose trace is not ready without failing the others', async () => {
+      awaitTraceReadyMock.mockImplementation(async (accessor) => {
+        const { traceId } = accessor as { traceId: string };
+        if (traceId === TRACE.t1) throw new TraceReadinessError('not ready', 'not_ready');
+        return buildReadyResult(ROUNDS[traceId]);
+      });
+      const evaluate = jest.fn().mockResolvedValue({ scores: [{ name: 'judge', score: 1 }] });
+
+      const { results } = await run([buildEvaluator({ name: 'judge', kind: 'code', evaluate })], {
+        subject: { ...subject, scope: { scope: 'turn' } },
+        evaluators: [{ name: 'judge' }],
+      });
+
+      expect(results[0].turns?.map(({ status }) => status)).toEqual(['error', 'ok', 'ok']);
+      expect(results[0].turns?.[0].error?.code).toBe('trace_not_ready');
+    });
+
+    it('returns 400 for invalid trace ids', async () => {
+      const { status } = await run([buildEvaluator({ name: 'judge', kind: 'code' })], {
+        subject: {
+          mode: 'multi-turn',
+          turns: [{ turn_id: 't1', conversation_id: 'default', trace_ids: ['nope'] }],
+        },
+        evaluators: [{ name: 'judge' }],
+      });
+
+      expect(status).toBe(400);
+    });
   });
 
   it('refuses more than one trace at the request boundary', () => {

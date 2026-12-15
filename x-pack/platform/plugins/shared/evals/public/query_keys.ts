@@ -79,6 +79,24 @@ export const queryKeys = {
         exampleId,
         repetitionIndex,
       ] as const,
+    exampleTranscript: (
+      experimentId: string,
+      datasetId: string,
+      exampleId: string,
+      repetitionIndex: number,
+      executionId?: string
+    ) =>
+      [
+        'evals',
+        'experiments',
+        'examples',
+        'transcript',
+        experimentId,
+        executionId,
+        datasetId,
+        exampleId,
+        repetitionIndex,
+      ] as const,
     compare: (type: string, baselineId: string, targetId: string, repetitionPolicy?: string) =>
       ['evals', 'experiments', 'compare', type, baselineId, targetId, repetitionPolicy] as const,
   },

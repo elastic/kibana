@@ -16,6 +16,12 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
+import {
+  MultiTurnId,
+  EvaluatorScopeConfig,
+  Transcript,
+} from './multi_turn/multi_turn_attributes.gen';
+
 /**
  * Free-form labels used to organize datasets. Tags are lowercased and deduplicated on write, so `Golden` and `golden` are the same tag. Commas are not allowed because tag filters are comma-separated. Tags describe what a dataset is about; they never affect who can see it.
  */
@@ -280,9 +286,19 @@ export type EvaluationInstrumentationProfile = z.infer<typeof EvaluationInstrume
 export type EvaluationInstrumentationProfileEnum = typeof EvaluationInstrumentationProfile.enum;
 export const EvaluationInstrumentationProfileEnum = EvaluationInstrumentationProfile.enum;
 
-export const EvaluationSubject = lazySchema(() =>
+/**
+ * Optional instrumentation profile selection. When omitted, the elastic-inference profile is used.
+ */
+export const EvaluationInstrumentation = lazySchema(() =>
   z.object({
-    mode: z.enum(['single-turn', 'multi-turn']).optional().default('single-turn'),
+    profile: EvaluationInstrumentationProfile.default('elastic-inference'),
+  })
+);
+export type EvaluationInstrumentation = z.infer<typeof EvaluationInstrumentation>;
+
+export const SingleTurnEvaluationSubject = lazySchema(() =>
+  z.object({
+    mode: z.literal('single-turn').optional().default('single-turn'),
     traces: z
       .array(
         z.object({
@@ -305,16 +321,62 @@ export const EvaluationSubject = lazySchema(() =>
       ),
   })
 );
+export type SingleTurnEvaluationSubject = z.infer<typeof SingleTurnEvaluationSubject>;
+
+export const MultiTurnEvaluationSubjectTurn = lazySchema(() =>
+  z.object({
+    turn_id: MultiTurnId,
+    conversation_id: MultiTurnId,
+    trace_ids: z.array(EvaluationTraceId).min(1).max(20),
+    /**
+     * Reference data for this turn, such as its expected answer.
+     */
+    reference_data: z
+      .object({})
+      .catchall(z.unknown())
+      .optional()
+      .describe('Reference data for this turn, such as its expected answer.'),
+  })
+);
+export type MultiTurnEvaluationSubjectTurn = z.infer<typeof MultiTurnEvaluationSubjectTurn>;
+
+/**
+ * A multi-turn conversation to grade: its turns in order, each with the traces recorded for it. The scope decides which turns each evaluator grades; when omitted, each evaluator grades at its default scope.
+ */
+export const MultiTurnEvaluationSubject = lazySchema(() =>
+  z.object({
+    mode: z.literal('multi-turn'),
+    turns: z.array(MultiTurnEvaluationSubjectTurn).min(1).max(200),
+    /**
+     * Reference data for the example as a whole, such as `expected` and `rubrics`. A turn's own `reference_data.expected` takes precedence for the turn it belongs to.
+     */
+    reference_data: z
+      .object({})
+      .catchall(z.unknown())
+      .optional()
+      .describe(
+        "Reference data for the example as a whole, such as `expected` and `rubrics`. A turn's own `reference_data.expected` takes precedence for the turn it belongs to."
+      ),
+    scope: EvaluatorScopeConfig.optional(),
+    transcript: Transcript.optional(),
+    instrumentation: EvaluationInstrumentation.optional(),
+  })
+);
+export type MultiTurnEvaluationSubject = z.infer<typeof MultiTurnEvaluationSubject>;
+
+export const EvaluationSubject = lazySchema(() =>
+  z.union([SingleTurnEvaluationSubject, MultiTurnEvaluationSubject])
+);
 export type EvaluationSubject = z.infer<typeof EvaluationSubject>;
 
 /**
- * Which parts of the normalized trace the judge is shown, and therefore requires: the user query (`input`), the agent response (`response`), and the tool calls (`steps`). Rendered into the prompt as `user_query`, `agent_response`, and `tool_calls`. A trace missing any of them is reported as unmet rather than judged.
+ * Which parts of the normalized trace the judge is shown, and therefore requires: the user query (`input`), the agent response (`response`), and the tool calls (`steps`). Rendered into the prompt as `user_query`, `agent_response`, and `tool_calls`. A trace missing any of them is reported as unmet rather than judged. Judges that opt in to `transcript` also receive every turn of a multi-turn conversation up to the one being graded, rendered as `transcript`; for a single-turn subject it holds that one turn.
  */
 export const JudgeEvidence = lazySchema(() =>
   z
-    .array(z.enum(['input', 'response', 'steps']))
+    .array(z.enum(['input', 'response', 'steps', 'transcript']))
     .min(1)
-    .max(3)
+    .max(4)
 );
 export type JudgeEvidence = z.infer<typeof JudgeEvidence>;
 
