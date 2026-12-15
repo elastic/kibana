@@ -17,24 +17,6 @@ import {
 } from '../../common/chat_complete/errors';
 import { repairJsonEncodedArguments } from './repair_json_encoded_arguments';
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/**
- * Models sometimes end valid JSON with one extra `}`. Parses the arguments with that single final
- * brace removed, and returns the result only if it is a plain object. Nothing else is repaired.
- */
-const parseWithoutExtraTrailingBrace = (args: string): Record<string, unknown> | undefined => {
-  const trimmed = args.trimEnd();
-  if (!trimmed.endsWith('}')) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(trimmed.slice(0, -1));
-    return isPlainObject(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
 export function validateToolCalls<TToolOptions extends ToolOptions>({
   toolCalls,
   toolChoice,
@@ -77,19 +59,11 @@ export function validateToolCalls({
     try {
       serializedArguments = JSON.parse(toolCall.function.arguments);
     } catch (error) {
-      const repairedArguments = parseWithoutExtraTrailingBrace(toolCall.function.arguments);
-      if (!repairedArguments) {
-        throw createToolValidationError(`Failed parsing arguments for ${toolCall.function.name}`, {
-          name: toolCall.function.name,
-          arguments: toolCall.function.arguments,
-          toolCalls: [toolCall],
-        });
-      }
-      logger.debug(
-        () =>
-          `Removed an extra trailing brace from the arguments of ${toolCall.function.name} (${toolCall.toolCallId})`
-      );
-      serializedArguments = repairedArguments;
+      throw createToolValidationError(`Failed parsing arguments for ${toolCall.function.name}`, {
+        name: toolCall.function.name,
+        arguments: toolCall.function.arguments,
+        toolCalls: [toolCall],
+      });
     }
 
     try {
