@@ -38,6 +38,31 @@ export const NOTIFICATION_REGISTRY = {
         feature_flag: 'notificationCenter.types.inference.modelStatus',
         kind: 'state',
       },
+      // Manual-testing types for privilege-gated visibility. Remove once a real adopter exists.
+      endpointAdmin: {
+        display_name: i18n.translate(
+          'xpack.notificationCenter.namespaces.inference.endpointAdmin.displayName',
+          { defaultMessage: 'Inference endpoint administration' }
+        ),
+        description: i18n.translate(
+          'xpack.notificationCenter.namespaces.inference.endpointAdmin.description',
+          { defaultMessage: 'Visible to users who can manage inference endpoints.' }
+        ),
+        kind: 'state',
+        visible_with_privilege: 'manage_searchInferenceEndpoints',
+      },
+      mlAdmin: {
+        display_name: i18n.translate(
+          'xpack.notificationCenter.namespaces.inference.mlAdmin.displayName',
+          { defaultMessage: 'Machine learning administration' }
+        ),
+        description: i18n.translate(
+          'xpack.notificationCenter.namespaces.inference.mlAdmin.description',
+          { defaultMessage: 'Visible to users who can create machine learning jobs.' }
+        ),
+        kind: 'state',
+        visible_with_privilege: 'ml:canCreateJob',
+      },
     },
   },
   agents: {

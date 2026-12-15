@@ -29,6 +29,7 @@
     "@kbn/test",
     "@kbn/tooling-log",
     "@kbn/notifications-plugin",
-    "@kbn/core-user-profile-server"
+    "@kbn/core-user-profile-server",
+    "@kbn/core-http-server"
   ]
 }

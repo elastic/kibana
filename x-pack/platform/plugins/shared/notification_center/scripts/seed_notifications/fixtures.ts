@@ -114,6 +114,31 @@ const caseEvent = (
   };
 };
 
+
+/** Privilege-gated test types. No `profile_uid`, so everyone holding the privilege sees them. */
+const gatedBroadcast = (
+  type: 'endpointAdmin' | 'mlAdmin',
+  title: string,
+  age: number,
+  profileUid?: string[]
+): Notification => {
+  const ref = NOTIFICATION_TYPES.inference[type];
+  return {
+    '@timestamp': ago(age),
+    notification_id: buildStateNotificationId({
+      namespace: ref.namespace,
+      type: ref.type,
+      entity: title.toLowerCase().replace(/\W+/g, '-'),
+      state: 'active',
+    }),
+    namespace: ref.namespace,
+    type: ref.type,
+    title,
+    severity: SEVERITY.warning,
+    ...(profileUid && { profile_uid: profileUid }),
+  };
+};
+
 /**
  * One fixture per registered type, plus extra model-status copies for severity, content shape,
  * and collapse history. Ages stay within the last minute so a read horizon stamped when the bell
@@ -170,6 +195,10 @@ const REGISTERED_FIXTURES: Notification[] = [
     severity: SEVERITY.warning,
     age: 10 * SECOND,
   }),
+  gatedBroadcast('endpointAdmin', 'Inference endpoint quota is nearly exhausted', 28 * SECOND),
+  gatedBroadcast('mlAdmin', 'Anomaly detection job memory limit reached', 30 * SECOND),
+  // Addressed to a user: still hidden from them unless they hold the privilege.
+  gatedBroadcast('mlAdmin', 'A trained model needs your review', 32 * SECOND, [NOTIFIED_USER_UID]),
   caseEvent(
     'assignment',
     'caseAssigned',

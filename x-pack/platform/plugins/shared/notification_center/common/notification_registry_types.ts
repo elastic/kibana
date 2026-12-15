@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { Privilege, PrivilegeSet } from '@kbn/core-http-server';
+
 /** EUI icon type shown beside the namespace in the Notification Center. */
 export const NOTIFICATION_NAMESPACE_ICONS = [
   'machineLearningApp',
@@ -45,6 +47,14 @@ export interface NotificationTypeDefinition extends NotificationDisplayMetadata 
   feature_flag?: string;
   /** Notification nature; defaults to `state` when omitted. */
   kind?: NotificationKind;
+  /**
+   * `api:` privilege (or privilege set) from the adopter's own registered Kibana feature that a
+   * user needs to see this type. Without it the type follows the default audience rules.
+   * With it, notifications of this type that name no user are visible to everyone holding the
+   * privilege, and addressed ones are hidden from users who lack it. Evaluated per request in the
+   * current space, so role changes apply immediately. Privilege names only, never role names.
+   */
+  visible_with_privilege?: Privilege | PrivilegeSet;
 }
 
 /**

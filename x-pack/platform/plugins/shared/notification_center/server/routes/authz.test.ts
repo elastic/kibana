@@ -6,6 +6,7 @@
  */
 
 import { apiPrivileges } from '../api_privileges';
+import { REGISTRY_EXTENDED_PRIVILEGES } from '../lib/type_privileges';
 import { GetNotificationsRoute } from './get_notifications';
 import { GetUnreadStatusRoute } from './get_unread_status';
 import { MarkAllReadRoute } from './mark_all_read';
@@ -16,7 +17,10 @@ describe('notification route authorization', () => {
     for (const route of [GetNotificationsRoute, GetUnreadStatusRoute]) {
       expect(route.security.authz).toEqual({
         requiredPrivileges: [apiPrivileges.readNotifications],
-        extendedPrivileges: [apiPrivileges.updateNotifications],
+        extendedPrivileges: [
+          apiPrivileges.updateNotifications,
+          ...REGISTRY_EXTENDED_PRIVILEGES,
+        ],
       });
     }
   });

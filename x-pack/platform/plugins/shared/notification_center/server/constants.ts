@@ -6,6 +6,7 @@
  */
 
 import { apiPrivileges } from './api_privileges';
+import { REGISTRY_EXTENDED_PRIVILEGES } from './lib/type_privileges';
 
 /**
  * Read privilege is required to call the list and unread-status routes.
@@ -13,11 +14,16 @@ import { apiPrivileges } from './api_privileges';
  * but does not gate the route: a read user still gets the notifications
  * addressed to them. System notifications that name no user are visible to
  * superusers only (see `resolveNotificationVisibility`).
+ * Privileges named by registry `visible_with_privilege` are reported too, so NC can hide or
+ * show those types per caller.
  */
 export const NOTIFICATION_READ_AUTHZ = {
   authz: {
     requiredPrivileges: [apiPrivileges.readNotifications],
-    extendedPrivileges: [apiPrivileges.updateNotifications],
+    extendedPrivileges: [
+      apiPrivileges.updateNotifications,
+      ...REGISTRY_EXTENDED_PRIVILEGES.filter((name) => name !== apiPrivileges.updateNotifications),
+    ],
   },
 };
 
