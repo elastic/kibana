@@ -104,8 +104,8 @@ export type StoredClassicTab = Assign<
   }
 >;
 
-type StoredDeclarativeByValuePanel = DiscoverSessionEmbeddablePanelState & {
-  tabs: [StoredClassicTab | EsqlTab];
+export type StoredDeclarativeByValuePanel = DiscoverSessionEmbeddablePanelState & {
+  tabs: Array<StoredClassicTab | EsqlTab>;
 };
 
 export type StoredDeclarativeByReferencePanel =

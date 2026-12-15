@@ -8,7 +8,7 @@
  */
 
 import type { DiscoverSessionTabAttributes } from '@kbn/saved-search-plugin/server';
-import type { DiscoverSessionTab, SavedSearchAttributes } from '@kbn/saved-search-plugin/common';
+import type { DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
 import { extractTabs, SavedSearchType } from '@kbn/saved-search-plugin/common';
 import {
   injectReferences,
@@ -16,8 +16,11 @@ import {
   type SerializedSearchSourceFields,
 } from '@kbn/data-plugin/common';
 import type { SavedObjectReference } from '@kbn/core/server';
-import { injectDataViewReference } from '@kbn/as-code-data-views-transforms';
-import { injectFilterReferences } from '@kbn/as-code-filters-transforms';
+import {
+  extractDataViewReference,
+  injectDataViewReference,
+} from '@kbn/as-code-data-views-transforms';
+import { extractFilterReferences, injectFilterReferences } from '@kbn/as-code-filters-transforms';
 import { DiscoverTabType } from '@kbn/discover-session-constants';
 import type {
   DiscoverSessionApiEmbeddableTab,
@@ -35,23 +38,17 @@ import type {
   DiscoverSessionEmbeddableState,
   SearchEmbeddableByReferenceState,
   StoredDeclarativeByReferencePanel,
+  StoredDeclarativeByValuePanel,
   StoredSearchEmbeddableByReferenceState,
   StoredSearchEmbeddableByValueState,
-  StoredSearchEmbeddableState,
   TransformOutInput,
 } from './types';
+import { SAVED_SEARCH_SAVED_OBJECT_REF_NAME } from './constants';
 import {
-  DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_ID,
-  DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_LABEL,
-  SAVED_SEARCH_SAVED_OBJECT_REF_NAME,
-} from './constants';
-import {
-  toStoredSearchAndTableAttributes,
-  toStoredTableSettings,
   fromStoredSearchAndTable,
   fromStoredCommonTableSettings,
 } from '../session/search_and_table_mapping';
-import { toStoredTabTypeState, fromStoredTabTypeState } from '../session/tab_type_state';
+import { fromStoredTabTypeState } from '../session/tab_type_state';
 import { isDiscoverSessionEsqlTab } from '../session/type_guards';
 
 export function fromStoredSearchEmbeddable(
@@ -87,7 +84,10 @@ export function fromStoredSearchEmbeddable(
 export function toStoredSearchEmbeddable(
   apiState: DiscoverSessionEmbeddableState,
   references: SavedObjectReference[] = []
-): { state: StoredSearchEmbeddableState; references: SavedObjectReference[] } {
+): {
+  state: StoredDeclarativeByReferencePanel | StoredDeclarativeByValuePanel;
+  references: SavedObjectReference[];
+} {
   return isDiscoverSessionEmbeddableByReferenceState(apiState)
     ? toStoredSearchEmbeddableByRef(apiState, references)
     : toStoredSearchEmbeddableByValue(apiState, references);
@@ -138,17 +138,12 @@ export function fromStoredSearchEmbeddableByRef(
 export function toStoredSearchEmbeddableByRef(
   apiState: DiscoverSessionEmbeddableByReferenceState,
   references: SavedObjectReference[] = []
-): { state: StoredSearchEmbeddableByReferenceState; references: SavedObjectReference[] } {
+): { state: StoredDeclarativeByReferencePanel; references: SavedObjectReference[] } {
+  const { ref_id: refId, ...state } = apiState;
   const discoverSessionReference: SavedObjectReference = {
     name: SAVED_SEARCH_SAVED_OBJECT_REF_NAME,
     type: SavedSearchType,
-    id: apiState.ref_id,
-  };
-  const { ref_id, selected_tab_id, overrides, ...otherAttrs } = apiState;
-  const state: StoredSearchEmbeddableByReferenceState = {
-    ...otherAttrs,
-    ...toStoredTableSettings(overrides ?? {}),
-    ...(selected_tab_id != null && { selectedTabId: selected_tab_id }),
+    id: refId,
   };
   return {
     state,
@@ -196,35 +191,31 @@ export function fromStoredSearchEmbeddableByValue(
 export function toStoredSearchEmbeddableByValue(
   apiState: DiscoverSessionEmbeddableByValueState,
   references: SavedObjectReference[] = []
-): { state: StoredSearchEmbeddableByValueState; references: SavedObjectReference[] } {
-  const {
-    tabs: [apiTab],
-    ...otherAttrs
-  } = apiState;
-  const { state: tabAttributes, references: tabReferences } = toStoredTab(apiTab);
-  const tabTypeState = toStoredTabTypeState(apiTab);
-  const state: StoredSearchEmbeddableByValueState = {
-    ...otherAttrs,
-    ...toStoredTableSettings(apiTab),
-    attributes: {
-      ...tabAttributes,
-      sort: tabAttributes.sort as SavedSearchAttributes['sort'],
-      title: apiState.title ?? '',
-      description: apiState.description ?? '',
-      tabs: [
-        {
-          id: DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_ID,
-          label: DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_LABEL,
-          attributes: {
-            ...tabAttributes,
-            ...(tabTypeState !== undefined && { tabTypeState }),
-          },
-        },
-      ],
-    },
-  };
+): { state: StoredDeclarativeByValuePanel; references: SavedObjectReference[] } {
+  const { tabs, ...panel } = apiState;
+  const tabReferences: SavedObjectReference[] = [];
+  // TODO: move the per-tab logic to a shared helper once Discover sessions store tabs as code too
+  // https://github.com/elastic/kibana/issues/260122
+  const storedTabs = tabs.map((tab, index) => {
+    // An ES|QL tab has no data view to reference
+    if (isDiscoverSessionEsqlTab(tab)) return tab;
+
+    // Reference names follow the JSON path, e.g. tabs[0].data_source.ref_id
+    const refNamePrefix = `tabs[${index}]`;
+    const { dataView, references: dataViewReferences } = extractDataViewReference(
+      tab.data_source,
+      { refNamePrefix }
+    );
+    const { filters = [], references: filterReferences } = extractFilterReferences(tab.filters, {
+      refNamePrefix,
+    });
+
+    tabReferences.push(...dataViewReferences, ...filterReferences);
+    return { ...tab, data_source: dataView, filters };
+  });
+
   return {
-    state,
+    state: { ...panel, tabs: storedTabs },
     references: [...references, ...tabReferences],
   };
 }
@@ -251,13 +242,4 @@ export function fromStoredEmbeddableTab(
   return tab.tabTypeState && isDiscoverSessionEsqlTab(apiTab)
     ? { ...apiTab, ...fromStoredTabTypeState(tab.tabTypeState) }
     : { ...apiTab, type: DiscoverTabType.Default };
-}
-
-export function toStoredTab(apiTab: DiscoverSessionApiTabBase): {
-  state: DiscoverSessionTabAttributes;
-  references: SavedObjectReference[];
-} {
-  const { attributes, references } = toStoredSearchAndTableAttributes(apiTab);
-  const state: DiscoverSessionTabAttributes = { ...attributes, hideChart: false, hideTable: false };
-  return { state, references };
 }

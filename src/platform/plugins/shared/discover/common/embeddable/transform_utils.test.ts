@@ -14,7 +14,6 @@ import {
 } from '@kbn/as-code-data-views-schema';
 import type { DiscoverSessionApiEmbeddableTab } from '@kbn/as-code-discover-schema';
 import type { SavedObjectReference } from '@kbn/core-saved-objects-common/src/server_types';
-import { parseSearchSourceJSON } from '@kbn/data-plugin/common';
 import { cloneDeep } from 'lodash';
 import {
   fromStoredSearchEmbeddable,
@@ -24,10 +23,12 @@ import {
   toStoredSearchEmbeddable,
   toStoredSearchEmbeddableByRef,
   toStoredSearchEmbeddableByValue,
-  toStoredTab,
 } from './transform_utils';
 import { toByValuePanelState } from './transform_utils.fixtures';
-import { toStoredTableSettings } from '../session/search_and_table_mapping';
+import {
+  toStoredSearchAndTableAttributes,
+  toStoredTableSettings,
+} from '../session/search_and_table_mapping';
 import type {
   DiscoverSessionEmbeddableByReferenceState,
   DiscoverSessionEmbeddableByValueState,
@@ -36,11 +37,7 @@ import type {
   StoredSearchEmbeddableByValueState,
   StoredSearchEmbeddableState,
 } from './types';
-import {
-  DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_ID,
-  DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_LABEL,
-  SAVED_SEARCH_SAVED_OBJECT_REF_NAME,
-} from './constants';
+import { SAVED_SEARCH_SAVED_OBJECT_REF_NAME } from './constants';
 import { SavedSearchType, VIEW_MODE } from '@kbn/saved-search-plugin/common';
 import type { DiscoverSessionTabTypeState } from '@kbn/saved-search-plugin/common';
 import type { DiscoverSessionTabAttributes } from '@kbn/saved-search-plugin/server';
@@ -217,13 +214,12 @@ describe('search embeddable transform utils', () => {
         ],
       };
       const { state, references } = toStoredSearchEmbeddable(apiState);
-      expect(state).toHaveProperty('attributes');
-      expect((state as StoredSearchEmbeddableByValueState).attributes.tabs).toHaveLength(1);
-      expect(references).toContainEqual({
-        id: 'data-view-1',
-        name: 'kibanaSavedObjectMeta.searchSourceJSON.index',
-        type: 'index-pattern',
+      expect(state).toMatchObject({
+        tabs: [{ data_source: { ref_name: 'tabs[0].data_source.ref_id' } }],
       });
+      expect(references).toEqual([
+        { name: 'tabs[0].data_source.ref_id', type: 'index-pattern', id: 'data-view-1' },
+      ]);
     });
   });
 
@@ -304,15 +300,6 @@ describe('search embeddable transform utils', () => {
       const result = fromStoredSearchEmbeddableByValue(storedState);
 
       expect(result).toEqual(expected);
-      const { state: roundTripped } = toStoredSearchEmbeddableByValue(result);
-      const [roundTrippedTab] = roundTripped.attributes.tabs ?? [];
-
-      if (!roundTrippedTab) {
-        throw new Error('Expected a round-tripped tab');
-      }
-
-      expect(roundTrippedTab.attributes.density).toBeUndefined();
-      expect(roundTrippedTab.attributes.headerRowHeight).toBeUndefined();
     });
   });
 
@@ -443,7 +430,7 @@ describe('search embeddable transform utils', () => {
   });
 
   describe('toStoredSearchEmbeddableByRef', () => {
-    it('converts panel API by-reference state to stored SearchEmbeddable state with references', () => {
+    it('stores the panel without ref_id and adds the session reference', () => {
       const apiState: DiscoverSessionEmbeddableByReferenceState = {
         title: 'My Search',
         description: 'My description',
@@ -464,13 +451,29 @@ describe('search embeddable transform utils', () => {
         title: 'My Search',
         description: 'My description',
         time_range: { from: 'now-15m', to: 'now' },
-        selectedTabId: 'tab-1',
+        selected_tab_id: 'tab-1',
+        overrides: {},
       });
+    });
+
+    it('stores the overrides as they are', () => {
+      const overrides: DiscoverSessionEmbeddableByReferenceState['overrides'] = {
+        column_order: ['message'],
+        rows_per_page: 50,
+        row_height: 'auto',
+      };
+      const { state } = toStoredSearchEmbeddableByRef({ ref_id: 'session-456', overrides });
+      expect(state).toEqual({ overrides });
     });
   });
 
   describe('toStoredSearchEmbeddableByValue', () => {
-    it('converts panel API by-value state to stored SearchEmbeddable state with references', () => {
+    const filter = {
+      type: ASCODE_FILTER_TYPE.CONDITION,
+      condition: { field: 'log.level', operator: ASCODE_FILTER_OPERATOR.IS, value: 'error' },
+    } as const;
+
+    it('stores the tab as is, with reference names in place of data view IDs', () => {
       const apiState: DiscoverSessionEmbeddableByValueState = {
         title: 'Panel Title',
         description: 'Panel description',
@@ -486,45 +489,67 @@ describe('search embeddable transform utils', () => {
             header_row_height: 'auto',
             row_height: 'auto',
             query: { language: 'kql', expression: '' },
-            filters: [],
+            filters: [{ ...filter, data_view_id: 'data-view-2' }, filter],
             rows_per_page: 100,
             sample_size: 1000,
             data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'data-view-1' },
           },
         ],
       };
-      const result = toStoredSearchEmbeddableByValue(apiState);
-      expect(result.references).toEqual([
-        {
-          id: 'data-view-1',
-          name: 'kibanaSavedObjectMeta.searchSourceJSON.index',
-          type: 'index-pattern',
-        },
-      ]);
-      expect(result.state.title).toBe('Panel Title');
-      expect(result.state.description).toBe('Panel description');
-      expect(result.state.attributes.tabs).toHaveLength(1);
-      expect(result.state.attributes.tabs[0].id).toBe(DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_ID);
-      expect(result.state.attributes.tabs[0].label).toBe(
-        DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_LABEL
-      );
-      expect(result.state.attributes.tabs[0].attributes.columns).toEqual(['message', '@timestamp']);
-      expect(result.state.attributes.tabs[0].attributes.sort).toEqual([['@timestamp', 'desc']]);
-      expect(result.state.attributes.tabs[0].attributes.grid).toEqual({
-        columns: { '@timestamp': { width: 200 } },
+      const originalState = cloneDeep(apiState);
+      const drilldownReference = { name: 'drilldown', type: 'dashboard', id: 'dashboard-1' };
+
+      const result = toStoredSearchEmbeddableByValue(apiState, [drilldownReference]);
+
+      expect(result.state).toEqual({
+        ...apiState,
+        tabs: [
+          {
+            ...apiState.tabs[0],
+            data_source: {
+              type: AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+              ref_name: 'tabs[0].data_source.ref_id',
+            },
+            filters: [{ ...filter, data_view_ref_name: 'tabs[0].filters[0].data_view_id' }, filter],
+          },
+        ],
       });
-      expect(result.state.attributes.tabs[0].attributes.rowHeight).toBe(-1);
-      expect(result.state.attributes.tabs[0].attributes.headerRowHeight).toBe(-1);
-      const searchSource = JSON.parse(
-        result.state.attributes.tabs[0].attributes.kibanaSavedObjectMeta.searchSourceJSON
-      );
-      expect(searchSource.indexRefName).toBe('kibanaSavedObjectMeta.searchSourceJSON.index');
-      expect(searchSource.index).toBeUndefined();
-      expect(searchSource.query).toEqual({ language: 'kuery', query: '' });
-      expect(searchSource.filter).toEqual([]);
+      expect(result.references).toEqual([
+        drilldownReference,
+        { name: 'tabs[0].data_source.ref_id', type: 'index-pattern', id: 'data-view-1' },
+        { name: 'tabs[0].filters[0].data_view_id', type: 'index-pattern', id: 'data-view-2' },
+      ]);
+      expect(apiState).toStrictEqual(originalState);
     });
 
-    it('converts index-pattern tab with runtime fields to stored state', () => {
+    it.each<DiscoverSessionApiEmbeddableTab>([
+      {
+        type: DiscoverTabType.Default,
+        data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'FROM logs-*' },
+        column_order: ['@timestamp'],
+        sample_size: 500,
+        sort: [],
+      },
+      {
+        type: DiscoverTabType.Metrics,
+        data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'TS metrics-*' },
+        dimensions: ['host.name'],
+        search_term: 'cpu',
+        counter_aggregation: 'max',
+        gauge_aggregation: 'avg',
+        histogram_percentile: 'p99',
+        histogram_visualization: 'lnsHeatmap',
+        sort: [],
+      },
+    ])('stores a $type ES|QL tab as is, without references', (esqlTab) => {
+      const apiState: DiscoverSessionEmbeddableByValueState = { title: 'ES|QL', tabs: [esqlTab] };
+      expect(toStoredSearchEmbeddableByValue(apiState)).toEqual({
+        state: apiState,
+        references: [],
+      });
+    });
+
+    it('keeps an inline data view and its runtime fields in the tab', () => {
       const apiState: DiscoverSessionEmbeddableByValueState = {
         title: 'Adhoc',
         time_range: { from: 'now-1h', to: 'now' },
@@ -556,28 +581,15 @@ describe('search embeddable transform utils', () => {
           },
         ],
       };
-      const result = toStoredSearchEmbeddableByValue(apiState);
-      const searchSource = JSON.parse(
-        result.state.attributes.tabs[0].attributes.kibanaSavedObjectMeta.searchSourceJSON
-      );
-      expect(searchSource.index).toEqual({
-        title: 'my-*',
-        timeFieldName: '@timestamp',
-        fieldFormats: {
-          rt: { id: 'string' },
-        },
-        runtimeFieldMap: {
-          rt: {
-            type: 'keyword',
-            script: { source: 'emit("x")' },
-          },
-        },
+      expect(toStoredSearchEmbeddableByValue(apiState)).toEqual({
+        state: apiState,
+        references: [],
       });
     });
   });
 
-  describe('transform then reversion (1:1 validation)', () => {
-    it('by-value: SavedSearch → API → SavedSearch yields semantically identical state', () => {
+  describe('saving a legacy panel', () => {
+    it('by-value: legacy panel → API → saved panel keeps the same API state', () => {
       const storedState: StoredSearchEmbeddableByValueState = {
         title: 'My Discover Session',
         description: 'Session description',
@@ -629,38 +641,23 @@ describe('search embeddable transform utils', () => {
       ];
 
       const apiState = fromStoredSearchEmbeddableByValue(storedState, references);
-      const { state: reverted, references: revertedRefs } = toStoredSearchEmbeddableByValue(
+      const { state: saved, references: savedReferences } = toStoredSearchEmbeddableByValue(
         apiState,
         []
       );
 
-      expect(reverted.attributes.title).toBe(storedState.title);
-      expect(reverted.attributes.description).toBe(storedState.description);
-      expect(reverted.attributes.tabs).toHaveLength(storedState.attributes.tabs!.length);
-      expect(reverted.attributes.tabs[0].id).toBe(DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_ID);
-      expect(reverted.attributes.tabs[0].label).toBe(
-        DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_LABEL
-      );
-
-      const initialTabAttrs = storedState.attributes.tabs![0].attributes;
-      const revertedTabAttrs = reverted.attributes.tabs[0].attributes;
-      expect(revertedTabAttrs.sort).toEqual(initialTabAttrs.sort);
-      expect(revertedTabAttrs.columns).toEqual(initialTabAttrs.columns);
-      expect(revertedTabAttrs.grid).toEqual(initialTabAttrs.grid);
-      expect(revertedTabAttrs.hideChart).toBe(initialTabAttrs.hideChart);
-      expect(revertedTabAttrs.viewMode).toBe(initialTabAttrs.viewMode);
-      expect(revertedTabAttrs.isTextBasedQuery).toBe(initialTabAttrs.isTextBasedQuery);
-      // timeRestore/timeRange are intentionally dropped at the simplified API level
-      expect(revertedTabAttrs.rowHeight).toBe(initialTabAttrs.rowHeight);
-      expect(revertedTabAttrs.headerRowHeight).toBe(initialTabAttrs.headerRowHeight);
-      expect(JSON.parse(revertedTabAttrs.kibanaSavedObjectMeta.searchSourceJSON)).toEqual(
-        JSON.parse(initialTabAttrs.kibanaSavedObjectMeta.searchSourceJSON)
-      );
-
-      expect(revertedRefs).toEqual(references);
+      expect(saved).not.toHaveProperty('attributes');
+      expect(saved.tabs[0].data_source).toEqual({
+        type: AS_CODE_DATA_VIEW_REFERENCE_TYPE,
+        ref_name: 'tabs[0].data_source.ref_id',
+      });
+      expect(savedReferences).toEqual([
+        { name: 'tabs[0].data_source.ref_id', type: 'index-pattern', id: 'data-view-123' },
+      ]);
+      expect(fromStoredSearchEmbeddable(saved, savedReferences)).toEqual(apiState);
     });
 
-    it('by-reference: SavedSearch → API → SavedSearch yields semantically identical state', () => {
+    it('by-reference: legacy panel → API → saved panel keeps the same API state', () => {
       const storedState: StoredSearchEmbeddableByReferenceState = {
         title: 'By-Ref Session',
         description: 'Ref description',
@@ -674,18 +671,23 @@ describe('search embeddable transform utils', () => {
       ];
 
       const apiState = fromStoredSearchEmbeddableByRef(storedState, references);
-      const { state: reverted, references: revertedRefs } = toStoredSearchEmbeddableByRef(
+      const { state: saved, references: savedReferences } = toStoredSearchEmbeddableByRef(
         apiState,
         []
       );
 
-      expect(reverted.title).toBe(storedState.title);
-      expect(reverted.description).toBe(storedState.description);
-      expect(reverted.time_range).toEqual(storedState.time_range);
-      expect(reverted.selectedTabId).toBe(storedState.selectedTabId);
-      expect(reverted.sort).toEqual(storedState.sort);
-      expect(reverted.columns).toEqual(storedState.columns);
-      expect(revertedRefs).toEqual(references);
+      expect(saved).toEqual({
+        title: storedState.title,
+        description: storedState.description,
+        time_range: storedState.time_range,
+        selected_tab_id: storedState.selectedTabId,
+        overrides: {
+          sort: [{ name: '_score', direction: 'desc' }],
+          column_order: storedState.columns,
+        },
+      });
+      expect(savedReferences).toEqual(references);
+      expect(fromStoredSearchEmbeddable(saved, savedReferences)).toEqual(apiState);
     });
   });
 
@@ -806,104 +808,8 @@ describe('search embeddable transform utils', () => {
     it('omits column settings when the stored grid has no columns', () => {
       expect(fromStoredTableSettings({ grid: {} })).toStrictEqual({});
     });
-  });
 
-  describe('toStoredTableSettings', () => {
-    it('distinguishes absent overrides from explicitly empty sort and columns', () => {
-      expect(toStoredTableSettings({})).toStrictEqual({});
-      expect(
-        toStoredTableSettings({
-          sort: [],
-          column_order: [],
-          column_settings: {},
-        })
-      ).toStrictEqual({ sort: [], columns: [] });
-    });
-
-    it('converts panel overrides with all fields to stored state', () => {
-      const apiState = {
-        sort: [{ name: '@timestamp', direction: 'desc' as const }],
-        column_order: ['message', '@timestamp'],
-        column_settings: { '@timestamp': { width: 200 } },
-        row_height: 'auto' as const,
-        sample_size: 500,
-        rows_per_page: 100 as const,
-        header_row_height: 3,
-        density: DataGridDensity.COMPACT,
-        hide_nulls: true,
-        wrap_lines: false,
-        default_rendered_nodes: 2,
-      };
-      const result = toStoredTableSettings(apiState);
-      expect(result).toEqual({
-        sort: [['@timestamp', 'desc']],
-        columns: ['message', '@timestamp'],
-        rowHeight: -1,
-        sampleSize: 500,
-        rowsPerPage: 100,
-        headerRowHeight: 3,
-        density: DataGridDensity.COMPACT,
-        jsonModeSettings: { hideNulls: true, wrapLines: false, defaultRenderedNodes: 2 },
-        grid: {
-          columns: {
-            '@timestamp': { width: 200 },
-          },
-        },
-      });
-    });
-
-    it('omits undefined/falsy API fields from result', () => {
-      const apiState = {
-        sort: [{ name: '@timestamp', direction: 'desc' as const }],
-        column_order: ['message'],
-      };
-      const result = toStoredTableSettings(apiState);
-      expect(result).toEqual({
-        sort: [['@timestamp', 'desc']],
-        columns: ['message'],
-      });
-      expect(result.rowHeight).toBeUndefined();
-      expect(result.sampleSize).toBeUndefined();
-      expect(result.rowsPerPage).toBeUndefined();
-      expect(result.headerRowHeight).toBeUndefined();
-      expect(result.density).toBeUndefined();
-    });
-
-    it('converts "auto" height to -1 in stored form', () => {
-      const apiState = {
-        row_height: 'auto' as const,
-        header_row_height: 'auto' as const,
-      };
-      const result = toStoredTableSettings(apiState);
-      expect(result.rowHeight).toBe(-1);
-      expect(result.headerRowHeight).toBe(-1);
-    });
-
-    it('preserves numeric heights in stored form', () => {
-      const apiState = {
-        row_height: 5,
-        header_row_height: 2,
-      };
-      const result = toStoredTableSettings(apiState);
-      expect(result.rowHeight).toBe(5);
-      expect(result.headerRowHeight).toBe(2);
-    });
-
-    it('converts every API sort object to a stored sort pair', () => {
-      expect(
-        toStoredTableSettings({
-          sort: [
-            { name: '@timestamp', direction: 'desc' },
-            { name: 'message', direction: 'asc' },
-          ],
-        }).sort
-      ).toStrictEqual([
-        ['@timestamp', 'desc'],
-        ['message', 'asc'],
-      ]);
-    });
-
-    it('round-trips with fromStoredTableSettings', () => {
+    it('round-trips with toStoredTableSettings', () => {
       const storedState: StoredSearchEmbeddableState = {
         sort: [
           ['@timestamp', 'desc'],
@@ -1031,114 +937,6 @@ describe('search embeddable transform utils', () => {
       });
       expect('query' in result).toBe(false);
     });
-  });
-
-  describe('toStoredTab', () => {
-    it('adds table defaults when converting a minimal tab', () => {
-      const { state, references } = toStoredTab({
-        sort: [],
-        data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'FROM logs-*' },
-      });
-
-      expect(state).toStrictEqual({
-        sort: [],
-        columns: [],
-        grid: {},
-        hideChart: false,
-        hideTable: false,
-        isTextBasedQuery: true,
-        kibanaSavedObjectMeta: {
-          searchSourceJSON: JSON.stringify({ query: { esql: 'FROM logs-*' } }),
-        },
-      });
-      expect(references).toStrictEqual([]);
-    });
-
-    it('converts API classic tab to stored tab with data view and filter references', () => {
-      const apiTab: DiscoverSessionApiEmbeddableTab = {
-        type: DiscoverTabType.Default,
-        column_order: ['message', '@timestamp'],
-        column_settings: { '@timestamp': { width: 0 } },
-        sort: [{ name: '@timestamp', direction: 'desc' }],
-        view_mode: VIEW_MODE.DOCUMENT_LEVEL,
-        density: DataGridDensity.COMPACT,
-        header_row_height: 'auto',
-        row_height: 'auto',
-        filters: [
-          {
-            type: ASCODE_FILTER_TYPE.CONDITION,
-            condition: {
-              field: 'log.level',
-              operator: ASCODE_FILTER_OPERATOR.IS,
-              value: 'error',
-            },
-            disabled: false,
-            negate: false,
-            data_view_id: 'foreign-data-view',
-          },
-        ],
-        query: { language: 'kql', expression: '' },
-        rows_per_page: 100,
-        sample_size: 500,
-        data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'data-view-1' },
-        documents_display_mode: 'json',
-        hide_nulls: false,
-        wrap_lines: true,
-        default_rendered_nodes: 10,
-      };
-      const originalTab = cloneDeep(apiTab);
-
-      const { state, references } = toStoredTab(apiTab);
-
-      expect(references).toStrictEqual([
-        {
-          name: 'kibanaSavedObjectMeta.searchSourceJSON.index',
-          type: 'index-pattern',
-          id: 'data-view-1',
-        },
-        {
-          name: 'kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index',
-          type: 'index-pattern',
-          id: 'foreign-data-view',
-        },
-      ]);
-      expect(state.sort).toEqual([['@timestamp', 'desc']]);
-      expect(state.columns).toEqual(['message', '@timestamp']);
-      expect(state.grid).toStrictEqual({ columns: { '@timestamp': { width: 0 } } });
-      expect(state.rowHeight).toBe(-1);
-      expect(state.headerRowHeight).toBe(-1);
-      expect(state.density).toBe(DataGridDensity.COMPACT);
-      expect(state.hideChart).toBe(false);
-      expect(state.hideTable).toBe(false);
-      expect(state.isTextBasedQuery).toBe(false);
-      expect(state.tabTypeState).toBeUndefined();
-      expect(state.sampleSize).toBe(500);
-      expect(state.rowsPerPage).toBe(100);
-      expect(state.documentsDisplayMode).toBe('json');
-      expect(state.jsonModeSettings).toStrictEqual({
-        hideNulls: false,
-        wrapLines: true,
-        defaultRenderedNodes: 10,
-      });
-      const searchSource = parseSearchSourceJSON(state.kibanaSavedObjectMeta.searchSourceJSON);
-      expect(searchSource).toHaveProperty(
-        'indexRefName',
-        'kibanaSavedObjectMeta.searchSourceJSON.index'
-      );
-      expect(searchSource.index).toBeUndefined();
-      expect(searchSource.query).toEqual({ language: 'kuery', query: '' });
-      expect(searchSource.filter).toHaveLength(1);
-      expect(searchSource.filter).toMatchObject([
-        {
-          meta: {
-            indexRefName: 'kibanaSavedObjectMeta.searchSourceJSON.filter[0].meta.index',
-          },
-          query: { match_phrase: { 'log.level': 'error' } },
-        },
-      ]);
-      expect(searchSource.filter?.[0].meta.index).toBeUndefined();
-      expect(apiTab).toStrictEqual(originalTab);
-    });
 
     it('preserves classic search and table settings through a by-value panel', () => {
       const apiTab: DiscoverSessionApiEmbeddableTab = {
@@ -1162,9 +960,9 @@ describe('search embeddable transform utils', () => {
         data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'dv-1' },
       };
 
-      const { state, references } = toStoredTab(apiTab);
+      const { attributes, references } = toStoredSearchAndTableAttributes(apiTab);
       const [result] = fromStoredSearchEmbeddableByValue(
-        toByValuePanelState(state),
+        toByValuePanelState({ ...attributes, hideChart: false, hideTable: false }),
         references
       ).tabs;
 
@@ -1188,52 +986,6 @@ describe('search embeddable transform utils', () => {
         data_source: { type: AS_CODE_DATA_VIEW_REFERENCE_TYPE, ref_id: 'dv-1' },
       });
     });
-
-    it('converts API tab with index-pattern data_source (no refs) when inline', () => {
-      const apiTab: DiscoverSessionApiEmbeddableTab = {
-        type: DiscoverTabType.Default,
-        column_order: ['foo'],
-        sort: [],
-        view_mode: VIEW_MODE.DOCUMENT_LEVEL,
-        density: DataGridDensity.COMPACT,
-        header_row_height: 3,
-        row_height: 3,
-        query: { language: 'kql', expression: '' },
-        filters: [],
-        data_source: {
-          type: AS_CODE_DATA_VIEW_SPEC_TYPE,
-          index_pattern: 'my-*',
-          time_field: '@timestamp',
-        },
-      };
-      const { state, references } = toStoredTab(apiTab);
-      expect(references).toEqual([]);
-      const searchSource = JSON.parse(state.kibanaSavedObjectMeta.searchSourceJSON);
-      expect(searchSource.index).toEqual({
-        title: 'my-*',
-        timeFieldName: '@timestamp',
-      });
-    });
-
-    it('converts API ES|QL tab to stored tab without index', () => {
-      const esql = 'FROM logs-* | LIMIT 50';
-      const apiTab: DiscoverSessionApiEmbeddableTab = {
-        type: DiscoverTabType.Default,
-        column_order: ['@timestamp'],
-        sort: [],
-        density: DataGridDensity.COMPACT,
-        header_row_height: 3,
-        row_height: 3,
-        data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: esql },
-      };
-      const { state, references } = toStoredTab(apiTab);
-      expect(references).toEqual([]);
-      expect(state.isTextBasedQuery).toBe(true);
-      const searchSource = JSON.parse(state.kibanaSavedObjectMeta.searchSourceJSON);
-      expect(searchSource.query).toEqual({ esql });
-      expect(searchSource.index).toBeUndefined();
-      expect(searchSource.filter).toBeUndefined();
-    });
   });
 
   describe('by-value tab type state', () => {
@@ -1246,110 +998,71 @@ describe('search embeddable transform utils', () => {
       histogramPercentile: 'p99',
     };
 
-    it('round-trips Metrics profile state between the by-value and stored formats', () => {
-      const apiState: DiscoverSessionEmbeddableByValueState = {
-        title: 'Metrics panel',
-        description: '',
-        tabs: [
-          {
-            type: DiscoverTabType.Metrics,
-            dimensions: ['host.name'],
-            search_term: 'cpu',
-            counter_aggregation: 'max',
-            gauge_aggregation: 'avg',
-            histogram_percentile: 'p99',
-            column_order: [],
-            sort: [],
-            data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'TS metrics-*' },
-          },
-        ],
-      };
+    const legacyEsqlTab: DiscoverSessionTabAttributes = {
+      sort: [],
+      columns: [],
+      grid: {},
+      hideChart: false,
+      hideTable: false,
+      isTextBasedQuery: true,
+      kibanaSavedObjectMeta: {
+        searchSourceJSON: JSON.stringify({ query: { esql: 'TS metrics-*' } }),
+      },
+    };
+    const metricsTab: DiscoverSessionApiEmbeddableTab = {
+      type: DiscoverTabType.Metrics,
+      dimensions: ['host.name'],
+      search_term: 'cpu',
+      counter_aggregation: 'max',
+      gauge_aggregation: 'avg',
+      histogram_percentile: 'p99',
+      column_order: [],
+      sort: [],
+      data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'TS metrics-*' },
+    };
 
-      const { state } = toStoredSearchEmbeddableByValue(apiState);
-
-      expect(state.attributes.tabs[0].attributes.tabTypeState).toEqual(storedMetricsTabTypeState);
-      expect(state.attributes).not.toHaveProperty('tabTypeState');
-      expect(fromStoredSearchEmbeddableByValue(state)).toEqual(apiState);
-    });
-
-    it('round-trips histogram visualization for a by-value metrics panel', () => {
-      const apiState: DiscoverSessionEmbeddableByValueState = {
-        title: 'Metrics panel',
-        description: '',
-        tabs: [
-          {
-            type: DiscoverTabType.Metrics,
-            dimensions: ['host.name'],
-            search_term: 'cpu',
-            counter_aggregation: 'max',
-            gauge_aggregation: 'avg',
-            histogram_percentile: 'p99',
-            histogram_visualization: 'lnsHeatmap',
-            column_order: [],
-            sort: [],
-            data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'TS metrics-*' },
-          },
-        ],
-      };
-
-      const { state } = toStoredSearchEmbeddableByValue(apiState);
-
-      expect(state.attributes.tabs[0].attributes.tabTypeState).toMatchObject({
-        histogramVisualization: 'lnsHeatmap',
+    it('reads Metrics profile state from a legacy by-value panel', () => {
+      const state = toByValuePanelState({
+        ...legacyEsqlTab,
+        tabTypeState: storedMetricsTabTypeState,
       });
-      expect(fromStoredSearchEmbeddableByValue(state)).toEqual(apiState);
+
+      expect(fromStoredSearchEmbeddableByValue(state).tabs).toEqual([metricsTab]);
     });
 
-    it('does not store profile state for an explicit default tab type', () => {
-      const apiState: DiscoverSessionEmbeddableByValueState = {
-        title: 'Default panel',
-        description: '',
-        tabs: [
-          {
-            type: DiscoverTabType.Default,
-            column_order: [],
-            sort: [],
-            data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'FROM logs-*' },
-          },
-        ],
-      };
+    it('reads the histogram visualization of a legacy by-value metrics panel', () => {
+      const state = toByValuePanelState({
+        ...legacyEsqlTab,
+        tabTypeState: { ...storedMetricsTabTypeState, histogramVisualization: 'lnsHeatmap' },
+      });
 
-      const { state } = toStoredSearchEmbeddableByValue(apiState);
+      expect(fromStoredSearchEmbeddableByValue(state).tabs).toEqual([
+        { ...metricsTab, histogram_visualization: 'lnsHeatmap' },
+      ]);
+    });
 
-      expect(state.attributes).not.toHaveProperty('tabTypeState');
-      expect(state.attributes.tabs[0].attributes).not.toHaveProperty('tabTypeState');
-      expect(fromStoredSearchEmbeddableByValue(state).tabs[0]).toHaveProperty(
-        'type',
-        DiscoverTabType.Default
-      );
+    it('reads a legacy tab without profile state as a default tab', () => {
+      const [resultTab] = fromStoredSearchEmbeddableByValue(
+        toByValuePanelState(legacyEsqlTab)
+      ).tabs;
+
+      expect(resultTab).toHaveProperty('type', DiscoverTabType.Default);
     });
 
     it('drops Metrics profile state from a stored classic tab', () => {
-      const apiState: DiscoverSessionEmbeddableByValueState = {
-        title: 'Classic panel',
-        description: '',
-        tabs: [
-          {
-            type: DiscoverTabType.Default,
-            filters: [],
-            sort: [],
-            view_mode: VIEW_MODE.DOCUMENT_LEVEL,
-            data_source: {
-              type: AS_CODE_DATA_VIEW_SPEC_TYPE,
-              index_pattern: 'logs-*',
-            },
-          },
-        ],
-      };
-      const { state } = toStoredSearchEmbeddableByValue(apiState);
-      const [storedTab] = state.attributes.tabs;
-      state.attributes.tabs[0] = {
-        ...storedTab,
-        attributes: {
-          ...storedTab.attributes,
-          tabTypeState: storedMetricsTabTypeState,
+      const state = toByValuePanelState({
+        sort: [],
+        columns: [],
+        grid: {},
+        hideChart: false,
+        hideTable: false,
+        isTextBasedQuery: false,
+        viewMode: VIEW_MODE.DOCUMENT_LEVEL,
+        kibanaSavedObjectMeta: {
+          searchSourceJSON: JSON.stringify({ index: { title: 'logs-*' }, filter: [] }),
         },
-      };
+        tabTypeState: storedMetricsTabTypeState,
+      });
 
       const [resultTab] = fromStoredSearchEmbeddableByValue(state).tabs;
 
