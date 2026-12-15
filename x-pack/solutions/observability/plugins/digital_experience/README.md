@@ -360,7 +360,8 @@ on serverless and stateful.
   (`classifyMobileHttpRequests`: the host and path are the SDK's `server.address` and `url.path`,
   else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
   `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
-  span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
+  span id are skipped. Only the endpoints parse each request's URL (`URI_PARTS` and the id
+  pattern), the costliest step: the connections and trends skip it. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
   page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields as
   ES|QL `KQL()` in every read: the routes send the user's time zone (`dateFormat:tz`), which Lens
   and Discover also run it in, so a date without an offset means the same everywhere. Lens's and
