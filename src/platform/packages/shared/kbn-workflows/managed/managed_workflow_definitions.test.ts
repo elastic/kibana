@@ -467,7 +467,7 @@ it.each([
   [
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
     CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_YAML,
-    '9:b66e6f4c',
+    '10:4911e68d',
   ],
 ] as const)(
   'requires bumping %s definition.version together with the fingerprint of its render inputs',
