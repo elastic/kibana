@@ -46,15 +46,14 @@ import {
 import {
   DefaultResourceInstaller,
   DefaultSLODefinitionRepository,
-  DefaultSummaryTransformManager,
-  DefaultTransformManager,
+  TransformManager,
   ResourceInstallState,
 } from './services';
 import { DefaultCompositeSLORepository } from './services/composites/composite_slo_repository';
 import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
 import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
-import { DefaultSummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
+import { SummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
 import { BulkDeleteTask } from './services/tasks/bulk_delete/bulk_delete_task';
 import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_task/composite_slo_summary_task';
 import { HealthScanTask } from './services/tasks/health_scan_task/health_scan_task';
@@ -64,7 +63,10 @@ import { SliEmptyIndexCleanupTask } from './services/tasks/sli_empty_index_clean
 import { SliRetentionTask } from './services/tasks/sli_retention_task/sli_retention_task';
 import { StaleInstancesCleanupTask } from './services/tasks/stale_instances_cleanup_task/stale_instances_cleanup_task';
 import { TempSummaryCleanupTask } from './services/tasks/temp_summary_cleanup_task/temp_summary_cleanup_task';
-import { createTransformGenerators } from './services/transform_generators';
+import {
+  createTransformGenerators,
+  RollupTransformGenerator,
+} from './services/transform_generators';
 import { DEFAULT_RETRY_OPTIONS, REQUEST_RETRY_OPTIONS } from './utils/retry';
 import type {
   SLOConfig,
@@ -272,17 +274,24 @@ export class SLOPlugin implements Plugin<
           const globalSettingsRepository = new DefaultSLOGlobalSettingsRepository(soClient, logger);
           const templateRepository = new DefaultSLOTemplateRepository(soClient);
 
-          const transformManager = new DefaultTransformManager(
-            createTransformGenerators(spaceId, dataViewsService, this.isServerless, isCpsAvailable),
+          const transformManager = new TransformManager(
+            new RollupTransformGenerator(
+              createTransformGenerators(
+                spaceId,
+                dataViewsService,
+                this.isServerless,
+                isCpsAvailable
+              )
+            ),
             scopedClusterClient,
             logger,
-            { retryOptions: REQUEST_RETRY_OPTIONS }
+            { transformType: 'rollup', retryOptions: REQUEST_RETRY_OPTIONS }
           );
-          const summaryTransformManager = new DefaultSummaryTransformManager(
-            new DefaultSummaryTransformGenerator(this.isServerless, isCpsAvailable),
+          const summaryTransformManager = new TransformManager(
+            new SummaryTransformGenerator(this.isServerless, isCpsAvailable),
             scopedClusterClient,
             logger,
-            { retryOptions: REQUEST_RETRY_OPTIONS }
+            { transformType: 'summary', retryOptions: REQUEST_RETRY_OPTIONS }
           );
 
           return {

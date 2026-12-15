@@ -20,6 +20,7 @@ export interface ConversationListOptions {
   perPage?: number;
   sortOrder?: 'asc' | 'desc';
   pinned?: boolean;
+  includeThreads?: boolean;
 }
 
 /**

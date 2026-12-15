@@ -7,11 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import DiskStore from 'cache-manager-fs-hash';
-import { KeyvAdapter } from 'cache-manager';
 import Path from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { Keyv } from 'keyv';
+import type { Keyv } from 'keyv';
+import { createDiskCacheStore } from './create_disk_cache_store';
 
 export interface LocalDiskCacheOptions {
   dir: string;
@@ -19,12 +18,5 @@ export interface LocalDiskCacheOptions {
 }
 
 export function createLocalDirDiskCacheStore(opts: LocalDiskCacheOptions): Keyv {
-  const adapter = new KeyvAdapter(
-    DiskStore.create({
-      store: DiskStore,
-      options: { path: Path.join(REPO_ROOT, 'data', opts.dir), ttl: opts.ttl },
-    })
-  );
-
-  return new Keyv({ store: adapter });
+  return createDiskCacheStore({ path: Path.join(REPO_ROOT, 'data', opts.dir), ttl: opts.ttl });
 }

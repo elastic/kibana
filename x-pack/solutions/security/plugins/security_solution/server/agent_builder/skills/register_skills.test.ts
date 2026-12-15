@@ -102,6 +102,34 @@ describe('registerSkills - endpoint response actions', () => {
     }
   );
 
+  it.each([
+    [true, false, true],
+    [true, true, false],
+    [false, false, false],
+    [false, true, false],
+  ])(
+    'registers the old policy management skill with legacy=%s universal=%s: %s',
+    async (
+      elasticDefendPolicyManagementSkill,
+      elasticDefendPolicyManagementUniversalSkill,
+      registered
+    ) => {
+      const agentBuilder = createAllowListEnforcingAgentBuilder();
+      const opts = buildOpts(agentBuilder);
+      await registerSkills({
+        ...opts,
+        experimentalFeatures: {
+          ...opts.experimentalFeatures,
+          elasticDefendPolicyManagementSkill,
+          elasticDefendPolicyManagementUniversalSkill,
+        },
+      });
+      expect(registeredSkillIds(agentBuilder).includes('elastic-defend-policy-management')).toBe(
+        registered
+      );
+    }
+  );
+
   it('uses a skill id that is on the agent-builder built-in allow-list', () => {
     // Guards against drift between the id this plugin registers and the Agent
     // Builder team's manually maintained `AGENT_BUILDER_BUILTIN_SKILLS`. An

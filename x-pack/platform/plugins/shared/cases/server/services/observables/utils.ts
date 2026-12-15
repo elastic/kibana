@@ -7,7 +7,12 @@
 
 import Boom from '@hapi/boom';
 import type { estypes } from '@elastic/elasticsearch';
-import type { Logger, SavedObject, SavedObjectsRawDoc } from '@kbn/core/server';
+import type {
+  Logger,
+  SavedObject,
+  SavedObjectsBulkDeleteStatus,
+  SavedObjectsRawDoc,
+} from '@kbn/core/server';
 import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
@@ -16,6 +21,23 @@ import {
 import type { Observable } from '../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../common/types/observable';
 import type { CaseWithFieldObservables, ObservableKey, ObservableSortField } from './types';
+
+/** A completed bulk delete with item failures; already-missing objects belong to neither list. */
+export class ObservableBulkDeleteError extends Error {
+  public readonly failedIds: string[];
+
+  constructor(
+    public readonly deletedIds: string[],
+    failures: SavedObjectsBulkDeleteStatus[]
+  ) {
+    super(
+      `Failed to delete ${failures.length} observables: ${failures
+        .map(({ id, error }) => `${id}: ${error?.message ?? 'delete failed'}`)
+        .join('; ')}`
+    );
+    this.failedIds = failures.map(({ id }) => id);
+  }
+}
 
 /** Throws one error listing every per-object failure other than `toleratedStatusCode`. */
 export const throwOnErrors = (

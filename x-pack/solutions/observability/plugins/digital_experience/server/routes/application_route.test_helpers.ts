@@ -75,6 +75,7 @@ export const applicationRouteTestCases = ({
       isServerless: false,
       isUxEnabled: true,
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
     });
   };
 

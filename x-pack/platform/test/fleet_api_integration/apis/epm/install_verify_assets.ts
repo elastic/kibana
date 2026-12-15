@@ -106,6 +106,8 @@ export default function (providerContext: FtrProviderContext) {
       });
 
       it('is accepted by the upload API', async () => {
+        // Fleet rejects an upload within 10s of the previous one with a 429
+        await new Promise((resolve) => setTimeout(resolve, 10000));
         const buf = fs.readFileSync(
           path.join(path.dirname(__filename), '../fixtures/direct_upload_packages/apache_0.1.4.zip')
         );

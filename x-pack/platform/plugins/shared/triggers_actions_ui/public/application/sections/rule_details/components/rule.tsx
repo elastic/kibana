@@ -213,7 +213,6 @@ export function RuleComponent({
           getAlertFormatter={getAlertFormatter}
           alertDetailsNavigation={alertDetailsNavigation}
           casesConfiguration={{
-            featureId: 'not_used',
             owner: [casesOwner],
           }}
           services={{
