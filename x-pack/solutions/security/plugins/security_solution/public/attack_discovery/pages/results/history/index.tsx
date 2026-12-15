@@ -71,7 +71,7 @@ const HistoryContent: React.FC<HistoryContentProps> = ({
 
   const { ids: filterByAlertIds, setIdsUrl: setFilterByAlertIds } = useIdsFromUrl();
   const { historyStart, setHistoryStart, historyEnd, setHistoryEnd } =
-    useAttackDiscoveryHistoryTimerange();
+    useAttackDiscoveryHistoryTimerange(spaceId);
 
   // search bar query:
   const [query, setQuery] = useLocalStorage<string>(
