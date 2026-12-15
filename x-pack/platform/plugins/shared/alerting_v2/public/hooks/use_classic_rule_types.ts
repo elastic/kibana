@@ -11,22 +11,24 @@ import { CoreStart, PluginStart, useService } from '@kbn/core-di-browser';
 import type { RuleTypeIndexWithDescriptions } from '@kbn/response-ops-rule-form';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
 
-export interface UseV1RuleTypesParams {
-  /** Defers loading the v1 catalog until it is needed. */
+export interface UseClassicRuleTypesParams {
+  /** Defers loading the classic catalog until it is needed. */
   readonly enabled?: boolean;
 }
 
-export interface UseV1RuleTypesResult {
-  /** v1 rule types the user is authorized for, excluding `requiresAppContext` ones. */
+export interface UseClassicRuleTypesResult {
+  /** Classic rule types the user is authorized for, excluding `requiresAppContext` ones. */
   readonly ruleTypeIndex: RuleTypeIndexWithDescriptions;
   readonly isLoading: boolean;
 }
 
 /**
- * Loads the v1 (classic) rule type catalog the same way the v1 rule type modal does: the client
+ * Loads the classic rule type catalog the same way the classic rule type modal does: the client
  * registry provides name and description, and the rule types API provides authorization.
  */
-export const useV1RuleTypes = ({ enabled = true }: UseV1RuleTypesParams = {}): UseV1RuleTypesResult => {
+export const useClassicRuleTypes = ({
+  enabled = true,
+}: UseClassicRuleTypesParams = {}): UseClassicRuleTypesResult => {
   const { ruleTypeRegistry } = useService(
     PluginStart('triggersActionsUi')
   ) as TriggersAndActionsUIPublicPluginStart;
