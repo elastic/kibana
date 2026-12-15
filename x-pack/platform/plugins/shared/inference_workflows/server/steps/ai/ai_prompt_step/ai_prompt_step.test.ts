@@ -9,6 +9,7 @@ import { INVALID_SPAN_CONTEXT, TraceFlags, trace } from '@opentelemetry/api';
 import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { InferenceConnectorType, type InferenceConnector } from '@kbn/inference-common';
+import { ExecutionError } from '@kbn/workflows/server';
 
 jest.mock('../utils/resolve_connector_id', () => ({
   resolveConnectorId: jest.fn(),
@@ -325,52 +326,108 @@ describe('aiPromptStepDefinition', () => {
         expect(mockChatModel.invoke).not.toHaveBeenCalled();
       });
 
-      it('fails with bounded response details when the model returns no tool call', async () => {
-        const contextWithSchema = {
+      describe('when the model response does not match the schema', () => {
+        const contextWithSchema = () => ({
           ...mockContext,
           input: {
             ...mockContext.input,
             schema: { type: 'object', properties: { summary: { type: 'string' } } },
           },
-        };
-        const content = 'a'.repeat(1000);
-        const responseMetadata = {
-          tokenUsage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
-        };
-        mockRunnable.invoke.mockResolvedValue({
-          parsed: null,
-          raw: { content, response_metadata: responseMetadata },
-        });
-        const responseDetails = JSON.stringify({ content, responseMetadata });
-
-        await expect(handler(contextWithSchema)).rejects.toThrow(
-          `The model response did not match the schema. Response details: ${responseDetails.slice(
-            0,
-            500
-          )}... (truncated)`
-        );
-      });
-
-      it('includes the refusal when the model refuses', async () => {
-        const contextWithSchema = {
-          ...mockContext,
-          input: {
-            ...mockContext.input,
-            schema: { type: 'object', properties: { summary: { type: 'string' } } },
-          },
-        };
-        mockRunnable.invoke.mockResolvedValue({
-          parsed: null,
-          raw: {
-            content: '',
-            response_metadata: {},
-            additional_kwargs: { refusal: 'I cannot help with that.' },
-          },
         });
 
-        await expect(handler(contextWithSchema)).rejects.toThrow(
-          /"refusal":"I cannot help with that\."/
-        );
+        const getError = async (invocationResult: unknown): Promise<ExecutionError> => {
+          mockRunnable.invoke.mockResolvedValue(invocationResult);
+          const error = await handler(contextWithSchema()).catch((e: unknown) => e);
+          expect(error).toBeInstanceOf(ExecutionError);
+          return error as ExecutionError;
+        };
+
+        it('fails with bounded response details when the model returns no tool call', async () => {
+          const responseMetadata = {
+            tokenUsage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+          };
+          const error = await getError({
+            parsed: null,
+            raw: { content: 'a'.repeat(1000), response_metadata: responseMetadata },
+          });
+
+          expect(error.type).toBe('InvalidModelResponse');
+          expect(error.message).toBe('The model response did not match the schema.');
+          expect(error.details).toEqual({
+            content: `${'a'.repeat(500)}... (truncated)`,
+            metadata: responseMetadata,
+          });
+        });
+
+        it('includes the refusal when the model refuses', async () => {
+          const error = await getError({
+            parsed: null,
+            raw: {
+              content: '',
+              response_metadata: {},
+              additional_kwargs: { refusal: 'I cannot help with that.' },
+            },
+          });
+
+          expect(error.details).toMatchObject({ refusal: 'I cannot help with that.' });
+        });
+
+        it('fails when the structured response has no `response` property', async () => {
+          const toolCall = { name: 'extract_structured_response', args: { summary: 'x' } };
+          const error = await getError({
+            parsed: toolCall.args,
+            raw: { content: '', response_metadata: {}, tool_calls: [toolCall] },
+          });
+
+          expect(error.type).toBe('InvalidModelResponse');
+          expect(error.details).toMatchObject({
+            toolCalls: [{ name: 'extract_structured_response', args: '{"summary":"x"}' }],
+          });
+        });
+
+        it('includes the tool calls when the model calls another tool', async () => {
+          const error = await getError({
+            parsed: null,
+            raw: {
+              content: '',
+              response_metadata: {},
+              tool_calls: [{ name: 'extract', args: { response: { summary: 'x' } } }],
+            },
+          });
+
+          expect(error.details).toMatchObject({
+            toolCalls: [{ name: 'extract', args: '{"response":{"summary":"x"}}' }],
+          });
+        });
+
+        it('includes the invalid tool calls when the tool arguments cannot be parsed', async () => {
+          const error = await getError({
+            parsed: null,
+            raw: {
+              content: '',
+              response_metadata: {},
+              tool_calls: [],
+              invalid_tool_calls: [
+                {
+                  name: 'extract_structured_response',
+                  args: '{"response": {"summ',
+                  error: 'Malformed args.',
+                },
+              ],
+            },
+          });
+
+          expect(error.details).toMatchObject({
+            invalidToolCalls: [
+              {
+                name: 'extract_structured_response',
+                args: '{"response": {"summ',
+                error: 'Malformed args.',
+              },
+            ],
+          });
+          expect(error.details).not.toHaveProperty('toolCalls');
+        });
       });
 
       it('should report the token usage and connector under metadata.usage', async () => {

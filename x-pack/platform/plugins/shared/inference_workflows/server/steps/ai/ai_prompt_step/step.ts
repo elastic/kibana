@@ -29,6 +29,7 @@ import {
 } from '../../../../common/steps/ai';
 import type { InferenceWorkflowsStartDeps } from '../../../types';
 import { AI_PROMPT_FEATURE_ID } from '../ai_feature_ids';
+import { getStructuredResponse } from './get_structured_response';
 import { resolveConnectorId } from '../utils/resolve_connector_id';
 
 interface MessageWithUsage {
@@ -304,35 +305,13 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         const invocationResult = await runnable.invoke(modelInput, {
           signal: context.abortSignal,
         });
-        if (!invocationResult.parsed) {
-          // `parsed` is null when the model returned no `extract_structured_response` tool call
-          const maxResponseDetailsLength = 500;
-          const {
-            content,
-            additional_kwargs: additionalKwargs,
-            response_metadata: responseMetadata,
-          } = invocationResult.raw;
-          const refusal = additionalKwargs?.refusal;
-          const responseDetails = JSON.stringify({
-            content,
-            responseMetadata,
-            ...(typeof refusal === 'string' ? { refusal } : {}),
-          });
-          const truncatedResponseDetails =
-            responseDetails.length > maxResponseDetailsLength
-              ? `${responseDetails.slice(0, maxResponseDetailsLength)}... (truncated)`
-              : responseDetails;
-          throw new Error(
-            `The model response did not match the schema. Response details: ${truncatedResponseDetails}`
-          );
-        }
         return {
           // We modify the output to match the expected schema
           // For now, structured output flow does not output response_metadata,
           // so we only return the content here, but looking ahead we might have response_metadata returned,
           // so we keep the same output structure with potential response_metadata addition in the future.
           output: {
-            content: invocationResult.parsed.response,
+            content: getStructuredResponse(invocationResult),
             metadata: buildMetadata(invocationResult.raw, resolvedConnectorId),
           },
         };
