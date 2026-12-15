@@ -60,7 +60,7 @@ export const ruleActions: ConnectorSpec['actions'] = {
 
   deploy: {
     isTool: false,
-    scope: 'write',
+    scope: 'destroy',
     description:
       'Deploy ALL pending changes on the device (from every administrator and every earlier call), making them active. Returns the deployment job (id, state) at once; poll getDeploymentStatus until the state is final.',
     input: DeployInputSchema,

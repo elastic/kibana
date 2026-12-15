@@ -32,6 +32,23 @@ describe('Cisco FTD connector spec', () => {
     expect(CiscoFtd.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
   });
 
+  it('marks actions that change existing objects or the active configuration as destroy', () => {
+    const actions = CiscoFtd.actions ?? {};
+    expect(
+      Object.entries(actions)
+        .filter(([, action]) => action.scope === 'destroy')
+        .map(([name]) => name)
+        .sort()
+    ).toEqual([
+      'addToNetworkGroup',
+      'deleteAccessRule',
+      'deleteNetworkGroup',
+      'deleteNetworkObject',
+      'deploy',
+      'removeFromNetworkGroup',
+    ]);
+  });
+
   it('accepts only an https device address', () => {
     const schema = CiscoFtd.schema;
     expect(schema?.safeParse({ url: 'https://10.0.0.1' }).success).toBe(true);

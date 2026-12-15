@@ -150,7 +150,7 @@ export const objectActions: ConnectorSpec['actions'] = {
 
   addToNetworkGroup: {
     isTool: false,
-    scope: 'write',
+    scope: 'destroy',
     description:
       'Add a network object to a network group without editing any rule: reads the group and writes it back with the new member. Staged until a deployment. unchanged is true when the object is already a member.',
     input: AddToNetworkGroupInputSchema,
