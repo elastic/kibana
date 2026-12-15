@@ -121,16 +121,21 @@ apiTest.describe('response action step fixtures', { tag: ['@local-stateful-class
         })
       ).rejects.toThrow(`Agent ${notInAction} is not part of action ${actionId}`);
 
-      // The check runs before any write, so not even the valid host was answered.
+      // The check runs before any write, so not even the valid host was answered. Both helpers
+      // write with `refresh: 'wait_for'`; the Fleet results data stream can't be refreshed by a
+      // client and is only readable with Fleet's product origin.
       await env.systemEs.indices.refresh(
-        { index: [AGENT_ACTIONS_RESULTS_INDEX, ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN] },
+        { index: ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN },
         { ignore: [404] }
       );
-      const fleetResponses = await env.systemEs.count({
-        index: AGENT_ACTIONS_RESULTS_INDEX,
-        ignore_unavailable: true,
-        query: { term: { action_id: actionId } },
-      });
+      const fleetResponses = await env.systemEs.count(
+        {
+          index: AGENT_ACTIONS_RESULTS_INDEX,
+          ignore_unavailable: true,
+          query: { term: { action_id: actionId } },
+        },
+        { headers: { 'X-elastic-product-origin': 'fleet' } }
+      );
       const endpointResponses = await env.systemEs.count({
         index: ENDPOINT_ACTION_RESPONSES_INDEX_PATTERN,
         ignore_unavailable: true,
