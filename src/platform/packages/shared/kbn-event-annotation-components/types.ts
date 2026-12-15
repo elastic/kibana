@@ -45,6 +45,8 @@ export interface EventAnnotationServiceType {
   toExpression: (props: EventAnnotationConfig[]) => ExpressionAstExpression[];
   toFetchExpression: (props: {
     interval: string;
+    /** For an `auto` interval, group annotations by the finest interval with at most this many buckets. */
+    autoMaxBuckets?: number;
     groups: Array<
       Pick<EventAnnotationGroupConfig, 'annotations' | 'ignoreGlobalFilters' | 'indexPatternId'>
     >;

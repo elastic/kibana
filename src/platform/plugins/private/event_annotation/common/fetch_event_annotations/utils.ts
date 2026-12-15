@@ -63,10 +63,15 @@ export function toAbsoluteDates(range: TimeRange) {
   };
 }
 
+/**
+ * Interval the annotations are grouped by. With `autoMaxBuckets`, an `auto` interval is picked like a
+ * date histogram with the same `auto_max_buckets`, so annotations line up with the chart's buckets.
+ */
 export const getCalculatedInterval = (
   uiSettings: IUiSettingsClient,
   usedInterval: string,
-  timeRange?: TimeRange
+  timeRange?: TimeRange,
+  autoMaxBuckets?: number
 ) => {
   const dates = timeRange && toAbsoluteDates(timeRange);
   if (!dates) {
@@ -77,6 +82,10 @@ export const getCalculatedInterval = (
     'histogram:barTarget': uiSettings.get(UI_SETTINGS.HISTOGRAM_BAR_TARGET),
     dateFormat: uiSettings.get('dateFormat'),
     'dateFormat:scaled': uiSettings.get('dateFormat:scaled'),
+    ...(autoMaxBuckets !== undefined && {
+      autoMaxBuckets,
+      'dateFormat:tz': uiSettings.get(UI_SETTINGS.DATEFORMAT_TZ),
+    }),
   });
 
   buckets.setInterval(usedInterval);

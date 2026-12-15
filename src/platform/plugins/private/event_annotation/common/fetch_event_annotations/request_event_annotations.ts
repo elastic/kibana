@@ -15,6 +15,7 @@ import type {
   DataViewSpec,
   ExpressionValueSearchContext,
   AggConfigs,
+  TimeRange,
 } from '@kbn/data-plugin/common';
 
 import type { ExecutionContext, Datatable } from '@kbn/expressions-plugin/common';
@@ -82,7 +83,12 @@ export const requestEventAnnotations = (
     const { aggs, dataViews, searchSource, esql, getNow, uiSettings } =
       await getStartDependencies();
 
-    const interval = getCalculatedInterval(uiSettings, args.interval, input?.timeRange);
+    const interval = getCalculatedInterval(
+      uiSettings,
+      args.interval,
+      input?.timeRange,
+      args.autoMaxBuckets
+    );
     if (!interval) {
       return emptyDatatable;
     }
@@ -191,7 +197,17 @@ export const requestEventAnnotations = (
           })
         );
 
-      const esaggsGroups = await prepareEsaggsForQueryGroups(queryGroups, interval, aggs);
+      // A picked interval sent as a manual one would still be coarsened by histogram:maxBars, so the
+      // date histogram picks `auto` itself, like the chart's.
+      const dateHistogramParams: DateHistogramParams =
+        args.autoMaxBuckets !== undefined && args.interval === 'auto'
+          ? { interval: 'auto', auto_max_buckets: args.autoMaxBuckets, timeRange: input.timeRange }
+          : { interval };
+      const esaggsGroups = await prepareEsaggsForQueryGroups(
+        queryGroups,
+        dateHistogramParams,
+        aggs
+      );
 
       const allQueryAnnotationsConfigs = queryGroups.flatMap((group) => group.annotations);
 
@@ -239,9 +255,15 @@ const convertManualToDatatableRows = (
   return datatableRows;
 };
 
+interface DateHistogramParams {
+  interval: string;
+  auto_max_buckets?: number;
+  timeRange?: TimeRange;
+}
+
 const prepareEsaggsForQueryGroups = (
   queryGroups: QueryGroup[],
-  interval: string,
+  dateHistogramParams: DateHistogramParams,
   aggs: AggsStart
 ) => {
   return queryGroups.map((group) => {
@@ -269,7 +291,7 @@ const prepareEsaggsForQueryGroups = (
         params: {
           useNormalizedEsInterval: true,
           field: group.timeField,
-          interval,
+          ...dateHistogramParams,
         },
       },
     };
