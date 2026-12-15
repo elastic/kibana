@@ -144,15 +144,19 @@ export type ServiceMapGroup =
   | NoValueServiceMapGroup
   | NoSavedGroupServiceMapGroup;
 
-/** One way of grouping the map's services. */
-export interface ServiceGroupingStrategy {
+/** A strategy's groups, before whether they read well is judged. */
+export interface ServiceGroupingPartition {
   source: ServiceGroupingSource;
-  /** Whether this grouping passed the readability checks. */
-  passes: boolean;
   /** This strategy's own groups. The same id can hold different services in another strategy. */
   groups: ServiceMapGroup[];
   /** `assignment[i]` is the index in `groups` of `services[i]`. */
   assignment: number[];
+}
+
+/** One way of grouping the map's services. */
+export interface ServiceGroupingStrategy extends ServiceGroupingPartition {
+  /** Whether this grouping passed the readability checks. */
+  passes: boolean;
 }
 
 /** Every grouping the map can show, and the one shown automatically. */

@@ -7,7 +7,7 @@
 
 import type {
   CallsServiceMapGroup,
-  ServiceGroupingStrategy,
+  ServiceGroupingPartition,
   ServiceMapGroup,
 } from '@kbn/apm-types';
 import { NOT_CONNECTED_GROUP_ID, SHARED_GROUP_ID } from './constants';
@@ -25,8 +25,8 @@ import { assignGroups, compareNames, edgesBetween } from './utils';
  *
  * `assignment[i]` is the index in `groups` of `services[i]`, so the caller owns the order of
  * `services`, shared by every grouping strategy. `edges` and `stats` must come from
- * `getCallGraphEdges` for these same services. Whether the grouping reads well, `passes`, is for
- * the caller to add.
+ * `getCallGraphEdges` for these same services. Whether the grouping reads well is for the caller
+ * to judge.
  */
 export function groupServicesByCalls({
   services,
@@ -36,7 +36,7 @@ export function groupServicesByCalls({
   services: readonly string[];
   edges: readonly WeightedEdge[];
   stats: ReadonlyMap<string, ServiceCallStats>;
-}): Omit<ServiceGroupingStrategy, 'passes'> {
+}): ServiceGroupingPartition {
   const shared = findSharedServices({ stats });
   const rest = services.filter((service) => !shared.has(service));
   const restEdges = edgesBetween({ edges, services: new Set(rest) });
