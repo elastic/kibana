@@ -97,7 +97,7 @@ export const useDreamingContentEditor = (
       if (!template) {
         return;
       }
-      setDraft(draftOf(template.dreaming, { entitiesEnabled: false }));
+      setDraft(draftOf(template.dreaming));
       setInstructions(buildDreamingTemplateConfig(template, template.summary).instructions ?? '');
     },
     [templates]

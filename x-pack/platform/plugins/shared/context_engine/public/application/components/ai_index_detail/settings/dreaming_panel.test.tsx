@@ -89,7 +89,11 @@ const eightTemplates = Array.from({ length: 8 }, (_, index) => ({
   description: `Description ${index}`,
   summary: `Summary ${index}.`,
   rationale: 'Because.',
-  dreaming: { facts: [{ type: `fact_${index}` }] },
+  dreaming: {
+    facts: [{ type: `fact_${index}` }],
+    entities: { nodes: [{ type: `entity_${index}` }] },
+    relationships: [{ type: `link_${index}`, from: [`entity_${index}`], to: [`entity_${index}`] }],
+  },
 }));
 
 const idle: LatestWorkflowExecution = {
@@ -515,6 +519,7 @@ describe('DreamingPanel', () => {
       fireEvent.click(await screen.findByTestId('contextDreamingStartingPoint-template_2'));
 
       expect(screen.getByTestId('contextAiIndexDreamingInstructions')).toHaveValue('Summary 2.');
+      expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).toBeChecked();
       await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
 
       await waitFor(() =>
@@ -524,6 +529,8 @@ describe('DreamingPanel', () => {
             enabled: true,
             instructions: 'Summary 2.',
             facts: [{ type: 'fact_2' }],
+            entities: { nodes: [{ type: 'entity_2' }] },
+            relationships: [{ type: 'link_2', from: ['entity_2'], to: ['entity_2'] }],
           }),
         })
       );

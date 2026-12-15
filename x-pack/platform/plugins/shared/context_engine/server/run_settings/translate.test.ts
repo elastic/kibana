@@ -24,6 +24,53 @@ const configured = aiIndexOf({
   run_automations: { budget: 'normal' },
 });
 
+describe('the maintenance removal limits', () => {
+  const limited = aiIndexOf({
+    dreaming: {
+      ...normalDreaming,
+      maintenance: {
+        enabled: true,
+        mode: 'apply',
+        schedule: { interval: '24h' },
+        max_stale_removals_percent: 20,
+        max_model_removals_percent: 10,
+      },
+    },
+    run_automations: { budget: 'normal' },
+  });
+  const limits = { max_stale_removals_percent: 20, max_model_removals_percent: 10 };
+
+  it('passes them through a tier write, whichever tier', () => {
+    for (const budget of ['light', 'normal', 'heavy'] as const) {
+      expect(planRunSettings(limited, { budget }).patch.dreaming?.maintenance).toMatchObject(
+        limits
+      );
+    }
+  });
+
+  it('passes them through the Tidy up knob', () => {
+    const { patch } = planRunSettings(limited, {
+      knobs: { tidy_up: { enabled: true, every: '6h', mode: 'report' } },
+    });
+
+    expect(patch.dreaming?.maintenance).toMatchObject({
+      ...limits,
+      mode: 'report',
+      schedule: { interval: '6h' },
+    });
+  });
+
+  it('passes them through the depth a Custom budget takes from another tier', () => {
+    const { patch } = planRunSettings(limited, {
+      budget: 'custom',
+      based_on: 'heavy',
+      knobs: { learn_every: '3h' },
+    });
+
+    expect(patch.dreaming?.maintenance).toMatchObject({ ...limits, neighbors: 10 });
+  });
+});
+
 describe('planRunSettings', () => {
   describe('a tier', () => {
     it('writes the preset of Heavy onto the dreaming config, Link relationships and feedback analysis', () => {

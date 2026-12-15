@@ -195,6 +195,8 @@ describe('dreamingStep', () => {
       );
       const summary = screen.getByTestId('contextSetupWizardDreamingTypesSummary');
       expect(summary).toHaveTextContent('1 fact type');
+      expect(summary).toHaveTextContent('1 entity type');
+      expect(summary).toHaveTextContent('1 relationship type');
       expect(screen.getByTestId('contextSetupWizardContinue')).toBeEnabled();
       expect(screen.getByTestId('contextSetupWizardContinue')).toHaveAttribute(
         'data-ebt-action',
@@ -222,6 +224,8 @@ describe('dreamingStep', () => {
           enabled: true,
           instructions: 'Customer support knowledge base.\n\nRecord confirmed fixes.',
           facts: [{ type: 'solution', description: 'A confirmed fix.' }],
+          entities: SUPPORT.dreaming.entities,
+          relationships: SUPPORT.dreaming.relationships,
         }),
       });
     });
