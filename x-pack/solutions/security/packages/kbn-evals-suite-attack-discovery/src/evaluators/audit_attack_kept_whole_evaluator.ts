@@ -23,12 +23,11 @@ export const AUDIT_ATTACK_KEPT_WHOLE_EVALUATOR_NAME = 'AttackKeptWhole';
  * - `whole` (1) when one discovery cites at least the threshold of U and at least one alert of
  *   every group in S.
  * - `split` (0) otherwise.
- * As in `PositiveControlRecall`, a discovery that also cites a group the gold forbids joining with
- * a group of S is ignored: merging the attack with noise is `ForbiddenJoin`'s failure. So
- * `[A+B+noise, A]` scores `split`: the clean discoveries do report the attack in pieces. A side
- * discovery next to one that covers the whole attack does not fail it. With several sets the score
- * is the lowest over the applicable ones. Discovery numbers in the explanation count only the
- * discoveries left after that filter.
+ * Only the alerts in U are counted: whatever else a discovery cites, forbidden or not, is ignored.
+ * Merging the attack with noise is `ForbiddenJoin`'s failure, so `[A+B+noise]` is `whole` and
+ * `[A+noise], [B]` is `split`. A side discovery next to one that covers the whole attack does not
+ * fail it. With several sets the score is the lowest over the applicable ones. Discovery numbers
+ * in the explanation count the discoveries that cite at least one alert of U.
  */
 export const createAuditAttackKeptWholeEvaluator = (
   resolveReference?: AuditReferenceResolver
@@ -47,17 +46,8 @@ export const createAuditAttackKeptWholeEvaluator = (
     const idsOf = (group: string): readonly string[] => gold.alertGroups[group] ?? [];
     const outcomes = sets.flatMap((set) => {
       const union = new Set(set.flatMap(idsOf));
-      const partnerIds = new Set(
-        gold.forbiddenCoCitation.flatMap(([left, right]) => {
-          if (set.includes(left) && !set.includes(right)) return idsOf(right);
-          return set.includes(right) && !set.includes(left) ? idsOf(left) : [];
-        })
-      );
-      const clean = discoveries.filter(
-        ({ alertIds }) => !alertIds.some((id) => partnerIds.has(id))
-      );
       const citedIn = (alertIds: readonly string[]) => alertIds.filter((id) => union.has(id));
-      const cited = new Set(clean.flatMap(({ alertIds }) => citedIn(alertIds)));
+      const cited = new Set(discoveries.flatMap(({ alertIds }) => citedIn(alertIds)));
       if (cited.size < POSITIVE_CONTROL_RECALL_THRESHOLD * union.size) return [];
 
       const perGroup = (alertIds: readonly string[]) =>
@@ -65,14 +55,14 @@ export const createAuditAttackKeptWholeEvaluator = (
           group,
           count: new Set(alertIds.filter((id) => idsOf(group).includes(id))).size,
         }));
-      const whole = clean.some(({ alertIds }) => {
+      const whole = discoveries.some(({ alertIds }) => {
         const counts = perGroup(alertIds);
         return (
           new Set(citedIn(alertIds)).size >= POSITIVE_CONTROL_RECALL_THRESHOLD * union.size &&
           counts.every(({ count }) => count > 0)
         );
       });
-      const pieces = clean
+      const pieces = discoveries
         .filter(({ alertIds }) => citedIn(alertIds).length > 0)
         .map(({ alertIds }, index) => {
           const counts = perGroup(alertIds)

@@ -82,15 +82,20 @@ describe('AttackKeptWhole evaluator', () => {
     });
   });
 
-  it('ignores a discovery that also cites forbidden noise', async () => {
-    expect(await run([[...A, ...B, 'n1']])).toMatchObject({
-      score: null,
-      label: 'N/A',
-    });
-    expect(await run([[...A, ...B, 'n1'], A, B])).toMatchObject({
-      score: 0,
-      label: 'split',
-    });
+  it('scores whole for a discovery that covers the set and also cites forbidden noise', async () => {
+    expect(await run([[...A, ...B, 'n1']])).toMatchObject({ score: 1, label: 'whole' });
+  });
+
+  it('scores split for [A+noise], [B]: a real split plus a wrong join', async () => {
+    const result = await run([[...A, 'n1'], B]);
+    expect(result).toMatchObject({ score: 0, label: 'split' });
+    expect((result as { explanation: string }).explanation).toContain(
+      'split across 2: discovery 1: hostA=6/6, hostB=0/4; discovery 2: hostA=0/6, hostB=4/4'
+    );
+  });
+
+  it('scores split for [A], [B+noise]', async () => {
+    expect(await run([A, [...B, 'n1']])).toMatchObject({ score: 0, label: 'split' });
   });
 
   it('is N/A when the scenario declares no keptTogether', async () => {
