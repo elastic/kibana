@@ -64,7 +64,10 @@ const statusClass = (from: number, to?: number): string =>
     ? `${STATUS_FIELD} >= ${from}`
     : `${STATUS_FIELD} >= ${from} AND ${STATUS_FIELD} < ${to}`;
 
-const TIME_BUCKET = `${NETWORK_TREND_COLUMNS.time} = BUCKET(@timestamp, ${TIME_BUCKETS}, ?_tstart, ?_tend)`;
+/** The `BUCKET` call of a trend's time axis, for a query that names the column itself. */
+export const TIME_BUCKET_CALL = `BUCKET(@timestamp, ${TIME_BUCKETS}, ?_tstart, ?_tend)`;
+
+const TIME_BUCKET = `${NETWORK_TREND_COLUMNS.time} = ${TIME_BUCKET_CALL}`;
 
 const exactConditions = (field: string, values: FilterValue[] = []): string[] => {
   const { include, exclude } = partitionFilterValues(
