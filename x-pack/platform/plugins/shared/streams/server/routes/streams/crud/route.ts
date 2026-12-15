@@ -88,6 +88,7 @@ export const readStreamRoute = createServerRoute({
 export const listStreamsRoute = createServerRoute({
   endpoint: 'GET /api/streams 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     description: 'Fetches list of all streams',
     summary: 'Get stream list',
@@ -205,6 +206,7 @@ export const editStreamRoute = createServerRoute({
 export const deleteStreamRoute = createServerRoute({
   endpoint: 'DELETE /api/streams/{name} 2023-10-31',
   options: {
+    spaceIsolated: false,
     access: 'public',
     summary: 'Delete a stream',
     description: 'Deletes a stream definition and the underlying data stream',
