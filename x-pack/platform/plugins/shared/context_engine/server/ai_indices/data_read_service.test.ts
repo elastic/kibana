@@ -45,7 +45,7 @@ describe('AiIndexDataReadService', () => {
   const esqlQuery = jest.fn();
   const esClient = { esql: { query: esqlQuery } } as unknown as ElasticsearchClient;
   const auditLogger = { log: jest.fn() } as unknown as jest.Mocked<AuditLogger>;
-  const aiIndexService = { get: jest.fn(), list: jest.fn() };
+  const aiIndexService = { get: jest.fn(), getMany: jest.fn(), list: jest.fn() };
   const logger = loggingSystemMock.createLogger();
   const isMemoryEnabled = jest.fn().mockResolvedValue(true);
   const service = new AiIndexDataReadService({
@@ -356,7 +356,7 @@ describe('AiIndexDataReadService', () => {
 
       const result = await service.list();
 
-      expect(aiIndexService.list).toHaveBeenCalledWith('marketing', undefined);
+      expect(aiIndexService.list).toHaveBeenCalledWith('marketing');
       expect(filterReadableAiIndicesMock).toHaveBeenCalledWith({
         esClient,
         aiIndices: registry,
@@ -375,19 +375,6 @@ describe('AiIndexDataReadService', () => {
       );
     });
 
-    it('narrows the registry to the requested ids before probing', async () => {
-      aiIndexService.list.mockResolvedValue([registry[0]]);
-      filterReadableAiIndicesMock.mockResolvedValue([registry[0]]);
-
-      const result = await service.list(['readable', 'not-registered']);
-
-      expect(aiIndexService.list).toHaveBeenCalledWith('marketing', ['readable', 'not-registered']);
-      expect(filterReadableAiIndicesMock).toHaveBeenCalledWith(
-        expect.objectContaining({ aiIndices: [registry[0]] })
-      );
-      expect(result.map(({ id }) => id)).toEqual(['readable']);
-    });
-
     it('audit-logs failure and rethrows', async () => {
       aiIndexService.list.mockRejectedValue(new Error('boom'));
 
@@ -397,6 +384,56 @@ describe('AiIndexDataReadService', () => {
       expect(auditLogger.log).toHaveBeenCalledWith(
         expect.objectContaining({
           event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
+          error: { code: 'Error', message: 'boom' },
+        })
+      );
+    });
+  });
+
+  describe('getMany', () => {
+    const withId = (id: string): AiIndexItem => ({ ...aiIndex, id });
+    const found = ['readable', 'forbidden'].map(withId);
+
+    it('looks up the requested ids, keeps the readable ones and audit-logs a get of each', async () => {
+      aiIndexService.getMany.mockResolvedValue(found);
+      filterReadableAiIndicesMock.mockResolvedValue([found[0]]);
+
+      const result = await service.getMany(['readable', 'forbidden', 'not-registered']);
+
+      expect(aiIndexService.getMany).toHaveBeenCalledWith(
+        ['readable', 'forbidden', 'not-registered'],
+        'marketing'
+      );
+      expect(aiIndexService.list).not.toHaveBeenCalled();
+      expect(filterReadableAiIndicesMock).toHaveBeenCalledWith({
+        esClient,
+        aiIndices: found,
+        logger,
+      });
+      expect(result.map(({ id }) => id)).toEqual(['readable']);
+      expect(auditLogger.log).toHaveBeenCalledTimes(1);
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'User has accessed AI index [id=readable]',
+          event: expect.objectContaining({
+            action: 'ai_index_get',
+            type: ['access'],
+            outcome: 'success',
+          }),
+          kibana: { saved_object: { type: 'ai_index', id: 'readable' } },
+        })
+      );
+    });
+
+    it('audit-logs failure and rethrows', async () => {
+      aiIndexService.getMany.mockRejectedValue(new Error('boom'));
+
+      await expect(service.getMany(['readable'])).rejects.toThrow('boom');
+
+      expect(filterReadableAiIndicesMock).not.toHaveBeenCalled();
+      expect(auditLogger.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'ai_index_get', outcome: 'failure' }),
           error: { code: 'Error', message: 'boom' },
         })
       );

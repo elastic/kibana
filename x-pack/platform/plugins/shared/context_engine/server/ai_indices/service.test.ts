@@ -1858,33 +1858,33 @@ describe('AiIndexService', () => {
     });
   });
 
+  const fullWindowHits = (): SearchHitInput[] =>
+    Array.from({ length: MAX_AI_INDICES }, (_unused, index) => {
+      const id = `ai_index_${String(index).padStart(3, '0')}`;
+      return storedHit({ ...aiIndexDocument, id }, { id });
+    });
+
+  const createServiceWithManaged = ({
+    ensure,
+    managedIds = ['elastic'],
+    logger = loggingSystemMock.createLogger(),
+  }: {
+    ensure: jest.Mock;
+    managedIds?: string[];
+    logger?: ReturnType<typeof loggingSystemMock.createLogger>;
+  }) =>
+    new AiIndexService({
+      esClient,
+      logger,
+      managedBootstrap: {
+        isManaged: (id) => managedIds.includes(id),
+        getManagedIds: () => managedIds,
+        getRegistration: () => undefined,
+        ensure,
+      },
+    });
+
   describe('list', () => {
-    const fullWindowHits = (): SearchHitInput[] =>
-      Array.from({ length: MAX_AI_INDICES }, (_unused, index) => {
-        const id = `ai_index_${String(index).padStart(3, '0')}`;
-        return storedHit({ ...aiIndexDocument, id }, { id });
-      });
-
-    const createServiceWithManaged = ({
-      ensure,
-      managedIds = ['elastic'],
-      logger = loggingSystemMock.createLogger(),
-    }: {
-      ensure: jest.Mock;
-      managedIds?: string[];
-      logger?: ReturnType<typeof loggingSystemMock.createLogger>;
-    }) =>
-      new AiIndexService({
-        esClient,
-        logger,
-        managedBootstrap: {
-          isManaged: (id) => managedIds.includes(id),
-          getManagedIds: () => managedIds,
-          getRegistration: () => undefined,
-          ensure,
-        },
-      });
-
     it('returns AI indices mapped from search hits, in the order they came back', async () => {
       const billingDocument: AiIndexDocument = {
         ...aiIndexDocument,
@@ -2144,7 +2144,9 @@ describe('AiIndexService', () => {
         toHttpItem({ ...documentWithoutTraces, traces: [] }),
       ]);
     });
+  });
 
+  describe('getMany', () => {
     it('matches explicit ids in the requested space and uses _id only on legacy entries', async () => {
       const earlyDocument = { ...aiIndexDocument, id: 'a_early', space: 'marketing' };
       const lateDocument = { ...aiIndexDocument, id: 'z_late', space: 'marketing' };
@@ -2153,7 +2155,7 @@ describe('AiIndexService', () => {
         storedHit(lateDocument, { id: 'es-late' })
       );
 
-      await expect(service.list('marketing', ['z_late', 'a_early', 'z_late'])).resolves.toEqual([
+      await expect(service.getMany(['z_late', 'a_early', 'z_late'], 'marketing')).resolves.toEqual([
         toHttpItem(earlyDocument),
         toHttpItem(lateDocument),
       ]);
@@ -2183,7 +2185,7 @@ describe('AiIndexService', () => {
       const ensure = jest.fn();
       service = createServiceWithManaged({ ensure, managedIds: ['elastic'] });
 
-      await expect(service.list(DEFAULT_SPACE, [])).resolves.toEqual([]);
+      await expect(service.getMany([], DEFAULT_SPACE)).resolves.toEqual([]);
       expect(storageClient.search).not.toHaveBeenCalled();
       expect(ensure).not.toHaveBeenCalled();
     });
@@ -2203,7 +2205,7 @@ describe('AiIndexService', () => {
       );
       service = createServiceWithManaged({ ensure, managedIds: ['elastic', 'security'] });
 
-      await expect(service.list(DEFAULT_SPACE, ['z_user', 'security'])).resolves.toEqual([
+      await expect(service.getMany(['z_user', 'security'], DEFAULT_SPACE)).resolves.toEqual([
         toHttpItem(securityDocument),
         toHttpItem(userDocument),
       ]);
@@ -2228,12 +2230,12 @@ describe('AiIndexService', () => {
       mockSearchHits();
       service = createServiceWithManaged({ ensure, managedIds: ['elastic'] });
 
-      await expect(service.list(DEFAULT_SPACE, ['z_unknown'])).resolves.toEqual([]);
+      await expect(service.getMany(['z_unknown'], DEFAULT_SPACE)).resolves.toEqual([]);
       expect(ensure).not.toHaveBeenCalled();
       expect(storageClient.search).toHaveBeenCalledTimes(1);
     });
 
-    it('resolves more than one page of explicit ids without an extra managed lookup', async () => {
+    it('resolves more ids than the list window without an extra managed lookup', async () => {
       const windowHits = fullWindowHits();
       const elasticDocument = { ...aiIndexDocument, id: 'elastic', managed: true };
       const lateManagedDocument = { ...aiIndexDocument, id: 'z_managed', managed: true };
@@ -2246,7 +2248,7 @@ describe('AiIndexService', () => {
         managedIds: ['elastic', 'z_managed', 'unrequested_managed'],
       });
 
-      const items = await service.list(DEFAULT_SPACE, requestedIds);
+      const items = await service.getMany(requestedIds, DEFAULT_SPACE);
 
       expect(items).toHaveLength(MAX_AI_INDICES + 2);
       expect(ensure).toHaveBeenCalledTimes(1);
@@ -2255,6 +2257,26 @@ describe('AiIndexService', () => {
       for (const [request] of storageClient.search.mock.calls) {
         expect(request.size).toBe(MAX_AI_INDICES + 2);
       }
+    });
+
+    it('logs and continues when a requested managed AI index fails to bootstrap', async () => {
+      const okDocument: AiIndexDocument = { ...aiIndexDocument, id: 'ok', managed: true };
+      mockSearchHitsOnce();
+      mockSearchHitsOnce(storedHit(okDocument, { id: 'ok' }));
+      const logger = loggingSystemMock.createLogger();
+      const ensure = jest.fn().mockImplementation(async (id: string) => {
+        if (id === 'broken') {
+          throw new InvalidAiIndexDestError('dest is invalid');
+        }
+      });
+      service = createServiceWithManaged({ ensure, managedIds: ['ok', 'broken'], logger });
+
+      await expect(service.getMany(['ok', 'broken'], DEFAULT_SPACE)).resolves.toEqual([
+        toHttpItem(okDocument),
+      ]);
+      expect(ensure).toHaveBeenCalledWith('ok', DEFAULT_SPACE);
+      expect(ensure).toHaveBeenCalledWith('broken', DEFAULT_SPACE);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('broken'));
     });
   });
 
@@ -2561,7 +2583,7 @@ describe('AiIndexService', () => {
       await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([
         expect.objectContaining({ id: 'orders' }),
       ]);
-      await expect(service.list(DEFAULT_SPACE, ['orders'])).resolves.toEqual([
+      await expect(service.getMany(['orders'], DEFAULT_SPACE)).resolves.toEqual([
         expect.objectContaining({ id: 'orders' }),
       ]);
 

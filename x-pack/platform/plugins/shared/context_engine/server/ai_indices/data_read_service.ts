@@ -40,9 +40,11 @@ export interface AiIndexDataReadServiceApi {
   /**
    * The AI Indices registered in this space whose backing index the caller can read. An empty
    * backing index still counts. Left out when the caller cannot read it, or when the check itself
-   * failed. `ids` limits which entries are checked.
+   * failed.
    */
-  list(ids?: string[]): Promise<AiIndexItem[]>;
+  list(): Promise<AiIndexItem[]>;
+  /** The AI Indices among `ids` that the caller can read, by the same rule as `list`. Unknown ids are left out. */
+  getMany(ids: readonly string[]): Promise<AiIndexItem[]>;
   /** Hybrid search over the readable AI Indices in this space, scoped to `userId`. */
   search(request: SearchAiIndicesRequest): Promise<AiIndexSearchResult[]>;
 }
@@ -53,7 +55,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       esClient: ElasticsearchClient;
       spaceId: string;
       auditLogger: AuditLogger;
-      aiIndexService: Pick<AiIndexService, 'get' | 'list'>;
+      aiIndexService: Pick<AiIndexService, 'get' | 'getMany' | 'list'>;
       logger: Logger;
       isMemoryEnabled: () => Promise<boolean>;
     }
@@ -141,15 +143,31 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
     }
   }
 
-  async list(ids?: string[]): Promise<AiIndexItem[]> {
+  async list(): Promise<AiIndexItem[]> {
     const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
     try {
-      const aiIndices = await aiIndexService.list(spaceId, ids);
+      const aiIndices = await aiIndexService.list(spaceId);
       const readable = await filterReadableAiIndices({ esClient, aiIndices, logger });
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST }));
       return readable;
     } catch (error) {
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, error }));
+      throw error;
+    }
+  }
+
+  /** Audits a `get` of each AI index returned. */
+  async getMany(ids: readonly string[]): Promise<AiIndexItem[]> {
+    const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
+    try {
+      const aiIndices = await aiIndexService.getMany(ids, spaceId);
+      const readable = await filterReadableAiIndices({ esClient, aiIndices, logger });
+      for (const { id } of readable) {
+        auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id }));
+      }
+      return readable;
+    } catch (error) {
+      auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, error }));
       throw error;
     }
   }

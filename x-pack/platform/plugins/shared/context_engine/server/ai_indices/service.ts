@@ -759,45 +759,51 @@ export class AiIndexService {
     );
   }
 
-  async list(spaceId: string, aiIndexIds?: readonly string[]): Promise<AiIndexItem[]> {
-    if (aiIndexIds?.length === 0) {
-      return [];
-    }
-
-    const requestedIds = aiIndexIds && [...new Set(aiIndexIds)];
-    const items = await this.searchSpace(spaceId, requestedIds);
-    const managedIds = (this.managedBootstrap?.getManagedIds() ?? []).filter(
-      (id) => requestedIds === undefined || requestedIds.includes(id)
-    );
+  async list(spaceId: string): Promise<AiIndexItem[]> {
+    const query = createSpaceDslFilter(spaceId);
+    const items = await this.searchRegistry(query, MAX_AI_INDICES);
+    const managedIds = this.managedBootstrap?.getManagedIds() ?? [];
     if (managedIds.length === 0) {
       return items;
     }
 
-    const mayBeTruncated = requestedIds === undefined && items.length >= MAX_AI_INDICES;
-    const presentIds = mayBeTruncated
-      ? await this.findExistingManagedIds(managedIds, spaceId)
-      : new Set(items.map(({ id }) => id));
+    // A full window means `searchRegistry` may have cut off managed ids that sort past the cap, so
+    // their absence from it says nothing about whether they exist.
+    const presentIds =
+      items.length < MAX_AI_INDICES
+        ? new Set(items.map(({ id }) => id))
+        : await this.findExistingManagedIds(managedIds, spaceId);
     const missingManagedIds = managedIds.filter((id) => !presentIds.has(id));
     if (missingManagedIds.length === 0) {
       return items;
     }
 
-    // Bootstrap failures (e.g. an invalid managed dest) are isolated per id so
-    // that one broken managed entry doesn't hide the rest of the space's list.
-    await Promise.all(
-      missingManagedIds.map(async (id) => {
-        try {
-          await this.managedBootstrap?.ensure(id, spaceId);
-        } catch (error) {
-          this.logger.warn(
-            `Failed to bootstrap managed AI index '${id}' in space '${spaceId}': ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
-        }
-      })
+    await this.bootstrapManaged(missingManagedIds, spaceId);
+    return this.searchRegistry(query, MAX_AI_INDICES);
+  }
+
+  /**
+   * The AI indices of the space among `aiIndexIds`, sorted by id. Unknown ids are left out; managed
+   * ids without an entry yet are bootstrapped first.
+   */
+  async getMany(aiIndexIds: readonly string[], spaceId: string): Promise<AiIndexItem[]> {
+    const ids = [...new Set(aiIndexIds)];
+    if (ids.length === 0) {
+      return [];
+    }
+
+    const query = createAiIndexIdsDslFilter(spaceId, ids);
+    const items = await this.searchRegistry(query, ids.length);
+    const presentIds = new Set(items.map(({ id }) => id));
+    const missingManagedIds = ids.filter(
+      (id) => !presentIds.has(id) && this.managedBootstrap?.isManaged(id)
     );
-    return this.searchSpace(spaceId, requestedIds);
+    if (missingManagedIds.length === 0) {
+      return items;
+    }
+
+    await this.bootstrapManaged(missingManagedIds, spaceId);
+    return this.searchRegistry(query, ids.length);
   }
 
   /**
@@ -822,12 +828,33 @@ export class AiIndexService {
     }
   }
 
-  private async searchSpace(spaceId: string, ids?: string[]): Promise<AiIndexItem[]> {
+  // Bootstrap failures (e.g. an invalid managed dest) are isolated per id so that one broken managed
+  // entry doesn't hide the rest of the result.
+  private async bootstrapManaged(managedIds: readonly string[], spaceId: string): Promise<void> {
+    await Promise.all(
+      managedIds.map(async (id) => {
+        try {
+          await this.managedBootstrap?.ensure(id, spaceId);
+        } catch (error) {
+          this.logger.warn(
+            `Failed to bootstrap managed AI index '${id}' in space '${spaceId}': ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+        }
+      })
+    );
+  }
+
+  private async searchRegistry(
+    query: estypes.QueryDslQueryContainer,
+    size: number
+  ): Promise<AiIndexItem[]> {
     await this.ensureLegacyMigrated();
     const response = await this.storageClient.search({
-      size: ids?.length ?? MAX_AI_INDICES,
+      size,
       track_total_hits: false,
-      query: ids ? createAiIndexIdsDslFilter(spaceId, ids) : createSpaceDslFilter(spaceId),
+      query,
       // Pre-upgrade documents have no `id` to sort on and land at the end, where `_doc` keeps
       // their order stable rather than leaving it undefined under the `size` cap.
       sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],

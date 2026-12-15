@@ -300,6 +300,7 @@ describe('ai indices routes', () => {
       query: jest.fn(),
       describe: jest.fn(),
       export: jest.fn(),
+      getMany: jest.fn(),
       list: jest.fn(),
       search: jest.fn(),
     };

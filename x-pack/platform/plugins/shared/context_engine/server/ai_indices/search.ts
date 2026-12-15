@@ -28,7 +28,7 @@ export interface SearchAiIndicesRequest {
 
 export interface SearchAiIndicesParams extends SearchAiIndicesRequest {
   readonly esClient: ElasticsearchClient;
-  readonly aiIndexService: Pick<AiIndexService, 'list'>;
+  readonly aiIndexService: Pick<AiIndexService, 'getMany' | 'list'>;
   readonly logger: Logger;
   readonly spaceId: string;
 }
@@ -124,7 +124,10 @@ export const searchAiIndices = async ({
     return [];
   }
 
-  const registry = await aiIndexService.list(spaceId, aiIndexIds);
+  const registry =
+    aiIndexIds === undefined
+      ? await aiIndexService.list(spaceId)
+      : await aiIndexService.getMany(aiIndexIds, spaceId);
   const selected = registry.filter(({ dest }) => !isIndexPattern(dest.value));
   if (selected.length === 0) {
     return [];
