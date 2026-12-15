@@ -54,7 +54,9 @@ describe('InterceptsServerPlugin', () => {
         usageCollection: usageCollectionSetupMock,
       });
 
-      const routers = coreSetupMock.http.createRouter.mock.results.map(({ value }) => value);
+      const routers = coreSetupMock.http.createRouter.mock.results.map(
+        ({ value }) => value as ReturnType<typeof coreSetupMock.http.createRouter>
+      );
       const routes = routers.flatMap(({ get, post }) => [
         ...get.mock.calls.map(([{ path }]) => `GET ${path}`),
         ...post.mock.calls.map(([{ path }]) => `POST ${path}`),
