@@ -15,15 +15,17 @@ export {
   DEFAULT_CONVERSATION_ID,
   getExampleConversations,
   getTranscriptTurns,
-  isMultiTurnInput,
+  MAX_EXAMPLE_TURNS,
   isTranscript,
   DEFAULT_EVALUATOR_SCOPE,
   DEFAULT_TURN_SCORE_COMBINE,
   resolveExpected,
   resolveScopeConfig,
+  ranToCompletion,
   selectTurns,
   deriveScoreName,
   composeScopedScoreName,
+  MAX_SCORE_NAME_LENGTH,
   combineTurnValues,
 } from './src/multi_turn';
 export type { ResolvedScopeConfig, TurnValueCombine } from './src/multi_turn';

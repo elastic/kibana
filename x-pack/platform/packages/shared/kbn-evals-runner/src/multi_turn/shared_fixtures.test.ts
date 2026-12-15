@@ -93,13 +93,17 @@ describe('shared multi-turn fixtures', () => {
           defaultScope,
           config,
         });
-        expect(
+        const compose = () =>
           composeScopedScoreName({
             evaluatorName: testCase.evaluator_name,
             derivedName,
             scoreName: ('sub_score' in testCase && testCase.sub_score) || testCase.evaluator_name,
-          })
-        ).toBe(testCase.expected_name);
+          });
+        if ('expected_error' in testCase) {
+          expect(compose).toThrow(testCase.expected_error);
+          return;
+        }
+        expect(compose()).toBe(testCase.expected_name);
       }
     );
   });

@@ -327,7 +327,16 @@ export const MultiTurnEvaluationSubjectTurn = lazySchema(() =>
   z.object({
     turn_id: MultiTurnId,
     conversation_id: MultiTurnId,
-    trace_ids: z.array(EvaluationTraceId).min(1).max(20),
+    /**
+     * The traces Kibana reads for this turn. They decide what is graded; the optional `transcript` only adds turn statuses and context.
+     */
+    trace_ids: z
+      .array(EvaluationTraceId)
+      .min(1)
+      .max(50)
+      .describe(
+        'The traces Kibana reads for this turn. They decide what is graded; the optional `transcript` only adds turn statuses and context.'
+      ),
     /**
      * Reference data for this turn, such as its expected answer.
      */
@@ -341,7 +350,7 @@ export const MultiTurnEvaluationSubjectTurn = lazySchema(() =>
 export type MultiTurnEvaluationSubjectTurn = z.infer<typeof MultiTurnEvaluationSubjectTurn>;
 
 /**
- * A multi-turn conversation to grade: its turns in order, each with the traces recorded for it. The scope decides which turns each evaluator grades; when omitted, each evaluator grades at its default scope.
+ * A multi-turn conversation to grade: its turns in order, each with the traces recorded for it. A turn without a trace can't be graded, so clients leave it out. `scope` decides which turns each evaluator grades and applies to every evaluator in the request, so evaluators that need different scopes, such as a per-turn judge and a summed trace metric, go in separate requests; when omitted, each evaluator grades at its default scope. The optional `transcript` adds turn statuses, whether the run failed, and the conversation for judges that read it; `turns[].trace_ids` decide which traces are read.
  */
 export const MultiTurnEvaluationSubject = lazySchema(() =>
   z.object({

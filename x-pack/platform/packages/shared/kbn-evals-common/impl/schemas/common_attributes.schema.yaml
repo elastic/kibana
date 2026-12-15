@@ -426,9 +426,12 @@ components:
         trace_ids:
           type: array
           minItems: 1
-          maxItems: 20
+          maxItems: 50
           items:
             $ref: '#/components/schemas/EvaluationTraceId'
+          description: >-
+            The traces Kibana reads for this turn. They decide what is graded;
+            the optional `transcript` only adds turn statuses and context.
         reference_data:
           type: object
           additionalProperties: true
@@ -438,8 +441,14 @@ components:
       type: object
       description: >-
         A multi-turn conversation to grade: its turns in order, each with the
-        traces recorded for it. The scope decides which turns each evaluator
-        grades; when omitted, each evaluator grades at its default scope.
+        traces recorded for it. A turn without a trace can't be graded, so
+        clients leave it out. `scope` decides which turns each evaluator
+        grades and applies to every evaluator in the request, so evaluators
+        that need different scopes, such as a per-turn judge and a summed
+        trace metric, go in separate requests; when omitted, each evaluator
+        grades at its default scope. The optional `transcript` adds turn
+        statuses, whether the run failed, and the conversation for judges
+        that read it; `turns[].trace_ids` decide which traces are read.
       required:
         - mode
         - turns

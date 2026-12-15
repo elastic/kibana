@@ -4,55 +4,163 @@
     {
       "description": "final turn is the last turn of the last conversation",
       "transcript": "sessions_then_question",
-      "scope": { "scope": "final_turn" },
-      "expected_turn_ids": ["q1"]
+      "scope": {
+        "scope": "final_turn"
+      },
+      "expected_turn_ids": [
+        "q1"
+      ]
     },
     {
-      "description": "final turn skips a failed last turn",
+      "description": "final turn is unavailable when the last turn failed",
       "transcript": "failed_midway",
-      "scope": { "scope": "final_turn" },
-      "expected_turn_ids": ["t1"]
+      "scope": {
+        "scope": "final_turn"
+      },
+      "expected_turn_ids": []
+    },
+    {
+      "description": "final turn is unavailable when choosing the next message failed",
+      "transcript": "failed_choosing_next_message",
+      "scope": {
+        "scope": "final_turn"
+      },
+      "expected_turn_ids": []
+    },
+    {
+      "description": "final turn is graded when only the after-example hook failed",
+      "transcript": "failed_in_teardown",
+      "scope": {
+        "scope": "final_turn"
+      },
+      "expected_turn_ids": [
+        "t2"
+      ]
+    },
+    {
+      "description": "conversation is unavailable when the run failed",
+      "transcript": "failed_midway",
+      "scope": {
+        "scope": "conversation"
+      },
+      "expected_turn_ids": []
+    },
+    {
+      "description": "summed grades every turn that ran, even when the run failed",
+      "transcript": "failed_midway",
+      "scope": {
+        "scope": "summed"
+      },
+      "expected_turn_ids": [
+        "t1",
+        "t2"
+      ]
+    },
+    {
+      "description": "per turn grades every turn that ran, even when the run failed",
+      "transcript": "failed_midway",
+      "scope": {
+        "scope": "turn"
+      },
+      "expected_turn_ids": [
+        "t1",
+        "t2"
+      ]
+    },
+    {
+      "description": "per turn ignores repeated turn ids",
+      "transcript": "single_conversation",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "t3",
+          "t1",
+          "t3"
+        ]
+      },
+      "expected_turn_ids": [
+        "t1",
+        "t3"
+      ]
     },
     {
       "description": "summed grades every turn",
       "transcript": "single_conversation",
-      "scope": { "scope": "summed" },
-      "expected_turn_ids": ["t1", "t2", "t3"]
+      "scope": {
+        "scope": "summed"
+      },
+      "expected_turn_ids": [
+        "t1",
+        "t2",
+        "t3"
+      ]
     },
     {
       "description": "conversation grades every turn across conversations",
       "transcript": "sessions_then_question",
-      "scope": { "scope": "conversation" },
-      "expected_turn_ids": ["s1-t1", "q1"]
+      "scope": {
+        "scope": "conversation"
+      },
+      "expected_turn_ids": [
+        "s1-t1",
+        "q1"
+      ]
     },
     {
       "description": "per turn grades every turn",
       "transcript": "single_conversation",
-      "scope": { "scope": "turn" },
-      "expected_turn_ids": ["t1", "t2", "t3"]
+      "scope": {
+        "scope": "turn"
+      },
+      "expected_turn_ids": [
+        "t1",
+        "t2",
+        "t3"
+      ]
     },
     {
       "description": "per turn with a chosen list keeps transcript order",
       "transcript": "single_conversation",
-      "scope": { "scope": "turn", "turn_ids": ["t3", "t1"] },
-      "expected_turn_ids": ["t1", "t3"]
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "t3",
+          "t1"
+        ]
+      },
+      "expected_turn_ids": [
+        "t1",
+        "t3"
+      ]
     },
     {
       "description": "a chosen turn missing from the transcript is an error",
       "transcript": "failed_midway",
-      "scope": { "scope": "turn", "turn_ids": ["t1", "t9"] },
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "t1",
+          "t9"
+        ]
+      },
       "expected_error": "Turns not found in the transcript: t9"
     },
     {
       "description": "no override uses the evaluator's default scope",
       "transcript": "single_conversation",
       "default_scope": "summed",
-      "expected_turn_ids": ["t1", "t2", "t3"]
+      "expected_turn_ids": [
+        "t1",
+        "t2",
+        "t3"
+      ]
     },
     {
       "description": "no override and no default grades the final turn",
       "transcript": "single_conversation",
-      "expected_turn_ids": ["t3"]
+      "expected_turn_ids": [
+        "t3"
+      ]
     }
   ]
 }

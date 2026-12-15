@@ -75,7 +75,7 @@ export const MultiTurnSeedingData = lazySchema(() =>
 export type MultiTurnSeedingData = z.infer<typeof MultiTurnSeedingData>;
 
 /**
- * Input of a multi-turn example. Set either `turns` (one conversation) or `conversations` (several, such as earlier sessions followed by a final question), not both.
+ * Input of a multi-turn example. Set either `turns` (one conversation) or `conversations` (several, such as earlier sessions followed by a final question), not both. Every conversation has at least one turn, and an example has at most 200 turns in total.
  */
 export const MultiTurnExampleInput = lazySchema(() =>
   z
@@ -164,13 +164,13 @@ export const TranscriptTurn = lazySchema(() =>
       .optional()
       .describe('Tool calls and other steps the agent took during the turn.'),
     /**
-     * Trace ids recorded for the turn. A turn resumed after a prompt can span several traces.
+     * Trace ids recorded for the turn. A turn resumed after a prompt can span several traces. Only 32-character hex OpenTelemetry trace ids can be graded through the evaluation API; a custom target may record others for reference.
      */
     trace_ids: z
       .array(z.string().min(1).max(256))
       .max(50)
       .describe(
-        'Trace ids recorded for the turn. A turn resumed after a prompt can span several traces.'
+        'Trace ids recorded for the turn. A turn resumed after a prompt can span several traces. Only 32-character hex OpenTelemetry trace ids can be graded through the evaluation API; a custom target may record others for reference.'
       ),
     status: TranscriptTurnStatus,
     started_at: z.string().max(64).optional(),
@@ -226,7 +226,7 @@ export const TranscriptFailure = lazySchema(() =>
 export type TranscriptFailure = z.infer<typeof TranscriptFailure>;
 
 /**
- * The result of running a multi-turn example: every conversation and turn in order, each turn with its own trace ids, plus any failure. The turns completed before a failure are kept.
+ * The result of running a multi-turn example: every conversation and turn in order, each turn with its own trace ids, plus any failure. The turns completed before a failure are kept. An example runs at most 200 turns in total, the most an evaluation subject accepts.
  */
 export const Transcript = lazySchema(() =>
   z.object({

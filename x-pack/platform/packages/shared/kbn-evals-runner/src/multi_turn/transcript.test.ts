@@ -5,12 +5,7 @@
  * 2.0.
  */
 
-import {
-  DEFAULT_CONVERSATION_ID,
-  getExampleConversations,
-  isMultiTurnInput,
-  isTranscript,
-} from './transcript';
+import { DEFAULT_CONVERSATION_ID, getExampleConversations, isTranscript } from './transcript';
 
 describe('getExampleConversations', () => {
   it('wraps input.turns in one default conversation', () => {
@@ -29,6 +24,24 @@ describe('getExampleConversations', () => {
     expect(() => getExampleConversations({})).toThrow('needs input.turns');
   });
 
+  it('rejects conversations without turns', () => {
+    expect(() => getExampleConversations({ turns: [] })).toThrow(
+      'Conversation "default" has no turns'
+    );
+  });
+
+  it('rejects examples with more turns than the evaluation subject accepts', () => {
+    const turns = Array.from({ length: 101 }, (_, index) => ({ id: `t${index}`, message: 'hi' }));
+    expect(() =>
+      getExampleConversations({
+        conversations: [
+          { id: 'c1', turns },
+          { id: 'c2', turns: turns.map((turn) => ({ ...turn, id: `c2-${turn.id}` })) },
+        ],
+      })
+    ).toThrow('202 turns, more than the 200 allowed');
+  });
+
   it('rejects turn ids repeated across conversations', () => {
     expect(() =>
       getExampleConversations({
@@ -41,18 +54,13 @@ describe('getExampleConversations', () => {
   });
 });
 
-describe('isMultiTurnInput', () => {
-  it('detects multi-turn inputs', () => {
-    expect(isMultiTurnInput({ turns: [] })).toBe(true);
-    expect(isMultiTurnInput({ conversations: [] })).toBe(true);
-    expect(isMultiTurnInput({ question: 'hi' })).toBe(false);
-    expect(isMultiTurnInput('hi')).toBe(false);
-  });
-});
-
 describe('isTranscript', () => {
   it('detects transcripts', () => {
     expect(isTranscript({ conversations: [{ id: 'c1', turns: [] }] })).toBe(true);
+    expect(isTranscript({ conversations: [], failure: { phase: 'setup', message: 'boom' } })).toBe(
+      true
+    );
+    expect(isTranscript({ conversations: [] })).toBe(false);
     expect(isTranscript({ conversations: [{ turns: [] }] })).toBe(false);
     expect(isTranscript({ messages: [] })).toBe(false);
     expect(isTranscript(null)).toBe(false);

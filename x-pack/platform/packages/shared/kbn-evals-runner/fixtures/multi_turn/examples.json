@@ -16,44 +16,88 @@
           },
           {
             "id": "question",
-            "turns": [{ "id": "q1", "message": "Who works on checkout?" }]
+            "turns": [
+              {
+                "id": "q1",
+                "message": "Who works on checkout?"
+              }
+            ]
           }
         ],
         "seeding_data": {
           "history_ref": "checkout/initial-history.json",
-          "turns": [{ "id": "q1", "history_ref": "checkout/ownership-change.json" }]
+          "turns": [
+            {
+              "id": "q1",
+              "history_ref": "checkout/ownership-change.json"
+            }
+          ]
         }
       },
       "output": {
         "expected": "Ana works on checkout.",
-        "rubrics": ["Uses the name the user gave in the earlier session"],
-        "turns": [{ "id": "q1", "expected": "Ana" }]
+        "rubrics": [
+          "Uses the name the user gave in the earlier session"
+        ],
+        "turns": [
+          {
+            "id": "q1",
+            "expected": "Ana"
+          }
+        ]
       }
     },
     "single_conversation": {
       "input": {
         "turns": [
-          { "id": "t1", "message": "What is Elasticsearch?", "reference_reply": "A search engine." },
-          { "id": "t2", "message": "Who makes it?", "reference_reply": "Elastic." },
-          { "id": "t3", "message": "Is it open source?" }
+          {
+            "id": "t1",
+            "message": "What is Elasticsearch?",
+            "reference_reply": "A search engine."
+          },
+          {
+            "id": "t2",
+            "message": "Who makes it?",
+            "reference_reply": "Elastic."
+          },
+          {
+            "id": "t3",
+            "message": "Is it open source?"
+          }
         ]
       },
       "output": {
         "expected": "Elasticsearch is a search engine made by Elastic and is available under open licenses.",
         "turns": [
-          { "id": "t1", "expected": "A distributed search and analytics engine." },
-          { "id": "t2", "expected": "Elastic." }
+          {
+            "id": "t1",
+            "expected": "A distributed search and analytics engine."
+          },
+          {
+            "id": "t2",
+            "expected": "Elastic."
+          }
         ]
       }
     },
     "legacy_output": {
       "input": {
         "turns": [
-          { "id": "t1", "message": "Create a rule." },
-          { "id": "t2", "message": "Yes, go ahead." }
+          {
+            "id": "t1",
+            "message": "Create a rule."
+          },
+          {
+            "id": "t2",
+            "message": "Yes, go ahead."
+          }
         ]
       },
-      "output": { "criteria": ["Creates the rule after confirmation"] }
+      "output": {
+        "criteria": [
+          "Creates the rule after confirmation"
+        ]
+      }
     }
   },
   "transcripts": {
@@ -69,7 +113,9 @@
               "conversation_id": "session-1",
               "message": "My name is Ana and I work on checkout.",
               "reply": "Nice to meet you, Ana!",
-              "trace_ids": ["0af7651916cd43dd8448eb211c80319c"],
+              "trace_ids": [
+                "0af7651916cd43dd8448eb211c80319c"
+              ],
               "status": "completed"
             }
           ]
@@ -84,7 +130,9 @@
               "conversation_id": "question",
               "message": "Who works on checkout?",
               "reply": "Ana works on checkout.",
-              "trace_ids": ["1bf7651916cd43dd8448eb211c80319d"],
+              "trace_ids": [
+                "1bf7651916cd43dd8448eb211c80319d"
+              ],
               "status": "completed"
             }
           ]
@@ -102,7 +150,9 @@
               "conversation_id": "default",
               "message": "What is Elasticsearch?",
               "reply": "A distributed search engine.",
-              "trace_ids": ["2cf7651916cd43dd8448eb211c80319e"],
+              "trace_ids": [
+                "2cf7651916cd43dd8448eb211c80319e"
+              ],
               "status": "completed"
             },
             {
@@ -111,7 +161,10 @@
               "conversation_id": "default",
               "message": "Who makes it?",
               "reply": "Elastic.",
-              "trace_ids": ["3df7651916cd43dd8448eb211c80319f", "4ef7651916cd43dd8448eb211c8031a0"],
+              "trace_ids": [
+                "3df7651916cd43dd8448eb211c80319f",
+                "4ef7651916cd43dd8448eb211c8031a0"
+              ],
               "status": "completed"
             },
             {
@@ -120,7 +173,9 @@
               "conversation_id": "default",
               "message": "Is it open source?",
               "reply": "Yes, under several licenses.",
-              "trace_ids": ["5ff7651916cd43dd8448eb211c8031a1"],
+              "trace_ids": [
+                "5ff7651916cd43dd8448eb211c8031a1"
+              ],
               "status": "completed"
             }
           ]
@@ -138,7 +193,9 @@
               "conversation_id": "default",
               "message": "What is Elasticsearch?",
               "reply": "A distributed search engine.",
-              "trace_ids": ["2cf7651916cd43dd8448eb211c80319e"],
+              "trace_ids": [
+                "2cf7651916cd43dd8448eb211c80319e"
+              ],
               "status": "completed"
             },
             {
@@ -157,6 +214,77 @@
         "message": "Request failed with status 502",
         "conversation_id": "default",
         "turn_id": "t2"
+      }
+    },
+    "failed_choosing_next_message": {
+      "conversations": [
+        {
+          "id": "default",
+          "turns": [
+            {
+              "id": "t1",
+              "index": 0,
+              "conversation_id": "default",
+              "message": "message t1",
+              "reply": "reply t1",
+              "trace_ids": [
+                "1af7651916cd43dd8448eb211c80319c"
+              ],
+              "status": "completed"
+            },
+            {
+              "id": "t2",
+              "index": 1,
+              "conversation_id": "default",
+              "message": "message t2",
+              "reply": "reply t2",
+              "trace_ids": [
+                "2af7651916cd43dd8448eb211c80319c"
+              ],
+              "status": "completed"
+            }
+          ]
+        }
+      ],
+      "failure": {
+        "phase": "next_message",
+        "message": "The user policy threw",
+        "conversation_id": "default"
+      }
+    },
+    "failed_in_teardown": {
+      "conversations": [
+        {
+          "id": "default",
+          "turns": [
+            {
+              "id": "t1",
+              "index": 0,
+              "conversation_id": "default",
+              "message": "message t1",
+              "reply": "reply t1",
+              "trace_ids": [
+                "1af7651916cd43dd8448eb211c80319c"
+              ],
+              "status": "completed"
+            },
+            {
+              "id": "t2",
+              "index": 1,
+              "conversation_id": "default",
+              "message": "message t2",
+              "reply": "reply t2",
+              "trace_ids": [
+                "2af7651916cd43dd8448eb211c80319c"
+              ],
+              "status": "completed"
+            }
+          ]
+        }
+      ],
+      "failure": {
+        "phase": "teardown",
+        "message": "Cleanup failed"
       }
     }
   }

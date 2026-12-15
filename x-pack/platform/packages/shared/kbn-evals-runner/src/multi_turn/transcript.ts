@@ -18,14 +18,14 @@ export const DEFAULT_CONVERSATION_ID = 'default';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Whether an example input uses the multi-turn fields (`turns` or `conversations`). */
-export const isMultiTurnInput = (input: unknown): input is MultiTurnExampleInput =>
-  isRecord(input) && (Array.isArray(input.turns) || Array.isArray(input.conversations));
+/** Most turns one example runs across all its conversations, matching the evaluation subject. */
+export const MAX_EXAMPLE_TURNS = 200;
 
 /**
  * Returns the conversations of a multi-turn example in order. `input.turns` becomes one
- * conversation with id `default`. Throws when both or neither field is set, or when a turn
- * id repeats across conversations.
+ * conversation with id `default`. Throws when both or neither field is set, when a
+ * conversation has no turns, when a turn id repeats across conversations, or when the
+ * example has more than {@link MAX_EXAMPLE_TURNS} turns in total.
  */
 export const getExampleConversations = (
   input: MultiTurnExampleInput
@@ -48,6 +48,9 @@ export const getExampleConversations = (
       throw new Error(`Conversation id "${conversation.id}" is used more than once`);
     }
     seenConversationIds.add(conversation.id);
+    if (conversation.turns.length === 0) {
+      throw new Error(`Conversation "${conversation.id}" has no turns`);
+    }
     for (const turn of conversation.turns) {
       if (seenTurnIds.has(turn.id)) {
         throw new Error(`Turn id "${turn.id}" is used more than once`);
@@ -55,13 +58,22 @@ export const getExampleConversations = (
       seenTurnIds.add(turn.id);
     }
   }
+  if (seenTurnIds.size > MAX_EXAMPLE_TURNS) {
+    throw new Error(
+      `A multi-turn example has ${seenTurnIds.size} turns, more than the ${MAX_EXAMPLE_TURNS} allowed`
+    );
+  }
   return resolved;
 };
 
-/** Whether a task output is a multi-turn transcript. */
+/**
+ * Whether a task output is a multi-turn transcript: a `conversations` array of `{ id, turns }`
+ * that is non-empty, or empty with a recorded `failure` (a run that failed during setup).
+ */
 export const isTranscript = (value: unknown): value is Transcript =>
   isRecord(value) &&
   Array.isArray(value.conversations) &&
+  (value.conversations.length > 0 || isRecord(value.failure)) &&
   value.conversations.every(
     (conversation) =>
       isRecord(conversation) &&

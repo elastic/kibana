@@ -39,14 +39,35 @@ export const resolveScopeConfig = ({
 }): ResolvedScopeConfig => {
   const scope = override?.scope ?? defaultScope ?? DEFAULT_EVALUATOR_SCOPE;
   const combine = override?.combine ?? DEFAULT_TURN_SCORE_COMBINE;
-  const turnIds = scope === 'turn' ? override?.turn_ids : undefined;
-  return { scope, combine, ...(turnIds?.length ? { turnIds } : {}) };
+  // Sorted and deduplicated, so one selection always has one score name.
+  const turnIds =
+    scope === 'turn' && override?.turn_ids?.length
+      ? [...new Set(override.turn_ids)].sort()
+      : undefined;
+  return { scope, combine, ...(turnIds ? { turnIds } : {}) };
 };
 
 /**
- * Returns the turns an evaluator grades. The final turn is the last completed turn of the
- * example, or the last turn when none completed. Throws when a chosen turn id is not in the
- * transcript.
+ * Whether the run reached the end of the example: no failure other than in the after-example
+ * hook, and a completed last turn.
+ */
+export const ranToCompletion = (transcript: Transcript): boolean => {
+  const { failure } = transcript;
+  const lastTurn = getTranscriptTurns(transcript).at(-1);
+  return (!failure || failure.phase === 'teardown') && lastTurn?.status === 'completed';
+};
+
+/**
+ * Returns the turns an evaluator grades.
+ *
+ * - `final_turn`: the last turn, only when the run reached it and it completed.
+ * - `conversation`: every turn, only when the run reached the end.
+ * - `summed`: every turn that ran, so a failed run still reports what it cost.
+ * - `turn`: every turn that ran, or the chosen ones.
+ *
+ * A failed run yields no turns for the first two, so its score is unavailable rather than
+ * graded against an earlier turn or a truncated conversation. Throws when a chosen turn id is
+ * not in the transcript.
  */
 export const selectTurns = (
   transcript: Transcript,
@@ -54,12 +75,11 @@ export const selectTurns = (
 ): TranscriptTurn[] => {
   const turns = getTranscriptTurns(transcript);
   switch (scope) {
-    case 'final_turn': {
-      const finalTurn = turns.findLast(({ status }) => status === 'completed') ?? turns.at(-1);
-      return finalTurn ? [finalTurn] : [];
-    }
-    case 'summed':
+    case 'final_turn':
+      return ranToCompletion(transcript) ? turns.slice(-1) : [];
     case 'conversation':
+      return ranToCompletion(transcript) ? turns : [];
+    case 'summed':
       return turns;
     case 'turn': {
       if (!turnIds) {

@@ -9,7 +9,7 @@ export {
   DEFAULT_CONVERSATION_ID,
   getExampleConversations,
   getTranscriptTurns,
-  isMultiTurnInput,
+  MAX_EXAMPLE_TURNS,
   isTranscript,
 } from './transcript';
 export {
@@ -17,9 +17,10 @@ export {
   DEFAULT_TURN_SCORE_COMBINE,
   resolveExpected,
   resolveScopeConfig,
+  ranToCompletion,
   selectTurns,
 } from './scope';
 export type { ResolvedScopeConfig } from './scope';
-export { deriveScoreName, composeScopedScoreName } from './naming';
+export { deriveScoreName, composeScopedScoreName, MAX_SCORE_NAME_LENGTH } from './naming';
 export { combineTurnValues } from './combine';
 export type { TurnValueCombine } from './combine';
