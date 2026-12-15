@@ -105,18 +105,20 @@ const getOutcome = ({
   if (!related) {
     return { kind: 'no_relation' };
   }
-  const windowMinutes = JOIN_SETTINGS.window_minutes[related.relation];
-  const { relation, via, minutes_apart: minutesApart } = related;
-  // A candidate once only the fan-in cap is lifted: the cap alone left it out.
-  if (uncapped.candidates.some(({ event_id: id }) => id === other.group_hash)) {
+  // A candidate once only the fan-in cap is lifted: the cap alone left it out. Name the relation
+  // it blocked, which `related` may not be when a stronger relation is only outside its window.
+  const capped = uncapped.candidates.find(({ event_id: id }) => id === other.group_hash);
+  if (capped) {
     return {
       kind: 'over_fan_in',
-      relation,
-      via,
-      minutes_apart: minutesApart,
+      relation: capped.relation,
+      via: capped.via,
+      minutes_apart: capped.minutes_apart,
       max_fan_in: JOIN_SETTINGS.max_shared_dependency_fan_in,
     };
   }
+  const windowMinutes = JOIN_SETTINGS.window_minutes[related.relation];
+  const { relation, via, minutes_apart: minutesApart } = related;
   return {
     kind: 'outside_window',
     relation,

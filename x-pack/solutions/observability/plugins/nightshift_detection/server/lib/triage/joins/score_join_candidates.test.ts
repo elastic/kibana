@@ -322,6 +322,18 @@ describe('scoreJoinCandidates', () => {
       expect(joined({ signal: signalFor(), openEvents: [event] })).toEqual([]);
     });
 
+    it('reports the most recent source-wide member when several match', () => {
+      const event = eventOf('a', [
+        sourceMember({ last_seen: minutesAgo(50) }),
+        sourceMember({ last_seen: minutesAgo(2) }),
+      ]);
+      const [candidate] = scoreJoinCandidates({
+        signal: signalFor(),
+        openEvents: [event],
+      }).candidates;
+      expect(candidate).toMatchObject({ relation: 'source_wide_event', minutes_apart: 2 });
+    });
+
     it('drops a stale source-wide match and keeps a same entity match on the same event', () => {
       const event = eventOf('a', [
         sourceMember({ last_seen: minutesAgo(90) }),

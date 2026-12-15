@@ -293,7 +293,8 @@ const getCandidate = ({
     .sort(
       (a, b) =>
         JOIN_RELATION_SCORE[b.match.relation] - JOIN_RELATION_SCORE[a.match.relation] ||
-        compareText(a.match.via, b.match.via)
+        compareText(a.match.via, b.match.via) ||
+        a.minutesApart - b.minutesApart
     );
   if (!best) {
     return undefined;
