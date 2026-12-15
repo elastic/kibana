@@ -209,3 +209,17 @@ describe('transformMapOut', () => {
     `);
   });
 });
+
+describe('settings', () => {
+  test('should return snake_case settings for stored camelCase settings', () => {
+    expect(
+      transformMapAttributesOut(
+        {
+          title: 'my map',
+          mapStateJSON: '{"settings":{"autoFitToDataBounds":true,"hideLayerControl":true}}',
+        },
+        () => undefined
+      ).settings
+    ).toEqual({ auto_fit_to_data_bounds: true, hide_layer_control: true });
+  });
+});

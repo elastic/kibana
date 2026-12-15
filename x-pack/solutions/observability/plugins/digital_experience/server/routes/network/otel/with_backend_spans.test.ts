@@ -8,7 +8,7 @@
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { HttpRequestGroup, SampleRequest } from '../../../../common/types/network';
 import { createTracedEsClientMock } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
-import { withBackendSpans } from './with_backend_spans';
+import { onCluster, withBackendSpans } from './with_backend_spans';
 
 const sample = (traceId: string): SampleRequest => ({
   traceId,
@@ -166,5 +166,77 @@ describe('withBackendSpans', () => {
     await expect(run(requests)).resolves.toBe(requests);
     expect(client.search).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('no saved objects'));
+  });
+  it("looks for a remote sample's trace in its own cluster's backend indices", async () => {
+    const { client, run } = setup();
+    client.search
+      .mockResolvedValueOnce(counts({ trace1: 2 }))
+      .mockResolvedValueOnce(counts({ trace2: 4 }));
+    const [local, remote] = await run([
+      group('/local', sample('trace1')),
+      group('/remote', { ...sample('trace2'), cluster: 'eu-west' }),
+    ]);
+    expect(client.search).toHaveBeenCalledTimes(2);
+    const indices = client.search.mock.calls.map(
+      ([request]) => (request as { index: string }).index
+    );
+    expect(indices).toEqual([
+      'traces-apm*,traces-*.otel-*',
+      'eu-west:traces-apm*,eu-west:traces-*.otel-*',
+    ]);
+    expect(local.slowestRequest).toMatchObject({ backendSpanCount: 2 });
+    expect(remote.slowestRequest).toMatchObject({
+      backendSpanCount: 4,
+      traceIndices: 'eu-west:traces-apm*,eu-west:traces-*.otel-*',
+    });
+  });
+
+  it('does not count a remote sample whose cluster the indices exclude, nor search every index', async () => {
+    const { client, getBackendIndices, run } = setup();
+    getBackendIndices.mockResolvedValue('traces-apm*,-eu-*:*');
+    client.search.mockResolvedValueOnce(counts({ trace1: 2 }));
+
+    const [local, remote] = await run([
+      group('/local', sample('trace1')),
+      group('/remote', { ...sample('trace2'), cluster: 'eu-west' }),
+    ]);
+
+    expect(client.search).toHaveBeenCalledTimes(1);
+    expect(client.search.mock.calls[0][0]).toMatchObject({ index: 'traces-apm*,-eu-*:*' });
+    expect(local.slowestRequest).toMatchObject({ backendSpanCount: 2 });
+    expect(remote.slowestRequest?.backendSpanCount).toBeNull();
+  });
+});
+
+describe('onCluster', () => {
+  it('prefixes local patterns, keeps exclusions after the alias, and leaves out other clusters', () => {
+    expect(
+      onCluster('traces-apm*, -traces-old,other:traces-*,eu-west:logs-*,*:metrics-*', 'eu-west')
+    ).toBe('eu-west:traces-apm*,eu-west:-traces-old,eu-west:logs-*,eu-west:metrics-*');
+  });
+
+  it('keeps the patterns of a cluster pattern that names the cluster', () => {
+    expect(onCluster('eu-*:traces-apm*,us-*:traces-apm*,eu-*:-traces-old', 'eu-west')).toBe(
+      'eu-west:traces-apm*,eu-west:-traces-old'
+    );
+  });
+
+  it('drops the exclusion of another cluster', () => {
+    expect(onCluster('traces-apm*,-us-east:*', 'eu-west')).toBe('eu-west:traces-apm*');
+  });
+
+  it('reads nothing on a cluster that a cluster exclusion names', () => {
+    expect(onCluster('traces-apm*,-eu-west:*', 'eu-west')).toBe('');
+    expect(onCluster('*:traces-apm*,-eu-*:*', 'eu-west')).toBe('');
+  });
+
+  it('keeps an index exclusion on a cluster pattern that names the cluster', () => {
+    expect(onCluster('traces-apm*,-eu-*:traces-old', 'eu-west')).toBe(
+      'eu-west:traces-apm*,eu-west:-traces-old'
+    );
+  });
+
+  it('reads nothing when only exclusions are left on the cluster', () => {
+    expect(onCluster('us-east:traces-apm*,-traces-old', 'eu-west')).toBe('');
   });
 });

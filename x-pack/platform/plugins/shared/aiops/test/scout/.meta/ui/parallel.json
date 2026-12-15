@@ -1,5 +1,5 @@
 {
-  "sha1": "04e5adc6bae70e7356c02a68a3941d906052e0d4",
+  "sha1": "80ab64d95c27e8e2072f80efbfc46216a796affc",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,8 +16,8 @@
       }
     },
     {
-      "id": "07311552c2f3cdf-240df13758b3d9b",
-      "title": "change point chart attached from the dashboard adds a change point chart and shows empty and no-change-point states",
+      "id": "07311552c2f3cdf-0b73fd1dab45a19",
+      "title": "change point chart attached from the dashboard when ES|QL is disabled adds a change point chart and shows empty and no-change-point states",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -25,8 +25,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/aiops/test/scout/ui/parallel_tests/change_point_chart_from_dashboard.spec.ts",
-        "line": 22,
-        "column": 35
+        "line": 24,
+        "column": 25
       }
     },
     {
@@ -41,6 +41,20 @@
         "file": "x-pack/platform/plugins/shared/aiops/test/scout/ui/parallel_tests/change_point_chart_from_ml_app.spec.ts",
         "line": 22,
         "column": 35
+      }
+    },
+    {
+      "id": "662f562a2658ccb-b51d12de90c46ad",
+      "title": "ES|QL change point panels on dashboard previews and adds Charts and Table panels from Dashboard, then edits the chart panel in place",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/aiops/test/scout/ui/parallel_tests/esql_change_point_panel_from_dashboard.spec.ts",
+        "line": 23,
+        "column": 23
       }
     },
     {

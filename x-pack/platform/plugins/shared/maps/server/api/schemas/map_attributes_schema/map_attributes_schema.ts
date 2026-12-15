@@ -12,6 +12,7 @@ import { querySchema, timeRangeSchema } from '@kbn/es-query-server';
 import { refreshIntervalSchema } from '@kbn/data-service-server';
 import { layersSchema } from '../layer_schemas';
 import { settingsSchema } from './settings_schema';
+import { zoomSchema } from '../zoom_schema';
 
 export const mapCenterSchema = lazySchema(() =>
   z
@@ -59,7 +60,7 @@ export const mapAttributesSchema = lazySchema(() =>
       settings: settingsSchema.optional(),
       timeFilters: timeRangeSchema.optional(),
       title: z.string(),
-      zoom: z.number().min(0).max(24).optional(),
+      zoom: zoomSchema.optional(),
     })
     .strict()
 );

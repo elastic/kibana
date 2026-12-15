@@ -63,6 +63,9 @@ export function transformMapAttributesIn(mapState: MapAttributes): {
   const mapStateJSON = getJSONString(
     {
       ...mapState,
+      ...(mapState.settings
+        ? { settings: convertSnakeCasedKeysToCamelCase(mapState.settings) }
+        : {}),
       ...(mapState.adHocDataViews
         ? {
             adHocDataViews: mapState.adHocDataViews.map((asCodeDataView) =>

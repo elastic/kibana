@@ -14,9 +14,7 @@ export const config: PluginConfigDescriptor<SearchBoostConfigType> = {
   schema: configSchema,
 };
 
-export const plugin: PluginInitializer<void, void, SearchBoostSetupDependencies> = async (
-  initializerContext
-) => {
+export const plugin: PluginInitializer<void, void, SearchBoostSetupDependencies> = async () => {
   const { SearchBoostPlugin } = await import('./plugin');
-  return new SearchBoostPlugin(initializerContext);
+  return new SearchBoostPlugin();
 };

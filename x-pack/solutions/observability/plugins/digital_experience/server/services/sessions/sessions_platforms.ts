@@ -26,6 +26,7 @@ import { toMobileSessionDocuments } from './mobile_summary_documents';
 import {
   MOBILE_REBUILD_HOURS,
   mobileSessionEvents,
+  mobileSessionRequestDurationQuery,
   mobileSessionSummaryQuery,
 } from './mobile_summary_queries';
 import { sessionsIndexTemplate, type SessionsIndex } from './sessions_index';
@@ -36,6 +37,7 @@ import {
   type CompanionQueryOf,
   type SessionEvents,
   type SummaryQueryOf,
+  type SupplementQueryOf,
 } from './summary_queries';
 
 /**
@@ -123,13 +125,14 @@ export interface PlacedDocument {
 /**
  * Summaries a platform writes next to its sessions' from the same batch, into weekly indices of
  * their own, which enabling creates and retention and a new version drop as they do the sessions'.
- * Each runs a summary query of its own per batch, beside the sessions'.
+ * Each runs a summary query of its own per batch, beside the sessions', and its documents can take
+ * what they share with their session from the batch's session rows.
  */
 export interface SessionsCompanion extends SessionsIndex {
   /** Names the companion in logs, e.g. `crash_groups`. */
   name: string;
   summaryQuery: CompanionQueryOf;
-  toPlacedDocuments: (rows: EsqlRow[]) => PlacedDocument[];
+  toPlacedDocuments: (rows: EsqlRow[], sessionRows: EsqlRow[]) => PlacedDocument[];
 }
 
 /** A companion of documents of type `T`, which `placementOf` keys and dates. */
@@ -138,12 +141,15 @@ export const sessionsCompanion = <T extends object>({
   placementOf,
   ...companion
 }: Omit<SessionsCompanion, 'toPlacedDocuments'> & {
-  toDocuments: (rows: EsqlRow[]) => T[];
+  toDocuments: (rows: EsqlRow[], sessionRows: EsqlRow[]) => T[];
   placementOf: (document: T) => BulkPlacement;
 }): SessionsCompanion => ({
   ...companion,
-  toPlacedDocuments: (rows) =>
-    toDocuments(rows).map((document) => ({ document, placement: placementOf(document) })),
+  toPlacedDocuments: (rows, sessionRows) =>
+    toDocuments(rows, sessionRows).map((document) => ({
+      document,
+      placement: placementOf(document),
+    })),
 });
 
 /**
@@ -172,6 +178,13 @@ export interface SessionsPlatform extends SessionsIndex {
   version: number;
   events: SessionEvents;
   summaryQuery: SummaryQueryOf;
+  /**
+   * Queries with at most one row per session, by `service` and `session`, whose other columns join
+   * the summary query's rows before `toDocuments`: for what one pass over the events can't count,
+   * such as each request once. Read for the sessions the summary query returned. None for most
+   * platforms.
+   */
+  supplementQueries?: readonly SupplementQueryOf[];
   toDocuments: (rows: EsqlRow[]) => SummaryDocument[];
   taskType: string;
   taskId: string;
@@ -232,6 +245,7 @@ export const MOBILE_SESSIONS_PLATFORM: SessionsPlatform = {
   indexTemplate: mobileSessionsIndexTemplate,
   events: mobileSessionEvents,
   summaryQuery: mobileSessionSummaryQuery,
+  supplementQueries: [mobileSessionRequestDurationQuery],
   toDocuments: toMobileSessionDocuments,
   taskType: MOBILE_SESSIONS_TASK_TYPE,
   taskId: MOBILE_SESSIONS_TASK_ID,

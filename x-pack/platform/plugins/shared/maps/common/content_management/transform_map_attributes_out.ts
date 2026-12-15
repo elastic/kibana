@@ -9,12 +9,14 @@ import type { SavedObjectReference } from '@kbn/core/server';
 import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import type { DataViewSpec } from '@kbn/data-views-types';
 import type { TimeRange } from '@kbn/es-query';
-import type { MapAttributes, StoredLayer, StoredMapAttributes } from '../../server';
+import type { MapAttributes, MapSettings, StoredLayer, StoredMapAttributes } from '../../server';
+import type { MaybeLegacyCamelCased } from './types';
 import { injectReferences } from '../migrations/references';
 import { mapStateKeys, uiStateKeys } from './stored_map_attributes';
 import type { StoredRefreshInterval } from '../../server/saved_objects/types';
 import { transformLayersOut } from './transform_layers_out';
 import { transformAdhocDataViewOut } from './adhoc_data_view_transforms';
+import { transformSettingsOut } from './transform_settings_out';
 
 export function transformMapAttributesOut(
   storedMapAttributes: StoredMapAttributes,
@@ -42,17 +44,19 @@ function parseLayerListJSON(layerListJSON?: string) {
 
 function parseMapStateJSON(mapStateJSON?: string) {
   const parsedMapState = parseJSON<{ [key: string]: unknown }>({}, mapStateJSON);
-  const { refreshConfig, timeFilters, adHocDataViews, filters, ...rest } = dropUnknownKeys(
-    parsedMapState,
-    mapStateKeys
-  ) as Partial<Omit<MapAttributes, 'adHocDataViews'>> & {
-    refreshConfig: StoredRefreshInterval;
-    filters?: unknown[];
-    adHocDataViews?: DataViewSpec[];
-  };
+  const { refreshConfig, timeFilters, adHocDataViews, filters, settings, ...rest } =
+    dropUnknownKeys(parsedMapState, mapStateKeys) as Partial<
+      Omit<MapAttributes, 'adHocDataViews' | 'settings'>
+    > & {
+      refreshConfig: StoredRefreshInterval;
+      filters?: unknown[];
+      settings?: MaybeLegacyCamelCased<MapSettings>;
+      adHocDataViews?: DataViewSpec[];
+    };
   return {
     ...rest,
     ...(filters ? { filters: fromStoredFilters(filters) } : {}),
+    ...(settings ? { settings: transformSettingsOut(settings) } : {}),
     ...(refreshConfig
       ? { refreshInterval: { pause: refreshConfig.isPaused, value: refreshConfig.interval } }
       : {}),
