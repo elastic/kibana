@@ -9,6 +9,7 @@ import React from 'react';
 import { configure, render, screen, waitFor } from '@testing-library/react';
 import baseUserEvent from '@testing-library/user-event';
 import { MAX_FILTER_VALUES } from '@kbn/entity-inventory-plugin/common';
+import type { Query } from '@kbn/es-query';
 import { AttributeFilter } from './attribute_filter';
 import { useAttributeValues } from '../hooks/use_attribute_values';
 
@@ -34,7 +35,7 @@ const hookResult = (
   ...overrides,
 });
 
-const renderAttributeFilter = (selected: string[] = []) =>
+const renderAttributeFilter = (selected: string[] = [], query?: Query) =>
   render(
     <AttributeFilter
       attribute="os.type"
@@ -42,6 +43,7 @@ const renderAttributeFilter = (selected: string[] = []) =>
       types={['host']}
       filters={{}}
       timeRange={{ from: 'now-15m', to: 'now' }}
+      query={query}
       selected={selected}
       onChange={jest.fn()}
     />
@@ -66,6 +68,15 @@ describe('AttributeFilter', () => {
       timeRange: { from: 'now-15m', to: 'now' },
       search: '',
     });
+  });
+
+  it('asks for the values that match the query of the search bar', () => {
+    mockUseAttributeValues.mockReturnValue(hookResult());
+    const query = { language: 'kuery', query: 'host.name: web*' };
+
+    renderAttributeFilter([], query);
+
+    expect(mockUseAttributeValues).toHaveBeenCalledWith(expect.objectContaining({ query }));
   });
 
   it('asks for the values that match the text typed in the search, once the typing pauses', async () => {

@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import type { TimeRange } from '@kbn/es-query';
+import type { Query, TimeRange } from '@kbn/es-query';
 import { MAX_FILTER_VALUES } from '@kbn/entity-inventory-plugin/common';
 import { useDebouncedValue } from '@kbn/react-hooks';
 import { ENTITY_INVENTORY_EBT_ELEMENTS } from '../../../ebt_constants';
@@ -28,6 +28,7 @@ interface AttributeFilterProps {
   types: string[];
   filters: Record<string, string[]>;
   timeRange: TimeRange;
+  query?: Query;
   selected: string[];
   onChange: (selected: string[]) => void;
 }
@@ -38,6 +39,7 @@ export function AttributeFilter({
   types,
   filters,
   timeRange,
+  query,
   selected,
   onChange,
 }: AttributeFilterProps) {
@@ -60,6 +62,7 @@ export function AttributeFilter({
     selected,
     timeRange,
     search: isSearchEmpty ? '' : search,
+    query,
   });
   const isSearchPending = canSearchOnServer && !isSearchEmpty && searchText !== search;
   const isBusy = isLoading || isSearchPending;

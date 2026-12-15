@@ -19,8 +19,9 @@ import { EntityInventoryPageFilterControls } from './page_filter_controls';
 jest.mock('../../context/entity_types_context', () => ({
   useEntityTypes: () => ({ data: mockTypes, loading: false }),
 }));
+const mockUseAttributeValues = jest.fn();
 jest.mock('../hooks/use_attribute_values', () => ({
-  useAttributeValues: () => ({ values: ['one', 'two'], invalidSelections: [], isLoading: false }),
+  useAttributeValues: (params: unknown) => mockUseAttributeValues(params),
 }));
 
 // Reads the data view like the search bar does, from the same shared selection.
@@ -50,6 +51,15 @@ const renderControls = (entityCategory: EntityInventoryEntityCategory, initialEn
 };
 
 describe('EntityInventoryPageFilterControls', () => {
+  beforeEach(() => {
+    mockUseAttributeValues.mockReset();
+    mockUseAttributeValues.mockReturnValue({
+      values: ['one', 'two'],
+      invalidSelections: [],
+      isLoading: false,
+    });
+  });
+
   it('shows the category filter on the all resources page', () => {
     renderControls('all');
 
@@ -74,6 +84,23 @@ describe('EntityInventoryPageFilterControls', () => {
 
     expect(screen.getByTestId('entityInventoryCategoryFilter')).toHaveTextContent('Kubernetes');
     expect(screen.getByTestId('entityInventoryTypeFilter')).toBeInTheDocument();
+  });
+
+  describe('the query of the search bar', () => {
+    const lastQuery = () =>
+      mockUseAttributeValues.mock.calls[mockUseAttributeValues.mock.calls.length - 1][0].query;
+
+    it('narrows the values of the dropdowns', () => {
+      renderControls('hosts', "/hosts?_a=(query:(language:kuery,query:'os.type: linux'))");
+
+      expect(lastQuery()).toEqual({ language: 'kuery', query: 'os.type: linux' });
+    });
+
+    it('is an empty query when the search bar has none', () => {
+      renderControls('hosts', '/hosts');
+
+      expect(lastQuery()).toEqual({ language: 'kuery', query: '' });
+    });
   });
 
   describe('a stale selection in the URL', () => {

@@ -11,7 +11,7 @@ import { EntityInventoryFilterControls } from './entity_inventory_filter_control
 import { useEntityTypes } from '../../context/entity_types_context';
 
 export function EntityInventoryPageFilterControls() {
-  const { entityCategory, dateRange, filterControls, setFilterControls } =
+  const { entityCategory, dateRange, query, filterControls, setFilterControls } =
     useEntityInventorySearch();
   const { data: types, loading, error } = useEntityTypes();
   const pageCategory = entityCategory === 'all' ? undefined : entityCategory;
@@ -23,6 +23,7 @@ export function EntityInventoryPageFilterControls() {
       error={error}
       pageCategory={pageCategory}
       timeRange={dateRange}
+      query={query}
       selection={filterControls}
       onSelectionChange={setFilterControls}
     />

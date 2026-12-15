@@ -11,7 +11,7 @@ import { EuiButtonEmpty, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import type { EbtClickAttrsWithoutAction } from '@kbn/ebt-click';
 import type { InventoryType } from '@kbn/entity-inventory-plugin/common';
-import type { TimeRange } from '@kbn/es-query';
+import type { Query, TimeRange } from '@kbn/es-query';
 import {
   ENTITY_INVENTORY_EBT_ACTIONS,
   ENTITY_INVENTORY_EBT_DETAILS,
@@ -39,6 +39,7 @@ interface EntityInventoryFilterControlsProps {
   error?: Error;
   pageCategory?: string;
   timeRange: TimeRange;
+  query?: Query;
   selection: FilterControlsSelection;
   onSelectionChange: (selection: FilterControlsSelection) => void;
 }
@@ -72,6 +73,7 @@ export function EntityInventoryFilterControls({
   error,
   pageCategory,
   timeRange,
+  query,
   selection: currentSelection,
   onSelectionChange,
 }: EntityInventoryFilterControlsProps) {
@@ -193,6 +195,7 @@ export function EntityInventoryFilterControls({
                 types={typeIds}
                 filters={omit(selection.attributes, name)}
                 timeRange={timeRange}
+                query={query}
                 selected={selection.attributes[name] ?? NO_SELECTION}
                 onChange={(values) => updateAttribute(name, values)}
               />

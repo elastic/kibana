@@ -420,6 +420,83 @@ describe('useAttributeValues', () => {
     });
   });
 
+  describe('with a search bar query', () => {
+    const kql = { language: 'kuery', query: 'host.name: web*' };
+
+    it.each([
+      ['a KQL query', kql],
+      ['a Lucene query', { language: 'lucene', query: 'host.name:web*' }],
+    ])('sends %s with the request', async (_label, query) => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({ ...params, query });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(lastBody().query).toEqual(query);
+    });
+
+    it('sends no query when there is none', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({ ...params, query: undefined });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(lastBody()).not.toHaveProperty('query');
+    });
+
+    it('loads the values again when the query changes', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+      const { result, rerender } = render({ ...params, query: kql });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      rerender({ ...params, query: { ...kql, query: 'host.name: db*' } });
+
+      await waitFor(() => expect(mockGetFilterValues).toHaveBeenCalledTimes(2));
+      expect(lastBody().query).toEqual({ language: 'kuery', query: 'host.name: db*' });
+    });
+
+    it('does not load the values again for the same query with other spaces around it', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+      const { result, rerender } = render({ ...params, query: kql });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      rerender({ ...params, query: { ...kql, query: ` ${kql.query} ` } });
+
+      expect(mockGetFilterValues).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads the values again when the query is cleared', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+      const { result, rerender } = render({ ...params, query: kql });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      rerender({ ...params, query: { language: 'kuery', query: '' } });
+
+      await waitFor(() => expect(mockGetFilterValues).toHaveBeenCalledTimes(2));
+      expect(lastBody()).not.toHaveProperty('query');
+    });
+
+    it('reports a selection that the query leaves out as invalid', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux']));
+
+      const { result } = render({ ...params, query: kql, selected: ['linux', 'windows'] });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.invalidSelections).toEqual(['windows']);
+    });
+
+    it('sends the query together with the search when the server handles the search', async () => {
+      mockGetFilterValues.mockImplementation(async (body: { search?: string }) =>
+        body.search ? response(['linux']) : response(['linux', 'windows'], { truncated: true })
+      );
+
+      const { result } = render({ ...params, search: 'lin', query: kql });
+      await waitFor(() => expect(result.current.values).toEqual(['linux']));
+
+      expect(lastBody()).toMatchObject({ search: 'lin', query: kql });
+    });
+  });
+
   describe('with a search', () => {
     const complete = () => mockGetFilterValues.mockResolvedValue(response(['linux', 'windows']));
 
