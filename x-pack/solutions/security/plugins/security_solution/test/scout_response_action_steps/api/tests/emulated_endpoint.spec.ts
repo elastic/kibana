@@ -186,4 +186,33 @@ apiTest.describe('response action step fixtures', { tag: ['@local-stateful-class
       }
     }
   );
+
+  apiTest(
+    'findActionIdsSince: finds an action no case recorded, for the worker teardown',
+    async ({ apiClient, esClient, kbnClient, config, responseActionSteps: env }) => {
+      const [, hostB] = env.hosts;
+      // Created outside any workflow, so the workflows client never records its id: only the
+      // teardown's lookup by time and host can find it (the suite's final check shows it is gone).
+      const actionId = await isolate(apiClient, env, [hostB.agentId], 'unrecorded action');
+
+      const found = await findActionIdsSince(
+        env.systemEs,
+        [...env.hosts.map(({ agentId }) => agentId), env.otherSpaceHost.agentId],
+        env.startedAt
+      );
+      expect(found).toContain(actionId);
+      expect(
+        await findActionIdsSince(env.systemEs, [hostB.agentId], new Date().toISOString())
+      ).not.toContain(actionId);
+
+      await respondToAction({
+        esClient,
+        kbnClient,
+        config,
+        spaceId: env.spaceId,
+        actionId,
+        outcomes: { [hostB.agentId]: 'failure' },
+      });
+    }
+  );
 });
