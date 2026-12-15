@@ -248,6 +248,10 @@ export const NO_ITEMS_FOUND = i18n.translate('xpack.searchBoost.noItemsFound', {
   defaultMessage: 'No items found',
 });
 
+export const EDIT_LABEL = i18n.translate('xpack.searchBoost.actions.edit', {
+  defaultMessage: 'Edit',
+});
+
 export const DUPLICATE_LABEL = i18n.translate('xpack.searchBoost.actions.duplicate', {
   defaultMessage: 'Duplicate',
 });
@@ -297,6 +301,14 @@ export const PROFILE_FILTER_LABEL = i18n.translate('xpack.searchBoost.rules.prof
 
 export const DEFAULT_RULE_BADGE = i18n.translate('xpack.searchBoost.rules.defaultBadge', {
   defaultMessage: 'Default',
+});
+
+export const EDIT_RULE_LABEL = i18n.translate('xpack.searchBoost.rules.editRule', {
+  defaultMessage: 'Edit rule',
+});
+
+export const EDIT_PROFILE_LABEL = i18n.translate('xpack.searchBoost.profiles.editProfile', {
+  defaultMessage: 'Edit profile',
 });
 
 export const RULE_COLUMNS = {
@@ -854,6 +866,71 @@ export const getDeleteProfileUnconfirmedRulesDescription = (name: string, count:
     defaultMessage:
       '{count, plural, one {A boost rule started using "{name}" after you confirmed, so nothing was deleted.} other {# boost rules started using "{name}" after you confirmed, so nothing was deleted.}} Delete the profile again to review the rules that use it.',
     values: { name, count },
+  });
+
+export const SAVED_TOAST_TEXT = i18n.translate('xpack.searchBoost.save.successToastText', {
+  defaultMessage:
+    'Changes take effect as resources are provisioned, which can take a while for larger projects.',
+});
+
+export const getProfileSavedToast = (name: string): string =>
+  i18n.translate('xpack.searchBoost.saveProfile.successToast', {
+    defaultMessage: 'Saved boost profile "{name}"',
+    values: { name },
+  });
+
+export const getRuleCreatedToast = (name: string): string =>
+  i18n.translate('xpack.searchBoost.createRule.successToast', {
+    defaultMessage: 'Created boost rule "{name}"',
+    values: { name },
+  });
+
+export const getRuleSavedToast = (name: string): string =>
+  i18n.translate('xpack.searchBoost.saveRule.successToast', {
+    defaultMessage: 'Saved boost rule "{name}"',
+    values: { name },
+  });
+
+export const CREATE_PROFILE_ERROR_TOAST = i18n.translate(
+  'xpack.searchBoost.createProfile.errorToast',
+  { defaultMessage: 'Unable to create boost profile' }
+);
+
+export const SAVE_PROFILE_ERROR_TOAST = i18n.translate('xpack.searchBoost.saveProfile.errorToast', {
+  defaultMessage: 'Unable to save boost profile',
+});
+
+export const CREATE_RULE_ERROR_TOAST = i18n.translate('xpack.searchBoost.createRule.errorToast', {
+  defaultMessage: 'Unable to create boost rule',
+});
+
+export const SAVE_RULE_ERROR_TOAST = i18n.translate('xpack.searchBoost.saveRule.errorToast', {
+  defaultMessage: 'Unable to save boost rule',
+});
+
+export const getCreateProfileErrorDescription = (name: string): string =>
+  i18n.translate('xpack.searchBoost.createProfile.errorDescription', {
+    defaultMessage: 'An error prevented the boost profile "{name}" from being created.',
+    values: { name },
+  });
+
+export const getSaveProfileErrorDescription = (name: string): string =>
+  i18n.translate('xpack.searchBoost.saveProfile.errorDescription', {
+    defaultMessage:
+      'An error prevented the changes to the boost profile "{name}" from being saved.',
+    values: { name },
+  });
+
+export const getCreateRuleErrorDescription = (name: string): string =>
+  i18n.translate('xpack.searchBoost.createRule.errorDescription', {
+    defaultMessage: 'An error prevented the boost rule "{name}" from being created.',
+    values: { name },
+  });
+
+export const getSaveRuleErrorDescription = (name: string): string =>
+  i18n.translate('xpack.searchBoost.saveRule.errorDescription', {
+    defaultMessage: 'An error prevented the changes to the boost rule "{name}" from being saved.',
+    values: { name },
   });
 
 export const UNCONFIRMED_RULE_REASON = i18n.translate(

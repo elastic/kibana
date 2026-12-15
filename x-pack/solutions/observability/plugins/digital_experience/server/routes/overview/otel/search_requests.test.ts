@@ -5,12 +5,14 @@
  * 2.0.
  */
 
+import { LOCAL_INDICES } from '../../../../common/indices';
 import { logsSearch } from './search_requests';
 
 /** The runtime field of the page filter, which reads the route of a page and then its URL. */
 const PAGE_FIELD = 'digital_experience_filter_pageUrl';
 
 const PARAMS = {
+  indices: LOCAL_INDICES,
   serviceName: 'shop',
   start: 0,
   end: 60 * 60 * 1000,
@@ -53,6 +55,15 @@ describe('logsSearch', () => {
     expect(logsSearch(PARAMS).query?.bool?.filter).toContainEqual({
       terms: { event_name: ['browser.navigation_timing', 'browser.web_vital', 'exception'] },
     });
+  });
+
+  it('only scans navigation timings when summaries supply vitals and dimension pickers', () => {
+    const request = logsSearch({ ...PARAMS, withWebVitals: false, onlyPageOptions: true });
+    expect(request.query?.bool?.filter).toContainEqual({
+      term: { event_name: 'browser.navigation_timing' },
+    });
+    expect(request.aggs).toHaveProperty('pageUrlOptions');
+    expect(request.aggs).not.toHaveProperty('osOptions');
   });
 
   it('counts page loads by the navigation timing event, so soft navigations do not inflate them', () => {

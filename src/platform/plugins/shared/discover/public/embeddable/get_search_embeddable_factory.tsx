@@ -445,7 +445,12 @@ export const getSearchEmbeddableFactory = ({
             ? (draftSelectedTabId ?? selectedTabId)
             : selectedTabId;
           const isSelectedTabDeletedForDisplay = isTabDeleted(selectedTabIdForDisplay, tabs);
-          const hasPendingInlineTabChanges = isInlineEditing && isInlineEditDirty;
+          const inlineEditing = {
+            isActive: isInlineEditing,
+            hasPendingChanges: isInlineEditing && isInlineEditDirty,
+            onApply: inlineEditingApi.applyInlineTabSelection,
+            onCancel: inlineEditingApi.cancelInlineTabSelection,
+          };
 
           const dataView = useMemo(() => dataViews?.[0], [dataViews]);
 
@@ -461,12 +466,7 @@ export const getSearchEmbeddableFactory = ({
                 canShowDashboardWriteControls={Boolean(
                   discoverServices.capabilities.dashboard_v2?.showWriteControls
                 )}
-                inlineEditing={{
-                  hasPendingChanges: hasPendingInlineTabChanges,
-                  isActive: isInlineEditing,
-                  onApply: inlineEditingApi.applyInlineTabSelection,
-                  onCancel: inlineEditingApi.cancelInlineTabSelection,
-                }}
+                inlineEditing={inlineEditing}
               />
             );
           }
@@ -478,12 +478,7 @@ export const getSearchEmbeddableFactory = ({
                 canShowDashboardWriteControls={Boolean(
                   discoverServices.capabilities.dashboard_v2?.showWriteControls
                 )}
-                inlineEditing={{
-                  hasPendingChanges: hasPendingInlineTabChanges,
-                  isActive: isInlineEditing,
-                  onApply: inlineEditingApi.applyInlineTabSelection,
-                  onCancel: inlineEditingApi.cancelInlineTabSelection,
-                }}
+                inlineEditing={inlineEditing}
                 isByReference={Boolean(savedObjectId$.getValue())}
                 onEditInDiscover={editApi?.onEdit}
               />
@@ -493,15 +488,7 @@ export const getSearchEmbeddableFactory = ({
           if (searchError) {
             return isInlineEditing ? (
               <KibanaRenderContextProvider {...discoverServices.core}>
-                <SavedSearchEmbeddableBase
-                  inlineEditing={{
-                    hasPendingChanges: hasPendingInlineTabChanges,
-                    isActive: isInlineEditing,
-                    onApply: inlineEditingApi.applyInlineTabSelection,
-                    onCancel: inlineEditingApi.cancelInlineTabSelection,
-                  }}
-                  isLoading={false}
-                >
+                <SavedSearchEmbeddableBase inlineEditing={inlineEditing} isLoading={false}>
                   <div style={{ height: '100%' }} data-test-subj="discoverEmbeddableErrorCallout">
                     <PresentationPanelError error={searchError} />
                   </div>
@@ -518,20 +505,18 @@ export const getSearchEmbeddableFactory = ({
                   scopedEBTManager={scopedEbtManager}
                 >
                   {renderAsFieldStatsTable ? (
-                    <SearchEmbeddablFieldStatsTableComponent
-                      api={{
-                        ...api,
-                        fetchContext$,
-                        viewMode$,
-                      }}
-                      dataView={dataView!}
-                      onAddFilter={
-                        isEsqlMode(savedSearch) || !enableFilters || disableTriggers
-                          ? undefined
-                          : addFilter
-                      }
-                      stateManager={searchEmbeddable.stateManager}
-                    />
+                    <SavedSearchEmbeddableBase inlineEditing={inlineEditing} isLoading={false}>
+                      <SearchEmbeddablFieldStatsTableComponent
+                        api={{ ...api, fetchContext$, viewMode$ }}
+                        dataView={dataView}
+                        onAddFilter={
+                          isEsqlMode(savedSearch) || !enableFilters || disableTriggers
+                            ? undefined
+                            : addFilter
+                        }
+                        stateManager={searchEmbeddable.stateManager}
+                      />
+                    </SavedSearchEmbeddableBase>
                   ) : (
                     <CellActionsProvider
                       getTriggerCompatibleActions={
@@ -562,12 +547,7 @@ export const getSearchEmbeddableFactory = ({
                         setExpandedDoc={
                           enableDocumentViewer && !disableTriggers ? setExpandedDoc : undefined
                         }
-                        inlineEditing={{
-                          isActive: isInlineEditing,
-                          hasPendingChanges: hasPendingInlineTabChanges,
-                          onApply: inlineEditingApi.applyInlineTabSelection,
-                          onCancel: inlineEditingApi.cancelInlineTabSelection,
-                        }}
+                        inlineEditing={inlineEditing}
                         stateManager={searchEmbeddable.stateManager}
                         updateTableSettings={searchEmbeddable.updateTableSettings}
                       />

@@ -95,13 +95,25 @@ function redactAuthorizationHeaders(text: string): string {
 }
 
 /**
+ * The userinfo of a URL (`https://user:password@host`), which is how the test runners pass
+ * credentials in `TEST_ES_URL` and `TEST_KIBANA_URL`. It runs to the last `@` of the authority,
+ * because a password may contain one, and stops at a quote so that a later `@` in the same
+ * unspaced JSON is not mistaken for the end of it.
+ */
+const URL_USERINFO_RE = /(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/?#"'`]*@/gi;
+
+function redactUrlCredentials(text: string): string {
+  return text.replace(URL_USERINFO_RE, '$1<redacted>@');
+}
+
+/**
  * Redacts emails, sensitive hostnames (e.g. *.found.no, *.elastic.co, *.qa.elastic.cloud) and
  * credentials from text posted to public GitHub issues.
  */
 export function redactSensitiveGithubFailureText(text: string): string {
   // Credentials go first: the email pattern can otherwise consume the header name along with an
   // `@elastic.co` username, leaving the rest of the credential with nothing left to match on.
-  let out = redactAuthorizationHeaders(text);
+  let out = redactUrlCredentials(redactAuthorizationHeaders(text));
   out = out.replace(/\bconsole\.qa\.cld\.elstc\.co\b/g, '<redacted>');
   for (const suffix of REDACT_HOST_SUFFIXES) {
     out = redactHostnameSuffix(out, suffix);

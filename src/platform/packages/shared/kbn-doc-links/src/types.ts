@@ -339,6 +339,7 @@ export interface DocLinks {
   };
   readonly server: {
     readonly protocol: string;
+    readonly permissionsPolicy: string;
     readonly publicBaseUrl: string;
     readonly troubleshootServerNotReady: string;
   };
@@ -435,6 +436,7 @@ export interface DocLinks {
     readonly queryESQLExamples: string;
     readonly queryESQLApproximateResults: string;
     readonly queryESQLMultiValueControls: string;
+    readonly queryESQLVariableControls: string;
     readonly queryESQLMvIntersects: string;
     readonly queryESQLViews: string;
   };

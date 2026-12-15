@@ -8,8 +8,8 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewPercentile } from '../../../../common/overview_filters';
-import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import { runEsql } from '../../../lib/esql';
 import {
   crossingEdgesCondition,
@@ -23,6 +23,8 @@ import { summariesScopeQuery, type SummariesScope } from './summary_filters';
 export interface SessionsKpisParams extends SummariesScope {
   /** The percentile of the load time. */
   percentile: OverviewPercentile;
+  /** The index expressions the summaries are read from. */
+  indices: DigitalExperienceIndices;
 }
 
 /** The counts each sampled session scales up, by the summary field they add up. */
@@ -71,7 +73,8 @@ export const sessionsKpisQuery = ({
   start,
   end,
   percentile,
-}: Pick<SessionsKpisParams, 'start' | 'end' | 'percentile'>): ComposerQuery => {
+  indices,
+}: Pick<SessionsKpisParams, 'start' | 'end' | 'percentile' | 'indices'>): ComposerQuery => {
   const counts = (where = '') =>
     COUNT_FIELDS.map(
       ([name, field]) => `${where ? 'crossing_' : ''}${name} = SUM(${field} * weight)${where}`
@@ -83,7 +86,7 @@ export const sessionsKpisQuery = ({
   const crossing = ' WHERE is_crossing';
   return esql(
     [
-      `FROM ${SESSIONS_INDEX_PATTERN}`,
+      `FROM ${indices.browserSessions}`,
       `| EVAL weight = 1 / TO_DOUBLE(session.sampling_rate),
        has_error = js_error_count >= 1 OR http_failed_request_count >= 1,
        is_crossing = ${crossingEdgesCondition(start, end)}`,
@@ -141,34 +144,23 @@ const toRow = (row: SessionsKpisEsqlRow | undefined): SessionsKpisRow => {
   };
 };
 
-/**
- * The KPIs of both periods from the session summaries, or `undefined` when they can't answer: the
- * user can't read them, neither period has a session, as when sessions are not enabled (yet), or
- * the sessions crossing either period's edges hold too much of a count (`withinEdgeShare`), and the
- * events have to.
- */
-export const getSessionsKpis = async (
+/** A covered period with zero sessions is distinct from an unavailable or inaccurate period. */
+export const getSessionPeriodKpis = async (
   esClient: TracedElasticsearchClient,
-  params: SessionsKpisParams,
-  previousPeriod: Pick<SessionsKpisParams, 'start' | 'end'>
-): Promise<{ current: SessionsKpisRow; previous: SessionsKpisRow } | undefined> => {
+  params: SessionsKpisParams
+): Promise<SessionsKpisRow | undefined> => {
   try {
-    const [current, previous] = await Promise.all(
-      [params, { ...params, ...previousPeriod }].map(async (period) => {
-        const [row] = await runEsql<SessionsKpisEsqlRow>(
-          esClient,
-          OVERVIEW_SESSIONS_KPIS_SPAN_NAME,
-          sessionsKpisQuery(period),
-          summariesScopeQuery(period)
-        );
-        return toRow(row);
-      })
+    const [row] = await runEsql<SessionsKpisEsqlRow>(
+      esClient,
+      OVERVIEW_SESSIONS_KPIS_SPAN_NAME,
+      sessionsKpisQuery(params),
+      summariesScopeQuery(params)
     );
-    const hasSessions = current.recorded_sessions > 0 || previous.recorded_sessions > 0;
-    return hasSessions &&
-      [current, previous].every(({ edge_counts: edges }) => withinEdgeShare(edges))
-      ? { current, previous }
-      : undefined;
+    if (row?.recorded_sessions == null) {
+      return undefined;
+    }
+    const result = toRow(row);
+    return withinEdgeShare(result.edge_counts) ? result : undefined;
   } catch (error) {
     // The KPI route asks for the Overview's privileges, not the read of the summaries.
     if (isResponseError(error) && error.statusCode === 403) {
@@ -176,4 +168,24 @@ export const getSessionsKpis = async (
     }
     throw error;
   }
+};
+
+/** A null previous period means missing history, not a measured zero. */
+export const getSessionsKpis = async (
+  esClient: TracedElasticsearchClient,
+  params: SessionsKpisParams,
+  previousPeriod: Pick<SessionsKpisParams, 'start' | 'end'> | null
+): Promise<{ current: SessionsKpisRow; previous: SessionsKpisRow | null } | undefined> => {
+  const [current, previous] = await Promise.all([
+    getSessionPeriodKpis(esClient, params),
+    previousPeriod ? getSessionPeriodKpis(esClient, { ...params, ...previousPeriod }) : null,
+  ]);
+  if (
+    !current ||
+    previous === undefined ||
+    (!current.recorded_sessions && !previous?.recorded_sessions)
+  ) {
+    return undefined;
+  }
+  return { current, previous };
 };

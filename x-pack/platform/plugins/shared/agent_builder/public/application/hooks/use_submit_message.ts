@@ -45,7 +45,7 @@ export const useSubmitMessage = () => {
     mutationFn: (id: string) => conversationsService.create({ agentId: id }),
     onSuccess: (created) => {
       queryClient.setQueryData(queryKeys.conversations.byId(created.id), created);
-      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.lists });
     },
     onError: (error) => addErrorToast({ title: formatAgentBuilderErrorMessage(error) }),
   });

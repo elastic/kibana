@@ -7,6 +7,7 @@
 
 import { useMutation, useQueryClient } from '@kbn/react-query';
 import { useConversationContext } from '../context/conversation/conversation_context';
+import { invalidateParentThreads } from '../context/conversation/use_conversation_actions';
 import { useConversationId } from '../context/conversation/use_conversation_id';
 import { flattenAttachments } from '../context/conversation/flatten_attachments';
 import { queryKeys } from '../query_keys';
@@ -39,7 +40,8 @@ export const useSendUserMessage = () => {
     },
     onSuccess: (conversation) => {
       queryClient.setQueryData(queryKeys.conversations.byId(conversation.id), conversation);
-      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.lists });
+      invalidateParentThreads(queryClient, conversation);
       resetAttachments?.();
     },
   });
