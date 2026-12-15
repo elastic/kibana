@@ -307,10 +307,12 @@ export const planRunSettings = (
   }
 
   // Custom that starts from another tier than the stored one carries that tier's depth, as
-  // saving the tier first and customizing it afterwards does.
+  // saving the tier first and customizing it afterwards does. Without a stored budget the
+  // settings are the AI index's own, depth included, and are left alone.
   if (
     budget === 'custom' &&
     body.based_on !== undefined &&
+    runAutomations.budget !== undefined &&
     body.based_on !== storedTierOf(current) &&
     dreaming &&
     dreamingSetUp

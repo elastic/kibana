@@ -273,6 +273,29 @@ describe('planRunSettings', () => {
       });
     });
 
+    it('leaves the depth of an AI index without a stored budget alone, whatever tier Custom is based on', () => {
+      const unbudgeted = aiIndexOf({
+        dreaming: {
+          ...normalDreaming,
+          maintenance: {
+            enabled: true,
+            mode: 'apply',
+            schedule: { interval: '13h' },
+            neighbors: 7,
+            sweep_size: 123,
+          },
+        },
+      });
+
+      const { patch } = planRunSettings(unbudgeted, {
+        budget: 'custom',
+        based_on: 'normal',
+        knobs: { learn_every: '3h' },
+      });
+
+      expect(patch.dreaming?.maintenance).toMatchObject({ neighbors: 7, sweep_size: 123 });
+    });
+
     it('leaves the depth alone when Custom is based on the tier already stored', () => {
       const { patch } = planRunSettings(configured, {
         budget: 'custom',
