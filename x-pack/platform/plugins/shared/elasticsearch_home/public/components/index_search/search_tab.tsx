@@ -15,7 +15,7 @@ import { SearchForm } from './search_form';
 import { SearchResults } from './search_results';
 import type { SearchOption } from './search_utils';
 import { getSearchRequestBody } from './search_utils';
-import { useIndexSearch } from '../../../hooks/use_index_search';
+import { useIndexSearch } from '../../hooks/use_index_search';
 
 const SEARCH_ERROR_TITLE = i18n.translate(
   'xpack.elasticsearchHome.uploadFileSearch.searchErrorTitle',

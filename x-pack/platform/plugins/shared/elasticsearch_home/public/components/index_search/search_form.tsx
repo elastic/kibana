@@ -16,7 +16,7 @@ import {
   EuiSelect,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useTelemetryId } from '../../../context';
+import { useTelemetryId } from '../../context';
 
 const SEARCH_PLACEHOLDER = i18n.translate(
   'xpack.elasticsearchHome.uploadFileSearch.searchPlaceholder',
@@ -53,9 +53,13 @@ export const SearchForm = ({
   onSearch,
 }: SearchFormProps): JSX.Element => {
   const getTelemetryId = useTelemetryId();
+  const isQueryEmpty = queryText.trim() === '';
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isQueryEmpty) {
+      return;
+    }
     onSearch();
   };
 
@@ -90,6 +94,7 @@ export const SearchForm = ({
             type="submit"
             iconType="magnify"
             isLoading={isSearching}
+            isDisabled={isQueryEmpty}
             data-test-subj="elasticsearchHomeUploadFileSearchButton"
             data-telemetry-id={getTelemetryId('uploadFile-search')}
           >

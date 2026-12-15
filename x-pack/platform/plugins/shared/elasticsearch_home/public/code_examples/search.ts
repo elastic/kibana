@@ -5,9 +5,16 @@
  * 2.0.
  */
 
-import { RESULTS_SIZE } from '../components/upload_file/search/search_utils';
-import type { SearchOption } from '../components/upload_file/search/search_utils';
+import { RESULTS_SIZE } from '../components/index_search/search_utils';
+import type { SearchOption } from '../components/index_search/search_utils';
 import type { Language } from './languages';
+import {
+  API_KEY_PLACEHOLDER,
+  curlQuote,
+  curlRequest,
+  quote,
+  rubyQuote,
+} from '../utils/code_snippets';
 
 export interface SearchSnippetParams {
   elasticsearchUrl: string;
@@ -39,18 +46,6 @@ interface LanguageSnippets {
   term: (params: QuerySnippetParams) => string;
   hybrid: (params: HybridSnippetParams) => string;
 }
-
-export const URL_PLACEHOLDER = 'https://your-elasticsearch-url';
-export const API_KEY_PLACEHOLDER = 'YOUR_API_KEY';
-
-/** Escapes user input as a double-quoted string literal, valid in Python, JavaScript, Java, Go, Rust and C#. */
-const quote = (value: string): string => JSON.stringify(value);
-
-/** A double-quoted Ruby string, with `#` escaped so `#{...}` is not interpolated. */
-const rubyQuote = (value: string): string => quote(value).replaceAll('#', '\\#');
-
-/** A JSON string inside the single-quoted cURL request body. */
-const curlQuote = (value: string): string => quote(value).replaceAll("'", `'\\''`);
 
 const PYTHON_SNIPPETS: LanguageSnippets = {
   match: ({
@@ -674,33 +669,27 @@ puts result['hits']['hits']
 };
 
 const CURL_SNIPPETS: LanguageSnippets = {
-  match: ({
-    elasticsearchUrl,
-    index,
-    field,
-    queryText,
-    size,
-  }) => `curl -X POST "${elasticsearchUrl}/${encodeURIComponent(index)}/_search?pretty" \\
-  --header "Authorization: ApiKey ${API_KEY_PLACEHOLDER}" \\
-  --header "Content-Type: application/json" \\
-  --data-raw '{
+  match: ({ elasticsearchUrl, index, field, queryText, size }) => `${curlRequest({
+    url: elasticsearchUrl,
+    method: 'POST',
+    path: `${encodeURIComponent(index)}/_search?pretty`,
+    contentType: 'application/json',
+    body: `{
   "query": { "match": { ${curlQuote(field)}: ${curlQuote(queryText)} } },
   "size": ${size}
-}'
+}`,
+  })}
 `,
-  term: ({
-    elasticsearchUrl,
-    index,
-    field,
-    queryText,
-    size,
-  }) => `curl -X POST "${elasticsearchUrl}/${encodeURIComponent(index)}/_search?pretty" \\
-  --header "Authorization: ApiKey ${API_KEY_PLACEHOLDER}" \\
-  --header "Content-Type: application/json" \\
-  --data-raw '{
+  term: ({ elasticsearchUrl, index, field, queryText, size }) => `${curlRequest({
+    url: elasticsearchUrl,
+    method: 'POST',
+    path: `${encodeURIComponent(index)}/_search?pretty`,
+    contentType: 'application/json',
+    body: `{
   "query": { "term": { ${curlQuote(field)}: ${curlQuote(queryText)} } },
   "size": ${size}
-}'
+}`,
+  })}
 `,
   hybrid: ({
     elasticsearchUrl,
@@ -709,10 +698,12 @@ const CURL_SNIPPETS: LanguageSnippets = {
     semanticField,
     queryText,
     size,
-  }) => `curl -X POST "${elasticsearchUrl}/${encodeURIComponent(index)}/_search?pretty" \\
-  --header "Authorization: ApiKey ${API_KEY_PLACEHOLDER}" \\
-  --header "Content-Type: application/json" \\
-  --data-raw '{
+  }) => `${curlRequest({
+    url: elasticsearchUrl,
+    method: 'POST',
+    path: `${encodeURIComponent(index)}/_search?pretty`,
+    contentType: 'application/json',
+    body: `{
   "retriever": {
     "linear": {
       "query": ${curlQuote(queryText)},
@@ -721,7 +712,8 @@ const CURL_SNIPPETS: LanguageSnippets = {
     }
   },
   "size": ${size}
-}'
+}`,
+  })}
 `,
 };
 

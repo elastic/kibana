@@ -15,7 +15,7 @@ import { SearchTab } from './search_tab';
 import type { SearchType } from './search_utils';
 import { getSearchOptions } from './search_utils';
 
-interface UploadFileSearchProps {
+interface IndexSearchProps {
   index: string;
   mappings: FileUploadResults['mappings'];
   pipelines?: FileUploadResults['pipelines'];
@@ -46,12 +46,12 @@ const SEARCH_TYPE_LABELS: Record<SearchType, string> = {
   }),
 };
 
-export const UploadFileSearch = ({
+export const IndexSearch = ({
   index,
   mappings,
   pipelines,
   documentCount,
-}: UploadFileSearchProps): JSX.Element => {
+}: IndexSearchProps): JSX.Element => {
   const searchOptions = useMemo(() => getSearchOptions(mappings, pipelines), [mappings, pipelines]);
   const [selectedType, setSelectedType] = useState<SearchType | undefined>(searchOptions[0]?.type);
   const [queryText, setQueryText] = useState('');

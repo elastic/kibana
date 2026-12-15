@@ -21,40 +21,34 @@ import {
   EuiPopover,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useStorageKey, useTelemetryId } from '../../../context';
-import { DEFAULT_LANGUAGE, LANGUAGES } from '../../../constants/languages';
-import type { Language } from '../../../constants/languages';
-import { getSearchCodeSnippet, URL_PLACEHOLDER } from '../../../constants/search_code_snippets';
-import { useElasticsearchUrl } from '../../../hooks/use_elasticsearch_url';
-import { useLocalStorage } from '../../../hooks/use_local_storage';
-import type { SearchOption, SearchRequestBody } from './search_utils';
+import { useStorageKey, useTelemetryId } from '../context';
+import { DEFAULT_LANGUAGE, LANGUAGES } from '../code_examples/languages';
+import type { Language } from '../code_examples/languages';
+import { useLocalStorage } from '../hooks/use_local_storage';
 
 export type RequestView = 'api' | 'code';
 
-interface SearchRequestExampleProps {
-  index: string;
-  option: SearchOption;
-  field: string;
-  queryText: string;
-  requestBody: SearchRequestBody;
+interface RequestExampleProps {
+  apiExample: string;
+  getCodeExample: (language: Language) => string;
   view: RequestView;
   onViewChange: (view: RequestView) => void;
+  testSubjPrefix: string;
+  telemetryPrefix: string;
 }
 
 const LANGUAGE_STORAGE_KEY_SUFFIX = 'uploadFileSearch.language';
 
-export const SearchRequestExample = ({
-  index,
-  option,
-  field,
-  queryText,
-  requestBody,
+export const RequestExample = ({
+  apiExample,
+  getCodeExample,
   view,
   onViewChange,
-}: SearchRequestExampleProps): JSX.Element => {
+  testSubjPrefix,
+  telemetryPrefix,
+}: RequestExampleProps): JSX.Element => {
   const getTelemetryId = useTelemetryId();
   const getStorageKey = useStorageKey();
-  const { url } = useElasticsearchUrl();
   const [storedLanguage, setLanguage] = useLocalStorage<Language>(
     getStorageKey(LANGUAGE_STORAGE_KEY_SUFFIX),
     DEFAULT_LANGUAGE
@@ -62,17 +56,8 @@ export const SearchRequestExample = ({
   const [isLanguagePopoverOpen, setIsLanguagePopoverOpen] = useState(false);
 
   const selectedLanguage = LANGUAGES.find(({ id }) => id === storedLanguage) ?? LANGUAGES[0];
-
   const isApiView = view === 'api';
-  const example = isApiView
-    ? `POST /${index}/_search\n${JSON.stringify(requestBody, null, 2)}`
-    : getSearchCodeSnippet(selectedLanguage.id, {
-        elasticsearchUrl: url ?? URL_PLACEHOLDER,
-        index,
-        option,
-        field,
-        queryText,
-      });
+  const example = isApiView ? apiExample : getCodeExample(selectedLanguage.id);
 
   const languageMenuItems = LANGUAGES.map(({ id, label, icon }) => (
     <EuiContextMenuItem
@@ -82,8 +67,8 @@ export const SearchRequestExample = ({
         setLanguage(id);
         setIsLanguagePopoverOpen(false);
       }}
-      data-test-subj={`elasticsearchHomeUploadFileSearchLanguageOption-${id}`}
-      data-telemetry-id={getTelemetryId(`uploadFile-selectSearchLanguage-${id}`)}
+      data-test-subj={`${testSubjPrefix}LanguageOption-${id}`}
+      data-telemetry-id={getTelemetryId(`${telemetryPrefix}-selectLanguage-${id}`)}
     >
       {label}
     </EuiContextMenuItem>
@@ -102,12 +87,12 @@ export const SearchRequestExample = ({
               idSelected={view}
               onChange={(id) => onViewChange(id === 'code' ? 'code' : 'api')}
             >
-              <EuiButton id="api" data-test-subj="elasticsearchHomeUploadFileSearchApiViewButton">
+              <EuiButton id="api" data-test-subj={`${testSubjPrefix}ApiViewButton`}>
                 {i18n.translate('xpack.elasticsearchHome.uploadFileSearch.apiLabel', {
                   defaultMessage: 'API',
                 })}
               </EuiButton>
-              <EuiButton id="code" data-test-subj="elasticsearchHomeUploadFileSearchCodeViewButton">
+              <EuiButton id="code" data-test-subj={`${testSubjPrefix}CodeViewButton`}>
                 {i18n.translate('xpack.elasticsearchHome.uploadFileSearch.codeLabel', {
                   defaultMessage: 'Code',
                 })}
@@ -126,8 +111,8 @@ export const SearchRequestExample = ({
                         iconType="chevronSingleDown"
                         iconSide="right"
                         onClick={() => setIsLanguagePopoverOpen(!isLanguagePopoverOpen)}
-                        data-test-subj="elasticsearchHomeUploadFileSearchLanguagePicker"
-                        data-telemetry-id={getTelemetryId('uploadFile-openSearchLanguagePicker')}
+                        data-test-subj={`${testSubjPrefix}LanguagePicker`}
+                        data-telemetry-id={getTelemetryId(`${telemetryPrefix}-openLanguagePicker`)}
                       >
                         <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
                           <EuiFlexItem grow={false}>
@@ -158,8 +143,8 @@ export const SearchRequestExample = ({
                       color="text"
                       iconType="copy"
                       onClick={copy}
-                      data-test-subj="elasticsearchHomeUploadFileSearchCopyButton"
-                      data-telemetry-id={getTelemetryId('uploadFile-copySearchRequest')}
+                      data-test-subj={`${testSubjPrefix}CopyButton`}
+                      data-telemetry-id={getTelemetryId(`${telemetryPrefix}-copyRequest`)}
                     >
                       {i18n.translate('xpack.elasticsearchHome.uploadFileSearch.copyButtonLabel', {
                         defaultMessage: 'Copy',
@@ -178,11 +163,8 @@ export const SearchRequestExample = ({
         lineNumbers
         transparentBackground
         paddingSize="m"
-        data-test-subj={
-          isApiView
-            ? 'elasticsearchHomeUploadFileSearchApiExample'
-            : 'elasticsearchHomeUploadFileSearchCodeExample'
-        }
+        overflowHeight={320}
+        data-test-subj={isApiView ? `${testSubjPrefix}ApiExample` : `${testSubjPrefix}CodeExample`}
       >
         {example}
       </EuiCodeBlock>

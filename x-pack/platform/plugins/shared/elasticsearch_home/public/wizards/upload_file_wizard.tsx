@@ -14,7 +14,7 @@ import {
   type IndexManagementLocatorParams,
 } from '@kbn/index-management-shared-types';
 import { FileUploader } from '../components/upload_file/file_uploader';
-import { UploadFileSearch } from '../components/upload_file/search/upload_file_search';
+import { IndexSearch } from '../components/index_search/index_search';
 import { useHomeServices, useTelemetryId } from '../context';
 import { WizardPage } from './wizard_page';
 import type { WizardDocumentationEntry, WizardStep } from './wizard_page';
@@ -68,7 +68,7 @@ export const UploadFileWizard = () => {
       }),
       status: isUploaded ? 'current' : 'incomplete',
       children: uploadedResults ? (
-        <UploadFileSearch
+        <IndexSearch
           index={uploadedResults.index}
           mappings={uploadedResults.mappings}
           pipelines={uploadedResults.pipelines}

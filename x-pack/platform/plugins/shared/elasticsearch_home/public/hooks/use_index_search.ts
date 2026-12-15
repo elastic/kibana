@@ -8,8 +8,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { estypes } from '@elastic/elasticsearch';
 import { useHomeServices } from '../context';
-import type { SearchRequestBody } from '../components/upload_file/search/search_utils';
-import { getErrorMessage } from '../components/upload_file/search/search_utils';
+import type { SearchRequestBody } from '../components/index_search/search_utils';
+import { getErrorMessage } from '../components/index_search/search_utils';
 
 export interface IndexSearch {
   isSearching: boolean;

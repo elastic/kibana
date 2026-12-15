@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import type { SearchOption } from '../components/upload_file/search/search_utils';
+import type { SearchOption } from '../components/index_search/search_utils';
 import type { Language } from './languages';
 import { LANGUAGES } from './languages';
-import { getSearchCodeSnippet } from './search_code_snippets';
+import { getSearchCodeSnippet } from './search';
 
 const elasticsearchUrl = 'https://my-project.es.example.com';
 const index = 'product';
