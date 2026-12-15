@@ -10,20 +10,18 @@
 import { flow } from 'lodash';
 
 import type { SavedObjectReference, SavedObjectsClientContract } from '@kbn/core/server';
-import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { transformTimeRangeOut, transformTitlesOut } from '@kbn/presentation-publishing';
-import { ZodError } from '@kbn/zod';
-import { stringifyZodError } from '@kbn/zod-helpers/v4';
 import type {
   DashboardPanel,
   DashboardSection,
   DashboardState,
 } from '@kbn/as-code-dashboard-schema';
 import type { SavedDashboardPanel, SavedDashboardSection } from '../../../dashboard_saved_object';
-import { embeddableService, logger } from '../../../kibana_services';
+import { logger } from '../../../kibana_services';
 import type { Warnings } from '../../types';
 import { getPanelReferences } from './get_panel_references';
 import { panelBwc } from './panel_bwc';
+import { getErrorMessage, getPanelTransforms, replacePanel } from './replace_panels';
 
 export async function transformPanelsOut(
   panelsJSON: string = '[]',
@@ -77,14 +75,13 @@ export async function transformPanelsOut(
           );
           return { sectionId: storedPanel.gridData.sectionId, panelProperties };
         } catch (err) {
-          const message = err instanceof ZodError ? stringifyZodError(err) : err.message;
           return {
             warning: {
               type: 'dropped_panel',
               panel_type: panel.type,
               panel_config: panel.embeddableConfig,
               panel_references: panelReferences,
-              message: `Unable to transform panel config. Error: ${message}`,
+              message: `Unable to transform panel config. Error: ${getErrorMessage(err)}`,
             },
           };
         }
@@ -140,35 +137,27 @@ async function transformPanel(
 
   const { sectionId, i, ...restOfGrid } = gridData;
 
-  // Temporary escape hatch for lens as code
-  // TODO remove when lens as code transforms are ready for production
-  const transformType =
-    type === LENS_EMBEDDABLE_TYPE && isDashboardAppRequest ? 'lens-dashboard-app' : type;
-
-  const transforms = embeddableService?.getTransforms(transformType);
-  let transformedPanelConfig =
-    transforms?.transformOut?.(embeddableConfig, panelReferences, containerReferences, undefined) ??
-    defaultTransform(embeddableConfig);
-
-  let panelType = type;
-  let schema = transforms?.schema;
+  const transforms = getPanelTransforms(type, isDashboardAppRequest);
+  const transformedPanel: DashboardPanel = {
+    grid: restOfGrid,
+    config:
+      transforms?.transformOut?.(
+        embeddableConfig,
+        panelReferences,
+        containerReferences,
+        undefined
+      ) ?? defaultTransform(embeddableConfig),
+    id: panelIndex,
+    type,
+  };
 
   const replacement = migratePanelTypes
-    ? await transforms?.getReplacementPanel?.(transformedPanelConfig, { savedObjectsClient })
+    ? await replacePanel(transformedPanel, { isDashboardAppRequest, savedObjectsClient })
     : undefined;
-  if (replacement) {
-    ({ type: panelType, config: transformedPanelConfig } = replacement);
-    schema = embeddableService?.getTransforms(panelType)?.schema;
-  }
+  if (replacement) return replacement;
 
-  if (schema) {
-    transformedPanelConfig = schema.parse(transformedPanelConfig);
-  }
-
-  return {
-    grid: restOfGrid,
-    config: transformedPanelConfig,
-    id: panelIndex,
-    type: panelType,
-  };
+  const { schema } = transforms ?? {};
+  return schema
+    ? { ...transformedPanel, config: schema.parse(transformedPanel.config) }
+    : transformedPanel;
 }

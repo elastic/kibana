@@ -8,6 +8,7 @@
  */
 
 import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 
 import { update } from '../api/update/update';
 import { registerRestoreChangeRoute } from './register_restore_route';
@@ -17,6 +18,15 @@ jest.mock('../api/update/update');
 jest.mock('./utils', () => ({
   ...jest.requireActual('./utils'),
   getChangeHistoryContext: jest.fn(),
+}));
+
+const mockGetTransforms = jest.fn();
+jest.mock('../kibana_services', () => ({
+  embeddableService: {
+    getTransforms: (type: string) => mockGetTransforms(type),
+    getAllEmbeddableSchemas: () => ({}),
+  },
+  logger: { warn: jest.fn() },
 }));
 
 const mockedGetContext = getChangeHistoryContext as jest.Mock;
@@ -74,7 +84,7 @@ describe('restore route', () => {
       body: { data: { title: 'Old title' } },
       operation: 'update',
     } as never);
-    const core = {};
+    const core = { savedObjects: { client: savedObjectsClientMock.create() } };
     const ctx = { resolve: async () => ({ core }) } as never;
     const res = httpServerMock.createResponseFactory();
 
@@ -90,5 +100,49 @@ describe('restore route', () => {
       restoredFrom: 2,
     });
     expect(res.ok).toHaveBeenCalledWith({ body: { title: 'Old title' } });
+  });
+
+  it('stores the snapshot as it was and responds with its panels replaced', async () => {
+    const grid = { x: 0, y: 0, w: 10, h: 10 };
+    const legacyPanel = { id: 'legacy', type: 'legacy', grid, config: { stored: true } };
+    const snapshot = { title: 'Old title', panels: [legacyPanel] };
+    const client = {
+      getHistory: jest.fn().mockResolvedValue({ items: [{ object: { snapshot, sequence: 2 } }] }),
+    };
+    mockedGetContext.mockResolvedValue({ client, spaceId: 'my-space' });
+    // the update responds with the dashboard as it stored it
+    mockedUpdate.mockResolvedValue({
+      body: { data: { title: 'Old title', panels: [legacyPanel] } },
+      operation: 'update',
+    } as never);
+    const getReplacementPanel = jest
+      .fn()
+      .mockResolvedValue({ type: 'replacement', config: { replaced: true } });
+    mockGetTransforms.mockImplementation((type: string) =>
+      type === 'legacy' ? { getReplacementPanel } : undefined
+    );
+    const core = { savedObjects: { client: savedObjectsClientMock.create() } };
+    const ctx = { resolve: async () => ({ core }) } as never;
+    const res = httpServerMock.createResponseFactory();
+
+    await getHandler()(ctx, request(), res);
+
+    expect(mockedUpdate).toHaveBeenCalledWith(
+      core,
+      expect.anything(),
+      'dash-1',
+      { title: 'Old title', panels: [legacyPanel] },
+      expect.anything()
+    );
+    expect(getReplacementPanel).toHaveBeenCalledWith(
+      { stored: true },
+      { savedObjectsClient: core.savedObjects.client }
+    );
+    expect(res.ok).toHaveBeenCalledWith({
+      body: {
+        title: 'Old title',
+        panels: [{ id: 'legacy', type: 'replacement', grid, config: { replaced: true } }],
+      },
+    });
   });
 });

@@ -1,5 +1,5 @@
 {
-  "sha1": "d539e129037be01845121216d15ed5fa26cadd68",
+  "sha1": "4fdfb636a10f3523847f5b04877d5e5687ba532f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -44,6 +44,20 @@
         "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_list.spec.ts",
         "line": 141,
         "column": 27
+      }
+    },
+    {
+      "id": "354d6fd70944a0f-b45fad22fbe0dc9",
+      "title": "dashboard change history - panel replacement with the flag on, a version with a by-value legacy Vega panel previews as a Vega panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/api/tests/change_history_panel_replacement.spec.ts",
+        "line": 57,
+        "column": 9
       }
     },
     {

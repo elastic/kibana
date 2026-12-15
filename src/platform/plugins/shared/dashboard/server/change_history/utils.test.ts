@@ -263,13 +263,14 @@ describe('getHistorySnapshot', () => {
     strictValidationSchema: {} as never,
   };
 
-  it('transforms the stored state using the dashboard-app panel format', async () => {
+  it('transforms the stored state using the dashboard-app panel format, without replacing panels', async () => {
     (transformDashboardOut as jest.Mock).mockResolvedValue({
       dashboardState: { title: 'New' },
       warnings: [],
     });
     const snapshot = await getHistorySnapshot(args);
 
+    // no migratePanelTypes or saved objects client: snapshots are recorded as stored
     expect(transformDashboardOut).toHaveBeenCalledWith(
       args.attributes,
       args.references,

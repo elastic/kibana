@@ -14,6 +14,17 @@ Every history event stores its version as `object.sequence`. The UI shows it as 
 - **Best effort**: the history write happens after the saved object write. A failed history write is swallowed and does not fail the save. Because `historySequence` is stored in the same write, that change has no version and the next save continues from the stored sequence, leaving a gap. No version is marked current until a later write succeeds.
 - **Unreadable history**: only dashboards with no stored `historySequence` (new, or saved before it existed) read history to find their next sequence. If that read fails, the sequence falls back to `INITIAL_HISTORY_SEQUENCE`, which can collide with existing versions. Dashboards with a stored sequence are unaffected.
 
+## Panel replacement
+
+Snapshots are recorded as stored: building a snapshot on create, update or delete never replaces panels (the `getReplacementPanel` hooks), and `changeCount` is computed from stored snapshots.
+
+Previews, compares and restores show panels replaced, as a dashboard read shows them (`replaceHistoryPanels`, which runs the read's shared `replacePanels` step):
+
+- **Details**: replaces the snapshot's panels, top level and in sections, with the requesting user's saved objects client before responding.
+- **Restore**: stores the snapshot as it was through the update, then replaces the panels of the response. The browser publishes that response as the dashboard's last saved state without saving again, so a replaced response leaves no unsaved changes and records no extra version.
+
+A panel whose replacement throws is dropped from the response, and the warning is logged on the server; the response shape doesn't change. Change history never checks feature flags or panel types: each panel type's hook decides what it replaces.
+
 ## Event metadata
 
 - `restoredFrom`: version that was restored (restore only).

@@ -10,9 +10,14 @@
 import type { IRouter, RequestHandlerContext } from '@kbn/core/server';
 import { z, lazySchema } from '@kbn/zod';
 
+import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import { getDashboardStateSchema } from '../api/dashboard_state_schemas';
 import { DASHBOARD_CHANGE_HISTORY_API_PATH } from '../../common/constants';
-import { CHANGE_HISTORY_ROUTE_SECURITY, getChangeHistoryContext } from './utils';
+import {
+  CHANGE_HISTORY_ROUTE_SECURITY,
+  getChangeHistoryContext,
+  replaceHistoryPanels,
+} from './utils';
 
 const detailsResponseSchema = lazySchema(() =>
   z.object({
@@ -66,13 +71,21 @@ export const registerChangeDetailsRoute = (router: IRouter<RequestHandlerContext
         return res.notFound();
       }
 
+      // previews and compares show the version's panels as a dashboard read shows them
+      const { savedObjects } = await ctx.core;
+      const snapshot = await replaceHistoryPanels(
+        item.object.snapshot as DashboardState,
+        savedObjects.client,
+        `Change history version ${req.params.changeId} of dashboard ${req.params.id}`
+      );
+
       return res.ok({
         body: {
           id: req.params.changeId,
           timestamp: item['@timestamp'],
           actor: item.user,
           action: item.event.action,
-          snapshot: item.object.snapshot,
+          snapshot,
           isCurrent: currentSequence !== undefined && item.object.sequence === currentSequence,
           metadata: {
             version: item.object.sequence,
