@@ -26,9 +26,8 @@ const ASSIGNEES_APPLY_PANEL_TEST_SUBJ = 'securitySolutionAssigneesApplyPanel';
 const ASSIGNEES_OUTCOME_TIMEOUT_MS = 10_000;
 const ASSIGNEES_ASSERT_TIMEOUT_MS = 1_000;
 
-// Temporary, for https://github.com/elastic/kibana/issues/306073: records what the Apply click did
-// (the pointer events and the assignees request), so a failing run says whether the click was lost
-// or the request failed. Returns a function that waits for the avatar, then reports what it saw.
+// Temporary, for https://github.com/elastic/kibana/issues/306073: records the Apply click's
+// pointer events and the assignees request, so a failing run shows which of the two went wrong.
 const recordAssigneesApply = async (
   page: ScoutPage
 ): Promise<(avatar: Locator) => Promise<string>> => {
