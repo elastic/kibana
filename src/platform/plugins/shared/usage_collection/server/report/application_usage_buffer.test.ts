@@ -50,7 +50,8 @@ describe('ApplicationUsageBuffer', () => {
   });
 
   afterEach(() => {
-    buffer.stop();
+    // Some tests leave writes pending on purpose, so waiting for them would never resolve
+    void buffer.stop();
     jest.useRealTimers();
   });
 
