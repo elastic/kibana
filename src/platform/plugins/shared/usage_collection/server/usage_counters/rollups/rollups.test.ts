@@ -47,6 +47,9 @@ describe('rollUsageCountersIndices', () => {
     logger = loggingSystemMock.createLogger();
     internalRepository = savedObjectsRepositoryMock.create();
     internalRepository.find.mockImplementation(async (options) => findResponse([], options));
+    internalRepository.bulkDelete.mockImplementation(async (objects) => ({
+      statuses: objects.map(({ id, type }) => ({ id, type, success: true })),
+    }));
     getRegisteredUsageCounters = () => [
       { domainId: 'testDomain', incrementCounter: jest.fn() },
       { domainId: 'retention_3', retentionPeriodDays: 3, incrementCounter: jest.fn() },
@@ -204,6 +207,56 @@ describe('rollUsageCountersIndices', () => {
       rollUsageCountersIndices({ logger, getRegisteredUsageCounters, internalRepository, now })
     ).resolves.toEqual(1010);
     expect(internalRepository.find).toHaveBeenCalledTimes(2);
+  });
+
+  it('only counts the successful deletions', async () => {
+    getRegisteredUsageCounters = () => [];
+    const mockSavedObjects = [
+      createMockSavedObjectDoc(moment(now).subtract(9, 'days'), 'doc-id-1', 'testDomain'),
+      createMockSavedObjectDoc(moment(now).subtract(9, 'days'), 'doc-id-2', 'testDomain'),
+    ];
+    internalRepository.find.mockImplementationOnce(async (options) =>
+      findResponse(mockSavedObjects, options)
+    );
+    internalRepository.bulkDelete.mockImplementationOnce(async ([first, second]) => ({
+      statuses: [
+        { id: first.id, type: first.type, success: true },
+        {
+          id: second.id,
+          type: second.type,
+          success: false,
+          error: { error: 'Conflict', message: 'Conflict', statusCode: 409 },
+        },
+      ],
+    }));
+
+    await expect(
+      rollUsageCountersIndices({ logger, getRegisteredUsageCounters, internalRepository, now })
+    ).resolves.toEqual(1);
+  });
+
+  it('stops paginating when a full batch makes no progress', async () => {
+    getRegisteredUsageCounters = () => [];
+    const fullBatch = Array.from({ length: 1000 }, (_, index) =>
+      createMockSavedObjectDoc(moment(now).subtract(9, 'days'), `doc-id-${index}`, 'testDomain')
+    );
+    internalRepository.find.mockImplementation(async (options) => findResponse(fullBatch, options));
+    internalRepository.bulkDelete.mockImplementation(async (objects) => ({
+      statuses: objects.map(({ id, type }) => ({
+        id,
+        type,
+        success: false,
+        error: { error: 'Conflict', message: 'Conflict', statusCode: 409 },
+      })),
+    }));
+
+    await expect(
+      rollUsageCountersIndices({ logger, getRegisteredUsageCounters, internalRepository, now })
+    ).resolves.toEqual(0);
+    expect(internalRepository.find).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[Rollups] Failed to delete any of the 1000 old Usage Counters saved objects (default retention)'
+    );
   });
 
   it(`logs warnings on savedObject.find failure`, async () => {

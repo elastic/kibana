@@ -174,7 +174,7 @@ async function deleteOldCounters({
     const toDeleteByNamespace = groupBy(toDelete, 'namespace');
 
     // perform a Bulk delete for each namespace
-    await Promise.all(
+    const results = await Promise.all(
       Object.entries(toDeleteByNamespace).map(([namespace, counters]) =>
         internalRepository.bulkDelete(
           counters.map(({ namespace: _, ...props }) => ({ ...props })),
@@ -182,7 +182,18 @@ async function deleteOldCounters({
         )
       )
     );
-    deleted += toDelete.length;
+    const deletedInBatch = results
+      .flatMap(({ statuses }) => statuses)
+      .filter(({ success }) => success).length;
+    deleted += deletedInBatch;
+
+    if (deletedInBatch === 0) {
+      // the next batch would find the same documents again
+      logger.warn(
+        `[Rollups] Failed to delete any of the ${toDelete.length} old Usage Counters saved objects (${name})`
+      );
+      break;
+    }
 
     if (toDelete.length < ROLLUP_BATCH_SIZE) {
       // no more old documents to clean up
