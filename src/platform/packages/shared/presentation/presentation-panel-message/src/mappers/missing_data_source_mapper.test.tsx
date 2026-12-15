@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiThemeProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
@@ -48,5 +48,42 @@ describe('mapMissingDataSource', () => {
     expect(screen.getByTestId('dataSourceNotFoundMessage-body')).not.toHaveTextContent(
       'receive data'
     );
+  });
+
+  describe('with an edit action', () => {
+    const missingDataView = new SavedObjectNotFound({
+      type: 'index-pattern',
+      typeDisplayName: 'data view',
+      id: 'id-a',
+    });
+
+    const renderMessage = (editAction?: { label: string; onClick: () => void }) => {
+      const panelMessage = mapMissingDataSource(missingDataView, { editAction });
+      if (!panelMessage) throw new Error('Expected a panel message');
+      render(
+        <I18nProvider>
+          <EuiThemeProvider>
+            <PanelMessage {...panelMessage} />
+          </EuiThemeProvider>
+        </I18nProvider>
+      );
+    };
+
+    it('shows the edit action as a button', () => {
+      const onClick = jest.fn();
+      renderMessage({
+        label: 'Edit visualization',
+        onClick,
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Edit visualization' }));
+      expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers no action when the panel cannot be edited', () => {
+      renderMessage(undefined);
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByText('View details')).not.toBeInTheDocument();
+    });
   });
 });

@@ -144,7 +144,16 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     };
   }, [api]);
 
-  const panelMessageProps = resolvePanelMessage(error);
+  const panelMessageProps = resolvePanelMessage(error, {
+    editAction:
+      isEditable && label && handleErrorClick
+        ? {
+            label,
+            onClick: handleErrorClick,
+            'data-test-subj': 'dataSourceNotFoundMessage-edit',
+          }
+        : undefined,
+  });
   const searchErrorDisplay = renderSearchError(error);
 
   const actions = searchErrorDisplay?.actions ?? [];

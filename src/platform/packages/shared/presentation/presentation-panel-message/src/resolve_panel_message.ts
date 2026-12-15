@@ -8,7 +8,7 @@
  */
 
 import type { PanelMessageProps } from './panel_message';
-import type { PanelMessageMapper } from './mappers/types';
+import type { PanelMessageContext, PanelMessageMapper } from './mappers/types';
 import { mapUnknownIndex } from './mappers/unknown_index_mapper';
 import { mapMissingDataSource } from './mappers/missing_data_source_mapper';
 
@@ -19,9 +19,12 @@ const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
 ];
 
 /** Returns the standard message a panel shows for an error, or undefined to keep the existing error rendering. */
-export const resolvePanelMessage = (error: Error): PanelMessageProps | undefined => {
+export const resolvePanelMessage = (
+  error: Error,
+  context?: PanelMessageContext
+): PanelMessageProps | undefined => {
   for (const mapper of PANEL_MESSAGE_MAPPERS) {
-    const panelMessage = mapper(error);
+    const panelMessage = mapper(error, context);
     if (panelMessage) return panelMessage;
   }
   return undefined;
