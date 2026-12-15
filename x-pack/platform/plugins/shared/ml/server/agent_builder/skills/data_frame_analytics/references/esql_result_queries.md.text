@@ -38,8 +38,12 @@ Count the cells first with `platform.core.execute_esql`. Do not filter `is_train
 
 ```
 FROM <dest_index>
+| WHERE <dependent_variable> IS NOT NULL AND <results_field>.<prediction_field> IS NOT NULL
 | STATS count = COUNT(*) BY actual = <dependent_variable>, predicted = <results_field>.<prediction_field>
+| LIMIT 1000
 ```
+
+Rows without a label or a prediction cannot be scored, so the query drops them. If the result has 1000 rows, the matrix may be partial: do not call it the entire dataset and do not compute accuracy or recall from it. The `create_visualization` query is capped at 2,048 characters, so for more than about 6 classes chart only the largest classes and say the chart is partial.
 
 Then call `platform.core.create_visualization` with those counts written into the `query` below. Omit `time_range`. Pass `target.type` `custom_content` and `target.removeAllQueries` true, so the chart draws the labels and counts you computed instead of a generic heatmap. Render `<render_attachment id="{attachment_id}" version="{version}" />`.
 

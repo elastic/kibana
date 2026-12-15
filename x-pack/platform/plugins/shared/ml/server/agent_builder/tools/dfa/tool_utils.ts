@@ -34,6 +34,7 @@ export interface DfaJobRecord {
   id?: string;
   description?: string;
   state?: string;
+  failure_reason?: string;
   source?: { index?: string | string[] };
   dest?: { index?: string; results_field?: string };
   analysis?: Record<string, unknown>;
@@ -155,6 +156,7 @@ export function slimJob(config: DfaJobRecord | undefined, stats: DfaJobRecord | 
     analyzed_fields: config?.analyzed_fields,
     model_memory_limit: config?.model_memory_limit,
     state: stats?.state,
+    failure_reason: stats?.failure_reason,
     progress: stats?.progress,
     data_counts: stats?.data_counts,
     memory_usage: stats?.memory_usage,

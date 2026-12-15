@@ -56,7 +56,7 @@ export const createDfaManageJobTool = (
   id: DFA_MANAGE_JOB_TOOL_ID,
   type: ToolType.builtin,
   description:
-    'Start, stop, or update a data frame analytics job. Start checks stats first and does not call start when the job is already starting or started. Stop force defaults to false; set it only after a normal stop fails. Update changes description, model_memory_limit, max_num_threads, or allow_lazy_start, and only while the job is stopped or failed. Does not delete the job. Starting a completed outlier job does not analyze new data; create a new job for a rerun.',
+    'Start, stop, or update a data frame analytics job. Start checks stats first and does not call start when the job is already starting or started. Stop force defaults to false; set it only after a normal stop fails, or when the job state is failed. Fields for update are rejected on start and stop. Update changes description, model_memory_limit, max_num_threads, or allow_lazy_start, and only while the job is stopped or failed. Does not delete the job. Starting a completed outlier job does not analyze new data; create a new job for a rerun.',
   experimental: true,
   schema,
   handler: async (params, { esClient, savedObjectsClient, request }) => {
@@ -80,6 +80,16 @@ export const createDfaManageJobTool = (
     }
     const state = stats.state ?? 'unknown';
 
+    const updateOnly = ['description', 'model_memory_limit', 'max_num_threads', 'allow_lazy_start'];
+    const ignored = updateOnly.filter(
+      (field) => params.operation !== 'update' && params[field as keyof typeof params] !== undefined
+    );
+    if (ignored.length > 0) {
+      return errorResults(
+        `${ignored.join(', ')} only apply to the update operation and were not applied. Run update first, then ${params.operation}.`
+      );
+    }
+
     try {
       if (params.operation === 'start') {
         if (state === 'starting' || state === 'started') {
@@ -101,7 +111,8 @@ export const createDfaManageJobTool = (
 
       if (params.operation === 'stop') {
         const force = params.force === true;
-        if ((state === 'stopped' || state === 'failed') && !force) {
+        // A failed job must still be stopped (usually with force) before it can restart.
+        if (state === 'stopped' && !force) {
           return dataResults({ stopped: false, reason: 'already_stopped', state });
         }
         const response = await loaded.mlClient.stopDataFrameAnalytics({ id: params.job_id, force });

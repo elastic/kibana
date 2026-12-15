@@ -30,9 +30,8 @@ const schema = lazySchema(() =>
       .string()
       .min(1)
       .max(256)
-      .optional()
       .describe(
-        'Destination index from ml.dfa_get_job. Deleting the job always deletes this index and every document in it. When omitted, the tool uses the index stored on the job. A name that does not match the job is rejected.'
+        'Destination index from ml.dfa_get_job. Deleting the job always deletes this index and every document in it. The confirmation shows this name, and a name that does not match the job is rejected.'
       ),
     delete_data_view: z
       .boolean()
@@ -60,32 +59,25 @@ export const createDfaDeleteJobTool = (
   id: DFA_DELETE_JOB_TOOL_ID,
   type: ToolType.builtin,
   description:
-    'Delete a data frame analytics job and its destination index with every document in that index. The data view whose title matches the destination index is kept unless delete_data_view is true. Always asks the user to confirm, and the confirmation names the destination index. Pass dest_index from ml.dfa_get_job when it is known. force defaults to false. There is no scratch-group guard because data frame analytics jobs have no groups.',
+    'Delete a data frame analytics job and its destination index with every document in that index. The data view whose title matches the destination index is kept unless delete_data_view is true. Always asks the user to confirm, and the confirmation names the destination index. Pass dest_index from ml.dfa_get_job. force defaults to false. There is no scratch-group guard because data frame analytics jobs have no groups.',
   experimental: true,
   schema,
   confirmation: {
     askUser: 'always',
-    getConfirmation: async ({ toolParams, context }) => {
+    getConfirmation: async ({ toolParams }) => {
       const force = toolParams.force === true;
       const deleteDataView = toolParams.delete_data_view === true;
-      const destIndex =
-        toolParams.dest_index ?? (await lookupDestinationIndex(deps, context, toolParams.job_id));
+      const destIndex = toolParams.dest_index;
       const dataViewLine = deleteDataView
         ? i18n.translate('xpack.ml.agentBuilder.dfa.deleteJob.confirmDeleteDataView', {
             defaultMessage: ' The data view with the same title will also be deleted.',
           })
         : '';
-      const destLine = destIndex
-        ? i18n.translate('xpack.ml.agentBuilder.dfa.deleteJob.confirmDeleteIndex', {
-            defaultMessage:
-              'The destination index "{destIndex}" and every document in it will also be deleted.{dataViewLine} This cannot be undone.',
-            values: { destIndex, dataViewLine },
-          })
-        : i18n.translate('xpack.ml.agentBuilder.dfa.deleteJob.confirmDeleteIndexUnknown', {
-            defaultMessage:
-              'The destination index and every document in it will also be deleted.{dataViewLine} This cannot be undone.',
-            values: { dataViewLine },
-          });
+      const destLine = i18n.translate('xpack.ml.agentBuilder.dfa.deleteJob.confirmDeleteIndex', {
+        defaultMessage:
+          'The destination index "{destIndex}" and every document in it will also be deleted.{dataViewLine} This cannot be undone.',
+        values: { destIndex, dataViewLine },
+      });
       const forceLine = force
         ? i18n.translate('xpack.ml.agentBuilder.dfa.deleteJob.confirmForce', {
             defaultMessage: 'force: true. The job is deleted even if it is still running.',
@@ -239,28 +231,5 @@ async function deleteDestinationDataView(
     return {
       error: formatDfaToolError(`delete the data view for '${dataViewName}'`, error),
     };
-  }
-}
-
-async function lookupDestinationIndex(
-  deps: DfaToolDeps,
-  context: ToolHandlerContext,
-  jobId: string
-): Promise<string | undefined> {
-  const loaded = await requireMlClient(
-    deps,
-    context.request,
-    context.esClient,
-    context.savedObjectsClient,
-    'canDeleteDataFrameAnalytics'
-  );
-  if ('error' in loaded) {
-    return undefined;
-  }
-  try {
-    const response = await loaded.mlClient.getDataFrameAnalytics({ id: jobId });
-    return jobsFrom(response)[0]?.dest?.index;
-  } catch {
-    return undefined;
   }
 }

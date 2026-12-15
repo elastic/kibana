@@ -91,7 +91,12 @@ function findDfaModel<T extends { metadata?: object }>(models: T[], jobId: strin
       // The Elasticsearch type omits analytics_config; data frame analytics models include it.
       const metadata = model.metadata as { analytics_config?: { id?: string } } | undefined;
       return metadata?.analytics_config?.id === jobId;
-    }) ?? (models.length === 1 ? models[0] : undefined)
+    }) ??
+    // Fall back to a single match only when it names no job, so `flight` never adopts `flight-delay`'s model.
+    (models.length === 1 &&
+    !(models[0].metadata as { analytics_config?: unknown } | undefined)?.analytics_config
+      ? models[0]
+      : undefined)
   );
 }
 

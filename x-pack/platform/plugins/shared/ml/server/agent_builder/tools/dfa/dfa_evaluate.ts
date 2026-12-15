@@ -70,7 +70,7 @@ export const createDfaEvaluateTool = (
   id: DFA_EVALUATE_TOOL_ID,
   type: ToolType.builtin,
   description:
-    'Evaluate data frame analytics results against ground truth already stored on the destination index. Supervised metrics default to the test split (is_training false). Returns MSE, MSLE, Huber, and R-squared for regression; confusion matrix and accuracy for classification; precision, recall, confusion matrix, and AUC for outlier detection. Runs as the current user.',
+    'Evaluate data frame analytics results against ground truth already stored on the destination index. Supervised metrics default to the test split (is_training false). Returns MSE, Huber, and R-squared for regression; confusion matrix and accuracy for classification; precision, recall, confusion matrix, and AUC for outlier detection. Runs as the current user.',
   experimental: true,
   schema,
   handler: async (params, { esClient, savedObjectsClient, request }) => {
@@ -101,7 +101,7 @@ export const createDfaEvaluateTool = (
       evaluation.regression = {
         actual_field: params.actual_field,
         predicted_field: params.predicted_field,
-        metrics: { r_squared: {}, mse: {}, msle: { offset: 1 }, huber: { delta: 1 } },
+        metrics: { r_squared: {}, mse: {}, huber: { delta: 1 } },
       };
     } else if (params.evaluation_type === 'classification') {
       const metrics: Record<string, unknown> = { multiclass_confusion_matrix: {}, accuracy: {} };
@@ -141,7 +141,9 @@ export const createDfaEvaluateTool = (
       } as Parameters<MlClient['evaluateDataFrame']>[0]);
       return dataResults({
         test_split_only: testSplitOnly,
-        auc_roc: aucNote ?? 'included',
+        ...(params.evaluation_type === 'regression'
+          ? {}
+          : { auc_roc: aucNote ?? 'included' }),
         metrics,
       });
     } catch (error) {

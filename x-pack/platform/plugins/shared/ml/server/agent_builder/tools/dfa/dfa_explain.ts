@@ -49,7 +49,9 @@ export const createDfaExplainTool = (
     const hasConfig =
       params.source_index !== undefined ||
       params.dest_index !== undefined ||
-      params.analysis_type !== undefined;
+      params.analysis_type !== undefined ||
+      params.training_percent !== undefined ||
+      params.model_memory_limit !== undefined;
     if (params.job_id && hasConfig) {
       return errorResults('Pass either job_id or a proposed config, not both.');
     }
