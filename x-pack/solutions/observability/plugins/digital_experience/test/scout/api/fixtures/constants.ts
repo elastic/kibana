@@ -102,6 +102,12 @@ export const mobileNetworkFilterOptionsPath = (
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'network/filter_options', query);
 
+/** The Network tab's environments route of a mobile application in `TIME_RANGE`. */
+export const mobileNetworkEnvironmentsPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'network/environments', query);
+
 /** The freezes route of a mobile application in `TIME_RANGE`. */
 export const mobileFreezesPath = (
   serviceName: string,

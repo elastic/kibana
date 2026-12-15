@@ -10,14 +10,11 @@ import type { MobilePanelFilters } from '../../../common/mobile/filters';
 import {
   MOBILE_REQUEST_FILTER_COLUMNS,
   MOBILE_REQUEST_FILTER_COUNT,
-  mobileRequestEnvironmentSource,
   mobileRequestFilterSource,
 } from '../../../common/mobile/network';
 import type { MobileRequestFilterOptionsResponse } from '../../../common/types/network';
-import { runEsql, timeFilter } from '../../lib/esql';
+import { timeFilter } from '../../lib/esql';
 import { getMobileFilterOptions } from '../../lib/mobile/filter_options';
-import { withEnvironmentCounts } from '../../lib/mobile/queries';
-import { toEnvironments, type EnvironmentRow } from '../../lib/mobile/rows';
 
 export interface GetMobileRequestFilterOptionsParams {
   esClient: TracedElasticsearchClient;
@@ -35,8 +32,7 @@ export interface GetMobileRequestFilterOptionsParams {
 }
 
 /**
- * The options of the mobile filters and the environments on the Network tab, from the HTTP
- * requests it counts, each with its requests: a request's own network and country, not those its
+ * The options of the mobile filters on the Network tab, from the HTTP requests it counts, each with its requests: a request's own network and country, not those its
  * session ended on.
  */
 export const getMobileRequestFilterOptions = async ({
@@ -50,29 +46,19 @@ export const getMobileRequestFilterOptions = async ({
   timeZone,
 }: GetMobileRequestFilterOptionsParams): Promise<MobileRequestFilterOptionsResponse> => {
   const range = timeFilter(start, end, undefined);
-  const [options, environmentRows] = await Promise.all([
-    getMobileFilterOptions({
-      esClient,
-      operationName: 'get_mobile_request_filter_options',
-      sourceOf: (otherFilters) =>
-        mobileRequestFilterSource(
-          { serviceName, filters: otherFilters },
-          { environment, indices, kuery }
-        ),
-      fields: MOBILE_REQUEST_FILTER_COLUMNS,
-      count: MOBILE_REQUEST_FILTER_COUNT,
-      filters,
-      scopeOf: () => range,
-      timeZone,
-    }),
-    // Every environment of the range, whatever the filters and KQL query, as the environment picker
-    // lists them on the other tabs.
-    runEsql<EnvironmentRow>(
-      esClient,
-      'get_mobile_request_environments',
-      withEnvironmentCounts(mobileRequestEnvironmentSource(serviceName, { indices })),
-      range
-    ),
-  ]);
-  return { options, environments: toEnvironments(environmentRows) };
+  const options = await getMobileFilterOptions({
+    esClient,
+    operationName: 'get_mobile_request_filter_options',
+    sourceOf: (otherFilters) =>
+      mobileRequestFilterSource(
+        { serviceName, filters: otherFilters },
+        { environment, indices, kuery }
+      ),
+    fields: MOBILE_REQUEST_FILTER_COLUMNS,
+    count: MOBILE_REQUEST_FILTER_COUNT,
+    filters,
+    scopeOf: () => range,
+    timeZone,
+  });
+  return { options };
 };

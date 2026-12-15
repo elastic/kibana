@@ -18,6 +18,7 @@ import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import type { MobileFilters } from '../../../../common/mobile/mobile_filters';
 import { NetworkTrendsPanel } from '../../network/components/network_trends_panel';
 import { MobileToolbar, useMobileFilterState } from '../mobile_overview/mobile_toolbar';
+import { useMobileRequestEnvironments } from './use_mobile_request_environments';
 import { useMobileRequestFilterOptions } from './use_mobile_request_filter_options';
 import { useMobileKuery } from '../mobile_overview/use_mobile_kuery';
 import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
@@ -28,6 +29,7 @@ import { useMobileNetwork, type MobileNetworkState } from './use_mobile_network'
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_mobile_filters');
 jest.mock('./use_mobile_request_filter_options');
+jest.mock('./use_mobile_request_environments');
 jest.mock('../mobile_overview/use_mobile_kuery');
 jest.mock('../mobile_overview/use_mobile_filters_query', () => ({
   useMobileFiltersQuery: () => ({ toQuery: () => ({}), key: 'network-params' }),
@@ -105,6 +107,7 @@ const renderTab = (kpisState: MobileKpisState = KPIS_STATE) =>
   });
 
 const refreshFilterOptions = jest.fn();
+const refreshEnvironments = jest.fn();
 
 const FILTER_OPTIONS = {
   release: [{ key: '2.0.0', count: 3 }],
@@ -138,9 +141,14 @@ beforeEach(() => {
   jest.mocked(useMobileKuery).mockReturnValue({ kuery: undefined, setKuery: jest.fn() });
   jest.mocked(useMobileRequestFilterOptions).mockReturnValue({
     options: FILTER_OPTIONS,
-    environments: ['production', 'staging'],
     isLoading: false,
     refresh: refreshFilterOptions,
+  });
+  jest.mocked(useMobileRequestEnvironments).mockReturnValue({
+    environments: ['production', 'staging'],
+    isLoading: false,
+    error: undefined,
+    refresh: refreshEnvironments,
   });
   jest
     .mocked(useIndices)
@@ -210,6 +218,7 @@ describe('MobileNetworkTab', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(KPIS_STATE.refresh).toHaveBeenCalledTimes(1);
     expect(refreshFilterOptions).toHaveBeenCalledTimes(1);
+    expect(refreshEnvironments).toHaveBeenCalledTimes(1);
     expect(jest.mocked(NetworkTrendsPanel).mock.calls.at(-1)?.[0].lastReloadRequestTime).toEqual(
       expect.any(Number)
     );
@@ -227,13 +236,13 @@ describe('MobileNetworkTab', () => {
       })
     );
     expect(useMobileRequestFilterOptions).toHaveBeenCalledWith('shop-mobile');
+    expect(useMobileRequestEnvironments).toHaveBeenCalledWith('shop-mobile');
     expect(useMobileFilterState).toHaveBeenCalledWith('network');
   });
 
   it('says why the filters have no values, and retries only them', () => {
     jest.mocked(useMobileRequestFilterOptions).mockReturnValue({
       options: undefined,
-      environments: undefined,
       isLoading: false,
       error: new Error('Request timed out'),
       refresh: refreshFilterOptions,
@@ -245,6 +254,24 @@ describe('MobileNetworkTab', () => {
     );
     fireEvent.click(screen.getByTestId('digitalExperienceMobileFilterOptionsRetry'));
     expect(refreshFilterOptions).toHaveBeenCalledTimes(1);
+    expect(refreshEnvironments).not.toHaveBeenCalled();
+  });
+
+  it('says why the environments are missing, and retries only them', () => {
+    jest.mocked(useMobileRequestEnvironments).mockReturnValue({
+      environments: undefined,
+      isLoading: false,
+      error: new Error('Request timed out'),
+      refresh: refreshEnvironments,
+    });
+    renderTab();
+
+    expect(screen.getByTestId('digitalExperienceMobileFilterOptionsError')).toHaveTextContent(
+      'Request timed out'
+    );
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileFilterOptionsRetry'));
+    expect(refreshEnvironments).toHaveBeenCalledTimes(1);
+    expect(refreshFilterOptions).not.toHaveBeenCalled();
   });
 
   it("runs the Network tab's own KQL query in the trends' ES|QL, right after reading the spans", () => {

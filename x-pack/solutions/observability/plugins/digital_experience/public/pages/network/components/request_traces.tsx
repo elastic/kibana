@@ -320,7 +320,7 @@ function RequestTracesMenu({
         </EuiButtonEmpty>
       }
     >
-      <EuiContextMenuPanel size="s" items={items} />
+      <EuiContextMenuPanel items={items} />
     </EuiPopover>
   );
 }

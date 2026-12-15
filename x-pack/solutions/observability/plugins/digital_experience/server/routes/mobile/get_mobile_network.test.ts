@@ -188,7 +188,7 @@ describe('getMobileNetwork', () => {
 
     const { endpoints } = await run();
 
-    const bySpent = [...endpoints].sort((a, b) => b.timeSpentMs - a.timeSpentMs);
+    const bySpent = [...endpoints].sort((a, b) => (b.timeSpentMs ?? 0) - (a.timeSpentMs ?? 0));
     const byP95 = [...endpoints].sort((a, b) => (b.p95Ms ?? 0) - (a.p95Ms ?? 0));
     expect(bySpent.map(({ endpoint, timeSpentMs }) => [endpoint, timeSpentMs])).toEqual([
       ['/a', 100_000],

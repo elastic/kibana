@@ -12,6 +12,7 @@ import { MOBILE_SESSIONS_READ_PATTERN } from '../../../../common/sessions';
 import type {
   MobileEndpoint,
   MobileNetworkResponse,
+  MobileRequestEnvironmentsResponse,
   MobileRequestFilterOptionsResponse,
 } from '../../../../common/types/network';
 import {
@@ -39,6 +40,7 @@ const {
   COMMON_HEADERS,
   TIME_RANGE,
   createRole,
+  mobileNetworkEnvironmentsPath,
   mobileNetworkFilterOptionsPath,
   mobileNetworkPath,
 } = testData;
@@ -312,6 +314,24 @@ apiTest.describe('Digital Experience mobile network API', { tag: DIGITAL_EXPERIE
         const expected = MOBILE_NETWORK_EXPECTED.connections[index];
         expect(connection.p95Ms).toBe(expected.p95Ms);
         expect(connection.failureRate).toBeCloseTo(expected.failureRate);
+      });
+    }
+  );
+
+  apiTest(
+    "lists the environments of the range's requests apart from the filters",
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(
+        mobileNetworkEnvironmentsPath(MOBILE_NETWORK_APP, fixtureRange()),
+        { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+      );
+
+      expect(response).toHaveStatusCode(200);
+      // The fixture's spans report no environment, so the picker lists none.
+      expect(response.body as MobileRequestEnvironmentsResponse).toStrictEqual({
+        environments: [],
       });
     }
   );

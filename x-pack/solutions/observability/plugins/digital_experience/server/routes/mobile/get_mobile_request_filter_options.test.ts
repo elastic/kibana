@@ -91,29 +91,4 @@ describe('getMobileRequestFilterOptions', () => {
     expect(network?.time_zone).toBe('Europe/Madrid');
     expect(requestOf(client, 'request_country')?.query).toContain('IN ("cell")');
   });
-
-  it('lists every environment of the range, whatever the filters and KQL query', async () => {
-    const { client, run } = setup((query) =>
-      query.includes('BY `service.environment`')
-        ? [
-            { docs: 5, 'service.environment': 'production' },
-            { docs: 2, 'service.environment': 'staging' },
-          ]
-        : []
-    );
-
-    const { environments } = await run();
-
-    expect(environments).toEqual(['production', 'staging']);
-    const request = client.esql.query.mock.calls
-      .map(([call]) => call)
-      .find(({ query }) => query.includes('BY `service.environment`'));
-    expect(request?.filter).toEqual(timeFilter(START, END, undefined));
-    expect(request?.query).not.toContain('IN ("cell")');
-    expect(request?.query).not.toContain('KQL(');
-    // The spans the tab counts, without grouping them per request first.
-    expect(request?.query).toContain('WHERE span_id IS NOT NULL');
-    expect(request?.query).not.toContain('BY trace_id');
-    expect(request?.query).not.toContain('URI_PARTS');
-  });
 });

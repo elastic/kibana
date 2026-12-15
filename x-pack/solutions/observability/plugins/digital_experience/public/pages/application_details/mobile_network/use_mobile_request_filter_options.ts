@@ -11,18 +11,11 @@ import { useFormatters } from '../../../hooks/use_formatters';
 import type { MobileFilterOptionsState } from '../mobile_overview/use_mobile_filter_options';
 import { useMobileFiltersQuery } from '../mobile_overview/use_mobile_filters_query';
 
-export interface MobileRequestFilterOptionsState extends MobileFilterOptionsState {
-  /** The environments the requests were made in, `undefined` until they load. */
-  environments: string[] | undefined;
-}
-
 /**
  * The values of each mobile filter with their requests on the Network tab, over the URL's filters,
  * range and the tab's KQL query: each request's own values, as the tab filters them.
  */
-export const useMobileRequestFilterOptions = (
-  serviceName: string
-): MobileRequestFilterOptionsState => {
+export const useMobileRequestFilterOptions = (serviceName: string): MobileFilterOptionsState => {
   const apiClient = useApiClient();
   // The time zone the KQL query's dates are read in, as the tables' and trends' are.
   const { timeZone } = useFormatters();
@@ -39,7 +32,6 @@ export const useMobileRequestFilterOptions = (
   );
   return {
     options: value?.options,
-    environments: value?.environments,
     isLoading: loading,
     error,
     refresh,

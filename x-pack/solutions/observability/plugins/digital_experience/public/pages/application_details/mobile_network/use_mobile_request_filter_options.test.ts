@@ -26,7 +26,6 @@ const RESPONSE: MobileRequestFilterOptionsResponse = {
     network: [{ key: 'wifi', count: 30 }],
     country: [{ key: 'FR', count: 30 }],
   },
-  environments: ['production'],
 };
 
 const fetch = jest.fn();
@@ -43,13 +42,12 @@ beforeEach(() => {
 });
 
 describe('useMobileRequestFilterOptions', () => {
-  it("reads the options and environments of the Network tab's requests, with its KQL query", async () => {
+  it("reads the options of the Network tab's requests, with its KQL query", async () => {
     fetch.mockResolvedValue(RESPONSE);
 
     const { result } = renderHook(() => useMobileRequestFilterOptions('shop-mobile'));
 
     await waitFor(() => expect(result.current.options).toEqual(RESPONSE.options));
-    expect(result.current.environments).toEqual(['production']);
     expect(useMobileFiltersQuery).toHaveBeenCalledWith({
       timeZone: 'America/Los_Angeles',
       tab: 'network',
@@ -72,6 +70,5 @@ describe('useMobileRequestFilterOptions', () => {
 
     await waitFor(() => expect(result.current.error?.message).toBe('Request timed out'));
     expect(result.current.options).toBeUndefined();
-    expect(result.current.environments).toBeUndefined();
   });
 });

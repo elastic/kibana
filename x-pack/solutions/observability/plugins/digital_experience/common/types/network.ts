@@ -108,9 +108,13 @@ export interface MobileNetworkResponse {
   isPartial: boolean;
 }
 
-/** The filter options and environments of a mobile application's Network tab, counted in requests. */
+/** The filter options of a mobile application's Network tab, counted in requests. */
 export interface MobileRequestFilterOptionsResponse {
   options: MobileFilterOptions;
+}
+
+/** The environments of a mobile application's Network tab picker. */
+export interface MobileRequestEnvironmentsResponse {
   /** The environments the application's requests were made in over the time range. */
   environments: string[];
 }

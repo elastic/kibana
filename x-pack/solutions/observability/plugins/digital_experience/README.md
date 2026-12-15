@@ -372,7 +372,8 @@ on serverless and stateful.
   value's distinct span ids (`COUNT_DISTINCT`, approximate past a few thousand) instead of grouping
   per trace and span id, which made them several times slower than the tables. The environment
   picker lists the environments of the range's request spans, whatever the filters and KQL query,
-  as on the other tabs. Long ranges read many spans, so once a request has loaded for 3 seconds
+  as on the other tabs, from its own route (`GET .../network/environments`), so a filter or KQL
+  change doesn't read them again. Long ranges read many spans, so once a request has loaded for 3 seconds
   (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over.
   The header's Discover link reads the
   URL's range, every filter and the KQL query; it lists spans, so a span exported twice is listed

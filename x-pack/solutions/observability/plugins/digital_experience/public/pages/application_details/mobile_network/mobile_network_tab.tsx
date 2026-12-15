@@ -31,6 +31,7 @@ import { ConnectionsPanel } from './connections_panel';
 import { EndpointsPanel } from './endpoints_panel';
 import { SlowNetworkLoadCallout } from './slow_network_load_callout';
 import { useMobileNetwork } from './use_mobile_network';
+import { useMobileRequestEnvironments } from './use_mobile_request_environments';
 import { useMobileRequestFilterOptions } from './use_mobile_request_filter_options';
 
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.network.fetchErrorTitle', {
@@ -80,11 +81,25 @@ export function MobileNetworkTab({
   const { key: requestKey } = useMobileFiltersQuery({ tab: 'network' });
   const {
     options: filterOptions,
-    environments,
     isLoading: areFilterOptionsLoading,
     error: filterOptionsError,
     refresh: refreshFilterOptions,
   } = useMobileRequestFilterOptions(serviceName);
+  // Read apart from the filter options, so a filter or KQL change doesn't list them again.
+  const {
+    environments,
+    isLoading: areEnvironmentsLoading,
+    error: environmentsError,
+    refresh: refreshEnvironments,
+  } = useMobileRequestEnvironments(serviceName);
+  const retryPickers = () => {
+    if (filterOptionsError) {
+      refreshFilterOptions();
+    }
+    if (environmentsError) {
+      refreshEnvironments();
+    }
+  };
   const { environment } = useEnvironment();
   const { indices, isLoading: isIndicesLoading } = useIndices();
   const { filters } = useMobileFilters();
@@ -107,6 +122,7 @@ export function MobileNetworkTab({
     refreshKpis();
     refresh();
     refreshFilterOptions();
+    refreshEnvironments();
   };
 
   const renderContent = () => {
@@ -164,15 +180,15 @@ export function MobileNetworkTab({
         tab="network"
         filterOptions={filterOptions}
         environments={environments}
-        isLoading={isLoading || areFilterOptionsLoading}
+        isLoading={isLoading || areFilterOptionsLoading || areEnvironmentsLoading}
         onRefresh={refreshAll}
       />
       <EuiSpacer size="m" />
       {!error && (
         <FilterOptionsErrorCallout
-          error={filterOptionsError}
-          isLoading={areFilterOptionsLoading}
-          onRetry={refreshFilterOptions}
+          error={filterOptionsError ?? environmentsError}
+          isLoading={areFilterOptionsLoading || areEnvironmentsLoading}
+          onRetry={retryPickers}
         />
       )}
       {!error && (
