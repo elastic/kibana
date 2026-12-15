@@ -17,6 +17,9 @@ There are two kinds of run:
   output; `>200k` / `>272k` tiers chosen from average prompt size so tiered models are not $0) and
   writes `estimated_cost_usd` plus an `estimated_cost_summary` row (per-alert and per-Worker-run).
   Mock rows stay a prompt-size / call-count signal only (`cost_estimate_kind: prompt_size_signal`).
+  Calls in a capacity run that bypass the mock connector (for example Agent Builder conversation
+  titles, elastic/kibana#311482) keep their real model id and are priced, so a capacity run's
+  summary `estimated_cost_usd` is the real spend that leaked past the mock.
 
 Cost per day is the Worker runs per day from a capacity run times the cost per run from a cost run.
 

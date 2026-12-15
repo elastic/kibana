@@ -13,13 +13,18 @@ export const COST_ESTIMATE_PROMPT_SIZE_SIGNAL = 'prompt_size_signal';
 /** Real EIS (or other priced model id) rows use Elastic list price. */
 export const COST_ESTIMATE_LIST_PRICE_USD = 'list_price_usd';
 
+/** Model id the runner's mock LLM connector reports. */
+const MOCK_LLM_MODEL_ID = 'mock-llm';
+
 const asNumber = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) ? value : 0;
 
 /**
  * Adds list-price fields to `token_usage_by_feature` rows and a summary row with per-alert and
- * per-Worker-run normalisation. Mock runs keep token maths but set `cost_estimate_kind` to
- * `prompt_size_signal` and leave `estimated_cost_usd` null.
+ * per-Worker-run normalisation. Rows are priced by their own model, so mock LLM rows are a
+ * `prompt_size_signal` while real-model calls in a mock run (ones the mock connector doesn't
+ * serve) still get list price. A mock run's summary reports that real-model spend but no
+ * per-alert or per-Worker-run cost, since it isn't the cost of the run.
  */
 export const enrichDocsWithEstimatedCost = ({
   docs,
@@ -31,11 +36,9 @@ export const enrichDocsWithEstimatedCost = ({
   llmMode: 'mock' | 'eis';
 }): ResultDoc[] => {
   const isMock = llmMode === 'mock';
-  const costEstimateKind = isMock ? COST_ESTIMATE_PROMPT_SIZE_SIGNAL : COST_ESTIMATE_LIST_PRICE_USD;
   const catalogLabels = {
     price_catalog_fetched_at: catalog.fetchedAt,
     price_catalog_url: catalog.sourceUrl,
-    cost_estimate_kind: costEstimateKind,
   };
 
   let priceableCost = 0;
@@ -61,16 +64,18 @@ export const enrichDocsWithEstimatedCost = ({
     const base = {
       ...doc,
       ...catalogLabels,
+      cost_estimate_kind: COST_ESTIMATE_LIST_PRICE_USD,
       thinking_tokens: thinkingTokens,
       cache_write_tokens: cacheWriteTokens,
       cached_tokens: cachedTokens,
     };
 
-    if (isMock || modelId === 'mock-llm') {
+    if (modelId === MOCK_LLM_MODEL_ID) {
       unpricedTokens += totalTokens;
       unpricedRows += 1;
       return {
         ...base,
+        cost_estimate_kind: COST_ESTIMATE_PROMPT_SIZE_SIGNAL,
         estimated_cost_usd: null,
         cost_unpriced_reason: 'mock_llm',
         avg_prompt_tokens: calls > 0 ? promptTokens / calls : null,
@@ -139,8 +144,9 @@ export const enrichDocsWithEstimatedCost = ({
     enriched.push({
       ...runLabels,
       ...catalogLabels,
+      cost_estimate_kind: isMock ? COST_ESTIMATE_PROMPT_SIZE_SIGNAL : COST_ESTIMATE_LIST_PRICE_USD,
       metric: 'estimated_cost_summary',
-      estimated_cost_usd: isMock ? null : priceableCost,
+      estimated_cost_usd: priceableCost,
       priceable_tokens: priceableTokens,
       unpriced_tokens: unpricedTokens,
       unpriced_token_rows: unpricedRows,
