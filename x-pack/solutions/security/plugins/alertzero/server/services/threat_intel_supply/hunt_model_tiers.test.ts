@@ -7,7 +7,7 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 import {
   ALERTZERO_BALANCED_INFERENCE_FEATURE_ID,
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
@@ -36,15 +36,13 @@ const CATALOG = {
 const NOTHING = { endpoints: [], soEntryFound: false };
 const PICK_GONE = { endpoints: [], soEntryFound: true };
 
-const registry = (
-  byFeature: Record<string, unknown | Error>
-): SearchInferenceEndpointsPluginStart => {
+const registry = (byFeature: Record<string, unknown | Error>): InferenceManagementPluginStart => {
   const getForFeature = jest.fn(async (featureId: string) => {
     const result = byFeature[featureId];
     if (result instanceof Error) throw result;
     return result;
   });
-  return { endpoints: { getForFeature } } as unknown as SearchInferenceEndpointsPluginStart;
+  return { endpoints: { getForFeature } } as unknown as InferenceManagementPluginStart;
 };
 
 const allTiers = (result: unknown | Error): Record<string, unknown | Error> => ({
@@ -75,7 +73,7 @@ const deployment = ({
 });
 
 const states = async (
-  searchInferenceEndpoints: SearchInferenceEndpointsPluginStart | undefined,
+  searchInferenceEndpoints: InferenceManagementPluginStart | undefined,
   defaults: { inference: unknown; uiSettingsClient: unknown }
 ) =>
   (

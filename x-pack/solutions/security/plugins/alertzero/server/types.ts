@@ -16,8 +16,8 @@ import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { ContextEnginePluginSetup } from '@kbn/context-engine-plugin/server';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
 } from '@kbn/search-inference-endpoints/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
@@ -94,7 +94,7 @@ export interface AlertZeroSetupDependencies {
   agentBuilder?: AgentBuilderPluginSetup;
   agenticInvestigations?: AgenticInvestigationsPluginSetup;
   proposals?: ProposalsPluginSetup;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginSetup;
+  searchInferenceEndpoints?: InferenceManagementPluginSetup;
   contextEngine?: ContextEnginePluginSetup;
   cps?: CPSServerSetup;
 }
@@ -120,7 +120,7 @@ export interface AlertZeroStartDependencies {
    * tiers through it; start needs it again so hunt routes can resolve the
    * connector an operator picked for a tier.
    */
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   /**
    * Optional, matching the plugin manifest. Resolves a hunted host's Fleet
    * enrollment so package_report can fill a respond action's endpoint_ids.

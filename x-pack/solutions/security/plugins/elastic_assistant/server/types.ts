@@ -65,8 +65,8 @@ import type {
   AttackDiscoveryScheduleDataClient,
 } from '@kbn/attack-discovery-schedules-common';
 import type {
-  SearchInferenceEndpointsPluginSetup,
-  SearchInferenceEndpointsPluginStart,
+  InferenceManagementPluginSetup,
+  InferenceManagementPluginStart,
 } from '@kbn/search-inference-endpoints/server';
 import type { BaseCheckpointSaver } from '@langchain/langgraph-checkpoint';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
@@ -162,7 +162,7 @@ export interface ElasticAssistantPluginSetupDependencies {
   ruleRegistry: RuleRegistryPluginSetupContract;
   taskManager: TaskManagerSetupContract;
   spaces?: SpacesPluginSetup;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginSetup;
+  searchInferenceEndpoints?: InferenceManagementPluginSetup;
 }
 export interface ElasticAssistantPluginStartDependencies {
   actions: ActionsPluginStart;
@@ -173,7 +173,7 @@ export interface ElasticAssistantPluginStartDependencies {
   licensing: LicensingPluginStart;
   productDocBase: ProductDocBaseStartContract;
   security: SecurityPluginStart;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   workflowsManagement?: WorkflowsServerPluginSetup;
 }
 
@@ -206,7 +206,7 @@ export interface ElasticAssistantApiRequestHandlerContext {
   getCheckpointSaver: () => Promise<BaseCheckpointSaver | null>;
   llmTasks: LlmTasksPluginStart;
   inference: InferenceServerStart;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   savedObjectsClient: SavedObjectsClientContract;
   security: SecurityPluginStart;
   telemetry: AnalyticsServiceSetup;

@@ -88,7 +88,7 @@ const makeDeps = ({
     getHuntServices: () =>
       ({
         getInference: () => inference,
-        getSearchInferenceEndpoints: () => undefined,
+        getInferenceManagement: () => undefined,
         mitreDataClient,
       }) as unknown as ReturnType<RouteDependencies['getHuntServices']>,
   } as unknown as RouteDependencies);

@@ -8,7 +8,7 @@
 import type { IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
-import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import type { InferenceManagementPluginStart } from '@kbn/search-inference-endpoints/server';
 
 // Sentinel stored in `genAiSettings:defaultAIConnector` when no default is configured.
 const NO_DEFAULT_CONNECTOR = 'NO_DEFAULT_CONNECTOR';
@@ -33,7 +33,7 @@ const resolveFeatureConnectorId = async ({
   featureId: string;
   logger: Logger;
   request: KibanaRequest;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
 }): Promise<string | null> => {
   if (searchInferenceEndpoints == null) {
     logger.debug(() => `searchInferenceEndpoints unavailable, ignoring feature_id ${featureId}`);
@@ -107,7 +107,7 @@ export const resolveDefaultConnectorId = async ({
   inference?: InferenceServerStart;
   logger: Logger;
   request: KibanaRequest;
-  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+  searchInferenceEndpoints?: InferenceManagementPluginStart;
   uiSettingsClient: IUiSettingsClient;
 }): Promise<string> => {
   const featureIds = Array.isArray(featureId) ? featureId : featureId ? [featureId] : [];

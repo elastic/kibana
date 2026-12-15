@@ -169,7 +169,7 @@ export class AlertZeroPlugin implements Plugin<
       getConversations: () => this.requireAgentBuilderConversations(),
       getProposalsPlugin: () => this.requireProposals(),
       getInference: () => this.inference,
-      getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
+      getInferenceManagement: () => this.searchInferenceEndpoints,
       getMitreDataClient: () => this.mitreDataClient,
       getFleetAgentService: () => this.fleetAgentService,
       getTaskManager: () => this.requireStarted(this.taskManager, 'Task Manager'),
@@ -450,7 +450,7 @@ export class AlertZeroPlugin implements Plugin<
               enumerateSpaceIds(core.savedObjects.createInternalRepository(['space'])),
             // security_solution registers after this plugin starts; read lazily.
             getWorkflowInstaller: () => this.threatIntelSupplyWorkflowInstaller,
-            getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
+            getInferenceManagement: () => this.searchInferenceEndpoints,
             getInference: () => plugins.inference,
             getUiSettingsClient: (request) =>
               core.uiSettings.asScopedToClient(core.savedObjects.getScopedClient(request)),
