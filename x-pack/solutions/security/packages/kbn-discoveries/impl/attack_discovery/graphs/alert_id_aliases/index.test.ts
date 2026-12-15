@@ -205,6 +205,68 @@ describe('alert id aliases', () => {
     });
   });
 
+  describe('readable text after the alias citations are removed', () => {
+    const scrub = (detailsMarkdown: string) =>
+      restoreAlertIds({
+        aliasToId: new Map([['AL1', ID_1]]),
+        discoveries: [discovery({ detailsMarkdown })],
+        prefix: 'AL',
+      }).discoveries?.[0].detailsMarkdown;
+
+    it.each([
+      ['Alerts (AL1 through AL4) show', 'Alerts show'],
+      ['Alerts (AL1 to AL4) show', 'Alerts show'],
+      ['See alerts AL1–AL3.', 'See alerts.'],
+      ['See alerts AL1—AL3.', 'See alerts.'],
+      ['See alerts AL1-AL3.', 'See alerts.'],
+      ['see AL1 to AL3 here', 'see here'],
+      ['see AL1 through AL3 here', 'see here'],
+      ['AL1 ran first', 'ran first'],
+      ['AL1-AL3 ran first', 'ran first'],
+      ['  AL1  ran first', 'ran first'],
+    ])('turns %p into %p', (input, expected) => {
+      expect(scrub(input)).toBe(expected);
+    });
+
+    it('leaves a range whose second end is not an alias', () => {
+      expect(scrub('Value AL1 to web-01')).toBe('Value to web-01');
+    });
+
+    it('leaves text that has no alias unchanged, including its leading space', () => {
+      expect(scrub(' leading and trailing ')).toBe(' leading and trailing ');
+    });
+
+    it('scrubs an alias in any letter case, as the id restore accepts it', () => {
+      expect(scrub('Saw (al1, Al2) and al1')).toBe('Saw and');
+    });
+
+    it('does not scrub a word that only starts like an alias', () => {
+      expect(scrub('host al1x and xAL1 and AL1x')).toBe('host al1x and xAL1 and AL1x');
+    });
+
+    it('chooses a prefix that also avoids a lower case occurrence in the alert text', () => {
+      const { prefix } = aliasAlertIds([alert(ID_1, '\nmessage,saw a1 and a2')]);
+
+      expect(prefix).toBe('AL');
+    });
+  });
+
+  describe('an anonymized _id', () => {
+    it('restores the token that is on the _id line, so the replacements step can resolve it', () => {
+      const token = 'anon-6b1f0c2e-9d3a';
+      const { aliasToId, prefix } = aliasAlertIds([alert(token)]);
+
+      const { discoveries } = restoreAlertIds({
+        aliasToId,
+        discoveries: [discovery({ alertIds: ['A1'] })],
+        prefix,
+      });
+
+      expect(aliasToId.get('A1')).toBe(token);
+      expect(discoveries?.[0].alertIds).toEqual([token]);
+    });
+  });
+
   describe('model output that is hostile to a regular expression', () => {
     const MAX_MS = 250;
     const aliasToId = new Map([['AL1', ID_1]]);
@@ -270,7 +332,7 @@ describe('alert id aliases', () => {
       });
 
       expect(elapsedMs).toBeLessThan(MAX_MS);
-      expect(result?.detailsMarkdown).toBe(`${' '.repeat(50000)}x`);
+      expect(result?.detailsMarkdown).toBe('x');
     });
 
     it('normalizes a cited id with a long run of quote characters in linear time', () => {

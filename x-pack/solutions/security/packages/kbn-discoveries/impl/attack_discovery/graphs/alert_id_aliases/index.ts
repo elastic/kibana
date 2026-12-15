@@ -9,7 +9,8 @@ import type { Document } from '@langchain/core/documents';
 import type { AttackDiscovery } from '@kbn/elastic-assistant-common';
 
 /**
- * Short aliases (`AL1`, `AL2`, ...) for the alert `_id` values in the prompt.
+ * Short aliases (`A1`, `A2`, ...) for the alert `_id` values in the prompt. The prefix is `A`, or `AL`
+ * or `ID` when `A<n>` already occurs in the alert text, so an alias never collides with alert content.
  *
  * A model that copies a 64-character `_id` with a one or two character slip makes the hallucination
  * filter drop an otherwise correct discovery. Presenting the alerts under short aliases removes the
@@ -58,7 +59,8 @@ const choosePrefix = (alerts: Document[]): string => {
   const used = new Set<string>();
   for (const { pageContent } of alerts) {
     for (const [, letters] of withoutIdLine(pageContent).matchAll(NUMBERED_TOKEN)) {
-      used.add(letters);
+      // upper case, because the scrub and the id restore accept an alias in any letter case
+      used.add(letters.toUpperCase());
     }
   }
 
@@ -84,6 +86,7 @@ export const aliasAlertIds = (alerts: Document[]): AliasedAlerts => {
     const pageContent = doc.pageContent.replace(
       ID_LINE,
       (_match: string, before: string, key: string, id: string) => {
+        // ID_LINE has no `g` flag, so only the first `_id,` line of a document is aliased
         aliasToId.set(alias, id);
         return `${before}${key}${alias}`;
       }
@@ -133,11 +136,27 @@ const normalizeAlias = (value: string): string => {
 const isWordChar = (char: string | undefined): boolean => char != null && /\w/.test(char);
 const isSpace = (char: string | undefined): boolean => char != null && /\s/.test(char);
 const isDigit = (char: string | undefined): boolean => char != null && char >= '0' && char <= '9';
-const GROUP_SEPARATORS = new Set([',', ';', '–', '—', '-', '&']);
+const SEPARATOR_CHARS = new Set([',', ';', '–', '—', '-', '&']);
+const RANGE_CHARS = new Set(['–', '—', '-']);
+const SEPARATOR_WORDS = ['and', 'to', 'through'] as const;
+const RANGE_WORDS = ['to', 'through'] as const;
 
-/** The end of an alias token that starts at `index` (`AL12`), or -1 when there is none. */
+/** The end of a whole word from `words` that starts at `index`, or -1 when there is none. */
+const wordEnd = (text: string, index: number, words: readonly string[]): number => {
+  const word = words.find(
+    (candidate) =>
+      text.slice(index, index + candidate.length).toLowerCase() === candidate &&
+      !isWordChar(text[index + candidate.length])
+  );
+  return word == null ? -1 : index + word.length;
+};
+
+/** The end of an alias token that starts at `index` (`AL12`, in any letter case), or -1 when there is none. */
 const aliasEnd = (text: string, index: number, prefix: string): number => {
-  if (isWordChar(text[index - 1]) || !text.startsWith(prefix, index)) {
+  if (
+    isWordChar(text[index - 1]) ||
+    text.slice(index, index + prefix.length).toUpperCase() !== prefix
+  ) {
     return -1;
   }
   let end = index + prefix.length;
@@ -148,18 +167,38 @@ const aliasEnd = (text: string, index: number, prefix: string): number => {
   return end > digitsStart && !isWordChar(text[end]) ? end : -1;
 };
 
+const skipSpace = (text: string, index: number): number => {
+  let position = index;
+  while (isSpace(text[position])) {
+    position += 1;
+  }
+  return position;
+};
+
+/** The end of the alias that closes a range such as `AL1–AL3` or `AL1 to AL3` that starts after `from`, or `from`. */
+const rangeEnd = (text: string, from: number, prefix: string): number => {
+  const connector = skipSpace(text, from);
+  const afterConnector = RANGE_CHARS.has(text[connector])
+    ? connector + 1
+    : wordEnd(text, connector, RANGE_WORDS);
+  if (afterConnector === -1) {
+    return from;
+  }
+  const second = aliasEnd(text, skipSpace(text, afterConnector), prefix);
+  return second === -1 ? from : second;
+};
+
 /**
- * The end (exclusive) of a parenthesized list of aliases such as `(AL8-AL9)` or `(AL1, AL2 and AL3)`
- * that opens at `index`, or -1 when the text there is not such a list. The scan only moves forward and
- * stops at the first character that does not belong to the list, so it is linear in the text.
+ * The end (exclusive) of a parenthesized list of aliases such as `(AL8-AL9)`, `(AL1, AL2 and AL3)` or
+ * `(AL1 through AL4)` that opens at `index`, or -1 when the text there is not such a list. The scan only
+ * moves forward and stops at the first character that does not belong to the list, so it is linear in
+ * the text.
  */
 const aliasGroupEnd = (text: string, index: number, prefix: string): number => {
   let position = index + 1;
   let aliases = 0;
   while (position < text.length) {
-    while (isSpace(text[position])) {
-      position += 1;
-    }
+    position = skipSpace(text, position);
     if (text[position] === ')') {
       return aliases > 0 ? position + 1 : -1;
     }
@@ -168,14 +207,12 @@ const aliasGroupEnd = (text: string, index: number, prefix: string): number => {
       return -1;
     }
     aliases += 1;
-    position = end;
-    while (isSpace(text[position])) {
+    position = skipSpace(text, end);
+    if (SEPARATOR_CHARS.has(text[position])) {
       position += 1;
-    }
-    if (GROUP_SEPARATORS.has(text[position])) {
-      position += 1;
-    } else if (text.startsWith('and', position) && !isWordChar(text[position + 3])) {
-      position += 3;
+    } else {
+      const word = wordEnd(text, position, SEPARATOR_WORDS);
+      position = word === -1 ? position : word;
     }
   }
   return -1;
@@ -197,9 +234,9 @@ const trimTrailingSpace = (parts: string[]): void => {
 };
 
 /**
- * Removes alias citations such as "(AL8-AL9)" or "AL12" that a model may write into the text fields,
- * together with the whitespace before them. A single forward scan, not a regular expression, because
- * the text is model output.
+ * Removes alias citations such as "(AL8-AL9)", "AL12" or "AL1 to AL3" that a model may write into the
+ * text fields, together with the whitespace before them (and after them when nothing is left before).
+ * A single forward scan, not a regular expression, because the text is model output.
  */
 const scrubAliasesInText = (text: string, prefix: string): string => {
   const parts: string[] = [];
@@ -207,16 +244,25 @@ const scrubAliasesInText = (text: string, prefix: string): string => {
   let index = 0;
 
   while (index < text.length) {
-    const end =
-      text[index] === '(' ? aliasGroupEnd(text, index, prefix) : aliasEnd(text, index, prefix);
+    let end = -1;
+    if (text[index] === '(') {
+      end = aliasGroupEnd(text, index, prefix);
+    } else {
+      end = aliasEnd(text, index, prefix);
+      end = end === -1 ? end : rangeEnd(text, end, prefix);
+    }
 
     if (end === -1) {
       index += 1;
     } else {
-      parts.push(text.slice(kept, index));
+      const piece = text.slice(kept, index);
+      if (piece.length > 0) {
+        parts.push(piece);
+      }
       trimTrailingSpace(parts);
-      kept = end;
-      index = end;
+      // nothing is left before the citation: do not leave the space that followed it at the start
+      kept = parts.length === 0 ? skipSpace(text, end) : end;
+      index = kept;
     }
   }
 

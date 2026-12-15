@@ -58,6 +58,8 @@ describe('invokeAttackDiscoveryGraph', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // clearAllMocks keeps implementations, so a test that makes this throw would leak into the next one
+    (throwIfErrorCountsExceeded as jest.Mock).mockReset();
 
     actionsClient = {} as PublicMethodsOf<ActionsClient>;
     esClient = {} as ElasticsearchClient;
@@ -260,10 +262,6 @@ describe('invokeAttackDiscoveryGraph', () => {
       { metadata: {}, pageContent: `@timestamp,2026-01-01\n_id,${ID_2}\nhost.name,host-1` },
     ];
     const apiConfig: ApiConfig = { actionTypeId: '.bedrock', connectorId: 'legacy-connector' };
-
-    beforeEach(() => {
-      (throwIfErrorCountsExceeded as jest.Mock).mockReset(); // an earlier test makes it throw
-    });
 
     const invoke = () =>
       invokeAttackDiscoveryGraph({
