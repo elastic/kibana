@@ -124,20 +124,40 @@ export const CreateServiceAccountFlyout = ({
             defaultMessage: 'Select at least one role.',
           });
   const normalizedName = name.trim();
+  // A UIAM account has no name: the one field the form shows there is the full name.
   const isNameInvalid =
-    !SERVICE_ACCOUNT_NAME_REGEX.test(normalizedName) ||
-    normalizedName.length > SERVICE_ACCOUNT_NAME_MAX_LENGTH;
+    !isServerless &&
+    (!SERVICE_ACCOUNT_NAME_REGEX.test(normalizedName) ||
+      normalizedName.length > SERVICE_ACCOUNT_NAME_MAX_LENGTH);
   const normalizedFullName = fullName.trim();
   const isFullNameInvalid =
-    !isServerless &&
-    (normalizedFullName.length === 0 || fullName.length > SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH);
+    normalizedFullName.length === 0 || fullName.length > SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH;
+  const fullNameLabel = isServerless
+    ? i18n.translate('xpack.security.management.serviceAccounts.create.nameLabel', {
+        defaultMessage: 'Name',
+      })
+    : i18n.translate('xpack.security.management.serviceAccounts.create.fullNameLabel', {
+        defaultMessage: 'Full name',
+      });
+  const fullNameError = isServerless
+    ? i18n.translate(
+        'xpack.security.management.serviceAccounts.create.serverlessNameErrorMessage',
+        {
+          defaultMessage: 'Enter a name of up to {maxLength} characters.',
+          values: { maxLength: SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH },
+        }
+      )
+    : i18n.translate('xpack.security.management.serviceAccounts.create.fullNameErrorMessage', {
+        defaultMessage: 'Enter a full name of up to {maxLength} characters.',
+        values: { maxLength: SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH },
+      });
 
   // The name follows the full name until the user types a name of their own, as the URL
   // identifier follows the name in the Spaces form. It follows again once they type the derived
   // value back.
   const onFullNameChange = (value: string) => {
     setFullName(value);
-    if (!usingCustomName) setName(toServiceAccountName(value));
+    if (!isServerless && !usingCustomName) setName(toServiceAccountName(value));
   };
   const onNameChange = (value: string) => {
     setName(value);
@@ -162,8 +182,8 @@ export const CreateServiceAccountFlyout = ({
     let account: ServiceAccount;
     try {
       account = await serviceAccountsAPIClient.create({
-        name: normalizedName,
-        ...(isServerless ? {} : { fullName: normalizedFullName }),
+        ...(isServerless ? {} : { name: normalizedName }),
+        fullName: normalizedFullName,
         roles,
         ...(description.trim() ? { description: description.trim() } : {}),
       });
@@ -174,7 +194,7 @@ export const CreateServiceAccountFlyout = ({
           error,
           i18n.translate('xpack.security.management.serviceAccounts.create.createErrorTitle', {
             defaultMessage: 'Unable to create "{name}"',
-            values: { name: isServerless ? normalizedName : normalizedFullName },
+            values: { name: normalizedFullName },
           })
         );
         return;
@@ -232,62 +252,53 @@ export const CreateServiceAccountFlyout = ({
           isInvalid={Boolean(saveError)}
           error={saveError}
         >
+          <EuiFormRow
+            id={fullNameId}
+            fullWidth
+            label={fullNameLabel}
+            isInvalid={(hasSubmitted || fullNameTouched) && isFullNameInvalid}
+            error={fullNameError}
+          >
+            <EuiFieldText
+              onBlur={() => setFullNameTouched(true)}
+              fullWidth
+              value={fullName}
+              maxLength={SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH}
+              onChange={(event) => onFullNameChange(event.target.value)}
+              isInvalid={(hasSubmitted || fullNameTouched) && isFullNameInvalid}
+              disabled={isSaving}
+              data-test-subj="serviceAccountFullNameInput"
+            />
+          </EuiFormRow>
           {!isServerless && (
             <EuiFormRow
-              id={fullNameId}
+              id={nameId}
               fullWidth
-              label={i18n.translate(
-                'xpack.security.management.serviceAccounts.create.fullNameLabel',
-                { defaultMessage: 'Full name' }
-              )}
-              isInvalid={(hasSubmitted || fullNameTouched) && isFullNameInvalid}
+              label={i18n.translate('xpack.security.management.serviceAccounts.create.nameLabel', {
+                defaultMessage: 'Name',
+              })}
+              isInvalid={(hasSubmitted || nameTouched) && isNameInvalid}
               error={i18n.translate(
-                'xpack.security.management.serviceAccounts.create.fullNameErrorMessage',
+                'xpack.security.management.serviceAccounts.create.nameErrorMessage',
                 {
-                  defaultMessage: 'Enter a full name of up to {maxLength} characters.',
-                  values: { maxLength: SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH },
+                  defaultMessage:
+                    'Enter a name of up to {maxLength} characters, starting with a letter or digit and containing only letters, digits, hyphens, or underscores.',
+                  values: { maxLength: SERVICE_ACCOUNT_NAME_MAX_LENGTH },
                 }
               )}
             >
               <EuiFieldText
-                onBlur={() => setFullNameTouched(true)}
+                onBlur={() => setNameTouched(true)}
                 fullWidth
-                value={fullName}
-                maxLength={SERVICE_ACCOUNT_FULL_NAME_MAX_LENGTH}
-                onChange={(event) => onFullNameChange(event.target.value)}
-                isInvalid={(hasSubmitted || fullNameTouched) && isFullNameInvalid}
+                value={name}
+                maxLength={SERVICE_ACCOUNT_NAME_MAX_LENGTH}
+                onChange={(event) => onNameChange(event.target.value)}
+                isInvalid={(hasSubmitted || nameTouched) && isNameInvalid}
                 disabled={isSaving}
-                data-test-subj="serviceAccountFullNameInput"
+                data-test-subj="serviceAccountNameInput"
               />
             </EuiFormRow>
           )}
-          <EuiFormRow
-            id={nameId}
-            fullWidth
-            label={i18n.translate('xpack.security.management.serviceAccounts.create.nameLabel', {
-              defaultMessage: 'Name',
-            })}
-            isInvalid={(hasSubmitted || nameTouched) && isNameInvalid}
-            error={i18n.translate(
-              'xpack.security.management.serviceAccounts.create.nameErrorMessage',
-              {
-                defaultMessage:
-                  'Enter a name of up to {maxLength} characters, starting with a letter or digit and containing only letters, digits, hyphens, or underscores.',
-                values: { maxLength: SERVICE_ACCOUNT_NAME_MAX_LENGTH },
-              }
-            )}
-          >
-            <EuiFieldText
-              onBlur={() => setNameTouched(true)}
-              fullWidth
-              value={name}
-              maxLength={SERVICE_ACCOUNT_NAME_MAX_LENGTH}
-              onChange={(event) => onNameChange(event.target.value)}
-              isInvalid={(hasSubmitted || nameTouched) && isNameInvalid}
-              disabled={isSaving}
-              data-test-subj="serviceAccountNameInput"
-            />
-          </EuiFormRow>
           <EuiFormRow
             fullWidth
             label={i18n.translate(

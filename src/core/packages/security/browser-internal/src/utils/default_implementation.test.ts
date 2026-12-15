@@ -36,7 +36,11 @@ describe('getDefaultSecurityImplementation', () => {
 
     it('create rejects', async () => {
       await expect(
-        implementation.serviceAccounts.create({ name: 'my-service-account', roles: ['viewer'] })
+        implementation.serviceAccounts.create({
+          name: 'my-service-account',
+          fullName: 'my-service-account',
+          roles: ['viewer'],
+        })
       ).rejects.toThrowErrorMatchingInlineSnapshot(`"Service accounts are disabled"`);
     });
   });

@@ -171,12 +171,14 @@ apiTest.describe(
           },
         });
         // Created through Kibana, which keeps the credential Core exchanges for a run-time token.
+        const serviceAccountName = uniqueServiceAccountName('bound-session-events');
         const { data: account } = await kbnClient.request<{ id: string }>({
           method: 'POST',
           path: SERVICE_ACCOUNTS_PATH,
           headers: { ...COMMON_HEADERS, ...adminCookieHeader },
           body: {
-            name: uniqueServiceAccountName('bound-session-events'),
+            name: serviceAccountName,
+            fullName: serviceAccountName,
             roles: [serviceAccountRole],
           },
         });

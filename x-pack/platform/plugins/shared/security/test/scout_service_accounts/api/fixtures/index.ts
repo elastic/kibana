@@ -39,7 +39,7 @@ export const serviceAccountPath = (id: string) =>
 /** A UIAM service account as Kibana reports it right after creating it. */
 export interface CreatedUiamServiceAccount {
   id: string;
-  name: string;
+  fullName: string;
   roles: string[];
   description?: string;
 }
@@ -50,7 +50,7 @@ export interface UiamServiceAccountsFixture {
    * deletes every account it created when it shuts down.
    */
   create: (params: {
-    name: string;
+    fullName: string;
     roles: readonly string[];
     description?: string;
   }) => Promise<CreatedUiamServiceAccount>;

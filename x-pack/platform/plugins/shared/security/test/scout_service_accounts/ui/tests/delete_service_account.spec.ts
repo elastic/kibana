@@ -43,7 +43,7 @@ test.describe('Delete service accounts', { tag: ['@local-stateful-classic'] }, (
     await kbnClient.request({
       method: 'POST',
       path: SERVICE_ACCOUNT_ENDPOINT,
-      body: { name, roles: [workloadRole] },
+      body: { name, fullName: name, roles: [workloadRole] },
       retries: 0,
     });
   };

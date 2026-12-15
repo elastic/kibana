@@ -152,14 +152,22 @@ describe('service account schemas', () => {
 
   describe('getCreateServiceAccountParamsSchema', () => {
     const schema = getCreateServiceAccountParamsSchema({ maxRoles: 3, maxRoleNameLength: 8 });
-    const params = { name: 'nightshift-relay', roles: ['viewer'] };
+    const params = { name: 'nightshift-relay', fullName: 'Night Operator', roles: ['viewer'] };
 
-    it('accepts a full name, and does not require one yet', () => {
-      expect(schema.parse(params)).toEqual(params);
-      expect(schema.parse({ ...params, fullName: ' Night Operator ' })).toEqual({
-        ...params,
-        fullName: 'Night Operator',
+    it('trims the full name', () => {
+      expect(schema.parse({ ...params, fullName: ' Night Operator ' })).toEqual(params);
+    });
+
+    it('refuses a missing full name', () => {
+      expect(schema.safeParse({ name: params.name, roles: params.roles }).success).toBe(false);
+    });
+
+    it('does not require a name, but still refuses an invalid one', () => {
+      expect(schema.parse({ fullName: params.fullName, roles: params.roles })).toEqual({
+        fullName: params.fullName,
+        roles: params.roles,
       });
+      expect(schema.safeParse({ ...params, name: 'not valid!' }).success).toBe(false);
     });
 
     it('refuses a blank or over-long full name', () => {

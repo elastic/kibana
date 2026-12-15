@@ -334,7 +334,7 @@ describe('ensureWorkerServiceAccounts', () => {
       });
       expect(put).not.toHaveBeenCalled();
       expect(serviceAccounts.create).toHaveBeenCalledWith(
-        expect.objectContaining({ name, roles: [roleName] })
+        expect.objectContaining({ name, fullName: name, roles: [roleName] })
       );
       expect(results.get(TRIAGE)).toEqual({ ok: true, serviceAccountId: `kibana/${name}` });
     });

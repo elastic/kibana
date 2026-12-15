@@ -96,8 +96,8 @@ export const getServiceAccountRolesSchema = ({
  */
 export const getCreateServiceAccountParamsSchema = (limits: ServiceAccountRoleLimits) =>
   z.object({
-    name: serviceAccountNameSchema,
-    fullName: serviceAccountFullNameSchema.optional(),
+    name: serviceAccountNameSchema.optional(),
+    fullName: serviceAccountFullNameSchema,
     description: serviceAccountDescriptionSchema.optional(),
     roles: getServiceAccountRolesSchema(limits),
   });

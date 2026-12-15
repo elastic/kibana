@@ -167,7 +167,7 @@ apiTest.describe(
         // Waits for two runs.
         apiTest.setTimeout(2 * RULE_RUN_TEST_TIMEOUT_MS);
         const { id: accountId } = await uiamServiceAccounts.create({
-          name: uniqueName(),
+          fullName: uniqueName(),
           roles: ['admin'],
         });
         const token = await exchangeUiamServiceAccountToken(accountId);
@@ -199,7 +199,7 @@ apiTest.describe(
       'a direct caller schedules a task that holds only a UIAM API key',
       async ({ apiClient, uiamServiceAccounts }) => {
         const { id: accountId } = await uiamServiceAccounts.create({
-          name: uniqueName(),
+          fullName: uniqueName(),
           roles: ['admin'],
         });
         const token = await exchangeUiamServiceAccountToken(accountId);
@@ -221,7 +221,7 @@ apiTest.describe(
         apiTest.setTimeout(RULE_RUN_TEST_TIMEOUT_MS);
         const workloadId = uniqueName();
         const { id: accountId } = await uiamServiceAccounts.create({
-          name: workloadId,
+          fullName: workloadId,
           roles: ['admin'],
         });
         await bindWorkload(apiClient, workloadId, accountId);
@@ -247,7 +247,7 @@ apiTest.describe(
       async ({ apiClient, uiamServiceAccounts }) => {
         const workloadId = uniqueName();
         const { id: accountId } = await uiamServiceAccounts.create({
-          name: workloadId,
+          fullName: workloadId,
           roles: ['admin'],
         });
         await bindWorkload(apiClient, workloadId, accountId);

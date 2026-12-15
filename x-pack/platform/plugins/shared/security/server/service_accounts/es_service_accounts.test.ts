@@ -91,11 +91,16 @@ const accountEntry = (overrides = {}) => ({
 });
 
 describe('EsServiceAccounts', () => {
-  const createParams = { name: 'nightshift-relay', roles: ['viewer', 'editor'] };
+  const createParams = {
+    name: 'nightshift-relay',
+    fullName: 'nightshift-relay',
+    roles: ['viewer', 'editor'],
+  };
 
   const createdAccount = {
     id: 'kibana/nightshift-relay',
     name: 'nightshift-relay',
+    fullName: 'nightshift-relay',
     roles: ['viewer', 'editor'],
   };
 
@@ -176,7 +181,10 @@ describe('EsServiceAccounts', () => {
         description,
       });
       expect(esClient.asCurrentUser.transport.request).toHaveBeenCalledWith(
-        expect.objectContaining({ method: 'PUT', body: { roles: createParams.roles, description } })
+        expect.objectContaining({
+          method: 'PUT',
+          body: { roles: createParams.roles, full_name: createParams.fullName, description },
+        })
       );
     });
 
@@ -196,22 +204,23 @@ describe('EsServiceAccounts', () => {
       });
     });
 
-    it('leaves `full_name` out of the account write when there is no full name', async () => {
-      mockHappyPath();
-
-      const created = await serviceAccounts.create(request, createParams);
-
-      expect(created).not.toHaveProperty('fullName');
-      const calls = esClient.asCurrentUser.transport.request.mock.calls;
-      expect(calls[1][0].body).toStrictEqual({ roles: ['viewer', 'editor'] });
+    it('rejects a create without a name before creating an account', async () => {
+      await expect(
+        serviceAccounts.create(request, { ...createParams, name: undefined })
+      ).rejects.toMatchObject({
+        output: { statusCode: 400 },
+        message: 'Cannot create a service account: `name` is required',
+      });
+      expect(esClient.asCurrentUser.transport.request).not.toHaveBeenCalled();
     });
 
     it.each([
+      ['missing', undefined],
       ['blank', '   '],
       ['over-long', 'x'.repeat(101)],
     ])('rejects a %s full name before creating an account', async (_, fullName) => {
       await expect(
-        serviceAccounts.create(request, { ...createParams, fullName })
+        serviceAccounts.create(request, { ...createParams, fullName } as never)
       ).rejects.toMatchObject({ output: { statusCode: 400 } });
       expect(esClient.asCurrentUser.transport.request).not.toHaveBeenCalled();
     });
@@ -247,7 +256,7 @@ describe('EsServiceAccounts', () => {
       expect(calls[1][0]).toEqual({
         method: 'PUT',
         path: ACCOUNT_PATH,
-        body: { roles: ['viewer', 'editor'] },
+        body: { roles: ['viewer', 'editor'], full_name: 'nightshift-relay' },
         querystring: { refresh: 'wait_for' },
       });
       expect(calls[2][0]).toEqual({ method: 'POST', path: TOKEN_PATH });
@@ -276,7 +285,7 @@ describe('EsServiceAccounts', () => {
 
       const created = await serviceAccounts.create(request, createParams);
 
-      expect(Object.keys(created).sort()).toEqual(['id', 'name', 'roles']);
+      expect(Object.keys(created).sort()).toEqual(['fullName', 'id', 'name', 'roles']);
       expect(JSON.stringify(created)).not.toContain('AAEAAW');
     });
 
@@ -295,7 +304,9 @@ describe('EsServiceAccounts', () => {
       await expect(serviceAccounts.create(request, createParams)).resolves.toEqual(createdAccount);
 
       expect(esClient.asCurrentUser.transport.request.mock.calls[1][0]).toEqual(
-        expect.objectContaining({ body: { roles: ['viewer', 'editor'] } })
+        expect.objectContaining({
+          body: { roles: ['viewer', 'editor'], full_name: 'nightshift-relay' },
+        })
       );
       expect(logger.warn).not.toHaveBeenCalled();
     });
@@ -308,7 +319,9 @@ describe('EsServiceAccounts', () => {
       ).resolves.toEqual(createdAccount);
 
       expect(esClient.asCurrentUser.transport.request.mock.calls[1][0]).toEqual(
-        expect.objectContaining({ body: { roles: ['viewer', 'editor'] } })
+        expect.objectContaining({
+          body: { roles: ['viewer', 'editor'], full_name: 'nightshift-relay' },
+        })
       );
     });
 
@@ -323,7 +336,7 @@ describe('EsServiceAccounts', () => {
       });
 
       expect(esClient.asCurrentUser.transport.request.mock.calls[1][0]).toEqual(
-        expect.objectContaining({ body: { roles } })
+        expect.objectContaining({ body: { roles, full_name: 'nightshift-relay' } })
       );
     });
 
@@ -338,7 +351,7 @@ describe('EsServiceAccounts', () => {
       ).resolves.toMatchObject({ roles });
 
       expect(esClient.asCurrentUser.transport.request.mock.calls[1][0]).toEqual(
-        expect.objectContaining({ body: { roles } })
+        expect.objectContaining({ body: { roles, full_name: 'nightshift-relay' } })
       );
     });
 
@@ -838,7 +851,11 @@ describe('EsServiceAccounts', () => {
       expect(calls[1][0]).toEqual({
         method: 'PUT',
         path: ACCOUNT_PATH,
-        body: { roles: ['viewer', 'editor'], description: 'Relays the nightshift alerts.' },
+        body: {
+          roles: ['viewer', 'editor'],
+          full_name: 'nightshift-relay',
+          description: 'Relays the nightshift alerts.',
+        },
         querystring: { refresh: 'wait_for' },
       });
     });
@@ -851,9 +868,12 @@ describe('EsServiceAccounts', () => {
         description: '   ',
       });
 
-      expect(Object.keys(created).sort()).toEqual(['id', 'name', 'roles']);
+      expect(Object.keys(created).sort()).toEqual(['fullName', 'id', 'name', 'roles']);
       const calls = esClient.asCurrentUser.transport.request.mock.calls;
-      expect(calls[1][0].body).toStrictEqual({ roles: ['viewer', 'editor'] });
+      expect(calls[1][0].body).toStrictEqual({
+        roles: ['viewer', 'editor'],
+        full_name: 'nightshift-relay',
+      });
     });
 
     it('refuses rather than overwriting an account whose description it cannot read', async () => {

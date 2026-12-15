@@ -67,12 +67,13 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
     async ({ apiClient, esClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
       const name = uniqueName('relay');
+      const fullName = `Relay ${name}`;
       created.push({ namespace: ES_SERVICE_ACCOUNT_NAMESPACE, name });
 
       const response = await apiClient.post(CREATE_ENDPOINT, {
         headers: { ...cookieHeader, ...REQUEST_HEADERS },
         responseType: 'json',
-        body: { name, roles: ['viewer', 'editor'] },
+        body: { name, fullName: ` ${fullName} `, roles: ['viewer', 'editor'] },
       });
 
       expect(response.statusCode).toBe(200);
@@ -80,6 +81,7 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
       expect(response.body).toStrictEqual({
         id: `${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
         name,
+        fullName,
         roles: ['viewer', 'editor'],
       });
 
@@ -88,7 +90,8 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
         path: `/_security/service/${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
       });
       const { roles, ...rest } = account[`${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`];
-      expect(rest).toMatchObject({ type: 'user_managed', enabled: true });
+      // The trimmed full name is the one Elasticsearch stores.
+      expect(rest).toMatchObject({ type: 'user_managed', enabled: true, full_name: fullName });
       // Elasticsearch does not keep the roles in the order they were sent.
       expect(sorted(roles)).toStrictEqual(['editor', 'viewer']);
 
@@ -108,7 +111,10 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
     created.push({ namespace: ES_SERVICE_ACCOUNT_NAMESPACE, name });
     const headers = { ...cookieHeader, ...REQUEST_HEADERS };
 
-    for (const body of [{ name }, { name, roles: [] }]) {
+    for (const body of [
+      { name, fullName: name },
+      { name, fullName: name, roles: [] },
+    ]) {
       const response = await apiClient.post(CREATE_ENDPOINT, {
         headers,
         responseType: 'json',
@@ -130,13 +136,14 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
       const response = await apiClient.post(CREATE_ENDPOINT, {
         headers: { ...cookieHeader, ...REQUEST_HEADERS },
         responseType: 'json',
-        body: { name, roles },
+        body: { name, fullName: name, roles },
       });
 
       expect(response.statusCode).toBe(200);
       expect(response.body).toMatchObject({
         id: `${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
         name,
+        fullName: name,
         roles,
       });
 
@@ -163,7 +170,7 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
       const response = await apiClient.post(CREATE_ENDPOINT, {
         headers: { ...cookieHeader, ...REQUEST_HEADERS },
         responseType: 'json',
-        body: { name, roles: distinctRoles(ES_MAX_ROLES + 1) },
+        body: { name, fullName: name, roles: distinctRoles(ES_MAX_ROLES + 1) },
       });
 
       expect(response.statusCode).toBe(400);
@@ -188,7 +195,7 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
       const response = await apiClient.post(CREATE_ENDPOINT, {
         headers: { ...cookieHeader, ...REQUEST_HEADERS },
         responseType: 'json',
-        body: { name, roles },
+        body: { name, fullName: name, roles },
       });
 
       expect(response.statusCode).toBe(200);
@@ -213,7 +220,7 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
       const response = await apiClient.post(CREATE_ENDPOINT, {
         headers: { ...cookieHeader, ...REQUEST_HEADERS },
         responseType: 'json',
-        body: { name, roles: ['a'.repeat(ES_MAX_ROLE_NAME_LENGTH + 1)] },
+        body: { name, fullName: name, roles: ['a'.repeat(ES_MAX_ROLE_NAME_LENGTH + 1)] },
       });
 
       expect(response.statusCode).toBe(400);
@@ -236,7 +243,7 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
     const first = await apiClient.post(CREATE_ENDPOINT, {
       headers,
       responseType: 'json',
-      body: { name, roles: ['viewer'] },
+      body: { name, fullName: name, roles: ['viewer'] },
     });
     expect(first.statusCode).toBe(200);
 
@@ -244,7 +251,7 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
     const second = await apiClient.post(CREATE_ENDPOINT, {
       headers,
       responseType: 'json',
-      body: { name, roles: ['editor'] },
+      body: { name, fullName: name, roles: ['editor'] },
     });
     expect(second.statusCode).toBe(409);
   });
@@ -259,13 +266,19 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
       const response = await apiClient.post(CREATE_ENDPOINT, {
         headers: { ...cookieHeader, ...REQUEST_HEADERS },
         responseType: 'json',
-        body: { name, roles: ['viewer'], description: '  Relays the nightshift alerts.\n' },
+        body: {
+          name,
+          fullName: name,
+          roles: ['viewer'],
+          description: '  Relays the nightshift alerts.\n',
+        },
       });
 
       expect(response.statusCode).toBe(200);
       expect(response.body).toStrictEqual({
         id: `${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
         name,
+        fullName: name,
         roles: ['viewer'],
         description: 'Relays the nightshift alerts.',
       });
@@ -290,13 +303,14 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
       const response = await apiClient.post(CREATE_ENDPOINT, {
         headers: { ...cookieHeader, ...REQUEST_HEADERS },
         responseType: 'json',
-        body: { name, roles: ['viewer'], description: '   ' },
+        body: { name, fullName: name, roles: ['viewer'], description: '   ' },
       });
 
       expect(response.statusCode).toBe(200);
       expect(response.body).toStrictEqual({
         id: `${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
         name,
+        fullName: name,
         roles: ['viewer'],
       });
 
@@ -322,6 +336,7 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
         responseType: 'json',
         body: {
           name,
+          fullName: name,
           roles: ['viewer'],
           description: 'a'.repeat(SERVICE_ACCOUNT_DESCRIPTION_MAX_LENGTH + 1),
         },
@@ -349,7 +364,7 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
         const response = await apiClient.post(CREATE_ENDPOINT, {
           headers: { ...cookieHeader, ...REQUEST_HEADERS },
           responseType: 'json',
-          body: { name, roles: ['viewer'] },
+          body: { name, fullName: name, roles: ['viewer'] },
         });
 
         // Rejected by Kibana's own validation, before anything reaches Elasticsearch.
@@ -377,13 +392,14 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
       const response = await apiClient.post(CREATE_ENDPOINT, {
         headers: { ...apiKeyHeader, ...REQUEST_HEADERS },
         responseType: 'json',
-        body: { name, roles: ['viewer'] },
+        body: { name, fullName: name, roles: ['viewer'] },
       });
 
       expect(response.statusCode).toBe(200);
       expect(response.body).toStrictEqual({
         id: `${ES_SERVICE_ACCOUNT_NAMESPACE}/${name}`,
         name,
+        fullName: name,
         roles: ['viewer'],
       });
 
@@ -417,7 +433,7 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
       const response = await apiClient.post(CREATE_ENDPOINT, {
         headers: { ...apiKeyHeader, ...REQUEST_HEADERS },
         responseType: 'json',
-        body: { name, roles: ['viewer'] },
+        body: { name, fullName: name, roles: ['viewer'] },
       });
 
       expect(response.statusCode).toBe(403);
@@ -432,7 +448,7 @@ apiTest.describe('Create Elasticsearch service accounts', { tag: LOCAL_ONLY }, (
     const response = await apiClient.post(CREATE_ENDPOINT, {
       headers: { ...cookieHeader, ...REQUEST_HEADERS },
       responseType: 'json',
-      body: { name, roles: ['viewer'] },
+      body: { name, fullName: name, roles: ['viewer'] },
     });
 
     expect(response.statusCode).toBe(403);

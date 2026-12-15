@@ -17,15 +17,15 @@ apiTest.describe(
   { tag: ['@local-serverless-search'] },
   () => {
     apiTest(
-      'persists the requested name and roles in UIAM',
+      'persists the requested full name and roles in UIAM',
       async ({ apiClient, uiamServiceAccounts }) => {
-        const name = `scout-sa-${randomUUID()}`;
-        const created = await uiamServiceAccounts.create({ name, roles: ['viewer', 'editor'] });
+        const fullName = `scout-sa-${randomUUID()}`;
+        const created = await uiamServiceAccounts.create({ fullName, roles: ['viewer', 'editor'] });
         expect(typeof created.id).toBe('string');
         expect(created.id).not.toBe('');
         expect(created).toStrictEqual({
           id: created.id,
-          name,
+          fullName,
           roles: ['viewer', 'editor'],
         });
 
@@ -34,7 +34,7 @@ apiTest.describe(
           responseType: 'json',
         });
         expect(stored).toHaveStatusCode(200);
-        expect(stored.body).toMatchObject({ id: created.id, name, enabled: true });
+        expect(stored.body).toMatchObject({ id: created.id, fullName, enabled: true });
         expect([...stored.body.roles].sort()).toStrictEqual(['editor', 'viewer']);
       }
     );
@@ -42,15 +42,15 @@ apiTest.describe(
     apiTest(
       'persists a trimmed description in UIAM',
       async ({ apiClient, uiamServiceAccounts }) => {
-        const name = `scout-sa-${randomUUID()}`;
+        const fullName = `scout-sa-${randomUUID()}`;
         const created = await uiamServiceAccounts.create({
-          name,
+          fullName,
           roles: ['viewer'],
           description: '  Relays the nightshift alerts. ',
         });
         expect(created).toStrictEqual({
           id: created.id,
-          name,
+          fullName,
           roles: ['viewer'],
           description: 'Relays the nightshift alerts.',
         });
@@ -62,7 +62,7 @@ apiTest.describe(
         expect(stored).toHaveStatusCode(200);
         expect(stored.body).toMatchObject({
           id: created.id,
-          name,
+          fullName,
           description: 'Relays the nightshift alerts.',
         });
       }

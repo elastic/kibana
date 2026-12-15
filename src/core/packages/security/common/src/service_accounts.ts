@@ -22,13 +22,17 @@ export const SERVICE_ACCOUNT_ID_MAX_LENGTH = 1024;
  * @public
  */
 export interface CreateServiceAccountParams {
-  name: string;
+  /**
+   * Elasticsearch only: the part of the account's ID after `kibana/`, required there. UIAM
+   * accounts have no name and ignore it.
+   */
+  name?: string;
   /**
    * The name people read wherever the account is shown. Free text of up to 100 characters. Kibana
    * trims it. On Elasticsearch it is stored as `full_name` and is not unique. On UIAM it is the
    * account's `name`.
    */
-  fullName?: string;
+  fullName: string;
   /**
    * Free text of up to 1,000 characters that describes the account. Kibana trims leading and
    * trailing whitespace, and treats a blank description as no description.

@@ -421,7 +421,7 @@ describe('buildSecurityApi', () => {
   });
 
   describe('serviceAccounts.create', () => {
-    const params = { name: 'nightshift-relay', roles: ['viewer'] };
+    const params = { name: 'nightshift-relay', fullName: 'nightshift-relay', roles: ['viewer'] };
 
     it('resolves the service lazily rather than at build time', () => {
       const getServiceAccounts = jest.fn().mockReturnValue(serviceAccounts);

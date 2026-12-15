@@ -337,6 +337,7 @@ export const setupHuntPrerequisites = async ({
     responseType: 'json',
     body: {
       name: scoutAccountName,
+      fullName: scoutAccountName,
       description: `Scout Hunt Watch prerequisites (${spaceId})`,
       roles: [roleName],
     },

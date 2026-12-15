@@ -26,7 +26,7 @@ apiTest.describe(
         cluster: ['monitor'],
         refresh: 'wait_for',
       });
-      ({ id: accountId } = await uiamServiceAccounts.create({ name, roles: [name] }));
+      ({ id: accountId } = await uiamServiceAccounts.create({ fullName: name, roles: [name] }));
       const bound = await apiClient.post(endpoint, {
         headers: ORG_ADMIN_HEADERS,
         body: { operation: 'bind', serviceAccountId: accountId },

@@ -45,7 +45,7 @@ test.describe(
       await kbnClient.request({
         method: 'POST',
         path: SERVICE_ACCOUNT_ENDPOINT,
-        body: { name, roles: ['viewer'] },
+        body: { name, fullName: name, roles: ['viewer'] },
         retries: 0,
       });
     };

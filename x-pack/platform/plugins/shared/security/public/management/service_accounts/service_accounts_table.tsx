@@ -217,6 +217,9 @@ export const ServiceAccountsTable = ({
     [roleOptions]
   );
 
+  // A UIAM account has no name, so its one name column reads the full name.
+  const nameField = isServerless ? 'fullName' : 'name';
+
   const columns = useMemo<Array<EuiBasicTableColumn<ServiceAccountTableItem>>>(
     () => [
       // Elasticsearch accounts have a full name and a name. A UIAM account has one name, which the
@@ -235,12 +238,12 @@ export const ServiceAccountsTable = ({
             } satisfies EuiBasicTableColumn<ServiceAccountTableItem>,
           ]),
       {
-        field: 'name',
+        field: nameField,
         name: i18n.translate('xpack.security.management.serviceAccounts.table.nameColumn', {
           defaultMessage: 'Name',
         }),
         sortable: true,
-        render: (_name: string, serviceAccount: ServiceAccountTableItem) => {
+        render: (_name: string | undefined, serviceAccount: ServiceAccountTableItem) => {
           const label = isServerless
             ? getServiceAccountLabel(serviceAccount)
             : (serviceAccount.name ?? '');
@@ -361,7 +364,7 @@ export const ServiceAccountsTable = ({
         },
       },
     ],
-    [isServerless, onViewWorkloads]
+    [isServerless, nameField, onViewWorkloads]
   );
 
   const columnsWithActions = useMemo(() => {
@@ -403,7 +406,7 @@ export const ServiceAccountsTable = ({
             defaultMessage: 'Service accounts',
           }
         )}
-        rowHeader="name"
+        rowHeader={nameField}
         columns={columnsWithActions}
         items={serviceAccounts}
         pagination={{ pageIndex, initialPageSize: 10, pageSizeOptions: [10, 25, 50] }}
@@ -411,7 +414,7 @@ export const ServiceAccountsTable = ({
           setPageIndex(page.index)
         }
         search={search}
-        sorting={{ sort: { field: 'name', direction: 'asc' } }}
+        sorting={{ sort: { field: nameField, direction: 'asc' } }}
         data-test-subj="serviceAccountsTable"
       />
       {(hasMore || hasLoadMoreError) && (

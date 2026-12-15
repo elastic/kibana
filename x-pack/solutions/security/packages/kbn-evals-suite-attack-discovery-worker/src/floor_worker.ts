@@ -134,6 +134,7 @@ export const ensureFloorServiceAccount = async (
       method: 'POST',
       body: JSON.stringify({
         name,
+        fullName: name,
         description:
           'Runs the Attack Discovery worker (created by the Attack Discovery Worker evals)',
         roles: [role],

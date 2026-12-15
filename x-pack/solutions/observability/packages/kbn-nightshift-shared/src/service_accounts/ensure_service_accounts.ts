@@ -51,6 +51,8 @@ export interface NightshiftServiceAccountsApi {
   roleExists: (roleName: string) => Promise<boolean>;
   createServiceAccount: (params: {
     name: string;
+    /** The name UIAM keeps, and the one people read. Sent with the same value as `name`. */
+    fullName: string;
     description: string;
     roles: string[];
   }) => Promise<{ id: string }>;
@@ -201,6 +203,7 @@ const ensureFromListed = async (
   try {
     const { id } = await api.createServiceAccount({
       name,
+      fullName: name,
       description: `${DESCRIPTION[kind]} Created by Nightshift.`,
       roles: [role],
     });

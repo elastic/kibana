@@ -28,7 +28,7 @@ apiTest.describe(
 
     apiTest.beforeAll(async ({ uiamServiceAccounts }) => {
       ({ id: accountId } = await uiamServiceAccounts.create({
-        name: `sa-uiam-principal-${randomUUID()}`,
+        fullName: `sa-uiam-principal-${randomUUID()}`,
         roles: ['viewer'],
       }));
     });

@@ -52,7 +52,7 @@ apiTest.describe(
       created.push(account);
       const response = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
         headers: adminHeaders,
-        body: { name, roles: [workloadRole] },
+        body: { name, fullName: name, roles: [workloadRole] },
         responseType: 'json',
       });
       expect(response).toHaveStatusCode(200);
@@ -181,7 +181,7 @@ apiTest.describe(
 
         const recreated = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
           headers: adminHeaders,
-          body: { name: account.name, roles: ['viewer'] },
+          body: { name: account.name, fullName: account.name, roles: ['viewer'] },
           responseType: 'json',
         });
         expect(recreated).toHaveStatusCode(200);
@@ -484,7 +484,7 @@ apiTest.describe(
 
         const recreated = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
           headers: adminHeaders,
-          body: { name: account.name, roles: [workloadRole] },
+          body: { name: account.name, fullName: account.name, roles: [workloadRole] },
           responseType: 'json',
         });
         expect(recreated).toHaveStatusCode(400);

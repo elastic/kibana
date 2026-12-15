@@ -253,25 +253,43 @@ describe('CreateServiceAccountFlyout full name', () => {
   });
 
   describe('on serverless', () => {
-    it('shows one name field, and no full name field', async () => {
+    it('shows one Name field, which holds the full name, and no field for a name', async () => {
       await renderForm({ isServerless: true });
 
-      expect(screen.queryByTestId('serviceAccountFullNameInput')).not.toBeInTheDocument();
-      expect(screen.getByTestId('serviceAccountNameInput')).toBeVisible();
+      expect(screen.getByLabelText('Name')).toBe(screen.getByTestId('serviceAccountFullNameInput'));
+      expect(screen.queryByTestId('serviceAccountNameInput')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Full name')).not.toBeInTheDocument();
     });
 
-    it('creates the account with the name alone', async () => {
+    it('creates the account with the trimmed full name and no name', async () => {
       const { create, rolesSelector } = await renderForm({ isServerless: true });
       await selectRole(rolesSelector);
 
-      typeName('night-operator');
+      typeFullName('  Night Operator ');
       fireEvent.click(screen.getByTestId('createServiceAccountSubmit'));
 
       await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
       expect(create).toHaveBeenCalledWith({
-        name: 'night-operator',
+        fullName: 'Night Operator',
         roles: ['workflow_reader'],
       });
+    });
+
+    it.each([
+      ['blank', '   '],
+      ['over-long', 'a'.repeat(101)],
+    ])('blocks submit for a %s name', async (_, fullName) => {
+      const { create, rolesSelector } = await renderForm({ isServerless: true });
+      await selectRole(rolesSelector);
+      typeFullName('Night Operator');
+      expect(screen.getByTestId('createServiceAccountSubmit')).toBeEnabled();
+
+      typeFullName(fullName);
+
+      expect(screen.getByTestId('createServiceAccountSubmit')).toBeDisabled();
+      fireEvent.submit(screen.getByRole('form', { name: 'Create account' }));
+      expect(screen.getByText('Enter a name of up to 100 characters.')).toBeVisible();
+      expect(create).not.toHaveBeenCalled();
     });
   });
 });

@@ -145,6 +145,7 @@ const ensureOne = async (
     const roleName = await findRole(accountName);
     const created = await serviceAccounts.create({
       name: accountName,
+      fullName: accountName,
       description: i18n.accountDescription(roleName),
       roles: [roleName],
     });

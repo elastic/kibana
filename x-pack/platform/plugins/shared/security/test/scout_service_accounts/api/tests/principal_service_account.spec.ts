@@ -34,7 +34,7 @@ apiTest.describe(
       });
       const created = await apiClient.post('internal/security/service_account', {
         headers: { ...(await samlAuth.asInteractiveUser('admin')).cookieHeader, ...HEADERS },
-        body: { name, roles: [roleName] },
+        body: { name, fullName: name, roles: [roleName] },
         responseType: 'json',
       });
       expect(created).toHaveStatusCode(200);

@@ -126,7 +126,7 @@ export class RelayCredentials {
     }
 
     const { id: serviceAccountId } = await serviceAccounts.create(request, {
-      name: `${namePrefix}-${randomUUID()}`, // Add an uuid as name could collide even after a deletion
+      fullName: `${namePrefix}-${randomUUID()}`, // Add an uuid as name could collide even after a deletion
       roles,
       platformAssumers: RELAY_PLATFORM_ASSUMERS,
     });

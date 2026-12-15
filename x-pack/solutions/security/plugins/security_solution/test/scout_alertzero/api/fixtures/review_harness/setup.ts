@@ -111,12 +111,14 @@ export const createWorkerServiceAccount = async ({
   workerId,
 }: SpaceArgs & { workerId: WorkerId }): Promise<string> => {
   const accountName = WORKER_SERVICE_ACCOUNT_NAMES[workerId];
+  // Unique, so a run never collides with an account that a failed run left behind.
+  const name = `${accountName}_scout_${randomUUID().slice(0, 8)}`.slice(0, 50);
   const created = await apiClient.post<{ id: string }>(SECURITY_SERVICE_ACCOUNT_URL, {
     headers: { ...headers, 'kbn-xsrf': 'true', 'x-elastic-internal-origin': 'kibana' },
     responseType: 'json',
     body: {
-      // Unique, so a run never collides with an account that a failed run left behind.
-      name: `${accountName}_scout_${randomUUID().slice(0, 8)}`.slice(0, 50),
+      name,
+      fullName: name,
       description: `Scout ${workerId} (${spaceId})`,
       roles: [getWorkerRoleName(accountName, { isServerless: false })],
     },

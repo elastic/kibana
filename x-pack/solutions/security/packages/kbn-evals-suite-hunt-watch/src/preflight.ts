@@ -531,6 +531,7 @@ const ensureWorkerServiceAccount = async ({
       method: 'POST',
       body: JSON.stringify({
         name,
+        fullName: name,
         description: `Eval-only service account for the hunt-watch suite's "${workerId}" worker.`,
         roles: [roleName],
       }),

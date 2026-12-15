@@ -155,7 +155,11 @@ apiTest.describe(
       for (const accountId of [accountA, accountB]) {
         const created = await apiClient.post('internal/security/service_account', {
           headers,
-          body: { name: accountId.replace('kibana/', ''), roles: [roleName] },
+          body: {
+            name: accountId.replace('kibana/', ''),
+            fullName: accountId.replace('kibana/', ''),
+            roles: [roleName],
+          },
           responseType: 'json',
         });
         expect(created).toHaveStatusCode(200);

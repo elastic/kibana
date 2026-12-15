@@ -74,7 +74,7 @@ apiTest.describe(
       await kbnClient.request({
         method: 'POST',
         path: '/internal/security/service_account',
-        body: { name, roles: [roleName] },
+        body: { name, fullName: name, roles: [roleName] },
       });
       const { token } = await esClient.security.createServiceToken({
         namespace: 'kibana',

@@ -118,6 +118,7 @@ apiTest.describe('List and get Elasticsearch service accounts', { tag: LOCAL_ONL
     expect(entry).toStrictEqual({
       id: idOf(kibanaManaged),
       name: kibanaManaged.name,
+      fullName: kibanaManaged.name,
       roles: ['viewer'],
       enabled: true,
       assumable: true,
@@ -157,7 +158,7 @@ apiTest.describe('List and get Elasticsearch service accounts', { tag: LOCAL_ONL
     const response = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
       headers: adminHeaders,
       responseType: 'json',
-      body: { name: kibanaManaged.name, roles: ['viewer'] },
+      body: { name: kibanaManaged.name, fullName: kibanaManaged.name, roles: ['viewer'] },
     });
     expect(response.statusCode).toBe(200);
 
@@ -326,7 +327,7 @@ apiTest.describe('List and get Elasticsearch service accounts', { tag: LOCAL_ONL
       const createResponse = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
         headers: { ...REQUEST_HEADERS, authorization: `ApiKey ${encoded}` },
         responseType: 'json',
-        body: { name: viaKey.name, roles: ['viewer'] },
+        body: { name: viaKey.name, fullName: viaKey.name, roles: ['viewer'] },
       });
       expect(createResponse.statusCode).toBe(200);
 
@@ -377,6 +378,7 @@ apiTest.describe('List and get Elasticsearch service accounts', { tag: LOCAL_ONL
         responseType: 'json',
         body: {
           name: viaKibana.name,
+          fullName: viaKibana.name,
           roles: ['viewer'],
           description: 'Relays the nightshift alerts.',
         },
@@ -425,7 +427,7 @@ apiTest.describe('List and get Elasticsearch service accounts', { tag: LOCAL_ONL
       const createResponse = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
         headers: adminHeaders,
         responseType: 'json',
-        body: { name: recreated.name, roles: ['viewer'] },
+        body: { name: recreated.name, fullName: recreated.name, roles: ['viewer'] },
       });
       expect(createResponse.statusCode).toBe(200);
 
@@ -484,7 +486,7 @@ apiTest.describe('List and get Elasticsearch service accounts', { tag: LOCAL_ONL
       const createResponse = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
         headers: adminHeaders,
         responseType: 'json',
-        body: { name: bound.name, roles: ['viewer'] },
+        body: { name: bound.name, fullName: bound.name, roles: ['viewer'] },
       });
       expect(createResponse.statusCode).toBe(200);
 

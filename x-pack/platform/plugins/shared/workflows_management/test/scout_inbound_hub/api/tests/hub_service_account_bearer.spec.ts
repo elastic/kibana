@@ -40,11 +40,16 @@ interface CreatedServiceAccount {
 }
 
 const createServiceAccount = async (apiClient: ApiClientFixture): Promise<string> => {
+  const name = `inbound-hub-${randomUUID()}`;
   const response = await apiClient.post<CreatedServiceAccount>(
     'internal/security/service_account',
     {
       headers: orgAdminHeaders,
-      body: { name: `inbound-hub-${randomUUID()}`, roles: ['admin'] },
+      body: {
+        name,
+        fullName: name,
+        roles: ['admin'],
+      },
       responseType: 'json',
     }
   );

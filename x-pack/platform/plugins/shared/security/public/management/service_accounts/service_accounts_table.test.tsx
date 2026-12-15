@@ -199,6 +199,22 @@ describe('ServiceAccountsTable', () => {
       expect(screen.getByText('incident-responder')).toBeVisible();
     });
 
+    it('lists UIAM accounts, which have no name, by their full name in ascending order', () => {
+      const uiamAccount = { roles: ['viewer'], enabled: true, assumable: true };
+      renderTable({
+        isServerless: true,
+        serviceAccounts: [
+          { ...uiamAccount, id: 'uiam-zulu', fullName: 'Zulu Responder' },
+          { ...uiamAccount, id: 'uiam-alpha', fullName: 'Alpha Relay' },
+        ],
+      });
+
+      expect(screen.getAllByRole('rowheader').map((header) => header.textContent)).toEqual([
+        'Alpha Relay',
+        'Zulu Responder',
+      ]);
+    });
+
     it('names the account by its full name where a label is announced', () => {
       renderTable({ serviceAccounts: [named], onViewWorkloads: jest.fn() });
 

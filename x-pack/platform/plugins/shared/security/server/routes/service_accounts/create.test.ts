@@ -41,9 +41,16 @@ import { routeDefinitionParamsMock } from '../index.mock';
 
 const enabledConfig = { serviceAccounts: { enabled: true } };
 
-const requestBody = { name: 'nightshift-relay', roles: ['viewer'] };
+const requestBody = { name: 'nightshift-relay', fullName: 'nightshift-relay', roles: ['viewer'] };
 
 const serviceAccount = { id: 'service-account-id', name: 'nightshift-relay', roles: ['viewer'] };
+
+/** A UIAM account has a full name and no name. */
+const uiamServiceAccount = {
+  id: 'service-account-id',
+  fullName: 'nightshift-relay',
+  roles: ['viewer'],
+};
 
 describe('Create service account route', () => {
   function getMockContext(
@@ -313,7 +320,7 @@ describe('Create service account route', () => {
         const response = await callRoute(routeHandler, undefined, request);
 
         expect(response.status).toBe(200);
-        expect(response.payload).toEqual(serviceAccount);
+        expect(response.payload).toEqual(uiamServiceAccount);
         expect(checkPrivilegesWithRequest).toHaveBeenCalledWith(request);
         expect(checkPrivileges.globally).toHaveBeenCalledWith({
           elasticsearch: { cluster: ['manage_security'], index: {} },
@@ -365,6 +372,21 @@ describe('Create service account route', () => {
       expect(
         createServiceAccountBodySchema.parse({ ...requestBody, fullName: ' Night Operator ' })
       ).toEqual({ ...requestBody, fullName: 'Night Operator' });
+    });
+
+    it('rejects a missing full name', () => {
+      expect(issuePathsFor({ name: requestBody.name, roles: requestBody.roles })).toContain(
+        'fullName'
+      );
+    });
+
+    it('accepts a body with no name, which UIAM does not have', () => {
+      const { fullName, roles } = requestBody;
+
+      expect(createServiceAccountBodySchema.parse({ fullName, roles })).toEqual({
+        fullName,
+        roles,
+      });
     });
 
     it('rejects a full name of more than 100 characters', () => {

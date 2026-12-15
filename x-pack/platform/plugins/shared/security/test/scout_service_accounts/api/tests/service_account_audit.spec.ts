@@ -74,7 +74,7 @@ apiTest.describe('Service account audit events', { tag: ['@local-stateful-classi
 
       const created = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
         headers: adminHeaders,
-        body: { name, roles: [roleName] },
+        body: { name, fullName: name, roles: [roleName] },
         responseType: 'json',
       });
       expect(created).toHaveStatusCode(200);
@@ -97,7 +97,7 @@ apiTest.describe('Service account audit events', { tag: ['@local-stateful-classi
       };
       const refused = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
         headers: viewerHeaders,
-        body: { name: refusedName, roles: [roleName] },
+        body: { name: refusedName, fullName: refusedName, roles: [roleName] },
         responseType: 'json',
       });
       expect(refused).toHaveStatusCode(403);
@@ -127,7 +127,7 @@ apiTest.describe('Service account audit events', { tag: ['@local-stateful-classi
 
     const created = await apiClient.post(SERVICE_ACCOUNT_ENDPOINT, {
       headers: adminHeaders,
-      body: { name, roles: [roleName] },
+      body: { name, fullName: name, roles: [roleName] },
       responseType: 'json',
     });
     expect(created).toHaveStatusCode(200);

@@ -66,7 +66,7 @@ describe('getCreateServiceAccount UI API', () => {
     try {
       const { core, account, onCreated } = await renderComponent();
       expect(await screen.findByTestId('createServiceAccountFlyout')).toBeVisible();
-      fireEvent.change(screen.getByTestId('serviceAccountNameInput'), {
+      fireEvent.change(screen.getByTestId('serviceAccountFullNameInput'), {
         target: { value: account.name },
       });
       fireEvent.click(screen.getByTestId('selectViewerRole'));
@@ -76,7 +76,7 @@ describe('getCreateServiceAccount UI API', () => {
 
       await waitFor(() => expect(onCreated).toHaveBeenCalledWith(account));
       expect(core.security.serviceAccounts.create).toHaveBeenCalledWith({
-        name: account.name,
+        fullName: account.name,
         roles: account.roles,
       });
       expect(core.http.get).toHaveBeenCalledWith(
@@ -103,7 +103,7 @@ describe('getCreateServiceAccount UI API', () => {
     core.security.serviceAccounts.create.mockRejectedValueOnce(error);
     const roles = screen.getByRole('combobox', { name: 'Set privileges' });
     await waitFor(() => expect(roles).toBeEnabled());
-    fireEvent.change(screen.getByTestId('serviceAccountNameInput'), {
+    fireEvent.change(screen.getByTestId('serviceAccountFullNameInput'), {
       target: { value: account.name },
     });
     fireEvent.click(roles);
@@ -119,7 +119,7 @@ describe('getCreateServiceAccount UI API', () => {
     );
     expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('createServiceAccountFlyout')).toBeVisible();
-    expect(screen.getByTestId('serviceAccountNameInput')).toHaveValue(account.name);
+    expect(screen.getByTestId('serviceAccountFullNameInput')).toHaveValue(account.name);
     expect(screen.getByTestId('serviceAccountRolesSelector')).toHaveTextContent('viewer');
     expect(submit).toBeEnabled();
     expect(onCreated).not.toHaveBeenCalled();
@@ -130,7 +130,7 @@ describe('getCreateServiceAccount UI API', () => {
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(account));
     expect(core.security.serviceAccounts.create).toHaveBeenCalledTimes(2);
     expect(core.security.serviceAccounts.create).toHaveBeenLastCalledWith({
-      name: account.name,
+      fullName: account.name,
       roles: account.roles,
     });
   });

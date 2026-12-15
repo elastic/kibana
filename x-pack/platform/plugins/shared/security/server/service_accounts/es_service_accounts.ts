@@ -408,6 +408,9 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
     const namespace = ES_SERVICE_ACCOUNT_NAMESPACE;
     const { name, fullName, roles, description, platformAssumers } =
       parseCreateServiceAccountParams(params, ES_SERVICE_ACCOUNT_ROLE_LIMITS);
+    if (name === undefined) {
+      throw Boom.badRequest('Cannot create a service account: `name` is required');
+    }
     // Elasticsearch service accounts cannot be assumed by anything outside this Kibana. Dropping
     // the assumers would hand back an account the platform service cannot use.
     if (platformAssumers?.length) {
@@ -435,7 +438,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
         path: `/_security/service/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
         body: {
           roles,
-          ...(fullName !== undefined ? { full_name: fullName } : {}),
+          full_name: fullName,
           ...toDescriptionField(description),
         },
         querystring: { refresh: 'wait_for' },
@@ -500,7 +503,7 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
     return {
       id: serviceAccountId,
       name,
-      ...toFullNameField(fullName),
+      fullName,
       roles,
       ...toDescriptionField(description),
     };

@@ -78,6 +78,7 @@ describe('useSetUpNightshiftServiceAccount', () => {
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         name: 'nightshift_automations',
+        fullName: 'nightshift_automations',
         roles: ['_nightshift_automations'],
       })
     );

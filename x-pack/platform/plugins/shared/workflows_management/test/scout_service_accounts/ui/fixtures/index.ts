@@ -31,10 +31,15 @@ const serviceAccountFixture = async (
   { kbnClient, esClient, config }: Pick<ScoutWorkerFixtures, 'kbnClient' | 'esClient' | 'config'>,
   use: (account: ScoutServiceAccount) => Promise<void>
 ) => {
+  const name = `scout-picker-${randomUUID()}`;
   const created = await kbnClient.request<{ id: string }>({
     method: 'POST',
     path: '/internal/security/service_account',
-    body: { name: `scout-picker-${randomUUID()}`, roles: ['viewer'] },
+    body: {
+      name,
+      fullName: name,
+      roles: ['viewer'],
+    },
   });
   try {
     const { data } = await kbnClient.request<ScoutServiceAccount>({

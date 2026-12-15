@@ -69,7 +69,7 @@ apiTest.describe('Task Manager service account runs', { tag: ['@local-stateful-c
 
     const created = await apiClient.post('internal/security/service_account', {
       headers,
-      body: { name: accountName, roles: [roleName] },
+      body: { name: accountName, fullName: accountName, roles: [roleName] },
       responseType: 'json',
     });
     expect(created).toHaveStatusCode(200);

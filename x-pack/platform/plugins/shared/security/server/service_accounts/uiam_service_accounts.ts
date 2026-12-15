@@ -104,7 +104,7 @@ const toDirectoryEntry = (
   { id, name, description, role_assignments: roleAssignments, creator }: UiamServiceAccountDetails
 ): ServiceAccountDirectoryEntry => ({
   id,
-  name,
+  fullName: name,
   roles: readApplicationRoles(cloudProjectContext, roleAssignments),
   ...toDescriptionField(description),
   enabled: true,
@@ -250,7 +250,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       );
     }
 
-    const { name, roles, description, platformAssumers } = parseCreateServiceAccountParams(
+    const { fullName, roles, description, platformAssumers } = parseCreateServiceAccountParams(
       params,
       UIAM_SERVICE_ACCOUNT_ROLE_LIMITS
     );
@@ -267,7 +267,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
         auditLogger.log(
           serviceAccountAuditEvent({
             action: ServiceAccountAuditAction.CREATE,
-            serviceAccount: { name },
+            serviceAccount: { name: fullName },
             platformAssumers,
             error,
           })
@@ -282,7 +282,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
         authorization,
         {
           organization_id: this.cloudProjectContext.organizationId,
-          name,
+          name: fullName,
           ...toDescriptionField(description),
           project_type: this.cloudProjectContext.projectType,
           project_id: this.cloudProjectContext.projectId,
@@ -298,7 +298,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       );
     } catch (e) {
       this.logger.error(
-        `Failed to create service account [${name}]: ${getDetailedErrorMessage(e)}`
+        `Failed to create service account [${fullName}]: ${getDetailedErrorMessage(e)}`
       );
       throw getCreateRefusal(e) ?? e;
     }
@@ -318,7 +318,7 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
 
     return {
       id: result.id,
-      name: result.name,
+      fullName: result.name,
       roles,
       ...toDescriptionField(result.description),
     };
@@ -437,8 +437,8 @@ export class UiamServiceAccounts implements ServiceAccountsBackend {
       return null;
     }
 
-    const { name, enabled, assumable } = toDirectoryEntry(this.cloudProjectContext, account);
-    return { id: account.id, name, enabled, assumable };
+    const { fullName, enabled, assumable } = toDirectoryEntry(this.cloudProjectContext, account);
+    return { id: account.id, fullName, enabled, assumable };
   }
 
   /**

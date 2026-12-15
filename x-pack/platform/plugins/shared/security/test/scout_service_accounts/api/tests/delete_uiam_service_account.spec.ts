@@ -127,7 +127,7 @@ apiTest.describe('Delete UIAM service accounts', { tag: ['@local-serverless-sear
     'deletes an unbound account, which get and list stop returning',
     async ({ apiClient, uiamServiceAccounts }) => {
       const { id } = await uiamServiceAccounts.create({
-        name: uniqueName(),
+        fullName: uniqueName(),
         roles: [workloadRole],
       });
       expect(await listAccountIds(apiClient, adminHeaders)).toContain(id);
@@ -160,7 +160,7 @@ apiTest.describe('Delete UIAM service accounts', { tag: ['@local-serverless-sear
     'refuses to delete a bound account unless forced, and the workload stops running',
     async ({ apiClient, uiamServiceAccounts }) => {
       const { id } = await uiamServiceAccounts.create({
-        name: uniqueName(),
+        fullName: uniqueName(),
         roles: [workloadRole],
       });
       const workloadId = uniqueName();
@@ -239,7 +239,10 @@ apiTest.describe('Delete UIAM service accounts', { tag: ['@local-serverless-sear
   apiTest(
     'refuses a caller without `manage_security`, and leaves the account in place',
     async ({ apiClient, samlAuth, uiamServiceAccounts }) => {
-      const { id } = await uiamServiceAccounts.create({ name: uniqueName(), roles: ['viewer'] });
+      const { id } = await uiamServiceAccounts.create({
+        fullName: uniqueName(),
+        roles: ['viewer'],
+      });
       const viewerHeaders = {
         ...(await samlAuth.asInteractiveUser('viewer')).cookieHeader,
         ...HEADERS,
@@ -270,7 +273,10 @@ apiTest.describe('Delete UIAM service accounts', { tag: ['@local-serverless-sear
   apiTest(
     'refuses a credential UIAM did not issue, and leaves the account in place',
     async ({ apiClient, esClient, uiamServiceAccounts }) => {
-      const { id } = await uiamServiceAccounts.create({ name: uniqueName(), roles: ['viewer'] });
+      const { id } = await uiamServiceAccounts.create({
+        fullName: uniqueName(),
+        roles: ['viewer'],
+      });
       // An Elasticsearch API key with its owner's privileges, so the privilege check passes.
       const apiKey = await esClient.security.createApiKey({ name: uniqueName() });
       apiKeyIds.push(apiKey.id);
@@ -297,9 +303,12 @@ apiTest.describe('Delete UIAM service accounts', { tag: ['@local-serverless-sear
   apiTest(
     'refuses a service account caller, and leaves the account in place',
     async ({ apiClient, uiamServiceAccounts }) => {
-      const { id } = await uiamServiceAccounts.create({ name: uniqueName(), roles: ['viewer'] });
+      const { id } = await uiamServiceAccounts.create({
+        fullName: uniqueName(),
+        roles: ['viewer'],
+      });
       // `admin` holds `manage_security`, so the privilege check passes.
-      const caller = await uiamServiceAccounts.create({ name: uniqueName(), roles: ['admin'] });
+      const caller = await uiamServiceAccounts.create({ fullName: uniqueName(), roles: ['admin'] });
       const token = await exchangeUiamServiceAccountToken(caller.id);
 
       for (const query of DELETE_QUERIES) {
@@ -327,7 +336,10 @@ apiTest.describe('Delete UIAM service accounts', { tag: ['@local-serverless-sear
     'leaves a token issued before the delete valid until it expires',
     async ({ apiClient, uiamServiceAccounts }) => {
       apiTest.setTimeout(OUTLIVE_UIAM_TOKEN_TEST_TIMEOUT_MS);
-      const { id } = await uiamServiceAccounts.create({ name: uniqueName(), roles: ['viewer'] });
+      const { id } = await uiamServiceAccounts.create({
+        fullName: uniqueName(),
+        roles: ['viewer'],
+      });
       // UIAM issues the token somewhere during the exchange. Count "still valid" from before the
       // request, and "expired" from after it, so neither check depends on how long it took.
       const requestedAt = Date.now();

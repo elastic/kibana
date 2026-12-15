@@ -191,7 +191,7 @@ describe('ServiceAccountsService', () => {
         // A refused create, bind and delete all audit through the scoped logger, so a denial on
         // each path proves the same `audit` reached the backend, the bindings and management.
         await expect(
-          start.backend.create(request, { name: 'relay', roles: ['viewer'] })
+          start.backend.create(request, { name: 'relay', fullName: 'relay', roles: ['viewer'] })
         ).rejects.toMatchObject({
           output: { statusCode: 403 },
         });

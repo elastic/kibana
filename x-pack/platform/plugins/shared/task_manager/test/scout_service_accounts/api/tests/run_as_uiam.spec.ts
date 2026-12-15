@@ -97,7 +97,7 @@ apiTest.describe(
 
       const created = await apiClient.post('internal/security/service_account', {
         headers: ORG_ADMIN_HEADERS,
-        body: { name: uniqueName(), roles: ['viewer'] },
+        body: { fullName: uniqueName(), roles: ['viewer'] },
         responseType: 'json',
       });
       expect(created).toHaveStatusCode(200);

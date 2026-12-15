@@ -139,8 +139,8 @@ describe('ServiceAccountsApp', () => {
 
       await waitForElementToBeRemoved(() => screen.queryByTestId('createServiceAccountFlyout'));
       expect(create).toHaveBeenCalledWith({
-        name: account.name,
-        ...(isServerless ? {} : { fullName: accountFullName }),
+        ...(isServerless ? {} : { name: account.name }),
+        fullName: accountFullName,
         roles: ['workflow_reader'],
         description: 'Reads investigation events.',
       });
@@ -366,7 +366,7 @@ describe('ServiceAccountsApp', () => {
       ));
     try {
       const { create } = await renderApp({ isServerless, roleOptions });
-      await screen.findByTestId('serviceAccountNameInput');
+      await screen.findByTestId('serviceAccountFullNameInput');
       fillNames();
       fireEvent.click(screen.getByText('Exceed limit'));
       expect(screen.getByText(`Select no more than ${maxRoles} roles.`)).toBeVisible();
@@ -379,8 +379,8 @@ describe('ServiceAccountsApp', () => {
 
       await waitForElementToBeRemoved(() => screen.queryByTestId('createServiceAccountFlyout'));
       expect(create).toHaveBeenCalledWith({
-        name: account.name,
-        ...(isServerless ? {} : { fullName: accountFullName }),
+        ...(isServerless ? {} : { name: account.name }),
+        fullName: accountFullName,
         roles: roleOptions.slice(0, maxRoles).map(({ name }) => name),
       });
     } finally {
