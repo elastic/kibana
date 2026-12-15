@@ -7,9 +7,10 @@
 
 import type { Ast } from '@kbn/interpreter';
 import { fromExpression, toExpression } from '@kbn/interpreter';
-import type { SavedObjectReference, SavedObjectsClientContract } from '@kbn/core/server';
+import type { SavedObjectReference } from '@kbn/core/server';
 import type { TimeRange } from '@kbn/es-query';
 import { transformType } from '@kbn/embeddable-plugin/server';
+import type { ReplacementPanelContext } from '@kbn/embeddable-plugin/server';
 import { MAP_SAVED_OBJECT_TYPE } from '@kbn/maps-plugin/common';
 import { VISUALIZE_EMBEDDABLE_TYPE } from '@kbn/visualizations-common';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
@@ -54,10 +55,7 @@ export async function transformWorkpadOut(
     panelReplacement,
   }: {
     /** Replace embeddables as a read does; omit to return them as stored. */
-    panelReplacement?: {
-      /** Lets a hook load the saved objects a by-reference embeddable points to. */
-      savedObjectsClient?: SavedObjectsClientContract;
-    };
+    panelReplacement?: ReplacementPanelContext;
   } = {}
 ): Promise<WorkpadAttributes> {
   const pages = await Promise.all(
@@ -173,9 +171,7 @@ export async function transformWorkpadOut(
                 }
 
                 const replacement = panelReplacement
-                  ? await transforms?.getReplacementPanel?.(transformedConfig, {
-                      savedObjectsClient: panelReplacement.savedObjectsClient,
-                    })
+                  ? await transforms?.getReplacementPanel?.(transformedConfig, panelReplacement)
                   : undefined;
                 if (replacement) {
                   fn.arguments.type[0] = replacement.type;

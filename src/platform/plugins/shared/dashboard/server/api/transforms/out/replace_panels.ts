@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { SavedObjectsClientContract } from '@kbn/core/server';
-import type { EmbeddableStart } from '@kbn/embeddable-plugin/server';
+import type { EmbeddableStart, ReplacementPanelContext } from '@kbn/embeddable-plugin/server';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { ZodError } from '@kbn/zod';
 import { stringifyZodError } from '@kbn/zod-helpers/v4';
@@ -17,13 +16,7 @@ import { isDashboardSection } from '../../../../common';
 import { embeddableService } from '../../../kibana_services';
 import type { Warnings } from '../../types';
 
-/** Options for replacing panels as a read does. */
-export interface PanelReplacementOptions {
-  /** Lets a hook load the saved objects a by-reference panel points to. */
-  savedObjectsClient?: SavedObjectsClientContract;
-}
-
-interface ReplacePanelOptions extends PanelReplacementOptions {
+interface ReplacePanelOptions extends ReplacementPanelContext {
   isDashboardAppRequest: boolean;
 }
 
@@ -46,12 +39,12 @@ export const getPanelTransforms = (
 /** The panel to read in place of an API-format panel, validated with its target type's schema, or undefined to keep it. */
 export const replacePanel = async (
   panel: DashboardPanel,
-  { isDashboardAppRequest, savedObjectsClient }: ReplacePanelOptions
+  { isDashboardAppRequest, ...context }: ReplacePanelOptions
 ): Promise<DashboardPanel | undefined> => {
   const replacement = await getPanelTransforms(
     panel.type,
     isDashboardAppRequest
-  )?.getReplacementPanel?.(panel.config, { savedObjectsClient });
+  )?.getReplacementPanel?.(panel.config, context);
   if (!replacement) return;
 
   const { type, config } = replacement;

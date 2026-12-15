@@ -10,6 +10,7 @@
 import { flow } from 'lodash';
 
 import type { SavedObjectReference } from '@kbn/core/server';
+import type { ReplacementPanelContext } from '@kbn/embeddable-plugin/server';
 import { transformTimeRangeOut, transformTitlesOut } from '@kbn/presentation-publishing';
 import type {
   DashboardPanel,
@@ -21,14 +22,13 @@ import { logger } from '../../../kibana_services';
 import type { Warnings } from '../../types';
 import { getPanelReferences } from './get_panel_references';
 import { panelBwc } from './panel_bwc';
-import type { PanelReplacementOptions } from './replace_panels';
 import { getErrorMessage, getPanelTransforms, replacePanel } from './replace_panels';
 
 export interface TransformPanelsOutOptions {
   /** Return panels in the Dashboard app format. */
   isDashboardAppRequest?: boolean;
   /** Replace panels as a read does; omit to return panels as stored. */
-  panelReplacement?: PanelReplacementOptions;
+  panelReplacement?: ReplacementPanelContext;
 }
 
 export async function transformPanelsOut(
