@@ -61,7 +61,6 @@ const wrapper = ({ children }: PropsWithChildren) => {
 
 const caseId = 'test-case';
 const casesConfig: PublicAlertsDataGridProps['casesConfiguration'] = {
-  featureId: 'test-feature-id',
   owner: ['cases'],
 };
 

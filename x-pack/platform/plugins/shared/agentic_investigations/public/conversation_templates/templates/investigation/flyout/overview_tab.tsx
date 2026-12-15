@@ -20,7 +20,9 @@ import { HypothesisTreeCard } from '../../../../hypotheses/tree/hypothesis_tree_
 import { ImpactContent } from '../../../../impact/attachments/impact_view';
 import { SubjectList } from '../../../../subjects/attachments/subject_view';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
+import { OptionalContentBoundary } from '../../../shared/optional_content_boundary';
 import { getInvestigationDisplayTitle } from '../to_view_model';
+import type { InvestigationOverviewCallout } from '../../../../types';
 
 const readMetadataString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim().length > 0 ? value : undefined;
@@ -114,6 +116,7 @@ export const InvestigationOverview: React.FC<
   OverviewSlotRenderProps & {
     /** Present when a solution registered an entity flyout. Entity-store ids open it. */
     onOpenEntity?: (entity: ImpactEntityTarget) => void;
+    callout?: InvestigationOverviewCallout;
   }
 > = ({
   conversation,
@@ -121,6 +124,7 @@ export const InvestigationOverview: React.FC<
   proposedActionsContent,
   proposedActionsCount,
   onOpenEntity,
+  callout: OverviewCallout,
 }) => {
   const { data } = useInvestigation(conversation.id);
   useRefetchProposalsOnChange(conversation.id, data?.proposals);
@@ -147,15 +151,22 @@ export const InvestigationOverview: React.FC<
     (data?.in_progress ?? false) && !impact && !conclusion && (data?.proposals.length ?? 0) === 0;
 
   return (
-    <OverviewTab
-      investigation={investigation}
-      attachments={conversation.attachments}
-      groupedAttachments={groupedAttachments}
-      proposedActionsContent={proposedActionsContent}
-      proposedActionsCount={proposedActionsCount}
-      sections={sections}
-      isSummaryLoading={awaitingFindings && !hasSummary}
-      showLoadingSection={awaitingFindings && hasSummary}
-    />
+    <>
+      {OverviewCallout && (
+        <OptionalContentBoundary key={conversation.id}>
+          <OverviewCallout investigationId={conversation.id} />
+        </OptionalContentBoundary>
+      )}
+      <OverviewTab
+        investigation={investigation}
+        attachments={conversation.attachments}
+        groupedAttachments={groupedAttachments}
+        proposedActionsContent={proposedActionsContent}
+        proposedActionsCount={proposedActionsCount}
+        sections={sections}
+        isSummaryLoading={awaitingFindings && !hasSummary}
+        showLoadingSection={awaitingFindings && hasSummary}
+      />
+    </>
   );
 };

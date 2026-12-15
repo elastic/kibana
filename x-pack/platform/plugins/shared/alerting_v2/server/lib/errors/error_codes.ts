@@ -51,6 +51,8 @@ export const ALERTING_ERROR_CODES = {
    * compose with its `query`.
    */
   INVALID_RULE_QUERY_CONFIG: 'INVALID_RULE_QUERY_CONFIG',
+  /** A rule's `reason.template` is not a valid template. */
+  INVALID_REASON_TEMPLATE: 'INVALID_REASON_TEMPLATE',
   /**
    * A by-query bulk operation was submitted with `force: true` and the filter
    * matched more resources than a single request may process. Rejected before
@@ -208,6 +210,12 @@ export const ALERTING_ERROR_CODES = {
    * with status 503 before any route-specific work runs.
    */
   ALERTING_DISABLED: 'ALERTING_DISABLED',
+  /**
+   * An Elasticsearch resource the request needs (e.g. a data stream) is not
+   * initialized yet, typically while Kibana is starting. Emitted with status
+   * 503; the request can be retried.
+   */
+  ALERTING_NOT_READY: 'ALERTING_NOT_READY',
 
   // ──────────────────────────── Generic ──────────────────────
   /** Catch-all 5xx code when no domain-specific code applies. */

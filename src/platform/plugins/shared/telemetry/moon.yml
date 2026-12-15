@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/home-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/screenshot-mode-plugin'
   - '@kbn/telemetry-collection-manager-plugin'
   - '@kbn/usage-collection-plugin'
@@ -48,6 +47,7 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/telemetry-config'
   - '@kbn/config'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

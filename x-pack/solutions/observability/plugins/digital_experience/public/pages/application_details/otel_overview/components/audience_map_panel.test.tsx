@@ -18,7 +18,10 @@ import { useTimeRange } from '../../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
 import type { Breakdowns } from '../../../../../common/types/usage';
 import { AudienceMapPanel } from './audience_map_panel';
+import { useIndices } from '../../../../hooks/use_indices';
+import { LOCAL_INDICES } from '../../../../../common/indices';
 
+jest.mock('../../../../hooks/use_indices');
 jest.mock('../../../../hooks/use_environment');
 jest.mock('../../../../hooks/use_kibana_services');
 jest.mock('../../../../hooks/use_overview_filters');
@@ -98,6 +101,9 @@ const renderPanel = ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   window.localStorage.clear();
   jest.mocked(useKibanaServices).mockReturnValue({
     lens: { EmbeddableComponent },

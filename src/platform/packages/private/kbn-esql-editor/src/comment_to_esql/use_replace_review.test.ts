@@ -130,7 +130,7 @@ describe('useReplaceReview', () => {
       contextKeyId: 'testContextKey',
       rejectAction: { id: 'test.reject', label: 'Reject' },
       editSourceId: 'test-edit',
-      publishQuery: jest.fn(),
+      host: { previewPendingRef: { current: false }, publishQuery: jest.fn() },
       onAfterAccept: jest.fn(),
       onAfterReject: jest.fn(),
       ...overrides,
@@ -307,14 +307,14 @@ describe('useReplaceReview', () => {
 
     expect(result.current.reviewStateRef.current).toBeNull();
     expect(executeEdits).toHaveBeenCalledWith('test-edit-reject', expect.any(Array));
-    expect(params.publishQuery).not.toHaveBeenCalled();
+    expect(params.host.publishQuery).not.toHaveBeenCalled();
     expect(params.onAfterReject).not.toHaveBeenCalled();
     expect(params.onAfterAccept).not.toHaveBeenCalled();
   });
 
   it('publishing is enabled again before the removal edit, so the edited query reaches the parent', async () => {
     const previewPendingRef = { current: true };
-    const params = makeParams({ previewPendingRef });
+    const params = makeParams({ host: { previewPendingRef, publishQuery: jest.fn() } });
     const { editor, executeEdits, emitContentChange } = buildEditor();
     params.editorRef.current = editor;
     params.editorModel.current = buildModel(20);
@@ -352,7 +352,7 @@ describe('useReplaceReview', () => {
     });
 
     expect(executeEdits).not.toHaveBeenCalled();
-    expect(params.publishQuery).toHaveBeenCalledWith(MODEL_VALUE);
+    expect(params.host.publishQuery).toHaveBeenCalledWith(MODEL_VALUE);
   });
 
   it('an edit that follows an accept does not end a review again', async () => {
@@ -372,7 +372,7 @@ describe('useReplaceReview', () => {
       await Promise.resolve();
     });
 
-    expect(params.publishQuery).not.toHaveBeenCalled();
+    expect(params.host.publishQuery).not.toHaveBeenCalled();
   });
 
   it('dismiss removes only the generated text when the user joined it to an original line', () => {
@@ -420,7 +420,7 @@ describe('useReplaceReview', () => {
 
   it('a hook without an active review does not clear another review’s pending flag', () => {
     const previewPendingRef = { current: true };
-    const params = makeParams({ previewPendingRef });
+    const params = makeParams({ host: { previewPendingRef, publishQuery: jest.fn() } });
     const { editor } = buildEditor();
     params.editorRef.current = editor;
     params.editorModel.current = buildModel(20);
@@ -551,7 +551,7 @@ describe('useReplaceReview', () => {
 
   it('cleanup clears the pending preview mark', () => {
     const previewPendingRef = { current: true };
-    const params = makeParams({ previewPendingRef });
+    const params = makeParams({ host: { previewPendingRef, publishQuery: jest.fn() } });
     const { editor } = buildEditor();
     params.editorRef.current = editor;
     params.editorModel.current = buildModel();

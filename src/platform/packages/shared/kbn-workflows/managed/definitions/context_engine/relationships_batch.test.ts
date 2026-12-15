@@ -136,6 +136,12 @@ describe('CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW', () => {
       }),
     ]);
     expect(workflow.settings).not.toHaveProperty('concurrency');
+    expect(workflow.settings).toEqual(
+      expect.objectContaining({
+        'max-step-size': '10mb',
+        liquid: { parseLimit: 150000, renderLimit: 2000, memoryLimit: 30000000 },
+      })
+    );
     expect(() => convertToWorkflowGraph(workflow)).not.toThrow();
   });
 

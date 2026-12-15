@@ -8,6 +8,7 @@
  */
 
 import { convertMarkdownReference } from '.';
+import { parseBravePage } from './parse_brave';
 
 const PARAMETER_HEADER = [
   '| Name | Location | Type | Required | Constraints | Description |',
@@ -15,15 +16,17 @@ const PARAMETER_HEADER = [
 ];
 const FIELD_HEADER = ['| Field | Type | Description |', '|-------|------|-------------|'];
 
-// Excerpts of api-dashboard.search.brave.com/api-reference pages.
+// Excerpts of api-dashboard.search.brave.com/api-reference pages: `webSearch` in the current
+// layout (method and full URL), `answers` in the earlier one (path and base URL).
 const webSearch = [
   '# Search',
   '',
-  '`GET` `/v1/web/search`',
+  '`GET https://api.search.brave.com/res/v1/web/search`',
   '',
   'Search the web from a large independent index of web pages.',
   '',
-  '**Base URL:** `https://api.search.brave.com/res`',
+  '- **Authentication:** `X-Subscription-Token: <YOUR_API_KEY>` request header',
+  '- **Also available as:** [`POST`](/api-reference/web/search/post/index.html.md)',
   '',
   '## Authorization',
   '',
@@ -128,6 +131,17 @@ const convert = () =>
 type Paths = Record<string, Record<string, Record<string, unknown>>>;
 
 describe('convertMarkdownReference: brave-markdown', () => {
+  it('splits a full endpoint URL at the API version, or at the origin without one', () => {
+    const parse = (line: string) => parseBravePage('', `# Page\n\n${line}\n`);
+
+    expect(parse('`GET https://api.search.brave.com/admin/v1/me`')).toMatchObject({
+      endpoint: { method: 'get', serverUrl: 'https://api.search.brave.com/admin', path: '/v1/me' },
+    });
+    expect(parse('`POST https://api.example.com/search`')).toMatchObject({
+      endpoint: { method: 'post', serverUrl: 'https://api.example.com', path: '/search' },
+    });
+  });
+
   it('serves endpoints from their base URL, with the authorization table as security', () => {
     const document = convert();
 
@@ -349,6 +363,53 @@ describe('convertMarkdownReference: brave-markdown', () => {
         },
       },
     });
+  });
+
+  it('reads a field of a named type as an object when the table lists its fields', () => {
+    const markdown = [
+      '# Items',
+      '',
+      '`GET https://api.search.brave.com/res/v1/items`',
+      '',
+      '## Responses',
+      '',
+      '### 200',
+      'Successful Response',
+      '',
+      '| Field | Type | Constraints | Description |',
+      '|-------|------|-------------|-------------|',
+      '| `web` | Search? |  | Web results. |',
+      '| `web.results` | SearchResult[] |  | A list of search results. |',
+      '| `web.results[].url` | string |  | The URL. |',
+      '| `rich` | RichCallback? |  | Callback information. |',
+      '',
+    ].join('\n');
+
+    const document = convertMarkdownReference({
+      format: 'brave-markdown',
+      pages: [{ url: 'https://example.com/items/index.html.md', markdown }],
+    });
+    const response = (document.paths as Paths)['/v1/items'].get.responses as Record<
+      string,
+      { content: { 'application/json': { schema: { properties: Record<string, unknown> } } } }
+    >;
+    const { web, rich } = response['200'].content['application/json'].schema.properties;
+
+    expect(web).toMatchObject({
+      type: 'object',
+      properties: {
+        results: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['url'],
+            properties: { url: { type: 'string', description: 'The URL.' } },
+          },
+        },
+      },
+    });
+    // A named type with no fields listed stays unconstrained.
+    expect(rich).not.toHaveProperty('type');
   });
 
   it('reads the request body table and whether the body is required', () => {

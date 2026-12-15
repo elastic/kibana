@@ -10,6 +10,7 @@ import { insertNodeAtCursor, insertSpaceAfter, placeCursorAfter } from './utils'
 export const IMAGE_PLACEHOLDER_ATTRIBUTE = 'data-image-placeholder';
 export const IMAGE_PLACEHOLDER_ICON_ATTRIBUTE = 'data-image-placeholder-icon';
 export const IMAGE_PLACEHOLDER_REMOVE_ATTRIBUTE = 'data-image-placeholder-remove';
+export const IMAGE_PLACEHOLDER_LABEL_CLASS_NAME = 'image-placeholder-label';
 
 /** Scheme used in serialized image attachment markdown links. */
 export const IMAGE_ATTACHMENT_SCHEME = 'image';
@@ -68,7 +69,7 @@ export const createImagePlaceholderElement = (label: string): HTMLSpanElement =>
   span.appendChild(createCrossIconSvg());
 
   const labelSpan = document.createElement('span');
-  labelSpan.className = 'image-placeholder-label';
+  labelSpan.className = IMAGE_PLACEHOLDER_LABEL_CLASS_NAME;
   labelSpan.textContent = label;
   span.appendChild(labelSpan);
 
@@ -105,6 +106,21 @@ export const getPlaceholderNamesFromElement = (el: HTMLElement): string[] =>
   Array.from(el.querySelectorAll<HTMLElement>(`[${IMAGE_PLACEHOLDER_ATTRIBUTE}]`)).map(
     (s) => s.dataset.placeholderName ?? ''
   );
+
+export interface ImagePlaceholderTooltipTarget {
+  name: string;
+  rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
+}
+
+export const getTruncatedPlaceholderTarget = (
+  chip: HTMLElement
+): ImagePlaceholderTooltipTarget | null => {
+  const name = chip.dataset.placeholderName;
+  const label = chip.querySelector<HTMLElement>(`.${IMAGE_PLACEHOLDER_LABEL_CLASS_NAME}`);
+  if (!name || !label || label.scrollWidth <= label.clientWidth) return null;
+  const { left, top, width, height } = chip.getBoundingClientRect();
+  return { name, rect: { left, top, width, height } };
+};
 
 export const removePlaceholderByName = (el: HTMLElement, name: string): void => {
   const spans = el.querySelectorAll<HTMLElement>(`[${IMAGE_PLACEHOLDER_ATTRIBUTE}]`);

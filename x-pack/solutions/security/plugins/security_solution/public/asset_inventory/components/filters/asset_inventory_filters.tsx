@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { FilterGroup } from '@kbn/alerts-ui-shared/src/alert_filter_controls/filter_group';
 import type { FilterControlConfig } from '@kbn/alerts-ui-shared';
 import type { Filter } from '@kbn/es-query';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import {
   ASSET_INVENTORY_APP_NAME,
   ASSET_INVENTORY_FILTER_CRITICALITY_APPLIED,

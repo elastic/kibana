@@ -35,7 +35,7 @@ const mockEditorActions = {
   submitEsqlQuery: jest.fn(),
 };
 
-jest.mock('../editor_actions_context', () => ({
+jest.mock('../editor_actions/context', () => ({
   useEsqlEditorActions: () => mockEditorActions,
 }));
 

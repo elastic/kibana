@@ -59,6 +59,8 @@ export {
 
 export { ShowMoreFooter } from './src/components/show_more_footer';
 
+export { useIsTextTruncated } from './src/components/use_is_text_truncated';
+
 export {
   FlyoutGroupedAttachments,
   createFlyoutGroupedAttachmentsRegistry,

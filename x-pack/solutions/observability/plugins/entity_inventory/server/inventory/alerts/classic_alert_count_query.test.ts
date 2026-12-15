@@ -14,8 +14,10 @@ import {
 import { InventoryDefinitionError } from '../generator';
 import { toClassicAlertDefinition } from './alert_identity';
 import {
+  ALERT_COUNT_COLUMN,
   buildClassicAlertCountQuery,
   CLASSIC_ALERT_INDICES,
+  IN_MAINTENANCE_COUNT_COLUMN,
   MAX_ALERT_COUNT_ROWS,
 } from './classic_alert_count_query';
 
@@ -78,9 +80,36 @@ describe('buildClassicAlertCountQuery', () => {
     expect(esql).toContain(`FROM ${CLASSIC_ALERT_INDICES}`);
     expect(esql).toContain('`kibana.alert.status` == "active"');
     expect(esql).toContain('MV_CONTAINS(`kibana.space_ids`, ?spaceId)');
-    expect(esql).toContain('COUNT_DISTINCT(`kibana.alert.uuid`) BY `entity.id`');
+    expect(esql).toContain(
+      `| STATS ${ALERT_COUNT_COLUMN} = COUNT_DISTINCT(\`kibana.alert.uuid\`),`
+    );
+    expect(esql).toContain(' BY `entity.id`\n');
     expect(esql).toContain(`| LIMIT ${MAX_ALERT_COUNT_ROWS}`);
     expect(params).toEqual([{ spaceId: 'default' }]);
+  });
+
+  it('filters on the status and the space only, so alerts in a maintenance window count', () => {
+    const { esql, params } = buildClassicAlertCountQuery(hostLikeFixture, 'default');
+
+    expect(esql).toContain(
+      '| WHERE `kibana.alert.status` == "active" AND MV_CONTAINS(`kibana.space_ids`, ?spaceId)\n'
+    );
+    expect(esql).not.toContain('`kibana.alert.maintenance_window_ids` IS NULL');
+    expect(params).toEqual([{ spaceId: 'default' }]);
+  });
+
+  it('counts the alerts in a maintenance window per entity id beside the total', () => {
+    const { esql } = buildClassicAlertCountQuery(hostLikeFixture, 'default');
+
+    expect(esql).toContain(
+      `| STATS ${ALERT_COUNT_COLUMN} = COUNT_DISTINCT(\`kibana.alert.uuid\`), ${IN_MAINTENANCE_COUNT_COLUMN} = COUNT_DISTINCT(\`kibana.alert.uuid\`) WHERE \`kibana.alert.maintenance_window_ids\` IS NOT NULL BY \`entity.id\`\n`
+    );
+  });
+
+  it('sorts by the total count', () => {
+    const { esql } = buildClassicAlertCountQuery(hostLikeFixture, 'default');
+
+    expect(esql).toContain(`| SORT ${ALERT_COUNT_COLUMN} DESC, \`entity.id\` ASC`);
   });
 
   it('sends the space as a parameter and never in the query text', () => {
