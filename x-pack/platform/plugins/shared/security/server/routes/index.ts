@@ -33,6 +33,7 @@ import { defineOAuthRoutes } from './oauth';
 import { defineOAuthMetadataRoutes } from './oauth_metadata';
 import { defineRoleMappingRoutes } from './role_mapping';
 import { defineSecurityCheckupGetStateRoutes } from './security_checkup';
+import { defineServerlessProjectsRoutes } from './serverless_projects';
 import { defineServiceAccountsRoutes } from './service_accounts';
 import { defineSessionManagementRoutes } from './session_management';
 import { defineUserProfileRoutes } from './user_profile';
@@ -78,6 +79,11 @@ export interface RouteDefinitionParams {
   getSpaceId: (request: KibanaRequest) => string;
   serverlessProjectId: string | undefined;
   serverlessProjectType: KibanaSolution | undefined;
+  /**
+   * Cloud console base URL, when the Cloud plugin is configured. The serverless project list uses
+   * it to call the project API as the logged-in user.
+   */
+  cloudBaseUrl?: string;
   analyticsService: AnalyticsServiceSetup;
   buildFlavor: BuildFlavor;
   docLinks: DocLinksServiceSetup;
@@ -96,6 +102,10 @@ export function defineRoutes(params: RouteDefinitionParams) {
   defineUserProfileRoutes(params);
   defineUsersRoutes(params); // Temporarily allow user APIs (ToDo: move to non-serverless block below)
   defineViewRoutes(params);
+
+  if (params.buildFlavor === 'serverless') {
+    defineServerlessProjectsRoutes(params);
+  }
 
   // In the serverless environment...
   if (params.buildFlavor !== 'serverless') {

@@ -1,0 +1,215 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { RequestHandler, RouteConfig } from '@kbn/core/server';
+import { kibanaResponseFactory } from '@kbn/core/server';
+import { httpServerMock } from '@kbn/core/server/mocks';
+
+import { defineListServerlessProjectsRoute } from './list';
+import { sessionMock } from '../../session_management/session.mock';
+import { routeDefinitionParamsMock } from '../index.mock';
+
+const ACCESS_TOKEN = 'essu_session_token';
+const CLOUD_BASE_URL = 'https://cloud.elastic.co';
+
+describe('List serverless projects route', () => {
+  const fetchMock = jest.spyOn(global, 'fetch');
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+  });
+
+  afterAll(() => {
+    fetchMock.mockRestore();
+  });
+
+  function setup(cloudBaseUrl: string | undefined = CLOUD_BASE_URL) {
+    const params = routeDefinitionParamsMock.create();
+    params.cloudBaseUrl = cloudBaseUrl;
+
+    const session = params.getSession();
+    session.get.mockResolvedValue({
+      error: null,
+      value: sessionMock.createValue({
+        state: { accessToken: ACCESS_TOKEN, refreshToken: 'essu_refresh' },
+      }),
+    });
+
+    defineListServerlessProjectsRoute(params);
+
+    const [routeConfig, handler] = params.router.get.mock.calls.find(
+      ([{ path }]) => path === '/internal/security/serverless/projects'
+    )!;
+
+    return {
+      logger: params.logger,
+      session,
+      routeConfig: routeConfig as RouteConfig<any, any, any, 'get'>,
+      routeHandler: handler as RequestHandler<any, any, any, any>,
+    };
+  }
+
+  function project(type: string, id: string) {
+    return {
+      items: [
+        {
+          id,
+          name: `${type} project`,
+          alias: `${type}-alias`,
+          region_id: 'aws-us-east-1',
+          cloud_id: 'cloud-id',
+        },
+      ],
+    };
+  }
+
+  it('registers an internal route for the logged-in user', () => {
+    const { routeConfig } = setup();
+
+    expect(routeConfig.path).toBe('/internal/security/serverless/projects');
+    expect(routeConfig.options?.access).toBe('internal');
+    expect(routeConfig.security?.authz).toEqual({
+      enabled: false,
+      reason:
+        'This route returns only the projects the project API associates with the logged-in user session token',
+    });
+  });
+
+  it('rejects a request when the cloud base URL is missing', async () => {
+    const { routeHandler } = setup(undefined);
+
+    const response = await routeHandler(
+      {} as any,
+      httpServerMock.createKibanaRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(400);
+    expect(response.payload).toEqual({ message: 'Cloud base URL is not configured' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a request with no session', async () => {
+    const { routeHandler, session } = setup();
+    session.get.mockResolvedValue({ error: new Error('missing'), value: null });
+
+    const response = await routeHandler(
+      {} as any,
+      httpServerMock.createKibanaRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.payload).toEqual({ message: 'A user session is required' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a session that has no UIAM access token', async () => {
+    const { routeHandler, session } = setup();
+    session.get.mockResolvedValue({
+      error: null,
+      value: sessionMock.createValue({ state: { accessToken: 'not-a-uiam-token' } }),
+    });
+
+    const response = await routeHandler(
+      {} as any,
+      httpServerMock.createKibanaRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(400);
+    expect(response.payload).toEqual({ message: 'The current session has no UIAM access token' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lists every project type with the session token and leaves Kibana credentials off the call', async () => {
+    const { routeHandler } = setup();
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      const type = url.split('/').pop();
+      return new Response(JSON.stringify(project(type ?? 'unknown', `${type}-id`)), { status: 200 });
+    });
+
+    const response = await routeHandler(
+      {} as any,
+      httpServerMock.createKibanaRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.payload).toEqual({
+      projects: [
+        {
+          type: 'elasticsearch',
+          id: 'elasticsearch-id',
+          name: 'elasticsearch project',
+          alias: 'elasticsearch-alias',
+          region_id: 'aws-us-east-1',
+        },
+        {
+          type: 'observability',
+          id: 'observability-id',
+          name: 'observability project',
+          alias: 'observability-alias',
+          region_id: 'aws-us-east-1',
+        },
+        {
+          type: 'security',
+          id: 'security-id',
+          name: 'security project',
+          alias: 'security-alias',
+          region_id: 'aws-us-east-1',
+        },
+        {
+          type: 'vectordb',
+          id: 'vectordb-id',
+          name: 'vectordb project',
+          alias: 'vectordb-alias',
+          region_id: 'aws-us-east-1',
+        },
+      ],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      `${CLOUD_BASE_URL}/api/v1/serverless/projects/elasticsearch`,
+      `${CLOUD_BASE_URL}/api/v1/serverless/projects/observability`,
+      `${CLOUD_BASE_URL}/api/v1/serverless/projects/security`,
+      `${CLOUD_BASE_URL}/api/v1/serverless/projects/vectordb`,
+    ]);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init).toEqual(
+        expect.objectContaining({
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${ACCESS_TOKEN}`,
+            Accept: 'application/json',
+          },
+        })
+      );
+    }
+
+    const sentHeaders = fetchMock.mock.calls.map(([, init]) => (init as RequestInit).headers);
+    expect(JSON.stringify(sentHeaders)).not.toContain('x-client-authentication');
+    expect(JSON.stringify(sentHeaders)).not.toContain('cookie');
+  });
+
+  it('does not include the session token when the project API rejects it', async () => {
+    const { routeHandler, logger } = setup();
+    fetchMock.mockResolvedValue(new Response('', { status: 401 }));
+
+    const response = await routeHandler(
+      {} as any,
+      httpServerMock.createKibanaRequest(),
+      kibanaResponseFactory
+    );
+
+    expect(response.status).toBe(401);
+    expect(JSON.stringify(response.payload)).not.toContain(ACCESS_TOKEN);
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain(ACCESS_TOKEN);
+  });
+});
