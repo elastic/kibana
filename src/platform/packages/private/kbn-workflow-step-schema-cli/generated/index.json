@@ -1422,7 +1422,6 @@
     "pagerduty_mcp.manageStatusPages",
     "pagerduty_mcp.manageTeams",
     "pagerduty_mcp.resolveIncident",
-    "pagerduty_mcp.runResponsePlay",
     "pagerduty_mcp.triggerIncident",
     "pagerduty_mcp.updateIncident",
     "pingone.addUserToGroup",
@@ -2033,11 +2032,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "1338f17f22a9879fdca0a7ace494dd19bba8d08a31e9b2d5544f64f3eef9d572"
+      "sha256": "2aaf6e896f55581a3f638984aa9443a03ec9366c138bb390b20d6aed8829d15c"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "577aa2633463de902365d0995ae07e69d1c5848ccc3afc6db005a5a17ddb548b"
+      "sha256": "5c96b3a0774ffa0ed91e4da19dabfbf94acc7091d0b9045f198922c2f926b632"
     }
   }
 }
