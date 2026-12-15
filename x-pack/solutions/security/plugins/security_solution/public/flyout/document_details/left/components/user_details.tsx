@@ -31,7 +31,11 @@ import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import type { EntityTableLinkRenderer } from '../../../entity_details/shared/components/entity_table/types';
 import { ExpandablePanel } from '../../../../flyout_v2/shared/components/expandable_panel';
 import type { RelatedHost } from '../../../../../common/search_strategy/security_solution/related_entities/related_hosts';
-import { buildUserNamesFilter, type RiskSeverity } from '../../../../../common/search_strategy';
+import {
+  buildUserNamesFilter,
+  type RiskSeverity,
+  type UserItem,
+} from '../../../../../common/search_strategy';
 import { UserOverview } from '../../../../overview/components/user_overview';
 import { AnomalyTableProvider } from '../../../../common/components/ml/anomaly/anomaly_table_provider';
 import { InspectButton, InspectButtonContainer } from '../../../../common/components/inspect';
@@ -77,7 +81,7 @@ import { useRiskScore } from '../../../../entity_analytics/api/hooks/use_risk_sc
 import { useNavigateToUserDetails } from '../../../entity_details/user_right/hooks/use_navigate_to_user_details';
 import { useSelectedPatterns } from '../../../../data_view_manager/hooks/use_selected_patterns';
 import { useSecurityDefaultPatterns } from '../../../../data_view_manager/hooks/use_security_default_patterns';
-import { useEntityFromStore } from '../../../entity_details/shared/hooks/use_entity_from_store';
+import type { EntityFromStoreResult } from '../../../entity_details/shared/hooks/use_entity_from_store';
 import { useObservedUser } from '../../../../flyout_v2/entity/user/main/hooks/use_observed_user';
 import {
   buildRiskScoreStateFromEntityRecord,
@@ -102,10 +106,6 @@ export interface UserDetailsProps {
    */
   userName: string;
   /**
-   * Host entity id
-   */
-  entityId?: string;
-  /**
    * timestamp of alert or event
    */
   timestamp: string;
@@ -113,6 +113,11 @@ export interface UserDetailsProps {
    * Maintain backwards compatibility // TODO remove when possible
    */
   scopeId: string;
+  /**
+   * Entity store lookup resolved by the parent from the alert's full identity, so the overview,
+   * risk score and Inspect button describe the same entity as the alert.
+   */
+  userEntityFromStoreResult: EntityFromStoreResult<UserItem>;
   /**
    * When true, related-entity cell actions use the attack flyout implementation.
    * Set for attack flyout entity panels; omit in document details flyout.
@@ -146,9 +151,9 @@ export interface UserDetailsProps {
  */
 export const UserDetails: React.FC<UserDetailsProps> = ({
   userName,
-  entityId,
   timestamp,
   scopeId,
+  userEntityFromStoreResult,
   isAttackDetails = false,
   renderIpLink,
   onPreviewEntity,
@@ -213,6 +218,8 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
 
   const euidApi = useEntityStoreEuidApi();
 
+  const entityId = userEntityFromStoreResult.entityRecord?.entity?.id;
+
   const openUserPreview = useCallback(() => {
     if (onPreviewEntity) {
       onPreviewEntity();
@@ -233,12 +240,7 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
     });
   }, [onPreviewEntity, openPreviewPanel, userName, entityId, scopeId, telemetry]);
 
-  const entityFromStoreResult = useEntityFromStore({
-    entityId,
-    entityType: 'user',
-    skip: isInitializing,
-  });
-  const observedUser = useObservedUser(userName, scopeId, entityFromStoreResult);
+  const observedUser = useObservedUser(userName, scopeId, userEntityFromStoreResult);
 
   // Always show observed user fields from the same indices useObservedUser queries (security
   // defaults). A duplicate useObservedUserDetails against sourcerer patterns (e.g. alerts-only)
@@ -253,14 +255,14 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
             refetch: observedUser.refetchEntityStore ?? (() => {}),
             isLoading: observedUser.isLoading,
             error: null,
-            inspect: entityFromStoreResult?.inspect,
+            inspect: userEntityFromStoreResult.inspect,
           })
         : undefined,
     [
       observedUser.entityRecord,
       observedUser.refetchEntityStore,
       observedUser.isLoading,
-      entityFromStoreResult?.inspect,
+      userEntityFromStoreResult.inspect,
     ]
   );
 
@@ -276,9 +278,9 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
     () =>
       euidApi?.euid.getEntityIdentifiersFromDocument(
         'user',
-        entityFromStoreResult.entityRecord ?? entityFromStoreResult.entity ?? {}
+        userEntityFromStoreResult.entityRecord ?? userEntityFromStoreResult.entity ?? {}
       ),
-    [euidApi?.euid, entityFromStoreResult.entityRecord, entityFromStoreResult.entity]
+    [euidApi?.euid, userEntityFromStoreResult.entityRecord, userEntityFromStoreResult.entity]
   );
 
   const userIdentityFields = useMemo(() => {
@@ -305,7 +307,7 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
   const openDetailsPanel = useNavigateToUserDetails({
     userName,
     identityFields: userIdentityFields ?? {},
-    entityId: entityFromStoreResult?.entityRecord?.entity?.id,
+    entityId,
     scopeId,
     isRiskScoreExist,
     hasMisconfigurationFindings,
@@ -492,7 +494,7 @@ export const UserDetails: React.FC<UserDetailsProps> = ({
             narrowDateRange={narrowDateRange}
             setQuery={setQuery}
             refetch={observedUser.refetchEntityStore ?? (() => {})}
-            inspect={entityFromStoreResult?.inspect}
+            inspect={userEntityFromStoreResult.inspect}
             userName={userName}
             indexPatterns={securityDefaultPatterns}
             jobNameById={jobNameById}
