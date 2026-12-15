@@ -21,7 +21,7 @@ import {
   INFERENCE_ENDPOINTS_APP_ID,
   INFERENCE_SETTINGS_SO_TYPE,
   MODEL_SETTINGS_APP_ID,
-  FEATURE_ID,
+  PLUGIN_ID,
   PLUGIN_NAME,
 } from '../common/constants';
 import type { InferenceManagementConfig } from './config';
@@ -58,7 +58,7 @@ describe('InferenceManagementPlugin', () => {
       const feature = features.registerKibanaFeature.mock.calls[0][0];
 
       expect(feature).toMatchObject({
-        id: FEATURE_ID,
+        id: PLUGIN_ID,
         name: PLUGIN_NAME,
         minimumLicense: 'enterprise',
         category: DEFAULT_APP_CATEGORIES.management,
