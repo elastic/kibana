@@ -11,6 +11,8 @@ import type { ProtectionModes } from '../../../../../../common/endpoint/types';
 
 export type PolicyOs = 'windows' | 'mac' | 'linux';
 
+export type PolicyProtection = 'malware' | 'ransomware' | 'memory' | 'behaviour';
+
 /** Save sends PUT /api/fleet/package_policies/{id}, in the worker's space. */
 const PACKAGE_POLICY_UPDATE_PATH = /\/api\/fleet\/package_policies\/[^/]+$/;
 
@@ -60,6 +62,41 @@ export class PolicySettingsPage {
 
   malwareModeSelect(os: PolicyOs): Locator {
     return this.page.testSubj.locator(`endpointPolicyForm-malware-${os}-mode`);
+  }
+
+  /** The enable switch of the card of `protection`, such as `malware` or `ransomware`. */
+  protectionSwitch(protection: PolicyProtection): Locator {
+    return this.page.testSubj.locator(`endpointPolicyForm-${protection}-enableDisableSwitch`);
+  }
+
+  private windowsSettings(protection: PolicyProtection): Locator {
+    return this.page.testSubj.locator(`endpointPolicyForm-${protection}-windows`);
+  }
+
+  /** The upsell shown in the Windows settings of `protection` where custom notification is locked. */
+  customNotificationLockedCard(protection: PolicyProtection): Locator {
+    return this.windowsSettings(protection).getByTestId(
+      'endpointPolicy-customNotificationLockedCard'
+    );
+  }
+
+  customNotificationLockedCardBadge(protection: PolicyProtection): Locator {
+    return this.windowsSettings(protection).getByTestId(
+      'endpointPolicy-customNotificationLockedCard-badge'
+    );
+  }
+
+  customNotificationLockedCardTitle(protection: PolicyProtection): Locator {
+    return this.windowsSettings(protection).getByTestId(
+      'endpointPolicy-customNotificationLockedCard-title'
+    );
+  }
+
+  /** The custom notification message input in the Windows settings of `protection`. */
+  customNotificationMessage(protection: PolicyProtection): Locator {
+    return this.windowsSettings(protection).getByTestId(
+      `endpointPolicyForm-${protection}-windows-notifyUser-customMessage`
+    );
   }
 
   customYaraSignaturesSwitch(os: PolicyOs): Locator {
