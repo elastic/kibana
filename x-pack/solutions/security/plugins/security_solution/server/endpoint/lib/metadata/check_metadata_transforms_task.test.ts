@@ -910,7 +910,7 @@ describe('check metadata transforms task', () => {
         expect(taskResponse?.state.driftReinstallAttempts).toEqual(6);
       });
 
-      it('should not check the source and keep the state when the transform stats cannot be fetched', async () => {
+      it('should not reinstall a drift and keep the state when the transform stats cannot be fetched', async () => {
         esClient.transform.getTransform.mockResponse(
           buildUnitedTransformResponse({
             index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
@@ -926,10 +926,45 @@ describe('check metadata transforms task', () => {
 
         const taskResponse = (await runTask({ ...MOCK_TASK_INSTANCE, state })) as RunResult;
 
-        expect(esClient.transform.getTransform).not.toHaveBeenCalled();
-        expect(isPackageUsingRemoteOutputMock).not.toHaveBeenCalled();
         expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
         expect(taskResponse).toEqual({ state });
+      });
+
+      it('should reset exhausted drift attempts when the drift is gone, even if the transform stats cannot be fetched', async () => {
+        esClient.transform.getTransformStats.mockRejectedValue(new Error('stats unavailable'));
+
+        let taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: {
+            reinstallAttempts: 1,
+            driftReinstallAttempts: 6,
+            driftReinstallRunAt: new Date(Date.now() + 60 * 60000).toISOString(),
+            restartAttempts: { [failedTransformId]: 1 },
+          },
+        })) as RunResult;
+
+        expect(taskResponse).toEqual({
+          state: {
+            reinstallAttempts: 1,
+            driftReinstallAttempts: 0,
+            restartAttempts: { [failedTransformId]: 1 },
+          },
+        });
+
+        // a new drift then gets a fresh set of attempts
+        esClient.transform.getTransformStats.mockResponse(buildHealthyStatsResponse().body);
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+        taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: taskResponse.state,
+        })) as RunResult;
+
+        expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+        expect(taskResponse?.state.driftReinstallAttempts).toEqual(0);
       });
 
       it('should clear a pending reinstall once the drift is gone', async () => {

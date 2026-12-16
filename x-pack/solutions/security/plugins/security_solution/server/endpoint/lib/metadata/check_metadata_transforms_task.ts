@@ -158,8 +158,14 @@ export class CheckMetadataTransformsTask {
       return { state: taskInstance.state };
     }
 
-    let { reinstallAttempts, driftReinstallAttempts, driftReinstallRunAt } =
-      taskInstance.state as LatestTaskStateSchema;
+    // the source is checked on every run, so a drift that went away resets its attempts even when
+    // a later step fails; the reinstall itself waits for the end of the run
+    const unitedTransformDrift = await this.getUnitedTransformSourceDrift(esClient, installation);
+    let { driftReinstallAttempts, driftReinstallRunAt } = this.getDriftReinstallState(
+      unitedTransformDrift,
+      taskInstance.state as LatestTaskStateSchema
+    );
+    let { reinstallAttempts } = taskInstance.state as LatestTaskStateSchema;
     let runAt: Date | undefined;
 
     let transformStatsResponse: TransportResult<TransformGetTransformStatsResponse>;
@@ -175,7 +181,7 @@ export class CheckMetadataTransformsTask {
       const errMessage = `failed to get transform stats with error: ${err}`;
       this.logger.error(errMessage);
 
-      return { state: taskInstance.state };
+      return { state: { ...taskInstance.state, driftReinstallAttempts, driftReinstallRunAt } };
     }
 
     const expectedTransformIds = new Set(
@@ -255,12 +261,12 @@ export class CheckMetadataTransformsTask {
       runAt = this.getNextRunAt(highestAttempt);
     }
 
-    // the drift is checked after the restarts, so neither its failure nor its backoff holds back
-    // the health checks of the other transforms
+    // the drift is reinstalled after the restarts, so neither its failure nor its backoff holds
+    // back the health checks of the other transforms
     ({ driftReinstallAttempts, driftReinstallRunAt } =
       await this.reinstallDriftedTransformsIfNeeded(
-        esClient,
-        installation,
+        unitedTransformDrift,
+        installation.version,
         driftReinstallAttempts,
         driftReinstallRunAt
       ));
@@ -414,23 +420,30 @@ export class CheckMetadataTransformsTask {
   };
 
   /**
+   * Returns the drift reinstall state to carry through the run: a source as expected gives a later
+   * drift a fresh set of attempts, while a drift or a source that could not be checked (`null`)
+   * keeps them, so a check error cannot reopen exhausted attempts.
+   */
+  private getDriftReinstallState(
+    unitedTransformDrift: string | undefined | null,
+    { driftReinstallAttempts, driftReinstallRunAt }: LatestTaskStateSchema
+  ): Pick<LatestTaskStateSchema, 'driftReinstallAttempts' | 'driftReinstallRunAt'> {
+    return unitedTransformDrift === undefined
+      ? { driftReinstallAttempts: 0, driftReinstallRunAt: undefined }
+      : { driftReinstallAttempts, driftReinstallRunAt };
+  }
+
+  /**
    * Reinstalls the transforms when the united transform source drifted, once its backoff has passed.
    * Returns the drift reinstall state of the next run.
    */
   private reinstallDriftedTransformsIfNeeded = async (
-    esClient: ElasticsearchClient,
-    installation: Installation,
+    unitedTransformDrift: string | undefined | null,
+    pkgVersion: string,
     driftReinstallAttempts: number,
     driftReinstallRunAt: string | undefined
   ): Promise<Pick<LatestTaskStateSchema, 'driftReinstallAttempts' | 'driftReinstallRunAt'>> => {
-    const unitedTransformDrift = await this.getUnitedTransformSourceDrift(esClient, installation);
-    if (unitedTransformDrift === undefined) {
-      // the source is as expected, a later drift gets a fresh set of attempts
-      return { driftReinstallAttempts: 0, driftReinstallRunAt: undefined };
-    }
-    // a source that could not be checked (`null`) keeps the count, so a check error cannot reopen
-    // exhausted attempts
-    if (unitedTransformDrift === null) {
+    if (!unitedTransformDrift) {
       return { driftReinstallAttempts, driftReinstallRunAt };
     }
 
@@ -442,7 +455,7 @@ export class CheckMetadataTransformsTask {
     }
 
     const { attempts, didReinstallFail } = await this.reinstallTransforms(
-      installation.version,
+      pkgVersion,
       unitedTransformDrift,
       driftReinstallAttempts
     );
