@@ -58,8 +58,8 @@ type ActionTypeExecutorResultStatus = (typeof ActionTypeExecutorResultStatusValu
 
 /**
  * Why a connector's action failed: the vendor rejected the request, the vendor failed, the
- * vendor couldn't be reached, Kibana's own egress policy refused the call, or the connector's
- * own code threw. Reported as telemetry so a bug in a connector can be told apart from a user,
+ * vendor couldn't be reached, Kibana's own egress policy refused the call, the user has to fix
+ * their credentials or configuration, or the connector's own code threw. Reported as telemetry so a bug in a connector can be told apart from a user,
  * configuration or vendor problem.
  */
 export type ConnectorExecuteFailureClass =
@@ -67,6 +67,7 @@ export type ConnectorExecuteFailureClass =
   | 'vendor_5xx'
   | 'network'
   | 'denied'
+  | 'user'
   | 'handler';
 
 /** What the executor knows about a failed action, reported as telemetry and never returned to callers. */

@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import { isConnectorAuthorizationError } from '@kbn/connector-specs';
+import { McpError, McpErrorCode, StreamableHTTPError } from '@kbn/mcp-client';
+import { isUserError } from '@kbn/task-manager-plugin/server/task_running';
 import type { ConnectorExecuteFailureClass } from '../../../common';
 import { AllowlistDeniedError } from './connector_network_errors';
 
@@ -35,20 +38,22 @@ const NETWORK_ERROR_CODES = new Set([
   'ERR_NETWORK',
 ]);
 
-/** Deep enough for the wrapping axios and follow-redirects add; bounded in case causes loop. */
+/** Deep enough for the wrapping axios and the MCP client add; bounded in case causes loop. */
 const MAX_CAUSE_DEPTH = 5;
 
 /**
- * Whether Kibana's egress policy refused the call. A refused redirect is thrown inside
- * follow-redirects, which wraps it, as axios then does again, so the causes are checked too.
+ * The error followed by its causes, outermost first. What actually failed is often wrapped:
+ * follow-redirects and then axios wrap a refused redirect, and the MCP client wraps any error
+ * from connecting in a plain `Error`.
  */
-const isAllowlistDenied = (error: unknown): boolean => {
+const getErrorChain = (error: unknown): unknown[] => {
+  const chain: unknown[] = [];
   let current = error;
-  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth++) {
-    if (current instanceof AllowlistDeniedError) return true;
-    current = current.cause;
+  while (current != null && chain.length < MAX_CAUSE_DEPTH) {
+    chain.push(current);
+    current = (current as { cause?: unknown }).cause;
   }
-  return false;
+  return chain;
 };
 
 /** The HTTP status an axios error carries, used for `errorMeta` and the retry date. */
@@ -57,18 +62,30 @@ export const getHttpStatus = (error: unknown): number | undefined => {
   return typeof status === 'number' ? status : undefined;
 };
 
-/**
- * The status the vendor answered with, over any transport a connector can use: axios puts it on
- * the response, while Relay's `RelayRequestError` carries it at the top level. Kept separate
- * from `getHttpStatus` so classifying a failure doesn't change `errorMeta` or the retry date.
- */
-export const getVendorStatus = (error: unknown): number | undefined => {
+const getOwnVendorStatus = (error: unknown): number | undefined => {
   const fromResponse = getHttpStatus(error);
   if (fromResponse !== undefined) return fromResponse;
 
-  const { statusCode } = (error ?? {}) as AxiosLikeError;
+  if (error instanceof StreamableHTTPError) {
+    // The SDK also uses `code` for failures of its own, as -1.
+    const { code } = error;
+    return code !== undefined && code >= 400 && code <= 599 ? code : undefined;
+  }
+
+  const { statusCode } = error as AxiosLikeError;
   return typeof statusCode === 'number' ? statusCode : undefined;
 };
+
+/**
+ * The status the vendor answered with, over any transport a connector can use: axios puts it on
+ * the response, Relay's `RelayRequestError` carries it at the top level, and the MCP SDK's
+ * `StreamableHTTPError` as its `code`. Kept separate from `getHttpStatus` so classifying a
+ * failure doesn't change `errorMeta` or the retry date.
+ */
+export const getVendorStatus = (error: unknown): number | undefined =>
+  getErrorChain(error)
+    .map(getOwnVendorStatus)
+    .find((status) => status !== undefined);
 
 /**
  * Whether the vendor answered at all. `request.res` is the raw response, which axios attaches
@@ -80,6 +97,12 @@ const hasResponse = (error: unknown): boolean => {
 };
 
 const isNetworkError = (error: unknown): boolean => {
+  if (error instanceof McpError) {
+    return (
+      error.code === McpErrorCode.RequestTimeout || error.code === McpErrorCode.ConnectionClosed
+    );
+  }
+
   const { code, request } = (error ?? {}) as AxiosLikeError;
   if (typeof code === 'string' && NETWORK_ERROR_CODES.has(code)) return true;
 
@@ -87,28 +110,34 @@ const isNetworkError = (error: unknown): boolean => {
   return request != null && !hasResponse(error);
 };
 
+/** Whether the user has to act: reauthorize the connector, or fix its credentials or settings. */
+const isKnownUserError = (error: unknown): boolean =>
+  isConnectorAuthorizationError(error) || (error instanceof Error && isUserError(error));
+
 /**
  * Tells a vendor's rejection apart from a vendor outage, an unreachable vendor, a call Kibana's
- * own egress policy refused, and a bug in the connector's own code, so a rise in connector bugs
- * can be seen in telemetry.
+ * own egress policy refused, a problem the user has to fix, and a bug in the connector's own
+ * code, so a rise in connector bugs can be seen in telemetry.
  *
  * Only called for failures the connector returns; failures the framework handles itself
- * (authorization, rate limiting, disabled connectors, invalid config) never reach here.
+ * (missing Kibana privileges, rate limiting, disabled connectors, invalid config) never reach
+ * here.
  */
 export const classifyConnectorFailure = (error: unknown): ConnectorExecuteFailureClass => {
+  const chain = getErrorChain(error);
+
   // Checked first: a refused redirect otherwise looks like a request that got no response. An
   // admin has to widen `xpack.actions.allowedHosts`; neither the connector nor the vendor is at
   // fault.
-  if (isAllowlistDenied(error)) return 'denied';
+  if (chain.some((current) => current instanceof AllowlistDeniedError)) return 'denied';
 
   const status = getVendorStatus(error);
 
-  if (status !== undefined) {
-    if (status >= 500) return 'vendor_5xx';
-    if (status >= 400) return 'vendor_4xx';
-    // A response outside the error ranges means the handler threw for a reason of its own.
-    return 'handler';
-  }
+  if (status !== undefined && status >= 500) return 'vendor_5xx';
+  if (status !== undefined && status >= 400) return 'vendor_4xx';
+  // A response outside the error ranges means the handler threw for a reason of its own.
+  if (status === undefined && chain.some(isNetworkError)) return 'network';
 
-  return isNetworkError(error) ? 'network' : 'handler';
+  // Checked after the vendor and the network, which say more about what went wrong.
+  return chain.some(isKnownUserError) ? 'user' : 'handler';
 };

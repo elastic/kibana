@@ -8,10 +8,19 @@
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
 import axios from 'axios';
+import { ConnectorAuthorizationError } from '@kbn/connector-specs';
+import type { ActionContext } from '@kbn/connector-specs';
+import { withMcpClient } from '@kbn/connector-specs/src/lib/mcp';
+import { McpError, McpErrorCode, StreamableHTTPError } from '@kbn/mcp-client';
+import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { actionsConfigMock } from '../../actions_config.mock';
 import { getBeforeRedirectFn } from '../before_redirect';
-import { classifyConnectorFailure, getHttpStatus } from './classify_connector_failure';
+import {
+  classifyConnectorFailure,
+  getHttpStatus,
+  getVendorStatus,
+} from './classify_connector_failure';
 import { AllowlistDeniedError } from './connector_network_errors';
 import { RelayRequestError } from '../relay/relay_error';
 
@@ -27,7 +36,110 @@ const responseError = (status: number) =>
 const transportError = (code: string) =>
   Object.assign(new Error(code), { config: {}, request: {}, code });
 
+/** What an MCP-backed action throws when its server is at `serverUrl`. */
+const getMcpActionError = async (serverUrl: string): Promise<unknown> => {
+  const ctx = {
+    client: axios.create({ adapter: 'http', proxy: false }),
+    config: { serverUrl },
+    log: loggingSystemMock.createLogger(),
+    secrets: {},
+  } as unknown as ActionContext;
+
+  return withMcpClient(ctx, (mcp) => mcp.listTools()).catch((err: unknown) => err);
+};
+
 describe('classifyConnectorFailure', () => {
+  describe('MCP-backed actions', () => {
+    it.each([
+      [404, 'vendor_4xx'],
+      [429, 'vendor_4xx'],
+      [503, 'vendor_5xx'],
+    ])('classifies a server answering %i as %s', async (status, failureClass) => {
+      const server = createServer((_req, res) => {
+        res.writeHead(status);
+        res.end();
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+      try {
+        const { port } = server.address() as AddressInfo;
+        const error = await getMcpActionError(`http://127.0.0.1:${port}/mcp`);
+
+        expect(classifyConnectorFailure(error)).toBe(failureClass);
+        expect(getVendorStatus(error)).toBe(status);
+        // Feeds `errorMeta` and the retry date, which must not change.
+        expect(getHttpStatus(error)).toBeUndefined();
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
+    });
+
+    it('classifies a refused connection as network', async () => {
+      const server = createServer();
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as AddressInfo;
+      await new Promise((resolve) => server.close(resolve));
+
+      const error = await getMcpActionError(`http://127.0.0.1:${port}/mcp`);
+
+      expect(classifyConnectorFailure(error)).toBe('network');
+    });
+
+    it('classifies a status from an established session, which is not wrapped', () => {
+      const error = new StreamableHTTPError(502, 'bad gateway');
+
+      expect(classifyConnectorFailure(error)).toBe('vendor_5xx');
+      expect(getVendorStatus(error)).toBe(502);
+    });
+
+    it.each([McpErrorCode.RequestTimeout, McpErrorCode.ConnectionClosed])(
+      'classifies MCP error %i as network',
+      (code) => {
+        expect(classifyConnectorFailure(new McpError(code, 'no answer'))).toBe('network');
+      }
+    );
+
+    it.each([
+      ['an SDK failure', new StreamableHTTPError(-1, 'Unexpected content type')],
+      ['a protocol error', new McpError(McpErrorCode.InvalidParams, 'bad params')],
+      ['a protocol error numbered like a status', new McpError(404, 'no such thing')],
+    ])('does not read %s as a status', (_name, error) => {
+      expect(getVendorStatus(error)).toBeUndefined();
+      expect(classifyConnectorFailure(error)).toBe('handler');
+    });
+  });
+
+  describe('user', () => {
+    const authorizationError = new ConnectorAuthorizationError({
+      authMethod: 'oauth_authorization_code',
+      reason: 'token_expired',
+      message: 'User must re-authorize.',
+    });
+
+    it.each([
+      [
+        'an error marked as a user error',
+        createTaskRunError(new Error('A profile UID is required'), TaskErrorSource.USER),
+      ],
+      ['a missing authorization', authorizationError],
+      ['a wrapped one', new Error('Error connecting', { cause: authorizationError })],
+    ])('classifies %s', (_name, error) => {
+      expect(classifyConnectorFailure(error)).toBe('user');
+    });
+
+    it('prefers what the vendor answered', () => {
+      const error = createTaskRunError(responseError(401), TaskErrorSource.USER);
+
+      expect(classifyConnectorFailure(error)).toBe('vendor_4xx');
+    });
+
+    it('does not claim an error marked as a framework error', () => {
+      const error = createTaskRunError(new Error('boom'), TaskErrorSource.FRAMEWORK);
+
+      expect(classifyConnectorFailure(error)).toBe('handler');
+    });
+  });
+
   describe('vendor_4xx', () => {
     it.each([400, 401, 403, 404, 409, 422, 429, 499])('classifies %i', (status) => {
       expect(classifyConnectorFailure(responseError(status))).toBe('vendor_4xx');
