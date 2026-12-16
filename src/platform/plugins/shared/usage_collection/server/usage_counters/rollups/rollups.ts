@@ -95,7 +95,7 @@ const getRetentionLimit = (
 /**
  * Matches the documents older than the default retention period that belong to a registered
  * domain without a custom retention, or that were reported from the UI (whose domains are
- * unregistered as soon as they're flushed, and can't define a custom retention).
+ * never registered, so they can't define a custom retention).
  * Server-side counters of unregistered domains are left alone: their domain might define a
  * custom retention on another node (e.g. if the plugin owning it is disabled on this one).
  */
@@ -154,14 +154,14 @@ async function deleteOldCounters({
       perPage: ROLLUP_BATCH_SIZE,
     };
 
-    const { saved_objects: rawUiCounterDocs } =
+    const { saved_objects: oldCounterDocs } =
       await internalRepository.find<UsageCountersSavedObjectAttributes>(findParams);
 
-    if (!rawUiCounterDocs.length) {
+    if (!oldCounterDocs.length) {
       break;
     }
 
-    const toDelete = rawUiCounterDocs.map(({ id, type, namespaces }) => ({
+    const toDelete = oldCounterDocs.map(({ id, type, namespaces }) => ({
       id,
       type,
       namespace: namespaces?.[0] ?? 'default',
@@ -182,12 +182,14 @@ async function deleteOldCounters({
         )
       )
     );
-    const deletedInBatch = results
-      .flatMap(({ statuses }) => statuses)
-      .filter(({ success }) => success).length;
-    deleted += deletedInBatch;
+    const statuses = results.flatMap((result) => result.statuses);
+    deleted += statuses.filter(({ success }) => success).length;
+    // Other Kibana nodes run the same cleanup, so they may have deleted some of the documents already
+    const goneInBatch = statuses.filter(
+      ({ success, error }) => success || error?.statusCode === 404
+    ).length;
 
-    if (deletedInBatch === 0) {
+    if (goneInBatch === 0) {
       // the next batch would find the same documents again
       logger.warn(
         `[Rollups] Failed to delete any of the ${toDelete.length} old Usage Counters saved objects (${name})`

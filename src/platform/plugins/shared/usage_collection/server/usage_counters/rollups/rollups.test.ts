@@ -235,6 +235,33 @@ describe('rollUsageCountersIndices', () => {
     ).resolves.toEqual(1);
   });
 
+  it('keeps paginating when another node already deleted the documents, without counting them', async () => {
+    getRegisteredUsageCounters = () => [];
+    const fullBatch = Array.from({ length: 1000 }, (_, index) =>
+      createMockSavedObjectDoc(moment(now).subtract(9, 'days'), `doc-id-${index}`, 'testDomain')
+    );
+    internalRepository.find.mockImplementationOnce(async (options) =>
+      findResponse(fullBatch, options)
+    );
+    internalRepository.find.mockImplementationOnce(async (options) =>
+      findResponse(fullBatch.slice(0, 10), options)
+    );
+    internalRepository.bulkDelete.mockImplementationOnce(async (objects) => ({
+      statuses: objects.map(({ id, type }) => ({
+        id,
+        type,
+        success: false,
+        error: { error: 'Not Found', message: 'Not Found', statusCode: 404 },
+      })),
+    }));
+
+    await expect(
+      rollUsageCountersIndices({ logger, getRegisteredUsageCounters, internalRepository, now })
+    ).resolves.toEqual(10);
+    expect(internalRepository.find).toHaveBeenCalledTimes(2);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it('stops paginating when a full batch makes no progress', async () => {
     getRegisteredUsageCounters = () => [];
     const fullBatch = Array.from({ length: 1000 }, (_, index) =>
