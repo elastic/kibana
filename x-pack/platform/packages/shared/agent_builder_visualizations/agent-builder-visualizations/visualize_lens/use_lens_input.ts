@@ -12,12 +12,14 @@ import type { LensPublicStart, TypedLensByValueInput } from '@kbn/lens-plugin/pu
 import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import type { TimeRange } from '@kbn/es-query';
 import useAsync from 'react-use/lib/useAsync';
+import type { SearchContext } from '../shared/get_search_context';
 
 interface Params {
   dataViews: DataViewsServicePublic;
   lens: LensPublicStart;
   lensConfig: any;
   timeRange?: TimeRange;
+  searchContext?: SearchContext;
 }
 
 interface ReturnValue {
@@ -27,7 +29,13 @@ interface ReturnValue {
   error?: Error;
 }
 
-export function useLensInput({ dataViews, lens, lensConfig, timeRange }: Params): ReturnValue {
+export function useLensInput({
+  dataViews,
+  lens,
+  lensConfig,
+  timeRange,
+  searchContext,
+}: Params): ReturnValue {
   const lensHelpersAsync = useAsync(() => lens.stateHelperApi(), [lens]);
   // convert lens config to lens attributes
   const lensResult = useMemo(() => {
@@ -44,6 +52,7 @@ export function useLensInput({ dataViews, lens, lensConfig, timeRange }: Params)
           attributes: lensResult.attributes,
           id: uuidv4(),
           timeRange,
+          ...searchContext,
         }
       : undefined
   );

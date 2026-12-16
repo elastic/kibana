@@ -11,11 +11,16 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import type { CoverageAtBase } from './exemptions';
+import type { CoverageAtBase, VendorApiExemptions } from './exemptions';
 import { findLostCoverage, vendorApiExemptionsSchema } from './exemptions';
 import type { FoundConnector } from './find_connector';
 import { listConnectors } from './find_connector';
 import { updateVendorApi } from './record/update_vendor_api';
+import { checkRecordedConnector } from './response_checks/check_recorded_connector';
+import {
+  formatResponseFindings,
+  isResponseProblem,
+} from './response_checks/check_response_handling';
 
 const SPECS_DIR = path.join(__dirname, '..', '..', 'specs');
 const EXEMPTIONS = path.join(__dirname, 'vendor_api_exemptions.json');
@@ -26,6 +31,18 @@ const readExemptions = (json: string) => vendorApiExemptionsSchema.parse(JSON.pa
 const hasManifest = ({ directory }: FoundConnector) =>
   fs.existsSync(path.join(directory, 'manifest.json'));
 const relative = (file: string) => path.relative(REPO_ROOT, file);
+
+// Listed synchronously for it.each, and recursively, since connectors can be nested (atlassian/jira-cloud).
+const listRecorded = (): string[] =>
+  fs
+    .readdirSync(SPECS_DIR, { recursive: true, encoding: 'utf8' })
+    .filter(
+      (file) =>
+        path.basename(file) === 'manifest.json' &&
+        path.basename(path.dirname(file)) === 'vendor_api'
+    )
+    .map((file) => path.dirname(path.dirname(file)))
+    .sort();
 
 const git = (...args: string[]): string | undefined => {
   try {
@@ -52,7 +69,7 @@ const existsAtBase = (base: string, file: string) =>
 
 describe('vendor API contract', () => {
   let connectors: FoundConnector[];
-  let exemptions: Record<string, string>;
+  let exemptions: VendorApiExemptions;
 
   beforeAll(async () => {
     connectors = await listConnectors();
@@ -101,25 +118,14 @@ describe('vendor API contract', () => {
         lost.map(({ id, atBase: before }) =>
           before === 'recorded'
             ? `${id}: had vendor_api artifacts at the merge base; restore them, since coverage may only grow`
-            : `${id}: is a new connector without vendor_api artifacts; run ${SCRIPT} --connector ${id} --source <name>=<url>, or exempt it in vendor_api_exemptions.json if it doesn't call an HTTP API`
+            : `${id}: is a new connector without vendor_api artifacts; run ${SCRIPT} --connector ${id} --source <name>=<url>, or exempt it in vendor_api_exemptions.json (with a category, apiType and reason) if it doesn't call an HTTP API`
         )
       ).toEqual([]);
     }
   );
 
   describe('recorded artifacts', () => {
-    // Listed synchronously for it.each, and recursively, since connectors can be nested (atlassian/jira-cloud).
-    const recorded = fs
-      .readdirSync(SPECS_DIR, { recursive: true, encoding: 'utf8' })
-      .filter(
-        (file) =>
-          path.basename(file) === 'manifest.json' &&
-          path.basename(path.dirname(file)) === 'vendor_api'
-      )
-      .map((file) => path.dirname(path.dirname(file)))
-      .sort();
-
-    it.each(recorded)(
+    it.each(listRecorded())(
       '%s re-records offline without problems or changes',
       async (name) => {
         const found = connectors.find(
@@ -149,6 +155,32 @@ describe('vendor API contract', () => {
             (file) => `${file}: out of date; run ${SCRIPT} --connector ${id} and commit the result`
           ),
         }).toEqual({ problems: [], outOfDate: [] });
+      },
+      RECORDING_TIMEOUT
+    );
+  });
+
+  describe('response handling', () => {
+    it.each(listRecorded())(
+      '%s handles boundary, paginated and error responses',
+      async (name) => {
+        const found = connectors.find(
+          ({ directory }) => directory === path.join(SPECS_DIR, name, 'vendor_api')
+        );
+        if (!found) {
+          throw new Error(`specs/${name}/vendor_api belongs to no connector in all_specs.ts`);
+        }
+        const { connector, directory } = found;
+        // A check that can't vary an action's responses, as its fixture answers every call, is
+        // no problem with the handler.
+        const findings = (await checkRecordedConnector({ connector, directory })).filter(
+          isResponseProblem
+        );
+        if (findings.length > 0) {
+          throw new Error(
+            formatResponseFindings(findings, relative(path.join(directory, 'fixtures.json')))
+          );
+        }
       },
       RECORDING_TIMEOUT
     );

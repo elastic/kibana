@@ -7,12 +7,14 @@
 
 import type { z } from '@kbn/zod';
 import type {
+  sliIndexRoundingSchema,
   sliRetentionSchema,
   sloGlobalSettingsSchema,
   sloGlobalSettingsUpdateSchema,
 } from '@kbn/slo-schema';
 
 type SliRetention = z.output<typeof sliRetentionSchema>;
+type SliIndexRounding = z.output<typeof sliIndexRoundingSchema>;
 type SLOGlobalSettings = z.output<typeof sloGlobalSettingsSchema>;
 type StoredSLOGlobalSettings = z.input<typeof sloGlobalSettingsSchema>;
 type SLOGlobalSettingsUpdate = z.output<typeof sloGlobalSettingsUpdateSchema>;
@@ -24,6 +26,7 @@ interface EffectiveSliRetention extends SliRetention {
 }
 
 export type {
+  SliIndexRounding,
   SliRetention,
   SLOGlobalSettings,
   StoredSLOGlobalSettings,

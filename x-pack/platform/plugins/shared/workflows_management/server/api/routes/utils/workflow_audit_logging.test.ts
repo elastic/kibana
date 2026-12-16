@@ -538,12 +538,7 @@ describe('WorkflowManagementAuditLog', () => {
   });
 
   describe('logPageRequest', () => {
-    const page = {
-      kind: 'submit',
-      workflowId: 'w-1',
-      pageId: 'default',
-      spaceId: 'default',
-    } as const;
+    const page = { kind: 'submit', spaceId: 'default' } as const;
     const withUserAgent = (userAgent: string) =>
       ({ headers: { 'user-agent': userAgent } }) as unknown as KibanaRequest;
 
@@ -551,8 +546,8 @@ describe('WorkflowManagementAuditLog', () => {
       const { audit, log } = await createAuditHarness();
       audit.logPageRequest(withUserAgent('Mozilla/5.0'), {
         ...page,
+        ref: { workflowId: 'w-1', pageId: 'default' },
         outcome: 'submitted',
-        verified: true,
         executionId: 'e-1',
       });
 
@@ -569,18 +564,17 @@ describe('WorkflowManagementAuditLog', () => {
       expect(log.mock.calls[0][0].message).toContain('[executionId=e-1]');
     });
 
-    it('marks the ids as claimed when the secret never matched', async () => {
+    it('logs no ids when the secret never matched', async () => {
       const { audit, log } = await createAuditHarness();
       audit.logPageRequest(withUserAgent('curl'), {
         ...page,
         outcome: 'not_found',
         reason: 'secret_mismatch',
-        verified: false,
       });
 
       const { message, event } = log.mock.calls[0][0];
       expect(event.outcome).toBe('failure');
-      expect(message).toContain('[claimedWorkflowId=w-1] [claimedPageId=default]');
+      expect(message).toContain('workflow page [space=default]');
       expect(message).toContain('[reason=secret_mismatch]');
       expect(message).not.toContain('[workflowId=');
     });
@@ -590,7 +584,6 @@ describe('WorkflowManagementAuditLog', () => {
       audit.logPageRequest(withUserAgent('x'.repeat(10_000)), {
         ...page,
         outcome: 'not_found',
-        verified: false,
       });
 
       expect(log.mock.calls[0][0].user_agent.original).toHaveLength(512);

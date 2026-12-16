@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { getBoundingBoxOrigin, hashToUnit } from './helpers';
+import { ZOOM_CSS_VARIABLE } from './constants';
+import { getBoundingBoxOrigin, hashToUnit, toLabelLength, toScreenLength } from './helpers';
 
 describe('hashToUnit', () => {
   it('is deterministic for the same input', () => {
@@ -23,6 +24,19 @@ describe('hashToUnit', () => {
 
   it('differs for different strings', () => {
     expect(hashToUnit('alpha')).not.toBe(hashToUnit('beta'));
+  });
+});
+
+describe('toScreenLength', () => {
+  it('divides the length by the zoom variable, keeping its unit', () => {
+    expect(toScreenLength('1px')).toBe(`calc(1px / var(${ZOOM_CSS_VARIABLE}))`);
+    expect(toScreenLength('0.8571rem')).toBe(`calc(0.8571rem / var(${ZOOM_CSS_VARIABLE}))`);
+  });
+});
+
+describe('toLabelLength', () => {
+  it('multiplies flow px by the zoom variable', () => {
+    expect(toLabelLength(160)).toBe(`calc(160px * var(${ZOOM_CSS_VARIABLE}))`);
   });
 });
 
