@@ -108,7 +108,7 @@ export const SCORING_MIN_GROUPS = 5;
 /** A strategy fails when more than this share of the services it covers is alone in its group. */
 export const SCORING_MAX_SINGLETON_SHARE = 0.3;
 /**
- * A strategy fails when less than this share of the calls between covered services stays inside a
+ * A strategy fails when less than this share of the calls covered services make stays inside their
  * group.
  */
 export const SCORING_MIN_LOCALITY = 0.5;

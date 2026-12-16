@@ -159,7 +159,9 @@ export interface ServiceGroupingPartition {
 export interface ServiceGroupingMetrics {
   /** Share of the map's services in a group that isn't a catch-all. */
   coverage: number;
-  /** Share of the calls between covered services, by weight, that stay inside a group. */
+  /**
+   * Share of the calls covered services make, by weight, that stay inside their group.
+   */
   locality: number;
   /** How much more of those calls stays inside groups than chance gives: Newman modularity. */
   modularity: number;

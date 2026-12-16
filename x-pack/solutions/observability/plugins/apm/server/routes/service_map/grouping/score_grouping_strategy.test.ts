@@ -92,12 +92,30 @@ describe('scoreGroupingStrategy', () => {
     expect(total).toBeCloseTo(expectedScore(metrics, 0), 10);
   });
 
-  it("leaves catch-alls' services uncovered and their calls out", () => {
+  it("leaves catch-alls' services uncovered and out of the group measures", () => {
     const { groupOf, edges } = teams([2, 2, 2, 2, 2, 2, 2]);
     groupOf.set('nv-a', noValue);
     groupOf.set('nv-b', { id: 'notConnected', kind: 'notConnected' });
     groupOf.set('nv-c', { id: 'noSavedGroup', kind: 'noSavedGroup' });
-    // calls from a team into catch-alls would leave the team if they counted
+
+    const { metrics } = score({ groupOf, edges });
+
+    expect(metrics).toEqual(
+      expect.objectContaining({
+        coverage: 14 / 17,
+        groupCount: 7,
+        largestGroupShare: 2 / 14,
+        singletonShare: 0,
+      })
+    );
+  });
+
+  it('counts calls from a group into a catch-all as leaving the group', () => {
+    const withoutCatchAllCalls = teams([2, 2, 2, 2, 2, 2, 2]);
+    const { groupOf, edges } = teams([2, 2, 2, 2, 2, 2, 2]);
+    groupOf.set('nv-a', noValue);
+    groupOf.set('nv-b', { id: 'notConnected', kind: 'notConnected' });
+    groupOf.set('nv-c', { id: 'noSavedGroup', kind: 'noSavedGroup' });
     edges.push(
       { source: 't0-s0', target: 'nv-a', weight: 5 },
       { source: 't1-s0', target: 'nv-b', weight: 5 },
@@ -106,15 +124,21 @@ describe('scoreGroupingStrategy', () => {
 
     const { metrics } = score({ groupOf, edges });
 
-    expect(metrics).toEqual(
-      expect.objectContaining({
-        coverage: 14 / 17,
-        locality: 1,
-        groupCount: 7,
-        largestGroupShare: 2 / 14,
-        singletonShare: 0,
-      })
-    );
+    // 7 calls inside the teams, 15 of weight leaving them into catch-alls
+    expect(metrics.locality).toBe(7 / 22);
+    expect(metrics.modularity).toBeLessThan(score(withoutCatchAllCalls).metrics.modularity);
+  });
+
+  it('leaves out calls between catch-all services', () => {
+    const withoutCatchAllCalls = teams([2, 2, 2, 2, 2, 2, 2]);
+    withoutCatchAllCalls.groupOf.set('nv-a', noValue);
+    withoutCatchAllCalls.groupOf.set('nv-b', { id: 'notConnected', kind: 'notConnected' });
+    const { groupOf, edges } = teams([2, 2, 2, 2, 2, 2, 2]);
+    groupOf.set('nv-a', noValue);
+    groupOf.set('nv-b', { id: 'notConnected', kind: 'notConnected' });
+    edges.push({ source: 'nv-a', target: 'nv-b', weight: 5 });
+
+    expect(score({ groupOf, edges }).metrics).toEqual(score(withoutCatchAllCalls).metrics);
   });
 
   it('counts the shared group as a group, its calls included', () => {

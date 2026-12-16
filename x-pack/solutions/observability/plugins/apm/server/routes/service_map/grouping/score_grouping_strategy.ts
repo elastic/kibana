@@ -88,9 +88,21 @@ export function scoreGroupingStrategy({
     };
   }
 
+  // For the call measures, each catch-all service is a group of its own, so a call into it leaves
+  // the caller's group. Calls between catch-all services say nothing about the groups, so they're left out.
+  const groupForCalls = new Map(groupOfCovered);
+  services.forEach((service, index) => {
+    if (!groupOfCovered.has(service)) {
+      groupForCalls.set(service, groups.length + index);
+    }
+  });
+  const callsOfCovered = edges.filter(
+    ({ source, target }) => groupOfCovered.has(source) || groupOfCovered.has(target)
+  );
+
   const coverage = covered / services.length;
-  const locality = computeGroupingLocality({ groups: groupOfCovered, edges });
-  const modularity = computeGroupingModularity({ groups: groupOfCovered, edges });
+  const locality = computeGroupingLocality({ groups: groupForCalls, edges: callsOfCovered });
+  const modularity = computeGroupingModularity({ groups: groupForCalls, edges: callsOfCovered });
   const balance = computeGroupingBalance({ sizes, covered });
   const largest = sizes.reduce((max, size) => Math.max(max, size), 0);
   const largestGroupShare = largest / covered;
