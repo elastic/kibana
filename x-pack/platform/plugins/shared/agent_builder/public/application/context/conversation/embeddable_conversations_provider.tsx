@@ -62,14 +62,9 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
 }) => {
   // Track current props, starting with initial props
   const [currentProps, setCurrentProps] = useState<EmbeddableConversationProps>(contextProps);
-  // The registered callbacks outlive renders, so they reach the current setter through this ref.
-  const setConversationIdRef = useRef<(id?: string) => void>(() => {});
-  // openConversation looks up the conversation asynchronously; ignore responses from older clicks.
-  const openConversationRequestIdRef = useRef(0);
 
   // Register callbacks to allow parent to update props and clear browserApiTools
   const onRegisterCallbacks = contextProps.onRegisterCallbacks;
-  const { conversationsService } = services;
   useEffect(() => {
     if (onRegisterCallbacks) {
       onRegisterCallbacks({
@@ -92,26 +87,9 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
               ? removeAttachmentById(prevProps.attachments, attachmentId)
               : prevProps.attachments,
           })),
-        openConversation: (conversationId) => {
-          const requestId = ++openConversationRequestIdRef.current;
-          void conversationsService
-            .get({ conversationId })
-            .then((conversation) => {
-              if (requestId !== openConversationRequestIdRef.current) {
-                return;
-              }
-              setConversationIdRef.current(conversation.id ?? undefined);
-            })
-            .catch(() => {
-              if (requestId !== openConversationRequestIdRef.current) {
-                return;
-              }
-              setConversationIdRef.current(undefined);
-            });
-        },
       });
     }
-  }, [onRegisterCallbacks, conversationsService]);
+  }, [onRegisterCallbacks]);
 
   // Create a QueryClient per instance to ensure cache isolation between multiple embeddable conversations
   const queryClient = useMemo(() => new QueryClient(), []);
@@ -194,9 +172,6 @@ export const EmbeddableConversationsProvider: React.FC<EmbeddableConversationsPr
     },
     [persistedConversationId, updatePersistedConversationId]
   );
-  useEffect(() => {
-    setConversationIdRef.current = setConversationId;
-  }, [setConversationId]);
 
   const resetInitialMessage = useCallback(() => {
     setCurrentProps((prevProps) => ({

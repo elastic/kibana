@@ -125,7 +125,6 @@ export class AgentBuilderPlugin implements Plugin<
     resetChatConfig: () => void;
     addAttachment: (attachment: AttachmentInput) => void;
     removeAttachmentById: (attachmentId: string) => void;
-    openConversation: (conversationId: string) => void;
   } | null = null;
   private appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
   private isEarsEnabled = true;
@@ -248,10 +247,6 @@ export class AgentBuilderPlugin implements Plugin<
       // If already open, update props instead of creating new
       if (agentBuilderSidebar.isOpen() && this.activeSidebarRef && this.sidebarCallbacks) {
         this.sidebarCallbacks.updateProps(config);
-        // The mounted conversation reads the stored id only once, so switch it explicitly.
-        if (conversationId) {
-          this.sidebarCallbacks.openConversation(conversationId);
-        }
         return { chatRef: this.activeSidebarRef };
       }
 

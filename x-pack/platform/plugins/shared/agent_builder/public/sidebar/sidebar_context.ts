@@ -39,7 +39,6 @@ export interface SidebarRuntimeContext {
     resetChatConfig: () => void;
     addAttachment: (attachment: AttachmentInput) => void;
     removeAttachmentById: (attachmentId: string) => void;
-    openConversation: (conversationId: string) => void;
   }) => void;
 }
 

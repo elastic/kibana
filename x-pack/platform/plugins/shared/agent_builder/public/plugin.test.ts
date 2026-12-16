@@ -210,15 +210,13 @@ const openSidebarAndRegisterCallbacks = (
   start.openChat({});
   const [sidebarCtx] = jest.mocked(setSidebarRuntimeContext).mock.calls[0];
   const mockUpdateProps = mocks.updateProps ?? jest.fn();
-  const mockOpenConversation = jest.fn();
   sidebarCtx.onRegisterCallbacks?.({
     updateProps: mockUpdateProps,
     resetChatConfig: jest.fn(),
     addAttachment: jest.fn(),
     removeAttachmentById: jest.fn(),
-    openConversation: mockOpenConversation,
   });
-  return { mockUpdateProps, mockOpenConversation };
+  return { mockUpdateProps };
 };
 
 describe('AgentBuilderPlugin', () => {
@@ -411,19 +409,6 @@ describe('AgentBuilderPlugin', () => {
         attachments: [mockGroup],
       });
     });
-
-    it('switches the open sidebar to the requested conversation', () => {
-      const sidebarApp = createMockSidebarApp();
-      const plugin = new AgentBuilderPlugin(createMockInitializerContext());
-      plugin.setup(createMockCoreSetup(), createMockSetupDeps());
-      const start = plugin.start(createMockCoreStart(sidebarApp), createMockStartDeps());
-
-      const { mockOpenConversation } = openSidebarAndRegisterCallbacks(start);
-
-      start.openChat({ conversationId: 'conv-2' });
-
-      expect(mockOpenConversation).toHaveBeenCalledWith('conv-2');
-    });
   });
 
   describe('the config of the page', () => {
@@ -455,7 +440,6 @@ describe('AgentBuilderPlugin', () => {
         resetChatConfig,
         addAttachment: jest.fn(),
         removeAttachmentById: jest.fn(),
-        openConversation: jest.fn(),
       });
 
       start.clearChatConfig();
