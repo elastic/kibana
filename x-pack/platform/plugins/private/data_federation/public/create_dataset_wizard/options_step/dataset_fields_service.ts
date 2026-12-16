@@ -9,10 +9,10 @@ import type { DatasetFormatFormValue } from '../create_dataset_form_state';
 import type { FieldDefinition, FieldSet, FieldValueType } from '../types';
 import { DatasetField } from './dataset_field';
 import { isFieldValidatorKey } from './csv_tsv/field_validation_rules';
-import csvFields from './csv_tsv/csv_fields.json';
-import tsvFields from './csv_tsv/tsv_fields.json';
-import ndjsonFields from './ndjson/ndjson_fields.json';
-import universalFields from './all_types/universal_fields.json';
+import csvFields from './field_definitions/csv_fields.json';
+import tsvFields from './field_definitions/tsv_fields.json';
+import ndjsonFields from './field_definitions/ndjson_fields.json';
+import universalFields from './field_definitions/universal_fields.json';
 
 const FIELD_VALUE_TYPES: Readonly<Record<FieldValueType, true>> = {
   string: true,
