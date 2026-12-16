@@ -7,6 +7,7 @@
 
 import { v5 as uuidv5 } from 'uuid';
 import type { ActionCatalogEntry, ActionSubjectKind } from '@kbn/alertzero-common';
+import { MATCH_REVIEW_TITLE } from '@kbn/alertzero-common';
 import type { JsonSchema } from '@kbn/workflows';
 import {
   MAX_SUMMARY_BULLETS_CHARS,
@@ -374,9 +375,6 @@ const buildRecommendationProposal = ({
   category: 'respond',
   confidence: 'medium',
 });
-
-/** Its own title, so the queue does not show two items named alike. */
-export const MATCH_REVIEW_TITLE = 'Review Behavior Hunt matches';
 
 /**
  * One per Investigation and set of matched techniques, apart from the Analyst recommendation. A

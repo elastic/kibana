@@ -987,12 +987,14 @@ describe('huntBehavior', () => {
       });
 
       it('ties a row to an indicator host named by any value of a multi-valued host', async () => {
+        // A multi-valued ES|QL cell arrives as an array, which the response type does not admit.
+        const multiValuedRows: unknown[][] = [
+          ['doc-1', 'logs-aws.cloudtrail-default', ['build-host', 'DB-HOST'], 'alice'],
+          ['doc-2', 'logs-aws.cloudtrail-default', ['build-host', 'web-host'], 'alice'],
+        ];
         executeEsqlMock.mockResolvedValue({
           ...matchedRows,
-          values: [
-            ['doc-1', 'logs-aws.cloudtrail-default', ['build-host', 'DB-HOST'], 'alice'],
-            ['doc-2', 'logs-aws.cloudtrail-default', ['build-host', 'web-host'], 'alice'],
-          ],
+          values: multiValuedRows as Awaited<ReturnType<typeof executeEsql>>['values'],
         });
         const result = await huntBehavior(
           buildMockModel([t1078Candidate]),

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { findingMatchStatus } from '@kbn/alertzero-common';
+import { MATCH_REVIEW_TITLE, findingMatchStatus } from '@kbn/alertzero-common';
 import type { ProposalWithMetadata } from '@kbn/proposals-common';
 import type { HuntArtifacts, HuntReportArtifacts } from '../collect';
 import type { HuntExpected, HuntReportExpectation, HuntTier1Status } from '../types';
@@ -487,9 +487,6 @@ export const scoreInvestigationStatus = (
     },
     'no Investigation expectations'
   );
-
-/** Packaging's title for the review recommendation, which sets it apart from every other Proposal. */
-const MATCH_REVIEW_TITLE = 'Review Behavior Hunt matches';
 
 /**
  * A match flagged for review: a "Needs review" finding at low severity, and one pending Analyst
