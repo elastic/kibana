@@ -21,7 +21,6 @@ export type {
   DashboardSection,
   DashboardAttachmentData,
   DashboardAttachment,
-  PendingDashboardAttachment,
 } from './types';
 
 export {
