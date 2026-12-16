@@ -18,8 +18,6 @@ import {
   INTERNAL_HEADERS,
   LATEST_INDEX,
 } from '../../../common/fixtures/constants';
-import { waitForFeatureFlag } from '../../../common/fixtures/helpers';
-
 const LEGACY_LATEST_INDEX = getLegacySecurityLatestEntitiesIndexName('default');
 const LEGACY_LATEST_TEMPLATE = getLegacySecurityLatestIndexTemplateId('default');
 
@@ -130,21 +128,14 @@ apiTest.describe(
   () => {
     let internalHeaders: Record<string, string>;
 
-    apiTest.beforeAll(async ({ samlAuth, esClient, apiServices, apiClient }) => {
+    apiTest.beforeAll(async ({ samlAuth, esClient, apiServices }) => {
       const credentials = await samlAuth.asInteractiveUser('admin');
       internalHeaders = { ...credentials.cookieHeader, ...INTERNAL_HEADERS };
-      // The migration is scheduled when the flag turns on, so it must start off on every
-      // instance: one that never saw it off would not react to turning it on. An explicit
+      // The migration is scheduled when the flag turns on, so it must start off. An explicit
       // `false` is needed because the provider may enable the flag where no override is set.
       await apiServices.core.settings({
         'feature_flags.overrides': { [FF_MIGRATE_LEGACY_SECURITY_ASSETS]: false },
       });
-      await waitForFeatureFlag(
-        apiClient,
-        internalHeaders,
-        FF_MIGRATE_LEGACY_SECURITY_ASSETS,
-        false
-      );
       await cleanup(esClient);
     });
 
@@ -164,11 +155,7 @@ apiTest.describe(
         await apiServices.core.settings({
           'feature_flags.overrides': { [FF_MIGRATE_LEGACY_SECURITY_ASSETS]: true },
         });
-        // Every instance must see the flag before the stale write
-        await Promise.all([
-          waitForLegacyLatestMigrated(esClient),
-          waitForFeatureFlag(apiClient, internalHeaders, FF_MIGRATE_LEGACY_SECURITY_ASSETS, true),
-        ]);
+        await waitForLegacyLatestMigrated(esClient);
 
         // Migrated: legacy data moved to the neutral lookup index, and neither a legacy
         // concrete index nor a legacy template remains.
