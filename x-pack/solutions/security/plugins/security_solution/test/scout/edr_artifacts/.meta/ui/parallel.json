@@ -1,5 +1,5 @@
 {
-  "sha1": "df1a256e92e44efbd8a0689be9666dbac02ccb57",
+  "sha1": "f7f8d19cda6f97ad4e513e203b7762058fc9998e",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1129,6 +1129,100 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_devices_conditions.spec.ts",
         "line": 87,
         "column": 9
+      }
+    },
+    {
+      "id": "57f13a66d43f775-09016b12c43bf28",
+      "title": "Artifact list page — Trusted devices T1 analyst sees no privileges on the list page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 58,
+        "column": 60
+      }
+    },
+    {
+      "id": "57f13a66d43f775-ca4200e49f37c60",
+      "title": "Artifact list page — Trusted devices READ user sees empty state without add",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 75,
+        "column": 7
+      }
+    },
+    {
+      "id": "57f13a66d43f775-78f8ba9e67a5def",
+      "title": "Artifact list page — Trusted devices READ user can view artifacts but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 85,
+        "column": 29
+      }
+    },
+    {
+      "id": "57f13a66d43f775-ff013c0870fba19",
+      "title": "Artifact list page — Trusted devices WRITE user can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 168,
+        "column": 17
+      }
+    },
+    {
+      "id": "57f13a66d43f775-31ac40406c23d8a",
+      "title": "Artifact list page — Trusted devices WRITE user with only Security read and artifact all can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 184,
+        "column": 29
+      }
+    },
+    {
+      "id": "5abea623b38222e-16e01713a2e480c",
+      "title": "Artifact list page — Trusted devices read-only role a user with only trusted devices read can view items but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_devices_list_page.spec.ts",
+        "line": 24,
+        "column": 27
       }
     },
     {
