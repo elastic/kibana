@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { sendUpdatePackage } from '../../../../hooks';
+import { sendUpdatePackage } from '../../../../../../hooks/use_request/epm';
 
 import { applyNamespaceCustomizationChange } from './apply_namespace_customization';
 
-jest.mock('../../../../hooks', () => ({
+jest.mock('../../../../../../hooks/use_request/epm', () => ({
   sendUpdatePackage: jest.fn(),
 }));
 
@@ -112,5 +112,32 @@ describe('applyNamespaceCustomizationChange', () => {
     );
     expect(notifications.toasts.addError).toHaveBeenCalled();
     expect(notifications.toasts.addSuccess).not.toHaveBeenCalled();
+  });
+  it('shows the success toast even when the update reports conflicting templates', async () => {
+    const notifications = buildNotifications();
+    mockSendUpdatePackage.mockResolvedValueOnce({
+      data: {
+        warnings: [
+          {
+            dataStreamName: 'logs-nginx.access-production',
+            conflictingTemplates: [
+              { name: 'custom', priority: 300, conflictType: 'overrides_fleet' },
+            ],
+          },
+        ],
+      },
+      error: null,
+    });
+    await applyNamespaceCustomizationChange(
+      'nginx',
+      '1.0.0',
+      'production',
+      true,
+      [],
+      notifications as any,
+      'Nginx'
+    );
+    expect(notifications.toasts.addSuccess).toHaveBeenCalled();
+    expect(notifications.toasts.addError).not.toHaveBeenCalled();
   });
 });

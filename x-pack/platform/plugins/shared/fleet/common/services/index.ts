@@ -197,6 +197,13 @@ export { validateSslCertPath } from './ssl_validators';
 export { getOtelCollectorDisplayName, getOtelCollectorConfigName } from './otel_collector';
 
 export { isNamespaceAllowedByPrefixes } from './namespace_prefixes';
+export type { NamespaceConflictOutcome } from './namespace_customization';
+export {
+  NAMESPACE_CONFLICT_OUTCOME,
+  getNamespaceConflictOutcome,
+  getDataStreamsWithConflictOutcome,
+  getNextNamespaceCustomizationEnabledFor,
+} from './namespace_customization';
 
 export { getAgentlessThroughputIndexPatterns } from './agentless_throughput_helper';
 
