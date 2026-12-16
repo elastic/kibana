@@ -35,7 +35,6 @@ let mockStoreState: { lens: Record<string, unknown> };
 jest.mock('../../../state_management', () => ({
   useLensSelector: jest.fn((selector: (state: unknown) => unknown) => selector(mockStoreState)),
   selectPersistedDoc: (state: { lens: { persistedDoc?: unknown } }) => state.lens.persistedDoc,
-  selectQuery: (state: { lens: { query?: unknown } }) => state.lens.query,
 }));
 
 const manualAnnotation: EventAnnotationConfig = {
@@ -193,7 +192,6 @@ describe('useEsqlConversionCheck', () => {
     jest.clearAllMocks();
     mockStoreState = {
       lens: {
-        query: { query: '', language: 'kuery' },
         datasourceStates: {
           formBased: {
             state: { layers: { layer1: makeFormBasedLayer(), layer2: makeFormBasedLayer() } },
@@ -235,9 +233,12 @@ describe('useEsqlConversionCheck', () => {
 
   it('inlines a chart-scoped panel query into each convertible layer ES|QL', () => {
     generateEsqlQueryMock.mockReturnValue(esqlSuccess);
-    mockStoreState.lens.query = { query: 'host.name : "web-1"', language: 'kuery' };
+    const attributes = attributesWithState({
+      query: { query: 'host.name : "web-1"', language: 'kuery' },
+      filters: [],
+    });
 
-    renderHook(() => useEsqlConversionCheck(true, hookParams, hookServices));
+    renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
 
     expect(convertFormBasedToTextBasedLayer).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -255,36 +256,17 @@ describe('useEsqlConversionCheck', () => {
     );
   });
 
-  it('inlines panel query from attributes when Redux query is empty', () => {
-    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
-    mockStoreState.lens.query = { query: '', language: 'kuery' };
-    const attributes = attributesWithState({
-      query: { query: 'agent.name : "firefox"', language: 'kuery' },
-      filters: [],
-    });
-
-    renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
-
-    expect(convertFormBasedToTextBasedLayer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        layersToConvert: [
-          expect.objectContaining({
-            query: expect.stringContaining('WHERE KQL("""agent.name : "firefox"""")'),
-          }),
-          expect.objectContaining({
-            query: expect.stringContaining('WHERE KQL("""agent.name : "firefox"""")'),
-          }),
-        ],
-      })
-    );
-  });
-
   it('disables conversion when the panel query references a runtime field', () => {
     generateEsqlQueryMock.mockReturnValue(esqlSuccess);
-    mockStoreState.lens.query = { query: 'runtime_host : "web-1"', language: 'kuery' };
+    const attributes = attributesWithState({
+      query: { query: 'runtime_host : "web-1"', language: 'kuery' },
+      filters: [],
+    });
     const services = servicesWithRuntimeField();
 
-    const { result } = renderHook(() => useEsqlConversionCheck(true, hookParams, services));
+    const { result } = renderHook(() =>
+      useEsqlConversionCheck(true, { ...hookParams, attributes }, services)
+    );
 
     expect(result.current.isConvertToEsqlButtonDisabled).toBe(true);
     expect(result.current.convertToEsqlButtonTooltip).toBe(

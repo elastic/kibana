@@ -30,7 +30,6 @@ import {
   generateEsqlQuery,
   getChartScopedFilterQuery,
   getFailureTooltipText,
-  hasNonEmptyPanelQuery,
   injectPanelQueryIntoEsql,
   isEsqlQuerySuccess,
   panelQueryInjectionFailureToReason,
@@ -43,7 +42,7 @@ import type { ConvertibleLayer } from './esql_conversion_types';
 import { operationDefinitionMap } from '../../../datasources/form_based/operations';
 import type { LensPluginStartDependencies } from '../../../plugin';
 import { layerTypes } from '../../..';
-import { useLensSelector, selectPersistedDoc, selectQuery } from '../../../state_management';
+import { useLensSelector, selectPersistedDoc } from '../../../state_management';
 import { convertFormBasedToTextBasedLayer } from './convert_to_text_based_layer';
 
 interface EsqlConversionSettings {
@@ -170,10 +169,6 @@ export const useEsqlConversionCheck = (
   // Get datasourceStates from Redux
   const { datasourceStates } = useLensSelector((state) => state.lens);
   const persistedDoc = useLensSelector(selectPersistedDoc);
-  // Live chart-scoped query from the editor query bar. `useCurrentAttributes` does not
-  // sync Redux `query` into attributes, so reading `attributes.state.query` would miss
-  // what the user typed (and what the chart is currently filtering by).
-  const editorQuery = useLensSelector(selectQuery);
 
   return useMemo(() => {
     const datasourceState = datasourceStates[datasourceId]?.state as FormBasedPrivateState;
@@ -203,13 +198,8 @@ export const useEsqlConversionCheck = (
     }
 
     const layers = datasourceState.layers as Record<string, FormBasedLayer>;
-    // Prefer the live editor query; fall back to persisted attributes (edit-on-the-fly
-    // flyout has no query bar, so the panel's saved `state.query` is authoritative).
-    const editorPanelQuery = getChartScopedFilterQuery(editorQuery);
-    const attributesPanelQuery = getChartScopedFilterQuery(attributes.state.query);
-    const panelQuery = hasNonEmptyPanelQuery(editorPanelQuery)
-      ? editorPanelQuery
-      : attributesPanelQuery;
+    // The flyout has no query bar, so the panel's saved `state.query` is the one the chart uses.
+    const panelQuery = getChartScopedFilterQuery(attributes.state.query);
     // Panel filter pills are not inlined: they stay in `state.filters` and keep
     // applying as request filters after conversion.
     const chartScopedSearch: ChartScopedSearch = { query: panelQuery };
@@ -402,7 +392,6 @@ export const useEsqlConversionCheck = (
     coreStart,
     datasourceId,
     datasourceStates,
-    editorQuery,
     framePublicAPI,
     layerIds,
     showConvertToEsqlButton,

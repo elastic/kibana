@@ -535,10 +535,7 @@ export type {
   InjectPanelQueryIntoEsqlResult,
   PanelQueryInjectionFailureReason,
 } from './esql/inject_panel_query_into_esql';
-export {
-  hasNonEmptyPanelQuery,
-  injectPanelQueryIntoEsql,
-} from './esql/inject_panel_query_into_esql';
+export { injectPanelQueryIntoEsql } from './esql/inject_panel_query_into_esql';
 export {
   extractAggId,
   generateEsqlQuery,

@@ -21,14 +21,6 @@ export type InjectPanelQueryIntoEsqlResult =
   | { success: true; esql: string }
   | { success: false; reason: PanelQueryInjectionFailureReason };
 
-/** True when the chart-scoped query has a non-empty body to inline. */
-export const hasNonEmptyPanelQuery = (panelQuery: Query | undefined): boolean => {
-  if (!panelQuery?.query) {
-    return false;
-  }
-  return typeof panelQuery.query === 'string' ? panelQuery.query.trim().length > 0 : true;
-};
-
 const normalizePanelQuery = (panelQuery: Query | undefined): Query | undefined => {
   if (!panelQuery) {
     return undefined;
