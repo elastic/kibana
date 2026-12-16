@@ -39,9 +39,12 @@ const labels = {
 
 const formatMonthAndDay = (m: moment.Moment): string => {
   try {
-    return new Intl.DateTimeFormat(i18n.getLocale(), { month: 'short', day: 'numeric' }).format(
-      m.toDate()
-    );
+    const calendarDate = new Date(Date.UTC(m.year(), m.month(), m.date()));
+    return new Intl.DateTimeFormat(i18n.getLocale(), {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }).format(calendarDate);
   } catch {
     return m.format('MMM D');
   }
