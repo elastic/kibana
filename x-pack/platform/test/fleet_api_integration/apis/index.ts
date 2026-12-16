@@ -67,5 +67,11 @@ export default function ({ loadTestFile, getService }: FtrProviderContext) {
 
     // Settings read API response fields
     loadTestFile(require.resolve('./fleet_settings_response_fields'));
+
+    // Raw /api/saved_objects access privileges
+    loadTestFile(require.resolve('./saved_objects_privileges'));
+
+    // Sub-feature privilege side effects (internal-client writes on route actions)
+    loadTestFile(require.resolve('./privilege_side_effects'));
   });
 }

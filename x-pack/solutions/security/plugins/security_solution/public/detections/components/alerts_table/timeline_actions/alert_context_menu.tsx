@@ -205,6 +205,7 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
 
   const { exceptionActionItems } = useAlertExceptionActions({
     isEndpointAlert: isAlertSourceEndpoint,
+    ruleId,
     onAddExceptionTypeClick: handleOnAddExceptionTypeClick,
   });
   const { eventFilterActionItems } = useEventFilterAction({

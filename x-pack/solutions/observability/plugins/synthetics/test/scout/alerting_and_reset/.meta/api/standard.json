@@ -1,5 +1,5 @@
 {
-  "sha1": "a86604191870d43860da1a9c377b99140277e408",
+  "sha1": "8603cdecb74b5e8d78308a02081d5493a96a920c",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,7 +14,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/enable_default_alerting.spec.ts",
-        "line": 127,
+        "line": 135,
         "column": 19
       }
     },
@@ -28,7 +28,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/enable_default_alerting.spec.ts",
-        "line": 139,
+        "line": 145,
         "column": 14
       }
     },
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/enable_default_alerting.spec.ts",
-        "line": 148,
-        "column": 13
+        "line": 155,
+        "column": 19
       }
     },
     {
@@ -56,8 +56,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/enable_default_alerting.spec.ts",
-        "line": 163,
-        "column": 27
+        "line": 171,
+        "column": 32
       }
     },
     {
@@ -70,8 +70,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/enable_default_alerting.spec.ts",
-        "line": 222,
-        "column": 80
+        "line": 231,
+        "column": 13
       }
     },
     {

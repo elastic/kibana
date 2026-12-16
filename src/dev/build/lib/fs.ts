@@ -13,6 +13,7 @@ import os from 'os';
 import * as Rx from 'rxjs';
 import { createHash } from 'crypto';
 import { pipeline } from 'stream/promises';
+import { Readable } from 'stream';
 import { resolve, dirname, isAbsolute, basename, sep } from 'path';
 import { createGunzip, createGzip } from 'zlib';
 import { inspect } from 'util';
@@ -227,21 +228,18 @@ export async function getFileHash(path: string, algo: string) {
 export async function untar(
   source: string,
   destination: string,
-  extractOptions: tar.TarOptionsWithAliasesAsyncNoFile = {}
+  extractOptions: Omit<tar.ExtractOptions, 'input' | 'file' | 'cwd'> = {}
 ) {
   assertAbsolute(source);
   assertAbsolute(destination);
 
   await Fsp.mkdir(destination, { recursive: true });
 
-  await pipeline(
-    fs.createReadStream(source),
-    createGunzip(),
-    tar.extract({
-      ...extractOptions,
-      cwd: destination,
-    })
-  );
+  await tar.extract({
+    ...extractOptions,
+    input: fs.createReadStream(source),
+    cwd: destination,
+  });
 }
 
 export async function gunzip(source: string, destination: string) {
@@ -275,7 +273,7 @@ export async function compressTar({
   let fileCount = 0;
   // packing '.' under a prefix emits the root directory entry; without a prefix it would emit './' names
   const entries = createRootDirectory ? ['.'] : await Fsp.readdir(source);
-  const packStream = tar.c(
+  const packStream = tar.create(
     {
       cwd: source,
       prefix: createRootDirectory ? folder : undefined,
@@ -292,7 +290,7 @@ export async function compressTar({
   const gzip = createGzip({ level: gzipLevel });
   const output = fs.createWriteStream(destination);
 
-  await pipeline(packStream, gzip, output);
+  await pipeline(Readable.from(packStream), gzip, output);
 
   return fileCount;
 }

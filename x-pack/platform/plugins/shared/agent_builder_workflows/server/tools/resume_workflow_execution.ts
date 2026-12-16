@@ -14,6 +14,7 @@ import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import {
   getExecutionState,
   hasWorkflowExecutePrivilege,
+  hasWorkflowExecutionReadManagedPrivilege,
   hasWorkflowExecutionReadPrivilege,
 } from '@kbn/agent-builder-tools-base/workflows';
 import { errorResult, otherResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
@@ -83,10 +84,15 @@ export const resumeWorkflowExecutionTool = ({
       // Failure here is non-fatal & the resume already happened so the LLM must not retry it
       let execution: Awaited<ReturnType<typeof getExecutionState>> = null;
       try {
-        if (
-          await hasWorkflowExecutionReadPrivilege({ security: getSecurity(), request, spaceId })
-        ) {
-          execution = await getExecutionState({ executionId, spaceId, workflowApi });
+        const security = getSecurity();
+        if (await hasWorkflowExecutionReadPrivilege({ security, request, spaceId })) {
+          execution = await getExecutionState({
+            executionId,
+            spaceId,
+            workflowApi,
+            canReadManagedExecution: () =>
+              hasWorkflowExecutionReadManagedPrivilege({ security, request, spaceId }),
+          });
         }
       } catch {
         execution = null;

@@ -125,6 +125,8 @@ export interface SearchWorkflowExecutionsParams {
   startedAfter?: string;
   /** Datemath upper bound for filtering by startedAt. */
   startedBefore?: string;
+  /** Leaves out managed executions, for callers without the managed execution read privilege. */
+  excludeManagedExecutions?: boolean;
 }
 
 export class WorkflowsService {

@@ -8,6 +8,7 @@
  */
 
 import type { HttpSetup } from '@kbn/core/public';
+import { buildPath } from '@kbn/core-http-browser';
 import type { AsApiContract } from '@kbn/actions-types';
 import type { ActionConnectorProps, ActionConnector } from '../../types';
 import { BASE_ACTION_API_PATH } from '../../constants';
@@ -16,7 +17,7 @@ export async function fetchConnector(
   id: string,
   { http }: { http: HttpSetup }
 ): Promise<ActionConnector> {
-  const path = `${BASE_ACTION_API_PATH}/connector/${id}`;
+  const path = buildPath(`${BASE_ACTION_API_PATH}/connector/{id}`, { id });
 
   const res = await http.get<Parameters<typeof transformConnectorResponse>[0]>(path);
   return transformConnectorResponse(res) as ActionConnector;
