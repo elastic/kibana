@@ -134,7 +134,6 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CREATE_CONNECTOR: 'createConnector',
   /** The user opens the Create alert flyout from a page's header. */
   CREATE_ALERT: 'createAlert',
-  SELECT_REGRESSION_METRIC: 'selectRegressionMetric',
   /** The user opens the Create SLO flyout from a page's header. */
   CREATE_SLO: 'createSlo',
   /** The user takes the SLO of a template on to the SLO plugin's editor, before creating it. */
@@ -150,7 +149,6 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
 export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   ENVIRONMENT_FILTER: 'environmentFilter',
   INSTRUMENTATION_DOCS_LINK: 'instrumentationDocsLink',
-  RELEASE_REGRESSION_METRIC: 'releaseRegressionMetric',
 } as const;
 
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {

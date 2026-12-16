@@ -9,19 +9,16 @@ import { ALERTING_V2_ENABLED_SETTING_ID } from '@kbn/alerting-v2-constants';
 import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { RuleResponse } from '@kbn/alerting-v2-schemas';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { buildAlertRuleData } from '../../../common/alert_templates';
 import { DIGITAL_EXPERIENCE_ALERT_TAG } from '../../../common/types/alerts';
-import { esqlResponse } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import {
   createAlertRule,
   deleteAlertRule,
   getAlertRulesStatus,
   listActiveAlerts,
   listAlertRules,
-  previewAlertRule,
   setAlertRuleEnabled,
   type AlertsServices,
 } from './alerts_service';
@@ -391,164 +388,22 @@ describe('alerts_service', () => {
     expect(deleteRule).not.toHaveBeenCalled();
   });
 
-  it('rejects a preview before querying ES if the scoped rule is still too long to save', async () => {
-    const esClient = elasticsearchServiceMock.createElasticsearchClient();
-    esClient.esql.query.mockResolvedValue(esqlResponse([]));
+  it('rejects a rule before creating it if the scoped query is too long to save', async () => {
+    const createRule = jest.fn();
     const pageUrl = Array.from({ length: 6 }, (_, index) => ({
       value: `/${index}`.padEnd(1000, 'x'),
       exclude: false,
     }));
 
     await expect(
-      previewAlertRule({
-        esClient,
+      createAlertRule({
+        services: makeServices({ createRule }),
         request: makeRequest(),
-        signal: new AbortController().signal,
+        globalUiSettings: makeGlobalUiSettings(),
         input: { templateId: 'error_group_spike', serviceName: 'shop', filters: { pageUrl } },
       })
     ).rejects.toMatchObject({ output: { statusCode: 400 } });
-    expect(esClient.esql.query).not.toHaveBeenCalled();
-  });
-
-  it('previews recent group values against threshold and flags breaching groups', async () => {
-    const esClient = {
-      esql: {
-        query: jest.fn().mockResolvedValue({
-          columns: [
-            { name: 'application' },
-            { name: 'page' },
-            { name: 'value' },
-            { name: 'samples' },
-            { name: 'sample_sessions' },
-          ],
-          values: [
-            ['otel-shop', '/checkout', 5200, 12, ['sess-1', 'sess-2']],
-            ['otel-shop', '/home', 1800, 30, null],
-            ['otel-shop', '/beta', 6000, 2, 'sess-3'],
-          ],
-        }),
-      },
-    } as unknown as ElasticsearchClient;
-
-    const preview = await previewAlertRule({
-      esClient,
-      request: makeRequest('obs'),
-      signal: new AbortController().signal,
-      input: {
-        templateId: 'web_vital',
-        serviceName: 'otel-shop',
-        vital: 'lcp',
-        threshold: 4000,
-        minSamples: 5,
-        groupBy: ['page'],
-      },
-      now: new Date('2026-12-07T12:15:00.000Z'),
-    });
-
-    expect(preview.comparison).toBe('gt');
-    expect(preview.rangeFrom).toBe('2026-12-07T12:00:00.000Z');
-    expect(preview.rangeTo).toBe('2026-12-07T12:15:00.000Z');
-    expect(preview.query).toContain('WHERE samples >= 5 AND value > 4000');
-    expect(preview.rows).toEqual([
-      {
-        application: 'otel-shop',
-        groupValues: { page: '/checkout' },
-        value: 5200,
-        samples: 12,
-        breaching: true,
-        sampleSessionIds: ['sess-1', 'sess-2'],
-      },
-      {
-        application: 'otel-shop',
-        groupValues: { page: '/home' },
-        value: 1800,
-        samples: 30,
-        breaching: false,
-        sampleSessionIds: [],
-      },
-      {
-        application: 'otel-shop',
-        groupValues: { page: '/beta' },
-        value: 6000,
-        samples: 2,
-        breaching: false,
-        sampleSessionIds: ['sess-3'],
-      },
-    ]);
-  });
-
-  it.each([undefined, 0.35])(
-    'previews the largest release increases first and includes equality at threshold %s',
-    async (threshold) => {
-      const esClient = elasticsearchServiceMock.createElasticsearchClient();
-      const signal = new AbortController().signal;
-      const boundary = threshold ?? 0.2;
-      esClient.esql.query.mockResponse({
-        columns: [
-          { name: 'environment', type: 'keyword' },
-          { name: 'current_version', type: 'keyword' },
-          { name: 'previous_version', type: 'keyword' },
-          { name: 'value', type: 'double' },
-          { name: 'samples', type: 'long' },
-        ],
-        values: [
-          ['prod', '2', '1', boundary, 50],
-          ['dev', '3', '2', boundary - 0.01, 200],
-        ],
-      });
-      const rangeFrom = '2026-11-06T12:15:00.000Z';
-      const rangeTo = '2026-12-07T12:15:00.000Z';
-      const preview = await previewAlertRule({
-        esClient,
-        request: makeRequest(),
-        signal,
-        input: { templateId: 'release_regression', serviceName: 'shop', metric: 'inp', threshold },
-        now: new Date(rangeTo),
-      });
-
-      expect(esClient.esql.query).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: expect.stringContaining(
-            '| WHERE value IS NOT NULL\n| SORT value DESC\n| LIMIT 25'
-          ),
-          filter: { range: { '@timestamp': { gt: rangeFrom, lte: rangeTo } } },
-          params: [{ _tstart: rangeFrom }, { _tend: rangeTo }],
-          allow_partial_results: false,
-        }),
-        expect.objectContaining({ signal, maxRetries: 0 })
-      );
-      expect(preview).toMatchObject({
-        comparison: 'gte',
-        threshold: boundary,
-        minSamples: 50,
-        lookback: '31d',
-        rangeFrom,
-        rangeTo,
-        rows: [
-          {
-            application: 'shop',
-            groupValues: { environment: 'prod', current_version: '2', previous_version: '1' },
-            value: boundary,
-            samples: 50,
-            breaching: true,
-          },
-          { breaching: false },
-        ],
-      });
-    }
-  );
-
-  it('surfaces release query failures instead of reporting no regressions', async () => {
-    const esClient = elasticsearchServiceMock.createElasticsearchClient();
-    esClient.esql.query.mockRejectedValue(new Error('Unknown index'));
-    await expect(
-      previewAlertRule({
-        esClient,
-        request: makeRequest(),
-        signal: new AbortController().signal,
-        input: { templateId: 'release_regression', serviceName: 'shop', metric: 'lcp' },
-      })
-    ).rejects.toThrow('Unknown index');
+    expect(createRule).not.toHaveBeenCalled();
   });
 
   it('links a release alert to the measured day and environment without pinning a version', async () => {

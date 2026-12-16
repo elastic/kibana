@@ -36,6 +36,24 @@ const cases: Array<[string, CreateAlertRuleInput]> = [
       threshold: 0.25,
     },
   ],
+  [
+    'a web vital scoped by the view KQL query',
+    {
+      templateId: 'web_vital',
+      serviceName: 'otel-shop',
+      kuery: 'user_agent.name : "Chrome" and not url.path : "/a&b?c=1"',
+    },
+  ],
+  [
+    'an error group spike scoped by the view KQL query and filters',
+    {
+      templateId: 'error_group_spike',
+      serviceName: 'otel-shop',
+      errorType: 'TypeError',
+      kuery: 'os.name : "iOS"',
+      filters: { browser: [{ value: 'Chrome', exclude: false }] },
+    },
+  ],
   ['a web vital with defaults', { templateId: 'web_vital', serviceName: 'otel-shop' }],
   [
     'a scoped, grouped web vital with filters and a custom recovery',

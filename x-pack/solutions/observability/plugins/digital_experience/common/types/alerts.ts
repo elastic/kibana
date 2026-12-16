@@ -17,8 +17,6 @@ export const ALERT_RULES_STATUS_ENDPOINT =
   'GET /internal/digital_experience/alerts/status' as const;
 export const ALERT_RULES_LIST_ENDPOINT = 'GET /internal/digital_experience/alerts' as const;
 export const ALERT_RULES_CREATE_ENDPOINT = 'POST /internal/digital_experience/alerts' as const;
-export const ALERT_RULES_PREVIEW_ENDPOINT =
-  'POST /internal/digital_experience/alerts/preview' as const;
 export const ALERT_RULES_HISTORY_ENDPOINT =
   'GET /internal/digital_experience/alerts/history' as const;
 export const ALERT_RULES_ACTIVE_ENDPOINT =
@@ -62,14 +60,11 @@ export const ALERT_LOOKBACKS = ['5m', '15m', '30m', '1h', '6h', '12h', '24h'] as
 export const RELEASE_REGRESSION_LOOKBACK = '31d' as const;
 export type AlertLookback = (typeof ALERT_LOOKBACKS)[number] | typeof RELEASE_REGRESSION_LOOKBACK;
 
-export const isAlertLookback = (value: string): value is (typeof ALERT_LOOKBACKS)[number] =>
-  (ALERT_LOOKBACKS as readonly string[]).includes(value);
-
 export const DEFAULT_ALERT_EVERY = '5m' as const;
 export const DEFAULT_ALERT_LOOKBACK: AlertLookback = '15m';
 export const TRAFFIC_DROP_DEFAULT_LOOKBACK: AlertLookback = '30m';
-/** The longest user-selectable preview window. Release history has its own fixed window. */
-export const MAX_ALERT_PREVIEW_LOOKBACK = '24h' as const;
+/** The longest lookback a rule built from a template takes. */
+export const MAX_ALERT_LOOKBACK = '24h' as const;
 
 const DURATION_UNIT_MS: Readonly<Record<string, number>> = {
   s: 1000,
@@ -121,6 +116,11 @@ export interface WebVitalAlertInput extends BaseAlertRuleInput {
   templateId: 'web_vital';
   vital?: AlertWebVital;
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface ReleaseRegressionAlertInput extends BaseAlertRuleInput {
@@ -131,6 +131,11 @@ export interface ReleaseRegressionAlertInput extends BaseAlertRuleInput {
 export interface JsErrorRateAlertInput extends BaseAlertRuleInput {
   templateId: 'js_error_rate';
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface ErrorGroupSpikeAlertInput extends BaseAlertRuleInput {
@@ -143,12 +148,22 @@ export interface ErrorGroupSpikeAlertInput extends BaseAlertRuleInput {
    */
   errorGroupId?: string;
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface TrafficDropAlertInput extends BaseAlertRuleInput {
   templateId: 'traffic_drop';
   metric?: TrafficDropMetric;
   filters?: OverviewFilters;
+  /**
+   * The view's KQL query, which narrows the rule's documents as it does the view's; the ES|QL
+   * `KQL()` reads it as the Overview and the Errors tab do.
+   */
+  kuery?: string;
 }
 
 export interface MobileCrashFreeSessionsAlertInput extends BaseAlertRuleInput {
@@ -215,26 +230,6 @@ export const getAlertTemplateComparison = (
   }
   return templateId === 'traffic_drop' || templateId === 'mobile_crash_free_sessions' ? 'lt' : 'gt';
 };
-
-export interface AlertPreviewRow {
-  application: string;
-  groupValues: Record<string, string>;
-  value: number | null;
-  samples: number;
-  breaching: boolean;
-  sampleSessionIds: string[];
-}
-
-export interface AlertRulePreviewResponse {
-  query: string;
-  threshold: number;
-  minSamples: number;
-  lookback: string;
-  rangeFrom: string;
-  rangeTo: string;
-  comparison: AlertThresholdComparison;
-  rows: AlertPreviewRow[];
-}
 
 export type AlertHistorySignal = 'lcp' | 'inp' | 'js' | 'traffic' | 'crash' | 'anr' | 'hang';
 

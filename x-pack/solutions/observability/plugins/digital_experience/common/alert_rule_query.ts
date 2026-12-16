@@ -220,7 +220,10 @@ export const parseAlertRuleQuery = (
   const recoveryThreshold = readRecoveryThreshold(templateId, recoveryQuery);
   const withRecovery = recoveryThreshold !== undefined ? { recoveryThreshold } : {};
   const filters = params.filters ? readOverviewFilters(params.filters) : {};
-  const withFilters = Object.keys(filters).length > 0 ? { filters } : {};
+  const withFilters = {
+    ...(Object.keys(filters).length > 0 ? { filters } : {}),
+    ...(params.kuery ? { kuery: params.kuery } : {}),
+  };
   // From the query rather than the view link, whose filters a rule grouped by release builds in
   // its ES|QL.
   const mobileScope = readMobileScope(query);

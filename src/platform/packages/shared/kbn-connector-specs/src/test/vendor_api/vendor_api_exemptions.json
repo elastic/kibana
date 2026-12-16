@@ -121,11 +121,6 @@
     "apiType": "self_hosted",
     "reason": "On-premises SharePoint Server REST/OData API (/_api/web, /_api/web/lists/GetByTitle(...)/items, /_api/web/GetFolderByServerRelativeUrl(...), /_api/search/query, plus a generic callRestApi passthrough) on a user-configured site URL. Microsoft publishes no OpenAPI or Swagger for it; only an OData $metadata (CSDL) per farm, which is not an accepted format."
   },
-  ".solarwinds_platform": {
-    "category": "permanent",
-    "apiType": "self_hosted",
-    "reason": "Self-hosted SolarWinds Information Service (SWIS) REST endpoint (/SolarWinds/InformationService/v3/Json/Query, /Invoke/{entity}/{verb}, swis:// URIs) at a user-configured URL. It is documented only in the OrionSDK wiki (solarwinds.github.io/OrionSDK/docs/rest) and has no OpenAPI. The schema is SWQL-entity driven."
-  },
   ".ssf": {
     "category": "permanent",
     "apiType": "not_an_api_client",

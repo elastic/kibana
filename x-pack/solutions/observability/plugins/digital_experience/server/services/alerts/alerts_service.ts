@@ -40,12 +40,9 @@ import {
   DEFAULT_ALERT_LOOKBACK,
   DIGITAL_EXPERIENCE_ALERT_TAG,
   MAX_ALERT_SAMPLE_SESSIONS,
-  getAlertTemplateComparison,
   type ActiveAlertSummary,
   type ActiveAlertsResponse,
   type AlertHistoryResponse,
-  type AlertPreviewRow,
-  type AlertRulePreviewResponse,
   type AlertRuleSummary,
   type AlertRulesListResponse,
   type AlertRulesStatusResponse,
@@ -63,7 +60,6 @@ import {
 
 const LIST_PAGE_SIZE = 100;
 const MAX_LIST_PAGES = 10;
-const PREVIEW_LIMIT = 25;
 const ACTIVE_ALERTS_LIMIT = 200;
 const RELEASE_MEASUREMENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_LOOKBACK_MS = 15 * 60 * 1000;
@@ -567,109 +563,6 @@ export const getAlertHistory = async ({
     }),
   ]);
   return { series };
-};
-
-/** Previews a template's generated ES|QL query and recent group values against its threshold. */
-export const previewAlertRule = async ({
-  esClient,
-  request,
-  signal,
-  input,
-  publicBaseUrl,
-  now = new Date(),
-}: {
-  esClient: ElasticsearchClient;
-  request: KibanaRequest;
-  signal: AbortSignal;
-  input: CreateAlertRuleInput;
-  publicBaseUrl?: string;
-  now?: Date;
-}): Promise<AlertRulePreviewResponse> => {
-  const defaults = getAlertTemplateDefaults(input.templateId, {
-    vital: input.templateId === 'web_vital' ? input.vital : undefined,
-    freezeKind: input.templateId === 'mobile_freeze_rate' ? input.freezeKind : undefined,
-  });
-  const threshold =
-    input.threshold !== undefined && Number.isFinite(input.threshold)
-      ? input.threshold
-      : defaults.threshold;
-  const isReleaseRegression = input.templateId === 'release_regression';
-  const minSamples =
-    !isReleaseRegression && input.minSamples !== undefined && Number.isFinite(input.minSamples)
-      ? Math.max(1, Math.trunc(input.minSamples))
-      : defaults.minSamples;
-  const comparison = getAlertTemplateComparison(input.templateId);
-  const breachesThreshold = (value: number) => {
-    switch (comparison) {
-      case 'gt':
-        return value > threshold;
-      case 'gte':
-        return value >= threshold;
-      case 'lt':
-        return value < threshold;
-    }
-  };
-
-  const ruleData = buildSavableRule(input, request.spaceId, publicBaseUrl);
-  const fullQuery = getBreachEsqlQuery(ruleData.query);
-
-  const lookback = ruleData.schedule.lookback ?? defaults.lookback;
-  const rangeTo = now.toISOString();
-  const rangeFrom = new Date(now.getTime() - parseDurationMs(lookback)).toISOString();
-  const sortDirection = comparison === 'lt' ? 'ASC' : 'DESC';
-  const previewQuery = [
-    ruleData.query.base,
-    // Retired pairs have a null value and are only needed for recovery.
-    ...(isReleaseRegression ? ['| WHERE value IS NOT NULL'] : []),
-    `| SORT value ${sortDirection}`,
-    `| LIMIT ${PREVIEW_LIMIT}`,
-  ].join('\n');
-  const range = isReleaseRegression
-    ? { gt: rangeFrom, lte: rangeTo }
-    : { gte: rangeFrom, lte: rangeTo };
-
-  let rows: AlertPreviewRow[] = [];
-  try {
-    const response = await esClient.esql.query(
-      {
-        query: previewQuery,
-        filter: { range: { '@timestamp': range } },
-        params: [{ _tstart: rangeFrom }, { _tend: rangeTo }],
-        ...(isReleaseRegression ? { allow_partial_results: false } : {}),
-      },
-      { signal, ...(isReleaseRegression ? { maxRetries: 0 } : {}) }
-    );
-    rows = esqlRows(response).map((record) => {
-      const value = toNumberOrNull(record.value);
-      const samples = toNumberOrNull(record.samples) ?? 0;
-      const meetsMinSamples =
-        input.templateId === 'error_group_spike' ? true : samples >= minSamples;
-      const breaching = meetsMinSamples && value !== null && breachesThreshold(value);
-      return {
-        application: toNonEmptyString(record.application) ?? input.serviceName,
-        groupValues: extractGroupValues(record),
-        value,
-        samples,
-        breaching,
-        sampleSessionIds: toSessionIds(record.sample_sessions),
-      };
-    });
-  } catch (error) {
-    if (isReleaseRegression || !isMissingIndexError(error)) {
-      throw error;
-    }
-  }
-
-  return {
-    query: fullQuery,
-    threshold,
-    minSamples,
-    lookback,
-    rangeFrom,
-    rangeTo,
-    comparison,
-    rows,
-  };
 };
 
 /**

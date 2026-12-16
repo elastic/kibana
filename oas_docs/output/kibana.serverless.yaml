@@ -92008,6 +92008,7 @@ paths:
       summary: Get Kibana's current status
       tags:
         - system
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name

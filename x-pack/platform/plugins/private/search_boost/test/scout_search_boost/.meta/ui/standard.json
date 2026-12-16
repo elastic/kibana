@@ -1,5 +1,5 @@
 {
-  "sha1": "cfdf84fd5ae7e484de6b4e430e92b64d6bf4b097",
+  "sha1": "e6d5c39ed27bd22f5a71ae1045c158710b799309",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -195,8 +195,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 53,
-        "column": 61
+        "line": 68,
+        "column": 8
       }
     },
     {
@@ -208,7 +208,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 95,
+        "line": 105,
         "column": 13
       }
     },
@@ -221,8 +221,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 127,
-        "column": 34
+        "line": 138,
+        "column": 28
       }
     },
     {
@@ -234,8 +234,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 156,
-        "column": 24
+        "line": 166,
+        "column": 9
       }
     },
     {
@@ -247,8 +247,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/boost_save.spec.ts",
-        "line": 189,
-        "column": 8
+        "line": 194,
+        "column": 24
       }
     },
     {
@@ -260,7 +260,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/project_defaults.spec.ts",
-        "line": 123,
+        "line": 110,
         "column": 24
       }
     },
@@ -273,7 +273,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/ui/tests/project_defaults.spec.ts",
-        "line": 166,
+        "line": 153,
         "column": 11
       }
     },
