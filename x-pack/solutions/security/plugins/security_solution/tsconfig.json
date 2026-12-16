@@ -68,6 +68,7 @@
     "@kbn/securitysolution-utils",
     "@kbn/securitysolution-list-constants",
     "@kbn/config-schema",
+    "@kbn/lock-manager",
     "@kbn/triggers-actions-ui-plugin",
     "@kbn/securitysolution-io-ts-types",
     "@kbn/securitysolution-io-ts-utils",

@@ -13,6 +13,12 @@ export type ExperimentalFeatures = { [K in keyof typeof allowedExperimentalValue
  */
 export const allowedExperimentalValues = Object.freeze({
   /**
+   * Syncs Security prebuilt rule assets from a signed git feed instead of installing the
+   * `security_detection_engine` Fleet package. Needs `xpack.securitySolution.prebuiltRulesGitFeed`.
+   */
+  prebuiltRulesGitDistributionEnabled: false,
+
+  /**
    * This is used for enabling the end-to-end tests for the security_solution telemetry.
    * We disable the telemetry since we don't have specific roles or permissions around it and
    * we don't want people to be able to violate security by getting access to whole documents
