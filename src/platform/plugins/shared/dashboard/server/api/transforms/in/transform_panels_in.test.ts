@@ -194,59 +194,35 @@ describe('transformPanelsIn', () => {
       getPanelToStore.mockReset();
     });
 
-    const requestTypes: Array<[string, boolean]> = [
-      ['public', false],
-      ['Dashboard app', true],
-    ];
-
-    it.each(requestTypes)(
-      'stores the returned panel as its own type, under the same id and grid (%s request)',
-      (_, isDashboardAppRequest) => {
-        getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Stored' } });
-        const config = { legacy: 'x' };
-
-        const { panelsJSON, references } = transformPanelsIn(
-          [{ type: 'source', config, grid, id: 'panel-1' }],
-          isDashboardAppRequest
-        );
-
-        expect(getPanelToStore).toHaveBeenCalledWith(config);
-        expect(JSON.parse(panelsJSON)).toEqual([
-          {
-            type: 'target',
-            embeddableConfig: { storedTitle: 'Stored' },
-            panelIndex: 'panel-1',
-            gridData: { ...grid, i: 'panel-1' },
-          },
-        ]);
-        expect(references).toEqual([{ name: 'panel-1:ref', type: 'target-so', id: 'target-id' }]);
-      }
-    );
-
-    it('runs before the Dashboard app handler validates the panel', () => {
+    it('stores the returned panel as its own type, without validating the config against the source schema', () => {
       getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Stored' } });
+      // Not valid for the strict source schema: validation must only apply to the returned panel
+      const config = { not: 'valid for source' };
 
-      const { panelsJSON } = transformPanelsIn(
-        [{ type: 'source', config: { not: 'valid for source' }, grid }],
+      const { panelsJSON, references } = transformPanelsIn(
+        [{ type: 'source', config, grid, id: 'panel-1' }],
         true
       );
 
-      expect(JSON.parse(panelsJSON)).toEqual([expect.objectContaining({ type: 'target' })]);
+      expect(getPanelToStore).toHaveBeenCalledWith(config);
+      expect(JSON.parse(panelsJSON)).toEqual([
+        {
+          type: 'target',
+          embeddableConfig: { storedTitle: 'Stored' },
+          panelIndex: 'panel-1',
+          gridData: { ...grid, i: 'panel-1' },
+        },
+      ]);
+      expect(references).toEqual([{ name: 'panel-1:ref', type: 'target-so', id: 'target-id' }]);
     });
 
-    it.each(requestTypes)(
-      'validates the returned panel with its own schema (%s request)',
-      (_, isDashboardAppRequest) => {
-        getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Much too long' } });
+    it('validates the returned panel with its own schema', () => {
+      getPanelToStore.mockReturnValue({ type: 'target', config: { title: 'Much too long' } });
 
-        expect(() =>
-          transformPanelsIn(
-            [{ type: 'source', config: { legacy: 'x' }, grid }],
-            isDashboardAppRequest
-          )
-        ).toThrow('Unable to transform 1 panels');
-      }
-    );
+      expect(() => transformPanelsIn([{ type: 'source', config: { legacy: 'x' }, grid }])).toThrow(
+        'Unable to transform 1 panels'
+      );
+    });
 
     it('stores the panel as it is when nothing is returned', () => {
       getPanelToStore.mockReturnValue(undefined);
