@@ -112,7 +112,7 @@ const mockKpis = (
   client.esql.query.mockImplementation(((request: EsqlRequest) => {
     const filter = JSON.stringify(request.filter);
     const isPrevious =
-      filter.includes(`"gte":${previousStart}`) ||
+      filter.includes(`"gte":${previousStart},`) ||
       filter.includes(`"gte":"${new Date(previousStart).toISOString()}"`);
     if (isSummariesQuery(request)) {
       const summary = isPrevious ? rows.summaries?.previous : rows.summaries?.current;
@@ -136,7 +136,12 @@ const queriesOf = (client: ReturnType<typeof createTracedEsClientMock>['client']
   };
 };
 
-const setup = () => createTracedEsClientMock();
+/** The first event is at the start of time unless a test says otherwise: the events cover every range. */
+const setup = () => {
+  const mock = createTracedEsClientMock();
+  mock.client.search.mockResolvedValue({ hits: { hits: [{ sort: ['0'] }] } } as never);
+  return mock;
+};
 
 describe('getOtelOverviewKpis', () => {
   it('compares each KPI with the period of equal length before', async () => {
@@ -488,6 +493,225 @@ describe('getOtelOverviewKpis', () => {
       timed_http_requests: 40,
     };
     const SUMMARIES = { current: CURRENT_SUMMARY, previous: PREVIOUS_SUMMARY };
+
+    const quarter = (summarizedFrom: number | null) => ({
+      indices: LOCAL_INDICES,
+      serviceName: 'storefront-web',
+      start: 100 * DAY,
+      end: 190 * DAY,
+      summaries: { ...reach(190 * DAY), from: 160 * DAY, summarizedFrom },
+    });
+
+    it('compares two retained quarters beyond the rebuild lookback', async () => {
+      const { client, esClient } = setup();
+      mockKpis(client, { summaries: SUMMARIES }, 10 * DAY);
+
+      const kpis = await getOtelOverviewKpis({ esClient, ...quarter(10 * DAY) });
+
+      expect(queriesOf(client).summaries).toHaveLength(2);
+      expect(queriesOf(client).events).toHaveLength(0);
+      expect(kpis.sessions).toEqual({ value: 40, previous: 32, delta: 8 });
+    });
+
+    it('compares both quarters from events when only events reach the previous start', async () => {
+      const { client, esClient } = setup();
+      client.search.mockResolvedValue({ hits: { hits: [{ sort: [String(10 * DAY)] }] } } as never);
+      mockKpis(
+        client,
+        {
+          currentCounts: [CURRENT_COUNTS],
+          previousCounts: [PREVIOUS_COUNTS],
+          current: [CURRENT_ROW],
+          previous: [PREVIOUS_ROW],
+          summaries: SUMMARIES,
+        },
+        10 * DAY
+      );
+
+      const kpis = await getOtelOverviewKpis({
+        esClient,
+        ...quarter(100 * DAY),
+        environment: 'production',
+      });
+
+      expect(kpis.loadTime).toEqual({ value: 1800, previous: 2000, delta: -200 });
+      expect(queriesOf(client).events).toHaveLength(4);
+      const [[probe]] = client.search.mock.calls;
+      expect(probe).toMatchObject({ index: LOCAL_INDICES.telemetryLogs, size: 1, _source: false });
+      expect(JSON.stringify(probe?.query)).toContain('storefront-web');
+      expect(JSON.stringify(probe?.query)).toContain('production');
+      expect(JSON.stringify(probe?.query)).toContain(`"lt":${10 * DAY + 1}`);
+    });
+
+    it('keeps current summaries when the event history is forbidden', async () => {
+      const { client, esClient } = setup();
+      client.search.mockRejectedValue(
+        new errors.ResponseError({
+          statusCode: 403,
+          body: { error: { type: 'security_exception', reason: 'unauthorized' } },
+          headers: {},
+          warnings: null,
+          meta: {} as never,
+        })
+      );
+      mockKpis(client, { summaries: SUMMARIES }, 10 * DAY);
+
+      const kpis = await getOtelOverviewKpis({ esClient, ...quarter(100 * DAY) });
+
+      expect(kpis.sessions).toEqual({ value: 40, previous: null, delta: null });
+      expect(queriesOf(client).events).toHaveLength(0);
+    });
+
+    it('keeps the selected quarter when the previous one is only partially retained', async () => {
+      const { client, esClient } = setup();
+      client.search.mockResolvedValue({ hits: { hits: [] } } as never);
+      mockKpis(client, { summaries: SUMMARIES }, 10 * DAY);
+
+      const kpis = await getOtelOverviewKpis({ esClient, ...quarter(10 * DAY + 1) });
+
+      expect(queriesOf(client).summaries).toHaveLength(1);
+      expect(queriesOf(client).events).toHaveLength(0);
+      expect(kpis.sessions).toEqual({ value: 40, previous: null, delta: null });
+      expect(kpis.loadTime).toEqual({ value: 2900, previous: null, delta: null });
+      expect(kpis.counts.loadTimeSamples).toBe(100);
+    });
+
+    describe('when a query reads events', () => {
+      const QUERY = { term: { 'url.path': '/checkout' } };
+      const eventsRange = { ...DAY_RANGE, indices: LOCAL_INDICES, kuery: QUERY };
+      const EVENT_ROWS = {
+        currentCounts: [CURRENT_COUNTS],
+        previousCounts: [PREVIOUS_COUNTS],
+        current: [CURRENT_ROW],
+        previous: [PREVIOUS_ROW],
+      };
+
+      it('says where the events start when they do not reach the time range', async () => {
+        const { client, esClient } = setup();
+        client.search.mockResolvedValue({
+          hits: { hits: [{ sort: [String(2 * DAY + HOUR)] }] },
+        } as never);
+        mockKpis(client, EVENT_ROWS, DAY);
+
+        const kpis = await getOtelOverviewKpis({ esClient, ...eventsRange });
+
+        expect(kpis.eventsCoverage).toEqual({ from: 2 * DAY + HOUR });
+        expect(kpis.sessions).toEqual({ value: 40, previous: null, delta: null });
+        // The period before the events is no measured zero: no comparison, whatever the KPI.
+        expect(kpis.pageLoads).toEqual({ value: 120, previous: null, delta: null });
+        expect(kpis.loadTime).toEqual({ value: 1800, previous: null, delta: null });
+        // The first event of the application, not the first one that matches the query.
+        const [[probe]] = client.search.mock.calls;
+        expect(JSON.stringify(probe?.query)).not.toContain('/checkout');
+        expect(JSON.stringify(probe?.query)).toContain('storefront-web');
+      });
+
+      it('looks for the first event in the traces too, which the sessions are counted from', async () => {
+        const { client, esClient } = setup();
+        client.search.mockResolvedValue({ hits: { hits: [{ sort: [String(DAY)] }] } } as never);
+        mockKpis(client, EVENT_ROWS, DAY);
+
+        await getOtelOverviewKpis({ esClient, ...eventsRange });
+
+        const [[probe]] = client.search.mock.calls;
+        expect(probe?.index).toBe(`${LOCAL_INDICES.telemetryLogs},${LOCAL_INDICES.traces}`);
+      });
+
+      it('has no counts, not zeros, when there are no events at all', async () => {
+        const { client, esClient } = setup();
+        client.search.mockResolvedValue({ hits: { hits: [] } } as never);
+        mockKpis(client, {}, DAY);
+
+        const kpis = await getOtelOverviewKpis({ esClient, ...eventsRange });
+
+        expect(kpis.eventsCoverage).toEqual({ from: null });
+        expect(kpis.sessions).toEqual({ value: null, previous: null, delta: null });
+        expect(kpis.pageLoads).toEqual({ value: null, previous: null, delta: null });
+        expect(kpis.jsErrors).toEqual({ value: null, previous: null, delta: null });
+      });
+
+      it('has no counts either when the events start after the whole time range', async () => {
+        const { client, esClient } = setup();
+        const first = 3 * DAY + 5 * HOUR;
+        client.search.mockResolvedValue({ hits: { hits: [{ sort: [String(first)] }] } } as never);
+        mockKpis(client, EVENT_ROWS, DAY);
+
+        const kpis = await getOtelOverviewKpis({ esClient, ...eventsRange });
+
+        // A past range is not "no events at all": the recent ones show where they start.
+        expect(kpis.eventsCoverage).toEqual({ from: first });
+        expect(kpis.sessions).toEqual({ value: null, previous: null, delta: null });
+        expect(kpis.pageLoads).toEqual({ value: null, previous: null, delta: null });
+        // The probe has no upper bound at the end of the time range, only now.
+        const [[probe]] = client.search.mock.calls;
+        expect(JSON.stringify(probe?.query)).toContain(`"lt":${3 * DAY + HOUR + 1}`);
+      });
+
+      it('says nothing when the events reach the start of the time range', async () => {
+        const { client, esClient } = setup();
+        client.search.mockResolvedValue({ hits: { hits: [{ sort: [String(2 * DAY)] }] } } as never);
+        mockKpis(client, EVENT_ROWS, DAY);
+
+        const kpis = await getOtelOverviewKpis({ esClient, ...eventsRange });
+
+        expect(kpis).not.toHaveProperty('eventsCoverage');
+        expect(kpis.sessions.value).toBe(40);
+      });
+
+      it('does not look for the events of a request the summaries answer', async () => {
+        const { client, esClient } = setup();
+        mockKpis(client, { summaries: SUMMARIES }, DAY);
+
+        const kpis = await getOtelOverviewKpis({
+          esClient,
+          ...DAY_RANGE,
+          indices: LOCAL_INDICES,
+        });
+
+        expect(client.search).not.toHaveBeenCalled();
+        expect(kpis).not.toHaveProperty('eventsCoverage');
+      });
+
+      it('does not say anything when the summaries do not reach the time range either', async () => {
+        const { client, esClient } = setup();
+        mockKpis(client, EVENT_ROWS, DAY);
+
+        const kpis = await getOtelOverviewKpis({
+          esClient,
+          ...eventsRange,
+          summaries: { ...reach(3 * DAY), from: 2 * DAY + HOUR },
+        });
+
+        expect(client.search).not.toHaveBeenCalled();
+        expect(kpis).not.toHaveProperty('eventsCoverage');
+      });
+    });
+
+    it.each([null, 100 * DAY + 1])(
+      'uses events when the current quarter is not covered (summarizedFrom: %s)',
+      async (summarizedFrom) => {
+        const { client, esClient } = setup();
+        mockKpis(client, { summaries: SUMMARIES }, 10 * DAY);
+
+        await getOtelOverviewKpis({ esClient, ...quarter(summarizedFrom) });
+
+        expect(queriesOf(client).summaries).toHaveLength(0);
+        expect(queriesOf(client).events).toHaveLength(4);
+      }
+    );
+
+    it('still checks crossing sessions when only the current quarter is retained', async () => {
+      const { client, esClient } = setup();
+      client.search.mockResolvedValue({ hits: { hits: [] } } as never);
+      mockKpis(client, {
+        summaries: { current: { ...CURRENT_SUMMARY, crossing_page_loads: 3 } },
+      });
+
+      await getOtelOverviewKpis({ esClient, ...quarter(100 * DAY) });
+
+      expect(queriesOf(client).summaries).toHaveLength(1);
+      expect(queriesOf(client).events).toHaveLength(4);
+    });
 
     it('reads every KPI from the summaries, with no events query', async () => {
       const { client, esClient } = setup();

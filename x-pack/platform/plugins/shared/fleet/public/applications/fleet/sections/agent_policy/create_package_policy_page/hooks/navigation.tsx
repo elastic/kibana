@@ -9,7 +9,6 @@ import { useCallback, useMemo, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 
-import { splitPkgKey } from '../../../../../../../common/services';
 import {
   PLUGIN_ID,
   INTEGRATIONS_PLUGIN_ID,
@@ -18,7 +17,11 @@ import {
 import { pkgKeyFromPackageInfo } from '../../../../services';
 import { useStartServices, useLink, useIntraAppState } from '../../../../hooks';
 import type { CreatePackagePolicyRouteState, OnSaveQueryParamKeys } from '../../../../types';
-import type { EditPackagePolicyFrom, SavedPolicyResult } from '../types';
+import {
+  getReturnTargetHref,
+  type PackagePolicyReturnTarget,
+} from '../../../../../../services/package_policy_return_target';
+import type { SavedPolicyResult } from '../types';
 
 import { appendOnSaveQueryParamsToPath } from '../utils';
 
@@ -29,13 +32,13 @@ const ALLOWED_RETURN_APP_IDS = new Set([
 ]);
 
 interface UseCancelParams {
-  from: EditPackagePolicyFrom;
+  returnTarget: PackagePolicyReturnTarget;
   pkgkey: string;
   agentPolicyId?: string;
 }
 
 export const useCancelAddPackagePolicy = (params: UseCancelParams) => {
-  const { from, pkgkey, agentPolicyId } = params;
+  const { returnTarget, pkgkey, agentPolicyId } = params;
   const {
     application: { navigateToApp, getUrlForApp },
   } = useStartServices();
@@ -67,20 +70,8 @@ export const useCancelAddPackagePolicy = (params: UseCancelParams) => {
       return getUrlForApp(returnAppId, { path: returnPath });
     }
 
-    if (
-      from === 'installed-integrations' ||
-      from === 'copy-from-installed-integrations' ||
-      from === 'upgrade-from-installed-integrations'
-    ) {
-      return `${getHref('integrations_installed', {})}?viewPolicies=${splitPkgKey(pkgkey).pkgName}`;
-    }
-
-    return (from === 'policy' || from === 'copy-from-fleet-policy-list') && agentPolicyId
-      ? getHref('policy_details', {
-          policyId: agentPolicyId,
-        })
-      : getHref('integration_details_overview', { pkgkey });
-  }, [routeState, search, from, agentPolicyId, getHref, getUrlForApp, pkgkey]);
+    return getReturnTargetHref({ getHref, returnTarget, pkgkey, agentPolicyId });
+  }, [routeState, search, returnTarget, agentPolicyId, getHref, getUrlForApp, pkgkey]);
 
   return { cancelClickHandler, cancelUrl };
 };
