@@ -2656,5 +2656,17 @@ describe('digital experience realism', () => {
         .forEach((doc) => expect(attr(doc, 'session.sampling_rate')).toBe(0.5));
       expect(all.some((doc) => attr(doc, 'session.sampling_rate') !== undefined)).toBe(false);
     });
+
+    it('keeps bots as they are, only fewer of them', () => {
+      const botOf = (doc: EdotBrowserDocument) =>
+        `${attr(doc, 'session.id')}|${userAgentOf(doc)}|${attr(doc, 'client.geo.city_name')}`;
+      const allBots = new Set(generateWith({ geo: true }, tenMinutes).filter(isBot).map(botOf));
+      const sampledBots = new Set(
+        generateWith({ geo: true, sessionSampleRate: 0.5 }, tenMinutes).filter(isBot).map(botOf)
+      );
+      expect(sampledBots.size).toBeGreaterThan(0);
+      expect(sampledBots.size).toBeLessThan(allBots.size);
+      sampledBots.forEach((bot) => expect(allBots.has(bot)).toBe(true));
+    });
   });
 });

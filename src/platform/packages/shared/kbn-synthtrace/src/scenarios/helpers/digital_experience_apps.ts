@@ -3182,10 +3182,15 @@ export const generateEdotBrowserSessions = (
                   range,
                   botSessionsPerMinute * scale,
                   ({ time, index }) => {
-                    const botRandom = createSeededRandom(`${seed}:${sessionKey}:bot:${index}`);
-                    if (sessionSampleRate < 1 && botRandom() >= sessionSampleRate) {
+                    // Sampled apart from the bot's own draws, so the bots kept are the same bots
+                    if (
+                      sessionSampleRate < 1 &&
+                      createSeededRandom(`${seed}:${sessionKey}:bot:${index}:sampling`)() >=
+                        sessionSampleRate
+                    ) {
                       return [];
                     }
+                    const botRandom = createSeededRandom(`${seed}:${sessionKey}:bot:${index}`);
                     const behavior = edotBrowser.pickWeighted(
                       botRandom,
                       BOT_BEHAVIORS,
