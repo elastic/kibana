@@ -15,7 +15,6 @@ import type {
 } from '@kbn/core-elasticsearch-server';
 import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 import type { Logger } from '@kbn/logging';
-import { stableStringify } from '@kbn/std';
 import {
   EVENT_SCHEMA_VERSION,
   EVENTS_CONCRETE_INDEX,
@@ -35,6 +34,9 @@ export interface EventToStore {
   readonly serializedData: string;
 }
 
+/** `already_stored` when an event with the same `(topic, publisher, id)` was stored before. */
+export type AppendResult = 'stored' | 'already_stored';
+
 /** Stores the events of durable topics. */
 export interface EventStore {
   /**
@@ -43,11 +45,11 @@ export interface EventStore {
    */
   ensureIndex(): Promise<void>;
   /**
-   * Stores the event once per `(topic, publisher, id)`. Storing the same event again resolves with
-   * the original `acceptedAt`; the same id with different data rejects. Transient Elasticsearch
-   * errors are retried a few times.
+   * Stores the event once per `(topic, publisher, id)`. A reused id is taken as a retry of the
+   * stored event, whatever its data, and changes nothing. Transient Elasticsearch errors are
+   * retried a few times.
    */
-  append(event: EventToStore): Promise<{ readonly acceptedAt: string }>;
+  append(event: EventToStore): Promise<AppendResult>;
 }
 
 /** Newlines can not appear in topic names nor plugin ids, so the parts can not run into each other. */
@@ -61,10 +63,6 @@ const isConflict = (error: Error): boolean => isResponseError(error) && error.st
 
 const isAlreadyExists = (error: Error): boolean =>
   isResponseError(error) && error.body?.error?.type === 'resource_already_exists_exception';
-
-/** Compares two serialized JSON values, regardless of the order of object keys. */
-const sameData = (serialized: string, other: string): boolean =>
-  stableStringify(JSON.parse(serialized)) === stableStringify(JSON.parse(other));
 
 export const createEventStore = (
   client: ElasticsearchClient,
@@ -143,33 +141,8 @@ export const createEventStore = (
   const ensureIndex = (): Promise<void> =>
     retryTransientEsErrors(prepareIndex, { logger, operation: `Preparing index ${EVENTS_INDEX}` });
 
-  /**
-   * Called when the document id is taken. The same data is a republish of the stored event, and
-   * resolves with its `acceptedAt`; different data is a reused id, and rejects.
-   */
-  const checkConflict = async (
-    id: string,
-    event: EventToStore
-  ): Promise<{ readonly acceptedAt: string }> => {
-    const { found, _source: stored } = await client.get<EventDocument>(
-      { index: EVENTS_INDEX, id, _source_includes: ['accepted_at', 'data'] },
-      { ignore: [404] }
-    );
-    if (!found || !stored) {
-      throw new Error(
-        `Pubsub event "${event.id}" on topic "${event.topic}" was deleted while it was published again. Retry the publish.`
-      );
-    }
-    if (sameData(stored.data, event.serializedData)) {
-      return { acceptedAt: stored.accepted_at };
-    }
-    throw new Error(
-      `Pubsub event "${event.id}" was already published by "${event.publisher}" on topic "${event.topic}" with different data.`
-    );
-  };
-
-  /** Safe to repeat: a write that landed despite an error resolves through {@link checkConflict}. */
-  const tryAppend = async (event: EventToStore): Promise<{ readonly acceptedAt: string }> => {
+  /** Safe to repeat: a write that landed despite an error is then already stored. */
+  const tryAppend = async (event: EventToStore): Promise<AppendResult> => {
     const id = documentId(event);
     const document: EventDocument = {
       schema_version: EVENT_SCHEMA_VERSION,
@@ -188,16 +161,16 @@ export const createEventStore = (
         refresh: false,
         require_alias: true,
       });
-      return { acceptedAt: event.acceptedAt };
+      return 'stored';
     } catch (error) {
       if (!isConflict(error)) {
         throw error;
       }
-      return checkConflict(id, event);
+      return 'already_stored';
     }
   };
 
-  const append = (event: EventToStore): Promise<{ readonly acceptedAt: string }> =>
+  const append = (event: EventToStore): Promise<AppendResult> =>
     retryTransientEsErrors(() => tryAppend(event), {
       logger,
       operation: `Storing pubsub event "${event.id}" on topic "${event.topic}"`,

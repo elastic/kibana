@@ -26,8 +26,8 @@ export const PUBSUB_MAX_ID_LENGTH = 256;
 export interface PubSubEventInit<TData> {
   /**
    * Stable, source-derived id, unique within the topic, at most {@link PUBSUB_MAX_ID_LENGTH}
-   * UTF-16 code units. Reuse it when retrying the same delivery so a durable bus can recognise
-   * the duplicate. Phase 1 does not deduplicate.
+   * UTF-16 code units. Reuse it only when retrying the same event: a durable bus keeps the event
+   * stored first and ignores the retry, even if its data differs. Phase 1 does not deduplicate.
    */
   readonly id: string;
   /**
@@ -63,7 +63,8 @@ export interface PubSubEvent<TData> extends PubSubEventInit<TData> {
 export type PubSubHandler<TData> = (event: PubSubEvent<TData>) => void | Promise<void>;
 
 /**
- * What `publish` resolves with. `acceptedAt` is the bus clock at accept time.
+ * What `publish` resolves with. `acceptedAt` is the bus clock when this call was accepted. A retry
+ * ignored by a durable bus does not return the `acceptedAt` of the event stored first.
  *
  * @public
  */

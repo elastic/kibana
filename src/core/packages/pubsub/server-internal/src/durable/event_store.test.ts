@@ -74,51 +74,41 @@ describe('EventStore.append', () => {
       })
     );
 
-  const event = (data: unknown, acceptedAt = '2026-12-11T10:00:00.000Z') => ({
+  const event = (data: unknown) => ({
     topic: 'orders.created',
     publisher: 'ordersPlugin',
     id: 'order-1',
-    acceptedAt,
+    acceptedAt: '2026-12-11T10:00:00.000Z',
     serializedData: JSON.stringify(data),
   });
 
-  const createClientWithStoredEvent = (data: unknown, acceptedAt: string) => {
+  it('reports a stored event', async () => {
     const client = elasticsearchClientMock.createElasticsearchClient();
-    client.create.mockRejectedValue(conflict());
-    client.get.mockResolvedValue({
-      _index: EVENTS_CONCRETE_INDEX,
-      _id: 'id',
-      found: true,
-      _source: { accepted_at: acceptedAt, data: JSON.stringify(data) },
-    });
-    return client;
-  };
-
-  it('resolves with the acceptedAt of the stored event when the same data is republished in another key order', async () => {
-    const client = createClientWithStoredEvent(
-      { order: { total: 10, lines: [{ sku: 'a', qty: 1 }] }, currency: 'EUR' },
-      '2026-12-11T09:00:00.000Z'
-    );
 
     await expect(
-      createEventStore(client, loggerMock.create(), stateful).append(
-        event({ currency: 'EUR', order: { lines: [{ qty: 1, sku: 'a' }], total: 10 } })
-      )
-    ).resolves.toEqual({ acceptedAt: '2026-12-11T09:00:00.000Z' });
+      createEventStore(client, loggerMock.create(), stateful).append(event({ total: 10 }))
+    ).resolves.toBe('stored');
   });
 
-  it('resolves with the stored acceptedAt when a write lands in Elasticsearch but times out in Kibana', async () => {
-    const client = createClientWithStoredEvent({ total: 10 }, '2026-12-11T09:00:00.000Z');
+  it('leaves the stored event as it is when its id is published again, whatever the data', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
+    client.create.mockRejectedValue(conflict());
+
+    await expect(
+      createEventStore(client, loggerMock.create(), stateful).append(event({ total: 11 }))
+    ).resolves.toBe('already_stored');
+    expect(client.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the event as already stored when a write lands in Elasticsearch but times out in Kibana', async () => {
+    const client = elasticsearchClientMock.createElasticsearchClient();
     client.create
-      .mockReset()
       .mockRejectedValueOnce(new esErrors.TimeoutError('Request timed out'))
       .mockRejectedValueOnce(conflict());
 
     await expect(
-      createEventStore(client, loggerMock.create(), stateful).append(
-        event({ total: 10 }, '2026-12-11T09:00:00.000Z')
-      )
-    ).resolves.toEqual({ acceptedAt: '2026-12-11T09:00:00.000Z' });
+      createEventStore(client, loggerMock.create(), stateful).append(event({ total: 10 }))
+    ).resolves.toBe('already_stored');
     expect(client.create).toHaveBeenCalledTimes(2);
   });
 
@@ -137,14 +127,6 @@ describe('EventStore.append', () => {
       createEventStore(client, loggerMock.create(), stateful).append(event({ total: 10 }))
     ).rejects.toThrow();
     expect(client.create).toHaveBeenCalledTimes(1);
-  });
-
-  it('rejects a republish of the same id with different data', async () => {
-    const client = createClientWithStoredEvent({ lines: [1, 2] }, '2026-12-11T09:00:00.000Z');
-
-    await expect(
-      createEventStore(client, loggerMock.create(), stateful).append(event({ lines: [2, 1] }))
-    ).rejects.toThrow(/with different data/);
   });
 });
 

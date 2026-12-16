@@ -184,42 +184,24 @@ describe('durable pubsub topics on Elasticsearch', () => {
     });
   });
 
-  it('stores a republished event once, and resolves with the original acceptedAt', async () => {
+  it('keeps the event stored first when its id is published again, whatever the data', async () => {
     const { publish } = await startPubSub();
+    await publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } });
 
-    const first = await publish('ordersPlugin', ordersTopic, {
-      id: 'order-1',
-      data: { total: 10, currency: 'EUR' },
-    });
-    const again = await publish('ordersPlugin', ordersTopic, {
-      id: 'order-1',
-      data: { currency: 'EUR', total: 10 },
-    });
+    await publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 11 } });
 
-    expect(again.acceptedAt).toBe(first.acceptedAt);
-    expect(await storedEvents()).toHaveLength(1);
+    expect((await storedEvents()).map(({ data }) => data)).toEqual(['{"total":10}']);
   });
 
-  it('stores an event published twice at once a single time, and resolves both with one acceptedAt', async () => {
+  it('stores an event published twice at once a single time', async () => {
     const { publish } = await startPubSub();
 
-    const [first, second] = await Promise.all([
+    await Promise.all([
       publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } }),
       publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } }),
     ]);
 
-    expect(second.acceptedAt).toBe(first.acceptedAt);
     expect(await storedEvents()).toHaveLength(1);
-  });
-
-  it('rejects the same id with different data, and keeps the original event', async () => {
-    const { publish } = await startPubSub();
-    await publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 10 } });
-
-    await expect(
-      publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { total: 11 } })
-    ).rejects.toThrow('different data');
-    expect((await storedEvents()).map(({ data }) => data)).toEqual(['{"total":10}']);
   });
 
   it('stores the same id from two publishers as two events', async () => {

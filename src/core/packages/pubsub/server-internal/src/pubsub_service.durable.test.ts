@@ -8,10 +8,12 @@
  */
 
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { createTestEnv, getEnvOptions } from '@kbn/config-mocks';
+import { loggerMock } from '@kbn/logging-mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { defineTopic } from '@kbn/core-pubsub-server';
 import type { PubSubEvent, Topic } from '@kbn/core-pubsub-server';
-import type { EventStore, EventToStore } from './durable/event_store';
+import type { AppendResult, EventStore, EventToStore } from './durable/event_store';
 import { PubSubService } from './pubsub_service';
 
 const PLUGIN = 'ordersPlugin';
@@ -25,10 +27,7 @@ const startDeps = {
 
 const flushDispatch = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/**
- * Keeps the first `acceptedAt` per `(topic, publisher, id)`, like the Elasticsearch store. The rules
- * for conflicting data are tested against Elasticsearch, in the durable publish integration tests.
- */
+/** Keeps the first event per `(topic, publisher, id)`, like the Elasticsearch store. */
 const createInMemoryEventStore = () => {
   const stored = new Map<string, string>();
   let failure: Error | undefined;
@@ -36,15 +35,22 @@ const createInMemoryEventStore = () => {
 
   const store: EventStore = {
     ensureIndex: async () => {},
-    append: async ({ topic, publisher, id, acceptedAt }: EventToStore) => {
+    append: async ({
+      topic,
+      publisher,
+      id,
+      serializedData,
+    }: EventToStore): Promise<AppendResult> => {
       await gate;
       if (failure) {
         throw failure;
       }
       const key = `${topic}\n${publisher}\n${id}`;
-      const original = stored.get(key) ?? acceptedAt;
-      stored.set(key, original);
-      return { acceptedAt: original };
+      if (stored.has(key)) {
+        return 'already_stored';
+      }
+      stored.set(key, serializedData);
+      return 'stored';
     },
   };
 
@@ -64,10 +70,18 @@ const createInMemoryEventStore = () => {
   };
 };
 
-const createHarness = ({ durable = true }: { durable?: boolean } = {}) => {
+const createHarness = ({
+  durable = true,
+  dev = false,
+}: { durable?: boolean; dev?: boolean } = {}) => {
   const eventStore = createInMemoryEventStore();
   const createEventStore = jest.fn(() => eventStore.store);
-  const service = new PubSubService(mockCoreContext.create(), { createEventStore });
+  const logger = loggerMock.create();
+  const coreContext = mockCoreContext.create({
+    env: createTestEnv({ envOptions: getEnvOptions({ cliArgs: { dev } }) }),
+    logger,
+  });
+  const service = new PubSubService(coreContext, { createEventStore });
   const setup = service.setup();
   const topic = defineTopic<OrdersTopic>('orders');
   const received: Array<PubSubEvent<{ total: number }>> = [];
@@ -79,7 +93,9 @@ const createHarness = ({ durable = true }: { durable?: boolean } = {}) => {
     },
   });
 
-  return { eventStore, createEventStore, service, topic, received };
+  const warnings = () => loggerMock.collect(logger).warn.map(([message]) => String(message));
+
+  return { eventStore, createEventStore, service, topic, received, warnings };
 };
 
 describe('PubSubService durable topics', () => {
@@ -139,19 +155,29 @@ describe('PubSubService durable topics', () => {
     expect(received).toEqual([]);
   });
 
-  it('delivers a republished event again to same-node consumers, with its original acceptedAt', async () => {
-    const { service, topic, received, eventStore } = createHarness();
+  it('accepts a republished event without storing it again, and still delivers it to same-node consumers', async () => {
+    const { service, topic, received, eventStore, warnings } = createHarness();
     const { publish } = await service.start(startDeps);
 
-    const first = await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
-    const again = await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
+    await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
+    await publish(PLUGIN, topic, { id: 'order-1', data: { total: 11 } });
     await flushDispatch();
 
-    expect(again.acceptedAt).toBe(first.acceptedAt);
     expect(eventStore.size()).toBe(1);
-    expect(received.map(({ acceptedAt }) => acceptedAt)).toEqual([
-      first.acceptedAt,
-      first.acceptedAt,
+    expect(received.map(({ data }) => data)).toEqual([{ total: 10 }, { total: 11 }]);
+    expect(warnings()).toEqual([]);
+  });
+
+  it('in development, warns that a republished event was not stored again', async () => {
+    const { service, topic, warnings } = createHarness({ dev: true });
+    const { publish } = await service.start(startDeps);
+
+    await publish(PLUGIN, topic, { id: 'order-1', data: { total: 10 } });
+    expect(warnings()).toEqual([]);
+    await publish(PLUGIN, topic, { id: 'order-1', data: { total: 11 } });
+
+    expect(warnings()).toEqual([
+      expect.stringContaining('published event "order-1" on topic "orders" again'),
     ]);
   });
 
