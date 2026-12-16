@@ -1238,6 +1238,78 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   logged. The traces of errors and frustration signals are not counted: they link as before.
 - **States:** a 404 leads back to the list; a timeline cut at the event limit is flagged.
 
+### Experience score (Apdex) and session rating
+
+**Apdex** scores how fast the page loads of an EDOT Browser web application are against a target
+time T. The load time of a page load is its load event end (`NAVIGATION_TIMING_LOAD_EVENT_END` on
+raw events, `load_time.histogram` in the session summaries).
+
+```
+Apdex = (satisfied + tolerating / 2) / timed page loads
+```
+
+| Band       | Load time         |
+| ---------- | ----------------- |
+| Satisfied  | up to T           |
+| Tolerating | above T, up to 4T |
+| Frustrated | above 4T          |
+
+The score goes from 0 to 1 and is shown with two decimals (0.80). With 1,000 page loads, 700 up to
+3 s, 200 between 3 and 12 s and 100 above 12 s at T = 3 s, it is (700 + 200 / 2) / 1,000 = 0.80.
+Without a timed page load the score is `null` and shows "—", never 0 or 1. Apdex exists only for
+EDOT Browser web applications: classic APM rows have none ("—") and mobile applications show their
+share of frustrated sessions instead.
+
+In Elasticsearch `range` aggregations the upper bound is exclusive, so the bands are built with
+`APDEX_BOUNDARY_EPSILON_MS` (0.001 ms) added to T and 4T, which keeps "up to" inclusive. In ES|QL
+they are `<= T` and `<= 4 * T`. Both come from `server/lib/helpers/apdex.ts`.
+
+**The target T**
+
+- An integer in milliseconds, 3,000 (3 s) by default, from 100 (0.1 s) to 60,000 (60 s). It shows as
+  "T = 3 s" (seconds, up to one decimal) and "T = 3 s (default)" while none is set.
+- It is stored per application (`service.name`) per space in the
+  `digital-experience-application-settings` saved object. Without one the default applies and the
+  responses say `isDefault: true`.
+- It is set from the Apdex tile of the application's Overview by users with the Digital Experience
+  **All** privilege (`manage_digital_experience`); users with **Read** see it but can't change it.
+- It is read on every request, so a new T applies to past data at once: nothing is rebuilt.
+
+**Web session rating.** Every web session is rated Good, Tolerating or Frustrated when it is read,
+with its application's T. The rating is never stored, so a new T or rule applies to past sessions.
+
+- **Frustrated** (any of): a JS error, a rage click or a dead click; a load time p75 above 4T; an LCP
+  p75 above 4,000 ms, an INP p75 above 500 ms or a CLS p75 above 0.25.
+- **Tolerating**, when not frustrated (any of): a load time p75 above T; an LCP p75 above 2,500 ms,
+  an INP p75 above 200 ms or a CLS p75 above 0.1; a failed HTTP request.
+- **Good**: everything else, including a session without timings.
+
+The vital limits are the `good` and `needsImprovement` values of `CORE_WEB_VITAL_THRESHOLDS`,
+compared as floats like `getVitalRating`, so a CLS of 0.1 stored as a float is still good. A field a
+session lacks never matches. Error clicks are not a separate condition. The rule is in
+`common/experience_rating.ts` (one session) and `server/lib/helpers/experience_rating.ts` (the same
+rule as a query over the summaries).
+
+**Mobile session rating.** Computed in ES|QL over the mobile summaries, never stored:
+
+- **Frustrated** (any of): a native crash (the same condition as crash-free sessions), a perceived
+  ANR or a hang.
+- **Tolerating**, when not frustrated (any of): an exception that is not a crash, a failed HTTP
+  request, or an average cold start above 5,000 ms (`app_start.cold.sum_ms / app_start.cold.count`,
+  for sessions with a cold start).
+- **Good**: everything else.
+
+Mobile applications show the share of frustrated sessions; there is no mobile Apdex.
+
+**Limits**
+
+- Only full page loads count: in-app navigations of single-page apps report no load time.
+- A session counts at most its latest 50 page loads (`SESSIONS_HISTOGRAM_MAX_SAMPLES`), as its
+  summary keeps no more.
+- Summaries indexes created before the frustration counts were mapped can't rate by rage or dead
+  clicks (see [Frustration signals](#frustration-signals)).
+- Counts are not weighted by the sampling rate: Apdex is a ratio of samples from the same sessions.
+
 ## Sessions
 
 A Task Manager task (`digital_experience:sessions-summaries`, every minute) summarizes EDOT Browser

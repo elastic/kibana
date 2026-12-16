@@ -1,0 +1,44 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+export const DEFAULT_APDEX_THRESHOLD_MS = 3000;
+export const MIN_APDEX_THRESHOLD_MS = 100;
+export const MAX_APDEX_THRESHOLD_MS = 60000;
+
+/** A page load is tolerating up to this many times the threshold, and frustrated beyond it. */
+export const APDEX_TOLERATING_FACTOR = 4;
+
+/** Added to the bounds of Elasticsearch `range` aggregations, whose upper bound is exclusive, so "≤" holds. */
+export const APDEX_BOUNDARY_EPSILON_MS = 0.001;
+
+export interface ApdexCounts {
+  satisfied: number;
+  tolerating: number;
+  frustrated: number;
+}
+
+export interface ApdexThreshold {
+  thresholdMs: number;
+  isDefault: boolean;
+}
+
+export interface ApplicationApdex extends ApdexThreshold {
+  score: number | null;
+}
+
+/** (satisfied + tolerating / 2) / timed page loads, or `null` without any timed page load. */
+export const apdexScore = ({ satisfied, tolerating, frustrated }: ApdexCounts): number | null => {
+  const total = satisfied + tolerating + frustrated;
+  return total > 0 ? (satisfied + tolerating / 2) / total : null;
+};
+
+export const isValidApdexThresholdMs = (value: number): boolean =>
+  Number.isInteger(value) && value >= MIN_APDEX_THRESHOLD_MS && value <= MAX_APDEX_THRESHOLD_MS;
+
+/** The threshold in seconds with up to one decimal, e.g. "3 s" or "2.5 s". */
+export const formatApdexThreshold = (thresholdMs: number): string =>
+  `${Number((thresholdMs / 1000).toFixed(1))} s`;

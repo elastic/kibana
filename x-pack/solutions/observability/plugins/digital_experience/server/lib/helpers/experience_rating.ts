@@ -1,0 +1,81 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import { APDEX_TOLERATING_FACTOR } from '../../../common/apdex';
+import { CORE_WEB_VITAL_THRESHOLDS } from '../../../common/core_web_vitals';
+import type { ExperienceRating } from '../../../common/experience_rating';
+import { MOBILE_TOLERATING_COLD_START_MS } from '../../../common/experience_rating';
+
+const atLeastOne = (field: string): QueryDslQueryContainer => ({
+  range: { [field]: { gte: 1 } },
+});
+
+// Vitals are stored as floats, so the limits are compared as floats, as `getVitalRating` does.
+const above = (field: string, limit: number): QueryDslQueryContainer => ({
+  range: { [field]: { gt: Math.fround(limit) } },
+});
+
+const anyOf = (should: QueryDslQueryContainer[]): QueryDslQueryContainer => ({
+  bool: { should, minimum_should_match: 1 },
+});
+
+const frustratedQuery = (thresholdMs: number): QueryDslQueryContainer => {
+  const { lcp, inp, cls } = CORE_WEB_VITAL_THRESHOLDS;
+  return anyOf([
+    atLeastOne('js_error_count'),
+    atLeastOne('rage_click_count'),
+    atLeastOne('dead_click_count'),
+    above('load_time.p75', thresholdMs * APDEX_TOLERATING_FACTOR),
+    above('web_vitals.lcp', lcp.needsImprovement),
+    above('web_vitals.inp', inp.needsImprovement),
+    above('web_vitals.cls', cls.needsImprovement),
+  ]);
+};
+
+const toleratingQuery = (thresholdMs: number): QueryDslQueryContainer => {
+  const { lcp, inp, cls } = CORE_WEB_VITAL_THRESHOLDS;
+  return anyOf([
+    above('load_time.p75', thresholdMs),
+    above('web_vitals.lcp', lcp.good),
+    above('web_vitals.inp', inp.good),
+    above('web_vitals.cls', cls.good),
+    atLeastOne('http_failed_request_count'),
+  ]);
+};
+
+/** The web session summaries with the rating, the same rule as `webExperienceRating`. */
+export const webExperienceQuery = (
+  rating: ExperienceRating,
+  thresholdMs: number
+): QueryDslQueryContainer => {
+  switch (rating) {
+    case 'frustrated':
+      return frustratedQuery(thresholdMs);
+    case 'tolerating':
+      return {
+        bool: {
+          filter: [toleratingQuery(thresholdMs)],
+          must_not: [frustratedQuery(thresholdMs)],
+        },
+      };
+    case 'good':
+      return {
+        bool: { must_not: [frustratedQuery(thresholdMs), toleratingQuery(thresholdMs)] },
+      };
+  }
+};
+
+/** A crash, a perceived ANR or a hang; the crash is the one crash-free sessions counts. */
+export const MOBILE_FRUSTRATED_CONDITION =
+  '(native_crash_count > 0 OR perceived_anr_count > 0 OR hang_count > 0)';
+
+/** Tolerating and not frustrated; the cold start is the session's average, guarded against no cold start. */
+export const MOBILE_TOLERATING_CONDITION =
+  `((exception_count > native_crash_count OR http_failed_request_count > 0 OR ` +
+  `(app_start.cold.count > 0 AND app_start.cold.sum_ms / app_start.cold.count > ${MOBILE_TOLERATING_COLD_START_MS})) ` +
+  `AND NOT ${MOBILE_FRUSTRATED_CONDITION})`;
