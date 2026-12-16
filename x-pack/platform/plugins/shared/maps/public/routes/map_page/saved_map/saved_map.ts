@@ -20,6 +20,7 @@ import {
   fromStoredDataView as toAsCodeEmbeddedDataView,
   toStoredDataView as toDataViewSpec,
 } from '@kbn/as-code-data-views-transforms';
+import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import type { MapAttributes } from '../../../../server';
 import {
   APP_ID,
@@ -559,7 +560,7 @@ export class SavedMap {
     return {
       adHocDataViews: await this._serializeAdHocDataViews(),
       center: getMapCenter(state),
-      filters: getFilters(state),
+      filters: fromStoredFilters(getFilters(state)),
       isLayerTOCOpen: getIsLayerTOCOpen(state),
       layers: copyPersistentState(getLayerListRaw(state)),
       openTOCDetails: getOpenTOCDetails(state),

@@ -2343,6 +2343,43 @@ describe('getQueryBodyWithAuthFilter', () => {
       },
     });
   });
+
+  test('leaves out events of the excluded IDs with one terms clause', () => {
+    const query = getQueryBodyWithAuthFilter(
+      logger,
+      { ...options, excludedIds: ['excluded-1', 'excluded-2'] } as AggregateEventsWithAuthFilter,
+      {}
+    );
+
+    expect(query).toEqual({
+      bool: {
+        ...getQueryBodyWithAuthFilter(logger, options as AggregateEventsWithAuthFilter, {}).bool,
+        must_not: {
+          nested: {
+            path: 'kibana.saved_objects',
+            query: {
+              bool: {
+                must: [
+                  { term: { 'kibana.saved_objects.type': { value: 'saved-object-type' } } },
+                  { terms: { 'kibana.saved_objects.id': ['excluded-1', 'excluded-2'] } },
+                ],
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  test('adds no exclusion when no IDs are excluded', () => {
+    expect(
+      getQueryBodyWithAuthFilter(
+        logger,
+        { ...options, excludedIds: [] as string[] } as AggregateEventsWithAuthFilter,
+        {}
+      ).bool
+    ).not.toHaveProperty('must_not');
+  });
 });
 
 describe('updateDocuments', () => {

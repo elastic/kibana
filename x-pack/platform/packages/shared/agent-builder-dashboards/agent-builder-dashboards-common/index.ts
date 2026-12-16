@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-export { DASHBOARD_ATTACHMENT_TYPE } from './constants';
+export { DASHBOARD_ATTACHMENT_TYPE, GENERATE_DASHBOARD_TOOL_ID } from './constants';
+export { PANEL_SETTINGS_KEYS } from './panel_settings';
 
 export {
   panelGridSchema,
@@ -24,7 +25,12 @@ export type {
   PendingDashboardAttachment,
 } from './types';
 
-export { dashboardStateToAttachmentData, attachmentDataToDashboardState } from './converters';
+export {
+  dashboardStateToAttachmentData,
+  attachmentDataToDashboardState,
+  panelToVisualizationData,
+  toLegacyVegaPanelId,
+} from './converters';
 
 export {
   getComparableAttachmentState,

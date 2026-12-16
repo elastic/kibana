@@ -1,5 +1,5 @@
 {
-  "sha1": "9216301579309c33799b03d7cec277a7ff4e86be",
+  "sha1": "8f6198a7630147236fccfb2fd700d810d892e3f2",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -814,6 +814,102 @@
       }
     },
     {
+      "id": "a155b51d1cdb06d-8555fdca0dfbdd8",
+      "title": "Trusted applications — condition builder creates a Mac trusted application with a single Signature condition",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
+        "line": 62,
+        "column": 10
+      }
+    },
+    {
+      "id": "a155b51d1cdb06d-70fce7f89a2f45b",
+      "title": "Trusted applications — condition builder appends to the Signature value of a Mac trusted application on edit",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
+        "line": 72,
+        "column": 22
+      }
+    },
+    {
+      "id": "a155b51d1cdb06d-dcbf7bdb0d7fbc7",
+      "title": "Trusted applications — condition builder deletes a trusted application from the card menu",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
+        "line": 103,
+        "column": 17
+      }
+    },
+    {
+      "id": "a155b51d1cdb06d-eceadde7a5c0202",
+      "title": "Trusted applications — condition builder creates a Mac trusted application with Signature, Hash and Path conditions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
+        "line": 134,
+        "column": 50
+      }
+    },
+    {
+      "id": "a155b51d1cdb06d-7202746904ff127",
+      "title": "Trusted applications — condition builder removes the Hash condition of a Mac trusted application on edit",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
+        "line": 156,
+        "column": 27
+      }
+    },
+    {
+      "id": "a155b51d1cdb06d-e9668fb4375a265",
+      "title": "Trusted applications — condition builder changes the condition field of a Windows trusted application from Signature to Path",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_conditions.spec.ts",
+        "line": 184,
+        "column": 22
+      }
+    },
+    {
       "id": "57f13a66d43f775-050481cd63e46f7",
       "title": "Artifact list page — Trusted applications T1 analyst sees no privileges on the list page",
       "expectedStatus": "passed",
@@ -875,6 +971,36 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
         "line": 168,
         "column": 17
+      }
+    },
+    {
+      "id": "57f13a66d43f775-271f0dd2b955ba9",
+      "title": "Artifact list page — Trusted applications WRITE user with only Security read and artifact all can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 184,
+        "column": 29
+      }
+    },
+    {
+      "id": "2a23e35c95bfb24-1e4806cbb4dc26e",
+      "title": "Artifact list page — Trusted applications read-only role a user with only trusted applications read can view items but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_list_page.spec.ts",
+        "line": 24,
+        "column": 36
       }
     },
     {
@@ -955,6 +1081,54 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_item_scoped_suite.ts",
         "line": 199,
         "column": 21
+      }
+    },
+    {
+      "id": "6dfdd094749eb05-eeda3bc83c161d1",
+      "title": "Trusted devices — condition builder creates a Windows trusted device with a Username condition",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_devices_conditions.spec.ts",
+        "line": 39,
+        "column": 19
+      }
+    },
+    {
+      "id": "6dfdd094749eb05-0af5ef0e6f0dc11",
+      "title": "Trusted devices — condition builder replaces the Username value of a Windows trusted device on edit",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_devices_conditions.spec.ts",
+        "line": 49,
+        "column": 31
+      }
+    },
+    {
+      "id": "6dfdd094749eb05-deb748f60d9cfb4",
+      "title": "Trusted devices — condition builder deletes a trusted device from the card menu",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_devices_conditions.spec.ts",
+        "line": 87,
+        "column": 9
       }
     },
     {
