@@ -116,8 +116,7 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
         ({ isDeprecated, type, categories }) =>
           !isDeprecated &&
           type !== 'content' &&
-          (!presetCategories ||
-            presetCategories.every((category) => categories.includes(category)))
+          (!presetCategories || presetCategories.every((category) => categories.includes(category)))
       ),
     [filteredCards, presetCategories]
   );
