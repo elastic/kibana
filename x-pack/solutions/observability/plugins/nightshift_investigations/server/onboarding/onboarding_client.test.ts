@@ -108,6 +108,7 @@ const setup = ({
       actions: withActions ? actions : undefined,
       elasticsearch,
       assistantEnabled,
+      lockManager: { withLock: (_id: string, callback: () => unknown) => callback() } as never,
     }),
     logger,
   });
@@ -200,12 +201,22 @@ describe('createOnboardingClient', () => {
     expect(registry.update).not.toHaveBeenCalled();
   });
 
-  it('still enables, and keeps the connector, when it cannot be added to the agent', async () => {
+  it('still enables, and deletes the unattached connector, when it cannot be added to the agent', async () => {
     const { client, registry, actionsClient, logger, request } = setup({ agentConnectorIds: [] });
     registry.update.mockRejectedValue(new Error('forbidden'));
 
     expect(await client.enable(request)).toEqual({ agent_installed: true });
-    expect(actionsClient.delete).not.toHaveBeenCalled();
+    expect(actionsClient.delete).toHaveBeenCalledWith({ id: 'local-es' });
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('forbidden'));
+  });
+
+  it('still enables when the unattached connector cannot be deleted either', async () => {
+    const { client, registry, actionsClient, logger, request } = setup({ agentConnectorIds: [] });
+    registry.update.mockRejectedValue(new Error('forbidden'));
+    actionsClient.delete.mockRejectedValue(new Error('gone'));
+
+    expect(await client.enable(request)).toEqual({ agent_installed: true });
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('gone'));
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('forbidden'));
   });
 

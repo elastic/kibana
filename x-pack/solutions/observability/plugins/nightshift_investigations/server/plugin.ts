@@ -353,6 +353,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         elasticsearch: this.elasticsearch,
         cloud: this.cloudSetup,
         esHosts: this.esHosts,
+        lockManager: this.lockManager,
       }),
       logger: this.logger.get('onboarding'),
     });

@@ -14,6 +14,8 @@ import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import { NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID } from '@kbn/workflows/managed';
+import { isLockAcquisitionError, type LockManagerService } from '@kbn/lock-manager';
+import pRetry, { AbortError } from 'p-retry';
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
   MAX_ONBOARDING_PROGRESS_INTENT_LENGTH,
@@ -46,6 +48,23 @@ import {
 
 export { OnboardingUnavailableError };
 
+const CONNECTOR_LOCK_RETRY_OPTIONS = { retries: 20, factor: 1, minTimeout: 500 } as const;
+
+const withConnectorLock = <T>(
+  lockManager: LockManagerService,
+  spaceId: string,
+  callback: () => Promise<T>
+): Promise<T> =>
+  pRetry(
+    () =>
+      lockManager
+        .withLock(`nightshift-local-elasticsearch-connector-${spaceId}`, callback)
+        .catch((error) => {
+          throw isLockAcquisitionError(error) ? error : new AbortError(error);
+        }),
+    CONNECTOR_LOCK_RETRY_OPTIONS
+  );
+
 const connectorSnapshotSchema = lazySchema(() =>
   z.object({ nightshiftOnboardingConnectorIds: z.array(z.string()) })
 );
@@ -60,6 +79,7 @@ export interface OnboardingClientDeps {
   elasticsearch?: ElasticsearchServiceStart;
   cloud?: CloudSetup;
   esHosts?: string[];
+  lockManager?: LockManagerService;
 }
 
 /**
@@ -253,6 +273,7 @@ export const createOnboardingClient = ({
         elasticsearch,
         cloud,
         esHosts,
+        lockManager,
       } = getDeps();
       if (!agentBuilder || !agentAvailability) {
         throw new OnboardingUnavailableError(getDependencyUnavailableMessage('Agent Builder'));
@@ -270,36 +291,51 @@ export const createOnboardingClient = ({
       logger.info(`Enabled nightshift in space "${spaceId}": investigation agent installed`);
 
       try {
-        if (!actions || !elasticsearch) {
+        if (!actions || !elasticsearch || !lockManager) {
           throw new OnboardingUnavailableError(getConnectorsUnavailableMessage());
         }
-        const registry = await agentBuilder.agents.getRegistry({ request });
-        const agent = await registry.get(NIGHTSHIFT_INVESTIGATION_AGENT_ID);
-        const currentConnectorIds = agent.configuration.connector_ids ?? [];
-        const actionsClient = await actions.getActionsClientWithRequest(request);
-        const connectors = await actionsClient.getAll({ includeSystemActions: false });
-        const hasElasticsearchConnector = connectors.some(
-          ({ id, actionTypeId }) =>
-            actionTypeId === LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID &&
-            currentConnectorIds.includes(id)
-        );
-        if (hasElasticsearchConnector) return { agent_installed: true };
+        await withConnectorLock(lockManager, spaceId, async () => {
+          const registry = await agentBuilder.agents.getRegistry({ request });
+          const agent = await registry.get(NIGHTSHIFT_INVESTIGATION_AGENT_ID);
+          const currentConnectorIds = agent.configuration.connector_ids ?? [];
+          const actionsClient = await actions.getActionsClientWithRequest(request);
+          const connectors = await actionsClient.getAll({ includeSystemActions: false });
+          const hasElasticsearchConnector = connectors.some(
+            ({ id, actionTypeId }) =>
+              actionTypeId === LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID &&
+              currentConnectorIds.includes(id)
+          );
+          if (hasElasticsearchConnector) return;
 
-        const connectorId = await createLocalElasticsearchConnector({
-          esClient: elasticsearch.client.asScoped(request).asCurrentUser,
-          actionsClient,
-          spaceId,
-          url: resolveLocalElasticsearchUrl({ cloud, elasticsearch, esHosts }),
-          logger,
-        });
-        if (!currentConnectorIds.includes(connectorId)) {
-          await registry.update(NIGHTSHIFT_INVESTIGATION_AGENT_ID, {
-            configuration: { connector_ids: [...currentConnectorIds, connectorId] },
+          const connectorId = await createLocalElasticsearchConnector({
+            esClient: elasticsearch.client.asScoped(request).asCurrentUser,
+            actionsClient,
+            spaceId,
+            url: resolveLocalElasticsearchUrl({ cloud, elasticsearch, esHosts }),
+            logger,
           });
-        }
-        logger.info(
-          `Added local Elasticsearch connector "${connectorId}" to the investigation agent in space "${spaceId}"`
-        );
+          try {
+            if (!currentConnectorIds.includes(connectorId)) {
+              await registry.update(NIGHTSHIFT_INVESTIGATION_AGENT_ID, {
+                configuration: { connector_ids: [...currentConnectorIds, connectorId] },
+              });
+            }
+          } catch (error) {
+            try {
+              await actionsClient.delete({ id: connectorId });
+            } catch (deleteError) {
+              logger.warn(
+                `Could not delete unattached local Elasticsearch connector "${connectorId}": ${
+                  (deleteError as Error).message
+                }`
+              );
+            }
+            throw error;
+          }
+          logger.info(
+            `Added local Elasticsearch connector "${connectorId}" to the investigation agent in space "${spaceId}"`
+          );
+        });
       } catch (error) {
         logger.error(
           `Could not add the local Elasticsearch connector to the investigation agent in space "${spaceId}": ` +
