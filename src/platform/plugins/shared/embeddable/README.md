@@ -364,13 +364,15 @@ read**. The stored saved object is not changed until it is saved with the migrat
   or resolve to, `{ type, config }` to replace the panel with the given target `type`, or `undefined`
   to leave it unchanged. Containers await the hook, and run it for the panels of one dashboard or
   workpad concurrently. If `getReplacementPanel` throws or rejects, Dashboard drops the panel with a
-  warning, and Canvas logs a warning and keeps the element as its stored type, so expected failures
+  warning (change history logs the warning on the server), and Canvas logs a warning and keeps the element as its stored type, so expected failures
   should return `undefined` instead of throwing.
-- **Context**: `context.savedObjectsClient` is the requesting user's saved objects client. Only reads
-  pass it: the Dashboard read (public and Dashboard app) and Canvas workpad get and resolve. Every
-  other caller (dashboard search, delete, sanitize, scans, change history, and the internal read of a
-  workpad update) passes none, so a replacement that needs to read saved objects returns `undefined`
-  there. Create and update responses never replace panels; they return what was stored.
+- **Context**: `context.savedObjectsClient` is the requesting user's saved objects client. Reads pass
+  it: the Dashboard read (public and Dashboard app), Canvas workpad get and resolve, and Dashboard
+  change history when it previews, compares or restores a version. Every other caller (dashboard
+  search, delete, sanitize, scans, the change history snapshots recorded on create, update and delete,
+  and the internal read of a workpad update) passes none, so a replacement that needs to read saved
+  objects returns `undefined` there. Create and update responses never replace panels; they return
+  what was stored. A restore stores the version as it was and replaces the panels in its response.
 - **Validation**: Dashboard validates a migrated panel against its target type's schema, if it has
   one. A migrated panel whose target type has no schema is kept without validation, the same as any
   other panel without a schema: Dashboard REST endpoints drop it, but the Dashboard app keeps it.
