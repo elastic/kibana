@@ -30,6 +30,7 @@ import {
   isThreadStartedEvent,
   isUserMessageEvent,
 } from '@kbn/agent-builder-common';
+import { withThreadPermissions } from './converters';
 import { eventsToRounds } from './events_to_rounds';
 import type { ConversationProperties } from './storage';
 import { isReadBy } from './read_by';
@@ -225,35 +226,44 @@ export const toThread = ({
   id,
   source,
   user,
+  parent,
 }: {
   id: string;
   source: ConversationProperties;
   user: CurrentUser;
-}): Thread => ({
-  id,
-  user: { id: source.user_id, username: source.user_name, type: source.user_type },
-  title: source.title,
-  created_at: source.created_at,
-  updated_at: source.updated_at,
-  read: isReadBy({ source, user }),
-  ...(source.status ? { status: source.status } : {}),
-});
+  parent: ConversationWithoutRounds;
+}): Thread =>
+  withThreadPermissions({
+    conversation: {
+      id,
+      user: { id: source.user_id, username: source.user_name, type: source.user_type },
+      title: source.title,
+      created_at: source.created_at,
+      updated_at: source.updated_at,
+      read: isReadBy({ source, user }),
+      ...(source.status ? { status: source.status } : {}),
+    },
+    parent,
+    user,
+  });
 
 /** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
 export const toThreadSummary = ({
   id,
   source,
   user,
+  parent,
 }: {
   id: string;
   source: ConversationProperties;
   user: CurrentUser;
+  parent: ConversationWithoutRounds;
 }): Thread => {
   const ownEvents = ownThreadEvents(source.events ?? []);
   const firstMessage = ownEvents.find(isUserMessageEvent);
 
   return {
-    ...toThread({ id, source, user }),
+    ...toThread({ id, source, user, parent }),
     ...(firstMessage ? { user_message: firstMessage } : {}),
     message_count: ownEvents.filter(isMessage).length,
     participant_count: countParticipants(ownEvents),

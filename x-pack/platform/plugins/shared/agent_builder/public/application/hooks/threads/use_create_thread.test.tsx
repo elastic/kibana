@@ -75,6 +75,9 @@ describe('useCreateThread', () => {
       isResponseLoading: false,
       isResuming: false,
       pendingMessage: undefined,
+      unsentInput: undefined,
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       canCancel: false,
       isCancelling: false,
       isStreaming: false,
@@ -138,7 +141,7 @@ describe('useCreateThread', () => {
     await act(() => result.current.mutateAsync({ message: 'dig into this' }));
 
     expect(queryClient.getQueryData(queryKeys.conversations.byId('thread-1'))).toEqual(thread);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.list });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.conversations.lists });
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: queryKeys.conversations.byId('parent-1'),
     });
@@ -226,6 +229,9 @@ describe('useCreateThread', () => {
       isResponseLoading: false,
       isResuming: false,
       pendingMessage: undefined,
+      unsentInput: undefined,
+      setUnsentInput: jest.fn(),
+      clearUnsentInput: jest.fn(),
       canCancel: false,
       isCancelling: false,
       isStreaming: false,

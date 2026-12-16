@@ -9,33 +9,11 @@ import { LRUCache } from 'lru-cache';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { REALTIME_BACKING_INDEX_WINDOW } from './constants';
 import type { DataStreamMetadataManager } from './data_stream_metadata_manager';
+import { blocksConfirmedMiss, searchCompleted } from '../../lib/read_completeness';
 import type { DocumentVersionFields } from '../../types';
 
 const VERSION_CACHE_MAX = 32;
 const VERSION_CACHE_TTL_MS = 60_000;
-
-const searchCompleted = (response: {
-  timed_out?: boolean;
-  _shards?: { failed: number };
-}): boolean => response.timed_out !== true && (response._shards?.failed ?? 0) === 0;
-
-/** A missing optional legacy index is absence. Any other non-`found: false` read is not. */
-const blocksConfirmedMiss = (
-  doc: { _id?: string; _index?: string; found?: boolean; error?: { type?: string } },
-  legacyIndexes: ReadonlySet<string>
-): boolean => {
-  if (!doc._id) {
-    return false;
-  }
-  if (
-    doc.error?.type === 'index_not_found_exception' &&
-    doc._index !== undefined &&
-    legacyIndexes.has(doc._index)
-  ) {
-    return false;
-  }
-  return !('found' in doc) || doc.found !== false;
-};
 
 export interface VersionLookup {
   versions: Record<string, Required<DocumentVersionFields>>;
