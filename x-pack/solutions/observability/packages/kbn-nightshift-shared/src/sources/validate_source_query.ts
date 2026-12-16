@@ -170,8 +170,9 @@ const targetedIndices = (command: ESQLCommand): TargetedIndex[] =>
   });
 
 /**
- * Validates that an ES|QL query is a valid Nightshift source: `FROM` or `TS` (time-series),
- * optionally narrowed by `WHERE`. `METADATA` on that source command is kept. Anything that
+ * Validates that an ES|QL query is a valid Nightshift source: `FROM`, optionally narrowed by
+ * `WHERE`. A `TS` query also passes here so it can be previewed; `analyzeSourceQuery` refuses it
+ * as a source. `METADATA` on that source command is kept. Anything that
  * reshapes rows belongs to the engines reading the view.
  * A remote cluster prefix (`cluster:index`, `*:index`) is allowed; type checks use the index.
  * Nightshift source views (including `$` wildcards that would match them) are rejected because
@@ -194,14 +195,14 @@ export const validateSourceQuery = (esql: string): string | undefined => {
 
   const [firstCommand] = root.commands;
   if (!firstCommand || !SOURCE_COMMANDS.has(firstCommand.name)) {
-    return 'A source query must start with FROM or TS';
+    return 'A source query must start with FROM';
   }
 
   const disallowedCommand = Walker.commands(root).find(
     (command) => command !== firstCommand && !ALLOWED_PROCESSING_COMMANDS.has(command.name)
   );
   if (disallowedCommand) {
-    return `Command "${disallowedCommand.name.toUpperCase()}" is not allowed in a source query: only WHERE may follow FROM or TS`;
+    return `Command "${disallowedCommand.name.toUpperCase()}" is not allowed in a source query: only WHERE may follow FROM`;
   }
 
   const indices = targetedIndices(firstCommand);
@@ -217,6 +218,8 @@ export const validateSourceQuery = (esql: string): string | undefined => {
 
   return undefined;
 };
+
+const TS_SOURCE_UNSUPPORTED_MESSAGE = "Metrics sources can't use TS yet. Use FROM instead.";
 
 /** A derived type, or the reason the query cannot be one. */
 export type SourceTypeAnalysis = { type: SourceType } | { error: string };
@@ -249,7 +252,7 @@ const classifySourceQuery = ({ esql }: { esql: string }): SourceTypeAnalysis => 
   const { root } = Parser.parse(esql);
   const [firstCommand] = root.commands;
   if (!firstCommand) {
-    return { error: 'A source query must start with FROM or TS' };
+    return { error: 'A source query must start with FROM' };
   }
 
   const indices = targetedIndices(firstCommand);
@@ -258,7 +261,6 @@ const classifySourceQuery = ({ esql }: { esql: string }): SourceTypeAnalysis => 
     return { error: unscopedWildcardMessage(unscoped.name) };
   }
 
-  const isTimeSeries = firstCommand.name === 'ts';
   const namesByType: Record<SourceType, string[]> = {
     logs: [],
     metrics: [],
@@ -270,13 +272,8 @@ const classifySourceQuery = ({ esql }: { esql: string }): SourceTypeAnalysis => 
     if (matched.length > 1) {
       return { error: ambiguousIndexMessage(name, matched) };
     }
-    // `matchSourceTypes` never returns `unknown`. FROM leaves a miss `unknown`. TS only reads
-    // time series data, so a miss is metrics.
-    namesByType[matched[0] ?? (isTimeSeries ? 'metrics' : 'unknown')].push(name);
-  }
-  // TS is metrics even when every named index classified as something else.
-  if (isTimeSeries && namesByType.metrics.length === 0) {
-    namesByType.metrics.push('TS');
+    // `matchSourceTypes` never returns `unknown`, so a miss is `unknown`.
+    namesByType[matched[0] ?? 'unknown'].push(name);
   }
 
   const present = SOURCE_TYPES.filter((type) => namesByType[type].length > 0);
@@ -300,11 +297,18 @@ export const analyzeSourceQuery = ({ esql }: { esql: string }): SourceTypeAnalys
   if (error) {
     return { error };
   }
+  // `validateSourceQuery` still accepts TS so a query can be previewed. A source is stored as an
+  // ES|QL view, and ES rejects a view that starts with TS and has no STATS after it
+  // (elastic/elasticsearch#162011). A source query cannot hold STATS, so no TS source can be saved.
+  // Allowing TS again also needs `classifySourceQuery` to type a TS source as metrics.
+  if (Parser.parse(esql).root.commands[0]?.name === 'ts') {
+    return { error: TS_SOURCE_UNSUPPORTED_MESSAGE };
+  }
   return classifySourceQuery({ esql });
 };
 
 /**
- * The source command alone (`FROM a, b*` or `TS ...`), used to probe whether any index exists
+ * The source command alone (`FROM a, b*`), used to probe whether any index exists
  * behind an already validated query. Only safe to call after `validateSourceQuery` returned
  * `undefined`.
  */
@@ -315,7 +319,7 @@ export const getSourceCommandQuery = (esql: string): string => {
 };
 
 /**
- * True when FROM/TS names more than one index. `Unknown index` then cannot mean the whole
+ * True when FROM names more than one index. `Unknown index` then cannot mean the whole
  * source is empty, because another named index may still have data.
  */
 export const hasMultipleSourceIndices = (esql: string): boolean => {

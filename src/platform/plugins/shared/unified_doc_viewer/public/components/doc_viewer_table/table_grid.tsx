@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY } from '@kbn/discover-utils';
 import { getUnifiedDocViewerServices } from '../../plugin';
 import { EuiDataGridAdapter } from './table_grid/eui_data_grid_adapter';
@@ -19,11 +19,14 @@ import {
   type UseTableGridModelParams,
 } from './table_grid/use_table_grid_model';
 
-export type TableGridProps = UseTableGridModelParams;
+export interface TableGridProps extends UseTableGridModelParams {
+  /** Width of the table's container, which the legacy renderer sizes its columns from. */
+  containerWidth: number;
+}
 
 export { GRID_COLUMN_FIELD_NAME, GRID_COLUMN_FIELD_VALUE };
 
-export function TableGrid(props: TableGridProps) {
+export function TableGrid({ containerWidth, ...props }: TableGridProps) {
   const { core } = getUnifiedDocViewerServices();
   const isKbnDataGridEnabled = core.featureFlags.useBooleanValue(
     KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY,
@@ -31,9 +34,11 @@ export function TableGrid(props: TableGridProps) {
   );
   const model = useTableGridModel(props);
 
+  const kbnDataGrid = useMemo(() => <KbnDataGridAdapter model={model} />, [model]);
+
   return isKbnDataGridEnabled ? (
-    <KbnDataGridAdapter model={model} />
+    kbnDataGrid
   ) : (
-    <EuiDataGridAdapter model={model} />
+    <EuiDataGridAdapter model={model} containerWidth={containerWidth} />
   );
 }

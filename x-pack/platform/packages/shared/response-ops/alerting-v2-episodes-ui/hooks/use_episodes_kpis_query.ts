@@ -30,7 +30,6 @@ import {
 } from '../context/episode_data_source_context';
 import { mergeKpis } from '../utils/merge_kpis';
 import { queryKeys } from '../query_keys';
-import { useToastSourceErrors } from './use_toast_source_errors';
 import { fetchTagRuleIds } from '../utils/fetch_tag_rule_ids';
 
 export interface EpisodesKpisData {
@@ -72,7 +71,9 @@ export interface UseEpisodesKpisQueryResult {
   data: EpisodesKpisData | undefined;
   isLoading: boolean;
   isError: boolean;
+  error: Error | undefined;
   sourceErrors: EpisodeSourceError[];
+  refetch: () => void;
 }
 
 export const useEpisodesKpisQuery = ({
@@ -98,6 +99,7 @@ export const useEpisodesKpisQuery = ({
     data,
     isLoading: isKpisLoading,
     error,
+    refetch,
   } = useQuery<EpisodesKpisQueryData, Error>({
     queryKey: queryKeys.kpis(
       spaceId,
@@ -151,7 +153,6 @@ export const useEpisodesKpisQuery = ({
   });
 
   const sourceErrors = data?.sourceErrors ?? EMPTY_SOURCE_ERRORS;
-  useToastSourceErrors(sourceErrors, services.notifications?.toasts, 'kpis');
 
   const row = data?.row;
   return {
@@ -167,6 +168,8 @@ export const useEpisodesKpisQuery = ({
       : undefined,
     isLoading: isCurrentUserLoading || isKpisLoading,
     isError: !!error,
+    error: error ?? undefined,
     sourceErrors,
+    refetch,
   };
 };

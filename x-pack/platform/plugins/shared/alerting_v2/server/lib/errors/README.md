@@ -70,7 +70,7 @@ Two helper sources of codes:
 
 - `server/lib/errors/error_codes.ts` — `ALERTING_ERROR_CODES`: the
   authoritative catalog of domain-specific codes.
-- `server/routes/derive_error_code.ts` — `deriveErrorCodeFromStatus(statusCode)`:
+- `server/lib/errors/derive_error_code.ts` — `deriveErrorCodeFromStatus(statusCode)`:
   the floor mapping from HTTP status to a generic code (`NOT_FOUND`,
   `CONFLICT`, …). Used only when a domain code is not attached.
 
@@ -94,6 +94,7 @@ backwards compatible. Renaming or removing a code is a breaking change.
 | `INVALID_STATE_TRANSITION_CONFIG`   | 400    | A recovery delay (`state_transition.recovering`) is set while `recovery.strategy` is `manual`, where it is inert                    | `{ rule_id }`                              |
 | `BUILDER_TYPE_UNKNOWN`              | 400 / 200 (per-item) | A create, update, upsert or restore carries a `metadata.builder.type` that no plugin registered; an update checks only the type the request sends, a restore the one held in the snapshot; bulk create reports it per item | `{ builder_type }`                         |
 | `BUILDER_TYPE_NOT_CLEARED`          | 400    | An update changes `query` on a builder rule while omitting `metadata.builder`; send `metadata.builder: null` to move the rule to ES\|QL mode, or `metadata.builder: { type }` to keep it in builder mode | _(none)_                                   |
+| `INVALID_REASON_TEMPLATE`           | 400 / 200 (per-item) | A create, update, upsert or restore carries a `reason.template` that is not a valid template; an update checks it only when the request sends `reason`; bulk create reports it per item | `{ field: 'reason.template' }`             |
 | `BULK_QUERY_MATCH_LIMIT_EXCEEDED`   | 400    | By-query bulk operation with `force: true` matched more resources than the per-request cap; rejected before any resource is mutated | `{ match_count, limit }`                   |
 | `RULE_TAG_RESOLUTION_LIMIT_EXCEEDED` | 400   | Resolving rule tags to rule IDs matched more alert rules than the per-request cap; rejected instead of returning a truncated ID list | `{ match_count, limit }`                   |
 | `IMMUTABLE_FIELDS_CHANGED`          | 409    | PUT (upsert) request changes a field flagged as immutable                                                                           | `{ fields }`                               |
@@ -155,6 +156,7 @@ backwards compatible. Renaming or removing a code is a breaking change.
 | Code                | Status | When                                                                                                                                                     | `details` |
 | ------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | `ALERTING_DISABLED` | 503    | `BaseAlertingRoute.handle` short-circuits when `alerting:v2:enabled` is off so every route refuses requests until the operator turns the engine back on. | _(none)_  |
+| `ALERTING_NOT_READY` | 503   | An Elasticsearch resource the request writes to (the `.rule-events` or `.alert-actions` data stream) is not initialized yet, typically while Kibana is starting. Raised by the alert action and alert event clients without waiting for initialization. A resource that failed to initialize answers with its error instead. Safe to retry. | _(none)_  |
 
 ### Generic fallback codes
 

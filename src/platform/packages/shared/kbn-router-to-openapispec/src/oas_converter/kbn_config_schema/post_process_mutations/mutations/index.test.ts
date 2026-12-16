@@ -86,3 +86,27 @@ test.each([
     },
   });
 });
+
+test.each([
+  [
+    'processMap',
+    processMap,
+    schema.mapOf(schema.string(), schema.string(), { minSize: 1, maxSize: 10 }),
+  ],
+  [
+    'processRecord',
+    processRecord,
+    schema.recordOf(schema.string(), schema.string(), { minSize: 1, maxSize: 10 }),
+  ],
+])('%p converts minSize and maxSize to minProperties and maxProperties', (_, processFn, obj) => {
+  const parsed = joi2JsonInternal(obj.getSchema());
+
+  processFn(createCtx(), parsed);
+
+  expect(parsed).toEqual({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    minProperties: 1,
+    maxProperties: 10,
+  });
+});

@@ -17,6 +17,7 @@ project:
   owner: '@elastic/response-ops'
   sourceRoot: x-pack/platform/plugins/shared/actions
 dependsOn:
+  - '@kbn/ols'
   - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/core'
   - '@kbn/crypto'
@@ -62,7 +63,6 @@ dependsOn:
   - '@kbn/core-http-server-utils'
   - '@kbn/es-errors'
   - '@kbn/storage-adapter'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/licensing-types'
   - '@kbn/lazy-object'
   - '@kbn/zod'
@@ -75,6 +75,8 @@ dependsOn:
   - '@kbn/core-security-common'
   - '@kbn/core-security-server'
   - '@kbn/core-test-helpers-model-versions'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/mcp-client'
 tags:
   - plugin
   - prod

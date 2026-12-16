@@ -31,7 +31,6 @@ import {
   useAdditionalEpisodesDataSource,
   useQueryV2Source,
 } from '../context/episode_data_source_context';
-import { useToastSourceErrors } from './use_toast_source_errors';
 import { fetchTagRuleIds } from '../utils/fetch_tag_rule_ids';
 import {
   clampBucketInterval,
@@ -205,7 +204,6 @@ export const useEpisodesHistogramQuery = ({
   }, [queryResult, breakdownField]);
 
   const sourceErrors = queryResult?.sourceErrors ?? EMPTY_SOURCE_ERRORS;
-  useToastSourceErrors(sourceErrors, services.notifications?.toasts, 'histogram');
 
   return {
     table,

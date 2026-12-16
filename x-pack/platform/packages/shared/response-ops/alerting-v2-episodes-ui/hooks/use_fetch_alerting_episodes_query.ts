@@ -30,7 +30,6 @@ import {
   resolveEpisodeSourceQueries,
   type EpisodeSourceError,
 } from '../utils/fetch_from_sources';
-import { useToastSourceErrors } from './use_toast_source_errors';
 import { fetchTagRuleIds } from '../utils/fetch_tag_rule_ids';
 import {
   buildSeverityRegistry,
@@ -165,7 +164,6 @@ export const useFetchAlertingEpisodesQuery = ({
   });
 
   const sourceErrors = query.data?.sourceErrors ?? EMPTY_SOURCE_ERRORS;
-  useToastSourceErrors(sourceErrors, services.notifications?.toasts, 'list');
 
   return {
     ...query,

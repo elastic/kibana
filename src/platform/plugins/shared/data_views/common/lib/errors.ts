@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { KbnError } from '@kbn/kibana-utils-plugin/common';
+import { KbnError } from '@kbn/kibana-utils-common';
 
 /**
  * Tried to call a method that relies on SearchSource having an indexPattern assigned

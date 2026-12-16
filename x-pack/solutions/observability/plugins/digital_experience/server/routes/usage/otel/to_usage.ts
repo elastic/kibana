@@ -73,9 +73,9 @@ const toBreakdowns = (logs?: UsageAggregations): Breakdowns => {
 
   return {
     pageLoads: pageLoads?.doc_count ?? 0,
-    browsers: toItems(pageLoads?.browsers.buckets, segments?.browsers),
-    operatingSystems: toItems(pageLoads?.operatingSystems.buckets, segments?.operatingSystems),
-    devices: toItems(pageLoads?.devices.buckets, segments?.devices),
+    browsers: toItems(pageLoads?.browsers?.buckets, segments?.browsers),
+    operatingSystems: toItems(pageLoads?.operatingSystems?.buckets, segments?.operatingSystems),
+    devices: toItems(pageLoads?.devices?.buckets, segments?.devices),
     countries: toItems(pageLoads?.countries?.buckets, segments?.countries),
   };
 };
@@ -110,7 +110,7 @@ const toFrustratedElements = (frustration?: Frustration): FrustratedElement[] =>
   );
 };
 
-/** Folds the URL buckets into paths; a path's sessions are the largest of its URLs. */
+/** Folds the URL buckets, which keep the origin, into paths; a path's sessions are the largest of its buckets. */
 const toFrustratedPages = (frustration?: Frustration): FrustratedPage[] => {
   const pages = new Map<string, FrustratedPage>();
   for (const { key, doc_count: total, byType, sessions } of frustration?.pages.buckets ?? []) {

@@ -13,7 +13,17 @@ import type {
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
+import { LRUCache } from 'lru-cache';
 import { AvailabilityCache } from './availability_cache';
+
+// Counts the result stores that get created, while keeping the real implementation.
+jest.mock('lru-cache', () => {
+  const actual = jest.requireActual('lru-cache');
+  return {
+    ...actual,
+    LRUCache: jest.fn((options) => new actual.LRUCache(options)),
+  };
+});
 
 describe('AvailabilityCache', () => {
   const available: AvailabilityResult = { status: 'available' };
@@ -44,6 +54,7 @@ describe('AvailabilityCache', () => {
   });
 
   beforeEach(() => {
+    jest.mocked(LRUCache).mockClear();
     handler = jest.fn().mockResolvedValue(available);
     principalKeys = new Map();
     cache = new AvailabilityCache({
@@ -286,6 +297,35 @@ describe('AvailabilityCache', () => {
       expect(cache.has('tool-1', spaceUserConfig, context)).toBe(false);
       expect(cache.has('tool-2', spaceConfig, context)).toBe(false);
       expect(cache.has('tool-3', globalConfig, context)).toBe(false);
+    });
+  });
+
+  // lru-cache reserves storage for its maximum number of entries as soon as it is created.
+  describe('result storage', () => {
+    it('reserves no storage before a result is cached', async () => {
+      const spaceConfig = createConfig({ cacheMode: 'space' });
+      const context = createContext({ principalKey: 'user:jane' });
+
+      expect(cache.has('tool-1', spaceConfig, context)).toBe(false);
+      await cache.getOrCompute('tool-1', createConfig({ cacheMode: 'none' }), context);
+      handler.mockRejectedValueOnce(new Error('es unavailable'));
+      await expect(cache.getOrCompute('tool-1', spaceConfig, context)).rejects.toThrow(
+        'es unavailable'
+      );
+
+      expect(LRUCache).not.toHaveBeenCalled();
+    });
+
+    it('reserves storage only for the cache modes that hold a result', async () => {
+      const context = createContext({ principalKey: 'user:jane' });
+
+      await cache.getOrCompute('tool-1', createConfig({ cacheMode: 'space' }), context);
+      await cache.getOrCompute('tool-2', createConfig({ cacheMode: 'global' }), context);
+      expect(LRUCache).toHaveBeenCalledTimes(1);
+
+      await cache.getOrCompute('tool-3', createConfig({ cacheMode: 'space-user' }), context);
+      await cache.getOrCompute('tool-4', createConfig({ cacheMode: 'space-user' }), context);
+      expect(LRUCache).toHaveBeenCalledTimes(2);
     });
   });
 

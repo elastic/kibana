@@ -38,6 +38,7 @@ components:
         - input_truncated
         - extraction_pending
         - index_not_searched
+        - hunt_unfinished
       description: >-
         Why a hunt could not corroborate part of what it was asked to look at, or
         could not show what it found. Ten are transient, named rather than
@@ -64,7 +65,11 @@ components:
         than a hunt accepts, so only a prefix of it was hunted. `index_not_searched`
         is a default data view name the hunt could not read (no read access, not
         found, or closed), so the index was never searched; the same data view
-        reproduces it.
+        reproduces it. `hunt_unfinished` is in neither group because the
+        coordinator never reports it: the hunt workflow adds it when the
+        coordinator run it started did not finish (the workflow stopped polling
+        while the run was still going), so no result was recorded and it is
+        unknown whether the environment has a hit.
 
     HuntIncompleteness:
       type: object

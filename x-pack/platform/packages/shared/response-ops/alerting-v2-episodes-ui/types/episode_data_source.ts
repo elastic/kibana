@@ -106,8 +106,6 @@ export interface EpisodeSourceHistogram {
   breakdownTotals?: Record<string, number>;
 }
 
-export type EpisodeFetchErrorSurface = 'list' | 'kpis' | 'histogram';
-
 export interface SourceActionResult {
   succeeded: number;
   failed: number;
@@ -125,14 +123,10 @@ export interface EpisodeSnoozePayload {
 /**
  * Extension that a data source registers to participate in a common episode action.
  */
-export interface EpisodeActionExtension<TContext = void> {
+export interface EpisodeActionExtension<TContext = void, TResult = SourceActionResult> {
   actionId: string;
   isCompatible: (ep: AlertEpisode) => boolean;
-  execute: (
-    episodes: AlertEpisode[],
-    http: HttpStart,
-    context?: TContext
-  ) => Promise<SourceActionResult>;
+  execute: (episodes: AlertEpisode[], http: HttpStart, context?: TContext) => Promise<TResult>;
 }
 
 export interface SeverityExtension {
@@ -154,7 +148,7 @@ export interface EpisodeDataSource {
   fetchTagOptions?: (params: FetchSourceTagOptionsParams) => Promise<string[]>;
   resolveRules?: (params: ResolveSourceRulesParams) => Promise<RuleResponse[]>;
   fetchSearchFields?: (params: FetchSourceSearchFieldsParams) => Promise<EpisodeSearchField[]>;
-  actionExtensions?: Array<EpisodeActionExtension<any>>;
+  actionExtensions?: Array<EpisodeActionExtension<any, any>>;
   /**
    * Whether the source's backend can evaluate snooze conditions, which gates the
    * condition based tab of the snooze modal. Defaults to `false` when omitted.
