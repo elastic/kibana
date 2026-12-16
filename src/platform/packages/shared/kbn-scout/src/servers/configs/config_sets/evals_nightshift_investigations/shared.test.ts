@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { readFileSync } from 'fs';
+import { readFileSync, statSync } from 'fs';
 import { join } from 'path';
+import { parse } from 'yaml';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { ScoutServerConfig } from '../../../../types';
 
@@ -27,6 +28,17 @@ const SANDBOX_KIBANA_CONFIG = join(
   REPO_ROOT,
   'x-pack/solutions/observability/packages/kbn-evals-suite-nightshift-investigations/scout/kibana.sandbox.yml'
 );
+
+const SANDBOX_ENV = {
+  SANDBOX_KIBANA_CONFIG,
+  SANDBOX_API_KEY: 'test-sandbox-key',
+  SANDBOX_CLIENT_CERT_PATH: '',
+  SANDBOX_CLIENT_KEY_PATH: '',
+  SANDBOX_CA_CERT_PATH: '',
+};
+
+const getConfigPaths = (args: string[]) =>
+  args.filter((arg) => arg.startsWith('--config=')).map((arg) => arg.slice('--config='.length));
 
 const loadServers = (modulePath: string, env: Record<string, string>): ScoutServerConfig => {
   let servers: ScoutServerConfig | undefined;
@@ -68,7 +80,7 @@ describe.each([
   });
 
   it(`runs on the ${arch} evals_tracing config`, () => {
-    const servers = loadServers(configPath, { SANDBOX_KIBANA_CONFIG });
+    const servers = loadServers(configPath, SANDBOX_ENV);
     expect(servers.serverless ?? false).toBe(arch === 'serverless');
     if (arch === 'serverless') {
       expect(servers.kbnTestServer.serverArgs).toContain('--serverless=oblt');
@@ -84,17 +96,20 @@ describe.each([
         ...(selection ? { NIGHTSHIFT_DATASETS: selection } : {}),
       });
       const tracing = loadServers(tracingPath, {});
+      const configPaths = getConfigPaths(servers.kbnTestServer.serverArgs);
+      expect(configPaths).toHaveLength(1);
+      expect(configPaths[0]).toMatch(/kibana\.tracing\.yml$/);
       expect(servers.kbnTestServer.serverArgs).toEqual([
         ...tracing.kbnTestServer.serverArgs.filter(
           (arg: string) => !arg.startsWith('--telemetry.tracing.exporters=')
         ),
-        `--config=${join(__dirname, 'kibana.tracing.yml')}`,
+        `--config=${configPaths[0]}`,
       ]);
     }
   );
 
-  it('enables the investigation engine and loads the sandbox config with SANDBOX_KIBANA_CONFIG', () => {
-    const args = loadServers(configPath, { SANDBOX_KIBANA_CONFIG }).kbnTestServer.serverArgs;
+  it('enables the investigation engine and loads a resolved sandbox config with SANDBOX_KIBANA_CONFIG', () => {
+    const args = loadServers(configPath, SANDBOX_ENV).kbnTestServer.serverArgs;
 
     expect(NIGHTSHIFT_ENABLED_FLAG).toBeTruthy();
     expect(args).toContain(`--feature_flags.overrides.${NIGHTSHIFT_ENABLED_FLAG}=true`);
@@ -102,15 +117,32 @@ describe.each([
     expect(args).toContain('--xpack.security.serviceAccounts.enabled=true');
     expect(args).toContain('--xpack.evals.enabled=true');
     expect(args).toContain('--xpack.evals.mode=full');
-    expect(args.filter((arg: string) => arg.startsWith('--config='))).toEqual([
-      `--config=${join(__dirname, 'kibana.tracing.yml')}`,
-      `--config=${SANDBOX_KIBANA_CONFIG}`,
-    ]);
+    const configPaths = getConfigPaths(args);
+    expect(configPaths).toHaveLength(2);
+    expect(configPaths[0]).toMatch(/kibana\.tracing\.yml$/);
+    expect(configPaths[1]).toMatch(/kibana\.sandbox\.yml$/);
+    expect(statSync(configPaths[1]).mode % 0o1000).toBe(0o600);
+    const sandboxYaml = readFileSync(configPaths[1], 'utf8');
+    expect(sandboxYaml).not.toContain('${');
+    expect(parse(sandboxYaml)).toEqual({
+      'xpack.sandbox': {
+        enabled: true,
+        host: 'localhost',
+        port: '9090',
+        api_key: 'test-sandbox-key',
+        ssl: {
+          certificate: '',
+          key: '',
+          certificate_authorities: '',
+        },
+      },
+    });
+    expect(args.join(' ')).not.toContain('test-sandbox-key');
     expect(args.some((arg: string) => arg.includes('xpack.sandbox'))).toBe(false);
   });
 
   it('pauses online evals, so investigations are judged only by the suite', () => {
-    const args = loadServers(configPath, { SANDBOX_KIBANA_CONFIG }).kbnTestServer.serverArgs;
+    const args = loadServers(configPath, SANDBOX_ENV).kbnTestServer.serverArgs;
 
     expect(NIGHTSHIFT_ONLINE_EVALS_PAUSED_FLAG).toBeTruthy();
     expect(args).toContain(`--feature_flags.overrides.${NIGHTSHIFT_ONLINE_EVALS_PAUSED_FLAG}=true`);
@@ -125,11 +157,11 @@ describe.each([
   });
 
   it('reserves capacity for sixteen investigations and five background tasks', () => {
-    const servers = loadServers(configPath, { SANDBOX_KIBANA_CONFIG });
+    const servers = loadServers(configPath, SANDBOX_ENV);
     expect(servers.kbnTestServer.serverArgs).toContain('--xpack.task_manager.capacity=21');
   });
 
-  it('loads the optional connector set YAML and keeps tracing exporter headers in the environment', () => {
+  it('resolves the optional connector set YAML and tracing exporter headers into private temp files', () => {
     const connectorsConfig = join(SANDBOX_KIBANA_CONFIG, '../connector_sets/default.yml');
     const exporters = JSON.stringify([
       {
@@ -140,29 +172,53 @@ describe.each([
       },
     ]);
     const servers = loadServers(configPath, {
-      SANDBOX_KIBANA_CONFIG,
+      ...SANDBOX_ENV,
       NIGHTSHIFT_CONNECTORS_KIBANA_CONFIG: connectorsConfig,
+      NIGHTSHIFT_ES_URL: 'https://es.example.com',
+      NIGHTSHIFT_ES_API_KEY: 'es-test-key',
       TRACING_EXPORTERS: exporters,
     });
-    expect(servers.kbnTestServer.serverArgs).toContain(`--config=${connectorsConfig}`);
+    const configPaths = getConfigPaths(servers.kbnTestServer.serverArgs);
+    expect(configPaths).toHaveLength(3);
+    expect(configPaths[0]).toMatch(/kibana\.tracing\.yml$/);
+    expect(configPaths[1]).toMatch(/kibana\.sandbox\.yml$/);
+    expect(configPaths[2]).toMatch(/default\.yml$/);
     expect(servers.kbnTestServer.serverArgs.join(' ')).not.toContain('trace-test-key');
-    expect(servers.kbnTestServer.env?.NIGHTSHIFT_TRACING_EXPORTERS).toBe(exporters);
+    expect(servers.kbnTestServer.serverArgs.join(' ')).not.toContain('es-test-key');
+    for (const filePath of configPaths) {
+      expect(statSync(filePath).mode % 0o1000).toBe(0o600);
+      expect(readFileSync(filePath, 'utf8')).not.toContain('${');
+    }
+    expect(parse(readFileSync(configPaths[0], 'utf8'))).toEqual({
+      'telemetry.tracing.exporters': exporters,
+    });
+    expect(parse(readFileSync(configPaths[2], 'utf8'))).toEqual({
+      'xpack.actions.preconfigured.elasticsearch': {
+        name: 'elasticsearch',
+        actionTypeId: '.elasticsearch',
+        config: { url: 'https://es.example.com', selectedActions: ['_test'] },
+        secrets: { authType: 'api_key_header', Authorization: 'ApiKey es-test-key' },
+      },
+    });
   });
 
-  it('keeps exporter headers out of sandbox-less process arguments', () => {
+  it('keeps exporter headers out of sandbox-less process arguments and deterministic across loads', () => {
     const exporters = JSON.stringify([
       { http: { url: 'https://traces.example.com', headers: { Authorization: 'tracing-key' } } },
     ]);
-    const servers = loadServers(configPath, { TRACING_EXPORTERS: exporters });
-    expect(servers.kbnTestServer.serverArgs.join(' ')).not.toContain('tracing-key');
-    expect(servers.kbnTestServer.env?.NIGHTSHIFT_TRACING_EXPORTERS).toBe(exporters);
-    expect(servers.kbnTestServer.serverArgs).toContain(
-      `--config=${join(__dirname, 'kibana.tracing.yml')}`
-    );
+    const first = loadServers(configPath, { TRACING_EXPORTERS: exporters });
+    const second = loadServers(configPath, { TRACING_EXPORTERS: exporters });
+    expect(first.kbnTestServer.serverArgs.join(' ')).not.toContain('tracing-key');
+    expect(first.kbnTestServer.serverArgs).toEqual(second.kbnTestServer.serverArgs);
+    const configPaths = getConfigPaths(first.kbnTestServer.serverArgs);
+    expect(configPaths).toHaveLength(1);
+    expect(parse(readFileSync(configPaths[0], 'utf8'))).toEqual({
+      'telemetry.tracing.exporters': exporters,
+    });
   });
 
   const knowledgeArgsFor = (env: Record<string, string> = {}) =>
-    loadServers(configPath, { SANDBOX_KIBANA_CONFIG, ...env }).kbnTestServer.serverArgs.filter(
+    loadServers(configPath, { ...SANDBOX_ENV, ...env }).kbnTestServer.serverArgs.filter(
       (arg: string) =>
         /nightshift_investigations\.(wiki|memory|decision_trees|learning)\./.test(arg)
     );
@@ -206,7 +262,7 @@ describe.each([
   it('fails fast when the connector set YAML is missing', () => {
     expect(() =>
       loadServers(configPath, {
-        SANDBOX_KIBANA_CONFIG,
+        ...SANDBOX_ENV,
         NIGHTSHIFT_CONNECTORS_KIBANA_CONFIG: '/missing.yml',
       })
     ).toThrow('NIGHTSHIFT_CONNECTORS_KIBANA_CONFIG references a missing file');

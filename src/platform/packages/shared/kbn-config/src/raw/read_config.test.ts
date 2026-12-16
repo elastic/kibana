@@ -200,7 +200,7 @@ describe('serverless environment variable expansion', () => {
 
   afterEach(() => {
     rmSync(tempDir, { recursive: true, force: true });
-    delete process.env.KBN_SERVERLESS_TEST_SECRET;
+    delete process.env.KBN_SERVERLESS_TEST_VAR;
   });
 
   const writeTempYaml = (name: string, content: string) => {
@@ -210,16 +210,16 @@ describe('serverless environment variable expansion', () => {
   };
 
   test('does not expand unset or set environment variables when serverless is enabled in yaml', () => {
-    process.env.KBN_SERVERLESS_TEST_SECRET = 'top-secret';
+    process.env.KBN_SERVERLESS_TEST_VAR = 'env-value';
     const file = writeTempYaml(
       'kibana.yml',
       [
         'serverless: es',
-        'xpack.cloud.serverless.project_name: "curl${IFS}oob"',
-        'elastic.apm.globalLabels:',
-        '  project_name: "pre-${KBN_SERVERLESS_TEST_SECRET}-post"',
+        'custom.label: "literal-${KBN_UNSET_VAR}"',
+        'nested.labels:',
+        '  name: "pre-${KBN_SERVERLESS_TEST_VAR}-post"',
         'nested_list:',
-        '  - label: "${IFS}"',
+        '  - label: "${KBN_UNSET_VAR}"',
         '    fallback: "${MISSING_VAR:default_val}"',
       ].join('\n')
     );
@@ -228,23 +228,17 @@ describe('serverless environment variable expansion', () => {
 
     expect(config).toEqual({
       serverless: 'es',
-      xpack: {
-        cloud: {
-          serverless: {
-            project_name: 'curl${IFS}oob',
-          },
-        },
+      custom: {
+        label: 'literal-${KBN_UNSET_VAR}',
       },
-      elastic: {
-        apm: {
-          globalLabels: {
-            project_name: 'pre-${KBN_SERVERLESS_TEST_SECRET}-post',
-          },
+      nested: {
+        labels: {
+          name: 'pre-${KBN_SERVERLESS_TEST_VAR}-post',
         },
       },
       nested_list: [
         {
-          label: '${IFS}',
+          label: '${KBN_UNSET_VAR}',
           fallback: '${MISSING_VAR:default_val}',
         },
       ],
@@ -252,41 +246,35 @@ describe('serverless environment variable expansion', () => {
   });
 
   test('does not expand environment variables when expandEnvVars is false', () => {
-    process.env.KBN_SERVERLESS_TEST_SECRET = 'top-secret';
+    process.env.KBN_SERVERLESS_TEST_VAR = 'env-value';
     const file = writeTempYaml(
       'kibana.yml',
       [
-        'xpack.cloud.serverless.project_name: "curl${IFS}oob"',
-        'elastic.apm.globalLabels:',
-        '  project_name: "${KBN_SERVERLESS_TEST_SECRET}"',
+        'custom.label: "literal-${KBN_UNSET_VAR}"',
+        'nested.labels:',
+        '  name: "${KBN_SERVERLESS_TEST_VAR}"',
       ].join('\n')
     );
 
     const config = getConfigFromFiles([file], { expandEnvVars: false });
 
     expect(config).toEqual({
-      xpack: {
-        cloud: {
-          serverless: {
-            project_name: 'curl${IFS}oob',
-          },
-        },
+      custom: {
+        label: 'literal-${KBN_UNSET_VAR}',
       },
-      elastic: {
-        apm: {
-          globalLabels: {
-            project_name: '${KBN_SERVERLESS_TEST_SECRET}',
-          },
+      nested: {
+        labels: {
+          name: '${KBN_SERVERLESS_TEST_VAR}',
         },
       },
     });
   });
 
   test('still expands environment variables when a later file sets serverless to false', () => {
-    process.env.KBN_SERVERLESS_TEST_SECRET = 'expanded-val';
+    process.env.KBN_SERVERLESS_TEST_VAR = 'expanded-val';
     const baseFile = writeTempYaml(
       'base.yml',
-      'serverless: es\nvalue: "${KBN_SERVERLESS_TEST_SECRET}"\n'
+      'serverless: es\nvalue: "${KBN_SERVERLESS_TEST_VAR}"\n'
     );
     const overrideFile = writeTempYaml('override.yml', 'serverless: false\n');
 
