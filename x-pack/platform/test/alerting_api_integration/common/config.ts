@@ -363,6 +363,10 @@ export function createTestConfig(name: string, options: CreateTestConfigOptions)
         useDedicatedTaskRunner,
         serverArgs: [
           ...xPackApiIntegrationTestsConfig.get('kbnTestServer.serverArgs'),
+          // Run with the setting ECH and serverless ship, overriding the x-pack functional base.
+          // The suite's supertest services send `x-elastic-internal-origin`, like the Kibana
+          // client does. See https://github.com/elastic/apps-dx/issues/308
+          '--server.restrictInternalApis=true',
           ...(options.publicBaseUrl ? ['--server.publicBaseUrl=https://localhost:5601'] : []),
           `--xpack.actions.allowedHosts=${JSON.stringify([
             'localhost',
