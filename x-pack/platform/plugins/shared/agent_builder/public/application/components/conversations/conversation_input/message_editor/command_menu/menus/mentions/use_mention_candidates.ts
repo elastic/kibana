@@ -35,7 +35,9 @@ const getConversationUserIds = (
   if (!conversation) {
     return [];
   }
-  const ids = [conversation.user.id];
+  const owner = conversation.parent_conversation?.user ?? conversation.user;
+  const ids = [owner.id];
+
   if (isPublic) {
     conversation.events?.forEach((event) => {
       if (

@@ -16,19 +16,23 @@ import { useSessionsStatus } from '../../../application/sessions_status_provider
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useRouteBreadcrumb } from '../../../breadcrumbs/use_route_breadcrumb';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
+import type { MobileFilters } from '../../../../common/mobile/mobile_filters';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useShareAction } from '../../../hooks/use_share_action';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useCreateAlertMenuItem } from '../../alerts/use_create_alert_menu_item';
 import { MobileApplicationPage } from './mobile_application_page';
 import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
+import { MobileNetworkTab } from '../mobile_network/mobile_network_tab';
 import { MobileOverview } from './mobile_overview';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
 import { useMobileReleases } from './release_health/use_mobile_releases';
 import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
-import { useMobileDiscoverHref } from './use_mobile_discover_href';
+import { useIsDiscoverLocalOnly, useMobileDiscoverHref } from './use_mobile_discover_href';
 import { useMobileKpis } from './use_mobile_kpis';
+import { useMobileKuery } from './use_mobile_kuery';
 import type { MobileKpisState } from './use_mobile_kpis';
 
 const historyReplace = jest.fn();
@@ -41,6 +45,7 @@ jest.mock('../../../hooks/use_applications_href', () => ({
   useApplicationsHref: () => '/app/digital_experience/?rangeFrom=now-7d&rangeTo=now',
 }));
 jest.mock('../../../hooks/use_application_links');
+jest.mock('../../../hooks/use_mobile_filters');
 jest.mock('../../../hooks/use_share_action');
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_query_param');
@@ -50,6 +55,7 @@ jest.mock('../../alerts/alerts_tab', () => ({
 }));
 jest.mock('./use_mobile_discover_href');
 jest.mock('./use_mobile_kpis');
+jest.mock('./use_mobile_kuery');
 jest.mock('../../../application/sessions_status_provider');
 jest.mock('../../../hooks/use_api_client');
 jest.mock('./release_health/use_mobile_releases');
@@ -61,6 +67,9 @@ jest.mock('./mobile_overview', () => ({
 }));
 jest.mock('../mobile_crashes/mobile_crashes_tab', () => ({
   MobileCrashesTab: jest.fn(() => <div data-test-subj="mobileCrashesTab" />),
+}));
+jest.mock('../mobile_network/mobile_network_tab', () => ({
+  MobileNetworkTab: jest.fn(() => <div data-test-subj="mobileNetworkTab" />),
 }));
 
 const OVERVIEW_PATH = '/shop-mobile?applicationType=mobile&source=otel';
@@ -85,10 +94,10 @@ const KPIS_STATE: MobileKpisState = {
     crashFreeSessions: { value: 1, previous: 1, delta: 0 },
     crashFreeUsers: { value: 1, previous: 1, delta: 0 },
     errorRate: { value: 0.25, previous: null, delta: null },
+    failedHttpRequests: { value: null, previous: null, delta: null },
+    requestLatency: { value: null, previous: null, delta: null },
     coldStart: { value: 1800, previous: 1500, delta: 300, count: 42, previousCount: 30 },
     warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
-    releases: [{ key: '1.0.0', count: 4 }],
-    osNames: [{ key: 'Android', count: 2 }],
     platforms: ['android', 'ios'],
     environments: ['production'],
   },
@@ -97,6 +106,16 @@ const KPIS_STATE: MobileKpisState = {
   error: undefined,
   refresh: jest.fn(),
 };
+
+const mockFilters = (filters: MobileFilters) =>
+  jest.mocked(useMobileFilters).mockReturnValue({
+    filters,
+    param: undefined,
+    setFilter: jest.fn(),
+    setFilters: jest.fn(),
+    clearFilters: jest.fn(),
+    hasActiveFilters: Object.keys(filters).length > 0,
+  });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -107,6 +126,8 @@ beforeEach(() => {
     networkHref: '/network-href',
     reportsHref: '/reports-href',
     frustrationHref: '/frustration-href',
+    versionsHref: '/versions-href',
+    versionErrorsHref: () => '/version-errors-href',
     crashesHref: '/crashes-href',
     alertsHref: '/alerts-href',
     scorecardReportHref: '/scorecard-href',
@@ -118,11 +139,13 @@ beforeEach(() => {
   jest
     .mocked(useEnvironment)
     .mockReturnValue({ environment: 'production', setEnvironment: jest.fn() });
-  jest.mocked(useQueryParam).mockImplementation((name) => ({
-    value: ({ osName: 'Android', release: '1.0.0' } as Record<string, string>)[name],
-    setValue: jest.fn(),
-  }));
+  jest.mocked(useQueryParam).mockReturnValue({ value: undefined, setValue: jest.fn() });
+  mockFilters({
+    os: [{ value: 'Android', exclude: false }],
+    release: [{ value: '1.0.0', exclude: false }],
+  });
   jest.mocked(useCreateAlertMenuItem).mockReturnValue(undefined);
+  jest.mocked(useMobileKuery).mockReturnValue({ kuery: undefined, setKuery: jest.fn() });
   jest.mocked(useSessionsStatus).mockReturnValue({} as ReturnType<typeof useSessionsStatus>);
 });
 
@@ -138,9 +161,16 @@ describe('MobileApplicationPage', () => {
     expect(useApplicationLinks).toHaveBeenCalledWith('shop-mobile', 'otel');
   });
 
-  it('has the Overview and Crashes tabs, and the selected one in the breadcrumb', () => {
+  it('lists the Overview, Crashes, Network and Alerts tabs in order, and the selected one in the breadcrumb (E1)', () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
 
+    const tabs = screen.getAllByTestId(/^digitalExperienceTab-/);
+    expect(tabs.map((tab) => tab.getAttribute('data-test-subj'))).toEqual([
+      'digitalExperienceTab-overview',
+      'digitalExperienceTab-crashes',
+      'digitalExperienceTab-network',
+      'digitalExperienceTab-alerts',
+    ]);
     expect(screen.getByTestId('digitalExperienceTab-overview')).toHaveAttribute(
       'href',
       '/overview-href'
@@ -149,7 +179,11 @@ describe('MobileApplicationPage', () => {
       'href',
       '/crashes-href'
     );
-    ['errors', 'network', 'sessions', 'reports'].forEach((tab) =>
+    expect(screen.getByTestId('digitalExperienceTab-network')).toHaveAttribute(
+      'href',
+      '/network-href'
+    );
+    ['errors', 'sessions', 'reports'].forEach((tab) =>
       expect(screen.queryByTestId(`digitalExperienceTab-${tab}`)).toBeNull()
     );
     expect(useRouteBreadcrumb).toHaveBeenCalledWith([
@@ -166,6 +200,83 @@ describe('MobileApplicationPage', () => {
     expect(discover).toHaveTextContent('Open in Discover');
     expect(discover).toHaveAttribute('href', DISCOVER_HREF);
     expect(useMobileDiscoverHref).toHaveBeenCalledWith('shop-mobile', 'overview');
+  });
+
+  it('says Open in Discover reads this cluster alone when remote clusters are selected', async () => {
+    jest.mocked(useIsDiscoverLocalOnly).mockReturnValue(true);
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="network" />);
+    await openAppMenuOverflow();
+
+    expect(screen.getByTestId('digitalExperienceMobileOpenInDiscover')).toHaveTextContent(
+      'Open in Discover (this cluster)'
+    );
+  });
+
+  it.each([
+    ['network', { network: [{ value: 'cell', exclude: false }] }],
+    ['country', { country: [{ value: 'ES', exclude: true }] }],
+  ])(
+    'says Discover filters events, not sessions, by the %s',
+    async (_name, filters: MobileFilters) => {
+      mockFilters(filters);
+      render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
+      await openAppMenuOverflow();
+
+      fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
+
+      expect(
+        await screen.findByText(
+          /Discover filters each event by its own network and country, while Overview and Crashes/
+        )
+      ).toBeInTheDocument();
+    }
+  );
+
+  it("says Discover lists the events without the tab's KQL query", async () => {
+    jest
+      .mocked(useMobileKuery)
+      .mockReturnValue({ kuery: 'device.model : "Pixel 8"', setKuery: jest.fn() });
+    mockFilters({ network: [{ value: 'cell', exclude: false }] });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
+    await openAppMenuOverflow();
+
+    fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
+
+    expect(
+      await screen.findByText(/Discover lists the events without the KQL query/)
+    ).toHaveTextContent(/Discover filters each event by its own network and country/);
+    expect(useMobileKuery).toHaveBeenLastCalledWith('overview');
+  });
+
+  it('has no Discover note on the Network tab, which filters each request as Discover does', async () => {
+    mockFilters({ network: [{ value: 'cell', exclude: false }] });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="network" />);
+    await openAppMenuOverflow();
+
+    fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
+
+    expect(screen.queryByText(/Discover filters each event/)).not.toBeInTheDocument();
+  });
+
+  it('has no KQL note on the Network tab, whose Discover link keeps its KQL query', async () => {
+    jest
+      .mocked(useMobileKuery)
+      .mockReturnValue({ kuery: 'attributes.url.path : "/api/search"', setKuery: jest.fn() });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="network" />);
+    await openAppMenuOverflow();
+
+    fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
+
+    expect(screen.queryByText(/without the KQL query/)).not.toBeInTheDocument();
+  });
+
+  it('has no Discover note without a network or country filter', async () => {
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
+    await openAppMenuOverflow();
+
+    fireEvent.mouseOver(screen.getByTestId('digitalExperienceMobileOpenInDiscover'));
+
+    expect(screen.queryByText(/Discover filters each event/)).not.toBeInTheDocument();
   });
 
   it('has no Open in Discover without access to Discover', () => {
@@ -190,7 +301,23 @@ describe('MobileApplicationPage', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['sessions', 'errors', 'network', 'reports'] as const)(
+  it('renders the Network tab, with the page KPIs and its breadcrumb', () => {
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="network" />);
+
+    expect(historyReplace).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('mobileOverview')).toBeNull();
+    expect(jest.mocked(MobileNetworkTab).mock.calls.at(-1)?.[0]).toEqual({
+      serviceName: 'shop-mobile',
+      kpisState: KPIS_STATE,
+    });
+    expect(useMobileDiscoverHref).toHaveBeenCalledWith('shop-mobile', 'network');
+    expect(useRouteBreadcrumb).toHaveBeenCalledWith([
+      { text: 'shop-mobile', href: '/overview-href' },
+      { text: 'Network' },
+    ]);
+  });
+
+  it.each(['sessions', 'errors', 'reports'] as const)(
     "replaces a web application's %s route with the Overview, without rendering it",
     (tab) => {
       render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
@@ -259,7 +386,7 @@ describe('MobileApplicationPage', () => {
     expect(useMobileAppStarts).not.toHaveBeenCalled();
   });
 
-  it.each(['overview', 'crashes'] as const)(
+  it.each(['overview', 'crashes', 'network'] as const)(
     'prefills the header Create alert with the crash-free sessions of the %s filters',
     (tab) => {
       render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
@@ -271,7 +398,50 @@ describe('MobileApplicationPage', () => {
         environment: 'production',
         osName: 'Android',
         release: '1.0.0',
+        hasUnsupportedFilters: false,
       });
+    }
+  );
+
+  it("prefills no OS for several, and says the rule leaves out the filters it can't apply", () => {
+    mockFilters({
+      os: [
+        { value: 'Android', exclude: false },
+        { value: 'iOS', exclude: false },
+      ],
+      country: [{ value: 'ES', exclude: false }],
+    });
+    render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);
+
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        osName: undefined,
+        release: undefined,
+        hasUnsupportedFilters: true,
+      })
+    );
+  });
+
+  it.each([
+    ['overview', undefined],
+    ['crashes', 'kind : "crash"'],
+  ] as const)(
+    "passes the %s rule the tab's own KQL query, which it leaves out: %s",
+    (tab, kuery) => {
+      jest.mocked(useMobileKuery).mockImplementation((queryTab) => ({
+        kuery: queryTab === 'crashes' ? 'kind : "crash"' : undefined,
+        setKuery: jest.fn(),
+      }));
+      render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
+
+      expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          osName: 'Android',
+          release: '1.0.0',
+          hasUnsupportedFilters: false,
+          kuery,
+        })
+      );
     }
   );
 

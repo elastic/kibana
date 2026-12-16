@@ -38,6 +38,7 @@ const sampleServiceAccountJson = (): string =>
 const DECODED_PLACEHOLDERS: Readonly<Record<string, () => string>> = {
   serviceAccountJson: sampleServiceAccountJson,
   accountKey: () => Buffer.from('contract-mock-accountKey').toString('base64'),
+  roleArn: () => 'arn:aws:iam::123456789012:role/contract-mock',
 };
 
 const placeholdersFor = (key: string): readonly string[] => [

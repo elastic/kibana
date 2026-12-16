@@ -11,9 +11,11 @@ import { v4 as generateUuid } from 'uuid';
 import {
   createSeededRandom,
   edotBrowser,
+  GEO_FIELD_NAMES,
   type BrowserProfileId,
   type EdotBrowserDocument,
   type EdotBrowserClientOptions,
+  type GeoFieldNames,
   type EdotBrowserEvent,
   type EdotBrowserExceptionTemplate,
   type EdotBrowserOutage,
@@ -139,6 +141,12 @@ export interface DigitalExperienceScenarioOpts {
    */
   geo: boolean;
   /**
+   * The names `geo` is written under: `ecs`, as an Elasticsearch ingest pipeline with GeoIP does
+   * (`attributes.client.geo.*`), or `otel`, as the `geoip` processor of an OTel Collector does
+   * (`resource.attributes.geo.*`).
+   */
+  geoFieldNames?: GeoFieldNames;
+  /**
    * Add what is far from the usual to the apps: URLs of thousands of characters, stack traces of
    * dozens of frames and one that is over 8,191 characters, errors with no type or no stack, more
    * than 100 distinct stack traces in one app, browsers that EDOT Browser can't identify, and
@@ -219,6 +227,7 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   includeRawAttribution: false,
   environments: false,
   geo: true,
+  geoFieldNames: 'ecs',
   edgeCases: false,
   backendSpans: false,
   replayRate: 0,
@@ -1604,6 +1613,18 @@ type BooleanOptKey =
   | 'frustration'
   | 'idleRequests';
 
+/** Parses `geoFieldNames`: `ecs` or `otel`, `ecs` when not given. */
+export const parseGeoFieldNames = (value: unknown): GeoFieldNames => {
+  if (value === undefined) {
+    return 'ecs';
+  }
+  const names = GEO_FIELD_NAMES.find((candidate) => candidate === value);
+  if (!names) {
+    throw new Error(`geoFieldNames must be one of: ${GEO_FIELD_NAMES.join(', ')}`);
+  }
+  return names;
+};
+
 /** Parses a boolean scenario option given as a boolean or a `true`/`false` string. */
 export const parseBooleanOption = (key: string, value: unknown, defaultValue: boolean): boolean => {
   if (value === undefined) {
@@ -1743,6 +1764,9 @@ export const parseDigitalExperienceScenarioOpts = (
     includeRawAttribution: parseBooleanOpt(opts, 'includeRawAttribution'),
     environments: parseBooleanOpt(opts, 'environments'),
     geo: parseBooleanOpt(opts, 'geo'),
+    ...(opts?.geoFieldNames === undefined
+      ? {}
+      : { geoFieldNames: parseGeoFieldNames(opts.geoFieldNames) }),
     edgeCases: parseBooleanOpt(opts, 'edgeCases'),
     backendSpans: parseBooleanOpt(opts, 'backendSpans'),
     replayRate: parseRate('replayRate', opts?.replayRate, DEFAULT_SCENARIO_OPTS.replayRate),
@@ -2127,6 +2151,7 @@ export const generateEdotBrowserSessions = (
     includeRawAttribution,
     environments: withEnvironments,
     geo: withGeo,
+    geoFieldNames,
     edgeCases: withEdgeCases,
     backendSpans: withBackendSpans,
     replayRate,
@@ -2347,7 +2372,7 @@ export const generateEdotBrowserSessions = (
             app.client(profile, {
               includeRawAttribution,
               ...(signIn ? {} : { user }),
-              ...(geo ? { geo } : {}),
+              ...(geo ? { geo, geoFieldNames } : {}),
               ...options,
             });
           // The visits of every session, in the tab each happened in: what replay records. A session

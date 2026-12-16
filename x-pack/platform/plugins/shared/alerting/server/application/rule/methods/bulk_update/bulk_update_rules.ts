@@ -46,7 +46,7 @@ import type {
   Pending,
   PreparedUpdate,
 } from './types';
-import { loadPending, prepareUpdate, updateTaskSchedules } from './utils';
+import { loadPending, prepareUpdate, reloadPending, updateTaskSchedules } from './utils';
 
 export async function bulkUpdateRules<Params extends RuleParams = never>(
   context: RulesClientContext,
@@ -327,7 +327,7 @@ async function writeWithRetry<Params extends RuleParams>({
     logger.debug(`bulkUpdateRules conflict, retrying ${attempt.conflicts.length} rule(s) ...`);
     await new Promise((resolve) => setTimeout(resolve, RetryForConflictsDelay));
     retries -= 1;
-    remaining = await loadPending(context, byId, attempt.conflicts, errors);
+    remaining = await reloadPending(context, byId, attempt.conflicts, errors);
   }
 
   return { successfulIds, errors };

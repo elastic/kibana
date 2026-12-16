@@ -1,5 +1,5 @@
 {
-  "sha1": "0511471702cd4b86e4afd8fb605a3ad9b71fc641",
+  "sha1": "9cc0752a74ea1167cdf61e7538cfc454164eb650",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -62,6 +62,34 @@
         "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_add_panel_flyout.spec.ts",
         "line": 75,
         "column": 71
+      }
+    },
+    {
+      "id": "c9db8fdd8899db4-58913cd77fe79e5",
+      "title": "Dashboard apply filters control selections wait for the Update button",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_apply_filters.spec.ts",
+        "line": 46,
+        "column": 23
+      }
+    },
+    {
+      "id": "c9db8fdd8899db4-43e55150b8de085",
+      "title": "Dashboard apply filters turning on auto-apply publishes staged selections",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/dashboard/test/scout/ui/parallel_tests/dashboard_apply_filters.spec.ts",
+        "line": 80,
+        "column": 22
       }
     },
     {

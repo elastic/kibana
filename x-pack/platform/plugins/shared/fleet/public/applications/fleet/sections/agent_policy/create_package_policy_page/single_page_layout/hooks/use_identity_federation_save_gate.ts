@@ -74,9 +74,13 @@ export const useIdentityFederationSaveGate = ({
       ? selectedProvider
       : undefined;
   const [identityFederationReady, onIdentityFederationReadyChange] = useState(false);
-  // Stack-update template details wait here until the policy saves (see recorded_iac_template).
-  // Only a render for the current identity and inputs is kept, and leaving that selection drops
-  // it: a late render for another launch, or an update the user abandoned, is never written.
+  // Template details of a stack update the stack cannot report back wait here until the policy
+  // saves (see recorded_iac_template): Save is then the one writer, as manual Create is for a
+  // new identity. Only a render for the current identity and inputs is kept, and leaving that
+  // selection drops it: a late render for another launch, or an update the user abandoned, is
+  // never written by this page. An update launched with a callback record is handed to no page:
+  // the stack's own report records the template on the identity, whether or not the edit is
+  // saved, so the identity then grants what the stack grants even if no saved policy uses it yet.
   const integrationsKey =
     identityFederationProvider && packageInfo
       ? JSON.stringify(getIdentityFederationIntegrations(packageInfo.name, packagePolicy.inputs))
@@ -169,6 +173,7 @@ export const useIdentityFederationSaveGate = ({
         onReadyChange: onIdentityFederationReadyChange,
         onIacTemplateRecorded,
         onCallbackWaitingChange,
+        isCallbackWaiting: isInputToggleLocked,
         hasNoEnabledInputs,
         // Save is not held on the check for this selection, so a failed check is a notice.
         isIacUpdateOptional: isLoadedSelection,
@@ -180,6 +185,7 @@ export const useIdentityFederationSaveGate = ({
     [
       identityFederationProvider,
       onIacTemplateRecorded,
+      isInputToggleLocked,
       hasNoEnabledInputs,
       isLoadedSelection,
       newIdentityLaunch,
