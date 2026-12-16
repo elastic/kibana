@@ -46,7 +46,7 @@ const huntReportCompletedInputSchema = lazySchema(() =>
   z.strictObject({
     event: z.literal('hunt_report_completed'),
     closed_clean: flagInput(
-      'Whether a run with no confirmed hit closed the Investigation: as benign, or as `other` for a `retired_incomplete` run. That run is true too, although part of the report was never searched or it left matches that nothing ties to the report (`unlinked_matches`)'
+      'Whether a run with no confirmed hit closed the Investigation: as benign, or as `other` for a `retired_incomplete` run. That run is true too, although part of the report was never searched. False when a retired run flagged matches that nothing ties to the report for review (`unlinked_matches`): the Investigation stays open with an Analyst recommendation'
     ),
     coverage_kis_skipped: countInput('Coverage knowledge items packaging did not write'),
     coverage_kis_written: countInput(

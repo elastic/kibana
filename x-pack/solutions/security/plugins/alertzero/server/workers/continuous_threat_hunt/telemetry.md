@@ -36,7 +36,7 @@ The items are the selected threat reports: `candidates_found` is the reports sel
 | Workflow | Close | `close_reason` |
 |---|---|---|
 | Packaging | A settled run with no confirmed hits (`success`) | `benign` |
-| Packaging | A retired run with no confirmed hits (`retired_incomplete`), closed although part of the report was never searched or it left matches that nothing ties to the report | `other` |
+| Packaging | A retired run with no confirmed hits (`retired_incomplete`), closed although part of the report was never searched. A retired run that flagged matches for review is not closed here: its Analyst recommendation keeps the Investigation open, and the Proposal gate closes it | `other` |
 | Proposal gate | Every Proposal of the Investigation settled | `resolved` |
 
 Every gate of an Investigation runs `close_if_settled` once its own Proposal settles, so only the gate whose close changed `status` reports.
@@ -61,7 +61,7 @@ Emitted by Hunt packaging for one threat report, once packaging has run.
 | `has_confirmed_hit` | boolean | yes | Whether the hunt cleared the confirmed-hit bar. A Behavior Hunt match that nothing ties to the report does not clear it and is counted in `unlinked_matches` |
 | `tier2_invoked` | boolean | no | Whether the hunt ran Tier 2 (behavioral queries). Absent when the Worker did not pass it |
 | `package_status` | keyword | yes | Packaging's own status: `success` or `run_incomplete` |
-| `closed_clean` | boolean | yes | Whether a run with no confirmed hit closed the Investigation: as benign, or as `other` for `retired_incomplete`. That run is true too, although part of the report was never searched or it left matches that nothing ties to the report |
+| `closed_clean` | boolean | yes | Whether a run with no confirmed hit closed the Investigation: as benign, or as `other` for `retired_incomplete`. That run is true too, although part of the report was never searched. False when a retired run flagged matches that nothing ties to the report for review (`unlinked_matches`): the Investigation stays open with an Analyst recommendation |
 | `proposals_prepared` | long | yes | Proposals packaging prepared and launched a gate for |
 | `proposals_dispatch_failed` | long | yes | Proposal gates that failed to launch |
 | `mint_suppression` | keyword | yes | Why packaging held back its Proposals: `none`, `existing_proposals` or `check_failed` |
