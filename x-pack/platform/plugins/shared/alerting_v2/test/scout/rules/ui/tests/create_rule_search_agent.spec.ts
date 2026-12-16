@@ -5,21 +5,19 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
 import { getPlaywrightTagsFor } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { UNIFIED_RULE_CREATION_FEATURE_FLAG } from '../../../../../common/feature_flags';
 import {
   agentChatTest as test,
-  buildCreateRuleData,
+  deleteSeededRule,
   mockAgentAnswer,
   mockTitleGeneration,
+  seedRule,
 } from '../fixtures';
 
 const REQUEST = 'Alert me when the CPU of any host stays above 90 percent';
-// The header "Create rule" button only renders once the list has rules: the empty state shows the
-// create options inline instead of in the flyout.
-const existingRuleId = randomUUID();
+let existingRuleId: string;
 
 const setUnifiedRuleCreationFlag = (
   apiServices: { core: { settings: (overrides: Record<string, unknown>) => Promise<void> } },
@@ -45,17 +43,7 @@ test.describe(
   },
   () => {
     test.beforeAll(async ({ apiServices }) => {
-      const { items, errors } = await apiServices.alertingV2.rules.bulkCreate({
-        items: [
-          buildCreateRuleData({
-            id: existingRuleId,
-            enabled: false,
-            metadata: { name: `Create rule search rule ${existingRuleId}` },
-          }),
-        ],
-      });
-      expect(errors).toStrictEqual([]);
-      expect(items).toHaveLength(1);
+      existingRuleId = await seedRule(apiServices, 'Create rule search rule');
     });
 
     test.beforeEach(async ({ apiServices, browserAuth, pageObjects }) => {
@@ -70,8 +58,7 @@ test.describe(
     });
 
     test.afterAll(async ({ apiServices }) => {
-      const { errors } = await apiServices.alertingV2.rules.bulkDelete({ ids: [existingRuleId] });
-      expect(errors.filter(({ error }) => error.code !== 'RULE_NOT_FOUND')).toStrictEqual([]);
+      await deleteSeededRule(apiServices, existingRuleId);
     });
 
     test('is not shown while the unified rule creation flag is off', async ({

@@ -50,6 +50,7 @@ plugins:
     - esql_views
     - event_annotation_listing
     - exploratory_view
+    - features
     - files_management
     - fleet
     - flyoutSystemExamples
@@ -120,6 +121,7 @@ plugins:
     - synthetics
     - task_manager
     - telemetry
+    - telemetry_collection_xpack
     - transform
     - triggers_actions_ui
     - unified_search

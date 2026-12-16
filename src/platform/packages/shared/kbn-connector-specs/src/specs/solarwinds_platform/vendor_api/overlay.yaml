@@ -1,0 +1,47 @@
+overlay: 1.0.0
+info:
+  title: SolarWinds Information Service corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?@.url == 'https://localhost:17774/SolarWinds/InformationService/v3/Json']
+    description: >-
+      SWIS is self-hosted: each SolarWinds Platform server serves it on its own host, on port 17774
+      (https://solarwinds.github.io/OrionSDK/docs/rest/), which the connector takes from its config.
+      The spec names localhost.
+    update:
+      url: https://{host}/SolarWinds/InformationService/v3/Json
+      variables:
+        host:
+          default: localhost:17774
+
+  - target: $.paths['/Invoke/Orion.AlertActive/Acknowledge'].post.requestBody.content['application/json'].schema
+    description: >-
+      The spec gives the verb's arguments as an object named after them, but SWIS takes verb
+      arguments as a JSON array, by position: "When calling SWIS verbs with REST API, you need to
+      provide the arguments as a JSON array. Verb arguments are positional, not named."
+      (https://solarwinds.github.io/OrionSDK/docs/rest/). The connector sends [alertObjectIds, notes],
+      which a SolarWinds Platform trial server accepted (#295471). Removed here and added back below,
+      since an update would merge with the $ref.
+    remove: true
+
+  - target: $.paths['/Invoke/Orion.AlertActive/Acknowledge'].post.requestBody.content['application/json']
+    description: The positional arguments, alertObjectIds then notes, as the spec's object names them.
+    update:
+      schema:
+        type: array
+        minItems: 2
+        maxItems: 2
+        items:
+          oneOf:
+            - type: array
+              items:
+                type: number
+            - type: string
+
+  - target: $.paths['/{uri}'].*.parameters[?@.name == 'uri']
+    description: >-
+      The uri is a swis:// URI, such as swis://orion.example.com/Orion/Orion.Nodes/NodeID=6, sent
+      unencoded after the base path (https://solarwinds.github.io/OrionSDK/docs/rest/, Read Request),
+      so it spans several path segments.
+    update:
+      x-ms-skip-url-encoding: true

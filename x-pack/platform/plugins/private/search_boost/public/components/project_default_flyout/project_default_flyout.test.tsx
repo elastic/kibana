@@ -294,6 +294,31 @@ describe('ProjectDefaultFlyout', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('selects the profile it creates and returns focus to "Create profile"', async () => {
+    let resolveCreation: (profileName: string) => void = () => {};
+    const onCreateProfile = jest.fn(
+      () => new Promise<string | undefined>((resolve) => (resolveCreation = resolve))
+    );
+    const props = { ...defaultProps, onCreateProfile };
+    const { rerender } = render(<ProjectDefaultFlyout {...props} />);
+
+    await userEvent.click(screen.getByTestId('searchBoostProjectDefaultCreateProfile'));
+    // The new profile is listed by the time the profile form closes.
+    rerender(
+      <ProjectDefaultFlyout
+        {...props}
+        profiles={[...profiles, indicesProfile('catalog-slow', false)]}
+      />
+    );
+    await act(async () => resolveCreation('catalog-slow'));
+
+    expect(screen.getByRole('radio', { name: 'Custom boost profile' })).toBeChecked();
+    expect(screen.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
+      'catalog-slow'
+    );
+    expect(screen.getByTestId('searchBoostProjectDefaultCreateProfile')).toHaveFocus();
+  });
+
   it('hides the applies to footer without its data', () => {
     renderFlyout();
 
@@ -331,5 +356,18 @@ describe('ProjectDefaultFlyout', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Last 1 day/ }));
 
     expect(screen.queryByTestId('searchBoostTimeline-period-standard')).not.toBeInTheDocument();
+  });
+
+  it('keeps the timeline of the last profile that could be saved while no custom profile is selected', async () => {
+    renderFlyout({
+      ...dataStreamsProps,
+      matches: matches('logs-nginx', 'metrics-system'),
+      storageSizeInBytes: GIB,
+    });
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Custom boost profile' }));
+
+    expect(screen.getByTestId('searchBoostProjectDefaultSave')).toBeDisabled();
+    expect(screen.getByTestId('searchBoostTimeline-period-standard')).toBeInTheDocument();
   });
 });
