@@ -94,8 +94,6 @@ import type { AlertStatusChangedV1Payload } from '../../common/workflows/trigger
 import { ALERT_STATUS_CHANGED_EVENT_TYPE } from '../lib/workflow_extensions/events';
 import { translations } from '../constants/translations';
 
-const FALLBACK_RETRY_INTERVAL = '5m';
-
 /**
  * The severity of an alert as the alerts client built it for this run, or null when the rule type
  * sets none or the alert has no built document (rule types on the legacy alerts client).
@@ -903,15 +901,16 @@ export class TaskRunner<
       const {
         params: { alertId: ruleId },
         startedAt,
+        runAt,
         schedule: taskSchedule,
       } = this.taskInstance;
 
       let nextRun: string | null = null;
       if (isOk(schedule)) {
-        nextRun = getNextRuleRun({ startDate: startedAt, schedule: schedule.value });
+        nextRun = getNextRuleRun({ startDate: startedAt, runAt, schedule: schedule.value });
       } else if (taskSchedule) {
         // the rule could not be loaded, fall back to the schedule stored on the task
-        nextRun = getNextRuleRun({ startDate: startedAt, schedule: taskSchedule });
+        nextRun = getNextRuleRun({ startDate: startedAt, runAt, schedule: taskSchedule });
       }
 
       const { executionStatus, executionMetrics, lastRun, outcome } = processRunResults({
@@ -1114,11 +1113,11 @@ export class TaskRunner<
         originalState,
         persistedAlertsState: this.persistedAlertsState,
       }),
-      schedule: getSchedule({
+      ...getSchedule({
         schedule,
+        taskSchedule,
         ruleId,
         spaceId,
-        retryInterval: taskSchedule?.interval ?? FALLBACK_RETRY_INTERVAL,
         logger: this.logger,
       }),
       ...getTaskRunError({
@@ -1146,6 +1145,7 @@ export class TaskRunner<
       params: { alertId: ruleId, consumer },
       schedule: taskSchedule,
       startedAt,
+      runAt,
     } = this.taskInstance;
 
     if (consumer && !this.ruleConsumer) {
@@ -1167,7 +1167,7 @@ export class TaskRunner<
 
     let nextRun: string | null = null;
     if (taskSchedule) {
-      nextRun = getNextRuleRun({ startDate: startedAt, schedule: taskSchedule });
+      nextRun = getNextRuleRun({ startDate: startedAt, runAt, schedule: taskSchedule });
     }
 
     const outcomeMsg = [

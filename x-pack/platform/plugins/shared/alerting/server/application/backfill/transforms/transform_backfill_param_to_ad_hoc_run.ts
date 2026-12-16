@@ -6,6 +6,7 @@
  */
 
 import { isString } from 'lodash';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
 import { decodeStoredApiKey, getUiamApiKeyId } from '@kbn/task-manager-plugin/server';
 import type { DenormalizedAction } from '../../../rules_client';
 import type { AdHocRunSO } from '../../../data/ad_hoc_run/types';
@@ -26,7 +27,13 @@ export const transformBackfillParamToAdHocRun = (
   actions: DenormalizedAction[],
   spaceId: string
 ): TransformBackfillResult => {
-  const { schedule, truncated } = calculateSchedule(rule.schedule, param.ranges);
+  // getBackfillRuleError rejects rrule rules before we get here, backfill doesn't support them yet
+  if (!isIntervalSchedule(rule.schedule)) {
+    throw new Error(`Rule ${rule.id} has an rrule schedule, which backfill doesn't support yet`);
+  }
+
+  const { interval } = rule.schedule;
+  const { schedule, truncated } = calculateSchedule(interval, param.ranges);
   const shouldRunActions = param.runActions !== undefined ? param.runActions : true;
   const uiamApiKeyId = getUiamApiKeyId(rule.uiamApiKey);
   const start = param.ranges[0].start;
@@ -55,9 +62,7 @@ export const transformBackfillParamToAdHocRun = (
       ...(uiamApiKeyId ? { uiamApiKeyId } : {}),
       ...(rule.uiamApiKey && rule.uiamApiKeyExternal === true ? { uiamApiKeyExternal: true } : {}),
       createdAt: new Date().toISOString(),
-      // Display metadata only, returned in backfill API responses. Taken from the first
-      // scheduled run so rrule rules report the real gap between occurrences.
-      duration: schedule[0]?.interval ?? '',
+      duration: interval,
       enabled: true,
       end,
       initiator: param.initiator ?? backfillInitiator.USER,

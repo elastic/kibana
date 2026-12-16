@@ -20,9 +20,12 @@ import { parseDuration } from '../../common';
  */
 export const getNextRuleRun = ({
   startDate = null,
+  runAt = null,
   schedule,
 }: {
   startDate?: Date | null;
+  // When the run was scheduled for, rrule schedules count from it like Task Manager does
+  runAt?: Date | null;
   schedule: RuleSchedule;
 }): string => {
   if (isIntervalSchedule(schedule)) {
@@ -34,9 +37,19 @@ export const getNextRuleRun = ({
   if (isRruleSchedule(schedule)) {
     // Use the same logic as Task Manager so nextRun matches when the task really runs:
     // the first run when the rule is enabled, then the next one after each run.
-    const nextRun = startDate
-      ? new Date(calculateNextRunAtFromSchedule({ schedule, startDate }))
-      : getFirstRunAtFromSchedule(schedule);
+    // Like Task Manager, count from runAt and skip it, so an early run doesn't pick the
+    // occurrence it just ran. Task Manager counts from startedAt for very late runs instead.
+    if (!startDate) {
+      return getFirstRunAtFromSchedule(schedule).toISOString();
+    }
+
+    const nextRun = new Date(
+      calculateNextRunAtFromSchedule({
+        schedule,
+        startDate: runAt ?? startDate,
+        previousRunAt: runAt ?? undefined,
+      })
+    );
 
     return nextRun.toISOString();
   }

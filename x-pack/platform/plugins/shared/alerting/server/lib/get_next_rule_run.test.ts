@@ -127,6 +127,39 @@ describe('getNextRuleRun', () => {
         jest.useFakeTimers().setSystemTime(endOfRun);
         expect(getNextRuleRun({ startDate, schedule })).toBe('2026-01-02T00:00:00.000Z');
       });
+
+      it('counts from runAt rather than the start date, like Task Manager', () => {
+        const schedule: RuleSchedule = {
+          rrule: { freq: Frequency.HOURLY, interval: 6, tzid: 'UTC' },
+        };
+        // Scheduled at midnight, picked up 30 seconds late
+        const lateStart = new Date(startDate.getTime() + 30_000);
+
+        jest.useFakeTimers().setSystemTime(new Date(lateStart.getTime() + 5000));
+        expect(getNextRuleRun({ startDate: lateStart, runAt: startDate, schedule })).toBe(
+          '2026-01-01T06:00:00.000Z'
+        );
+      });
+
+      it('skips the occurrence an early run was scheduled for', () => {
+        const schedule: RuleSchedule = {
+          rrule: {
+            freq: Frequency.DAILY,
+            interval: 1,
+            tzid: 'UTC',
+            dtstart: '2026-01-01T00:00:00.000Z',
+            byhour: [0],
+            byminute: [0],
+          },
+        };
+        // Scheduled at midnight, picked up 2 seconds early and done before midnight
+        const earlyStart = new Date(startDate.getTime() - 2000);
+
+        jest.useFakeTimers().setSystemTime(new Date(startDate.getTime() - 1000));
+        expect(getNextRuleRun({ startDate: earlyStart, runAt: startDate, schedule })).toBe(
+          '2026-01-02T00:00:00.000Z'
+        );
+      });
     });
   });
 

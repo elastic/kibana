@@ -78,6 +78,8 @@ export async function cloneRule<Params extends RuleParams = never>(
   }
 
   let validationPayload: ValidateScheduleLimitResult = null;
+  // TODO: rrule schedules are not counted towards the schedule limit yet, see
+  // https://github.com/elastic/kibana-team/issues/2683
   if (ruleSavedObject.attributes.enabled) {
     validationPayload = await validateScheduleLimit({
       context,
