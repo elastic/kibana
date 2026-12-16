@@ -137,11 +137,26 @@ const countByLevel = (levels: Record<string, string>): Record<string, number> =>
     {}
   );
 
-const readEntities = async (esClient: EsClient, type: EntityType): Promise<EntitySet> => {
+const readEntities = async (
+  esClient: EsClient,
+  type: EntityType,
+  window: { fromDateISO: string; toDateISO: string } = DUAL_PROCESS_WINDOW
+): Promise<EntitySet> => {
   await esClient.indices.refresh({ index: LATEST_ALIAS });
   const response = await esClient.search<Record<string, unknown>>({
     index: LATEST_ALIAS,
-    query: { term: { 'entity.EngineMetadata.Type': type } },
+    query: {
+      bool: {
+        filter: [
+          { term: { 'entity.EngineMetadata.Type': type } },
+          {
+            range: {
+              'entity.lifecycle.last_seen': { gte: window.fromDateISO, lte: window.toDateISO },
+            },
+          },
+        ],
+      },
+    },
     size: 1000,
   });
   return new Map(
@@ -501,7 +516,9 @@ apiTest.describe('Entity Store dual-process union equivalence', { tag: ENTITY_ST
       await setDualProcess(apiClient, apiServices, esClient, false);
       await install(apiClient, false);
       await extract(apiClient, 'user', undefined, RUN_ORDER_WINDOW);
-      expect((await readEntities(esClient, 'user')).get(RUN_ORDER_USER_ID)).toMatchObject({
+      expect(
+        (await readEntities(esClient, 'user', RUN_ORDER_WINDOW)).get(RUN_ORDER_USER_ID)
+      ).toMatchObject({
         entity: {
           name: RUN_ORDER_ASSET.name,
           lifecycle: {
@@ -517,7 +534,9 @@ apiTest.describe('Entity Store dual-process union equivalence', { tag: ENTITY_ST
       await install(apiClient, true);
       await extract(apiClient, 'user', 'priority', RUN_ORDER_WINDOW);
       await extract(apiClient, 'user', 'nonPriority', RUN_ORDER_WINDOW);
-      expect((await readEntities(esClient, 'user')).get(RUN_ORDER_USER_ID)).toMatchObject({
+      expect(
+        (await readEntities(esClient, 'user', RUN_ORDER_WINDOW)).get(RUN_ORDER_USER_ID)
+      ).toMatchObject({
         entity: {
           name: RUN_ORDER_ACTIVITY.name,
           lifecycle: {
