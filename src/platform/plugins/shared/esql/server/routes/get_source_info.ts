@@ -26,7 +26,7 @@ import { routeSecurity } from './route_security';
 import {
   ES_TIMESTAMP_FIELD_NAME,
   getTimeFieldLookup,
-  isTimeRole,
+  hasTimestampTimeColumn,
   resolveTimeFieldOfSources,
 } from './time_field';
 
@@ -79,11 +79,6 @@ const toSourceInfoColumns = (columns: ESQLColumn[]) =>
     ...(original_types?.length ? { originalTypes: original_types } : {}),
     ...(_meta !== undefined ? { columnMeta: _meta } : {}),
   }));
-
-const getTimeFieldOfSchema = (columns: ESQLColumn[]): string | null => {
-  const timestamp = columns.find(({ name }) => name === ES_TIMESTAMP_FIELD_NAME);
-  return isTimeRole(timestamp?._meta?.role) ? ES_TIMESTAMP_FIELD_NAME : null;
-};
 
 /**
  * What a client can ask for next to the schema of a query, so that it needs one request: the fields
@@ -139,7 +134,8 @@ const startSourceLookups = ({
         lookup.timeField ??
         (timeFieldOfSources
           ? ((await timeFieldOfSources) ?? null)
-          : datasetColumns && getTimeFieldOfSchema(datasetColumns));
+          : datasetColumns &&
+            (hasTimestampTimeColumn(datasetColumns) ? ES_TIMESTAMP_FIELD_NAME : null));
 
       return {
         ...(includeTimeField && timeField !== undefined && { timeField }),

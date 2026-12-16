@@ -12,6 +12,8 @@ import { registerGetTimeFieldRoute } from './get_timefield';
 import { TIMEFIELD_ROUTE } from '@kbn/esql-types';
 
 jest.mock('@kbn/esql-utils', () => ({
+  getColumnsFromDescribeResponse:
+    jest.requireActual('@kbn/esql-utils').getColumnsFromDescribeResponse,
   getIndexPatternFromESQLQuery: jest.fn().mockReturnValue('logs-*'),
   getProjectRoutingFromEsqlQuery: jest.fn().mockReturnValue(undefined),
   parseTimeFieldFromESQLQuery: jest.fn().mockReturnValue(undefined),

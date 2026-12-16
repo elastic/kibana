@@ -8,13 +8,19 @@
  */
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
+import type { ESQLColumn, ESQLSearchResponse } from '@kbn/es-types';
 import {
+  getColumnsFromDescribeResponse,
   getIndexPatternFromESQLQuery,
   getProjectRoutingFromEsqlQuery,
   parseTimeFieldFromESQLQuery,
 } from '@kbn/esql-utils';
 import { Parser, isSubQuery, synth } from '@elastic/esql';
-import { getNamedSubqueries, getReferencedNamedSubqueries } from '@kbn/esql-language';
+import {
+  DESCRIBE_COLUMNS,
+  getNamedSubqueries,
+  getReferencedNamedSubqueries,
+} from '@kbn/esql-language';
 import { getErrorStatusCode } from '../metrics';
 
 export const ES_TIMESTAMP_FIELD_NAME = '@timestamp';
@@ -33,7 +39,13 @@ const isUnresolved = (error: unknown): boolean =>
  * Whether a column with this `DESCRIBE` role is a time field. `mixed`: the indices of a pattern disagree
  * on the role of the column, e.g. a date in most of them. A pattern with one such index keeps its time field.
  */
-export const isTimeRole = (role: unknown): boolean => role === 'time' || role === 'mixed';
+const isTimeRole = (role: unknown): boolean => role === 'time' || role === 'mixed';
+
+/** Whether the described columns have `@timestamp` as a time column. */
+export const hasTimestampTimeColumn = (columns: ESQLColumn[]): boolean => {
+  const timestamp = columns.find(({ name }) => name === ES_TIMESTAMP_FIELD_NAME);
+  return isTimeRole(timestamp?._meta?.[DESCRIBE_COLUMNS.role]);
+};
 
 /**
  * Whether the sources have a `@timestamp` time column, asked as
@@ -55,13 +67,11 @@ const describeHasTimeField = async ({
   logger: Logger;
 }): Promise<boolean> => {
   try {
-    const { columns = [], values = [] } = await client.esql.query({
+    const response = (await client.esql.query({
       query: `SET unmapped_fields = "nullify"; ${synth.cmd`FROM ${sourceName}`} | KEEP ${ES_TIMESTAMP_FIELD_NAME} | DESCRIBE`,
       ...(projectRouting ? { project_routing: projectRouting } : {}),
-    });
-    const names = columns.map(({ name }) => name);
-    const row = values.find((value) => value[names.indexOf('name')] === ES_TIMESTAMP_FIELD_NAME);
-    return isTimeRole(row?.[names.indexOf('role')]);
+    })) as unknown as ESQLSearchResponse;
+    return hasTimestampTimeColumn(getColumnsFromDescribeResponse(response));
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (isUnresolved(error)) {

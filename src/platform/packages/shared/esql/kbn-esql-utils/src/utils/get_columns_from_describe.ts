@@ -8,6 +8,7 @@
  */
 
 import type { ESQLColumn, ESQLSearchResponse } from '@kbn/es-types';
+import { DESCRIBE_COLUMNS } from '@kbn/esql-language';
 
 /**
  * Reads the response of `<query> | DESCRIBE`, which has one row per column of the query, as the columns
@@ -21,10 +22,10 @@ export const getColumnsFromDescribeResponse = ({
 
   return values.map((row) => {
     const {
-      name,
-      type,
-      original_types: originalTypes,
-      suggested_cast: suggestedCast,
+      [DESCRIBE_COLUMNS.name]: name,
+      [DESCRIBE_COLUMNS.type]: type,
+      [DESCRIBE_COLUMNS.originalTypes]: originalTypes,
+      [DESCRIBE_COLUMNS.suggestedCast]: suggestedCast,
       ...rest
     } = Object.fromEntries(keys.map((key, index) => [key, row[index]]));
     const meta = Object.fromEntries(Object.entries(rest).filter(([, value]) => value != null));
