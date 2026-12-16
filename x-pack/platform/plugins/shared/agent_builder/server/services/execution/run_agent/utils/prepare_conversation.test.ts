@@ -897,8 +897,7 @@ describe('prepareConversation', () => {
           type: 'text',
         });
         expect(input.attachment_context).toContain('source="parent_conversation"');
-        expect(input.attachment_context).toContain('get_parent_attachment(attachment_id)');
-        expect(input.attachment_context).not.toContain('attachment_read');
+        expect(input.attachment_context).toContain('are read-only');
         expect(result.attachmentTypes).toEqual([
           { type: 'text', description: 'A text attachment type' },
         ]);

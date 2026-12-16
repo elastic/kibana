@@ -168,7 +168,7 @@ describe('formatAttachmentsMetadata', () => {
     expect(result).toContain('&amp;');
   });
 
-  it("marks a thread's parent attachments and points at the parent read tool", () => {
+  it("marks a thread's parent attachments as read-only", () => {
     const attachment = makeVersionedAttachment('parent-1', 'text', { description: 'Notes' });
 
     const result = formatAttachmentsMetadata(
@@ -178,8 +178,8 @@ describe('formatAttachmentsMetadata', () => {
     );
 
     expect(result).toContain('<attachments count="1" source="parent_conversation">');
-    expect(result).toContain('get_parent_attachment(attachment_id)');
-    expect(result).not.toContain('attachment_read');
+    expect(result).toContain('belong to the parent conversation and are read-only');
+    expect(result).toContain('attachment_read(attachment_id)');
     expect(result).toContain('attachment_id="parent-1"');
   });
 });

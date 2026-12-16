@@ -63,10 +63,22 @@ describe('createParentAttachmentsView', () => {
     expect(view.getActive().map(({ id }) => id)).toEqual(['a-1']);
   });
 
+  it('diffs two versions', () => {
+    const view = createParentAttachmentsView([attachment()], { getTypeDefinition });
+
+    expect(view.getDiff('a-1', 1, 2)).toMatchObject({ change_type: 'update' });
+    expect(view.getDiff('missing', 1, 2)).toBeUndefined();
+  });
+
   it('exposes no way to write', () => {
     const view = createParentAttachmentsView([attachment()], { getTypeDefinition });
 
-    expect(Object.keys(view).sort()).toEqual(['get', 'getActive', 'getAttachmentRecord']);
+    expect(Object.keys(view).sort()).toEqual([
+      'get',
+      'getActive',
+      'getAttachmentRecord',
+      'getDiff',
+    ]);
   });
 
   it('does not share state with the attachments it was built from', () => {

@@ -226,3 +226,32 @@ describe('selectTools attachment bound tools', () => {
     expect(ids(result.staticTools)).not.toContain('text.type_tool');
   });
 });
+
+describe('selectTools on a thread', () => {
+  it("gives the attachment tools a thread's parent attachments", async () => {
+    const parentAttachments = {
+      get: jest.fn(),
+      getAttachmentRecord: jest.fn(),
+      getActive: jest.fn(),
+      getDiff: jest.fn(),
+    };
+
+    const toolProvider = createToolProviderMock();
+    toolProvider.list.mockResolvedValue([]);
+
+    await selectTools({
+      request: httpServerMock.createKibanaRequest(),
+      toolProvider,
+      agentConfiguration: { tools: [], enable_elastic_capabilities: false } as AgentConfiguration,
+      capabilities: { attachmentTools: true, apiTools: true, bashTool: true },
+      attachmentsService: createAttachmentsService(),
+      parentAttachments,
+      spaceId: 'default',
+      runner: createScopedRunnerMock(),
+    });
+
+    expect(createAttachmentTools).toHaveBeenLastCalledWith(
+      expect.objectContaining({ parentAttachments })
+    );
+  });
+});

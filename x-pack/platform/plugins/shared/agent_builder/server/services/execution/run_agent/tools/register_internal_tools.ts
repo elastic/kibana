@@ -31,8 +31,6 @@ import { createBashTool } from './bash';
 import { createRecallTool } from './recall';
 import { createRememberTool } from './remember';
 import { createForgetTool } from './forget';
-import { createListParentAttachmentsTool } from './list_parent_attachments';
-import { createGetParentAttachmentTool } from './get_parent_attachment';
 import {
   createDiscoverApisTool,
   createDescribeApiTool,
@@ -72,7 +70,7 @@ export interface RegisterInternalToolsParams {
    * creations, and `remember` saves memories against it.
    */
   parentConversationId?: string;
-  /** Whether the run is on a thread: it cannot spawn sub-agents and gets the parent attachment tools. */
+  /** Whether the run is on a thread, which cannot spawn sub-agents. */
   isThread?: boolean;
   /** Round-local persistent sub-agent tracker. */
   subagentTracker: SubagentTracker;
@@ -139,10 +137,6 @@ export const registerInternalTools = async ({
     parentExecutionId,
     conversationAccess,
     contextEngine,
-    parentAttachments,
-    attachments: attachmentsService,
-    request,
-    spaceId,
   } = context;
 
   // Sub-agent spawning is reserved for top-level, non-standalone runs outside threads
@@ -249,20 +243,6 @@ export const registerInternalTools = async ({
       createSetConversationMetadataTool({
         updateConversationMetadata,
         template: conversationTemplate,
-      })
-    );
-  }
-
-  // Parent attachment tools — threads only, under the same capability as the attachment tools.
-  // Offered even when the parent is gone, so the agent is told so instead of looking for
-  // attachments it cannot find.
-  if (isThread && capabilities.attachmentTools) {
-    tools.push(createListParentAttachmentsTool({ parentAttachments }));
-    tools.push(
-      createGetParentAttachmentTool({
-        parentAttachments,
-        attachmentsService,
-        formatContext: { request, spaceId },
       })
     );
   }

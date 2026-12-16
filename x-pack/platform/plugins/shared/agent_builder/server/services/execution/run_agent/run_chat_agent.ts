@@ -406,6 +406,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         agentConfiguration,
         capabilities: resolvedConfiguration.capabilities,
         attachmentsService: attachments,
+        parentAttachments: context.parentAttachments,
         request,
         spaceId: context.spaceId,
         runner: context.runner,

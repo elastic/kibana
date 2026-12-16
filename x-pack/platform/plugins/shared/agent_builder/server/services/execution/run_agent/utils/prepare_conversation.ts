@@ -357,8 +357,8 @@ const prepareRoundInput = ({
     }));
 
     if (parentAttachments && parentRefs.length > 0) {
-      // Refs a thread copied from its parent: the stored context, written for the parent, points
-      // at the wrong read tool.
+      // Refs a thread copied from its parent: the stored context, written for the parent, does
+      // not say they are read-only here.
       inputAttachments.attachment_context = [
         formatAttachmentsMetadata(ownRefs, attachmentStateManager),
         formatAttachmentsMetadata(parentRefs, parentAttachments, { fromParent: true }),

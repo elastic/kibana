@@ -37,7 +37,7 @@ export const createAttachmentTools = (
     createAttachmentReadTool(options),
     createAttachmentUpdateTool(options),
     createAttachmentAddTool(options),
-    createAttachmentListTool(),
-    createAttachmentDiffTool(),
+    createAttachmentListTool(options),
+    createAttachmentDiffTool(options),
   ];
 };

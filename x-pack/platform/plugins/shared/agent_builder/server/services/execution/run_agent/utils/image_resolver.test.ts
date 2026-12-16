@@ -162,6 +162,7 @@ describe('createImageResolver', () => {
       }),
       getAttachmentRecord: jest.fn(),
       getActive: jest.fn(),
+      getDiff: jest.fn(),
     };
     const imageResolver = createImageResolver({
       attachmentStateManager,

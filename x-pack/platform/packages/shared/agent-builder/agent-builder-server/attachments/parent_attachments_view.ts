@@ -15,7 +15,7 @@ import { createAttachmentStateManager } from './attachment_state_manager';
 /** The attachments of a thread's parent conversation: reads only, so a thread can never write them. */
 export type ParentAttachmentsView = Pick<
   AttachmentStateManager,
-  'get' | 'getAttachmentRecord' | 'getActive'
+  'get' | 'getAttachmentRecord' | 'getActive' | 'getDiff'
 >;
 
 /** Builds the read-only view a thread run gets over its parent's attachments. */
@@ -29,5 +29,6 @@ export const createParentAttachmentsView = (
     get: (id, { version } = {}) => manager.get(id, { version }),
     getAttachmentRecord: (id) => manager.getAttachmentRecord(id),
     getActive: () => manager.getActive(),
+    getDiff: (id, fromVersion, toVersion) => manager.getDiff(id, fromVersion, toVersion),
   };
 };

@@ -7,16 +7,12 @@
 
 import { getLatestVersion, type AttachmentVersionRef } from '@kbn/agent-builder-common/attachments';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
-import { internalTools } from '@kbn/agent-builder-common/tools';
 import { generateXmlTree, type XmlNode } from '@kbn/agent-builder-genai-utils/tools/utils';
-
-const OWN_ATTACHMENTS_NOTE = 'Use attachment_read(attachment_id) to access content.';
-const PARENT_ATTACHMENTS_NOTE = `These attachments belong to the parent conversation and are read-only. Use ${internalTools.getParentAttachment}(attachment_id) to access content.`;
 
 /**
  * Formats attachment metadata (id/type/version/estimated tokens/description) as XML.
- * Returns `''` for an empty list. `fromParent` marks them as a thread's parent's, read with the
- * parent read tool.
+ * Returns `''` for an empty list. `fromParent` marks them as a thread's parent's, which are
+ * read-only.
  */
 export const formatAttachmentsMetadata = (
   attachmentRefs: AttachmentVersionRef[],
@@ -69,7 +65,11 @@ export const formatAttachmentsMetadata = (
       children: [
         {
           tagName: 'note',
-          children: [fromParent ? PARENT_ATTACHMENTS_NOTE : OWN_ATTACHMENTS_NOTE],
+          children: [
+            fromParent
+              ? 'These attachments belong to the parent conversation and are read-only. Use attachment_read(attachment_id) to access content.'
+              : 'Use attachment_read(attachment_id) to access content.',
+          ],
         },
         ...attachmentElements,
       ],

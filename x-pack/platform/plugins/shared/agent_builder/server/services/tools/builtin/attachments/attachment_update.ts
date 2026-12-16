@@ -27,6 +27,7 @@ const attachmentUpdateSchema = z.object({
  */
 export const createAttachmentUpdateTool = ({
   attachmentsService,
+  parentAttachments,
 }: AttachmentToolsOptions): InternalBuiltinToolDefinition<typeof attachmentUpdateSchema> => ({
   id: attachmentTools.update,
   type: ToolType.builtin,
@@ -40,6 +41,17 @@ export const createAttachmentUpdateTool = ({
     { attachments: attachmentManager }
   ) => {
     const existing = attachmentManager.getAttachmentRecord(attachmentId);
+
+    if (!existing && parentAttachments?.getAttachmentRecord(attachmentId)) {
+      return {
+        results: [
+          createErrorResult({
+            message: `Attachment '${attachmentId}' belongs to the parent conversation and is read-only`,
+            metadata: { attachment_id: attachmentId },
+          }),
+        ],
+      };
+    }
 
     if (!existing) {
       return {

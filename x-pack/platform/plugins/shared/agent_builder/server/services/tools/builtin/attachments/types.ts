@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { AttachmentFormatContext } from '@kbn/agent-builder-server/attachments';
+import type {
+  AttachmentFormatContext,
+  ParentAttachmentsView,
+} from '@kbn/agent-builder-server/attachments';
 import type { AttachmentsService } from '@kbn/agent-builder-server/runner';
 
 /**
@@ -16,4 +19,6 @@ export interface AttachmentToolsOptions {
   attachmentsService?: AttachmentsService;
   /** Context used when formatting attachments */
   formatContext?: AttachmentFormatContext;
+  /** In a thread, the parent conversation's attachments: listed and read, never written. */
+  parentAttachments?: ParentAttachmentsView;
 }
