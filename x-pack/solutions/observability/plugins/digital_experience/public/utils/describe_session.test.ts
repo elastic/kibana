@@ -6,7 +6,13 @@
  */
 
 import { SESSIONS_JOURNEY_SIZE } from '../../common/sessions';
-import { journeyOf, sessionSignals, shortSessionId } from './describe_session';
+import {
+  browserOf,
+  clientSummaryOf,
+  journeyOf,
+  sessionSignals,
+  shortSessionId,
+} from './describe_session';
 
 describe('journeyOf', () => {
   it.each([
@@ -61,5 +67,35 @@ describe('sessionSignals', () => {
         bounced: false,
       })
     ).toEqual([]);
+  });
+});
+
+describe('clientSummaryOf', () => {
+  const geo = { countryIso: 'US', region: null, city: null };
+
+  it('gives the browser without its minor versions, the OS and the country', () => {
+    const userAgent = {
+      browser: 'Chrome',
+      browserVersion: '141.0.7390.54',
+      os: 'Android',
+      device: null,
+    };
+    expect(browserOf({ userAgent })).toBe('Chrome 141');
+    expect(clientSummaryOf({ userAgent, geo })).toBe('Chrome 141 · Android · US');
+  });
+
+  it('leaves out what the session does not say', () => {
+    expect(
+      clientSummaryOf({
+        userAgent: { browser: 'Safari', browserVersion: null, os: null, device: null },
+        geo: { countryIso: null, region: null, city: null },
+      })
+    ).toBe('Safari');
+    expect(
+      clientSummaryOf({
+        userAgent: { browser: null, browserVersion: null, os: null, device: null },
+        geo: { countryIso: null, region: null, city: null },
+      })
+    ).toBe('');
   });
 });

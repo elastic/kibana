@@ -745,6 +745,16 @@ describe('TaskRunMetricsAggregator', () => {
       );
     });
 
+    test('records the total event-loop blocked time from the run timing', () => {
+      taskRunMetricsAggregator.processTaskLifecycleEvent({
+        ...getTaskRunSuccessEvent('report'),
+        timing: { start: 0, stop: 20_000, eventLoopBlockMs: 1000, eventLoopBlockedTotalMs: 9900 },
+      });
+      expect(recordTaskRunSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ taskType: 'report', eventLoopBlockedTotalMs: 9900 })
+      );
+    });
+
     test('does not record runs for task manager stat events', () => {
       taskRunMetricsAggregator.processTaskLifecycleEvent(getTaskManagerStatEvent(3.2));
       expect(recordTaskRunSpy).not.toHaveBeenCalled();

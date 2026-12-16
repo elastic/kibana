@@ -44,10 +44,6 @@ export const createNavigationTree = async (
           ]
         : []),
       {
-        link: 'inbox' as AppDeepLinkId,
-        icon: 'mail',
-      },
-      {
         link: 'discover',
         icon: 'productDiscover',
       },

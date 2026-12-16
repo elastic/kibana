@@ -26,6 +26,19 @@ export const deleteBoostItems = async (
   }
 };
 
+/** The profile or rule as Elasticsearch stores it, to check what the UI saved. */
+export const getBoostItem = async (
+  esClient: EsClient,
+  kind: 'profile' | 'rule',
+  name: string
+): Promise<Record<string, unknown> | undefined> => {
+  const items = await esClient.transport.request<Record<string, Record<string, unknown>>>({
+    method: 'GET',
+    path: `/_boost/${kind}`,
+  });
+  return items[name];
+};
+
 /**
  * The profiles, rules, indices, and data stream a suite tests with. Every name starts with the
  * suite's namespace, so suites sharing a server don't delete each other's data.
@@ -56,14 +69,14 @@ export const getBoostTestData = (namespace: string) => {
       type: 'indices',
       min_boost: 1,
       max_boost: 2,
-      availability: 'base',
       prewarm: true,
       pinned: false,
     },
     [dataStreamsProfile]: {
       type: 'data_streams',
-      recent: { min_boost: 1, max_boost: 2, max_age: '1d' },
-      standard: { min_boost: 1, max_boost: 1.5, max_age: '7d' },
+      // A VectorDB project limits data stream boosts to exactly 1.
+      recent: { min_boost: 1, max_boost: 1, max_age: '1d' },
+      standard: { min_boost: 1, max_boost: 1, max_age: '7d' },
       background: { min_boost: 1, max_boost: 1 },
     },
   };
@@ -130,7 +143,7 @@ export const getBoostTestData = (namespace: string) => {
       template: { lifecycle: { data_retention: dataStreamRetention } },
     });
     await esClient.indices.createDataStream({ name: dataStream });
-    // Gives metering a size to report.
+    // Gives the simulation a size to report.
     await esClient.index({ index: productsIndex, document: { name: 'product' }, refresh: true });
     await esClient.index({
       index: dataStream,

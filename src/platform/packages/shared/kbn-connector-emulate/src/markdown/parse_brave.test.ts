@@ -365,6 +365,53 @@ describe('convertMarkdownReference: brave-markdown', () => {
     });
   });
 
+  it('reads a field of a named type as an object when the table lists its fields', () => {
+    const markdown = [
+      '# Items',
+      '',
+      '`GET https://api.search.brave.com/res/v1/items`',
+      '',
+      '## Responses',
+      '',
+      '### 200',
+      'Successful Response',
+      '',
+      '| Field | Type | Constraints | Description |',
+      '|-------|------|-------------|-------------|',
+      '| `web` | Search? |  | Web results. |',
+      '| `web.results` | SearchResult[] |  | A list of search results. |',
+      '| `web.results[].url` | string |  | The URL. |',
+      '| `rich` | RichCallback? |  | Callback information. |',
+      '',
+    ].join('\n');
+
+    const document = convertMarkdownReference({
+      format: 'brave-markdown',
+      pages: [{ url: 'https://example.com/items/index.html.md', markdown }],
+    });
+    const response = (document.paths as Paths)['/v1/items'].get.responses as Record<
+      string,
+      { content: { 'application/json': { schema: { properties: Record<string, unknown> } } } }
+    >;
+    const { web, rich } = response['200'].content['application/json'].schema.properties;
+
+    expect(web).toMatchObject({
+      type: 'object',
+      properties: {
+        results: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['url'],
+            properties: { url: { type: 'string', description: 'The URL.' } },
+          },
+        },
+      },
+    });
+    // A named type with no fields listed stays unconstrained.
+    expect(rich).not.toHaveProperty('type');
+  });
+
   it('reads the request body table and whether the body is required', () => {
     const { requestBody } = (convert().paths as Paths)['/v1/chat/completions'].post;
 
