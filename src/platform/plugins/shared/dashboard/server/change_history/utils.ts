@@ -23,11 +23,13 @@ import type {
 } from '@kbn/core/server';
 
 import type { SavedObject, SavedObjectReference } from '@kbn/core-saved-objects-api-server';
-import type { DashboardState } from '@kbn/as-code-dashboard-schema';
+import type { DashboardPanel, DashboardState } from '@kbn/as-code-dashboard-schema';
 import type { DashboardSavedObjectAttributes } from '../dashboard_saved_object';
 import type { getDashboardStateSchema } from '../api/dashboard_state_schemas';
 import { transformDashboardOut } from '../api/transforms';
-import { replacePanels } from '../api/transforms/out/replace_panels';
+import { getReplacementDashboardPanel } from '../api/transforms/out/replace_panels';
+import { getErrorMessage } from '../api/transforms/utils';
+import { isDashboardSection } from '../../common';
 import { DASHBOARD_SAVED_OBJECT_TYPE } from '../../common/constants';
 import { logger, securityService, spacesService } from '../kibana_services';
 import { getChangeHistoryClient } from './change_history_service';
@@ -107,19 +109,41 @@ export const getHistorySnapshot = async ({
   }
 };
 
-/** A Dashboard app format state from history with its panels replaced as a read replaces them, logging warnings. */
+/**
+ * A Dashboard app format state from history with its panels, top level and in sections, replaced
+ * as a read replaces them. A panel whose replacement throws is dropped with a warning logged.
+ */
 export const replaceHistoryPanels = async (
   state: DashboardState,
   savedObjectsClient: SavedObjectsClientContract,
   logPrefix: string
 ): Promise<DashboardState> => {
   if (!state.panels) return state;
-  const { panels, warnings } = await replacePanels(state.panels, {
-    isDashboardAppRequest: true,
-    savedObjectsClient,
-  });
-  warnings.forEach(({ message }) => logger.warn(`${logPrefix}: ${message}`));
-  return { ...state, panels };
+
+  const replaceOrDrop = (panels: DashboardPanel[]): Promise<DashboardPanel[]> =>
+    Promise.all(
+      panels.map(async (panel): Promise<DashboardPanel[]> => {
+        try {
+          const replacement = await getReplacementDashboardPanel(panel, {
+            isDashboardAppRequest: true,
+            savedObjectsClient,
+          });
+          return [replacement ?? panel];
+        } catch (err) {
+          logger.warn(`${logPrefix}: Unable to replace panel. Error: ${getErrorMessage(err)}`);
+          return [];
+        }
+      })
+    ).then((results) => results.flat());
+
+  const panels = await Promise.all(
+    state.panels.map(async (item) =>
+      isDashboardSection(item)
+        ? [{ ...item, panels: await replaceOrDrop(item.panels) }]
+        : replaceOrDrop([item])
+    )
+  );
+  return { ...state, panels: panels.flat() };
 };
 
 /**

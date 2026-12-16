@@ -8,11 +8,9 @@
  */
 
 import type { ReplacementPanelContext } from '@kbn/embeddable-plugin/server';
-import type { DashboardPanel, DashboardState } from '@kbn/as-code-dashboard-schema';
-import { isDashboardSection } from '../../../../common';
+import type { DashboardPanel } from '@kbn/as-code-dashboard-schema';
 import { embeddableService } from '../../../kibana_services';
-import type { Warnings } from '../../types';
-import { getErrorMessage, getPanelTransforms } from '../utils';
+import { getPanelTransforms } from '../utils';
 
 interface ReplacePanelOptions extends ReplacementPanelContext {
   isDashboardAppRequest: boolean;
@@ -32,39 +30,4 @@ export const getReplacementDashboardPanel = async (
   const { type, config } = replacement;
   const schema = embeddableService?.getTransforms(type)?.schema;
   return { ...panel, type, config: schema ? schema.parse(config) : config };
-};
-
-/** Replaces a dashboard's API-format panels, top level and in sections, dropping with a warning any panel whose replacement throws. */
-export const replacePanels = async (
-  panels: DashboardState['panels'] = [],
-  options: ReplacePanelOptions
-): Promise<{ panels: DashboardState['panels']; warnings: Warnings }> => {
-  const warnings: Warnings = [];
-
-  const replaceOrDrop = (items: DashboardPanel[]) =>
-    Promise.all(
-      items.map(async (panel): Promise<DashboardPanel[]> => {
-        try {
-          return [(await getReplacementDashboardPanel(panel, options)) ?? panel];
-        } catch (err) {
-          warnings.push({
-            type: 'dropped_panel',
-            panel_type: panel.type,
-            panel_config: panel.config,
-            message: `Unable to replace panel. Error: ${getErrorMessage(err)}`,
-          });
-          return [];
-        }
-      })
-    ).then((results) => results.flat());
-
-  const replacedPanels = await Promise.all(
-    panels.map(async (item) =>
-      isDashboardSection(item)
-        ? [{ ...item, panels: await replaceOrDrop(item.panels) }]
-        : replaceOrDrop([item])
-    )
-  );
-
-  return { panels: replacedPanels.flat(), warnings };
 };
