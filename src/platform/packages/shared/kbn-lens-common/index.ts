@@ -530,7 +530,7 @@ export {
   CONVERTED_ANNOTATION_QUERY_LIMIT,
   convertQueryAnnotationsToEsql,
 } from './esql/convert_annotations_to_esql';
-export { injectPanelQueryIntoEsql } from './esql/inject_panel_query_into_esql';
+export { getPanelQueryCondition } from './esql/panel_query_condition';
 export {
   extractAggId,
   generateEsqlQuery,

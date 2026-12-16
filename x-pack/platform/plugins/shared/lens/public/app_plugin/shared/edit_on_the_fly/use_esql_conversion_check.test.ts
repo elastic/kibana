@@ -231,7 +231,7 @@ describe('useEsqlConversionCheck', () => {
     );
   });
 
-  it('inlines a chart-scoped panel query into each convertible layer ES|QL', () => {
+  it('passes the chart-scoped panel query condition to the ES|QL generation of each layer', () => {
     generateEsqlQueryMock.mockReturnValue(esqlSuccess);
     const attributes = attributesWithState({
       query: { query: 'host.name : "web-1"', language: 'kuery' },
@@ -240,20 +240,21 @@ describe('useEsqlConversionCheck', () => {
 
     renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
 
-    expect(convertFormBasedToTextBasedLayer).toHaveBeenCalledWith(
-      expect.objectContaining({
-        layersToConvert: [
-          expect.objectContaining({
-            id: 'layer1',
-            query: expect.stringContaining('WHERE KQL("""host.name : "web-1"""")'),
-          }),
-          expect.objectContaining({
-            id: 'layer2',
-            query: expect.stringContaining('WHERE KQL("""host.name : "web-1"""")'),
-          }),
-        ],
-      })
-    );
+    expect(generateEsqlQueryMock).toHaveBeenCalledTimes(2);
+    generateEsqlQueryMock.mock.calls.forEach((args) => {
+      expect(args[args.length - 1]).toBe('KQL("""host.name : "web-1"""")');
+    });
+    expect(convertFormBasedToTextBasedLayer).toHaveBeenCalled();
+  });
+
+  it('does not pass a panel query condition when the panel has no query', () => {
+    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+
+    renderHook(() => useEsqlConversionCheck(true, hookParams, hookServices));
+
+    generateEsqlQueryMock.mock.calls.forEach((args) => {
+      expect(args[args.length - 1]).toBeUndefined();
+    });
   });
 
   it('disables conversion when the panel query references a runtime field', () => {
