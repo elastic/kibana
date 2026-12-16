@@ -5,10 +5,16 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
+
 export class NightshiftNoModelAvailableError extends Error {
   constructor(step: string) {
     super(
-      `No model is available for the Nightshift step "${step}": none of the models configured for it exist. Pick an available model in Stack Management > Model management > Feature settings.`
+      i18n.translate('xpack.significantEvents.nightshiftNoModelAvailableError.message', {
+        defaultMessage:
+          'No model is available for the Nightshift step "{step}": none of the models configured for it exist. Pick an available model in Stack Management > Model management > Feature settings.',
+        values: { step },
+      })
     );
     this.name = 'NightshiftNoModelAvailableError';
   }
