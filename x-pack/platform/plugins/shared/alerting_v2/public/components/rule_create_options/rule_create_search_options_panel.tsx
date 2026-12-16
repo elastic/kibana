@@ -1,0 +1,88 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { EuiButton, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
+import {
+  UNIVERSAL_RULE_CREATE_OPTIONS,
+  type UniversalRuleCreateOptionId,
+} from './universal_rule_create_options';
+
+export interface RuleCreateSearchOptionsPanelProps {
+  onCreateEsqlRule: () => void;
+  /** Omit to hide the threshold shortcut. */
+  onCreateThresholdRule?: () => void;
+  /** Omit to hide the sequence shortcut. */
+  onBuildSequence?: () => void;
+}
+
+const getOption = (id: UniversalRuleCreateOptionId) =>
+  UNIVERSAL_RULE_CREATE_OPTIONS.find((option) => option.id === id);
+
+/**
+ * Options shown below the create rule search: builder shortcuts and the ES|QL link.
+ * Replaces the card layout of `RuleCreateOptionsPanel` when the host opts in to the search.
+ */
+export const RuleCreateSearchOptionsPanel = ({
+  onCreateEsqlRule,
+  onCreateThresholdRule,
+  onBuildSequence,
+}: RuleCreateSearchOptionsPanelProps) => {
+  const threshold = getOption('threshold');
+  const sequence = getOption('sequence');
+  const esql = getOption('esql');
+  const hasBuilderShortcuts = Boolean(onCreateThresholdRule || onBuildSequence);
+
+  return (
+    <div data-test-subj="ruleCreateSearchOptionsPanel">
+      {hasBuilderShortcuts ? (
+        <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+          {threshold && onCreateThresholdRule ? (
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                color="text"
+                size="s"
+                iconType={threshold.iconType}
+                onClick={onCreateThresholdRule}
+                data-test-subj="ruleCreateShortcutThreshold"
+              >
+                {threshold.title}
+              </EuiButton>
+            </EuiFlexItem>
+          ) : null}
+          {sequence && onBuildSequence ? (
+            <EuiFlexItem grow={false}>
+              <EuiButton
+                color="text"
+                size="s"
+                iconType={sequence.iconType}
+                onClick={onBuildSequence}
+                data-test-subj="ruleCreateShortcutSequence"
+              >
+                {sequence.title}
+              </EuiButton>
+            </EuiFlexItem>
+          ) : null}
+        </EuiFlexGroup>
+      ) : null}
+      {esql ? (
+        <>
+          <EuiSpacer size="s" />
+          <EuiButtonEmpty
+            size="s"
+            flush="left"
+            iconType={esql.iconType}
+            onClick={onCreateEsqlRule}
+            data-test-subj="ruleCreateShortcutEsql"
+          >
+            {esql.title}
+          </EuiButtonEmpty>
+        </>
+      ) : null}
+    </div>
+  );
+};
