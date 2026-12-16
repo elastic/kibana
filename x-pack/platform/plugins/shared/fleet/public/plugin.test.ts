@@ -18,10 +18,15 @@ import { allowedExperimentalValues } from '../common/experimental_features';
 import { FleetPlugin } from './plugin';
 import type { FleetSetupDeps, FleetStartDeps } from './plugin';
 import { ExperimentalFeaturesService } from './services/experimental_features';
-import { getFleetAppServices } from './services/fleet_app_services';
+import { createAddIntegrationModalStart } from './lazy_add_integration_modal';
 import { teardownIntegrations } from './applications/integrations';
 import { teardownFleet } from './applications/fleet';
 import { createSetupDepsMock, createStartDepsMock } from './mock/plugin_dependencies';
+
+const mockAddIntegrationModalStart = { useIsEnabled: () => false, Component: () => null };
+jest.mock('./lazy_add_integration_modal', () => ({
+  createAddIntegrationModalStart: jest.fn(() => mockAddIntegrationModalStart),
+}));
 
 jest.mock('./hooks/use_request/epm', () => {
   return {
@@ -117,6 +122,10 @@ describe('FleetPlugin global search', () => {
 });
 
 describe('FleetPlugin start', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   const startPlugin = (license$?: BehaviorSubject<ILicense>) => {
     const setupDeps = createSetupDepsMock();
     const startDeps = createStartDepsMock();
@@ -140,10 +149,12 @@ describe('FleetPlugin start', () => {
     return { plugin, fleetStart, coreStart, setupDeps, startDeps };
   };
 
-  it('makes its start services available to embedded Fleet UI', () => {
+  it('builds the Add integration modal once, with its own start services', () => {
     const { fleetStart, coreStart, setupDeps, startDeps } = startPlugin();
 
-    const { startServices, config } = getFleetAppServices();
+    expect(createAddIntegrationModalStart).toHaveBeenCalledTimes(1);
+    const [{ startServices, config }] = (createAddIntegrationModalStart as jest.Mock).mock.calls[0];
+    expect(fleetStart.addIntegrationModal).toBe(mockAddIntegrationModalStart);
     expect(startServices.http).toBe(coreStart.http);
     expect(startServices.customIntegrations).toBe(startDeps.customIntegrations);
     expect(startServices.cloud).toEqual({ ...setupDeps.cloud, ...startDeps.cloud });

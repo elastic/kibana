@@ -5,19 +5,23 @@
  * 2.0.
  */
 
-import type { Reference } from '@kbn/content-management-utils';
+import type { SavedObjectReference } from '@kbn/core/server';
+import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import type { DataViewSpec } from '@kbn/data-views-types';
-import type { TimeRange } from '@kbn/es-query';
-import type { MapAttributes, StoredLayer, StoredMapAttributes } from '../../server';
+import { unpinFilter } from '@kbn/es-query';
+import type { Filter, TimeRange } from '@kbn/es-query';
+import type { MapAttributes, MapSettings, StoredLayer, StoredMapAttributes } from '../../server';
+import type { MaybeLegacyCamelCased } from './types';
 import { injectReferences } from '../migrations/references';
 import { mapStateKeys, uiStateKeys } from './stored_map_attributes';
 import type { StoredRefreshInterval } from '../../server/saved_objects/types';
 import { transformLayersOut } from './transform_layers_out';
 import { transformAdhocDataViewOut } from './adhoc_data_view_transforms';
+import { transformSettingsOut } from './transform_settings_out';
 
 export function transformMapAttributesOut(
   storedMapAttributes: StoredMapAttributes,
-  findReference: (name: string) => Reference | undefined
+  findReference: (name: string) => SavedObjectReference | undefined
 ): MapAttributes {
   const { attributes: injectedAttributes } = injectReferences({
     attributes: storedMapAttributes,
@@ -41,15 +45,20 @@ function parseLayerListJSON(layerListJSON?: string) {
 
 function parseMapStateJSON(mapStateJSON?: string) {
   const parsedMapState = parseJSON<{ [key: string]: unknown }>({}, mapStateJSON);
-  const { refreshConfig, timeFilters, adHocDataViews, ...rest } = dropUnknownKeys(
-    parsedMapState,
-    mapStateKeys
-  ) as Partial<Omit<MapAttributes, 'adHocDataViews'>> & {
-    refreshConfig: StoredRefreshInterval;
-    adHocDataViews?: DataViewSpec[];
-  };
+  const { refreshConfig, timeFilters, adHocDataViews, filters, settings, ...rest } =
+    dropUnknownKeys(parsedMapState, mapStateKeys) as Partial<
+      Omit<MapAttributes, 'adHocDataViews' | 'settings'>
+    > & {
+      refreshConfig: StoredRefreshInterval;
+      filters?: unknown[];
+      settings?: MaybeLegacyCamelCased<MapSettings>;
+      adHocDataViews?: DataViewSpec[];
+    };
   return {
     ...rest,
+    // Pinned (global) filters are dropped by fromStoredFilters. Unpin so they are kept as app filters.
+    ...(filters ? { filters: fromStoredFilters((filters as Filter[]).map(unpinFilter)) } : {}),
+    ...(settings ? { settings: transformSettingsOut(settings) } : {}),
     ...(refreshConfig
       ? { refreshInterval: { pause: refreshConfig.isPaused, value: refreshConfig.interval } }
       : {}),

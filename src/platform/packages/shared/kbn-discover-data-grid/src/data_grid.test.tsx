@@ -9,6 +9,8 @@
 
 import { screen } from '@testing-library/react';
 
+import type { DataGridAppearance } from './data_grid';
+
 import {
   cleanupDataGridTestState,
   mockUseTable,
@@ -86,5 +88,105 @@ describe('DataGrid viewport', () => {
     expect(grid.getAttribute('style')).not.toContain('block-size');
     expect(getComputedStyle(grid).blockSize).toBe('100%');
     expect(getComputedStyle(grid).maxBlockSize).toBe('100dvh');
+  });
+});
+
+describe('DataGrid density', () => {
+  beforeEach(resetDataGridTestState);
+  afterEach(cleanupDataGridTestState);
+
+  it.each([
+    { label: 'the default', cellPadding: undefined, expected: '4px' },
+    { label: 'm', cellPadding: 'm', expected: '6px' },
+    { label: 'l', cellPadding: 'l', expected: '8px' },
+  ] as const)('sets $expected cell padding for $label', ({ cellPadding, expected }) => {
+    renderGrid({ density: cellPadding && { cellPadding, fontSize: 's' } });
+
+    const grid = getComputedStyle(screen.getByRole('grid'));
+    expect(grid.getPropertyValue('--kbn-data-grid-cell-padding')).toBe(expected);
+  });
+
+  it('sizes the text, and sets the minimum cell height from its line height', () => {
+    const { unmount } = renderGrid();
+    const { fontSize: smallFontSize } = getComputedStyle(screen.getByRole('grid'));
+    unmount();
+
+    renderGrid({ density: { cellPadding: 's', fontSize: 'm' } });
+
+    const grid = getComputedStyle(screen.getByRole('grid'));
+    expect(grid.fontSize).not.toBe(smallFontSize);
+    expect(grid.getPropertyValue('--kbn-data-grid-line-height')).toBe(grid.lineHeight);
+  });
+});
+
+describe('DataGrid appearance', () => {
+  beforeEach(resetDataGridTestState);
+  afterEach(cleanupDataGridTestState);
+
+  const hasLine = (element: HTMLElement, side: 'border-block-start' | 'border-block-end') =>
+    getComputedStyle(element).getPropertyValue(side).startsWith('1px solid');
+
+  interface Presentation {
+    readonly underlinedHeader: boolean;
+    readonly lineAboveFirstRow: boolean;
+    readonly linesBetweenRows: boolean;
+    readonly stripes: boolean;
+  }
+
+  const getPresentation = (): Presentation => {
+    const [headerRow, firstRow, secondRow] = screen.getAllByRole('row');
+    return {
+      underlinedHeader: hasLine(headerRow, 'border-block-end'),
+      lineAboveFirstRow: hasLine(firstRow, 'border-block-start'),
+      linesBetweenRows: hasLine(secondRow, 'border-block-start'),
+      stripes:
+        getComputedStyle(firstRow).backgroundColor !== getComputedStyle(secondRow).backgroundColor,
+    };
+  };
+
+  const defaultPresentation: Presentation = {
+    underlinedHeader: true,
+    lineAboveFirstRow: false,
+    linesBetweenRows: true,
+    stripes: true,
+  };
+
+  it.each<{ description: string; appearance?: DataGridAppearance; expected: Presentation }>([
+    { description: 'by default', expected: defaultPresentation },
+    {
+      description: 'without borders',
+      appearance: { border: 'none' },
+      expected: { ...defaultPresentation, linesBetweenRows: false },
+    },
+    {
+      description: 'without stripes',
+      appearance: { stripes: false },
+      expected: { ...defaultPresentation, stripes: false },
+    },
+  ])('draws the header and rows $description', ({ appearance, expected }) => {
+    renderGrid({ appearance });
+
+    expect(getPresentation()).toEqual(expected);
+  });
+
+  it('shades the header', () => {
+    const { unmount } = renderGrid();
+    const [underlinedHeader] = screen.getAllByRole('row');
+    const underlinedBackground = getComputedStyle(underlinedHeader).backgroundColor;
+    unmount();
+
+    renderGrid({ appearance: { header: 'shade' } });
+
+    const [shadedHeader] = screen.getAllByRole('row');
+    expect(getComputedStyle(shadedHeader).backgroundColor).not.toBe(underlinedBackground);
+  });
+
+  it('hides the header visually without leaving space for it', () => {
+    renderGrid({ appearance: { header: 'hidden' } });
+
+    const headerRowGroup = screen.getAllByRole('rowgroup')[0];
+    expect(getComputedStyle(headerRowGroup).position).toBe('absolute');
+    expect(getComputedStyle(headerRowGroup).overflow).toBe('hidden');
+    expect(mockUseVirtualizer.mock.lastCall?.[0].scrollMargin).toBe(0);
   });
 });

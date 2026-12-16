@@ -969,6 +969,19 @@
             },
             {
               "properties": {
+                "maxResolution": {
+                  "enum": [
+                    "144p",
+                    "240p",
+                    "360p",
+                    "480p",
+                    "720p",
+                    "1080p",
+                    "1440p",
+                    "2160p"
+                  ],
+                  "type": "string"
+                },
                 "type": {
                   "enum": [
                     "video"
@@ -1051,6 +1064,9 @@
           },
           "success": {
             "type": "boolean"
+          },
+          "warning": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -1726,6 +1742,9 @@
                     "nullable": true,
                     "type": "object"
                   },
+                  "brandName": {
+                    "type": "string"
+                  },
                   "colorScheme": {
                     "enum": [
                       "light",
@@ -1814,6 +1833,9 @@
                       "properties": {
                         "family": {
                           "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
                         }
                       },
                       "type": "object"
@@ -1832,6 +1854,14 @@
                         "type": "string"
                       },
                       "logo": {
+                        "type": "string"
+                      },
+                      "logoAlt": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "logoHref": {
+                        "nullable": true,
                         "type": "string"
                       },
                       "ogImage": {
@@ -1924,10 +1954,10 @@
                       "lineHeights": {
                         "properties": {
                           "body": {
-                            "type": "string"
+                            "type": "number"
                           },
                           "heading": {
-                            "type": "string"
+                            "type": "number"
                           }
                         },
                         "type": "object"
@@ -2332,6 +2362,7 @@
                         "availability": {
                           "properties": {
                             "inStock": {
+                              "nullable": true,
                               "type": "boolean"
                             },
                             "text": {
@@ -2342,6 +2373,18 @@
                             "inStock"
                           ],
                           "type": "object"
+                        },
+                        "condition": {
+                          "enum": [
+                            "new",
+                            "used",
+                            "refurbished",
+                            "damaged"
+                          ],
+                          "type": "string"
+                        },
+                        "gtin": {
+                          "type": "string"
                         },
                         "id": {
                           "type": "string"
@@ -2362,6 +2405,9 @@
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "mpn": {
+                          "type": "string"
                         },
                         "price": {
                           "properties": {
@@ -3036,7 +3082,7 @@
                             "items": {
                               "$ref": "#/components/schemas/AlexandriaCall"
                             },
-                            "maxItems": 10,
+                            "maxItems": 20,
                             "minItems": 1,
                             "type": "array"
                           }
@@ -3431,6 +3477,9 @@
                   "domainTools": {
                     "type": "boolean"
                   },
+                  "enrichment": {
+                    "type": "boolean"
+                  },
                   "enterprise": {
                     "items": {
                       "enum": [
@@ -3606,6 +3655,67 @@
                     },
                     "data": {
                       "properties": {
+                        "additionalResults": {
+                          "items": {
+                            "properties": {
+                              "asOf": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "attachedToUrl": {
+                                "type": "string"
+                              },
+                              "attribution": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "data": {
+                                "additionalProperties": true,
+                                "type": "object"
+                              },
+                              "role": {
+                                "enum": [
+                                  "enrichment",
+                                  "result"
+                                ],
+                                "type": "string"
+                              },
+                              "summary": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "upgradeHint": {
+                                "properties": {
+                                  "capability": {
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "capability",
+                                  "reason"
+                                ],
+                                "type": "object"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "data"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
                         "images": {
                           "items": {
                             "properties": {

@@ -192,6 +192,7 @@ describe('Discover session service', () => {
 });
 
 const createApiClient = (): jest.Mocked<DiscoverSessionClient> => ({
+  search: jest.fn(),
   create: jest.fn().mockResolvedValue(apiResponse),
   get: jest.fn().mockResolvedValue(apiGetResponse),
   upsert: jest.fn().mockResolvedValue(apiResponse),

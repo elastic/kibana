@@ -53,10 +53,16 @@ export interface DestinationsController {
   isUnitSaving: boolean;
   persistenceError?: string;
   apiKeyError?: string;
+  remoteDestinationError?: string;
+  remoteDestinationWarning?: string;
   isCreatingDestination: boolean;
+  /** The Map checks a new remote destination before adding it. */
+  isCheckingDestination: boolean;
   isCreateFailed: boolean;
   refreshUnit: () => void;
   createDestination: (formData: DestinationCreationFormData) => void;
+  /** Clears `remoteDestinationWarning`, so the next create checks the edited form. */
+  changeDestinationForm: () => void;
   deleteDestination: (destinationId: string) => void;
   setQuery: (query: string) => void;
   openCreateModal: () => void;
@@ -207,6 +213,17 @@ export const useDestinations = ({
   );
   const reservedIds = useSelector(destinationsActorRef, (state) => state.context.reservedIds);
   const apiKeyError = useSelector(destinationsActorRef, (state) => state.context.apiKeyError);
+  const remoteDestinationError = useSelector(
+    destinationsActorRef,
+    (state) => state.context.remoteDestinationError
+  );
+  const remoteDestinationWarning = useSelector(
+    destinationsActorRef,
+    (state) => state.context.remoteDestinationWarning
+  );
+  const isCheckingDestination = useSelector(destinationsActorRef, (state) =>
+    state.matches({ configuring: 'checkingRemoteDestination' })
+  );
   const isCreatingDestination = useSelector(
     destinationsActorRef,
     (state) =>
@@ -269,6 +286,10 @@ export const useDestinations = ({
       destinationsActorRef.send({ type: 'destination.create', formData }),
     [destinationsActorRef]
   );
+  const changeDestinationForm = useCallback(
+    () => destinationsActorRef.send({ type: 'destination.formChanged' }),
+    [destinationsActorRef]
+  );
   const openCreateModal = useCallback(
     () => destinationsActorRef.send({ type: 'modal.openCreate' }),
     [destinationsActorRef]
@@ -302,7 +323,10 @@ export const useDestinations = ({
       isUnitSaving,
       persistenceError,
       apiKeyError,
+      remoteDestinationError,
+      remoteDestinationWarning,
       isCreatingDestination,
+      isCheckingDestination,
       isCreateFailed,
       refreshUnit: () => {
         if (tableState) {
@@ -312,6 +336,7 @@ export const useDestinations = ({
         }
       },
       createDestination,
+      changeDestinationForm,
       deleteDestination,
       setQuery: (nextQuery: string) => {
         tableState?.setQuery(nextQuery);
@@ -332,6 +357,7 @@ export const useDestinations = ({
       resolvedIndicesStatus,
       isUnitSaving,
       createDestination,
+      changeDestinationForm,
       deleteDestination,
       destinationViews,
       reloadResolvedIndices,
@@ -339,12 +365,15 @@ export const useDestinations = ({
       isCreateFailed,
       isCreateModalOpen,
       isCreatingDestination,
+      isCheckingDestination,
       isRefreshingUnit,
       openCreateModal,
       persistenceError,
       query,
       selectedDestinationId,
       apiKeyError,
+      remoteDestinationError,
+      remoteDestinationWarning,
       tableState,
       unitDefinition,
       reservedUnitDefinition,

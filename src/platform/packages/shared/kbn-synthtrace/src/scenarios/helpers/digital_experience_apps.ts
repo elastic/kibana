@@ -11,9 +11,11 @@ import { v4 as generateUuid } from 'uuid';
 import {
   createSeededRandom,
   edotBrowser,
+  GEO_FIELD_NAMES,
   type BrowserProfileId,
   type EdotBrowserDocument,
   type EdotBrowserClientOptions,
+  type GeoFieldNames,
   type EdotBrowserEvent,
   type EdotBrowserExceptionTemplate,
   type EdotBrowserOutage,
@@ -139,6 +141,12 @@ export interface DigitalExperienceScenarioOpts {
    */
   geo: boolean;
   /**
+   * The names `geo` is written under: `ecs`, as an Elasticsearch ingest pipeline with GeoIP does
+   * (`attributes.client.geo.*`), or `otel`, as the `geoip` processor of an OTel Collector does
+   * (`resource.attributes.geo.*`).
+   */
+  geoFieldNames?: GeoFieldNames;
+  /**
    * Add what is far from the usual to the apps: URLs of thousands of characters, stack traces of
    * dozens of frames and one that is over 8,191 characters, errors with no type or no stack, more
    * than 100 distinct stack traces in one app, browsers that EDOT Browser can't identify, and
@@ -146,6 +154,14 @@ export interface DigitalExperienceScenarioOpts {
    * `scale` of 3 for an hour, or run for several hours.
    */
   edgeCases: boolean;
+  /**
+   * Give the apps a backend that continues the trace of their own requests, for the traces of the
+   * Network tab and of the session's requests: most requests to an app's origin get a server span of
+   * `<app>-api` in their trace, in `traces-generic.otel-default`, and about one in five does not,
+   * as when the browser did not send the trace context to the service. Requests to other origins
+   * and requests that got no response have none. The browser data is the same with or without it.
+   */
+  backendSpans: boolean;
   /**
    * Share of sessions (0 to 1) recorded for session replay from the start of every page load, like
    * `replay.sampleRate` of EDOT Browser. A session's replay records carry its `session.id`.
@@ -211,7 +227,9 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   includeRawAttribution: false,
   environments: false,
   geo: true,
+  geoFieldNames: 'ecs',
   edgeCases: false,
+  backendSpans: false,
   replayRate: 0,
   errorReplayRate: 0,
   replaySize: 'typical',
@@ -1590,9 +1608,22 @@ type BooleanOptKey =
   | 'environments'
   | 'geo'
   | 'edgeCases'
+  | 'backendSpans'
   | 'ongoingSessions'
   | 'frustration'
   | 'idleRequests';
+
+/** Parses `geoFieldNames`: `ecs` or `otel`, `ecs` when not given. */
+export const parseGeoFieldNames = (value: unknown): GeoFieldNames => {
+  if (value === undefined) {
+    return 'ecs';
+  }
+  const names = GEO_FIELD_NAMES.find((candidate) => candidate === value);
+  if (!names) {
+    throw new Error(`geoFieldNames must be one of: ${GEO_FIELD_NAMES.join(', ')}`);
+  }
+  return names;
+};
 
 /** Parses a boolean scenario option given as a boolean or a `true`/`false` string. */
 export const parseBooleanOption = (key: string, value: unknown, defaultValue: boolean): boolean => {
@@ -1733,7 +1764,11 @@ export const parseDigitalExperienceScenarioOpts = (
     includeRawAttribution: parseBooleanOpt(opts, 'includeRawAttribution'),
     environments: parseBooleanOpt(opts, 'environments'),
     geo: parseBooleanOpt(opts, 'geo'),
+    ...(opts?.geoFieldNames === undefined
+      ? {}
+      : { geoFieldNames: parseGeoFieldNames(opts.geoFieldNames) }),
     edgeCases: parseBooleanOpt(opts, 'edgeCases'),
+    backendSpans: parseBooleanOpt(opts, 'backendSpans'),
     replayRate: parseRate('replayRate', opts?.replayRate, DEFAULT_SCENARIO_OPTS.replayRate),
     errorReplayRate: parseRate(
       'errorReplayRate',
@@ -2116,7 +2151,9 @@ export const generateEdotBrowserSessions = (
     includeRawAttribution,
     environments: withEnvironments,
     geo: withGeo,
+    geoFieldNames,
     edgeCases: withEdgeCases,
+    backendSpans: withBackendSpans,
     replayRate,
     errorReplayRate,
     replaySize,
@@ -2225,6 +2262,7 @@ export const generateEdotBrowserSessions = (
           reportExceptions: !withoutExceptions,
           reportResourceTimings: !withoutResourceTimings,
           reportPageRoutes: withPageRoute && !withoutPageRoutes,
+          backendSpans: withBackendSpans,
         };
         const perMinute =
           ((sessionsPerMinute * scale * weight) / totalWeight) * PEAK_TRAFFIC_FACTOR;
@@ -2334,7 +2372,7 @@ export const generateEdotBrowserSessions = (
             app.client(profile, {
               includeRawAttribution,
               ...(signIn ? {} : { user }),
-              ...(geo ? { geo } : {}),
+              ...(geo ? { geo, geoFieldNames } : {}),
               ...options,
             });
           // The visits of every session, in the tab each happened in: what replay records. A session

@@ -12,6 +12,7 @@ import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
 import { SavedObjectTypeRegistry } from '@kbn/core-saved-objects-base-server-internal';
 import { getOlsObjectKey } from '@kbn/core-saved-objects-server';
 import { createFailClosedOlsExtension } from './fail_closed_ols_extension';
+import { RepositoryAuditScope } from './apis/helpers';
 
 const ACL_TYPE = 'acl-type';
 const OTHER_TYPE = 'other-type';
@@ -54,6 +55,7 @@ describe('createFailClosedOlsExtension', () => {
   describe('#authorizeObjects', () => {
     it('hides restricted objects, allows objects without an ACL, and forbids edits of objects others can only use', async () => {
       const decisions = await extension.authorizeObjects({
+        auditScope: new RepositoryAuditScope(),
         operation: 'edit',
         objects: [
           { type: ACL_TYPE, id: 'private', acl: aclWith('none') },
@@ -74,6 +76,7 @@ describe('createFailClosedOlsExtension', () => {
 
     it('does not let the owner through, because it knows no principal', async () => {
       const decisions = await extension.authorizeObjects({
+        auditScope: new RepositoryAuditScope(),
         operation: 'view',
         objects: [{ type: ACL_TYPE, id: 'private', acl: aclWith('none') }],
       });

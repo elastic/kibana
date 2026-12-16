@@ -17,6 +17,9 @@ export type {
   ChildVirtualizerController,
   ConnectedChildState,
   ChildConnectionHandle,
+  ConnectChildOptions,
+  PersistedChildAnchor,
+  PersistedChildAnchors,
 } from './core/virtualizer/types';
 export { useConnectedChildVirtualizer } from './core/virtualizer/use_connected_child_virtualizer';
 export type {

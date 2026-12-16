@@ -40,7 +40,7 @@ import {
 import { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
 import { reportEsqlError } from '../report_error';
 import type { ESQLEditorDeps } from '../types';
-import { useEsqlEditorActions } from '../editor_actions_context';
+import { useEsqlEditorActions } from '../editor_actions/context';
 import { HELP_PANEL_ID, RECOMMENDED_QUERIES_PANEL_ID } from './menu_constants';
 import { documentationLabel, helpLabel } from './menu_i18n';
 

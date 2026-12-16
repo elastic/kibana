@@ -27,6 +27,8 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { AppHeaderBadge, AppHeaderMetadataItems } from '@kbn/app-header';
+import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../common/feature';
+import { indicesOfSession } from '../../../common/indices';
 import type { SessionDetailResponse, SessionSummary as Session } from '../../../common/sessions';
 import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
@@ -37,6 +39,7 @@ import { useDiscoverHref } from '../../hooks/use_discover_href';
 import { usePersistedChoice } from '../../hooks/use_persisted_choice';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useFormatters } from '../../hooks/use_formatters';
+import { useIndices } from '../../hooks/use_indices';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { ANONYMOUS_USER, OPEN_IN_DISCOVER_LABEL, SESSIONS_LABEL } from '../../labels';
 import { sessionSignals, shortSessionId, type SessionSignal } from '../../utils/describe_session';
@@ -140,6 +143,20 @@ const BADGE_TOOLTIPS: Partial<Record<SessionSignal['id'], string>> = {
 
 /** What kind of session it is, at a glance: its errors, failed requests, bounce and environment. */
 const sessionBadges = (session: Session): AppHeaderBadge[] => [
+  // First, as the header shows the first few badges and folds the rest: where the session lives
+  // is what a session of a remote cluster is opened for, before what happened in it.
+  ...(session.cluster
+    ? [
+        {
+          label: session.cluster,
+          tooltip: i18n.translate('xpack.digitalExperience.sessionDetail.badges.clusterTooltip', {
+            defaultMessage: 'The remote cluster this session lives on',
+          }),
+          color: 'hollow' as const,
+          'data-test-subj': 'digitalExperienceSessionBadge-cluster',
+        },
+      ]
+    : []),
   ...sessionSignals(session).map((signal) => ({
     label: badgeLabel(signal),
     tooltip: BADGE_TOOLTIPS[signal.id],
@@ -160,6 +177,40 @@ const sessionBadges = (session: Session): AppHeaderBadge[] => [
       ]
     : []),
 ];
+
+const parseUrl = (value: string): URL | undefined => {
+  try {
+    return new URL(value);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Where the session opens in the Kibana of the cluster it lives on: its page there, for a session
+ * found through a remote cluster whose summary names its Kibana. None for this cluster's own.
+ */
+export const remoteSessionHref = (session: Session | undefined): string | undefined => {
+  if (!session?.cluster || !session.kibanaUrl) {
+    return undefined;
+  }
+  // The URL comes from a summary another cluster wrote: only a web address is linked to.
+  const base = parseUrl(session.kibanaUrl);
+  if (!base || (base.protocol !== 'https:' && base.protocol !== 'http:')) {
+    return undefined;
+  }
+  // Keep the base path of a Kibana served under one, whatever slashes close it.
+  const basePath = base.pathname.split('/').filter(Boolean);
+  const path = [
+    ...basePath,
+    'app',
+    DIGITAL_EXPERIENCE_FEATURE_ID,
+    encodeURIComponent(session.serviceName),
+    'sessions',
+    encodeURIComponent(session.sessionId),
+  ];
+  return `${base.origin}/${path.join('/')}?source=otel`;
+};
 
 const ID_COPIED_LABEL = i18n.translate('xpack.digitalExperience.sessionDetail.idCopiedToast', {
   defaultMessage: 'Session ID copied',
@@ -193,7 +244,16 @@ function SessionDetail({
   /** The part of the page the link to it asked to bring into view. */
   focus?: SessionDetailFocus;
 }) {
-  const { session, pageVisits, pageVisitsTruncated, markers, markersTruncated, counts } = detail;
+  const {
+    session,
+    pageVisits,
+    pageVisitsTruncated,
+    markers,
+    markersTruncated,
+    clickMarkers,
+    clickMarkersTruncated,
+    counts,
+  } = detail;
   const { euiTheme } = useEuiTheme();
   const [filters, setFilters] = useState<ActivityFilters>(() => ({
     kinds: new Set(ACTIVITY_KINDS),
@@ -280,10 +340,10 @@ function SessionDetail({
           ),
     [matching, pageVisits]
   );
-  // The session-level markers hold errors; what a visit's clicks were is loaded as it is opened.
+  // The session-level markers hold errors; the clicks come apart, as the replay alone marks them.
   const replayMarkers = useMemo(
-    () => toReplayMarkers(pageVisits, markers, colors),
-    [pageVisits, markers, colors]
+    () => toReplayMarkers(pageVisits, [...markers, ...clickMarkers], colors),
+    [pageVisits, markers, clickMarkers, colors]
   );
   const visibleIssues = useMemo(
     () => (visibleVisits === null ? issues : issues.filter((index) => visibleVisits.has(index))),
@@ -407,9 +467,27 @@ function SessionDetail({
             </h2>
           </EuiTitle>
           <EuiSpacer size="m" />
+          {clickMarkersTruncated && (
+            <>
+              <KbnWarningCallout
+                data-test-subj="digitalExperienceSessionClickMarkersTruncated"
+                size="s"
+                title={i18n.translate(
+                  'xpack.digitalExperience.sessionDetail.clickMarkersTruncatedTitle',
+                  {
+                    defaultMessage:
+                      'This session has more clicks than the replay can mark, so it marks only the first {shown}.',
+                    values: { shown: clickMarkers.length },
+                  }
+                )}
+              />
+              <EuiSpacer size="m" />
+            </>
+          )}
           <SessionReplay
             serviceName={session.serviceName}
             sessionId={session.sessionId}
+            cluster={session.cluster}
             markers={replayMarkers}
           />
           <EuiSpacer size="l" />
@@ -708,8 +786,14 @@ export function SessionDetailPage({
     () => (session ? sessionTimeRange(session) : undefined),
     [session]
   );
+  const { indices, isLoading: isIndicesLoading } = useIndices();
+  // The session's events are on the cluster it lives on, which another cluster being down must
+  // not make partial. Under cross-project search the space's indices say where, so wait for them.
+  const remoteHref = remoteSessionHref(session);
   const discoverHref = useDiscoverHref(
-    session ? sessionEsqlQuery(session) : undefined,
+    session && !isIndicesLoading
+      ? sessionEsqlQuery(session, indicesOfSession(indices, session.cluster))
+      : undefined,
     discoverTimeRange
   );
   const copyIdItem = {
@@ -771,6 +855,24 @@ export function SessionDetailPage({
                 testId: 'digitalExperienceSessionsListToggle',
                 ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_SESSIONS_LIST },
               },
+              ...(remoteHref
+                ? [
+                    {
+                      id: 'openInRemoteKibana',
+                      order: 3,
+                      label: i18n.translate(
+                        'xpack.digitalExperience.sessionDetail.openInRemoteKibana',
+                        {
+                          defaultMessage: 'Open in {cluster}',
+                          values: { cluster: session?.cluster ?? '' },
+                        }
+                      ),
+                      iconType: 'external',
+                      href: remoteHref,
+                      testId: 'digitalExperienceSessionOpenInRemoteKibana',
+                    },
+                  ]
+                : []),
               ...(discoverHref
                 ? [
                     {

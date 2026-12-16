@@ -126,6 +126,7 @@ describe('WorkflowsManagementApi', () => {
       getWorkflowsSourceByIds: jest.fn(),
       getChildWorkflowExecutions: jest.fn(),
       getWorkflowExecutionStatuses: jest.fn(),
+      getDescendantExecutionStatusCounts: jest.fn(),
       getWorkflowZodSchema: jest.fn(),
       createWorkflow: jest.fn(),
       updateWorkflow: jest.fn(),
@@ -376,6 +377,34 @@ describe('WorkflowsManagementApi', () => {
       );
     });
 
+    it('applies the execution access filter to descendant status counts', async () => {
+      const access = await mockWorkflowsService.getAccessControl();
+      const filter = { bool: { must_not: [{ terms: { workflowId: ['hidden'] } }] } };
+      jest.mocked(access.executionFilter).mockResolvedValue(filter);
+      const counts = { 'run-1': { [ExecutionStatus.WAITING_FOR_INPUT]: 1 } };
+      mockWorkflowsService.getDescendantExecutionStatusCounts.mockResolvedValue(counts);
+
+      const result = await api.getDescendantExecutionStatusCounts(
+        {
+          executionIds: ['run-1'],
+          statuses: [ExecutionStatus.WAITING_FOR_INPUT],
+          request: mockRequest,
+        },
+        'default'
+      );
+
+      expect(access.executionFilter).toHaveBeenCalledWith('default', mockRequest);
+      expect(mockWorkflowsService.getDescendantExecutionStatusCounts).toHaveBeenCalledWith(
+        {
+          executionIds: ['run-1'],
+          statuses: [ExecutionStatus.WAITING_FOR_INPUT],
+          accessControlFilter: filter,
+        },
+        'default'
+      );
+      expect(result).toEqual(counts);
+    });
+
     it.each([
       { entries: [] },
       {
@@ -434,6 +463,24 @@ describe('WorkflowsManagementApi', () => {
       { accessControlFilter: filter }
     );
     expect(mockWorkflowsService.getWorkflowsByIds).not.toHaveBeenCalled();
+  });
+
+  it('reads soft-deleted workflows under the same access control when asked to', async () => {
+    const access = await mockWorkflowsService.getAccessControl();
+    const filter = { term: { 'access_control.access_mode': 'public' } };
+    jest.mocked(access.readFilter).mockResolvedValue(filter);
+    mockWorkflowsService.getWorkflowsSourceByIds.mockResolvedValue([]);
+
+    await api.getWorkflowsSourceByIds(['workflow-123'], 'default', ['id'], mockRequest, {
+      includeDeleted: true,
+    });
+
+    expect(mockWorkflowsService.getWorkflowsSourceByIds).toHaveBeenCalledWith(
+      ['workflow-123'],
+      'default',
+      ['id'],
+      { accessControlFilter: filter, includeDeleted: true }
+    );
   });
 
   it.each([false, true])(

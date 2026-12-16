@@ -53,11 +53,16 @@ describe('TrustedDevicesApiClient', () => {
       trustedDevicesApiClient = new TrustedDevicesApiClient(fakeHttpServices);
     });
 
-    it('should call the SUGGESTIONS_INTERNAL_ROUTE with correct URL and body', async () => {
-      await trustedDevicesApiClient.getSuggestions({
-        field: 'device.serial_number',
-        query: 'test',
-      });
+    it('should call the SUGGESTIONS_INTERNAL_ROUTE with correct URL, body and abort signal', async () => {
+      const { signal } = new AbortController();
+
+      await trustedDevicesApiClient.getSuggestions(
+        {
+          field: 'device.serial_number',
+          query: 'test',
+        },
+        signal
+      );
 
       expect(fakeHttpServices.post).toHaveBeenCalledWith(
         resolvePathVariables(SUGGESTIONS_INTERNAL_ROUTE, { suggestion_type: 'trustedDevices' }),
@@ -67,6 +72,7 @@ describe('TrustedDevicesApiClient', () => {
             field: 'device.serial_number',
             query: 'test',
           }),
+          signal,
         }
       );
     });
