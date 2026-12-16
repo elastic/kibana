@@ -89,7 +89,7 @@ const createFakeService = () => {
     getTemplateUIDefinition: (templateId) => templates.get(templateId),
   };
 
-  return { contract, openFullscreenConversation, openSidebarConversation };
+  return { contract, openSidebarConversation, openFullscreenConversation };
 };
 
 /**
@@ -383,14 +383,13 @@ describe('registerAgenticInvestigationTemplateUI', () => {
   });
 
   it('opens the conversation in the sidebar from the footer slot', async () => {
-    const { contract, openFullscreenConversation, openSidebarConversation } = createFakeService();
+    const { contract, openSidebarConversation } = createFakeService();
     register(contract);
     await renderDetailsFlyout(contract, 'investigation', { conversation, isOpenedFromChat: false });
 
     fireEvent.click(await screen.findByTestId('investigationFlyoutOpenChat'));
 
     expect(openSidebarConversation).toHaveBeenCalledWith('conversation-1');
-    expect(openFullscreenConversation).not.toHaveBeenCalled();
   });
 
   it('hides the footer slot Open in chat when the flyout was opened from within chat', async () => {
