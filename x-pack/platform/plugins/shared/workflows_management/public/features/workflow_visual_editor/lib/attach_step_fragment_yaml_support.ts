@@ -244,10 +244,14 @@ export const attachStepFragmentYamlSupport = (
     if (!uris.some((uri) => uri.toString() === shadowModel.uri.toString())) return;
     // monaco-yaml publishes only a result whose model version is still current, so this is the text it is for.
     schemaMarkersLines = shadowModel.getLinesContent();
-    if (isDisposed || !lastCustom || lastCustom.target.virtual.yaml !== shadowModel.getValue()) {
-      return;
-    }
-    publishWithSchemaMarkers(lastCustom.results, lastCustom.target);
+    // Setting markers while monaco delivers this event makes it drop the notice of the new ones: they are
+    // stored but never drawn, until the next change. So publish once the event is delivered.
+    queueMicrotask(() => {
+      if (isDisposed || !lastCustom || lastCustom.target.virtual.yaml !== shadowModel.getValue()) {
+        return;
+      }
+      publishWithSchemaMarkers(lastCustom.results, lastCustom.target);
+    });
   });
 
   void runValidation();
