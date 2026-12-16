@@ -96,7 +96,7 @@ const tier1 = (over: Partial<Tier1> = {}): Tier1 => ({
   has_confirmed_hit: false,
   searched_iocs: 1,
   searched_techniques: 0,
-  resolved_iocs: [{ type: 'ip', value: '203.0.113.10' }],
+  resolved_iocs: [{ type: 'ip', value: '198.18.0.10' }],
   resolved_techniques: [],
   time_range: TIME_RANGE,
   counts: { total_hits: 0, returned_hits: 0, affected_hosts: 0, affected_users: 0 },
@@ -121,7 +121,7 @@ const tier1Hit = (techniqueId?: string): Tier1 =>
         host: 'ioc-host-1',
         matched: techniqueId
           ? { field: 'kibana.alert.rule.threat.technique.id', technique_id: techniqueId }
-          : { field: 'destination.ip', ioc: { type: 'ip', value: '203.0.113.10' } },
+          : { field: 'destination.ip', ioc: { type: 'ip', value: '198.18.0.10' } },
       },
     ],
     affected_assets: { hosts: [{ name: 'ioc-host-1', hit_count: 3 }], users: [], services: [] },
