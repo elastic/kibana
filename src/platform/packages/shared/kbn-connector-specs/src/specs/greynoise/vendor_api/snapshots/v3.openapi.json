@@ -96,6 +96,71 @@
         ],
         "type": "object"
       },
+      "GNQLCallbackSummary": {
+        "properties": {
+          "enrichment": {
+            "properties": {
+              "asn": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "country": {
+                "type": "string"
+              },
+              "country_code": {
+                "type": "string"
+              },
+              "domain": {
+                "type": "string"
+              },
+              "is_tor": {
+                "type": "boolean"
+              },
+              "org": {
+                "type": "string"
+              },
+              "rdns": {
+                "type": "string"
+              },
+              "region": {
+                "type": "string"
+              },
+              "route": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "file_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "is_stage1": {
+            "type": "boolean"
+          },
+          "is_stage2": {
+            "type": "boolean"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "scanner_count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "IPResponseV3": {
         "properties": {
           "business_service_intelligence": {
@@ -571,10 +636,27 @@
           "business_service_intelligence": {
             "$ref": "#/components/schemas/QuickBusinessServiceIntelligence"
           },
+          "callback": {
+            "$ref": "#/components/schemas/GNQLCallbackSummary"
+          },
+          "datasets": {
+            "items": {
+              "enum": [
+                "scanner",
+                "callback"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "internet_scanner_intelligence": {
             "$ref": "#/components/schemas/QuickInternetScannerIntelligence"
           },
           "ip": {
+            "type": "string"
+          },
+          "result_last_seen": {
+            "format": "date-time",
             "type": "string"
           }
         },

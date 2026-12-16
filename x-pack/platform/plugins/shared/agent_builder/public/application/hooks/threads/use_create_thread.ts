@@ -49,7 +49,7 @@ export const useCreateThread = (): UseMutationResult<
       });
       const { id: threadId, agent_id: agentId } = thread;
       queryClient.setQueryData(queryKeys.conversations.byId(threadId), thread);
-      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
+      queryClient.invalidateQueries({ queryKey: queryKeys.conversations.lists });
       queryClient.invalidateQueries({
         queryKey: queryKeys.conversations.byId(parentConversationId),
       });

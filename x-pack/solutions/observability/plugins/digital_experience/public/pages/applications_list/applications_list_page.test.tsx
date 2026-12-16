@@ -13,6 +13,8 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { ApplicationsListPage } from './applications_list_page';
+import { useCreateAlert } from '../alerts/create_alert_context';
+import { RecommendedAlerts } from '../alerts/recommended_alerts';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { useTimeRange } from '../../hooks/use_time_range';
@@ -40,6 +42,8 @@ import { useSessionsStatus } from '../../application/sessions_status_provider';
 import type { SessionsStatusState } from '../sessions/hooks/use_sessions_status';
 
 jest.mock('../../application/sessions_status_provider');
+jest.mock('../alerts/create_alert_context', () => ({ useCreateAlert: jest.fn() }));
+jest.mock('../alerts/recommended_alerts', () => ({ RecommendedAlerts: jest.fn(() => null) }));
 jest.mock('../../hooks/use_remote_clusters_settings_menu', () => ({
   useRemoteClustersSettingsMenu: () => ({ menuItem: undefined, flyout: null }),
 }));
@@ -74,12 +78,17 @@ const INGEST_ENDPOINT = 'GET /internal/digital_experience/applications/ingest';
 // The list and its ingest are fetched apart, so each has its own mock and call count.
 const mockFetch = jest.fn();
 const mockIngestFetch = jest.fn();
+const mockActiveAlertsFetch = jest.fn();
 jest.mock('@kbn/server-route-repository-client', () => ({
   createRepositoryClient: jest.fn(() => ({
-    fetch: (endpoint: string, ...args: unknown[]) =>
-      endpoint === INGEST_ENDPOINT
+    fetch: (endpoint: string, ...args: unknown[]) => {
+      if (endpoint === 'GET /internal/digital_experience/alerts/active') {
+        return mockActiveAlertsFetch(endpoint, ...args);
+      }
+      return endpoint === INGEST_ENDPOINT
         ? mockIngestFetch(endpoint, ...args)
-        : mockFetch(endpoint, ...args),
+        : mockFetch(endpoint, ...args);
+    },
   })),
 }));
 
@@ -256,6 +265,23 @@ const respondWith = (
     mobileAvailability,
   });
 
+const navigateToUrl = jest.fn();
+
+const mockAlertPermissions = ({
+  canReadRules = false,
+  canManageRules = false,
+  canReadAlerts = false,
+} = {}) =>
+  jest.mocked(useCreateAlert).mockReturnValue({
+    available: true,
+    canReadRules,
+    canManageRules,
+    canReadAlerts,
+    isStatusLoading: false,
+    openCreateAlert: jest.fn(),
+    rulesRevision: 0,
+  });
+
 // `isServerless` leaves out the ux plugin, as serverless does.
 const renderPage = ({
   isServerless = false,
@@ -265,6 +291,7 @@ const renderPage = ({
     application: {
       capabilities: { digital_experience: { show: true } },
       getUrlForApp: (appId: string, { path }: { path: string }) => `/app/${appId}${path}`,
+      navigateToUrl,
     },
     http: {},
     uiSettings: createUiSettingsMock({ 'dateFormat:tz': timeZoneSetting }),
@@ -284,6 +311,7 @@ const renderPage = ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAlertPermissions();
   respondWithIngest();
   // The visible columns are kept in local storage.
   window.localStorage.clear();
@@ -314,6 +342,80 @@ const mobileApp = (
 });
 
 const webApp = () => app({ serviceName: 'web-app', source: 'otel', pageLoads: 5 });
+
+describe('ApplicationsListPage recommended alerts', () => {
+  const setup = { name: /Set up recommended alerts/ };
+
+  it('opens setup only for EDOT Browser and follows the active alert badge after creation', async () => {
+    mockAlertPermissions({ canReadRules: true, canManageRules: true, canReadAlerts: true });
+    mockActiveAlertsFetch.mockResolvedValue({ countsByServiceName: { 'web-app': 2 } });
+    mockEnvironment('production');
+    respondWith([app(), webApp()]);
+    renderPage();
+
+    const badge = await screen.findByTestId('digitalExperienceApplicationActiveAlerts');
+    expect(badge).toHaveTextContent('2 alerts');
+    expect(RecommendedAlerts).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', setup));
+
+    const flyout = await screen.findByTestId('digitalExperienceRecommendedAlertsFlyout');
+    expect(flyout).toHaveTextContent('web-app');
+    expect(flyout).toHaveTextContent('production');
+    const [[props]] = jest.mocked(RecommendedAlerts).mock.calls;
+    expect(props).toMatchObject({
+      serviceName: 'web-app',
+      isMobile: false,
+      environment: 'production',
+    });
+    expect(props.platforms).toBeUndefined();
+    act(() => props.onCreated([]));
+    expect(navigateToUrl).toHaveBeenCalledWith(badge.getAttribute('href'));
+    expect(badge).toHaveAttribute(
+      'href',
+      '/app/digital_experience/web-app/alerts?environment=production&rangeFrom=now-15m&rangeTo=now&source=otel'
+    );
+  });
+
+  it('passes the mobile platforms and opens the mobile Alerts tab for existing rules', async () => {
+    mockAlertPermissions({ canReadRules: true, canManageRules: true });
+    respondWith([mobileApp()]);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', setup));
+    const [[props]] = jest.mocked(RecommendedAlerts).mock.calls;
+    expect(props).toMatchObject({
+      serviceName: 'shop-mobile',
+      isMobile: true,
+      platforms: ['android', 'ios'],
+    });
+    expect(props.environment).toBeUndefined();
+    act(() => props.onViewRules?.());
+    expect(navigateToUrl).toHaveBeenCalledWith(
+      '/app/digital_experience/shop-mobile/alerts?applicationType=mobile&rangeFrom=now-15m&rangeTo=now&source=otel'
+    );
+  });
+
+  it('keeps the mobile alert badge without offering setup to read-only users', async () => {
+    mockAlertPermissions({ canReadRules: true, canReadAlerts: true });
+    mockActiveAlertsFetch.mockResolvedValue({ countsByServiceName: { 'shop-mobile': 1 } });
+    respondWith([mobileApp()]);
+    renderPage();
+
+    expect(await screen.findByTestId('digitalExperienceApplicationActiveAlerts')).toHaveTextContent(
+      '1 alert'
+    );
+    expect(screen.queryByRole('button', setup)).not.toBeInTheDocument();
+  });
+
+  it('hides setup without rule read access', async () => {
+    mockAlertPermissions({ canManageRules: true });
+    respondWith([webApp()]);
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceApplicationLink');
+    expect(screen.queryByRole('button', setup)).not.toBeInTheDocument();
+  });
+});
 
 describe('ApplicationsListPage mobile applications', () => {
   it('opens the Mobile tab, next to an empty Web one, when there are no web applications', async () => {

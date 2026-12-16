@@ -9,7 +9,9 @@ import { FULL_HASH_RANGE } from './hash_ranges';
 import {
   MOBILE_SESSION_ATTRIBUTE_FIELDS,
   MOBILE_SESSION_ATTRIBUTE_GROUPS,
+  cancelledRequestEval,
   mobileSessionEvents,
+  mobileSessionRequestDurationQuery,
   mobileSessionSummaryQuery,
 } from './mobile_summary_queries';
 import { attributeColumn, changedSessionIdsQuery } from './summary_queries';
@@ -101,6 +103,60 @@ describe('mobileSessionSummaryQuery', () => {
     );
   });
 
+  it('counts the requests and failures as the Network tab classifies them', () => {
+    // The status 0 is no response: an outcome only with an error span status, as on the Network tab.
+    expect(query).toContain(
+      'http_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request AND ((TO_LONG(http.response.status_code) IS NOT NULL AND TO_LONG(http.response.status_code) != 0) OR no_response)'
+    );
+    // A 4xx or 5xx, or an error span without a status; a 200 that errored reading its body is not.
+    expect(query).toContain(
+      'http_failed_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request AND ((TO_LONG(http.response.status_code) >= 400 AND TO_LONG(http.response.status_code) < 600) OR (no_response AND (TO_LONG(http.response.status_code) IS NULL OR TO_LONG(http.response.status_code) == 0)))'
+    );
+  });
+
+  it('leaves the request durations to the request duration query', () => {
+    expect(query).not.toContain('http_duration_ms');
+    expect(query).not.toContain('http_request_duration');
+  });
+
+  describe('cancelled requests', () => {
+    it('has no error.type clause while no marker is agreed', () => {
+      expect(cancelledRequestEval()).toBe('');
+      expect(query).not.toContain('attributes.error.type');
+    });
+
+    it('leaves the spans carrying a marker out of the requests and failures', () => {
+      expect(cancelledRequestEval(['X'])).toBe(
+        '\n| EVAL is_http_request = is_http_request AND NOT COALESCE(attributes.error.type IN ("X"), false)'
+      );
+    });
+
+    it('redefines is_http_request before the counts read it', () => {
+      jest.isolateModules(() => {
+        jest.doMock('../../../common/mobile/network', () => ({
+          ...jest.requireActual('../../../common/mobile/network'),
+          HTTP_CANCELLED_ERROR_TYPES: ['X'],
+        }));
+        const marked: typeof import('./mobile_summary_queries') = jest.requireActual(
+          './mobile_summary_queries'
+        );
+        const { query: withMarker } = marked.mobileSessionSummaryQuery(REBUILD, ['a']);
+        const shadow = withMarker.indexOf('EVAL is_http_request = is_http_request AND NOT');
+        expect(shadow).toBeGreaterThan(withMarker.indexOf('is_http_request = COALESCE('));
+        expect(shadow).toBeLessThan(withMarker.indexOf('| STATS'));
+
+        const { query: durations } = marked.mobileSessionRequestDurationQuery(
+          REBUILD,
+          ['a'],
+          [{ service: 'shop', session: 'a' }]
+        );
+        const durationShadow = durations.indexOf('EVAL is_http_request = is_http_request AND NOT');
+        expect(durationShadow).toBeGreaterThan(durations.indexOf('is_http_request = COALESCE('));
+        expect(durationShadow).toBeLessThan(durations.indexOf('| WHERE is_http_request'));
+      });
+    });
+  });
+
   it('filters a session id as sent and lowercased, and groups by the lowercased id', () => {
     const { query: mixed } = mobileSessionSummaryQuery(REBUILD, ['ABC-1']);
 
@@ -146,12 +202,15 @@ describe('mobileSessionSummaryQuery', () => {
     );
     expect(query).toContain('resource.attributes.device.model.identifier');
     expect(query).not.toContain('device.model.name');
-    expect(query).toContain('| DROP raw_*');
+    expect(query).toContain(
+      'c_raw_resource_attributes_app_build_id = CASE(TRIM(TO_STRING(raw_resource_attributes_app_build_id))'
+    );
+    expect(query).toContain('| DROP raw_*, c_raw_*');
   });
 
   it('reads the build id from service.build when EDOT iOS uses its legacy names', () => {
     expect(query).toMatch(
-      /attribute_app_build_id = COALESCE\([^\n]*raw_resource_attributes_app_build_id[^\n]*raw_resource_attributes_service_build/
+      /attribute_app_build_id = COALESCE\(c_raw_resource_attributes_app_build_id, c_raw_resource_attributes_service_build\)/
     );
   });
 
@@ -170,5 +229,69 @@ describe('mobileSessionSummaryQuery', () => {
 
   it('caps the rows at a lower cluster limit', () => {
     expect(mobileSessionSummaryQuery(REBUILD, ['a'], 1_000).query).toContain('LIMIT 1000');
+  });
+});
+
+describe('mobileSessionRequestDurationQuery', () => {
+  const keys = [
+    { service: 'shop', session: 'abc-1' },
+    { service: 'cart', session: 'abc-1' },
+  ];
+  const { query, params, filter } = mobileSessionRequestDurationQuery(
+    REBUILD,
+    ['ABC-1'],
+    keys,
+    500
+  );
+
+  it('reads the timed client spans from the traces', () => {
+    expect(query).toContain('FROM traces-*.otel-*\n');
+    expect(query).toContain('AND kind == "Client"\n');
+    expect(query).toContain('AND TO_DOUBLE(duration) >= 0 AND span_id IS NOT NULL');
+    expect(query).toContain('| WHERE is_http_request');
+    expect(params).toEqual([
+      { rebuild_from: REBUILD.rebuildFrom },
+      { changed_to: REBUILD.changedTo },
+    ]);
+  });
+
+  it('filters the sessions, as sent and lowercased, and their services outside the statement', () => {
+    expect(filter).toEqual({
+      bool: {
+        filter: [
+          { terms: { 'attributes.session.id': ['ABC-1', 'abc-1'] } },
+          { terms: { 'resource.attributes.service.name': ['shop', 'cart'] } },
+        ],
+      },
+    });
+    expect(query).not.toContain('abc-1');
+    expect(query).not.toContain('ABC-1');
+    expect(query).not.toContain('"shop"');
+  });
+
+  it('keeps the statement the same size however many sessions it reads', () => {
+    const ids = Array.from({ length: 5000 }, (_, index) => `session-${index}`);
+    const { query: large } = mobileSessionRequestDurationQuery(
+      REBUILD,
+      ids,
+      ids.map((session) => ({ service: 'shop', session })),
+      500
+    );
+    expect(large).toBe(query);
+  });
+
+  it('takes each request once, by trace and span id, before summing per session', () => {
+    const perRequest = query.indexOf('STATS http_duration_ms = MAX(TO_DOUBLE(duration) / 1000000)');
+    const perSession = query.indexOf('STATS http_request_duration_sum_ms = SUM(http_duration_ms)');
+    expect(perRequest).toBeGreaterThan(-1);
+    expect(query).toContain('trace = trace_id, span = span_id');
+    expect(perSession).toBeGreaterThan(perRequest);
+    expect(query).toContain('http_request_duration_count = COUNT(*)');
+    expect(query).toContain('BY service, session');
+    expect(query).toContain('session = TO_LOWER(attributes.session.id)');
+  });
+
+  it('returns at most one row per session, within the row limit', () => {
+    expect(query).toMatch(/\| LIMIT 500$/);
   });
 });

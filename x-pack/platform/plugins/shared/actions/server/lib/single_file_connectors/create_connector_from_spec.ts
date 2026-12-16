@@ -10,6 +10,7 @@ import {
   OUTBOUND_ENABLED_CONFIG_KEY,
   TEST_CONNECTOR_SUB_ACTION,
   connectorSpecHasEvents,
+  getDeclaredTokenUrls,
   getSandboxHosts,
   getSandboxSupportedAuthTypeIds,
 } from '@kbn/connector-specs';
@@ -101,6 +102,7 @@ export const createConnectorTypeFromSpec = (
         getCredential: actions.getCredential,
         getClientLeasePool: actions.getClientLeasePool,
         getRelayClient: actions.getRelayClient,
+        declaredTokenUrls: getDeclaredTokenUrls(spec.auth),
         networkSettings,
         platform,
         ...(signingKey
