@@ -431,6 +431,7 @@ paths:
       summary: Initialize the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
   /api/entity_analytics/monitoring/engine/schedule_now:
     post:
       deprecated: true
@@ -491,6 +492,7 @@ paths:
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
   /api/entity_analytics/monitoring/privileges/health:
     get:
       deprecated: true

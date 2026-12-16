@@ -49,17 +49,7 @@ export const BROWSER_SDK_LANGUAGE = 'webjs';
 /** `telemetry.distro.name` of the Elastic distributions, EDOT Android and iOS included. */
 export const ELASTIC_DISTRO_NAME = 'elastic';
 
-/** `MOBILE_SDK_NAMES` per platform, to tell an older SDK's platform from its name. */
-export const MOBILE_SDK_NAME_BY_PLATFORM = { android: 'android', ios: 'iOS' } as const;
-
-/**
- * `telemetry.sdk.name` of EDOT Android and EDOT iOS, which EDOT React Native runs on. Not the
- * language: EDOT Android's is `java`, as backend Java services'. Both SDKs are moving to the
- * upstream SDK values, identifying themselves with `ELASTIC_DISTRO` instead.
- */
-export const MOBILE_SDK_NAMES = ['android', 'iOS'] as const;
 export const TELEMETRY_DISTRO_NAME = 'telemetry.distro.name';
-export const ELASTIC_DISTRO = 'elastic';
 /** The resource's `os.name`; not `os.type`, which is `linux` on Android and `darwin` on iOS. */
 export const OS_NAME = 'os.name';
 /** `os.name` per mobile platform: EDOT iOS takes it from `UIDevice.systemName`, `iPadOS` on iPads. */
