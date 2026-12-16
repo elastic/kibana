@@ -2,9 +2,6 @@
 
 set -euo pipefail
 
-# THROWAWAY: make Node's fetch (Octokit) honor HTTPS_PROXY/NO_PROXY set by the Citadel hook
-export NODE_USE_ENV_PROXY=1
-
 source .buildkite/scripts/common/util.sh
 
 .buildkite/scripts/bootstrap.sh

@@ -2,10 +2,6 @@
 
 set -euo pipefail
 
-# THROWAWAY: make Node's fetch (Failed Test Reporter -> ci-stats, GitHub updates) honor the
-# HTTPS_PROXY/NO_PROXY variables set by the Citadel environment hook
-export NODE_USE_ENV_PROXY=1
-
 # Agents from the gobld queue run a single job on a VM that's deleted afterwards, so logging out of
 # gcloud there only costs time (~3 s). Other agents, such as long-lived bare-metal workers, still
 # log out so the next job doesn't inherit this job's credentials.
