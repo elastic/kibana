@@ -17,6 +17,7 @@ import {
   START_TYPE_WARM,
 } from '../edot_shared/proposed_signals';
 import { between, pick, pickWeighted, randomHex } from '../edot_shared/random';
+import { createSeededRandom } from '../utils/seeded_random';
 import { MOBILE_PLATFORM, type MobilePlatform } from './device_profiles';
 import type { EdotReactNativeClient, FreezeOptions } from './edot_react_native_client';
 import { MOBILE_SPAN_KIND, type EdotReactNativeSpanDocument } from './edot_react_native_span';
@@ -698,11 +699,17 @@ const FRAMES_PER_SECOND = 60;
 const BASE_SLOW_FRAME_RATE = 0.03;
 const BASE_FROZEN_FRAME_RATE = 0.002;
 
-/** Frames of a screen view: slow and frozen don't overlap, and the jankier the device the more. */
+/**
+ * Frames of a screen view: slow and frozen don't overlap, and the jankier the device the more.
+ * Drawn from the view's own seed, not the session's `random`, as only some views report frames:
+ * the session's other draws stay the same whether a device reports them or not.
+ */
 const sampleFrames = (
-  { client, random }: SessionContext,
-  dwellMs: number
+  { client }: SessionContext,
+  { screen, start, appeared, end }: ScreenViewPlan
 ): { frames: number; slow: number; frozen: number } => {
+  const random = createSeededRandom(`${client.sessionId}:${screen.name}:${start}:frames`);
+  const dwellMs = end - appeared;
   const frames = Math.max(Math.round((dwellMs / 1000) * FRAMES_PER_SECOND * (0.5 + random())), 2);
   const jank = client.slowdown * client.jankFactor;
   const slowRate = Math.min(BASE_SLOW_FRAME_RATE * jank * (0.5 + random()), 0.5);
@@ -802,7 +809,7 @@ const viewScreen = (
 
     // A view cut by a crash never reports its frames
     if (client.reportsFrames && crashedAt === undefined) {
-      const { frames, slow, frozen } = sampleFrames(ctx, end - appeared);
+      const { frames, slow, frozen } = sampleFrames(ctx, view);
       events.push(
         client.screenRendering({ screenName: screen.name, frames, slow, frozen }).timestamp(end - 1)
       );

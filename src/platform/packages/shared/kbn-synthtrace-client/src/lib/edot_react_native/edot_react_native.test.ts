@@ -1833,6 +1833,32 @@ describe('edotReactNative', () => {
         expect(slowShare({ jankFactor: 2 })).toBeGreaterThan(slowShare({ jankFactor: 1 }));
       });
 
+      it('leaves the rest of the session as it is whether the device reports frames or not', () => {
+        const sessionOf = (reportsFrames: boolean) =>
+          serialize(
+            edotReactNative.session({
+              client: app.client(DEVICE_PROFILES.pixel8Android15, {
+                installationId: INSTALLATION_ID,
+                sessionId: SESSION_ID,
+                reportsFrames,
+              }),
+              app: NATIVE_MODEL,
+              health: withHealth({ crashRate: 0.2, anrRate: 0.2 }),
+              screenViews: 6,
+              visits: 1,
+              proposedSignals: true,
+              start: TIMESTAMP,
+              random: seededRandom('frames-apart'),
+            })
+          );
+        const withFrames = sessionOf(true);
+
+        expect(renderingOf(withFrames).length).toBeGreaterThan(0);
+        expect(withFrames.filter((doc) => !renderingOf([doc]).length)).toStrictEqual(
+          sessionOf(false)
+        );
+      });
+
       it('writes no rendering event for the view the app crashed on', () => {
         const crashed = simulateOn('pixel8Android15', {
           health: withHealth({ crashRate: 1 }),
