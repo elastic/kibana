@@ -207,6 +207,19 @@ describe('<Assignees />', () => {
     expect(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID)).toBeDisabled();
   });
 
+  it('loads the users of the popover before it is opened', () => {
+    renderAssignees();
+
+    expect(useSuggestUsers).toHaveBeenCalledWith({ searchTerm: '', enabled: true });
+    expect(useGetCurrentUserProfile).toHaveBeenCalled();
+  });
+
+  it('does not load the suggested users when assignees cannot be updated', () => {
+    renderAssignees({ hit: remoteAlertHit });
+
+    expect(useSuggestUsers).toHaveBeenCalledWith({ searchTerm: '', enabled: false });
+  });
+
   it('renders the empty state when assignees are hidden', () => {
     const { getByTestId, queryByTestId } = renderAssignees({ showAssignees: false });
 

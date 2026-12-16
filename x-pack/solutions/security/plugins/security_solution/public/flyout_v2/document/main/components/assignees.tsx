@@ -28,6 +28,8 @@ import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { useLicense } from '../../../../common/hooks/use_license';
 import { useUpsellingMessage } from '../../../../common/hooks/use_upselling';
 import { useBulkGetUserProfiles } from '../../../../common/components/user_profiles/use_bulk_get_user_profiles';
+import { useGetCurrentUserProfile } from '../../../../common/components/user_profiles/use_get_current_user_profile';
+import { useSuggestUsers } from '../../../../common/components/user_profiles/use_suggest_users';
 import { UsersAvatarsPanel } from '../../../../common/components/user_profiles/users_avatars_panel';
 import { useSetAlertAssignees } from '../../../../common/components/toolbar/bulk_actions/use_set_alert_assignees';
 import { useAlertsPrivileges } from '../../../../detections/containers/detection_engine/alerts/use_alerts_privileges';
@@ -157,6 +159,11 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
     () => !eventId || !hasAlertsUpdate || !isPlatinumPlus || isRemoteDocument,
     [eventId, hasAlertsUpdate, isPlatinumPlus, isRemoteDocument]
   );
+
+  // Load the popover's users up front, so it opens at its final height. EuiPopover keeps the side
+  // it opened on, and a list that fills in later grows off the bottom of a short screen.
+  useSuggestUsers({ searchTerm: '', enabled: showAssignees && !isUpdateDisabled });
+  useGetCurrentUserProfile();
 
   const updateAssigneesPopover = useMemo(
     () => (
