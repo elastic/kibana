@@ -11,13 +11,24 @@ import type {
   RuntimeFieldType,
   RuntimeFieldMapping,
 } from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+import { ALERT_RUNTIME_FIELDS_COUNT_VALIDATION_ERROR } from './translations';
 
 /**
- * The subset of `MappingRuntimeFields` accepted on the bulk-close route via
- * `runtime_mappings`. Keyed by field name; values carry only the properties the
- * route schema validates (`type`, `script.source`, `format`).
+ * The subset of `MappingRuntimeFields` that a route accepts in
+ * `runtime_mappings`. The alert status route and the alert assignees route use
+ * this type. The key is the field name. The value has only the properties that
+ * the route schema validates: `type`, `script.source` and `format`.
  */
-export type BulkCloseRuntimeMappings = Record<string, RuntimeFieldMapping>;
+export type AlertQueryRuntimeMappings = Record<string, RuntimeFieldMapping>;
+
+/**
+ * `runtime_mappings` is a valid top-level field on the `_update_by_query`
+ * request, but it isn't typed on `UpdateByQueryRequest` in the JS client
+ * (yet). This type adds the field, so callers do not suppress a type error.
+ */
+export type UpdateByQueryRequestWithRuntimeMappings = estypes.UpdateByQueryRequest & {
+  runtime_mappings?: estypes.MappingRuntimeFields;
+};
 
 /**
  * Upper bound on `runtime_fields` entries accepted per request. Each entry
@@ -29,6 +40,21 @@ export type BulkCloseRuntimeMappings = Record<string, RuntimeFieldMapping>;
  * not translate `maxProperties`, so the route enforces this constant.
  */
 export const MAX_RUNTIME_FIELDS_PER_REQUEST = 100;
+
+/**
+ * Returns an error message when the inputs name more than
+ * `MAX_RUNTIME_FIELDS_PER_REQUEST` runtime fields, otherwise `undefined`. A
+ * field name that is in two inputs counts one time, because the merge sends
+ * one mapping for it to Elasticsearch.
+ */
+export const validateRuntimeFieldsCount = (
+  ...inputs: Array<Record<string, unknown> | undefined>
+): string | undefined => {
+  const fieldNames = new Set(inputs.flatMap((input) => Object.keys(input ?? {})));
+  if (fieldNames.size > MAX_RUNTIME_FIELDS_PER_REQUEST) {
+    return ALERT_RUNTIME_FIELDS_COUNT_VALIDATION_ERROR(MAX_RUNTIME_FIELDS_PER_REQUEST);
+  }
+};
 
 /**
  * A constant Painless source that reads the value of `fieldName` from
@@ -99,14 +125,8 @@ export const buildRuntimeMappingsFromFieldTypes = (
 };
 
 /**
- * Merge caller-synthesised (`runtime_fields`) and caller-verbatim
- * (`runtime_mappings`) runtime field inputs into a single
- * `runtime_mappings` object for attachment to the `_update_by_query`.
- *
- * Passthrough entries (from `runtime_mappings`) take precedence on key
- * collision — they carry the full mapping semantics (script, format, …)
- * and the synthesised `_source` reader is the fallback. Nothing sends both
- * today, but the precedence rule ensures correctness if they ever overlap.
+ * Build a `runtime_mappings` object from the caller-verbatim
+ * `runtime_mappings` input for attachment to the `_update_by_query`.
  *
  * `on_script_error: 'continue'` is stamped on every passthrough entry for
  * the same reason it is set on synthesised fields: one alert whose value
@@ -121,16 +141,17 @@ export const buildRuntimeMappingsFromFieldTypes = (
  * client) should drop entries whose script contains unsupported properties
  * rather than relying on server-side rejection.
  *
- * Returns `undefined` when both inputs are empty/missing so callers can
- * pass the result straight to ES without an empty `runtime_mappings: {}`.
+ * Returns `undefined` for an empty/missing input so callers can pass the
+ * result straight to ES without an empty `runtime_mappings: {}`.
  */
-export const mergeBulkCloseRuntimeMappings = (
-  synthesized: estypes.MappingRuntimeFields | undefined,
-  passthrough: BulkCloseRuntimeMappings | undefined
+export const buildRuntimeMappingsFromPassthrough = (
+  passthrough: AlertQueryRuntimeMappings | undefined
 ): estypes.MappingRuntimeFields | undefined => {
-  const passthroughEntries = passthrough ? Object.entries(passthrough) : [];
-  const passthroughMapped: estypes.MappingRuntimeFields = Object.fromEntries(
-    passthroughEntries.map(([name, mapping]) => {
+  if (!passthrough || Object.keys(passthrough).length === 0) {
+    return undefined;
+  }
+  return Object.fromEntries(
+    Object.entries(passthrough).map(([name, mapping]) => {
       const field: estypes.MappingRuntimeField & { on_script_error?: 'fail' | 'continue' } = {
         type: mapping.type as estypes.MappingRuntimeFieldType,
         // on_script_error is only meaningful (and safe to send) when a script is present.
@@ -147,8 +168,29 @@ export const mergeBulkCloseRuntimeMappings = (
       return [name, field];
     })
   );
+};
 
+/**
+ * Merge caller-synthesised (`runtime_fields`) and caller-verbatim
+ * (`runtime_mappings`) runtime field inputs into a single
+ * `runtime_mappings` object for attachment to the `_update_by_query`.
+ *
+ * Passthrough entries (from `runtime_mappings`) take precedence on key
+ * collision — they carry the full mapping semantics (script, format, …)
+ * and the synthesised `_source` reader is the fallback. Nothing sends both
+ * today, but the precedence rule ensures correctness if they ever overlap.
+ *
+ * Returns `undefined` when both inputs are empty/missing so callers can
+ * pass the result straight to ES without an empty `runtime_mappings: {}`.
+ */
+export const mergeAlertQueryRuntimeMappings = (
+  synthesized: estypes.MappingRuntimeFields | undefined,
+  passthrough: AlertQueryRuntimeMappings | undefined
+): estypes.MappingRuntimeFields | undefined => {
   // Merge: passthrough wins on collision.
-  const merged: estypes.MappingRuntimeFields = { ...synthesized, ...passthroughMapped };
+  const merged: estypes.MappingRuntimeFields = {
+    ...synthesized,
+    ...buildRuntimeMappingsFromPassthrough(passthrough),
+  };
   return Object.keys(merged).length > 0 ? merged : undefined;
 };

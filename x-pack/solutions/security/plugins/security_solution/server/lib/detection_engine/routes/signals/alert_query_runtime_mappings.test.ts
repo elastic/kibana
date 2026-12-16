@@ -9,8 +9,8 @@ import type { estypes } from '@elastic/elasticsearch';
 import {
   buildRuntimeMappingsFromFieldTypes,
   buildSourceReadingRuntimeField,
-  mergeBulkCloseRuntimeMappings,
-} from './bulk_close_runtime_mappings';
+  mergeAlertQueryRuntimeMappings,
+} from './alert_query_runtime_mappings';
 
 /** Narrow the runtime field value for test assertions. */
 const asField = (v: unknown) => v as estypes.MappingRuntimeField & { format?: string };
@@ -68,18 +68,18 @@ describe('buildRuntimeMappingsFromFieldTypes', () => {
   });
 });
 
-describe('mergeBulkCloseRuntimeMappings', () => {
+describe('mergeAlertQueryRuntimeMappings', () => {
   it('returns undefined when both inputs are absent', () => {
-    expect(mergeBulkCloseRuntimeMappings(undefined, undefined)).toBeUndefined();
+    expect(mergeAlertQueryRuntimeMappings(undefined, undefined)).toBeUndefined();
   });
 
   it('returns undefined when both inputs are empty', () => {
-    expect(mergeBulkCloseRuntimeMappings({}, {})).toBeUndefined();
+    expect(mergeAlertQueryRuntimeMappings({}, {})).toBeUndefined();
   });
 
   it('returns synthesised mappings when passthrough is absent', () => {
     const synthesized = buildRuntimeMappingsFromFieldTypes({ 'source.ip_ecs': 'ip' });
-    const result = mergeBulkCloseRuntimeMappings(synthesized, undefined);
+    const result = mergeAlertQueryRuntimeMappings(synthesized, undefined);
     expect(result?.['source.ip_ecs']?.type).toBe('ip');
     // synthesised field uses the _source-reading script
     expect(result?.['source.ip_ecs']?.script).toMatchObject({
@@ -88,7 +88,7 @@ describe('mergeBulkCloseRuntimeMappings', () => {
   });
 
   it('passthrough entries are forwarded verbatim with on_script_error stamped', () => {
-    const result = mergeBulkCloseRuntimeMappings(undefined, {
+    const result = mergeAlertQueryRuntimeMappings(undefined, {
       display_name: {
         type: 'keyword',
         script: { source: "emit(doc['first'].value + ' ' + doc['last'].value)" },
@@ -106,7 +106,7 @@ describe('mergeBulkCloseRuntimeMappings', () => {
     // on_script_error is only set when a script is present — omitting it for scriptless entries
     // avoids sending a property that has no meaning (and may cause ES validation errors in
     // future ES versions that enforce the constraint).
-    const result = mergeBulkCloseRuntimeMappings(undefined, {
+    const result = mergeAlertQueryRuntimeMappings(undefined, {
       process_risk_label: { type: 'keyword' },
     });
     const scriptlessField = asField(result?.process_risk_label);
@@ -125,7 +125,7 @@ describe('mergeBulkCloseRuntimeMappings', () => {
         script: { source: "emit(doc['first'].value)" },
       },
     };
-    const result = mergeBulkCloseRuntimeMappings(synthesized, passthrough);
+    const result = mergeAlertQueryRuntimeMappings(synthesized, passthrough);
     // Must use the passthrough script, not the synthesised _source reader.
     const collisionField = asField(result?.display_name);
     const collisionScript = collisionField?.script as
@@ -143,7 +143,7 @@ describe('mergeBulkCloseRuntimeMappings', () => {
         script: { source: "emit(doc['first'].value)" },
       },
     };
-    const result = mergeBulkCloseRuntimeMappings(synthesized, passthrough);
+    const result = mergeAlertQueryRuntimeMappings(synthesized, passthrough);
     expect(Object.keys(result ?? {}).sort()).toEqual(['display_name', 'source.ip_ecs']);
     // synthesised entry untouched
     expect(result?.['source.ip_ecs']?.type).toBe('ip');
@@ -155,7 +155,7 @@ describe('mergeBulkCloseRuntimeMappings', () => {
   it('stamps on_script_error: continue on scripted entries and omits it on scriptless entries', () => {
     // on_script_error is set only when a script is present — callers cannot supply it
     // (route schema rejects it), and it should not appear on scriptless entries.
-    const result = mergeBulkCloseRuntimeMappings(undefined, {
+    const result = mergeAlertQueryRuntimeMappings(undefined, {
       scripted_field: {
         type: 'keyword',
         script: { source: "emit(doc['x'].value)" },
@@ -167,7 +167,7 @@ describe('mergeBulkCloseRuntimeMappings', () => {
   });
 
   it('carries format through from passthrough', () => {
-    const result = mergeBulkCloseRuntimeMappings(undefined, {
+    const result = mergeAlertQueryRuntimeMappings(undefined, {
       event_date: { type: 'date', format: 'strict_date_optional_time' },
     });
     expect(asField(result?.event_date)?.format).toBe('strict_date_optional_time');
