@@ -185,6 +185,36 @@ describe('Endpoint policy upselling', () => {
   });
 });
 
+describe('Endpoint management without the Endpoint add-on', () => {
+  it.each([ProductTier.essentials, ProductTier.complete] as const)(
+    'keeps only host, policy and isolation management for Security %s alone',
+    (tier) => {
+      const enabledProductFeatures = getEnabledProductFeatures([
+        { product_line: ProductLine.security, product_tier: tier },
+      ]);
+
+      expect(enabledProductFeatures).toEqual(
+        expect.arrayContaining([
+          ProductFeatureKey.endpointHostManagement,
+          ProductFeatureKey.endpointPolicyManagement,
+          ProductFeatureKey.endpointHostIsolation,
+        ])
+      );
+      [
+        ProductFeatureKey.endpointArtifactManagement,
+        ProductFeatureKey.endpointExceptions,
+        ProductFeatureKey.endpointHostIsolationExceptions,
+        ProductFeatureKey.endpointTrustedDevices,
+        ProductFeatureKey.endpointScriptsManagement,
+        ProductFeatureKey.endpointResponseActions,
+        ProductFeatureKey.endpointPolicyProtections,
+      ].forEach((feature) => {
+        expect(enabledProductFeatures.includes(feature)).toBe(false);
+      });
+    }
+  );
+});
+
 describe('Endpoint agent tamper protection upselling', () => {
   const securityEssentials = {
     product_line: ProductLine.security,
