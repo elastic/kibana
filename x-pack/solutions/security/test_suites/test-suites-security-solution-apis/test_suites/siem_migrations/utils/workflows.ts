@@ -23,6 +23,7 @@ import {
 } from '@kbn/security-solution-plugin/common/siem_migrations/workflows/constants';
 import type {
   CreateTinesWorkflowMigrationWorkflowsRequestBody,
+  CreateTinesWorkflowMigrationWorkflowsResponse,
   CreateWorkflowMigrationRequestBody,
   CreateWorkflowMigrationResponse,
   GetAllWorkflowMigrationStatsResponse,
@@ -121,7 +122,7 @@ export const workflowMigrationRouteFactory = (supertest: SuperTest.Agent) => {
       expectStatusCode = 200,
     }: MigrationRequestParams & {
       body: CreateTinesWorkflowMigrationWorkflowsRequestBody;
-    }): Promise<{ body: undefined }> => {
+    }): Promise<{ body: CreateTinesWorkflowMigrationWorkflowsResponse }> => {
       const url = replaceParams(SIEM_WORKFLOW_MIGRATION_TINES_WORKFLOWS_PATH, {
         migration_id: migrationId,
       });

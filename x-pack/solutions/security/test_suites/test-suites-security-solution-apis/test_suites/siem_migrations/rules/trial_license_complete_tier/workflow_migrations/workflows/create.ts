@@ -6,13 +6,30 @@
  */
 
 import expect from 'expect';
+import type { TinesStoryExport } from '@kbn/security-solution-plugin/common/siem_migrations/model/vendor/workflows/tines.gen';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import {
   deleteAllWorkflowMigrations,
+  getWorkflowResourcesPerMigrationFromES,
   getWorkflowsPerMigrationFromES,
+  setWorkflowResourceContent,
+  updateStoredWorkflow,
 } from '../../../../utils/es_queries_workflows';
 import { tinesStoryExport } from '../../../../utils/workflow_mocks';
 import { workflowMigrationRouteFactory } from '../../../../utils/workflows';
+
+const storyWithResource = (name: string, guid: string, resourceName: string): TinesStoryExport => ({
+  name,
+  guid,
+  agents: [
+    {
+      type: 'Agents::HTTPRequestAgent',
+      name: 'Call API',
+      guid: `${guid}-agent`,
+      options: { url: `{{.RESOURCE.${resourceName}}}/api` },
+    },
+  ],
+});
 
 export default ({ getService }: FtrProviderContext) => {
   const es = getService('es');
@@ -28,16 +45,17 @@ export default ({ getService }: FtrProviderContext) => {
       migrationId = response.body.migration_id;
     });
 
-    it('stores each Tines story as a workflow', async () => {
-      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+    it('stores each Tines story under a stable id', async () => {
+      const { body } = await workflowMigrationRoutes.addTinesWorkflowsToMigration({
         migrationId,
         body: [tinesStoryExport],
       });
 
+      expect(body).toEqual([]);
       const indexed = await getWorkflowsPerMigrationFromES({ es, migrationId });
       expect(indexed.hits.hits).toHaveLength(1);
       expect(indexed.hits.hits[0]._source?.original_workflow).toMatchObject({
-        id: tinesStoryExport.guid,
+        id: 'tines-default-receive-alert',
         vendor: 'tines',
         title: tinesStoryExport.name,
         description: tinesStoryExport.description,
@@ -45,6 +63,118 @@ export default ({ getService }: FtrProviderContext) => {
         data: JSON.stringify(tinesStoryExport),
       });
       expect(indexed.hits.hits[0]._source?.status).toBe('pending');
+    });
+
+    it('stores each embedded sub-story as its own workflow', async () => {
+      const child: TinesStoryExport = {
+        name: 'MISP query',
+        guid: 'child-guid',
+        agents: [
+          {
+            type: 'Agents::HTTPRequestAgent',
+            name: 'Search',
+            guid: 'child-agent',
+          },
+        ],
+      };
+      const parent: TinesStoryExport = {
+        ...tinesStoryExport,
+        send_to_stories: [child],
+      };
+
+      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+        migrationId,
+        body: [parent],
+      });
+
+      const indexed = await getWorkflowsPerMigrationFromES({ es, migrationId });
+      const stored = indexed.hits.hits.map((hit) => hit._source?.original_workflow);
+      expect(stored).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'tines-default-receive-alert', title: 'Receive alert' }),
+          expect.objectContaining({ id: 'tines-default-misp-query', title: 'MISP query' }),
+        ])
+      );
+      expect(stored).toHaveLength(2);
+      const parentData = stored.find((item) => item?.title === 'Receive alert')?.data;
+      expect(parentData).toBeDefined();
+      expect(JSON.parse(parentData ?? '{}')).not.toHaveProperty('send_to_stories');
+    });
+
+    it('updates a re-uploaded story in place and keeps its translation', async () => {
+      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+        migrationId,
+        body: [tinesStoryExport],
+      });
+      const first = await getWorkflowsPerMigrationFromES({ es, migrationId });
+      const workflowId = first.hits.hits[0]._id;
+      if (workflowId == null) {
+        throw new Error('stored workflow is missing an id');
+      }
+      await updateStoredWorkflow({
+        es,
+        migrationId,
+        workflowId,
+        doc: {
+          status: 'completed',
+          elastic_workflow: {
+            id: 'installed-workflow',
+            title: 'Receive alert',
+            yaml: 'version: "1"\n',
+          },
+        },
+      });
+
+      await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+        migrationId,
+        body: [{ ...tinesStoryExport, description: 'Updated from Tines' }],
+      });
+
+      const indexed = await getWorkflowsPerMigrationFromES({ es, migrationId });
+      expect(indexed.hits.hits).toHaveLength(1);
+      expect(indexed.hits.hits[0]._id).toBe(workflowId);
+      expect(indexed.hits.hits[0]._source).toMatchObject({
+        migration_id: migrationId,
+        status: 'completed',
+        elastic_workflow: {
+          id: 'installed-workflow',
+          yaml: 'version: "1"\n',
+        },
+        original_workflow: {
+          id: 'tines-default-receive-alert',
+          description: 'Updated from Tines',
+        },
+      });
+    });
+
+    it('returns resources that still have no content and leaves stored content in place', async () => {
+      const story = storyWithResource('Receive alert', 'story-guid-1', 'the_hive_url');
+      const created = await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+        migrationId,
+        body: [story],
+      });
+      expect(created.body).toEqual([{ type: 'resource', name: 'the_hive_url' }]);
+
+      await setWorkflowResourceContent({
+        es,
+        migrationId,
+        name: 'the_hive_url',
+        content: 'https://example.test',
+      });
+
+      const again = await workflowMigrationRoutes.addTinesWorkflowsToMigration({
+        migrationId,
+        body: [story],
+      });
+      expect(again.body).toEqual([]);
+
+      const resources = await getWorkflowResourcesPerMigrationFromES({ es, migrationId });
+      expect(resources.hits.hits).toHaveLength(1);
+      expect(resources.hits.hits[0]._source).toMatchObject({
+        type: 'resource',
+        name: 'the_hive_url',
+        content: 'https://example.test',
+      });
     });
 
     it('returns 204 and stores nothing when the story list is empty', async () => {

@@ -10,9 +10,10 @@ import type { OriginalWorkflow } from '../../../../../../common/siem_migrations/
 
 /** Maps a Tines story export onto the vendor-neutral original workflow document. */
 export const transformTinesStoryToOriginalWorkflow = (
-  story: TinesStoryExport
+  story: TinesStoryExport,
+  id: string
 ): OriginalWorkflow => ({
-  id: story.guid != null && story.guid.length > 0 ? story.guid : story.name,
+  id,
   vendor: 'tines',
   title: story.name,
   ...(typeof story.description === 'string' ? { description: story.description } : {}),

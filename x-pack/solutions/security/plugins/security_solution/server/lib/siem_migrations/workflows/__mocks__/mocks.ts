@@ -40,6 +40,13 @@ export const createWorkflowMigrationsDataClientMock = () => ({
         failed: 0,
       },
     }),
+    getSpaceStories: jest.fn().mockResolvedValue([]),
+  },
+  resources: {
+    create: jest.fn(),
+    searchBatches: jest.fn().mockReturnValue({
+      next: jest.fn().mockResolvedValue([]),
+    }),
   },
   deleteMigration: jest.fn(),
 });
