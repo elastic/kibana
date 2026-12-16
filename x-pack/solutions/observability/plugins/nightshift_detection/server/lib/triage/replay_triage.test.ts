@@ -123,6 +123,34 @@ describe('replayTriage', () => {
     expect(replay.counts).toMatchObject({ signals: 1, runner_calls: 1, events: 1, unscored: 0 });
   });
 
+  it('keeps the highest severity an event was given when a later join answers lower', async () => {
+    const severities = ['high', 'low'] as const;
+    let joins = 0;
+    const runner: DetectionTriagerRunner = async (params) => {
+      const [candidate] = params.judgeCase.candidates ?? [];
+      const outcome = await replayStubRunner(params);
+      if (!candidate || outcome.status !== 'answered') return outcome;
+      const severity = severities[joins];
+      joins += 1;
+      return {
+        ...outcome,
+        answer: { ...outcome.answer, join_event_id: candidate.event.id, severity, title: severity },
+      };
+    };
+
+    const replay = await run({
+      runner,
+      signals: [
+        signalOf({ title: 'Checkout errors', service: 'checkout', minutesAgo: 10 }),
+        signalOf({ title: 'Checkout latency', service: 'checkout', minutesAgo: 5 }),
+        signalOf({ title: 'Checkout timeouts', service: 'checkout' }),
+      ],
+    });
+
+    expect(replay.events).toHaveLength(1);
+    expect(replay.events[0]).toMatchObject({ severity: 'high', title: 'low' });
+  });
+
   it('returns nothing for no signals and skips signals that are not breached', async () => {
     expect((await run({ signals: [] })).counts).toMatchObject({ signals: 0, events: 0 });
 
@@ -170,6 +198,30 @@ describe('replayTriage', () => {
       joined: 2,
       joined_deterministically: 0,
     });
+    // One decision per runner call: what the case offered and the join the answer chose.
+    expect(
+      replay.decisions.map(({ kind, status, candidates, join_event_id: joinEventId }) => ({
+        kind,
+        status,
+        candidates: candidates.map(({ event_id: eventId }) => eventId),
+        joinEventId,
+      }))
+    ).toEqual([
+      { kind: 'new_event', status: 'answered', candidates: [], joinEventId: undefined },
+      {
+        kind: 'join',
+        status: 'answered',
+        candidates: ['hash-Checkout errors'],
+        joinEventId: 'hash-Checkout errors',
+      },
+      {
+        kind: 'join',
+        status: 'answered',
+        candidates: ['hash-Checkout errors'],
+        joinEventId: 'hash-Checkout errors',
+      },
+    ]);
+    expect(replay.decisions[1].verdicts?.length).toBeGreaterThan(0);
   });
 
   it('lets an accepted candidate join with no triager call when acceptance is on', async () => {
@@ -284,6 +336,10 @@ describe('replayTriage', () => {
 
     expect(replay.events).toEqual([]);
     expect(replay.counts).toMatchObject({ refuted: 1, unscored: 0, events: 0 });
+    // A refuted case still shows in the decisions, with the answer that refuted it.
+    expect(replay.decisions).toHaveLength(1);
+    expect(replay.decisions[0]).toMatchObject({ status: 'refuted', kind: 'new_event' });
+    expect(replay.decisions[0].verdicts?.length).toBeGreaterThan(0);
   });
 
   it.each([
@@ -317,6 +373,10 @@ describe('replayTriage', () => {
       expect(replay.events[0]).toMatchObject({ severity: 'medium', unscored: outcome.reason });
       expect(replay.events[1].unscored).toBeUndefined();
       expect(replay.counts).toMatchObject({ unscored: 1, runner_calls: 2 });
+      expect(replay.decisions.map(({ status: decided, reason }) => ({ decided, reason }))).toEqual([
+        { decided: status, reason: outcome.reason },
+        { decided: 'answered', reason: undefined },
+      ]);
     }
   );
 
