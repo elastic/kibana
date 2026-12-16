@@ -8,6 +8,7 @@
  */
 
 import type { DataViewBase, DataViewFieldBase } from '@kbn/es-query';
+import type { DataSourceKind } from './types';
 
 /**
  * The part of a field that filtering reads. A `DataViewField` satisfies it, and so does a field of
@@ -30,9 +31,13 @@ export type FilterableField = DataViewFieldBase & {
  * read them (`'getFormatterForField' in indexPattern`).
  */
 export interface FilterableSource extends DataViewBase {
+  readonly kind?: DataSourceKind;
   readonly fields: FilterableField[];
   readonly name?: string;
   readonly timeFieldName?: string;
   getName?(): string;
   isTimeBased(): boolean;
 }
+
+/** Whether the source is an ES|QL dataset, whose ID is not a saved data view ID. */
+export const isEsqlFilterableSource = (source: FilterableSource): boolean => source.kind === 'esql';

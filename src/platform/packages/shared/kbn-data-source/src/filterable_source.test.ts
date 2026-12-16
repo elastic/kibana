@@ -14,6 +14,7 @@ import { buildEsQuery, buildPhraseFilter } from '@kbn/es-query';
 import type { DataViewFieldBase } from '@kbn/es-query';
 import { registerEsqlSourceInDataViewsCache } from './cache_adapter';
 import type { FilterableSource } from './filterable_source';
+import { isEsqlFilterableSource } from './filterable_source';
 import { DataViewSource } from './sources/data_view_source';
 import { EsqlSource } from './sources/esql_source';
 import { createMockDataViewsService } from './__mocks__/data_views_service.mock';
@@ -72,6 +73,7 @@ describe('toFilterableSource', () => {
       expect(filterable.title).toBe('ident-*');
       expect(filterable.timeFieldName).toBe('@timestamp');
       expect(filterable.isTimeBased()).toBe(true);
+      expect(isEsqlFilterableSource(filterable)).toBe(true);
     });
 
     describe('sharing between queries on the same dataset', () => {
@@ -179,6 +181,7 @@ describe('toFilterableSource', () => {
         expect(filterable.title).toBe(dataView.title);
         expect(filterable.timeFieldName).toBe(dataView.timeFieldName);
         expect(summarize(filterable.fields)).toEqual(summarize(dataView.fields.getAll()));
+        expect(isEsqlFilterableSource(dataView)).toBe(false);
       });
 
       it('sets filterable on each field, as the DataView field reports it', async () => {

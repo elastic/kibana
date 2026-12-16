@@ -694,7 +694,6 @@ describe('Filter whose data view cannot be found', () => {
       title: 'esql',
       fields,
       isTimeBased: () => false,
-      getFieldByName: (name) => fields.find((field) => field.name === name),
     };
     const { onSubmit } = await renderWithMissingDataView(
       withMissingDataView(filterPhrase('bytes', '1024')),
