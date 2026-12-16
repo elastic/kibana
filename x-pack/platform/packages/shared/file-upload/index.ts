@@ -19,6 +19,10 @@ export { CLASH_TYPE, CLASH_ERROR_TYPE } from './file_upload_manager/merge_tools'
 export { createOpenFileUploadLiteAction } from './src/file_upload_component/components/file_upload_lite_action';
 
 export { FileUploadLiteLookUpView } from './src/file_upload_component/components/file_upload_lite_lookup_view';
+export {
+  FileUploadLiteEmbedded,
+  type FileUploadLiteEmbeddedProps,
+} from './src/file_upload_component/components/file_upload_lite_embedded';
 
 export type { FileUploadStartDependencies } from './src/file_upload_component/kibana_context';
 export {

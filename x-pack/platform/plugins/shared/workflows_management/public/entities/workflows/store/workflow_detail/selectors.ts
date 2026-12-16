@@ -36,10 +36,16 @@ export const selectWorkflowTags = createSelector(
   (workflow) => workflow?.tags ?? []
 );
 
+/** The baseline only changes when a create session is seeded, so it is classified once, not on every edit. */
+const selectIsBaselineStructurallyEmpty = createSelector(
+  [(state: RootState) => state.detail.baselineYaml],
+  (baselineYaml) => baselineYaml !== undefined && isStructurallyEmptyWorkflowYaml(baselineYaml)
+);
+
 /**
  * Document dirtiness for leave-confirm + header badge.
  * Saved workflows: YAML differs from last saved. Never-saved: differs from create
- * baseline, except an empty scaffold (no triggers/steps) that is structurally empty again with
+ * baseline (or, while none was seeded, always), except an empty scaffold (no triggers/steps) that is structurally empty again with
  * everything else unchanged stays clean — visual add-then-delete drops keys and would otherwise
  * false-positive vs the scaffold. Editing the name, description, consts or outputs is still a
  * change, and so is emptying a scaffold that had steps (a remix).
@@ -49,9 +55,10 @@ export const selectHasChanges = createSelector(
     (state: RootState) => state.detail.workflow?.yaml,
     (state: RootState) => state.detail.yamlString,
     (state: RootState) => state.detail.baselineYaml,
+    selectIsBaselineStructurallyEmpty,
   ],
-  (savedYaml, yamlString, baselineYaml) => {
-    if (savedYaml != null) {
+  (savedYaml, yamlString, baselineYaml, isBaselineEmpty) => {
+    if (savedYaml != null || baselineYaml === undefined) {
       return yamlString !== savedYaml;
     }
     if (yamlString === baselineYaml) {
@@ -59,7 +66,7 @@ export const selectHasChanges = createSelector(
     }
     // Only a scaffold that was empty to begin with can come back to "unchanged" by emptying it.
     return !(
-      isStructurallyEmptyWorkflowYaml(baselineYaml) &&
+      isBaselineEmpty &&
       isStructurallyEmptyWorkflowYaml(yamlString) &&
       isSameOutsideStructure(yamlString, baselineYaml)
     );
@@ -249,6 +256,16 @@ export const selectEditorYamlDocument = createSelector(
 export const selectEditorWorkflowLookup = createSelector(
   selectEditorComputed,
   (computed) => computed?.workflowLookup
+);
+
+/** Breakpoints on steps of the current workflow (not an execution snapshot), so renamed or deleted steps drop out. */
+export const selectBreakpoints = createSelector(
+  (state: RootState) => state.detail.breakpoints,
+  (state: RootState) => state.detail.computed?.workflowLookup,
+  (breakpoints, workflowLookup) => {
+    const existing = breakpoints.filter((stepId) => workflowLookup?.steps[stepId]);
+    return existing.length === breakpoints.length ? breakpoints : existing;
+  }
 );
 
 export const selectEditorFocusedStepInfo = createSelector(

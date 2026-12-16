@@ -61,7 +61,11 @@ export const ENHANCED_ELASTICSEARCH_CONNECTORS: EnhancedConnectorDefinition[] = 
     parameterEnhancements: {
       query: {
         schema: lazySchema(() =>
-          z.string().min(1).describe('ES|QL query string').meta({ language: 'esql' })
+          z
+            .string()
+            .min(1)
+            .describe('ES|QL query string')
+            .meta({ workflowForm: { language: 'esql' } })
         ),
         example: 'FROM my-index | WHERE status = "active" | LIMIT 100',
         description:

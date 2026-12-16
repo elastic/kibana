@@ -217,6 +217,13 @@ describe('EndpointMetadataService', () => {
       expect(unitedIndexQuery.runtime_mappings?.status).toBeDefined();
       // @ts-expect-error runtime_mappings is not typed
       unitedIndexQuery.runtime_mappings.status.script.source = expect.any(String);
+      // the offline cutoff is computed from the current time, which differs between this query and the
+      // one built by the service
+      // @ts-expect-error runtime_mappings is not typed
+      unitedIndexQuery.runtime_mappings.status.script.params = {
+        inactivityCutoffs: {},
+        offlineCutoff: expect.any(Number),
+      };
 
       expect(esClient.search).toHaveBeenCalledWith(unitedIndexQuery);
       expect(agentPolicyServiceMock.getByIds).toHaveBeenCalledWith(

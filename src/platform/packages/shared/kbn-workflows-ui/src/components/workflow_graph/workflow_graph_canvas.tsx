@@ -36,7 +36,7 @@ import { GraphErrorBoundary, GraphErrorCallout } from './graph_error_boundary';
 import { getMinimapNodeColor } from './minimap_node_color';
 import type { PendingInsertVisual } from './pending_insert';
 import { getSectionPalette } from './section_palette';
-import { WORKFLOWS_CANVAS_CHROME_INSET } from './surface_radius';
+import { WORKFLOWS_BOTTOM_BAR_HEIGHT, WORKFLOWS_CANVAS_CHROME_INSET } from './surface_radius';
 import { useAppendStepShortcut } from './use_append_step_shortcut';
 import { useCanvasViewport } from './use_canvas_viewport';
 import { useDecoratedNodes } from './use_decorated_nodes';
@@ -86,6 +86,8 @@ export interface WorkflowGraphCanvasProps {
   /** Optional precomputed transform result for this workflow snapshot. */
   readonly transformed?: TransformResult;
   readonly stepExecutions?: WorkflowStepExecutionDto[];
+  /** The trigger type that fired the shown execution; only that trigger is lit. */
+  readonly triggeredBy?: string;
   readonly isYamlValid: boolean;
   /** Optional UI rendered inside the ReactFlow canvas (e.g. top-left toolbar). */
   readonly toolbar?: React.ReactNode;
@@ -205,6 +207,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     workflow,
     transformed,
     stepExecutions,
+    triggeredBy,
     isYamlValid,
     toolbar,
     selectedStepId,
@@ -230,7 +233,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     onReady,
     defaultViewport,
     onViewportChange,
-    edit,
+    edit: editProp,
     generatingSectionName,
     sectionProposal,
     nodeConfigWarnings,
@@ -239,6 +242,10 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     suppressInsertionControls,
     emptyState,
   } = props;
+  // While the YAML is invalid the graph shows the last valid one, so an edit made on it would be
+  // applied to YAML that no longer matches. The dimmed wrapper does not stop that: React Flow
+  // nodes and the wire controls set `pointer-events` themselves, and shortcuts ignore CSS.
+  const edit = isYamlValid ? editProp : undefined;
 
   const defaultEdgeOptions = useMemo(
     () => ({
@@ -262,6 +269,7 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
     workflow,
     transformed,
     stepExecutions,
+    triggeredBy,
     direction,
     onPerfMark,
     onLayoutFailed,
@@ -360,7 +368,11 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
   }, [selectedStepId, onStepSelect]);
 
   const handleMoveEnd = useCallback(
-    (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => onViewportChange?.(viewport),
+    (event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
+      // React Flow passes null for programmatic viewport changes (initial framing,
+      // setCenter, setViewport). Only persist viewports the user initiated.
+      if (event) onViewportChange?.(viewport);
+    },
     [onViewportChange]
   );
 
@@ -598,7 +610,16 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
                 />
               )}
               {edit && !suppressInsertionControls && !isEmptyWorkflow && (
-                <Panel position="bottom-center" style={{ marginBottom: euiTheme.size.s }}>
+                <Panel
+                  position="bottom-center"
+                  style={{
+                    // Above the bottom bar, which floats over the canvas bottom-centre.
+                    marginBottom:
+                      WORKFLOWS_CANVAS_CHROME_INSET +
+                      WORKFLOWS_BOTTOM_BAR_HEIGHT +
+                      parseInt(euiTheme.size.s, 10),
+                  }}
+                >
                   {onWrapInSection && (
                     <EuiText
                       size="xs"

@@ -14,7 +14,7 @@ export const DataParseJsonStepTypeId = 'data.parseJson' as const;
 
 export const ConfigSchema = lazySchema(() =>
   z.object({
-    source: z.unknown().meta({ language: 'json-liquid', advanced: false }),
+    source: z.unknown().meta({ workflowForm: { language: 'json-liquid', advanced: false } }),
   })
 );
 

@@ -9,7 +9,7 @@ import type { WorkflowYaml } from '@kbn/workflows';
 import { collectStepsByName } from './collect_steps';
 
 const workflowOf = (steps: unknown[]): WorkflowYaml =>
-  ({ version: '1', name: 'w', enabled: true, triggers: [], steps } as unknown as WorkflowYaml);
+  ({ version: '1', name: 'w', enabled: true, triggers: [], steps }) as unknown as WorkflowYaml;
 
 const leaf = (name: string, message = 'x') => ({ name, type: 'console', with: { message } });
 

@@ -8,11 +8,12 @@
 import type { DataReferenceCatalog, DataReferenceItem } from './build_data_reference_catalog';
 import {
   isContainerReference,
+  isInsideJsonString,
   isSingleValueReference,
   lookupReferenceTypeLabel,
   normalizeReferenceForm,
   parseWholeReference,
-  tokenForInsert,
+  referenceInsertion,
   toValueFormToken,
 } from './reference_value';
 
@@ -44,30 +45,67 @@ describe('toValueFormToken', () => {
   });
 });
 
-describe('tokenForInsert', () => {
+describe('referenceInsertion', () => {
   const picked = '{{ steps.a.output.ok }}';
+  const valueForm = '${{ steps.a.output.ok }}';
 
   it('writes the value form when the pick fills the whole field', () => {
-    expect(tokenForInsert(picked, '', 0, 0, true)).toBe('${{ steps.a.output.ok }}');
-    expect(tokenForInsert(picked, '   ', 1, 1, true)).toBe('${{ steps.a.output.ok }}');
+    expect(referenceInsertion(picked, '', 0, 0, true)).toEqual({
+      token: valueForm,
+      from: 0,
+      to: 0,
+    });
+  });
+
+  it('replaces the whitespace around the pick, which the engine would read as text', () => {
+    expect(referenceInsertion(picked, '   ', 1, 1, true)).toEqual({
+      token: valueForm,
+      from: 0,
+      to: 3,
+    });
+    expect(referenceInsertion(picked, '\n  ', 3, 3, true)).toEqual({
+      token: valueForm,
+      from: 0,
+      to: 3,
+    });
   });
 
   it('counts the text a pick replaces as not there', () => {
-    expect(tokenForInsert(picked, '${{ x }}', 0, 8, true)).toBe('${{ steps.a.output.ok }}');
-    expect(tokenForInsert(picked, '{{', 0, 2, true)).toBe('${{ steps.a.output.ok }}');
+    expect(referenceInsertion(picked, '${{ x }}', 0, 8, true)).toEqual({
+      token: valueForm,
+      from: 0,
+      to: 8,
+    });
+    expect(referenceInsertion(picked, '{{', 0, 2, true)).toEqual({
+      token: valueForm,
+      from: 0,
+      to: 2,
+    });
   });
 
   it('keeps the text form next to other text', () => {
-    expect(tokenForInsert(picked, 'status : ', 9, 9, true)).toBe(picked);
-    expect(tokenForInsert(picked, 'a and b', 2, 5, true)).toBe(picked);
+    expect(referenceInsertion(picked, 'status : ', 9, 9, true)).toEqual({
+      token: picked,
+      from: 9,
+      to: 9,
+    });
+    expect(referenceInsertion(picked, 'a and b', 2, 5, true)).toEqual({
+      token: picked,
+      from: 2,
+      to: 5,
+    });
   });
 
   it('keeps the text form when the field does not ask for the value form', () => {
-    expect(tokenForInsert(picked, '', 0, 0, false)).toBe(picked);
+    expect(referenceInsertion(picked, ' ', 1, 1, false)).toEqual({ token: picked, from: 1, to: 1 });
   });
 
   it('leaves anything that is not a whole reference alone', () => {
-    expect(tokenForInsert('plain text', '', 0, 0, true)).toBe('plain text');
+    expect(referenceInsertion('plain text', ' ', 1, 1, true)).toEqual({
+      token: 'plain text',
+      from: 1,
+      to: 1,
+    });
   });
 });
 
@@ -195,5 +233,71 @@ describe('isContainerReference', () => {
     expect(isContainerReference('consts.name', 'string')).toBe(false);
     expect(isContainerReference('consts.count', 'number')).toBe(false);
     expect(isContainerReference('inputs.x')).toBe(false);
+  });
+});
+
+describe('isInsideJsonString', () => {
+  it('is false outside any string, before and between tokens', () => {
+    expect(isInsideJsonString('', 0)).toBe(false);
+    expect(isInsideJsonString('{"a": ', 6)).toBe(false);
+    expect(isInsideJsonString('{"a": "x", ', 11)).toBe(false);
+  });
+
+  it('is true between the quotes of a key or a value', () => {
+    expect(isInsideJsonString('{"a', 3)).toBe(true);
+    expect(isInsideJsonString('{"a": "x ', 9)).toBe(true);
+  });
+
+  it('does not end a string at an escaped quote or an escaped backslash pair', () => {
+    expect(isInsideJsonString('"x\\" y', 7)).toBe(true);
+    expect(isInsideJsonString('"x\\\\" y', 8)).toBe(false);
+  });
+
+  it('only reads the text before the offset', () => {
+    expect(isInsideJsonString('"abc"', 3)).toBe(true);
+    expect(isInsideJsonString('"abc"', 5)).toBe(false);
+  });
+});
+
+describe('referenceInsertion in a JSON field', () => {
+  const picked = '{{ steps.a.output.ok }}';
+
+  it('writes a JSON string holding the value form where a value goes', () => {
+    expect(referenceInsertion(picked, '', 0, 0, false, true)).toEqual({
+      token: '"${{ steps.a.output.ok }}"',
+      from: 0,
+      to: 0,
+    });
+    expect(referenceInsertion(picked, '{"a": ', 6, 6, false, true)).toEqual({
+      token: '"${{ steps.a.output.ok }}"',
+      from: 6,
+      to: 6,
+    });
+  });
+
+  it('escapes the quotes of the expression', () => {
+    expect(referenceInsertion('{{ steps.a.output["@timestamp"] }}', '', 0, 0, false, true)).toEqual(
+      {
+        token: '"${{ steps.a.output[\\"@timestamp\\"] }}"',
+        from: 0,
+        to: 0,
+      }
+    );
+  });
+
+  it('keeps the text form inside a string, which already is the value', () => {
+    expect(referenceInsertion(picked, '{"a": "x ', 9, 9, false, true)).toEqual({
+      token: picked,
+      from: 9,
+      to: 9,
+    });
+  });
+
+  it('changes nothing for a field that is not JSON', () => {
+    expect(referenceInsertion(picked, '', 0, 0, false, false)).toEqual({
+      token: picked,
+      from: 0,
+      to: 0,
+    });
   });
 });

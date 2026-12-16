@@ -35,9 +35,14 @@ dependsOn:
   - '@kbn/react-query'
   - '@kbn/shared-ux-router'
   - '@kbn/core-security-server'
+  - '@kbn/core-http-browser'
   - '@kbn/index-management-shared-types'
   - '@kbn/share-plugin'
   - '@kbn/router-utils'
+  - '@kbn/react-kibana-mount'
+  - '@kbn/ui-callout'
+  - '@kbn/cloud-plugin'
+  - '@kbn/projects-solutions-groups'
 tags:
   - plugin
   - prod

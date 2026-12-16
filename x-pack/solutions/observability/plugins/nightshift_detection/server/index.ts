@@ -6,10 +6,12 @@
  */
 
 import { KibanaContainerModule } from '@kbn/core-di';
+import { bindActivity } from './setup/bind_activity';
 import { bindEngine } from './setup/bind_engine';
 import { bindOnSetup } from './setup/bind_on_setup';
 import { bindOnStart } from './setup/bind_on_start';
 import { bindRoutes } from './setup/bind_routes';
+import { bindRuns } from './setup/bind_runs';
 import { bindReconcile } from './setup/bind_reconcile';
 import { bindServiceAccount } from './setup/bind_service_account';
 import { bindServices } from './setup/bind_services';
@@ -23,6 +25,8 @@ export { config } from './config';
 
 /** The plugin is a DI module only: Core loads it and every service is bound in `setup/`. */
 const pluginModule = new KibanaContainerModule((options) => {
+  bindActivity(options);
+  bindRuns(options);
   bindEngine(options);
   bindServices(options);
   bindSignals(options);

@@ -24,7 +24,7 @@ import {
   triggerQuery,
   triggerRange,
 } from '../lib/reference_trigger';
-import { tokenForInsert } from '../lib/reference_value';
+import { referenceInsertion } from '../lib/reference_value';
 
 /** A key press an editor hands to the field, with the means to keep it from the editor. */
 export type EditorKeyEvent = TypeaheadKeyEvent & { readonly stopPropagation?: () => void };
@@ -109,6 +109,7 @@ export function ReferenceCapableField({
   anchorAtCaret = false,
   openOnBrace = false,
   valueFormWhenWhole = false,
+  jsonText = false,
   children,
   'data-test-subj': dataTestSubj = 'workflowStepConfigDataReference',
 }: {
@@ -135,6 +136,8 @@ export function ReferenceCapableField({
    * conditions.
    */
   readonly valueFormWhenWhole?: boolean;
+  /** The text is JSON: a reference outside a string is inserted as a JSON string, so it still parses. */
+  readonly jsonText?: boolean;
   readonly children: (bind: ReferenceCapableBind) => React.ReactElement;
   readonly 'data-test-subj'?: string;
 }) {
@@ -148,7 +151,14 @@ export function ReferenceCapableField({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState<OpenReference | null>(null);
   const [anchor, setAnchor] = useState<{ top: number; left: number } | undefined>(undefined);
-  const [caret, setCaret] = useState(0);
+  const [caret, setCaretState] = useState(0);
+  // The last caret seen, kept after the editor is gone: an insert from outside (the execution
+  // flyout takes the focus) goes where the user left the caret, not at the end.
+  const lastCaretRef = useRef<number | undefined>(undefined);
+  const setCaret = useCallback((offset: number) => {
+    lastCaretRef.current = offset;
+    setCaretState(offset);
+  }, []);
   const [isDragOver, setIsDragOver] = useState(false);
   const openRef = useRef(open);
   openRef.current = open;
@@ -200,7 +210,7 @@ export function ReferenceCapableField({
   const currentCaret = (): number =>
     selectionBridgeRef.current?.getCaret() ??
     inputRef.current?.selectionStart ??
-    valueRef.current.length;
+    Math.min(lastCaretRef.current ?? valueRef.current.length, valueRef.current.length);
 
   const openAtCaret = (offset: number) => {
     setCaret(offset);
@@ -226,7 +236,7 @@ export function ReferenceCapableField({
       openRef.current = session ? { session } : null;
       setOpen(openRef.current);
     },
-    [measureAnchor, onChange, openOnBrace]
+    [measureAnchor, onChange, openOnBrace, setCaret]
   );
 
   const handleCaretChange = useStableCallback((offset: number) => {
@@ -287,7 +297,7 @@ export function ReferenceCapableField({
       setAnchor(measureAnchor(start));
       setOpen({ session: { start, triggerLength: 0 }, swapEnd: end });
     },
-    [measureAnchor]
+    [measureAnchor, setCaret]
   );
 
   const handleInsert = useStableCallback((picked: string) => {
@@ -303,28 +313,35 @@ export function ReferenceCapableField({
           ? triggerRange(reference.session, text, at)
           : { start: reference.session.start, end: reference.swapEnd };
     }
-    const token = tokenForInsert(picked, text, range.start, range.end, valueFormWhenWhole);
+    const { token, from, to } = referenceInsertion(
+      picked,
+      text,
+      range.start,
+      range.end,
+      valueFormWhenWhole,
+      jsonText
+    );
 
     setOpen(null);
 
     // Prefer undo-aware edits so Cmd/Ctrl+Z reverts the insertion.
-    if (bridge?.replaceText?.(range.start, range.end, token)) {
+    if (bridge?.replaceText?.(from, to, token)) {
       return;
     }
 
     if (input) {
       input.focus();
-      input.setSelectionRange(range.start, range.end);
+      input.setSelectionRange(from, to);
       // insertText participates in the browser undo stack (unlike setting value).
       if (document.execCommand('insertText', false, token)) {
         return;
       }
     }
 
-    const next = `${text.slice(0, range.start)}${token}${text.slice(range.end)}`;
+    const next = `${text.slice(0, from)}${token}${text.slice(to)}`;
     onChange(next);
     window.requestAnimationFrame(() => {
-      focusAndSetCaret(range.start + token.length);
+      focusAndSetCaret(from + token.length);
     });
   });
 

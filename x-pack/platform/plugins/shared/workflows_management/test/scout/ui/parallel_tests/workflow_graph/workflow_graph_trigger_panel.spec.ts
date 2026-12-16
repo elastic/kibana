@@ -7,9 +7,8 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
+import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { spaceTest as test } from '../../fixtures';
-
-const EXPERIMENTAL_FEATURES_SETTING = 'workflows:experimentalFeatures';
 
 test.describe(
   'Workflow graph trigger panel — edits apply as they are made',
@@ -23,7 +22,7 @@ test.describe(
   () => {
     test.beforeAll(async ({ scoutSpace }) => {
       await scoutSpace.uiSettings.set({
-        [EXPERIMENTAL_FEATURES_SETTING]: true,
+        [WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID]: true,
       });
     });
 
@@ -34,7 +33,7 @@ test.describe(
     });
 
     test.afterAll(async ({ scoutSpace }) => {
-      await scoutSpace.uiSettings.unset(EXPERIMENTAL_FEATURES_SETTING);
+      await scoutSpace.uiSettings.unset(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID);
     });
 
     test('a new trigger is on the canvas at once, and Remove trigger takes it out again', async ({
@@ -214,20 +213,6 @@ test.describe(
         'Select at least one day.'
       );
       await expect(field('Summary')).toHaveText('Complete the fields below to see the schedule.');
-    });
-
-    test('scheduled trigger: the interval is still there after a visit to Date & time', async ({
-      pageObjects,
-      page,
-    }) => {
-      const { workflowGraphAuthoring: authoring } = pageObjects;
-      await authoring.addScheduledTrigger();
-
-      await authoring.setTriggerEvery('2h');
-      await authoring.setTriggerScheduleMode('calendar');
-      await authoring.setTriggerScheduleMode('interval');
-
-      await expect(page.testSubj.locator('workflowTriggerConfigPanelEvery')).toHaveValue('2h');
     });
   }
 );

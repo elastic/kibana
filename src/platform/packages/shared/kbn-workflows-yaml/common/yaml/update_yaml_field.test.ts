@@ -354,6 +354,26 @@ steps:
       });
     });
 
+    it('keeps the indent and the line breaks of the rest of the document for a multi-line value', () => {
+      const longLine =
+        'a very long description line that is well past the default eighty column folding width of the yaml serializer';
+      const yaml = [
+        'name: Test',
+        `summary: ${longLine}`,
+        'description: old',
+        'steps:',
+        '    - name: first',
+        '      type: console',
+        '',
+      ].join('\n');
+
+      const result = updateYamlField(yaml, 'description', 'one\ntwo');
+
+      expect(result).toContain(`summary: ${longLine}\n`);
+      expect(result).toContain('steps:\n    - name: first\n      type: console\n');
+      expect(parse(result).description).toBe('one\ntwo');
+    });
+
     it('indents a multi-line value under a nested key', () => {
       const yaml = `name: Test\nmetadata:\n  author: old\n  team: core\n`;
       const result = updateYamlField(yaml, 'metadata.author', 'one\ntwo');

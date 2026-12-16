@@ -125,7 +125,7 @@ const createMockModel = (value = 'name: test-workflow') => {
 let mockModel: ReturnType<typeof createMockModel>;
 
 const createMockEditor = (model: ReturnType<typeof createMockModel>) =>
-  ({ getModel: jest.fn().mockReturnValue(model) } as any);
+  ({ getModel: jest.fn().mockReturnValue(model) }) as any;
 
 const embeddableChatAccessReady = {
   hasRequiredLicense: true,
@@ -388,6 +388,48 @@ describe('useAgentBuilderIntegration', () => {
           attachments: [expect.objectContaining({ id: ATTACHMENT_ID })],
         })
       );
+    });
+  });
+
+  describe('the document a proposal is applied to', () => {
+    // The editor is hidden while the graph shows, and its model trails the store by a moment.
+    const startBridge = async (getLatestYaml?: () => string | undefined) => {
+      setupKibanaMock(createMockAgentBuilder());
+      const model = Object.assign(createMockModel(INITIAL_YAML), { setValue: jest.fn() });
+      renderHook(() =>
+        useAgentBuilderIntegration({
+          editorRef: { current: createMockEditor(model) },
+          isEditorMounted: true,
+          getLatestYaml,
+        })
+      );
+      await flushChatAccessCheck();
+      const { start } = mockAttachmentBridge.mock.results[0].value;
+      return { model, beforeApply: start.mock.calls[0][3].beforeApply as () => void };
+    };
+
+    it('is brought up to date with the store right before a proposal is shown', async () => {
+      const { model, beforeApply } = await startBridge(() => 'name: edited-on-the-canvas');
+
+      beforeApply();
+
+      expect(model.setValue).toHaveBeenCalledWith('name: edited-on-the-canvas');
+    });
+
+    it('is left alone when it already holds the latest document', async () => {
+      const { model, beforeApply } = await startBridge(() => INITIAL_YAML);
+
+      beforeApply();
+
+      expect(model.setValue).not.toHaveBeenCalled();
+    });
+
+    it('is left alone when there is no latest document to compare with', async () => {
+      const { model, beforeApply } = await startBridge();
+
+      beforeApply();
+
+      expect(model.setValue).not.toHaveBeenCalled();
     });
   });
 
@@ -1494,7 +1536,7 @@ describe('useAgentBuilderIntegration', () => {
       ({
         id: 'conv-1',
         ...(attachments ? { conversation: { attachments } } : {}),
-      } as ActiveConversation);
+      }) as ActiveConversation;
 
     const renderSavedEditor = async (agentBuilder: ReturnType<typeof createMockAgentBuilder>) => {
       setupKibanaMock(agentBuilder);

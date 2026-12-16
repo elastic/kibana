@@ -19,11 +19,28 @@ import { useEnvironment } from '../../hooks/use_environment';
 import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useQueryParam } from '../../hooks/use_query_param';
 import { useShareAction } from '../../hooks/use_share_action';
+import { useSessionsSettingsMenu } from '../sessions/hooks/use_sessions_settings_menu';
+import { useCreateAlertMenuItem } from '../alerts/use_create_alert_menu_item';
+import { useOverviewFilters } from '../../hooks/use_overview_filters';
+import { useOverviewKuery } from '../../hooks/use_overview_search';
+import { useSessionsAlertFilters } from '../sessions/hooks/use_sessions_list_query';
+
+const OVERVIEW_FILTERS = {
+  browser: [{ value: 'Chrome', exclude: false }],
+  pageContains: [{ value: 'checkout', exclude: false }],
+};
+const OVERVIEW_KUERY = 'user_agent.name : "Chrome"';
+const SESSIONS_ALERT_FILTERS = {
+  filters: { country: [{ value: 'DE', exclude: false }] },
+  hasUnsupportedFilters: true,
+};
 
 const historyReplace = jest.fn();
+const mockLocation = { search: '' };
 jest.mock('react-router-dom', () => {
   return {
     ...jest.requireActual('react-router-dom'),
+    useLocation: () => mockLocation,
     useHistory: () => {
       return { replace: historyReplace };
     },
@@ -83,13 +100,48 @@ jest.mock('./mobile_overview/mobile_application_page', () => {
     },
   };
 });
-jest.mock('../sessions/sessions_tab', () => {
+jest.mock('../reports/scorecard/scorecard_report', () => {
   return {
-    SessionsTab: ({ serviceName }: { serviceName: string }) => {
-      return <div data-test-subj="sessionsTab">{serviceName}</div>;
+    ScorecardReport: ({ serviceName }: { serviceName: string }) => {
+      return <div data-test-subj="scorecardReport">{serviceName}</div>;
     },
   };
 });
+jest.mock('../sessions/sessions_tab', () => {
+  return {
+    SessionsTab: ({
+      serviceName,
+      onOpenSettings,
+    }: {
+      serviceName: string;
+      onOpenSettings?: () => void;
+    }) => {
+      return (
+        <div data-test-subj="sessionsTab">
+          {serviceName}
+          {onOpenSettings && (
+            <button type="button" data-test-subj="sessionsTabSettings" onClick={onOpenSettings} />
+          )}
+        </div>
+      );
+    },
+  };
+});
+// Its own test covers the settings; here the page only has to place them.
+jest.mock('../sessions/hooks/use_sessions_settings_menu');
+jest.mock('../../hooks/use_remote_clusters_settings_menu', () => ({
+  useRemoteClustersSettingsMenu: () => ({ menuItem: undefined, flyout: null }),
+}));
+jest.mock('../../components/remote_clusters/remote_clusters_callout', () => ({
+  RemoteClustersCallout: () => null,
+}));
+jest.mock('../alerts/use_create_alert_menu_item');
+jest.mock('../sessions/hooks/use_sessions_list_query');
+jest.mock('../alerts/alerts_tab', () => ({
+  AlertsTab: () => <div data-test-subj="alertsTab" />,
+}));
+jest.mock('../../hooks/use_overview_filters');
+jest.mock('../../hooks/use_overview_search');
 jest.mock('../../hooks/use_time_range', () => {
   return {
     ...jest.requireActual('../../hooks/use_time_range'),
@@ -117,7 +169,11 @@ const LINKS: ReturnType<typeof useApplicationLinks> = {
   networkHref: '/network-href',
   reportsHref: '/reports-href',
   frustrationHref: '/frustration-href',
+  versionsHref: '/versions-href',
+  versionErrorsHref: () => '/version-errors-href',
   crashesHref: '/crashes-href',
+  alertsHref: '/alerts-href',
+  scorecardReportHref: '/scorecard-href',
   sessionsHref: () => '/sessions-href',
   sessionHref: () => '/session-href',
 };
@@ -131,7 +187,18 @@ beforeEach(() => {
   historyReplace.mockClear();
   setCompare.mockClear();
   mockCompare();
+  jest
+    .mocked(useSessionsSettingsMenu)
+    .mockReturnValue({ menuItem: undefined, openSettings: undefined, flyout: null });
   jest.mocked(useApplicationLinks).mockReturnValue(LINKS);
+  jest.mocked(useCreateAlertMenuItem).mockReset().mockReturnValue(undefined);
+  jest.mocked(useSessionsAlertFilters).mockReturnValue(SESSIONS_ALERT_FILTERS);
+  jest.mocked(useOverviewKuery).mockReturnValue({ kuery: OVERVIEW_KUERY, setKuery: jest.fn() });
+  jest
+    .mocked(useOverviewFilters)
+    .mockReturnValue({ filters: OVERVIEW_FILTERS } as unknown as ReturnType<
+      typeof useOverviewFilters
+    >);
   jest
     .mocked(useEnvironment)
     .mockReturnValue({ environment: undefined, setEnvironment: jest.fn() });
@@ -195,6 +262,7 @@ describe('ApplicationPage', () => {
       serviceName: 'my-app',
       source: 'otel',
       tab: 'errors',
+      report: undefined,
     });
     expect(onClick).toHaveBeenCalledTimes(1);
   });
@@ -326,6 +394,7 @@ describe('ApplicationPage', () => {
       'digitalExperienceTab-errors',
       'digitalExperienceTab-network',
       'digitalExperienceTab-reports',
+      'digitalExperienceTab-alerts',
     ]);
     expect(
       tabs.map((tab) => {
@@ -337,6 +406,7 @@ describe('ApplicationPage', () => {
       '/errors-href',
       '/network-href',
       '/reports-href',
+      '/alerts-href',
     ]);
   });
 
@@ -374,6 +444,27 @@ describe('ApplicationPage', () => {
     expect(useRouteBreadcrumb).toHaveBeenCalledWith([
       { text: 'my-app', href: '/overview-href' },
       { text: 'Reports' },
+    ]);
+  });
+
+  it('renders the scorecard under the Reports breadcrumb', () => {
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(
+      <ApplicationPage
+        serviceName="my-app"
+        source="otel"
+        selectedTab="reports"
+        report="scorecard"
+      />
+    );
+
+    expect(screen.getByTestId('scorecardReport')).toHaveTextContent('my-app');
+    expect(screen.queryByTestId('reportsTab')).not.toBeInTheDocument();
+    expect(useRouteBreadcrumb).toHaveBeenCalledWith([
+      { text: 'my-app', href: '/overview-href' },
+      { text: 'Reports', href: '/reports-href' },
+      { text: 'Weekly scorecard' },
     ]);
   });
 
@@ -502,6 +593,45 @@ describe('ApplicationPage', () => {
     expect(getClassicRumDashboard).not.toHaveBeenCalled();
   });
 
+  it('offers the session summaries settings from the header menu of the Sessions tab', async () => {
+    const run = jest.fn();
+    const openSettings = jest.fn();
+    jest.mocked(useSessionsSettingsMenu).mockReturnValue({
+      menuItem: {
+        id: 'sessionsSettings',
+        label: 'Session summaries settings',
+        iconType: 'gear',
+        overflow: true,
+        testId: 'digitalExperienceSessionsSettings',
+        run,
+      },
+      openSettings,
+      flyout: <div data-test-subj="sessionsSettingsFlyout" />,
+    });
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="sessions" />);
+    await openAppMenuOverflow();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsSettings'));
+    fireEvent.click(screen.getByTestId('sessionsTabSettings'));
+
+    expect(useSessionsSettingsMenu).toHaveBeenCalledWith({ enabled: true });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('sessionsSettingsFlyout')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['another tab', 'otel', 'overview'],
+    ['a Classic RUM application', 'classic', 'sessions'],
+  ] as const)('leaves the session summaries settings out on %s', (_, source, tab) => {
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source={source} selectedTab={tab} />);
+
+    expect(useSessionsSettingsMenu).toHaveBeenCalledWith({ enabled: false });
+  });
+
   it('explains that a Classic RUM application has no sessions', () => {
     useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
 
@@ -509,5 +639,77 @@ describe('ApplicationPage', () => {
 
     expect(screen.getByTestId('digitalExperienceSessionsUnavailable')).toBeInTheDocument();
     expect(screen.queryByTestId('sessionsTab')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['overview', { filters: OVERVIEW_FILTERS, kuery: OVERVIEW_KUERY }],
+    ['reports', { filters: OVERVIEW_FILTERS }],
+    [
+      'errors',
+      {
+        filters: { browser: OVERVIEW_FILTERS.browser },
+        hasUnsupportedFilters: false,
+        kuery: OVERVIEW_KUERY,
+      },
+    ],
+    ['network', { filters: { browser: OVERVIEW_FILTERS.browser }, hasUnsupportedFilters: false }],
+    ['sessions', SESSIONS_ALERT_FILTERS],
+    ['alerts', {}],
+  ] as const)('scopes the Alerts menu to the %s tab', (tab, expected) => {
+    jest
+      .mocked(useEnvironment)
+      .mockReturnValue({ environment: 'production', setEnvironment: jest.fn() });
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab={tab} />);
+
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith({
+      serviceName: 'my-app',
+      environment: 'production',
+      ...expected,
+    });
+  });
+
+  it('has no Alerts menu on a Classic RUM application', () => {
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source="classic" selectedTab="overview" />);
+
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it.each([
+    ['network', 'networkFacets'],
+    ['errors', 'errorFacets'],
+  ] as const)('warns when the %s alert cannot use a tab-specific filter', (tab, param) => {
+    mockLocation.search = `?${param}=selected`;
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab={tab} />);
+    mockLocation.search = '';
+    expect(useCreateAlertMenuItem).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        filters: { browser: OVERVIEW_FILTERS.browser },
+        hasUnsupportedFilters: true,
+      })
+    );
+  });
+
+  it('opens a template from the Alerts submenu in the header overflow', async () => {
+    const run = jest.fn();
+    jest.mocked(useCreateAlertMenuItem).mockReturnValue({
+      id: 'createAlert',
+      label: 'Alerts',
+      iconType: 'bell',
+      testId: 'digitalExperienceHeaderCreateAlert',
+      items: [{ id: 'js_error_rate', label: 'JS error rate', run }],
+    });
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="errors" />);
+    await openAppMenuOverflow();
+    fireEvent.click(screen.getByTestId('digitalExperienceHeaderCreateAlert'));
+    fireEvent.click(await screen.findByText('JS error rate'));
+
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });

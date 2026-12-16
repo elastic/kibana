@@ -20,7 +20,7 @@ import { ReferenceCapableField } from './reference_capable_field';
 import { ReferenceTextInput } from './reference_text_input';
 import type { DataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import { coerceJsonObject, coerceSingleWord } from '../lib/coerce_single_word';
-import { normalizeReferenceForm } from '../lib/reference_value';
+import { normalizeNestedReferenceForms, normalizeReferenceForm } from '../lib/reference_value';
 
 interface Row {
   readonly id: number;
@@ -294,17 +294,18 @@ export function KeyValueField({
   const onValueBlur = useCallback((id: number) => {
     if (!editedIds.current.delete(id)) return;
     const current = rowsRef.current.find((row) => row.id === id);
-    const normalized = normalizeReferenceForm(
-      typeof current?.value === 'string' ? current.value : ''
-    );
+    const text = typeof current?.value === 'string' ? current.value : '';
     const typed = typedValuesRef.current;
+    const coerce =
+      typed === 'objects' ? coerceJsonObject : typed ? coerceSingleWord : (word: string) => word;
+    // A JSON object or list is the nested value it spells, and each text in it is a value of its own: its
+    // references are normalized there, not across the JSON text, where a `${{ }}` is not the whole text.
+    const coerced = coerce(text);
     updateRowRef.current(id, {
       value:
-        typed === 'objects'
-          ? coerceJsonObject(normalized)
-          : typed
-          ? coerceSingleWord(normalized)
-          : normalized,
+        typeof coerced === 'string'
+          ? coerce(normalizeReferenceForm(text))
+          : normalizeNestedReferenceForms(coerced),
     });
   }, []);
   const onRemove = useCallback((id: number) => {

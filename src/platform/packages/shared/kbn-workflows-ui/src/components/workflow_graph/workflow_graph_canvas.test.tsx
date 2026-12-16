@@ -11,6 +11,7 @@ import { transparentize, useEuiTheme } from '@elastic/eui';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 import { ensureWorkflowGraphEuiIcons } from './ensure_eui_icons';
+import { WORKFLOWS_BOTTOM_BAR_HEIGHT, WORKFLOWS_CANVAS_CHROME_INSET } from './surface_radius';
 import { SECTION_TOGGLE_WINDOW_MS } from './use_section_toggle_animation';
 import { useWorkflowGraphActions } from './workflow_graph_actions_context';
 import { WorkflowGraphCanvasWithoutProvider } from './workflow_graph_canvas';
@@ -76,7 +77,11 @@ jest.mock('@xyflow/react', () => ({
     mockCapturedMinimapNodeColor = nodeColor;
     return null;
   },
-  Panel: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  Panel: ({ children, style }: { children?: React.ReactNode; style?: React.CSSProperties }) => (
+    <div data-mock-panel style={style}>
+      {children}
+    </div>
+  ),
   Handle: () => null,
   useReactFlow: () => ({
     zoomIn: jest.fn(),
@@ -132,6 +137,29 @@ const measureCanvas = () => {
   mockStoreHeight = 900;
   mockNodesInitialized = true;
 };
+
+// jsdom never lays anything out, so the wrapper the viewport hook also gates on would always be
+// 0×0. Model a laid-out container; a test can zero it to leave the canvas unmeasured.
+let mockDomWidth = 1200;
+let mockDomHeight = 900;
+let clientWidthSpy: jest.SpyInstance | undefined;
+let clientHeightSpy: jest.SpyInstance | undefined;
+
+beforeEach(() => {
+  mockDomWidth = 1200;
+  mockDomHeight = 900;
+  clientWidthSpy = jest
+    .spyOn(Element.prototype, 'clientWidth', 'get')
+    .mockImplementation(() => mockDomWidth);
+  clientHeightSpy = jest
+    .spyOn(Element.prototype, 'clientHeight', 'get')
+    .mockImplementation(() => mockDomHeight);
+});
+
+afterEach(() => {
+  clientWidthSpy?.mockRestore();
+  clientHeightSpy?.mockRestore();
+});
 
 describe('WorkflowGraphCanvas initial centering', () => {
   beforeEach(() => {
@@ -400,10 +428,46 @@ describe('WorkflowGraphCanvas initial centering and Reset zoom are equivalent', 
   });
 });
 
+// React Flow also calls `onMoveEnd` for programmatic viewport changes (`setCenter` in the initial
+// centering, panel focus, Reset zoom), with a null event. Forwarding those would hand the
+// consumer a viewport the user never chose; restored as `defaultViewport` on remount, it skips
+// the initial centering.
+describe('WorkflowGraphCanvas handleMoveEnd event gate', () => {
+  type MoveEnd = (
+    event: MouseEvent | null,
+    viewport: { x: number; y: number; zoom: number }
+  ) => void;
+  const capturedOnMoveEnd = (): MoveEnd => mockCapturedReactFlowProps?.onMoveEnd as MoveEnd;
+
+  it('does not call onViewportChange when the event is null (programmatic viewport)', () => {
+    const onViewportChange = jest.fn();
+    render(
+      <WorkflowGraphCanvasWithoutProvider {...baseProps} onViewportChange={onViewportChange} />
+    );
+
+    act(() => capturedOnMoveEnd()(null, { x: 0, y: 0, zoom: 1 }));
+
+    expect(onViewportChange).not.toHaveBeenCalled();
+  });
+
+  it('calls onViewportChange when the event is a real MouseEvent (user gesture)', () => {
+    const onViewportChange = jest.fn();
+    render(
+      <WorkflowGraphCanvasWithoutProvider {...baseProps} onViewportChange={onViewportChange} />
+    );
+
+    act(() => capturedOnMoveEnd()(new MouseEvent('mouseup'), { x: 10, y: 20, zoom: 1.5 }));
+
+    expect(onViewportChange).toHaveBeenCalledWith({ x: 10, y: 20, zoom: 1.5 });
+  });
+});
+
 describe('WorkflowGraphCanvas Reset zoom button', () => {
   beforeEach(() => {
     mockStoreWidth = 0;
     mockStoreHeight = 0;
+    mockDomWidth = 0;
+    mockDomHeight = 0;
     mockNodesInitialized = false;
     mockCapturedOnInit = undefined;
   });
@@ -532,6 +596,24 @@ describe('WorkflowGraphCanvas minimap collapse', () => {
     render(<WorkflowGraphCanvasWithoutProvider {...baseProps} showMinimap={false} />);
     expect(screen.queryByTestId('workflowCanvas-collapse-minimap')).not.toBeInTheDocument();
     expect(screen.queryByTestId('workflowCanvas-expand-minimap')).not.toBeInTheDocument();
+  });
+});
+
+describe('WorkflowGraphCanvas add-step hint', () => {
+  it('sits above the bottom bar, not under it', () => {
+    render(
+      <WorkflowGraphCanvasWithoutProvider
+        {...baseProps}
+        edit={{ onInsert: jest.fn(), onEditStep: jest.fn(), onDeleteNode: jest.fn() }}
+      />
+    );
+
+    const panel = screen
+      .getByTestId('workflowGraphCmdKCaption')
+      .closest<HTMLElement>('[data-mock-panel]');
+    expect(parseFloat(panel?.style.marginBottom ?? '0')).toBeGreaterThanOrEqual(
+      WORKFLOWS_CANVAS_CHROME_INSET + WORKFLOWS_BOTTOM_BAR_HEIGHT
+    );
   });
 });
 

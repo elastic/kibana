@@ -29,7 +29,7 @@ export enum AgentType {
 export const agentBuilderDefaultAgentId = 'elastic-ai-agent';
 
 /**
- * ID of the AI index available to every chat agent by default.
+ * ID of the built-in Elastic AI index. An agent uses it only when its configuration lists it.
  */
 export const agentBuilderDefaultAiIndexId = 'elastic';
 

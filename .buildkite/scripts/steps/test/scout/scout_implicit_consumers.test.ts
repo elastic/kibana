@@ -13,7 +13,7 @@ import { expandWithImplicitConsumers } from './scout_implicit_consumers.ts';
 const WORKFLOWS_EXTENSIONS_MODULE = '@kbn/workflows-extensions';
 
 const createMockLog = (): ToolingLog =>
-  ({ info: jest.fn(), warning: jest.fn() } as unknown as ToolingLog);
+  ({ info: jest.fn(), warning: jest.fn() }) as unknown as ToolingLog;
 
 /**
  * Serves changed content from memory. Files missing from `files` are treated as deleted, and
@@ -65,6 +65,31 @@ describe('expandWithImplicitConsumers — workflow trigger catalog', () => {
       [
         'x-pack/platform/plugins/shared/alerting_v2/server/lib/workflow_extensions/register_trigger_definitions.ts',
       ],
+      log,
+      createChangedContent()
+    );
+
+    expect(expanded.has(WORKFLOWS_EXTENSIONS_MODULE)).toBe(true);
+  });
+
+  it('adds workflows_extensions when a connector spec changes its events', () => {
+    const log = createMockLog();
+    const expanded = expandWithImplicitConsumers(
+      new Set(['@kbn/connector-specs']),
+      ['src/platform/packages/shared/kbn-connector-specs/src/specs/supabase/events.ts'],
+      log,
+      createChangedContent()
+    );
+
+    expect(expanded.has(WORKFLOWS_EXTENSIONS_MODULE)).toBe(true);
+    expect(expanded.has('@kbn/connector-specs')).toBe(true);
+  });
+
+  it('adds workflows_extensions when a connector topic changes an event schema', () => {
+    const log = createMockLog();
+    const expanded = expandWithImplicitConsumers(
+      new Set(['@kbn/connector-topics']),
+      ['src/platform/packages/shared/kbn-connector-topics/src/events/supabase.ts'],
       log,
       createChangedContent()
     );

@@ -7,9 +7,9 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
+import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { spaceTest as test } from '../../fixtures';
 
-const EXPERIMENTAL_FEATURES_SETTING = 'workflows:experimentalFeatures';
 const JOIN_CONTROL = '[data-control-id="terminal:trigger-join"]';
 
 test.describe(
@@ -23,7 +23,7 @@ test.describe(
   },
   () => {
     test.beforeAll(async ({ scoutSpace }) => {
-      await scoutSpace.uiSettings.set({ [EXPERIMENTAL_FEATURES_SETTING]: true });
+      await scoutSpace.uiSettings.set({ [WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID]: true });
     });
 
     test.beforeEach(async ({ browserAuth, pageObjects }) => {
@@ -33,7 +33,7 @@ test.describe(
     });
 
     test.afterAll(async ({ scoutSpace }) => {
-      await scoutSpace.uiSettings.unset(EXPERIMENTAL_FEATURES_SETTING);
+      await scoutSpace.uiSettings.unset(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID);
     });
 
     test('one trigger has its own stub and +, and a second joins into one + shared by both', async ({

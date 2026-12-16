@@ -124,7 +124,7 @@ export interface ICommand {
 /**
  * Interface for the ESQL Command Registry, defining its public API.
  */
-export interface ICommandRegistry {
+interface ICommandRegistry {
   /**
    * Registers a new command with its associated methods.
    * @param command The ICommand object to register.

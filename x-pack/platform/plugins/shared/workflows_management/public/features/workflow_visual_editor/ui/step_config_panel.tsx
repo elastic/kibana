@@ -34,6 +34,7 @@ import {
   stepSupportsErrorHandlingSettings,
   workflowsEditorChromeOverrides,
 } from '@kbn/workflows-ui';
+import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import { detectIndent, isReferenceValue } from '@kbn/workflows-yaml';
 import type { DataReferenceRunControls } from './data_reference_catalog_tree';
 import { FieldEditorSubFlyout } from './field_editor_sub_flyout';
@@ -46,13 +47,14 @@ import { StepFormReadOnlyContext } from './step_form_read_only_context';
 import { useStepFragment } from './use_step_fragment';
 import { useStepNameEditor } from './use_step_name_editor';
 import { resolveCatalogDisplayName } from '../../../shared/utils/catalog_display_name';
-import type { StepScopeSchemas } from '../lib/build_data_reference_catalog';
+import type { StepScope } from '../lib/build_data_reference_catalog';
 import { buildDataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import { collectStepNames } from '../lib/collect_step_names';
 import { writeFragmentValue } from '../lib/fragment_yaml';
 import { isInParallelBody } from '../lib/is_in_parallel_body';
 import { asJsonField, isTagValue } from '../lib/list_value';
 import { isStepFragmentDirty } from '../lib/parse_step_fragment';
+import { parseJsonDraft } from '../lib/reference_value';
 import {
   fieldId,
   getStepFormSchema,
@@ -105,8 +107,10 @@ export interface StepConfigPanelProps {
   readonly connectors: readonly ConnectorContractUnion[];
   /** Full workflow definition — powers data-reference sources (triggers/steps/consts). */
   readonly workflowDefinition?: WorkflowYaml;
-  /** Scope the named step runs in (its loop, variables), for the picker's "Step context" group. */
-  readonly resolveStepScope?: (stepName: string) => StepScopeSchemas;
+  /** What the named step can read (its loop, the steps before it, the inputs), for the picker. */
+  readonly resolveStepScope?: (stepName: string) => StepScope;
+  /** Resolves the event fields of registered triggers, for the reference tree. */
+  readonly registry: WorkflowContextRegistry;
   /**
    * Closes the flyout, keeping the node and any edits already applied to the
    * YAML — ✕, Escape and the field sub-flyout's close-stack all route here.
@@ -216,6 +220,7 @@ export function StepConfigPanel({
   connectors,
   workflowDefinition,
   resolveStepScope,
+  registry,
   onClose,
   onRevert,
   isFallbackStep = false,
@@ -272,6 +277,8 @@ export function StepConfigPanel({
   /** Field currently open in the expanded editor (depth ≤ 2). */
   const [expandedField, setExpandedField] = useState<StepFormField | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  // What Discard does: leave the expanded editor (Back), or close the step (Close).
+  const [discardIsBack, setDiscardIsBack] = useState(false);
 
   useEffect(() => {
     onExpandedChange?.(expandedField != null);
@@ -328,12 +335,13 @@ export function StepConfigPanel({
   const referenceCatalog = useMemo(
     () =>
       buildDataReferenceCatalog({
+        registry,
         definition: workflowDefinition,
         currentStepName,
         connectors,
         stepScope: currentStepName ? resolveStepScope?.(currentStepName) : undefined,
       }),
-    [workflowDefinition, currentStepName, connectors, resolveStepScope]
+    [registry, workflowDefinition, currentStepName, connectors, resolveStepScope]
   );
 
   const handleFieldChange = useCallback(
@@ -354,7 +362,9 @@ export function StepConfigPanel({
     if (raw === undefined || raw === null) return '';
     // Like the Data box, which hides a typed value kept while the switch sits on Data.
     if (
-      (expandedField.kind === 'boolean' || expandedField.kind === 'number') &&
+      (expandedField.kind === 'boolean' ||
+        expandedField.kind === 'number' ||
+        expandedField.kind === 'list') &&
       !isReferenceValue(raw)
     ) {
       return '';
@@ -369,33 +379,77 @@ export function StepConfigPanel({
     return String(raw);
   }, [expandedField, parsed]);
 
+  // The expanded editor's draft, when the step cannot take it: the step keeps its last valid value,
+  // so this is what lets Back and Close ask before the draft is lost.
+  const expandedErrorId = expandedField ? `expanded:${fieldId(expandedField)}` : undefined;
+  const expandedDraftError = expandedErrorId ? draftErrors.get(expandedErrorId) : undefined;
+
   const handleExpandedFieldChange = useCallback(
     (next: string) => {
-      if (!expandedField) return;
-      if (expandedField.kind === 'boolean' || expandedField.kind === 'number') {
-        // Only the Data side expands these: the editor holds one whole reference. A typed or
-        // half-written draft is not a value for them, so the last valid one is kept.
-        if (next.trim() === '') handleFieldChange(expandedField, undefined);
-        else if (isReferenceValue(next)) handleFieldChange(expandedField, next);
+      if (!expandedField || !expandedErrorId) return;
+      const reject = (message: string) => handleDraftErrorChange(expandedErrorId, message);
+      const accept = () => handleDraftErrorChange(expandedErrorId, undefined);
+      if (
+        expandedField.kind === 'boolean' ||
+        expandedField.kind === 'number' ||
+        expandedField.kind === 'list'
+      ) {
+        // Only the Data side expands these (a list that is not tags is a JSON field here): the
+        // editor holds one whole reference. A typed or half-written draft is not a value for
+        // them, so the last valid one is kept.
+        if (next.trim() === '') {
+          accept();
+          handleFieldChange(expandedField, undefined);
+        } else if (isReferenceValue(next)) {
+          accept();
+          handleFieldChange(expandedField, next);
+        } else {
+          reject(
+            i18n.translate('workflows.stepConfigPanel.expandedEditor.mustBeReference', {
+              defaultMessage: 'Must be a reference to data.',
+            })
+          );
+        }
         return;
       }
       if (expandedField.kind === 'code' && expandedField.language === 'json') {
         typedExpandedJsonRef.current = next;
         if (next.trim() === '') {
+          accept();
           handleFieldChange(expandedField, undefined);
           return;
         }
-        try {
-          handleFieldChange(expandedField, JSON.parse(next));
-        } catch {
-          // Keep the last valid fragment value while the draft is invalid.
+        const draft = parseJsonDraft(next);
+        if (draft.ok) {
+          accept();
+          handleFieldChange(expandedField, draft.value);
+        } else {
+          // The step keeps its last valid value while the draft is invalid.
+          reject(
+            i18n.translate('workflows.stepConfigPanel.expandedEditor.mustBeJson', {
+              defaultMessage: 'Must be valid JSON',
+            })
+          );
         }
         return;
       }
       handleFieldChange(expandedField, next);
     },
-    [expandedField, handleFieldChange]
+    [expandedField, expandedErrorId, handleDraftErrorChange, handleFieldChange]
   );
+
+  // A draft belongs to the field it was typed in: another field, or none, starts clean.
+  useEffect(() => {
+    setDraftErrors((prev) => {
+      const stale = [...prev.keys()].filter(
+        (id) => id.startsWith('expanded:') && id !== expandedErrorId
+      );
+      if (stale.length === 0) return prev;
+      const next = new Map(prev);
+      stale.forEach((id) => next.delete(id));
+      return next;
+    });
+  }, [expandedErrorId]);
 
   const handleExpandField = useCallback(
     (field: StepFormField) => {
@@ -407,9 +461,16 @@ export function StepConfigPanel({
     [parsed]
   );
 
+  // Back drops the draft, so a draft the step could not take is asked about first, as on Close.
   const handleFieldEditorBack = useCallback(() => {
+    if (expandedDraftError) {
+      setDiscardIsBack(true);
+      setShowValidation(true);
+      setShowDiscardConfirm(true);
+      return;
+    }
     setExpandedField(null);
-  }, []);
+  }, [expandedDraftError]);
 
   const catalogLabel = useMemo(
     () => resolveCatalogLabel(stepType, connectors, actionLabel),
@@ -450,6 +511,7 @@ export function StepConfigPanel({
       revertNameEditor();
     }
     if (!canApplyDraft) {
+      setDiscardIsBack(false);
       setShowValidation(true);
       setShowDiscardConfirm(true);
       return;
@@ -463,15 +525,18 @@ export function StepConfigPanel({
 
   const handleDiscardInvalidDraft = useCallback(() => {
     setShowDiscardConfirm(false);
-    onClose();
-  }, [onClose]);
+    if (discardIsBack) setExpandedField(null);
+    else onClose();
+  }, [discardIsBack, onClose]);
 
-  const showSettings = !isFallbackStep && stepSupportsErrorHandlingSettings(stepType);
-  // The engine rejects a step-level `if` / `timeout` on a step directly inside a parallel branch.
+  // The engine rejects a step-level `if`, `timeout` and `on-failure` on a step directly inside a
+  // parallel branch.
   const inParallelBody = useMemo(
     () => isInParallelBody(workflowDefinition?.steps, currentStepName),
     [workflowDefinition, currentStepName]
   );
+  const showSettings =
+    !isFallbackStep && !inParallelBody && stepSupportsErrorHandlingSettings(stepType);
   const stepCondition = inParallelBody ? undefined : schema?.condition;
   const stepTimeout = inParallelBody ? undefined : schema?.timeout;
 
@@ -646,6 +711,7 @@ export function StepConfigPanel({
                           hasSchema={schema !== undefined}
                           step={parsed}
                           showValidation={showValidation}
+                          accuseEmptyRequired={mode === 'edit' && !readOnly}
                           referenceCatalog={referenceCatalog}
                           onChange={handleFieldChange}
                           onDraftErrorChange={handleDraftErrorChange}
@@ -707,6 +773,15 @@ export function StepConfigPanel({
                                     defaultMessage: 'Timeout',
                                   }),
                                   stepTimeout
+                                )
+                              : null}
+                            {schema?.maxStepSize
+                              ? renderStepSetting(
+                                  'workflowStepConfigMaxStepSizeSection',
+                                  i18n.translate('workflows.stepConfigPanel.maxStepSizeTitle', {
+                                    defaultMessage: 'Maximum step size',
+                                  }),
+                                  schema.maxStepSize
                                 )
                               : null}
                             {showSettings ? (
@@ -840,6 +915,7 @@ export function StepConfigPanel({
                   expandedField.kind === 'boolean' ||
                   expandedField.kind === 'number'
                 }
+                error={expandedDraftError}
                 onBack={handleFieldEditorBack}
                 onCloseStack={attemptClose}
               />
@@ -866,10 +942,15 @@ export function StepConfigPanel({
               data-test-subj="workflowStepConfigPanelDiscardModal"
             >
               <EuiText size="s">
-                {i18n.translate('workflows.stepConfigPanel.discardInvalidBody', {
-                  defaultMessage:
-                    "This draft has errors and wasn't applied to the step. Closing now will discard it.",
-                })}
+                {discardIsBack
+                  ? i18n.translate('workflows.stepConfigPanel.discardInvalidBackBody', {
+                      defaultMessage:
+                        "This draft has errors and wasn't applied to the step. Going back will discard it.",
+                    })
+                  : i18n.translate('workflows.stepConfigPanel.discardInvalidBody', {
+                      defaultMessage:
+                        "This draft has errors and wasn't applied to the step. Closing now will discard it.",
+                    })}
               </EuiText>
             </EuiConfirmModal>
           ) : null}

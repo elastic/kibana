@@ -7,8 +7,16 @@
 
 import { globalSetupHook } from '@kbn/scout-oblt';
 import { ES_ARCHIVES } from '../../common/fixtures/constants';
-import { ingestMobileCrashData } from '../../common/fixtures/mobile_crash_data';
-import { ingestMobileData } from '../../common/fixtures/mobile_data';
+import {
+  CRASH_DATA_NAMESPACES,
+  ingestMobileCrashData,
+} from '../../common/fixtures/mobile_crash_data';
+import {
+  indexMobileSummariesFixture,
+  ingestMobileData,
+  ingestMobileNetworkData,
+} from '../../common/fixtures/mobile_data';
+import { ingestJsErrorData } from '../../common/fixtures/js_error_data';
 import { ingestOtelRumData } from '../../common/fixtures/otel_rum_data';
 import { ingestSessionsData } from '../../common/fixtures/sessions_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
@@ -19,13 +27,17 @@ globalSetupHook(
   { tag: DIGITAL_EXPERIENCE_TAGS },
   async ({ apiServices, esArchiver, esClient, kbnClient, config }) => {
     await ingestOtelRumData(esClient);
+    await ingestJsErrorData(esClient);
     await ingestMobileData(esClient);
-    await ingestMobileCrashData(esClient);
+    await ingestMobileNetworkData(esClient, 'ui');
+    await ingestMobileCrashData(esClient, CRASH_DATA_NAMESPACES.ui);
 
     // Setting up sessions calls a Digital Experience route, which answers 404 while the flag is
     // off.
     await apiServices.core.settings(FLAG_ON_OVERRIDE);
     try {
+      // First, so the mobile summaries task's first run reads its events, which are hours old.
+      await indexMobileSummariesFixture(esClient, kbnClient);
       await ingestSessionsData(esClient, kbnClient);
     } finally {
       await apiServices.core.settings(FLAG_RESET_OVERRIDE);

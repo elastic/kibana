@@ -77,7 +77,7 @@ describe('step_form_schema', () => {
       const mapLike = {
         type: 'data.map',
         paramsSchema: z.object({ fields: z.record(z.string(), z.string()) }),
-        configSchema: z.object({ items: z.unknown().meta({ advanced: false }) }),
+        configSchema: z.object({ items: z.unknown().meta({ workflowForm: { advanced: false } }) }),
         outputSchema: z.unknown(),
         summary: null,
         description: null,
@@ -96,13 +96,13 @@ describe('step_form_schema', () => {
           outputSchema: z.unknown(),
           summary: null,
           description: null,
-        } as unknown as ConnectorContractUnion);
+        }) as unknown as ConnectorContractUnion;
 
       it('is a JSON + Liquid code field that stays a string, promoted out of Advanced', () => {
         const source = getStepFormSchema('data.parseJson', [
           dataStep(
             'data.parseJson',
-            z.unknown().meta({ language: 'json-liquid', advanced: false })
+            z.unknown().meta({ workflowForm: { language: 'json-liquid', advanced: false } })
           ),
         ])?.fields.find((f) => f.key === 'source');
         expect(source).toMatchObject({
@@ -118,10 +118,13 @@ describe('step_form_schema', () => {
         const meta = { preferData: true, advanced: false };
         const [regex, stringify] = [
           getStepFormSchema('data.regexExtract', [
-            dataStep('data.regexExtract', z.unknown().meta({ ...meta, language: 'plaintext' })),
+            dataStep(
+              'data.regexExtract',
+              z.unknown().meta({ workflowForm: { ...meta, language: 'plaintext' } })
+            ),
           ])?.fields.find((f) => f.key === 'source'),
           getStepFormSchema('data.stringifyJson', [
-            dataStep('data.stringifyJson', z.unknown().meta(meta)),
+            dataStep('data.stringifyJson', z.unknown().meta({ workflowForm: meta })),
           ])?.fields.find((f) => f.key === 'source'),
         ];
         expect(regex).toMatchObject({ kind: 'code', language: 'plaintext', preferData: true });
@@ -168,6 +171,40 @@ describe('step_form_schema', () => {
       it('never adds `if` to the fields of the Inputs form', () => {
         expect(getStepFormSchema('slack', connectors)?.fields.some((f) => f.key === 'if')).toBe(
           false
+        );
+      });
+    });
+
+    describe('the step-level `max-step-size`', () => {
+      it('is a literal byte-size text field, kept out of the step fields', () => {
+        const schema = getStepFormSchema('slack', connectors);
+        expect(schema?.maxStepSize).toMatchObject({
+          path: ['max-step-size'],
+          kind: 'text',
+          format: 'byte-size',
+          required: false,
+          deleteWhenEmpty: true,
+          templatable: false,
+        });
+        expect(schema?.fields.some((f) => f.key === 'max-step-size')).toBe(false);
+      });
+
+      // Every step schema extends the base step, which takes it, so no step type is left out.
+      it.each(['if', 'wait', 'data.set', 'foreach', 'parallel', 'workflow.execute'])(
+        'is offered for %s too',
+        (type) => {
+          expect(getStepFormSchema(type, [])?.maxStepSize).toMatchObject({
+            path: ['max-step-size'],
+          });
+        }
+      );
+
+      it('mirrors what the step schemas take', () => {
+        [BaseConnectorStepSchema, DataSetStepSchema, IfStepSchema, WaitStepSchema].forEach(
+          (stepSchema) => {
+            expect(stepSchema.shape['max-step-size'].safeParse('10mb').success).toBe(true);
+            expect(stepSchema.shape['max-step-size'].safeParse('10').success).toBe(false);
+          }
         );
       });
     });
@@ -292,7 +329,7 @@ describe('step_form_schema', () => {
           type: 'mapper',
           hasConnectorId: false,
           paramsSchema: z.object({
-            fields: z.record(z.string(), nestedValue).meta({ keyValue: true }),
+            fields: z.record(z.string(), nestedValue).meta({ workflowForm: { keyValue: true } }),
             plain: z.record(z.string(), nestedValue),
           }),
           outputSchema: z.unknown(),
@@ -313,9 +350,9 @@ describe('step_form_schema', () => {
           type: 'mapper',
           hasConnectorId: false,
           paramsSchema: z.object({
-            fields: z.record(z.string(), nestedValue).meta({ keyValue: true }),
+            fields: z.record(z.string(), nestedValue).meta({ workflowForm: { keyValue: true } }),
             headers: z.record(z.string(), z.string()).optional(),
-            anything: z.record(z.string(), z.unknown()).meta({ keyValue: true }),
+            anything: z.record(z.string(), z.unknown()).meta({ workflowForm: { keyValue: true } }),
           }),
           outputSchema: z.unknown(),
           summary: null,
@@ -358,7 +395,7 @@ describe('step_form_schema', () => {
         type: 'mapper',
         hasConnectorId: false,
         configSchema: z.object({
-          items: z.unknown().meta({ advanced: false, preferData: true }),
+          items: z.unknown().meta({ workflowForm: { advanced: false, preferData: true } }),
           other: z.unknown(),
         }),
         paramsSchema: z.object({}),
@@ -836,7 +873,10 @@ describe('step_form_schema', () => {
           hasConnectorId: false,
           paramsSchema: z.object({
             primary: z.string(),
-            niche: z.string().optional().meta({ advanced: true }),
+            niche: z
+              .string()
+              .optional()
+              .meta({ workflowForm: { advanced: true } }),
           }),
           outputSchema: z.unknown(),
           summary: null,
@@ -851,6 +891,88 @@ describe('step_form_schema', () => {
       const slack = getStepFormSchema('slack', connectors)!;
       // Uncurated: no hints — optionals follow requiredness at section time.
       expect(slack.fields.every((f) => f.advanced === undefined)).toBe(true);
+    });
+
+    it('reads hints from every wrapper layer, the outer one winning', () => {
+      const customTool = (paramsSchema: z.ZodType): ConnectorContractUnion[] => [
+        {
+          type: 'custom.tool',
+          hasConnectorId: false,
+          paramsSchema,
+          outputSchema: z.unknown(),
+          summary: null,
+          description: null,
+        } as unknown as ConnectorContractUnion,
+      ];
+      const schema = getStepFormSchema(
+        'custom.tool',
+        customTool(
+          z.object({
+            // `.describe()` adds meta to the outer layer, which must not hide the inner hint.
+            described: z
+              .string()
+              .meta({ workflowForm: { advanced: true } })
+              .optional()
+              .describe('d'),
+            // The hint sits on a middle wrapper.
+            wrapped: z.lazy(() => z.string().meta({ workflowForm: { advanced: true } })).optional(),
+            // Both layers speak: the outer one wins where they overlap, the inner one fills the rest.
+            both: z
+              .string()
+              .meta({ workflowForm: { advanced: true, preferData: true } })
+              .optional()
+              .meta({ workflowForm: { advanced: false } }),
+          })
+        )
+      )!;
+      const byKey = Object.fromEntries(schema.fields.map((f) => [f.key, f]));
+      expect(byKey.described).toMatchObject({ advanced: true, description: 'd' });
+      expect(byKey.wrapped).toMatchObject({ advanced: true });
+      expect(byKey.both).toMatchObject({ advanced: false, preferData: true });
+    });
+
+    it('keeps the top-level title and label as the field label', () => {
+      const withTitles: ConnectorContractUnion[] = [
+        {
+          type: 'custom.tool',
+          hasConnectorId: false,
+          paramsSchema: z.object({
+            a: z.string().meta({ title: 'Title A' }),
+            b: z.string().meta({ label: 'Label B' }),
+            c: z.string().meta({ workflowForm: { label: 'Form C' } }),
+          }),
+          outputSchema: z.unknown(),
+          summary: null,
+          description: null,
+        } as unknown as ConnectorContractUnion,
+      ];
+      const byKey = Object.fromEntries(
+        getStepFormSchema('custom.tool', withTitles)!.fields.map((f) => [f.key, f])
+      );
+      expect(byKey.a.label).toBe('Title A');
+      expect(byKey.b.label).toBe('Label B');
+      expect(byKey.c.label).toBe('Form C');
+    });
+
+    it('edits a duration made of text and enums as text', () => {
+      const durations: ConnectorContractUnion[] = [
+        {
+          type: 'custom.tool',
+          hasConnectorId: false,
+          paramsSchema: z.object({
+            timeout: z.union([z.string(), z.enum(['-1']), z.enum(['0'])]).optional(),
+            mode: z.enum(['a', 'b']).optional(),
+          }),
+          outputSchema: z.unknown(),
+          summary: null,
+          description: null,
+        } as unknown as ConnectorContractUnion,
+      ];
+      const byKey = Object.fromEntries(
+        getStepFormSchema('custom.tool', durations)!.fields.map((f) => [f.key, f])
+      );
+      expect(byKey.timeout.kind).toBe('text');
+      expect(byKey.mode.kind).toBe('select');
     });
 
     it('treats non-primary elasticsearch.search keys as advanced', () => {
@@ -929,6 +1051,24 @@ describe('step_form_schema', () => {
       expect(
         getMissingRequiredFields(
           { name: 'a', type: 'slack', 'connector-id': 'x', with: { message: '   ' } },
+          connectors
+        )
+      ).not.toHaveLength(0);
+    });
+
+    it('does not flag the fields of a step whose whole `with` is a reference', () => {
+      expect(
+        getMissingRequiredFields(
+          { name: 'a', type: 'slack', 'connector-id': 'x', with: '${{ inputs.request }}' },
+          connectors
+        )
+      ).toHaveLength(0);
+    });
+
+    it('still flags a required field under a `with` that is not a reference', () => {
+      expect(
+        getMissingRequiredFields(
+          { name: 'a', type: 'slack', 'connector-id': 'x', with: 'plain text' },
           connectors
         )
       ).not.toHaveLength(0);
@@ -1178,6 +1318,26 @@ describe('step_form_schema', () => {
         expect(validateStepField(timeout(false), '{{ inputs.limit }}')).toBe(
           'Must be a duration, e.g. 30s or 1h30m'
         );
+      });
+    });
+
+    describe('byte size', () => {
+      const maxStepSize: StepFormField = {
+        key: 'max-step-size',
+        path: ['max-step-size'],
+        label: 'Size',
+        required: false,
+        kind: 'text',
+        format: 'byte-size',
+        templatable: false,
+      };
+
+      it.each(['10mb', '1gb', '512 KB', '1.5gb', '100b'])('accepts %s', (text) => {
+        expect(validateStepField(maxStepSize, text)).toBeUndefined();
+      });
+
+      it.each(['10', '10xx', 'big', '-1mb', '{{ inputs.size }}'])('rejects %s', (text) => {
+        expect(validateStepField(maxStepSize, text)).toBe('Must be a size, e.g. 10mb or 1gb');
       });
     });
 

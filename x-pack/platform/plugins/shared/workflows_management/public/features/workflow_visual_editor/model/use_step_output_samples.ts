@@ -15,7 +15,11 @@ import type {
 } from '@kbn/workflows';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { useWorkflowsApi } from '@kbn/workflows-ui';
-import { fetchStepLatestExecution, stepLatestExecutionKey } from './step_latest_execution';
+import {
+  fetchStepLatestExecution,
+  STEP_LATEST_EXECUTION_STALE_TIME_MS,
+  stepLatestExecutionKey,
+} from './step_latest_execution';
 import type { TreeRun } from '../../../entities/workflows/store/workflow_detail/types';
 import { STEP_EXECUTION_POLL_INTERVAL_MS } from '../../../hooks/polling_constants';
 
@@ -106,6 +110,8 @@ export const useStepOutputSamples = ({
     queries: treeRuns.map((run) => ({
       queryKey: ['workflowExecution', run.executionId, 'treeRun'],
       queryFn: () => api.getExecution(run.executionId, { includeOutput: true }),
+      // A finished run does not change, and the interval below keeps polling one that has not.
+      staleTime: Infinity,
       refetchInterval: (data: WorkflowExecutionDto | undefined) =>
         data && isTerminalStatus(data.status) ? false : STEP_EXECUTION_POLL_INTERVAL_MS,
     })),
@@ -116,6 +122,7 @@ export const useStepOutputSamples = ({
       queryKey: stepLatestExecutionKey(workflowId, stepName),
       queryFn: () => fetchStepLatestExecution(api, workflowId, stepName),
       enabled: Boolean(workflowId),
+      staleTime: STEP_LATEST_EXECUTION_STALE_TIME_MS,
       refetchInterval: (data: WorkflowStepExecutionListDto | undefined) => {
         const latest = data?.results[0];
         return latest && !isTerminalStatus(latest.status) ? STEP_EXECUTION_POLL_INTERVAL_MS : false;
@@ -145,8 +152,8 @@ export const useStepOutputSamples = ({
   const newestFullRun = newestFullRunIndex >= 0 ? runQueries[newestFullRunIndex] : undefined;
   const isFullRunInProgress = Boolean(
     newestFullRun &&
-      !newestFullRun.isError &&
-      (!newestFullRun.data || !isTerminalStatus(newestFullRun.data.status))
+    !newestFullRun.isError &&
+    (!newestFullRun.data || !isTerminalStatus(newestFullRun.data.status))
   );
 
   return { byStep, isFullRunInProgress };

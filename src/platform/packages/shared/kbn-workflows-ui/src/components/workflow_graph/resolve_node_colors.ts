@@ -24,12 +24,11 @@ export const resolveExecutionState = (execStatus: ExecutionStatus | undefined): 
     execStatus === ExecutionStatus.RUNNING ||
     execStatus === ExecutionStatus.WAITING ||
     execStatus === ExecutionStatus.WAITING_FOR_INPUT ||
+    execStatus === ExecutionStatus.WAITING_FOR_CHILD ||
     execStatus === ExecutionStatus.PENDING;
   const isSuccess = execStatus === ExecutionStatus.COMPLETED;
   const isFailed =
-    execStatus === ExecutionStatus.FAILED ||
-    execStatus === ExecutionStatus.TIMED_OUT ||
-    execStatus === ExecutionStatus.CANCELLED;
+    execStatus === ExecutionStatus.FAILED || execStatus === ExecutionStatus.TIMED_OUT;
   return { isRunning, isSuccess, isFailed };
 };
 
@@ -58,8 +57,8 @@ export const resolveNodeColors = (
   const panelBorder = isSuccess
     ? colors.success
     : isFailed
-    ? colors.danger
-    : colors.borderBasePlain;
+      ? colors.danger
+      : colors.borderBasePlain;
 
   return {
     chipBackground: chip.background,

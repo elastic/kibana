@@ -9,12 +9,19 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ActionsMenu } from './actions_menu';
+import { triggerSchemas } from '../../../trigger_schemas';
+import { getActionOptions } from '../lib/get_action_options';
 import type { ActionGroup, ActionOption, ActionOptionData } from '../types';
 
+const mockUseWorkflowsExperimentalUiSetting = jest.fn().mockReturnValue(false);
+jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
+  useWorkflowsExperimentalUiSetting: () => mockUseWorkflowsExperimentalUiSetting(),
+}));
 jest.mock('../../../hooks/use_kibana');
 
+const mockGetWorkflowJsonSchema = jest.fn().mockReturnValue({ jsonSchema: {}, uri: null });
 jest.mock('../../validate_workflow_yaml/model/use_workflow_json_schema', () => ({
-  useWorkflowJsonSchema: () => ({ jsonSchema: {}, uri: null }),
+  useGetWorkflowJsonSchema: () => mockGetWorkflowJsonSchema,
 }));
 
 const mockLeafOption: ActionOption = {
@@ -84,6 +91,13 @@ jest.mock('../lib/get_action_options', () => ({
     flatten(options);
     return flat;
   }),
+}));
+
+jest.mock('../../../trigger_schemas', () => ({
+  triggerSchemas: {
+    getTriggerSchemaOptions: jest.fn(() => ({ includePageTrigger: false })),
+    getTriggerDefinitions: jest.fn(() => []),
+  },
 }));
 
 jest.mock('../../../shared/ui/step_icons/step_icon', () => ({
@@ -181,6 +195,15 @@ describe('ActionsMenu', () => {
     renderComponent();
     const searchInput = screen.getByPlaceholderText('Search step, command or # to go to a step');
     expect(searchInput).toBeInTheDocument();
+  });
+
+  it('builds the workflow schema only when Download schema is clicked', () => {
+    mockGetWorkflowJsonSchema.mockClear();
+    renderComponent();
+    expect(mockGetWorkflowJsonSchema).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download schema' }));
+    expect(mockGetWorkflowJsonSchema).toHaveBeenCalledTimes(1);
   });
 
   it('allows text selection in the preview pane', () => {
@@ -381,6 +404,47 @@ describe('ActionsMenu', () => {
       expect(searchInput.selectionStart).toBe(1);
     });
   });
+
+  describe('page trigger', () => {
+    const { getActionOptions: getRealActionOptions } = jest.requireActual<
+      typeof import('../lib/get_action_options')
+    >('../lib/get_action_options');
+
+    beforeEach(() => {
+      (getActionOptions as jest.Mock).mockImplementation(getRealActionOptions);
+    });
+
+    afterEach(() => {
+      (getActionOptions as jest.Mock).mockImplementation(() => mockOptions);
+    });
+
+    const openTriggers = () => {
+      fireEvent.click(screen.getByText('Choose which event starts a workflow.'));
+    };
+
+    it('lists Page under Triggers with pages on', () => {
+      (triggerSchemas.getTriggerSchemaOptions as jest.Mock).mockReturnValue({
+        includePageTrigger: true,
+      });
+      renderComponent();
+      openTriggers();
+      expect(
+        screen.getByText('Trigger - When someone submits a form at a shareable URL')
+      ).toBeInTheDocument();
+    });
+
+    it('does not list Page with pages off', () => {
+      (triggerSchemas.getTriggerSchemaOptions as jest.Mock).mockReturnValue({
+        includePageTrigger: false,
+      });
+      renderComponent();
+      openTriggers();
+      expect(screen.getByText('Trigger - Manually start from the UI')).toBeInTheDocument();
+      expect(
+        screen.queryByText('Trigger - When someone submits a form at a shareable URL')
+      ).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe('ActionsMenu — insertion context', () => {
@@ -417,6 +481,16 @@ describe('ActionsMenu — insertion context', () => {
     expect(screen.queryByText('Triggers')).not.toBeInTheDocument();
   });
 
+  it('trigger mode finds a trigger leaf when searching', () => {
+    renderComponent({ insertionContext: { mode: 'trigger' } });
+    fireEvent.change(screen.getByPlaceholderText('Search step, command or # to go to a step'), {
+      target: { value: 'manu' },
+    });
+    const optionTexts = screen.queryAllByRole('option').map((option) => option.textContent);
+    expect(optionTexts.some((text) => text?.includes('Manual'))).toBe(true);
+    expect(optionTexts.some((text) => text?.includes('Alert'))).toBe(false);
+  });
+
   it('trigger mode hides Manual when it is listed in disabledTriggerIds', () => {
     renderComponent({ insertionContext: { mode: 'trigger' }, disabledTriggerIds: ['manual'] });
     expect(screen.queryByText('Manual')).not.toBeInTheDocument();
@@ -448,4 +522,24 @@ describe('ActionsMenu — insertion context', () => {
     clickOption('Manual');
     expect(onActionSelected).toHaveBeenCalledWith(expect.objectContaining({ id: 'manual' }));
   });
+});
+
+describe('ActionsMenu — experimental features', () => {
+  afterEach(() => {
+    mockUseWorkflowsExperimentalUiSetting.mockReturnValue(false);
+  });
+
+  it.each([true, false])(
+    'asks for the catalog display names only while the experimental features are on (%s)',
+    (enabled) => {
+      mockUseWorkflowsExperimentalUiSetting.mockReturnValue(enabled);
+      renderComponent();
+
+      expect(getActionOptions).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ useCatalogDisplayNames: enabled })
+      );
+    }
+  );
 });

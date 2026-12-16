@@ -150,10 +150,12 @@ const isMergeEdge = (edge: WorkflowEdge): boolean => edge.data?.isMerge === true
 const resolveHandleKey = (edge: WorkflowEdge): string | undefined => {
   const { branchType, branchIndex, label } = edge.data ?? {};
   if (branchType === 'switch') {
-    if (label === 'default') return 'default';
-    return typeof branchIndex === 'number' ? `case:${branchIndex}` : undefined;
+    // A case index wins: `match: 'default'` is a valid case label, distinct from the default branch.
+    if (typeof branchIndex === 'number') return `case:${branchIndex}`;
+    return label === 'default' ? 'default' : undefined;
   }
   if (typeof branchIndex === 'number') return `branch:${branchIndex}`;
+  if (branchType === 'then' || branchType === 'else') return branchType;
   return edge.sourceHandle ?? 'step';
 };
 
@@ -214,10 +216,13 @@ export function computeWireInsertionControls(args: {
   // These collapse to a single wire control (on the trunk below the bus) instead
   // of one branch-tail terminal per trigger.
   const triggerFanInTargets = new Set<string>();
+  // First merge edge leaving each node, so a bypass lane finds where it rejoins without an edge scan.
+  const firstMergeEdgeBySource = new Map<string, WorkflowEdge>();
   {
     const mergeSourcesByTarget = new Map<string, string[]>();
     for (const edge of edges) {
       if (isMergeEdge(edge)) {
+        if (!firstMergeEdgeBySource.has(edge.source)) firstMergeEdgeBySource.set(edge.source, edge);
         const existing = mergeSourcesByTarget.get(edge.target);
         if (existing) {
           existing.push(edge.source);
@@ -344,9 +349,7 @@ export function computeWireInsertionControls(args: {
         // An empty branch is drawn as a bypass lane that rejoins at the merge bus: the lane has no
         // ports of its own, so this head control owns the whole wire down to that bus.
         const rejoin =
-          targetNode.type === 'bypassLane'
-            ? edges.find((e) => e.source === edge.target && isMergeEdge(e))
-            : undefined;
+          targetNode.type === 'bypassLane' ? firstMergeEdgeBySource.get(edge.target) : undefined;
         const joinNode = rejoin ? byId.get(rejoin.target) : undefined;
         const joinEntry = joinNode
           ? nodeEntryPoint(absoluteNodeBounds(joinNode, byId), direction)

@@ -15,6 +15,7 @@ import type {
   ContentListLabels,
   FieldDefinition,
   FindItemsParams,
+  SortingConfig,
 } from '@kbn/content-list-provider';
 import {
   contentListKeys,
@@ -90,6 +91,7 @@ export interface InMemoryListProviderProps<T extends ContentListItem> {
   matches: Matcher<T>;
   /** Must keep its identity between renders. */
   fields?: FieldDefinition[];
+  sorting?: SortingConfig;
   initialSearch?: string;
   /** Leaving it out makes the list read only. */
   item?: ContentListItemConfig;
@@ -103,6 +105,7 @@ export const InMemoryListProvider = <T extends ContentListItem>({
   labels,
   matches,
   fields,
+  sorting,
   initialSearch,
   item,
   children,
@@ -114,9 +117,10 @@ export const InMemoryListProvider = <T extends ContentListItem>({
       search: initialSearch ? { initialSearch } : true,
       pagination: PAGINATION,
       selection: false,
+      sorting,
       ...(fields && { fields }),
     }),
-    [initialSearch, fields]
+    [initialSearch, fields, sorting]
   );
 
   return (

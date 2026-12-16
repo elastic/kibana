@@ -7,6 +7,7 @@
 
 import type { WorkflowDetailDto } from '@kbn/workflows';
 import {
+  selectBreakpoints,
   selectConnectorFlyoutRequestId,
   selectLastCreatedConnector,
   selectTestModalStayInEditor,
@@ -22,13 +23,15 @@ import {
   openCreateConnectorFlyout,
   openTestModalInEditor,
   openTestStepModalInEditor,
+  seedCreateYaml,
   setIsTestModalOpen,
   setTestStepModalOpenStepId,
   setWorkflow,
+  toggleBreakpoint,
 } from './slice';
 import { createMockStore } from '../__mocks__/store.mock';
 
-const workflowWithId = (id: string) => ({ id, yaml: 'name: x\nsteps: []\n' } as WorkflowDetailDto);
+const workflowWithId = (id: string) => ({ id, yaml: 'name: x\nsteps: []\n' }) as WorkflowDetailDto;
 
 describe('reference tree runs', () => {
   it('records runs newest last and dedupes by execution id', () => {
@@ -65,6 +68,18 @@ describe('reference tree runs', () => {
 
     store.dispatch(setWorkflow(workflowWithId('wf-2')));
     expect(selectTreeRuns(store.getState())).toEqual([]);
+  });
+
+  it('forgets the runs and the breakpoints of a saved workflow when a new one is created', () => {
+    const store = createMockStore();
+    store.dispatch(setWorkflow(workflowWithId('wf-1')));
+    store.dispatch(addTreeRun({ executionId: 'a', stepId: 'step_1' }));
+    store.dispatch(toggleBreakpoint('step_1'));
+
+    store.dispatch(seedCreateYaml('name: new\nsteps: []\n'));
+
+    expect(selectTreeRuns(store.getState())).toEqual([]);
+    expect(selectBreakpoints(store.getState())).toEqual([]);
   });
 });
 

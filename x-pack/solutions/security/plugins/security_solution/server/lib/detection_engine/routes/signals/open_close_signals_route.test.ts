@@ -20,7 +20,7 @@ import {
 import { requestContextMock, serverMock, requestMock } from '../__mocks__';
 import { createMockTelemetryEventsSender } from '../../../telemetry/__mocks__';
 import { RuntimeFieldTypeEnum } from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
-import { MAX_RUNTIME_FIELDS_PER_REQUEST } from './bulk_close_runtime_mappings';
+import { MAX_RUNTIME_FIELDS_PER_REQUEST } from './alert_query_runtime_mappings';
 import { setSignalsStatusRoute } from './open_close_signals_route';
 import type { SecuritySolutionRequestHandlerContextMock } from '../__mocks__/request_context';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
@@ -527,6 +527,24 @@ describe('set signal status', () => {
         });
       });
 
+      test('does not emit when the update wrote nothing', async () => {
+        // The `ids` path takes the Elasticsearch default, `conflicts: abort`, so a conflict stops
+        // the update. The prefetch list must not become an event.
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 0,
+          version_conflicts: 2,
+        });
+
+        await server.inject(
+          getSetSignalStatusByIdsRequest(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).not.toHaveBeenCalled();
+      });
+
       test('emits alertStatusChanged with the updated ids and status', async () => {
         await server.inject(
           getSetSignalStatusByIdsRequest(),
@@ -592,6 +610,49 @@ describe('set signal status', () => {
             max_score: 0,
           },
         });
+      });
+
+      test('does not emit when every matched alert hit a version conflict', async () => {
+        // `conflicts: proceed` answers with a success even when it wrote nothing, so the prefetch
+        // list would name alerts that keep their status.
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 0,
+          version_conflicts: 1,
+        });
+
+        await server.inject(
+          getSetSignalStatusByQueryRequest(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).not.toHaveBeenCalled();
+      });
+
+      test('reports the version conflicts of a partial update on the query path', async () => {
+        // Elasticsearch counts a conflict only for `conflicts: proceed`. With `abort` it
+        // answers with an error, and the route sends no event.
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 1,
+          version_conflicts: 3,
+        });
+
+        await server.inject(
+          requestMock.create({
+            method: 'post',
+            path: DETECTION_ENGINE_SIGNALS_STATUS_URL,
+            body: { ...typicalSetStatusSignalByQueryPayload(), conflicts: 'proceed' },
+          }),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertStatusChanged).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ versionConflicts: 3 })
+        );
       });
 
       test('emits alertStatusChanged with prefetched alert ids', async () => {

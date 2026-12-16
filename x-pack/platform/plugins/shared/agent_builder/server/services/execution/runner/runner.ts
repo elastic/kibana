@@ -15,6 +15,7 @@ import type { UiSettingsServiceStart } from '@kbn/core-ui-settings-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
+import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
 import type {
   ChatCompletionReasoningEffort,
   ConnectorTelemetryMetadata,
@@ -52,6 +53,7 @@ import {
   AGENT_BUILDER_BASH_SUPPORT_SETTING_ID,
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { DeductiveRuntimeConfig } from '@kbn/agent-builder-server/agents';
 import type {
@@ -61,11 +63,11 @@ import type {
   ScopedRunnerRunToolsParams,
   ToolManager,
   WritableSkillsStore,
+  SkillLoadLog,
 } from '@kbn/agent-builder-server/runner';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type { AgentExecutionService, ExecutionRunAs } from '@kbn/agent-builder-server/execution';
-import { AGENT_BUILDER_DYNAMIC_TOOLS_SETTING_ID } from '../../../../common/constants';
 import { DEDUCTIVE_AGENT_ID, getDeductiveConfig } from '../run_agent/deductive/config';
 import type { ToolsServiceStart } from '../../tools';
 import type { AgentsServiceStart } from '../../agents';
@@ -79,6 +81,7 @@ import type { AnalyticsService, TrackingService } from '../../../telemetry';
 import {
   createConversationStateManager,
   createEmptyRunContext,
+  createSkillLoadLog,
   createSubAgentExecutor,
   createToolManager,
 } from './utils';
@@ -103,6 +106,7 @@ export interface CreateScopedRunnerDeps {
   spaces: SpacesPluginStart | undefined;
   actions: ActionsPluginStart;
   licensing: LicensingPluginStart;
+  contextEngine?: ContextEnginePluginStart;
   // internal service deps
   modelProvider: ModelProvider;
   toolsService: ToolsServiceStart;
@@ -142,6 +146,7 @@ export interface CreateScopedRunnerDeps {
   // context-aware deps
   resultStore: WritableToolResultStore;
   skillsStore: WritableSkillsStore;
+  skillLoads: SkillLoadLog;
   attachmentStateManager: AttachmentStateManager;
   skillServiceStart: SkillServiceStart;
   pluginsServiceStart: PluginsServiceStart;
@@ -188,6 +193,7 @@ export type CreateRunnerDeps = Omit<
   | 'projectRouting'
   | 'resultStore'
   | 'skillsStore'
+  | 'skillLoads'
   | 'attachmentStateManager'
   | 'modelProvider'
   | 'promptManager'
@@ -331,6 +337,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
   }): Promise<ScopedRunner> => {
     const resultStore = createResultStore({ conversation });
     const skillsStore = createSkillsStore({ skills: [] });
+    const skillLoads = createSkillLoadLog();
 
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
@@ -356,37 +363,34 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       workflowExecutionId,
     });
 
-    const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(
-      runnerDeps.savedObjects.getScopedClient(request)
-    );
-    const [
-      experimentalEnabled,
-      bashEnabled,
-      apiDiscoveryEnabled,
-      contextEngineEnabled,
-      dynamicToolsEnabled,
-    ] = await Promise.all([
-      uiSettingsClient
-        .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
-        .catch(() => false),
-      uiSettingsClient.get<boolean>(AGENT_BUILDER_BASH_SUPPORT_SETTING_ID).catch(() => false),
-      uiSettingsClient.get<boolean>(AGENT_BUILDER_API_DISCOVERY_SETTING_ID).catch(() => false),
-      uiSettingsClient.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID).catch(() => false),
-      uiSettingsClient
-        .get<boolean | undefined>(AGENT_BUILDER_DYNAMIC_TOOLS_SETTING_ID)
-        .then((value) => !!value)
-        .catch(() => false),
-    ]);
+    const savedObjectsClient = runnerDeps.savedObjects.getScopedClient(request);
+    const uiSettingsClient = runnerDeps.uiSettings.asScopedToClient(savedObjectsClient);
+    const [experimentalEnabled, bashEnabled, apiDiscoveryEnabled, contextEngineEnabled] =
+      await Promise.all([
+        uiSettingsClient
+          .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
+          .catch(() => false),
+        uiSettingsClient.get<boolean>(AGENT_BUILDER_BASH_SUPPORT_SETTING_ID).catch(() => false),
+        uiSettingsClient.get<boolean>(AGENT_BUILDER_API_DISCOVERY_SETTING_ID).catch(() => false),
+        uiSettingsClient.get<boolean>(CONTEXT_ENGINE_ENABLED_SETTING_ID).catch(() => false),
+      ]);
+    // The memory setting is global, so it is a second settings read: skip it unless it can matter.
+    const memoryToolsEnabled =
+      experimentalEnabled && contextEngineEnabled
+        ? await runnerDeps.uiSettings
+            .globalAsScopedToClient(savedObjectsClient)
+            .get<boolean>(CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID)
+            .catch(() => false)
+        : false;
     const experimentalFeatures: ExperimentalFeatures = {
       skills: true,
-      aiIndices: contextEngineEnabled,
+      memoryTools: memoryToolsEnabled,
       sml: experimentalEnabled,
       relevantSkills: experimentalEnabled,
       backgroundWake: experimentalEnabled,
       // forcefully disabled until the UI is implemented
       bash: bashEnabled,
       apiDiscovery: apiDiscoveryEnabled,
-      dynamicTools: dynamicToolsEnabled,
     };
 
     // External Deductive execution path: gated per-deployment by the LaunchDarkly feature
@@ -414,6 +418,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
       abortSignal,
       resultStore,
       skillsStore,
+      skillLoads,
       attachmentStateManager,
       stateManager,
       promptManager,

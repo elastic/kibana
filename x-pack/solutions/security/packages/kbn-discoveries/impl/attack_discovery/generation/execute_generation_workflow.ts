@@ -14,7 +14,6 @@ import type {
 } from '@kbn/core/server';
 import dateMath from '@kbn/datemath';
 import type { IEventLogger } from '@kbn/event-log-plugin/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import moment from 'moment';
 import { uniq } from 'lodash/fp';
 import { ERROR_CATEGORIES, type ErrorCategory } from '@kbn/discoveries-schemas';
@@ -309,7 +308,7 @@ const reportGenerationSuccessTelemetry = ({
 
   const discoveriesGenerated =
     orchestrationOutcome.outcome === 'validation_succeeded'
-      ? orchestrationOutcome.generationResult.attackDiscoveries?.length ?? 0
+      ? (orchestrationOutcome.generationResult.attackDiscoveries?.length ?? 0)
       : 0;
 
   const alertsContextCount =
@@ -422,14 +421,14 @@ const handleGenerationFailure = async ({
     err instanceof PipelineStepError
       ? err.errorCategory
       : err instanceof AttackDiscoveryError
-      ? err.errorCategory
-      : undefined;
+        ? err.errorCategory
+        : undefined;
   const failedWorkflowId =
     err instanceof PipelineStepError
       ? err.failedWorkflowId
       : err instanceof AttackDiscoveryError
-      ? err.workflowId
-      : undefined;
+        ? err.workflowId
+        : undefined;
 
   if (analytics != null && parsedApiConfig != null) {
     reportWorkflowError({
@@ -578,12 +577,7 @@ export async function executeGenerationWorkflow({
       throw new Error('Attack Discovery workflows are not enabled');
     }
 
-    const { spaces: spacesPlugin } = pluginsStart as { spaces?: SpacesPluginStart };
-
-    spaceId = getSpaceId({
-      request,
-      spaces: spacesPlugin?.spacesService,
-    });
+    spaceId = getSpaceId({ request });
 
     // Authoritative authorization guard (sole choke point for ALL four AD 2.0
     // surfaces: ad hoc, scheduled, agent-builder tool, and workflow run-step).

@@ -22,10 +22,15 @@ import { EdotLog } from '../edot_shared/edot_log';
 import { EdotSpan } from '../edot_shared/edot_span';
 import {
   ATTR_APP_START_DURATION,
+  ATTR_ERROR_DURATION,
+  ATTR_ERROR_FATAL,
   ATTR_ERROR_KIND,
+  ATTR_ERROR_THRESHOLD,
+  ATTR_ERROR_USER_PERCEIVED,
   ATTR_SCREEN_NAME,
   ATTR_SESSION_PREVIOUS_ID,
   ATTR_START_TYPE,
+  ERROR_KIND_ANR,
   EVENT_APP_START,
   EVENT_SCREEN_CLICK,
   EVENT_SESSION_END,
@@ -35,6 +40,12 @@ import {
   type FreezeKind,
 } from '../edot_shared/proposed_signals';
 import { asFloat } from '../edot_shared/as_float';
+import {
+  EVENT_FEATURE_FLAG_EVALUATION,
+  featureFlagAttributes,
+  type FeatureFlagEvaluation,
+} from '../edot_shared/feature_flags';
+import { geoAttributes, type EdotGeo, type GeoFieldNames } from '../edot_shared/geo_attributes';
 import type { MobilePlatform } from './device_profiles';
 import type { EdotAndroidClient } from './edot_android_client';
 import type { EdotIosClient } from './edot_ios_client';
@@ -55,6 +66,12 @@ const APP_START_SCOPE: OtelScope = { name: 'co.elastic.otel.mobile.startup' };
 const SCREEN_SCOPE: OtelScope = { name: 'co.elastic.otel.mobile.screen' };
 const BACKEND_SCOPE: OtelScope = { name: 'io.opentelemetry.http-server' };
 const ERRORS_SCOPE: OtelScope = { name: 'co.elastic.otel.mobile.errors' };
+// The instrumentation of upstream OpenTelemetry Android that reports dropped frames
+const SLOW_RENDERING_SCOPE: OtelScope = { name: 'io.opentelemetry.slow-rendering' };
+// The OpenTelemetry semantic conventions event of frames that took longer than a threshold
+const EVENT_APP_JANK = 'app.jank';
+// The OpenFeature hook that reports flag evaluations through the app's OTel logger
+const FEATURE_FLAG_SCOPE: OtelScope = { name: 'dev.openfeature.contrib.hooks.otel' };
 const SEVERITY_TEXT: Readonly<Record<number, string>> = {
   [SEVERITY_WARN]: 'WARN',
   [SEVERITY_ERROR]: 'ERROR',
@@ -78,8 +95,19 @@ export interface EdotReactNativeClientOptions {
   /** The iOS `identifierForVendor`, written as `device.id`. EDOT Android doesn't write it. */
   deviceId?: string;
   network?: NetworkConnection;
+  /**
+   * Where GeoIP locates the installation from its client address. With `geoFieldNames: 'ecs'`, an
+   * ingest pipeline's names, it is written as `attributes.client.geo.*` on every log and span; with
+   * `'otel'`, a collector's `geoip` processor names, as `resource.attributes.geo.*`. The SDKs send
+   * no location: leave it out for an address that has none.
+   */
+  geo?: EdotGeo;
+  /** The names `geo` is written under. Defaults to `'ecs'`. */
+  geoFieldNames?: GeoFieldNames;
   /** Multiplies how long the device takes to launch and show screens. */
   slowdown?: number;
+  /** Multiplies how often the device freezes, with proposed signals. */
+  freezeFactor?: number;
 }
 
 export interface HttpRequestOptions {
@@ -108,6 +136,23 @@ export interface HttpRequestOptions {
 export interface FreezeOptions {
   /** How long the main thread was blocked, in milliseconds. */
   durationMs: number;
+  /**
+   * How long the main thread must be blocked for the SDK to report it, in milliseconds: the
+   * system's input timeout on Android, the configured hang threshold on iOS.
+   */
+  thresholdMs: number;
+  /** Whether the app was killed during the freeze. */
+  fatal?: boolean;
+  /**
+   * Android only: whether the user could see the ANR, rather than one in a broadcast receiver or
+   * service running in the background.
+   */
+  userPerceived?: boolean;
+  /**
+   * The app's frames that blocked the main thread, innermost first: `Class.method(File.kt:line)` on
+   * Android, the symbol on iOS. Without them the main thread is idle in its run loop.
+   */
+  frames?: readonly string[];
 }
 
 export interface BackendSpanOptions {
@@ -194,6 +239,7 @@ export abstract class EdotReactNativeClientBase {
       ...this.appResourceAttributes,
       'app.installation.id': this.formatUuid(this.options.installationId),
       ...this.deviceAttributes(),
+      ...(this.otelGeo ? geoAttributes(this.otelGeo, 'otel') : {}),
     };
     return this.memoizedResourceAttributes;
   }
@@ -207,12 +253,31 @@ export abstract class EdotReactNativeClientBase {
     return this.native ? NATIVE_INTERACTIONS_SCOPE : INTERACTIONS_SCOPE;
   }
 
+  /** The installation ID as the SDK writes it, e.g. the targeting key of its flag evaluations. */
+  public get installationId(): string {
+    return this.formatUuid(this.options.installationId);
+  }
+
   public get sessionId(): string | undefined {
     return this.options.sessionId ? this.formatUuid(this.options.sessionId) : undefined;
   }
 
   public get slowdown(): number {
     return this.options.slowdown ?? 1;
+  }
+
+  public get freezeFactor(): number {
+    return this.options.freezeFactor ?? 1;
+  }
+
+  private get otelGeo(): EdotGeo | undefined {
+    const { geo, geoFieldNames } = this.options;
+    return geoFieldNames === 'otel' ? geo : undefined;
+  }
+
+  private get ecsGeoAttributes(): Record<string, unknown> {
+    const { geo, geoFieldNames } = this.options;
+    return geo && geoFieldNames !== 'otel' ? geoAttributes(geo, 'ecs') : {};
   }
 
   protected get network(): NetworkConnection {
@@ -235,11 +300,12 @@ export abstract class EdotReactNativeClientBase {
   }
 
   /** What the SDK adds to every log record. */
-  protected get logAttributes(): Record<string, string> {
+  protected get logAttributes(): Record<string, unknown> {
     const { sessionId } = this;
     return {
       ...(sessionId ? { 'session.id': sessionId } : {}),
       'network.connection.type': this.network.type,
+      ...this.ecsGeoAttributes,
     };
   }
 
@@ -330,7 +396,8 @@ export abstract class EdotReactNativeClientBase {
   protected freezeLog(
     scope: OtelScope,
     kind: FreezeKind,
-    exception: { type: string; message: string; stacktrace: string }
+    exception: { type: string; message: string; stacktrace: string },
+    { durationMs, thresholdMs, fatal = false, userPerceived }: FreezeOptions
   ): EdotLog {
     return this.log(
       scope,
@@ -339,6 +406,12 @@ export abstract class EdotReactNativeClientBase {
         'exception.message': exception.message,
         'exception.stacktrace': exception.stacktrace,
         [ATTR_ERROR_KIND]: kind,
+        [ATTR_ERROR_DURATION]: asFloat(durationMs),
+        [ATTR_ERROR_THRESHOLD]: thresholdMs,
+        [ATTR_ERROR_FATAL]: fatal,
+        ...(kind === ERROR_KIND_ANR && userPerceived !== undefined
+          ? { [ATTR_ERROR_USER_PERCEIVED]: userPerceived }
+          : {}),
         ...this.logAttributes,
       },
       { severityNumber: SEVERITY_ERROR }
@@ -457,6 +530,35 @@ export abstract class EdotReactNativeClientBase {
   errorLog(message: string): EdotLog {
     return this.log(this.appScope, this.logAttributes, { severityNumber: SEVERITY_ERROR }).message(
       message
+    );
+  }
+
+  /**
+   * An `app.jank` event: `frameCount` frames took longer than `thresholdSeconds` to render during
+   * the last `periodSeconds`.
+   */
+  jank({
+    frameCount,
+    periodSeconds,
+    thresholdSeconds,
+  }: {
+    frameCount: number;
+    periodSeconds: number;
+    thresholdSeconds: number;
+  }): EdotLog {
+    return this.event(SLOW_RENDERING_SCOPE, EVENT_APP_JANK, {
+      'app.jank.frame_count': Math.round(frameCount),
+      'app.jank.period': asFloat(periodSeconds, 3),
+      'app.jank.threshold': asFloat(thresholdSeconds, 3),
+    });
+  }
+
+  /** A `feature_flag.evaluation` event of the OpenFeature OTel hook, once per evaluation. */
+  featureFlagEvaluation(evaluation: FeatureFlagEvaluation): EdotLog {
+    return this.event(
+      FEATURE_FLAG_SCOPE,
+      EVENT_FEATURE_FLAG_EVALUATION,
+      featureFlagAttributes(evaluation)
     );
   }
 

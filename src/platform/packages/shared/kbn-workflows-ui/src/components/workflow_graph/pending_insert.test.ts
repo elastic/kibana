@@ -26,7 +26,7 @@ const wf = (steps: unknown[]): WorkflowYaml =>
     enabled: true,
     triggers: [{ type: 'manual' }],
     steps,
-  } as unknown as WorkflowYaml);
+  }) as unknown as WorkflowYaml;
 
 const layoutNodes = (ids: Array<{ id: string; x: number; y: number; type?: string }>): Node[] =>
   ids.map(({ id, x, y, type }) => ({
@@ -88,6 +88,23 @@ describe('computePendingInsertOrigin', () => {
       x: (10 + 10 + PENDING_NODE_WIDTH) / 2 - PENDING_NODE_WIDTH / 2,
       y: 80 + PENDING_NODE_HEIGHT + WORKFLOW_RANK_SEP,
     });
+  });
+
+  it('hangs a prepend draft without a source id after the last trigger, like its connector', () => {
+    const workflow = wf([{ name: 'a', type: 'console' }]);
+    const points = computeInsertionPoints(workflow, transformWorkflowToGraph(workflow));
+    const nodes = layoutNodes([
+      { id: 'manual', x: 0, y: 0, type: 'trigger' },
+      { id: 'a', x: 0, y: 200 },
+    ]);
+    const context = { mode: 'step' as const };
+
+    const origin = computePendingInsertOrigin(context, nodes, points, 'TB');
+
+    expect(origin).toEqual({ x: 0, y: PENDING_NODE_HEIGHT + WORKFLOW_RANK_SEP });
+    expect(
+      origin && computePendingInsertConnector(context, origin, nodes, points, 'TB')
+    ).toBeDefined();
   });
 
   it('places an error-path card as undefined (known deviation #4)', () => {

@@ -11,6 +11,7 @@ import {
   extractSchemaPropertyPaths,
   getBuiltInStepDefinition,
   getTriggerName,
+  isPageTrigger,
   WorkflowDataContextSchema,
   WorkflowExecutionContextSchema,
 } from '@kbn/workflows';
@@ -20,9 +21,8 @@ import {
   extractNormalizedInputsFromYaml,
   normalizeFieldsToJsonSchema,
 } from '@kbn/workflows/spec/lib/field_conversion';
-import { BaseEventSchema } from '@kbn/workflows/spec/schema/common/base_event';
-import { AlertEventSchema } from '@kbn/workflows/spec/schema/triggers/alert_trigger_schema';
-import { isManualTrigger } from '@kbn/workflows/spec/schema/triggers/manual_trigger_schema';
+import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
+import { buildEventSchemaFromTriggers } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';
 import {
   getAllDocumentOrderSteps,
@@ -38,6 +38,19 @@ export type DataReferenceGroupId = 'triggers' | 'steps' | 'context' | 'stepConte
  * Map Collection), keyed by their context name. See `getStepScope`.
  */
 export type StepScopeSchemas = Readonly<Record<string, z.ZodType>>;
+
+/**
+ * What the validation resolver says a step can read (see `getStepScope`). Without `steps` the
+ * picker falls back to the static output schemas, for a workflow that has no graph to ask.
+ */
+export interface StepScope {
+  /** The loop and variable scope around the step. */
+  readonly schemas?: StepScopeSchemas;
+  /** The entry of every step it can read, by step name: its output, or the state of a loop. */
+  readonly steps?: Readonly<Record<string, z.ZodType>>;
+  /** The workflow inputs. */
+  readonly inputs?: z.ZodType;
+}
 
 export interface DataReferenceItem {
   /** Liquid path without braces, e.g. `steps.a.output.status`. */
@@ -170,6 +183,7 @@ const formatConstValue = (value: unknown): string => {
  * Outputs tab names like `errors`); Liquid `path` stays fully qualified. */
 const pathLeafItem = ({
   path,
+  label,
   typeLabel,
   originLabel,
   drillable = false,
@@ -178,6 +192,8 @@ const pathLeafItem = ({
   note,
 }: {
   path: string;
+  /** The key the row stands for; read off the path when it is a plain one. */
+  label?: string;
   typeLabel: string;
   originLabel: string;
   drillable?: boolean;
@@ -188,7 +204,7 @@ const pathLeafItem = ({
   const segment = path.includes('.') ? path.slice(path.lastIndexOf('.') + 1) : path;
   return {
     path,
-    label: segment,
+    label: label ?? segment,
     typeLabel,
     drillable,
     originLabel,
@@ -198,10 +214,88 @@ const pathLeafItem = ({
   };
 };
 
+/** The object a schema describes, looking through optional wrappers and unions (`object | unknown`). */
+const findObjectSchema = (schema: z.ZodType): z.ZodObject | undefined => {
+  const inner = unwrapSchema(schema);
+  if (inner instanceof z.ZodObject) return inner;
+  if (inner instanceof z.ZodUnion) {
+    for (const option of inner.options) {
+      const found = findObjectSchema(option as z.ZodType);
+      if (found) return found;
+    }
+  }
+  return undefined;
+};
+
+/** The element object of a list of objects, looking through optional wrappers. */
+const getArrayElementObject = (schema: z.ZodType): z.ZodObject | undefined => {
+  const inner = unwrapSchema(schema);
+  if (!(inner instanceof z.ZodArray)) return undefined;
+  const element = findObjectSchema(inner.element as z.ZodType);
+  return element && Object.keys(element.shape).length > 0 ? element : undefined;
+};
+
+/** The keys from the schema root to a list of objects, and the object its elements are. */
+interface ArrayElementObject {
+  readonly segments: readonly string[];
+  readonly element: z.ZodObject;
+}
+
+/** Identifies a path by its keys, which a dotted string cannot (`host.name` is one key or two). */
+const segmentsKey = (segments: readonly string[]): string => JSON.stringify(segments);
+
+/**
+ * Keys → element object, for every list of objects reachable through plain object properties. An object
+ * that holds itself (an Elasticsearch error has a `caused_by` that is an error) is not entered a second time.
+ */
+const collectArrayElementObjects = (
+  schema: z.ZodType,
+  prefix: readonly string[] = [],
+  found = new Map<string, ArrayElementObject>(),
+  ancestors = new Set<z.ZodObject>()
+): Map<string, ArrayElementObject> => {
+  const inner = unwrapSchema(schema);
+  if (!(inner instanceof z.ZodObject) || ancestors.has(inner)) return found;
+  ancestors.add(inner);
+  for (const [key, property] of Object.entries(inner.shape as Record<string, z.ZodType>)) {
+    const segments = [...prefix, key];
+    const element = getArrayElementObject(property);
+    if (element) found.set(segmentsKey(segments), { segments, element });
+    else collectArrayElementObjects(property, segments, found, ancestors);
+  }
+  ancestors.delete(inner);
+  return found;
+};
+
+/**
+ * A list of objects: insertable as a whole, with the element fields under its first element. `expanding` holds
+ * the element objects that are being listed above this one: a list of the object that contains it (an error with
+ * `root_cause: error[]`) is offered as a value, and its elements are not listed again.
+ */
+const arrayItem = (
+  path: string,
+  element: z.ZodObject,
+  originLabel: string,
+  label?: string,
+  expanding: ReadonlySet<z.ZodObject> = new Set()
+): DataReferenceItem => {
+  const children = expanding.has(element)
+    ? []
+    : schemaToItems(element, `${path}[0]`, originLabel, new Set([...expanding, element]));
+  return pathLeafItem({
+    path,
+    label,
+    typeLabel: 'array',
+    originLabel,
+    ...(children.length > 0 ? { children } : {}),
+  });
+};
+
 const schemaToItems = (
   schema: z.ZodType,
   pathPrefix: string,
-  originLabel: string
+  originLabel: string,
+  expanding: ReadonlySet<z.ZodObject> = new Set()
 ): DataReferenceItem[] => {
   if (isOpaqueSchema(schema)) {
     return [
@@ -213,8 +307,33 @@ const schemaToItems = (
     ];
   }
 
-  const extracted = extractSchemaPropertyPaths(schema, { includeMetadata: true });
-  if (extracted.length === 0) {
+  // A list of objects is one insertable value; its element fields hang under `[0]`.
+  const rootElement = getArrayElementObject(schema);
+  if (rootElement) {
+    return [arrayItem(pathPrefix, rootElement, originLabel, undefined, expanding)];
+  }
+  const arrayElements = collectArrayElementObjects(schema);
+  const isInsideArray = (segments: readonly string[]) =>
+    [...arrayElements.values()].some(
+      (array) =>
+        segments.length > array.segments.length &&
+        array.segments.every((segment, index) => segments[index] === segment)
+    );
+  const extracted = extractSchemaPropertyPaths(schema, {
+    includeMetadata: true,
+    includeSegments: true,
+  })
+    .filter(({ segments = [] }) => !isInsideArray(segments))
+    .map(({ segments = [], displayType, type }) => ({ segments, displayType, type }));
+  const entries = [
+    ...extracted,
+    ...[...arrayElements.values()].map(({ segments }) => ({
+      segments,
+      displayType: 'array',
+      type: 'array',
+    })),
+  ];
+  if (entries.length === 0) {
     return [
       pathLeafItem({
         path: pathPrefix,
@@ -225,24 +344,31 @@ const schemaToItems = (
   }
 
   interface Mutable {
+    /** The Liquid path; a key that is not a plain identifier is written as `["key"]`. */
     path: string;
+    /** The keys from the schema root, as `arrayElements` is keyed. */
+    schemaPath: string;
+    key: string;
     typeLabel: string;
     children: Map<string, Mutable>;
   }
   const rootChildren = new Map<string, Mutable>();
 
-  for (const entry of extracted) {
-    const segments = entry.path.split('.');
+  for (const entry of entries) {
+    const { segments } = entry;
     let cursor = rootChildren;
     let built = pathPrefix;
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i];
-      built = built ? `${built}.${seg}` : seg;
+      built = appendPathSegment(built, seg);
       let node = cursor.get(seg);
       if (!node) {
         node = {
           path: built,
-          typeLabel: i === segments.length - 1 ? entry.displayType ?? String(entry.type) : 'object',
+          schemaPath: segmentsKey(segments.slice(0, i + 1)),
+          key: seg,
+          typeLabel:
+            i === segments.length - 1 ? (entry.displayType ?? String(entry.type)) : 'object',
           children: new Map(),
         };
         cursor.set(seg, node);
@@ -255,9 +381,12 @@ const schemaToItems = (
 
   const toItems = (map: Map<string, Mutable>): DataReferenceItem[] =>
     Array.from(map.values()).map((node) => {
+      const array = arrayElements.get(node.schemaPath);
+      if (array) return arrayItem(node.path, array.element, originLabel, node.key, expanding);
       const kids = toItems(node.children);
       return pathLeafItem({
         path: node.path,
+        label: node.key,
         typeLabel: kids.length > 0 ? 'object' : node.typeLabel,
         originLabel,
         drillable: kids.length > 0,
@@ -274,28 +403,40 @@ const buildManualInputsSchema = (definition: WorkflowYaml): z.ZodType => {
   return buildFieldsZodValidator(normalized);
 };
 
-/** Per-trigger event schema — derived only from this workflow's configured trigger. */
+/** Per-trigger event schema, merged the way validation and autocomplete merge it. */
 const buildEventSchemaForTrigger = (
+  registry: WorkflowContextRegistry,
   trigger: { type?: string },
   manualInputsSchema: z.ZodType
-): z.ZodType => {
-  const type = trigger.type ?? '';
-  if (type === 'alert') {
-    return AlertEventSchema;
-  }
-  if (isManualTrigger(trigger)) {
-    if (
-      manualInputsSchema instanceof z.ZodObject &&
-      Object.keys(manualInputsSchema.shape).length > 0
-    ) {
-      return BaseEventSchema.extend({ inputs: manualInputsSchema });
-    }
-    return BaseEventSchema;
-  }
-  return BaseEventSchema;
+): z.ZodType =>
+  buildEventSchemaFromTriggers(
+    registry,
+    [trigger],
+    manualInputsSchema as z.ZodType<Record<string, unknown>>
+  );
+
+/**
+ * What a trigger exposes: its `event`, and for a page trigger the submitted fields under `page.inputs`.
+ * Validation types page submissions there, apart from `inputs` and `event`, because page visitors are
+ * not trusted.
+ */
+const buildTriggerItems = (
+  registry: WorkflowContextRegistry,
+  trigger: { type?: string },
+  manualInputsSchema: z.ZodType,
+  originLabel: string
+): DataReferenceItem[] => {
+  const eventSchema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
+  const eventItems = schemaToItems(unwrapSchema(eventSchema) as z.ZodType, 'event', originLabel);
+  if (!isPageTrigger(trigger)) return eventItems;
+  const pageSchema = z.object({ inputs: buildFieldsZodValidator(trigger.inputs) });
+  return [...eventItems, ...schemaToItems(pageSchema, 'page', originLabel)];
 };
 
-const buildTriggerGroup = (definition: WorkflowYaml): DataReferenceGroup => {
+const buildTriggerGroup = (
+  registry: WorkflowContextRegistry,
+  definition: WorkflowYaml
+): DataReferenceGroup => {
   const triggers = definition.triggers ?? [];
   const manualInputsSchema = buildManualInputsSchema(definition);
   const plural = triggers.length > 1;
@@ -328,12 +469,11 @@ const buildTriggerGroup = (definition: WorkflowYaml): DataReferenceGroup => {
       defaultMessage: 'Trigger · {name}',
       values: { name: getTriggerName(type) },
     });
-    const schema = buildEventSchemaForTrigger(trigger, manualInputsSchema);
     return {
       id: 'triggers',
       title,
       description,
-      items: schemaToItems(unwrapSchema(schema) as z.ZodType, 'event', originLabel),
+      items: buildTriggerItems(registry, trigger, manualInputsSchema, originLabel),
     };
   }
 
@@ -344,8 +484,7 @@ const buildTriggerGroup = (definition: WorkflowYaml): DataReferenceGroup => {
       defaultMessage: 'Trigger · {name}',
       values: { name },
     });
-    const schema = buildEventSchemaForTrigger(trigger, manualInputsSchema);
-    const children = schemaToItems(unwrapSchema(schema) as z.ZodType, 'event', originLabel);
+    const children = buildTriggerItems(registry, trigger, manualInputsSchema, originLabel);
     // Distinct path key when two triggers share a type (not a Liquid path).
     const entityPath = `__trigger_${index}_${type}`;
     return {
@@ -368,23 +507,56 @@ const buildTriggerGroup = (definition: WorkflowYaml): DataReferenceGroup => {
   };
 };
 
+/**
+ * Where a step's data sits and what shape it has. A step has an `output`; a loop step has no
+ * `output` and is read as the loop state (`items`, `total`, …), as validation types it.
+ */
+const resolveStepEntry = (
+  stepName: string,
+  entry: z.ZodType
+): { readonly path: string; readonly schema: z.ZodType; readonly isLoopState: boolean } => {
+  const base = appendPathSegment('steps', stepName);
+  const inner = unwrapSchema(entry);
+  if (inner instanceof z.ZodObject && 'output' in (inner.shape as object)) {
+    return {
+      path: `${base}.output`,
+      schema: (inner.shape as Record<string, z.ZodType>).output,
+      isLoopState: false,
+    };
+  }
+  return { path: base, schema: entry, isLoopState: true };
+};
+
 const buildStepEntities = (
   predecessors: readonly PrecedingStepRef[],
-  connectors: readonly ConnectorContractUnion[]
+  connectors: readonly ConnectorContractUnion[],
+  resolvedSteps?: StepScope['steps']
 ): DataReferenceItem[] => {
   const opaqueNote = i18n.translate('workflows.dataReferencePicker.opaqueStepOutputNote', {
     defaultMessage:
       'This action does not declare output fields yet. Insert the whole output object.',
   });
 
-  return predecessors.map((step) => {
-    const outputPath = `${appendPathSegment('steps', step.name)}.output`;
+  return predecessors.flatMap((step) => {
+    // With the resolver's answer, a step it does not know cannot be read from here.
+    const resolved = resolvedSteps ? resolvedSteps[step.name] : undefined;
+    if (resolvedSteps && !resolved) return [];
+    const {
+      path: outputPath,
+      schema: outputSchema,
+      isLoopState,
+    } = resolved
+      ? resolveStepEntry(step.name, resolved)
+      : {
+          path: `${appendPathSegment('steps', step.name)}.output`,
+          schema: resolveOutputSchema(step.type, connectors),
+          isLoopState: false,
+        };
     const typeLabel = resolveStepTypeLabel(step.type, connectors);
     const originLabel = i18n.translate('workflows.dataReferencePicker.originStep', {
       defaultMessage: 'Step · {name}',
       values: { name: step.name },
     });
-    const outputSchema = resolveOutputSchema(step.type, connectors);
 
     let children: DataReferenceItem[];
     if (isOpaqueSchema(outputSchema)) {
@@ -399,24 +571,32 @@ const buildStepEntities = (
       ];
     } else {
       children = schemaToItems(outputSchema, outputPath, originLabel);
-      if (children.length === 1 && children[0].path === outputPath && !children[0].drillable) {
+      if (
+        children.length === 1 &&
+        children[0].path === outputPath &&
+        !children[0].drillable &&
+        !children[0].children
+      ) {
         children = [{ ...children[0], note: opaqueNote }];
       }
     }
 
     const typeSubtitle = stepTypeSubtitleFor(step.name, typeLabel);
-    return {
-      path: outputPath,
-      label: step.name,
-      ...(typeSubtitle !== undefined ? { subtitle: typeSubtitle } : {}),
-      typeLabel: 'object',
-      drillable: true,
-      isEntity: true,
-      iconStepType: step.type,
-      stepName: step.name,
-      originLabel,
-      children,
-    };
+    return [
+      {
+        path: outputPath,
+        label: step.name,
+        ...(typeSubtitle !== undefined ? { subtitle: typeSubtitle } : {}),
+        typeLabel: 'object',
+        drillable: true,
+        isEntity: true,
+        iconStepType: step.type,
+        // A loop's state is not what a run records as the step's output, so no sample is read for it.
+        ...(isLoopState ? {} : { stepName: step.name }),
+        originLabel,
+        children,
+      },
+    ];
   });
 };
 
@@ -428,7 +608,8 @@ const buildConstItems = (
   for (const [key, value] of Object.entries(definition?.consts ?? {})) {
     items.push(
       pathLeafItem({
-        path: `consts.${key}`,
+        path: appendPathSegment('consts', key),
+        label: key,
         typeLabel: sampleTypeLabel(value),
         originLabel,
         subtitle: formatConstValue(value),
@@ -438,7 +619,30 @@ const buildConstItems = (
   return items;
 };
 
-const buildContextGroup = (definition: WorkflowYaml | undefined): DataReferenceGroup => {
+/** The `inputs` row, when the workflow declares inputs: `{{ inputs.x }}` is how they are read. */
+const buildInputsItem = (
+  definition: WorkflowYaml | undefined,
+  inputsSchema: z.ZodType | undefined,
+  originLabel: string
+): DataReferenceItem | undefined => {
+  const schema = inputsSchema ?? (definition ? buildManualInputsSchema(definition) : undefined);
+  if (!schema || isOpaqueSchema(schema)) return undefined;
+  const children = schemaToItems(schema, 'inputs', originLabel);
+  const declaresFields = children.some((child) => child.path !== 'inputs');
+  if (!declaresFields) return undefined;
+  return pathLeafItem({
+    path: 'inputs',
+    typeLabel: 'object',
+    originLabel,
+    drillable: true,
+    children,
+  });
+};
+
+const buildContextGroup = (
+  definition: WorkflowYaml | undefined,
+  inputsSchema?: z.ZodType
+): DataReferenceGroup => {
   const originContext = i18n.translate('workflows.dataReferencePicker.originContext', {
     defaultMessage: 'Workflow context',
   });
@@ -456,6 +660,9 @@ const buildContextGroup = (definition: WorkflowYaml | undefined): DataReferenceG
       })
     );
   }
+
+  const inputsItem = buildInputsItem(definition, inputsSchema, originContext);
+  if (inputsItem) items.push(inputsItem);
 
   const workflowChildren = schemaToItems(WorkflowDataContextSchema, 'workflow', originContext);
   items.push(
@@ -509,25 +716,12 @@ const buildContextGroup = (definition: WorkflowYaml | undefined): DataReferenceG
   };
 };
 
-/** The object a schema describes, looking through optional wrappers and unions (`object | unknown`). */
-const findObjectSchema = (schema: z.ZodType): z.ZodObject | undefined => {
-  const inner = unwrapSchema(schema);
-  if (inner instanceof z.ZodObject) return inner;
-  if (inner instanceof z.ZodUnion) {
-    for (const option of inner.options) {
-      const found = findObjectSchema(option as z.ZodType);
-      if (found) return found;
-    }
-  }
-  return undefined;
-};
-
 const leafTypeLabel = (schema: z.ZodType): string => {
   if (unwrapSchema(schema) instanceof z.ZodObject) return 'object';
   const entry = extractSchemaPropertyPaths(z.object({ value: schema }), {
     includeMetadata: true,
   }).find(({ path }) => path === 'value');
-  return entry ? entry.displayType ?? String(entry.type) : 'unknown';
+  return entry ? (entry.displayType ?? String(entry.type)) : 'unknown';
 };
 
 /**
@@ -570,7 +764,7 @@ const buildStepContextGroup = (stepScope: StepScopeSchemas): DataReferenceGroup 
     }
     const children = Object.entries(container.shape).map(([name, entry]) =>
       stepScopeItem({
-        path: `${key}.${name}`,
+        path: appendPathSegment(key, name),
         schema: entry as z.ZodType,
         originLabel,
         drillMembers: key === 'foreach' && name === 'item',
@@ -605,25 +799,30 @@ const buildStepContextGroup = (stepScope: StepScopeSchemas): DataReferenceGroup 
  * `stepScope` adds a "Step context" group first, only when the step has scope entries.
  */
 export const buildDataReferenceCatalog = ({
+  registry,
   definition,
   currentStepName,
   connectors,
   stepsScope = 'predecessors',
   stepScope,
 }: {
+  /** Resolves the event fields of registered (custom) triggers. */
+  registry: WorkflowContextRegistry;
   definition: WorkflowYaml | undefined;
   currentStepName: string;
   connectors: readonly ConnectorContractUnion[];
   readonly stepsScope?: 'predecessors' | 'allSteps';
-  readonly stepScope?: StepScopeSchemas;
+  readonly stepScope?: StepScope;
 }): DataReferenceCatalog => {
   const groups: DataReferenceGroup[] = [];
 
-  const stepContextGroup = stepScope ? buildStepContextGroup(stepScope) : undefined;
+  const stepContextGroup = stepScope?.schemas
+    ? buildStepContextGroup(stepScope.schemas)
+    : undefined;
   if (stepContextGroup && stepContextGroup.items.length > 0) groups.push(stepContextGroup);
 
   if (definition) {
-    groups.push(buildTriggerGroup(definition));
+    groups.push(buildTriggerGroup(registry, definition));
   } else {
     groups.push({
       id: 'triggers',
@@ -641,8 +840,8 @@ export const buildDataReferenceCatalog = ({
     definition == null
       ? []
       : stepsScope === 'allSteps'
-      ? getAllDocumentOrderSteps(definition.steps)
-      : getDocumentOrderPredecessors(definition.steps, currentStepName);
+        ? getAllDocumentOrderSteps(definition.steps)
+        : getDocumentOrderPredecessors(definition.steps, currentStepName);
 
   groups.push({
     id: 'steps',
@@ -659,7 +858,7 @@ export const buildDataReferenceCatalog = ({
             defaultMessage:
               "Output from steps in this workflow that run before the one you're editing.",
           }),
-    items: buildStepEntities(stepRefs, connectors),
+    items: buildStepEntities(stepRefs, connectors, stepScope?.steps),
     emptyMessage:
       stepsScope === 'allSteps'
         ? i18n.translate('workflows.dataReferencePicker.stepsAllEmpty', {
@@ -670,7 +869,7 @@ export const buildDataReferenceCatalog = ({
           }),
   });
 
-  groups.push(buildContextGroup(definition));
+  groups.push(buildContextGroup(definition, stepScope?.inputs));
 
   return { groups };
 };
@@ -783,7 +982,7 @@ const buildSampleItem = (
     path,
     label,
     typeLabel: sampleTypeLabel(value),
-    drillable: children.length > 0,
+    drillable: children.length > 0 && !Array.isArray(value),
     originLabel,
     ...(children.length > 0 ? { children } : {}),
   };
@@ -823,5 +1022,8 @@ export const overlayValueSample = (item: DataReferenceItem, value: unknown): Dat
       .filter((entry) => !knownPaths.has(entry.path))
       .map((entry) => buildSampleItem(entry, item.originLabel)),
   ];
-  return children.length > 0 ? { ...item, drillable: true, children } : item;
+  // A list stays insertable as a whole while its elements are listed.
+  return children.length > 0
+    ? { ...item, drillable: Array.isArray(value) ? item.drillable : true, children }
+    : item;
 };

@@ -33,18 +33,23 @@ export type ProposalDecisionMode = z.infer<typeof proposalDecisionModeSchema>;
  * approval of a proposal that carries no action; without it both would sit at
  * `pending` forever, indistinguishable from awaiting. `expired` means nobody
  * answered in time, so `dismissed` no longer does double duty for "declined"
- * and "deadline passed".
+ * and "deadline passed". `aborted` means nobody answered because the workflow
+ * behind the proposal stopped before its deadline (cancelled, timed out, failed,
+ * or out of attempts), so a deadline still ahead is never reported as passed.
  */
-export const proposalStatusSchema = z.enum([
-  'pending',
-  'executing',
-  'succeeded',
-  'failed',
-  'expired',
-  'no_action',
-  /** Replaced by a revision, not rejected — distinct from `dismissed`/`no_action`. */
-  'superseded',
-]);
+export const proposalStatusSchema = lazySchema(() =>
+  z.enum([
+    'pending',
+    'executing',
+    'succeeded',
+    'failed',
+    'expired',
+    'aborted',
+    'no_action',
+    /** Replaced by a revision, not rejected — distinct from `dismissed`/`no_action`. */
+    'superseded',
+  ])
+);
 export type ProposalStatus = z.infer<typeof proposalStatusSchema>;
 
 /** Same vocabulary an action declares about itself, so the two cannot drift. */
@@ -272,6 +277,19 @@ export const proposalSchema = lazySchema(() =>
      * about who decided or how.
      */
     gateReleasedAt: z.string().max(MAX_TIMESTAMP_LENGTH).optional(),
+    /**
+     * The `system-resolve-proposal` run that approving a gateless action proposal
+     * started, so a run that ends without settling the proposal can be followed
+     * up on read. Absent on a gated proposal, whose gate starts that run itself.
+     */
+    resolveExecutionId: z.string().max(MAX_ID_LENGTH).optional(),
+    /**
+     * The `gateReleasedAt` of the last gateless approval whose resolve run
+     * ended without deciding the proposal, and whose mark was lifted so it can
+     * be decided again. Lets the approver tell its own approval was lifted
+     * apart from a read that predates it.
+     */
+    liftedGateReleasedAt: z.string().max(MAX_TIMESTAMP_LENGTH).optional(),
 
     createdAt: z.string().max(MAX_TIMESTAMP_LENGTH),
     createdBy: proposalUserSchema.optional(),
@@ -377,7 +395,7 @@ export const MAX_PROPOSALS_PAGE_OFFSET = 10_000 - MAX_PROPOSALS_PAGE_SIZE;
  * "Awaiting a human" is `status: 'pending'` and needs no filter of its own:
  * `pending` is only ever valid while undecided, so the status already says it.
  * The complementary query — "no human ever answered", which also takes in
- * `expired` — is not expressible here, because nothing needs it yet.
+ * `expired` and `aborted` — is not expressible here, because nothing needs it yet.
  */
 export const proposalFiltersSchema = z.object({
   status: proposalStatusSchema.optional(),
@@ -402,20 +420,29 @@ export const proposalFiltersSchema = z.object({
 });
 export type ProposalFilters = z.infer<typeof proposalFiltersSchema>;
 
-export const listProposalsQuerySchema = proposalFiltersSchema.extend({
-  /** Filters to proposals in the given action category. */
-  category: proposalCategorySchema.optional(),
-  /** Bounds the closed queue to a recency window rather than all decided history. */
-  decidedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
-  /**
-   * `priority` (the default) ranks by impact, confidence and deadline, for a queue of open
-   * proposals. `newest` orders a conversation's history by when each proposal was decided, with
-   * an undecided one first, so paging stays consistent with the order shown.
-   */
-  order: z.enum(['priority', 'newest']).optional(),
-  size: z.coerce.number().int().min(1).max(MAX_PROPOSALS_PAGE_SIZE).default(50),
-  from: z.coerce.number().int().min(0).max(MAX_PROPOSALS_PAGE_OFFSET).default(0),
-});
+export const listProposalsQuerySchema = lazySchema(() =>
+  proposalFiltersSchema.extend({
+    /** Filters to proposals in the given action category. */
+    category: proposalCategorySchema.optional(),
+    /** Bounds the closed queue to a recency window rather than all decided history. */
+    decidedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
+    /**
+     * `priority` (the default) ranks by impact, confidence and deadline, for a queue of open
+     * proposals. `newest` orders a conversation's history by creation time, newest first.
+     * Paging uses an offset, so a write between two page reads can skip or repeat a row: a
+     * decision drops a row from a filtered read, and a supersession changes a sort key.
+     */
+    order: z.enum(['priority', 'newest']).optional(),
+    /**
+     * `false` leaves out the action metadata of each proposal. That metadata costs one workflow
+     * lookup for each distinct action on the page, at every read. A caller that only needs the state
+     * of the proposals asks for this. Omitted means `true`, so existing callers do not change.
+     */
+    includeActionMetadata: z.stringbool().optional(),
+    size: z.coerce.number().int().min(1).max(MAX_PROPOSALS_PAGE_SIZE).default(50),
+    from: z.coerce.number().int().min(0).max(MAX_PROPOSALS_PAGE_OFFSET).default(0),
+  })
+);
 export type ListProposalsQuery = z.infer<typeof listProposalsQuerySchema>;
 
 export interface ListProposalsResponse {
@@ -472,9 +499,10 @@ export interface ProposalChartsSummaryResponse {
  *
  * Reads the status, not the decision: `pending` is the only status valid while
  * undecided *and* unsettled, so it is the whole condition. The decision is the
- * wrong axis here because an `expired` proposal has none either — it was
- * settled by a deadline rather than a person — and treating that as "still
- * open" puts a decision nobody can make back in the queue.
+ * wrong axis here because an `expired` or `aborted` proposal has none either —
+ * it was settled by a deadline or a stopped workflow rather than a person — and
+ * treating that as "still open" puts a decision nobody can make back in the
+ * queue.
  */
 export const isAwaitingDecision = (proposal: Pick<Proposal, 'status'>): boolean =>
   proposal.status === 'pending';
@@ -525,6 +553,21 @@ export const isAwaitingRetry = (
 export const isExpired = (proposal: Pick<Proposal, 'status'>): boolean =>
   proposal.status === 'expired';
 
+/** Settled because the workflow behind it stopped before anyone decided and before its deadline. */
+export const isAborted = (proposal: Pick<Proposal, 'status'>): boolean =>
+  proposal.status === 'aborted';
+
+/**
+ * The terminal status for an undecided proposal that is settled without an explicit one:
+ * `expired` once its deadline has passed, `aborted` before it. No deadline means none can
+ * pass, so a proposal without `expiresAt` is `aborted`.
+ */
+export const undecidedEndStatus = (
+  proposal: Pick<Proposal, 'expiresAt'>,
+  now: number
+): 'expired' | 'aborted' =>
+  proposal.expiresAt !== undefined && Date.parse(proposal.expiresAt) <= now ? 'expired' : 'aborted';
+
 /**
  * Gives the phase of each status. It is a `Record` over every `ProposalStatus`. If you add a
  * status and do not place it here, the compiler reports an error. The groups below come from this
@@ -542,6 +585,7 @@ const PROPOSAL_STATUS_PHASE = {
   succeeded: 'settled',
   failed: 'settled',
   expired: 'settled',
+  aborted: 'settled',
   no_action: 'settled',
   superseded: 'replaced',
 } as const satisfies Record<ProposalStatus, 'open' | 'settled' | 'replaced'>;

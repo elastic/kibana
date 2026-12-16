@@ -8,6 +8,7 @@
  */
 
 import { parseDocument, isScalar, Scalar, stringify } from 'yaml';
+import { detectIndent } from '../../lib/yaml_edit/yaml_edit_utils';
 
 /**
  * Updates a field in YAML by `fieldPath` (e.g. `enabled`, `metadata.author`).
@@ -17,7 +18,7 @@ import { parseDocument, isScalar, Scalar, stringify } from 'yaml';
  * other byte (indentation, quoting, comments, blank lines, block scalars,
  * trailing newlines) untouched. For a missing field, a non-scalar value or a
  * multi-line string, we fall back to `doc.setIn` + `doc.toString()`, which can
- * normalize formatting.
+ * normalize formatting. It keeps the document's indent unit and never folds long lines.
  */
 export function updateYamlField(yamlString: string, fieldPath: string, value: unknown): string {
   try {
@@ -46,7 +47,7 @@ export function updateYamlField(yamlString: string, fieldPath: string, value: un
     }
 
     doc.setIn(pathArray, value);
-    return doc.toString();
+    return doc.toString({ indent: detectIndent(yamlString), lineWidth: 0 });
   } catch {
     return yamlString;
   }

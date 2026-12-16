@@ -30,6 +30,11 @@ export interface OutputField {
   readonly description: string;
   /** Default value for the output (JSON Schema `default`). */
   readonly fallback: string;
+  /** Listed in the JSON Schema `required` of the outputs. */
+  readonly required?: boolean;
+  /** The `enum`, or the `examples` when `allowOtherValues` is set. */
+  readonly allowedValues?: readonly string[];
+  readonly allowOtherValues?: boolean;
   readonly properties?: readonly SchemaPropertyField[];
   readonly itemType?: SchemaPropertyField['type'];
   readonly itemProperties?: readonly SchemaPropertyField[];
@@ -100,8 +105,9 @@ export const coerceConstantValue = (
     return { ok: false, error: 'expression' };
   }
   const trimmed = raw.trim();
+  // An empty text is no number, object or list: reading it as 0, {} or [] would invent a value.
+  if (!trimmed && type !== 'string') return { ok: false, error: 'json' };
   if (type === 'number') {
-    if (!trimmed) return { ok: true, value: 0 };
     const n = Number(trimmed);
     return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, error: 'json' };
   }
@@ -111,7 +117,6 @@ export const coerceConstantValue = (
     return { ok: false, error: 'json' };
   }
   if (type === 'object' || type === 'array') {
-    if (!trimmed) return { ok: true, value: type === 'array' ? [] : {} };
     try {
       const parsed = JSON.parse(trimmed);
       if (type === 'array' && !Array.isArray(parsed)) return { ok: false, error: 'json' };
@@ -175,7 +180,11 @@ export const constantsToYamlRecord = (
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 };
 
-export const parseOutputsToFields = (outputs: unknown): OutputField[] => {
+/**
+ * The builder rows of the workflow's `outputs`: empty when there are none, `'unsupported'` when
+ * the schema has keywords the builder would drop, so the editor leaves it to the YAML.
+ */
+export const parseOutputsToFields = (outputs: unknown): OutputField[] | 'unsupported' => {
   if (outputs == null) return [];
   if (Array.isArray(outputs)) {
     return outputs.map((raw) => {
@@ -187,23 +196,27 @@ export const parseOutputsToFields = (outputs: unknown): OutputField[] => {
           ? type
           : 'string',
         description: typeof item.description === 'string' ? item.description : '',
+        required: item.required === true,
         fallback:
           item.default === undefined || item.default === null
             ? ''
             : typeof item.default === 'string'
-            ? item.default
-            : JSON.stringify(item.default),
+              ? item.default
+              : JSON.stringify(item.default),
       });
     });
   }
   const parsed = parseInputsToSchemaProperties(outputs);
-  if (!Array.isArray(parsed)) return [];
+  if (!Array.isArray(parsed)) return 'unsupported';
   return parsed.map((prop) =>
     createEmptyOutput({
       name: prop.name,
       type: prop.type,
       description: prop.description,
+      required: prop.required,
       fallback: prop.defaultValue,
+      allowedValues: prop.allowedValues,
+      allowOtherValues: prop.allowOtherValues,
       properties: prop.properties,
       itemType: prop.itemType,
       itemProperties: prop.itemProperties,
@@ -218,11 +231,11 @@ export const outputsToJsonSchema = (fields: readonly OutputField[]) => {
     name: f.name,
     type: f.type,
     description: f.description,
-    required: false,
+    required: f.required === true,
     hasDefault: f.fallback.trim() !== '',
     defaultValue: f.fallback,
-    allowedValues: [],
-    allowOtherValues: false,
+    allowedValues: [...(f.allowedValues ?? [])],
+    allowOtherValues: f.allowOtherValues === true,
     properties: f.properties,
     itemType: f.itemType,
     itemProperties: f.itemProperties,
@@ -254,10 +267,10 @@ const patchMapping = (doc: Document, node: YAMLMap, value: Record<string, unknow
   node.items.sort((a, b) => names.indexOf(keyName(a)) - names.indexOf(keyName(b)));
 };
 
-/** Patch root-level `consts` / `outputs` on the workflow YAML document. */
+/** Patch a root-level key (`consts`, `outputs`; `undefined` removes it) on the workflow YAML document. */
 export const writeRootYamlMapping = (
   yamlString: string,
-  key: 'consts' | 'outputs',
+  key: 'consts' | 'outputs' | 'description',
   value: unknown | undefined
 ): string => {
   try {

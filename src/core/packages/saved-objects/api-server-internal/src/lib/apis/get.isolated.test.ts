@@ -16,6 +16,7 @@ import type { SavedObject, CheckAuthorizationResult } from '@kbn/core-saved-obje
 import type { ApiExecutionContextMock } from '../../mocks';
 import { apiContextMock } from '../../mocks';
 import { performGet } from './get';
+import { RepositoryAuditScope } from './helpers';
 
 const createSavedObject = (id = 'foo'): SavedObject => {
   return {
@@ -54,7 +55,7 @@ describe('performGet', () => {
     const type = 'type';
     const id = 'id';
 
-    await performGet({ type, id, options: {} }, apiContext);
+    await performGet({ type, id, options: {}, auditScope: new RepositoryAuditScope() }, apiContext);
 
     expect(apiContext.helpers.migration.migrateAndDecryptStorageDocument).toHaveBeenCalledTimes(1);
     expect(apiContext.helpers.migration.migrateAndDecryptStorageDocument).toHaveBeenCalledWith({

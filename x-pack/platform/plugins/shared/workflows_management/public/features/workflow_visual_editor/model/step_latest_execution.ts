@@ -16,6 +16,9 @@ export const stepLatestExecutionKey = (
   stepName: string | undefined
 ) => ['workflows', workflowId, 'step-executions', stepName, 'latest-execution'] as const;
 
+/** How long a step's newest run counts as current: coming back to the tab does not fetch it again. */
+export const STEP_LATEST_EXECUTION_STALE_TIME_MS = 30_000;
+
 export const fetchStepLatestExecution = (
   api: WorkflowApi,
   workflowId: string | undefined,

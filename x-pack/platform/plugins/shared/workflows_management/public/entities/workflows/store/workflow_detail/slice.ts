@@ -47,7 +47,6 @@ export const initialWorkflowsState: WorkflowsResponse = {
 // Initial state
 const initialState: WorkflowDetailState = {
   yamlString: '',
-  baselineYaml: '',
   isYamlSynced: true,
   isCheckingSave: false,
   computed: undefined,
@@ -69,6 +68,7 @@ const initialState: WorkflowDetailState = {
   focusedStepId: undefined,
   focusedTriggerId: undefined,
   highlightedStepId: undefined,
+  breakpoints: [],
   isTestModalOpen: false,
   testStepModalOpenStepId: undefined,
   testStepModalStayInEditor: false,
@@ -101,6 +101,7 @@ const workflowDetailSlice = createSlice({
         state.cursorPosition = undefined;
         state.focusedStepId = undefined;
         state.focusedTriggerId = undefined;
+        state.breakpoints = [];
         state.treeRuns = [];
       }
       state.workflow = action.payload;
@@ -135,6 +136,9 @@ const workflowDetailSlice = createSlice({
       state.focusedStepId = undefined;
       state.focusedTriggerId = undefined;
       state.highlightedStepId = undefined;
+      // As `setWorkflow` does: runs and breakpoints belong to the workflow they were made in.
+      state.breakpoints = [];
+      state.treeRuns = [];
       state.aiAssisted = false;
     },
     setIsYamlSynced: (state, action: { payload: boolean }) => {
@@ -155,6 +159,15 @@ const workflowDetailSlice = createSlice({
     },
     setHighlightedStepId: (state, action: { payload: { stepId: string | undefined } }) => {
       state.highlightedStepId = action.payload.stepId;
+    },
+    toggleBreakpoint: (state, action: { payload: string }) => {
+      const stepId = action.payload;
+      const idx = state.breakpoints.indexOf(stepId);
+      if (idx >= 0) {
+        state.breakpoints.splice(idx, 1);
+      } else {
+        state.breakpoints.push(stepId);
+      }
     },
     setIsTestModalOpen: (state, action: { payload: boolean }) => {
       state.isTestModalOpen = action.payload;
@@ -385,6 +398,7 @@ export const {
   setIsCheckingSave,
   setCursorPosition,
   setHighlightedStepId,
+  toggleBreakpoint,
   setIsTestModalOpen,
   openTestModalInEditor,
   setReplayExecutionId,

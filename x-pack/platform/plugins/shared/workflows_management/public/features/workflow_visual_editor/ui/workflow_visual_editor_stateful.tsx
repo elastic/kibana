@@ -91,6 +91,7 @@ import {
 import type { AgentRoundOutcome } from '../../ai_integration';
 import { collectStepsByName } from '../lib/collect_steps';
 import { getStepScope } from '../lib/get_step_scope';
+import { isInLoopBody } from '../lib/is_in_loop_body';
 import { isStructuralFragmentChange } from '../lib/is_structural_fragment_change';
 import { resolveExternalStepFragment } from '../lib/resolve_external_step_fragment';
 import { rewriteStepReferences } from '../lib/rewrite_step_references';
@@ -176,6 +177,11 @@ const getMutationErrorMessage = (error: MutationError): string => {
       return i18n.translate('workflows.visualEditor.mutationError.caseNotFound', {
         defaultMessage: 'Case {index} was not found.',
         values: { index: error.index },
+      });
+    case 'yaml-serialize-error':
+      return i18n.translate('workflows.visualEditor.mutationError.yamlSerializeError', {
+        defaultMessage: 'The change could not be written to the workflow YAML: {detail}',
+        values: { detail: error.detail },
       });
     case 'section-edit-failed':
       return i18n.translate('workflows.visualEditor.mutationError.sectionEditFailed', {
@@ -277,6 +283,16 @@ type PanelState =
     };
 
 /** First item of a snippet sequence (`- type: …`) as a standalone mapping fragment. */
+/** A write of a step under another name, with the references to the step following it in the same write. */
+const withRenamedReferences = (
+  result: MutationResult,
+  fromName: string,
+  toName: string
+): MutationResult =>
+  result.success && fromName !== toName
+    ? { ...result, yaml: rewriteStepReferences(result.yaml, fromName, toName) }
+    : result;
+
 const triggerFragmentFor = (triggerType: string): string => {
   const definition = triggerSchemas.getTriggerDefinition(triggerType);
   const snippet = generateTriggerSnippet(triggerType, {
@@ -296,10 +312,22 @@ const triggerFragmentFor = (triggerType: string): string => {
 /** Maps a graph insertion context to the simplified menu context mode. */
 const toMenuInsertionContext = (
   ctx: WorkflowGraphInsertionContext,
+  steps: unknown,
   insideSection: boolean
 ): ActionsMenuInsertionContext => {
   if (ctx.mode === 'trigger') return { mode: 'trigger' };
   if (ctx.mode === 'fallback') return { mode: 'error' };
+  // Break and Continue are only valid inside a loop body.
+  if (ctx.mode === 'after') {
+    return { mode: 'step', insideLoop: isInLoopBody(steps, ctx.stepName), insideSection };
+  }
+  if (ctx.mode === 'branch') {
+    return {
+      mode: 'step',
+      insideLoop: isInLoopBody(steps, ctx.stepName, { includeOwnBody: true }),
+      insideSection,
+    };
+  }
   return { mode: 'step', insideSection };
 };
 
@@ -368,6 +396,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   const definition = useSelector(selectEditorWorkflowDefinition);
   const execution = useSelector(selectExecution);
   const stepExecutions = useSelector(selectStepExecutions);
+  const triggeredBy = useSelector(selectExecution)?.triggeredBy;
   const treeRuns = useSelector(selectTreeRuns);
   const isExecutionsTab = useSelector(selectIsExecutionsTab);
   const isYamlValid = useSelector(selectIsYamlSyntaxValid) ?? true;
@@ -378,7 +407,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   const store = useStore();
   const workflowId = useSelector(selectWorkflowId);
   const loadedConnectors = useSelector(selectConnectors);
-  const { canCreateWorkflow, canExecuteWorkflow, canUpdateWorkflow } = useWorkflowsCapabilities();
+  const { canCreateWorkflow, canExecuteWorkflow } = useWorkflowsCapabilities();
   const { selectedExecutionId, selectedStepId, setSelectedStep, setEditorView, editorView } =
     useWorkflowUrlState();
   const dispatch = useDispatch();
@@ -392,14 +421,11 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
     WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID
   );
 
-  // Mirrors the YAML editor's read-only gate (managed workflows, per-workflow edit
-  // permission, executions tab) so graph authoring never outpaces what YAML allows.
+  // Mirrors the YAML editor's read-only gate (Create for a new workflow, Update and the
+  // per-workflow edit permission for a saved one, managed workflows, executions tab) so graph
+  // authoring never outpaces what YAML allows. Also off while an AI section proposal is open.
   const canEdit =
-    isVisualEditorEnabled &&
-    Boolean(canUpdateWorkflow) &&
-    !isExecutionsTab &&
-    !isEditorReadOnly &&
-    !sectionProposal;
+    isVisualEditorEnabled && !isExecutionsTab && !isEditorReadOnly && !sectionProposal;
 
   // Same contract set that generates the YAML schema, including dynamic connector types.
   const connectors = useMemo(
@@ -409,8 +435,11 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
 
   const [insertion, setInsertion] = useState<InsertionState | null>(null);
   const [panel, setPanel] = useState<PanelState | null>(null);
-  const stepYamlEditorMount = useStepFragmentYamlSupport(
-    panel?.mode === 'edit' ? panel.stepName : undefined
+  // One instance serves both panels (only one is open at a time), so the workflow schema the hook
+  // derives is built once.
+  const fragmentYamlEditorMount = useStepFragmentYamlSupport(
+    panel?.mode === 'edit' ? panel.stepName : undefined,
+    panel?.mode === 'edit-trigger' ? panel.triggerIndex : undefined
   );
   const [flashNodeId, setFlashNodeId] = useState<string | undefined>(undefined);
   const [pendingInsert, setPendingInsert] = useState<PendingInsertVisual | null>(null);
@@ -426,6 +455,9 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   /** Full YAML immediately after this session's last own write — lets Remove node
    * tell "nothing else touched the YAML since" from "something else did". */
   const lastAppliedYamlRef = useRef<string | null>(null);
+  /** Whether the YAML changed from outside the open panel since it opened (an undo, the settings
+   * flyout, the YAML tab): Remove node then deletes its step instead of restoring a snapshot. */
+  const externalEditInSessionRef = useRef(false);
   /** Counter backing each step panel's `sessionId` (see PanelState). */
   const nextStepPanelSessionIdRef = useRef(0);
   /** The open step as the YAML last had it after a change from outside the panel, for its session. */
@@ -776,6 +808,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       if (!result.success) return;
       lastAppliedStepFragmentRef.current = fragment;
       lastAppliedYamlRef.current = result.yaml;
+      externalEditInSessionRef.current = false;
       setPanel({
         mode: 'edit',
         origin: 'insert',
@@ -816,13 +849,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       const isStructural = isStructuralFragmentChange(lastAppliedStepFragmentRef.current, fragment);
       const replaced = replaceStepFragment(yamlStringRef.current, current.stepName, fragment);
       // A renamed step keeps the references to it, in the same write.
-      const result =
-        isRename && replaced.success
-          ? {
-              ...replaced,
-              yaml: rewriteStepReferences(replaced.yaml, current.stepName, newName),
-            }
-          : replaced;
+      const result = withRenamedReferences(replaced, current.stepName, newName);
       // Node ids follow step names — a rename must recompute in this same tick so nodeRefs
       // carries the new id (the selection effect below would otherwise miss the step for
       // the rest of the 250ms computation debounce window).
@@ -844,10 +871,22 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
   );
 
   // The YAML changed under the open step (an undo, an edit in the YAML tab): hand the panel the
-  // step as it now is, so its next edit builds on that instead of writing its old draft back.
+  // step as it now is, so its next edit builds on that instead of writing its old draft back. When
+  // the step is gone (the insert was undone, it was renamed or deleted elsewhere) there is nothing
+  // to edit, so the panel closes. The store's YAML is read here, not the rendered one: it is what
+  // this session's own writes are compared with.
   useEffect(() => {
     const current = panelRef.current;
     if (current?.mode !== 'edit') return;
+    const latestYaml = selectYamlString(store.getState()) ?? '';
+    if (latestYaml !== lastAppliedYamlRef.current) {
+      externalEditInSessionRef.current = true;
+      if (getStepFragment(latestYaml, current.stepName) === undefined) {
+        setPanel(null);
+        setSelectedStep(null);
+        return;
+      }
+    }
     const fragment = resolveExternalStepFragment({
       editorYaml: yamlString,
       stepName: current.stepName,
@@ -859,7 +898,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
     lastAppliedStepFragmentRef.current = fragment;
     lastAppliedYamlRef.current = yamlString;
     setSyncedStepFragment({ sessionId: current.sessionId, fragment });
-  }, [yamlString]);
+  }, [yamlString, store, setSelectedStep]);
 
   /**
    * Footer button: undoes the insert, restoring the pre-flyout graph (origin
@@ -872,16 +911,27 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       // Safe only when nothing besides our own live-apply writes touched the
       // YAML since the insert — otherwise fall back to a plain delete so we
       // don't clobber unrelated edits (e.g. made from the YAML tab) that
-      // landed while the flyout was open.
+      // landed while the flyout was open, even ones the step's later edits built on.
       const safeToRestoreSnapshot =
-        lastAppliedYamlRef.current != null && yamlStringRef.current === lastAppliedYamlRef.current;
+        !externalEditInSessionRef.current &&
+        lastAppliedYamlRef.current != null &&
+        yamlStringRef.current === lastAppliedYamlRef.current;
       if (safeToRestoreSnapshot) {
         applyMutation({ success: true, yaml: current.yamlBeforeOpen });
       } else {
         applyMutation(deleteStepByName(yamlStringRef.current, current.stepName));
       }
     } else {
-      applyMutation(replaceStepFragment(yamlStringRef.current, current.stepName, current.fragment));
+      // A renamed step gets its first name back, and the references to it follow in the same write.
+      const nameValue = parseDocument(current.fragment).get('name');
+      const openedName = typeof nameValue === 'string' ? nameValue.trim() : current.stepName;
+      applyMutation(
+        withRenamedReferences(
+          replaceStepFragment(yamlStringRef.current, current.stepName, current.fragment),
+          current.stepName,
+          openedName
+        )
+      );
     }
     setPanel(null);
     setSelectedStep(null);
@@ -978,6 +1028,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
       // the panel's first onFragmentChange (its own mount value) is a no-op.
       lastAppliedStepFragmentRef.current = fragment;
       lastAppliedYamlRef.current = yamlStringRef.current;
+      externalEditInSessionRef.current = false;
       setPanel({
         mode: 'edit',
         origin: 'edit',
@@ -1207,13 +1258,13 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 defaultMessage: 'Trigger deleted',
               })
             : isFallback
-            ? i18n.translate('workflows.visualEditor.errorRouteRemoved', {
-                defaultMessage: 'Error route removed',
-              })
-            : i18n.translate('workflows.visualEditor.stepDeleted', {
-                defaultMessage: 'Step "{name}" deleted',
-                values: { name: ref.stepName },
-              });
+              ? i18n.translate('workflows.visualEditor.errorRouteRemoved', {
+                  defaultMessage: 'Error route removed',
+                })
+              : i18n.translate('workflows.visualEditor.stepDeleted', {
+                  defaultMessage: 'Step "{name}" deleted',
+                  values: { name: ref.stepName },
+                });
         const toast = notifications.toasts.addSuccess(
           {
             title,
@@ -1339,6 +1390,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
         workflow={workflow}
         transformed={transformed}
         stepExecutions={stepExecutions}
+        triggeredBy={triggeredBy}
         isYamlValid={isYamlValid}
         selectedStepId={selectedStepId}
         selectedNodePanelInset={floatingPanelOpen ? panelWidth + PANEL_MARGIN : undefined}
@@ -1366,6 +1418,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
           closePopover={closeInsertion}
           insertionContext={toMenuInsertionContext(
             insertion.context,
+            workflow?.steps,
             isInsertionInsideSection(workflow, insertion.context)
           )}
           disabledTriggerIds={disabledTriggerIds}
@@ -1399,6 +1452,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 connectors={connectors}
                 workflowDefinition={workflow}
                 resolveStepScope={resolveStepScope}
+                registry={contextRegistry}
                 onClose={handleStepClose}
                 onRevert={handleStepRevert}
                 isFallbackStep={panelIsFallbackStep}
@@ -1406,7 +1460,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 settingsOpen={settingsAccordionOpen}
                 onSettingsOpenChange={setSettingsAccordionOpen}
                 onFragmentChange={handleStepDraftChange}
-                onYamlEditorMount={stepYamlEditorMount}
+                onYamlEditorMount={fragmentYamlEditorMount}
                 runControls={referenceTreeRunControls}
                 readOnly={!canEdit}
                 onRunStep={canRunSteps ? handleRunStep : undefined}
@@ -1442,6 +1496,7 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
               onFragmentChange={handleTriggerDraftChange}
               readOnly={!canEdit}
               onOpenInYaml={handleOpenInYaml}
+              onYamlEditorMount={fragmentYamlEditorMount}
             />
           </KibanaSectionErrorBoundary>
         </CanvasConfigPanelShell>

@@ -6,72 +6,21 @@
  */
 
 import type { IFieldsMetadataClient } from '@kbn/fields-metadata-plugin/server/services/fields_metadata/types';
-import type { FieldMapping } from '../../agents/state';
+import {
+  getFieldTypeCompatibility,
+  getFieldValue,
+  isUnsafeProperty,
+  mergeObjectElements,
+  mergeSamples,
+  mergeValueTypes,
+} from '../../../common';
 import type { FieldMappingEntry } from '../saved_objects/saved_objects_service';
-
-interface SampleObj {
-  [key: string]: unknown;
-}
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isEmptyValue = (value: unknown): boolean => {
-  if (value == null) return true;
-  if (Array.isArray(value)) return value.length === 0;
-  if (isObject(value)) return Object.keys(value).length === 0;
-  return false;
-};
-
-const isUnsafeProperty = (key: string): boolean =>
-  key === '__proto__' || key === 'constructor' || key === 'prototype';
-
-const merge = (
-  target: Record<string, unknown>,
-  source: Record<string, unknown>
-): Record<string, unknown> => {
-  const result = Object.create(null) as Record<string, unknown>;
-
-  for (const [key, value] of Object.entries(target)) {
-    if (!isUnsafeProperty(key)) {
-      result[key] = value;
-    }
-  }
-
-  for (const [key, sourceValue] of Object.entries(source)) {
-    if (!isUnsafeProperty(key)) {
-      const targetValue = result[key];
-
-      if (Array.isArray(sourceValue)) {
-        result[key] = [...sourceValue];
-      } else if (isObject(sourceValue)) {
-        if (!isObject(targetValue) || isEmptyValue(targetValue)) {
-          result[key] = merge(Object.create(null), sourceValue);
-        } else {
-          result[key] = merge(targetValue, sourceValue);
-        }
-      } else if (!(key in result) || (isEmptyValue(targetValue) && !isEmptyValue(sourceValue))) {
-        result[key] = sourceValue;
-      }
-    }
-  }
-
-  return result;
-};
-
-export const mergeSamples = (docs: Array<Record<string, unknown>>): SampleObj => {
-  let result: Record<string, unknown> = {};
-  for (const doc of docs) {
-    result = merge(result, doc);
-  }
-  return result;
-};
 
 const determineType = (value: unknown): string => {
   if (typeof value === 'object' && value !== null) return 'group';
   if (typeof value === 'string') return 'keyword';
   if (typeof value === 'boolean') return 'boolean';
-  if (typeof value === 'number') return 'long';
+  if (typeof value === 'number') return Number.isInteger(value) ? 'long' : 'double';
   return 'keyword';
 };
 
@@ -80,16 +29,45 @@ interface RawField {
   type: string;
 }
 
+/** A type suggested for a field, by the analysis agent or from a saved mapping. */
+export interface SuggestedFieldType {
+  name: string;
+  type: string;
+}
+
+const INTEGER_TYPES: ReadonlySet<string> = new Set([
+  'byte',
+  'short',
+  'integer',
+  'long',
+  'unsigned_long',
+]);
+
+/** True when every value indexes as the type without failing or losing its decimals. */
+const valuesFitType = (type: string, documentValues: readonly unknown[]): boolean => {
+  if (getFieldTypeCompatibility(type, documentValues).status !== 'compatible') return false;
+  if (!INTEGER_TYPES.has(type)) return true;
+  return documentValues
+    .flat(Infinity)
+    .filter((value) => typeof value === 'number' || typeof value === 'string')
+    .every((value) => Number.isInteger(Number(value)));
+};
+
 const collectFields = (obj: unknown, parentPath: string): RawField[] => {
   if (typeof obj !== 'object' || obj === null) {
     return [{ name: parentPath, type: determineType(obj) }];
   }
 
   if (Array.isArray(obj)) {
-    if (obj.length > 0 && isObject(obj[0])) {
-      return collectFields(obj[0], parentPath);
+    const mergedElements = mergeObjectElements(obj, { distinct: true });
+    if (mergedElements) {
+      return collectFields(mergedElements, parentPath);
     }
-    return [{ name: parentPath, type: determineType(obj[0]) }];
+    const elementTypes = obj
+      .flat(Infinity)
+      .filter((element) => element != null)
+      .map(determineType);
+    return [{ name: parentPath, type: mergeValueTypes(elementTypes, 'keyword') }];
   }
 
   const fields: RawField[] = [];
@@ -113,11 +91,11 @@ const collectFields = (obj: unknown, parentPath: string): RawField[] => {
 export const generateFieldMappings = async (
   pipelineDocs: Array<Record<string, unknown>>,
   fieldsMetadataClient: IFieldsMetadataClient,
-  agentFieldMappings?: FieldMapping[]
+  suggestedTypes?: readonly SuggestedFieldType[]
 ): Promise<FieldMappingEntry[]> => {
   if (pipelineDocs.length === 0) return [];
 
-  const merged = mergeSamples(pipelineDocs);
+  const merged = mergeSamples(pipelineDocs, { distinct: true });
   const rawFields: RawField[] = [];
 
   for (const [key, value] of Object.entries(merged)) {
@@ -128,12 +106,14 @@ export const generateFieldMappings = async (
 
   if (rawFields.length === 0) return [];
 
-  const agentTypeMap = new Map<string, string>();
-  if (agentFieldMappings) {
-    for (const mapping of agentFieldMappings) {
-      agentTypeMap.set(mapping.name, mapping.type);
-    }
-  }
+  const suggestedTypeMap = new Map((suggestedTypes ?? []).map(({ name, type }) => [name, type]));
+  // A suggested type wins over the inferred one only when the sample values fit it.
+  const getSuggestedType = (name: string): string | undefined => {
+    const type = suggestedTypeMap.get(name);
+    if (type === undefined) return undefined;
+    const documentValues = pipelineDocs.map((document) => getFieldValue(document, name));
+    return valuesFitType(type, documentValues) ? type : undefined;
+  };
 
   const allFieldNames = rawFields.map((f) => f.name);
   const ecsFieldsDict = await fieldsMetadataClient.find({
@@ -145,10 +125,10 @@ export const generateFieldMappings = async (
   return rawFields.map((f) => {
     const ecsEntry = ecsFieldsMap[f.name];
     const isEcs = !!ecsEntry;
-    const agentType = agentTypeMap.get(f.name);
+    const ecsType = isEcs ? ecsEntry.type : undefined;
     return {
       ...f,
-      type: isEcs && ecsEntry.type ? ecsEntry.type : agentType ?? f.type,
+      type: ecsType ?? getSuggestedType(f.name) ?? f.type,
       is_ecs: isEcs,
     };
   });

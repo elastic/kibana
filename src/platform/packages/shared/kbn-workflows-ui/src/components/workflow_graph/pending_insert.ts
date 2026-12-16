@@ -125,8 +125,10 @@ export const computePendingInsertOrigin = (
         };
   }
 
-  if (context.sourceNodeId) {
-    const sourceBounds = pendingBoundsOf(context.sourceNodeId, byId);
+  // Same source as the connector: without an explicit id (prepend) that is the last trigger.
+  const sourceId = resolvePendingSourceId(context, nodes, insertionPoints);
+  if (sourceId) {
+    const sourceBounds = pendingBoundsOf(sourceId, byId);
     if (sourceBounds) {
       const source = toExtent(sourceBounds);
       return isHorizontal

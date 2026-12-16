@@ -51,6 +51,10 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.frustrati
     'No frustration signals. Rage, dead and error clicks need EDOT Browser with frustration detection.',
 });
 
+const NO_EVENTS_MESSAGE = i18n.translate('xpack.digitalExperience.overview.frustration.noEvents', {
+  defaultMessage: 'No frustration signals in the available events.',
+});
+
 const NO_ROWS_MESSAGES: Record<FrustrationTab, string> = {
   elements: i18n.translate('xpack.digitalExperience.overview.frustration.noElements', {
     defaultMessage: 'None of the signals name the element clicked (browser.css_selector).',
@@ -135,6 +139,19 @@ const subtitleOf = (total: number, sessions: number) => {
     values: { total, sessions },
   });
 };
+
+const sessionSubtitle = ({
+  total,
+  sessions,
+  rageClicks,
+  deadClicks,
+  errorClicks,
+}: ApplicationUsageResponse['frustration']) =>
+  i18n.translate('xpack.digitalExperience.overview.frustration.sessionSubtitle', {
+    defaultMessage:
+      'Session summaries: {signals} ({rageClicks, number} rage, {deadClicks, number} dead, {errorClicks, number} error). Elements, pages and their shares use only available events.',
+    values: { signals: subtitleOf(total, sessions), rageClicks, deadClicks, errorClicks },
+  });
 
 const sessionsLabelOf = (count: number, isLowerBound: boolean) => {
   return isLowerBound
@@ -269,6 +286,7 @@ function FrustrationRow({
  */
 export function FrustrationPanel({
   frustration,
+  sessionFrustration,
   frustratedElements,
   frustratedPages,
   isLoading,
@@ -276,6 +294,7 @@ export function FrustrationPanel({
   dashboardHref,
 }: {
   frustration: ApplicationUsageResponse['frustration'];
+  sessionFrustration?: ApplicationUsageResponse['frustration'];
   frustratedElements: ApplicationUsageResponse['frustratedElements'];
   frustratedPages: ApplicationUsageResponse['frustratedPages'];
   isLoading: boolean;
@@ -288,6 +307,8 @@ export function FrustrationPanel({
   const [pageIndex, setPageIndex] = useState(0);
   const isDashboardAvailable = useFrustrationDashboardAvailable();
   const isEmpty = frustration.total === 0;
+  const eventSubtitle = isEmpty ? undefined : subtitleOf(frustration.total, frustration.sessions);
+  const showDashboardLink = isDashboardAvailable && dashboardHref !== undefined;
   const rowHref = (query: SessionsListUrlQuery | undefined) => query && sessionsHref(query);
 
   const items: BarListItem[] =
@@ -333,11 +354,12 @@ export function FrustrationPanel({
   return (
     <DataPanel
       title={TITLE}
-      subtitle={isEmpty ? undefined : subtitleOf(frustration.total, frustration.sessions)}
+      subtitle={sessionFrustration?.total ? sessionSubtitle(sessionFrustration) : eventSubtitle}
       actions={
-        !isEmpty && (
+        // The dashboard ignores the Overview's filters, so it can have signals when this is empty.
+        (showDashboardLink || !isEmpty) && (
           <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-            {isDashboardAvailable && dashboardHref && (
+            {showDashboardLink && (
               <EuiFlexItem grow={false}>
                 <EuiLink
                   href={dashboardHref}
@@ -351,36 +373,40 @@ export function FrustrationPanel({
                 </EuiLink>
               </EuiFlexItem>
             )}
-            <EuiFlexItem grow={false}>
-              <EuiIconTip
-                type="info"
-                aria-label={DEFINITIONS_LABEL}
-                content={DEFINITIONS.map((definition) => (
-                  <p key={definition}>{definition}</p>
-                ))}
-              />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButtonGroup
-                legend={TABS_LEGEND}
-                type="single"
-                buttonSize="compressed"
-                options={TAB_OPTIONS}
-                idSelected={tab}
-                onChange={(id) => {
-                  setTab(id === 'pages' ? 'pages' : 'elements');
-                  setPageIndex(0);
-                }}
-                data-test-subj="digitalExperienceOverviewFrustrationTabs"
-              />
-            </EuiFlexItem>
+            {!isEmpty && (
+              <>
+                <EuiFlexItem grow={false}>
+                  <EuiIconTip
+                    type="info"
+                    aria-label={DEFINITIONS_LABEL}
+                    content={DEFINITIONS.map((definition) => (
+                      <p key={definition}>{definition}</p>
+                    ))}
+                  />
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiButtonGroup
+                    legend={TABS_LEGEND}
+                    type="single"
+                    buttonSize="compressed"
+                    options={TAB_OPTIONS}
+                    idSelected={tab}
+                    onChange={(id) => {
+                      setTab(id === 'pages' ? 'pages' : 'elements');
+                      setPageIndex(0);
+                    }}
+                    data-test-subj="digitalExperienceOverviewFrustrationTabs"
+                  />
+                </EuiFlexItem>
+              </>
+            )}
           </EuiFlexGroup>
         )
       }
       isLoading={isLoading}
       isEmpty={isEmpty}
-      emptyMessage={EMPTY_MESSAGE}
-      showInstrumentationDocs
+      emptyMessage={sessionFrustration?.total ? NO_EVENTS_MESSAGE : EMPTY_MESSAGE}
+      showInstrumentationDocs={!sessionFrustration?.total}
       data-test-subj="digitalExperienceOverviewFrustration"
     >
       {items.length === 0 ? (

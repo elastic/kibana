@@ -40,6 +40,7 @@ import { SchemaListDragClone } from './schema_list_drag_clone';
 import {
   applyTypeChange,
   createEmptySchemaProperty,
+  firstUnusedName,
   validateSchemaPropertyName,
 } from './schema_property_model';
 import { schemaPropertyNameErrorMessage } from './schema_property_name_error_message';
@@ -50,6 +51,8 @@ import {
   type SchemaPropertyField,
   type SchemaPropertyType,
 } from './types';
+import { useAllowedValuesDraft } from './use_allowed_values_draft';
+import { useNameDraft } from './use_name_draft';
 
 export interface SchemaPropertyListProps {
   readonly properties: readonly SchemaPropertyField[];
@@ -76,6 +79,7 @@ const PropertyEditor = ({
   depth,
   dataTestSubjPrefix,
   onUpdate,
+  renameNeedsConfirm,
   onRequestDelete,
   dragHandleProps,
   readOnly,
@@ -85,12 +89,22 @@ const PropertyEditor = ({
   readonly depth: number;
   readonly dataTestSubjPrefix: string;
   readonly onUpdate: (next: SchemaPropertyField) => void;
+  /** Whether renaming the property named so asks for a confirmation (steps refer to it). */
+  readonly renameNeedsConfirm?: (name: string) => boolean;
   readonly onRequestDelete: () => void;
   readonly dragHandleProps?: object;
   readonly readOnly?: boolean;
 }) => {
   const { euiTheme } = useEuiTheme();
   const accordionId = useGeneratedHtmlId({ prefix: `${dataTestSubjPrefix}-acc` });
+  const nameInput = useNameDraft(
+    field.name,
+    (name) => onUpdate({ ...field, name }),
+    () => renameNeedsConfirm?.(field.name) ?? false
+  );
+  const allowedValuesDraft = useAllowedValuesDraft(field.allowedValues, (allowedValues) =>
+    onUpdate({ ...field, allowedValues })
+  );
   const nameError = validateSchemaPropertyName(field.name, siblings, field.id);
   const isScalar = SCALAR_SCHEMA_PROPERTY_TYPES.has(field.type);
   const atNestingLimit = depth >= SCHEMA_PROPERTY_MAX_DEPTH;
@@ -203,9 +217,8 @@ const PropertyEditor = ({
                 <EuiFieldText
                   compressed
                   fullWidth
-                  value={field.name}
+                  {...nameInput}
                   isInvalid={nameError != null && field.name.length > 0}
-                  onChange={(e) => onUpdate({ ...field, name: e.target.value })}
                   data-test-subj={`${dataTestSubjPrefix}-name-${field.id}`}
                 />
               </EuiFormRow>
@@ -261,16 +274,9 @@ const PropertyEditor = ({
                 <EuiFieldText
                   compressed
                   fullWidth
-                  value={field.allowedValues.join(', ')}
-                  onChange={(e) =>
-                    onUpdate({
-                      ...field,
-                      allowedValues: e.target.value
-                        .split(',')
-                        .map((s) => s.trim())
-                        .filter(Boolean),
-                    })
-                  }
+                  value={allowedValuesDraft.value}
+                  onChange={allowedValuesDraft.onChange}
+                  onBlur={allowedValuesDraft.onBlur}
                   data-test-subj={`${dataTestSubjPrefix}-allowed-${field.id}`}
                 />
               </EuiFormRow>
@@ -323,32 +329,25 @@ const PropertyEditor = ({
               data-test-subj={`${dataTestSubjPrefix}-required-${field.id}`}
             />
           </EuiFormRow>
-          <EuiFlexGroup
-            gutterSize="s"
-            alignItems="flexStart"
-            responsive={false}
-            // Keep the checkbox and its value on the same row.
-            css={{ flexWrap: 'nowrap' }}
-          >
-            <EuiFlexItem grow={false}>
-              <EuiCheckbox
-                id={`${field.id}-hasDefault`}
-                label={i18n.translate('workflows.schemaPropertyBuilder.useDefault', {
-                  defaultMessage: 'Default value',
-                })}
-                checked={field.hasDefault}
-                onChange={(e) => onUpdate({ ...field, hasDefault: e.target.checked })}
-                data-test-subj={`${dataTestSubjPrefix}-hasDefault-${field.id}`}
-              />
-            </EuiFlexItem>
-            <EuiFlexItem grow={true}>
+          <EuiCheckbox
+            id={`${field.id}-hasDefault`}
+            label={i18n.translate('workflows.schemaPropertyBuilder.useDefault', {
+              defaultMessage: 'Default value',
+            })}
+            checked={field.hasDefault}
+            onChange={(e) => onUpdate({ ...field, hasDefault: e.target.checked })}
+            data-test-subj={`${dataTestSubjPrefix}-hasDefault-${field.id}`}
+          />
+          {/* Unticked, the text is not shown and not written; the field still holds it, so ticking again brings it back. */}
+          {field.hasDefault ? (
+            <>
+              <EuiSpacer size="xs" />
               <EuiTextArea
                 compressed
                 fullWidth
                 // Grows with its lines, up to a few: a default is often long, or an ES|QL query.
                 rows={Math.min(Math.max(field.defaultValue.split('\n').length, 1), 8)}
                 value={field.defaultValue}
-                disabled={!field.hasDefault}
                 aria-label={i18n.translate('workflows.schemaPropertyBuilder.defaultValueAria', {
                   defaultMessage: 'Default value',
                 })}
@@ -360,8 +359,8 @@ const PropertyEditor = ({
                 onChange={(e) => onUpdate({ ...field, defaultValue: e.target.value })}
                 data-test-subj={`${dataTestSubjPrefix}-default-${field.id}`}
               />
-            </EuiFlexItem>
-          </EuiFlexGroup>
+            </>
+          ) : null}
 
           {field.type === 'array' ? (
             <>
@@ -385,7 +384,7 @@ const PropertyEditor = ({
                       // Choosing an item type replaces whatever union of types the items had.
                       itemSchema: undefined,
                       itemProperties:
-                        itemType === 'object' ? field.itemProperties ?? [] : undefined,
+                        itemType === 'object' ? (field.itemProperties ?? []) : undefined,
                     });
                   }}
                   data-test-subj={`${dataTestSubjPrefix}-itemType-${field.id}`}
@@ -525,11 +524,13 @@ export function SchemaPropertyList({
   );
 
   const handleAdd = useCallback(() => {
-    const nextIndex = properties.length + 1;
     onChange([
       ...properties,
       createEmptySchemaProperty({
-        name: depth === 0 ? `input_${nextIndex}` : `field_${nextIndex}`,
+        name: firstUnusedName(
+          depth === 0 ? 'input_' : 'field_',
+          properties.map((property) => property.name)
+        ),
       }),
     ]);
   }, [depth, onChange, properties]);
@@ -544,7 +545,7 @@ export function SchemaPropertyList({
 
   const requestDelete = useCallback(
     (field: SchemaPropertyField) => {
-      const steps = field.name.trim() ? findReferencingSteps?.(field.name.trim()) ?? [] : [];
+      const steps = field.name.trim() ? (findReferencingSteps?.(field.name.trim()) ?? []) : [];
       if (steps.length > 0) {
         setPendingDelete({ field, steps });
         return;
@@ -575,6 +576,14 @@ export function SchemaPropertyList({
       onChange(properties.map((p) => (p.id === next.id ? next : p)));
     },
     [findReferencingSteps, onChange, properties]
+  );
+
+  const renameNeedsConfirm = useMemo(
+    () =>
+      findReferencingSteps
+        ? (name: string) => name.trim() !== '' && findReferencingSteps(name.trim()).length > 0
+        : undefined,
+    [findReferencingSteps]
   );
 
   const list = useMemo(() => properties, [properties]);
@@ -659,6 +668,7 @@ export function SchemaPropertyList({
                   depth={depth}
                   dataTestSubjPrefix={dataTestSubjPrefix}
                   onUpdate={handleUpdate}
+                  renameNeedsConfirm={renameNeedsConfirm}
                   onRequestDelete={() => requestDelete(field)}
                   dragHandleProps={provided.dragHandleProps ?? undefined}
                   readOnly={readOnly}

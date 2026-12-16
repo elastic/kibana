@@ -28,9 +28,13 @@ type Pending =
   | { readonly kind: 'caret'; readonly offset: number }
   | { readonly kind: 'token'; readonly start: number; readonly end: number };
 
+/** EUI's `s` text (14px, its 20px line), the size of the other controls of the form, in Monaco's pixels. */
+const EDITOR_FONT_SIZE_PX = 14;
+const EDITOR_LINE_HEIGHT_PX = 20;
+
 export const SINGLE_LINE_EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions = {
   automaticLayout: true,
-  fontSize: 12,
+  fontSize: EDITOR_FONT_SIZE_PX,
   minimap: { enabled: false },
   lineNumbers: 'off',
   lineNumbersMinChars: 0,
@@ -50,7 +54,7 @@ export const SINGLE_LINE_EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstruc
   quickSuggestions: false,
   suggestOnTriggerCharacters: false,
   tabFocusMode: true,
-  lineHeight: 18,
+  lineHeight: EDITOR_LINE_HEIGHT_PX,
   // Typed braces and quotes are plain text here: auto-closing `{` into `{}` would also hide
   // the trigger the picker listens for.
   autoClosingBrackets: 'never',
@@ -59,6 +63,8 @@ export const SINGLE_LINE_EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstruc
   autoIndent: 'none',
   formatOnType: false,
   formatOnPaste: false,
+  // The field around the editor inserts a dropped reference itself: Monaco would insert it again.
+  dropIntoEditor: { enabled: false },
 };
 
 /** Browser text position under a pointer, as a node + offset. */
@@ -110,7 +116,7 @@ export function ReferenceTextInput({
   readonly onEditRequest?: () => void;
 }) {
   const { euiTheme } = useEuiTheme();
-  const { fontSize } = useEuiFontSize('xs');
+  const { fontSize } = useEuiFontSize('s');
   const readOnly = useStepFormReadOnly();
   const { value, appendControls, registerSelection, openPickerAtRange, registerEditRequester } =
     bind;
@@ -157,10 +163,12 @@ export function ReferenceTextInput({
   }, [registerSelection, releaseEditor]);
 
   // The insert button on a field that shows text needs an editor to type into: it asks for one.
+  // A preview has none to offer: it only shows text its editor cannot hold as it is.
   useEffect(() => {
+    if (onEditRequest) return;
     registerEditRequester(() => startEditing({ kind: 'end' }));
     return () => registerEditRequester(null);
-  }, [registerEditRequester, startEditing]);
+  }, [onEditRequest, registerEditRequester, startEditing]);
 
   // Mousedown only keeps focus on the read view; the action runs on click, once the pointer is
   // released. Opening the picker earlier lets the trailing click count as an "outside click"
@@ -243,7 +251,7 @@ export function ReferenceTextInput({
     boxSizing: 'border-box',
     inlineSize: '100%',
     minBlockSize: euiTheme.size.xl,
-    borderRadius: euiTheme.border.radius.small,
+    borderRadius: euiTheme.border.radius.control,
     border: `${euiTheme.border.width.thin} solid ${
       isInvalid ? euiTheme.colors.borderStrongDanger : euiTheme.colors.borderBasePlain
     }`,
@@ -323,7 +331,9 @@ export function ReferenceTextInput({
         editorDidMount={handleEditorMount}
         options={{
           ...SINGLE_LINE_EDITOR_OPTIONS,
-          padding: { top: Math.max(0, Math.floor((editorHeightPx - 18) / 2)) },
+          padding: {
+            top: Math.max(0, Math.floor((editorHeightPx - EDITOR_LINE_HEIGHT_PX) / 2)),
+          },
         }}
       />
     </div>

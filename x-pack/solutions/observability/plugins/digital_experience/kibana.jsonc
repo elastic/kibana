@@ -11,13 +11,21 @@
     "configPath": ["xpack", "digital_experience"],
     "requiredPlugins": ["features", "observabilityShared", "data", "unifiedSearch", "share"],
     "optionalPlugins": [
+      "alertingVTwo",
       "ux",
       "apmDataAccess",
+      "cps",
       "taskManager",
       "encryptedSavedObjects",
       "security",
       "dashboard",
-      "lens"
+      "lens",
+      "actions",
+      "licensing",
+      "workflowsExtensions",
+      "workflowsManagement",
+      "triggersActionsUi",
+      "slo"
     ],
     "requiredBundles": ["kibanaReact", "fieldFormats", "observability", "charts"]
   }

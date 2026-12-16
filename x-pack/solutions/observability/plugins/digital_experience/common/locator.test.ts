@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { mobileFiltersParam } from './mobile/mobile_filters';
 import {
   DIGITAL_EXPERIENCE_LOCATOR_ID,
   DigitalExperienceLocatorDefinition,
@@ -53,6 +54,22 @@ describe('DigitalExperienceLocatorDefinition', () => {
     );
   });
 
+  it('opens the report of the Reports tab, and the gallery without a known one', async () => {
+    expect(
+      await pathOf({ serviceName: 'storefront-web', tab: 'reports', report: 'scorecard' })
+    ).toBe('/storefront-web/reports/scorecard');
+    expect(
+      await pathOf({
+        serviceName: 'storefront-web',
+        tab: 'reports',
+        report: '../admin' as DigitalExperienceLocatorParams['report'],
+      })
+    ).toBe('/storefront-web/reports');
+    expect(
+      await pathOf({ serviceName: 'storefront-web', tab: 'errors', report: 'scorecard' })
+    ).toBe('/storefront-web/errors');
+  });
+
   it('opens the Overview for a tab it does not know', async () => {
     expect(
       await pathOf({
@@ -94,23 +111,29 @@ describe('DigitalExperienceLocatorDefinition', () => {
     expect(new URLSearchParams(search).get('kuery')).toBe('url.path : "/cart"');
   });
 
-  it("keeps the state of a mobile application's page: its OS, release and Compare", async () => {
+  it("keeps the state of a mobile application's page: its filters and Compare", async () => {
+    const mobileFilters =
+      mobileFiltersParam.encode({ network: [{ value: 'cell', exclude: true }] }) ?? '';
     const path = await pathOf({
       serviceName: 'shop-mobile',
       source: 'otel',
       applicationType: 'mobile',
-      osName: 'iOS',
-      release: '2.0.0',
+      mobileFilters,
       compare: 'true',
     });
 
     expect(Object.fromEntries(new URLSearchParams(path.split('?')[1]))).toEqual({
       source: 'otel',
       applicationType: 'mobile',
-      osName: 'iOS',
-      release: '2.0.0',
+      mobileFilters,
       compare: 'true',
     });
+  });
+
+  it('leaves out an OS or release outside the mobile filters, which the page does not read', async () => {
+    const path = await pathOf({ serviceName: 'shop-mobile', osName: 'iOS', release: '2.0.0' });
+
+    expect(path).toBe('/shop-mobile');
   });
 
   it('keeps the crash group whose detail the Crashes tab has open', async () => {
@@ -126,6 +149,34 @@ describe('DigitalExperienceLocatorDefinition', () => {
     expect(new URLSearchParams(path.split('?')[1]).get('crashGroup')).toBe('abc123');
   });
 
+  it("keeps the Crashes tab's KQL query apart from the Overview's", async () => {
+    const path = await pathOf({
+      serviceName: 'shop-mobile',
+      tab: 'crashes',
+      applicationType: 'mobile',
+      kuery: 'os.name : "Android"',
+      crashesKuery: 'release : "1.0.0"',
+    });
+    const params = new URLSearchParams(path.split('?')[1]);
+
+    expect(params.get('kuery')).toBe('os.name : "Android"');
+    expect(params.get('crashesKuery')).toBe('release : "1.0.0"');
+  });
+
+  it("keeps the Network tab's KQL query apart from the Overview's", async () => {
+    const path = await pathOf({
+      serviceName: 'shop-mobile',
+      tab: 'network',
+      applicationType: 'mobile',
+      kuery: 'os.name : "Android"',
+      networkKuery: 'host : "api.example.com"',
+    });
+    const params = new URLSearchParams(path.split('?')[1]);
+
+    expect(params.get('kuery')).toBe('os.name : "Android"');
+    expect(params.get('networkKuery')).toBe('host : "api.example.com"');
+  });
+
   it('keeps the state of the Sessions list, with its numbers and booleans', async () => {
     const path = await pathOf({
       serviceName: 'storefront-web',
@@ -134,6 +185,7 @@ describe('DigitalExperienceLocatorDefinition', () => {
       withJsErrors: true,
       withFailedRequests: true,
       withFrustration: true,
+      withReplay: true,
       frustrationTarget: '#pay',
       frustrationPage: '/checkout',
       page: 2,
@@ -143,7 +195,7 @@ describe('DigitalExperienceLocatorDefinition', () => {
     });
 
     expect(path).toBe(
-      '/storefront-web/sessions?frustrationPage=%2Fcheckout&frustrationTarget=%23pay&page=2&perPage=50&sortDirection=desc&sortField=duration&source=otel&withFailedRequests=true&withFrustration=true&withJsErrors=true'
+      '/storefront-web/sessions?frustrationPage=%2Fcheckout&frustrationTarget=%23pay&page=2&perPage=50&sortDirection=desc&sortField=duration&source=otel&withFailedRequests=true&withFrustration=true&withJsErrors=true&withReplay=true'
     );
   });
 

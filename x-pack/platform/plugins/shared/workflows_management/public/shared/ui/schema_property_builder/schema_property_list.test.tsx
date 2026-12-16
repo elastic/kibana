@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { SchemaPropertyList } from './schema_property_list';
@@ -117,15 +117,26 @@ describe('SchemaPropertyList', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
 
-    it('keeps the default text disabled until the default is enabled, and enabling keeps it empty', async () => {
+    it('offers no default text until the default is enabled, and enabling starts it empty', async () => {
       const onChange = jest.fn();
       renderList({ properties: [host], onChange });
 
-      expect(screen.getByTestId('schemaProperty-default-host')).toBeDisabled();
+      expect(screen.queryByTestId('schemaProperty-default-host')).not.toBeInTheDocument();
       await userEvent.click(screen.getByTestId('schemaProperty-hasDefault-host'));
 
       expect(onChange).toHaveBeenCalledWith([
         expect.objectContaining({ hasDefault: true, defaultValue: '' }),
+      ]);
+    });
+
+    it('hides the default text when the default is disabled, but keeps the text in the field', async () => {
+      const onChange = jest.fn();
+      renderList({ properties: [{ ...host, hasDefault: true, defaultValue: 'a' }], onChange });
+
+      await userEvent.click(screen.getByTestId('schemaProperty-hasDefault-host'));
+
+      expect(onChange).toHaveBeenCalledWith([
+        expect.objectContaining({ hasDefault: false, defaultValue: 'a' }),
       ]);
     });
 
@@ -155,5 +166,118 @@ describe('SchemaPropertyList', () => {
     renderList({ properties: [] });
 
     expect(screen.getByTestId('schemaProperty-add')).toBeInTheDocument();
+  });
+  describe('adding a property', () => {
+    it('names it after the first unused number, not after the length of the list', async () => {
+      const onChange = jest.fn();
+      renderList({
+        properties: [createEmptySchemaProperty({ id: 'b', name: 'input_2' })],
+        onChange,
+      });
+
+      await userEvent.click(screen.getByTestId('schemaProperty-add'));
+
+      const next = onChange.mock.calls.at(-1)?.[0] as Array<{ name: string }>;
+      expect(next.map((property) => property.name)).toEqual(['input_2', 'input_1']);
+    });
+  });
+
+  describe('renaming a property', () => {
+    const host = createEmptySchemaProperty({ id: 'host', name: 'host' });
+
+    it('is applied as it is typed when no step refers to it', () => {
+      const onChange = jest.fn();
+      renderList({ properties: [host], onChange, findReferencingSteps: () => [] });
+
+      fireEvent.change(screen.getByTestId('schemaProperty-name-host'), {
+        target: { value: 'hostname' },
+      });
+
+      expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ name: 'hostname' })]);
+    });
+
+    it('asks once, when the name is left, if a step refers to it, not on every key', () => {
+      const onChange = jest.fn();
+      renderList({ properties: [host], onChange, findReferencingSteps: () => ['notify'] });
+      const name = screen.getByTestId('schemaProperty-name-host');
+
+      fireEvent.change(name, { target: { value: 'hostn' } });
+      fireEvent.change(name, { target: { value: 'hostname' } });
+      expect(screen.queryByText('Rename input?')).not.toBeInTheDocument();
+      expect(onChange).not.toHaveBeenCalled();
+
+      fireEvent.blur(name);
+      expect(screen.getAllByText('Rename input?')).toHaveLength(1);
+    });
+  });
+
+  describe('allowed values', () => {
+    const StatefulList = ({ onChange }: { onChange: jest.Mock }) => {
+      const [properties, setProperties] = React.useState([
+        createEmptySchemaProperty({ id: 'env', name: 'env' }),
+      ]);
+      return (
+        <TestProvider>
+          <SchemaPropertyList
+            properties={properties}
+            onChange={(next) => {
+              onChange(next);
+              setProperties([...next]);
+            }}
+          />
+        </TestProvider>
+      );
+    };
+
+    it('keeps the comma and the space while the next value is being typed', async () => {
+      const onChange = jest.fn();
+      render(<StatefulList onChange={onChange} />);
+      const input = screen.getByTestId('schemaProperty-allowed-env');
+
+      await userEvent.type(input, 'dev, ');
+      expect(input).toHaveValue('dev, ');
+
+      await userEvent.type(input, 'prod');
+      expect(input).toHaveValue('dev, prod');
+      expect(onChange).toHaveBeenLastCalledWith([
+        expect.objectContaining({ allowedValues: ['dev', 'prod'] }),
+      ]);
+    });
+
+    it('shows the values as a clean list once the field is left', async () => {
+      render(<StatefulList onChange={jest.fn()} />);
+      const input = screen.getByTestId('schemaProperty-allowed-env');
+
+      await userEvent.type(input, 'dev,   prod,');
+      await userEvent.tab();
+
+      expect(input).toHaveValue('dev, prod');
+    });
+
+    it('shows the values the property gets from outside, such as after a type change', async () => {
+      const { rerender } = render(
+        <TestProvider>
+          <SchemaPropertyList
+            properties={[
+              createEmptySchemaProperty({ id: 'env', name: 'env', allowedValues: ['a'] }),
+            ]}
+            onChange={jest.fn()}
+          />
+        </TestProvider>
+      );
+      expect(screen.getByTestId('schemaProperty-allowed-env')).toHaveValue('a');
+
+      rerender(
+        <TestProvider>
+          <SchemaPropertyList
+            properties={[
+              createEmptySchemaProperty({ id: 'env', name: 'env', allowedValues: ['x', 'y'] }),
+            ]}
+            onChange={jest.fn()}
+          />
+        </TestProvider>
+      );
+      expect(screen.getByTestId('schemaProperty-allowed-env')).toHaveValue('x, y');
+    });
   });
 });

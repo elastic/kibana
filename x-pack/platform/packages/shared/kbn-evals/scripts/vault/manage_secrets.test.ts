@@ -16,6 +16,7 @@ import {
   resolveVaultTarget,
   retrieveConfigFromVault,
   uploadConfigToVault,
+  validateKbnEvalsConfig,
 } from './manage_secrets';
 
 jest.mock('execa');
@@ -45,10 +46,37 @@ const SUITE = {
 const SUITE_CONFIG = { sandbox: { apiKey: 'sandbox-key', url: 'https://sandbox.example' } };
 
 const CONFIG = {
-  openrouter: { baseUrl: 'https://openrouter.example', apiKey: 'or-secret-key' },
+  llmGateway: { baseUrl: 'https://llm-gateway.example' },
   evaluationConnectorId: 'judge',
   evaluationsEs: { url: 'https://es.example', apiKey: 'es-secret-key' },
 };
+
+describe('validateKbnEvalsConfig', () => {
+  const withGateway = (llmGateway: unknown) => ({ ...CONFIG, llmGateway });
+
+  it('accepts a gateway config with only a base URL', () => {
+    expect(() => validateKbnEvalsConfig(CONFIG)).not.toThrow();
+  });
+
+  it('requires the gateway base URL', () => {
+    expect(() => validateKbnEvalsConfig(withGateway({}))).toThrow();
+  });
+
+  describe('supported models', () => {
+    const baseUrl = 'https://llm-gateway.example';
+
+    it('accepts a list of model ids', () => {
+      expect(() =>
+        validateKbnEvalsConfig(withGateway({ baseUrl, models: ['gemini-3.7-flash'] }))
+      ).not.toThrow();
+    });
+
+    it('rejects an empty list and an empty model id', () => {
+      expect(() => validateKbnEvalsConfig(withGateway({ baseUrl, models: [] }))).toThrow();
+      expect(() => validateKbnEvalsConfig(withGateway({ baseUrl, models: [''] }))).toThrow();
+    });
+  });
+});
 
 describe('uploadConfigToVault', () => {
   const originalEnv = process.env;
@@ -77,7 +105,7 @@ describe('uploadConfigToVault', () => {
     const [command, args, options] = mockedExeca.mock.calls[0] as unknown as [
       string,
       string[],
-      execa.Options
+      execa.Options,
     ];
     expect(command).toBe('vault');
     expect(args).toEqual(['kv', 'put', 'kv/ci-shared/kbn-evals/golden', 'config=-']);
@@ -142,7 +170,7 @@ describe('retrieveConfigFromVault', () => {
     const [, args, options] = mockedExeca.mock.calls[0] as unknown as [
       string,
       string[],
-      execa.Options
+      execa.Options,
     ];
     expect(args).toEqual([
       'kv',

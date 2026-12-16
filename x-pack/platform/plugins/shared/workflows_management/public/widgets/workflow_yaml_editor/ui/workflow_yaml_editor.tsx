@@ -38,6 +38,7 @@ import {
   useWorkflowEventsOnDecorations,
   useWorkflowIdDecorations,
 } from './decorations';
+import { useBreakpointDecorations } from './decorations/use_breakpoint_decorations';
 import { useServiceAccountDecorations } from './decorations/use_service_account_decorations';
 import { EditorSettingsPopover } from './editor_settings_popover';
 import type { ExtraAction } from './extra_actions_bar';
@@ -141,6 +142,9 @@ const MONACO_VERTICAL_SCROLLBAR_SIZE = 14;
 // While the graph is showing, this editor is hidden and only mirrors the store. Pushing the whole
 // document into it on every graph edit costs time and memory, so it catches up after this much quiet.
 const HIDDEN_EDITOR_SYNC_DEBOUNCE_MS = 300;
+
+/** Hidden from the actions menu once the workflow has a manual trigger (one is enough). */
+const MANUAL_TRIGGER_IDS = ['manual'] as const;
 
 const editorOptions: monaco.editor.IStandaloneEditorConstructionOptions = {
   ...WORKFLOW_MONACO_LAYOUT_OPTIONS,
@@ -290,9 +294,11 @@ export const WorkflowYAMLEditor = ({
   );
 
   const workflowYaml = useSelector(selectEditorYaml) ?? '';
+  // The graph is editable only with the experimental features on; the read-only graph never
+  // outruns the editor, so there it keeps following the store at once.
   const editorValue = useInactiveDebouncedValue(
     workflowYaml,
-    isActive,
+    isActive || !isVisualEditorEnabled,
     HIDDEN_EDITOR_SYNC_DEBOUNCE_MS
   );
   const hasChanges = useSelector(selectHasChanges);
@@ -365,6 +371,7 @@ export const WorkflowYAMLEditor = ({
 
   // Lifecycle
   const [isEditorMounted, setIsEditorMounted] = useState(false);
+  const { styles: breakpointStyles } = useBreakpointDecorations(editorRef.current, isEditorMounted);
   // Mounted editor instance exposed to the minimap as state (null until handleEditorDidMount).
   // Using state (rather than editorRef + isEditorMounted) gives the minimap a single prop with
   // well-defined null/non-null semantics and avoids the ref-then-boolean timing pattern.
@@ -403,7 +410,7 @@ export const WorkflowYAMLEditor = ({
     error: errorValidating,
     isLoading: isLoadingValidation,
     validationResults: customValidationResults,
-  } = useYamlValidation(editorRef.current);
+  } = useYamlValidation(editorRef.current, editorValue === workflowYaml);
 
   const {
     validationErrors: interceptorValidationErrors,
@@ -458,6 +465,10 @@ export const WorkflowYAMLEditor = ({
     canApplyProposals: !isReadOnlyYaml && !isExecutionYaml,
     onProposalDeferred: readOnlyReason === 'executions_tab' ? onAgentProposalHeld : undefined,
     workflowTabYaml,
+    // While the graph hides this editor its model trails the store, so a proposal starts from the
+    // store. While it shows, its model is ahead of the store (typing reaches the store later) and
+    // must not be overwritten.
+    getLatestYaml: () => (isActive ? undefined : workflowTabYaml),
     initialAgentMessage,
     initialAgentAttachments,
     autoOpenAgentChat,
@@ -996,8 +1007,8 @@ export const WorkflowYAMLEditor = ({
   );
 
   const editorWrapperCss = useMemo(
-    () => css([styles.container, stepExecutionStyles, stepDurationStyles]),
-    [styles.container, stepExecutionStyles, stepDurationStyles]
+    () => css([styles.container, stepExecutionStyles, stepDurationStyles, breakpointStyles]),
+    [styles.container, stepExecutionStyles, stepDurationStyles, breakpointStyles]
   );
 
   return (
@@ -1019,8 +1030,8 @@ export const WorkflowYAMLEditor = ({
         onCommandSelected={handleCommandSelected}
         onJumpToStep={handleJumpToStep}
         disabledTriggerIds={
-          workflowDefinition?.triggers?.some((t) => t.type === 'manual')
-            ? (['manual'] as const)
+          isVisualEditorEnabled && workflowDefinition?.triggers?.some((t) => t.type === 'manual')
+            ? MANUAL_TRIGGER_IDS
             : undefined
         }
       />

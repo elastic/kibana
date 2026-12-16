@@ -6,19 +6,8 @@
  */
 
 import { normalizeSchedule } from './schedule_form_shape';
-
-export type YamlValue =
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | YamlValue[]
-  | { [key: string]: YamlValue };
-
-export interface YamlObject {
-  [key: string]: YamlValue;
-}
+import type { YamlObject, YamlValue } from '../workflow_yaml_types';
+import { isObject } from '../workflow_yaml_types';
 
 export interface WorkflowStep extends YamlObject {
   name: string;
@@ -51,10 +40,18 @@ export interface CompareResult {
 
 /** The text the app puts in the description of a workflow created without one. */
 const APP_DEFAULT_DESCRIPTION = 'This is a new workflow';
+/** The top-level keys that are built by the graph, or that the app decides: the rest of the keys are compared as they are. */
+export const WORKFLOW_KEYS_BUILT_BY_GRAPH = [
+  'name',
+  'description',
+  'tags',
+  'consts',
+  'triggers',
+  'steps',
+];
+// `name` is the one the test gives it, and `enabled` is what the app saves a new workflow as: neither is authored.
+const NON_COMPARED_WORKFLOW_KEYS = new Set([...WORKFLOW_KEYS_BUILT_BY_GRAPH, 'enabled']);
 const NON_COMPARED_STEP_KEYS = new Set(['name', 'type', 'steps', 'else', 'cases', 'default']);
-
-export const isObject = (value: YamlValue): value is YamlObject =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
 
 export const asObjects = (value: YamlValue): YamlObject[] =>
   Array.isArray(value) ? value.filter(isObject) : [];
@@ -77,17 +74,20 @@ const sortKeys = (value: YamlValue): YamlValue => {
 };
 
 /**
- * Makes two values that mean the same thing compare equal: `steps['a-b']` and `steps.a-b`, `${{ x }}` and
- * `{{x}}`, and runs of white space.
+ * Makes two values that mean the same thing compare equal: `steps['a-b']` and `steps.a-b`, `{{ x }}` and `{{x}}`,
+ * and white space around a value. The delimiter is kept: `${{ x }}` keeps the type of `x`, `{{ x }}` is always text.
+ * White space inside a value is kept too, so a lost line break is a difference; `\r\n` and `\n` are the same line break.
  */
 const normalizeValue = (value: YamlValue): YamlValue => {
   if (typeof value === 'string') {
-    return value
-      .replace(/\[\s*(['"])(.*?)\1\s*\]/g, '.$2')
-      .replace(/\$\{\{/g, '{{')
-      .replace(/\{\{\s*([\s\S]*?)\s*\}\}/g, '{{$1}}')
-      .replace(/\s+/g, ' ')
-      .trim();
+    return (
+      value
+        // How the editor ends a line (the editor the text was typed in decides it) is not what the workflow says.
+        .replace(/\r\n/g, '\n')
+        .replace(/\[\s*(['"])(.*?)\1\s*\]/g, '.$2')
+        .replace(/\{\{\s*([\s\S]*?)\s*\}\}/g, '{{$1}}')
+        .trim()
+    );
   }
   if (Array.isArray(value)) return value.map(normalizeValue);
   if (isObject(value)) {
@@ -98,14 +98,11 @@ const normalizeValue = (value: YamlValue): YamlValue => {
   return value;
 };
 
-const isEmpty = (value: YamlValue): boolean =>
-  value === undefined ||
-  value === null ||
-  (Array.isArray(value) && value.length === 0) ||
-  (isObject(value) && Object.keys(value).length === 0);
+/** Only a value that is not there is absent: an empty array or object is a value of its own. */
+const isAbsent = (value: YamlValue): boolean => value === undefined || value === null;
 
 const isSame = (a: YamlValue, b: YamlValue): boolean =>
-  (isEmpty(a) && isEmpty(b)) ||
+  (isAbsent(a) && isAbsent(b)) ||
   JSON.stringify(sortKeys(normalizeValue(a ?? null))) ===
     JSON.stringify(sortKeys(normalizeValue(b ?? null)));
 
@@ -185,8 +182,8 @@ export const compareWorkflows = (
       expectedValue === undefined || expectedValue === null
         ? 'extra'
         : builtValue === undefined || builtValue === null
-        ? 'missing'
-        : 'different';
+          ? 'missing'
+          : 'different';
     diffs.push({
       where,
       what,
@@ -196,7 +193,7 @@ export const compareWorkflows = (
     });
   };
 
-  // Exact (line breaks included), unlike the step values: the settings form trims the description, nothing else.
+  // Compared like the step values: the settings form trims the description, nothing else.
   const trimmed = (value: string | undefined) => (typeof value === 'string' ? value.trim() : null);
   const builtDescription =
     built.description === APP_DEFAULT_DESCRIPTION && !expected.description
@@ -207,6 +204,12 @@ export const compareWorkflows = (
   }
   for (const key of ['tags', 'consts'] as const) {
     if (!isSame(expected[key], built[key])) addDiff('workflow', key, expected[key], built[key]);
+  }
+  // Any other key (`settings`, `outputs`, ...) is compared as it is, so that one the graph does not build is a difference.
+  for (const key of new Set([...Object.keys(expected), ...Object.keys(built)])) {
+    if (!NON_COMPARED_WORKFLOW_KEYS.has(key) && !isSame(expected[key], built[key])) {
+      addDiff('workflow', key, expected[key], built[key]);
+    }
   }
 
   const expectedTriggers = (expected.triggers ?? []).map(triggerShape);
@@ -244,7 +247,8 @@ export const compareWorkflows = (
     addDiff('workflow', 'extra triggers', null, builtTriggers.slice(expectedTriggers.length));
   }
 
-  const builtSteps = new Map(flattenSteps(built.steps).map(({ path, step }) => [path, step]));
+  const builtFlat = flattenSteps(built.steps);
+  const builtSteps = new Map(builtFlat.map(({ path, step }) => [path, step]));
   const wanted = flattenSteps(expected.steps);
   let identical = 0;
   /** Compares one key of a step with the same key of the step that was built. */
@@ -283,6 +287,18 @@ export const compareWorkflows = (
       }
       if (diffs.length === before) identical += 1;
     }
+  }
+
+  // The steps that are on both sides must come in the same order (a path lists its parents, so this holds for
+  // every branch), and a step that was built without being asked for is a difference.
+  const wantedPaths = new Set(wanted.map(({ path }) => path));
+  for (const { path, step } of builtFlat) {
+    if (!wantedPaths.has(path)) addDiff(path, 'extra step', null, step.type);
+  }
+  const wantedOrder = wanted.map(({ path }) => path).filter((path) => builtSteps.has(path));
+  const builtOrder = builtFlat.map(({ path }) => path).filter((path) => wantedPaths.has(path));
+  if (JSON.stringify(wantedOrder) !== JSON.stringify(builtOrder)) {
+    addDiff('workflow', 'step order', wantedOrder, builtOrder);
   }
   return { diffs, identical, total: wanted.length };
 };

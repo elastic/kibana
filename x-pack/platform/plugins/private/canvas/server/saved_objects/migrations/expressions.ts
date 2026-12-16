@@ -9,7 +9,7 @@ import { fromExpression, toExpression } from '@kbn/interpreter';
 import type { Serializable } from '@kbn/utility-types';
 import type { SavedObjectMigrationFn, SavedObjectUnsanitizedDoc } from '@kbn/core/server';
 import { flowRight, mapValues } from 'lodash';
-import type { MigrateFunction, MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunction, MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import type {
   CanvasElement,
   CanvasTemplateElement,
@@ -25,8 +25,8 @@ type ToSerializable<Type> = {
   [K in keyof Type]: Type[K] extends unknown[]
     ? ToSerializable<Type[K]>
     : Type[K] extends {}
-    ? ToSerializable<Type[K]>
-    : Serializable;
+      ? ToSerializable<Type[K]>
+      : Serializable;
 };
 
 type ExprAst = ToSerializable<Ast>;

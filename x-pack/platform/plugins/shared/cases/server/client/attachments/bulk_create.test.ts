@@ -165,7 +165,7 @@ describe('bulkCreate', () => {
     );
   });
 
-  it('emits attachmentAdded event per attachment after bulk creating', async () => {
+  it('emits attachmentsAdded event per attachment after bulk creating', async () => {
     if (!clientArgs.unifiedAttachmentTypeRegistry.has(commentAttachmentType.id)) {
       clientArgs.unifiedAttachmentTypeRegistry.register(commentAttachmentType);
     }
@@ -177,12 +177,9 @@ describe('bulkCreate', () => {
     attachmentService.getter.getCaseAttatchmentStats.mockResolvedValue(
       new Map([[caseId, { alerts: 0, userComments: 0, events: 0 }]])
     );
-    attachmentService.bulkCreate.mockResolvedValue({
-      saved_objects: [
-        mockCaseUnifiedAttachments[0],
-        { ...mockCaseUnifiedAttachments[0], id: 'comment-2' },
-      ],
-    });
+    attachmentService.bulkCreate.mockImplementation(async ({ attachments }) => ({
+      saved_objects: attachments.map(({ id }) => ({ ...mockCaseUnifiedAttachments[0], id })),
+    }));
 
     const unifiedAttachments = [
       { type: 'comment' as const, data: { content: 'first' }, owner: SECURITY_SOLUTION_OWNER },
@@ -191,15 +188,58 @@ describe('bulkCreate', () => {
 
     await bulkCreate({ attachments: unifiedAttachments, caseId }, clientArgs);
 
+    const [{ id: firstId }, { id: secondId }] =
+      attachmentService.bulkCreate.mock.calls[0][0].attachments;
     expect(clientArgs.casesEventBus.emitAttachmentsAdded).toHaveBeenCalledTimes(1);
     expect(clientArgs.casesEventBus.emitAttachmentsAdded).toHaveBeenCalledWith(
       clientArgs.request,
       expect.objectContaining({
         caseId,
-        ids: expect.arrayContaining([expect.any(String), expect.any(String)]),
+        ids: [firstId, secondId],
         attachmentType: 'comment',
         owner: SECURITY_SOLUTION_OWNER,
       })
+    );
+  });
+
+  it('does not emit attachmentsAdded for attachments that failed to save', async () => {
+    registerCommentType();
+    userActionService.getMultipleCasesUserActionsTotal.mockResolvedValue({ [caseId]: 0 });
+
+    const theCase = { ...mockCases[0], id: caseId };
+    caseService.getCase.mockResolvedValue(theCase);
+    caseService.patchCase.mockResolvedValue(theCase);
+    attachmentService.getter.getCaseAttatchmentStats.mockResolvedValue(
+      new Map([[caseId, { alerts: 0, userComments: 0, events: 0 }]])
+    );
+    attachmentService.bulkCreate.mockImplementation(async ({ attachments }) => ({
+      saved_objects: attachments.map(({ id }, index) =>
+        index === 0
+          ? { ...mockCaseUnifiedAttachments[0], id }
+          : {
+              ...mockCaseUnifiedAttachments[0],
+              id,
+              error: { statusCode: 409, error: 'Conflict', message: 'conflict' },
+            }
+      ),
+    }));
+
+    await bulkCreate(
+      {
+        attachments: [
+          { type: 'comment' as const, data: { content: 'saved' }, owner: SECURITY_SOLUTION_OWNER },
+          { type: 'comment' as const, data: { content: 'failed' }, owner: SECURITY_SOLUTION_OWNER },
+        ],
+        caseId,
+      },
+      clientArgs
+    );
+
+    const [{ id: savedId }] = attachmentService.bulkCreate.mock.calls[0][0].attachments;
+    expect(clientArgs.casesEventBus.emitAttachmentsAdded).toHaveBeenCalledTimes(1);
+    expect(clientArgs.casesEventBus.emitAttachmentsAdded).toHaveBeenCalledWith(
+      clientArgs.request,
+      expect.objectContaining({ ids: [savedId], attachmentType: 'comment' })
     );
   });
 
@@ -241,6 +281,12 @@ describe('bulkCreate', () => {
     expect(res.version).toBe('patched-version');
     expect(res.observables).toEqual([observable]);
     expect(res.total_observables).toBe(1);
+    expect(extractAndAddObservablesMock).toHaveBeenCalledWith(
+      caseId,
+      expect.anything(),
+      expect.objectContaining({ owner: theCase.attributes.owner }),
+      clientArgs
+    );
   });
 
   describe('empty request', () => {

@@ -244,6 +244,41 @@ describe('WorkflowDetailBottomBar keyboard access', () => {
     expect(toggle).toBeVisible();
   });
 
+  it('does not collapse on the initial timer while a control has focus', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    render(<WorkflowDetailBottomBar {...defaultProps} />);
+
+    // The bar starts expanded, so the pill is out of the tab order and Tab lands on a control.
+    await user.tab();
+    const focused = document.activeElement as HTMLElement;
+    expect(screen.getByTestId('workflowDetailBottomBarContent')).toContainElement(focused);
+
+    collapse();
+
+    expect(focused).toHaveFocus();
+    expect(focused).toBeVisible();
+  });
+
+  it('does not collapse on mouse leave while a control has focus', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    render(<WorkflowDetailBottomBar {...defaultProps} />);
+    collapse();
+
+    await user.tab();
+    await user.tab();
+    const toggle = screen.getByTestId('workflowEditorViewToggle-graph');
+    expect(toggle).toHaveFocus();
+
+    await user.hover(toggle);
+    await user.unhover(toggle);
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(toggle).toHaveFocus();
+    expect(toggle).toBeVisible();
+  });
+
   it('collapses once focus leaves the bar', async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     render(

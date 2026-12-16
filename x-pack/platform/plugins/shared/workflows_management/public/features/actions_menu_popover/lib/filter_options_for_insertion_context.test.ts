@@ -7,6 +7,7 @@
 
 import {
   filterOptionsForInsertionContext,
+  getSearchTreeForInsertionContext,
   omitDisabledTriggers,
 } from './filter_options_for_insertion_context';
 import type { ActionOptionData } from '../types';
@@ -97,5 +98,91 @@ describe('filterOptionsForInsertionContext', () => {
     const result = filterOptionsForInsertionContext(options, { mode: 'error' });
     expect(result.map((o) => o.id)).toEqual(['elasticsearch']);
     expect(result.every((o) => isActionGroup(o) && o.options.length > 0)).toBe(true);
+  });
+
+  describe('Break and Continue, which only make sense in a loop body', () => {
+    const withLoopActions: ActionOptionData[] = options.map((option) =>
+      option.id === 'flowControl' && isActionGroup(option)
+        ? {
+            ...option,
+            options: [
+              ...option.options,
+              { id: 'loop.break', label: 'Break', iconType: 'controls' },
+              { id: 'loop.continue', label: 'Continue', iconType: 'controls' },
+            ],
+          }
+        : option
+    );
+    const flowControlIds = (result: ActionOptionData[]) => {
+      const group = result.find((o) => o.id === 'flowControl');
+      return group && isActionGroup(group) ? group.options.map((o) => o.id) : undefined;
+    };
+
+    it('leaves them out without a context, as the YAML editor menu has none', () => {
+      expect(flowControlIds(filterOptionsForInsertionContext(withLoopActions, undefined))).toEqual([
+        'if',
+      ]);
+    });
+
+    it.each([
+      ['no loop is named', { mode: 'step' } as const],
+      ['the insertion point is outside a loop', { mode: 'step', insideLoop: false } as const],
+    ])('leaves them out when %s', (_label, context) => {
+      expect(flowControlIds(filterOptionsForInsertionContext(withLoopActions, context))).toEqual([
+        'if',
+      ]);
+    });
+
+    it('offers them where the insertion point is inside a loop', () => {
+      expect(
+        flowControlIds(
+          filterOptionsForInsertionContext(withLoopActions, { mode: 'step', insideLoop: true })
+        )
+      ).toEqual(['if', 'loop.break', 'loop.continue']);
+    });
+
+    it('does not touch the other options', () => {
+      const result = filterOptionsForInsertionContext(withLoopActions, undefined);
+      expect(result.map((o) => o.id)).toEqual(['triggers', 'elasticsearch', 'flowControl']);
+    });
+  });
+});
+
+describe('getSearchTreeForInsertionContext', () => {
+  const manual: ActionOptionData = { id: 'manual', label: 'Manual', iconType: 'play' };
+  const casesGroup: ActionOptionData = {
+    id: 'triggers.cases',
+    label: 'Cases',
+    iconType: 'briefcase',
+    options: [{ id: 'cases.caseCreated', label: 'Case created', iconType: 'briefcase' }],
+  };
+  const triggers: ActionOptionData = {
+    id: 'triggers',
+    label: 'Triggers',
+    iconType: 'bolt',
+    options: [manual, casesGroup],
+  };
+  const http: ActionOptionData = { id: 'http', label: 'HTTP', iconType: 'globe' };
+  const options = [triggers, http];
+
+  it('groups the leaf triggers under Triggers and keeps trigger groups top-level', () => {
+    expect(getSearchTreeForInsertionContext(options, { mode: 'trigger' })).toEqual([
+      { ...triggers, options: [manual] },
+      casesGroup,
+    ]);
+  });
+
+  it('has no Triggers entry in trigger mode when there are only trigger groups', () => {
+    const onlyGroups = [{ ...triggers, options: [casesGroup] }, http];
+    expect(getSearchTreeForInsertionContext(onlyGroups, { mode: 'trigger' })).toEqual([casesGroup]);
+  });
+
+  it('is empty in trigger mode when there is no Triggers group', () => {
+    expect(getSearchTreeForInsertionContext([http], { mode: 'trigger' })).toEqual([]);
+  });
+
+  it('searches the same list it browses in the other modes', () => {
+    expect(getSearchTreeForInsertionContext(options, undefined)).toEqual(options);
+    expect(getSearchTreeForInsertionContext(options, { mode: 'step' })).toEqual([http]);
   });
 });

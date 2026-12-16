@@ -13,7 +13,6 @@ import {
   EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHealth,
   EuiHighlight,
   EuiInMemoryTable,
   EuiLink,
@@ -24,11 +23,11 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import type { VitalRatings } from '../../../../common/types/applications';
-import type { CoreWebVital, VitalRating } from '../../../../common/core_web_vitals';
+import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
-import { RATING_COLORS, RATING_LABELS } from '../../../utils/web_vitals';
 import { WebVitalValue } from '../../../components/web_vital_badges';
+import { VitalRatingShares } from '../../../components/vital_rating_shares';
 import {
   APPLICATIONS_LIST_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
@@ -41,9 +40,10 @@ import { useFormatters } from '../../../hooks/use_formatters';
 import { useVisibleColumns } from '../../../hooks/use_visible_columns';
 import { APPLICATIONS_LABEL, LAST_SEEN_LABEL, SOURCE_LABELS } from '../../../labels';
 import type { ApplicationRow } from '../utils/filter_applications';
+import { ApplicationAlerts } from '../components/application_alerts';
 import type { IngestColumnState } from '../components/ingest_column';
 import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
-import { renderLastSeen } from '../components/render_last_seen';
+import { renderLastSeen } from '../../../utils/render_last_seen';
 import {
   applicationColumnPreset,
   metricColumnPreset,
@@ -52,9 +52,6 @@ import {
 
 // Long names shrink and truncate; the badges keep their size.
 const nameCss = css({ minWidth: 0 });
-
-/** In display order. */
-const VITAL_RATINGS: VitalRating[] = ['good', 'needsImprovement', 'poor'];
 
 const vitalTooltip = (
   sampleCount: number,
@@ -69,26 +66,7 @@ const vitalTooltip = (
         values: { sampleCount },
       })}
     </p>
-    {ratings && (
-      <EuiFlexGroup
-        data-test-subj="digitalExperienceVitalRatings"
-        direction="column"
-        gutterSize="xs"
-        responsive={false}
-      >
-        {VITAL_RATINGS.map((rating) => (
-          <EuiFlexGroup
-            key={rating}
-            justifyContent="spaceBetween"
-            gutterSize="l"
-            responsive={false}
-          >
-            <EuiHealth color={RATING_COLORS[rating]}>{RATING_LABELS[rating]}</EuiHealth>
-            <span>{formatPercent(ratings[rating])}</span>
-          </EuiFlexGroup>
-        ))}
-      </EuiFlexGroup>
-    )}
+    {ratings && <VitalRatingShares ratings={ratings} formatPercent={formatPercent} />}
   </>
 );
 
@@ -247,6 +225,7 @@ export function WebApplicationsTable({
   visibleColumns,
   onShowClassicData,
   ingest,
+  activeAlertCounts,
 }: {
   items: ApplicationRow[];
   searchTerm: string;
@@ -258,6 +237,8 @@ export function WebApplicationsTable({
   visibleColumns: ReadonlySet<OptionalColumnId>;
   /** Shows the Classic RUM rows, from the badge of an application that has them too. */
   onShowClassicData: () => void;
+  /** Active Universal Alerting episode counts keyed by application `serviceName`. */
+  activeAlertCounts?: Readonly<Record<string, number>>;
 }) {
   const { application } = useKibanaServices();
   const router = useDigitalExperienceRouter();
@@ -316,6 +297,13 @@ export function WebApplicationsTable({
                 </EuiBadge>
               </EuiToolTip>
             </EuiFlexItem>
+          )}
+          {source === 'otel' && (
+            <ApplicationAlerts
+              serviceName={serviceName}
+              listQuery={listQuery}
+              activeAlertCount={activeAlertCounts?.[serviceName]}
+            />
           )}
         </EuiFlexGroup>
       ),
@@ -415,6 +403,7 @@ export function WebApplicationsTable({
     searchTerm,
     formatters,
     ingest,
+    activeAlertCounts,
   ]);
 
   return (

@@ -182,6 +182,35 @@ describe('user-interactive task priority', () => {
       expect(scheduledPriority(taskManager)).toBe(TaskPriority.Standard);
     });
 
+    it('schedules a fast-resume child at UserInteractive priority and requests an immediate claim', async () => {
+      await pluginStart.executeWorkflow(
+        createWorkflow('wf-fast-child'),
+        {
+          spaceId: 'default',
+          triggeredBy: 'workflow-step',
+          fastResumeUntil: Date.now() + 60_000,
+        },
+        request
+      );
+
+      expect(scheduledPriority(taskManager)).toBe(TaskPriority.UserInteractive);
+      expect(taskManager.schedule.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ requestImmediateClaim: true })
+      );
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+    });
+
+    it('does not request an immediate claim for a child outside a fast resume', async () => {
+      await pluginStart.executeWorkflow(
+        createWorkflow('wf-child-no-nudge'),
+        { spaceId: 'default', triggeredBy: 'workflow-step' },
+        request
+      );
+
+      expect(taskManager.schedule.mock.calls[0][1]).not.toHaveProperty('requestImmediateClaim');
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
+    });
+
     it('schedules alert scheduleWorkflow at Standard priority', async () => {
       await pluginStart.scheduleWorkflow(
         createWorkflow('wf-alert'),

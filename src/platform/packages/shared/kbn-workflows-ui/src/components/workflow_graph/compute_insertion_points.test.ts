@@ -25,7 +25,7 @@ const wf = (steps: unknown[]): WorkflowYaml =>
     enabled: true,
     triggers: [{ type: 'manual' }],
     steps,
-  } as unknown as WorkflowYaml);
+  }) as unknown as WorkflowYaml;
 
 describe('computeInsertionPoints', () => {
   it('maps trigger and step ports with name addressing (no fan-out)', () => {
@@ -267,5 +267,26 @@ describe('computeInsertionPoints', () => {
     // No stepName for a trigger port.
     expect(triggerPorts[0].step?.stepName).toBeUndefined();
     expect(triggerPorts[0].step?.isTerminal).toBe(true);
+  });
+
+  it('skips unfinished top-level entries the way the graph transform does', () => {
+    // An unfinished `-` item in the YAML parses to `null`.
+    const workflow = wf([{ name: 'a', type: 'console' }, null]);
+    const points = computeInsertionPoints(workflow, transformWorkflowToGraph(workflow));
+
+    expect(points.topLevelStepNodeIds).toEqual(['a']);
+    expect(points.byNodeId.get('a')?.step).toEqual({
+      sourceNodeId: 'a',
+      stepName: 'a',
+      isTerminal: true,
+    });
+  });
+
+  it('treats a workflow whose only entries are unfinished as empty', () => {
+    const workflow = wf([null]);
+    const points = computeInsertionPoints(workflow, transformWorkflowToGraph(workflow));
+
+    expect(points.topLevelStepNodeIds).toEqual([]);
+    expect([...points.byNodeId.values()].map((ports) => ports.step?.isTerminal)).toEqual([true]);
   });
 });

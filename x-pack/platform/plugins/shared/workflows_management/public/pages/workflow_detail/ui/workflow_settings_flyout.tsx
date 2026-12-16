@@ -32,11 +32,14 @@ import { useDispatch, useSelector } from 'react-redux-v7';
 import { parseDocument } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnInfoCallout } from '@kbn/ui-callout';
+import { WORKFLOW_RUN_NAME_MAX_LENGTH } from '@kbn/workflows';
 import { WorkflowConstantsEditor } from './workflow_constants_editor';
 import { WorkflowExecutionSettings } from './workflow_execution_settings';
 import {
   type ExecutionSettingsPatch,
   writeExecutionSettings,
+  writeRunName,
 } from './workflow_execution_settings_model';
 import { WorkflowOutputsEditor } from './workflow_outputs_editor';
 import {
@@ -101,9 +104,13 @@ export const WorkflowSettingsFlyout = ({
   const [selectedTabId, setSelectedTabId] = useState<SettingsTabId>('general');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [runName, setRunName] = useState('');
+  const [runNameTouched, setRunNameTouched] = useState(false);
   const [tagOptions, setTagOptions] = useState<Array<EuiComboBoxOptionOption<string>>>([]);
   const [constantFields, setConstantFields] = useState<ConstantField[]>([]);
   const [outputFields, setOutputFields] = useState<OutputField[]>([]);
+  // Outputs with keywords the builder would drop are edited in the YAML, not listed here.
+  const [outputsUnsupported, setOutputsUnsupported] = useState(false);
 
   const { data: tagFilterData } = useWorkflowFiltersOptions(['tags']);
   const tagSuggestions = useMemo(
@@ -132,35 +139,59 @@ export const WorkflowSettingsFlyout = ({
       return;
     }
     setSelectedTabId('general');
-    // Hydrate consts/outputs only when the flyout opens — not on every YAML
-    // write-through (that remounted accordion cards). Prefer the live YAML
-    // document so we don't depend on a stale parsed definition.
+    // Hydrate every field only when the flyout opens — not on every YAML write-through (that
+    // remounted accordion cards, and put back what the user was still typing). Prefer the live
+    // YAML document so we don't depend on a stale parsed definition.
     const { yamlString: openedYaml, definition: openedDefinition } = documentRef.current;
+    let js: Record<string, unknown> | null | undefined;
     try {
-      const doc = parseDocument(openedYaml);
-      const js = doc.toJS() as Record<string, unknown> | null;
-      setConstantFields(parseConstsToFields(js?.consts ?? openedDefinition?.consts));
-      setOutputFields(parseOutputsToFields(js?.outputs ?? openedDefinition?.outputs));
+      js = parseDocument(openedYaml).toJS() as Record<string, unknown> | null;
     } catch {
-      setConstantFields(parseConstsToFields(openedDefinition?.consts));
-      setOutputFields(parseOutputsToFields(openedDefinition?.outputs));
+      js = undefined;
     }
+    const nameAtOpen = js?.name ?? openedDefinition?.name;
+    const descriptionAtOpen = js?.description ?? openedDefinition?.description;
+    const tagsAtOpen = js?.tags ?? openedDefinition?.tags;
+    setName(typeof nameAtOpen === 'string' ? nameAtOpen : '');
+    setDescription(typeof descriptionAtOpen === 'string' ? descriptionAtOpen : '');
+    const runNameAtOpen = js?.['run-name'] ?? openedDefinition?.['run-name'];
+    setRunName(typeof runNameAtOpen === 'string' ? runNameAtOpen : '');
+    setTagOptions(
+      Array.isArray(tagsAtOpen)
+        ? tagsAtOpen
+            .filter((tag): tag is string => typeof tag === 'string')
+            .map((label) => ({ label }))
+        : []
+    );
+    setConstantFields(parseConstsToFields(js?.consts ?? openedDefinition?.consts));
+    const outputsAtOpen = parseOutputsToFields(js?.outputs ?? openedDefinition?.outputs);
+    setOutputsUnsupported(outputsAtOpen === 'unsupported');
+    setOutputFields(Array.isArray(outputsAtOpen) ? outputsAtOpen : []);
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setName(typeof definition?.name === 'string' ? definition.name : '');
-    setDescription(typeof definition?.description === 'string' ? definition.description : '');
-    const tags = Array.isArray(definition?.tags) ? definition.tags : [];
-    setTagOptions(tags.map((tag) => ({ label: tag })));
-  }, [isOpen, definition?.name, definition?.description, definition?.tags]);
+  // Read from the YAML, which the parsed definition can lag, or lack when the workflow does not
+  // parse: a form that opened empty would delete the real settings when a field is left.
+  const executionSettings = useMemo(() => {
+    try {
+      const js = parseDocument(yamlString).toJS() as Record<string, unknown> | null;
+      return js?.settings ?? definition?.settings;
+    } catch {
+      return definition?.settings;
+    }
+  }, [yamlString, definition?.settings]);
 
   const applyYamlPatch = useCallback(
     (patch: { name?: string; description?: string; tags?: string[] }) => {
       if (readOnly) {
         return;
       }
-      const nextYaml = updateWorkflowYamlFields(yamlString, patch);
+      // A cleared description leaves the document; the shared helper would write `description: ""`.
+      const { description: nextDescription, ...rest } = patch;
+      const patched = updateWorkflowYamlFields(yamlString, rest);
+      const nextYaml =
+        nextDescription === ''
+          ? writeRootYamlMapping(patched, 'description', undefined)
+          : updateWorkflowYamlFields(patched, { description: nextDescription });
       if (nextYaml !== yamlString) {
         dispatch(setYamlString(nextYaml));
       }
@@ -203,6 +234,19 @@ export const WorkflowSettingsFlyout = ({
     }
     applyYamlPatch({ description: next });
   }, [description, definition?.description, applyYamlPatch]);
+
+  const runNameTooLong = runName.length > WORKFLOW_RUN_NAME_MAX_LENGTH;
+
+  const handleRunNameBlur = useCallback(() => {
+    setRunNameTouched(true);
+    if (readOnly || runNameTooLong) {
+      return;
+    }
+    const nextYaml = writeRunName(yamlString, runName);
+    if (nextYaml !== yamlString) {
+      dispatch(setYamlString(nextYaml));
+    }
+  }, [dispatch, readOnly, runName, runNameTooLong, yamlString]);
 
   const handleTagsChange = useCallback(
     (selected: Array<EuiComboBoxOptionOption<string>>) => {
@@ -386,10 +430,40 @@ export const WorkflowSettingsFlyout = ({
               />
             </EuiFormRow>
 
+            <EuiSpacer size="m" />
+
+            <EuiFormRow
+              fullWidth
+              label={i18n.translate('workflows.workflowSettingsFlyout.runNameLabel', {
+                defaultMessage: 'Run name',
+              })}
+              helpText={i18n.translate('workflows.workflowSettingsFlyout.runNameHelp', {
+                defaultMessage:
+                  'Names each run in the executions list. Accepts a template, for example {template}.',
+                values: { template: '{{ event.host.name }}' },
+              })}
+              isInvalid={runNameTouched && runNameTooLong}
+              error={i18n.translate('workflows.workflowSettingsFlyout.runNameTooLong', {
+                defaultMessage: 'The run name can be at most {max} characters.',
+                values: { max: WORKFLOW_RUN_NAME_MAX_LENGTH },
+              })}
+            >
+              <EuiFieldText
+                fullWidth
+                compressed
+                value={runName}
+                onChange={(event) => setRunName(event.target.value)}
+                onBlur={handleRunNameBlur}
+                disabled={readOnly}
+                isInvalid={runNameTouched && runNameTooLong}
+                data-test-subj="workflowSettingsRunNameInput"
+              />
+            </EuiFormRow>
+
             <EuiSpacer size="l" />
 
             <WorkflowExecutionSettings
-              settings={definition?.settings}
+              settings={executionSettings}
               onCommit={handleExecutionSettingsCommit}
               readOnly={readOnly}
             />
@@ -414,7 +488,22 @@ export const WorkflowSettingsFlyout = ({
           />
         ) : null}
 
-        {selectedTabId === 'outputs' ? (
+        {selectedTabId === 'outputs' && outputsUnsupported ? (
+          <KbnInfoCallout
+            size="s"
+            announceOnMount={false}
+            title={i18n.translate('workflows.workflowSettingsFlyout.outputsUnsupportedTitle', {
+              defaultMessage: 'These outputs are edited in the YAML',
+            })}
+            text={i18n.translate('workflows.workflowSettingsFlyout.outputsUnsupportedBody', {
+              defaultMessage:
+                'They use JSON Schema keywords this form cannot write back, such as $ref, pattern or minLength. Edit the outputs section of the workflow YAML.',
+            })}
+            data-test-subj="workflowSettingsOutputsUnsupported"
+          />
+        ) : null}
+
+        {selectedTabId === 'outputs' && !outputsUnsupported ? (
           <WorkflowOutputsEditor
             fields={outputFields}
             onChange={handleOutputsChange}

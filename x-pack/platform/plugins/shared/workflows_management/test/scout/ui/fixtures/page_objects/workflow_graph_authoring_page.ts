@@ -8,10 +8,9 @@
 import { escapeRegExp } from 'lodash';
 import type { Locator, ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import type { YamlObject, YamlValue } from '../graph_rebuild/compare_rebuilt_workflow';
-import { isObject } from '../graph_rebuild/compare_rebuilt_workflow';
-import type { ScheduleFormShape } from '../graph_rebuild/schedule_form_shape';
-import { WEEKDAYS } from '../graph_rebuild/schedule_form_shape';
+import { StepFormDriver } from './step_form_driver';
+import type { ScheduleFormShape, YamlValue } from '../workflow_yaml_types';
+import { WEEKDAYS } from '../workflow_yaml_types';
 
 /**
  * Matches a graph "+" wire-insertion control by its `data-insert-context`
@@ -33,31 +32,6 @@ export interface WireInsertSpec {
 /** The id the graph gives the node of a step: its name, lower-cased, with `_` and spaces as `-`. */
 export const graphNodeId = (stepName: string): string =>
   stepName.toLowerCase().replace(/[_\s]+/g, '-');
-
-/** What a step form field turned out to be, read from the page. */
-export type StepControlKind =
-  | 'keyvalue'
-  | 'json'
-  | 'text'
-  | 'text-input'
-  | 'esql'
-  | 'switch'
-  | 'number'
-  | 'tags'
-  | 'dropdown';
-
-interface StepControlDescription {
-  tag: string;
-  role: string | null;
-  mode: string | null;
-  language: string | null;
-  inputType: string | null;
-  tags: boolean;
-  singleCombo: boolean;
-  keyValue: boolean;
-  sourceToggle: boolean;
-  hasExpand: boolean;
-}
 
 /** A trigger input as the manual trigger form takes it. */
 export interface TriggerInputSpec {
@@ -81,49 +55,13 @@ export interface ErrorHandlingSpec {
   retry?: { 'max-attempts'?: number; delay?: string };
 }
 
-const STEP_PANEL_SUBTITLE = 'workflowStepConfigPanelTypeSubtitle';
 const FLOW_CONTROL_TYPES = new Set(['if', 'foreach', 'while', 'switch', 'parallel']);
 const ACTION_MENU_TIMEOUT = 6_000;
 const WIRE_CONTROL_TIMEOUT = 5_000;
-const OPTIONAL_MENU_TIMEOUT = 3_000;
-const PICKER_TIMEOUT = 2_000;
 const TOGGLE_TIMEOUT = 2_000;
 const DISCARD_MODAL_TIMEOUT = 1_000;
 const TRIGGER_MENU_TIMEOUT = 2_500;
 const ADD_TRIGGER_ATTEMPTS = 4;
-
-/** A value that is one `{{ ref }}` or `${{ ref }}` and nothing else. */
-const isWholeReference = (value: YamlValue): value is string =>
-  typeof value === 'string' &&
-  /^\s*\$?\{\{[\s\S]*\}\}\s*$/.test(value) &&
-  (value.match(/\{\{/g) ?? []).length === 1;
-
-const referenceExpression = (reference: string): string =>
-  reference
-    .trim()
-    .replace(/^\$?\{\{/, '')
-    .replace(/\}\}$/, '')
-    .trim();
-
-const hasFilter = (reference: string): boolean => referenceExpression(reference).includes('|');
-
-/** `steps['a-b'].output` and `steps.a-b.output` are the same path; the data picker lists the dotted one. */
-const toDottedPath = (expression: string): string =>
-  expression.replace(/\[\s*(['"])(.*?)\1\s*\]/g, '.$2').replace(/\s+/g, '');
-
-/** What kind of control a step form field is, from what the page shows of it. */
-const classifyControl = (control: StepControlDescription): StepControlKind => {
-  if (control.keyValue) return 'keyvalue';
-  if (control.mode) return control.language === 'json' ? 'json' : 'text';
-  // Editors that are always mounted (no read mode): ES|QL, and the JSON + Liquid source of data.parseJson.
-  if (control.language === 'esql' || control.language === 'json-liquid') return 'esql';
-  if (control.role === 'switch') return 'switch';
-  if (control.tag === 'INPUT' && control.inputType === 'number') return 'number';
-  if (control.singleCombo) return 'dropdown';
-  if (control.tags) return 'tags';
-  if (control.tag === 'INPUT') return 'text-input';
-  return 'dropdown';
-};
 
 /**
  * Page object for authoring a workflow directly on the graph canvas: adding
@@ -143,9 +81,12 @@ export class WorkflowGraphAuthoringPage {
   public readonly stepConfigPanelNameInput: Locator;
   public readonly stepConfigPanelDiscardModal: Locator;
   public readonly addOptionalFieldButton: Locator;
+  /** Writes the controls of the step form; the rebuild fixtures drive it directly. */
+  public readonly form: StepFormDriver;
   public readonly fitViewButton: Locator;
 
   constructor(private readonly page: ScoutPage) {
+    this.form = new StepFormDriver(page);
     this.emptyAddTrigger = this.page.testSubj.locator('workflowGraphEmptyAddTrigger');
     this.actionsMenuSearch = this.page.locator('#actions-menu-search');
     this.triggerPanel = this.page.testSubj.locator('workflowTriggerConfigPanel');
@@ -157,7 +98,7 @@ export class WorkflowGraphAuthoringPage {
     this.stepConfigPanelDiscardModal = this.page.testSubj.locator(
       'workflowStepConfigPanelDiscardModal'
     );
-    this.addOptionalFieldButton = this.page.testSubj.locator('workflowStepConfigAddOptionalField');
+    this.addOptionalFieldButton = this.form.addOptionalFieldButton;
     this.fitViewButton = this.page.testSubj.locator('workflowCanvas-fit-view');
   }
 
@@ -248,14 +189,14 @@ export class WorkflowGraphAuthoringPage {
   }
 
   /**
-   * Opens the Actions menu to add the first fallback step of a step. The error port only exists while the step's
-   * "Continue on failure" is on and is revealed on hover, so the click is dispatched to it directly.
+   * Opens the Actions menu to add the first fallback step of a step. Any step type that supports error handling has
+   * the error port, until it has a fallback; it does not depend on "Continue on failure". The port is revealed while
+   * the node is hovered, so the node is hovered first and the port is then clicked as a user would.
    */
   async openAddFallbackStep(stepName: string): Promise<void> {
-    await this.page
-      .locator(`.react-flow__node[data-id="${graphNodeId(stepName)}"]`)
-      .getByTestId('workflowGraphPort-error')
-      .dispatchEvent('click');
+    const node = this.page.locator(`.react-flow__node[data-id="${graphNodeId(stepName)}"]`);
+    await node.hover();
+    await node.getByTestId('workflowGraphPort-error').click();
   }
 
   /** Opens the Actions menu to add the first step inside an empty section. */
@@ -309,7 +250,7 @@ export class WorkflowGraphAuthoringPage {
 
   /** Locator for a step config field by its YAML path (e.g. `with.index`). */
   stepField(fieldPath: string): Locator {
-    return this.page.testSubj.locator(`workflowStepConfigField-${fieldPath}`);
+    return this.form.stepField(fieldPath);
   }
 
   /**
@@ -319,7 +260,7 @@ export class WorkflowGraphAuthoringPage {
    */
   async setStepFieldValue(fieldPath: string, value: YamlValue): Promise<void> {
     await this.stepField(fieldPath).waitFor();
-    if (!(await this.writeValue(fieldPath, value))) {
+    if (!(await this.form.writeValue(fieldPath, value))) {
       throw new Error(`the step form has no control for "${fieldPath}"`);
     }
   }
@@ -392,337 +333,6 @@ export class WorkflowGraphAuthoringPage {
     return true;
   }
 
-  /** Clicks the panel's subtitle, which is where a field is left: Tab is swallowed by the editors, Escape closes the panel. */
-  async leaveField(): Promise<void> {
-    await this.page.testSubj.click(STEP_PANEL_SUBTITLE);
-  }
-
-  /**
-   * Replaces the content of the focused code editor with `text`. The text goes in as a dispatched paste: typing a
-   * `{{` opens the reference picker, and `keyboard.insertText` is truncated by the editor's hidden textarea.
-   */
-  private async pasteIntoFocusedEditor(text: string): Promise<void> {
-    // A field in read mode becomes an editor after the click; selecting before it has focus would select nothing,
-    // and the paste would be added to the old content instead of replacing it.
-    await this.page.waitForFunction(() => !!document.activeElement?.closest('.monaco-editor'));
-    // Control, not Meta: on macOS the editor does not take Meta+A from the browser's automation, and it does take Control+A.
-    await this.page.keyboard.press('Control+A');
-    await this.page.evaluate((value) => {
-      const data = new DataTransfer();
-      data.setData('text/plain', value);
-      document.activeElement?.dispatchEvent(
-        new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
-      );
-    }, text);
-  }
-
-  /** Replaces the text of an input. A test id can sit on a wrapper around the input, so the input inside is filled. */
-  private async fillInput(field: Locator, text: string): Promise<void> {
-    const isInput = await field.evaluate((el) => ['INPUT', 'TEXTAREA'].includes(el.tagName));
-    const input = isInput ? field : field.locator('input, textarea');
-    await input.fill(text);
-    // Some of these fields keep their value until they lose focus.
-    await input.evaluate((el) => (el as HTMLElement).blur());
-  }
-
-  private async describeControl(fieldPath: string): Promise<StepControlDescription | null> {
-    return this.page.evaluate((id) => {
-      const subject = (suffix: string) =>
-        document.querySelector(`[data-test-subj="workflowStepConfigField-${id}${suffix}"]`);
-      const el = subject('');
-      if (!el) return null;
-      return {
-        tag: el.tagName,
-        role: el.getAttribute('role'),
-        mode: el.getAttribute('data-mode'),
-        language: el.getAttribute('data-language'),
-        inputType: el.getAttribute('type'),
-        tags: !!el.querySelector('[data-test-subj="comboBoxSearchInput"]'),
-        singleCombo: !!el.querySelector('.euiComboBox__inputWrap--plainText'),
-        keyValue: !!subject('-add'),
-        sourceToggle: !!subject('-source'),
-        hasExpand: !!el
-          .closest('.workflowStepConfigFieldRow')
-          ?.querySelector('[data-test-subj="workflowStepConfigDataReferenceExpand"]'),
-      };
-    }, fieldPath);
-  }
-
-  /** Adds an optional field through "Add optional". Returns false when the form has no such optional field. */
-  private async revealOptionalField(fieldPath: string): Promise<boolean> {
-    if (!(await this.addOptionalFieldButton.isVisible())) return false;
-    await this.addOptionalFieldButton.click();
-    const option = this.page.testSubj.locator(`workflowStepConfigAddOptionalOption-${fieldPath}`);
-    try {
-      await option.waitFor({ state: 'visible', timeout: OPTIONAL_MENU_TIMEOUT });
-    } catch {
-      await this.page.keyboard.press('Escape');
-      return false;
-    }
-    await option.click();
-    try {
-      await this.stepField(fieldPath).waitFor({ timeout: OPTIONAL_MENU_TIMEOUT });
-    } catch {
-      return false;
-    }
-    return true;
-  }
-
-  /**
-   * Writes `value` into the form control at `fieldPath`, whatever kind of control it is. Returns false when the
-   * form has no control for it. A failure to drive a control that is there is thrown.
-   */
-  async writeValue(fieldPath: string, value: YamlValue): Promise<boolean> {
-    let description = await this.describeControl(fieldPath);
-    if (!description && !(await this.revealOptionalField(fieldPath))) return false;
-    description = description ?? (await this.describeControl(fieldPath));
-    if (!description) return false;
-    const kind = classifyControl(description);
-    // Controls with a Fixed | Data switch take a whole reference from the data picker.
-    if (description.sourceToggle && isWholeReference(value) && kind !== 'text' && kind !== 'json') {
-      if (hasFilter(value)) await this.writeTypedReference(fieldPath, value);
-      else await this.writeWholeReference(fieldPath, value);
-      return true;
-    }
-    switch (kind) {
-      case 'keyvalue':
-        if (!isObject(value)) throw new Error('key/value rows need an object');
-        await this.writeKeyValue(fieldPath, value);
-        break;
-      case 'json':
-        await this.writeText(fieldPath, JSON.stringify(value), description);
-        break;
-      case 'text':
-      case 'text-input':
-        await this.writeText(
-          fieldPath,
-          typeof value === 'string' ? value : JSON.stringify(value),
-          description
-        );
-        break;
-      case 'esql':
-        await this.stepField(fieldPath).click();
-        await this.pasteIntoFocusedEditor(String(value));
-        await this.leaveField();
-        break;
-      case 'switch':
-        await this.writeSwitch(fieldPath, value === true);
-        break;
-      case 'number':
-        await this.fillInput(this.stepField(fieldPath), String(value));
-        await this.leaveField();
-        break;
-      case 'tags':
-        await this.writeTags(fieldPath, value);
-        break;
-      case 'dropdown':
-        await this.writeDropdown(fieldPath, String(value));
-        break;
-    }
-    return true;
-  }
-
-  /** Pastes `text` into the editor of the expanded field (the sub-flyout), then goes back. */
-  private async writeInSubFlyout(text: string): Promise<void> {
-    await this.page.testSubj
-      .locator('workflowFieldEditorSubFlyoutEditorPane')
-      .locator('.monaco-editor')
-      .click();
-    await this.pasteIntoFocusedEditor(text);
-    await this.page.testSubj.click('workflowFieldEditorSubFlyoutBack');
-  }
-
-  private async writeText(
-    fieldPath: string,
-    text: string,
-    description: StepControlDescription,
-    forceExpand = false
-  ): Promise<void> {
-    const field = this.stepField(fieldPath);
-    if ((text.includes('\n') || forceExpand) && description.hasExpand) {
-      await this.page
-        .locator('.workflowStepConfigFieldRow')
-        .filter({ has: field })
-        .getByTestId('workflowStepConfigDataReferenceExpand')
-        .click();
-      await this.writeInSubFlyout(text);
-      return;
-    }
-    await field.click();
-    if (description.tag === 'INPUT' || description.tag === 'TEXTAREA') {
-      await this.fillInput(field, text);
-    } else {
-      await this.pasteIntoFocusedEditor(text.replace(/\n/g, ' '));
-    }
-    await this.leaveField();
-  }
-
-  private async writeSwitch(fieldPath: string, wanted: boolean): Promise<void> {
-    const field = this.stepField(fieldPath);
-    if ((await field.getAttribute('aria-checked')) !== String(wanted)) await field.click();
-    await expect(field).toHaveAttribute('aria-checked', String(wanted));
-  }
-
-  private async isOptionListOpen(): Promise<boolean> {
-    return (await this.page.locator('[role="option"]:visible').count()) > 0;
-  }
-
-  private async writeDropdown(fieldPath: string, value: string): Promise<void> {
-    const field = this.stepField(fieldPath);
-    // Choosing a variant can already have set it (the `type` of a union), and its list does not offer the chosen option again.
-    const selected = await field.evaluate(
-      (el) =>
-        el.querySelector('input')?.value ||
-        (el.textContent ?? '').match(/Selected\. (.*?)\. Press Backspace/)?.[1]
-    );
-    if (selected === value) return;
-    // The list of the previous dropdown can still be open, and a click then only closes it. Escape closes a list,
-    // but with none open it closes the panel.
-    if (await this.isOptionListOpen()) await this.page.keyboard.press('Escape');
-    await field.click();
-    const option = this.page
-      .getByRole('option', { name: value, exact: true })
-      .or(this.page.getByRole('menuitem', { name: value, exact: true }));
-    try {
-      await option.waitFor({ state: 'visible', timeout: OPTIONAL_MENU_TIMEOUT });
-    } catch {
-      // A dropdown that takes any text (a connector id) has no row for a value it does not list: it is typed.
-      const search = field.getByTestId('comboBoxSearchInput');
-      if ((await search.count()) > 0) {
-        await search.fill(value);
-        await search.press('Enter');
-        const typed = await field.evaluate(
-          (el) => el.querySelector('input')?.value || el.textContent || ''
-        );
-        if (typed.includes(value)) return;
-      }
-      if (await this.isOptionListOpen()) await this.page.keyboard.press('Escape');
-      throw new Error(`no option "${value}"`);
-    }
-    await option.click();
-  }
-
-  private async writeTags(fieldPath: string, value: YamlValue): Promise<void> {
-    const input = this.stepField(fieldPath).getByTestId('comboBoxSearchInput');
-    for (const tag of [value].flat()) {
-      await input.fill(String(tag));
-      await input.press('Enter');
-    }
-  }
-
-  /** Rows of name / value. A value that is not text is written as JSON, which the cell takes as-is. */
-  private async writeKeyValue(fieldPath: string, rows: YamlObject): Promise<void> {
-    let index = 0;
-    for (const [key, value] of Object.entries(rows)) {
-      await this.stepField(`${fieldPath}-add`).click();
-      await this.stepField(`${fieldPath}-key-${index}`).pressSequentially(key);
-      const cell = this.stepField(`${fieldPath}-value-${index}`);
-      if ((await cell.getAttribute('data-mode')) === 'read') await cell.click();
-      await this.pasteIntoFocusedEditor(
-        typeof value === 'string' ? value.replace(/\n/g, ' ') : JSON.stringify(value)
-      );
-      await this.leaveField();
-      index += 1;
-    }
-  }
-
-  /** A whole `${{ x }}` in a field that has a Fixed | Data switch: switch to Data and pick that exact path. */
-  private async writeWholeReference(fieldPath: string, value: string): Promise<void> {
-    const wanted = toDottedPath(referenceExpression(value));
-    await this.stepField(`${fieldPath}-source-data`).click();
-    await this.stepField(`${fieldPath}-pick`).click();
-    const search = this.page.testSubj.locator('workflowDataReferenceSearch');
-    await search.fill(wanted);
-    const row = this.page.testSubj.locator(`workflowDataReferenceRow-${wanted}`);
-    try {
-      await row.waitFor({ state: 'visible', timeout: PICKER_TIMEOUT });
-    } catch {
-      // The picker only lists the fields an output declares. A deeper path under a step it does list is typed instead.
-      const prefix = wanted.split('.').slice(0, 2).join('.');
-      let hasPrefix = false;
-      if (prefix !== wanted) {
-        await search.fill(prefix);
-        const rows = this.page.locator(
-          `[data-test-subj="workflowDataReferenceRow-${prefix}"], [data-test-subj^="workflowDataReferenceRow-${prefix}."]`
-        );
-        hasPrefix = await expect(rows)
-          .not.toHaveCount(0, { timeout: PICKER_TIMEOUT })
-          .then(
-            () => true,
-            () => false
-          );
-      }
-      await this.page.keyboard.press('Escape');
-      if (hasPrefix) return this.writeTypedReference(fieldPath, value);
-      const offered = await this.page
-        .locator('[data-test-subj^="workflowDataReferenceRow-"]')
-        .evaluateAll((els) =>
-          els
-            .slice(0, 3)
-            .map((el) =>
-              el.getAttribute('data-test-subj')?.replace('workflowDataReferenceRow-', '')
-            )
-        );
-      throw new Error(
-        `the picker does not offer ${wanted}${
-          offered.length ? ` (it offers ${offered.join(', ')})` : ''
-        }`
-      );
-    }
-    await row.click();
-  }
-
-  /**
-   * A whole reference the data picker cannot pick (it has a filter, or goes deeper than the output the picker lists),
-   * so it goes in as text on the Fixed side: through the expanded editor where the control has one, typed as an entry
-   * in a list. A number, a yes/no and a dropdown have no editor on the Fixed side, but their Data box has an expand
-   * control that opens one, and a reference written there keeps its type.
-   */
-  private async writeTypedReference(fieldPath: string, value: string): Promise<void> {
-    await this.stepField(`${fieldPath}-source-fixed`).click();
-    const description = await this.describeControl(fieldPath);
-    if (!description) throw new Error('the control disappeared after switching to Fixed');
-    const kind = classifyControl(description);
-    if (kind === 'number' || kind === 'switch' || kind === 'dropdown') {
-      await this.stepField(`${fieldPath}-source-data`).click();
-      await this.stepField(`${fieldPath}-expand`).click();
-      await this.writeInSubFlyout(value);
-      return;
-    }
-    if (kind === 'json' && description.hasExpand) {
-      return this.writeText(fieldPath, JSON.stringify(value), description, true);
-    }
-    if (kind === 'tags') return this.writeTags(fieldPath, value);
-    throw new Error(
-      `the reference cannot be typed: the ${kind} control has no editor that takes it`
-    );
-  }
-
-  /** A `with` whose fields are alternative shapes (a "Fields" group): picks the shape that has the most of the given keys. */
-  async chooseVariantFor(withKeys: string[]): Promise<void> {
-    const variantIds = await this.stepField('with-variantGroup-variants')
-      .locator('button')
-      .evaluateAll((buttons) =>
-        buttons.map((button) => button.getAttribute('data-test-subj') ?? '')
-      );
-    const choose = async (variantId: string) => {
-      const button = this.page.testSubj.locator(variantId);
-      await button.click();
-      // The fields of the chosen shape are rendered in the same update that marks the button.
-      await expect(button).toHaveAttribute('aria-pressed', 'true');
-    };
-    let best = { score: -1, variantId: '' };
-    for (const variantId of variantIds) {
-      await choose(variantId);
-      let score = 0;
-      for (const key of withKeys) {
-        if ((await this.stepField(`with.${key}`).count()) > 0) score += 1;
-      }
-      if (score > best.score) best = { score, variantId };
-    }
-    if (variantIds.length > 0) await choose(best.variantId);
-  }
-
   /**
    * Opens the Advanced accordion if it is closed. The controls inside are in the page, and have a box, while it is
    * closed, so the state is read from the accordion button. Returns false when the step has no such section.
@@ -763,18 +373,18 @@ export class WorkflowGraphAuthoringPage {
       await toggle('workflowStepConfigErrorRetry', true);
       const { 'max-attempts': attempts, delay } = onFailure.retry;
       if (attempts !== undefined) {
-        await this.fillInput(
+        await this.form.fillInput(
           this.page.testSubj.locator('workflowStepConfigErrorMaxAttempts'),
           String(attempts)
         );
       }
       if (delay !== undefined) {
-        await this.fillInput(
+        await this.form.fillInput(
           this.page.testSubj.locator('workflowStepConfigErrorDelay'),
           String(delay)
         );
       }
-      await this.leaveField();
+      await this.form.leaveField();
     }
     return problems;
   }
@@ -784,9 +394,9 @@ export class WorkflowGraphAuthoringPage {
     for (const [index, match] of matches.entries()) {
       const field = this.page.testSubj.locator(`workflowSwitchCaseMatch-${index}`);
       if ((await field.count()) === 0) await this.page.testSubj.click('workflowSwitchCaseAdd');
-      await this.fillInput(field, String(match));
+      await this.form.fillInput(field, String(match));
     }
-    await this.leaveField();
+    await this.form.leaveField();
   }
 
   /**
@@ -840,9 +450,9 @@ export class WorkflowGraphAuthoringPage {
     const { name, description, tags = [], consts = [] } = settings;
     await this.page.testSubj.click('workflowSettingsButton');
     await this.page.testSubj.locator('workflowSettingsFlyout').waitFor();
-    await this.fillInput(this.page.testSubj.locator('workflowSettingsNameInput'), name);
+    await this.form.fillInput(this.page.testSubj.locator('workflowSettingsNameInput'), name);
     if (description) {
-      await this.fillInput(
+      await this.form.fillInput(
         this.page.testSubj.locator('workflowSettingsDescriptionInput'),
         description
       );
@@ -860,15 +470,15 @@ export class WorkflowGraphAuthoringPage {
       const suffix = await this.newestRowSuffix('workflowSettingsConstName-');
       const last = (part: string) =>
         this.page.testSubj.locator(`workflowSettingsConst${part}-${suffix}`);
-      await this.fillInput(last('Name'), constName);
+      await this.form.fillInput(last('Name'), constName);
       const kind = Array.isArray(value)
         ? 'array'
         : value !== null && typeof value === 'object'
-        ? 'object'
-        : typeof value;
+          ? 'object'
+          : typeof value;
       if (kind !== 'string') await last('Type').selectOption(kind);
       // The value of every type is a text field; a boolean, number, array or object is written as its JSON.
-      await this.fillInput(
+      await this.form.fillInput(
         last('Value'),
         typeof value === 'string' ? value : JSON.stringify(value)
       );
@@ -911,21 +521,37 @@ export class WorkflowGraphAuthoringPage {
 
   async setTriggerEvery(every: string): Promise<void> {
     await this.setTriggerScheduleMode('interval');
-    await this.fillInput(this.page.testSubj.locator('workflowTriggerConfigPanelEvery'), every);
+    await this.form.fillInput(this.page.testSubj.locator('workflowTriggerConfigPanelEvery'), every);
   }
 
-  /** The Interval or the Date & time form of a scheduled trigger. The radio is covered by its label: the click goes to it. */
+  /** The Interval or the Date & time form of a scheduled trigger. */
   async setTriggerScheduleMode(mode: 'interval' | 'calendar'): Promise<void> {
-    await this.page.testSubj
-      .locator(`workflowTriggerConfigScheduleMode-${mode}`)
-      .dispatchEvent('click');
+    await this.page.testSubj.click(`workflowTriggerConfigScheduleMode-${mode}`);
   }
 
-  /** Presses a day chip only when it is not in the state wanted. */
-  private async setScheduleChip(testSubj: string, wanted: boolean): Promise<void> {
-    const chip = this.page.testSubj.locator(testSubj);
-    const pressed = (await chip.getAttribute('aria-pressed')) === 'true';
-    if (pressed !== wanted) await chip.click();
+  /**
+   * Presses the chips that are not in the state wanted. The states of all the chips are read at once: a monthly
+   * schedule has 31 of them, and only the ones that differ are clicked.
+   */
+  private async setScheduleChips(
+    testSubjPrefix: string,
+    chips: ReadonlyArray<string | number>,
+    wanted: ReadonlyArray<string | number>
+  ): Promise<void> {
+    const pressed = await this.page
+      .locator(`[data-test-subj^="${testSubjPrefix}"]`)
+      .evaluateAll((els) =>
+        els.map((el) => ({
+          id: el.getAttribute('data-test-subj'),
+          on: el.getAttribute('aria-pressed') === 'true',
+        }))
+      );
+    for (const chip of chips) {
+      const testSubj = `${testSubjPrefix}${chip}`;
+      const state = pressed.find(({ id }) => id === testSubj);
+      if (!state) throw new Error(`no chip ${testSubj}`);
+      if (state.on !== wanted.includes(chip)) await this.page.testSubj.click(testSubj);
+    }
   }
 
   /** A Date & time schedule: Repeat, Every, On (days, or days of the month), At and Time zone. */
@@ -933,21 +559,20 @@ export class WorkflowGraphAuthoringPage {
     const control = (part: string) =>
       this.page.testSubj.locator(`workflowTriggerConfigSchedule${part}`);
     await this.setTriggerScheduleMode('calendar');
-    await control(`Repeat-${schedule.repeat}`).dispatchEvent('click');
-    await this.fillInput(control('Count'), String(schedule.count));
+    await control(`Repeat-${schedule.repeat}`).click();
+    await this.form.fillInput(control('Count'), String(schedule.count));
     if (schedule.repeat === 'monthly') {
-      const wanted = schedule.monthDays ?? [];
-      for (let day = 1; day <= 31; day += 1) {
-        await this.setScheduleChip(
-          `workflowTriggerConfigScheduleMonthDay-${day}`,
-          wanted.includes(day)
-        );
-      }
+      await this.setScheduleChips(
+        'workflowTriggerConfigScheduleMonthDay-',
+        Array.from({ length: 31 }, (_, index) => index + 1),
+        schedule.monthDays ?? []
+      );
     } else {
-      const wanted = schedule.days ?? [];
-      for (const day of WEEKDAYS) {
-        await this.setScheduleChip(`workflowTriggerConfigScheduleDay-${day}`, wanted.includes(day));
-      }
+      await this.setScheduleChips(
+        'workflowTriggerConfigScheduleDay-',
+        WEEKDAYS,
+        schedule.days ?? []
+      );
     }
     await control('Time').fill(schedule.time);
     await control('Timezone').selectOption(schedule.tzid);
@@ -959,7 +584,7 @@ export class WorkflowGraphAuthoringPage {
     const suffix = await this.newestRowSuffix('workflowTriggerConfigInput-name-');
     const field = (part: string) =>
       this.page.testSubj.locator(`workflowTriggerConfigInput-${part}-${suffix}`);
-    await this.fillInput(field('name'), input.name);
+    await this.form.fillInput(field('name'), input.name);
     await field('type').selectOption(input.type === 'choice' ? 'string' : input.type);
     if (input.description)
       await field('description').fill(String(input.description).slice(0, 2000));
@@ -971,7 +596,7 @@ export class WorkflowGraphAuthoringPage {
     }
     if (input.default !== undefined) {
       await field('hasDefault').check();
-      await this.fillInput(
+      await this.form.fillInput(
         field('default'),
         typeof input.default === 'string' ? input.default : JSON.stringify(input.default)
       );

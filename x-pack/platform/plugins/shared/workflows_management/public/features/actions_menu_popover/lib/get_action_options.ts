@@ -10,6 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { getBuiltInStepDefinition, isDynamicConnector, StepCategory } from '@kbn/workflows';
 import type { WorkflowsExtensionsPublicPluginStart } from '@kbn/workflows-extensions/public';
 import { HardcodedIcons, ParallelIcon } from '@kbn/workflows-ui';
+import type { BuiltInTriggerOptionsConfig } from './build_trigger_options';
 import { buildBuiltInTriggerOptions, buildRegisteredTriggerOptions } from './build_trigger_options';
 import { getAllConnectors, getStepExposure, isDeprecatedStepType } from '../../../../common/schema';
 import { resolveCatalogDisplayName } from '../../../shared/utils/catalog_display_name';
@@ -129,12 +130,22 @@ function mergeNestedStepGroups(stepGroups: Record<StepCategory, ActionGroup>): v
   }
 }
 
+export interface ActionOptionsConfig extends BuiltInTriggerOptionsConfig {
+  /**
+   * Label the catalog entries with `resolveCatalogDisplayName` (a clean display name) instead of
+   * their raw summary or description. Set while the experimental features are on.
+   */
+  readonly useCatalogDisplayNames?: boolean;
+}
+
 export function getActionOptions(
   euiTheme: UseEuiTheme['euiTheme'],
-  workflowsExtensions: WorkflowsExtensionsPublicPluginStart
+  workflowsExtensions: WorkflowsExtensionsPublicPluginStart,
+  config: ActionOptionsConfig = {}
 ): ActionOptionData[] {
+  const { useCatalogDisplayNames = false, ...triggerOptionsConfig } = config;
   const connectors = getAllConnectors();
-  const builtInTriggerOptions = buildBuiltInTriggerOptions(euiTheme);
+  const builtInTriggerOptions = buildBuiltInTriggerOptions(euiTheme, triggerOptionsConfig);
   const registeredTriggerOptions = buildRegisteredTriggerOptions(
     triggerSchemas.getTriggerDefinitions(),
     euiTheme
@@ -305,6 +316,17 @@ export function getActionOptions(
         iconColor: euiTheme.colors.textAccentSecondary,
       },
       {
+        id: 'loop.break',
+        label: i18n.translate('workflows.actionsMenu.loopBreak', {
+          defaultMessage: 'Break',
+        }),
+        description: i18n.translate('workflows.actionsMenu.loopBreakDescription', {
+          defaultMessage: 'Stop the loop and move on to the step after it',
+        }),
+        iconType: 'controls',
+        iconColor: euiTheme.colors.textAccentSecondary,
+      },
+      {
         id: 'loop.continue',
         label: i18n.translate('workflows.actionsMenu.loopContinue', {
           defaultMessage: 'Continue',
@@ -417,11 +439,13 @@ export function getActionOptions(
       } else if (connector.type.startsWith('elasticsearch.')) {
         elasticSearchGroup.options.push({
           id: connector.type,
-          label: resolveCatalogDisplayName({
-            type: connector.type,
-            summary: connector.summary,
-            description: stripHtml(connector.description),
-          }),
+          label: useCatalogDisplayNames
+            ? resolveCatalogDisplayName({
+                type: connector.type,
+                summary: connector.summary,
+                description: stripHtml(connector.description),
+              })
+            : connector.summary || connector.description || connector.type,
           description: firstSentence(stripHtml(connector.description)) || connector.type,
           iconType: 'logoElasticsearch',
           stability: connector.stability,
@@ -429,11 +453,13 @@ export function getActionOptions(
       } else if (connector.type.startsWith('kibana.')) {
         kibanaGroup.options.push({
           id: connector.type,
-          label: resolveCatalogDisplayName({
-            type: connector.type,
-            summary: connector.summary,
-            description: stripHtml(connector.description),
-          }),
+          label: useCatalogDisplayNames
+            ? resolveCatalogDisplayName({
+                type: connector.type,
+                summary: connector.summary,
+                description: stripHtml(connector.description),
+              })
+            : connector.summary || connector.description || connector.type,
           description: firstSentence(stripHtml(connector.description)) || connector.type,
           iconType: 'logoKibana',
           stability: connector.stability,
@@ -468,11 +494,13 @@ export function getActionOptions(
         if (isActionGroup(groupOption)) {
           groupOption.options.push({
             id: connector.type,
-            label: resolveCatalogDisplayName({
-              type: connector.type,
-              summary: connector.summary,
-              displayName: connector.displayName,
-            }),
+            label: useCatalogDisplayNames
+              ? resolveCatalogDisplayName({
+                  type: connector.type,
+                  summary: connector.summary,
+                  displayName: connector.displayName,
+                })
+              : connector.summary || connector.displayName,
             description: connector.type,
             connectorType: connector.actionTypeId,
             instancesLabel: getInstancesLabel(connector.instances?.length),

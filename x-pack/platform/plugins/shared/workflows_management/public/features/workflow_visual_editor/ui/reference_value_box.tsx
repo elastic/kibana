@@ -5,20 +5,15 @@
  * 2.0.
  */
 
-import {
-  EuiButtonEmpty,
-  EuiButtonIcon,
-  EuiText,
-  EuiToolTip,
-  useEuiFontSize,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiButtonEmpty, EuiButtonIcon, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useStableCallback } from '@kbn/react-hooks';
 import { isReferenceValue } from '@kbn/workflows-yaml';
 import { DataReferencePicker } from './data_reference_picker';
+import { ReferenceCapableField } from './reference_capable_field';
 import { ReferenceChip } from './reference_chip';
+import { ReferenceTextInput } from './reference_text_input';
 import {
   clearActiveDataReferenceInsertTarget,
   setActiveDataReferenceInsertTarget,
@@ -28,6 +23,7 @@ import {
   formatDataReferenceToken,
   formatValueReferenceToken,
 } from '../lib/build_data_reference_catalog';
+import { scanReferenceSpans } from '../lib/reference_grammar';
 import type { ReferenceForm } from '../lib/reference_value';
 import {
   isContainerReference,
@@ -35,10 +31,15 @@ import {
   parseWholeReference,
 } from '../lib/reference_value';
 
+/** A whole reference, or text with a reference in it (a trailing space, surrounding text). */
+const containsReference = (value: unknown): boolean =>
+  isReferenceValue(value) || (typeof value === 'string' && scanReferenceSpans(value).length > 0);
+
 /**
  * The "Data" side of a Fixed | Data switch: one box holding a single reference chip that
  * stands for the whole value. `form` is what a pick writes (`text` → `{{ }}`, `value` →
  * `${{ }}`); a text-form reference in a value-form field is flagged and can be fixed in one click.
+ * A value with text around its reference is not one chip: it is a text input, as in a text field.
  */
 export function ReferenceValueBox({
   catalog,
@@ -70,13 +71,15 @@ export function ReferenceValueBox({
   readonly 'data-test-subj': string;
 }) {
   const { euiTheme } = useEuiTheme();
-  const { fontSize } = useEuiFontSize('xs');
   const [isOpen, setIsOpen] = useState(false);
+  // Set by the first edit of the text input, until it is left: whatever is typed meanwhile (a
+  // reference with its closing braces deleted, or only one reference left) keeps the editor.
+  const [isTyping, setIsTyping] = useState(false);
   const pickButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const whole = parseWholeReference(value);
   // A typed value kept while the switch sits on Data is not a reference, so it isn't shown here.
-  const hasValue = isReferenceValue(value);
+  const hasValue = containsReference(value);
   const typeLabel = whole ? lookupReferenceTypeLabel(catalog, whole.expression) : undefined;
   const needsKeepType =
     whole?.form === 'text' &&
@@ -118,19 +121,32 @@ export function ReferenceValueBox({
     values: { field: ariaLabel },
   });
 
+  const clearButton = (
+    <EuiToolTip content={clearLabel} disableScreenReaderOutput>
+      <EuiButtonIcon
+        iconType="cross"
+        size="xs"
+        color="text"
+        aria-label={clearLabel}
+        onClick={() => onChange(undefined)}
+        data-test-subj={`${dataTestSubj}-clear`}
+      />
+    </EuiToolTip>
+  );
+
   const chipHint = !whole
     ? undefined
     : needsKeepType
-    ? i18n.translate('workflows.stepConfigPanel.referenceBox.textFormHint', {
-        defaultMessage: 'Written as text, so this becomes a string',
-      })
-    : whole.form === 'value'
-    ? i18n.translate('workflows.stepConfigPanel.referenceBox.valueFormHint', {
-        defaultMessage: 'Written as a value, so it keeps its type',
-      })
-    : i18n.translate('workflows.stepConfigPanel.referenceBox.textHint', {
-        defaultMessage: 'Written as text',
-      });
+      ? i18n.translate('workflows.stepConfigPanel.referenceBox.textFormHint', {
+          defaultMessage: 'Written as text, so this becomes a string',
+        })
+      : whole.form === 'value'
+        ? i18n.translate('workflows.stepConfigPanel.referenceBox.valueFormHint', {
+            defaultMessage: 'Written as a value, so it keeps its type',
+          })
+        : i18n.translate('workflows.stepConfigPanel.referenceBox.textHint', {
+            defaultMessage: 'Written as text',
+          });
 
   const content = whole ? (
     <ReferenceChip
@@ -141,27 +157,60 @@ export function ReferenceValueBox({
       onClick={() => setIsOpen(true)}
       data-test-subj={`${dataTestSubj}-chip`}
     />
-  ) : hasValue ? (
-    // A Liquid tag or another expression that isn't one whole reference: show it as typed.
-    <span
-      css={{
-        fontFamily: euiTheme.font.familyCode,
-        fontSize,
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
-      }}
-      data-test-subj={`${dataTestSubj}-expression`}
-    >
-      {String(value)}
-    </span>
   ) : (
-    <EuiText size="xs" color="subdued">
+    <EuiText size="s" color="subdued">
       {i18n.translate('workflows.stepConfigPanel.referenceBox.placeholder', {
         defaultMessage: 'Select data from an earlier step',
       })}
     </EuiText>
   );
+
+  // A Liquid tag, or text around a reference: a text input, with the controls of the box that make
+  // sense there. A pick from the picker or the tree goes where the caret is, as in any text field.
+  if (isTyping || (hasValue && !whole)) {
+    return (
+      <ReferenceCapableField
+        catalog={catalog}
+        value={typeof value === 'string' ? value : ''}
+        onChange={(next) => {
+          setIsTyping(true);
+          onChange(next === '' ? undefined : next);
+        }}
+        onExpand={onExpand}
+        openOnBrace
+        valueFormWhenWhole={form === 'value'}
+      >
+        {(bind) => (
+          <ReferenceTextInput
+            bind={{
+              ...bind,
+              appendControls: (
+                <>
+                  {hasValue ? (
+                    // Pressing it must not take the focus from the input: it would blur first.
+                    <span role="presentation" onMouseDown={(event) => event.preventDefault()}>
+                      {clearButton}
+                    </span>
+                  ) : null}
+                  {bind.appendControls}
+                </>
+              ),
+            }}
+            catalog={catalog}
+            ariaLabel={ariaLabel}
+            isInvalid={isInvalid}
+            onBlur={() => {
+              setIsTyping(false);
+              onBlur?.();
+            }}
+            onChange={bind.reportChange}
+            testSubj={dataTestSubj}
+            warnContainersInSentence={false}
+          />
+        )}
+      </ReferenceCapableField>
+    );
+  }
 
   const box = (
     <div
@@ -174,7 +223,7 @@ export function ReferenceValueBox({
         minBlockSize: euiTheme.size.xl,
         paddingInline: euiTheme.size.s,
         boxSizing: 'border-box',
-        borderRadius: euiTheme.border.radius.small,
+        borderRadius: euiTheme.border.radius.control,
         border: `${euiTheme.border.width.thin} solid ${
           isInvalid ? euiTheme.colors.borderStrongDanger : euiTheme.colors.borderBasePlain
         }`,
@@ -186,18 +235,7 @@ export function ReferenceValueBox({
       <div css={{ flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center' }}>
         {content}
       </div>
-      {hasValue ? (
-        <EuiToolTip content={clearLabel} disableScreenReaderOutput>
-          <EuiButtonIcon
-            iconType="cross"
-            size="xs"
-            color="text"
-            aria-label={clearLabel}
-            onClick={() => onChange(undefined)}
-            data-test-subj={`${dataTestSubj}-clear`}
-          />
-        </EuiToolTip>
-      ) : null}
+      {hasValue ? clearButton : null}
       <EuiToolTip content={pickLabel} disableScreenReaderOutput>
         <EuiButtonIcon
           buttonRef={pickButtonRef}

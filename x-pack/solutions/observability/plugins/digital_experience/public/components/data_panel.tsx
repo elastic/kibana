@@ -48,7 +48,7 @@ export function DataPanel({
   actions?: ReactNode;
   isLoading: boolean;
   isEmpty: boolean;
-  emptyMessage?: string;
+  emptyMessage?: ReactNode;
   /** Links the empty state to the EDOT Browser docs, for data that depends on instrumentation. */
   showInstrumentationDocs?: boolean;
   'data-test-subj': string;
@@ -80,8 +80,8 @@ export function DataPanel({
 
   return (
     <EuiPanel hasBorder data-test-subj={dataTestSubj}>
-      <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexStart" responsive={false}>
-        <EuiFlexItem>
+      <EuiFlexGroup justifyContent="spaceBetween" alignItems="flexStart" responsive={false} wrap>
+        <EuiFlexItem css={{ minInlineSize: '12rem' }}>
           <EuiTitle size="xs">
             <h2>{title}</h2>
           </EuiTitle>

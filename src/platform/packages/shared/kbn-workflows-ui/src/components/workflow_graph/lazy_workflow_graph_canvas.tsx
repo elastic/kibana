@@ -51,7 +51,12 @@ const CanvasSkeleton = () => (
  * callout if the chunk fails to load.
  */
 export const WorkflowGraphCanvasWithoutProvider = (props: WorkflowGraphCanvasProps) => (
-  <GraphErrorBoundary resetKeys={[]}>
+  // The canvas' own boundary only wraps React Flow, so an error thrown by its hooks lands here.
+  // Reset on the same keys, so editing the workflow clears it, and report it the same way.
+  <GraphErrorBoundary
+    resetKeys={[props.workflow, props.transformed]}
+    onError={props.onLayoutFailed}
+  >
     <React.Suspense fallback={<CanvasSkeleton />}>
       <LazyWorkflowGraphCanvas {...props} />
     </React.Suspense>

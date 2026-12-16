@@ -47,7 +47,11 @@ describe('ES|QL validation integration suites', () => {
       }
 
       // Ignore syntax (parser) errors; only semantic client errors can be false positives vs ES.
-      const semanticErrors = result.errors.filter((error): error is ESQLMessage => 'text' in error);
+      // TODO: remove the unused LET exclusion with the client fix. Elasticsearch (#167550) only warns
+      // about an unused LET, while the client still reports an error.
+      const semanticErrors = result.errors.filter(
+        (error): error is ESQLMessage => 'text' in error && error.code !== 'namedSubqueryUnused'
+      );
       if (semanticErrors.length === 0) {
         return;
       }

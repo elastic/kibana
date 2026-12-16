@@ -77,6 +77,7 @@ const rebuildAndCheck = async (
     ...services,
     yaml: loadGraphRebuildFixtureYaml(key, connectorIds),
     name: `scout-rebuild-${key}`,
+    connectorIds: Object.values(connectorIds),
   });
   // The keys in a failure say where; the values say what, so they go with every run.
   await test.info().attach('graph-rebuild-result', {

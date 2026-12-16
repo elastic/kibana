@@ -15,8 +15,11 @@ import {
 import type { Logger } from '@kbn/logging';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import {
+  CHAT_ATTACHMENT_BINARIES_FILE_KIND,
   CHAT_ATTACHMENT_IMAGES_FILE_KIND,
+  MAX_BINARY_FILE_KIND_BYTES,
   MAX_IMAGE_BYTES,
+  SUPPORTED_BINARY_MIME_TYPES,
   SUPPORTED_IMAGE_MIME_TYPES,
 } from '@kbn/agent-builder-common/attachments';
 import { BehaviorSubject, distinctUntilChanged, type Subscription } from 'rxjs';
@@ -106,15 +109,12 @@ const getConversationPath = ({
   return search ? `${basePath}?${search}` : basePath;
 };
 
-export class AgentBuilderPlugin
-  implements
-    Plugin<
-      AgentBuilderPluginSetup,
-      AgentBuilderPluginStart,
-      AgentBuilderSetupDependencies,
-      AgentBuilderStartDependencies
-    >
-{
+export class AgentBuilderPlugin implements Plugin<
+  AgentBuilderPluginSetup,
+  AgentBuilderPluginStart,
+  AgentBuilderSetupDependencies,
+  AgentBuilderStartDependencies
+> {
   logger: Logger;
   private conversationActiveConfig: EmbeddableConversationProps = {};
   private internalServices?: AgentBuilderInternalService;
@@ -159,6 +159,12 @@ export class AgentBuilderPlugin
       maxSizeBytes: MAX_IMAGE_BYTES,
     });
 
+    deps.files.registerFileKind({
+      id: CHAT_ATTACHMENT_BINARIES_FILE_KIND,
+      allowedMimeTypes: [...SUPPORTED_BINARY_MIME_TYPES],
+      maxSizeBytes: MAX_BINARY_FILE_KIND_BYTES,
+    });
+
     registerApp({
       core,
       getServices: () => {
@@ -201,6 +207,9 @@ export class AgentBuilderPlugin
 
     const filesClient = startDependencies.files.filesClientFactory.asScoped(
       CHAT_ATTACHMENT_IMAGES_FILE_KIND
+    );
+    const binaryFilesClient = startDependencies.files.filesClientFactory.asScoped(
+      CHAT_ATTACHMENT_BINARIES_FILE_KIND
     );
 
     const agentService = new AgentService({ http });
@@ -277,9 +286,8 @@ export class AgentBuilderPlugin
       onConversationUpdated,
       trailingActions,
     }: OpenConversationDetailsOptions): Promise<() => void> => {
-      const { openConversationDetailsFlyout } = await import(
-        './flyout/open_conversation_details_flyout'
-      );
+      const { openConversationDetailsFlyout } =
+        await import('./flyout/open_conversation_details_flyout');
       return openConversationDetailsFlyout({
         core,
         conversationsService,
@@ -293,6 +301,7 @@ export class AgentBuilderPlugin
 
     const internalServices: AgentBuilderInternalService = {
       filesClient,
+      binaryFilesClient,
       agentService,
       attachmentsService,
       renderersService,
@@ -325,9 +334,8 @@ export class AgentBuilderPlugin
     setSidebarServices(core, internalServices);
 
     const LazyConfiguredEmbeddableConversation = React.lazy(async () => {
-      const { createEmbeddableConversation } = await import(
-        './embeddable/create_embeddable_conversation'
-      );
+      const { createEmbeddableConversation } =
+        await import('./embeddable/create_embeddable_conversation');
 
       return {
         default: createEmbeddableConversation({
@@ -352,9 +360,8 @@ export class AgentBuilderPlugin
     );
 
     const LazyConfiguredEmbeddableConversationInput = React.lazy(async () => {
-      const { createEmbeddableConversationInput } = await import(
-        './embeddable/create_embeddable_conversation_input'
-      );
+      const { createEmbeddableConversationInput } =
+        await import('./embeddable/create_embeddable_conversation_input');
 
       return {
         default: createEmbeddableConversationInput({

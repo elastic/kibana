@@ -18,6 +18,7 @@ import {
   getStepFragment,
   getStepSourceRange,
   getTriggerFragment,
+  getTriggerSourceRange,
   insertStepAfterName,
   insertStepIntoBranch,
   prependStep,
@@ -47,6 +48,46 @@ const failureOf = (result: MutationResult): MutationError => {
   if (result.success) throw new Error('expected the mutation to fail');
   return result.error;
 };
+
+const BASE_WITH_COMMENTS = `name: demo
+steps:
+  # the first step
+  - name: first
+    type: console
+
+  # the second step
+  - name: second
+    type: console
+    with:
+      message: hi # keep
+`;
+
+const LIBRARY_LIKE = `name: demo
+description: >
+  A folded
+  description
+tags: [a, b]
+triggers:
+  - type: manual
+steps:
+  # first
+  - name: first
+    type: console
+    with:
+      message: >
+        one
+        two
+
+  # branching
+  - name: branching
+    type: if
+    condition: "{{ true }}"
+    steps:
+      - name: inner
+        type: console
+  - name: last
+    type: console
+`;
 
 describe('yaml_mutations', () => {
   describe('appendTrigger / deleteTrigger', () => {
@@ -162,6 +203,71 @@ describe('yaml_mutations', () => {
       const r = replaceStepFragment(BASE, 'first', fragment);
       expect(r.yaml).toContain('x-custom: 1 # unknown');
       expect(r.yaml).toContain('"{{ a | json }}"');
+    });
+
+    it('returns undefined, as for a missing step, when the step aliases an anchor defined elsewhere', () => {
+      const workflow = [
+        'name: demo',
+        'consts:',
+        '  headers: &hdr',
+        '    accept: json',
+        'steps:',
+        '  - name: call',
+        '    type: http',
+        '    with:',
+        '      headers: *hdr',
+        '',
+      ].join('\n');
+
+      expect(() => getStepFragment(workflow, 'call')).not.toThrow();
+      expect(getStepFragment(workflow, 'call')).toBeUndefined();
+    });
+
+    it('still extracts a step whose anchor and alias are both inside it', () => {
+      const workflow = [
+        'name: demo',
+        'steps:',
+        '  - name: call',
+        '    type: http',
+        '    with:',
+        '      headers: &hdr',
+        '        accept: json',
+        '      other: *hdr',
+        '',
+      ].join('\n');
+
+      const fragment = getStepFragment(workflow, 'call');
+
+      expect(fragment).toContain('&hdr');
+      expect(fragment).toContain('*hdr');
+    });
+  });
+
+  describe('getTriggerSourceRange', () => {
+    const WITH_TRIGGERS = `name: demo
+triggers:
+  - type: manual
+  - type: scheduled
+    with:
+      every: 5m
+steps:
+  - name: first
+    type: console
+`;
+
+    it('returns the range of a trigger by index, slicing to its own text', () => {
+      const first = getTriggerSourceRange(WITH_TRIGGERS, 0);
+      expect(first && WITH_TRIGGERS.slice(first[0], first[1])).toBe('type: manual\n');
+      const second = getTriggerSourceRange(WITH_TRIGGERS, 1);
+      expect(second && WITH_TRIGGERS.slice(second[0], second[1])).toBe(
+        'type: scheduled\n    with:\n      every: 5m\n'
+      );
+    });
+
+    it('returns undefined for an index with no trigger, or when there are none', () => {
+      expect(getTriggerSourceRange(WITH_TRIGGERS, 2)).toBeUndefined();
+      expect(getTriggerSourceRange(WITH_TRIGGERS, -1)).toBeUndefined();
+      expect(getTriggerSourceRange('name: demo\nsteps: []\n', 0)).toBeUndefined();
     });
   });
 
@@ -546,7 +652,7 @@ steps:
       });
 
       it('rejects a case index that is out of range, negative included', () => {
-        const slot = (index: number) => ({ kind: 'case', index, match: 'a' } as const);
+        const slot = (index: number) => ({ kind: 'case', index, match: 'a' }) as const;
         expect(failureOf(insertStepIntoBranch(workflow, FRAGMENT, 'route', slot(3)))).toEqual({
           code: 'case-not-found',
           index: 3,
@@ -723,6 +829,382 @@ steps:
       expect(r.success).toBe(true);
       expect(r.yaml).toMatch(/steps:\n\s+- /);
       expect(parse(r.yaml).steps).toEqual([{ name: 'b', type: 'console' }]);
+    });
+  });
+
+  describe('the file keeps the formatting it was written in', () => {
+    const UNINDENTED = `name: demo
+steps:
+- name: a
+  type: console
+  with:
+    tags: [x, y]
+    note: {k: v}
+- name: b
+  type: console
+`;
+
+    it('keeps list items at the key column when the file writes them that way', () => {
+      const r = insertStepAfterName(UNINDENTED, 'name: c\ntype: console\n', 'a');
+      expect(r.yaml).toBe(`name: demo
+steps:
+- name: a
+  type: console
+  with:
+    tags: [x, y]
+    note: {k: v}
+- name: c
+  type: console
+- name: b
+  type: console
+`);
+    });
+
+    it('keeps indented list items indented', () => {
+      const r = insertStepAfterName(BASE, 'name: c\ntype: console\n', 'first');
+      expect(r.yaml).toContain('steps:\n  - name: first');
+      expect(r.yaml).toContain('  - name: c\n    type: console\n  - name: second');
+    });
+
+    it('keeps flow collections without padding when the file has none', () => {
+      const r = deleteStepByName(UNINDENTED, 'b');
+      expect(r.yaml).toContain('tags: [x, y]');
+      expect(r.yaml).toContain('note: {k: v}');
+    });
+
+    it('keeps flow collections padded when the file pads them', () => {
+      const padded =
+        'name: demo\nsteps:\n  - name: a\n    type: console\n    with:\n      tags: [ x, y ]\n';
+      const r = appendTrigger(padded, 'type: manual\n');
+      expect(r.yaml).toContain('tags: [ x, y ]');
+    });
+
+    it('ignores template braces in strings when it looks for padding', () => {
+      const withTemplate = `name: demo
+steps:
+  - name: a
+    type: console
+    with:
+      message: "{{ inputs.name }}"
+      tags: [x, y]
+`;
+      const r = appendTrigger(withTemplate, 'type: manual\n');
+      expect(r.yaml).toContain('tags: [x, y]');
+    });
+
+    it('keeps CRLF line endings', () => {
+      const crlf = BASE.replace(/\n/g, '\r\n');
+      const r = insertStepAfterName(crlf, 'name: c\ntype: console\n', 'first');
+      expect(r.success).toBe(true);
+      expect(r.yaml.replace(/\r\n/g, '')).not.toContain('\n');
+      expect(r.yaml).toContain('- name: c\r\n');
+    });
+
+    it('does not introduce CR into an LF file', () => {
+      expect(insertStepAfterName(BASE, 'name: c\ntype: console\n', 'first').yaml).not.toContain(
+        '\r'
+      );
+    });
+  });
+
+  describe('fragment comments', () => {
+    const WITH_COMMENTS = `steps:
+  - name: a
+    type: console
+    # timeout: 30s
+
+  # about b
+  - name: b
+    type: console
+`;
+
+    it('a no-op replace keeps the comment after the last key, the leading comment and the blank line', () => {
+      const fragment = getStepFragment(WITH_COMMENTS, 'a');
+      expect(fragment).toBeDefined();
+      const r = replaceStepFragment(WITH_COMMENTS, 'a', fragment as string);
+      expect(r.yaml).toContain('# timeout: 30s');
+      expect(r.yaml).toContain('# about b');
+      expect(r.yaml).toContain('\n\n');
+    });
+
+    it('keeps a leading comment written on the fragment itself', () => {
+      const r = replaceStepFragment(
+        WITH_COMMENTS,
+        'b',
+        '# new leading\nname: b\ntype: console\n# trailing\n'
+      );
+      expect(r.yaml).toContain('# new leading');
+      expect(r.yaml).toContain('# trailing');
+    });
+  });
+
+  describe('a document that cannot be written back', () => {
+    // `b` reads the anchor `a` defines, so dropping `a` leaves an alias without an anchor.
+    const ANCHORED = `steps:
+  - name: a
+    type: http
+    with:
+      headers: &hdr
+        accept: json
+  - name: b
+    type: http
+    with:
+      headers: *hdr
+`;
+
+    it('deleteStepByName returns a typed failure instead of throwing', () => {
+      const r = deleteStepByName(ANCHORED, 'a');
+      expect(r.success).toBe(false);
+      expect(failureOf(r).code).toBe('yaml-serialize-error');
+      expect(r.yaml).toBe(ANCHORED);
+    });
+
+    it('replaceStepFragment returns a typed failure when the new fragment drops the anchor', () => {
+      const r = replaceStepFragment(ANCHORED, 'a', 'name: a\ntype: http\n');
+      expect(failureOf(r).code).toBe('yaml-serialize-error');
+      expect(r.yaml).toBe(ANCHORED);
+    });
+
+    it('getTriggerFragment returns undefined for a trigger that aliases an anchor outside it', () => {
+      const yaml = `defaults: &d
+  every: 5m
+triggers:
+  - type: scheduled
+    with: *d
+`;
+      expect(getTriggerFragment(yaml, 0)).toBeUndefined();
+    });
+  });
+
+  describe('getStepSourceRange with a trailing nested comment', () => {
+    const NESTED = `steps:
+  - name: search
+    type: x
+    with:
+      index: logs
+      # size: 10
+  - name: b
+    type: console
+`;
+
+    it('stops at the end of the last line instead of the next line indentation', () => {
+      const range = getStepSourceRange(NESTED, 'search');
+      expect(range).toBeDefined();
+      const [start, end] = range as readonly [number, number];
+      const text = NESTED.slice(start, end);
+      expect(text.endsWith('# size: 10\n')).toBe(true);
+    });
+
+    it('leaves the other steps ranges as they were', () => {
+      const [start, end] = getStepSourceRange(NESTED, 'b') as readonly [number, number];
+      expect(NESTED.slice(start, end)).toBe('name: b\n    type: console\n');
+    });
+  });
+
+  describe('only the changed lines are written back', () => {
+    const STEP = 'name: added\ntype: console\nwith:\n  message: added\n';
+    const linesOf = (text: string) => text.split('\n');
+    const written = (result: MutationResult): string => {
+      if (!result.success) throw new Error(`mutation failed: ${result.error.code}`);
+      return result.yaml;
+    };
+
+    it('keeps a list that is not indented under its key, and folded text, as written', () => {
+      const source = `name: demo
+description: >
+  A folded
+  description
+triggers:
+- type: manual
+steps:
+- name: first
+  type: console
+  with:
+    message: >
+      one
+      two
+- name: second
+  type: console
+`;
+      const result = written(insertStepAfterName(source, STEP, 'first'));
+      expect(result).toBe(`name: demo
+description: >
+  A folded
+  description
+triggers:
+- type: manual
+steps:
+- name: first
+  type: console
+  with:
+    message: >
+      one
+      two
+- name: added
+  type: console
+  with:
+    message: added
+- name: second
+  type: console
+`);
+    });
+
+    it('keeps flow collections elsewhere in the file as written', () => {
+      const source = `name: demo
+tags: [a, b]
+steps:
+  - name: first
+    type: console
+    with: {message: hi}
+`;
+      expect(
+        written(deleteStepByName(insertStepAfterName(source, STEP, 'first').yaml, 'added'))
+      ).toBe(source);
+      expect(written(insertStepAfterName(source, STEP, 'first'))).toContain('tags: [a, b]\n');
+      expect(written(insertStepAfterName(source, STEP, 'first'))).toContain(
+        'with: {message: hi}\n'
+      );
+    });
+
+    it('keeps the line endings of a CRLF file on every line', () => {
+      const source = 'name: demo\r\nsteps:\r\n  - name: first\r\n    type: console\r\n';
+      const result = written(insertStepAfterName(source, STEP, 'first'));
+      expect(result).toBe(
+        `${source}  - name: added\r\n    type: console\r\n    with:\r\n      message: added\r\n`
+      );
+    });
+
+    it('leaves the comments and blank lines around the other steps alone', () => {
+      const fragment = (getStepFragment(BASE_WITH_COMMENTS, 'first') ?? '').replace(
+        'type: console',
+        'type: wait'
+      );
+      const result = written(replaceStepFragment(BASE_WITH_COMMENTS, 'first', fragment));
+      expect(result).toBe(BASE_WITH_COMMENTS.replace('type: console\n\n', 'type: wait\n\n'));
+    });
+
+    describe.each([
+      ['insertStepAfterName', (yaml: string) => insertStepAfterName(yaml, STEP, 'first')],
+      ['prependStep', (yaml: string) => prependStep(yaml, STEP)],
+      [
+        'insertStepIntoBranch',
+        (yaml: string) => insertStepIntoBranch(yaml, STEP, 'branching', { kind: 'steps' }),
+      ],
+      ['appendTrigger', (yaml: string) => appendTrigger(yaml, 'type: manual\n')],
+    ])('%s', (_name, mutate) => {
+      it('adds lines and removes none', () => {
+        const result = written(mutate(LIBRARY_LIKE));
+        const before = linesOf(LIBRARY_LIKE);
+        const after = linesOf(result);
+        expect(after.length).toBeGreaterThan(before.length);
+        // Every line of the file is still there, in order: the change only added lines between them.
+        let at = 0;
+        for (const line of before) {
+          at = after.indexOf(line, at);
+          expect(at).not.toBe(-1);
+          at += 1;
+        }
+      });
+    });
+
+    it('saves a step unchanged without touching its comments or the next step', () => {
+      const source = `steps:
+  - name: a
+    type: console
+    # timeout: 30s
+
+  # about b
+  - name: b
+    type: console
+`;
+      const fragment = getStepFragment(source, 'a') ?? '';
+      expect(written(replaceStepFragment(source, 'a', fragment))).toBe(source);
+    });
+
+    it('writes a step whose only change is a comment', () => {
+      const source =
+        'steps:\n  - name: a\n    type: console\n    # timeout: 30s\n  - name: b\n    type: console\n';
+      const fragment = (getStepFragment(source, 'a') ?? '').replace('30s', '60s');
+      expect(written(replaceStepFragment(source, 'a', fragment))).toBe(
+        source.replace('30s', '60s')
+      );
+    });
+
+    it('gives back the file after an insert and a delete of the same step', () => {
+      const withStep = written(insertStepAfterName(LIBRARY_LIKE, STEP, 'first'));
+      expect(written(deleteStepByName(withStep, 'added'))).toBe(LIBRARY_LIKE);
+    });
+
+    it('changes only the lines of the step that is replaced or given a fallback', () => {
+      const replaced = written(
+        replaceStepFragment(LIBRARY_LIKE, 'first', 'name: first\ntype: wait\n')
+      );
+      expect(linesOf(replaced).filter((line) => !linesOf(LIBRARY_LIKE).includes(line))).toEqual([
+        '    type: wait',
+      ]);
+      const withFallback = written(
+        setStepFallback(LIBRARY_LIKE, 'first', 'name: recover\ntype: console\n')
+      );
+      expect(linesOf(withFallback).filter((line) => !linesOf(LIBRARY_LIKE).includes(line))).toEqual(
+        expect.arrayContaining(['    on-failure:', '      fallback:'])
+      );
+      expect(withFallback).toContain('tags: [a, b]\n');
+    });
+
+    it.each([
+      ['an empty list', 'name: demo\nsteps: []\n'],
+      ['a missing list', 'name: demo\n'],
+      ['a list in flow style', 'name: demo\nsteps: [{name: a, type: console}]\n'],
+    ])('writes the whole document for %s', (_name, source) => {
+      const result = written(prependStep(source, STEP));
+      expect(parse(result).steps.map((step: { name: string }) => step.name)).toEqual(
+        expect.arrayContaining(['added'])
+      );
+    });
+
+    it('writes the whole document when the last step or trigger goes with the key that held it', () => {
+      expect(
+        parse(written(deleteTrigger('name: demo\ntriggers:\n  - type: manual\nsteps: []\n', 0)))
+      ).toEqual({
+        name: 'demo',
+        steps: [],
+      });
+    });
+
+    it('writes the whole document when the edit would not give the mutated document back', () => {
+      // A step whose anchor another step reads goes away: no edit of the text can be right.
+      const source = 'steps:\n  - &s\n    name: a\n    type: console\n  - *s\n';
+      const result = deleteStepByName(source, 'a');
+      expect(result.success ? parse(result.yaml) : result.error.code).toBeDefined();
+    });
+
+    it('applies to a long workflow: the steps around the one that is changed keep every line', () => {
+      const steps = Array.from(
+        { length: 40 },
+        (_, i) => `  # step ${i}
+  - name: step_${i}
+    type: console
+    with:
+      message: >
+        text of
+        step ${i}
+`
+      ).join('\n');
+      const source = `name: long\ntags: [a, b]\nsteps:\n${steps}`;
+      const result = written(insertStepAfterName(source, STEP, 'step_17'));
+      expect(linesOf(result).length - linesOf(source).length).toBe(4);
+      expect(written(deleteStepByName(result, 'added'))).toBe(source);
+
+      const withFallback = written(
+        setStepFallback(source, 'step_17', 'name: recover\ntype: console\n')
+      );
+      const startOfStep = source.indexOf('  - name: step_17\n');
+      const endOfStep = source.indexOf('        step 17\n') + '        step 17\n'.length;
+      expect(withFallback.startsWith(source.slice(0, startOfStep))).toBe(true);
+      expect(withFallback.endsWith(source.slice(endOfStep))).toBe(true);
+      expect(parse(withFallback).steps[17]['on-failure']).toEqual({
+        fallback: [{ name: 'recover', type: 'console' }],
+      });
     });
   });
 

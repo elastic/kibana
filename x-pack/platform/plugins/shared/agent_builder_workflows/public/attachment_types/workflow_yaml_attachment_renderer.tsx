@@ -6,6 +6,7 @@
  */
 
 import { EuiPanel } from '@elastic/eui';
+import { css } from '@emotion/react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Subscription } from 'rxjs';
 import { combineLatest } from 'rxjs';
@@ -19,10 +20,10 @@ import type { ApplicationStart, CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { KibanaContextProvider, useKibana } from '@kbn/kibana-react-plugin/public';
 import {
-  preloadWorkflowGraphCanvas,
   useWorkflowsApi,
   useWorkflowsCapabilities,
   type WorkflowApi,
+  WorkflowPreview,
   type WorkflowsUiServices,
   WorkflowsUiServicesProvider,
 } from '@kbn/workflows-ui';
@@ -30,7 +31,9 @@ import type { QueryClient } from '@kbn/react-query';
 import { PLUGIN_ID as WORKFLOW_PLUGIN_ID } from '@kbn/workflows-management-plugin/common';
 import type { WorkflowsBaseTelemetry } from '@kbn/workflows-management-plugin/public';
 import { WorkflowInfoStripe } from './workflow_info_stripe';
-import { WorkflowYamlCanvasPreview } from './workflow_yaml_canvas_preview';
+
+// Keeps the canvas usable when the side panel is short.
+const canvasPreviewStyles = css({ minHeight: 400 });
 
 interface WorkflowYamlData {
   yaml: string;
@@ -327,20 +330,13 @@ const WorkflowYamlCanvasContent: React.FC<{
     labels,
   ]);
 
-  return <WorkflowYamlCanvasPreview yaml={attachment.data.yaml} showGraph />;
-};
-
-/**
- * The inline card shows up before the user opens Preview. Fetch the canvas chunk meanwhile, so
- * Preview opens without a wait and the canvas is not downloaded on pages that never show a workflow.
- */
-const WorkflowInlineCard = ({ yaml }: { yaml: string }) => {
-  useEffect(() => {
-    preloadWorkflowGraphCanvas().catch(() => {
-      // Harmless: the canvas requests its chunk again when Preview renders it.
-    });
-  }, []);
-  return <WorkflowInfoStripe yaml={yaml} showTitle />;
+  return (
+    <WorkflowPreview
+      yaml={attachment.data.yaml}
+      css={canvasPreviewStyles}
+      data-test-subj="workflowYamlCanvasPreview"
+    />
+  );
 };
 
 export const createWorkflowYamlAttachmentUiDefinition = ({
@@ -423,7 +419,7 @@ export const createWorkflowYamlAttachmentUiDefinition = ({
     renderInlineContent: ({ attachment }) => (
       <EuiPanel paddingSize="m" hasShadow={false} hasBorder={false}>
         <WorkflowsUiServicesProvider services={workflowsUiServices}>
-          <WorkflowInlineCard yaml={attachment.data.yaml} />
+          <WorkflowInfoStripe yaml={attachment.data.yaml} showTitle />
         </WorkflowsUiServicesProvider>
       </EuiPanel>
     ),

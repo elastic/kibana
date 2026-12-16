@@ -306,8 +306,8 @@ function VerticalDivider({
         height: fullBar
           ? `calc(100% + ${euiTheme.size.s} * 2)`
           : fullHeight
-          ? '100%'
-          : euiTheme.size.xl,
+            ? '100%'
+            : euiTheme.size.xl,
         marginBlock: fullBar ? `-${euiTheme.size.s}` : 0,
         marginInline: fullBar ? 0 : euiTheme.size.s,
         background: euiTheme.colors.borderBaseSubdued,
@@ -350,17 +350,24 @@ export function WorkflowDetailBottomBar({
   const isInitialPhaseRef = useRef(true);
   const collapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const hasFocusWithin = useCallback(
+    () => containerRef.current?.contains(document.activeElement) ?? false,
+    []
+  );
+
   useEffect(() => {
     if (disableAutoCollapse) return undefined;
     const timer = setTimeout(() => {
       isInitialPhaseRef.current = false;
+      // A focused control would turn invisible; the blur handler collapses once focus leaves.
+      if (hasFocusWithin()) return;
       setIsExpanded(false);
     }, 5000);
     return () => {
       clearTimeout(timer);
       if (collapseTimerRef.current) clearTimeout(collapseTimerRef.current);
     };
-  }, [disableAutoCollapse]);
+  }, [disableAutoCollapse, hasFocusWithin]);
 
   // If the user flips the "Hide controls menu" setting OFF while the bar is
   // collapsed, snap it back to expanded immediately and cancel any pending
@@ -379,9 +386,10 @@ export function WorkflowDetailBottomBar({
   const handleExpandedMouseLeave = useCallback(() => {
     if (disableAutoCollapse) return;
     if (isInitialPhaseRef.current) return;
+    if (hasFocusWithin()) return;
     if (collapseTimerRef.current) clearTimeout(collapseTimerRef.current);
     collapseTimerRef.current = setTimeout(() => setIsExpanded(false), 600);
-  }, [disableAutoCollapse]);
+  }, [disableAutoCollapse, hasFocusWithin]);
 
   // Focus moving between the pill, the bar and its popovers must not collapse
   // it: only a blur that lands outside the bar arms the deferred collapse.
@@ -541,7 +549,7 @@ export function WorkflowDetailBottomBar({
 
             {testWorkflowButton ? (
               <EuiFlexItem grow={false}>
-                {compact ? testWorkflowButtonCompact ?? testWorkflowButton : testWorkflowButton}
+                {compact ? (testWorkflowButtonCompact ?? testWorkflowButton) : testWorkflowButton}
               </EuiFlexItem>
             ) : null}
           </EuiFlexGroup>

@@ -18,7 +18,7 @@ import {
 } from '@elastic/eui';
 import { keyframes } from '@emotion/react';
 import { MiniMap, useReactFlow } from '@xyflow/react';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 
 /** Subtle entrance when navigation chrome appears after the creation state. */
@@ -136,6 +136,20 @@ export function CanvasMinimap({
   const floatingShadow = useEuiShadow('m', { border: 'none' });
   const [isExpanded, setIsExpanded] = useState(true);
 
+  // Expanding and collapsing render different trees, so the focused toggle unmounts. Hand focus
+  // to the toggle that replaces it so keyboard users can reverse the action.
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
+  const restoreFocusRef = useRef(false);
+  const setExpandedKeepingFocus = (next: boolean) => {
+    restoreFocusRef.current = true;
+    setIsExpanded(next);
+  };
+  useEffect(() => {
+    if (!restoreFocusRef.current) return;
+    restoreFocusRef.current = false;
+    toggleRef.current?.focus();
+  }, [isExpanded]);
+
   const collapseLabel = i18n.translate('workflowsUi.graph.collapseMinimapAriaLabel', {
     defaultMessage: 'Collapse minimap',
   });
@@ -171,7 +185,8 @@ export function CanvasMinimap({
               iconType="map"
               aria-label={expandLabel}
               color="text"
-              onClick={() => setIsExpanded(true)}
+              buttonRef={toggleRef}
+              onClick={() => setExpandedKeepingFocus(true)}
               data-test-subj="workflowCanvas-expand-minimap"
             />
           </EuiToolTip>
@@ -195,7 +210,8 @@ export function CanvasMinimap({
             aria-label={collapseLabel}
             color="text"
             size="xs"
-            onClick={() => setIsExpanded(false)}
+            buttonRef={toggleRef}
+            onClick={() => setExpandedKeepingFocus(false)}
             data-test-subj="workflowCanvas-collapse-minimap"
           />
         </EuiToolTip>

@@ -6,7 +6,16 @@
  */
 
 import isEqual from 'lodash/isEqual';
-import { type Document, isMap, isNode, isSeq, parseDocument, type YAMLSeq } from 'yaml';
+import {
+  type Document,
+  isCollection,
+  isMap,
+  isNode,
+  isScalar,
+  isSeq,
+  parseDocument,
+  type YAMLSeq,
+} from 'yaml';
 import { isRecord } from '@kbn/workflows-yaml';
 import type { StepFormField } from './step_form_schema';
 import { isEmptyFieldValue } from './step_form_schema';
@@ -60,6 +69,24 @@ const syncSequence = (doc: Document, seq: YAMLSeq, next: readonly unknown[]): vo
 };
 
 /**
+ * Makes the ancestors of `path` collections the write can go through. An empty ancestor (`with:`)
+ * becomes a mapping, as a missing one would. Returns false when one holds a scalar, such as the
+ * whole-input reference `with: "${{ inputs.request }}"`, which a key cannot be written into.
+ */
+const prepareAncestors = (doc: Document, path: readonly string[]): boolean => {
+  for (let depth = 1; depth < path.length; depth++) {
+    const ancestorPath = path.slice(0, depth);
+    const ancestor = doc.getIn(ancestorPath, true);
+    if (isScalar(ancestor) && ancestor.value === null) {
+      doc.setIn(ancestorPath, doc.createNode({}));
+    } else if (ancestor !== undefined && !isCollection(ancestor)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/**
  * Writes one form-owned key back into the fragment. Only that key changes —
  * comments, unknown keys and Liquid expressions elsewhere are untouched.
  */
@@ -75,7 +102,14 @@ export const writeFragmentValue = (
   const path = [...field.path];
   // An empty string is the expression-mode sentinel for boolean/number fields —
   // don't delete it; keep the key so the UI stays in expression mode, unless the field opts out (`deleteWhenEmpty`).
-  if (isEmptyFieldValue(value) && (value !== '' || field.deleteWhenEmpty) && !field.required) {
+  // A JSON code field clears itself with `undefined`, so a `{}` or `[]` there was typed on purpose.
+  const isTypedEmptyJson = field.kind === 'code' && typeof value === 'object' && value !== null;
+  if (
+    isEmptyFieldValue(value) &&
+    !isTypedEmptyJson &&
+    (value !== '' || field.deleteWhenEmpty) &&
+    !field.required
+  ) {
     // Nothing to delete when the key — or an ancestor mapping like `with` —
     // is absent: unlike `setIn`, `deleteIn` throws on a missing intermediate
     // node instead of treating it as a no-op.
@@ -83,6 +117,7 @@ export const writeFragmentValue = (
       doc.deleteIn(path);
     }
   } else {
+    if (!prepareAncestors(doc, path)) return fragment;
     const current = doc.getIn(path, true);
     // An empty list has no items whose nodes are worth keeping, only its `[]` flow style, which
     // would drag every item written into it (and every step inserted under it later) into flow

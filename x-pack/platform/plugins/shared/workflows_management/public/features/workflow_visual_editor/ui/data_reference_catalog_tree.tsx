@@ -521,8 +521,8 @@ export function DataReferenceCatalogTree({
                 ? 'grabbing'
                 : 'grab'
               : insertable || expandable
-              ? 'pointer'
-              : 'default',
+                ? 'pointer'
+                : 'default',
           }}
         >
           {/* Indent before the disclosure so nested chevrons sit next to their icons. */}

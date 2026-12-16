@@ -10,6 +10,7 @@ import {
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiFormErrorText,
   EuiFormLabel,
   EuiText,
   EuiTitle,
@@ -34,7 +35,7 @@ import { ContainerInSentenceCallout } from './reference_container_callout';
 import { caretAfterChange, typedCharacter, useReferenceEditor } from './use_reference_editor';
 import type { DataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import { insertTokenAsJsonText } from '../lib/reference_tokens';
-import { tokenForInsert } from '../lib/reference_value';
+import { referenceInsertion } from '../lib/reference_value';
 import type { StepFieldLanguage } from '../lib/step_form_schema';
 
 type Editor = monaco.editor.IStandaloneCodeEditor;
@@ -50,6 +51,8 @@ export interface FieldEditorSubFlyoutProps {
   readonly language?: StepFieldLanguage;
   /** A pick that fills the whole editor is inserted as a value (`${{ }}`); see `ReferenceCapableField`. */
   readonly valueFormWhenWhole?: boolean;
+  /** Why the draft is not written to the step, when it is not. */
+  readonly error?: string;
   /** Close this panel only (Back / Escape / history pop). */
   readonly onBack: () => void;
   /** Close the whole step-config stack (header ✕). */
@@ -100,6 +103,7 @@ export function FieldEditorSubFlyout({
   runControls,
   language,
   valueFormWhenWhole = false,
+  error,
   onBack,
   onCloseStack,
 }: FieldEditorSubFlyoutProps) {
@@ -119,6 +123,7 @@ export function FieldEditorSubFlyout({
   // `{` is syntax in JSON and KQL, so only free text gets the `{` trigger and the "list inside a
   // sentence" warning (same rule as the inline fields).
   const isFreeText = language === undefined || language === 'plaintext';
+  const isJson = language === 'json';
   const { chipCss, editor, captureEditor, warning, dismissWarning } = useReferenceEditor({
     text: draft,
     catalog,
@@ -159,27 +164,31 @@ export function FieldEditorSubFlyout({
   const insertAtCaret = useCallback(
     (picked: string) => {
       const bridge = bridgeRef.current;
+      const current = draftRef.current;
       if (!bridge) {
-        const end = draftRef.current.length;
-        applyDraft(
-          `${draftRef.current}${tokenForInsert(
-            picked,
-            draftRef.current,
-            end,
-            end,
-            valueFormWhenWhole
-          )}`
+        const { token, from, to } = referenceInsertion(
+          picked,
+          current,
+          current.length,
+          current.length,
+          valueFormWhenWhole,
+          isJson
         );
+        applyDraft(`${current.slice(0, from)}${token}${current.slice(to)}`);
         return;
       }
       const caret = bridge.getCaret();
-      bridge.replaceText?.(
+      const { token, from, to } = referenceInsertion(
+        picked,
+        current,
         caret,
         caret,
-        tokenForInsert(picked, draftRef.current, caret, caret, valueFormWhenWhole)
+        valueFormWhenWhole,
+        isJson
       );
+      bridge.replaceText?.(from, to, token);
     },
-    [applyDraft, valueFormWhenWhole]
+    [applyDraft, isJson, valueFormWhenWhole]
   );
 
   const handleEditorMount = useCallback(
@@ -233,6 +242,8 @@ export function FieldEditorSubFlyout({
     inset: 0,
     boxSizing: 'border-box',
     overflow: 'hidden',
+    // Keeps the text clear of the Insert data control pinned in the top right corner.
+    paddingRight: euiTheme.size.xxl,
     cursor: isDragOver ? 'text' : undefined,
     border: `${euiTheme.border.width.thin} solid ${
       isDragOver ? euiTheme.colors.borderStrongPrimary : euiTheme.colors.borderBasePlain
@@ -379,11 +390,15 @@ export function FieldEditorSubFlyout({
                   insertAtCaret(token);
                   return;
                 }
-                bridgeRef.current?.replaceText?.(
+                const insertion = referenceInsertion(
+                  token,
+                  draftRef.current,
                   offset,
                   offset,
-                  tokenForInsert(token, draftRef.current, offset, offset, valueFormWhenWhole)
+                  valueFormWhenWhole,
+                  isJson
                 );
+                bridgeRef.current?.replaceText?.(insertion.from, insertion.to, insertion.token);
               }}
               css={{
                 flex: '1 1 auto',
@@ -462,6 +477,7 @@ export function FieldEditorSubFlyout({
                   anchorAtCaret
                   openOnBrace={isFreeText}
                   valueFormWhenWhole={valueFormWhenWhole}
+                  jsonText={isJson}
                 >
                   {({ appendControls, reportChange, registerSelection, teachingPlaceholder }) => (
                     <div
@@ -515,6 +531,11 @@ export function FieldEditorSubFlyout({
                   )}
                 </ReferenceCapableField>
               </div>
+              {error ? (
+                <EuiFormErrorText data-test-subj="workflowFieldEditorSubFlyoutError">
+                  {error}
+                </EuiFormErrorText>
+              ) : null}
               {warning ? (
                 <div css={{ flex: '0 0 auto' }}>
                   <ContainerInSentenceCallout

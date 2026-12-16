@@ -34,7 +34,7 @@ import { i18n } from '@kbn/i18n';
 import type { IKibanaSearchResponse, ISearchOptions } from '@kbn/search-types';
 import { LRUCache } from 'lru-cache';
 import type { Logger } from '@kbn/logging';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import type { ConfigSchema } from '../../../server/config';
 import type { SessionMeta, SessionStateContainer } from './search_session_state';
 import {
@@ -121,7 +121,7 @@ interface TrackSearchHandler {
    */
   beforePoll(): [
     currentSearchState: { isSearchStored: boolean },
-    afterPoll: (newSearchState: { isSearchStored: boolean }) => void
+    afterPoll: (newSearchState: { isSearchStored: boolean }) => void,
   ];
 }
 
@@ -629,22 +629,23 @@ export class SessionService {
       );
 
       // notify all the searches with onSavingSession that session has been saved and saved object has been created
-      // don't wait for the result
       const searchesWithSavingHandler = this.state
         .get()
         .trackedSearches.filter((s) => s.searchDescriptor.onSavingSession);
-      searchesWithSavingHandler.forEach((s) =>
-        s.searchDescriptor.onSavingSession!({
-          sessionId,
-          isRestore: this.isRestore(),
-          isStored: this.isStored(),
-        }).catch((e) => {
-          // eslint-disable-next-line no-console
-          console.warn('Failed to execute "onSavingSession" handler after session was saved', e);
-        })
+      const savingHandlersPromise = Promise.all(
+        searchesWithSavingHandler.map((s) =>
+          s.searchDescriptor.onSavingSession!({
+            sessionId,
+            isRestore: this.isRestore(),
+            isStored: this.isStored(),
+          }).catch((e) => {
+            // eslint-disable-next-line no-console
+            console.warn('Failed to execute "onSavingSession" handler after session was saved', e);
+          })
+        )
       );
 
-      await extendSearchesPromise;
+      await Promise.all([extendSearchesPromise, savingHandlersPromise]);
     }
 
     return searchSessionSavedObject;

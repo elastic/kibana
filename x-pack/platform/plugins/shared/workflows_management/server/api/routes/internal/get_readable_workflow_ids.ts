@@ -14,7 +14,7 @@ import {
 } from '../utils/route_security';
 import { withAvailabilityCheck } from '../utils/with_availability_check';
 
-export function registerGetReadableWorkflowIdsRoute({ router, api, spaces }: RouteDependencies) {
+export function registerGetReadableWorkflowIdsRoute({ router, api }: RouteDependencies) {
   router.versioned
     .get({
       path: '/internal/workflows/readable_workflow_ids',
@@ -28,13 +28,9 @@ export function registerGetReadableWorkflowIdsRoute({ router, api, spaces }: Rou
       },
       withAvailabilityCheck(async (_context, request, response) => {
         try {
-          const workflowIds = await api.getReadableWorkflowIds(
-            spaces.getSpaceId(request),
-            request,
-            {
-              includeManaged: canReadManagedWorkflowExecutions(request),
-            }
-          );
+          const workflowIds = await api.getReadableWorkflowIds(request.spaceId, request, {
+            includeManaged: canReadManagedWorkflowExecutions(request),
+          });
           return response.ok({ body: { workflowIds } });
         } catch (error) {
           return handleRouteError(response, error);

@@ -22,7 +22,8 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { isMap, parseDocument, stringify as stringifyYaml } from 'yaml';
+import { type Document, isMap, parseDocument, stringify as stringifyYaml } from 'yaml';
+import type { monaco } from '@kbn/code-editor';
 import { CodeEditor } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { YAML_LANG_ID } from '@kbn/monaco';
@@ -79,6 +80,11 @@ export interface TriggerConfigPanelProps {
   readonly readOnly?: boolean;
   /** Read-only footer action: show this trigger in the workflow's YAML. */
   readonly onOpenInYaml?: () => void;
+  /**
+   * Mount hook for the YAML tab's `CodeEditor` — the stateful shell uses this to validate the
+   * fragment inside the full workflow (see `useStepFragmentYamlSupport`), not as a workflow of its own.
+   */
+  readonly onYamlEditorMount?: (editor: monaco.editor.IStandaloneCodeEditor) => void;
 }
 
 type ParametersMode = 'form' | 'yaml';
@@ -101,6 +107,21 @@ const writeManualInputs = (
     doc.set('inputs', doc.createNode(schemaPropertiesToJsonSchema(named)));
   }
   return doc.toString({ indent, lineWidth: 0 });
+};
+
+/**
+ * The mapping a document holds, as plain data. A document without parse errors can still fail here:
+ * an alias with no anchor, or an alias expanded too many times.
+ */
+const readMapping = (
+  doc: Document
+): { readonly js?: Record<string, unknown>; readonly error?: string } => {
+  if (doc.errors.length > 0 || !isMap(doc.contents)) return { error: doc.errors[0]?.message };
+  try {
+    return { js: doc.toJS() as Record<string, unknown> };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
 };
 
 const writeScheduledWith = (
@@ -131,6 +152,7 @@ export function TriggerConfigPanel({
   onFragmentChange,
   readOnly = false,
   onOpenInYaml,
+  onYamlEditorMount,
 }: TriggerConfigPanelProps) {
   const { euiTheme } = useEuiTheme();
   const [parametersMode, setParametersMode] = useState<ParametersMode>('form');
@@ -145,6 +167,10 @@ export function TriggerConfigPanel({
 
   const [manualFields, setManualFields] = useState<SchemaPropertyField[]>([]);
   const [inputsJsonDraft, setInputsJsonDraft] = useState('');
+  // The raw schema editor stays for as long as it is being edited: the form takes over when the
+  // panel opens or the Form tab is entered again, not on a keystroke that happens to leave a
+  // schema the form could take (an emptied editor, a half-typed one).
+  const [editingRawInputs, setEditingRawInputs] = useState(false);
 
   useEffect(() => {
     setFragment(initialFragment);
@@ -152,20 +178,19 @@ export function TriggerConfigPanel({
     if (triggerType !== 'manual') {
       setManualFields([]);
       setInputsJsonDraft('');
+      setEditingRawInputs(false);
       return;
     }
-    const doc = parseDocument(initialFragment);
-    const js =
-      doc.errors.length === 0 && isMap(doc.contents)
-        ? (doc.toJS() as Record<string, unknown>)
-        : undefined;
+    const { js } = readMapping(parseDocument(initialFragment));
     const nextInputs = parseInputsToSchemaProperties(js?.inputs);
+    const unsupported = nextInputs === 'unsupported' && Boolean(js?.inputs);
+    setEditingRawInputs(unsupported);
     if (Array.isArray(nextInputs)) {
       setManualFields(nextInputs);
       setInputsJsonDraft('');
-    } else if (nextInputs === 'unsupported' && js?.inputs) {
+    } else if (unsupported) {
       setManualFields([]);
-      setInputsJsonDraft(stringifyYaml(js.inputs, { lineWidth: 0 }));
+      setInputsJsonDraft(stringifyYaml(js?.inputs, { lineWidth: 0 }));
     } else {
       setManualFields([]);
       setInputsJsonDraft('');
@@ -173,10 +198,8 @@ export function TriggerConfigPanel({
   }, [initialFragment, triggerType]);
 
   const parsed = useMemo(() => {
-    const doc = parseDocument(fragment);
-    const valid = doc.errors.length === 0 && isMap(doc.contents);
-    const js = valid ? (doc.toJS() as Record<string, unknown>) : undefined;
-    return { valid, js, error: doc.errors[0]?.message };
+    const { js, error } = readMapping(parseDocument(fragment));
+    return { valid: js !== undefined, js, error };
   }, [fragment]);
 
   const isUnsupportedInputs = useMemo(() => {
@@ -221,6 +244,12 @@ export function TriggerConfigPanel({
       if (doc.errors.length > 0) return;
       const root = parseDocument(fragment);
       if (!isMap(root.contents)) return;
+      try {
+        doc.toJS();
+      } catch {
+        // An alias with no anchor: not a schema yet.
+        return;
+      }
       root.set('inputs', doc.contents);
       setFragment(root.toString({ indent, lineWidth: 0 }));
     },
@@ -261,9 +290,11 @@ export function TriggerConfigPanel({
       if (Array.isArray(result)) {
         setManualFields(result);
         setInputsJsonDraft('');
+        setEditingRawInputs(false);
       } else if (result === 'unsupported' && parsed.js?.inputs) {
         setManualFields([]);
         setInputsJsonDraft(stringifyYaml(parsed.js.inputs, { lineWidth: 0 }));
+        setEditingRawInputs(true);
       }
     },
     [parsed.js, triggerType]
@@ -480,6 +511,7 @@ export function TriggerConfigPanel({
                   chromeOverrides={workflowsEditorChromeOverrides}
                   value={fragment}
                   onChange={setFragment}
+                  editorDidMount={onYamlEditorMount}
                   height="100%"
                   aria-label={i18n.translate('workflows.triggerConfigPanel.yamlAriaLabel', {
                     defaultMessage: 'Trigger YAML',
@@ -521,7 +553,7 @@ export function TriggerConfigPanel({
                     </EuiText>
                   ) : showManualInputs ? (
                     <div data-test-subj="workflowTriggerConfigPanelInputs">
-                      {isUnsupportedInputs ? (
+                      {isUnsupportedInputs || editingRawInputs ? (
                         <FlyoutMonacoFrame height={280} variant="inset">
                           <CodeEditor
                             languageId={YAML_LANG_ID}

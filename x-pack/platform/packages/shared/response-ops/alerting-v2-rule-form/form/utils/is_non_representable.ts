@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { RuleKind, RuleResponse } from '@kbn/alerting-v2-schemas';
+import type { CreateRuleData, RuleKind, RuleResponse } from '@kbn/alerting-v2-schemas';
 import { noDataStrategy, recoveryStrategy } from '@kbn/alerting-v2-schemas';
 import type { FormValues } from '../types';
 
@@ -63,7 +63,7 @@ const stateTransitionIsYamlOnly = (
 ): boolean => phaseCombinesThresholds(pending) || phaseCombinesThresholds(recovering);
 
 /** True when the rule can only be edited through the YAML fallback. */
-export const isNonRepresentableRule = (rule: RuleResponse): boolean => {
+export const isNonRepresentableRule = (rule: RuleResponse | CreateRuleData): boolean => {
   if (rule.kind !== 'alert') return false;
   if (isNonRepresentable(rule.kind, rule)) return true;
 

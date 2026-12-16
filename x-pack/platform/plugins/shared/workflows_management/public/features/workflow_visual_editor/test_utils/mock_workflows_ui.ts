@@ -17,6 +17,7 @@
  */
 export const createWorkflowsUiModuleMock = () => ({
   workflowsEditorChromeOverrides: {},
+  getWorkflowsEditorSelectionColor: () => '#0b64dd1a',
   ensureWorkflowGraphEuiIcons: jest.fn(),
   loadTypeIconMasks: () => Promise.resolve({}),
   resolveNodeChipStyle: () => ({
@@ -25,7 +26,11 @@ export const createWorkflowsUiModuleMock = () => ({
     iconColor: 'icon',
     isBrand: false,
   }),
-  // Loops take the panel section, though their canvas node has no fallback port.
+  // Loops take the panel section, though their canvas node has no fallback port. `switch` and the
+  // loop-control steps have no `on-failure` in their schema, so they take neither.
   stepSupportsErrorHandlingSettings: (stepType: string | undefined) =>
-    Boolean(stepType && !['if', 'parallel', 'atomic'].includes(stepType)),
+    Boolean(
+      stepType &&
+      !['if', 'switch', 'parallel', 'atomic', 'loop.break', 'loop.continue'].includes(stepType)
+    ),
 });

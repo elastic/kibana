@@ -7,13 +7,13 @@
 
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
+import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { spaceTest as test } from '../../fixtures';
 
-const EXPERIMENTAL_FEATURES_SETTING = 'workflows:experimentalFeatures';
 /** The categories hovered: the ones whose steps have icons that are fetched the first time they are drawn. */
 const HOVERED_CATEGORIES = 6;
-/** More than the time a fetched icon takes to arrive and the modal to show again, locally and in CI. */
-const ICON_FETCH_WINDOW_MS = 1500;
+/** What an icon that is still being fetched is drawn as: an empty icon of its size. */
+const ICON_FETCH_PLACEHOLDER = '[data-icon-type="empty"]';
 
 interface FlashWindow {
   __menuFlashes: string[];
@@ -30,7 +30,7 @@ test.describe(
   },
   () => {
     test.beforeAll(async ({ scoutSpace }) => {
-      await scoutSpace.uiSettings.set({ [EXPERIMENTAL_FEATURES_SETTING]: true });
+      await scoutSpace.uiSettings.set({ [WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID]: true });
     });
 
     test.beforeEach(async ({ browserAuth, pageObjects }) => {
@@ -40,7 +40,7 @@ test.describe(
     });
 
     test.afterAll(async ({ scoutSpace }) => {
-      await scoutSpace.uiSettings.unset(EXPERIMENTAL_FEATURES_SETTING);
+      await scoutSpace.uiSettings.unset(WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID);
     });
 
     test('hovering the categories the first time does not hide the modal or play its entry animation again', async ({
@@ -72,12 +72,11 @@ test.describe(
             }
           })
         ).observe(document.body, { attributes: true, attributeFilter: ['style'], subtree: true });
-        // Showing it again plays the modal's entry animation again.
+        // Showing it again plays the entry animation of the modal, or of the elements that hold it, again.
         document.addEventListener(
           'animationstart',
           (event) => {
-            const { className } = event.target as Element;
-            if (/euiModal|euiOverlayMask/.test(String(className))) {
+            if (ancestors.has(event.target as Element)) {
               flashes.push(`animation: ${event.animationName}`);
             }
           },
@@ -85,15 +84,29 @@ test.describe(
         );
       });
 
+      // The chunks of the icons that are fetched while the categories are hovered.
+      let scriptsInFlight = 0;
+      page.on('request', (request) => {
+        if (request.resourceType() === 'script') scriptsInFlight += 1;
+      });
+      const settled = (request: { resourceType: () => string }) => {
+        if (request.resourceType() === 'script') scriptsInFlight -= 1;
+      };
+      page.on('requestfinished', settled);
+      page.on('requestfailed', settled);
+
       const categories = await page.getByRole('option').all();
       for (const category of categories.slice(0, HOVERED_CATEGORIES)) {
         await category.hover();
       }
-      // The icons that were not there yet are fetched while the categories are hovered: give them time to arrive.
-      await page.evaluate(
-        (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-        ICON_FETCH_WINDOW_MS
-      );
+      // The icons that were not there yet are fetched while the categories are hovered: wait until every chunk has
+      // arrived and every icon has replaced its placeholder, which is when the modal would flash if it was going to.
+      await expect
+        .poll(async () => ({
+          scriptsInFlight,
+          placeholders: await modal.locator(ICON_FETCH_PLACEHOLDER).count(),
+        }))
+        .toStrictEqual({ scriptsInFlight: 0, placeholders: 0 });
 
       expect(
         await page.evaluate(() => (window as unknown as FlashWindow).__menuFlashes)

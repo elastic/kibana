@@ -36,17 +36,29 @@ export function NodeFailureBadge({
   if (maxAttempts == null && !continuesOnFailure) return null;
 
   let tooltip: string;
+  // Only a configured delay is shown (without one the engine retries immediately). The retry
+  // wording stops short of the final outcome: a fallback route can still run after the last attempt.
   if (maxAttempts != null && continuesOnFailure) {
-    tooltip = i18n.translate('workflowsUi.graphNode.failureBadge.retryAndContinueTooltip', {
-      defaultMessage:
-        'Retries {count}× ({delay} delay), then the workflow continues if it still fails',
-      values: { count: maxAttempts, delay: delay ?? '5s' },
-    });
+    tooltip = delay
+      ? i18n.translate('workflowsUi.graphNode.failureBadge.retryAndContinueTooltip', {
+          defaultMessage:
+            'Retries {count}× ({delay} delay), then the workflow continues if it still fails',
+          values: { count: maxAttempts, delay },
+        })
+      : i18n.translate('workflowsUi.graphNode.failureBadge.retryAndContinueNoDelayTooltip', {
+          defaultMessage: 'Retries {count}×, then the workflow continues if it still fails',
+          values: { count: maxAttempts },
+        });
   } else if (maxAttempts != null) {
-    tooltip = i18n.translate('workflowsUi.graphNode.failureBadge.retryTooltip', {
-      defaultMessage: 'Retries {count}× ({delay} delay), then the workflow stops if it still fails',
-      values: { count: maxAttempts, delay: delay ?? '5s' },
-    });
+    tooltip = delay
+      ? i18n.translate('workflowsUi.graphNode.failureBadge.retryTooltip', {
+          defaultMessage: 'Retries {count}× ({delay} delay)',
+          values: { count: maxAttempts, delay },
+        })
+      : i18n.translate('workflowsUi.graphNode.failureBadge.retryNoDelayTooltip', {
+          defaultMessage: 'Retries {count}×',
+          values: { count: maxAttempts },
+        });
   } else {
     tooltip = i18n.translate('workflowsUi.graphNode.failureBadge.continueTooltip', {
       defaultMessage: 'The workflow continues if this step fails',
@@ -133,10 +145,10 @@ export function NodeStatusIcon({
         isRunning
           ? i18n.translate('workflowsUi.graphNode.statusRunning', { defaultMessage: 'Running' })
           : isSuccess
-          ? i18n.translate('workflowsUi.graphNode.statusSuccess', {
-              defaultMessage: 'Completed successfully',
-            })
-          : i18n.translate('workflowsUi.graphNode.statusFailed', { defaultMessage: 'Failed' })
+            ? i18n.translate('workflowsUi.graphNode.statusSuccess', {
+                defaultMessage: 'Completed successfully',
+              })
+            : i18n.translate('workflowsUi.graphNode.statusFailed', { defaultMessage: 'Failed' })
       }
     >
       {isRunning ? (
@@ -147,6 +159,46 @@ export function NodeStatusIcon({
         <EuiIcon type="errorFill" color={failColor} size="m" aria-hidden={true} />
       )}
     </div>
+  );
+}
+
+/**
+ * Status-slot icon of a step skipped by its `if:` guard: a neutral disc (same size and weight as the
+ * success and failure icons) with a right arrow, since execution went on past the step.
+ */
+export function NodeSkippedIcon() {
+  const { euiTheme } = useEuiTheme();
+  const message = i18n.translate('workflowsUi.graphNode.statusSkipped', {
+    defaultMessage: 'Skipped: its condition was false',
+  });
+  return (
+    <EuiToolTip content={message} position="top" disableScreenReaderOutput>
+      <div
+        tabIndex={0}
+        aria-label={message}
+        data-test-subj="workflowGraphNodeSkippedIcon"
+        css={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: 16,
+          height: 16,
+          flex: '0 0 auto',
+          borderRadius: '50%',
+          background: euiTheme.colors.textDisabled,
+          cursor: 'default',
+          '&:focus-visible': { outline: `2px solid ${euiTheme.colors.primary}` },
+        }}
+      >
+        <EuiIcon
+          type="sortRight"
+          size="s"
+          color={euiTheme.colors.backgroundBasePlain}
+          css={{ width: 10, height: 10 }}
+          aria-hidden
+        />
+      </div>
+    </EuiToolTip>
   );
 }
 

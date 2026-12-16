@@ -32,6 +32,7 @@ export const APPLICATION_TAB_IDS = [
   'network',
   'reports',
   'crashes',
+  'alerts',
 ] as const;
 
 export type ApplicationTabId = (typeof APPLICATION_TAB_IDS)[number];
@@ -43,6 +44,7 @@ export const WEB_APPLICATION_TAB_IDS = [
   'errors',
   'network',
   'reports',
+  'alerts',
 ] as const satisfies readonly ApplicationTabId[];
 
 export type WebApplicationTabId = (typeof WEB_APPLICATION_TAB_IDS)[number];
@@ -51,9 +53,16 @@ export type WebApplicationTabId = (typeof WEB_APPLICATION_TAB_IDS)[number];
 export const MOBILE_APPLICATION_TAB_IDS = [
   'overview',
   'crashes',
+  'network',
+  'alerts',
 ] as const satisfies readonly ApplicationTabId[];
 
 export type MobileApplicationTabId = (typeof MOBILE_APPLICATION_TAB_IDS)[number];
+
+/** The reports an application can have; each opens below the Reports tab, named after itself. */
+export const REPORT_TEMPLATE_IDS = ['scorecard'] as const;
+
+export type ReportTemplateId = (typeof REPORT_TEMPLATE_IDS)[number];
 
 /** Share of samples per rating, each between 0 and 1; the three add up to 1. */
 export interface VitalRatings {
@@ -151,7 +160,7 @@ export interface MobileApplicationSummary {
   sessions: { count: number };
   /** Distinct `app.installation.id`. */
   users: { count: number };
-  /** Share of sessions without a crash, 0 to 1; `null` until a crash is defined (#64). */
+  /** Share of sessions without a crash, 0 to 1; `null` without sessions. */
   crashFreeSessions: ComparedValue;
   /** Exceptions per session, `null` without sessions. */
   errorRate: number | null;

@@ -13,6 +13,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { ConnectorContractUnion, WorkflowYaml } from '@kbn/workflows';
 import { SET_ALERTS_STATUS_CONTRACT } from '@kbn/workflows/spec/kibana/overrides/kibana.set_alerts_status';
 import { z } from '@kbn/zod/v4';
+import { emptyWorkflowContextRegistry } from './empty_workflow_context_registry.mock';
 import { StepConfigPanel } from './step_config_panel';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
 import { insertIntoActiveDataReferenceTarget } from '../../../shared/lib/active_data_reference_insert_target';
@@ -46,6 +47,13 @@ jest.mock('@kbn/esql-editor', () => {
       }),
   };
 });
+// The ES|QL query field validates with the workflow's callbacks; these tests are not about that.
+jest.mock('../../../hooks/use_kibana', () => ({ useKibana: () => ({ services: {} }) }));
+jest.mock(
+  '../../../widgets/workflow_yaml_editor/lib/esql_validation/use_workflow_esql_callbacks',
+  () => ({ useWorkflowEsqlCallbacks: () => ({}) })
+);
+
 jest.mock('@kbn/workflows-ui', () =>
   jest.requireActual('../test_utils/mock_workflows_ui').createWorkflowsUiModuleMock()
 );
@@ -87,6 +95,7 @@ const renderPanel = (overrides: Partial<React.ComponentProps<typeof StepConfigPa
     <Provider store={createMockStore()}>
       <I18nProvider>
         <StepConfigPanel
+          registry={emptyWorkflowContextRegistry}
           mode="edit"
           stepType="slack"
           initialFragment={FRAGMENT}
@@ -176,6 +185,30 @@ describe('StepConfigPanel', () => {
     expect(screen.getByTestId('workflowStepConfigPanelTypeSubtitle')).toHaveTextContent(/^slack$/);
   });
 
+  describe('empty required fields', () => {
+    const EMPTY_MESSAGE = 'name: notify\ntype: slack\nconnector-id: abc\nwith:\n  message: ""\n';
+
+    it('flags an empty required field as soon as an existing step is opened', () => {
+      renderPanel({ mode: 'edit', initialFragment: EMPTY_MESSAGE });
+      expect(screen.getByText('Message is required')).toBeInTheDocument();
+    });
+
+    it('leaves a step that was just inserted alone until its field is left', () => {
+      renderPanel({ mode: 'insert', initialFragment: EMPTY_MESSAGE });
+      expect(screen.queryByText('Message is required')).not.toBeInTheDocument();
+    });
+
+    it('does not flag it in a read-only panel', () => {
+      renderPanel({ mode: 'edit', readOnly: true, initialFragment: EMPTY_MESSAGE });
+      expect(screen.queryByText('Message is required')).not.toBeInTheDocument();
+    });
+
+    it('does not flag a required field that has a value', () => {
+      renderPanel({ mode: 'edit' });
+      expect(screen.queryByText(/is required/)).not.toBeInTheDocument();
+    });
+  });
+
   describe('read-only', () => {
     it('shows the step without any way to add, remove, rename or reset', () => {
       renderPanel({ readOnly: true });
@@ -198,6 +231,24 @@ describe('StepConfigPanel', () => {
       expect(
         screen.queryByTestId('workflowStepConfigRemoveOptional-with.query')
       ).not.toBeInTheDocument();
+    });
+
+    it('keeps a text with line breaks a preview that opens the expanded editor, so no edit flattens it', () => {
+      const { onFragmentChange } = renderPanel({
+        initialFragment: FRAGMENT.replace('"Hi {{ inputs.user }}"', '"line one\\nline two"'),
+      });
+
+      const writes = onFragmentChange.mock.calls.length;
+
+      const field = screen.getByTestId('workflowStepConfigField-with.message');
+      fireEvent.focusIn(field);
+      expect(field).toHaveAttribute('data-mode', 'read');
+      fireEvent.click(field);
+
+      expect(screen.getByTestId('workflowFieldEditorSubFlyoutTextarea')).toHaveValue(
+        'line one\nline two'
+      );
+      expect(onFragmentChange).toHaveBeenCalledTimes(writes);
     });
 
     it('keeps a text field a preview: focusing it never mounts the editor', () => {
@@ -283,7 +334,11 @@ describe('StepConfigPanel', () => {
         paramsSchema: z.object({
           short: z.number().describe(SHORT),
           long: z.number().describe(LONG),
-          fixed: z.number().optional().describe(LONG).meta({ templatable: false }),
+          fixed: z
+            .number()
+            .optional()
+            .describe(LONG)
+            .meta({ workflowForm: { templatable: false } }),
         }),
         outputSchema: z.unknown(),
         summary: 'Described',
@@ -605,6 +660,7 @@ with:
     render(
       <I18nProvider>
         <StepConfigPanel
+          registry={emptyWorkflowContextRegistry}
           mode="insert"
           stepType="kibana.request"
           actionLabel="Kibana Request"
@@ -836,7 +892,7 @@ with:
       expect(screen.getByTestId('workflowStepConfigConditionSection')).toBeInTheDocument();
     });
 
-    it('is not offered, nor is the Condition, for a step inside a parallel branch', () => {
+    it('is not offered, nor are the Condition and Error handling, for a step inside a parallel branch', () => {
       const definition = {
         version: '1',
         name: 'demo',
@@ -857,7 +913,85 @@ with:
       expandSettingsAccordion();
       expect(screen.queryByTestId('workflowStepConfigTimeoutSection')).not.toBeInTheDocument();
       expect(screen.queryByTestId('workflowStepConfigConditionSection')).not.toBeInTheDocument();
-      expect(screen.getByTestId('workflowStepConfigErrorHandlingSection')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('workflowStepConfigErrorHandlingSection')
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('step max-step-size in Advanced', () => {
+    const baseFragment = 'name: n\ntype: slack\nconnector-id: a\nwith:\n  message: hi\n';
+    const lastFragment = (spy: jest.Mock) => spy.mock.calls[spy.mock.calls.length - 1][0] as string;
+
+    it('sits between the Timeout and Error handling, with a Size control', () => {
+      renderPanel({ initialFragment: baseFragment });
+      expandSettingsAccordion();
+      const timeout = screen.getByTestId('workflowStepConfigTimeoutSection');
+      const size = screen.getByTestId('workflowStepConfigMaxStepSizeSection');
+      const errorHandling = screen.getByTestId('workflowStepConfigErrorHandlingSection');
+      expect(within(size).getByRole('heading', { name: 'Maximum step size' })).toBeInTheDocument();
+      expect(within(size).getByTestId('workflowStepConfigField-max-step-size')).toBeInTheDocument();
+      expect(timeout.compareDocumentPosition(size)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(size.compareDocumentPosition(errorHandling)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('writes the size as the step-level `max-step-size`, and removes the key when cleared', () => {
+      const { onFragmentChange } = renderPanel({ initialFragment: baseFragment });
+      expandSettingsAccordion();
+      fireEvent.change(activateField('workflowStepConfigField-max-step-size'), {
+        target: { value: '10mb' },
+      });
+      const written = parseDocument(lastFragment(onFragmentChange));
+      expect(written.get('max-step-size')).toBe('10mb');
+      expect(written.getIn(['with', 'max-step-size'])).toBeUndefined();
+
+      fireEvent.change(activateField('workflowStepConfigField-max-step-size'), {
+        target: { value: '' },
+      });
+      expect(parseDocument(lastFragment(onFragmentChange)).has('max-step-size')).toBe(false);
+    });
+
+    it('reports a value that is not a size once the field is left', () => {
+      renderPanel({ initialFragment: baseFragment });
+      expandSettingsAccordion();
+      const input = activateField('workflowStepConfigField-max-step-size');
+      fireEvent.change(input, { target: { value: '10xx' } });
+      fireEvent.blur(input);
+      expect(screen.getByText('Must be a size, e.g. 10mb or 1gb')).toBeInTheDocument();
+    });
+
+    it('is offered by a step that takes no timeout', () => {
+      renderPanel({
+        stepType: 'wait',
+        connectors: [],
+        initialFragment: 'name: w\ntype: wait\nwith:\n  duration: 1s\n',
+      });
+      expandSettingsAccordion();
+      expect(screen.queryByTestId('workflowStepConfigTimeoutSection')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigMaxStepSizeSection')).toBeInTheDocument();
+    });
+
+    it('is still offered for a step inside a parallel branch, which takes no timeout or condition', () => {
+      const definition = {
+        version: '1',
+        name: 'demo',
+        enabled: true,
+        triggers: [{ type: 'manual' }],
+        steps: [
+          {
+            name: 'fan',
+            type: 'parallel',
+            branches: [
+              { name: 'a', steps: [{ name: 'n', type: 'slack', 'connector-id': 'a', with: {} }] },
+              { name: 'b', steps: [{ name: 'other', type: 'console', with: { message: 'x' } }] },
+            ],
+          },
+        ],
+      } as unknown as WorkflowYaml;
+      renderPanel({ initialFragment: baseFragment, workflowDefinition: definition });
+      expandSettingsAccordion();
+      expect(screen.queryByTestId('workflowStepConfigTimeoutSection')).not.toBeInTheDocument();
+      expect(screen.getByTestId('workflowStepConfigMaxStepSizeSection')).toBeInTheDocument();
     });
   });
 
@@ -954,6 +1088,7 @@ with:
       <Provider store={createMockStore()}>
         <I18nProvider>
           <StepConfigPanel
+            registry={emptyWorkflowContextRegistry}
             mode="edit"
             stepType="slack"
             initialFragment={'name: n\ntype: slack\nconnector-id: a\nwith:\n  message: hi\n'}
@@ -1009,7 +1144,10 @@ with:
   });
 
   it('validates on blur; incomplete/misconfigured edits still live-apply (no Done gate)', () => {
+    // A step just inserted waits for blur; an existing one is flagged on open (see
+    // 'empty required fields').
     const { onFragmentChange } = renderPanel({
+      mode: 'insert',
       initialFragment: 'name: n\ntype: slack\nconnector-id: abc\nwith: {}\n',
     });
     const messageField = () => screen.getByTestId('workflowStepConfigField-with.message');
@@ -1073,6 +1211,39 @@ with:
     expect(switchEl).toHaveAttribute('id');
     const label = row.querySelector(`label[for="${switchEl.getAttribute('id')}"]`);
     expect(label).not.toBeNull();
+  });
+
+  it('names the path and the kind of every field row, and the value a dropdown holds', () => {
+    renderPanel({
+      stepType: 'kinds',
+      connectors: [
+        {
+          type: 'kinds',
+          hasConnectorId: false,
+          paramsSchema: z.object({
+            message: z.string(),
+            count: z.number().optional(),
+            debug: z.boolean().optional(),
+            level: z.enum(['info', 'warn']).optional(),
+            labels: z.record(z.string(), z.string()).optional(),
+          }),
+          outputSchema: z.unknown(),
+          summary: 'Kinds',
+          description: null,
+        } as unknown as ConnectorContractUnion,
+      ],
+      initialFragment:
+        'name: k\ntype: kinds\nwith:\n  message: hi\n  count: 2\n  debug: true\n  level: warn\n  labels:\n    a: b\n',
+    });
+    const row = (path: string) => document.querySelector(`[data-field-path="${path}"]`);
+
+    expect(row('with.message')).toHaveAttribute('data-field-kind', 'text');
+    expect(row('with.count')).toHaveAttribute('data-field-kind', 'number');
+    expect(row('with.debug')).toHaveAttribute('data-field-kind', 'boolean');
+    expect(row('with.level')).toHaveAttribute('data-field-kind', 'select');
+    expect(row('with.labels')).toHaveAttribute('data-field-kind', 'key-value');
+    expect(row('with.level')).toHaveAttribute('data-field-value', 'warn');
+    expect(row('with.message')).not.toHaveAttribute('data-field-value');
   });
 
   it('removing an optional field does not throw when the step has no `with` map yet', () => {
@@ -1195,6 +1366,7 @@ with:
     render(
       <I18nProvider>
         <StepConfigPanel
+          registry={emptyWorkflowContextRegistry}
           mode="edit"
           stepType="kibana.request"
           initialFragment={`name: req
@@ -1379,6 +1551,7 @@ with:
     render(
       <I18nProvider>
         <StepConfigPanel
+          registry={emptyWorkflowContextRegistry}
           mode="edit"
           stepType="elasticsearch.esql.query"
           initialFragment={`name: run_esql
@@ -1425,7 +1598,7 @@ with:
         hasConnectorId: false,
         paramsSchema: z.object({}),
         configSchema: z.object({
-          source: z.unknown().meta({ language: 'json-liquid', advanced: false }),
+          source: z.unknown().meta({ workflowForm: { language: 'json-liquid', advanced: false } }),
         }),
         outputSchema: z.unknown(),
         summary: 'Parse JSON',
@@ -1446,6 +1619,7 @@ with:
       render(
         <I18nProvider>
           <StepConfigPanel
+            registry={emptyWorkflowContextRegistry}
             mode="edit"
             stepType="data.parseJson"
             initialFragment={`name: parse\ntype: data.parseJson\nsource: ${JSON.stringify(
@@ -1510,6 +1684,7 @@ with:
       render(
         <I18nProvider>
           <StepConfigPanel
+            registry={emptyWorkflowContextRegistry}
             mode="edit"
             stepType="data.parseJson"
             initialFragment={'name: parse\ntype: data.parseJson\nsource:\n  a: 1\n'}
@@ -1633,10 +1808,10 @@ with:
 
     const body = screen.getByTestId('workflowStepConfigField-with.body');
     expect(body).toHaveAttribute('data-language', 'json');
-    // Pretty JSON collapsed to a single line for display.
-    expect(body).toHaveTextContent('{ "fields": null, "id": "none" }');
+    // Pretty JSON shown on a single line, compact, so the strings in it stay as they are.
+    expect(body).toHaveTextContent('{"fields":null,"id":"none"}');
     expect(activateField('workflowStepConfigField-with.body')).toHaveValue(
-      '{ "fields": null, "id": "none" }'
+      '{"fields":null,"id":"none"}'
     );
 
     fireEvent.click(
@@ -2653,11 +2828,13 @@ with:
       {
         type: 'data.map',
         hasConnectorId: false,
-        configSchema: z.object({ items: z.unknown().meta({ advanced: false, preferData: true }) }),
+        configSchema: z.object({
+          items: z.unknown().meta({ workflowForm: { advanced: false, preferData: true } }),
+        }),
         paramsSchema: z.object({
           fields: z
             .record(z.string(), z.union([z.string(), z.object({ a: z.string() })]))
-            .meta({ keyValue: true }),
+            .meta({ workflowForm: { keyValue: true } }),
         }),
         outputSchema: z.unknown(),
         summary: 'Map Collection',

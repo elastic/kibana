@@ -892,6 +892,54 @@ describe('computeWireInsertionControls switch edges', () => {
     });
   });
 
+  it('resolves a case whose match is literally "default" by its index, not as the default branch', () => {
+    const literalDefaultCase: InsertionPoints = {
+      byNodeId: new Map([
+        [
+          'sw',
+          {
+            branches: new Map([
+              [
+                'case:0',
+                {
+                  slot: { kind: 'case' as const, index: 0, match: 'default' },
+                  ownerStepName: 'sw',
+                  isTerminal: false,
+                },
+              ],
+              [
+                'default',
+                { slot: { kind: 'default' as const }, ownerStepName: 'sw', isTerminal: false },
+              ],
+            ]),
+          },
+        ],
+      ]),
+      topLevelStepNodeIds: ['sw'],
+    };
+
+    const controls = computeWireInsertionControls({
+      nodes,
+      edges: [
+        {
+          id: 'sw-c0',
+          source: 'sw',
+          target: 'c0',
+          data: { branchType: 'switch', branchIndex: 0, label: 'default' },
+        },
+      ],
+      insertionPoints: literalDefaultCase,
+      direction: 'TB',
+    });
+
+    expect(controls.find((c) => c.id === 'terminal:fork:sw-c0')?.insertContext).toEqual({
+      mode: 'branch',
+      stepName: 'sw',
+      branch: { kind: 'case', index: 0, match: 'default' },
+      position: 'start',
+    });
+  });
+
   it('skips a switch edge that has neither a case index nor the default label', () => {
     const controls = run([
       { id: 'sw-c0', source: 'sw', target: 'c0', data: { branchType: 'switch' } },
@@ -907,5 +955,95 @@ describe('computeWireInsertionControls switch edges', () => {
       []
     );
     expect(controls.some((c) => c.id.includes('undefined'))).toBe(false);
+  });
+});
+
+describe('computeWireInsertionControls if edges', () => {
+  const nodes: Node[] = [
+    {
+      id: 'gate',
+      type: 'step',
+      position: { x: 100, y: 0 },
+      width: 200,
+      height: 48,
+      data: { stepType: 'if', label: 'gate' },
+    },
+    {
+      id: 'thenStep',
+      type: 'step',
+      position: { x: 0, y: 200 },
+      width: 200,
+      height: 48,
+      data: { stepType: 'slack', label: 'then' },
+    },
+    {
+      id: 'elseStep',
+      type: 'step',
+      position: { x: 200, y: 200 },
+      width: 200,
+      height: 48,
+      data: { stepType: 'slack', label: 'else' },
+    },
+  ];
+
+  const insertionPoints: InsertionPoints = {
+    byNodeId: new Map([
+      [
+        'gate',
+        {
+          step: { sourceNodeId: 'gate', stepName: 'gate' },
+          branches: new Map([
+            [
+              'steps',
+              { slot: { kind: 'steps' as const }, ownerStepName: 'gate', isTerminal: false },
+            ],
+            ['else', { slot: { kind: 'else' as const }, ownerStepName: 'gate', isTerminal: false }],
+          ]),
+        },
+      ],
+    ]),
+    topLevelStepNodeIds: ['gate', 'thenStep', 'elseStep'],
+  };
+
+  // The layout hands React Flow a source handle for then/else, but the insertion logic should
+  // not depend on that wiring: the edge's own `branchType` already names the branch.
+  it.each([
+    { handle: undefined, label: 'without a source handle' },
+    { handle: 'step', label: 'with the generic step handle' },
+  ])('inserts into the clicked branch $label', ({ handle }) => {
+    const controls = computeWireInsertionControls({
+      nodes,
+      edges: [
+        {
+          id: 'gate-then',
+          source: 'gate',
+          target: 'thenStep',
+          sourceHandle: handle,
+          data: { branchType: 'then' },
+        },
+        {
+          id: 'gate-else',
+          source: 'gate',
+          target: 'elseStep',
+          sourceHandle: handle,
+          data: { branchType: 'else' },
+        },
+      ],
+      insertionPoints,
+      direction: 'TB',
+    });
+
+    expect(controls.find((c) => c.id === 'terminal:fork:gate-then')?.insertContext).toEqual({
+      mode: 'branch',
+      stepName: 'gate',
+      branch: { kind: 'steps' },
+      position: 'start',
+    });
+    expect(controls.find((c) => c.id === 'terminal:fork:gate-else')?.insertContext).toEqual({
+      mode: 'branch',
+      stepName: 'gate',
+      branch: { kind: 'else' },
+      position: 'start',
+    });
   });
 });

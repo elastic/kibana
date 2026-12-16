@@ -27,6 +27,10 @@ export function stepSupportsErrorHandling(stepType: string | undefined): boolean
   ) {
     return false;
   }
+  // Their step schemas define no `on-failure`, so a fallback written for them is dropped on parse.
+  if (stepType === 'switch' || stepType === 'loop.break' || stepType === 'loop.continue') {
+    return false;
+  }
   return true;
 }
 

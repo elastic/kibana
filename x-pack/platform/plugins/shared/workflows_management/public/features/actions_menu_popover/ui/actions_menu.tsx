@@ -20,12 +20,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows/common/constants';
 import { componentStyles } from './actions_menu.styles';
 import { getOptionActionId, renderActionOption } from './actions_menu_option';
 import { ActionsMenuPreviewPanel } from './actions_menu_preview_panel';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useWorkflowsExperimentalUiSetting } from '../../../hooks/use_workflows_experimental_ui_setting';
+import { triggerSchemas } from '../../../trigger_schemas';
 import {
   filterOptionsForInsertionContext,
+  getSearchTreeForInsertionContext,
   omitDisabledTriggers,
 } from '../lib/filter_options_for_insertion_context';
 import { flattenOptions, getActionOptions } from '../lib/get_action_options';
@@ -144,12 +148,28 @@ export function ActionsMenu({
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const pendingListFocusRef = useRef<PendingListFocus | null>(null);
   const keyboardIndexRef = useRef<number | null>(null);
+  const useCatalogDisplayNames = useWorkflowsExperimentalUiSetting(
+    WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID
+  );
+  // Page stays listed when the workflow already has one: inserting it again does nothing.
+  const includePageTrigger = triggerSchemas.getTriggerSchemaOptions().includePageTrigger === true;
   const allOptions = useMemo(
-    () => omitDisabledTriggers(getActionOptions(euiTheme, workflowsExtensions), disabledTriggerIds),
-    [euiTheme, workflowsExtensions, disabledTriggerIds]
+    () =>
+      omitDisabledTriggers(
+        getActionOptions(euiTheme, workflowsExtensions, {
+          includePageTrigger,
+          useCatalogDisplayNames,
+        }),
+        disabledTriggerIds
+      ),
+    [euiTheme, workflowsExtensions, includePageTrigger, useCatalogDisplayNames, disabledTriggerIds]
   );
   const defaultOptions = useMemo(
     () => filterOptionsForInsertionContext(allOptions, insertionContext),
+    [allOptions, insertionContext]
+  );
+  const searchTree = useMemo(
+    () => getSearchTreeForInsertionContext(allOptions, insertionContext),
     [allOptions, insertionContext]
   );
   const flatOptions = useMemo(() => flattenOptions(defaultOptions), [defaultOptions]);
@@ -207,7 +227,7 @@ export function ActionsMenu({
 
   const displayOptions = useDisplayOptions({
     options,
-    categoryTree: defaultOptions,
+    categoryTree: searchTree,
     searchTerm,
     commands,
     jumpToStepEntries,

@@ -31,6 +31,20 @@ steps: []
 `;
 
 describe('selectHasChanges', () => {
+  describe('before a create baseline is seeded', () => {
+    it('is dirty whenever the YAML differs from the saved one, which a never-saved workflow lacks', () => {
+      const store = createMockStore();
+
+      expect(selectHasChanges(store.getState())).toBe(true);
+
+      store.dispatch(setYamlString(''));
+      expect(selectHasChanges(store.getState())).toBe(true);
+
+      store.dispatch(setYamlString(scaffold));
+      expect(selectHasChanges(store.getState())).toBe(true);
+    });
+  });
+
   it('is clean for a fresh create seed (empty scaffold)', () => {
     const store = createMockStore();
     store.dispatch(seedCreateYaml(scaffold));
@@ -163,5 +177,24 @@ steps: []
       selectHasChanges(store.getState());
     }
     expect(parseDocument).not.toHaveBeenCalled();
+  });
+
+  it('classifies the baseline once, not on every edit', () => {
+    const store = createMockStore();
+    store.dispatch(seedCreateYaml(scaffold));
+    store.dispatch(setYamlString(`${scaffold}# edit 0\n`));
+    selectHasChanges(store.getState());
+
+    jest.mocked(parseDocument).mockClear();
+    const edits = 5;
+    for (let edit = 1; edit <= edits; edit++) {
+      store.dispatch(setYamlString(`${scaffold}# edit ${edit}\n`));
+      selectHasChanges(store.getState());
+    }
+    const baselineParses = jest
+      .mocked(parseDocument)
+      .mock.calls.filter(([source]) => source === scaffold).length;
+    // One parse per edit to compare the content outside triggers and steps, none to classify it.
+    expect(baselineParses).toBe(edits);
   });
 });

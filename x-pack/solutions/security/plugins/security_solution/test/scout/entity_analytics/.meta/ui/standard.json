@@ -1,5 +1,5 @@
 {
-  "sha1": "138024e6d9161de674ab5e45052e36167e58d88f",
+  "sha1": "5ceabe0448a4516ff20d204f951484314d479969",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -42,8 +42,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/ui/tests/new_home_page.spec.ts",
-        "line": 66,
-        "column": 25
+        "line": 89,
+        "column": 67
+      }
+    },
+    {
+      "id": "d6a418d97af1165-633a2cb7d6483fe",
+      "title": "Entity analytics new home page a resolved entity can be expanded and collapsed inside a group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/ui/tests/new_home_page.spec.ts",
+        "line": 95,
+        "column": 18
       }
     },
     {
@@ -56,8 +70,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/entity_analytics/ui/tests/new_home_page.spec.ts",
-        "line": 76,
-        "column": 8
+        "line": 119,
+        "column": 27
       }
     }
   ]

@@ -24,7 +24,12 @@ import { deslugifyStepName } from './deslugify_step_name';
 import { getSectionTitle } from './get_section_title';
 import { NodeActionCluster, NodeRunActions } from './node_action_menu';
 import type { NodeKind, NodeMenuState } from './node_action_menu';
-import { NodeConfigWarningIndicator, NodeFailureBadge, NodeStatusIcon } from './node_badges';
+import {
+  NodeConfigWarningIndicator,
+  NodeFailureBadge,
+  NodeSkippedIcon,
+  NodeStatusIcon,
+} from './node_badges';
 import { NodeIconChip, NodeStepIcon } from './node_icon_chip';
 import { NodeSourceHandles } from './node_source_handles';
 import { nodeLabelTypography, selectionRingStyle } from './node_styles';
@@ -54,6 +59,8 @@ export interface WorkflowGraphNodeData extends Record<string, unknown> {
   readonly stepType: string;
   readonly isTrigger?: boolean;
   readonly stepExecution?: WorkflowStepExecutionDto;
+  /** Execution view: the step has no execution because its `if:` guard was false. */
+  readonly skippedByGuard?: boolean;
   /** Icon-only compact render (workflow-list popover). */
   readonly preview?: boolean;
   /**
@@ -212,6 +219,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
     label,
     isTrigger,
     stepExecution,
+    skippedByGuard,
     preview,
     step,
     fallbackOf,
@@ -236,8 +244,8 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   const displayLabel = isTriggerNode
     ? label
     : isCollapsedSection
-    ? getSectionTitle(step, label)
-    : deslugifyStepName(label);
+      ? getSectionTitle(step, label)
+      : deslugifyStepName(label);
 
   const sectionDescription =
     isCollapsedSection && typeof step?.description === 'string' && step.description.trim() !== ''
@@ -249,6 +257,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   const continuesOnFailure = getStepContinuesOnFailure(step);
   const hasFailureBadge = maxAttempts != null || continuesOnFailure;
   const hasFallback = getStepHasFallback(step);
+  const isIfNode = stepType === 'if';
   const targetHandlePos = node.targetPosition ?? Position.Top;
   const sourceHandlePos = node.sourcePosition ?? Position.Bottom;
   const workflowCallExpanded = workflowCallState !== undefined;
@@ -260,7 +269,9 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   // added later without a resize, so a freshly-added fallback edge fails to
   // resolve its source handle ("Couldn't create edge for source handle id:
   // fallback") until something else forces a re-measure. Telling React Flow
-  // about the change here keeps the edge rendering immediately.
+  // about the change here keeps the edge rendering immediately. The same goes
+  // for a node that turns into an `if` (or back): its `then` / `else` handles
+  // replace the default one while the id, which comes from the step name, stays.
   //
   // React Flow already measures every node (handles included) when it mounts,
   // so the mount-time call is redundant — except when the fallback handle is
@@ -275,6 +286,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   }, [
     node.id,
     hasFallback,
+    isIfNode,
     workflowCallExpanded,
     expandedCallHeight,
     expandedCallWidth,
@@ -311,7 +323,6 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   const isFallback = Boolean(fallbackOf);
   const nodeKind: NodeKind = isTriggerNode ? 'trigger' : isFallback ? 'fallback' : 'step';
   const editMode = edit !== undefined && !preview && !isChildStep;
-  const isIfNode = stepType === 'if';
   const portTargets = editMode ? nodePortTargets : undefined;
   // Hover / focus-within reveal is pure CSS (see the card styles); only
   // state-driven reveals re-render the card.
@@ -365,6 +376,9 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
         }
         onKeyDown={(e) => {
           if (isChildStep) return;
+          // Keys bubble up from the buttons inside the card (run step, add error path): those
+          // handle their own activation, and Backspace there must not delete the step.
+          if (e.target !== e.currentTarget) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             onStepSelect?.(node.id);
@@ -382,6 +396,8 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
           setMenu({ open: true, at: { x: e.clientX, y: e.clientY } });
         }}
         data-test-subj={`workflowGraphNode-${node.id}`}
+        data-execution-status={stepExecution?.status}
+        data-skipped={skippedByGuard ? 'true' : undefined}
         css={[
           {
             position: 'relative',
@@ -499,7 +515,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
             css={{
               ...nodeLabelTypography(euiTheme, '24px'),
               fontStyle: 'normal',
-              color: colors.stepLabelColor,
+              color: skippedByGuard ? euiTheme.colors.textSubdued : colors.stepLabelColor,
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -519,13 +535,13 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
                     values: { ran: sectionProgress.ran, total: sectionProgress.total },
                   })
                 : section.memberStepNames.length === 0
-                ? i18n.translate('workflowsUi.graphNode.sectionEmpty', {
-                    defaultMessage: 'Empty',
-                  })
-                : i18n.translate('workflowsUi.graphNode.sectionStepCount', {
-                    defaultMessage: '{count, plural, one {# step} other {# steps}}',
-                    values: { count: section.memberStepNames.length },
-                  })}
+                  ? i18n.translate('workflowsUi.graphNode.sectionEmpty', {
+                      defaultMessage: 'Empty',
+                    })
+                  : i18n.translate('workflowsUi.graphNode.sectionStepCount', {
+                      defaultMessage: '{count, plural, one {# step} other {# steps}}',
+                      values: { count: section.memberStepNames.length },
+                    })}
             </span>
           )}
         </div>
@@ -540,6 +556,8 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
             failColor={colors.statusFailColor}
           />
         )}
+
+        {skippedByGuard && <NodeSkippedIcon />}
 
         {hasFailureBadge && (
           <NodeFailureBadge
@@ -661,6 +679,7 @@ function nodePropsAreEqual(
     prev.data.stepType === next.data.stepType &&
     prev.data.isTrigger === next.data.isTrigger &&
     prev.data.stepExecution?.status === next.data.stepExecution?.status &&
+    prev.data.skippedByGuard === next.data.skippedByGuard &&
     prev.data.preview === next.data.preview &&
     prev.data.step === next.data.step &&
     prev.data.section === next.data.section &&

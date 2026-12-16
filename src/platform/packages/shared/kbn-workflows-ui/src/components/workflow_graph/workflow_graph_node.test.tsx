@@ -8,7 +8,7 @@
  */
 
 import { EuiProvider, useEuiTheme } from '@elastic/eui';
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Position } from '@xyflow/react';
 import React from 'react';
@@ -203,8 +203,10 @@ describe('WorkflowGraphNode', () => {
       step: { 'on-failure': { continue: false, retry: { 'max-attempts': 2 } } },
     });
     expect(screen.getByTestId('workflowGraphNodeFailureBadgeAttempts')).toHaveTextContent('2');
-    expect(screen.getByTestId('workflowGraphNodeFailureBadge').getAttribute('aria-label')).toMatch(
-      /stops if it still fails/
+    // No outcome is promised after the last attempt (a fallback route can still run), and no
+    // delay is shown because none is configured.
+    expect(screen.getByTestId('workflowGraphNodeFailureBadge').getAttribute('aria-label')).toBe(
+      'Retries 2×'
     );
   });
 
@@ -288,6 +290,29 @@ describe('WorkflowGraphNode', () => {
     expect(
       screen.getByRole('button', { name: 'http step: Fetch Data, status: completed' })
     ).toBeInTheDocument();
+  });
+
+  it('exposes the execution status of the step, and none without an execution', () => {
+    renderNode({
+      label: 'Fetch Data',
+      stepType: 'http',
+      stepExecution: makeStepExecution(ExecutionStatus.COMPLETED),
+    });
+    expect(screen.getByRole('button')).toHaveAttribute('data-execution-status', 'completed');
+    cleanup();
+    renderNode({ label: 'Fetch Data', stepType: 'http' });
+    expect(screen.getByRole('button')).not.toHaveAttribute('data-execution-status');
+  });
+
+  it('hints that a step was skipped by its guard, with a tooltip, and no hint otherwise', () => {
+    renderNode({ skippedByGuard: true });
+    expect(screen.getByLabelText('Skipped: its condition was false')).toBeInTheDocument();
+    expect(screen.getByRole('button')).toHaveAttribute('data-skipped', 'true');
+    cleanup();
+
+    renderNode({});
+    expect(screen.queryByLabelText('Skipped: its condition was false')).not.toBeInTheDocument();
+    expect(screen.getByRole('button')).not.toHaveAttribute('data-skipped');
   });
 
   it('reads the accessible name as "<type> step: <label>" without an execution', () => {
@@ -506,6 +531,54 @@ describe('WorkflowGraphNode — edit mode', () => {
     expect(mockUpdateNodeInternals).toHaveBeenCalledWith('node-1');
   });
 
+  it('tells React Flow to re-measure the node when it turns into an if step, and back', () => {
+    // An `if` mounts `then` / `else` handles instead of the default one. The node id comes from the
+    // step name, so changing the type in the YAML keeps the id: without a re-measure the branch
+    // edges would lose their source handle.
+    mockUpdateNodeInternals.mockClear();
+    const { rerender } = renderNode({ stepType: 'http' });
+    expect(mockUpdateNodeInternals).not.toHaveBeenCalled();
+
+    const rerenderAs = (stepType: string) =>
+      rerender(
+        <WorkflowGraphActionsContext.Provider value={{}}>
+          <WorkflowGraphNode {...makeNodeProps({ stepType })} />
+        </WorkflowGraphActionsContext.Provider>
+      );
+    rerenderAs('if');
+    expect(mockUpdateNodeInternals).toHaveBeenCalledTimes(1);
+    expect(mockUpdateNodeInternals).toHaveBeenLastCalledWith('node-1');
+
+    rerenderAs('http');
+    expect(mockUpdateNodeInternals).toHaveBeenCalledTimes(2);
+  });
+
+  // `useWorkflowLayout` routes edges to these ids; an edge whose source handle is not mounted is
+  // dropped by React Flow.
+  it.each<[string, Partial<WorkflowGraphNodeData>, string[], string[]]>([
+    ['a regular step', {}, [], ['then', 'else', 'step', 'fallback']],
+    [
+      'a step with an error route',
+      { step: { 'on-failure': { fallback: [{ name: 'fb', type: 'console' }] } } },
+      ['step', 'fallback'],
+      ['then', 'else'],
+    ],
+    ['an if step', { stepType: 'if' }, ['then', 'else'], ['step', 'fallback']],
+    [
+      'an if step with an error route',
+      { stepType: 'if', step: { 'on-failure': { fallback: [{ name: 'fb', type: 'console' }] } } },
+      ['then', 'else', 'fallback'],
+      ['step'],
+    ],
+  ])('mounts the source handles of %s', (_name, data, mounted, absent) => {
+    const { container } = renderNode(data);
+    // The `Handle` stub above renders `data-testid`, which is not the attribute `getByTestId` reads.
+    const handle = (id: string) => container.querySelector(`[data-testid="handle-${id}"]`);
+
+    for (const id of mounted) expect(handle(id)).not.toBeNull();
+    for (const id of absent) expect(handle(id)).toBeNull();
+  });
+
   it('re-measures on mount when the fallback handle is already present', () => {
     mockUpdateNodeInternals.mockClear();
     renderNode({ step: { 'on-failure': { fallback: [{ name: 'fb', type: 'console' }] } } });
@@ -535,6 +608,32 @@ describe('WorkflowGraphNode — edit mode', () => {
     expect(edit.onDeleteNode).toHaveBeenCalledWith('node-1');
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onStepSelect).toHaveBeenCalledWith('node-1');
+  });
+
+  it('leaves Enter, Space and Delete on a nested button to that button', () => {
+    const edit = makeEdit();
+    const onStepSelect = jest.fn();
+    render(
+      <WorkflowGraphActionsContext.Provider
+        value={{ edit, onStepSelect, canRunSteps: true, onStepRun: jest.fn() }}
+      >
+        <WorkflowGraphNode
+          {...makeNodeProps({
+            portTargets: { fallbackTarget: { stepName: 'a', nodeId: 'node-1' } },
+          })}
+        />
+      </WorkflowGraphActionsContext.Provider>
+    );
+
+    for (const testId of ['workflowGraphNodeRunStep', 'workflowGraphPort-error']) {
+      const button = screen.getByTestId(testId);
+      for (const key of ['Enter', ' ', 'Delete', 'Backspace']) {
+        // `fireEvent` returns false when the handler cancelled the button's native activation.
+        expect(fireEvent.keyDown(button, { key })).toBe(true);
+      }
+    }
+    expect(onStepSelect).not.toHaveBeenCalled();
+    expect(edit.onDeleteNode).not.toHaveBeenCalled();
   });
 
   it('shows the incomplete warning at the top-right for flagged nodes and never tints the border', () => {

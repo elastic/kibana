@@ -41,10 +41,10 @@ export function NodeStepIcon({
       <div
         css={[
           { color: iconColor, display: 'flex' },
-          // Kept deliberately: `renderStepIcon` consumers only tint mask-based
-          // icons from `color`; EUI/registered SVG logos ignore it and carry
-          // their own fills, which this forces to the category tint.
-          iconColor ? { '& svg, & svg *': { fill: iconColor } } : undefined,
+          // `renderStepIcon` consumers only tint mask-based icons from `color`. Tint the svg root
+          // so glyph paths without a fill inherit the category color, but leave descendants alone:
+          // a registered logo keeps the fills it carries (e.g. a multicolor Slack logo).
+          iconColor ? { '& svg': { fill: iconColor } } : undefined,
         ]}
       >
         {renderStepIcon({ stepType, isTrigger, size: 'm', color: iconColor })}
