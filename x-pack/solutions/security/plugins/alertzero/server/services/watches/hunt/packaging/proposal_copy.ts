@@ -306,21 +306,36 @@ const describeMatchHosts = ({ hosts = [] }: UnconfirmedMatch): string => {
   return ` on ${named}${rest > 0 ? ` and ${pluralize(rest, 'more host')}` : ''}`;
 };
 
-/** The review recommendation's body: one Why line true of every match, then one line per match. */
-export const buildMatchReviewComment = (matches: UnconfirmedMatch[]): string =>
-  [
+const describeMatch = (match: UnconfirmedMatch): string =>
+  `- ${techniqueLabel(match.techniqueId, match.techniqueName)}: Needs review, ${describeMatchRows(
+    match
+  )}${describeMatchHosts(match)}.`;
+
+/**
+ * The review recommendation's body: one Why line true of every match, then one line per match.
+ * A list too long for a comment keeps whole lines and ends with a count of the matches left out.
+ */
+export const buildMatchReviewComment = (matches: UnconfirmedMatch[]): string => {
+  const header = [
     '**Action:** Analyst follow-up. No automated action is proposed.',
     '',
     '**Why**',
     `- ${UNCONFIRMED_MATCH_WHY}`,
     '',
     '**Matches**',
-    ...matches.map(
-      (match) =>
-        `- ${techniqueLabel(match.techniqueId, match.techniqueName)}: Needs review, ${describeMatchRows(
-          match
-        )}${describeMatchHosts(match)}.`
-    ),
-  ]
-    .join('\n')
-    .slice(0, MAX_COMMENT_LENGTH);
+  ];
+  const lines = matches.map(describeMatch);
+  const render = (kept: number): string =>
+    [
+      ...header,
+      ...lines.slice(0, kept),
+      ...(kept < lines.length
+        ? [`- and ${lines.length - kept} more ${lines.length - kept === 1 ? 'match' : 'matches'}.`]
+        : []),
+    ].join('\n');
+  for (let kept = lines.length; kept > 0; kept -= 1) {
+    const comment = render(kept);
+    if (comment.length <= MAX_COMMENT_LENGTH) return comment;
+  }
+  return render(0).slice(0, MAX_COMMENT_LENGTH);
+};
