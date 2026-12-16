@@ -263,8 +263,7 @@ export function defineRoutes(
       // The attributes are written directly to Elasticsearch. Tests use this route to tamper with a
       // stored object, for example to make its encrypted attributes impossible to decrypt, and an
       // update through the saved objects client keeps the encrypted attributes decryptable.
-      const spaceId = spaces?.spacesService.getSpaceId(req) ?? DEFAULT_SPACE_ID;
-      const namespace = spaceId === DEFAULT_SPACE_ID ? undefined : spaceId;
+      const namespace = spaces?.spacesService.spaceIdToNamespace(req.spaceId);
       const result = await elasticsearch.client.asInternalUser.update({
         index: savedObjects.getIndexForType(type),
         id: savedObjects.createSerializer().generateRawId(namespace, type, id),
