@@ -874,7 +874,7 @@ describe('prepareConversation', () => {
           },
         });
 
-      it("resolves their type from the parent's attachments and renders them as the parent's", async () => {
+      it("resolves their type from the parent's attachments and keeps the stored context", async () => {
         mockContext.attachmentStateManager = makeStateManager([], [parentAttachment]);
         mockAttachmentsService.getTypeDefinition.mockReturnValue({
           id: 'text',
@@ -895,29 +895,11 @@ describe('prepareConversation', () => {
           attachment_id: 'parent-1',
           type: 'text',
         });
-        expect(input.attachment_context).toContain('source="parent_conversation"');
-        expect(input.attachment_context).toContain('are read-only');
+        expect(input.attachment_context).toBe(copiedRound().input.attachment_context);
         expect(result.attachmentTypes).toEqual([
           { type: 'text', description: 'A text attachment type' },
         ]);
         expect(mockContext.attachmentStateManager.getAll()).toEqual([]);
-      });
-
-      it("keeps the thread's own attachment when the id is in both", async () => {
-        mockContext.attachmentStateManager = makeStateManager(
-          [{ ...parentAttachment, description: 'Thread notes' }],
-          [parentAttachment]
-        );
-
-        const result = await prepareConversation({
-          previousRounds: [copiedRound()],
-          nextInput: { message: 'New message' },
-          context: mockContext,
-        });
-
-        expect(result.previousRounds[0].input.attachment_context).toBe(
-          '<attachments count="1"><note>Use attachment_read(attachment_id) to access content.</note></attachments>'
-        );
       });
 
       it('leaves the stored context alone when the parent is not available', async () => {

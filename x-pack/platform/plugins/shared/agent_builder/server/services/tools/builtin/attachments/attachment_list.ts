@@ -33,9 +33,13 @@ export const createAttachmentListTool = (): InternalBuiltinToolDefinition<
   tags: ['attachment'],
   excludeFromMcp: true,
   handler: async ({ include_deleted: includeDeleted }, { attachments: attachmentManager }) => {
-    const attachments = includeDeleted ? attachmentManager.getAll() : attachmentManager.getActive();
+    // A thread also lists its parent's attachments, which are read-only.
+    const attachments = [
+      ...(includeDeleted ? attachmentManager.getAll() : attachmentManager.getActive()),
+      ...attachmentManager.getParentConversationAttachments(),
+    ];
 
-    const ownAttachments = attachments.map((attachment) => {
+    const attachmentList = attachments.map((attachment) => {
       return {
         attachment_id: attachment.id,
         type: attachment.type,
@@ -44,20 +48,6 @@ export const createAttachmentListTool = (): InternalBuiltinToolDefinition<
         readonly: attachment.readonly ?? true,
       };
     });
-
-    // A thread also lists its parent's attachments, read-only.
-    const parentConversationAttachments = attachmentManager
-      .getParentConversationAttachments()
-      .map((attachment) => ({
-        attachment_id: attachment.id,
-        type: attachment.type,
-        description: attachment.description,
-        current_version: attachment.current_version,
-        readonly: true,
-        source: 'parent_conversation',
-      }));
-
-    const attachmentList = [...ownAttachments, ...parentConversationAttachments];
 
     return {
       results: [

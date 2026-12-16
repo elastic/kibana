@@ -605,7 +605,6 @@ describe('attachment tools', () => {
             description: 'Parent notes',
             current_version: 2,
             readonly: true,
-            source: 'parent_conversation',
           },
         ],
       });

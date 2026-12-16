@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { partition } from 'lodash';
 import type {
   NoticeTimelineEvent,
   ConversationEvent,
@@ -26,7 +25,7 @@ import {
   isMessageEvent,
 } from '@kbn/agent-builder-common';
 import type { CompactionSummary } from '@kbn/agent-builder-common/chat';
-import type { AttachmentInput, AttachmentVersionRef } from '@kbn/agent-builder-common/attachments';
+import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import { ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
 import type { ProcessedAttachmentType, ProcessedRoundInput } from '@kbn/agent-builder-server';
 import type {
@@ -338,11 +337,6 @@ const prepareRoundInput = ({
   const agentActor = actor?.type === EventActorType.agent ? actor : undefined;
   const inputAttachments: Partial<ProcessedRoundInput> = {};
   if (input.attachment_refs) {
-    const isParentRef = ({ attachment_id: attachmentId }: AttachmentVersionRef): boolean =>
-      attachmentStateManager.getParentConversationAttachmentRecord(attachmentId) !== undefined;
-
-    const [parentRefs, ownRefs] = partition(input.attachment_refs, isParentRef);
-
     inputAttachments.attachment_refs = input.attachment_refs.map((ref) => ({
       ...ref,
       type: (
@@ -350,19 +344,7 @@ const prepareRoundInput = ({
         attachmentStateManager.getParentConversationAttachmentRecord(ref.attachment_id)
       )?.type,
     }));
-
-    if (parentRefs.length > 0) {
-      // Refs a thread copied from its parent: the stored context, written for the parent, does
-      // not say they are read-only here.
-      inputAttachments.attachment_context = [
-        formatAttachmentsMetadata(ownRefs, attachmentStateManager),
-        formatAttachmentsMetadata(parentRefs, attachmentStateManager, {
-          fromParentConversation: true,
-        }),
-      ]
-        .filter(Boolean)
-        .join('\n');
-    } else if ('attachment_context' in input && input.attachment_context) {
+    if ('attachment_context' in input && input.attachment_context) {
       inputAttachments.attachment_context = input.attachment_context;
     } else {
       inputAttachments.attachment_context = formatAttachmentsMetadata(

@@ -11,25 +11,18 @@ import { generateXmlTree, type XmlNode } from '@kbn/agent-builder-genai-utils/to
 
 /**
  * Formats attachment metadata (id/type/version/estimated tokens/description) as XML.
- * Returns `''` for an empty list. `fromParentConversation` marks them as a thread's parent's, which are
- * read-only.
+ * Returns `''` for an empty list.
  */
 export const formatAttachmentsMetadata = (
   attachmentRefs: AttachmentVersionRef[],
-  attachmentStateManager: Pick<
-    AttachmentStateManager,
-    'getAttachmentRecord' | 'getParentConversationAttachmentRecord'
-  >,
-  { fromParentConversation = false }: { fromParentConversation?: boolean } = {}
+  attachmentStateManager: AttachmentStateManager
 ): string => {
   if (attachmentRefs.length === 0) {
     return '';
   }
 
   const attachmentElements: XmlNode[] = attachmentRefs.flatMap((attachmentRef) => {
-    const attachment = fromParentConversation
-      ? attachmentStateManager.getParentConversationAttachmentRecord(attachmentRef.attachment_id)
-      : attachmentStateManager.getAttachmentRecord(attachmentRef.attachment_id);
+    const attachment = attachmentStateManager.getAttachmentRecord(attachmentRef.attachment_id);
     if (!attachment) {
       return [];
     }
@@ -63,18 +56,11 @@ export const formatAttachmentsMetadata = (
   return generateXmlTree(
     {
       tagName: 'attachments',
-      attributes: {
-        count: attachmentElements.length,
-        ...(fromParentConversation ? { source: 'parent_conversation' } : {}),
-      },
+      attributes: { count: attachmentElements.length },
       children: [
         {
           tagName: 'note',
-          children: [
-            fromParentConversation
-              ? 'These attachments belong to the parent conversation and are read-only. Use attachment_read(attachment_id) to access content.'
-              : 'Use attachment_read(attachment_id) to access content.',
-          ],
+          children: ['Use attachment_read(attachment_id) to access content.'],
         },
         ...attachmentElements,
       ],
