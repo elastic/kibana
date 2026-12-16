@@ -76,6 +76,7 @@ const listResponse = (kis: KiListItem[], total = kis.length): ListKisResponse =>
 const kiResponse = (id: string, type: string): GetKiResponse => ({
   id,
   document: { id, type, title: `${type} doc`, content: 'Body' },
+  resolved_references: [],
 });
 
 const renderView = (initialPath?: string) =>

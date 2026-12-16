@@ -32,7 +32,7 @@ export const DiscoveryGraphBody = ({
   layout,
   notices = EMPTY_DISCOVERY_GRAPH_NOTICES,
 }: DiscoveryGraphBodyProps): React.ReactElement => {
-  const { focus, goToFocus, focusUp } = useDiscoveryFocus(layout);
+  const { focus, goToFocus, focusUp, revealFromViewport } = useDiscoveryFocus(layout);
 
   const { kiNodes, isPending, notices: kiNotices } = useDiscoveryKiNodes(aiIndexId, layout, focus);
 
@@ -79,6 +79,7 @@ export const DiscoveryGraphBody = ({
         canFocusUp={focus !== undefined}
         onFocusChange={goToFocus}
         onFocusUp={focusUp}
+        onUserMove={revealFromViewport}
         notices={<DiscoveryGraphNotices notices={mergedNotices} />}
       />
     </>

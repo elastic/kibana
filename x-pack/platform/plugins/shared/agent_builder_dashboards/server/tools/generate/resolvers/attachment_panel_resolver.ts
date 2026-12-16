@@ -60,7 +60,16 @@ const toPanelContent = (data: VisualizationAttachmentData): PanelContent => {
     return { type, config: { ...vegaConfig, spec: toHjsonSpec(spec) } };
   }
 
-  return { type, config: data.visualization };
+  // a copy of a panel with its own time range keeps one, following the copy's current range
+  const { time_range: ownTimeRange, ...panelSettings } = data.panel_settings ?? {};
+  return {
+    type,
+    config: {
+      ...data.visualization,
+      ...panelSettings,
+      ...(ownTimeRange !== undefined && data.time_range && { time_range: data.time_range }),
+    },
+  };
 };
 
 /**

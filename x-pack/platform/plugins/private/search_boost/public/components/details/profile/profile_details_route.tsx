@@ -25,7 +25,7 @@ import {
 import type { DeleteTarget } from '../../delete/delete_confirmation';
 import { DeleteConfirmation } from '../../delete/delete_confirmation';
 import type { SaveTarget } from '../../save/save_flyout';
-import { SaveFlyout } from '../../save/save_flyout';
+import { SaveFlyout, getRuleEditTarget } from '../../save/save_flyout';
 import { DetailsLayout, getDeleteHeaderAction, getEditHeaderAction } from '../details_layout';
 import { useLeaveAfterAction } from '../use_leave_after_action';
 import { ProfileDetailsPage } from './profile_details_page';
@@ -109,7 +109,7 @@ export const ProfileDetailsRoute = ({ profileName, lists, canEdit }: ProfileDeta
           getRulesListLinkProps={(name) => reactRouterNavigate(history, getRulesListLocation(name))}
           canEdit={canEdit}
           onCreateRule={() => setSaveTarget({ kind: 'rule', profileName })}
-          onEditRule={(rule) => setSaveTarget({ kind: 'rule', rule })}
+          onEditRule={(rule) => setSaveTarget(getRuleEditTarget(rule))}
           onDeleteRule={(rule) => setDeleteTarget({ kind: 'rule', rule })}
         />
       </DetailsLayout>
