@@ -214,7 +214,7 @@ export const DESTINATION_CHANGED_WARNING = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.flyout.destinationChangedWarningDescription',
   {
     defaultMessage:
-      "If the storage account or container changed, exports that haven't uploaded yet will fail and need to be run again.",
+      "If the destination is now a different storage account or container, exports that haven't uploaded yet will fail and need to be run again.",
   }
 );
 

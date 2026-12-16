@@ -588,7 +588,7 @@ describe('When rendering the StorageProvidersLayout', () => {
         createProvider('azure-1', { service_url: 'https://acct1.blob.core.windows.net' }),
       ]);
       const warning =
-        "If the storage account or container changed, exports that haven't uploaded yet will fail and need to be run again.";
+        "If the destination is now a different storage account or container, exports that haven't uploaded yet will fail and need to be run again.";
       const destinationFields = {
         accountName: ['storageProviderFlyout-accountNameInput', 'acct2', 'acct1'],
         container: ['storageProviderFlyout-containerInput', 'other-dumps', 'dumps'],
