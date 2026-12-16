@@ -38,6 +38,7 @@ import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal'
 import {
   getBulkOperationError,
   getExpectedVersionProperties,
+  isFoundGetResponse,
   isMgetDoc,
   rawDocExistsInNamespace,
 } from '../utils';
@@ -207,8 +208,8 @@ export async function updateObjectsSpaces({
     const doc = bulkGetResponse!.body.docs[esRequestIndex];
     if (
       isMgetError(doc) ||
-      !doc?.found ||
-      // @ts-expect-error MultiGetHit._source is optional
+      !doc ||
+      !isFoundGetResponse(doc) ||
       !rawDocExistsInNamespace(registry, doc, namespace)
     ) {
       const error = errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id));
@@ -216,7 +217,6 @@ export async function updateObjectsSpaces({
     }
 
     const currentSpaces = doc._source?.namespaces ?? [];
-    // @ts-expect-error MultiGetHit._source is optional
     const versionProperties = getExpectedVersionProperties(version, doc);
 
     const { updatedSpaces, removedSpaces, isUpdateRequired } = analyzeSpaceChanges(
