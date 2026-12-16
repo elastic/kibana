@@ -52,6 +52,98 @@ const detailsOf = ({ blocks }: ReturnType<typeof render>): string =>
   JSON.stringify(blocks.find(({ type }) => type === 'container'));
 
 describe('renderInvestigationSlackMessage', () => {
+  const impactWithChart = (seriesName: string) =>
+    completed({
+      impact: {
+        summary: 'Checkout errors for 12% of users.',
+        chart: {
+          type: 'line',
+          title: 'Checkout error rate',
+          x_axis: { type: 'time' },
+          y_axis: { unit: 'percent' },
+          series: [
+            {
+              name: seriesName,
+              points: [
+                { x: '2026-11-03T14:00:00Z', y: 1 },
+                { x: '2026-11-03T14:05:00Z', y: 12 },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+  it('draws the impact chart natively between the impact lead and the rest, outside the details', () => {
+    const { blocks } = render({ investigation: impactWithChart('checkout') });
+    const chart = blocks.findIndex(({ type }) => type === 'data_visualization');
+    const container = blocks.findIndex(({ type }) => type === 'container');
+
+    expect(chart).toBeGreaterThan(-1);
+    expect(chart).toBeLessThan(container);
+    expect(JSON.stringify(blocks.slice(0, chart))).toContain('Checkout errors for 12% of users.');
+    expect(JSON.stringify(blocks.slice(chart + 1, container))).toContain('Conclusion');
+    expect(blocks.filter(({ type }) => type === 'data_visualization')).toHaveLength(1);
+  });
+
+  it('puts the annotation under the chart', () => {
+    const base = impactWithChart('checkout');
+    const { blocks } = render({
+      investigation: {
+        ...base,
+        impact: {
+          ...base.impact!,
+          chart: {
+            ...base.impact!.chart!,
+            annotations: [{ x: '2026-11-03T14:03:00Z', label: 'checkout v2.14.3 deploy' }],
+          },
+        },
+      },
+    });
+    const chart = blocks.findIndex(({ type }) => type === 'data_visualization');
+
+    expect(blocks[chart + 1].type).toBe('context');
+    expect(JSON.stringify(blocks[chart + 1])).toContain('checkout v2.14.3 deploy');
+  });
+
+  it('offers the same message without the native chart, for a resend Slack refused', () => {
+    const message = render({ investigation: impactWithChart('checkout') });
+
+    expect(message.withoutNativeBlocks?.length).toBeGreaterThan(0);
+    expect(message.withoutNativeBlocks?.some(({ type }) => type === 'data_visualization')).toBe(
+      false
+    );
+    expect(message.withoutNativeBlocks?.some(({ type }) => type === 'container')).toBe(true);
+  });
+
+  it('shows a table in place of a chart Slack cannot draw', () => {
+    const base = impactWithChart('a');
+    const message = render({
+      investigation: {
+        ...base,
+        impact: {
+          ...base.impact!,
+          chart: {
+            ...base.impact!.chart!,
+            type: 'bar',
+            stacked: true,
+            series: ['a', 'b'].map((name) => ({
+              name,
+              points: [
+                { x: '2026-11-03T14:00:00Z', y: 1 },
+                { x: '2026-11-03T14:05:00Z', y: 12 },
+              ],
+            })),
+          },
+        },
+      },
+    });
+
+    expect(message.blocks.some(({ type }) => type === 'data_visualization')).toBe(false);
+    expect(message.withoutNativeBlocks).toBeUndefined();
+    expect(JSON.stringify(message.blocks)).toContain('Checkout error rate');
+  });
+
   it('shows a spaced lead sentence per finding, and the rest in one closed full-width card', () => {
     const message = render({ automationName: 'Prod critical alerts' });
     const { blocks } = message;

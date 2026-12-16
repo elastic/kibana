@@ -271,7 +271,12 @@
     },
     {
       "groupName": "Isomer dependencies",
-      "matchDepNames": ["@elastic/distillate", "@elastic/isomer-runtime", "@elastic/isomer-sdk"],
+      "matchDepNames": [
+        "@elastic/distillate",
+        "@elastic/isomer-primitives-charts",
+        "@elastic/isomer-runtime",
+        "@elastic/isomer-sdk"
+      ],
       "reviewers": ["team:appex-sharedux"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:SharedUX"],

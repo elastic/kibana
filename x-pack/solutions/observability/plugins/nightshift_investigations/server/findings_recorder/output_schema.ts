@@ -359,11 +359,11 @@ const EVIDENCE_JSON_SCHEMA = {
         stacked: { type: 'boolean' },
         series: {
           type: 'array',
-          description: 'Up to 5 series of at most about 30 points each.',
+          description: 'Up to 5 series of 8 to 20 points each.',
           items: {
             type: 'object',
             properties: {
-              name: { type: 'string' },
+              name: { type: 'string', description: '20 characters or fewer.' },
               points: {
                 type: 'array',
                 items: {

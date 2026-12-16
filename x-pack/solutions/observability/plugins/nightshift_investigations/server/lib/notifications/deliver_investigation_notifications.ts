@@ -8,6 +8,7 @@
 import { randomUUID } from 'crypto';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import type { Logger } from '@kbn/core/server';
+import type { JsonObject } from '@kbn/utility-types';
 import type { KibanaIsomerRuntime } from '@kbn/isomer-plugin/server';
 import type { InvestigationNotificationDestination } from '../../../common';
 import { notificationPhaseSchema } from '../../../common';
@@ -203,22 +204,22 @@ const executeDestinationDelivery = async (
       params: delivery.params,
     });
     const subActionParams = delivery.params.subActionParams;
-    if (
-      !signal.aborted &&
-      response.status !== 'ok' &&
-      subActionParams &&
-      typeof subActionParams === 'object' &&
-      'blocks' in subActionParams &&
-      /invalid_blocks|msg_blocks_too_long|failed to post outbound message/i.test(
-        response.serviceMessage || response.message || ''
-      )
-    ) {
-      const { blocks, ...textOnlyParams } = subActionParams;
-      response = await execute({
-        actionId: destination.connector_id,
-        signal,
-        params: { ...delivery.params, subActionParams: textOnlyParams },
-      });
+    if (subActionParams && typeof subActionParams === 'object' && 'blocks' in subActionParams) {
+      const { blocks: _blocks, ...textOnlyParams } = subActionParams;
+      const retryWith = (params: JsonObject) =>
+        execute({
+          actionId: destination.connector_id,
+          signal,
+          params: { ...delivery.params, subActionParams: params },
+        });
+      // Slack is likeliest to refuse a native chart, so post the same message with each chart's
+      // fallback first and keep the rest of the layout.
+      if (!signal.aborted && isBlockRejection(response) && delivery.withoutNativeBlocks) {
+        response = await retryWith({ ...textOnlyParams, blocks: delivery.withoutNativeBlocks });
+      }
+      if (!signal.aborted && isBlockRejection(response)) {
+        response = await retryWith(textOnlyParams);
+      }
     }
     return signal.aborted
       ? { status: 'unconfirmed', error: 'Cancelled during notification delivery' }
@@ -230,6 +231,12 @@ const executeDestinationDelivery = async (
     };
   }
 };
+
+const BLOCK_REJECTION = /invalid_blocks|msg_blocks_too_long|failed to post outbound message/i;
+
+const isBlockRejection = (response: Awaited<ReturnType<ExecuteConnector>>): boolean =>
+  response.status !== 'ok' &&
+  BLOCK_REJECTION.test(response.serviceMessage || response.message || '');
 
 const recordDeliveryOutcome = async (
   { routingClient, logger }: DeliverInvestigationNotificationsParams,

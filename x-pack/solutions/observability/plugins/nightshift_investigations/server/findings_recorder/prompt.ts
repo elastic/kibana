@@ -84,7 +84,7 @@ const evidenceField = (files: boolean) =>
     files
       ? ' A tool result that was too long to be shown in full says where its full output is: when you want to chart or quote its numbers, read that file first, and use a description only if the numbers are not in it.'
       : ''
-  } A chart has a title that says what it measures and the time window, a time x axis with ISO 8601 timestamps (or a category axis), at most about 30 points, and an annotation where the problem began when known. At most one chart for the impact, one per listed entity and one per hypothesis, and none for a dismissed hypothesis. Keep links out of the description.`;
+  } A chart has a title that says what it measures and the time window, a time x axis with ISO 8601 timestamps (or a category axis), 8 to 20 points, series names of 20 characters or fewer, and an annotation where the problem began when known. At most one chart for the impact, one per listed entity and one per hypothesis, and none for a dismissed hypothesis. Keep links out of the description.`;
 
 const FINAL_RECORD = (files: boolean) => `${ROLE}
 
