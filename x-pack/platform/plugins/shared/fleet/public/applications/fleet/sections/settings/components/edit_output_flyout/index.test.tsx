@@ -8,6 +8,8 @@
 import React from 'react';
 import { act, fireEvent, waitFor, within } from '@testing-library/react';
 
+import { coreMock } from '@kbn/core/public/mocks';
+
 import type { Output } from '../../../../types';
 import { createFleetTestRendererMock } from '../../../../../../mock';
 import { useFleetStatus } from '../../../../../../hooks/use_fleet_status';
@@ -69,8 +71,19 @@ const mockSendPostOutput = sendPostOutput as jest.MockedFunction<typeof sendPost
 
 const mockedUseFleetStatus = useFleetStatus as jest.MockedFunction<typeof useFleetStatus>;
 
-function renderFlyout(output?: Output, defaultOutput?: Output) {
+function renderFlyout(
+  output?: Output,
+  defaultOutput?: Output,
+  { allowOtlpManagedEndpoint = false }: { allowOtlpManagedEndpoint?: boolean } = {}
+) {
   const renderer = createFleetTestRendererMock();
+  if (allowOtlpManagedEndpoint) {
+    // the configuration of the test renderer has no `internal` section
+    renderer.config.internal = {
+      ...renderer.config.internal,
+      allowOtlpManagedEndpoint,
+    } as typeof renderer.config.internal;
+  }
 
   const utils = renderer.render(
     <EditOutputFlyout
@@ -83,6 +96,12 @@ function renderFlyout(output?: Output, defaultOutput?: Output) {
 
   return { utils };
 }
+
+// Fleet blocks the managed OTLP endpoint in OTLP outputs until it issues scoped keys for it
+// (elastic/ingest-dev#10857). These tests keep covering the behavior of the managed endpoint with
+// the block turned off, so that the coverage is there when the block is removed.
+const renderFlyoutAllowingManagedOtlp = (output?: Output) =>
+  renderFlyout(output, undefined, { allowOtlpManagedEndpoint: true });
 
 const sslInputsLabels = [
   'Client SSL certificate key',
@@ -110,6 +129,8 @@ const remoteEsOutputLabels = ['Hosts', 'Service token'];
 jest.setTimeout(30_000);
 
 describe('EditOutputFlyout', () => {
+  const fleetDocLinks = coreMock.createStart().docLinks.links.fleet;
+
   const mockStartServices = (isServerlessEnabled?: boolean, managedOtlpUrl?: string) => {
     mockUseStartServices.mockReturnValue({
       notifications: {
@@ -119,7 +140,7 @@ describe('EditOutputFlyout', () => {
       },
       docLinks: {
         links: {
-          fleet: {},
+          fleet: fleetDocLinks,
           logstash: {},
           kibana: {},
           observability: {},
@@ -145,6 +166,32 @@ describe('EditOutputFlyout', () => {
 
   it('should render the flyout if there is not output provided', async () => {
     renderFlyout();
+  });
+
+  it('should update the Advanced YAML configuration link when switching output types', () => {
+    mockUseOtlpOutputEnabled.mockReturnValue(true);
+    const { utils } = renderFlyout();
+    const typeSelect = utils.getByTestId('settingsOutputsFlyout.typeInput');
+    const linkName = /^Advanced YAML configuration/;
+
+    expect(utils.getByRole('link', { name: linkName })).toHaveAttribute(
+      'href',
+      fleetDocLinks.esSettings
+    );
+
+    const selectedTypes = ['logstash', 'kafka', 'remote_elasticsearch', 'otlp', 'elasticsearch'];
+    const hrefs = selectedTypes.map((type) => {
+      fireEvent.change(typeSelect, { target: { value: type } });
+      return utils.queryByRole('link', { name: linkName })?.getAttribute('href') ?? null;
+    });
+
+    expect(hrefs).toEqual([
+      fleetDocLinks.logstashSettings,
+      fleetDocLinks.kafkaSettings,
+      fleetDocLinks.remoteESOoutput,
+      null,
+      fleetDocLinks.esSettings,
+    ]);
   });
 
   it('should render the flyout if the output provided is a ES output', async () => {
@@ -2541,7 +2588,7 @@ describe('EditOutputFlyout', () => {
 
       it('should require removing the authentication when a signal is sent to the managed OTLP endpoint', async () => {
         mockStartServices(false, 'https://managed-otlp.ingest.elastic.cloud');
-        const { utils } = renderFlyout({
+        const { utils } = renderFlyoutAllowingManagedOtlp({
           ...otlpOutputWithAuth,
           otlp_exporter: {
             protocol: 'http/protobuf',
@@ -3108,6 +3155,103 @@ describe('EditOutputFlyout', () => {
         expect(isExpanded(utils, 'otlpSendingQueueSettings')).toBe(false);
       });
 
+      describe('managed OTLP endpoint is unsupported', () => {
+        const MANAGED_URL = 'https://managed.example.com';
+        const UNSUPPORTED = /The managed OTLP endpoint is currently unsupported/;
+
+        it('should not save a new output with the managed endpoint', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+            target: { value: 'managed otlp' },
+          });
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => expect(utils.getByText(UNSUPPORTED)).toBeInTheDocument());
+          expect(mockSendPostOutput).not.toHaveBeenCalled();
+        });
+
+        it('should save an output with an endpoint that is not the managed one', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+            target: { value: 'my gateway' },
+          });
+          setValue(utils, 'otlpEndpointInput', 'gateway.example.com:4317');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => expect(mockSendPostOutput).toHaveBeenCalled());
+          expect(utils.queryByText(UNSUPPORTED)).not.toBeInTheDocument();
+        });
+
+        it('should not save an output that sends a signal to the managed endpoint', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout({
+            ...otlpOutput,
+            otlp_exporter: {
+              protocol: 'http/protobuf',
+              endpoint: 'https://collector.example.com:4318',
+            },
+          } as Output);
+          fireEvent.click(utils.getByTestId('settingsOutputsFlyout.otlpMetricsEndpointToggle'));
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.otlpMetricsEndpointInput'), {
+            target: { value: 'https://managed.example.com/v1/metrics' },
+          });
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => expect(utils.getByText(UNSUPPORTED)).toBeInTheDocument());
+          expect(mockSendPutOutput).not.toHaveBeenCalled();
+        });
+
+        it('should keep the error of the managed endpoint when the protocol changes', async () => {
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+            target: { value: 'managed otlp' },
+          });
+          setValue(utils, 'otlpEndpointInput', 'https://managed.example.com:4317');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+          await waitFor(() => expect(utils.getByText(UNSUPPORTED)).toBeInTheDocument());
+
+          fireEvent.click(utils.getByLabelText('HTTP/Protobuf'));
+
+          expect(utils.getByText(UNSUPPORTED)).toBeInTheDocument();
+          expect(mockSendPostOutput).not.toHaveBeenCalled();
+        });
+
+        it('should check the endpoint of a preconfigured output whose exporter can be edited', async () => {
+          // the server only exempts the preconfiguration of Fleet, not an edit by a user
+          mockStartServices(false, MANAGED_URL);
+          const { utils } = renderFlyout({
+            ...otlpOutput,
+            is_preconfigured: true,
+            allow_edit: ['otlp_exporter'],
+          } as Output);
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => expect(utils.getByText(UNSUPPORTED)).toBeInTheDocument());
+          expect(mockSendPutOutput).not.toHaveBeenCalled();
+        });
+
+        it('should accept any endpoint when there is no managed OTLP endpoint', async () => {
+          mockStartServices(false);
+          const { utils } = renderFlyout();
+          selectOtlpType(utils);
+          fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
+            target: { value: 'otlp' },
+          });
+          setValue(utils, 'otlpEndpointInput', 'managed.example.com:443');
+          fireEvent.click(utils.getByText('Save and apply settings'));
+
+          await waitFor(() => expect(mockSendPostOutput).toHaveBeenCalled());
+        });
+      });
+
       describe('defaults of the managed endpoint', () => {
         const MANAGED_URL = 'https://managed.example.com';
         const queueSettings = (utils: ReturnType<typeof renderFlyout>['utils']) =>
@@ -3174,7 +3318,7 @@ describe('EditOutputFlyout', () => {
 
         it('should send the empty settings of the managed endpoint as null for the server to fill', async () => {
           mockStartServices(false, MANAGED_URL);
-          const { utils } = renderFlyout();
+          const { utils } = renderFlyoutAllowingManagedOtlp();
           selectOtlpType(utils);
           fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
             target: { value: 'managed otlp' },
@@ -3240,7 +3384,7 @@ describe('EditOutputFlyout', () => {
 
         it('should keep a stored queue that opts out of the defaults of the managed endpoint', async () => {
           mockStartServices(false, MANAGED_URL);
-          const { utils } = renderFlyout({
+          const { utils } = renderFlyoutAllowingManagedOtlp({
             ...otlpOutput,
             otlp_exporter: {
               protocol: 'grpc',
@@ -3262,7 +3406,7 @@ describe('EditOutputFlyout', () => {
 
         it('should apply the defaults of the managed endpoint to an output saved without a queue', async () => {
           mockStartServices(false, MANAGED_URL);
-          const { utils } = renderFlyout({
+          const { utils } = renderFlyoutAllowingManagedOtlp({
             ...otlpOutput,
             otlp_exporter: { protocol: 'grpc', endpoint: 'collector.example.com:4317' },
           } as Output);
@@ -3289,7 +3433,7 @@ describe('EditOutputFlyout', () => {
 
         it('should opt out of the defaults of the managed endpoint for a queue set to the spec defaults', async () => {
           mockStartServices(false, MANAGED_URL);
-          const { utils } = renderFlyout();
+          const { utils } = renderFlyoutAllowingManagedOtlp();
           selectOtlpType(utils);
           fireEvent.change(utils.getByTestId('settingsOutputsFlyout.nameInput'), {
             target: { value: 'otlp' },

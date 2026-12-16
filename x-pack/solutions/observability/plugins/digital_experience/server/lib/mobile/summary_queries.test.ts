@@ -6,6 +6,8 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { BasicPrettyPrinter, Parser, type ComposerQuery } from '@elastic/esql';
+import type { ESQLAstCommand, ESQLAstExpression, ESQLAstForkCommand } from '@elastic/esql/types';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../common/mobile/freezes';
@@ -14,20 +16,37 @@ import {
   MOBILE_SESSIONS_READ_PATTERN,
 } from '../../../common/sessions';
 import {
+  CRASH_GROUP_FILTER_FIELDS,
   MAX_RELEASE_ROWS,
+  SESSION_FILTER_FIELDS,
   getMobileFreezeReports,
+  mobileCrashGroupBreakdownQuery,
+  mobileCrashGroupHistoryQuery,
   mobileCrashGroupsQuery,
   mobileCrashGroupsScopeQuery,
   mobileCrashRateSeriesQuery,
+  mobileCrashesIn,
   mobileEnvironmentsQuery,
+  mobileFilterClauses,
+  mobileFilterOptionsQuery,
   mobileKpiQuery,
-  mobileOsNamesQuery,
-  mobileReleasesQuery,
+  mobileLatestCrashGroupSummaryQuery,
+  mobilePlatformsQuery,
+  mobileReleaseFirstSeenQuery,
+  mobileReleaseHistoryScopeQuery,
+  mobileSessionSummaries,
   mobileSummariesScopeQuery,
   mobileSummaryFreezeStats,
   mobileSummaryKpiStats,
   previousPeriodInSummaries,
 } from './summary_queries';
+import { VERSION_PATTERN } from './queries';
+import {
+  MOBILE_FILTER_MAX_LENGTHS,
+  OS_MAJOR_PATTERN,
+  OS_MAJOR_VERSION_PATTERN,
+} from '../../../common/mobile/mobile_filters';
+import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-12-09T12:00:00Z');
@@ -52,7 +71,20 @@ describe('mobileSummaryKpiStats', () => {
       RESULT_COLUMNS.coldStarts,
       RESULT_COLUMNS.warmStart,
       RESULT_COLUMNS.warmStarts,
+      RESULT_COLUMNS.failedHttpRequests,
+      RESULT_COLUMNS.requestLatency,
     ]);
+  });
+
+  it('divides the failed requests by the requests, and the duration by the timed requests', () => {
+    const stats = mobileSummaryKpiStats();
+
+    expect(stats).toContain(
+      'failed_http_requests = CASE(SUM(http_request_count) > 0, TO_DOUBLE(SUM(http_failed_request_count)) / SUM(http_request_count), NULL)'
+    );
+    expect(stats).toContain(
+      'request_latency = CASE(SUM(http_request_duration.count) > 0, TO_DOUBLE(SUM(http_request_duration.sum_ms)) / SUM(http_request_duration.count), NULL)'
+    );
   });
 
   it('counts the crashed sessions and users from the native crashes', () => {
@@ -89,14 +121,106 @@ describe('mobileSummaryFreezeStats', () => {
   });
 });
 
+describe('mobileFilterClauses', () => {
+  it('has no clause without filters', () => {
+    expect(mobileFilterClauses()).toEqual([]);
+    expect(mobileFilterClauses({})).toEqual([]);
+  });
+
+  it('keeps any included value of a filter and none of its excluded ones', () => {
+    expect(
+      mobileFilterClauses({
+        device: [
+          { value: 'iPhone15,2', exclude: false },
+          { value: 'Pixel 8', exclude: false },
+          { value: 'SM-G991B', exclude: true },
+        ],
+      })
+    ).toEqual([
+      { terms: { 'device.model': ['iPhone15,2', 'Pixel 8'] } },
+      { bool: { must_not: [{ terms: { 'device.model': ['SM-G991B'] } }] } },
+    ]);
+  });
+
+  it('reads the release that crashed on the crash group summaries', () => {
+    expect(
+      mobileFilterClauses(
+        { release: [{ value: '2.0', exclude: false }] },
+        CRASH_GROUP_FILTER_FIELDS
+      )
+    ).toEqual([{ terms: { release: ['2.0'] } }]);
+  });
+
+  it('matches an OS version on its OS name and any version of its major', () => {
+    expect(mobileFilterClauses({ osVersion: [{ value: 'iOS 18', exclude: false }] })).toEqual([
+      {
+        bool: {
+          should: [
+            {
+              bool: {
+                filter: [
+                  { term: { 'os.name': 'iOS' } },
+                  {
+                    bool: {
+                      should: [
+                        { term: { 'os.version': '18' } },
+                        { prefix: { 'os.version': '18.' } },
+                      ],
+                      minimum_should_match: 1,
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          minimum_should_match: 1,
+        },
+      },
+    ]);
+  });
+
+  it('matches nothing for an OS version without a numeric major, and excludes nothing for it', () => {
+    const [included] = mobileFilterClauses({ osVersion: [{ value: 'iOS', exclude: false }] });
+    const [excluded] = mobileFilterClauses({ osVersion: [{ value: 'iOS', exclude: true }] });
+
+    expect(JSON.stringify(included)).toContain('match_none');
+    expect(excluded).toEqual({
+      bool: {
+        must_not: [{ bool: { should: [{ match_none: {} }], minimum_should_match: 1 } }],
+      },
+    });
+  });
+});
+
 describe('mobileSummariesScopeQuery', () => {
+  it('applies the KQL query, translated, only when set', () => {
+    const kuery = { match_phrase: { 'device.model': 'Pixel 8' } };
+
+    expect(
+      filtersOf(mobileSummariesScopeQuery({ kuery, start, end, overlap: false }))
+    ).toContainEqual(kuery);
+    expect(
+      filtersOf(
+        mobileCrashGroupsScopeQuery({ serviceName: 'shop', kuery, start, end, kind: 'crashes' })
+      )
+    ).toContainEqual(kuery);
+    expect(
+      filtersOf(mobileReleaseHistoryScopeQuery({ serviceName: 'shop', kuery }))
+    ).toContainEqual(kuery);
+    expect(JSON.stringify(mobileSummariesScopeQuery({ start, end, overlap: false }))).not.toMatch(
+      /Pixel/
+    );
+  });
+
   it('applies the terms only when set', () => {
     const bare = filtersOf(mobileSummariesScopeQuery({ start, end, overlap: false }));
     const full = filtersOf(
       mobileSummariesScopeQuery({
         serviceName: 'shop',
-        osName: 'Android',
-        release: '1.2.0',
+        filters: {
+          os: [{ value: 'Android', exclude: false }],
+          release: [{ value: '1.2.0', exclude: false }],
+        },
         start,
         end,
         overlap: false,
@@ -107,8 +231,8 @@ describe('mobileSummariesScopeQuery', () => {
     expect(full).toEqual(
       expect.arrayContaining([
         { term: { 'service.name': 'shop' } },
-        { term: { 'os.name': 'Android' } },
-        { term: { 'app.version': '1.2.0' } },
+        { terms: { 'os.name': ['Android'] } },
+        { terms: { 'app.version': ['1.2.0'] } },
       ])
     );
   });
@@ -147,15 +271,27 @@ describe('mobileSummariesScopeQuery', () => {
 describe('mobileCrashGroupsScopeQuery', () => {
   const base = { serviceName: 'shop', start, end };
 
-  it('applies the release and OS only when set', () => {
+  it('applies the filters only when set, the release on the one that crashed', () => {
     const bare = JSON.stringify(mobileCrashGroupsScopeQuery({ ...base, kind: 'crashes' }));
     const full = filtersOf(
-      mobileCrashGroupsScopeQuery({ ...base, osName: 'iOS', release: '2.0', kind: 'crashes' })
+      mobileCrashGroupsScopeQuery({
+        ...base,
+        filters: {
+          os: [{ value: 'iOS', exclude: false }],
+          release: [{ value: '2.0', exclude: false }],
+          country: [{ value: 'FR', exclude: true }],
+        },
+        kind: 'crashes',
+      })
     );
 
-    expect(bare).not.toMatch(/os\.name|"release"/);
+    expect(bare).not.toMatch(/os\.name|"release"|geo\.country_iso/);
     expect(full).toEqual(
-      expect.arrayContaining([{ term: { 'os.name': 'iOS' } }, { term: { release: '2.0' } }])
+      expect.arrayContaining([
+        { terms: { 'os.name': ['iOS'] } },
+        { terms: { release: ['2.0'] } },
+        { bool: { must_not: [{ terms: { 'geo.country_iso': ['FR'] } }] } },
+      ])
     );
   });
 
@@ -179,39 +315,309 @@ describe('mobileCrashGroupsScopeQuery', () => {
 
 describe('mobile summaries queries', () => {
   it.each([
-    ['KPIs', mobileKpiQuery()],
-    ['releases', mobileReleasesQuery()],
-    ['OS names', mobileOsNamesQuery()],
-    ['environments', mobileEnvironmentsQuery()],
-    ['crash rate series', mobileCrashRateSeriesQuery({ value: 300, unit: 's' })],
+    ['KPIs', mobileKpiQuery(LOCAL_INDICES)],
+    [
+      'filter options',
+      mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'release', {
+        fields: SESSION_FILTER_FIELDS,
+        count: 'COUNT(*)',
+      }),
+    ],
+    ['platforms', mobilePlatformsQuery(LOCAL_INDICES)],
+    ['environments', mobileEnvironmentsQuery(mobileSessionSummaries(LOCAL_INDICES))],
+    ['crash rate series', mobileCrashRateSeriesQuery(LOCAL_INDICES, { value: 300, unit: 's' })],
   ])('reads the %s from the session summaries, their unmapped fields as null', (_name, query) => {
     expect(query.toRequest().query).toMatch(
       new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_SESSIONS_READ_PATTERN}\\b`)
     );
   });
 
+  it('reads the summaries of the remote clusters the request searches too', () => {
+    const indices = resolveIndices(['eu-west']);
+
+    expect(mobileKpiQuery(indices).toRequest().query).toContain(
+      `FROM ${MOBILE_SESSIONS_READ_PATTERN}, eu-west:${MOBILE_SESSIONS_READ_PATTERN}`
+    );
+    expect(mobileCrashGroupsQuery(indices, { start, end }).toRequest().query).toContain(
+      `FROM ${MOBILE_CRASH_GROUPS_READ_PATTERN}, eu-west:${MOBILE_CRASH_GROUPS_READ_PATTERN}`
+    );
+  });
+
   it('reads the crash group summaries with their unmapped fields as null', () => {
-    expect(mobileCrashGroupsQuery({ start, end }).toRequest().query).toMatch(
+    expect(mobileCrashGroupsQuery(LOCAL_INDICES, { start, end }).toRequest().query).toMatch(
       new RegExp(`^SET unmapped_fields = "nullify"; FROM ${MOBILE_CRASH_GROUPS_READ_PATTERN}\\b`)
     );
   });
 
-  it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {
-    const { query } = mobileReleasesQuery().toRequest();
+  it("keeps the index of the latest crash group summary through the crashes' grouping", () => {
+    const { query } = mobileLatestCrashGroupSummaryQuery(LOCAL_INDICES, 'fp', {
+      start,
+      end,
+    }).toRequest();
 
-    expect(query).toContain('STATS sessions = COUNT(*) BY release = app.version');
-    expect(query).toContain('SORT sessions DESC, release DESC');
+    // Both branches of the grouping drop any column they do not carry, and the final KEEP needs it
+    expect(query).toMatch(/FROM [^|]+ METADATA _index/);
+    expect(query).toContain('_index = LAST(_index, times)');
+    expect(query.match(/KEEP [^)|]*, _index\)/g)).toHaveLength(2);
+  });
+
+  it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'release', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).toContain('EVAL value = `app.version`');
+    expect(query).toContain('WHERE value IS NOT NULL AND value != ""');
+    expect(query).toContain('STATS count = COUNT(*) BY value');
+    expect(query).toContain('SORT count DESC, value DESC');
     expect(query).toContain(`LIMIT ${MAX_RELEASE_ROWS}`);
   });
 
+  it('lists the most used releases newest first as versions, then the other values as text', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'release', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).toContain(
+      `LIMIT ${MAX_RELEASE_ROWS} | SORT CASE(value RLIKE "${VERSION_PATTERN}", TO_VERSION(value), NULL) DESC NULLS LAST, value DESC`
+    );
+  });
+
+  it('leaves out the values the filter cannot take before counting, so none pushes one out', () => {
+    const queryOf = (name: 'device' | 'osVersion') =>
+      mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), name, {
+        fields: SESSION_FILTER_FIELDS,
+        count: 'COUNT(*)',
+      }).toRequest().query;
+
+    expect(queryOf('device')).toContain(
+      `WHERE LENGTH(value) <= ${MOBILE_FILTER_MAX_LENGTHS.device} | STATS count`
+    );
+    expect(queryOf('device')).not.toContain('RLIKE');
+    expect(queryOf('osVersion')).toContain(
+      `WHERE LENGTH(value) <= ${MOBILE_FILTER_MAX_LENGTHS.osVersion} | WHERE value RLIKE "${OS_MAJOR_VERSION_PATTERN}" | STATS count`
+    );
+  });
+
+  it('lists the options of the other filters most counted first', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'device', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).not.toContain('TO_VERSION');
+    expect(query).toMatch(/SORT count DESC, value DESC \| LIMIT \d+$/);
+  });
+
+  it('groups the OS versions by OS name and major, as the OS version filter reads them', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'osVersion', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).toContain('CONCAT(`os.name`, " ", MV_FIRST(SPLIT(`os.version`, ".")))');
+  });
+
+  it('lists no OS version without a numeric major, which would read back as another OS name', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'osVersion', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).toContain(
+      `EVAL value = CASE(MV_FIRST(SPLIT(\`os.version\`, ".")) RLIKE "${OS_MAJOR_PATTERN}", CONCAT(\`os.name\`, " ", MV_FIRST(SPLIT(\`os.version\`, "."))), NULL)`
+    );
+  });
+
+  it('counts the crashes per value of the crash group summaries, the release the one that crashed', () => {
+    const { query } = mobileFilterOptionsQuery(
+      mobileCrashesIn(LOCAL_INDICES, { start, end }),
+      'release',
+      { fields: CRASH_GROUP_FILTER_FIELDS, count: 'SUM(count)' }
+    ).toRequest();
+
+    expect(query).toContain('EVAL value = release |');
+    expect(query).toContain('STATS count = SUM(count) BY value');
+  });
+
+  it('reads the platforms as one VALUES column', () => {
+    expect(mobilePlatformsQuery(LOCAL_INDICES).toRequest().query).toContain(
+      'STATS platforms = VALUES(platform)'
+    );
+  });
+
   it('buckets the sessions and crashed sessions by their start time', () => {
-    const { query } = mobileCrashRateSeriesQuery({ value: 300, unit: 's' }).toRequest();
+    const { query } = mobileCrashRateSeriesQuery(LOCAL_INDICES, {
+      value: 300,
+      unit: 's',
+    }).toRequest();
 
     expect(query).toContain('EVAL @timestamp = start_time');
     expect(query).toContain(
       'crashed_sessions = COUNT(*) WHERE native_crash_count > 0 BY bucket = TBUCKET(300 seconds)'
     );
     expect(query).toContain('SORT bucket ASC');
+  });
+});
+
+describe('withCrashesIn', () => {
+  const range = { start, end };
+
+  /** The query's commands around its FORK and those of each branch, as the parser reads them. */
+  const forkOf = (query: ComposerQuery) => {
+    const { root, errors } = Parser.parse(query.toRequest().query);
+    const { commands } = root;
+    const index = commands.findIndex(({ name }) => name === 'fork');
+    const fork = commands[index] as ESQLAstForkCommand;
+    const [whole, cutThrough] = fork.args.map(({ child }) => child.commands);
+    return {
+      errors,
+      before: commands[index - 1],
+      after: commands[index + 1],
+      names: commands.map(({ name }) => name),
+      whole,
+      cutThrough,
+    };
+  };
+  const printed = (commands: readonly ESQLAstCommand[]) =>
+    commands.map((command) => BasicPrettyPrinter.command(command));
+  const keptOf = (commands: readonly ESQLAstCommand[]) => {
+    const keep = commands.find(({ name }) => name === 'keep');
+    return keep?.args.map((column) => BasicPrettyPrinter.expression(column as ESQLAstExpression));
+  };
+
+  it.each([
+    ['crash groups', mobileCrashGroupsQuery(LOCAL_INDICES, range)],
+    ['crash group history', mobileCrashGroupHistoryQuery(LOCAL_INDICES, ['abc'], range)],
+    [
+      'crash group breakdown',
+      mobileCrashGroupBreakdownQuery(LOCAL_INDICES, 'abc', 'releases', range),
+    ],
+    ["crash group's latest crash", mobileLatestCrashGroupSummaryQuery(LOCAL_INDICES, 'abc', range)],
+    [
+      'crash filter options',
+      mobileFilterOptionsQuery(mobileCrashesIn(LOCAL_INDICES, range), 'network', {
+        fields: CRASH_GROUP_FILTER_FIELDS,
+        count: 'SUM(count)',
+      }),
+    ],
+  ])(
+    'splits the summaries of the %s query in one FORK, then drops its branch column',
+    (_name, query) => {
+      const { errors, before, after, names } = forkOf(query);
+
+      expect(errors).toEqual([]);
+      expect(names.filter((name) => name === 'fork')).toHaveLength(1);
+      expect(names).not.toContain('mv_expand');
+      expect(BasicPrettyPrinter.command(before)).toBe(
+        'EVAL whole = (first_time >= TO_DATETIME(?crashes_from) AND last_time < TO_DATETIME(?crashes_to))'
+      );
+      expect(BasicPrettyPrinter.command(after)).toBe('DROP _fork');
+    }
+  );
+
+  it('keeps the summaries inside the range as stored, one row each', () => {
+    const { whole } = forkOf(mobileCrashGroupsQuery(LOCAL_INDICES, range));
+
+    expect(printed(whole)).toEqual([
+      'WHERE whole',
+      'EVAL count = TO_LONG(count)',
+      expect.stringMatching(/^KEEP /),
+    ]);
+  });
+
+  it('counts and dates the summaries the range cuts through from their crashes in it', () => {
+    const { cutThrough } = forkOf(mobileCrashGroupsQuery(LOCAL_INDICES, range));
+
+    expect(cutThrough.map(({ name }) => name)).toEqual([
+      'where',
+      'mv_expand',
+      'where',
+      'stats',
+      'eval',
+      'keep',
+    ]);
+    expect(printed(cutThrough.slice(0, 3))).toEqual([
+      'WHERE NOT whole',
+      'MV_EXPAND times',
+      'WHERE times >= TO_DATETIME(?crashes_from) AND times < TO_DATETIME(?crashes_to)',
+    ]);
+    expect(BasicPrettyPrinter.command(cutThrough[3])).toMatch(
+      /^STATS expanded = COUNT\(\*\), first_time = MIN\(times\), range_last = MAX\(times\), .* BY `session\.id`, `service\.name`, fingerprint, kind$/
+    );
+    expect(BasicPrettyPrinter.command(cutThrough[4])).toBe(
+      'EVAL count = expanded, last_time = range_last'
+    );
+  });
+
+  // FORK fails on branches whose columns differ, and the queries after it read all of these.
+  it('keeps the same columns in both branches, in the same order', () => {
+    const { whole, cutThrough } = forkOf(mobileCrashGroupsQuery(LOCAL_INDICES, range));
+
+    expect(keptOf(whole)).toEqual([
+      '`session.id`',
+      '`service.name`',
+      'fingerprint',
+      'kind',
+      'count',
+      'first_time',
+      'last_time',
+      '`app.installation_id`',
+      'type',
+      'release',
+      'ios_report',
+      '`os.version`',
+      '`device.model`',
+      '`device.model_name`',
+      '`os.name`',
+      '`network.connection_type`',
+      '`geo.country_iso`',
+      'environment',
+    ]);
+    expect(keptOf(cutThrough)).toEqual(keptOf(whole));
+  });
+});
+
+describe('mobileCrashGroupBreakdownQuery', () => {
+  it('totals the grouped values before sorting and limiting them', () => {
+    const { query } = mobileCrashGroupBreakdownQuery(LOCAL_INDICES, 'abc', 'releases', {
+      start,
+      end,
+    }).toRequest();
+    const stats = query.indexOf('| STATS');
+    const inlineStats = query.indexOf('| INLINE STATS');
+    const sort = query.indexOf('| SORT');
+    const limit = query.indexOf('| LIMIT');
+
+    expect(stats).toBeGreaterThan(-1);
+    expect(inlineStats).toBeGreaterThan(stats);
+    expect(sort).toBeGreaterThan(inlineStats);
+    expect(limit).toBeGreaterThan(sort);
+  });
+
+  it('breaks the devices down by the name shown, not the identifier the device filter matches', () => {
+    const { query } = mobileCrashGroupBreakdownQuery(LOCAL_INDICES, 'abc', 'deviceModels', {
+      start,
+      end,
+    }).toRequest();
+
+    expect(query).toContain('| STATS count = SUM(count) BY value = `device.model_name`');
+  });
+});
+
+describe('mobileReleaseFirstSeenQuery', () => {
+  it('groups by release before taking the application first session, then drops empty releases', () => {
+    const { query } = mobileReleaseFirstSeenQuery(LOCAL_INDICES).toRequest();
+    const stats = query.indexOf('| STATS first_seen = MIN(start_time) BY release = app.version');
+    const inlineStats = query.indexOf('| INLINE STATS app_first_seen = MIN(first_seen)');
+    const filter = query.indexOf('| WHERE release IS NOT NULL AND release != ""');
+
+    expect(stats).toBeGreaterThan(-1);
+    expect(inlineStats).toBeGreaterThan(stats);
+    expect(filter).toBeGreaterThan(inlineStats);
+    expect(query.indexOf('| SORT first_seen ASC')).toBeGreaterThan(filter);
   });
 });
 
@@ -248,6 +654,7 @@ describe('getMobileFreezeReports', () => {
 
     const reports = await getMobileFreezeReports({
       esClient,
+      indices: LOCAL_INDICES,
       serviceName: 'shop',
       start: end,
       end,
@@ -270,7 +677,13 @@ describe('getMobileFreezeReports', () => {
     const { esql, esClient } = setup({ anrs: 0, hangs: 1 });
     const longStart = end - 2 * FREEZE_REPORTS_LOOKBACK_MS;
 
-    await getMobileFreezeReports({ esClient, serviceName: 'shop', start: longStart, end });
+    await getMobileFreezeReports({
+      esClient,
+      indices: LOCAL_INDICES,
+      serviceName: 'shop',
+      start: longStart,
+      end,
+    });
 
     const [, request] = esql.mock.calls[0];
     expect(JSON.stringify(request.filter)).toContain(
@@ -282,7 +695,13 @@ describe('getMobileFreezeReports', () => {
     const { esClient } = setup(undefined);
 
     expect(
-      await getMobileFreezeReports({ esClient, serviceName: 'shop', start: end, end })
+      await getMobileFreezeReports({
+        esClient,
+        indices: LOCAL_INDICES,
+        serviceName: 'shop',
+        start: end,
+        end,
+      })
     ).toEqual({
       anr: false,
       hang: false,

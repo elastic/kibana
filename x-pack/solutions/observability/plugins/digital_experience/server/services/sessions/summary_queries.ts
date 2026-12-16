@@ -23,9 +23,11 @@ import {
   type CoreWebVital,
 } from '../../../common/core_web_vitals';
 import {
+  BROWSER_NAVIGATION_SAME_DOCUMENT,
   BROWSER_SDK_LANGUAGE,
   CLICK_EVENTS,
   EVENT_DEAD_CLICK,
+  EVENT_DOCUMENT_LOAD,
   EVENT_ERROR_CLICK,
   EVENT_EXCEPTION,
   EVENT_NAVIGATION_TIMING,
@@ -38,9 +40,11 @@ import {
   PAGE_VIEW_EVENTS,
   SPAN_KIND_CLIENT,
   SPAN_STATUS_ERROR,
+  attributeField,
 } from '../../../common/otel_data';
 import {
   SESSIONS_HISTOGRAM_MAX_SAMPLES,
+  SESSIONS_ISSUE_TIMES,
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
   SESSIONS_FRUSTRATION_VALUES,
   SESSIONS_JOURNEY_URL_CANDIDATES,
@@ -81,6 +85,8 @@ export interface ChangedWindow {
 export interface SummaryQuery {
   query: string;
   params: estypes.EsqlNamedValue[];
+  /** A Query DSL filter applied before the query, so long value lists stay out of its statement. */
+  filter?: estypes.QueryDslQueryContainer;
 }
 
 const SOURCES = SESSIONS_SOURCE_INDICES.join(', ');
@@ -133,6 +139,23 @@ const windowParams = ({ changedFrom, changedTo }: ChangedWindow): estypes.EsqlNa
   { changed_from: changedFrom },
   { changed_to: changedTo },
 ];
+
+/** One event of the window, if it has any: `LIMIT 1` stops at the first, so it reads next to nothing. */
+export const anyEventQuery = (window: ChangedWindow, events: SessionEvents): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${events('changed_from', 'changed_to')}
+| KEEP @timestamp
+| LIMIT 1`,
+  params: windowParams(window),
+});
+
+/** The newest event's time in the window, `null` without one. */
+export const newestEventQuery = (window: ChangedWindow, events: SessionEvents): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${events('changed_from', 'changed_to')}
+| STATS newest = MAX(@timestamp)`,
+  params: windowParams(window),
+});
 
 /** How many sessions have an event in the window, to size the hash ranges. */
 export const changedSessionsCountQuery = (
@@ -207,6 +230,8 @@ const seenColumn = (group: string): string => `seen_${group}`;
 /** The column of a source field's value on the latest event of its group, e.g. `raw_attributes_user_id`. */
 export const RAW_PREFIX = 'raw_';
 const rawColumn = (field: string): string => `${RAW_PREFIX}${field.replace(/\./g, '_')}`;
+export const CLEANED_PREFIX = 'c_raw_';
+const cleanedColumn = (field: string): string => `${CLEANED_PREFIX}${field.replace(/\./g, '_')}`;
 
 /** A column of the summary and the aggregation that computes it. */
 export type Stat = readonly [column: string, aggregation: string];
@@ -216,14 +241,14 @@ type AttributeFields = Readonly<Record<string, readonly string[]>>;
 
 /**
  * What reads each attribute from its group's latest event by `rank`: the `seenEvals` that time
- * each group, the `stats` that keep its fields as they are on that event, and the `evals` that
- * clean them into attributes, the first of its fields with a value.
+ * each group, the `stats` that keep its fields as they are on that event, the `cleanedEvals` that
+ * clean each raw field once, and the `evals` that select the first value for each attribute.
  */
 export const attributeQueryParts = <TFields extends AttributeFields>(
   fields: TFields,
   groups: Readonly<Record<string, ReadonlyArray<keyof TFields & string>>>,
   rank: string = '@timestamp'
-): { seenEvals: string[]; stats: Stat[]; evals: string[] } => {
+): { seenEvals: string[]; stats: Stat[]; cleanedEvals: string[]; evals: string[] } => {
   const groupFields = (attributes: ReadonlyArray<keyof TFields & string>): string[] => [
     ...new Set(attributes.flatMap((attribute) => fields[attribute])),
   ];
@@ -236,19 +261,20 @@ export const attributeQueryParts = <TFields extends AttributeFields>(
           .map((field) => `TO_STRING(${field}) IS NOT NULL`)
           .join(' OR ')}, ${rank}, null)`
     ),
-    // The fields are cleaned into attributes only once per session, after the last stage:
-    // cleaning every event's fields took about 40% of the query.
+    // Clean only after the last stage: cleaning every event's fields took about 40% of the query.
     stats: Object.entries(groups).flatMap(([group, attributes]) =>
       groupFields(attributes).map((field): Stat => [
         rawColumn(field),
         `LAST(TO_STRING(${field}), ${seenColumn(group)})`,
       ])
     ),
+    // Plain COALESCE arguments use the eager evaluator; function arguments use the slower lazy one.
+    cleanedEvals: [...new Set(Object.values(fields).flat())].map(
+      (field) => `${cleanedColumn(field)} = ${cleanedValue(rawColumn(field))}`
+    ),
     evals: Object.entries(fields).map(
       ([attribute, candidates]) =>
-        `${attributeColumn(attribute)} = COALESCE(${candidates
-          .map((field) => cleanedValue(rawColumn(field)))
-          .join(', ')})`
+        `${attributeColumn(attribute)} = COALESCE(${candidates.map(cleanedColumn).join(', ')})`
     ),
   };
 };
@@ -256,6 +282,7 @@ export const attributeQueryParts = <TFields extends AttributeFields>(
 const {
   seenEvals: SEEN_EVALS,
   stats: ATTRIBUTE_STATS,
+  cleanedEvals: CLEANED_EVALS,
   evals: ATTRIBUTE_EVALS,
 } = attributeQueryParts(SESSION_ATTRIBUTE_FIELDS, SESSION_ATTRIBUTE_GROUPS);
 
@@ -326,6 +353,9 @@ const SESSION_STATS: Stat[] = [
   ['error_click_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_ERROR_CLICK)}`],
   ['frustration_count', 'COUNT(*) WHERE is_frustration'],
   ...HTTP_REQUEST_STATS,
+  // When the latest JS errors and failed requests happened, to tell the journey pages they were on.
+  ['js_error_times', `TOP(js_error_time, ${SESSIONS_ISSUE_TIMES}, "desc")`],
+  ['failed_request_times', `TOP(failed_request_time, ${SESSIONS_ISSUE_TIMES}, "desc")`],
   // The duration of the HTTP requests that report one, in nanoseconds, as the spans store it: the
   // Overview's average request latency adds these up over sessions.
   ['http_request_duration_sum', `SUM(${DURATION}) WHERE is_http_request`],
@@ -366,6 +396,8 @@ const MERGED_STATS: Stat[] = [...SESSION_STATS, ...VITAL_STATS, ...LOAD_TIME_STA
 // from applying them. Dynamically mapped numeric values are filtered after `TO_DOUBLE(...)` so a
 // `long`/`float` mapping conflict across backing indices does not fail the query.
 const PAGE_VIEW_FILTER = `${OTEL_EVENT_NAME} IN (${texts(PAGE_VIEW_EVENTS)})`;
+const DOCUMENT_LOAD = escapeStringValue(EVENT_DOCUMENT_LOAD);
+const SAME_DOCUMENT = attributeField(BROWSER_NAVIGATION_SAME_DOCUMENT);
 const WEB_VITAL_FILTER = `${OTEL_EVENT_NAME} == ${escapeStringValue(
   EVENT_WEB_VITAL
 )} OR ${OTEL_SPAN_NAME} == ${escapeStringValue(EVENT_WEB_VITAL)}`;
@@ -388,6 +420,24 @@ export type SummaryQueryOf = (
   maxRows?: number
 ) => SummaryQuery;
 
+/** A session as the summary query's rows key it: its service and lowercased id. */
+export interface SessionKey {
+  service: string;
+  session: string;
+}
+
+/**
+ * A query whose rows join the summary query's, read for exactly the sessions the summary query
+ * returned (`keys`), so a summary response cut at the row limit never joins another session's row.
+ * `sessionIds` are the batch's ids of those sessions as the events have them, to find their events.
+ */
+export type SupplementQueryOf = (
+  window: RebuildWindow,
+  sessionIds: readonly string[],
+  keys: readonly SessionKey[],
+  maxRows?: number
+) => SummaryQuery;
+
 /** The column a companion's rows are sorted on, which a next page starts after. */
 export const PAGE_KEY_COLUMN = 'page_key';
 
@@ -404,10 +454,9 @@ export type CompanionQueryOf = (
 
 /**
  * One row per session of `sessionIds`, rebuilt from its events since `?rebuild_from`: its counts,
- * times, latest attributes, web vitals and load time, and its journey. One branch aggregates per
- * session, one the first and last view of each page, one the web vitals and one the load time,
- * which the last stage merges per session. Counts what the applications list counts, with the same event names and request
- * outcomes. Design: "Summary query" in the plugin README; measurements: `query_performance.md`.
+ * times, latest attributes, web vitals and load time, and its journey. Distinct URLs keep revisits
+ * from crowding out the journey; a separate branch keeps recent visits for issue attribution.
+ * LAST takes the ordered lists intact from the only row with a visit count.
  */
 export const sessionSummaryQuery: SummaryQueryOf = (
   { changedTo, rebuildFrom },
@@ -425,6 +474,8 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
        ${HTTP_REQUEST_EVALS},
        ${sessionRateEval()},
        ${SEEN_EVALS.join(',\n       ')}
+| EVAL js_error_time = CASE(event == ${escapeStringValue(EVENT_EXCEPTION)}, @timestamp, null),
+       failed_request_time = CASE(${HTTP_REQUEST_CONDITIONS.http_failed_request_count}, @timestamp, null)
 | FORK (STATS ${renderStats(SESSION_STATS, '              ')}
           BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
        (WHERE ${FRUSTRATION_FILTER} AND ${SOURCE_CSS_SELECTOR_FIELD} IS NOT NULL
@@ -436,6 +487,15 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
        (WHERE ${PAGE_VIEW_FILTER}
         | STATS first_view = MIN(@timestamp), last_view = MAX(@timestamp)
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, page_url = ${SOURCE_URL_FIELD})
+       (WHERE ${PAGE_VIEW_FILTER} OR ${OTEL_SPAN_NAME} == ${DOCUMENT_LOAD}
+        | EVAL visit_url = COALESCE(TO_STRING(${SOURCE_URL_FIELD}), "")
+        | STATS visit_count = COUNT(*) WHERE is_page_view,
+                visit_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", visit_url) WHERE is_page_view,
+                visit_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE is_page_view,
+                load_navigations = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE is_page_view AND TO_STRING(${SAME_DOCUMENT}) == "false",
+                document_urls = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc", visit_url) WHERE span == ${DOCUMENT_LOAD},
+                document_starts = TOP(@timestamp, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "desc") WHERE span == ${DOCUMENT_LOAD}
+            BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
        (WHERE ${WEB_VITAL_FILTER}
         | EVAL vital = TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})), vital_value = TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD})
         | WHERE vital_value IS NOT NULL
@@ -451,11 +511,40 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
         frustration_targets = TOP(target_signals, ${SESSIONS_FRUSTRATION_VALUES}, "desc", target) WHERE target IS NOT NULL,
         frustration_urls = TOP(url_signals, ${SESSIONS_FRUSTRATION_URL_CANDIDATES}, "desc", frustration_url) WHERE frustration_url IS NOT NULL,
         pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_url) WHERE page_url IS NOT NULL,
+        visit_urls = LAST(visit_urls, visit_count),
+        visit_starts = LAST(visit_starts, visit_count),
+        load_navigations = LAST(load_navigations, visit_count),
+        document_urls = LAST(document_urls, visit_count),
+        document_starts = LAST(document_starts, visit_count),
+        visit_count = MAX(visit_count),
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
+| EVAL ${CLEANED_EVALS.join(',\n       ')}
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}
 | EVAL ${BRANCH_COUNT_EVALS.join(', ')}
-| DROP ${RAW_PREFIX}*
+| DROP ${RAW_PREFIX}*, ${CLEANED_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
+});
+
+const MINUTE_MS = 60 * 1000;
+
+/** Formats a bucket width in ms as an ES|QL time span literal. */
+const esqlBucketInterval = (bucketMs: number): string =>
+  bucketMs % MINUTE_MS === 0
+    ? `${bucketMs / MINUTE_MS} minutes`
+    : `${Math.max(1, Math.round(bucketMs / 1000))} seconds`;
+
+/** Per-bucket raw event counts over `[changedFrom, changedTo)` using the platform's exact filter. */
+export const bucketEventCountsQuery = (
+  window: ChangedWindow,
+  events: SessionEvents,
+  bucketMs: number,
+  maxRows: number = ESQL_MAX_ROWS
+): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${events('changed_from', 'changed_to')}
+| STATS events = COUNT(*) BY bucket = BUCKET(@timestamp, ${esqlBucketInterval(bucketMs)})
+| LIMIT ${maxRows}`,
+  params: windowParams(window),
 });

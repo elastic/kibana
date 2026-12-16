@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { MAX_DOCS_PER_PAGE, MAX_USER_ACTIONS_PER_PAGE } from '../../../common/constants';
+import {
+  MAX_DOCS_PER_PAGE,
+  MAX_USER_ACTIONS_PER_CASE,
+  MAX_USER_ACTIONS_PER_PAGE,
+} from '../../../common/constants';
 import { createMockClient } from '../metrics/test_utils/client';
 import { createCasesClientMockArgs } from '../mocks';
 import { find } from './find';
@@ -93,6 +97,14 @@ describe('findUserActions', () => {
         expect.objectContaining({ caseId: 'test-case' })
       );
       expect(clientArgs.services.userActionService.finder.find).not.toHaveBeenCalled();
+    });
+
+    it('searches up to the per-case user action limit', async () => {
+      await find({ caseId: 'test-case', params: { search: 'Hello' } }, client, clientArgs);
+
+      expect(clientArgs.services.userActionService.finder.findAll).toHaveBeenCalledWith(
+        expect.objectContaining({ limit: MAX_USER_ACTIONS_PER_CASE })
+      );
     });
 
     it('fetches undecoded results and only decodes the returned page', async () => {

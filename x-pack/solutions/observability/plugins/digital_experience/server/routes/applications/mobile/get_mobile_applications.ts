@@ -16,6 +16,7 @@ import { runEsql } from '../../../lib/esql';
 import {
   mobileSummariesScopeQuery,
   previousPeriodInSummaries,
+  type MobileSummaryIndices,
 } from '../../../lib/mobile/summary_queries';
 import { toEnvironments } from '../../../lib/mobile/rows';
 import type { EnvironmentRow } from '../../../lib/mobile/rows';
@@ -45,6 +46,8 @@ interface PreviousCrashRow {
 
 export interface GetMobileApplicationsParams {
   esClient: TracedElasticsearchClient;
+  /** The mobile summaries the list reads, remote clusters' included. */
+  indices: MobileSummaryIndices;
   start: number;
   end: number;
   /** Only this environment's data when set. */
@@ -55,6 +58,7 @@ export interface GetMobileApplicationsParams {
 
 const searchMobileApplications = async ({
   esClient,
+  indices,
   start,
   end,
   environment,
@@ -65,13 +69,13 @@ const searchMobileApplications = async ({
     runEsql<MobileApplicationRow>(
       esClient,
       'get_mobile_applications',
-      applicationsQuery(),
+      applicationsQuery(indices),
       mobileSummariesScopeQuery({ ...scope, environment })
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_environments',
-      environmentsQuery(),
+      environmentsQuery(indices),
       mobileSummariesScopeQuery(scope)
     ),
   ]);
@@ -90,7 +94,7 @@ const searchMobileApplications = async ({
           runEsql<LatestReleaseRow>(
             esClient,
             'get_mobile_latest_releases',
-            latestReleasesQuery(),
+            latestReleasesQuery(indices),
             withServices(
               mobileSummariesScopeQuery({
                 start: Math.max(start, end - DAY_MS),
@@ -104,7 +108,7 @@ const searchMobileApplications = async ({
             ? runEsql<PreviousCrashRow>(
                 esClient,
                 'get_mobile_applications_previous_crashes',
-                previousApplicationsCrashQuery(),
+                previousApplicationsCrashQuery(indices),
                 withServices(mobileSummariesScopeQuery({ ...previous, overlap: true, environment }))
               )
             : Promise.resolve([]),

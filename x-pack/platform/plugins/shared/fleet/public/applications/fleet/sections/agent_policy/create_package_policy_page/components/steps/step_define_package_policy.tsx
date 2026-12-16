@@ -97,7 +97,7 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     onReadyChange: (isReady: boolean) => void;
     onIacTemplateRecorded?: AwsIdentityFederationSetupProps['onIacTemplateRecorded'];
     onCallbackWaitingChange?: AwsIdentityFederationSetupProps['onCallbackWaitingChange'];
-    /** True while a launched stack is being created; locks the credential choice. */
+    /** True while a launched stack is being created or updated; locks the credential choice. */
     isCallbackWaiting?: boolean;
     /** True when no input is enabled: Save is blocked and a callout says why. */
     hasNoEnabledInputs?: boolean;
