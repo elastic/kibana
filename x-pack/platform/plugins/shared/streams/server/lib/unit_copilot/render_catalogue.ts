@@ -85,7 +85,6 @@ const describeConstraints = (field: CatalogueFieldDefinition): string[] => {
 const describeChoiceGroup = ({ fields, min_selected: min }: CatalogueChoiceGroup): string =>
   `${min === 1 ? 'exactly one' : 'at most one'} of ${fields.join(', ')}`;
 
-/** The fields an object or a list of objects is made of, when the field has any. */
 const nestedFields = (
   field: CatalogueFieldDefinition
 ): { fields: CatalogueFieldDefinition[]; choiceGroups: CatalogueChoiceGroup[] } | undefined => {

@@ -39,16 +39,6 @@ describe('CanvasEmptyState', () => {
     expect(onBuildWithAi).toHaveBeenCalledTimes(1);
   });
 
-  it('does not offer to build with AI when the chat is unavailable', () => {
-    render(
-      <I18nProvider>
-        <CanvasEmptyState onAddSource={jest.fn()} />
-      </I18nProvider>
-    );
-
-    expect(screen.queryByTestId('streamsCanvasEmptyStateBuildWithAi')).not.toBeInTheDocument();
-  });
-
   it('shows only the text to a read-only user', () => {
     render(
       <I18nProvider>

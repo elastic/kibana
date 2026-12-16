@@ -15,10 +15,7 @@ import {
   type ClassicCanvasNode,
 } from '../types';
 
-/**
- * Names a node in a message to the agent by its kind and the id the unit has for it, so the
- * agent does not have to match a title. A node the unit has no id for cannot be named.
- */
+/** Names a node for the agent by its kind and the id the unit has for it, or undefined when it has none. */
 export const describeMapNode = (node: ClassicCanvasNode): string | undefined => {
   switch (node.type) {
     case SOURCE_NODE_TYPE:
@@ -59,7 +56,6 @@ export const describeMapNode = (node: ClassicCanvasNode): string | undefined => 
   }
 };
 
-/** The question "Explain with AI" sends about a node: how it is built, and how it is running. */
 export const getExplainNodeMessage = (node: string): string =>
   i18n.translate('xpack.streams.canvas.copilot.node.explainMessage', {
     defaultMessage:

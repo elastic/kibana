@@ -44,7 +44,7 @@ const mentions = (value: unknown, id: string): boolean => {
   );
 };
 
-/** The placeholder of `unit`, when it is still there untouched and nothing else is wired to it. */
+// The placeholder counts only while it is untouched and nothing else is wired to it.
 const findMapPlaceholder = (unit: UnitConfiguration): MapPlaceholder | undefined => {
   const placeholder = getMapPlaceholder();
   const { source, destination, pipeline } = placeholder;
@@ -82,9 +82,8 @@ const idsOf = ({
   new Set([...sources, ...processors, ...destinations, ...pipelines].map(({ id }) => id));
 
 /**
- * Puts the placeholder of `current` back into a unit that was made from what the user sees, so
- * the Map does not report components the user never saw as removed. A unit that uses one of the
- * placeholder's ids is left as it is: it replaces the placeholder.
+ * Puts the placeholder of `current` back into a unit made from what the user sees, so the Map does
+ * not report it as removed. A unit that uses one of the placeholder's ids replaces it instead.
  */
 export const withMapPlaceholderOf = (
   unit: UnitConfiguration,

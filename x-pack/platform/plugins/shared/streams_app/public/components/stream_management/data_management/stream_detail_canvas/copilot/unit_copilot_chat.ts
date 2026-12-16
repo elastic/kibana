@@ -15,6 +15,7 @@ import {
   STREAMS_UNIT_ATTACHMENT_TYPE,
 } from '@kbn/streams-plugin/common';
 import type { StreamsUnitAttachmentData } from '@kbn/streams-plugin/common';
+import { toPublishedUnit } from '../../../../../services/unit_connections';
 import type { Unit } from '../../../../../services/unit_repository';
 import { withoutMapPlaceholder } from './map_placeholder';
 
@@ -27,7 +28,13 @@ export interface UnitChatState {
   canEdit: boolean;
 }
 
-/** The unit as the Map shows it, as the attachment the agent reads before it answers. */
+/**
+ * The unit as the chat gets it: what a save would send, without the placeholder the Map does not
+ * draw. The staged unit can hold wiring the unit schema rejects, such as a rule left unhooked.
+ */
+export const toChatUnit = (unit: Unit): Unit['unit'] =>
+  withoutMapPlaceholder(toPublishedUnit(unit).unit);
+
 export const buildUnitAttachment = ({
   unitId,
   unit,
@@ -41,7 +48,7 @@ export const buildUnitAttachment = ({
   type: STREAMS_UNIT_ATTACHMENT_TYPE,
   data: {
     unit_id: unitId,
-    unit: withoutMapPlaceholder(unit.unit),
+    unit: toChatUnit(unit),
     has_unsaved_changes: hasUnsavedChanges,
     can_edit: canEdit,
   },
@@ -67,7 +74,6 @@ const getStoreLogsStarter = (): ConversationStarters[number] => ({
   }),
 });
 
-/** Starters for a Map with nothing on it: each one asks for a whole first pipeline. */
 const getFirstPipelineStarters = (): ConversationStarters => [
   getStoreLogsStarter(),
   {
@@ -95,11 +101,9 @@ export const isMapEmpty = (unit: Unit): boolean => {
   return sources.length === 0 && destinations.length === 0 && pipelines.length === 0;
 };
 
-/**
- * The starters that fit the Map. An empty Map has nothing to explain or to change, so it offers
- * first pipelines, and none to a user who cannot edit it: the chat then shows its own.
- */
-export const getConversationStarters = ({
+// An empty Map has nothing to explain or to change, so it offers first pipelines, and none to a
+// user who cannot edit it: the chat then shows its own.
+const getConversationStarters = ({
   canEdit,
   isEmpty,
 }: {
@@ -126,11 +130,9 @@ export const getConversationStarters = ({
   ];
 };
 
-/**
- * What the chat is given while the Map is on screen. One session per unit, so the sidebar
- * reopens the conversation about this Map and not one from another page.
- */
+/** What the chat is given while the Map is on screen. */
 export const buildUnitChatConfig = (state: UnitChatState): ChatConfig => ({
+  // One session per unit, so the sidebar reopens the conversation about this Map.
   sessionTag: `${STREAMS_MAP_CHAT_SESSION_TAG}:${state.unitId}`,
   agentId: agentBuilderDefaultAgentId,
   greetingMessage: state.canEdit

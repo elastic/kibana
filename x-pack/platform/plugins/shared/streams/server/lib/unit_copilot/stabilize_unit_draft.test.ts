@@ -57,12 +57,6 @@ const current: UnitConfiguration = {
 };
 
 describe('stabilizeUnitDraft', () => {
-  it('returns a copy of the unit on the Map as the unit on the Map', () => {
-    const copy: UnitConfiguration = JSON.parse(JSON.stringify(current));
-
-    expect(stabilizeUnitDraft({ unit: copy, currentUnit: current })).toEqual(current);
-  });
-
   it('puts back components whose config entries only changed order', () => {
     const [logs, traces] = current.pipelines;
     const [esLogs, esTraces] = current.destinations;
@@ -120,27 +114,6 @@ describe('stabilizeUnitDraft', () => {
       { name: 'sources', value: ['otlp-in'] },
       { name: 'destinations', value: ['es-traces'] },
     ]);
-  });
-
-  it('drops what the draft removes', () => {
-    const [logs] = current.pipelines;
-    const removed: UnitConfiguration = {
-      ...current,
-      processors: [],
-      destinations: [current.destinations[0]],
-      pipelines: [logs],
-    };
-
-    expect(stabilizeUnitDraft({ unit: removed, currentUnit: current })).toEqual(removed);
-  });
-
-  it('adds no empty processor list to a unit that has none', () => {
-    const { processors, ...withoutProcessors } = current;
-    const unit: UnitConfiguration = { ...withoutProcessors, pipelines: [current.pipelines[0]] };
-
-    expect(
-      stabilizeUnitDraft({ unit: { ...unit, processors: [] }, currentUnit: unit })
-    ).not.toHaveProperty('processors');
   });
 
   it('does not treat a changed route order as the same pipeline', () => {

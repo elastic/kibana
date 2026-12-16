@@ -10,7 +10,7 @@ import type { StreamsUnit } from '@kbn/streams-schema';
 /** UI event the design tool emits with a validated draft, for the Streams Map to stage. */
 export const STREAMS_UNIT_DRAFT_UI_EVENT = 'streams:unit_draft';
 
-/** Attachment the Streams Map keeps in the chat: the unit as it stands on the Map, unsaved edits included. */
+/** Attachment the Streams Map keeps in the chat: the unit as a save would send it, unsaved edits included. */
 export const STREAMS_UNIT_ATTACHMENT_TYPE = 'streams.unit';
 
 /** One attachment per unit, so the Map replaces it on every edit and never stacks copies. */
@@ -19,20 +19,14 @@ export const getStreamsUnitAttachmentId = (unitId: string): string => `streams-u
 /** Session tag of the chat the Streams Map opens, so it resumes its own conversation. */
 export const STREAMS_MAP_CHAT_SESSION_TAG = 'streams-map';
 
-/** What the Streams Map shares with the chat. */
 export interface StreamsUnitAttachmentData {
   unit_id: string;
   unit: StreamsUnit.Configuration;
-  /** Whether `unit` differs from the saved unit. */
   has_unsaved_changes: boolean;
-  /** False when the user can view the Map and cannot change it. */
   can_edit: boolean;
 }
 
-/**
- * A component the user asked for that the draft leaves out: it needs a secret, and the Map takes
- * secrets only in its own forms, so the user adds it there.
- */
+/** A component the draft leaves out because it needs a secret, which the Map takes only in its own forms. */
 export interface UnitDraftSetupItem {
   component_type: string;
   name: string;
@@ -42,6 +36,8 @@ export interface UnitDraftSetupItem {
 export interface UnitDraftUiEventData {
   unit_id: string;
   unit: StreamsUnit.Configuration;
+  /** The unit the draft was made from. The Map stages the draft only while it still shows this unit. */
+  based_on: StreamsUnit.Configuration;
   summary: string;
   needs_setup: UnitDraftSetupItem[];
 }

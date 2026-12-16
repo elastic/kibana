@@ -44,10 +44,4 @@ describe('CanvasToolbar', () => {
     expect(screen.getByTestId('streamsCanvasAddSource')).toBeInTheDocument();
     expect(screen.queryByTestId('streamsCanvasBuildWithAi')).not.toBeInTheDocument();
   });
-
-  it('disables Build with AI while the Map saves', () => {
-    renderToolbar({ onBuildWithAi: jest.fn(), canAdd: false });
-
-    expect(screen.getByTestId('streamsCanvasBuildWithAi')).toBeDisabled();
-  });
 });

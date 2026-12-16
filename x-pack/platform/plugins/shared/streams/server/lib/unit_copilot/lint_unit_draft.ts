@@ -7,6 +7,7 @@
 
 import { isEqual, omit } from 'lodash';
 import type { StreamsUnit } from '@kbn/streams-schema';
+import { destinationIdsOf, processorIdsOf, routesOf, sourceIdsOf } from './unit_wiring';
 
 type UnitConfiguration = StreamsUnit.Configuration;
 type UnitDiagnostic = StreamsUnit.Diagnostic;
@@ -16,7 +17,7 @@ type Component = UnitConfiguration['destinations'][number];
 export interface UnitDraftLint {
   /** Mistakes the model has to fix before the draft is worth compiling. */
   errors: UnitDiagnostic[];
-  /** Things a valid draft does that the user should hear about. */
+  /** What a valid draft does that the user should hear about. */
   warnings: UnitDiagnostic[];
 }
 
@@ -26,33 +27,11 @@ const problem = (
   message: string
 ): UnitDiagnostic => ({ severity, code, message });
 
-const routesOf = ({ config }: Pipeline) =>
-  config.flatMap((entry) => (entry.name === 'routes' ? entry.value : []));
-
-const sourceIdsOf = ({ config }: Pipeline): string[] =>
-  config.flatMap((entry) => (entry.name === 'sources' ? entry.value : []));
-
-const processorIdsOf = (pipeline: Pipeline): string[] => [
-  ...pipeline.config.flatMap((entry) => (entry.name === 'processors' ? entry.value : [])),
-  ...routesOf(pipeline).flatMap(({ processors = [] }) => processors),
-];
-
-const destinationIdsOf = (pipeline: Pipeline): string[] => [
-  ...pipeline.config.flatMap((entry) => (entry.name === 'destinations' ? entry.value : [])),
-  ...routesOf(pipeline).flatMap((route) =>
-    'destinations' in route ? (route.destinations ?? []) : []
-  ),
-];
-
 const byId = <T extends { id: string }>(items: readonly T[] = []): Map<string, T> =>
   new Map(items.map((item) => [item.id, item]));
 
 const quoted = (ids: readonly string[]): string => ids.map((id) => `"${id}"`).join(', ');
 
-/**
- * Processors the draft adds or changes with a config entry scoped to some signals. The Map's
- * processor form shows unscoped entries only, so the user could not see or change such a value.
- */
 const findScopedProcessorEntries = (
   unit: UnitConfiguration,
   current: UnitConfiguration
@@ -79,10 +58,6 @@ const findScopedProcessorEntries = (
   });
 };
 
-/**
- * Processors that no pipeline and no route runs, so they would do nothing: ones the draft adds,
- * and ones the draft stops running and leaves behind. One that was idle on the Map already stays.
- */
 const findUnusedProcessors = (
   unit: UnitConfiguration,
   current: UnitConfiguration
@@ -90,6 +65,7 @@ const findUnusedProcessors = (
   const used = new Set(unit.pipelines.flatMap(processorIdsOf));
   const usedBefore = new Set(current.pipelines.flatMap(processorIdsOf));
   const known = byId(current.processors);
+  // A processor that was idle on the Map already is not held against the draft.
   const unused = (unit.processors ?? [])
     .filter(({ id }) => !used.has(id) && (!known.has(id) || usedBefore.has(id)))
     .map(({ id }) => id);
@@ -109,10 +85,8 @@ const findUnusedProcessors = (
 const isCredentialReference = (value: unknown): boolean =>
   typeof value === 'object' && value !== null && 'credential' in value;
 
-/**
- * What a component does, without what a rename changes: its id, its labels, and the names of
- * its credentials, which are derived from the id.
- */
+// What a component does, without what a rename changes: its id, its labels, and the names of its
+// credentials, which are derived from the id.
 const behaviourOf = (component: Component) => ({
   ...omit(component, ['id', 'name', 'description']),
   config: (component.config ?? []).map((entry) =>
@@ -120,10 +94,7 @@ const behaviourOf = (component: Component) => ({
   ),
 });
 
-/**
- * Components of the unit on the Map that come back under another id. Ids carry API keys,
- * endpoints, statistics and the position on the Map, so a rename loses them.
- */
+// Ids carry API keys, endpoints, statistics and the position on the Map, so a rename loses them.
 const findRenamedIds = (unit: UnitConfiguration, current: UnitConfiguration): UnitDiagnostic[] => {
   const renamedIn = (before: readonly Component[] = [], after: readonly Component[] = []) => {
     const afterIds = new Set(after.map(({ id }) => id));
@@ -162,11 +133,9 @@ const isChanged = (pipeline: Pipeline, current: UnitConfiguration): boolean =>
     current.pipelines.find(({ id }) => id === pipeline.id)
   );
 
-/**
- * Whether the rules of a pipeline send every signal to exactly the destinations a plain list of
- * those destinations would: no rule has a condition, a step of its own or another pipeline as
- * its target, and each destination ends up with the signals it supports.
- */
+// Whether the rules of a pipeline send every signal to exactly the destinations a plain list of
+// those destinations would: no rule has a condition, a step of its own or another pipeline as its
+// target, and each destination ends up with the signals it supports.
 const routesOnlyRepeatDestinations = (pipeline: Pipeline, unit: UnitConfiguration): boolean => {
   const routes = routesOf(pipeline);
   if (
@@ -203,10 +172,6 @@ const routesOnlyRepeatDestinations = (pipeline: Pipeline, unit: UnitConfiguratio
   });
 };
 
-/**
- * Pipelines the draft adds or changes whose rules do nothing a list of destinations would not
- * do. Each of them costs a routing node on the Map for no reason.
- */
 const findNeedlessRouting = (
   unit: UnitConfiguration,
   current: UnitConfiguration
@@ -229,10 +194,8 @@ const findNeedlessRouting = (
       ];
 };
 
-/**
- * Processors of the unit on the Map that the draft removes while a new processor of the same
- * type runs in a pipeline that ran the removed one: the step was rewritten under a new id.
- */
+// A processor counts as rewritten under a new id when the draft removes it while a new processor
+// of the same type runs in a pipeline that ran it.
 const findReplacedProcessors = (
   unit: UnitConfiguration,
   current: UnitConfiguration
@@ -268,10 +231,8 @@ const findReplacedProcessors = (
       ];
 };
 
-/**
- * Pipelines of the unit on the Map that the draft removes while a new pipeline takes over one
- * of their sources: the pipeline was rebuilt under a new id, which loses its place on the Map.
- */
+// A pipeline counts as rebuilt under a new id when the draft removes it while a new pipeline takes
+// over one of its sources.
 const findReplacedPipelines = (
   unit: UnitConfiguration,
   current: UnitConfiguration
@@ -302,7 +263,6 @@ const findReplacedPipelines = (
       ];
 };
 
-/** Sources and destinations the draft adds that no pipeline is wired to. */
 const findUnconnectedComponents = (
   unit: UnitConfiguration,
   current: UnitConfiguration
@@ -339,7 +299,6 @@ const findUnconnectedComponents = (
   ];
 };
 
-/** Pipelines the draft adds or changes whose rules all have a condition, so the rest is dropped. */
 const findDroppingPipelines = (
   unit: UnitConfiguration,
   current: UnitConfiguration
@@ -367,11 +326,7 @@ const findDroppingPipelines = (
       ];
 };
 
-/**
- * Checks a draft for what the config distributor accepts and the Streams Map cannot show or the
- * user would not expect. It compares the draft with the unit on the Map, so what was already
- * there is never held against the draft.
- */
+/** Checks a draft for what the config distributor accepts and the Map cannot show or the user would not expect. */
 export const lintUnitDraft = ({
   unit,
   currentUnit,

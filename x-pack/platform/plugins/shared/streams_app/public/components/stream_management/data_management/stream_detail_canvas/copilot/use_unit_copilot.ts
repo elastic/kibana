@@ -17,11 +17,11 @@ import type { UnitDraftUiEventData } from '@kbn/streams-plugin/common';
 import { useKibana } from '../../../../../hooks/use_kibana';
 import type { Unit } from '../../../../../services/unit_repository';
 import { resolveUnitDraft } from './resolve_unit_draft';
+import type { UnitDraftIgnoreReason } from './resolve_unit_draft';
 import { buildUnitChatConfig, registerUnitAttachmentUi } from './unit_copilot_chat';
 
 export interface UseUnitCopilotParams {
   unitId: string;
-  /** The unit as the Map shows it, unsaved edits included. */
   unit: Unit;
   hasUnsavedChanges: boolean;
   readOnly: boolean;
@@ -29,9 +29,29 @@ export interface UseUnitCopilotParams {
   isReady: boolean;
   /** Whether the Map takes an edit right now. It does not while it saves, discards or reloads. */
   canStage: () => boolean;
-  /** Stages a unit as an unsaved edit, the way an edit made by hand is staged. */
   stageDraft: (next: Unit) => void;
 }
+
+const getNotStagedText = (reason: UnitDraftIgnoreReason): string | undefined => {
+  switch (reason) {
+    case 'busy':
+      return i18n.translate('xpack.streams.canvas.copilot.draftNotStagedBusyText', {
+        defaultMessage:
+          'The Map was saving or reloading when the draft arrived. Ask again once it is done.',
+      });
+    case 'stale':
+      return i18n.translate('xpack.streams.canvas.copilot.draftNotStagedStaleText', {
+        defaultMessage:
+          'The Map changed while the draft was being made, so the draft would undo that change. Ask again.',
+      });
+    case 'invalid':
+      return i18n.translate('xpack.streams.canvas.copilot.draftNotStagedInvalidText', {
+        defaultMessage: 'The draft could not be read. Ask again.',
+      });
+    default:
+      return undefined;
+  }
+};
 
 export interface UnitCopilotRequest {
   message: string;
@@ -40,9 +60,7 @@ export interface UnitCopilotRequest {
 }
 
 export interface UnitCopilot {
-  /** Whether the user can chat about the Map: Agent Builder is on, licensed and has a model. */
   isAvailable: boolean;
-  /** Opens the chat with the Map's unit attached. */
   open: () => void;
   /**
    * Opens the chat on a new conversation that starts with `message`. The chat takes a first
@@ -51,11 +69,7 @@ export interface UnitCopilot {
   ask: (request: UnitCopilotRequest) => void;
 }
 
-/**
- * Connects the Map to the Agent Builder chat. While the Map is on screen the chat carries the
- * unit the user sees, and a draft the agent designs is staged as an unsaved edit. Saving stays
- * with the user: the draft goes through the Map's own review.
- */
+/** Connects the Map to the Agent Builder chat: shares its unit and stages the drafts the agent designs. */
 export const useUnitCopilot = ({
   unitId,
   unit,
@@ -181,20 +195,13 @@ export const useUnitCopilot = ({
           });
           return;
         }
-        if (resolution.reason === 'busy' || resolution.reason === 'invalid') {
+        const notStagedText = getNotStagedText(resolution.reason);
+        if (notStagedText) {
           toasts.addWarning({
             title: i18n.translate('xpack.streams.canvas.copilot.draftNotStagedTitle', {
               defaultMessage: 'AI draft was not added to the Map',
             }),
-            text:
-              resolution.reason === 'busy'
-                ? i18n.translate('xpack.streams.canvas.copilot.draftNotStagedBusyText', {
-                    defaultMessage:
-                      'The Map was saving or reloading when the draft arrived. Ask again once it is done.',
-                  })
-                : i18n.translate('xpack.streams.canvas.copilot.draftNotStagedInvalidText', {
-                    defaultMessage: 'The draft could not be read. Ask again.',
-                  }),
+            text: notStagedText,
           });
         }
       });

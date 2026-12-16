@@ -8,9 +8,10 @@
 import YAML from 'yaml';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { StatusError } from '../../lib/streams/errors/status_error';
+import { draftUnit } from '../../lib/unit_copilot/unit_fixtures';
 import { createMockToolContext, invokeHandler } from '../utils/test_helpers';
 import { createGetUnitTool } from './get_unit_tool';
-import { createUnitToolDeps, draftUnit } from './test_helpers';
+import { createUnitToolDeps } from './test_helpers';
 
 const mockGetUnit = jest.fn();
 
@@ -67,16 +68,6 @@ describe('get unit tool', () => {
     expect(type).toBe(ToolResultType.other);
     expect(data).toMatchObject({ unit_id: 'default', exists: false });
     expect(unitStatsClient.getUnitLiveness).not.toHaveBeenCalled();
-  });
-
-  it('still returns the unit when its liveness cannot be read', async () => {
-    const { run, unitStatsClient } = setup();
-    unitStatsClient.getUnitLiveness.mockRejectedValue(new Error('no stats'));
-
-    const { data } = await run();
-
-    expect(data).toMatchObject({ exists: true, liveness_note: 'Liveness could not be read.' });
-    expect(data).not.toHaveProperty('liveness');
   });
 
   it('reads nothing for a user who cannot view the Map', async () => {

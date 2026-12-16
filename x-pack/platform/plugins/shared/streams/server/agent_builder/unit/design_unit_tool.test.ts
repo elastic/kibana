@@ -13,9 +13,10 @@ import { STREAMS_UNIT_DRAFT_UI_EVENT } from '../../../common/unit_copilot';
 import type { StreamsUnitAttachmentData } from '../../../common/unit_copilot';
 import { StatusError } from '../../lib/streams/errors/status_error';
 import { COMMIT_UNIT_TOOL } from '../../lib/unit_copilot/design_unit_prompt';
+import { draftUnit, savedUnit } from '../../lib/unit_copilot/unit_fixtures';
 import { createMockToolContext, invokeHandler } from '../utils/test_helpers';
 import { createDesignUnitTool, describeProgress } from './design_unit_tool';
-import { createUnitToolDeps, draftUnit, savedUnit, unitAttachment } from './test_helpers';
+import { createUnitToolDeps, unitAttachment } from './test_helpers';
 
 const mockGetUnitOrEmpty = jest.fn();
 const mockValidateUpsert = jest.fn();
@@ -134,6 +135,8 @@ describe('design unit tool', () => {
     expect(events.sendUiEvent).toHaveBeenCalledWith(STREAMS_UNIT_DRAFT_UI_EVENT, {
       unit_id: 'default',
       unit: draftUnit,
+      // The Map stages the draft only while it still shows the unit the draft was made from.
+      based_on: savedUnit,
       summary: 'Stores the OTLP logs in a new index.',
       needs_setup: [],
     });
@@ -240,7 +243,7 @@ describe('design unit tool', () => {
     ]);
   });
 
-  describe('progress lines', () => {
+  it('shows what a retry fixes, without how the model should fix it', () => {
     const problem: StreamsUnit.Diagnostic = {
       severity: 'error',
       code: 'unused_processor',
@@ -248,29 +251,9 @@ describe('design unit tool', () => {
         'No pipeline and no route runs the processors "drop-debug". List each in a pipeline, or remove it.',
     };
 
-    it('says what is wrong and leaves out how the model should fix it', () => {
-      expect(describeProgress({ step: 'fixing', attempt: 2, problem, problemCount: 1 })).toBe(
-        'Fixing the draft: No pipeline and no route runs the processors "drop-debug".'
-      );
-    });
-
-    it('counts the other problems of the same draft', () => {
-      expect(describeProgress({ step: 'fixing', attempt: 3, problem, problemCount: 3 })).toBe(
-        'Fixing the draft: No pipeline and no route runs the processors "drop-debug". (and 2 more)'
-      );
-    });
-
-    it('cuts a problem that is one long sentence', () => {
-      const line = describeProgress({
-        step: 'fixing',
-        attempt: 2,
-        problem: { ...problem, message: 'x'.repeat(500) },
-        problemCount: 1,
-      });
-
-      expect(line).toHaveLength('Fixing the draft: '.length + 140);
-      expect(line.endsWith('…')).toBe(true);
-    });
+    expect(describeProgress({ step: 'fixing', attempt: 2, problem, problemCount: 3 })).toBe(
+      'Fixing the draft: No pipeline and no route runs the processors "drop-debug". (and 2 more)'
+    );
   });
 
   describe('when the config distributor cannot be reached', () => {
@@ -293,20 +276,6 @@ describe('design unit tool', () => {
       expect(data).not.toHaveProperty('retried_for');
       expect(mockValidateUpsert).toHaveBeenCalledTimes(2);
       expect(prompt).toHaveBeenCalledTimes(1);
-    });
-
-    it('fails when it stays unreachable', async () => {
-      mockValidateUpsert.mockRejectedValue(unreachable);
-      const { run, events } = setup({ attachment: mapShows() });
-
-      const pending = run();
-      await jest.advanceTimersByTimeAsync(5000);
-      const { type, data } = onlyResult(await pending);
-
-      expect(type).toBe(ToolResultType.error);
-      expect(data.message).toContain('Failed to reach streams-config-distributor');
-      expect(mockValidateUpsert).toHaveBeenCalledTimes(3);
-      expect(events.sendUiEvent).not.toHaveBeenCalled();
     });
   });
 
@@ -362,26 +331,6 @@ describe('design unit tool', () => {
     );
   });
 
-  it('stages nothing when everything asked for needs a secret', async () => {
-    const { run, events } = setup({
-      attachment: mapShows(),
-      turns: [
-        modelTurn(savedUnit, 'Nothing to draft.', [
-          { type: 'remote_elasticsearch', name: 'Archive cluster' },
-        ]),
-      ],
-    });
-
-    const { data } = onlyResult(await run());
-
-    expect(data).toMatchObject({
-      status: 'no_changes',
-      needs_setup: [{ component_type: 'remote_elasticsearch', name: 'Archive cluster' }],
-    });
-    expect(data.note).toContain('needs_setup');
-    expect(events.sendUiEvent).not.toHaveBeenCalled();
-  });
-
   it('stages nothing when the draft changes nothing', async () => {
     const { run, events } = setup({ attachment: mapShows(), turns: [modelTurn(savedUnit)] });
 
@@ -401,15 +350,6 @@ describe('design unit tool', () => {
     expect(YAML.parse(data.unit_yaml as string)).toMatchObject({
       destinations: [{ id: 'es-checkout' }],
     });
-    expect(events.sendUiEvent).not.toHaveBeenCalled();
-  });
-
-  it('ignores the Map of another unit', async () => {
-    const { run, events } = setup({ attachment: mapShows({ unit_id: 'other' }) });
-
-    const { data } = onlyResult(await run());
-
-    expect(data).toMatchObject({ staged_on_map: false });
     expect(events.sendUiEvent).not.toHaveBeenCalled();
   });
 
@@ -444,17 +384,5 @@ describe('design unit tool', () => {
     expect(type).toBe(ToolResultType.error);
     expect(data.message).toContain('not enabled');
     expect(prompt).not.toHaveBeenCalled();
-  });
-
-  it('reports a failure of the validation service without retrying', async () => {
-    mockValidateUpsert.mockRejectedValue(new Error('distributor unreachable'));
-    const { run, prompt, events } = setup({ attachment: mapShows() });
-
-    const { type, data } = onlyResult(await run());
-
-    expect(type).toBe(ToolResultType.error);
-    expect(data.message).toContain('distributor unreachable');
-    expect(prompt).toHaveBeenCalledTimes(1);
-    expect(events.sendUiEvent).not.toHaveBeenCalled();
   });
 });

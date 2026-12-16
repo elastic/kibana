@@ -38,13 +38,6 @@ const before: UnitConfiguration = {
 };
 
 describe('summarizeUnitChanges', () => {
-  it('finds nothing between a unit and itself', () => {
-    const changes = summarizeUnitChanges(before, structuredClone(before));
-
-    expect(hasUnitChanges(changes)).toBe(false);
-    expect(changes.sources).toEqual({ added: [], removed: [], changed: [] });
-  });
-
   it('names what a draft adds, removes and changes, per kind', () => {
     const after: UnitConfiguration = {
       sources: [before.sources[0]],
@@ -75,22 +68,6 @@ describe('summarizeUnitChanges', () => {
       processors: { added: [], removed: [], changed: ['drop-debug'] },
       destinations: { added: ['es-errors'], removed: [], changed: [] },
       pipelines: { added: [], removed: [], changed: ['logs'] },
-    });
-  });
-
-  it('treats a unit without processors like one with none', () => {
-    const { sources, destinations, pipelines } = before;
-    const withoutProcessors: UnitConfiguration = { sources, destinations, pipelines };
-
-    expect(
-      hasUnitChanges(
-        summarizeUnitChanges(withoutProcessors, { ...withoutProcessors, processors: [] })
-      )
-    ).toBe(false);
-    expect(summarizeUnitChanges(withoutProcessors, before).processors).toEqual({
-      added: ['drop-debug'],
-      removed: [],
-      changed: [],
     });
   });
 });

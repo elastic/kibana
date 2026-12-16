@@ -12,15 +12,19 @@ import { streamsUnitIdentifierSchema } from '@kbn/streams-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
 import dedent from 'dedent';
 import { STREAMS_DEFAULT_UNIT_ID } from '../../../common/constants';
-import { StreamsUnitService } from '../../lib/saved_objects/streams_unit_service';
-import { StatusError } from '../../lib/streams/errors/status_error';
 import { serializeUnitYaml } from '../../lib/unit_config/unit_yaml';
 import {
   STREAMS_DESIGN_UNIT_TOOL_ID as DESIGN_UNIT,
   STREAMS_GET_UNIT_TOOL_ID as GET_UNIT,
 } from './tool_ids';
-import { getUnitClients, UnitAccessError } from './unit_access';
+import { getUnitClients } from './unit_access';
 import type { UnitToolDependencies } from './unit_access';
+import {
+  describeLiveness,
+  getSavedUnit,
+  getUnitLiveness,
+  toUnitToolFailure,
+} from './unit_tool_utils';
 
 const getUnitSchema = lazySchema(() =>
   z.object({
@@ -31,15 +35,6 @@ const getUnitSchema = lazySchema(() =>
       ),
   })
 );
-
-const toErrorResult = (message: string, unitId: string) => ({
-  results: [
-    {
-      type: ToolResultType.error as const,
-      data: { message, unit_id: unitId, operation: 'get_unit' },
-    },
-  ],
-});
 
 /** Tool that reads the saved unit behind the Streams Map and whether its collector is up. */
 export const createGetUnitTool = (
@@ -69,23 +64,14 @@ export const createGetUnitTool = (
     idempotentHint: true,
     openWorldHint: false,
   },
+  excludeFromMcp: true,
   schema: getUnitSchema,
   handler: async ({ unit_id: unitId = STREAMS_DEFAULT_UNIT_ID }, { request, spaceId }) => {
     try {
-      const { unitSoClient, unitStatsClient } = await getUnitClients({
-        ...deps,
-        request,
-        spaceId,
-        privilege: 'read',
-      });
-      const service = new StreamsUnitService({ soClient: unitSoClient, logger: deps.logger });
+      const { logger } = deps;
+      const clients = await getUnitClients({ ...deps, request, spaceId, privilege: 'read' });
 
-      const stored = await service.getUnit(unitId).catch((error) => {
-        if (error instanceof StatusError && error.statusCode === 404) {
-          return undefined;
-        }
-        throw error;
-      });
+      const stored = await getSavedUnit({ clients, logger, unitId });
       if (!stored) {
         return {
           results: [
@@ -101,12 +87,7 @@ export const createGetUnitTool = (
         };
       }
 
-      const liveness = await unitStatsClient
-        .getUnitLiveness({ unitId, firstPublishedAt: stored.metadata.first_published_at })
-        .catch((error) => {
-          deps.logger.debug(`Could not read the liveness of Streams unit [${unitId}]: ${error}`);
-          return undefined;
-        });
+      const liveness = await getUnitLiveness({ clients, logger, unitId, stored });
 
       return {
         results: [
@@ -116,17 +97,19 @@ export const createGetUnitTool = (
               unit_id: unitId,
               exists: true,
               unit_yaml: serializeUnitYaml(stored.unit),
-              ...(liveness ? { liveness } : { liveness_note: 'Liveness could not be read.' }),
+              ...describeLiveness(liveness),
             },
           },
         ],
       };
     } catch (error) {
-      if (error instanceof UnitAccessError) {
-        return toErrorResult(error.message, unitId);
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      return toErrorResult(`Could not read the unit "${unitId}": ${message}`, unitId);
+      return toUnitToolFailure({
+        operation: 'get_unit',
+        unitId,
+        action: 'read the unit',
+        error,
+        logger: deps.logger,
+      });
     }
   },
 });

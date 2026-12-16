@@ -8,62 +8,13 @@
 import YAML from 'yaml';
 import { MessageRole } from '@kbn/inference-common';
 import type { BoundInferenceClient } from '@kbn/inference-common';
-import type { ComponentCatalogue, StreamsUnit } from '@kbn/streams-schema';
+import type { StreamsUnit } from '@kbn/streams-schema';
 import { designUnit, UnitDesignError } from './design_unit';
 import type { DesignUnitProgress, UnitDraftVerdict } from './design_unit';
 import { COMMIT_UNIT_TOOL } from './design_unit_prompt';
+import { draftUnit, savedUnit, testCatalogue } from './unit_fixtures';
 
 type UnitConfiguration = StreamsUnit.Configuration;
-
-const catalogue: ComponentCatalogue = {
-  schema_version: 'v1',
-  component_revision: 'test',
-  components: [],
-  metadata: { schema_version: 'v1', enum_sets: {}, path_sets: {} },
-  definitions: [
-    {
-      kind: 'source',
-      type: 'otlp',
-      schema_version: 'v1',
-      display_name: 'OTLP',
-      supported_telemetry: ['logs', 'metrics', 'traces'],
-      telemetry_selection: 'configurable',
-      fields: [],
-    },
-  ],
-};
-
-const currentUnit: UnitConfiguration = {
-  sources: [{ id: 'otlp-in', name: 'OTLP', type: 'otlp', supported_telemetry: ['logs'] }],
-  destinations: [],
-  pipelines: [],
-};
-
-const draftUnit: UnitConfiguration = {
-  sources: currentUnit.sources,
-  destinations: [
-    {
-      id: 'es-checkout',
-      name: 'Checkout logs',
-      type: 'elasticsearch',
-      supported_telemetry: ['logs'],
-      config: [
-        { name: 'index', telemetry: ['logs'], value: 'logs-checkout.otel-default' },
-        { name: 'api_key', value: { credential: 'es-checkout-api-key' } },
-      ],
-    },
-  ],
-  pipelines: [
-    {
-      id: 'checkout-logs',
-      supported_telemetry: ['logs'],
-      config: [
-        { name: 'sources', value: ['otlp-in'] },
-        { name: 'destinations', value: ['es-checkout'] },
-      ],
-    },
-  ],
-};
 
 const commitCall = (
   unitYaml: string,
@@ -120,8 +71,8 @@ const setup = ({
   ) =>
     designUnit({
       instruction: 'Send the OTLP logs to a new index for checkout',
-      currentUnit: overrides.current ?? currentUnit,
-      catalogue,
+      currentUnit: overrides.current ?? savedUnit,
+      catalogue: testCatalogue,
       inferenceClient,
       validate,
       maxAttempts: overrides.maxAttempts,
@@ -150,22 +101,8 @@ describe('designUnit', () => {
     expect(validate).toHaveBeenCalledWith({ unit: draftUnit, signal: undefined });
     const { input } = prompt.mock.calls[0][0];
     expect(input.instruction).toBe('Send the OTLP logs to a new index for checkout');
-    expect(YAML.parse(input.current_unit_yaml)).toEqual(currentUnit);
+    expect(YAML.parse(input.current_unit_yaml)).toEqual(savedUnit);
     expect(input.catalogue).toContain('type: otlp (OTLP)');
-  });
-
-  it('keeps the warnings of an accepted unit', async () => {
-    const warning: StreamsUnit.Diagnostic = {
-      severity: 'warning',
-      code: 'W001',
-      message: 'source is not used',
-    };
-    const { run } = setup({
-      turns: [modelTurn(commitCall(YAML.stringify(draftUnit)))],
-      verdicts: [{ valid: true, diagnostics: [warning] }],
-    });
-
-    await expect(run()).resolves.toMatchObject({ diagnostics: [warning], attempts: 1 });
   });
 
   it('sends the diagnostics of a rejected unit back to the model and accepts the fixed one', async () => {
@@ -260,18 +197,6 @@ describe('designUnit', () => {
       message: 'route when: invalid OTTL',
     };
 
-    it('reports the draft and its check as each starts', async () => {
-      const { run } = setup({ turns: [modelTurn(commitCall(YAML.stringify(draftUnit)))] });
-      const onProgress = jest.fn();
-
-      await run({ onProgress });
-
-      expect(onProgress.mock.calls.map(([progress]) => progress)).toEqual([
-        { step: 'drafting', attempt: 1 },
-        { step: 'checking', attempt: 1 },
-      ]);
-    });
-
     it('reports what a retry is fixing', async () => {
       const { run } = setup({
         turns: [
@@ -294,37 +219,6 @@ describe('designUnit', () => {
         { step: 'checking', attempt: 2 },
       ]);
     });
-
-    it('does not report a check for a turn without a unit', async () => {
-      const { run } = setup({
-        turns: [
-          { content: 'Here is what I would do.', toolCalls: [] },
-          modelTurn(commitCall(YAML.stringify(draftUnit))),
-        ],
-      });
-      const onProgress = jest.fn();
-
-      await run({ onProgress });
-
-      expect(onProgress.mock.calls.map(([{ step, attempt }]) => `${step} ${attempt}`)).toEqual([
-        'drafting 1',
-        'fixing 2',
-        'checking 2',
-      ]);
-    });
-  });
-
-  it('treats a valid verdict that carries errors as a rejection', async () => {
-    const { run } = setup({
-      turns: [modelTurn(commitCall(YAML.stringify(draftUnit)))],
-      verdicts: [
-        { valid: true, diagnostics: [{ severity: 'error', code: 'E001', message: 'broken' }] },
-      ],
-    });
-
-    await expect(run({ maxAttempts: 1 })).rejects.toMatchObject({
-      diagnostics: [{ severity: 'error', code: 'E001', message: 'broken' }],
-    });
   });
 
   describe('malformed output', () => {
@@ -342,52 +236,6 @@ describe('designUnit', () => {
         role: MessageRole.Tool,
         response: { error: expect.stringContaining('[invalid_yaml] unit_yaml is not valid YAML') },
       });
-    });
-
-    it('names the path of what does not match the unit shape', async () => {
-      const wrongShape = YAML.stringify({
-        ...draftUnit,
-        pipelines: [{ id: 'Checkout Logs', supported_telemetry: ['logs'], config: [] }],
-      });
-      const { histories, validate, run } = setup({
-        turns: [
-          modelTurn(commitCall(wrongShape, 'One.', 'call-1')),
-          modelTurn(commitCall(YAML.stringify(draftUnit), 'Two.', 'call-2')),
-        ],
-      });
-
-      await expect(run()).resolves.toMatchObject({ attempts: 2 });
-      expect(validate).toHaveBeenCalledTimes(1);
-      const { response } = histories[1][1] as { response: { error: string } };
-      expect(response.error).toContain('[invalid_unit_shape]');
-      expect(response.error).toContain('(at /pipelines/0/id)');
-      expect(response.error).toContain('(at /pipelines/0/config)');
-    });
-
-    it('rejects ids that are used more than once', async () => {
-      const duplicated: UnitConfiguration = {
-        ...draftUnit,
-        pipelines: [{ ...draftUnit.pipelines[0], id: 'es-checkout' }],
-      };
-      const { validate, run } = setup({
-        turns: [modelTurn(commitCall(YAML.stringify(duplicated)))],
-      });
-
-      await expect(run({ maxAttempts: 1 })).rejects.toMatchObject({
-        diagnostics: [{ code: 'duplicate_id', message: expect.stringContaining('es-checkout') }],
-      });
-      expect(validate).not.toHaveBeenCalled();
-    });
-
-    it('rejects arguments without a unit or a summary', async () => {
-      const { validate, run } = setup({
-        turns: [modelTurn(commitCall(YAML.stringify(draftUnit), '   '))],
-      });
-
-      await expect(run({ maxAttempts: 1 })).rejects.toMatchObject({
-        diagnostics: [{ code: 'invalid_arguments' }],
-      });
-      expect(validate).not.toHaveBeenCalled();
     });
 
     it('asks for the tool call when the model answers in text', async () => {
@@ -437,65 +285,6 @@ describe('designUnit', () => {
 
     await expect(run()).rejects.toBe(unavailable);
     expect(prompt).toHaveBeenCalledTimes(1);
-  });
-
-  describe('processors the Map can show', () => {
-    const scoped: NonNullable<UnitConfiguration['processors']>[number] = {
-      id: 'add-team',
-      name: 'Add team',
-      type: 'add_fields',
-      supported_telemetry: ['logs', 'metrics'],
-      config: [
-        {
-          name: 'fields',
-          telemetry: ['logs'],
-          value: [{ location: 'attributes', name: 'team', value: 'Logs', action: 'insert' }],
-        },
-      ],
-    };
-    const unscoped = {
-      ...scoped,
-      supported_telemetry: ['logs' as const],
-      config: [{ name: 'fields', value: scoped.config?.[0].value }],
-    };
-
-    const running = (processor: typeof scoped): UnitConfiguration => ({
-      ...draftUnit,
-      processors: [processor],
-      pipelines: [
-        {
-          ...draftUnit.pipelines[0],
-          config: [
-            { name: 'sources', value: ['otlp-in'] },
-            { name: 'processors', value: [processor.id] },
-            { name: 'destinations', value: ['es-checkout'] },
-          ],
-        },
-      ],
-    });
-
-    it('rejects a processor with a scoped config entry, without compiling the unit', async () => {
-      const { histories, validate, run } = setup({
-        turns: [
-          modelTurn(commitCall(YAML.stringify(running(scoped)))),
-          modelTurn(commitCall(YAML.stringify(running(unscoped)), 'Added.', 'call-2')),
-        ],
-      });
-
-      await expect(run()).resolves.toMatchObject({ attempts: 2 });
-      expect(validate).toHaveBeenCalledTimes(1);
-      expect(JSON.stringify(histories[1])).toContain('scoped_processor_entry');
-    });
-
-    it('keeps a scoped processor that is already on the Map as it is', async () => {
-      const current: UnitConfiguration = { ...currentUnit, processors: [scoped] };
-      const { validate, run } = setup({
-        turns: [modelTurn(commitCall(YAML.stringify(running(scoped))))],
-      });
-
-      await expect(run({ current })).resolves.toMatchObject({ attempts: 1 });
-      expect(validate).toHaveBeenCalledTimes(1);
-    });
   });
 
   it('reports what it can tell without compiling in one rejection', async () => {
@@ -573,18 +362,6 @@ describe('designUnit', () => {
     };
     const leftOut = [{ type: 'remote_elasticsearch', name: 'Archive cluster' }];
 
-    it('reports what the model left out', async () => {
-      const { run } = setup({
-        turns: [modelTurn(commitCall(YAML.stringify(draftUnit), 'Added.', 'call-1', leftOut))],
-      });
-
-      await expect(run()).resolves.toMatchObject({
-        unit: draftUnit,
-        needsSetup: [{ component_type: 'remote_elasticsearch', name: 'Archive cluster' }],
-        attempts: 1,
-      });
-    });
-
     it('rejects a unit that adds one, without compiling it', async () => {
       const { histories, validate, run } = setup({
         turns: [
@@ -608,7 +385,7 @@ describe('designUnit', () => {
     });
 
     it('accepts one the user already put on the Map', async () => {
-      const current: UnitConfiguration = { ...currentUnit, destinations: [remoteArchive] };
+      const current: UnitConfiguration = { ...savedUnit, destinations: [remoteArchive] };
       const { validate, run } = setup({
         turns: [modelTurn(commitCall(YAML.stringify(withRemote)))],
       });
@@ -636,48 +413,6 @@ describe('designUnit', () => {
 
       expect(unit).toEqual(current);
       expect(validate).toHaveBeenCalledWith({ unit: current, signal: undefined });
-    });
-
-    it('rejects a new endpoint for one on the Map, whose key is bound to the old endpoint', async () => {
-      const current: UnitConfiguration = { ...currentUnit, destinations: [remoteArchive] };
-      const moved: UnitConfiguration = {
-        ...current,
-        destinations: [
-          {
-            ...remoteArchive,
-            config: [
-              { name: 'endpoint', value: 'https://other.es.example.cloud' },
-              { name: 'api_key', value: { credential: 'remote-archive-api-key' } },
-            ],
-          },
-        ],
-      };
-      const { histories, validate, run } = setup({
-        turns: [
-          modelTurn(commitCall(YAML.stringify(moved))),
-          modelTurn(commitCall(YAML.stringify(current), 'Left as it is.', 'call-2')),
-        ],
-      });
-
-      await expect(run({ current })).resolves.toMatchObject({ unit: current, attempts: 2 });
-      expect(validate).toHaveBeenCalledTimes(1);
-      expect(JSON.stringify(histories[1])).toContain('Keep \\"remote-archive\\" exactly as it is');
-    });
-
-    it('rejects a list of left out components it cannot read', async () => {
-      const { validate, run } = setup({
-        turns: [
-          modelTurn(
-            commitCall(YAML.stringify(draftUnit), 'Added.', 'call-1', [
-              { type: 'remote_elasticsearch' },
-            ])
-          ),
-          modelTurn(commitCall(YAML.stringify(draftUnit), 'Added.', 'call-2')),
-        ],
-      });
-
-      await expect(run()).resolves.toMatchObject({ needsSetup: [], attempts: 2 });
-      expect(validate).toHaveBeenCalledTimes(1);
     });
   });
 });

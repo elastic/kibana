@@ -383,6 +383,7 @@ export class StreamsPlugin implements Plugin<
         getScopedClients: this.streamsGetScopedClients,
         unitConfigHooks,
         componentCatalogue,
+        isDistributorConfigured: Boolean(this.config.distributor.url),
         logger: this.logger.get('unit-copilot'),
       });
     }

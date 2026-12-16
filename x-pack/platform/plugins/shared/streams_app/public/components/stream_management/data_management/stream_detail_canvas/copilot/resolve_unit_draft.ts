@@ -9,18 +9,38 @@ import { isEqual } from 'lodash';
 import { streamsUnitSchema } from '@kbn/streams-schema';
 import type { UnitDraftUiEventData } from '@kbn/streams-plugin/common';
 import type { Unit } from '../../../../../services/unit_repository';
-import { withMapPlaceholderOf } from './map_placeholder';
+import { withMapPlaceholderOf, withoutMapPlaceholder } from './map_placeholder';
+import { toChatUnit } from './unit_copilot_chat';
 
-export type UnitDraftIgnoreReason = 'other_unit' | 'read_only' | 'busy' | 'invalid' | 'no_change';
+type UnitConfiguration = Unit['unit'];
+
+export type UnitDraftIgnoreReason =
+  | 'other_unit'
+  | 'read_only'
+  | 'busy'
+  | 'invalid'
+  | 'stale'
+  | 'no_change';
 
 export type UnitDraftResolution =
   | { kind: 'stage'; unit: Unit }
   | { kind: 'ignore'; reason: UnitDraftIgnoreReason };
 
-/**
- * What the Map does with a draft the agent sent: stage it as an unsaved edit, or leave the Map
- * alone. The draft replaces the pipelines and keeps what only the Map knows, such as positions.
- */
+// `based_on` went through the unit schema and JSON on its way here, so the Map's unit is compared
+// with the defaults the first adds and without the undefined values the second drops.
+const comparable = (unit: UnitConfiguration): UnitConfiguration => {
+  const parsed = streamsUnitSchema.safeParse(unit);
+  return JSON.parse(JSON.stringify(parsed.success ? parsed.data : unit));
+};
+
+// A draft is made from the unit the chat was given. A second draft of the same answer is made from
+// the first, which the Map holds as it was staged.
+const isMadeFromMap = (basedOn: UnitConfiguration, current: Unit): boolean =>
+  [toChatUnit(current), withoutMapPlaceholder(current.unit)].some((shown) =>
+    isEqual(comparable(shown), comparable(basedOn))
+  );
+
+/** Decides whether the Map stages a draft the agent sent as an unsaved edit, or leaves the Map alone. */
 export const resolveUnitDraft = ({
   draft,
   unitId,
@@ -32,7 +52,6 @@ export const resolveUnitDraft = ({
   unitId: string;
   current: Unit;
   readOnly: boolean;
-  /** A save, discard or reload is running, during which the Map takes no edits. */
   isBusy: boolean;
 }): UnitDraftResolution => {
   if (draft.unit_id !== unitId) {
@@ -46,8 +65,13 @@ export const resolveUnitDraft = ({
   }
   // The event crossed the network, so it is checked like any other input.
   const parsed = streamsUnitSchema.safeParse(draft.unit);
-  if (!parsed.success) {
+  const basedOn = streamsUnitSchema.safeParse(draft.based_on);
+  if (!parsed.success || !basedOn.success) {
     return { kind: 'ignore', reason: 'invalid' };
+  }
+  // The draft replaces the whole unit, so one made from an older Map would undo edits made since.
+  if (!isMadeFromMap(basedOn.data, current)) {
+    return { kind: 'ignore', reason: 'stale' };
   }
   // The draft was made from what the user sees, which leaves out the Map's placeholder.
   const unit = withMapPlaceholderOf(parsed.data, current.unit);

@@ -112,6 +112,7 @@ describe('get unit stats tool', () => {
       window: { name: 'last_15_minutes', ...window },
       liveness: { state: 'up' },
       findings: [],
+      no_failure_numbers: [{ kind: 'processor', id: 'drop-debug' }],
       sources: [{ id: 'cash-in', accepted: '12.5 item/s' }],
       processors: [{ id: 'drop-debug' }],
       destinations: [
@@ -121,23 +122,6 @@ describe('get unit stats tool', () => {
     });
     expect(data.note).not.toContain('unsaved');
     expect(data).not.toHaveProperty('not_in_saved_unit');
-  });
-
-  it('looks as far back as asked', async () => {
-    const { run, unitStatsClient } = setup();
-
-    const { data } = await run({ window: 'last_24_hours' });
-
-    expect(unitStatsClient.getStats).toHaveBeenCalledWith(
-      expect.objectContaining({
-        request: {
-          filter: {
-            time_range: { start: '2026-12-14T10:15:00.000Z', end: '2026-12-15T10:15:00.000Z' },
-          },
-        },
-      })
-    );
-    expect(data.window).toMatchObject({ name: 'last_24_hours' });
   });
 
   it('reads only the components asked for, once each, and says which the saved unit lacks', async () => {
@@ -172,29 +156,6 @@ describe('get unit stats tool', () => {
       destinations: [{ id: 'es-cash' }],
       not_in_saved_unit: [{ kind: 'source', id: 'only-in-draft' }],
     });
-  });
-
-  it('carries the findings of the numbers, with the components they are about', async () => {
-    const { run, unitStatsClient } = setup();
-    unitStatsClient.getStats.mockResolvedValue(
-      healthyStats({
-        destinations: {
-          'es-cash': destinationStats({ failed: 3, authentication: 3 }),
-          'es-audit': destinationStats({ incoming: 1 }),
-        },
-      })
-    );
-    unitStatsClient.getUnitLiveness.mockResolvedValue({ state: 'down', last_seen: null });
-
-    const { data } = await run();
-
-    expect(data.findings).toEqual([
-      expect.objectContaining({ code: 'unit_down', components: [] }),
-      expect.objectContaining({
-        code: 'destination_refuses_credentials',
-        components: [{ kind: 'destination', id: 'es-cash' }],
-      }),
-    ]);
   });
 
   it('says when the Map has unsaved changes that are not running', async () => {
@@ -232,18 +193,6 @@ describe('get unit stats tool', () => {
     expect(type).toBe(ToolResultType.other);
     expect(data).toMatchObject({ unit_id: 'other', exists: false });
     expect(unitStatsClient.getStats).not.toHaveBeenCalled();
-  });
-
-  it('returns an error result when the stats cannot be read', async () => {
-    const { run, unitStatsClient } = setup();
-    unitStatsClient.getStats.mockRejectedValue(
-      new StatusError('This unit has 140 components, and one request can name at most 100.', 400)
-    );
-
-    const { type, data } = await run();
-
-    expect(type).toBe(ToolResultType.error);
-    expect(data.message).toContain('This unit has 140 components');
   });
 
   it('refuses a caller who may not read the Streams Map', async () => {

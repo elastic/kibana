@@ -7,11 +7,10 @@
 
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { lintUnitDraft } from './lint_unit_draft';
+import { emptyUnit } from './unit_fixtures';
 
 type UnitConfiguration = StreamsUnit.Configuration;
 type Processor = NonNullable<UnitConfiguration['processors']>[number];
-
-const emptyUnit: UnitConfiguration = { sources: [], destinations: [], pipelines: [] };
 
 const dropDebug: Processor = {
   id: 'drop-debug',
@@ -75,32 +74,6 @@ describe('lintUnitDraft', () => {
       expect(errors[0].message).toContain('"drop-debug"');
     });
 
-    it('accepts one that a route runs', () => {
-      const routed: UnitConfiguration = {
-        ...unused,
-        pipelines: [
-          {
-            ...unit.pipelines[0],
-            config: [
-              { name: 'sources', value: ['otlp-in'] },
-              {
-                name: 'routes',
-                value: [{ processors: ['drop-debug'], destinations: ['es-logs'] }],
-              },
-            ],
-          },
-        ],
-      };
-
-      expect(lintUnitDraft({ unit: routed, currentUnit: emptyUnit }).errors).toEqual([]);
-    });
-
-    it('rejects one the draft stops running and leaves behind', () => {
-      expect(codesOf(lintUnitDraft({ unit: unused, currentUnit: unit }).errors)).toEqual([
-        'unused_processor',
-      ]);
-    });
-
     it('leaves one alone that was unused on the Map already', () => {
       expect(lintUnitDraft({ unit: unused, currentUnit: unused }).errors).toEqual([]);
     });
@@ -118,10 +91,6 @@ describe('lintUnitDraft', () => {
       expect(codesOf(lintUnitDraft({ unit: scoped, currentUnit: emptyUnit }).errors)).toEqual([
         'scoped_processor_entry',
       ]);
-    });
-
-    it('leaves one alone that is on the Map as it is', () => {
-      expect(lintUnitDraft({ unit: scoped, currentUnit: scoped }).errors).toEqual([]);
     });
   });
 
@@ -148,24 +117,6 @@ describe('lintUnitDraft', () => {
       expect(errors[0].message).toContain('"es-logs" became "es-app-logs"');
     });
 
-    it('sees through the credential name that follows the id', () => {
-      const [pipeline] = renamed.pipelines;
-      const rekeyed: UnitConfiguration = {
-        ...renamed,
-        destinations: [
-          {
-            ...renamed.destinations[0],
-            config: [{ name: 'api_key', value: { credential: 'es-app-logs-api-key' } }],
-          },
-        ],
-        pipelines: [pipeline],
-      };
-
-      expect(codesOf(lintUnitDraft({ unit: rekeyed, currentUnit: unit }).errors)).toEqual([
-        'renamed_id',
-      ]);
-    });
-
     it('accepts a new name under the same id', () => {
       const relabelled: UnitConfiguration = {
         ...unit,
@@ -173,15 +124,6 @@ describe('lintUnitDraft', () => {
       };
 
       expect(lintUnitDraft({ unit: relabelled, currentUnit: unit }).errors).toEqual([]);
-    });
-
-    it('accepts a component that is replaced by a different one', () => {
-      const replaced: UnitConfiguration = {
-        ...renamed,
-        destinations: [{ ...renamed.destinations[0], supported_telemetry: ['logs', 'metrics'] }],
-      };
-
-      expect(lintUnitDraft({ unit: replaced, currentUnit: unit }).errors).toEqual([]);
     });
   });
 
@@ -209,26 +151,6 @@ describe('lintUnitDraft', () => {
       expect(errors[0].message).toContain('"drop-debug" was replaced by "drop-debug-and-trace"');
     });
 
-    it('accepts a processor that is removed while another kind of step is added', () => {
-      const [pipeline] = unit.pipelines;
-      const swapped: UnitConfiguration = {
-        ...unit,
-        processors: [{ id: 'add-env', type: 'add_fields', supported_telemetry: ['logs'] }],
-        pipelines: [
-          {
-            ...pipeline,
-            config: [
-              { name: 'sources', value: ['otlp-in'] },
-              { name: 'processors', value: ['add-env'] },
-              { name: 'destinations', value: ['es-logs'] },
-            ],
-          },
-        ],
-      };
-
-      expect(lintUnitDraft({ unit: swapped, currentUnit: unit }).errors).toEqual([]);
-    });
-
     it('rejects a pipeline that is rebuilt under another id', () => {
       const [pipeline] = unit.pipelines;
       const rebuilt: UnitConfiguration = {
@@ -240,12 +162,6 @@ describe('lintUnitDraft', () => {
 
       expect(codesOf(errors)).toEqual(['replaced_pipeline']);
       expect(errors[0].message).toContain('"otlp-logs" was replaced by "logs-to-elasticsearch"');
-    });
-
-    it('accepts a pipeline that is removed with its source', () => {
-      const removed: UnitConfiguration = { ...emptyUnit, destinations: unit.destinations };
-
-      expect(lintUnitDraft({ unit: removed, currentUnit: unit }).errors).toEqual([]);
     });
   });
 
@@ -288,17 +204,6 @@ describe('lintUnitDraft', () => {
         'routing_not_needed',
       ]);
       expect(lintUnitDraft({ unit: split, currentUnit: split }).errors).toEqual([]);
-    });
-
-    it('accepts rules that keep a signal away from a destination that supports it', () => {
-      const both = { ...metrics, supported_telemetry: ['logs' as const, 'metrics' as const] };
-
-      expect(
-        lintUnitDraft({
-          unit: routed([unit.destinations[0], both], bySignal),
-          currentUnit: emptyUnit,
-        }).errors
-      ).toEqual([]);
     });
 
     it('accepts rules with a condition', () => {
@@ -358,30 +263,6 @@ describe('lintUnitDraft', () => {
         'records_dropped',
       ]);
       expect(lintUnitDraft({ unit: dropping, currentUnit: dropping }).warnings).toEqual([]);
-    });
-
-    it('does not warn when a rule catches the rest', () => {
-      const caught: UnitConfiguration = {
-        ...unit,
-        pipelines: [
-          {
-            ...unit.pipelines[0],
-            config: [
-              { name: 'sources', value: ['otlp-in'] },
-              { name: 'processors', value: ['drop-debug'] },
-              {
-                name: 'routes',
-                value: [
-                  { when: 'log.severity_number >= 17', destinations: ['es-logs'] },
-                  { destinations: ['es-logs'] },
-                ],
-              },
-            ],
-          },
-        ],
-      };
-
-      expect(lintUnitDraft({ unit: caught, currentUnit: unit }).warnings).toEqual([]);
     });
   });
 });

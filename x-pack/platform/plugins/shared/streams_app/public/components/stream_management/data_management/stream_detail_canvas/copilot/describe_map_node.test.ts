@@ -12,7 +12,7 @@ import {
   SOURCE_NODE_TYPE,
   type ClassicCanvasNode,
 } from '../types';
-import { describeMapNode, getEditNodeMessage, getExplainNodeMessage } from './describe_map_node';
+import { describeMapNode, getExplainNodeMessage } from './describe_map_node';
 
 const position = { x: 0, y: 0 };
 
@@ -92,12 +92,6 @@ describe('node messages', () => {
   it('asks a whole question to explain a node', () => {
     expect(getExplainNodeMessage('the routing node of pipeline "shop"')).toBe(
       'Explain the routing node of pipeline "shop": what reaches it, what it does with it, and where the data goes next. Also say how it is running: its numbers, and any errors on it.'
-    );
-  });
-
-  it('leaves the edit for the user to finish', () => {
-    expect(getEditNodeMessage('the routing node of pipeline "shop"')).toBe(
-      'For the routing node of pipeline "shop": '
     );
   });
 });

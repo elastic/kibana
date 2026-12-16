@@ -16,17 +16,21 @@ import type { StreamsUnit } from '@kbn/streams-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
 import dedent from 'dedent';
 import { STREAMS_DEFAULT_UNIT_ID } from '../../../common/constants';
-import { StreamsUnitService } from '../../lib/saved_objects/streams_unit_service';
-import { StatusError } from '../../lib/streams/errors/status_error';
 import { NO_DATA, summarizeUnitStats } from '../../lib/unit_copilot/summarize_unit_stats';
 import {
   STREAMS_DESIGN_UNIT_TOOL_ID as DESIGN_UNIT,
   STREAMS_GET_UNIT_STATS_TOOL_ID as GET_UNIT_STATS,
   STREAMS_GET_UNIT_TOOL_ID as GET_UNIT,
 } from './tool_ids';
-import { getUnitClients, UnitAccessError } from './unit_access';
+import { getUnitClients } from './unit_access';
 import type { UnitToolDependencies } from './unit_access';
 import { findConversationUnit } from './unit_attachment_type';
+import {
+  describeLiveness,
+  getSavedUnit,
+  getUnitLiveness,
+  toUnitToolFailure,
+} from './unit_tool_utils';
 
 const STATS_WINDOWS_MS = {
   last_15_minutes: 15 * 60 * 1000,
@@ -67,20 +71,12 @@ const getUnitStatsSchema = lazySchema(() =>
 
 const RESULT_NOTE =
   `Rates are averages over the window. "${NO_DATA}" means the component reported nothing in the window, which is not the same as zero. ` +
-  'findings is what the numbers show, worked out for you: start your answer from it, and say so plainly when it is empty. ' +
+  'findings is what the numbers show, worked out for you: start your answer from it. ' +
+  'When it is empty, nothing in the numbers shows a failure. Say that nothing is failing only when no_failure_numbers is empty too: a component listed there reported no failure numbers, so whether it fails is not known. ' +
   'The numbers are of the saved unit that is running.';
 
 const UNSAVED_NOTE =
   ' The Streams Map has unsaved changes, which are not running: a component that exists only in the draft has no numbers yet.';
-
-const toErrorResult = (message: string, unitId: string) => ({
-  results: [
-    {
-      type: ToolResultType.error as const,
-      data: { message, unit_id: unitId, operation: 'get_unit_stats' },
-    },
-  ],
-});
 
 const uniqueRefs = (refs: StreamsUnit.StatsComponentRef[]): StreamsUnit.StatsComponentRef[] => {
   const seen = new Set<string>();
@@ -126,7 +122,7 @@ export const createGetUnitStatsTool = (
     - To change the unit: use ${DESIGN_UNIT}
     - To look inside the records: this returns counts and rates, not data
 
-    **Result:** findings (what the numbers show, each with the components it is about), and per source, processor and destination its rates. Nothing is changed.
+    **Result:** findings (what the numbers show, each with the components it is about), no_failure_numbers (the components whose failures are not known), and per source, processor and destination its rates. Nothing is changed.
   `),
   tags: ['streams'],
   annotations: {
@@ -136,26 +132,18 @@ export const createGetUnitStatsTool = (
     idempotentHint: true,
     openWorldHint: false,
   },
+  excludeFromMcp: true,
   schema: getUnitStatsSchema,
   handler: async (
     { unit_id: unitId = STREAMS_DEFAULT_UNIT_ID, window = DEFAULT_STATS_WINDOW, components },
     { request, spaceId, attachments }
   ) => {
     try {
-      const { unitSoClient, unitStatsClient } = await getUnitClients({
-        ...deps,
-        request,
-        spaceId,
-        privilege: 'read',
-      });
-      const service = new StreamsUnitService({ soClient: unitSoClient, logger: deps.logger });
+      const { logger } = deps;
+      const clients = await getUnitClients({ ...deps, request, spaceId, privilege: 'read' });
+      const { unitStatsClient } = clients;
 
-      const stored = await service.getUnit(unitId).catch((error) => {
-        if (error instanceof StatusError && error.statusCode === 404) {
-          return undefined;
-        }
-        throw error;
-      });
+      const stored = await getSavedUnit({ clients, logger, unitId });
       if (!stored) {
         return {
           results: [
@@ -190,16 +178,11 @@ export const createGetUnitStatsTool = (
           request: { filter: { time_range: timeRange }, ...(refs ? { components: refs } : {}) },
           now,
         }),
-        unitStatsClient
-          .getUnitLiveness({ unitId, firstPublishedAt: stored.metadata.first_published_at })
-          .catch((error) => {
-            deps.logger.debug(`Could not read the liveness of Streams unit [${unitId}]: ${error}`);
-            return undefined;
-          }),
+        getUnitLiveness({ clients, logger, unitId, stored }),
         unitStatsClient
           .getDestinationCollections({ unitId, destinationIds, window: timeRange })
           .catch((error) => {
-            deps.logger.debug(
+            logger.debug(
               `Could not read what the destinations of Streams unit [${unitId}] wrote to: ${error}`
             );
             return undefined;
@@ -218,7 +201,7 @@ export const createGetUnitStatsTool = (
               unit_id: unitId,
               exists: true,
               window: { name: window, ...stats.meta.window },
-              ...(liveness ? { liveness } : { liveness_note: 'Liveness could not be read.' }),
+              ...describeLiveness(liveness),
               ...summarizeUnitStats({ unit, stats, collections, liveness }),
               ...(notInUnit.length > 0 ? { not_in_saved_unit: notInUnit } : {}),
               note: `${RESULT_NOTE}${hasUnsavedChanges ? UNSAVED_NOTE : ''}`,
@@ -227,11 +210,13 @@ export const createGetUnitStatsTool = (
         ],
       };
     } catch (error) {
-      if (error instanceof UnitAccessError) {
-        return toErrorResult(error.message, unitId);
-      }
-      const message = error instanceof Error ? error.message : String(error);
-      return toErrorResult(`Could not read the stats of the unit "${unitId}": ${message}`, unitId);
+      return toUnitToolFailure({
+        operation: 'get_unit_stats',
+        unitId,
+        action: 'read the stats of the unit',
+        error,
+        logger: deps.logger,
+      });
     }
   },
 });

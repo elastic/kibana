@@ -31,7 +31,7 @@ const availabilityContext = (canvasEnabled: boolean): ToolAvailabilityContext =>
   }) as unknown as ToolAvailabilityContext;
 
 describe('Streams Map Agent Builder registration', () => {
-  it('registers three read-only tools, the attachment type and the skill, all gated the same way', () => {
+  it('registers three read-only tools kept out of MCP, the attachment type and the skill, all gated the same way', () => {
     const agentBuilder = agentBuilderMocks.createSetup();
     const { deps } = createUnitToolDeps();
 
@@ -46,6 +46,8 @@ describe('Streams Map Agent Builder registration', () => {
     for (const tool of tools) {
       expect(tool).toMatchObject({
         annotations: { readOnlyHint: true, destructiveHint: false },
+        // The tools read the Map attachment of a conversation, which an MCP client has none of.
+        excludeFromMcp: true,
         availability: { cacheMode: 'space' },
       });
     }
@@ -65,21 +67,25 @@ describe('Streams Map Agent Builder registration', () => {
     expect(isAllowedBuiltinAttachment(STREAMS_UNIT_ATTACHMENT_TYPE)).toBe(true);
   });
 
-  describe('availability', () => {
-    it('is available where the Streams Map is switched on', async () => {
-      const { deps } = createUnitToolDeps();
+  it('is available only where the Streams Map is switched on', async () => {
+    const { handler } = createUnitToolAvailability(createUnitToolDeps().deps);
 
-      expect(await createUnitToolAvailability(deps).handler(availabilityContext(true))).toEqual({
-        status: 'available',
-      });
+    expect(await handler(availabilityContext(true))).toEqual({ status: 'available' });
+    expect(await handler(availabilityContext(false))).toMatchObject({ status: 'unavailable' });
+  });
+
+  it('offers no drafting where no config distributor can check a draft', async () => {
+    const agentBuilder = agentBuilderMocks.createSetup();
+    const { deps } = createUnitToolDeps();
+
+    registerStreamsUnitAgentBuilder({ agentBuilder, ...deps, isDistributorConfigured: false });
+
+    const [design, read] = agentBuilder.tools.register.mock.calls.map(([tool]) => tool);
+    expect(await design.availability?.handler(availabilityContext(true))).toMatchObject({
+      status: 'unavailable',
     });
-
-    it('is unavailable where the Streams Map is switched off', async () => {
-      const { deps } = createUnitToolDeps();
-
-      expect(
-        await createUnitToolAvailability(deps).handler(availabilityContext(false))
-      ).toMatchObject({ status: 'unavailable' });
+    expect(await read.availability?.handler(availabilityContext(true))).toEqual({
+      status: 'available',
     });
   });
 });

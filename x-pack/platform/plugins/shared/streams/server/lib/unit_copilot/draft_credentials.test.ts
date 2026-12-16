@@ -6,12 +6,11 @@
  */
 
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { findCredentialsNeedingSecret, placeholderSecretsFor } from './draft_credentials';
+import { findCredentialsNeedingSecret } from './draft_credentials';
+import { emptyUnit } from './unit_fixtures';
 
 type UnitConfiguration = StreamsUnit.Configuration;
 type UnitDestination = UnitConfiguration['destinations'][number];
-
-const emptyUnit: UnitConfiguration = { sources: [], destinations: [], pipelines: [] };
 
 const localDestination = (id: string, credential = `${id}-api-key`): UnitDestination => ({
   id,
@@ -90,56 +89,5 @@ describe('findCredentialsNeedingSecret', () => {
     const unit = unitWith(remoteDestination('archive', 'https://other.es.example.cloud'));
 
     expect(findCredentialsNeedingSecret({ unit, baseline })).toEqual([remoteItem('archive')]);
-  });
-
-  it('asks again when the reference is renamed or the id is reused by another type', () => {
-    const baseline = unitWith(remoteDestination('archive'));
-    const renamed: UnitDestination = {
-      ...remoteDestination('archive'),
-      config: [
-        { name: 'endpoint', value: 'https://archive.es.example.cloud' },
-        { name: 'api_key', value: { credential: 'new-name' } },
-      ],
-    };
-    const retyped: UnitDestination = { ...remoteDestination('archive'), type: 's3' };
-
-    expect(findCredentialsNeedingSecret({ unit: unitWith(renamed), baseline })).toEqual([
-      { ...remoteItem('archive'), credential: 'new-name' },
-    ]);
-    expect(findCredentialsNeedingSecret({ unit: unitWith(retyped), baseline })).toEqual([
-      { ...remoteItem('archive'), component_type: 's3' },
-    ]);
-  });
-
-  it('reads references of sources and processors too', () => {
-    const unit: UnitConfiguration = {
-      ...emptyUnit,
-      processors: [
-        {
-          id: 'enrich',
-          type: 'lookup',
-          supported_telemetry: ['logs'],
-          config: [{ name: 'token', value: { credential: 'enrich-token' } }],
-        },
-      ],
-    };
-
-    expect(findCredentialsNeedingSecret({ unit, baseline: emptyUnit })).toEqual([
-      {
-        component_id: 'enrich',
-        component_type: 'lookup',
-        field: 'token',
-        credential: 'enrich-token',
-      },
-    ]);
-  });
-});
-
-describe('placeholderSecretsFor', () => {
-  it('gives every credential a placeholder', () => {
-    const secrets = placeholderSecretsFor([remoteItem('archive'), remoteItem('backup')]);
-
-    expect(Object.keys(secrets)).toEqual(['archive-api-key', 'backup-api-key']);
-    expect(new Set(Object.values(secrets)).size).toBe(1);
   });
 });

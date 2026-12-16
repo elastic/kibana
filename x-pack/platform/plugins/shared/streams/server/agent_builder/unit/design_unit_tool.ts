@@ -35,9 +35,10 @@ import {
   STREAMS_DESIGN_UNIT_TOOL_ID as DESIGN_UNIT,
   STREAMS_GET_UNIT_TOOL_ID as GET_UNIT,
 } from './tool_ids';
-import { getUnitClients, UnitAccessError } from './unit_access';
+import { getUnitClients } from './unit_access';
 import type { UnitToolDependencies } from './unit_access';
 import { findConversationUnit } from './unit_attachment_type';
+import { toUnitToolError, toUnitToolFailure } from './unit_tool_utils';
 
 const MAX_INSTRUCTION_LENGTH = 4000;
 const MAX_REJECTION_LENGTH = 400;
@@ -67,8 +68,9 @@ const designUnitSchema = lazySchema(() =>
 );
 
 const STAGED_NOTE =
-  'The draft is on the Streams Map of the user as unsaved changes. Nothing was saved or deployed, and you cannot save. ' +
+  'The draft was sent to the Streams Map this conversation is attached to, as unsaved changes. Nothing was saved or deployed, and you cannot save. ' +
   'Tell the user in two or three sentences what the draft does and ask them to review it on the Map and save it there. ' +
+  'The Map shows a notice when it takes the draft. If the user says the draft did not appear, the Map was closed or was edited while the draft was made: ask them to open the Streams Map and ask again. ' +
   "If needs_setup is not empty, the draft leaves those components out because they need a secret: tell the user to add each one with the Map's own form, and that they can then ask you to wire it in. Do not print the YAML.";
 
 const NOT_STAGED_NOTE =
@@ -82,14 +84,13 @@ const ONLY_SETUP_NOTE =
   'Nothing was put on the Map: what the user asked for needs the components in needs_setup, and each of them needs a secret a draft cannot carry. ' +
   "Tell the user to add each one with the Map's own form, and that they can then ask you to wire it in.";
 
-/** What was wrong with a unit the model had to redo, for whoever looks into how a draft came about. */
 const describeRejection = (problems: StreamsUnit.Diagnostic[]): string =>
   problems
     .map(({ code, message }) => `[${code}] ${message}`)
     .join(' ')
     .slice(0, MAX_REJECTION_LENGTH);
 
-/** The first sentence of a problem, which says what is wrong. The rest tells the model how to fix it. */
+// The first sentence of a problem says what is wrong. The rest tells the model how to fix it.
 const summarizeProblem = (message: string): string => {
   const [sentence] = message.split(/(?<=\.)\s/);
   return sentence.length > MAX_PROGRESS_PROBLEM_LENGTH
@@ -114,19 +115,10 @@ export const describeProgress = (progress: DesignUnitProgress): string => {
   }
 };
 
-const toErrorResult = (message: string, data: Record<string, unknown> = {}) => ({
-  results: [
-    {
-      type: ToolResultType.error as const,
-      data: { message, operation: 'design_unit', ...data },
-    },
-  ],
-});
+const OPERATION = 'design_unit';
 
-/** How long to wait before asking the config distributor again after it could not be reached. */
 const VALIDATION_RETRY_DELAYS_MS = [500, 1500];
 
-/** The config distributor could not be reached or timed out, which a moment later may differ. */
 const isUnreachable = (error: unknown): boolean =>
   error instanceof StatusError && (error.statusCode === 502 || error.statusCode === 504);
 
@@ -143,11 +135,9 @@ const wait = (ms: number, signal?: AbortSignal): Promise<void> =>
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 
-/**
- * Checks a draft the way `POST /internal/streams/unit/{id}/_validate` does. Secrets the user
- * entered on the Map and has not saved yet are not known here, so each gets a placeholder.
- * Remote clusters are not probed: that needs the real key, and the user's save does it.
- */
+// Checks a draft the way `POST /internal/streams/unit/{id}/_validate` does. Secrets the user entered
+// on the Map and has not saved yet are not known here, so each gets a placeholder. Remote clusters
+// are not probed: that needs the real key, and the user's save does it.
 const createDraftValidator = ({
   unitId,
   savedUnit,
@@ -248,6 +238,8 @@ export const createDesignUnitTool = (
     idempotentHint: false,
     openWorldHint: false,
   },
+  // The tool reads and updates the Map attachment of a conversation, which an MCP client has none of.
+  excludeFromMcp: true,
   schema: designUnitSchema,
   handler: async (
     { instruction, unit_id: unitId = STREAMS_DEFAULT_UNIT_ID },
@@ -258,10 +250,12 @@ export const createDesignUnitTool = (
 
       const conversationUnit = findConversationUnit(attachments, unitId);
       if (conversationUnit && !conversationUnit.data.can_edit) {
-        return toErrorResult(
-          'The user can view this Streams Map and cannot change it, so there is nowhere to put a draft.',
-          { unit_id: unitId }
-        );
+        return toUnitToolError({
+          operation: OPERATION,
+          unitId,
+          message:
+            'The user can view this Streams Map and cannot change it, so there is nowhere to put a draft.',
+        });
       }
 
       const { unit: savedUnit } = await new StreamsUnitService({
@@ -309,6 +303,7 @@ export const createDesignUnitTool = (
         const draft: UnitDraftUiEventData = {
           unit_id: unitId,
           unit: design.unit,
+          based_on: conversationUnit.data.unit,
           summary: design.summary,
           needs_setup: design.needsSetup,
         };
@@ -344,27 +339,27 @@ export const createDesignUnitTool = (
         ],
       };
     } catch (error) {
-      if (error instanceof UnitAccessError) {
-        return toErrorResult(error.message, { unit_id: unitId });
-      }
       if (error instanceof UnitDesignError) {
-        return toErrorResult(
-          `No valid draft after ${error.attempts} attempts, so nothing was put on the Map. Tell the user what blocked it and ask them to rephrase or narrow the request.`,
-          {
-            unit_id: unitId,
+        return toUnitToolError({
+          operation: OPERATION,
+          unitId,
+          message: `No valid draft after ${error.attempts} attempts, so nothing was put on the Map. Tell the user what blocked it and ask them to rephrase or narrow the request.`,
+          details: {
             attempts: error.attempts,
             diagnostics: error.diagnostics.map(({ code, message, path }) => ({
               code,
               message,
               ...(path ? { path } : {}),
             })),
-          }
-        );
+          },
+        });
       }
-      const message = error instanceof Error ? error.message : String(error);
-      deps.logger.debug(`Failed to design Streams unit [${unitId}]: ${message}`);
-      return toErrorResult(`Could not design the unit "${unitId}": ${message}`, {
-        unit_id: unitId,
+      return toUnitToolFailure({
+        operation: OPERATION,
+        unitId,
+        action: 'design the unit',
+        error,
+        logger: deps.logger,
       });
     }
   },

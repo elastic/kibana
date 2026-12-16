@@ -21,13 +21,13 @@ interface ComponentLike {
   config?: readonly ConfigEntryLike[];
 }
 
-/** The order the Streams Map writes the entries of a pipeline in. */
+// The order the Streams Map writes the entries of a pipeline in.
 const PIPELINE_ENTRY_ORDER = ['sources', 'processors', 'destinations', 'routes'];
 
 const entryKey = ({ name, telemetry }: ConfigEntryLike): string =>
   `${name}\u0000${[...(telemetry ?? [])].sort().join(',')}`;
 
-/** Config entries are read by name and scope, so their order says nothing. */
+// Config entries are read by name and scope, so their order says nothing.
 const withSortedEntries = <T extends ComponentLike>(component: T): T =>
   component.config ? { ...component, config: sortBy(component.config, entryKey) } : component;
 
@@ -39,10 +39,8 @@ const withMapEntryOrder = (pipeline: Pipeline): Pipeline => ({
   config: sortBy(pipeline.config, ({ name }) => PIPELINE_ENTRY_ORDER.indexOf(name)),
 });
 
-/**
- * The drafted list with every component the draft did not really change put back exactly as it
- * is on the Map, and in the Map's order, followed by what the draft adds.
- */
+// Components the draft did not really change go back exactly as they are on the Map and in the
+// Map's order, followed by what the draft adds.
 const stabilizeList = <T extends ComponentLike>(
   drafted: readonly T[],
   current: readonly T[],
@@ -61,11 +59,7 @@ const stabilizeList = <T extends ComponentLike>(
   return [...kept, ...added];
 };
 
-/**
- * Removes the differences between a draft and the unit on the Map that mean nothing: config
- * entries and components in another order. A model rewrites the whole unit and does not always
- * copy it letter for letter, and without this the Map would show such a component as changed.
- */
+/** Removes differences between a draft and the unit on the Map that mean nothing, so the Map does not show them as changes. */
 export const stabilizeUnitDraft = ({
   unit,
   currentUnit,

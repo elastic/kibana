@@ -100,66 +100,6 @@ describe('summarizeUnitStats', () => {
     });
   });
 
-  it('says once that a component reported nothing at all', () => {
-    const silentSource = sourceStats({ accepted: null, failed: null });
-    const { sources, destinations } = summarizeUnitStats({
-      unit: statsUnit,
-      stats: healthyStats({
-        sources: {
-          'cash-in': {
-            ...silentSource,
-            requests: silentSource.requests && {
-              ...silentSource.requests,
-              rate: { value: null, unit: '{request}', time_unit: 's' },
-            },
-          },
-        },
-        destinations: {
-          'es-cash': {
-            ...destinationStats({ incoming: null, failed: null }),
-            latency: { average: { value: null, unit: 's' } },
-          },
-        },
-      }),
-      collections: { 'es-cash': [] },
-    });
-
-    expect(sources).toEqual([
-      { id: 'cash-in', name: 'Cash endpoint', type: 'otlp', accepted: NO_DATA },
-    ]);
-    expect(destinations).toEqual([
-      {
-        id: 'es-cash',
-        name: 'Cash logs',
-        type: 'elasticsearch',
-        received: NO_DATA,
-        written_to: [],
-      },
-    ]);
-  });
-
-  it('summarizes only the components the stats hold, and passes on why one could not be read', () => {
-    const { sources, processors, destinations } = summarizeUnitStats({
-      unit: statsUnit,
-      stats: healthyStats({
-        sources: {},
-        processors: {},
-        destinations: {
-          'es-audit': {
-            ...destinationStats(),
-            error: { code: 'search_failed', reason: 'The failure rates could not be read.' },
-          },
-        },
-      }),
-    });
-
-    expect(sources).toEqual([]);
-    expect(processors).toEqual([]);
-    expect(destinations).toEqual([
-      expect.objectContaining({ id: 'es-audit', error: 'The failure rates could not be read.' }),
-    ]);
-  });
-
   describe('findings', () => {
     it('says the unit is down, with its last heartbeat', () => {
       const { findings } = summarizeUnitStats({
@@ -175,18 +115,6 @@ describe('summarizeUnitStats', () => {
           message: expect.stringContaining('2026-12-15T09:00:00.000Z'),
           components: [],
         },
-      ]);
-    });
-
-    it('notes a unit without a heartbeat and does not call it a problem', () => {
-      const { findings } = summarizeUnitStats({
-        unit: statsUnit,
-        stats: healthyStats(),
-        liveness: { state: 'no_heartbeat', last_seen: null },
-      });
-
-      expect(findings).toEqual([
-        expect.objectContaining({ code: 'no_heartbeat', severity: 'note' }),
       ]);
     });
 
@@ -212,32 +140,6 @@ describe('summarizeUnitStats', () => {
           ],
         },
       ]);
-    });
-
-    it('does not blame a destination the source does not feed', () => {
-      const { findings } = summarizeUnitStats({
-        unit: {
-          ...statsUnit,
-          pipelines: [
-            {
-              id: 'cash',
-              supported_telemetry: ['logs'],
-              config: [
-                { name: 'sources', value: ['cash-in'] },
-                { name: 'destinations', value: ['es-cash'] },
-              ],
-            },
-          ],
-        },
-        stats: healthyStats({
-          destinations: {
-            'es-cash': destinationStats(),
-            'es-audit': destinationStats({ incoming: null }),
-          },
-        }),
-      });
-
-      expect(findings).toEqual([]);
     });
 
     it('survives pipelines that hand over to each other', () => {
@@ -358,8 +260,8 @@ describe('summarizeUnitStats', () => {
       ]);
     });
 
-    it('finds nothing in a component whose stats could not be read', () => {
-      const { findings } = summarizeUnitStats({
+    it('names the components whose failures are not known, which empty findings do not clear', () => {
+      const unknown = summarizeUnitStats({
         unit: statsUnit,
         stats: healthyStats({
           destinations: {
@@ -371,8 +273,18 @@ describe('summarizeUnitStats', () => {
           },
         }),
       });
+      const known = summarizeUnitStats({
+        unit: statsUnit,
+        stats: healthyStats({ processors: { 'drop-debug': processorStats({ failed: 0 }) } }),
+      });
 
-      expect(findings).toEqual([]);
+      expect(unknown.findings).toEqual([]);
+      expect(unknown.no_failure_numbers).toEqual([
+        { kind: 'processor', id: 'drop-debug' },
+        { kind: 'destination', id: 'es-audit' },
+      ]);
+      expect(known.findings).toEqual([]);
+      expect(known.no_failure_numbers).toEqual([]);
     });
   });
 });

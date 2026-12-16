@@ -18,6 +18,8 @@ export interface UnitToolDependencies {
   getScopedClients: GetScopedClients;
   unitConfigHooks: UnitConfigHooks;
   componentCatalogue: ComponentCatalogueService;
+  /** False when `xpack.streams.distributor.url` is unset: no draft can be checked then. */
+  isDistributorConfigured: boolean;
   logger: Logger;
 }
 

@@ -21,7 +21,7 @@ import {
   STREAMS_UNIT_TOOL_IDS,
 } from './tool_ids';
 
-/** A unit of a few hundred components still fits, so the agent reads what the user sees. */
+// A unit of a few hundred components still fits.
 const MAX_UNIT_ATTACHMENT_LENGTH = 40_000;
 
 const unitAttachmentDataSchema = lazySchema(() =>
@@ -83,7 +83,7 @@ const describeUnit = ({
     : ['```yaml', serializeUnitYaml(unit).trimEnd(), '```'];
 
   return [
-    `Streams Map, unit "${unitId}", as the user sees it now. ${state}`,
+    `Streams Map, unit "${unitId}", as the user sees it now, without nodes and rules they have not connected yet. ${state}`,
     '',
     ...content,
     '',
@@ -93,10 +93,7 @@ const describeUnit = ({
   ].join('\n');
 };
 
-/**
- * Attachment the Streams Map keeps in the chat, so the agent starts from what the user sees. The
- * registry holds definitions with their data type erased, so `format` reads the data it validated.
- */
+/** Attachment the Streams Map keeps in the chat, so the agent starts from what the user sees. */
 export const createUnitAttachmentType = (): AttachmentTypeDefinition => ({
   id: STREAMS_UNIT_ATTACHMENT_TYPE,
   isReadonly: true,

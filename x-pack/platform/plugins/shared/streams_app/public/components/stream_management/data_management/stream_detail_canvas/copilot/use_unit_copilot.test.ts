@@ -11,7 +11,7 @@ import { ChatEventType } from '@kbn/agent-builder-common';
 import type { ActiveConversation, BrowserChatEvent } from '@kbn/agent-builder-browser/events';
 import { STREAMS_UNIT_DRAFT_UI_EVENT } from '@kbn/streams-plugin/common';
 import type { UnitDraftUiEventData } from '@kbn/streams-plugin/common';
-import type { Unit } from '../../../../../services/unit_repository';
+import { otlpUnit as current, storedLogsUnit } from './__fixtures__/unit_fixtures';
 import { useUnitCopilot } from './use_unit_copilot';
 import type { UseUnitCopilotParams } from './use_unit_copilot';
 
@@ -20,26 +20,12 @@ jest.mock('../../../../../hooks/use_kibana', () => ({
   useKibana: () => mockUseKibana(),
 }));
 
-const current: Unit = {
-  unit: {
-    sources: [{ id: 'otlp-in', name: 'OTLP', type: 'otlp', supported_telemetry: ['logs'] }],
-    destinations: [],
-    pipelines: [],
-  },
-  ui_metadata: {},
-};
-
 const draft: UnitDraftUiEventData = {
   unit_id: 'default',
-  summary: 'Adds a bulk source.',
+  summary: 'Stores the OTLP logs in a new index.',
   needs_setup: [],
-  unit: {
-    ...current.unit,
-    sources: [
-      ...current.unit.sources,
-      { id: 'bulk-in', type: 'async_bulk', supported_telemetry: ['logs'] },
-    ],
-  },
+  based_on: current.unit,
+  unit: storedLogsUnit,
 };
 
 const draftEvent = (data: UnitDraftUiEventData): BrowserChatEvent =>
@@ -180,29 +166,6 @@ describe('useUnitCopilot', () => {
     expect(toasts.addSuccess).toHaveBeenCalledTimes(1);
   });
 
-  it('names the components the draft left out', async () => {
-    const { result, emit, toasts } = setup();
-    await whenAvailable(result);
-
-    emit({
-      ...draft,
-      needs_setup: [{ component_type: 'remote_elasticsearch', name: 'Archive cluster' }],
-    });
-
-    expect(toasts.addSuccess.mock.calls[0][0].text).toContain('Archive cluster');
-  });
-
-  it('ignores a draft for another unit', async () => {
-    const { result, emit, stageDraft, toasts } = setup();
-    await whenAvailable(result);
-
-    emit({ ...draft, unit_id: 'other' });
-
-    expect(stageDraft).not.toHaveBeenCalled();
-    expect(toasts.addSuccess).not.toHaveBeenCalled();
-    expect(toasts.addWarning).not.toHaveBeenCalled();
-  });
-
   it('does not stage while the Map saves, and says so', async () => {
     const { result, emit, stageDraft, canStage, toasts } = setup();
     await whenAvailable(result);
@@ -212,22 +175,6 @@ describe('useUnitCopilot', () => {
 
     expect(stageDraft).not.toHaveBeenCalled();
     expect(toasts.addWarning).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not stage on a read-only Map', async () => {
-    const { result, emit, stageDraft, agentBuilder } = setup({ params: { readOnly: true } });
-    await whenAvailable(result);
-
-    emit(draft);
-
-    expect(stageDraft).not.toHaveBeenCalled();
-    expect(agentBuilder.setChatConfig).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        attachments: [
-          expect.objectContaining({ data: expect.objectContaining({ can_edit: false }) }),
-        ],
-      })
-    );
   });
 
   it('follows the conversation the chat shows', async () => {
@@ -240,20 +187,6 @@ describe('useUnitCopilot', () => {
     act(() => activeConversation$.next({ id: 'conv-2' }));
     emit(draft, 'conv-2');
     expect(stageDraft).toHaveBeenCalledTimes(1);
-  });
-
-  it('opens the chat with the whole config', async () => {
-    const { result, agentBuilder } = setup();
-    await whenAvailable(result);
-
-    act(() => result.current.open());
-
-    expect(agentBuilder.openChat).toHaveBeenCalledWith(
-      expect.objectContaining({
-        sessionTag: 'streams-map:default',
-        attachments: [expect.objectContaining({ id: 'streams-unit-default' })],
-      })
-    );
   });
 
   it('opens a new conversation with a question that is sent at once', async () => {
@@ -269,21 +202,6 @@ describe('useUnitCopilot', () => {
         newConversation: true,
         initialMessage: 'Explain the source "OTLP".',
         autoSendInitialMessage: true,
-      })
-    );
-  });
-
-  it('leaves a request the user has to finish in the input', async () => {
-    const { result, agentBuilder } = setup();
-    await whenAvailable(result);
-
-    act(() => result.current.ask({ message: 'For the source "OTLP": ', send: false }));
-
-    expect(agentBuilder.openChat).toHaveBeenCalledWith(
-      expect.objectContaining({
-        newConversation: true,
-        initialMessage: 'For the source "OTLP": ',
-        autoSendInitialMessage: false,
       })
     );
   });

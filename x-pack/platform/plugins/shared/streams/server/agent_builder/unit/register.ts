@@ -32,6 +32,14 @@ export const createUnitToolAvailability = ({
   },
 });
 
+const DISTRIBUTOR_NOT_CONFIGURED: ToolAvailabilityConfig = {
+  cacheMode: 'global',
+  handler: async () => ({
+    status: 'unavailable',
+    reason: 'xpack.streams.distributor.url is not configured, so a draft cannot be checked',
+  }),
+};
+
 /** Registers the tools, the attachment type and the skill of the Streams Map with Agent Builder. */
 export const registerStreamsUnitAgentBuilder = ({
   agentBuilder,
@@ -39,7 +47,10 @@ export const registerStreamsUnitAgentBuilder = ({
 }: UnitToolDependencies & { agentBuilder: AgentBuilderPluginSetup }): void => {
   const availability = createUnitToolAvailability(deps);
 
-  agentBuilder.tools.register({ ...createDesignUnitTool(deps), availability });
+  agentBuilder.tools.register({
+    ...createDesignUnitTool(deps),
+    availability: deps.isDistributorConfigured ? availability : DISTRIBUTOR_NOT_CONFIGURED,
+  });
   agentBuilder.tools.register({ ...createGetUnitTool(deps), availability });
   agentBuilder.tools.register({ ...createGetUnitStatsTool(deps), availability });
   agentBuilder.attachments.registerType(createUnitAttachmentType());

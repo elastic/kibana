@@ -23,7 +23,6 @@ import { stabilizeUnitDraft } from './stabilize_unit_draft';
 type UnitConfiguration = StreamsUnit.Configuration;
 type UnitDiagnostic = StreamsUnit.Diagnostic;
 
-/** How often the model may submit a unit before the design gives up. */
 export const DEFAULT_MAX_DESIGN_ATTEMPTS = 4;
 
 const MAX_SUMMARY_LENGTH = 2000;
@@ -35,28 +34,19 @@ export interface UnitDraftVerdict {
   diagnostics: UnitDiagnostic[];
 }
 
-/**
- * Checks a draft the way a save would, without writing it. It resolves with the verdict of the
- * unit, and rejects only for failures the model cannot fix by changing the unit.
- */
+/** Checks a draft the way a save would. It rejects only for failures the model cannot fix by changing the unit. */
 export type ValidateUnitDraft = (params: {
   unit: UnitConfiguration;
   signal?: AbortSignal;
 }) => Promise<UnitDraftVerdict>;
 
-/**
- * A step of the design as it starts, for whoever tells the user what is happening. `fixing` is a
- * draft after a rejected one, with the first of the problems the model was sent back with.
- */
 export type DesignUnitProgress =
   | { step: 'drafting'; attempt: number }
   | { step: 'checking'; attempt: number }
   | { step: 'fixing'; attempt: number; problem: UnitDiagnostic; problemCount: number };
 
 export interface DesignUnitParams {
-  /** What the user asked for, in their words. */
   instruction: string;
-  /** The unit on the Streams Map, unsaved edits included. */
   currentUnit: UnitConfiguration;
   catalogue: ComponentCatalogue;
   inferenceClient: BoundInferenceClient;
@@ -69,11 +59,9 @@ export interface DesignUnitParams {
 export interface DesignUnitResult {
   unit: UnitConfiguration;
   summary: string;
-  /** Components that need a secret, which the draft leaves out for the user to add on the Map. */
   needsSetup: UnitDraftSetupItem[];
   /** Warnings and notes of the accepted unit. */
   diagnostics: UnitDiagnostic[];
-  /** How many units the model submitted, the accepted one included. */
   attempts: number;
   /** What was wrong with each unit that was sent back, in the order they were submitted. */
   rejections: UnitDiagnostic[][];
@@ -83,7 +71,6 @@ export interface DesignUnitResult {
 export class UnitDesignError extends Error {
   constructor(
     message: string,
-    /** What was wrong with the last unit the model submitted. */
     public readonly diagnostics: UnitDiagnostic[],
     public readonly attempts: number
   ) {
@@ -114,7 +101,7 @@ interface SubmittedDraft {
   needsSetup: UnitDraftSetupItem[];
 }
 
-/** What a schema issue usually means in a unit, for the issues whose own message does not say. */
+// What a schema issue usually means in a unit, for the issues whose own message does not say.
 const SHAPE_HINTS: Record<string, string> = {
   invalid_union:
     '. A rule of routes sends records either to destinations or to pipelines: give it exactly one of the two, as a list of ids. Its other keys are when, action, telemetry and processors. A pipeline config entry is named sources, processors, destinations or routes.',
@@ -137,7 +124,6 @@ type DraftCheck =
 
 const rejected = (problems: UnitDiagnostic[]): DraftCheck => ({ accepted: false, problems });
 
-/** Parses what the model submitted into a unit, or says why it is not one. */
 const parseSubmittedUnit = (
   submitted: unknown
 ): SubmittedDraft | { problems: UnitDiagnostic[] } => {
@@ -204,10 +190,8 @@ const componentIdsOf = ({
 }: UnitConfiguration): Set<string> =>
   new Set([...sources, ...processors, ...destinations].map(({ id }) => id));
 
-/**
- * Why a draft cannot carry this credential. The Map takes a secret only in the form that creates
- * the component, so a component drafted with one could never be saved.
- */
+// The Map takes a secret only in the form that creates the component, so a component drafted with
+// one could never be saved.
 const describeSecretProblem = (
   { component_id: id, component_type: type, field, credential }: DraftCredential,
   isOnMap: boolean
@@ -265,7 +249,6 @@ const checkDraft = async ({
 const describeProblem = ({ code, message, path }: UnitDiagnostic): string =>
   `- [${code}] ${message}${path ? ` (at ${path})` : ''}`;
 
-/** What the model reads when its unit is rejected. */
 const describeRejection = (problems: UnitDiagnostic[]): string => {
   const shown = problems.slice(0, MAX_DIAGNOSTICS_SHOWN).map(describeProblem);
   const more =
@@ -277,12 +260,7 @@ const describeRejection = (problems: UnitDiagnostic[]): string => {
   ].join('\n');
 };
 
-/**
- * Turns an instruction into a unit that passes validation: the model submits a whole unit, the
- * unit is checked, and a rejected unit goes back to the model with its diagnostics until one is
- * accepted or the attempts run out. A unit that adds a component needing a secret of the user is
- * rejected too: the model leaves the component out and reports it. Nothing is saved.
- */
+/** Turns an instruction into a unit that passes validation, sending rejected drafts back to the model. */
 export const designUnit = async ({
   instruction,
   currentUnit,

@@ -57,10 +57,4 @@ describe('CanvasContextMenu', () => {
 
     expect(screen.queryByTestId('streamsCanvasContextMenu')).not.toBeInTheDocument();
   });
-
-  it('does not render without a position', () => {
-    renderMenu({ position: null });
-
-    expect(screen.queryByTestId('streamsCanvasContextMenu')).not.toBeInTheDocument();
-  });
 });

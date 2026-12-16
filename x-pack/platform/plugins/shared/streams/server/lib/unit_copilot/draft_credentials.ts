@@ -39,7 +39,7 @@ const componentsOf = (unit: UnitConfiguration): UnitComponent[] => [
 const entryValue = (component: UnitComponent, name: string): unknown =>
   component.config?.find((entry) => entry.name === name)?.value;
 
-/** Whether `baseline` already holds this reference, bound to the same cluster for a remote key. */
+// A remote key counts as held only while it is bound to the same cluster.
 const isReferenceInBaseline = ({
   component,
   entryName,
@@ -57,9 +57,8 @@ const isReferenceInBaseline = ({
   isEqual(entryValue(baseline, ENDPOINT_ENTRY), entryValue(component, ENDPOINT_ENTRY));
 
 /**
- * The `{ credential: <name> }` references of `unit` that `baseline` does not already hold, so
- * their secret has to come from the user. The key of a local Elasticsearch destination is left
- * out when only that destination uses it: Kibana creates that key on save.
+ * The credential references of `unit` whose secret has to come from the user: `baseline` does not
+ * hold them, and they are not the key of a local destination, which Kibana creates on save.
  */
 export const findCredentialsNeedingSecret = ({
   unit,

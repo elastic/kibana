@@ -7,6 +7,7 @@
 
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { DestinationCollection } from '../unit_stats/client';
+import { routesOf, sourceIdsOf } from './unit_wiring';
 
 type UnitConfiguration = StreamsUnit.Configuration;
 type Pipeline = UnitConfiguration['pipelines'][number];
@@ -23,7 +24,7 @@ interface StatsRate extends StatsValue {
   time_unit: string;
 }
 
-/** What a component reported nothing for. It is not zero: zero is a value the component reported. */
+/** What a number reads when the component reported nothing for it, which is not zero. */
 export const NO_DATA = 'no data';
 
 const MAX_FAILURE_CAUSES = 3;
@@ -45,7 +46,6 @@ export type UnitStatsFindingCode =
   | 'destination_failing'
   | 'nothing_reaches_destination';
 
-/** Something the numbers show that the user would want to hear, with the components it is about. */
 export interface UnitStatsFinding {
   code: UnitStatsFindingCode;
   /** A `problem` loses or refuses data. A `note` explains numbers that could be mistaken for one. */
@@ -59,7 +59,6 @@ export interface SourceStatsSummary {
   name?: string;
   type: string;
   accepted: string;
-  /** Absent when the source reported no requests in the window. */
   requests?: {
     rate: string;
     failed: string;
@@ -91,7 +90,6 @@ export interface DestinationStatsSummary {
   name?: string;
   type: string;
   received: string;
-  /** The totals, failures and latency are absent when the destination reported nothing at all. */
   received_total?: string;
   failed?: string;
   failed_share?: string;
@@ -99,13 +97,14 @@ export interface DestinationStatsSummary {
   authorization_failures?: string;
   top_failure_causes?: Array<{ collection?: string; reason?: string; rate: string }>;
   average_latency?: string;
-  /** The data streams or indices it wrote to in the window. Absent when they could not be read. */
   written_to?: DestinationCollection[];
   error?: string;
 }
 
 export interface UnitStatsSummary {
   findings: UnitStatsFinding[];
+  /** Components whose failures are not known, so empty findings do not clear them. */
+  no_failure_numbers: UnitStatsComponentRef[];
   sources: SourceStatsSummary[];
   processors: ProcessorStatsSummary[];
   destinations: DestinationStatsSummary[];
@@ -130,10 +129,6 @@ const isPositive = ({ value }: StatsValue): boolean => value !== null && value >
 const labelOf = ({ id, name }: { id: string; name?: string }): string =>
   name && name !== id ? `"${name}" (${id})` : `"${id}"`;
 
-const routesOf = ({ config }: Pipeline) =>
-  config.flatMap((entry) => (entry.name === 'routes' ? entry.value : []));
-
-/** The destinations the records of a source can end in, through its pipelines and the ones they hand over to. */
 const reachableDestinationIds = (unit: UnitConfiguration, sourceId: string): Set<string> => {
   const pipelinesById = new Map(unit.pipelines.map((pipeline) => [pipeline.id, pipeline]));
   const visited = new Set<string>();
@@ -158,11 +153,7 @@ const reachableDestinationIds = (unit: UnitConfiguration, sourceId: string): Set
     }
   };
 
-  unit.pipelines
-    .filter(({ config }) =>
-      config.some((entry) => entry.name === 'sources' && entry.value.includes(sourceId))
-    )
-    .forEach(visit);
+  unit.pipelines.filter((pipeline) => sourceIdsOf(pipeline).includes(sourceId)).forEach(visit);
   return destinationIds;
 };
 
@@ -440,22 +431,41 @@ const findDestinationIssues = (
     return [];
   });
 
-/**
- * Turns the stats of a unit into what an agent needs to answer a question about the running
- * pipeline: one short record per component, with units written out and missing data named as
- * such, and the findings the numbers show, each with the components it is about. Only
- * components the stats hold are summarized, in the order of the unit.
- */
+const findUnknownFailures = (
+  unit: UnitConfiguration,
+  { sources, processors, destinations }: StreamsUnit.StatsResponse['components']
+): UnitStatsComponentRef[] => [
+  ...unit.sources.flatMap(({ id }): UnitStatsComponentRef[] => {
+    const result = sources[id];
+    const isUnknown =
+      result && (result.error || (result.requests?.failed.rate.value ?? null) === null);
+    return isUnknown ? [{ kind: 'source', id }] : [];
+  }),
+  ...(unit.processors ?? []).flatMap(({ id }): UnitStatsComponentRef[] => {
+    const result = processors[id];
+    const isUnknown =
+      result &&
+      (result.error ||
+        result.instances.length === 0 ||
+        result.instances.some(({ events }) => events.failed.rate.value === null));
+    return isUnknown ? [{ kind: 'processor', id }] : [];
+  }),
+  ...unit.destinations.flatMap(({ id }): UnitStatsComponentRef[] => {
+    const result = destinations[id];
+    const isUnknown = result && (result.error || result.events.failed.rate.value === null);
+    return isUnknown ? [{ kind: 'destination', id }] : [];
+  }),
+];
+
+/** Turns the stats of a unit into short records per component and the findings the numbers show. */
 export const summarizeUnitStats = ({
   unit,
   stats,
   collections,
   liveness,
 }: {
-  /** The saved unit the stats describe. */
   unit: UnitConfiguration;
   stats: StreamsUnit.StatsResponse;
-  /** What each destination wrote to. Absent when it could not be read. */
   collections?: Record<string, DestinationCollection[]>;
   liveness?: Liveness;
 }): UnitStatsSummary => {
@@ -467,6 +477,7 @@ export const summarizeUnitStats = ({
       ...findProcessorIssues(unit, components),
       ...findDestinationIssues(unit, components),
     ],
+    no_failure_numbers: findUnknownFailures(unit, components),
     sources: unit.sources.flatMap((source) => {
       const result = components.sources[source.id];
       return result ? [summarizeSource(source, result)] : [];
