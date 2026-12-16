@@ -7,11 +7,9 @@
 
 import type { Feature } from '@kbn/significant-events-schema';
 import {
-  nameFromIndexPattern,
-  normalizeName,
   resolveEsQueryEntity,
   toKnownServices,
-  type EsQueryRule,
+  type EsQueryEntityResolution,
 } from './resolve_es_query_entity';
 
 const createService = (name: string, overrides: Partial<Feature> = {}): Feature => ({
@@ -27,314 +25,419 @@ const createService = (name: string, overrides: Partial<Feature> = {}): Feature 
   ...overrides,
 });
 
-const toKnown = (names: string[]) => toKnownServices(names.map((name) => createService(name)));
+const knownServices = toKnownServices(
+  ['checkout', 'inventory', 'Payment-API', 'platform', 'data'].map((name) => createService(name))
+);
 
-const known = toKnown(['checkout', 'payment-api', 'Cart_Service', 'inventory']);
+const resolveEsql = (
+  esql: string,
+  { tags = [], alertGrouping }: { tags?: string[]; alertGrouping?: unknown } = {}
+): EsQueryEntityResolution =>
+  resolveEsQueryEntity({
+    rule: { tags, params: { searchType: 'esqlQuery', esqlQuery: { esql } } },
+    knownServices,
+    alertGrouping,
+  });
 
-const esql = (query: string, extra: Partial<EsQueryRule> = {}): EsQueryRule => ({
-  name: 'rule',
-  tags: [],
-  params: { searchType: 'esqlQuery', esqlQuery: { esql: query } },
-  ...extra,
+const resolveSavedSearch = (
+  query: string,
+  {
+    filter = [],
+    language = 'kuery',
+    index = 'logs-*',
+  }: { filter?: unknown[]; language?: string; index?: string } = {}
+): EsQueryEntityResolution =>
+  resolveEsQueryEntity({
+    rule: {
+      tags: [],
+      params: {
+        searchType: 'searchSource',
+        searchConfiguration: { query: { query, language }, filter, index },
+      },
+    },
+    knownServices,
+  });
+
+const resolveDsl = (esQuery: string, index = ['logs-*']): EsQueryEntityResolution =>
+  resolveEsQueryEntity({
+    rule: { tags: [], params: { searchType: 'esQuery', esQuery, index } },
+    knownServices,
+  });
+
+const servicePill = (name: string, meta: Record<string, unknown> = {}) => ({
+  meta: { index: 'data-view-id', ...meta },
+  query: { match_phrase: { 'service.name': name } },
 });
 
-const kql = (query: string, index = 'logs-*', filter: unknown[] = []): EsQueryRule => ({
-  name: 'rule',
-  tags: [],
-  params: {
-    searchType: 'searchSource',
-    searchConfiguration: { query: { query, language: 'kuery' }, index, filter },
-  },
-});
-
-const dsl = (query: unknown, index = ['logs-*']): EsQueryRule => ({
-  name: 'rule',
-  tags: [],
-  params: { searchType: 'esQuery', esQuery: JSON.stringify({ query }), index },
+const resolved = (name: string, statedBy: 'alert_group' | 'rule' = 'rule') => ({
+  status: 'resolved',
+  entity: { type: 'service', name },
+  statedBy,
 });
 
 describe('resolveEsQueryEntity', () => {
   describe('ES|QL rules', () => {
-    it('reads a service name filter', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-* | WHERE service.name == "checkout" AND log.level == "error"'),
-        known
-      );
-      expect(result.status).toBe('resolved');
-      expect(result.entity).toEqual({ type: 'service', name: 'checkout' });
-      expect(result.matchedBy).toMatchObject({ origin: 'service_field', field: 'service.name' });
+    it.each([
+      'FROM logs-* | WHERE service.name == "checkout" AND log.level == "error"',
+      'FROM logs-* | WHERE service.name : "checkout"',
+      'FROM logs-* | WHERE service.name IN ("checkout")',
+      'FROM logs-* | WHERE `service.name` == "checkout"',
+      'FROM logs-* | WHERE resource.attributes.service.name == "checkout"',
+      'FROM logs-* | WHERE service_name == "checkout"',
+      'FROM logs-* METADATA _id // errors only\n| WHERE log.level == "error" | WHERE service.name == "checkout"',
+    ])('resolves a positive service filter: %s', (esql) => {
+      expect(resolveEsql(esql)).toEqual(resolved('checkout'));
     });
 
-    it('reads a nested service name field and the IN operator', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-* | WHERE resource.attributes.service.name IN ("payment-api")'),
-        known
+    it('returns the name as the engine stores it', () => {
+      expect(resolveEsql('FROM logs-* | WHERE service.name == "payment-api"')).toEqual(
+        resolved('Payment-API')
       );
-      expect(result.entity?.name).toBe('payment-api');
-    });
-
-    it('is ambiguous when the filter names two known services', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-* | WHERE service.name IN ("checkout", "inventory")'),
-        known
-      );
-      expect(result.status).toBe('ambiguous');
-      expect(result.entity).toBeUndefined();
     });
 
     it.each([
       'FROM logs-* | WHERE service.name != "checkout"',
       'FROM logs-* | WHERE NOT (service.name == "checkout")',
       'FROM logs-* | WHERE service.name NOT IN ("checkout")',
+      'FROM logs-* | WHERE (service.name == "checkout") == false',
       'FROM logs-* | WHERE service.name LIKE "check*"',
-    ])('does not read a negated or wildcard filter: %s', (query) => {
-      expect(resolveEsQueryEntity(esql(query), known).status).not.toBe('resolved');
+      'FROM logs-* | WHERE service.name == "checkout" OR log.level == "error"',
+      'FROM logs-* | STATS errors = COUNT(*) BY service.name | WHERE service.name == "checkout"',
+      'FROM logs-checkout-* | WHERE log.level == "error"',
+      'FROM logs-* | WHERE data_stream.dataset == "checkout.log"',
+      'FROM logs-* | WHERE container.name == "checkout"',
+      'FROM logs-* | WHERE kubernetes.labels.team == "platform"',
+      'FROM logs-checkout-*::data | WHERE log.level == "error"',
+      'FROM logs-* | WHERE peer.service.name == "checkout"',
+      'FROM logs-* | EVAL service.name = host.name | WHERE service.name == "checkout"',
+      'FROM logs-* | RENAME host.name AS service.name | WHERE service.name == "checkout"',
+      'FROM logs-* | DISSECT message "%{service.name} %{rest}" | WHERE service.name == "checkout"',
+      'FROM logs-* | ENRICH hosts ON host.name WITH service.name | WHERE service.name == "checkout"',
+      'ROW service.name = "checkout" | WHERE service.name == "checkout"',
+    ])('states no service: %s', (esql) => {
+      expect(resolveEsql(esql)).toEqual({ status: 'no_service_stated' });
     });
 
-    it('reads the match operator', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-* | WHERE service.name : "checkout"'),
-        known
-      );
-      expect(result.entity?.name).toBe('checkout');
+    it.each([
+      'FROM logs-* | WHERE service.name IN ("checkout", "inventory")',
+      'FROM logs-* | WHERE service.name == "checkout" OR service.name == "inventory"',
+      'FROM logs-* | WHERE service.name IN ("checkout", "something-else")',
+    ])('is ambiguous when the filter states two services: %s', (esql) => {
+      expect(resolveEsql(esql)).toEqual({ status: 'ambiguous' });
     });
 
-    it('is ambiguous when two filters joined by OR name two known services', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-* | WHERE service.name == "checkout" OR service.name == "inventory"'),
-        known
-      );
-      expect(result.status).toBe('ambiguous');
+    it.each([
+      'FROM logs-checkout-* | WHERE service.name == "something-else"',
+      'FROM logs-* | WHERE service.name == " checkout "',
+    ])('does not resolve a service the engine does not know: %s', (esql) => {
+      expect(resolveEsql(esql)).toEqual({ status: 'unknown_service' });
     });
 
-    it('reads every source of a FROM with several patterns', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-checkout-*, remote:logs-inventory-* | WHERE log.level == "error"'),
-        known
-      );
-      expect(result.indexPatterns).toHaveLength(2);
-      expect(result.status).toBe('ambiguous');
-    });
-
-    it('reads a query with a METADATA clause and a comment', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-* METADATA _id // errors only\n| WHERE service.name == "checkout"'),
-        known
-      );
-      expect(result.entity?.name).toBe('checkout');
-    });
-
-    it('ignores a filter after STATS', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-* | STATS c = COUNT(*) BY service.name | WHERE service.name == "checkout"'),
-        known
-      );
-      expect(result.status).not.toBe('resolved');
-    });
-
-    it('reads a workload field', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM metrics-* | WHERE kubernetes.deployment.name == "inventory"'),
-        known
-      );
-      expect(result.matchedBy?.origin).toBe('workload_field');
-      expect(result.entity?.name).toBe('inventory');
-    });
-
-    it('falls back to the index pattern when the query has no explicit filter', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM remote-*:logs-checkout-* | WHERE log.level == "error"'),
-        known
-      );
-      expect(result.matchedBy?.origin).toBe('index_pattern');
-      expect(result.entity?.name).toBe('checkout');
-    });
-
-    it('does not fall back when the rule names something the engine does not know', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-checkout-* | WHERE service.name == "something-else"'),
-        known
-      );
-      expect(result.status).toBe('unknown_entity');
-    });
-
-    it('does not treat a data type as a service', () => {
-      const withApm = toKnown(['apm', 'checkout']);
-      const result = resolveEsQueryEntity(
-        esql('FROM traces-apm* | WHERE http.status >= 500'),
-        withApm
-      );
-      expect(result.status).toBe('no_candidate');
-      expect(result.entity).toBeUndefined();
-    });
-
-    it('reports a query it cannot parse', () => {
-      const result = resolveEsQueryEntity(esql('THIS IS NOT ESQL ((('), known);
-      expect(['unparsable', 'no_candidate']).toContain(result.status);
-      expect(result.entity).toBeUndefined();
-    });
+    it.each(['FROM logs-* | WHERE service.name == "checkout" AND', 'THIS IS NOT ESQL ((('])(
+      'does not read a query with a parse error: %s',
+      (esql) => {
+        expect(resolveEsql(esql, { tags: ['service:checkout'] })).toEqual({ status: 'unparsable' });
+      }
+    );
   });
 
   describe('saved search rules', () => {
-    it('reads a KQL filter', () => {
-      const result = resolveEsQueryEntity(
-        kql('service.name: "checkout" and log.level: "ERROR"'),
-        known
-      );
-      expect(result.entity?.name).toBe('checkout');
-    });
+    it.each(['service.name: "checkout" and log.level: "ERROR"', 'service.name: checkout'])(
+      'resolves a KQL service filter: %s',
+      (query) => {
+        expect(resolveSavedSearch(query)).toEqual(resolved('checkout'));
+      }
+    );
 
-    it('does not read a negated KQL filter', () => {
-      expect(resolveEsQueryEntity(kql('not service.name: "checkout"'), known).status).not.toBe(
-        'resolved'
-      );
-    });
-
-    it('reads a filter pill and skips a negated one', () => {
-      const pill = (negate: boolean) => [
-        { meta: { key: 'service.name', negate, params: { query: 'checkout' } } },
-      ];
-      expect(resolveEsQueryEntity(kql('', 'logs-*', pill(false)), known).entity?.name).toBe(
-        'checkout'
-      );
-      expect(resolveEsQueryEntity(kql('', 'logs-*', pill(true)), known).status).not.toBe(
-        'resolved'
+    it('resolves next to a clause with a leading wildcard', () => {
+      expect(resolveSavedSearch('service.name: checkout and not message: *debug*')).toEqual(
+        resolved('checkout')
       );
     });
 
-    it('falls back to the index pattern of the data view', () => {
-      const result = resolveEsQueryEntity(
-        kql('message: "timeout"', 'remote-*:service-inventory-*'),
-        known
+    it('resolves a filter pill', () => {
+      expect(resolveSavedSearch('', { filter: [servicePill('inventory')] })).toEqual(
+        resolved('inventory')
       );
-      expect(result.entity?.name).toBe('inventory');
+    });
+
+    it.each([
+      ['a negated KQL filter', 'not service.name: checkout', []],
+      ['a KQL wildcard', 'service.name: check*', []],
+      ['a wildcard field', '*.service.name: checkout', []],
+      ['the service of a peer', 'peer.service.name: checkout', []],
+      [
+        'an OR with a branch that names no service',
+        'service.name: checkout or log.level: error',
+        [],
+      ],
+      ['a negated pill', '', [servicePill('checkout', { negate: true })]],
+      ['a disabled pill', '', [servicePill('checkout', { disabled: true })]],
+      ['the index of the data view', 'message: "timeout"', []],
+    ])('states no service for %s', (_, query, filter) => {
+      expect(resolveSavedSearch(query, { filter, index: 'logs-checkout-*' })).toEqual({
+        status: 'no_service_stated',
+      });
+    });
+
+    it('states no service for a Lucene query, which is not translated to exact clauses', () => {
+      expect(resolveSavedSearch('service.name:checkout', { language: 'lucene' })).toEqual({
+        status: 'no_service_stated',
+      });
+    });
+
+    it('is ambiguous when the query and a pill state different services', () => {
+      expect(
+        resolveSavedSearch('service.name: checkout', { filter: [servicePill('inventory')] })
+      ).toEqual({ status: 'ambiguous' });
+      expect(resolveSavedSearch('service.name: (inventory or checkout)')).toEqual({
+        status: 'ambiguous',
+      });
+    });
+
+    it('is ambiguous when a pill without meta states another service', () => {
+      const pill = { query: { match_phrase: { 'service.name': 'inventory' } } };
+      expect(resolveSavedSearch('service.name: checkout', { filter: [pill] })).toEqual({
+        status: 'ambiguous',
+      });
+    });
+
+    it('states no service when an ad hoc data view has runtime fields', () => {
+      const index = { title: 'logs-*', runtimeFieldMap: { 'service.name': { type: 'keyword' } } };
+      const searchConfiguration = {
+        query: { query: 'service.name: checkout', language: 'kuery' },
+        index,
+      };
+      expect(
+        resolveEsQueryEntity({
+          rule: { tags: [], params: { searchType: 'searchSource', searchConfiguration } },
+          knownServices,
+        })
+      ).toEqual({ status: 'no_service_stated' });
+    });
+
+    it('does not read malformed KQL', () => {
+      expect(resolveSavedSearch('service.name: ((')).toEqual({ status: 'unparsable' });
     });
   });
 
   describe('query DSL rules', () => {
-    it('reads a term filter on a dataset', () => {
-      const result = resolveEsQueryEntity(
-        dsl({ bool: { filter: [{ term: { 'data_stream.dataset': 'checkout.log' } }] } }),
-        known
-      );
-      expect(result.matchedBy?.origin).toBe('dataset');
-      expect(result.entity?.name).toBe('checkout');
+    const body = (query: unknown, rest: Record<string, unknown> = {}) =>
+      JSON.stringify({ query, ...rest });
+
+    it.each([
+      ['term', { term: { 'service.name': 'checkout' } }],
+      ['term with value', { term: { 'service.name': { value: 'checkout' } } }],
+      ['terms', { terms: { 'service.name': ['checkout'] } }],
+      ['match_phrase', { match_phrase: { 'service.name': 'checkout' } }],
+      ['bool filter', { bool: { filter: [{ term: { 'service.name': 'checkout' } }] } }],
+      ['bool must', { bool: { must: { term: { 'service.name': 'checkout' } } } }],
+      [
+        'constant_score filter',
+        { constant_score: { filter: { term: { 'service.name': 'checkout' } } } },
+      ],
+      [
+        'should, when nothing else is required',
+        { bool: { should: [{ term: { 'service.name': 'checkout' } }] } },
+      ],
+    ])('resolves a required %s clause', (_, query) => {
+      expect(resolveDsl(body(query))).toEqual(resolved('checkout'));
     });
 
-    it('skips must_not', () => {
-      const result = resolveEsQueryEntity(
-        dsl({ bool: { must_not: [{ term: { 'service.name': 'checkout' } }] } }),
-        known
-      );
-      expect(result.status).not.toBe('resolved');
+    it.each([
+      ['must_not', { bool: { must_not: [{ term: { 'service.name': 'checkout' } }] } }],
+      [
+        'an optional should next to a filter',
+        {
+          bool: {
+            filter: [{ term: { 'log.level': 'error' } }],
+            should: [{ term: { 'service.name': 'checkout' } }],
+          },
+        },
+      ],
+      ['a wildcard query', { wildcard: { 'service.name': 'check*' } }],
+      ['a dataset', { term: { 'data_stream.dataset': 'checkout.log' } }],
+      ['a fuzzy match', { match: { 'service.name': { query: 'checkout', fuzziness: 2 } } }],
+      ['the service of a peer', { term: { 'peer.service.name': 'checkout' } }],
+    ])('states no service for %s', (_, query) => {
+      expect(resolveDsl(body(query), ['logs-checkout-*'])).toEqual({ status: 'no_service_stated' });
     });
 
-    it('reads the index list', () => {
-      const result = resolveEsQueryEntity(
-        dsl({ match_all: {} }, ['logs-payment-api-default']),
-        known
-      );
-      expect(result.entity?.name).toBe('payment-api');
+    it('reads only the query, not aggregations', () => {
+      const aggs = { by_service: { filter: { term: { 'service.name': 'checkout' } } } };
+      expect(resolveDsl(body({ match_all: {} }, { aggs }))).toEqual({
+        status: 'no_service_stated',
+      });
+    });
+
+    it('states no service when a runtime field redefines the service field', () => {
+      const runtimeMappings = { 'service.name': { type: 'keyword', script: "emit('checkout')" } };
+      expect(
+        resolveDsl(
+          body({ term: { 'service.name': 'checkout' } }, { runtime_mappings: runtimeMappings })
+        )
+      ).toEqual({ status: 'no_service_stated' });
+    });
+
+    it('states no service when the body has any runtime field, such as a composite one', () => {
+      const runtimeMappings = {
+        service: { type: 'composite', fields: { name: { type: 'keyword' } } },
+      };
+      expect(
+        resolveDsl(
+          body({ term: { 'service.name': 'checkout' } }, { runtime_mappings: runtimeMappings })
+        )
+      ).toEqual({ status: 'no_service_stated' });
+    });
+
+    it('states no service for a clause with two query types', () => {
+      const clause = {
+        term: { 'service.name': 'checkout' },
+        terms: { 'service.name': ['inventory'] },
+      };
+      expect(resolveDsl(body(clause))).toEqual({ status: 'no_service_stated' });
+    });
+
+    it('is ambiguous for two terms', () => {
+      expect(resolveDsl(body({ terms: { 'service.name': ['checkout', 'inventory'] } }))).toEqual({
+        status: 'ambiguous',
+      });
+    });
+
+    it.each(['{not json', '{"aggs":{}}'])('does not read an invalid body: %s', (esQuery) => {
+      expect(resolveDsl(esQuery, ['logs-checkout-*'])).toEqual({ status: 'unparsable' });
     });
   });
 
-  describe('tags and rule name', () => {
-    it('reads a service tag as an explicit name', () => {
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-* | WHERE log.level == "error"', { tags: ['service:checkout'] }),
-        known
+  describe('rule tags', () => {
+    it.each(['service:checkout', 'service.name:checkout'])('resolves the tag %s', (tag) => {
+      expect(resolveEsql('FROM logs-* | WHERE log.level == "error"', { tags: [tag] })).toEqual(
+        resolved('checkout')
       );
-      expect(result.matchedBy?.origin).toBe('service_field');
-      expect(result.entity?.name).toBe('checkout');
     });
 
-    it('uses a plain tag and a bracket in the rule name as the last resort', () => {
-      const byTag = resolveEsQueryEntity(
-        esql('FROM logs-* | WHERE log.level == "error"', { tags: ['inventory'] }),
-        known
-      );
-      expect(byTag.matchedBy?.origin).toBe('rule_tag');
-      const byName = resolveEsQueryEntity(
-        esql('FROM logs-* | WHERE log.level == "error"', { name: '[Checkout] too many errors' }),
-        known
-      );
-      expect(byName.matchedBy?.origin).toBe('rule_name');
-      expect(byName.entity?.name).toBe('checkout');
+    it('ignores every other tag', () => {
+      expect(
+        resolveEsql('FROM logs-* | WHERE log.level == "error"', { tags: ['checkout', 'team:x'] })
+      ).toEqual({ status: 'no_service_stated' });
     });
 
-    it('ignores very short names', () => {
-      const withShort = toKnown(['ml', 'kb']);
-      const result = resolveEsQueryEntity(
-        esql('FROM logs-* | WHERE container.name == "kb"', { tags: ['ml'] }),
-        withShort
-      );
-      expect(result.status).toBe('no_candidate');
-      expect(result.entity).toBeUndefined();
+    it('is ambiguous when the tag and the query state different services', () => {
+      expect(
+        resolveEsql('FROM logs-* | WHERE service.name == "something-else"', {
+          tags: ['service:checkout'],
+        })
+      ).toEqual({ status: 'ambiguous' });
     });
   });
 
   describe('rules grouped by service', () => {
-    const grouped = esql('FROM logs-checkout-* | STATS errors = COUNT(*) BY service.name');
+    const grouped =
+      'FROM logs-* | WHERE service.name IN ("checkout", "inventory") | STATS c = COUNT(*) BY service.name';
 
-    it('takes the service of this alert from its group', () => {
-      const result = resolveEsQueryEntity(grouped, known, { service: { name: 'inventory' } });
-      expect(result.matchedBy).toMatchObject({ origin: 'alert_group', field: 'service.name' });
-      expect(result.entity?.name).toBe('inventory');
-    });
-
-    it('reads a flat group key too', () => {
-      const result = resolveEsQueryEntity(grouped, known, { 'service.name': 'payment-api' });
-      expect(result.entity?.name).toBe('payment-api');
+    it.each([
+      ['nested', { service: { name: 'inventory' } }],
+      ['flat', { 'service.name': 'inventory' }],
+    ])('takes the service of this alert from its %s group', (_, alertGrouping) => {
+      expect(resolveEsql(grouped, { alertGrouping })).toEqual(resolved('inventory', 'alert_group'));
     });
 
     it('does not fall back to the rule when the group names an unknown service', () => {
-      const result = resolveEsQueryEntity(grouped, known, { 'service.name': 'something-else' });
-      expect(result.status).toBe('unknown_entity');
+      expect(
+        resolveEsql('FROM logs-* | WHERE service.name == "checkout"', {
+          alertGrouping: { 'service.name': 'something-else' },
+          tags: ['service:checkout'],
+        })
+      ).toEqual({ status: 'unknown_service' });
     });
 
-    it('ignores a group that is not a service', () => {
-      const result = resolveEsQueryEntity(grouped, known, { 'cloud.region': 'us-east-1' });
-      expect(result.matchedBy?.origin).toBe('index_pattern');
-      expect(result.entity?.name).toBe('checkout');
+    it.each([
+      ['an array', { 'service.name': ['something-else'] }],
+      ['null', { 'service.name': null }],
+      ['a number', { service: { name: 7 } }],
+    ])('does not fall back to the rule when the group value is %s', (_, alertGrouping) => {
+      expect(
+        resolveEsql('FROM logs-* | WHERE service.name == "checkout"', { alertGrouping })
+      ).toEqual({ status: 'unknown_service' });
+    });
+
+    it.each([
+      [
+        'a dotted key above a nested one',
+        { 'resource.attributes': { 'service.name': 'something-else' } },
+      ],
+      ['an object as the value', { service: { name: { other: 'inventory' } } }],
+      ['an empty object as the value', { service: { name: {} } }],
+    ])('treats %s as the group and does not fall back to the rule', (_, alertGrouping) => {
+      expect(
+        resolveEsql('FROM logs-* | WHERE service.name == "checkout"', { alertGrouping })
+      ).toEqual({ status: 'unknown_service' });
+    });
+
+    it('is ambiguous when two spellings of one group field disagree', () => {
+      const attributes = { service: { name: 'checkout' }, 'service.name': 'inventory' };
+      expect(resolveEsql(grouped, { alertGrouping: { resource: { attributes } } })).toEqual({
+        status: 'ambiguous',
+      });
+    });
+
+    it('is ambiguous when a nested and a flat group key disagree', () => {
+      expect(
+        resolveEsql(grouped, {
+          alertGrouping: { service: { name: 'checkout' }, 'service.name': 'inventory' },
+        })
+      ).toEqual({ status: 'ambiguous' });
+    });
+
+    it('reads the rule when the group is not a service', () => {
+      expect(
+        resolveEsql('FROM logs-* | WHERE service.name == "checkout"', {
+          alertGrouping: { 'cloud.region': 'us-east-1', 'peer.service.name': 'inventory' },
+        })
+      ).toEqual(resolved('checkout'));
+    });
+  });
+});
+
+describe('odd input', () => {
+  const params = { searchType: 'esqlQuery', esqlQuery: { esql: 'FROM logs-*' } };
+
+  it.each([[undefined], [[7, null]], [{ a: 1 }]])('does not throw for tags %p', (tags) => {
+    expect(resolveEsQueryEntity({ rule: { tags, params }, knownServices })).toEqual({
+      status: 'no_service_stated',
     });
   });
 
-  it('matches names without regard to case, underscores or spaces', () => {
-    expect(normalizeName('Cart_Service')).toBe('cart-service');
-    const result = resolveEsQueryEntity(
-      esql('FROM logs-* | WHERE service.name == "cart-service"'),
-      known
-    );
-    expect(result.entity?.name).toBe('Cart_Service');
+  it('does not throw for a very deep group', () => {
+    const deep: Record<string, unknown> = {};
+    let cursor = deep;
+    for (let i = 0; i < 20000; i++) {
+      const next: Record<string, unknown> = {};
+      cursor.a = next;
+      cursor = next;
+    }
+    expect(
+      resolveEsQueryEntity({ rule: { tags: [], params }, knownServices, alertGrouping: deep })
+    ).toEqual({ status: 'no_service_stated' });
+  });
+});
+
+describe('toKnownServices', () => {
+  it('keeps the first of two features that share a name in another case', () => {
+    const result = toKnownServices([createService('Checkout'), createService('checkout')]);
+    expect([...result.entries()]).toEqual([['checkout', 'Checkout']]);
   });
 
-  describe('toKnownServices', () => {
-    it('keeps the first of two features that share a normalized name', () => {
-      const result = toKnownServices([
-        createService('Cart_Service'),
-        createService('cart-service'),
-      ]);
-      expect([...result.entries()]).toEqual([['cart-service', 'Cart_Service']]);
-    });
-
-    it('leaves out features that are not one service', () => {
-      const result = toKnownServices([
-        createService('database', { type: 'dependency' }),
-        createService('all', { id: 'services:source-1' }),
-        createService('checkout'),
-      ]);
-      expect([...result.keys()]).toEqual(['checkout']);
-    });
+  it('leaves out a service without a name', () => {
+    expect(toKnownServices([createService('', { id: '', title: '' })]).size).toBe(0);
   });
 
-  it.each([
-    ['logs-checkout-*', 'checkout'],
-    ['remote-*:service-inventory-*', 'inventory'],
-    ['logs-payment-api.log-default', 'payment-api'],
-    ['metrics-*:metrics-*', undefined],
-    ['logs-*', undefined],
-    ['traces-apm*', 'apm'],
-  ])('nameFromIndexPattern(%s) is %s', (pattern, expected) => {
-    expect(nameFromIndexPattern(pattern)).toBe(expected);
+  it('leaves out features that are not one service', () => {
+    const result = toKnownServices([
+      createService('database', { type: 'dependency' }),
+      createService('all', { id: 'services:source-1' }),
+      createService('checkout'),
+    ]);
+    expect([...result.keys()]).toEqual(['checkout']);
   });
 });
