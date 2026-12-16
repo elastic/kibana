@@ -38,6 +38,23 @@ export const ESQL_CONVERSION_DATASETS: Record<EsqlConversionDatasetId, EsqlConve
       'agent.keyword': 'string',
     },
   },
+  // Same index as `logs`, but addressed through its real `@timestamp` field instead of the
+  // `timestamp` alias. Lens only drops the time range WHERE and emits TBUCKET for `@timestamp`.
+  logsAtTimestamp: {
+    id: 'logsAtTimestamp',
+    index: 'kibana_sample_data_logstsdb',
+    timeField: '@timestamp',
+    fieldTypes: {
+      '@timestamp': 'date',
+      bytes: 'number',
+      memory: 'number',
+      'host.keyword': 'string',
+      'machine.os.keyword': 'string',
+      'geo.src': 'string',
+      'geo.dest': 'string',
+      'agent.keyword': 'string',
+    },
+  },
 };
 
 export const ESQL_CONVERSION_DATE_RANGE = {
@@ -98,6 +115,7 @@ export const createEsqlConversionInput = (conversionCase: EsqlConversionCase) =>
 export const createEsqlConversionCaseContext = () => {
   const ecommerce = ESQL_CONVERSION_DATASETS.ecommerce;
   const logs = ESQL_CONVERSION_DATASETS.logs;
+  const logsAtTimestamp = ESQL_CONVERSION_DATASETS.logsAtTimestamp;
   const ecommerceWithoutTimeField: EsqlConversionDataset = {
     ...ecommerce,
     timeField: undefined,
@@ -110,6 +128,9 @@ export const createEsqlConversionCaseContext = () => {
     ecommerceFrom: `FROM ${ecommerce.index}`,
     ecommerceWhere: `WHERE ${ecommerce.timeField} >= ?_tstart AND ${ecommerce.timeField} <= ?_tend`,
     logsFrom: `FROM ${logs.index}`,
+    logsAtTimestamp,
+    // No WHERE counterpart: the request-level time filter covers `@timestamp` datasets.
+    logsAtTimestampFrom: `FROM ${logsAtTimestamp.index}`,
     logsWhere: `WHERE ${logs.timeField} >= ?_tstart AND ${logs.timeField} <= ?_tend`,
   };
 };

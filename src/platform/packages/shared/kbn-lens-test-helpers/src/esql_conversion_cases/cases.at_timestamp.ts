@@ -1,0 +1,112 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import type { EsqlConversionCase } from './types';
+import { count, dateHistogram, metric, terms } from './columns';
+import { createEsqlConversionCaseContext } from './fixtures';
+
+/**
+ * Datasets whose time field is `@timestamp`: the time range is applied by the request filter
+ * (no WHERE with ?_tstart/?_tend) and date histograms use TBUCKET instead of BUCKET.
+ */
+export const buildAtTimestampCases = (): EsqlConversionCase[] => {
+  const { logsAtTimestamp, logsAtTimestampFrom } = createEsqlConversionCaseContext();
+
+  return [
+    {
+      group: 'at_timestamp',
+      dataset: logsAtTimestamp,
+      description: '@timestamp: count of records has no time range WHERE',
+      columns: { col1: count() },
+      columnOrder: ['col1'],
+      expected: {
+        success: true,
+        esql: `${logsAtTimestampFrom} | STATS COUNT(*)`,
+        columnNames: ['COUNT(*)'],
+        expectedSourceIds: { 'COUNT(*)': ['col1'] },
+      },
+    },
+    {
+      group: 'at_timestamp',
+      dataset: logsAtTimestamp,
+      description: '@timestamp: date histogram (auto interval) uses TBUCKET',
+      columns: {
+        col1: dateHistogram('@timestamp', { interval: 'auto' }),
+        col2: count(),
+      },
+      columnOrder: ['col1', 'col2'],
+      expected: {
+        success: true,
+        esql: `${logsAtTimestampFrom} | STATS COUNT(*) BY TBUCKET(75)`,
+        columnNames: ['COUNT(*)', 'TBUCKET(75)'],
+        expectedSourceIds: { 'COUNT(*)': ['col2'], 'TBUCKET(75)': ['col1'] },
+      },
+    },
+    {
+      group: 'at_timestamp',
+      dataset: logsAtTimestamp,
+      description: '@timestamp: date histogram (fixed interval) uses TBUCKET',
+      columns: {
+        col1: dateHistogram('@timestamp', { interval: '1d' }),
+        col2: metric('average', 'bytes'),
+      },
+      columnOrder: ['col1', 'col2'],
+      expected: {
+        success: true,
+        esql: `${logsAtTimestampFrom} | STATS AVG(bytes) BY TBUCKET(1 day)`,
+        columnNames: ['AVG(bytes)', 'TBUCKET(1 day)'],
+        expectedSourceIds: { 'AVG(bytes)': ['col2'], 'TBUCKET(1 day)': ['col1'] },
+      },
+    },
+    {
+      group: 'at_timestamp',
+      dataset: logsAtTimestamp,
+      description: '@timestamp: top values with other bucket keep the top-N subquery in range',
+      columns: {
+        col1: terms('host.keyword', { size: 3, otherBucket: true }),
+        col2: metric('average', 'bytes'),
+      },
+      columnOrder: ['col1', 'col2'],
+      expected: {
+        success: true,
+        esql: `${logsAtTimestampFrom} | WHERE host.keyword IS NOT NULL | EVAL key_host_keyword = CASE(host.keyword IN (${logsAtTimestampFrom} | WHERE host.keyword IS NOT NULL | STATS COUNT(*) BY host.keyword | SORT host.keyword ASC | LIMIT 3 | KEEP host.keyword), host.keyword, NULL) | STATS AVG(bytes) BY key_host_keyword | EVAL named_host_keyword = CASE(key_host_keyword IS NULL, 0::LONG, 1::LONG) | SORT named_host_keyword DESC, key_host_keyword ASC | LIMIT 4 | EVAL host.keyword = COALESCE(TO_STRING(key_host_keyword), "Other"::KEYWORD) | DROP named_host_keyword, key_host_keyword`,
+        columnNames: ['AVG(bytes)', 'host.keyword'],
+        expectedSourceIds: { 'AVG(bytes)': ['col2'], 'host.keyword': ['col1'] },
+        // 4 hosts and size 3 yield an Other row; it only aggregates the in-range documents
+        // if the request filter also reaches the subquery.
+        expectedLastRow: { 'host.keyword': 'Other' },
+      },
+    },
+    {
+      group: 'at_timestamp',
+      dataset: logsAtTimestamp,
+      description: '@timestamp: terms above a date histogram',
+      columns: {
+        col1: terms('host.keyword', {
+          size: 5,
+          orderBy: { type: 'column', columnId: 'col3' },
+          orderDirection: 'desc',
+        }),
+        col2: dateHistogram('@timestamp', { interval: '1d' }),
+        col3: metric('average', 'bytes'),
+      },
+      columnOrder: ['col1', 'col2', 'col3'],
+      expected: {
+        success: true,
+        esql: `${logsAtTimestampFrom} | WHERE host.keyword IN (${logsAtTimestampFrom} | WHERE host.keyword IS NOT NULL | STATS rank_host_keyword = AVG(bytes) BY host.keyword | SORT rank_host_keyword DESC, host.keyword ASC | LIMIT 5 | KEEP host.keyword) | INLINE STATS rank_host_keyword = AVG(bytes) BY host.keyword | STATS AVG(bytes) BY rank_host_keyword, host.keyword, TBUCKET(1 day) | SORT rank_host_keyword DESC, host.keyword ASC, \`TBUCKET(1 day)\` ASC | DROP rank_host_keyword`,
+        columnNames: ['AVG(bytes)', 'host.keyword', 'TBUCKET(1 day)'],
+        expectedSourceIds: {
+          'AVG(bytes)': ['col3'],
+          'host.keyword': ['col1'],
+          'TBUCKET(1 day)': ['col2'],
+        },
+      },
+    },
+  ];
+};
