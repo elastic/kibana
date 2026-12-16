@@ -27,6 +27,23 @@ describe('replaceStringWithParams', () => {
     expect(result).toEqual('https://elastic.co');
   });
 
+  it('resolves numeric params in a URL, including 0 and false', () => {
+    expect(
+      replaceStringWithParams('https://${host}:${port}/v${version}', {
+        host: 'example.com',
+        port: 8080,
+        version: 0,
+      })
+    ).toEqual('https://example.com:8080/v0');
+    expect(replaceStringWithParams('${flag}', { flag: false })).toEqual('false');
+  });
+
+  it('resolves numeric params in objects such as headers', () => {
+    expect(replaceStringWithParams({ 'X-Version': '${version}' }, { version: 2 })).toEqual({
+      'X-Version': '2',
+    });
+  });
+
   it('works with dashes in the key', () => {
     const result = replaceStringWithParams(
       '${home-page-url}',

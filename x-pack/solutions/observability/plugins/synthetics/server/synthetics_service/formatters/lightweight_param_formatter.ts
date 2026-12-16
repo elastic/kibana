@@ -10,13 +10,28 @@ export type ParsedVars = Array<
   | { content: { default: null | string; name: string }; type: 'var' }
 >;
 
-export function replaceVarsWithParams(vars: ParsedVars, params: Record<string, string>) {
+/**
+ * Param values normally are strings, but project monitors and the API accept numbers and
+ * booleans too. Those are converted to strings, keeping `0` and `false`. Strings are trimmed,
+ * and anything empty or non-primitive yields `undefined` so that the default applies.
+ */
+const paramToString = (value: unknown): string | undefined => {
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  if (typeof value === 'string') {
+    return value.trim() || undefined;
+  }
+  return undefined;
+};
+
+export function replaceVarsWithParams(vars: ParsedVars, params: Record<string, unknown>) {
   return vars
     .map((v) => {
       if (v.type === 'nonvar') {
         return v.content;
       }
-      return params[v.content.name]?.trim() || v.content.default || '${' + v.content.name + '}';
+      return paramToString(params[v.content.name]) || v.content.default || '${' + v.content.name + '}';
     })
     .join('');
 }
