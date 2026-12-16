@@ -33,7 +33,7 @@ const SOURCE_SELECTOR_SEPARATOR = '::';
  * includes `*:*`). TSDB field metadata surfacing from such a broad resolution is not a reliable
  * signal that the user wants a time series query.
  */
-export const hasOverlyBroadIndexPattern = (indexPattern: string): boolean =>
+const hasOverlyBroadIndexPattern = (indexPattern: string): boolean =>
   indexPattern.split(',').some((entry) => {
     const [sourceWithoutSelector] = entry.trim().split(SOURCE_SELECTOR_SEPARATOR);
     const separatorIndex = sourceWithoutSelector.lastIndexOf(REMOTE_CLUSTER_SEPARATOR);

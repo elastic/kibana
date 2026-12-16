@@ -55,20 +55,6 @@ export const ESQL_CONVERSION_DATASETS: Record<EsqlConversionDatasetId, EsqlConve
       'agent.keyword': 'string',
     },
   },
-  // The sample logs index is a time series (TSDB) index, so this dataset converts with TS.
-  logsTimeSeries: {
-    id: 'logsTimeSeries',
-    index: 'kibana_sample_data_logstsdb',
-    timeField: '@timestamp',
-    timeSeries: true,
-    fieldTypes: {
-      '@timestamp': 'date',
-      bytes: 'number',
-      memory: 'number',
-      'host.keyword': 'string',
-      request: 'string',
-    },
-  },
 };
 
 export const ESQL_CONVERSION_DATE_RANGE = {
@@ -95,10 +81,6 @@ export const createEsqlConversionIndexPattern = (dataset: EsqlConversionDataset)
   id: dataset.index,
   title: dataset.index,
   timeFieldName: dataset.timeField,
-  // `request` is the time_series_dimension of the sample logs TSDB index.
-  fields: dataset.timeSeries
-    ? [{ name: 'request', type: 'string', timeSeriesDimension: true }]
-    : [],
   getFieldByName: (fieldName: string) => {
     const type = dataset.fieldTypes[fieldName];
     if (!type) return undefined;
@@ -134,7 +116,6 @@ export const createEsqlConversionCaseContext = () => {
   const ecommerce = ESQL_CONVERSION_DATASETS.ecommerce;
   const logs = ESQL_CONVERSION_DATASETS.logs;
   const logsAtTimestamp = ESQL_CONVERSION_DATASETS.logsAtTimestamp;
-  const logsTimeSeries = ESQL_CONVERSION_DATASETS.logsTimeSeries;
   const ecommerceWithoutTimeField: EsqlConversionDataset = {
     ...ecommerce,
     timeField: undefined,
@@ -148,9 +129,6 @@ export const createEsqlConversionCaseContext = () => {
     ecommerceWhere: `WHERE ${ecommerce.timeField} >= ?_tstart AND ${ecommerce.timeField} <= ?_tend`,
     logsFrom: `FROM ${logs.index}`,
     logsAtTimestamp,
-    logsTimeSeries,
-    logsTimeSeriesFrom: `TS ${logsTimeSeries.index}`,
-    logsTimeSeriesSubqueryFrom: `FROM ${logsTimeSeries.index}`,
     // No WHERE counterpart: the request-level time filter covers `@timestamp` datasets.
     logsAtTimestampFrom: `FROM ${logsAtTimestamp.index}`,
     logsWhere: `WHERE ${logs.timeField} >= ?_tstart AND ${logs.timeField} <= ?_tend`,

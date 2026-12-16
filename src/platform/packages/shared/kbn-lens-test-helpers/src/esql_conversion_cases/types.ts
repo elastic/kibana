@@ -7,15 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type EsqlConversionDatasetId = 'ecommerce' | 'logs' | 'logsAtTimestamp' | 'logsTimeSeries';
+export type EsqlConversionDatasetId = 'ecommerce' | 'logs' | 'logsAtTimestamp';
 
 export interface EsqlConversionDataset {
   readonly id: EsqlConversionDatasetId;
   readonly index: string;
   /** Undefined models a data view without a time field. */
   readonly timeField?: string;
-  /** Models a data view over a time series (TSDB) index; conversion then starts with `TS`. */
-  readonly timeSeries?: true;
   readonly fieldTypes: Readonly<Record<string, string>>;
 }
 

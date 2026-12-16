@@ -9,7 +9,6 @@
 
 import { esql } from '@elastic/esql';
 import { UI_SETTINGS } from '@kbn/data-plugin/common';
-import { hasOverlyBroadIndexPattern } from '@kbn/esql-utils';
 import { TIME_SYSTEM_PARAMS, escapeEsqlColumnName } from '@kbn/esql-language';
 import { partition } from 'lodash';
 import type { DateRange, IndexPattern, OriginalColumn } from '../types';
@@ -211,15 +210,7 @@ export function generateEsqlQuery(
   // indexPattern.title is the actual ES pattern
   // ES|QL Composer API docs: https://github.com/elastic/esql-js/blob/main/src/composer/README.md
   const source = `${esql.src(indexPattern.title)}`;
-  // TS needs a time series index; an overly broad pattern (`*`) surfaces TSDB fields without
-  // signalling that the user queries time series data, so it stays on FROM.
-  const isTimeSeriesIndex =
-    !hasOverlyBroadIndexPattern(indexPattern.title) &&
-    Boolean(
-      indexPattern.fields?.some((field) => field.timeSeriesDimension || field.timeSeriesMetric)
-    );
-  const sourceCommand = isTimeSeriesIndex ? 'TS' : 'FROM';
-  const queryParts: string[] = [`${sourceCommand} ${source}`];
+  const queryParts: string[] = [`FROM ${source}`];
 
   // The converted layer renders with `timeField` set, so the time range is applied as a DSL
   // filter on the ES|QL request. An explicit WHERE is therefore redundant for `@timestamp`.
