@@ -83,6 +83,15 @@ describe('Qualys connector', () => {
         }).toEqual({ url, ok });
       }
     });
+    it('refuses a malformed private platform URL without throwing', () => {
+      const parse = (url: string) =>
+        schema.safeParse({ region: 'CUSTOM', customPlatformUrl: url }).success;
+      for (const url of ['qualysapi.acme.qualys.com', 'https://', 'https://qualysapi acme.com']) {
+        expect({ url, ok: parse(url) }).toEqual({ url, ok: false });
+      }
+      expect(parse('https://qualysapi.acme.qualys.com')).toBe(true);
+      expect(parse('https://qualysapi.acme.qualys.com/api/2.0')).toBe(false);
+    });
     it('accepts a private platform URL of at most 255 characters', () => {
       // https:// (8) + labels of 49 characters joined by dots + .qualys.com (11)
       const url = (length: number) => {

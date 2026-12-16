@@ -29,7 +29,13 @@ import { ticketActions } from './ticket_actions';
 
 /** A private platform URL is an origin only: no path, query, fragment or user info. */
 const isOriginOnly = (value: string): boolean => {
-  const url = new URL(value);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    // Zod runs the refinement even when the url check failed; that check reports the error.
+    return false;
+  }
   return (
     (url.pathname === '/' || url.pathname === '') &&
     url.search === '' &&
