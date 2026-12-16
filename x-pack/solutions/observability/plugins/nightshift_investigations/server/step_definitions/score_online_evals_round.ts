@@ -33,7 +33,7 @@ const skip = (skipReason: SkipReason) => ({
 const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
-/** Characters a workflow execution id uses, all of them safe in a header value. */
+/** Wider than a workflow execution id (a UUID), and every character is safe in a header value. */
 const EXECUTION_ID_PATTERN = /^[\w.:-]+$/;
 
 /**
