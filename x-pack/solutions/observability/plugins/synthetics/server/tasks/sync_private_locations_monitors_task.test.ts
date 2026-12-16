@@ -1040,7 +1040,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
           space1: [
             {
               config: { id: 'm1', locations: [{ name: 'pl-1', isServiceManaged: false }] },
-              effectiveParams: { global: 'param' },
+              globalParams: { global: 'param' },
             },
           ],
         },
@@ -1072,7 +1072,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
     it('should not call editMonitors if no monitors are on private locations', async () => {
       jest.spyOn(task.deployPackagePolicies, 'getAllMonitorConfigs').mockResolvedValue({
         configsBySpaces: {
-          space1: [{ config: { id: 'm1', locations: [] }, effectiveParams: {} }],
+          space1: [{ config: { id: 'm1', locations: [] }, globalParams: {} }],
         },
         spaceIds: new Set(['space1']),
         maintenanceWindows: [],
