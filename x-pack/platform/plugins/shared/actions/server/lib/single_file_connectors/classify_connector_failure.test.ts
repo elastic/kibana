@@ -11,6 +11,7 @@ import axios from 'axios';
 import { ConnectorAuthorizationError } from '@kbn/connector-specs';
 import type { ActionContext } from '@kbn/connector-specs';
 import { withMcpClient } from '@kbn/connector-specs/src/lib/mcp';
+import { McpFetchTimeoutError } from '@kbn/connector-specs/src/lib/mcp/client/fetch_resource';
 import { McpError, McpErrorCode, StreamableHTTPError } from '@kbn/mcp-client';
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
@@ -84,6 +85,21 @@ describe('classifyConnectorFailure', () => {
 
       expect(classifyConnectorFailure(error)).toBe('network');
     });
+
+    it.each([
+      [
+        'a connection dropped',
+        Object.assign(new TypeError('fetch failed'), {
+          cause: Object.assign(new Error('other side closed'), { code: 'UND_ERR_SOCKET' }),
+        }),
+      ],
+      ['a timeout', new McpFetchTimeoutError(1_000)],
+    ])(
+      'classifies %s on a pooled client, which fetches with undici, as network',
+      (_name, error) => {
+        expect(classifyConnectorFailure(error)).toBe('network');
+      }
+    );
 
     it('classifies a status from an established session, which is not wrapped', () => {
       const error = new StreamableHTTPError(502, 'bad gateway');
@@ -170,6 +186,10 @@ describe('classifyConnectorFailure', () => {
       'ETIMEDOUT',
       'ERR_CANCELED',
       'ERR_NETWORK',
+      'UND_ERR_BODY_TIMEOUT',
+      'UND_ERR_CONNECT_TIMEOUT',
+      'UND_ERR_HEADERS_TIMEOUT',
+      'UND_ERR_SOCKET',
     ])('classifies %s', (code) => {
       expect(classifyConnectorFailure(transportError(code))).toBe('network');
     });

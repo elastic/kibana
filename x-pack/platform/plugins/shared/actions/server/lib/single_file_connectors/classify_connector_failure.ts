@@ -6,6 +6,7 @@
  */
 
 import { isConnectorAuthorizationError } from '@kbn/connector-specs';
+import { McpFetchTimeoutError } from '@kbn/connector-specs/src/lib/mcp/client/fetch_resource';
 import { McpError, McpErrorCode, StreamableHTTPError } from '@kbn/mcp-client';
 import { isUserError } from '@kbn/task-manager-plugin/server/task_running';
 import type { ConnectorExecuteFailureClass } from '../../../common';
@@ -21,7 +22,8 @@ interface AxiosLikeError {
 
 /**
  * Error codes for a request that never produced a response: DNS, TLS, refused or reset
- * connections, and the codes axios uses for its own timeout and transport failures.
+ * connections, and the codes axios and undici, which pooled MCP clients use, have for their own
+ * timeout and transport failures.
  */
 const NETWORK_ERROR_CODES = new Set([
   'EAI_AGAIN',
@@ -36,6 +38,10 @@ const NETWORK_ERROR_CODES = new Set([
   'ETIMEDOUT',
   'ERR_CANCELED',
   'ERR_NETWORK',
+  'UND_ERR_BODY_TIMEOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_SOCKET',
 ]);
 
 /** Deep enough for the wrapping axios and the MCP client add; bounded in case causes loop. */
@@ -97,6 +103,8 @@ const hasResponse = (error: unknown): boolean => {
 };
 
 const isNetworkError = (error: unknown): boolean => {
+  if (error instanceof McpFetchTimeoutError) return true;
+
   if (error instanceof McpError) {
     return (
       error.code === McpErrorCode.RequestTimeout || error.code === McpErrorCode.ConnectionClosed
