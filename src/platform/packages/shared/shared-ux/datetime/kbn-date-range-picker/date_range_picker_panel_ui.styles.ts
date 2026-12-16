@@ -108,6 +108,12 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
     min-block-size: ${euiTheme.size.xl};
     padding-inline: ${euiTheme.size.xs};
     border-radius: ${euiTheme.border.radius.medium};
+    --kbnDateRangePickerRowActionsDisplay: none;
+
+    &:hover,
+    &:focus-within {
+      --kbnDateRangePickerRowActionsDisplay: flex;
+    }
   `;
   const rootInteractive = css`
     &:hover,
@@ -148,12 +154,7 @@ export const panelListItemStyles = ({ euiTheme }: UseEuiTheme) => {
     color: ${euiTheme.colors.textDisabled};
   `;
   const extraActions = css`
-    display: none;
-
-    :hover > &,
-    :focus-within > & {
-      display: flex;
-    }
+    display: var(--kbnDateRangePickerRowActionsDisplay);
   `;
 
   return {
