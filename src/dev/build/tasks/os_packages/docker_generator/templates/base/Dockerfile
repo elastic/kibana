@@ -213,3 +213,13 @@ CMD ["/usr/local/bin/kibana-docker"]
 
 
 USER 1000
+{{#serverless}}
+
+# Pre-compile the code Kibana loads at startup into a V8 compile cache, so that new pods start faster.
+# Outside of /usr/share/kibana/data and /usr/share/kibana/config, which MKI mounts over.
+COPY --chown=1000:0 compile_cache_warmup /tmp/compile_cache_warmup
+RUN bash /tmp/compile_cache_warmup/warmup.sh /usr/share/kibana/.node-compile-cache && \
+    chmod -R g=u /usr/share/kibana/.node-compile-cache && \
+    rm -rf /tmp/compile_cache_warmup
+ENV NODE_COMPILE_CACHE=/usr/share/kibana/.node-compile-cache
+{{/serverless}}
