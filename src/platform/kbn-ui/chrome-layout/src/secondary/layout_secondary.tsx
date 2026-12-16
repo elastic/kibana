@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import React from 'react';
 import { css } from '@emotion/react';
 import { euiShadow, type UseEuiTheme } from '@elastic/eui';
-import { layoutLevels, layoutVar } from '../constants';
+import { APP_SECONDARY_SCROLL_CONTAINER_ID, layoutLevels, layoutVar } from '../constants';
 import type { LayoutAppearance } from '../layout.types';
 import { useLayoutConfig } from '../layout_config_context';
 import type { EmotionFn } from '../types';
@@ -58,7 +58,11 @@ export const LayoutSecondary = ({ children }: { children: ReactNode }) => {
   const { appearance } = useLayoutConfig();
 
   return (
-    <div css={root(appearance)} data-test-subj="kbnChromeLayoutSecondary">
+    <div
+      id={APP_SECONDARY_SCROLL_CONTAINER_ID}
+      css={root(appearance)}
+      data-test-subj="kbnChromeLayoutSecondary"
+    >
       {children}
     </div>
   );

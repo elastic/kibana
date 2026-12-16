@@ -28,7 +28,7 @@ import type { DocLinksStart } from '@kbn/core-doc-links-browser';
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-browser';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
 import type { RenderingService as IRenderingService } from '@kbn/core-rendering-browser';
-import type { LayoutService } from '@kbn/core-chrome-layout';
+import { APP_SECONDARY_SCROLL_CONTAINER_ID, type LayoutService } from '@kbn/core-chrome-layout';
 import { GridLayout } from '@kbn/core-chrome-layout/layouts/grid';
 import { GlobalRedirectAppLink } from '@kbn/global-redirect-app-links';
 import type { CoreEnv } from '@kbn/core-base-browser-internal';
@@ -116,7 +116,7 @@ export class RenderingService implements IRenderingService {
     }
   }
 
-  private createContextWrapper(chromeOverride?: InternalChromeStart) {
+  private createContextWrapper(chromeOverride?: InternalChromeStart, flyoutContainer?: string) {
     const deps$ = this.contextDeps;
     return React.memo<{ children: React.ReactNode }>(({ children }) => {
       /**
@@ -141,6 +141,7 @@ export class RenderingService implements IRenderingService {
           authc={deps.authc}
           coreEnv={deps.coreEnv}
           chrome={chromeOverride ?? deps.chrome}
+          flyoutContainer={flyoutContainer}
         >
           {children}
         </KibanaRenderContextProvider>
@@ -160,11 +161,15 @@ export class RenderingService implements IRenderingService {
   }
 
   /**
-   * Returns a RenderingService whose `addContext` binds the provided Chrome instance.
+   * Returns a RenderingService whose `addContext` binds the provided Chrome instance
+   * and scopes EUI flyouts to the secondary panel container.
    * @internal
    */
   public createWithChrome(chrome: InternalChromeStart): IRenderingService {
-    const PanelContextWrapper = this.createContextWrapper(chrome);
+    const PanelContextWrapper = this.createContextWrapper(
+      chrome,
+      `#${APP_SECONDARY_SCROLL_CONTAINER_ID}`
+    );
     return {
       addContext: (element: React.ReactNode) => (
         <PanelContextWrapper>{element}</PanelContextWrapper>
