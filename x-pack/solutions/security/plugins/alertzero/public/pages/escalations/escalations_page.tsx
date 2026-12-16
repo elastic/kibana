@@ -55,7 +55,7 @@ export const EscalationsPage: React.FC = () => {
   const { manageEscalations: canManage, canAccessAgentBuilder } =
     useAlertZeroInvestigationsCapabilities();
 
-  // Clicking a row navigates to Agent Builder with the conversation details flyout open.
+  // Clicking a row opens the Agent Builder sidebar on that conversation.
   // getChatHref is also forwarded so cards render as real links (Cmd-click, URL on hover).
   const { getChatHref, openChat } = useOpenInChat();
 
