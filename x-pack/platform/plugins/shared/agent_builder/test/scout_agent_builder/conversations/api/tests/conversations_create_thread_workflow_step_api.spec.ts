@@ -59,6 +59,7 @@ apiTest.describe(
 
     const runId = Date.now();
     const workflowIds: string[] = [];
+    const privateConversationIds: string[] = [];
 
     apiTest.beforeAll(async ({ asAdmin, kbnClient, log }) => {
       llmProxy = await createLlmProxy(log);
@@ -74,7 +75,6 @@ apiTest.describe(
         body: {
           input: 'What is wrong with host-1?',
           connector_id: connectorId,
-          // The workflow step does not run as the owner's user profile, so it cannot see a private conversation.
           access_control: { access_mode: ConversationAccessControlMode.Public },
         },
         responseType: 'json',
@@ -93,9 +93,11 @@ apiTest.describe(
         });
       }
 
-      // Deleting the parent deletes its threads with it.
-      if (parentConversationId) {
-        await asAdmin.delete(CONVERSATION_PATH(parentConversationId), { responseType: 'json' });
+      // Deleting a parent deletes its threads with it.
+      for (const conversationId of [parentConversationId, ...privateConversationIds]) {
+        if (conversationId) {
+          await asAdmin.delete(CONVERSATION_PATH(conversationId), { responseType: 'json' });
+        }
       }
 
       llmProxy?.close();
@@ -174,6 +176,39 @@ apiTest.describe(
       expect(lastStartableEvent).toBeDefined();
       expect(threadCreated?.data.cut_event_id).toBe(lastStartableEvent?.id);
     });
+
+    apiTest(
+      'creates a thread of a private conversation of the user running the workflow',
+      async ({ asAdmin }) => {
+        apiTest.setTimeout(TEST_TIMEOUT_MS);
+
+        await setupAgentDirectAnswer({
+          proxy: llmProxy,
+          title: 'Private parent',
+          response: 'Host-2 is up',
+        });
+
+        const converse = await asAdmin.post(`${API_AGENT_BUILDER}/converse`, {
+          body: {
+            input: 'How is host-2?',
+            connector_id: connectorId,
+            access_control: { access_mode: ConversationAccessControlMode.Private },
+          },
+          responseType: 'json',
+        });
+        expect(converse, JSON.stringify(converse.body)).toHaveStatusCode(200);
+
+        const { conversation_id: privateParentId } = converse.body as { conversation_id: string };
+        privateConversationIds.push(privateParentId);
+        await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
+
+        const execution = await runCreateThreadWorkflow(asAdmin, 'private-parent', privateParentId);
+        expect(execution.status, JSON.stringify(execution)).toBe(ExecutionStatus.COMPLETED);
+
+        const output = execution.stepExecutions?.find(({ stepId }) => stepId === STEP_NAME)?.output;
+        expect(typeof output?.thread_id).toBe('string');
+      }
+    );
 
     apiTest('fails when the parent is itself a thread', async ({ asAdmin }) => {
       apiTest.setTimeout(TEST_TIMEOUT_MS);
