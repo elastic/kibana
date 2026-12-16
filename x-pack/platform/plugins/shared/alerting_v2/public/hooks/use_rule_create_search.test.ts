@@ -12,7 +12,6 @@ import { useRuleCreateSearch } from './use_rule_create_search';
 import type { ClassicSearchSectionHandlers } from './use_classic_search_section';
 import type { TemplatesSearchSectionHandlers } from './use_templates_search_section';
 
-let mockUnifiedRuleCreationEnabled = true;
 let mockAgentBuilderAvailable = true;
 let mockCanWriteRules = true;
 let mockExperimentalFeaturesEnabled = true;
@@ -40,9 +39,6 @@ jest.mock('@kbn/core-di-browser', () => ({
   useService: () => ({
     canWrite: (feature: string) => (feature === 'rules' ? mockCanWriteRules : false),
   }),
-}));
-jest.mock('./use_unified_rule_creation_enabled', () => ({
-  useUnifiedRuleCreationEnabled: () => mockUnifiedRuleCreationEnabled,
 }));
 jest.mock('./use_are_agent_builder_skills_available', () => ({
   useAreAgentBuilderSkillsAvailable: () => mockAgentBuilderAvailable,
@@ -80,7 +76,6 @@ describe('useRuleCreateSearch', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUnifiedRuleCreationEnabled = true;
     mockAgentBuilderAvailable = true;
     mockCanWriteRules = true;
     mockExperimentalFeaturesEnabled = true;
@@ -88,26 +83,18 @@ describe('useRuleCreateSearch', () => {
     mockUseClassicSearchSection.mockReturnValue(mockClassicSection);
   });
 
-  it('returns undefined while the unified rule creation flag is off', () => {
-    mockUnifiedRuleCreationEnabled = false;
-
-    const { result } = renderHook(() => useRuleCreateSearch(defaultOptions));
-
-    expect(result.current).toBeUndefined();
-  });
-
   it('filters the universal section as the query changes and triggers the selected handler', () => {
     const { result } = renderHook(() => useRuleCreateSearch(defaultOptions));
 
-    expect(result.current?.sections.universal?.items).toEqual([]);
+    expect(result.current.sections.universal?.items).toEqual([]);
 
     act(() => {
-      result.current?.onQueryChange('threshol');
+      result.current.onQueryChange('threshol');
     });
 
-    expect(result.current?.sections.universal?.items.map((item) => item.id)).toEqual(['threshold']);
+    expect(result.current.sections.universal?.items.map((item) => item.id)).toEqual(['threshold']);
 
-    result.current?.sections.universal?.items[0].onSelect();
+    result.current.sections.universal?.items[0].onSelect();
     expect(onCreateThresholdRule).toHaveBeenCalledTimes(1);
   });
 
@@ -115,10 +102,10 @@ describe('useRuleCreateSearch', () => {
     const { result } = renderHook(() => useRuleCreateSearch(defaultOptions));
 
     expect(mockUseTemplatesSearchSection).toHaveBeenLastCalledWith('', { onSelectTemplate });
-    expect(result.current?.sections['universal.templates']).toBe(mockTemplatesSection);
+    expect(result.current.sections['universal.templates']).toBe(mockTemplatesSection);
 
     act(() => {
-      result.current?.onQueryChange('cpu');
+      result.current.onQueryChange('cpu');
     });
 
     expect(mockUseTemplatesSearchSection).toHaveBeenLastCalledWith('cpu', { onSelectTemplate });
@@ -128,10 +115,10 @@ describe('useRuleCreateSearch', () => {
     const { result } = renderHook(() => useRuleCreateSearch(defaultOptions));
 
     expect(mockUseClassicSearchSection).toHaveBeenLastCalledWith('', { onClose });
-    expect(result.current?.sections.classic).toBe(mockClassicSection);
+    expect(result.current.sections.classic).toBe(mockClassicSection);
 
     act(() => {
-      result.current?.onQueryChange('threshol');
+      result.current.onQueryChange('threshol');
     });
 
     expect(mockUseClassicSearchSection).toHaveBeenLastCalledWith('threshol', { onClose });
@@ -139,17 +126,17 @@ describe('useRuleCreateSearch', () => {
 
   it('keeps onQueryChange stable across renders so the search does not re-report the query', () => {
     const { result, rerender } = renderHook(() => useRuleCreateSearch(defaultOptions));
-    const firstOnQueryChange = result.current?.onQueryChange;
+    const firstOnQueryChange = result.current.onQueryChange;
 
     rerender();
 
-    expect(result.current?.onQueryChange).toBe(firstOnQueryChange);
+    expect(result.current.onQueryChange).toBe(firstOnQueryChange);
   });
 
   it('closes the flyout and opens the side chat with the request in the prompt on send', () => {
     const { result } = renderHook(() => useRuleCreateSearch(defaultOptions));
 
-    result.current?.onSendToAgent?.('alert on cpu');
+    result.current.onSendToAgent?.('alert on cpu');
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mockOpenAgentBuilderChat).toHaveBeenCalledWith(
@@ -163,6 +150,6 @@ describe('useRuleCreateSearch', () => {
     const { result } = renderHook(() => useRuleCreateSearch(defaultOptions));
 
     expect(result.current).toBeDefined();
-    expect(result.current?.onSendToAgent).toBeUndefined();
+    expect(result.current.onSendToAgent).toBeUndefined();
   });
 });

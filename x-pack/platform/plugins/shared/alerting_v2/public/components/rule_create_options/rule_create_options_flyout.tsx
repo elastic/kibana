@@ -25,6 +25,7 @@ import {
   useEuiFlyoutReregister,
 } from '@kbn/alerting-v2-rule-form';
 import { i18n } from '@kbn/i18n';
+import { useUnifiedRuleCreationEnabled } from '../../hooks/use_unified_rule_creation_enabled';
 import { RuleCreateOptionsPanel, type LegacyRuleTypeItem } from './rule_create_options_panel';
 import { RuleCreateSearchContainer } from './rule_create_search_container';
 
@@ -62,8 +63,8 @@ export interface RuleCreateOptionsFlyoutProps {
    */
   retainOnCascade?: boolean;
   /**
-   * Shows the create rule search above the options. Omit to render the options only.
-   * Nothing is shown while the unified rule creation flag is off.
+   * Shows the create rule search with the builder shortcuts, instead of the option cards, when the
+   * unified rule creation flag is on. Omit to render the option cards only.
    */
   showSearch?: boolean;
 }
@@ -81,6 +82,7 @@ export const RuleCreateOptionsFlyout = ({
   showSearch = false,
 }: RuleCreateOptionsFlyoutProps) => {
   const isStacked = historyKey !== undefined;
+  const isUnifiedRuleCreationEnabled = useUnifiedRuleCreationEnabled();
   const { flyoutKey, reregister } = useEuiFlyoutReregister();
 
   const onCreateThresholdRule = useMemo(
@@ -166,7 +168,7 @@ export const RuleCreateOptionsFlyout = ({
         </EuiFlexGroup>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {showSearch ? (
+        {showSearch && isUnifiedRuleCreationEnabled ? (
           <RuleCreateSearchContainer
             onClose={onClose}
             onCreateEsqlRule={onCreateEsqlRule}
@@ -174,15 +176,16 @@ export const RuleCreateOptionsFlyout = ({
             onBuildSequence={onBuildSequence}
             onSelectTemplate={onSelectTemplate}
           />
-        ) : null}
-        <RuleCreateOptionsPanel
-          layout="vertical"
-          onCreateEsqlRule={onCreateEsqlRule}
-          onCreateWithAgent={onCreateWithAgent}
-          onCreateBuilderRule={onCreateBuilderRule}
-          onBuildSequence={onBuildSequence}
-          legacyRuleTypes={legacyRuleTypes}
-        />
+        ) : (
+          <RuleCreateOptionsPanel
+            layout="vertical"
+            onCreateEsqlRule={onCreateEsqlRule}
+            onCreateWithAgent={onCreateWithAgent}
+            onCreateBuilderRule={onCreateBuilderRule}
+            onBuildSequence={onBuildSequence}
+            legacyRuleTypes={legacyRuleTypes}
+          />
+        )}
       </EuiFlyoutBody>
     </EuiFlyout>
   );

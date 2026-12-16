@@ -743,7 +743,7 @@ describe('RulesListPage', () => {
     expect(screen.queryByTestId('ruleCreateSearchInput')).not.toBeInTheDocument();
   });
 
-  it('shows the create rule search above the options when unified rule creation is enabled', async () => {
+  it('shows the create rule search with the builder shortcuts instead of the option cards when unified rule creation is enabled', async () => {
     mockUnifiedRuleCreationEnabled = true;
     renderPage();
     await waitFor(() => expect(screen.getByTestId('createRuleButton')).toBeInTheDocument());
@@ -751,7 +751,10 @@ describe('RulesListPage', () => {
     fireEvent.click(screen.getByTestId('createRuleButton'));
 
     expect(screen.getByTestId('ruleCreateSearchInput')).toBeInTheDocument();
-    expect(screen.getByText('ES|QL rule')).toBeInTheDocument();
+    expect(screen.getByTestId('ruleCreateShortcutThreshold')).toBeInTheDocument();
+    expect(screen.getByTestId('ruleCreateShortcutEsql')).toBeInTheDocument();
+    expect(screen.queryByTestId('createWithAgentCard')).not.toBeInTheDocument();
+    expect(screen.queryByText('ES|QL rule')).not.toBeInTheDocument();
   });
 
   it('sends the typed text to a new side chat conversation and closes the flyout', async () => {

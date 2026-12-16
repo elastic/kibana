@@ -15,7 +15,6 @@ import {
   useTemplatesSearchSection,
   type TemplatesSearchSectionHandlers,
 } from './use_templates_search_section';
-import { useUnifiedRuleCreationEnabled } from './use_unified_rule_creation_enabled';
 import {
   useUniversalSearchSection,
   type UniversalSearchSectionHandlers,
@@ -30,8 +29,8 @@ export interface UseRuleCreateSearchOptions extends TemplatesSearchSectionHandle
 }
 
 /**
- * Props for the create rule search, or `undefined` while the unified rule creation flag is off.
- * Without Agent Builder access the search cannot send to the agent.
+ * Props for the create rule search. Without Agent Builder access the search cannot send to the
+ * agent.
  */
 export const useRuleCreateSearch = ({
   onClose,
@@ -39,8 +38,7 @@ export const useRuleCreateSearch = ({
   onCreateThresholdRule,
   onBuildSequence,
   onSelectTemplate,
-}: UseRuleCreateSearchOptions): RuleCreateSearchProps | undefined => {
-  const isUnifiedRuleCreationEnabled = useUnifiedRuleCreationEnabled();
+}: UseRuleCreateSearchOptions): RuleCreateSearchProps => {
   const areAgentBuilderSkillsAvailable = useAreAgentBuilderSkillsAvailable();
   const openAgentBuilderChat = useOpenAgentBuilderChat();
   const [query, setQuery] = useState('');
@@ -66,10 +64,6 @@ export const useRuleCreateSearch = ({
     }),
     [classicSection, templatesSection, universalSection]
   );
-
-  if (!isUnifiedRuleCreationEnabled) {
-    return undefined;
-  }
 
   return {
     sections,

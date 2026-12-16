@@ -44,7 +44,19 @@ jest.mock('../../hooks/use_are_agent_builder_skills_available', () => ({
   useAgentBuilderSkillsRequirements: () => mockAgentBuilderSkillsRequirements,
 }));
 
-let mockRuleCreateSearch: RuleCreateSearchProps | undefined;
+let mockCanWrite = true;
+let mockUnifiedRuleCreationEnabled = true;
+
+jest.mock('../../hooks/use_unified_rule_creation_enabled', () => ({
+  useUnifiedRuleCreationEnabled: () => mockUnifiedRuleCreationEnabled,
+}));
+
+jest.mock('@kbn/core-di-browser', () => ({
+  ...jest.requireActual('@kbn/core-di-browser'),
+  useService: () => ({ canWrite: () => mockCanWrite }),
+}));
+
+let mockRuleCreateSearch: RuleCreateSearchProps = { sections: {}, onQueryChange: jest.fn() };
 const mockUseRuleCreateSearch = jest.fn(
   (_options: UseRuleCreateSearchOptions) => mockRuleCreateSearch
 );
@@ -79,6 +91,8 @@ describe('RuleCreateOptionsFlyout', () => {
   beforeEach(() => {
     latestFlyoutOnClose = undefined;
     jest.clearAllMocks();
+    mockCanWrite = true;
+    mockUnifiedRuleCreationEnabled = true;
     mockAreAgentBuilderSkillsAvailable = true;
     mockAgentBuilderSkillsRequirements = {
       hasAgentBuilderCapability: true,
@@ -128,13 +142,44 @@ describe('RuleCreateOptionsFlyout', () => {
       mockRuleCreateSearch = { sections: {}, onQueryChange: jest.fn() };
     });
 
-    it('renders the search above the options', () => {
+    it('renders the search above the builder shortcuts', () => {
       renderFlyoutWithSearch();
 
       const searchInput = screen.getByTestId('ruleCreateSearchInput');
-      expect(searchInput.compareDocumentPosition(screen.getByText('ES|QL rule'))).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING
-      );
+      expect(
+        searchInput.compareDocumentPosition(screen.getByTestId('ruleCreateSearchOptionsPanel'))
+      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('replaces the option cards, including the AI Agent card, with the builder shortcuts', () => {
+      renderFlyoutWithSearch();
+
+      expect(screen.getByTestId('ruleCreateShortcutThreshold')).toBeInTheDocument();
+      expect(screen.getByTestId('ruleCreateShortcutSequence')).toBeInTheDocument();
+      expect(screen.getByTestId('ruleCreateShortcutEsql')).toBeInTheDocument();
+      expect(screen.queryByTestId('createWithAgentCard')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('createEsqlRuleCard')).not.toBeInTheDocument();
+    });
+
+    it('runs the flyout handlers from the shortcuts', () => {
+      renderFlyoutWithSearch();
+
+      fireEvent.click(screen.getByTestId('ruleCreateShortcutThreshold'));
+      fireEvent.click(screen.getByTestId('ruleCreateShortcutSequence'));
+      fireEvent.click(screen.getByTestId('ruleCreateShortcutEsql'));
+
+      expect(onCreateBuilderRule).toHaveBeenCalledWith('threshold');
+      expect(onBuildSequence).toHaveBeenCalledTimes(1);
+      expect(onCreateEsqlRule).toHaveBeenCalledTimes(1);
+    });
+
+    it('hides the shortcuts without write privilege', () => {
+      mockCanWrite = false;
+
+      renderFlyoutWithSearch();
+
+      expect(screen.getByTestId('ruleCreateSearchInput')).toBeInTheDocument();
+      expect(screen.queryByTestId('ruleCreateSearchOptionsPanel')).not.toBeInTheDocument();
     });
 
     it('forwards the flyout handlers to the search', () => {
@@ -157,13 +202,15 @@ describe('RuleCreateOptionsFlyout', () => {
       expect(onCreateBuilderRule).toHaveBeenCalledWith('threshold');
     });
 
-    it('renders only the options while the search is not available', () => {
-      mockRuleCreateSearch = undefined;
+    it('renders the option cards while the unified rule creation flag is off', () => {
+      mockUnifiedRuleCreationEnabled = false;
 
       renderFlyoutWithSearch();
 
       expect(screen.queryByTestId('ruleCreateSearchInput')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ruleCreateSearchOptionsPanel')).not.toBeInTheDocument();
       expect(screen.getByText('ES|QL rule')).toBeInTheDocument();
+      expect(screen.getByTestId('createWithAgentCard')).toBeInTheDocument();
     });
   });
 
