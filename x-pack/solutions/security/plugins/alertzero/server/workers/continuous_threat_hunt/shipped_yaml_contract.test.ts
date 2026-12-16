@@ -122,6 +122,55 @@ describe('shipped Continuous Threat Hunt Worker YAML and the reportWorkerOutcome
       });
     });
 
+    describe('the matches a Hunt report counts as unlinked', () => {
+      const unlinkedGap = { reason: 'unlinked_to_report', technique_id: 'T1078.004' };
+      const unlinkedMatchesOf = (unconfirmedMatches?: number): unknown => {
+        const reported = reportOnDevModeClient(
+          reportNamed(
+            reportStepsOf(ALERTZERO_HUNT_PACKAGE_REPORT_WORKFLOW_ID),
+            'report_report_completed'
+          ),
+          {
+            inputs: {
+              coverageGaps: [unlinkedGap],
+              hasConfirmedHit: true,
+              huntStatus: 'retired_incomplete',
+              investigationConversationId: '3f1c2b4a-5d6e-5f70-8a9b-0c1d2e3f4a5b',
+              tier2_invoked: true,
+            },
+            steps: {
+              decide_and_package: {
+                output: {
+                  coverage: { skipped: [], written: [] },
+                  dismiss: false,
+                  mintSuppression: 'none',
+                  proposals: [],
+                  status: 'packaged',
+                  ...(unconfirmedMatches === undefined ? {} : { unconfirmedMatches }),
+                },
+              },
+            },
+            variables: {
+              dismiss_close_failed: false,
+              dispatch_failed_count: 0,
+              package_status: 'success',
+            },
+          },
+          SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID
+        );
+        return reported?.payload.unlinked_matches;
+      };
+
+      it('counts the matches packaging flagged, not every unlinked gap', () => {
+        expect(unlinkedMatchesOf(2)).toBe(2);
+      });
+
+      it('counts none for a technique a confirmed finding corroborated, whose gap remains', () => {
+        expect(unlinkedMatchesOf(0)).toBe(0);
+        expect(unlinkedMatchesOf()).toBe(0);
+      });
+    });
+
     it('reports a Hunt sweep with one partial and one failed report', () => {
       expect(
         reportOnDevModeClient(

@@ -2043,7 +2043,7 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
       );
     });
 
-    it('names a confirmed hit when the run packaged one', () => {
+    it('says nothing of unlinked matches when a confirmed hit packaged and none were flagged for review', () => {
       const context = retiredContext('retired_incomplete', unlinked);
       const message = conclusion({
         steps: {
@@ -2052,9 +2052,25 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
         },
       });
 
-      expect(message).toContain('confirmed hit(s) were packaged. Every search ran, but');
-      expect(message).not.toContain('retired without a full search');
+      expect(message).toContain('### Hunt Watch run completed\n');
+      expect(message).not.toContain('could not be tied');
+      expect(message).not.toContain('nothing ties');
       expect(message).not.toContain('could not be searched');
+    });
+
+    it('keeps the unlinked wording for a confirmed hit when packaging flagged matches for review', () => {
+      const context = retiredContext('retired_incomplete', unlinked);
+      const message = conclusion({
+        steps: {
+          ...context.steps,
+          hunt: { output: { ...context.steps.hunt.output, hit: true, headline: 'Confirmed hit' } },
+          package_report: {
+            output: { status: 'packaged', summary: 'Packaged.', unconfirmed_matches: 1 },
+          },
+        },
+      });
+
+      expect(message).toContain('### Hunt Watch run completed: some matches could not be tied');
     });
 
     it('keeps the retired wording when another gap is a search that did not run', () => {

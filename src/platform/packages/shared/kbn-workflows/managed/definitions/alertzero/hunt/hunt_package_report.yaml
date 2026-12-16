@@ -438,9 +438,10 @@ steps:
         {%- endif -%}
       coverage_kis_written: "${{ steps.decide_and_package.output.coverage.written | size }}"
       coverage_kis_skipped: "${{ steps.decide_and_package.output.coverage.skipped | size }}"
-      # The hunt's matches that nothing ties to the report: they are no hit, and a run that retires
-      # the report with any of them keeps the Investigation open for their review recommendation.
-      unlinked_matches: "${{ inputs.coverageGaps | where: 'reason', 'unlinked_to_report' | size }}"
+      # The matches flagged for review: ones nothing ties to the report and no confirmed finding
+      # corroborates. They are no hit, and a run that retires the report with any of them keeps
+      # the Investigation open for their review recommendation.
+      unlinked_matches: "${{ steps.decide_and_package.output.unconfirmedMatches | default: 0 }}"
       investigation_id: "{{ inputs.investigationConversationId }}"
 
   - name: emit_result

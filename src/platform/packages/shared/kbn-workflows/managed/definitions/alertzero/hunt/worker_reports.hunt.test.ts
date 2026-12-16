@@ -568,23 +568,45 @@ describe('Continuous Threat Hunt outcome reports', () => {
       expect(renderReport(report, packagingContext(scenario))).toEqual(expected);
     });
 
-    it.each([
-      ['the packaged run', () => report],
-      [
-        'a packaging step that threw',
-        () => stepNamed(fallbackSteps, 'report_report_completed_package_failed'),
-      ],
-    ])('counts the matches nothing ties to the report for %s', (_scenario, step) => {
+    const unlinkedGaps = [
+      { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+      { reason: 'unlinked_to_report', detail: 'matched 1 row', technique_id: 'T1098.004' },
+      { reason: 'query_ungrounded', detail: 'no report value', technique_id: 'T1053.003' },
+    ];
+
+    it('counts the matches nothing ties to the report for a packaging step that threw', () => {
       const context = packagingContext({ hit: false, huntStatus: 'retired_incomplete' });
-      const coverageGaps = [
-        { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
-        { reason: 'unlinked_to_report', detail: 'matched 1 row', technique_id: 'T1098.004' },
-        { reason: 'query_ungrounded', detail: 'no report value', technique_id: 'T1053.003' },
-      ];
 
       expect(
-        renderReport(step(), { ...context, inputs: { ...Object(context.inputs), coverageGaps } })
+        renderReport(stepNamed(fallbackSteps, 'report_report_completed_package_failed'), {
+          ...context,
+          inputs: { ...Object(context.inputs), coverageGaps: unlinkedGaps },
+        })
       ).toEqual(expect.objectContaining({ unlinked_matches: 2 }));
+    });
+
+    it.each([
+      ['the matches packaging flagged for review', 2, 2],
+      ['none when every unlinked gap is on a technique a confirmed finding corroborated', 0, 0],
+      ['none when packaging reported no flagged matches', undefined, 0],
+    ])('counts %s for the packaged run', (_scenario, unconfirmedMatches, expected) => {
+      const context = packagingContext({
+        hit: true,
+        huntStatus: 'retired_incomplete',
+        packaged: {
+          coverage: { skipped: [], written: [] },
+          dismiss: false,
+          proposals: [],
+          ...(unconfirmedMatches === undefined ? {} : { unconfirmedMatches }),
+        },
+      });
+
+      expect(
+        renderReport(report, {
+          ...context,
+          inputs: { ...Object(context.inputs), coverageGaps: unlinkedGaps },
+        })
+      ).toEqual(expect.objectContaining({ unlinked_matches: expected }));
     });
 
     it('counts no unlinked match when the Worker passes no coverage gaps', () => {
