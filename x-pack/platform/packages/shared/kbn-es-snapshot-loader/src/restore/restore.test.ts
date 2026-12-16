@@ -9,6 +9,7 @@ import type { Client } from '@elastic/elasticsearch';
 import { ToolingLog } from '@kbn/tooling-log';
 import {
   filterIndicesToRestore,
+  resolveRestoreTargets,
   restoreIndices,
   waitForRestoredIndicesToBeActive,
 } from './restore';
@@ -25,9 +26,15 @@ const log = new ToolingLog({
 const createMockEsClient = ({
   healthResponse = { timed_out: false },
   restoredIndices = ['logs-a', 'logs-b'],
+  snapshotIndices = ['logs-a', 'logs-b'],
+  dataStreams = [] as string[],
+  featureStates = [] as Array<{ feature_name: string; indices: string[] }>,
 }: {
   healthResponse?: { timed_out: boolean };
   restoredIndices?: string[];
+  snapshotIndices?: string[];
+  dataStreams?: string[];
+  featureStates?: Array<{ feature_name: string; indices: string[] }>;
 } = {}): Client =>
   ({
     snapshot: {
@@ -35,7 +42,9 @@ const createMockEsClient = ({
         snapshots: [
           {
             snapshot: 'test-snapshot',
-            indices: ['logs-a', 'logs-b'],
+            indices: snapshotIndices,
+            data_streams: dataStreams,
+            feature_states: featureStates,
             start_time: '2024-01-01T00:00:00.000Z',
             end_time: '2024-01-01T01:00:00.000Z',
             state: 'SUCCESS',
@@ -117,6 +126,92 @@ describe('extractDataStreamName', () => {
   it('returns null for non-backing index formats', () => {
     expect(extractDataStreamName('.ds-incomplete')).toBeNull();
     expect(extractDataStreamName('logs-nginx-default')).toBeNull();
+  });
+});
+
+describe('resolveRestoreTargets', () => {
+  const logsBacking = [
+    '.ds-logs-nginx-default-2024.01.01-000001',
+    '.ds-logs-nginx-default-2024.01.02-000002',
+  ];
+  const metricsBacking = ['.ds-metrics-system.cpu-default-2024.01.01-000001'];
+  const snapshotIndices = [...logsBacking, ...metricsBacking, 'plain-index'];
+
+  it('restores a fully selected data stream by name', () => {
+    expect(
+      resolveRestoreTargets({
+        snapshotIndices,
+        dataStreams: ['logs-nginx-default', 'metrics-system.cpu-default'],
+        featureStateIndices: [],
+        selectedIndices: snapshotIndices,
+      })
+    ).toEqual({
+      targets: ['logs-nginx-default', 'metrics-system.cpu-default', 'plain-index'],
+      dataStreams: ['logs-nginx-default', 'metrics-system.cpu-default'],
+      partialDataStreams: [],
+    });
+  });
+
+  it('does not let a shorter data stream name claim another stream backing indices', () => {
+    const indices = ['.ds-logs-foo-2024.01.01-000001', '.ds-logs-foo.bar-2024.01.01-000001'];
+    expect(
+      resolveRestoreTargets({
+        snapshotIndices: indices,
+        dataStreams: ['logs-foo', 'logs-foo.bar'],
+        featureStateIndices: [],
+        selectedIndices: indices,
+      }).targets
+    ).toEqual(['logs-foo', 'logs-foo.bar']);
+  });
+
+  it('includes failure-store indices in the data stream restore', () => {
+    const indices = [
+      '.ds-logs-nginx-default-2024.01.01-000001',
+      '.fs-logs-nginx-default-2024.01.01-000001',
+    ];
+    expect(
+      resolveRestoreTargets({
+        snapshotIndices: indices,
+        dataStreams: ['logs-nginx-default'],
+        featureStateIndices: [],
+        selectedIndices: indices,
+      })
+    ).toEqual({
+      targets: ['logs-nginx-default'],
+      dataStreams: ['logs-nginx-default'],
+      partialDataStreams: [],
+    });
+  });
+
+  it('keeps a partial backing-index selection as standalone indices', () => {
+    expect(
+      resolveRestoreTargets({
+        snapshotIndices,
+        dataStreams: ['logs-nginx-default', 'metrics-system.cpu-default'],
+        featureStateIndices: [],
+        selectedIndices: [logsBacking[0]],
+      })
+    ).toEqual({
+      targets: [logsBacking[0]],
+      dataStreams: [],
+      partialDataStreams: ['logs-nginx-default'],
+    });
+  });
+
+  it('does not restore system data streams by name', () => {
+    const systemBacking = '.ds-ilm-history-7-2024.01.01-000001';
+    expect(
+      resolveRestoreTargets({
+        snapshotIndices: [systemBacking, ...logsBacking],
+        dataStreams: ['ilm-history-7', 'logs-nginx-default'],
+        featureStateIndices: [systemBacking],
+        selectedIndices: [systemBacking, ...logsBacking],
+      })
+    ).toEqual({
+      targets: [systemBacking, 'logs-nginx-default'],
+      dataStreams: ['logs-nginx-default'],
+      partialDataStreams: [],
+    });
   });
 });
 
@@ -236,6 +331,54 @@ describe('restoreSnapshot', () => {
     expect(restoreOrder).toBeLessThan(healthOrder);
     expect(result.success).toBe(true);
     expect(result.restoredIndices).toEqual(['logs-a', 'logs-b']);
+  });
+
+  it('restores data streams by name instead of their backing indices', async () => {
+    const backingIndices = [
+      '.ds-logs-nginx-default-2024.01.01-000001',
+      '.ds-logs-nginx-default-2024.01.02-000002',
+    ];
+    const esClient = createMockEsClient({
+      snapshotIndices: backingIndices,
+      dataStreams: ['logs-nginx-default'],
+      restoredIndices: backingIndices,
+    });
+
+    const result = await restoreSnapshot({
+      esClient,
+      log,
+      repository,
+      snapshotName: 'test-snapshot',
+    });
+
+    expect(esClient.snapshot.restore).toHaveBeenCalledWith(
+      expect.objectContaining({ indices: 'logs-nginx-default' }),
+      { requestTimeout: 5 * 60 * 1000 }
+    );
+    expect(result.success).toBe(true);
+    expect(result.restoredIndices).toEqual(['logs-nginx-default']);
+  });
+
+  it('keeps backing index names when the restore renames indices', async () => {
+    const backingIndices = ['.ds-logs-nginx-default-2024.01.01-000001'];
+    const esClient = createMockEsClient({
+      snapshotIndices: backingIndices,
+      dataStreams: ['logs-nginx-default'],
+    });
+
+    await restoreSnapshot({
+      esClient,
+      log,
+      repository,
+      snapshotName: 'test-snapshot',
+      renamePattern: '(.+)',
+      renameReplacement: 'temp-$1',
+    });
+
+    expect(esClient.snapshot.restore).toHaveBeenCalledWith(
+      expect.objectContaining({ indices: backingIndices[0] }),
+      { requestTimeout: 5 * 60 * 1000 }
+    );
   });
 
   it('preserves restore orchestration when index settings are omitted', async () => {

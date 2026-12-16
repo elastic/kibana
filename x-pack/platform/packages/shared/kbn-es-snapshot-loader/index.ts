@@ -6,11 +6,12 @@
  */
 
 export { restoreSnapshot } from './src/restore';
-export { replaySnapshot, TEMP_INDEX_PREFIX } from './src/replay';
+export { replaySnapshot, liveSnapshot, TEMP_INDEX_PREFIX } from './src/replay';
 export { createSnapshot } from './src/create';
 export {
   type RestoreConfig,
   type ReplayConfig,
+  type LiveConfig,
   type CreateConfig,
   type LoadResult,
   type CreateResult,

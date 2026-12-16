@@ -31,19 +31,28 @@ jest.mock('../src/replay', () => ({
     maxTimestamp: '2024-01-15T12:00:00.000Z',
     errors: [],
   }),
+  liveSnapshot: jest.fn().mockResolvedValue({
+    success: true,
+    snapshotName: 'snapshot',
+    restoredIndices: [],
+    reindexedIndices: [],
+    maxTimestamp: '2024-01-15T12:00:00.000Z',
+    errors: [],
+  }),
 }));
 
 import { run } from '@kbn/dev-cli-runner';
 import type { RunContext } from '@kbn/dev-cli-runner';
 import type { ToolingLog } from '@kbn/tooling-log';
 import { restoreSnapshot } from '../src/restore';
-import { replaySnapshot } from '../src/replay';
+import { liveSnapshot, replaySnapshot } from '../src/replay';
 import { runCli } from './cli';
 
 const mockClient = jest.requireMock('@elastic/elasticsearch').Client as jest.Mock;
 const mockRun = run as jest.MockedFunction<typeof run>;
 const mockRestoreSnapshot = restoreSnapshot as jest.MockedFunction<typeof restoreSnapshot>;
 const mockReplaySnapshot = replaySnapshot as jest.MockedFunction<typeof replaySnapshot>;
+const mockLiveSnapshot = liveSnapshot as jest.MockedFunction<typeof liveSnapshot>;
 
 const createLog = (): ToolingLog =>
   ({
@@ -81,6 +90,12 @@ describe('runCli', () => {
 
   const getReplayHandler = () => {
     process.argv = ['node', 'scripts/es_snapshot_loader', 'replay'];
+    runCli();
+    return mockRun.mock.calls[0][0];
+  };
+
+  const getLiveHandler = () => {
+    process.argv = ['node', 'scripts/es_snapshot_loader', 'live'];
     runCli();
     return mockRun.mock.calls[0][0];
   };
@@ -167,6 +182,50 @@ describe('runCli', () => {
     expect(mockReplaySnapshot).toHaveBeenCalledWith(
       expect.objectContaining({
         indexSettings: { a: 1, b: true, c: 'x', d: 'value=with=equals' },
+      })
+    );
+  });
+
+  it('requires patterns and a positive bucket size for live', async () => {
+    const liveHandler = getLiveHandler();
+
+    await expect(
+      liveHandler(
+        createRunContext({
+          'es-url': 'https://example.com:9200',
+          'snapshot-url': 'file:///tmp/snapshots',
+        })
+      )
+    ).rejects.toThrow('--patterns is required');
+
+    await expect(
+      liveHandler(
+        createRunContext({
+          'es-url': 'https://example.com:9200',
+          'snapshot-url': 'file:///tmp/snapshots',
+          patterns: 'logs-*',
+          'bucket-size': '0',
+        })
+      )
+    ).rejects.toThrow('--bucket-size must be a positive integer');
+  });
+
+  it('passes the live bucket size through to liveSnapshot', async () => {
+    const liveHandler = getLiveHandler();
+
+    await liveHandler(
+      createRunContext({
+        'es-url': 'https://example.com:9200',
+        'snapshot-url': 'file:///tmp/snapshots',
+        patterns: 'logs-*,metrics-*',
+        'bucket-size': '5000',
+      })
+    );
+
+    expect(mockLiveSnapshot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        patterns: ['logs-*', 'metrics-*'],
+        bucketSizeMs: 5000,
       })
     );
   });

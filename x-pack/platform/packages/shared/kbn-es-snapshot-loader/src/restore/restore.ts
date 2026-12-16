@@ -31,6 +31,82 @@ export function filterIndicesToRestore(snapshotIndices: string[], patterns: stri
   });
 }
 
+const BACKING_INDEX_SUFFIX = String.raw`-\d{4}\.\d{2}\.\d{2}-\d+$`;
+
+export interface RestoreTargets {
+  /** Index and data stream names to pass to the snapshot restore API. */
+  targets: string[];
+  /** Data streams restored by name, so Elasticsearch recreates the stream. */
+  dataStreams: string[];
+  /** Data streams whose backing indices are restored as standalone indices. */
+  partialDataStreams: string[];
+}
+
+function backingIndices(indices: string[], dataStream: string, prefix: 'ds' | 'fs'): string[] {
+  const pattern = new RegExp(`^\\.${prefix}-${escapeRegExp(dataStream)}${BACKING_INDEX_SUFFIX}`);
+  return indices.filter((index) => pattern.test(index));
+}
+
+/** Uses data stream names so Elasticsearch recreates streams instead of standalone backing indices. */
+export function resolveRestoreTargets({
+  snapshotIndices,
+  dataStreams,
+  featureStateIndices,
+  selectedIndices,
+}: {
+  snapshotIndices: string[];
+  dataStreams: string[];
+  featureStateIndices: readonly string[];
+  selectedIndices: string[];
+}): RestoreTargets {
+  const selected = new Set(selectedIndices);
+  const featureIndices = new Set(featureStateIndices);
+  const restoredDataStreams: string[] = [];
+  const partialDataStreams: string[] = [];
+  const dataStreamByBackingIndex = new Map<string, string>();
+
+  for (const dataStream of dataStreams) {
+    const primary = backingIndices(snapshotIndices, dataStream, 'ds');
+    if (primary.length === 0) {
+      continue;
+    }
+    const failure = backingIndices(snapshotIndices, dataStream, 'fs');
+    const selectedPrimary = primary.filter((index) => selected.has(index));
+    if (selectedPrimary.length === 0) {
+      continue;
+    }
+
+    const isSystem = [...primary, ...failure].some((index) => featureIndices.has(index));
+    if (!isSystem && selectedPrimary.length === primary.length) {
+      restoredDataStreams.push(dataStream);
+      for (const index of [...primary, ...failure]) {
+        dataStreamByBackingIndex.set(index, dataStream);
+      }
+      continue;
+    }
+
+    if (!isSystem) {
+      partialDataStreams.push(dataStream);
+    }
+  }
+
+  const targets: string[] = [];
+  const emitted = new Set<string>();
+  for (const index of selectedIndices) {
+    const dataStream = dataStreamByBackingIndex.get(index);
+    if (dataStream) {
+      if (!emitted.has(dataStream)) {
+        targets.push(dataStream);
+        emitted.add(dataStream);
+      }
+      continue;
+    }
+    targets.push(index);
+  }
+
+  return { targets, dataStreams: restoredDataStreams, partialDataStreams };
+}
+
 export async function restoreIndices({
   esClient,
   log,

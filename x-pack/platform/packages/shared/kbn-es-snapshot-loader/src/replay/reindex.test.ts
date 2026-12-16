@@ -65,7 +65,13 @@ describe('createTimestampPipeline', () => {
 
     const nowMs = Date.parse('2024-01-15T13:00:00.000Z');
 
-    await createTimestampPipeline({ esClient, log, pipelineName, maxTimestamp, nowMs });
+    await createTimestampPipeline({
+      esClient,
+      log,
+      pipelineName,
+      anchorTimestamp: maxTimestamp,
+      nowMs,
+    });
 
     expect(esClient.ingest.putPipeline).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -73,7 +79,7 @@ describe('createTimestampPipeline', () => {
         processors: expect.arrayContaining([
           expect.objectContaining({
             script: expect.objectContaining({
-              params: { max_timestamp: maxTimestamp, now_ms: nowMs },
+              params: { anchor_timestamp: maxTimestamp, now_ms: nowMs },
             }),
           }),
         ]),
@@ -165,7 +171,9 @@ describe('reindexAllIndices', () => {
 describe('getMaxTimestampFromData', () => {
   it('returns max timestamp from ES|QL query result', async () => {
     const maxTimestamp = '2024-01-15T12:00:00.000Z';
-    const esClient = createMockEsClient({ values: [[maxTimestamp]] });
+    const esClient = createMockEsClient({
+      values: [['2024-01-15T10:00:00.000Z', maxTimestamp]],
+    });
 
     const result = await getMaxTimestampFromData({
       esClient,
@@ -174,6 +182,9 @@ describe('getMaxTimestampFromData', () => {
     });
 
     expect(result).toBe(maxTimestamp);
+    expect(esClient.esql.query).toHaveBeenCalledWith({
+      query: expect.stringContaining('MIN'),
+    });
     expect(esClient.esql.query).toHaveBeenCalledWith({
       query: expect.stringContaining('snapshot-loader-temp-logs-1,snapshot-loader-temp-logs-2'),
     });
@@ -206,7 +217,10 @@ describe('replaySnapshot', () => {
         failures: [],
       }),
       esql: {
-        query: jest.fn().mockResolvedValue({ columns: [], values: [['2024-01-15T12:00:00.000Z']] }),
+        query: jest.fn().mockResolvedValue({
+          columns: [],
+          values: [['2024-01-15T11:00:00.000Z', '2024-01-15T12:00:00.000Z']],
+        }),
       },
       snapshot: {
         get: jest.fn().mockResolvedValue({
@@ -234,11 +248,21 @@ describe('replaySnapshot', () => {
         delete: jest.fn().mockResolvedValue({}),
         getDataStream: jest
           .fn()
-          .mockResolvedValue({ data_streams: [{ name: 'logs-app-default' }] }),
+          .mockRejectedValue(
+            Object.assign(new Error('index_not_found_exception'), { meta: { statusCode: 404 } })
+          ),
+        simulateIndexTemplate: jest.fn().mockResolvedValue({
+          template: { settings: { index: { mode: 'logsdb' } } },
+        }),
+        getIndexTemplate: jest.fn().mockResolvedValue({ index_templates: [] }),
+        putIndexTemplate: jest.fn().mockResolvedValue({ acknowledged: true }),
+        deleteIndexTemplate: jest.fn().mockResolvedValue({ acknowledged: true }),
         createDataStream: jest.fn().mockResolvedValue({ acknowledged: true }),
         getMapping: jest.fn().mockResolvedValue({}),
         putMapping: jest.fn().mockResolvedValue({ acknowledged: true }),
+        putSettings: jest.fn().mockResolvedValue({ acknowledged: true }),
       },
+      search: jest.fn().mockResolvedValue({ aggregations: { min_ts: { value: null } } }),
     }) as unknown as Client;
 
   const mockRepo = {
@@ -394,6 +418,50 @@ describe('replaySnapshot', () => {
       },
     });
     expect(result.success).toBe(true);
+    expect(esClient.indices.putSettings).not.toHaveBeenCalled();
+  });
+
+  it('raises look_back_time on a time series destination before reindexing', async () => {
+    const esClient = createFullMockEsClient();
+    (esClient.indices.simulateIndexTemplate as jest.Mock).mockResolvedValue({
+      template: { settings: { index: { mode: 'time_series' } } },
+    });
+    (esClient.indices.getIndexTemplate as jest.Mock).mockResolvedValue({
+      index_templates: [
+        {
+          name: 'logs@template',
+          index_template: {
+            index_patterns: ['logs-*'],
+            priority: 100,
+            composed_of: [],
+            data_stream: {},
+            template: { settings: { index: { mode: 'time_series' } } },
+          },
+        },
+      ],
+    });
+    (esClient.search as jest.Mock).mockResolvedValue({
+      aggregations: { min_ts: { value: Date.parse('2024-01-15T10:00:00.000Z') } },
+    });
+
+    await replaySnapshot({
+      esClient,
+      log,
+      repository: mockRepo,
+      snapshotName: 'test-snap',
+      patterns: ['logs-*'],
+    });
+
+    expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index_patterns: ['logs-app-default'],
+        template: { settings: { index: { mode: 'time_series', look_back_time: '7d' } } },
+      })
+    );
+    const templateOrder = (esClient.indices.putIndexTemplate as jest.Mock).mock
+      .invocationCallOrder[0];
+    const reindexOrder = (esClient.reindex as jest.Mock).mock.invocationCallOrder[0];
+    expect(templateOrder).toBeLessThan(reindexOrder);
   });
 
   it('still reindexes when metric mappings cannot be copied', async () => {
