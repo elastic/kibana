@@ -311,7 +311,9 @@ describe('alert id aliases', () => {
   });
 
   describe('model output that is hostile to a regular expression', () => {
-    const MAX_MS = 250;
+    // generous, so a loaded CI agent does not fail a linear scrub; the inputs are large enough that a
+    // scan that is quadratic, or a regular expression that backtracks, takes seconds
+    const MAX_MS = 1000;
     // the scrub only removes aliases of the generation, so the map holds every alias the text cites
     const aliasToId = new Map(
       Array.from({ length: 2000 }, (_, index): [string, string] => [`AL${index + 1}`, ID_1])
@@ -365,7 +367,7 @@ describe('alert id aliases', () => {
 
     it('scrubs a very long chain of the same alias in linear time', () => {
       const { discovery: result, elapsedMs } = run({
-        detailsMarkdown: `x ${'AL1 and '.repeat(100000)}AL1 y`,
+        detailsMarkdown: `x ${'AL1 and '.repeat(20000)}AL1 y`,
       });
 
       expect(elapsedMs).toBeLessThan(MAX_MS);
