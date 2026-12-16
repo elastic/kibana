@@ -349,7 +349,7 @@ export const ConvertToEsqlModal: React.FunctionComponent<{
           <EuiIcon type="warning" color={euiTheme.colors.textWarning} aria-hidden />
           <EuiText size="s" color="subdued">
             <FormattedMessage
-              id="xpack.lens.config.queryModeWarningDescription"
+              id="xpack.lens.config.queryModeWarningFooter"
               defaultMessage="Once you save this visualization, <strong>it can't be converted back.</strong>"
               values={{ strong: (chunks) => <strong>{chunks}</strong> }}
             />
