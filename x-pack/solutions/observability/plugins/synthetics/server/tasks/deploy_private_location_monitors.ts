@@ -410,7 +410,6 @@ export class DeployPrivateLocationMonitors {
 
     return {
       ...this.mixParamsWithMonitors(monitors, paramsBySpace, { modifiedParamKeys }),
-      paramsBySpace,
       maintenanceWindows,
     };
   }

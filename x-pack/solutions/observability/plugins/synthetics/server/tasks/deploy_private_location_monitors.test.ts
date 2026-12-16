@@ -80,7 +80,6 @@ describe('DeployPrivateLocationMonitors.getAllMonitorConfigs', () => {
 
     // verify returned structure contains expected keys
     expect(res).toHaveProperty('configsBySpaces');
-    expect(res).toHaveProperty('paramsBySpace');
     expect(res).toHaveProperty('maintenanceWindows');
   });
 });
@@ -161,7 +160,6 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
       jest.spyOn(deployer, 'getAllMonitorConfigs').mockResolvedValue({
         configsBySpaces: { space1: [{ config: { id: 'm1' }, globalParams: {} }] },
         monitorSpaceIds: new Set(['space1']),
-        paramsBySpace: {},
         maintenanceWindows: [],
       } as any);
 
@@ -181,7 +179,6 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
       jest.spyOn(deployer, 'getAllMonitorConfigs').mockResolvedValue({
         configsBySpaces: { space1: [{ config: { id: 'm1' }, globalParams: {} }] },
         monitorSpaceIds: new Set(['space1']),
-        paramsBySpace: {},
         maintenanceWindows: [],
       } as any);
 
@@ -404,7 +401,6 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
       jest.spyOn(deployer, 'getAllMonitorConfigs').mockResolvedValue({
         configsBySpaces: { space1: [{ config: { id: 'm1' }, globalParams: {} }] },
         monitorSpaceIds: new Set(['space1']),
-        paramsBySpace: {},
         maintenanceWindows: [],
       } as any);
 

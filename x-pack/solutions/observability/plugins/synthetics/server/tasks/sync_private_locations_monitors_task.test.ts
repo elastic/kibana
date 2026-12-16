@@ -1045,7 +1045,6 @@ describe('SyncPrivateLocationMonitorsTask', () => {
           ],
         },
         monitorSpaceIds: new Set(['space1']),
-        paramsBySpace: { space1: { global: 'param' } },
         maintenanceWindows: [],
       } as any);
 
@@ -1076,7 +1075,6 @@ describe('SyncPrivateLocationMonitorsTask', () => {
           space1: [{ config: { id: 'm1', locations: [] }, globalParams: {} }],
         },
         spaceIds: new Set(['space1']),
-        paramsBySpace: {},
         maintenanceWindows: [],
       } as any);
 
