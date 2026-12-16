@@ -45,9 +45,8 @@ export const KNOWN_FAILURES_SETTINGS = {
    */
   counted_minutes: 6,
   /**
-   * Fewest newest minutes a tick judges, ending at the series' newest stored minute: the tick's
-   * five minutes and two before them, so a minute stored after the previous tick read the series is
-   * judged once.
+   * Fewest newest minutes a tick judges, ending at the series' newest stored minute. A tick also
+   * judges from the previous tick's window, whichever starts first.
    */
   newest_minutes: 7,
   /** Minutes before the newest ones that give the knowledge indicator's normal level. */

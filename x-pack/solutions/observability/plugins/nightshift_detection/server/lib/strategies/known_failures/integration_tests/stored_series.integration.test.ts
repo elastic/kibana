@@ -162,12 +162,13 @@ describe('stored Known failures series', () => {
 
     const {
       newest_minutes: newest,
+      rule_every_minutes: every,
       baseline_minutes: baselineMinutes,
       recent_minutes: recent,
       earlier_minutes: earlier,
       baseline: { mad_k: madK, min_delta: minDelta, trim_factor: trimFactor },
     } = KNOWN_FAILURES_SETTINGS;
-    const newestStart = END - newest * MINUTE_MS;
+    const newestStart = Math.min(END - newest * MINUTE_MS, WINDOW_FROM - every * MINUTE_MS);
     const inBaseline = `minute >= ${newestStart - baselineMinutes * MINUTE_MS} AND minute < ${newestStart}`;
     const { columns, values } = await esClient.esql.query({
       query: [
@@ -193,7 +194,7 @@ describe('stored Known failures series', () => {
     );
 
     expect(measured).toEqual({
-      minutes: COUNTS.slice(-newest).map((count, index) => ({
+      minutes: COUNTS.slice(-(END - newestStart) / MINUTE_MS).map((count, index) => ({
         minute: newestStart + index * MINUTE_MS,
         count,
       })),
