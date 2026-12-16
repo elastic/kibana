@@ -24,13 +24,13 @@ describe('endpoint route errorHandler', () => {
   });
 
   it('should return 404 with the route error code for an agent outside the space', () => {
-    errorHandler(logger, res, new EndpointAgentNotInSpaceError('Agent 123 not found'));
+    const error = new EndpointAgentNotInSpaceError('Agent 123 not found');
+    errorHandler(logger, res, error);
 
-    expect(res.notFound).toHaveBeenCalledWith({
-      body: {
-        message: 'Agent 123 not found',
-        attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE },
-      },
+    expect(res.notFound).toHaveBeenCalledWith({ body: error });
+    expect(error).toMatchObject({
+      message: 'Agent 123 not found',
+      attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE },
     });
   });
 

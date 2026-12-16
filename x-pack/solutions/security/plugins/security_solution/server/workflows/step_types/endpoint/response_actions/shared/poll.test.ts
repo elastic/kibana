@@ -10,7 +10,6 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import { pollResponseAction } from './poll';
 import { dispatchResponseAction } from './dispatch';
-import { UNSUPPORTED_AGENT_CAPABILITY_RULE } from './errors';
 import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
 
 const state = {
@@ -125,8 +124,8 @@ describe('result fields mapper that throws', () => {
   });
 });
 
-describe('dispatch error rules seam', () => {
-  it('should forward rules after the history probe and make exactly one POST', async () => {
+describe('dispatch capability rejection', () => {
+  it('should reject after the history probe and make exactly one POST', async () => {
     callKibanaApi.mockResolvedValueOnce(reply({})).mockRejectedValueOnce(
       new KibanaApiCallError({
         status: 400,
@@ -147,7 +146,6 @@ describe('dispatch error rules seam', () => {
             waitMs: 1000,
             body: { endpoint_ids: ['a'], agent_type: 'endpoint', parameters: { pid: 42 } },
           },
-          errorRules: [UNSUPPORTED_AGENT_CAPABILITY_RULE],
         }
       )
     ).toMatchObject({

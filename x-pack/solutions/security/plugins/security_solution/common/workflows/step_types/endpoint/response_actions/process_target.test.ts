@@ -6,7 +6,9 @@
  */
 
 import { z } from '@kbn/zod/v4';
+import { KillProcessRouteRequestSchema } from '../../../../api/endpoint/actions/response_actions/kill_process/kill_process';
 import {
+  PROCESS_ENTITY_ID_MAX_LENGTH,
   PROCESS_TARGET_EXACTLY_ONE_MESSAGE,
   buildProcessTargetInputShape,
   buildProcessResultFieldsShape,
@@ -17,6 +19,19 @@ import {
 const schema = z.object(buildProcessTargetInputShape()).superRefine(refineExactlyOneProcessTarget);
 
 describe('process target', () => {
+  it('keeps the entity_id limit equal to the kill-process route limit', () => {
+    const body = (length: number) => ({
+      endpoint_ids: ['a'],
+      parameters: { entity_id: 'e'.repeat(length) },
+    });
+    expect(() =>
+      KillProcessRouteRequestSchema.body.validate(body(PROCESS_ENTITY_ID_MAX_LENGTH))
+    ).not.toThrow();
+    expect(() =>
+      KillProcessRouteRequestSchema.body.validate(body(PROCESS_ENTITY_ID_MAX_LENGTH + 1))
+    ).toThrow();
+  });
+
   it('describes the exactly-one rule within the Agent Builder limit', () => {
     Object.values(buildProcessTargetInputShape()).forEach(({ description }) => {
       expect(description).toContain('exactly one of pid or entity_id');
@@ -26,7 +41,7 @@ describe('process target', () => {
 
   it.each([{}, { pid: 12, entity_id: 'abc' }])('rejects zero or two targets: %j', (input) => {
     expect(schema.safeParse(input).error?.issues).toEqual([
-      expect.objectContaining({ path: [], message: PROCESS_TARGET_EXACTLY_ONE_MESSAGE }),
+      expect.objectContaining({ path: ['pid'], message: PROCESS_TARGET_EXACTLY_ONE_MESSAGE }),
     ]);
   });
 

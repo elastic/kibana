@@ -36,7 +36,8 @@ describe('kill process step', () => {
   let definition: ReturnType<typeof createKillProcessStepDefinition>;
   let context: StepHandlerContext<typeof killProcessInputSchema>;
   const callKibanaApi = jest.fn();
-  const initialInput = { endpoint_ids: ['a', 'b'], pid: 1234 };
+  // Two hosts need an entity_id: a pid is accepted with one endpoint_id only.
+  const initialInput = { endpoint_ids: ['a', 'b'], entity_id: 'ent-1' };
   const posts = () =>
     callKibanaApi.mock.calls.filter(
       ([request]) => request.method === 'POST' && request.path === KILL_PROCESS_ROUTE
@@ -87,17 +88,18 @@ describe('kill process step', () => {
   afterEach(() => jest.useRealTimers());
 
   it.each([
-    [{ pid: 1234 }, { pid: 1234 }],
+    [['a'], { pid: 1234 }, { pid: 1234 }],
     [
+      ['a', 'b'],
       { entity_id: 'ent-1', kill_descendants: true },
       { entity_id: 'ent-1', kill_descendants: true },
     ],
-    [{ pid: 5, kill_descendants: false }, { pid: 5 }],
-    [{ pid: '1234' }, { pid: 1234 }],
-  ])('sends exactly one kill request for %j', async (target, parameters) => {
+    [['a'], { pid: 5, kill_descendants: false }, { pid: 5 }],
+    [['a'], { pid: '1234' }, { pid: 1234 }],
+  ])('sends exactly one kill request to %j for %j', async (endpointIds, target, parameters) => {
     const state = await (async () => {
       const result = await start({
-        endpoint_ids: ['a', 'b'],
+        endpoint_ids: endpointIds,
         comment: 'c',
         alert_ids: ['alert'],
         case_ids: ['case'],
@@ -113,7 +115,7 @@ describe('kill process step', () => {
           path: KILL_PROCESS_ROUTE,
           headers: { 'elastic-api-version': '2023-10-31' },
           body: {
-            endpoint_ids: ['a', 'b'],
+            endpoint_ids: endpointIds,
             agent_type: 'endpoint',
             comment: 'c',
             alert_ids: ['alert'],
@@ -145,13 +147,24 @@ describe('kill process step', () => {
   });
 
   it.each([{}, { pid: 12, entity_id: 'abc' }])(
-    'reports the exactly-one rule without a stray prefix for %j',
+    'reports the exactly-one rule on the pid field for %j',
     async (target) => {
       expect(await start({ endpoint_ids: ['a'], ...target })).toMatchObject({
-        error: { message: 'Invalid input: Set exactly one of pid or entity_id.' },
+        error: { message: 'Invalid input: pid: Set exactly one of pid or entity_id.' },
       });
     }
   );
+
+  it('rejects a pid with several endpoint_ids before making requests', async () => {
+    expect(await start({ endpoint_ids: ['a', 'b'], pid: 12 })).toMatchObject({
+      error: {
+        details: { code: 'INVALID_INPUT' },
+        message:
+          'Invalid input: pid: pid identifies a process on one host only. With several endpoint_ids, use entity_id.',
+      },
+    });
+    expect(callKibanaApi).not.toHaveBeenCalled();
+  });
 
   it('rejects a 16-digit pid string that is not a safe integer before making requests', async () => {
     expect(await start({ endpoint_ids: ['a'], pid: '9999999999999999' })).toMatchObject({

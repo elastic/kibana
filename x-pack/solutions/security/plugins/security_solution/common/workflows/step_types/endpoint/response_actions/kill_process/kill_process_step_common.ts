@@ -17,6 +17,7 @@ import {
   buildProcessTargetInputShape,
   buildProcessResultFieldsShape,
   refineExactlyOneProcessTarget,
+  refinePidTargetsOneHost,
 } from '../process_target';
 
 export const KillProcessStepId = 'security.killProcess' as const;
@@ -31,7 +32,10 @@ export const killProcessInputSchema = lazySchema(() =>
     })
     // A `superRefine` is not part of the generated JSON Schema, so the workflow editor does not flag a missing
     // or doubled target live. The server rejects it on save and on run.
-    .superRefine(refineExactlyOneProcessTarget)
+    .superRefine((input, ctx) => {
+      refineExactlyOneProcessTarget(input, ctx);
+      refinePidTargetsOneHost(input, ctx);
+    })
 );
 export const killProcessOutputSchema = lazySchema(() =>
   buildResponseActionStepOutputSchemaWithResultFields(buildProcessResultFieldsShape())
@@ -59,7 +63,7 @@ export const killProcessStepCommonDefinition: BaseStepDefinition<
       {
         defaultMessage:
           'The step sends one kill-process action for endpoint_ids and waits up to wait_timeout (default 15m, max 1h).\n\n' +
-          'Set exactly one of pid or entity_id. A pid identifies a process on one host only: with several hosts, use entity_id.\n\n' +
+          'Set exactly one of pid or entity_id. A pid identifies a process on one host only, so pid with several endpoint_ids is rejected: use entity_id.\n\n' +
           'kill_descendants also kills child processes, needs Elastic Defend 9.6 or later on every host. If any host does not support it, the request is rejected with UNSUPPORTED_AGENT_CAPABILITY and no action is created.\n\n' +
           'After the request is accepted, the step never fails. The outcome is in status (success/partial/failed/timed_out) and error_code. Each result has pid, entity_id and command when the host reports them. These fields are missing when the final status read fails.\n\n' +
           "The step isn't idempotent: every run creates a new action. on-failure.retry sends it again, and a step-level timeout fails the step while the action keeps running, so don't use either on this step. To prevent overlapping runs, use the workflow's settings.concurrency. If Kibana restarts while the request is in flight, the resumed run can also send a second kill-process action.\n\n" +

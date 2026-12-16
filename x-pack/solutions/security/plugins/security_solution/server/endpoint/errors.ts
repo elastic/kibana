@@ -30,7 +30,8 @@ export type EndpointRouteErrorCode =
 
 /** An agent does not exist in the active space (it may exist in another one). Returned as a `404`. */
 export class EndpointAgentNotInSpaceError extends NotFoundError {
-  public readonly code = ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE;
+  /** Core copies `attributes` into the response body. */
+  public readonly attributes = { code: ENDPOINT_ROUTE_ERROR_CODES.AGENT_NOT_IN_SPACE };
 }
 
 export class EndpointAppContentServicesNotSetUpError extends EndpointError {

@@ -11,6 +11,8 @@ export const PROCESS_ENTITY_ID_MAX_LENGTH = 256;
 export const PROCESS_COMMAND_MAX_LENGTH = 1024;
 export const PID_STRING_PATTERN = /^[1-9][0-9]{0,15}$/;
 export const PROCESS_TARGET_EXACTLY_ONE_MESSAGE = 'Set exactly one of pid or entity_id.';
+export const PID_SINGLE_HOST_MESSAGE =
+  'pid identifies a process on one host only. With several endpoint_ids, use entity_id.';
 
 /** Builds the pid / entity_id input fields. A builder keeps the Zod schemas lazy. */
 export const buildProcessTargetInputShape = () => ({
@@ -27,7 +29,7 @@ export const buildProcessTargetInputShape = () => ({
     ])
     .optional()
     .describe(
-      'Process ID (integer). Set exactly one of pid or entity_id. With several hosts, use entity_id.'
+      'Process ID (integer). Set exactly one of pid or entity_id. Allowed with one endpoint_id only.'
     ),
   entity_id: z
     .string()
@@ -36,7 +38,7 @@ export const buildProcessTargetInputShape = () => ({
     .refine((value) => value.trim().length > 0, { message: 'entity_id cannot be blank' })
     .optional()
     .describe(
-      'Process entity ID. Set exactly one of pid or entity_id. Preferred with several hosts.'
+      'Process entity ID. Set exactly one of pid or entity_id. Required with several endpoint_ids.'
     ),
 });
 
@@ -51,7 +53,20 @@ export const refineExactlyOneProcessTarget = (
   ctx: z.RefinementCtx
 ): void => {
   if ((pid !== undefined) === (entityId !== undefined)) {
-    ctx.addIssue({ code: 'custom', path: [], message: PROCESS_TARGET_EXACTLY_ONE_MESSAGE });
+    ctx.addIssue({ code: 'custom', path: ['pid'], message: PROCESS_TARGET_EXACTLY_ONE_MESSAGE });
+  }
+};
+
+/**
+ * Rejects a pid sent to several hosts when attached with superRefine: the same pid is a different process
+ * on each host. The step parses its input again after templates are rendered, so a templated list is caught.
+ */
+export const refinePidTargetsOneHost = (
+  { pid, endpoint_ids: endpointIds }: ProcessTargetInput & { endpoint_ids: readonly string[] },
+  ctx: z.RefinementCtx
+): void => {
+  if (pid !== undefined && endpointIds.length > 1) {
+    ctx.addIssue({ code: 'custom', path: ['pid'], message: PID_SINGLE_HOST_MESSAGE });
   }
 };
 

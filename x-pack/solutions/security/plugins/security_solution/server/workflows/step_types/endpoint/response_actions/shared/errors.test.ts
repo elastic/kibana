@@ -11,11 +11,7 @@ import { RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES } from '../../../../../../co
 import { HOST_NOT_ENROLLED } from '../../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
 import { buildActionNotFoundMessage } from '../../../../../endpoint/services/actions/utils/fetch_action_request_by_id';
 import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
-import {
-  mapDispatchError,
-  toResponseActionExecutionError,
-  UNSUPPORTED_AGENT_CAPABILITY_RULE,
-} from './errors';
+import { mapDispatchError, toResponseActionExecutionError } from './errors';
 
 const options = { stepId: 'security.isolateHost', privilege: 'canIsolateHost' };
 const apiError = (status: number, body: object = {}, message = 'HTTP error') =>
@@ -49,15 +45,14 @@ describe('response action errors', () => {
   });
 
   describe('mapDispatchError', () => {
-    describe('step error rules', () => {
-      const errorRules = [UNSUPPORTED_AGENT_CAPABILITY_RULE];
+    describe('unsupported agent capability', () => {
       const body = {
         message: 'missing capability',
         attributes: { code: ENDPOINT_ROUTE_ERROR_CODES.UNSUPPORTED_AGENT_CAPABILITY },
       };
 
       it('should map a coded 400 without retries', () => {
-        expect(mapDispatchError(apiError(400, body), { ...options, errorRules })).toMatchObject({
+        expect(mapDispatchError(apiError(400, body), options)).toMatchObject({
           kind: 'rejected',
           error: {
             type: 'ValidationError',
@@ -70,47 +65,26 @@ describe('response action errors', () => {
       });
 
       it('should keep an uncoded 400 rejected and a coded 404 unconfirmed', () => {
-        expect(mapDispatchError(apiError(400), { ...options, errorRules })).toMatchObject({
+        expect(mapDispatchError(apiError(400), options)).toMatchObject({
           error: { details: { code: 'REQUEST_REJECTED' } },
         });
-        expect(mapDispatchError(apiError(404, body), { ...options, errorRules })).toEqual({
+        expect(mapDispatchError(apiError(404, body), options)).toEqual({
           kind: 'unconfirmed',
           reason: 'request failed after dispatch: missing capability',
         });
       });
 
-      it('should use the first matching rule', () => {
-        expect(
-          mapDispatchError(apiError(400, body), {
-            ...options,
-            errorRules: [
-              { ...UNSUPPORTED_AGENT_CAPABILITY_RULE, message: () => 'first' },
-              UNSUPPORTED_AGENT_CAPABILITY_RULE,
-            ],
-          })
-        ).toMatchObject({ error: { message: 'first' } });
+      it.each([409, 422])('should not map the code on HTTP %s', (status) => {
+        expect(mapDispatchError(apiError(status, body), options)).toMatchObject({
+          error: { details: { code: 'REQUEST_REJECTED' } },
+        });
       });
 
-      it('should preserve space rejections before checking rules', () => {
+      it('should report a host outside the space before the capability code', () => {
         expect(
-          mapDispatchError(apiError(400, { ...body, message: HOST_NOT_ENROLLED }), {
-            ...options,
-            errorRules,
-          })
-        ).toEqual(
           mapDispatchError(apiError(400, { ...body, message: HOST_NOT_ENROLLED }), options)
-        );
+        ).toMatchObject({ error: { details: { code: 'AGENTS_NOT_IN_SPACE' } } });
       });
-
-      it.each([400, 401, 403, 404, 408, 429, 500])(
-        'should preserve HTTP %s when rules are omitted or empty',
-        (status) => {
-          const error = apiError(status, body);
-          expect(mapDispatchError(error, { ...options, errorRules: [] })).toEqual(
-            mapDispatchError(error, options)
-          );
-        }
-      );
     });
 
     it('should pin the route message used to identify hosts outside the space', () => {

@@ -11,7 +11,6 @@ import type { ResponseActionStepExecutionErrorCode } from '../../../../../../com
 import { RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import { HOST_NOT_ENROLLED } from '../../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
 import { buildActionNotFoundMessage } from '../../../../../endpoint/services/actions/utils/fetch_action_request_by_id';
-import type { EndpointRouteErrorCode } from '../../../../../endpoint/errors';
 import { ENDPOINT_ROUTE_ERROR_CODES } from '../../../../../endpoint/errors';
 
 export const toResponseActionExecutionError = (
@@ -53,26 +52,6 @@ const readRouteErrorCode = (body: unknown): unknown => {
     : undefined;
 };
 
-/** A step-specific mapping of one route error. */
-export interface DispatchErrorRule {
-  /**
-   * Pre-dispatch rejections only. A 404 is excluded on purpose: without a route code it can come from after
-   * the Fleet action was sent, so `mapDispatchError` must keep treating it as unconfirmed.
-   */
-  status: 400 | 409 | 422;
-  routeCode: EndpointRouteErrorCode;
-  code: ResponseActionStepExecutionErrorCode;
-  message: (routeMessage: string) => string;
-}
-
-export const UNSUPPORTED_AGENT_CAPABILITY_RULE: DispatchErrorRule = {
-  status: 400,
-  routeCode: ENDPOINT_ROUTE_ERROR_CODES.UNSUPPORTED_AGENT_CAPABILITY,
-  code: 'UNSUPPORTED_AGENT_CAPABILITY',
-  message: (routeMessage) =>
-    `At least one host does not support the requested options (${routeMessage}). No action was created.`,
-};
-
 export type DispatchFailure =
   | { kind: 'rejected'; error: ExecutionError }
   | { kind: 'unconfirmed'; reason: string };
@@ -82,11 +61,9 @@ export const mapDispatchError = (
   {
     stepId,
     privilege,
-    errorRules = [],
   }: {
     stepId: string;
     privilege: string;
-    errorRules?: readonly DispatchErrorRule[];
   }
 ): DispatchFailure => {
   if (error instanceof KibanaApiCallError) {
@@ -120,14 +97,19 @@ export const mapDispatchError = (
         ),
       };
     }
-    const rule = errorRules.find(
-      ({ status: ruleStatus, routeCode }) =>
-        status === ruleStatus && readRouteErrorCode(body) === routeCode
-    );
-    if (rule) {
+    // The route checks host capabilities before it sends anything. Only a 400 is mapped: the same code on
+    // any other status is not known to be a pre-dispatch rejection.
+    if (
+      status === 400 &&
+      readRouteErrorCode(body) === ENDPOINT_ROUTE_ERROR_CODES.UNSUPPORTED_AGENT_CAPABILITY
+    ) {
       return {
         kind: 'rejected',
-        error: toResponseActionExecutionError(rule.code, rule.message(routeMessage), { status }),
+        error: toResponseActionExecutionError(
+          'UNSUPPORTED_AGENT_CAPABILITY',
+          `At least one host does not support the requested options (${routeMessage}). No action was created.`,
+          { status }
+        ),
       };
     }
     // Before dispatch, the route reports a host outside the space with the code above, so a 404 without a

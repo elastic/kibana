@@ -62,8 +62,28 @@ describe('kill_process_step_common', () => {
     expect(
       killProcessInputSchema.safeParse({ endpoint_ids: ['a'], ...target }).error?.issues
     ).toContainEqual(
-      expect.objectContaining({ path: [], message: 'Set exactly one of pid or entity_id.' })
+      expect.objectContaining({ path: ['pid'], message: 'Set exactly one of pid or entity_id.' })
     );
+  });
+
+  it.each([
+    { endpoint_ids: ['a', 'b'], pid: 12 },
+    { endpoint_ids: ['a', 'b'], pid: '12' },
+    // Duplicates are not collapsed: the rule counts the ids as written.
+    { endpoint_ids: ['a', 'a'], pid: 12 },
+  ])('rejects a pid with several endpoint_ids %j', (input) => {
+    expect(killProcessInputSchema.safeParse(input).error?.issues).toEqual([
+      expect.objectContaining({
+        path: ['pid'],
+        message:
+          'pid identifies a process on one host only. With several endpoint_ids, use entity_id.',
+      }),
+    ]);
+  });
+
+  it('accepts an entity_id with several endpoint_ids', () => {
+    const input = { endpoint_ids: ['a', 'b'], entity_id: 'abc' };
+    expect(killProcessInputSchema.parse(input)).toEqual(input);
   });
 
   it.each([{ pid: 12 }, { pid: '1234' }, { entity_id: 'abc', kill_descendants: true }])(

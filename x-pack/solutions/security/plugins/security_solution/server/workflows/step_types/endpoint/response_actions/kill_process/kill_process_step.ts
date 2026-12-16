@@ -19,17 +19,12 @@ import {
 import type { KillProcessInput } from '../../../../../../common/workflows/step_types/endpoint/response_actions/kill_process/kill_process_step_common';
 import { toProcessTargetParameters } from '../../../../../../common/workflows/step_types/endpoint/response_actions/process_target';
 import { toProcessResultFields } from '../shared/process_result_fields';
-import type { DispatchErrorRule } from '../shared/errors';
-import { UNSUPPORTED_AGENT_CAPABILITY_RULE } from '../shared/errors';
 import type { ValidatedResponseActionInput } from '../shared/validate_input';
 import { validateResponseActionInput } from '../shared/validate_input';
 import { dispatchResponseAction, responseActionStepStateSchema } from '../shared/dispatch';
 import { firstPollDelayMs, pollResponseAction } from '../shared/poll';
 
 const KILL_STEP_KIND = 'confirm';
-const KILL_ERROR_RULES = [
-  UNSUPPORTED_AGENT_CAPABILITY_RULE,
-] as const satisfies readonly DispatchErrorRule[];
 
 /**
  * Maps a validated process target and optional descendants flag to route parameters. Typed against the route
@@ -77,7 +72,6 @@ export const createKillProcessStepDefinition = (): ServerPollStepDefinition<
         path: KILL_PROCESS_ROUTE,
         stepId: killProcessStepCommonDefinition.id,
         privilege: 'canKillProcess',
-        errorRules: KILL_ERROR_RULES,
         input,
       });
       if (outcome.kind === 'dispatched') {
