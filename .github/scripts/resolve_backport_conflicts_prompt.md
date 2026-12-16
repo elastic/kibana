@@ -43,7 +43,8 @@ This will backport the following commits from `<sourceBranch>` to `<targetBranch
 - Open at most one pull request, and only with every conflict resolved.
 - Never force push, and never run `node scripts/backport`.
 - Do not run tests, type checks or lint. CI validates the pull request.
-- Do not comment, request reviewers or assign anyone. A CI job reports the outcome.
+- Do not comment, add labels, request reviewers or assign anyone.
+- Do not ask questions.
 - End with one sentence that says what you did, or what blocks the backport.
 
 ## Inputs

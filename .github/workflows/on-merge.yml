@@ -43,7 +43,7 @@ jobs:
           github_token: ${{secrets.KIBANAMACHINE_TOKEN}}
 
   resolve-backport-conflicts:
-    name: 'Resolve backport conflicts (${{ matrix.branch }})'
+    name: 'Resolve backport conflicts'
     needs: on-merge
     # on-merge fails when a backport conflicts, so run unless cancelled
     if: |
@@ -58,11 +58,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
-    strategy:
-      fail-fast: false
-      matrix:
-        branch: ${{ fromJSON(needs.on-merge.outputs.conflicted_branches) }}
-    concurrency: resolve-backport-conflicts-${{ github.event.pull_request.number }}-${{ matrix.branch }}
+    concurrency: resolve-backport-conflicts-${{ github.event.pull_request.number }}
     steps:
       - name: Checkout scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,7 +70,7 @@ jobs:
         run: bash .github/scripts/resolve_backport_conflicts.sh
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET_BRANCH: ${{ matrix.branch }}
+          CONFLICTED_BRANCHES: ${{ needs.on-merge.outputs.conflicted_branches }}
           SOURCE_BRANCH: ${{ github.event.pull_request.base.ref }}
           MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
