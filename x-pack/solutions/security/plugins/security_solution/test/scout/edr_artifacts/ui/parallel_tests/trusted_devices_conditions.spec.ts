@@ -32,9 +32,10 @@ const removedToast = (name: string) => `"${name}" has been removed from the trus
 
 // The agnostic `endpoint_trusted_devices` list is also written by
 // `trusted_devices_policy_tab.spec.ts`, which may run on another worker at the
-// same time. Every item here has a unique name, is assigned per policy (never
-// global, which the policy tab suite needs) and is deleted by `item_id` after
-// the test.
+// same time. Every item here has a unique name and is deleted by `item_id`
+// after the test. The create test saves the form's default assignment, which
+// is global for a role that can manage global artifacts; the policy-tab suite
+// hides global items from its `_find` requests (`hideGlobalArtifactItems`).
 spaceTest.describe('Trusted devices — condition builder', { tag: ARTIFACT_LIST_PAGE_TAGS }, () => {
   spaceTest.beforeEach(async ({ browserAuth }) => {
     await browserAuth.loginAsEndpointPolicyManager();
@@ -60,7 +61,6 @@ spaceTest.describe('Trusted devices — condition builder', { tag: ARTIFACT_LIST
       await policyArtifactsPage.selectTrustedDevicesOperator(0, 'is');
       await policyArtifactsPage.typeTrustedDevicesConditionValue(0, USERNAME);
       await expect(policyArtifactsPage.trustedDevicesConditionValueInput(0)).toHaveValue(USERNAME);
-      await policyArtifactsPage.selectPerPolicyAssignment();
       await artifactListPage.submitFlyout(pagePrefix);
 
       await toasts.waitForToastWithText(addedToast(name));
@@ -69,7 +69,7 @@ spaceTest.describe('Trusted devices — condition builder', { tag: ARTIFACT_LIST
         windowsUsernameCriteria(USERNAME)
       );
       await expect(card.getByTestId(`${pagePrefix}-card-subHeader-effectScope-value`)).toHaveText(
-        'Applied to 0 policies'
+        'Applied globally'
       );
     }
   );
