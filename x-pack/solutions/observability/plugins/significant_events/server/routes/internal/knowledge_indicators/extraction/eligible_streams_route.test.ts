@@ -35,11 +35,14 @@ const makeSource = (id: string, enabled: boolean) => ({
 
 const makeHandlerParams = ({
   continuousOnboardingEnabled = true,
+  storedContinuousOnboardingEnabled = continuousOnboardingEnabled ? true : undefined,
   maintenanceState = 'enabled',
   ensureWorkflow = jest.fn().mockResolvedValue(undefined),
 }: {
-  /** Value of the space's continuous onboarding setting. */
+  /** Value of the space's continuous onboarding setting as the settings cache holds it. */
   continuousOnboardingEnabled?: boolean;
+  /** Stored value of the same setting, when the cache is behind it. Without one the key is absent, as the browser write left it. */
+  storedContinuousOnboardingEnabled?: boolean;
   /** Maintenance state of the request space. */
   maintenanceState?: 'enabled' | 'paused';
   /** Stands in for the workflow service's `ensureWorkflow`. */
@@ -67,6 +70,14 @@ const makeHandlerParams = ({
             ? continuousOnboardingEnabled
             : 24
         ),
+        getUserProvided: jest.fn(async (bypassCache?: boolean) => {
+          const userValue = bypassCache
+            ? storedContinuousOnboardingEnabled
+            : continuousOnboardingEnabled;
+          return userValue
+            ? { [OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED]: { userValue } }
+            : {};
+        }),
       },
       getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({}),
     }),
@@ -117,6 +128,23 @@ describe('eligibleStreamsRoute', () => {
 
     expect(response.candidates.map(({ sourceId }) => sourceId)).toEqual(['ok']);
     expect(response.unsupported.map(({ sourceId }) => sourceId)).toEqual(['no-timestamp']);
+  });
+
+  it('keeps scheduling when only the settings cache says continuous onboarding is off', async () => {
+    (reconcileSourceCatalog as jest.Mock).mockResolvedValue({ sources: [makeSource('on', true)] });
+    const ensureWorkflow = jest.fn().mockResolvedValue(undefined);
+
+    const response = await eligibleRoute.handler(
+      makeHandlerParams({
+        continuousOnboardingEnabled: false,
+        storedContinuousOnboardingEnabled: true,
+        ensureWorkflow,
+      })
+    );
+
+    expect(response.candidates.map(({ sourceId }) => sourceId)).toEqual(['on']);
+    expect(response.settings.enabled).toBe(true);
+    expect(ensureWorkflow).not.toHaveBeenCalled();
   });
 
   describe('when continuous onboarding is off in the space', () => {

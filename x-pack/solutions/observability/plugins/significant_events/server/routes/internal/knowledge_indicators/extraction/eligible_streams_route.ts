@@ -114,9 +114,20 @@ const eligibleStreamsRoute = createServerRoute({
 
     const query = params?.query ?? {};
 
-    const enabled = await uiSettingsClient.get<boolean>(
-      OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED
-    );
+    // Settings are cached per Kibana node, so an "off" can be behind a change another node
+    // just made. The off branch below disables the workflow, so "off" is read again from the
+    // stored settings before the route acts on it.
+    const isContinuousOnboardingEnabled = async (): Promise<boolean> => {
+      if (
+        await uiSettingsClient.get<boolean>(OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED)
+      ) {
+        return true;
+      }
+      const { [OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_ENABLED]: stored } =
+        await uiSettingsClient.getUserProvided<boolean>(true);
+      return stored?.userValue === true;
+    };
+    const enabled = await isContinuousOnboardingEnabled();
     const intervalHoursSetting = await uiSettingsClient.get<number>(
       OBSERVABILITY_NIGHTSHIFT_CONTINUOUS_ONBOARDING_INTERVAL_HOURS
     );
