@@ -91,14 +91,17 @@ export const KbnDataGridAdapter = <TRow extends object>({
           // its tooltip opens on hover only.
           header: <EuiIconTip type="info" content={label} iconProps={{ tabIndex: undefined }} />,
           width,
-          renderCell: ({ row, rowId, columnId }) =>
-            renderCell({ row, rowId, columnId, requestFocus }),
+          renderCell: ({ row, rowId, columnId }) => (
+            <div css={styles.controlContent}>
+              {renderCell({ row, rowId, columnId, requestFocus })}
+            </div>
+          ),
           onActivate:
             onActivate &&
             (({ row, rowId, columnId }) => onActivate({ row, rowId, columnId, requestFocus })),
         })
       ),
-    [modelControlColumns, requestFocus]
+    [modelControlColumns, requestFocus, styles.controlContent]
   );
   const columns = useMemo(() => {
     const columnHelper = createDataGridColumnHelper<TRow>();
@@ -185,6 +188,7 @@ const componentStyles = {
         fontWeight: euiTheme.font.weight.regular,
       },
     }),
+  controlContent: css({ position: 'relative', insetBlockStart: '1px' }),
   // An unpinned field's pin control shows while its row is hovered or its cell has focus.
   pinControl: css({
     '.kbnDocViewer__fieldsGrid__pinAction': {

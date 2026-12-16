@@ -40,7 +40,6 @@ const PinControlCell: React.FC<PinControlCellProps> = React.memo(
         data-test-subj={`unifiedDocViewer_pinControl_${fieldName}`}
         className={!isPinned ? 'kbnDocViewer__fieldsGrid__pinAction' : undefined}
         css={css`
-          margin-left: ${isPinned ? '-1px' : 0}; // to align filled/unfilled pin icons better
           width: ${euiTheme.size.l};
           height: ${euiTheme.size.l};
           overflow: hidden;

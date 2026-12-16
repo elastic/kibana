@@ -434,7 +434,7 @@ export const DataGrid = <TRow extends object>({
                   if (!column) {
                     throw new Error(`Cannot resolve data grid column "${header.column.id}".`);
                   }
-                  
+
                   if (isDataGridControlColumn(column)) {
                     return (
                       <div
@@ -521,7 +521,9 @@ export const DataGrid = <TRow extends object>({
                         columnIds={columnIds}
                         activeCell={focus.activeCell}
                         isDetailsOpen={areDataGridCellAddressesEqual(detailsCell, address)}
-                        cellStyles={styles.cell}
+                        cellStyles={
+                          isDataGridControlColumn(column) ? styles.controlCell : styles.cell
+                        }
                         focusCell={focus.focusCell}
                         registerCell={focus.registerCell}
                         activateFocusedCell={focus.activateFocusedCell}
