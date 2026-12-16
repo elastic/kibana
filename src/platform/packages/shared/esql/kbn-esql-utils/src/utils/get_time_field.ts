@@ -10,7 +10,7 @@ import type { HttpStart } from '@kbn/core/public';
 import { TIMEFIELD_ROUTE } from '@kbn/esql-types';
 import { LRUCache } from 'lru-cache';
 import { parseTimeFieldFromESQLQuery } from './query_parsing_helpers';
-import { getIndexPatternFromESQLQuery } from './get_index_pattern_from_query';
+import { getSourceCommandQueryFromESQLQuery } from './get_index_pattern_from_query';
 import { getProjectRoutingFromEsqlQuery } from './set_instructions_helpers';
 
 // Caches the in-flight or resolved TIMEFIELD_ROUTE promise by query + routing.
@@ -21,8 +21,8 @@ const timeFieldCache = new LRUCache<string, Promise<string | undefined>>({ max: 
 
 /**
  * Resolves the time field for an ES|QL query by calling the server-side timefield API.
- * The API performs a local parse for `?_tstart`/`?_tend` params first, then falls back
- * to `fieldCaps` to detect `@timestamp` on the backing index.
+ * The API performs a local parse for `?_tstart`/`?_tend` params first, then asks ES|QL
+ * (`DESCRIBE`) whether the sources of the query have `@timestamp` as a time column.
  *
  * Use this on the client when you have HTTP access and need full resolution.
  * For synchronous/server-side contexts where only local parsing is needed,
@@ -44,7 +44,8 @@ export async function getESQLTimeField({
   projectRouting?: string;
 }): Promise<string | undefined> {
   const hasTimeParams = parseTimeFieldFromESQLQuery(query) !== undefined;
-  const cacheSegment = hasTimeParams ? query : getIndexPatternFromESQLQuery(query);
+  // Preserve LET and subquery structure: the route checks @timestamp on each index separately.
+  const cacheSegment = hasTimeParams ? query : getSourceCommandQueryFromESQLQuery(query);
   const cacheKey = JSON.stringify([
     cacheSegment,
     getProjectRoutingFromEsqlQuery(query) ?? projectRouting ?? null,

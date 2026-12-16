@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import { AlertEpisodeDetailsFlyout } from '@kbn/alerting-v2-episodes-ui/components/details/details_flyout';
 import type { AlertSubjectSnapshot } from '../../../common/subjects/subject';
 import { isUniversalAlertSnapshot } from '../../../common/subjects/subject';
@@ -69,6 +70,7 @@ export const SubjectDetailsFlyout = ({
     }
     const {
       http,
+      application,
       uiSettings,
       userProfile,
       data,
@@ -85,8 +87,10 @@ export const SubjectDetailsFlyout = ({
           onClose={onClose}
           getRuleDetailsHref={() => ''}
           getEpisodeDetailsHref={() => detailsHref ?? ''}
+          historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
           services={{
             http,
+            application,
             uiSettings,
             userProfile,
             data,
@@ -109,6 +113,7 @@ export const SubjectDetailsFlyout = ({
         alertId={alertId}
         detailsHref={detailsHref}
         onClose={onClose}
+        historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
         services={{ http: services.http, application: services.application }}
       />
     </QueryClientProvider>

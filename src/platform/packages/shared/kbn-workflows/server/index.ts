@@ -26,6 +26,8 @@ export type {
 
 export { WorkflowRepository } from './repositories/workflow_repository';
 export { GLOBAL_WORKFLOW_SPACE_ID } from './constants';
+export { executionIoId, parseExecutionIoId } from './execution_io_id';
+export type { ExecutionIoType } from './execution_io_id';
 
 export {
   EXTERNAL_RESUME_API_PATH,
@@ -37,10 +39,12 @@ export {
 } from './external_resume/constants';
 export { buildExternalResumeUrl } from './external_resume/build_external_resume_url';
 export { buildExternalResumeFormUrl } from './external_resume/build_external_resume_form_url';
-export { computeTokenHmac } from './external_resume/compute_token_hmac';
 
 export type {
   GetManagedWorkflowStatusOptions,
   ManagedWorkflowStatus,
   ManagedWorkflowStatusReport,
 } from './types';
+
+export { computeDefinitionBinding } from './lib/definition_binding';
+export type { DefinitionBindingInput } from './lib/definition_binding';

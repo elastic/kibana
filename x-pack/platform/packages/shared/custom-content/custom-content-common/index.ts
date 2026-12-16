@@ -24,14 +24,26 @@ export {
 export {
   customContentStateSchema,
   customContentPanelUpdateSchema,
-  readEsqlQuery,
-  toEsqlQueryState,
+  customContentDataQueriesSchema,
+  REMOVE_ALL_QUERIES_DESCRIPTION,
+  rejectRemovedQueryFields,
+  isAddedDataQuery,
 } from './schema';
-export type { CustomContentState } from './schema';
+export type {
+  CustomContentState,
+  CustomContentDataQuery,
+  CustomContentDataQueries,
+  CustomContentQueryChanges,
+} from './schema';
+export { toEsqlQueryState } from './esql_query_state';
 export {
   fitsEsqlQueriesTotalLength,
   ESQL_QUERIES_TOTAL_LENGTH_MESSAGE,
 } from './esql_queries_total_length';
 
 export { stripMarkdownFences } from './strip_markdown_fences';
-export { CUSTOM_CONTENT_LIQUID_OPTIONS } from './liquid_options';
+export {
+  CUSTOM_CONTENT_LIQUID_OPTIONS,
+  CUSTOM_CONTENT_FORBIDDEN_FILTERS,
+  CUSTOM_CONTENT_UNESCAPED_TAGS,
+} from './liquid_options';

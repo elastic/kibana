@@ -154,10 +154,33 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledTimes(1);
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control'],
+        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
         allow_partial_search_results: false,
       })
     );
+  });
+
+  it('returns workflowUid from the stored document and leaves it unset when the document has none', async () => {
+    esClient.search.mockResolvedValue({
+      _shards: { total: 1, successful: 1, failed: 0 },
+      hits: {
+        hits: [
+          {
+            _id: 'wf-with-uid',
+            _source: { enabled: true, spaceId: 'default', workflowUid: 'uid-current' },
+          },
+          { _id: 'wf-without-uid', _source: { enabled: true, spaceId: 'default' } },
+        ],
+      },
+    });
+
+    const result = await repository.getWorkflowExecutionStates([
+      { workflowId: 'wf-with-uid', spaceId: 'default' },
+      { workflowId: 'wf-without-uid', spaceId: 'default' },
+    ]);
+
+    expect(result.get('default:wf-with-uid')?.workflowUid).toBe('uid-current');
+    expect(result.get('default:wf-without-uid')).not.toHaveProperty('workflowUid');
   });
 
   it('returns an empty map without hitting ES when refs is empty', async () => {
@@ -186,7 +209,7 @@ describe('WorkflowRepository.areWorkflowsEnabled', () => {
     expect(esClient.search).toHaveBeenCalledWith(
       expect.objectContaining({
         index: WORKFLOW_INDEX_NAME,
-        _source: ['enabled', 'spaceId', 'owner_id', 'access_control'],
+        _source: ['enabled', 'spaceId', 'owner_id', 'access_control', 'workflowUid'],
         size: 2,
         query: expect.objectContaining({
           bool: expect.objectContaining({
@@ -421,6 +444,7 @@ describe('WorkflowRepository.getWorkflow', () => {
                 billable: true,
                 originManagedWorkflowId: 'system-parent',
                 managedVersion: 4,
+                workflowUid: 'uid-current',
                 created_at: '2024-01-02T03:04:05.000Z',
                 updated_at: '2024-06-07T08:09:10.000Z',
               },
@@ -442,6 +466,41 @@ describe('WorkflowRepository.getWorkflow', () => {
       billable: true,
       originManagedWorkflowId: 'system-parent',
       managedVersion: 4,
+      workflowUid: 'uid-current',
+    });
+  });
+
+  it('maps the template origin when the workflow was created from a template', async () => {
+    const esClient = {
+      search: jest.fn().mockResolvedValue({
+        _shards: { total: 1, successful: 1, failed: 0 },
+        hits: {
+          hits: [
+            {
+              _id: 'wf-from-template',
+              _source: {
+                ...baseSource,
+                templateSlug: 'triage-alerts',
+                templateVersion: '1.2.0',
+                templateOrigin: 'catalog',
+                created_at: '2024-01-02T03:04:05.000Z',
+                updated_at: '2024-06-07T08:09:10.000Z',
+              },
+            },
+          ],
+        },
+      }),
+    };
+    const repository = new WorkflowRepository({
+      esClient: esClient as any,
+      logger: loggingSystemMock.create().get(),
+    });
+
+    const wf = await repository.getWorkflow('wf-from-template', 'default');
+    expect(wf).toMatchObject({
+      templateSlug: 'triage-alerts',
+      templateVersion: '1.2.0',
+      templateOrigin: 'catalog',
     });
   });
 
@@ -586,6 +645,32 @@ describe('WorkflowRepository.isWorkflowEnabledRealtime', () => {
     const error = new Error('storage unavailable');
     esClient.get.mockRejectedValueOnce(error);
     await expect(repository.isWorkflowEnabledRealtime('workflow', 'default')).rejects.toBe(error);
+  });
+});
+
+describe('WorkflowRepository.isGlobalWorkflowRealtime', () => {
+  const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  const repository = new WorkflowRepository({ esClient, logger: loggingSystemMock.create().get() });
+
+  it.each([
+    [GLOBAL_WORKFLOW_SPACE_ID, true],
+    ['default', false],
+    [undefined, false],
+  ])('a workflow in the space %s is global: %s', async (spaceId, expected) => {
+    esClient.get.mockResolvedValue({ _source: { spaceId } } as never);
+
+    await expect(repository.isGlobalWorkflowRealtime('workflow')).resolves.toBe(expected);
+    expect(esClient.get).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'workflow', realtime: true })
+    );
+  });
+
+  it('treats a deleted workflow as not global but propagates storage errors', async () => {
+    esClient.get.mockRejectedValueOnce({ statusCode: 404 });
+    await expect(repository.isGlobalWorkflowRealtime('workflow')).resolves.toBe(false);
+    const error = new Error('storage unavailable');
+    esClient.get.mockRejectedValueOnce(error);
+    await expect(repository.isGlobalWorkflowRealtime('workflow')).rejects.toBe(error);
   });
 });
 

@@ -14,8 +14,8 @@ import type {
   SavedObjectsUpdateResponse,
 } from '@kbn/core/server';
 import { prettifyError } from '@kbn/zod';
+import { vegaLibraryItemSchema } from '@kbn/vega-schemas';
 import type { StoredVegaLibraryItemState } from '../vega_saved_object';
-import { vegaLibraryItemSchema } from './schema';
 import { transformVegaOut } from './transforms/transform_vega_out';
 
 /** Converts stored attributes to the API state the GET returns, with schema defaults applied. */

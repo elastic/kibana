@@ -11,8 +11,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ToolingLog } from '@kbn/tooling-log';
-import type { SetupBuilds } from './breakages';
+import type { BuildOutcome, SetupBuilds } from './breakages';
 import {
+  branchStatsWithoutInfraFailures,
   checkFlakyTest,
   classifyTest,
   flakiestQualifyingBranch,
@@ -122,18 +123,27 @@ describe('flakiestQualifyingBranch', () => {
 const FIRST_BUILD_AT = Date.UTC(2026, 9, 1);
 const HOUR_MS = 60 * 60 * 1000;
 
-/** Builds of one setup numbered from `first` on, oldest first: `x` failed, `.` passed. */
+const OUTCOMES: Readonly<Record<string, BuildOutcome>> = {
+  x: 'failed',
+  r: 'recovered',
+  '.': 'passed',
+};
+
+/**
+ * Builds of one setup numbered from `first` on, oldest first: `x` failed every attempt, `r` failed
+ * then passed on a retry, `.` passed.
+ */
 const setupBuilds = (pattern: string, first = 1, branch = 'main'): SetupBuilds => ({
   branch,
   setup: 'kibana-on-merge a.config.ts stateful-classic local',
-  builds: [...pattern].map((outcome, index) => {
+  builds: [...pattern].map((mark, index) => {
     const ranAt = new Date(FIRST_BUILD_AT + (first + index) * HOUR_MS);
     return {
       buildId: `build-${first + index}`,
       buildNumber: first + index,
-      failed: outcome === 'x',
+      outcome: OUTCOMES[mark],
       ranAt,
-      failedAt: outcome === 'x' ? ranAt : undefined,
+      failedAt: mark !== '.' ? ranAt : undefined,
     };
   }),
 });
@@ -173,8 +183,17 @@ describe('checkFlakyTest', () => {
       outcome: 'dropped',
       cause: 'broken',
       reason:
-        'broken right now, 20 failed builds in a row on main (#81 to #100) in ' +
+        'broken right now, 20 builds in a row failing every attempt on main (#81 to #100) in ' +
         'kibana-on-merge a.config.ts stateful-classic local',
+    });
+  });
+
+  it('keeps a test that failed then passed on a retry in every build', () => {
+    // a retry passed in each of those builds: the test is at its flakiest, not broken
+    const setups = [setupBuilds('r'.repeat(89), 500, '9.5')];
+
+    expect(checkFlakyTest(setups, [branchCounts('9.5', 89, 89)], strict, after(589))).toEqual({
+      outcome: 'none',
     });
   });
 
@@ -186,8 +205,8 @@ describe('checkFlakyTest', () => {
       outcome: 'dropped',
       cause: 'breakages',
       reason:
-        'below the thresholds without its breakage, 12 failed builds in a row on main ' +
-        '(#91 to #102) in kibana-on-merge a.config.ts stateful-classic local',
+        'below the thresholds without its breakage, 12 builds in a row failing every attempt ' +
+        'on main (#91 to #102) in kibana-on-merge a.config.ts stateful-classic local',
     });
   });
 
@@ -200,8 +219,8 @@ describe('checkFlakyTest', () => {
       outcome: 'dropped',
       cause: 'breakages',
       reason:
-        'below the thresholds without its 2 breakages, the longest 8 failed builds in a row on ' +
-        'main (#146 to #153) in kibana-on-merge a.config.ts stateful-classic local',
+        'below the thresholds without its 2 breakages, the longest 8 builds in a row failing ' +
+        'every attempt on main (#146 to #153) in kibana-on-merge a.config.ts stateful-classic local',
     });
   });
 
@@ -213,6 +232,7 @@ describe('checkFlakyTest', () => {
     const kept = {
       outcome: 'kept',
       breakageBuilds: 12,
+      infraFailures: [],
       flakiestBranch: { branch: 'main', builds: 170, failedBuilds: 8, buildFailRate: 8 / 170 },
     };
 
@@ -227,6 +247,131 @@ describe('checkFlakyTest', () => {
     );
   });
 
+  describe('a test with infra failures', () => {
+    // 2 of 55 failed, at builds 46 and 51
+    const setups = [setupBuilds(`${'.'.repeat(45)}x....x....`)];
+    const counts = [branchCounts('main', 55, 2)];
+
+    it('is dropped when it clears the thresholds only with them', () => {
+      const infraBuildIds = new Set(['build-46', 'build-51']);
+      expect(checkFlakyTest(setups, counts, strict, after(55), infraBuildIds)).toEqual({
+        outcome: 'dropped',
+        cause: 'infra',
+        reason: 'below the thresholds without its 2 infra failures (builds #46, #51)',
+      });
+      // one infra failure is enough to leave a single failed build
+      expect(checkFlakyTest(setups, counts, strict, after(55), new Set(['build-51']))).toEqual({
+        outcome: 'dropped',
+        cause: 'infra',
+        reason: 'below the thresholds without its infra failure (build #51)',
+      });
+    });
+
+    it('is kept when it is flaky without them, with their builds no longer counted as failed', () => {
+      // 3 of 55 failed, one of them on infrastructure
+      const flaky = setupBuilds(`${'.'.repeat(40)}x....x....x....`);
+      const kept = {
+        outcome: 'kept',
+        breakageBuilds: 0,
+        infraFailures: [{ branch: 'main', buildNumber: 46 }],
+        flakiestBranch: { branch: 'main', builds: 55, failedBuilds: 2, buildFailRate: 2 / 55 },
+      };
+      const flakyCounts = [branchCounts('main', 55, 3)];
+      const infraBuildIds = new Set(['build-46']);
+
+      expect(checkFlakyTest([flaky], flakyCounts, strict, after(55), infraBuildIds)).toEqual(kept);
+      // the same builds failed in a second setup: each is taken off once
+      const secondSetup = { ...flaky, setup: 'kibana-on-merge b.config.ts serverless local' };
+      expect(
+        checkFlakyTest([flaky, secondSetup], flakyCounts, strict, after(55), infraBuildIds)
+      ).toEqual(kept);
+    });
+
+    it('still counts their builds as builds, so a test with few builds is reported', () => {
+      // 3 of 10 failed, one of them on infrastructure: 2 of 10, where 9 builds would be too few
+      expect(
+        checkFlakyTest(
+          [setupBuilds('..x..x..x.')],
+          [branchCounts('main', 10, 3)],
+          strict,
+          after(10),
+          new Set(['build-6'])
+        )
+      ).toEqual({
+        outcome: 'kept',
+        breakageBuilds: 0,
+        infraFailures: [{ branch: 'main', buildNumber: 6 }],
+        flakiestBranch: { branch: 'main', builds: 10, failedBuilds: 2, buildFailRate: 2 / 10 },
+      });
+    });
+
+    it('is taken off the failed builds of the pipeline it ran in, when judged on its own', () => {
+      const cloud = 'appex-qa-serverless-kibana-scout-tests';
+      const cloudSetup = { ...setups[0], pipeline: cloud, setup: `${cloud} a.config.ts` };
+      const bothCounts = [branchCounts('main', 200, 10), { ...counts[0], pipeline: cloud }];
+      // still flaky in the pipelines judged together, whose builds are other builds
+      expect(
+        checkFlakyTest(
+          [cloudSetup, setupBuilds(`${'.'.repeat(19)}x`.repeat(10), 1000)],
+          bothCounts,
+          strict,
+          after(1199),
+          new Set(['build-46', 'build-51'])
+        )
+      ).toEqual({
+        outcome: 'kept',
+        breakageBuilds: 0,
+        infraFailures: [
+          { branch: 'main', pipeline: cloud, buildNumber: 46 },
+          { branch: 'main', pipeline: cloud, buildNumber: 51 },
+        ],
+        flakiestBranch: { branch: 'main', builds: 200, failedBuilds: 10, buildFailRate: 10 / 200 },
+      });
+    });
+
+    it('ignores a build the test passed in', () => {
+      expect(checkFlakyTest(setups, counts, strict, after(55), new Set(['build-1']))).toEqual({
+        outcome: 'none',
+      });
+    });
+
+    it('leaves a build of a breakage to the breakage', () => {
+      // 20 of 182 failed, 12 of them in a row at builds 86 to 97
+      const scattered = `${'.'.repeat(20)}x`.repeat(4);
+      const pattern = `${scattered}.${'x'.repeat(12)}.${scattered}`;
+      expect(
+        checkFlakyTest(
+          [setupBuilds(pattern)],
+          [branchCounts('main', 182, 20)],
+          strict,
+          after(182),
+          new Set(['build-90'])
+        )
+      ).toEqual({
+        outcome: 'kept',
+        breakageBuilds: 12,
+        infraFailures: [],
+        flakiestBranch: { branch: 'main', builds: 170, failedBuilds: 8, buildFailRate: 8 / 170 },
+      });
+    });
+
+    it('is dropped for its breakage when that alone takes it below the thresholds', () => {
+      // 13 of 200 failed, 12 of them in a row; the one left failed on infrastructure
+      const withBreakage = [
+        setupBuilds(`${'.'.repeat(90)}${'x'.repeat(12)}${'.'.repeat(90)}x.......`),
+      ];
+      expect(
+        checkFlakyTest(
+          withBreakage,
+          [branchCounts('main', 200, 13)],
+          strict,
+          after(200),
+          new Set(['build-193'])
+        )
+      ).toMatchObject({ outcome: 'dropped', cause: 'breakages' });
+    });
+  });
+
   describe('a test that stopped failing', () => {
     // 10 of 150 failed, the last at build 100, then 50 clean builds: 3.3 failures missed at 6.7%
     const pattern = `${'.........x'.repeat(10)}${'.'.repeat(50)}`;
@@ -234,6 +379,24 @@ describe('checkFlakyTest', () => {
 
     it('is dropped as fixed once it missed enough failures, a day after its last one', () => {
       expect(checkFlakyTest([setupBuilds(pattern)], counts, strict, after(100, 24))).toEqual({
+        outcome: 'dropped',
+        cause: 'fixed',
+        reason: 'fixed, no failures in the 50 builds on main since 2026-10-05',
+      });
+    });
+
+    it('is dropped as fixed with an infra failure since its last failure', () => {
+      // build 140 failed on infrastructure only, among the 50 clean builds
+      const withInfra = `${'.........x'.repeat(10)}${'.'.repeat(39)}x${'.'.repeat(10)}`;
+      expect(
+        checkFlakyTest(
+          [setupBuilds(withInfra)],
+          [branchCounts('main', 150, 11)],
+          strict,
+          after(150),
+          new Set(['build-140'])
+        )
+      ).toEqual({
         outcome: 'dropped',
         cause: 'fixed',
         reason: 'fixed, no failures in the 50 builds on main since 2026-10-05',
@@ -316,9 +479,42 @@ describe('checkFlakyTest', () => {
       ).toEqual({
         outcome: 'kept',
         breakageBuilds: 12,
+        infraFailures: [],
         flakiestBranch: { branch: 'main', builds: 145, failedBuilds: 10, buildFailRate: 10 / 145 },
       });
     });
+  });
+});
+
+describe('branchStatsWithoutInfraFailures', () => {
+  const stats = (failedBuilds: number, pipeline?: string) => ({
+    branch: 'main',
+    ...(pipeline ? { pipeline } : {}),
+    builds: 10,
+    failedBuilds,
+    buildFailRate: failedBuilds / 10,
+    lastFailedBuildUrl: 'https://buildkite.com/elastic/kibana-on-merge/builds/6',
+  });
+
+  it('takes them off the failed builds of their branch and pipeline, keeping the builds', () => {
+    const cloud = 'appex-qa-serverless-kibana-scout-tests';
+    expect(
+      branchStatsWithoutInfraFailures(
+        [stats(3), stats(4, cloud)],
+        [
+          { branch: 'main', buildNumber: 6 },
+          { branch: 'main', pipeline: cloud, buildNumber: 7 },
+          { branch: 'main', pipeline: cloud, buildNumber: 8 },
+        ]
+      )
+    ).toEqual([
+      { ...stats(3), failedBuilds: 2, buildFailRate: 0.2 },
+      { ...stats(4, cloud), failedBuilds: 2, buildFailRate: 0.2 },
+    ]);
+  });
+
+  it('leaves the stats as they are without them', () => {
+    expect(branchStatsWithoutInfraFailures([stats(3)], [])).toEqual([stats(3)]);
   });
 });
 
@@ -451,6 +647,7 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
 
   beforeEach(() => {
     jest.spyOn(queries, 'fetchSetupBuilds').mockResolvedValue({ byTest: new Map(), truncated: [] });
+    jest.spyOn(queries, 'fetchInfraFailureBuilds').mockResolvedValue(new Map());
   });
 
   afterEach(() => {
@@ -899,9 +1096,70 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
       expect.objectContaining({ testId: 'never-passed' }),
     ]);
     expect(info).toHaveBeenCalledWith(
-      'Dropped a.test.ts › breaks from the report: broken right now, 20 failed builds in a row on main ' +
-        '(#81 to #100) in kibana-on-merge a.config.ts stateful-classic local'
+      'Dropped a.test.ts › breaks from the report: broken right now, 20 builds in a row failing ' +
+        'every attempt on main (#81 to #100) in kibana-on-merge a.config.ts stateful-classic local'
     );
+  });
+
+  it('records the days no retry rescued on the branches of the tests checked for breakages', async () => {
+    jest
+      .spyOn(queries, 'fetchFailingFiles')
+      .mockResolvedValue([{ framework: 'jest', filePath: 'a.test.ts' }]);
+    jest
+      .spyOn(queries, 'fetchTestStats')
+      .mockResolvedValue([
+        statsRow({ testId: 'flaky' }),
+        statsRow({ testId: 'never-passed', runs: 20, fails: 20, builds: 20, failedBuilds: 20 }),
+      ]);
+    jest
+      .spyOn(queries, 'fetchBranchCounts')
+      .mockResolvedValue(activeCounts(['flaky', 'never-passed']));
+    jest.spyOn(queries, 'fetchTestMetadata').mockResolvedValue(new Map());
+    const build = (buildNumber: number, outcome: BuildOutcome, failedDaysAgo: number[]) => ({
+      buildId: `build-${buildNumber}`,
+      buildNumber,
+      outcome,
+      ranAt: new Date('2026-09-04T10:00:00.000Z'),
+      failedAt: new Date('2026-09-04T10:00:00.000Z'),
+      failedDaysAgo,
+    });
+    jest.spyOn(queries, 'fetchSetupBuilds').mockResolvedValue({
+      byTest: new Map([
+        [
+          'flaky',
+          [
+            {
+              branch: 'main',
+              setup: 'kibana-on-merge a.config.ts stateful-classic local',
+              builds: [build(1, 'failed', [0]), build(2, 'recovered', [2])],
+            },
+          ],
+        ],
+      ]),
+      truncated: [],
+    });
+    jest.spyOn(queries, 'fetchBranchStats').mockResolvedValue(
+      new Map([
+        ['flaky', [activeBranch(), activeBranch({ branch: '9.5' })]],
+        ['never-passed', [activeBranch()]],
+      ])
+    );
+    jest.spyOn(queries, 'fetchTargetStats').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchTestErrors').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchSampleFailures').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchFilePipelineStats').mockResolvedValue(new Map());
+
+    const { data: report } = await ScoutFlakyTests.fromElasticsearch(es, options, log);
+
+    expect(
+      report.flaky[0].byBranch.map(({ branch, unrecoveredDaysAgo }) => [branch, unrecoveredDaysAgo])
+    ).toEqual([
+      ['main', [0]],
+      // no setup failed it there, so no failure went unrescued
+      ['9.5', []],
+    ]);
+    // only flaky tests are checked for breakages; for the others it is unknown
+    expect(report.consistentlyFailing[0].byBranch[0].unrecoveredDaysAgo).toBeUndefined();
   });
 
   it('counts and ranks a flaky test kept despite a past breakage without the builds of it', async () => {
@@ -958,13 +1216,109 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
       flakiestBranch: { branch: 'main', builds: 88, failedBuilds: 8, buildFailRate: 8 / 88 },
     });
     expect(info).toHaveBeenCalledWith(
-      'Kept past-breakage › (unknown), flaky even without its breakages; ' +
+      'Kept past-breakage › (unknown), flaky even without its breakages and infra failures; ' +
         'took the 12 builds of its breakages off its counts'
     );
     expect(info).toHaveBeenCalledWith(
       expect.stringMatching(
-        /^Checked 2 flaky tests for breakages \(failed builds in a row, too many to be chance\) and fixes in .+: dropped 0 from the report \(0 broken right now, 0 flaky only because of their breakages, 0 fixed: no failures in enough builds since their last one\); kept 1 that are flaky even without their breakages, with those builds taken off their counts; 1 unchanged$/
+        /^Checked 2 flaky tests for breakages \(builds in a row failing every attempt, too many to be chance\), infra failures \(builds where every failure matches an infra failure rule\) and fixes in .+: dropped 0 from the report \(0 broken right now, 0 flaky only because of their breakages, 0 flaky only because of their infra failures, 0 fixed: no failures in enough builds since their last one\); kept 1 that are flaky even without their breakages and infra failures, counted without them; 1 unchanged$/
       )
+    );
+  });
+
+  it('leaves out flaky tests that failed on infrastructure only, and counts the others without those failures', async () => {
+    jest
+      .spyOn(queries, 'fetchFailingFiles')
+      .mockResolvedValue([{ framework: 'playwright', filePath: 'a.spec.ts' }]);
+    jest
+      .spyOn(queries, 'fetchTestStats')
+      .mockResolvedValue([
+        statsRow({ testId: 'infra-only', framework: 'playwright', builds: 55, failedBuilds: 2 }),
+        statsRow({ testId: 'infra-once', framework: 'playwright', builds: 55, failedBuilds: 3 }),
+      ]);
+    jest.spyOn(queries, 'fetchBranchCounts').mockResolvedValue(
+      new Map([
+        ['infra-only', [mainCounts({ builds: 55, failedBuilds: 2 })]],
+        ['infra-once', [mainCounts({ builds: 55, failedBuilds: 3 })]],
+      ])
+    );
+    jest.spyOn(queries, 'fetchTestMetadata').mockResolvedValue(
+      new Map([
+        [
+          'infra-only',
+          {
+            testId: 'infra-only',
+            title: 'logs in',
+            filePath: 'a.spec.ts',
+            owners: [],
+            areas: [],
+          },
+        ],
+      ])
+    );
+    jest.spyOn(queries, 'fetchSetupBuilds').mockResolvedValue({
+      byTest: new Map([
+        ['infra-only', [setupBuilds(`${'.'.repeat(45)}x....x....`)]],
+        ['infra-once', [setupBuilds(`${'.'.repeat(40)}x....x....x....`)]],
+      ]),
+      truncated: [],
+    });
+    const fetchInfraFailureBuilds = jest
+      .spyOn(queries, 'fetchInfraFailureBuilds')
+      .mockResolvedValue(
+        new Map([
+          ['infra-only', new Set(['build-46', 'build-51'])],
+          ['infra-once', new Set(['build-41'])],
+        ])
+      );
+    const fetchBranchStats = jest
+      .spyOn(queries, 'fetchBranchStats')
+      .mockResolvedValue(activeBranchStats(['infra-once']));
+    jest.spyOn(queries, 'fetchTargetStats').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchTestErrors').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchSampleFailures').mockResolvedValue(new Map());
+    jest.spyOn(queries, 'fetchFilePipelineStats').mockResolvedValue(new Map());
+    const info = jest.spyOn(log, 'info');
+
+    const { data: report } = await ScoutFlakyTests.fromElasticsearch(
+      es,
+      { ...options, thresholds: { ...thresholds, maxTests: 2 } },
+      log
+    );
+
+    expect(fetchInfraFailureBuilds).toHaveBeenCalledWith(es, expect.anything(), [
+      expect.objectContaining({ testId: 'infra-only' }),
+      expect.objectContaining({ testId: 'infra-once' }),
+    ]);
+    expect(report.flaky.map((entry) => entry.testId)).toEqual(['infra-once']);
+    expect(report.flaky[0]).toMatchObject({
+      builds: 55,
+      failedBuilds: 2,
+      flakiestBranch: { branch: 'main', builds: 55, failedBuilds: 2, buildFailRate: 2 / 55 },
+    });
+    // its issue shows the same counts as it was judged on
+    expect(report.flaky[0].byBranch).toEqual([
+      expect.objectContaining({
+        branch: 'main',
+        builds: 100,
+        failedBuilds: 9,
+        buildFailRate: 0.09,
+      }),
+    ]);
+    // the dropped test is gone before any further lookup
+    expect(fetchBranchStats).toHaveBeenCalledWith(es, expect.anything(), [
+      expect.objectContaining({ testId: 'infra-once' }),
+    ]);
+    expect(info).toHaveBeenCalledWith(
+      'Dropped a.spec.ts › logs in from the report: below the thresholds without its 2 infra ' +
+        'failures (builds #46, #51)'
+    );
+    expect(info).toHaveBeenCalledWith(
+      'Kept infra-once › (unknown), flaky even without its breakages and infra failures; ' +
+        'took 1 infra failure off its failed builds'
+    );
+    expect(info).toHaveBeenCalledWith(
+      expect.stringContaining('1 flaky only because of their infra failures')
     );
   });
 

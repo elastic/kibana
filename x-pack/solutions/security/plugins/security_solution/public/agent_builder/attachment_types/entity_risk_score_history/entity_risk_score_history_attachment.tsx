@@ -20,7 +20,7 @@ import { APP_UI_ID } from '../../../../common/constants';
 import {
   EntityDetailsLeftPanelTab,
   RiskScoreLeftPanelSubTab,
-} from '../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../../flyout_v2/shared/components/left_panel_header';
 import {
   buildEntityLeftPanel,
   buildEntityRightPanel,
@@ -39,8 +39,6 @@ const OPEN_RISK_HISTORY_LABEL = i18n.translate(
   'xpack.securitySolution.agentBuilder.attachments.entityRiskScoreHistory.openRiskHistory',
   { defaultMessage: 'Open full risk history' }
 );
-
-const AGENT_BUILDER_RISK_HISTORY_SCOPE = 'agent-builder-risk-history' as const;
 
 const LazyEntityRiskScoreHistoryInlineContent = React.lazy(() =>
   import('./entity_risk_score_history_inline_content').then((module) => ({
@@ -63,14 +61,12 @@ const buildRiskHistoryFlyout = (
 
   const left = buildEntityLeftPanel({
     identifier,
-    scopeId: AGENT_BUILDER_RISK_HISTORY_SCOPE,
     path: {
       tab: EntityDetailsLeftPanelTab.RISK_INPUTS,
       ...(data.scoreType === 'resolution'
         ? { subTab: RiskScoreLeftPanelSubTab.RESOLUTION }
         : { subTab: RiskScoreLeftPanelSubTab.ENTITY }),
     },
-    isRiskScoreExist: true,
   });
   if (!left) {
     return null;

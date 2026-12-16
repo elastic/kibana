@@ -15,7 +15,6 @@
     "@kbn/config-schema",
     "@kbn/zod",
     "@kbn/presentation-publishing-schemas",
-    "@kbn/kibana-utils-plugin",
     "@kbn/content-management-plugin",
     "@kbn/core-http-server",
     "@kbn/core-saved-objects-server",
@@ -31,6 +30,7 @@
     "@kbn/as-code-shared-telemetry",
     "@kbn/dashboard-markdown-schemas",
     "@kbn/visualizations-components",
+    "@kbn/kibana-utils-browser",
     "@kbn/saved-objects-management-plugin"
   ],
   "exclude": ["target/**/*"]

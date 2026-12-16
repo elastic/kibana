@@ -1,0 +1,2466 @@
+{
+  "components": {
+    "responses": {
+      "ActionDoesNotExistError": {},
+      "CaseDoesNotExistError": {},
+      "ForbiddenError": {},
+      "NotFoundError": {},
+      "ThreatDoesNotExistError": {},
+      "TooManyRequestsError": {},
+      "UnauthorizedError": {}
+    },
+    "schemas": {
+      "AbnormalCase": {
+        "properties": {
+          "caseId": {
+            "type": "string"
+          },
+          "confidence": {
+            "$ref": "#/components/schemas/ConfidenceEnum"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "first_observed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_modified": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "severity_level": {
+            "$ref": "#/components/schemas/SeverityLevel3eaEnum"
+          },
+          "tenant": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "caseId",
+          "confidence",
+          "created",
+          "description",
+          "first_observed",
+          "last_modified",
+          "severity_level"
+        ],
+        "type": "object"
+      },
+      "AbnormalCaseDetails": {
+        "properties": {
+          "affectedEmployee": {
+            "type": "string"
+          },
+          "analysis": {
+            "type": "string"
+          },
+          "caseId": {
+            "type": "string"
+          },
+          "case_status": {
+            "$ref": "#/components/schemas/CaseStatusEnum"
+          },
+          "confidence": {
+            "$ref": "#/components/schemas/ConfidenceEnum"
+          },
+          "customerVisibleTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "firstObserved": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "genai_summary": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "remediation_status": {
+            "$ref": "#/components/schemas/RemediationStatusEnum"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "severity_level": {
+            "$ref": "#/components/schemas/AbnormalCaseDetailsSeverityLevelEnum"
+          },
+          "tenant": {
+            "nullable": true,
+            "type": "string"
+          },
+          "threatIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "affectedEmployee",
+          "analysis",
+          "caseId",
+          "case_status",
+          "confidence",
+          "customerVisibleTime",
+          "firstObserved",
+          "genai_summary",
+          "remediation_status",
+          "severity",
+          "severity_level",
+          "threatIds"
+        ],
+        "type": "object"
+      },
+      "AbnormalCaseDetailsSeverityLevelEnum": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "type": "string"
+      },
+      "AbuseCampaign": {
+        "properties": {
+          "campaignId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "campaignId"
+        ],
+        "type": "object"
+      },
+      "AbuseCampaignDetails": {
+        "properties": {
+          "attackType": {
+            "type": "string"
+          },
+          "campaignId": {
+            "type": "string"
+          },
+          "firstReported": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fromAddress": {
+            "type": "string"
+          },
+          "fromName": {
+            "type": "string"
+          },
+          "judgementStatus": {
+            "type": "string"
+          },
+          "lastReported": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string"
+          },
+          "recipientAddress": {
+            "type": "string"
+          },
+          "recipientName": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attackType",
+          "campaignId",
+          "firstReported",
+          "fromAddress",
+          "fromName",
+          "judgementStatus",
+          "lastReported",
+          "messageId",
+          "recipientAddress",
+          "recipientName",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "ActionStatus": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ActionStatusStatusEnum"
+          },
+          "tenantId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "tenantName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "status",
+          "tenantId",
+          "tenantName"
+        ],
+        "type": "object"
+      },
+      "ActionStatusStatusEnum": {
+        "enum": [
+          "acknowledged",
+          "in_progress",
+          "done",
+          "error"
+        ],
+        "type": "string"
+      },
+      "CaseAnalysis": {
+        "properties": {
+          "eventTimeline": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEvent"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "insights": {
+            "items": {
+              "$ref": "#/components/schemas/CaseInsights"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "eventTimeline",
+          "insights"
+        ],
+        "type": "object"
+      },
+      "CaseEvent": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RiskEvent"
+          },
+          {
+            "$ref": "#/components/schemas/SignInEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MailRuleEvent"
+          },
+          {
+            "$ref": "#/components/schemas/OutboundMessageEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MFAFailureEvent"
+          },
+          {
+            "$ref": "#/components/schemas/MismatchedMFALocationEvent"
+          }
+        ]
+      },
+      "CaseInsights": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "signal": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "signal"
+        ],
+        "type": "object"
+      },
+      "CaseStatusEnum": {
+        "enum": [
+          "Action Required",
+          "Acknowledged (In progress)",
+          "Acknowledged (Attack resolved)",
+          "Acknowledged (Not an attack)"
+        ],
+        "type": "string"
+      },
+      "ConfidenceEnum": {
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "type": "string"
+      },
+      "CustomerOverride": {
+        "properties": {
+          "overrideJudgement": {
+            "nullable": true,
+            "type": "string"
+          },
+          "overrideType": {
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ruleIds": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "ruleNames": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "ruleVersions": {
+            "items": {
+              "nullable": true,
+              "type": "integer"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "value": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "overrideType"
+        ],
+        "type": "object"
+      },
+      "Detection360ReportRequest": {
+        "discriminator": {
+          "mapping": {
+            "null": "#/components/schemas/MissedGraymail"
+          },
+          "propertyName": "report_type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FalsePositive"
+          },
+          {
+            "$ref": "#/components/schemas/FalseNegative"
+          },
+          {
+            "$ref": "#/components/schemas/MissedAttack"
+          },
+          {
+            "$ref": "#/components/schemas/MissedSpam"
+          },
+          {
+            "$ref": "#/components/schemas/MissedGraymail"
+          }
+        ]
+      },
+      "EventLocation": {
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "city",
+          "country",
+          "state"
+        ],
+        "type": "object"
+      },
+      "FalseNegative": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "received_date": {
+            "type": "string"
+          },
+          "recipient_email": {
+            "type": "string"
+          },
+          "report_type": {
+            "$ref": "#/components/schemas/FalseNegativeReportTypeEnum"
+          },
+          "sender_email": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient_email",
+          "report_type",
+          "sender_email",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "FalseNegativeReportTypeEnum": {
+        "enum": [
+          "false-negative"
+        ],
+        "type": "string"
+      },
+      "FalsePositive": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "portal_link": {
+            "type": "string"
+          },
+          "received_date": {
+            "type": "string"
+          },
+          "report_type": {
+            "$ref": "#/components/schemas/FalsePositiveReportTypeEnum"
+          }
+        },
+        "required": [
+          "portal_link",
+          "report_type"
+        ],
+        "type": "object"
+      },
+      "FalsePositiveReportTypeEnum": {
+        "enum": [
+          "false-positive"
+        ],
+        "type": "string"
+      },
+      "MFAFailureEvent": {
+        "properties": {
+          "application": {
+            "type": "string"
+          },
+          "browser": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "event_timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "field_labels": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "ip_address": {
+            "type": "string"
+          },
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLocation"
+              }
+            ]
+          },
+          "operating_system": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "application",
+          "browser",
+          "category",
+          "event_timestamp",
+          "field_labels",
+          "ip_address",
+          "location",
+          "operating_system",
+          "protocol",
+          "title"
+        ],
+        "type": "object"
+      },
+      "MailRuleEvent": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "event_timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "flagging_detectors": {
+            "type": "string"
+          },
+          "rule_name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "condition",
+          "event_timestamp",
+          "flagging_detectors",
+          "rule_name",
+          "title"
+        ],
+        "type": "object"
+      },
+      "MismatchedMFALocationEvent": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "event_timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "familiarity_statistics": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "field_labels": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLocation"
+              }
+            ]
+          },
+          "second_factor_ip": {
+            "type": "string"
+          },
+          "session_ip": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "used_second_factors": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "description",
+          "event_timestamp",
+          "familiarity_statistics",
+          "field_labels",
+          "location",
+          "second_factor_ip",
+          "session_ip",
+          "title",
+          "used_second_factors"
+        ],
+        "type": "object"
+      },
+      "MissedAttack": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "received_date": {
+            "type": "string"
+          },
+          "recipient_email": {
+            "type": "string"
+          },
+          "report_type": {
+            "$ref": "#/components/schemas/MissedAttackReportTypeEnum"
+          },
+          "sender_email": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient_email",
+          "report_type",
+          "sender_email",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "MissedAttackReportTypeEnum": {
+        "enum": [
+          "missed-attack"
+        ],
+        "type": "string"
+      },
+      "MissedGraymail": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "received_date": {
+            "type": "string"
+          },
+          "recipient_email": {
+            "type": "string"
+          },
+          "report_type": {
+            "$ref": "#/components/schemas/MissedGraymailReportTypeEnum"
+          },
+          "sender_email": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient_email",
+          "report_type",
+          "sender_email",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "MissedGraymailReportTypeEnum": {
+        "enum": [
+          "missed-graymail"
+        ],
+        "type": "string"
+      },
+      "MissedSpam": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "received_date": {
+            "type": "string"
+          },
+          "recipient_email": {
+            "type": "string"
+          },
+          "report_type": {
+            "$ref": "#/components/schemas/MissedSpamReportTypeEnum"
+          },
+          "sender_email": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "recipient_email",
+          "report_type",
+          "sender_email",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "MissedSpamReportTypeEnum": {
+        "enum": [
+          "missed-spam"
+        ],
+        "type": "string"
+      },
+      "OutboundMessageEvent": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "event_timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "sender": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "event_timestamp",
+          "recipient",
+          "sender",
+          "subject",
+          "title"
+        ],
+        "type": "object"
+      },
+      "PaginatedAbuseCampaings": {
+        "properties": {
+          "campaigns": {
+            "items": {
+              "$ref": "#/components/schemas/AbuseCampaign"
+            },
+            "type": "array"
+          },
+          "nextPageNumber": {
+            "default": 2,
+            "type": "integer"
+          },
+          "pageNumber": {
+            "default": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "campaigns"
+        ],
+        "type": "object"
+      },
+      "PaginatedCases": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/AbnormalCase"
+            },
+            "type": "array"
+          },
+          "nextPageNumber": {
+            "default": 2,
+            "type": "integer"
+          },
+          "pageNumber": {
+            "default": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cases"
+        ],
+        "type": "object"
+      },
+      "PaginatedThreats": {
+        "properties": {
+          "nextPageNumber": {
+            "default": 2,
+            "type": "integer"
+          },
+          "pageNumber": {
+            "default": 1,
+            "type": "integer"
+          },
+          "threats": {
+            "items": {
+              "$ref": "#/components/schemas/Threat"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "threats"
+        ],
+        "type": "object"
+      },
+      "PaginatedVendorCases": {
+        "properties": {
+          "nextPageNumber": {
+            "default": 2,
+            "type": "integer"
+          },
+          "pageNumber": {
+            "default": 1,
+            "type": "integer"
+          },
+          "vendorCases": {
+            "items": {
+              "$ref": "#/components/schemas/VendorCases"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "vendorCases"
+        ],
+        "type": "object"
+      },
+      "PostCaseRequest": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/PostCaseRequestActionEnum"
+          },
+          "comment": {
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "resolution_status": {
+            "$ref": "#/components/schemas/ResolutionStatusEnum"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "PostCaseRequestActionEnum": {
+        "enum": [
+          "action_required",
+          "acknowledge_resolved",
+          "acknowledge_in_progress",
+          "acknowledge_not_an_attack",
+          "remediated_externally"
+        ],
+        "type": "string"
+      },
+      "PostCaseResponse": {
+        "properties": {
+          "actionId": {
+            "type": "string"
+          },
+          "statusUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "actionId",
+          "statusUrl"
+        ],
+        "type": "object"
+      },
+      "PostThreatRequest": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/PostThreatRequestActionEnum"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "PostThreatRequestActionEnum": {
+        "enum": [
+          "remediate",
+          "unremediate"
+        ],
+        "type": "string"
+      },
+      "PostThreatResponse": {
+        "properties": {
+          "action_id": {
+            "type": "string"
+          },
+          "status_url": {
+            "type": "string"
+          },
+          "tenantId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "tenantName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_id",
+          "status_url",
+          "tenantId",
+          "tenantName"
+        ],
+        "type": "object"
+      },
+      "RemediationStatusEnum": {
+        "enum": [
+          "Not remediated",
+          "remediated",
+          "Remediation attempted"
+        ],
+        "type": "string"
+      },
+      "ResolutionStatusEnum": {
+        "enum": [
+          "UNKNOWN",
+          "TRUE_POSITIVE",
+          "FALSE_POSITIVE",
+          "TRUE_FALSE_POSITIVE"
+        ],
+        "type": "string"
+      },
+      "RiskEvent": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "event_timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "field_labels": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "ip_address": {
+            "type": "string"
+          },
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLocation"
+              }
+            ]
+          },
+          "prev_location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLocation"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "event_timestamp",
+          "field_labels",
+          "ip_address",
+          "location",
+          "prev_location",
+          "title"
+        ],
+        "type": "object"
+      },
+      "SeverityLevel3eaEnum": {
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH"
+        ],
+        "type": "string"
+      },
+      "SignInEvent": {
+        "properties": {
+          "application": {
+            "type": "string"
+          },
+          "browser": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "device_trust_type": {
+            "type": "string"
+          },
+          "event_timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "field_labels": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "ip_address": {
+            "type": "string"
+          },
+          "isp": {
+            "type": "string"
+          },
+          "location": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventLocation"
+              }
+            ]
+          },
+          "operating_system": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "application",
+          "browser",
+          "category",
+          "description",
+          "device_trust_type",
+          "event_timestamp",
+          "field_labels",
+          "ip_address",
+          "isp",
+          "location",
+          "operating_system",
+          "protocol",
+          "title"
+        ],
+        "type": "object"
+      },
+      "Threat": {
+        "properties": {
+          "threatId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "threatId"
+        ],
+        "type": "object"
+      },
+      "ThreatDetails": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ThreatMessage"
+            },
+            "type": "array"
+          },
+          "nextPageNumber": {
+            "default": 2,
+            "type": "integer"
+          },
+          "pageNumber": {
+            "default": 1,
+            "type": "integer"
+          },
+          "recipientCount": {
+            "type": "integer"
+          },
+          "tenantId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "tenantName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "threatId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "messages",
+          "recipientCount",
+          "tenantId",
+          "tenantName",
+          "threatId"
+        ],
+        "type": "object"
+      },
+      "ThreatMessage": {
+        "properties": {
+          "abxMessageId": {
+            "deprecated": true,
+            "type": "integer"
+          },
+          "abxMessageIdStr": {
+            "type": "string"
+          },
+          "abxPortalUrl": {
+            "type": "string"
+          },
+          "attachmentCount": {
+            "type": "integer"
+          },
+          "attachmentNames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "attackScore": {
+            "format": "double",
+            "nullable": true,
+            "type": "number"
+          },
+          "attackStrategy": {
+            "type": "string"
+          },
+          "attackType": {
+            "type": "string"
+          },
+          "attackVector": {
+            "type": "string"
+          },
+          "attackedParty": {
+            "type": "string"
+          },
+          "autoRemediated": {
+            "type": "boolean"
+          },
+          "ccEmails": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "customerOverride": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerOverride"
+              }
+            ],
+            "nullable": true
+          },
+          "fromAddress": {
+            "type": "string"
+          },
+          "fromName": {
+            "type": "string"
+          },
+          "impersonatedParty": {
+            "type": "string"
+          },
+          "internetMessageId": {
+            "type": "string"
+          },
+          "isRead": {
+            "type": "boolean"
+          },
+          "postRemediated": {
+            "type": "boolean"
+          },
+          "receivedTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recipientAddress": {
+            "type": "string"
+          },
+          "remediationStatus": {
+            "type": "string"
+          },
+          "remediationTimestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "replyToEmails": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "returnPath": {
+            "type": "string"
+          },
+          "senderDomain": {
+            "type": "string"
+          },
+          "senderIpAddress": {
+            "type": "string"
+          },
+          "sentTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "nullable": true,
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "summaryInsights": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tenantId": {
+            "nullable": true,
+            "type": "integer"
+          },
+          "tenantName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "threatId": {
+            "type": "string"
+          },
+          "toAddresses": {
+            "type": "string"
+          },
+          "urlCount": {
+            "type": "integer"
+          },
+          "urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "abxMessageId",
+          "abxMessageIdStr",
+          "abxPortalUrl",
+          "attachmentCount",
+          "attachmentNames",
+          "attackStrategy",
+          "attackType",
+          "attackVector",
+          "attackedParty",
+          "autoRemediated",
+          "ccEmails",
+          "fromAddress",
+          "fromName",
+          "impersonatedParty",
+          "internetMessageId",
+          "isRead",
+          "postRemediated",
+          "receivedTime",
+          "recipientAddress",
+          "remediationStatus",
+          "remediationTimestamp",
+          "replyToEmails",
+          "returnPath",
+          "senderDomain",
+          "senderIpAddress",
+          "sentTime",
+          "subject",
+          "summaryInsights",
+          "threatId",
+          "toAddresses",
+          "urlCount",
+          "urls"
+        ],
+        "type": "object"
+      },
+      "VendorCaseDetails": {
+        "properties": {
+          "firstObservedTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "insights": {
+            "items": {
+              "$ref": "#/components/schemas/VendorCaseInsights"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "lastModifiedTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/VendorCaseTimeline"
+            },
+            "readOnly": true,
+            "type": "array"
+          },
+          "vendorCaseId": {
+            "type": "integer"
+          },
+          "vendorDomain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "firstObservedTime",
+          "insights",
+          "lastModifiedTime",
+          "timeline",
+          "vendorCaseId",
+          "vendorDomain"
+        ],
+        "type": "object"
+      },
+      "VendorCaseInsights": {
+        "properties": {
+          "description": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "highlight": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "highlight"
+        ],
+        "type": "object"
+      },
+      "VendorCaseTimeline": {
+        "properties": {
+          "eventTimestamp": {
+            "format": "date-time",
+            "readOnly": true,
+            "type": "string"
+          },
+          "markedAs": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "recipientAddress": {
+            "type": "string"
+          },
+          "senderAddress": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "threatId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "eventTimestamp",
+          "markedAs",
+          "recipientAddress",
+          "senderAddress",
+          "subject",
+          "threatId"
+        ],
+        "type": "object"
+      },
+      "VendorCases": {
+        "properties": {
+          "vendorCaseId": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "vendorCaseId"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "BearerAuth": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Abnormal Security Client API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/abusecampaigns": {
+      "get": {
+        "operationId": "v1_abusecampaigns_retrieve",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            },
+            "style": "spaceDelimited"
+          },
+          {
+            "in": "query",
+            "name": "sender",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recipient",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subject",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reporter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attackType",
+            "schema": {
+              "enum": [
+                "Internal-to-Internal Attacks (Email Account Takeover)",
+                "Spam",
+                "Reconnaissance",
+                "Scam",
+                "Social Engineering (BEC)",
+                "Phishing: Credential",
+                "Invoice/Payment Fraud (BEC)",
+                "Malware",
+                "Extortion",
+                "Phishing: Sensitive Data",
+                "Other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "threatType",
+            "schema": {
+              "enum": [
+                "All",
+                "Malicious",
+                "Safe",
+                "Spam"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortField",
+            "schema": {
+              "default": "lastReportedTime",
+              "enum": [
+                "lastReportedTime",
+                "receivedTime"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortOrder",
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageNumber",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedAbuseCampaings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/abusecampaigns/{campaign_id}": {
+      "get": {
+        "operationId": "v1_abusecampaigns_retrieve_2",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbuseCampaignDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/cases": {
+      "get": {
+        "operationId": "v1_cases_retrieve",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            },
+            "style": "spaceDelimited"
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageNumber",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedCases"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/cases/{case_id}": {
+      "get": {
+        "operationId": "v1_cases_retrieve_2",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AbnormalCaseDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/CaseDoesNotExistError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "v1_cases_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostCaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostCaseResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/CaseDoesNotExistError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/cases/{case_id}/actions/{action_id}": {
+      "get": {
+        "operationId": "v1_cases_actions_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ActionDoesNotExistError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/cases/{case_id}/analysis": {
+      "get": {
+        "operationId": "v1_cases_analysis_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseAnalysis"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/detection360/reports": {
+      "post": {
+        "operationId": "v1_detection360_reports_create",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Detection360ReportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {},
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/threats": {
+      "get": {
+        "operationId": "v1_threats_retrieve",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            },
+            "style": "spaceDelimited"
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageNumber",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "attacks",
+                "borderline",
+                "spam"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sender",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "recipient",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subject",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "topic",
+            "schema": {
+              "enum": [
+                "Billing Account Update",
+                "Covid-19 Related Attack",
+                "Cryptocurrency",
+                "Invoice",
+                "Invoice Inquiry"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attackType",
+            "schema": {
+              "enum": [
+                "Internal-to-Internal Attacks (Email Account Takeover)",
+                "Spam",
+                "Spam Bomb",
+                "Reconnaissance",
+                "Scam",
+                "Social Engineering (BEC)",
+                "Phishing: Credential",
+                "Invoice/Payment Fraud (BEC)",
+                "Malware",
+                "Extortion",
+                "Phishing: Sensitive Data",
+                "Other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attackVector",
+            "schema": {
+              "enum": [
+                "Link",
+                "Attachment",
+                "Text",
+                "Others",
+                "Attachment with Zipped File",
+                "QR Code",
+                "Calendar Invite"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attackStrategy",
+            "schema": {
+              "enum": [
+                "Name Impersonation",
+                "Internal Compromised Email Account",
+                "External Compromised Email Account",
+                "Spoofed Email",
+                "Unknown Sender",
+                "Covid 19 Related Attack"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "impersonatedParty",
+            "schema": {
+              "enum": [
+                "VIP",
+                "Assistants",
+                "Employee (other)",
+                "Brand",
+                "Known Partners",
+                "Automated System (Internal)",
+                "Automated System (External)",
+                "Unknown Partner",
+                "None / Others"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "remediationStatus",
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "customerOverride",
+            "schema": {
+              "items": {
+                "enum": [
+                  "Custom AI Model",
+                  "Custom Rule",
+                  "Customer Blocklist"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "subtenantId",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campaignId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedThreats"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/threats/{threat_id}": {
+      "get": {
+        "operationId": "v1_threats_retrieve_2",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageNumber",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "threat_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ThreatDoesNotExistError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "v1_threats_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "threat_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostThreatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostThreatResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ThreatDoesNotExistError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/threats/{threat_id}/actions/{action_id}": {
+      "get": {
+        "operationId": "v1_threats_actions_retrieve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "threat_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ActionDoesNotExistError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/vendor-cases": {
+      "get": {
+        "operationId": "v1_vendor_cases_retrieve",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "filter",
+            "schema": {
+              "type": "string"
+            },
+            "style": "spaceDelimited"
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageNumber",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedVendorCases"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    },
+    "/vendor-cases/{case_id}": {
+      "get": {
+        "operationId": "v1_vendor_cases_retrieve_2",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "mock-data",
+            "schema": {
+              "default": "False",
+              "enum": [
+                "False",
+                "True"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorCaseDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundError"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequestsError"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "BearerAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.abnormalplatform.com/v1"
+    },
+    {
+      "url": "https://eu.rest.abnormalsecurity.com/v1"
+    },
+    {
+      "url": "https://{host}/v1",
+      "variables": {
+        "host": {
+          "default": "api.abnormalplatform.com"
+        }
+      }
+    }
+  ]
+}

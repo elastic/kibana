@@ -13,17 +13,19 @@
  * stderr, which also carries whatever Node and the require hook print.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import Os from 'node:os';
 import Path from 'node:path';
 import type { Logger } from '@kbn/logging';
-import { EventLoopWatchdog } from '@kbn/core-metrics-server-internal';
+import { EventLoopWatchdog, type EventLoopWatchdogParams } from '@kbn/core-metrics-server-internal';
+import type { ReadableExecutionContext } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/execution_context_reader';
 import type { WatchdogProfilingData } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/types';
-import { REPORT_BURST } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/constants';
 
 // The last argument: `node -e <code> <scenario>` puts it at argv[1].
 const scenario = process.argv[process.argv.length - 1];
-const STATS_INTERVAL_MS = 1_000;
+/** Time for the worker's last log lines and profile writes to finish. */
+const SETTLE_MS = 1_000;
 
 const MAIN_LOG_FD = 3;
 const mainLogLines: string[] = [];
@@ -49,7 +51,17 @@ const logger: Logger = {
 };
 
 const BLOCK_GAP_MS = 500;
+const LONG_BLOCK_MS = 5_500;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const HOUR_MS = 60 * 60 * 1000;
+/** Waits past the next clock hour if it's within `ms`, so the next `ms` stay in one hour. */
+const keepWithinClockHour = async (ms: number) => {
+  const untilNextHour = HOUR_MS - (Date.now() % HOUR_MS);
+  if (untilNextHour < ms) {
+    await sleep(untilNextHour + 1_000);
+  }
+};
 const blockFor = (ms: number) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -87,26 +99,36 @@ const NO_PROFILING: WatchdogProfilingData = {
   maxDurationMs: perPhase(10_000),
   cooldownMs: perPhase(60_000),
 };
-/** Profiles blocks from 1 s, so the scenarios stay short. */
+/**
+ * Starts captures after 1 s with a 1 s cooldown, rather than the 30 s and 1 min defaults, to keep
+ * scenarios short. Files are written only when the test passes a profile directory.
+ */
 const PROFILING: WatchdogProfilingData = {
   startAfterMs: perPhase(1_000),
   maxDurationMs: perPhase(10_000),
   cooldownMs: perPhase(1_000),
+  diagnosticDir: process.env.WATCHDOG_PROFILE_DIR,
 };
 
-const create = (workerEntry?: string, profiling = NO_PROFILING) =>
+const LOGGING: EventLoopWatchdogParams['logging'] = {
+  context: 'metrics.event_loop_watchdog',
+  level: 'info',
+  format: 'json',
+  service: { node: { roles: ['background_tasks'] }, version: 'harness', type: 'kibana' },
+};
+
+const create = (
+  workerEntry?: string,
+  profiling = NO_PROFILING,
+  overrides: Partial<EventLoopWatchdogParams> = {}
+) =>
   new EventLoopWatchdog({
     logger,
     thresholdsMs: { starting: 200, running: 200 },
-    statsIntervalMs: STATS_INTERVAL_MS,
-    logging: {
-      context: 'metrics.event_loop_watchdog',
-      level: 'info',
-      format: 'json',
-      service: { node: { roles: ['background_tasks'] }, version: 'harness', type: 'kibana' },
-    },
+    logging: LOGGING,
     profiling,
     workerEntry,
+    ...overrides,
   });
 
 /** Starts the watchdog, marks running and waits a moment, so the next block is a running one. */
@@ -143,25 +165,36 @@ const loadDeepCode = async (functionCount: number, depth: number) => {
   return run;
 };
 
+/**
+ * Execution contexts kept the way Core's execution context service keeps them: in an
+ * AsyncLocalStorage, with a nested context as the `child` of the one it runs in.
+ */
+interface NestableExecutionContext extends ReadableExecutionContext {
+  readonly child?: ReadableExecutionContext;
+}
+const executionContexts = new AsyncLocalStorage<NestableExecutionContext>();
+const withContext = <T>(context: ReadableExecutionContext, fn: () => T): T => {
+  const parent = executionContexts.getStore();
+  return executionContexts.run(parent ? { ...parent, child: context } : context, fn);
+};
+const TASK_CONTEXT = { type: 'task manager', name: 'run harness', id: 'task-1' };
+const RULE_CONTEXT = { type: 'alert', name: 'execute harness', id: 'rule-1' };
+
 const scenarios: Record<string, () => Promise<void>> = {
-  // 1 block while starting, then 7 while running: 5 warnings, 3 suppressed. Blocks are well over
-  // the 200ms threshold, so a briefly stalled worker still has time to poll inside each one, and
-  // the gaps between them are long enough that a worker stalled on a busy machine can't see two
-  // blocks as one.
+  // 1 long block while starting, then a short one and 2 long ones while running. Long blocks are
+  // 5.5s, so a briefly stalled worker still sees them as 5s or more.
   blocks: async () => {
     const watchdog = create();
     watchdog.start();
     await waitForLogLine('ready', 30_000);
-    blockFor(500);
+    blockFor(LONG_BLOCK_MS);
     await sleep(BLOCK_GAP_MS);
     watchdog.markRunning();
     await sleep(BLOCK_GAP_MS);
-    for (let i = 0; i < 7; i++) {
-      blockFor(500);
+    for (const ms of [500, LONG_BLOCK_MS, LONG_BLOCK_MS]) {
+      blockFor(ms);
       await sleep(BLOCK_GAP_MS);
     }
-    // Lets the last counts reach a stats log line before stopping.
-    await sleep(STATS_INTERVAL_MS * 2);
     await watchdog.stop();
   },
   // Restart 4 is past three failures in a row; the watchdog never runs out of restarts.
@@ -197,7 +230,7 @@ const scenarios: Record<string, () => Promise<void>> = {
     blockFor(500);
     await sleep(PROFILING.cooldownMs.running + BLOCK_GAP_MS);
     blockFor(4_000);
-    await sleep(STATS_INTERVAL_MS * 2);
+    await sleep(SETTLE_MS * 2);
     await watchdog.stop();
   },
   // The capture stops at its maximum duration while the block goes on; "block ended" is written
@@ -207,7 +240,7 @@ const scenarios: Record<string, () => Promise<void>> = {
     watchdog.setProfiling(true);
     blockFor(5_000);
     writeMainLogLine('info', 'block ended', Date.now());
-    await sleep(STATS_INTERVAL_MS * 2);
+    await sleep(SETTLE_MS * 2);
     await watchdog.stop();
   },
   // Stopped right after a profiled block ends, while the capture's stop is in flight: the path a
@@ -225,22 +258,61 @@ const scenarios: Record<string, () => Promise<void>> = {
   profile_flag_off: async () => {
     const watchdog = await startRunning(PROFILING);
     watchdog.setProfiling(true);
-    blockFor(3_000);
+    blockFor(LONG_BLOCK_MS);
     watchdog.setProfiling(false);
     await sleep(PROFILING.cooldownMs.running + BLOCK_GAP_MS);
     writeMainLogLine('info', 'second block', Date.now());
-    blockFor(3_000);
-    await sleep(STATS_INTERVAL_MS * 2);
+    blockFor(LONG_BLOCK_MS);
+    await sleep(SETTLE_MS * 2);
     await watchdog.stop();
   },
-  // A 10 s capture of code with many distinct stacks, at the worker's 32 MB limit. Containers run
-  // Kibana with --max-old-space-size, which replaces that limit, so this covers other installs.
+  // Generate many distinct call stacks in a 10 s capture to stress the worker's 64 MB heap limit.
+  // The test runs the harness without `NODE_OPTIONS`, so CI's `--max-old-space-size` doesn't
+  // replace it.
   profile_large: async () => {
-    const run = await loadDeepCode(2_000, 30);
+    const run = await loadDeepCode(2_000, 40);
     const watchdog = await startRunning({ ...PROFILING, maxDurationMs: perPhase(10_000) });
     watchdog.setProfiling(true);
     run(12_000);
-    await sleep(STATS_INTERVAL_MS * 3);
+    await sleep(SETTLE_MS * 3);
+    await watchdog.stop();
+  },
+  // Three large captures in one worker, so anything a capture leaves behind breaks a later one.
+  profile_repeated: async () => {
+    const run = await loadDeepCode(2_000, 40);
+    const watchdog = await startRunning({ ...PROFILING, maxDurationMs: perPhase(10_000) });
+    watchdog.setProfiling(true);
+    await sleep(SETTLE_MS * 2);
+    // Admission allows one file per top frame per clock hour, so all three captures must share it.
+    await keepWithinClockHour(90_000);
+    for (let i = 0; i < 3; i++) {
+      run(12_000);
+      await sleep(SETTLE_MS * 3);
+    }
+    await watchdog.stop();
+  },
+  // Three large captures in one worker, each under its own nearest Kibana function, so each
+  // capture has its own top frame and all three are written.
+  profile_repeated_frames: async () => {
+    const run = await loadDeepCode(2_000, 40);
+    const callers = [
+      function firstFrame(ms: number) {
+        run(ms);
+      },
+      function secondFrame(ms: number) {
+        run(ms);
+      },
+      function thirdFrame(ms: number) {
+        run(ms);
+      },
+    ];
+    const watchdog = await startRunning({ ...PROFILING, maxDurationMs: perPhase(10_000) });
+    watchdog.setProfiling(true);
+    await sleep(SETTLE_MS * 2);
+    for (const caller of callers) {
+      caller(12_000);
+      await sleep(SETTLE_MS * 3);
+    }
     await watchdog.stop();
   },
   // The worker crashes while it profiles the main thread; the profiler's thread afterwards shows
@@ -253,14 +325,82 @@ const scenarios: Record<string, () => Promise<void>> = {
     await sleep(1_000);
     writeProfilerThreadLine();
   },
-  // Short blocks use up the warning burst, with one more whose warning is suppressed, then a block
-  // that never ends: the test kills the process once the worker reports it.
+  // Three blocks long enough for a warning: in a task, outside any execution context, and in a rule
+  // nested in a task while the block is also profiled; that one is sampled as the task, the outer
+  // context. Each blocks after an await, so its context reaches the blocking code through the
+  // async chain, as it does in a task run.
+  sample_contexts: async () => {
+    const watchdog = create(undefined, PROFILING, {
+      readExecutionContext: () => executionContexts.getStore(),
+    });
+    watchdog.setContextSampling(true);
+    watchdog.start();
+    await waitForLogLine('ready', 30_000);
+    watchdog.markRunning();
+    await sleep(BLOCK_GAP_MS);
+    await withContext(TASK_CONTEXT, async () => {
+      await sleep(10);
+      blockFor(LONG_BLOCK_MS);
+    });
+    await sleep(BLOCK_GAP_MS);
+    blockFor(LONG_BLOCK_MS);
+    await sleep(BLOCK_GAP_MS);
+    watchdog.setProfiling(true);
+    await withContext(TASK_CONTEXT, () =>
+      withContext(RULE_CONTEXT, async () => {
+        await sleep(10);
+        blockFor(LONG_BLOCK_MS);
+      })
+    );
+    await sleep(BLOCK_GAP_MS);
+    await watchdog.stop();
+  },
+  // A block that is sampled, but too short for a warning, with the worker's logger at debug level.
+  sample_short_block: async () => {
+    const watchdog = create(undefined, NO_PROFILING, {
+      readExecutionContext: () => executionContexts.getStore(),
+      logging: { ...LOGGING, level: 'debug' },
+    });
+    watchdog.setContextSampling(true);
+    watchdog.start();
+    await waitForLogLine('ready', 30_000);
+    watchdog.markRunning();
+    await sleep(BLOCK_GAP_MS);
+    await withContext(TASK_CONTEXT, async () => {
+      await sleep(10);
+      blockFor(2_000);
+    });
+    await sleep(BLOCK_GAP_MS);
+    await watchdog.stop();
+  },
+  // The same block in a task three times: with sampling off, as it is by default, then turned on
+  // and off again while the worker runs.
+  sample_toggle: async () => {
+    const watchdog = create(undefined, NO_PROFILING, {
+      readExecutionContext: () => executionContexts.getStore(),
+    });
+    watchdog.start();
+    await waitForLogLine('ready', 30_000);
+    watchdog.markRunning();
+    for (const enabled of [undefined, true, false]) {
+      if (enabled !== undefined) {
+        watchdog.setContextSampling(enabled);
+      }
+      await sleep(BLOCK_GAP_MS);
+      await withContext(TASK_CONTEXT, async () => {
+        await sleep(10);
+        blockFor(LONG_BLOCK_MS);
+      });
+    }
+    await sleep(BLOCK_GAP_MS);
+    await watchdog.stop();
+  },
+  // A short block that gets no warning, then a block that never ends: the test kills the process
+  // once the worker reports it.
   permanent_block: async () => {
     await startRunning();
-    for (let i = 0; i < REPORT_BURST + 1; i++) {
-      blockFor(500);
-      await sleep(BLOCK_GAP_MS);
-    }
+    blockFor(500);
+    await sleep(BLOCK_GAP_MS);
     // Written synchronously, with the time it was written, so the line is out before the main
     // thread blocks.
     writeMainLogLine('info', 'blocking', Date.now());

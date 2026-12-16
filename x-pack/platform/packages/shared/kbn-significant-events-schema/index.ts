@@ -89,6 +89,8 @@ export {
   MAX_TOPOLOGY_PROVENANCE,
   TOPOLOGY_EDGE_RESOLUTIONS,
   TOPOLOGY_NODE_TYPES,
+  TOPOLOGY_SERVICE_SUBTYPE,
+  isTopologyServiceSubtype,
   topologyEdgeSchema,
   topologyEdgeVariantSchema,
   topologyNodeSchema,
@@ -126,7 +128,7 @@ export {
   severitySchema,
   SEVERITY_OPTIONS,
   SEVERITY_CONTRACT_RULE,
-  UNCONFIRMED_EVENT_MAX_CONFIDENCE,
+  CONFIDENCE_CONTRACT_RULE,
   getSeverityLabel,
   detectionSchema,
   detectionSkipSchema,
@@ -154,6 +156,7 @@ export {
   SIGNIFICANT_EVENT_MANUAL_STATUS_OPTIONS,
   significantEventCloseReasonSchema,
   operatorFallbackAssessmentNote,
+  severitySyncAssessmentNote,
   MAX_DEACTIVATION_REASON_LENGTH,
   INACTIVE_SERIES_LOOKBACK_HOURS,
   significantEventsTuningConfigSchema,
@@ -179,11 +182,20 @@ export type {
   KIsOnboardingFeaturesResult,
   KIsOnboardingQueriesResult,
   KIsOnboardingStatusResult,
+  OnboardingBlocker,
+  OnboardingBlockerCode,
 } from './src/onboarding';
 
-export { KIsOnboardingStep, KIS_ONBOARDING_IN_PROGRESS_STATUSES } from './src/onboarding';
+export {
+  KIsOnboardingStep,
+  KIS_ONBOARDING_IN_PROGRESS_STATUSES,
+  ONBOARDING_BLOCKER_CODES,
+} from './src/onboarding';
 
-export type { SignificantEventsWorkflowStatusResult } from './src/workflows';
+export type {
+  SignificantEventsWorkflowCancellation,
+  SignificantEventsWorkflowStatusResult,
+} from './src/workflows';
 
 export { SignificantEventsWorkflowStatus } from './src/workflows';
 
@@ -195,5 +207,12 @@ export {
 
 export { NightshiftModelBlockedError } from './src/nightshift_model_blocked_error';
 export { NightshiftModelNotFoundError } from './src/nightshift_model_not_found_error';
+export { NightshiftNoModelAvailableError } from './src/nightshift_no_model_available_error';
 
-export { NIGHTSHIFT_DEFAULT_MODELS, type NightshiftModelStep } from './src/nightshift_models';
+export {
+  NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_INFERENCE_FEATURE_IDS,
+  NIGHTSHIFT_INFERENCE_PARENT_FEATURE_ID,
+  NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
+  type NightshiftModelStep,
+} from './src/nightshift_models';

@@ -7,7 +7,7 @@
 
 import { useQuery } from '@kbn/react-query';
 import type { QueryRulesListRulesetsQueryRulesetListItem } from '@elastic/elasticsearch/lib/api/types';
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/common';
+import type { KibanaServerError } from '@kbn/kibana-utils-common';
 import { QUERY_RULES_SETS_QUERY_KEY } from '../../common/constants';
 import type { Page, Paginate } from '../../common/pagination';
 import { DEFAULT_PAGE_VALUE } from '../../common/pagination';

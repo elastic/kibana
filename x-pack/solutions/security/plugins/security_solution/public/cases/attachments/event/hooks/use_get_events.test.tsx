@@ -13,7 +13,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 
 import { useGetEvents } from './use_get_events';
 
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 import { searchEvents } from './search_events';
 import { useToasts } from '../../../../common/lib/kibana';
 

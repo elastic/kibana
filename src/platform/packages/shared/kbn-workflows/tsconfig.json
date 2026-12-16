@@ -18,7 +18,10 @@
     "@kbn/core-user-profile-common",
     "@kbn/core-user-settings-types",
     "@kbn/picomatcher",
-    "@kbn/repo-packages"
+    "@kbn/repo-packages",
+    "@kbn/crypto",
+    "@kbn/oxfmt",
+    "@kbn/liquid-engine"
   ],
   "exclude": ["target/**/*"]
 }

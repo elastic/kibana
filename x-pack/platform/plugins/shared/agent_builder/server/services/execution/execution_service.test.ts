@@ -9,6 +9,7 @@ import { lastValueFrom, of, Subject, throwError, toArray } from 'rxjs';
 import { loggerMock } from '@kbn/logging-mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-server-mocks';
 import { inferenceMock } from '@kbn/inference-plugin/server/mocks';
 import {
   InferenceConnectorType,
@@ -16,7 +17,7 @@ import {
   type InferenceConnector,
 } from '@kbn/inference-common';
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
-import type { ChatEvent } from '@kbn/agent-builder-common';
+import type { ChatEvent, ConverseInput } from '@kbn/agent-builder-common';
 import {
   AgentBuilderErrorCode,
   AgentExecutionMode,
@@ -186,6 +187,7 @@ describe('AgentExecutionService', () => {
     logger,
     elasticsearch,
     security: {} as any,
+    userProfile: userProfileServiceMock.createStart(),
     taskManager,
     inference,
     conversationService: conversationService as any,
@@ -346,6 +348,7 @@ describe('AgentExecutionService', () => {
                 : undefined,
           },
         } as any,
+        userProfile: userProfileServiceMock.createStart(),
         taskManager,
         securityPlugin,
         inference,
@@ -410,6 +413,21 @@ describe('AgentExecutionService', () => {
 
       expect(mockExecutionClient.create).not.toHaveBeenCalled();
       expect(mockTaskManagerSchedule).not.toHaveBeenCalled();
+    });
+
+    it('assertCanRunAgent applies the start-of-run check to a caller joining a run', async () => {
+      const boundService = createBoundService();
+      const request = httpServerMock.createKibanaRequest();
+
+      await expect(
+        boundService.assertCanRunAgent({ request, agentId: 'agent-1' })
+      ).resolves.toBeUndefined();
+      expect(agentRegistry.get).toHaveBeenCalledWith('agent-1', { access: 'use' });
+
+      checkPrivileges.mockResolvedValue({ hasAllRequested: false });
+      await expect(
+        boundService.assertCanRunAgent({ request, agentId: 'agent-1' })
+      ).rejects.toMatchObject({ meta: { statusCode: 403 } });
     });
 
     it('checks the privilege for the agent the conversation resolves to, not the requested one', async () => {
@@ -1050,6 +1068,51 @@ describe('AgentExecutionService', () => {
     });
   });
 
+  describe('executeAgent without input', () => {
+    const execute = (nextInput: ConverseInput) =>
+      service.executeAgent({
+        mode: AgentExecutionMode.conversation,
+        request: httpServerMock.createKibanaRequest(),
+        params: { agentId: 'agent-1', nextInput },
+        useTaskManager: false,
+      });
+
+    beforeEach(() => {
+      mockHandleAgentExecution.mockResolvedValue(of());
+      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+    });
+
+    it.each<[string, ConverseInput]>([
+      ['an empty message', { message: '' }],
+      ['a whitespace-only message', { message: '   ' }],
+      ['no message, attachment or prompt response', {}],
+      ['only empty collections', { message: '', attachments: [], prompts: {} }],
+    ])('refuses %s as a bad request, before anything is written', async (_, nextInput) => {
+      const error = await execute(nextInput).catch((e) => e);
+
+      expect(isBadRequestError(error)).toBe(true);
+      expect(error.message).toBe(
+        'No input was provided: a message, attachments or prompt responses are required'
+      );
+      expect(attachmentsService.validateAttachmentInputs).not.toHaveBeenCalled();
+      expect(conversationClient.create).not.toHaveBeenCalled();
+      expect(conversationClient.appendEvents).not.toHaveBeenCalled();
+      expect(mockExecutionClient.create).not.toHaveBeenCalled();
+    });
+
+    it('accepts attachments without a message', async () => {
+      await execute({ message: '', attachments: [{ type: 'some_type', data: { foo: 'bar' } }] });
+
+      expect(mockExecutionClient.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts prompt responses without a message', async () => {
+      await execute({ prompts: { 'prompt-1': { allow: true } } });
+
+      expect(mockExecutionClient.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('executeAgent (local mode) — execution status alignment', () => {
     const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
@@ -1532,20 +1595,24 @@ describe('AgentExecutionService', () => {
       metadata: { capabilities: { reasoning: { supported_effort_levels: supportedEffortLevels } } },
     });
 
-    const executeWithReasoningLevel = ({ connectorId }: { connectorId?: string } = {}) =>
+    const executeWithReasoningLevel = ({
+      connectorId,
+      inferenceFeatureId,
+    }: { connectorId?: string; inferenceFeatureId?: string } = {}) =>
       service.executeAgent({
         mode: AgentExecutionMode.conversation,
         request: httpServerMock.createKibanaRequest(),
         params: {
           agentId: 'agent-1',
           connectorId,
+          inferenceFeatureId,
           reasoningLevel: 'xhigh',
           nextInput: { message: 'hello' },
         },
         useTaskManager: true,
       });
 
-    it('validates the requested connector without resolving the feature endpoints', async () => {
+    it('validates the requested connector', async () => {
       inference.getConnectorById.mockResolvedValueOnce(createEisConnector(['xhigh']));
 
       await executeWithReasoningLevel({ connectorId: 'connector-1' });
@@ -1556,24 +1623,35 @@ describe('AgentExecutionService', () => {
       expect(mockExecutionClient.create).toHaveBeenCalled();
     });
 
-    it("validates the Agent Builder feature's first endpoint when no connector is requested", async () => {
-      getForFeature.mockResolvedValueOnce({
-        endpoints: [createEisConnector(['xhigh'], 'default-endpoint')],
-        warnings: [],
-        soEntryFound: false,
-      });
+    it('does not resolve a connector when the agent declares an inference feature', async () => {
+      agentRegistry.get.mockResolvedValue(
+        createMockedInternalAgent({
+          id: 'agent-1',
+          configuration: { tools: [], inference_feature_id: 'my_feature' },
+        })
+      );
 
       await executeWithReasoningLevel();
 
-      expect(getForFeature).toHaveBeenCalledWith(
-        AGENT_BUILDER_INFERENCE_FEATURE_ID,
-        expect.anything()
-      );
+      expect(agentRegistry.get).toHaveBeenCalledWith('agent-1');
+      expect(getForFeature).not.toHaveBeenCalled();
       expect(inference.getConnectorById).not.toHaveBeenCalled();
       expect(mockExecutionClient.create).toHaveBeenCalled();
     });
 
-    it("rejects a level the Agent Builder feature's first endpoint does not support", async () => {
+    it('does not resolve a connector when the params carry inferenceFeatureId', async () => {
+      await executeWithReasoningLevel({ inferenceFeatureId: 'my_feature' });
+
+      expect(getForFeature).not.toHaveBeenCalled();
+      expect(inference.getConnectorById).not.toHaveBeenCalled();
+      expect(mockExecutionClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentParams: expect.objectContaining({ inferenceFeatureId: 'my_feature' }),
+        })
+      );
+    });
+
+    it('validates the Agent Builder default endpoint when no connector or feature applies', async () => {
       getForFeature.mockResolvedValueOnce({
         endpoints: [createEisConnector(['high'], 'default-endpoint')],
         warnings: [],
@@ -1584,29 +1662,10 @@ describe('AgentExecutionService', () => {
         code: InferenceTaskErrorCode.requestError,
       });
 
-      expect(mockExecutionClient.create).not.toHaveBeenCalled();
-    });
-
-    it("validates the agent's inference feature model when the agent declares one", async () => {
-      agentRegistry.get.mockResolvedValue(
-        createMockedInternalAgent({
-          id: 'agent-1',
-          configuration: { tools: [], inference_feature_id: 'my_feature' },
-        })
+      expect(getForFeature).toHaveBeenCalledWith(
+        AGENT_BUILDER_INFERENCE_FEATURE_ID,
+        expect.anything()
       );
-      getForFeature.mockResolvedValueOnce({
-        endpoints: [createEisConnector(['high'], 'feature-endpoint')],
-        warnings: [],
-        soEntryFound: false,
-      });
-
-      await expect(executeWithReasoningLevel()).rejects.toMatchObject({
-        code: InferenceTaskErrorCode.requestError,
-      });
-
-      expect(getForFeature).toHaveBeenCalledWith('my_feature', expect.anything(), {
-        onlyReturnConfigured: true,
-      });
       expect(inference.getConnectorById).not.toHaveBeenCalled();
       expect(mockExecutionClient.create).not.toHaveBeenCalled();
     });
@@ -1624,7 +1683,7 @@ describe('AgentExecutionService', () => {
       expect(mockTaskManagerSchedule).not.toHaveBeenCalled();
     });
 
-    it('validates the model of the agent the origin resolves to', async () => {
+    it('reads the inference feature of the agent the origin resolves to', async () => {
       resolveConversation.mockResolvedValueOnce({
         conversationId: 'investigation-1',
         agentId: 'investigation-agent',
@@ -1647,31 +1706,29 @@ describe('AgentExecutionService', () => {
           },
         })
       );
-      getForFeature.mockResolvedValueOnce({
-        endpoints: [createEisConnector(['high'], 'feature-endpoint')],
+      // Would reject the level if the default endpoint were consulted instead of the agent feature.
+      getForFeature.mockResolvedValue({
+        endpoints: [createEisConnector(['high'], 'default-endpoint')],
         warnings: [],
         soEntryFound: false,
       });
 
-      await expect(
-        service.executeAgent({
-          mode: AgentExecutionMode.conversation,
-          request: httpServerMock.createKibanaRequest(),
-          params: {
-            agentId: 'agent-1',
-            reasoningLevel: 'xhigh',
-            origin: { type: ConversationOriginType.Slack, external_conversation_id: 'thread-1' },
-            nextInput: { message: 'hello' },
-          },
-          useTaskManager: true,
-        })
-      ).rejects.toMatchObject({ code: InferenceTaskErrorCode.requestError });
+      await service.executeAgent({
+        mode: AgentExecutionMode.conversation,
+        request: httpServerMock.createKibanaRequest(),
+        params: {
+          agentId: 'agent-1',
+          reasoningLevel: 'xhigh',
+          origin: { type: ConversationOriginType.Slack, external_conversation_id: 'thread-1' },
+          nextInput: { message: 'hello' },
+        },
+        useTaskManager: true,
+      });
 
       expect(agentRegistry.get).toHaveBeenCalledWith('investigation-agent');
-      expect(getForFeature).toHaveBeenCalledWith('investigation_feature', expect.anything(), {
-        onlyReturnConfigured: true,
-      });
-      expect(mockExecutionClient.create).not.toHaveBeenCalled();
+      expect(getForFeature).not.toHaveBeenCalled();
+      expect(inference.getConnectorById).not.toHaveBeenCalled();
+      expect(mockExecutionClient.create).toHaveBeenCalled();
     });
 
     it('starts the execution when the requested connector cannot be resolved', async () => {
@@ -1743,6 +1800,68 @@ describe('AgentExecutionService', () => {
     });
   });
 
+  describe('executeAgent model source', () => {
+    // The runner is mocked here, so the model source itself is asserted in `execution_runner.test.ts`
+    // (`model source of a stored execution`); this pins what the service hands it for such a record.
+    it('dispatches a stored record with its connectorId and no inferenceFeatureId to the run', async () => {
+      // A record as the request node stored it: a connector only, no inferenceFeatureId.
+      mockExecutionClient.create.mockResolvedValueOnce({
+        executionId: 'test-id',
+        '@timestamp': new Date().toISOString(),
+        status: ExecutionStatus.scheduled,
+        agentId: 'agent-1',
+        executionMode: AgentExecutionMode.conversation,
+        spaceId: 'default',
+        agentParams: {
+          agentId: 'agent-1',
+          connectorId: 'connector-1',
+          nextInput: { message: 'hi' },
+          conversationId: 'conv-1',
+          roundId: 'round-1',
+          conversationOperation: 'UPDATE',
+          receivedAt: '2024-01-01T00:00:00.000Z',
+        },
+        eventCount: 0,
+        events: [],
+      });
+      mockHandleAgentExecution.mockResolvedValue(of());
+      mockCollectAndWriteEvents.mockResolvedValue(undefined);
+
+      await service.executeAgent({
+        mode: AgentExecutionMode.conversation,
+        request: httpServerMock.createKibanaRequest(),
+        params: { agentId: 'agent-1', connectorId: 'connector-1', nextInput: { message: 'hi' } },
+        useTaskManager: false,
+      });
+
+      expect(mockHandleAgentExecution).toHaveBeenCalledTimes(1);
+      const { execution } = mockHandleAgentExecution.mock.calls[0][0];
+      expect(execution.agentParams).toEqual(
+        expect.objectContaining({ agentId: 'agent-1', connectorId: 'connector-1' })
+      );
+      expect(execution.agentParams).not.toHaveProperty('inferenceFeatureId');
+    });
+
+    it('persists the internal inferenceFeatureId on the execution record', async () => {
+      await service.executeAgent({
+        mode: AgentExecutionMode.standalone,
+        request: httpServerMock.createKibanaRequest(),
+        params: {
+          agentId: 'agent-1',
+          inferenceFeatureId: 'my_feature',
+          nextInput: { message: 'hi' },
+        },
+        useTaskManager: true,
+      });
+
+      expect(mockExecutionClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentParams: expect.objectContaining({ inferenceFeatureId: 'my_feature' }),
+        })
+      );
+    });
+  });
+
   describe('executeAgent for a sub-agent', () => {
     const executeSubAgent = () =>
       service.executeAgent({
@@ -1776,6 +1895,64 @@ describe('AgentExecutionService', () => {
       await executeSubAgent();
 
       expect(conversationService.getScopedClientAsUser).not.toHaveBeenCalled();
+    });
+
+    it("stamps the parent's root execution as its own root", async () => {
+      mockExecutionClient.peek.mockResolvedValueOnce({
+        status: ExecutionStatus.running,
+        eventCount: 0,
+        rootExecutionId: 'root-1',
+      });
+
+      await executeSubAgent();
+
+      expect(mockExecutionClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({ parentExecutionId: 'parent-1', rootExecutionId: 'root-1' })
+      );
+    });
+
+    it('stamps its own id as the root when it has no parent', async () => {
+      await service.executeAgent({
+        mode: AgentExecutionMode.standalone,
+        request: httpServerMock.createKibanaRequest(),
+        executionId: 'exec-1',
+        params: { agentId: 'agent-1', nextInput: { message: 'hi' } },
+        useTaskManager: true,
+      });
+
+      expect(mockExecutionClient.peek).not.toHaveBeenCalled();
+      expect(mockExecutionClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({ executionId: 'exec-1', rootExecutionId: 'exec-1' })
+      );
+    });
+
+    it('stamps the root of the sub-agent execution a wake run reports', async () => {
+      mockExecutionClient.peek.mockResolvedValueOnce({
+        status: ExecutionStatus.completed,
+        eventCount: 0,
+        rootExecutionId: 'root-1',
+      });
+      conversationClient.exists.mockResolvedValue(true);
+      conversationClient.get.mockResolvedValue(
+        createEmptyConversation({ id: 'conv-1', agent_id: 'agent-1' })
+      );
+
+      await service.executeAgent({
+        mode: AgentExecutionMode.conversation,
+        request: httpServerMock.createKibanaRequest(),
+        executionId: 'wake-1',
+        params: {
+          conversationId: 'conv-1',
+          nextInput: { message: 'finished' },
+          reportsBackgroundExecution: 'child-1',
+        },
+        useTaskManager: true,
+      });
+
+      expect(mockExecutionClient.peek).toHaveBeenCalledWith('child-1');
+      expect(mockExecutionClient.create).toHaveBeenCalledWith(
+        expect.objectContaining({ executionId: 'wake-1', rootExecutionId: 'root-1' })
+      );
     });
 
     it('a wake run acts as the owner of the sub-agent execution it reports', async () => {
@@ -2576,7 +2753,7 @@ describe('AgentExecutionService', () => {
             eventCount: 0,
             events: [],
             ...params,
-          } as AgentExecution)
+          }) as AgentExecution
       );
     });
 
@@ -2799,7 +2976,11 @@ describe('AgentExecutionService', () => {
       await converse();
 
       const [{ executionId }] = mockExecutionClient.create.mock.calls[0];
-      expect(appendedActiveExecution()).toEqual({ action: 'acquire', executionId });
+      expect(appendedActiveExecution()).toEqual({
+        action: 'acquire',
+        executionId,
+        timelineExecutionId: expect.stringMatching(/::execution$/),
+      });
     });
 
     it('sets the active execution with an update without fields on a HITL resume', async () => {
@@ -2817,7 +2998,11 @@ describe('AgentExecutionService', () => {
           source: 'execution',
           access: 'converse',
           retryOnConflict: true,
-          activeExecution: { action: 'acquire', executionId },
+          activeExecution: {
+            action: 'acquire',
+            executionId,
+            timelineExecutionId: 'round-1::execution::1',
+          },
         }
       );
       expect(conversationClient.appendEvents).not.toHaveBeenCalled();

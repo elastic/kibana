@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Shop: sales chart</title>
+  <style>
+    body { margin: 0; padding: 24px; font: 16px/1.4 system-ui, sans-serif; color: #1a1c21; }
+    .ranges { display: flex; gap: 8px; margin-top: 12px; }
+    .ranges button { padding: 6px 12px; border: 1px solid #98a2b3; border-radius: 4px; background: #fff; font: inherit; cursor: pointer; }
+    .ranges button[aria-pressed='true'] { background: #0b64dd; border-color: #0b64dd; color: #fff; }
+    canvas { border: 1px solid #d3dae6; border-radius: 4px; display: block; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Sales</h1>
+  <div class="ranges">
+    <button type="button" data-range="this" aria-pressed="true">This week</button>
+    <button type="button" data-range="last" aria-pressed="false">Last week</button>
+  </div>
+  <canvas id="chart" width="360" height="180"></canvas>
+  <script>
+    var series = { this: [30, 80, 55, 120, 90, 140, 70], last: [90, 40, 110, 60, 130, 50, 100] };
+    var context = document.getElementById('chart').getContext('2d');
+    var buttons = document.querySelectorAll('[data-range]');
+    var from = series.this.map(function () { return 0; });
+    var current = 'this';
+    var timer;
+
+    function draw(values) {
+      context.clearRect(0, 0, 360, 180);
+      context.fillStyle = '#0b64dd';
+      values.forEach(function (value, index) {
+        context.fillRect(20 + index * 48, 160 - value, 32, value);
+      });
+    }
+
+    function show(range) {
+      var target = series[range];
+      var start = from.slice();
+      var step = 0;
+      current = range;
+      buttons.forEach(function (button) {
+        button.setAttribute('aria-pressed', String(button.getAttribute('data-range') === range));
+      });
+      clearInterval(timer);
+      timer = setInterval(function () {
+        step += 1;
+        var progress = Math.min(step / 6, 1);
+        from = target.map(function (value, index) {
+          return start[index] + (value - start[index]) * progress;
+        });
+        draw(from);
+        if (step >= 6) { clearInterval(timer); }
+      }, 250);
+    }
+
+    buttons.forEach(function (button) {
+      button.addEventListener('click', function () { show(button.getAttribute('data-range')); });
+    });
+    draw(from);
+    show('this');
+  </script>
+</body>
+</html>

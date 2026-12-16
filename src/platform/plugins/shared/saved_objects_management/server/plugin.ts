@@ -23,9 +23,12 @@ import { exportReferencedObjects, importReferencedObjects } from './services/ref
 import { createDataViewApiBodyEntry } from './services/data_view_api_body_entry';
 import { capabilitiesProvider } from './capabilities_provider';
 
-export class SavedObjectsManagementPlugin
-  implements Plugin<SavedObjectsManagementPluginSetup, SavedObjectsManagementPluginStart, {}, {}>
-{
+export class SavedObjectsManagementPlugin implements Plugin<
+  SavedObjectsManagementPluginSetup,
+  SavedObjectsManagementPluginStart,
+  {},
+  {}
+> {
   private readonly logger: Logger;
   private managementService$ = new Subject<SavedObjectsManagement>();
   private readonly apiBodyRegistry = new ApiBodyRegistry();

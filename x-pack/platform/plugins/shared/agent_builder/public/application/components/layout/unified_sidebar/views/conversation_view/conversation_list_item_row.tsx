@@ -14,6 +14,7 @@ import {
   EuiContextMenuPanel,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiHorizontalRule,
   EuiIcon,
   EuiLoadingSpinner,
   EuiPopover,
@@ -24,9 +25,8 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
-import type { IconType } from '@elastic/eui';
 import type { ConversationDisplayStatus } from '@kbn/agent-builder-common';
-import { AGENT_BUILDER_UI_EBT } from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_UI_EBT, DEFAULT_CONVERSATION_TITLE } from '@kbn/agent-builder-common';
 
 import type { ConversationPermissions } from '../../../../../../../common/http_api/conversations';
 import { appPaths } from '../../../../../utils/app_paths';
@@ -42,7 +42,6 @@ import { BaseRenameConversationModal } from '../../../../conversations/rename_co
 import { ConversationStatusIndicator } from './conversation_status_indicator';
 
 const ACTIONS_CLASS = 'agentBuilderSidebarConversationListRowActions';
-const STATUS_INDICATOR_CLASS = 'agentBuilderSidebarConversationListRowStatusIndicator';
 
 const labels = {
   rename: i18n.translate('xpack.agentBuilder.sidebar.conversationList.rename', {
@@ -72,7 +71,19 @@ const labels = {
   deleteError: i18n.translate('xpack.agentBuilder.sidebar.conversationList.deleteError', {
     defaultMessage: 'Failed to delete conversation',
   }),
+  newChat: i18n.translate('xpack.agentBuilder.sidebar.conversationList.newChat', {
+    defaultMessage: 'New chat',
+  }),
+  expandThreads: i18n.translate('xpack.agentBuilder.sidebar.conversationList.expandThreads', {
+    defaultMessage: 'Expand threads',
+  }),
+  collapseThreads: i18n.translate('xpack.agentBuilder.sidebar.conversationList.collapseThreads', {
+    defaultMessage: 'Collapse threads',
+  }),
 };
+
+const getDisplayTitle = (title: string, untitledLabel: string): string =>
+  !title || title === DEFAULT_CONVERSATION_TITLE ? untitledLabel : title;
 
 export interface ConversationListItemRowProps {
   agentId: string;
@@ -85,8 +96,11 @@ export interface ConversationListItemRowProps {
   status?: ConversationDisplayStatus;
   read?: boolean;
   isPinned?: boolean;
+  canPin?: boolean;
+  untitledLabel?: string;
   permissions: ConversationPermissions;
-  icon: IconType;
+  isThreadsExpanded?: boolean;
+  onToggleThreads?: () => void;
 }
 
 export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = ({
@@ -100,8 +114,11 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
   status,
   read,
   isPinned = false,
+  canPin = true,
+  untitledLabel = labels.newChat,
   permissions,
-  icon,
+  isThreadsExpanded = false,
+  onToggleThreads,
 }) => {
   const canRename = permissions.rename;
   const canDelete = permissions.delete;
@@ -153,6 +170,7 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
       min-width: 0;
       width: auto;
       display: block;
+      padding: ${euiTheme.size.xs} ${euiTheme.size.xs} ${euiTheme.size.xs} ${euiTheme.size.xxs};
     `,
   ]);
 
@@ -172,57 +190,67 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
       align-items: center;
       gap: ${euiTheme.size.xxs};
       border-radius: ${euiTheme.border.radius.control};
-      padding-inline-end: ${status || showActionsMenu ? euiTheme.size.xxs : 0};
+      padding-inline-end: ${euiTheme.size.xxs};
 
       &:hover,
       &:focus-within {
         background-color: ${bg};
       }
 
-      ${(isActive || isPopoverOpen) &&
-      css`
-        background-color: ${bg};
-      `}
-
-      .${STATUS_INDICATOR_CLASS} {
-        opacity: 1;
-        transition: opacity 150ms ease;
+      ${
+        (isActive || isPopoverOpen) &&
+        css`
+          background-color: ${bg};
+        `
       }
 
       .${ACTIONS_CLASS} {
-        opacity: 0;
+        opacity: ${isPopoverOpen ? 1 : 0};
         transition: opacity 150ms ease;
       }
 
-      ${showActionsMenu &&
-      css`
-        &:hover .${STATUS_INDICATOR_CLASS}, &:focus-within .${STATUS_INDICATOR_CLASS} {
-          opacity: 0;
-          pointer-events: none;
-        }
-
-        &:hover .${ACTIONS_CLASS}, &:focus-within .${ACTIONS_CLASS} {
-          opacity: 1;
-        }
-
-        ${isPopoverOpen &&
-        css`
-          .${STATUS_INDICATOR_CLASS} {
-            opacity: 0;
-            pointer-events: none;
-          }
-          .${ACTIONS_CLASS} {
-            opacity: 1;
-          }
-        `}
-      `}
+      &:hover .${ACTIONS_CLASS}, &:focus-within .${ACTIONS_CLASS} {
+        opacity: 1;
+      }
     `;
-  }, [euiTheme, isActive, isPopoverOpen, showActionsMenu, status]);
+  }, [euiTheme, isActive, isPopoverOpen]);
 
   const isUnread = read === false;
 
+  const menuSeparatorStyles = useMemo(
+    () => css`
+      margin-inline: ${euiTheme.size.s};
+      inline-size: auto;
+    `,
+    [euiTheme.size.s]
+  );
+
   const menuItems = useMemo(
     () => [
+      ...(canPin
+        ? [
+            <EuiContextMenuItem
+              key="pin"
+              icon="pin"
+              onClick={() => {
+                closePopover();
+                if (isPinned) {
+                  markAsUnpinned(conversationId);
+                } else {
+                  markAsPinned(conversationId);
+                }
+              }}
+              {...getEbtProps({
+                element: AGENT_BUILDER_UI_EBT.element.sidebar,
+                action: isPinned
+                  ? AGENT_BUILDER_UI_EBT.action.conversationList.UNPIN_CONVERSATION
+                  : AGENT_BUILDER_UI_EBT.action.conversationList.PIN_CONVERSATION,
+              })}
+            >
+              {isPinned ? labels.unpin : labels.pin}
+            </EuiContextMenuItem>,
+          ]
+        : []),
       ...(canRename
         ? [
             <EuiContextMenuItem
@@ -244,7 +272,7 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
         : []),
       <EuiContextMenuItem
         key="read-status"
-        icon={isUnread ? 'eyeSlash' : 'eye'}
+        icon={isUnread ? 'eye' : 'eyeSlash'}
         onClick={() => {
           closePopover();
           if (isUnread) {
@@ -262,28 +290,9 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
       >
         {isUnread ? labels.markAsRead : labels.markAsUnread}
       </EuiContextMenuItem>,
-      <EuiContextMenuItem
-        key="pin"
-        icon="pin"
-        onClick={() => {
-          closePopover();
-          if (isPinned) {
-            markAsUnpinned(conversationId);
-          } else {
-            markAsPinned(conversationId);
-          }
-        }}
-        {...getEbtProps({
-          element: AGENT_BUILDER_UI_EBT.element.sidebar,
-          action: isPinned
-            ? AGENT_BUILDER_UI_EBT.action.conversationList.UNPIN_CONVERSATION
-            : AGENT_BUILDER_UI_EBT.action.conversationList.PIN_CONVERSATION,
-        })}
-      >
-        {isPinned ? labels.unpin : labels.pin}
-      </EuiContextMenuItem>,
       ...(canDelete
         ? [
+            <EuiHorizontalRule key="delete-separator" margin="xs" css={menuSeparatorStyles} />,
             <EuiContextMenuItem
               key="delete"
               icon={<EuiIcon type="trash" color="danger" aria-hidden={true} />}
@@ -307,11 +316,13 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
     ],
     [
       canDelete,
+      canPin,
       canRename,
       closePopover,
       conversationId,
       euiTheme.colors.danger,
       isPinned,
+      menuSeparatorStyles,
       isUnread,
       markAsPinned,
       markAsRead,
@@ -323,7 +334,7 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
   const menuButton = (
     <EuiToolTip content={labels.openMenu} disableScreenReaderOutput>
       <EuiButtonIcon
-        iconType="boxesVertical"
+        iconType="ellipsis"
         display="empty"
         size="xs"
         aria-label={labels.openMenu}
@@ -342,105 +353,106 @@ export const ConversationListItemRow: React.FC<ConversationListItemRowProps> = (
     </EuiToolTip>
   );
 
+  const displayTitle = getDisplayTitle(title, untitledLabel);
+  const toggleThreadsLabel = isThreadsExpanded ? labels.collapseThreads : labels.expandThreads;
+
+  const rowContent = (
+    <EuiFlexGroup
+      gutterSize="none"
+      responsive={false}
+      alignItems="center"
+      css={rowStyles}
+      style={isDeleting ? { opacity: 0.4, pointerEvents: 'none' } : undefined}
+      data-test-subj={`agentBuilderSidebarConversationRow-${conversationId}`}
+    >
+      <EuiFlexItem
+        grow
+        css={css`
+          min-width: 0;
+        `}
+      >
+        <Link
+          to={appPaths.agent.conversations.byId({ agentId, conversationId })}
+          css={linkStyles}
+          data-test-subj={`agentBuilderSidebarConversation-${conversationId}`}
+          onClick={() => {
+            onItemClick?.();
+          }}
+          {...getEbtProps({
+            element: AGENT_BUILDER_UI_EBT.element.sidebar,
+            action: AGENT_BUILDER_UI_EBT.action.conversationList.CONVERSATION_RESUME,
+          })}
+        >
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false} css={iconSlotStyles}>
+              {status !== undefined && <ConversationStatusIndicator status={status} />}
+            </EuiFlexItem>
+            <EuiFlexItem
+              css={css`
+                min-width: 0;
+              `}
+            >
+              <EuiTextTruncate text={displayTitle} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </Link>
+      </EuiFlexItem>
+
+      {isDeleting ? (
+        <EuiFlexItem grow={false}>
+          <div css={iconSlotStyles}>
+            <EuiLoadingSpinner size="s" />
+          </div>
+        </EuiFlexItem>
+      ) : (
+        <>
+          {onToggleThreads && (
+            <EuiFlexItem grow={false}>
+              <div css={iconSlotStyles}>
+                <EuiToolTip content={toggleThreadsLabel} disableScreenReaderOutput>
+                  <EuiButtonIcon
+                    iconType={isThreadsExpanded ? 'chevronSingleDown' : 'chevronSingleRight'}
+                    color={isActive || isPopoverOpen ? 'primary' : 'text'}
+                    display="empty"
+                    size="xs"
+                    aria-label={toggleThreadsLabel}
+                    aria-expanded={isThreadsExpanded}
+                    onClick={(event: React.MouseEvent) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      onToggleThreads();
+                    }}
+                    data-test-subj={`agentBuilderSidebarConversationToggleThreads-${conversationId}`}
+                  />
+                </EuiToolTip>
+              </div>
+            </EuiFlexItem>
+          )}
+          <EuiFlexItem grow={false}>
+            <div css={iconSlotStyles} className={ACTIONS_CLASS}>
+              {showActionsMenu && (
+                <EuiPopover
+                  button={menuButton}
+                  isOpen={isPopoverOpen}
+                  closePopover={closePopover}
+                  panelPaddingSize="none"
+                  anchorPosition="downRight"
+                  repositionOnScroll
+                  aria-label={labels.actionsMenu}
+                >
+                  <EuiContextMenuPanel items={menuItems} />
+                </EuiPopover>
+              )}
+            </div>
+          </EuiFlexItem>
+        </>
+      )}
+    </EuiFlexGroup>
+  );
+
   return (
     <>
-      <EuiFlexGroup
-        gutterSize="none"
-        responsive={false}
-        alignItems="center"
-        css={rowStyles}
-        style={isDeleting ? { opacity: 0.4, pointerEvents: 'none' } : undefined}
-        data-test-subj={`agentBuilderSidebarConversationRow-${conversationId}`}
-      >
-        <EuiFlexItem
-          grow
-          css={css`
-            min-width: 0;
-          `}
-        >
-          <Link
-            to={appPaths.agent.conversations.byId({ agentId, conversationId })}
-            css={linkStyles}
-            data-test-subj={`agentBuilderSidebarConversation-${conversationId}`}
-            onClick={() => {
-              onItemClick?.();
-            }}
-            {...getEbtProps({
-              element: AGENT_BUILDER_UI_EBT.element.sidebar,
-              action: AGENT_BUILDER_UI_EBT.action.conversationList.CONVERSATION_RESUME,
-            })}
-          >
-            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiIcon type={icon} size="s" aria-hidden={true} />
-              </EuiFlexItem>
-              <EuiFlexItem
-                css={css`
-                  min-width: 0;
-                `}
-              >
-                <EuiTextTruncate text={title || conversationId} />
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </Link>
-        </EuiFlexItem>
-
-        {isDeleting ? (
-          <EuiFlexItem grow={false}>
-            <div css={iconSlotStyles}>
-              <EuiLoadingSpinner size="s" />
-            </div>
-          </EuiFlexItem>
-        ) : status !== undefined || showActionsMenu ? (
-          <EuiFlexItem grow={false}>
-            <div
-              css={[
-                iconSlotStyles,
-                css`
-                  position: relative;
-                `,
-              ]}
-            >
-              {status !== undefined && (
-                <div
-                  className={STATUS_INDICATOR_CLASS}
-                  css={css`
-                    position: absolute;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                  `}
-                >
-                  <ConversationStatusIndicator status={status} />
-                </div>
-              )}
-              {showActionsMenu && (
-                <div
-                  className={ACTIONS_CLASS}
-                  css={css`
-                    position: absolute;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                  `}
-                >
-                  <EuiPopover
-                    button={menuButton}
-                    isOpen={isPopoverOpen}
-                    closePopover={closePopover}
-                    panelPaddingSize="none"
-                    anchorPosition="downRight"
-                    repositionOnScroll
-                    aria-label={labels.actionsMenu}
-                  >
-                    <EuiContextMenuPanel items={menuItems} />
-                  </EuiPopover>
-                </div>
-              )}
-            </div>
-          </EuiFlexItem>
-        ) : null}
-      </EuiFlexGroup>
+      {rowContent}
 
       {isRenameModalOpen ? (
         <BaseRenameConversationModal

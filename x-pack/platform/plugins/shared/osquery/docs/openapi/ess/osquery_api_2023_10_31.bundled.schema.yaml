@@ -36,6 +36,7 @@ paths:
           schema:
             description: A base64-encoded cursor for pagination. Use the value from the
               previous response to fetch the next page.
+            maxLength: 4096
             type: string
         - description: A search string to filter history entries by pack name, query text,
             or query ID.
@@ -45,6 +46,7 @@ paths:
           schema:
             description: A search string to filter history entries by pack name, query text,
               or query ID.
+            maxLength: 65536
             type: string
         - description: Comma-separated list of user IDs to filter live query history.
           in: query
@@ -53,16 +55,30 @@ paths:
           schema:
             description: Comma-separated list of user IDs to filter live query history.
             example: elastic,admin
+            maxLength: 65536
+            type: string
+        - description: A JSON-encoded array of tags to filter live query history. A
+            comma-separated list is also accepted when the value is not valid
+            JSON. Scheduled query runs have no tags, so they are left out when
+            this filter is set.
+          in: query
+          name: tags
+          required: false
+          schema:
+            description: A JSON-encoded array of tags to filter live query history.
+            example: '["incident-42","prod"]'
+            maxLength: 65536
             type: string
         - description: Comma-separated list of source types to include. Valid values are
-            `live`, `rule`, and `scheduled`.
+            `live`, `rule`, `scheduled`, and `workflow`.
           in: query
           name: sourceFilters
           required: false
           schema:
             description: Comma-separated list of source types to include. Valid values are
-              `live`, `rule`, and `scheduled`.
+              `live`, `rule`, `scheduled`, and `workflow`.
             example: live,scheduled
+            maxLength: 64
             type: string
         - description: The start of the time range filter (ISO 8601).
           in: query
@@ -71,6 +87,7 @@ paths:
           schema:
             description: The start of the time range filter (ISO 8601).
             example: '2024-01-01T00:00:00Z'
+            maxLength: 64
             type: string
         - description: The end of the time range filter (ISO 8601).
           in: query
@@ -79,6 +96,7 @@ paths:
           schema:
             description: The end of the time range filter (ISO 8601).
             example: '2024-12-31T23:59:59Z'
+            maxLength: 64
             type: string
       responses:
         '200':
@@ -246,6 +264,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/CreateLiveQueryResponse'
           description: Indicates a successful call.
+        '404':
+          description: An alert referenced by `alert_ids` was not found, or you do not
+            have access to it.
       summary: Create a live query
       tags:
         - Security Osquery API
@@ -432,6 +453,7 @@ paths:
           schema:
             description: The ID of the live query.
             example: 3c42c847-eb30-4452-80e0-728584042334
+            maxLength: 1024
             type: string
         - description: The query action ID whose results are exported. Filters the export
             to rows for this specific per-agent action.
@@ -441,6 +463,7 @@ paths:
           schema:
             description: The ID of the query action.
             example: 609c4c66-ba3d-43fa-afdd-53e244577aa0
+            maxLength: 1024
             type: string
         - description: The output format of the exported file.
           in: query
@@ -603,6 +626,13 @@ paths:
           required: false
           schema:
             $ref: '#/components/schemas/SortOrderOrUndefined'
+        - description: Set to `true` to include `effective_policy_ids` for each pack.
+            Reads Fleet integrations, so leave it unset when you do not need it.
+          in: query
+          name: withEffectivePolicyIds
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
@@ -615,6 +645,8 @@ paths:
                       - created_at: '2025-02-26T13:37:30.452Z'
                         created_by: elastic
                         description: My pack
+                        effective_policy_ids:
+                          - my_policy_id
                         enabled: true
                         name: my_pack
                         queries:
@@ -733,6 +765,13 @@ paths:
           required: true
           schema:
             $ref: '#/components/schemas/PackId'
+        - description: Set to `true` to include `effective_policy_ids`. Reads Fleet
+            integrations, so leave it unset when you do not need it.
+          in: query
+          name: withEffectivePolicyIds
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
@@ -745,6 +784,8 @@ paths:
                       created_at: '2025-02-26T13:37:30.452Z'
                       created_by: elastic
                       description: My pack
+                      effective_policy_ids:
+                        - my_policy_id
                       enabled: true
                       name: my_pack
                       policy_ids:
@@ -1165,6 +1206,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: pack_my_pack_uptime
+            maxLength: 1024
             type: string
         - description: The execution count for this scheduled query run.
           in: path
@@ -1179,7 +1221,11 @@ paths:
           name: kuery
           required: false
           schema:
-            $ref: '#/components/schemas/KueryOrUndefined'
+            description: The kuery to filter the results by.
+            example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
+            maxLength: 65536
+            nullable: true
+            type: string
         - description: The page number to return. The default is 1.
           in: query
           name: page
@@ -1197,7 +1243,12 @@ paths:
           name: sort
           required: false
           schema:
-            $ref: '#/components/schemas/SortOrUndefined'
+            default: createdAt
+            description: The field that is used to sort the results.
+            example: agent.name
+            maxLength: 256
+            nullable: true
+            type: string
         - description: Specifies the sort order.
           in: query
           name: sortOrder
@@ -1258,6 +1309,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: 90f342ee-9c05-4844-849b-173993234f22
+            maxLength: 1024
             type: string
         - description: The execution counter for the scheduled query run whose results are
             exported. Must be a non-negative integer.
@@ -1396,6 +1448,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: pack_my_pack_uptime
+            maxLength: 1024
             type: string
         - description: The execution count for this scheduled query run.
           in: path
@@ -1410,7 +1463,22 @@ paths:
           name: kuery
           required: false
           schema:
-            $ref: '#/components/schemas/KueryOrUndefined'
+            description: The kuery to filter the results by.
+            example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
+            maxLength: 65536
+            nullable: true
+            type: string
+        - description: A JSON-encoded array of Kibana filters, such as the search bar
+            filter pills, to apply to the results. A value that is not valid
+            JSON or not a filters array returns a 400 error.
+          in: query
+          name: esFilters
+          required: false
+          schema:
+            description: A JSON-encoded array of Kibana filters to apply to the results.
+            example: '[{"meta":{"key":"agent.name","type":"phrase","params":{"query":"prod-host-1"}},"query":{"match_phrase":{"agent.name":"prod-host-1"}}}]'
+            maxLength: 65536
+            type: string
         - description: The page number to return. The default is 1.
           in: query
           name: page
@@ -1428,7 +1496,12 @@ paths:
           name: sort
           required: false
           schema:
-            $ref: '#/components/schemas/SortOrUndefined'
+            default: createdAt
+            description: The field that is used to sort the results.
+            example: agent.name
+            maxLength: 256
+            nullable: true
+            type: string
         - description: Specifies the sort order.
           in: query
           name: sortOrder
@@ -1442,6 +1515,7 @@ paths:
           schema:
             description: The start date filter (ISO 8601) to narrow down results.
             example: '2024-01-01T00:00:00Z'
+            maxLength: 64
             type: string
       responses:
         '200':
@@ -1713,8 +1787,11 @@ components:
             type: string
           type: array
         alert_ids:
-          description: A list of alert IDs associated with the live query.
+          description: A list of alert IDs associated with the live query. At most 100
+            distinct IDs are accepted. Every ID must refer to an alert you can
+            read; otherwise the request fails with a 404. IDs must not be empty.
           items:
+            minLength: 1
             type: string
           type: array
         case_ids:
@@ -2000,6 +2077,30 @@ components:
           required:
             - saved_object_id
             - name
+        warnings:
+          description: Additional agent policies receiving this enabled pack through a
+            shared integration.
+          items:
+            type: object
+            properties:
+              additional_policy_ids:
+                items:
+                  type: string
+                type: array
+              code:
+                enum:
+                  - shared_integration_overdelivery
+                type: string
+              package_policy_id:
+                type: string
+              package_policy_name:
+                type: string
+            required:
+              - code
+              - package_policy_id
+              - package_policy_name
+              - additional_policy_ids
+          type: array
       required:
         - data
     CreateSavedQueryRequestBody:
@@ -2268,7 +2369,9 @@ components:
             - 980a6b73-0b03-4d1e-8915-67c202e4a980
             - e40fde1c-5729-4885-b0b2-16a42e9332e3
           items:
+            maxLength: 1024
             type: string
+          maxItems: 100000
           nullable: true
           type: array
         esFilters:
@@ -2298,6 +2401,7 @@ components:
             action/schedule filter. The filter is wrapped in parentheses so it
             cannot override or escape the built-in action_id / schedule_id gate.
           example: 'host.name: "prod-host-1"'
+          maxLength: 65536
           nullable: true
           type: string
     ExportResultRow:
@@ -2369,6 +2473,28 @@ components:
             expiration:
               format: date-time
               type: string
+            origin:
+              description: What started the live query. Absent for live queries started from
+                the UI, the API or a rule.
+              type: object
+              properties:
+                run_id:
+                  description: The workflow execution (run) ID that made the request.
+                  type: string
+                type:
+                  description: The kind of origin. `workflow` means a workflow run made the
+                    request.
+                  enum:
+                    - workflow
+                  type: string
+                verified:
+                  description: Whether Kibana verified that the run exists and made the request.
+                    Always `false` for now.
+                  type: boolean
+              required:
+                - type
+                - run_id
+                - verified
             pack_id:
               type: string
             pack_name:
@@ -2563,6 +2689,15 @@ components:
               type: string
             description:
               $ref: '#/components/schemas/PackDescriptionOrUndefined'
+            effective_policy_ids:
+              description: Agent policies that receive this pack through Fleet, including
+                those that share an Osquery Manager integration with a selected
+                agent policy. Returned only when the request sets
+                `withEffectivePolicyIds=true`, and absent when Fleet state is
+                unavailable.
+              items:
+                type: string
+              type: array
             enabled:
               $ref: '#/components/schemas/EnabledOrUndefined'
             interval:
@@ -2659,6 +2794,15 @@ components:
                 type: string
               description:
                 $ref: '#/components/schemas/PackDescriptionOrUndefined'
+              effective_policy_ids:
+                description: Agent policies that receive this pack through Fleet, including
+                  those that share an Osquery Manager integration with a
+                  selected agent policy. Returned only when the request sets
+                  `withEffectivePolicyIds=true`, and absent when Fleet state is
+                  unavailable.
+                items:
+                  type: string
+                type: array
               enabled:
                 $ref: '#/components/schemas/EnabledOrUndefined'
               interval:
@@ -3114,6 +3258,11 @@ components:
               additionalProperties: true
               description: ECS mapping configuration used for the query.
               type: object
+            originVerified:
+              description: Set on `Workflow` rows only. Whether Kibana verified that the
+                workflow run made the request. Always `false` until workflow
+                runs can be verified.
+              type: boolean
             queriesTotal:
               description: The total number of sub-queries in the live action.
               type: integer
@@ -3124,10 +3273,13 @@ components:
               description: The saved query ID, if the live query was based on a saved query.
               type: string
             source:
-              description: Whether this was a manually run live query or triggered by a rule.
+              description: Whether the live query was run manually, by a rule, or by a
+                workflow. `Workflow` comes from an unverified request header and
+                is for display only.
               enum:
                 - Live
                 - Rule
+                - Workflow
               type: string
             sourceType:
               description: Identifies this as a live query history row.
@@ -3711,6 +3863,30 @@ components:
             version:
               description: The pack version number.
               type: integer
+        warnings:
+          description: Additional agent policies receiving this enabled pack through a
+            shared integration.
+          items:
+            type: object
+            properties:
+              additional_policy_ids:
+                items:
+                  type: string
+                type: array
+              code:
+                enum:
+                  - shared_integration_overdelivery
+                type: string
+              package_policy_id:
+                type: string
+              package_policy_name:
+                type: string
+            required:
+              - code
+              - package_policy_id
+              - package_policy_name
+              - additional_policy_ids
+          type: array
     UpdateSavedQueryRequestBody:
       example:
         id: updated_my_saved_query_name

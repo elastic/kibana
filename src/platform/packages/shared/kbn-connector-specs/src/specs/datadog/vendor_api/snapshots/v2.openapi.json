@@ -63,7 +63,33 @@
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/APIErrorResponse"
+              "$ref": "#/components/schemas/JSONAPIErrorResponse"
+            }
+          }
+        },
+        "headers": {
+          "X-RateLimit-Limit": {
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "X-RateLimit-Period": {
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "X-RateLimit-Remaining": {
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "X-RateLimit-Reset": {
+            "schema": {
+              "format": "int64",
+              "type": "integer"
             }
           }
         }
@@ -190,6 +216,9 @@
           },
           "notify_end_types": {
             "$ref": "#/components/schemas/DowntimeNotifyEndTypes"
+          },
+          "run_as": {
+            "$ref": "#/components/schemas/DowntimeRunAs"
           },
           "schedule": {
             "$ref": "#/components/schemas/DowntimeScheduleCreateRequest"
@@ -478,42 +507,26 @@
         "items": {
           "$ref": "#/components/schemas/DowntimeRunAsItem"
         },
-        "readOnly": true,
+        "maxItems": 1,
+        "minItems": 1,
         "type": "array"
       },
       "DowntimeRunAsItem": {
         "properties": {
           "principals": {
             "items": {
-              "$ref": "#/components/schemas/DowntimeRunAsPrincipal"
+              "pattern": "^user:",
+              "type": "string"
             },
+            "maxItems": 1,
+            "minItems": 1,
             "type": "array"
           }
         },
-        "type": "object"
-      },
-      "DowntimeRunAsPrincipal": {
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "type": {
-            "$ref": "#/components/schemas/DowntimeRunAsPrincipalType"
-          }
-        },
         "required": [
-          "id",
-          "type"
+          "principals"
         ],
         "type": "object"
-      },
-      "DowntimeRunAsPrincipalType": {
-        "enum": [
-          "user",
-          "role",
-          "team"
-        ],
-        "type": "string"
       },
       "DowntimeScheduleCreateRequest": {
         "oneOf": [
@@ -808,8 +821,17 @@
           "attributes": {
             "$ref": "#/components/schemas/EventAttributes"
           },
+          "host": {
+            "type": "string"
+          },
           "message": {
             "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EventStatusType"
           },
           "tags": {
             "items": {
@@ -1385,6 +1407,9 @@
           "impacts": {
             "$ref": "#/components/schemas/RelationshipToIncidentImpacts"
           },
+          "incident_type": {
+            "$ref": "#/components/schemas/RelationshipToIncidentType"
+          },
           "integrations": {
             "$ref": "#/components/schemas/RelationshipToIncidentIntegrationMetadatas"
           },
@@ -1458,6 +1483,13 @@
         "default": "incidents",
         "enum": [
           "incidents"
+        ],
+        "type": "string"
+      },
+      "IncidentTypeType": {
+        "default": "incident_types",
+        "enum": [
+          "incident_types"
         ],
         "type": "string"
       },
@@ -1589,6 +1621,58 @@
         ],
         "type": "string"
       },
+      "JSONAPIErrorItem": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "meta": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "source": {
+            "$ref": "#/components/schemas/JSONAPIErrorItemSource"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "JSONAPIErrorItemSource": {
+        "properties": {
+          "header": {
+            "type": "string"
+          },
+          "parameter": {
+            "type": "string"
+          },
+          "pointer": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "JSONAPIErrorResponse": {
+        "properties": {
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/JSONAPIErrorItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "errors"
+        ],
+        "type": "object"
+      },
       "Log": {
         "properties": {
           "attributes": {
@@ -1673,7 +1757,7 @@
           "limit": {
             "default": 10,
             "format": "int32",
-            "maximum": 1000,
+            "maximum": 5000,
             "type": "integer"
           }
         },
@@ -2062,6 +2146,32 @@
         ],
         "type": "object"
       },
+      "RelationshipToIncidentType": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RelationshipToIncidentTypeData"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "RelationshipToIncidentTypeData": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/IncidentTypeType"
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "type": "object"
+      },
       "RelationshipToIncidentUserDefinedFieldData": {
         "properties": {
           "id": {
@@ -2304,20 +2414,25 @@
           "authorizationCode": {
             "authorizationUrl": "/oauth2/v1/authorize",
             "scopes": {
+              "agent_builder_run": "Run agents created with Agent Builder.",
               "ai_gateway_config_read": "View AI Gateway configuration.",
               "ai_gateway_config_write": "Create, update, and delete AI Gateway configuration.",
               "ai_gateway_usage": "Use AI Gateway and view configuration applicable to the authenticated user.",
+              "ai_guard_evaluate": "Evaluate conversations for security threats with AI Guard.",
               "apm_api_catalog_read": "View API catalog and API definitions.",
               "apm_api_catalog_write": "Add, modify, and delete API catalog definitions.",
               "apm_read": "Read and query APM and Trace Analytics.",
               "apm_service_catalog_read": "View service catalog and service definitions.",
               "apm_service_catalog_write": "Add, modify, and delete service catalog definitions when those definitions are maintained by Datadog.",
               "appsec_vm_read": "View infrastructure, application code, and library vulnerability findings.",
+              "assistant_access": "Access Bits Chat.",
               "aws_configurations_manage": "Manage AWS integration account configurations and related integration settings.",
               "billing_edit": "Edit your organization's billing information.",
               "billing_read": "View your organization's billing information.",
+              "bits_dev_write": "Create and interact with Bits Code sessions.",
               "bits_investigations_read": "View Bits AI investigations.",
               "bits_investigations_write": "Create and manage Bits AI investigations.",
+              "bits_security_analyst_write": "Create and manage Bits AI Security Analyst investigations.",
               "cases_read": "View Cases.",
               "cases_shared_settings_write": "Update shared case management settings.",
               "cases_write": "Create and update cases.",
@@ -2336,8 +2451,12 @@
               "dashboards_public_share": "Generate public and authenticated links to share dashboards or embeddable graphs externally.",
               "dashboards_read": "View dashboards.",
               "dashboards_write": "Create and change dashboards.",
+              "data_observability_catalog_read": "Read Data Observability catalog resources and owners.",
+              "data_observability_catalog_write": "Create, update, and delete Data Observability catalog resources and manage owners.",
               "data_scanner_read": "View Data Scanner configurations.",
               "data_scanner_write": "Edit Data Scanner configurations.",
+              "dem_journey_read": "List and view DEM Journeys.",
+              "dem_journey_write": "Create, edit and delete DEM Journeys.",
               "embeddable_graphs_share": "Generate public links to share embeddable graphs externally.",
               "error_tracking_read": "Read Error Tracking data.",
               "error_tracking_write": "Edit Error Tracking issues.",
@@ -2357,6 +2476,7 @@
               "incident_settings_write": "Configure Incident Settings.",
               "incident_write": "Create, view, and manage incidents in Datadog.",
               "integrations_read": "View configured integrations and their settings.",
+              "late_metrics_config_write": "Edit and save historical metrics configurations.",
               "logs_modify_indexes": "Modify log indexes, filters, exclusion filters, and configurations.",
               "logs_read_data": "Read log data.",
               "logs_read_index_data": "Read indexed log data.",
@@ -2376,9 +2496,9 @@
               "product_analytics_settings_read": "View Product Analytics Settings.",
               "product_analytics_settings_write": "Edit Product Analytics Settings.",
               "product_analytics_warehouse_model_write": "Create, edit, and delete Product Analytics Warehouse Models.",
+              "repo_info_read": "View data from Git repositories.",
+              "rum_apps_read": "View RUM Applications data.",
               "security_comments_read": "Read comments of vulnerabilities.",
-              "security_monitoring_critical_assets_read": "Read Critical Assets.",
-              "security_monitoring_critical_assets_write": "Write Critical Assets.",
               "security_monitoring_filters_read": "Read Security Filters.",
               "security_monitoring_filters_write": "Create, edit, and delete Security Filters.",
               "security_monitoring_findings_read": "View a list of findings that include both misconfigurations and identity risks.",
@@ -2389,6 +2509,7 @@
               "security_monitoring_suppressions_write": "Write Rule Suppressions.",
               "security_pipelines_read": "View Security Pipelines.",
               "security_pipelines_write": "Create, edit, and delete CSM Security Pipelines.",
+              "siem_entities_admin": "Read and write Cloud SIEM Entity Risks, including Entity Packs.",
               "siem_entities_read": "View Cloud SIEM entities.",
               "slos_corrections": "Apply, edit, and delete SLO status corrections. A user with this permission can make status corrections, even if they do not have permission to edit those SLOs.",
               "slos_read": "View SLOs and status corrections.",
@@ -2401,6 +2522,8 @@
               "synthetics_write": "Create, edit, and delete Synthetic tests.",
               "teams_manage": "Manage Teams. Create, delete, rename, and edit metadata of all Teams. To control Team membership across all Teams, use the User Access Manage permission.",
               "teams_read": "Read Teams data. A User with this permission can view Team names, metadata, and which Users are on each Team.",
+              "telemetry_rules_activate": "Activate and manage Telemetry Rules.",
+              "telemetry_rules_read": "View Telemetry Rule configurations.",
               "test_optimization_read": "View Test Optimization.",
               "test_optimization_settings_write": "Update service settings in Test Optimization.",
               "test_optimization_write": "Update flaky tests from Flaky Tests Management of Test Optimization.",
@@ -2411,7 +2534,9 @@
               "user_access_read": "View users and their roles and settings.",
               "workflows_read": "View workflows.",
               "workflows_run": "Run workflows.",
-              "workflows_write": "Create, edit, and delete workflows."
+              "workflows_write": "Create, edit, and delete workflows.",
+              "workload_identity_federation_read": "View workload identity federation providers and mappings.",
+              "workload_identity_federation_write": "Create, update, and delete workload identity federation providers and mappings."
             },
             "tokenUrl": "/oauth2/v1/token"
           }

@@ -23,6 +23,7 @@ import type {
   ExecutionStatus,
   InteractivityConfig,
   SerializedExecutionError,
+  UserIdAndName,
 } from '@kbn/agent-builder-common';
 import type { IScopedClusterClient } from '@kbn/core-elasticsearch-server';
 import type { HttpSelfService, KibanaRequest } from '@kbn/core-http-server';
@@ -30,15 +31,19 @@ import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-ser
 import type { BrowserApiToolMetadata } from '@kbn/agent-builder-common';
 import type {
   ModelProvider,
+  ModelSource,
   ScopedRunner,
   ToolProvider,
   WritableToolResultStore,
   WritableSkillsStore,
+  SkillLoadLog,
   AttachmentsService,
   PromptManager,
   ConversationStateManager,
   SkillsService,
   PluginsService,
+  ConnectorSkillsService,
+  ContextEngineService,
   RenderersService,
   ConversationEventTypesService,
   ToolManager,
@@ -60,6 +65,14 @@ import type { AgentRegistry } from './registry';
 export interface ConversationClient {
   /** True if a conversation with the given id exists in the current scope. */
   exists(conversationId: string): Promise<boolean>;
+  /** The conversation with the document version the steer drain compares `peekVersion` against. */
+  getWithVersion(
+    conversationId: string
+  ): Promise<{ conversation: Conversation; seqNo: number; primaryTerm: number }>;
+  /** The document version alone, for a cheap change probe. */
+  peekVersion(conversationId: string): Promise<{ seqNo: number; primaryTerm: number }>;
+  /** The user the client acts as; the run owner when the client runs an execution. */
+  getUser(): UserIdAndName;
   /**
    * Validates, serializes, and merges `updates` into the conversation metadata. Recorded as a
    * `metadata_updated` activity event attributed via `options.activity` (default: current user).
@@ -114,7 +127,8 @@ export interface ExecuteSubAgentParams {
   prompt: string;
   /** Set to run the sub-agent in the background. */
   background?: SubAgentBackgroundOptions;
-  connectorId?: string;
+  /** Model source the sub-agent runs on; undefined to let its own configuration decide. */
+  modelSource?: ModelSource;
   autoApprovedApis?: AutoApprovedApi[];
   abortSignal?: AbortSignal;
 }
@@ -131,7 +145,8 @@ export interface CreateSubAgentParams {
   /** Pre-allocated id for the child conversation (assigned by the caller). */
   conversationId: string;
   prompt: string;
-  connectorId?: string;
+  /** Model source the sub-agent runs on; undefined to let its own configuration decide. */
+  modelSource?: ModelSource;
   autoApprovedApis?: AutoApprovedApi[];
   abortSignal?: AbortSignal;
 }
@@ -144,7 +159,8 @@ export interface SendToSubAgentParams {
   conversationId: string;
   prompt: string;
   background?: SubAgentBackgroundOptions;
-  connectorId?: string;
+  /** Model source the sub-agent runs on; undefined to let its own configuration decide. */
+  modelSource?: ModelSource;
   abortSignal?: AbortSignal;
 }
 
@@ -178,8 +194,8 @@ export interface SubAgentExecution {
 export interface ExperimentalFeatures {
   /** Whether the skills feature is enabled */
   skills: boolean;
-  /** Whether AI index instructions are enabled by the Context Engine setting */
-  aiIndices: boolean;
+  /** Whether memory tools such as `recall` may be offered. */
+  memoryTools: boolean;
   /** Whether SML is available, which follows the Agent Builder experimental setting */
   sml: boolean;
   /** Whether context-aware skill filtering is enabled */
@@ -190,11 +206,6 @@ export interface ExperimentalFeatures {
   bash: boolean;
   /** Whether the `discover_apis` tool is enabled. */
   apiDiscovery: boolean;
-  /**
-   * Whether dynamically loaded tools (skill and attachment-bound tools) are exposed through the
-   * `execute_dynamic_tool` meta-tool instead of being added to the native tool list.
-   */
-  dynamicTools: boolean;
 }
 
 /**
@@ -263,9 +274,10 @@ export interface AgentHandlerContext {
    */
   deployment: DeploymentContext;
   /**
-   * The resolved connector ID for this execution, if any.
+   * The model source this execution runs on: an explicit connector or an inference feature.
+   * Undefined when the model comes from the Agent Builder default.
    */
-  defaultConnectorId?: string;
+  defaultModel?: ModelSource;
   /**
    * A cluster client scoped to the current user.
    * Can be used to access ES on behalf of either the current user or the system user.
@@ -328,6 +340,14 @@ export interface AgentHandlerContext {
    */
   plugins: PluginsService;
   /**
+   * Resolves the skills contributed by the types of an agent's connectors.
+   */
+  connectorSkills: ConnectorSkillsService;
+  /**
+   * Context Engine operations for this run, performed as the current user.
+   */
+  contextEngine: ContextEngineService;
+  /**
    * Tool manager to manage active tools for the agent.
    */
   toolManager: ToolManager;
@@ -340,6 +360,10 @@ export interface AgentHandlerContext {
    * Backs the skills volume in the virtual filesystem.
    */
   skillsStore: WritableSkillsStore;
+  /**
+   * The skills loaded during the run, drained into `skill_loaded` timeline events.
+   */
+  skillLoads: SkillLoadLog;
   /**
    * Attachment state manager to manage conversation attachments during execution.
    */

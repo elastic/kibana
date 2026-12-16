@@ -18,6 +18,7 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas, type ConnectorSpec } from '../../connector_spec';
+import { pagerdutySkillFile } from './skills/pagerduty_skill';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import type {
   AcknowledgeIncidentInput,
@@ -25,7 +26,6 @@ import type {
   CallToolInput,
   ListServicesInput,
   ResolveIncidentInput,
-  RunResponsePlayInput,
   TriggerIncidentInput,
   UpdateIncidentInput,
   BrowseIncidentsInput,
@@ -53,7 +53,6 @@ import {
   CallToolInputSchema,
   ListServicesInputSchema,
   ResolveIncidentInputSchema,
-  RunResponsePlayInputSchema,
   TriggerIncidentInputSchema,
   UpdateIncidentInputSchema,
   ListToolsInputSchema,
@@ -348,27 +347,6 @@ export const PagerdutyConnector: ConnectorSpec = {
       },
     },
 
-    runResponsePlay: {
-      isTool: true,
-      scope: 'write',
-      description:
-        'Execute a predefined PagerDuty response play against an incident. Response plays automate multi-step incident response tasks (e.g. paging additional teams, posting updates). Requires the incident ID, the response play ID, the from email, and your PagerDuty user ID (call browseUsers with request.action get to retrieve it). Returns the response play execution result.',
-      input: RunResponsePlayInputSchema,
-      handler: async (ctx, input: RunResponsePlayInput) => {
-        const response = await ctx.client.post(
-          `${PAGERDUTY_REST_API_BASE_URL}/response_plays/${encodeURIComponent(
-            input.response_play_id
-          )}/run`,
-          {
-            incident: { id: input.incident_id, type: 'incident_reference' },
-            requester: { id: input.requester_id, type: 'user_reference' },
-          },
-          { headers: { From: input.from, Accept: PD_ACCEPT_HEADER } }
-        );
-        return response.data;
-      },
-    },
-
     browseSchedules: {
       isTool: true,
       scope: 'read',
@@ -562,8 +540,12 @@ export const PagerdutyConnector: ConnectorSpec = {
     },
   },
 
+  skillFiles: [pagerdutySkillFile],
+
   skill: [
     '## PagerDuty Connector Usage Guide',
+    '',
+    'If the `/connector-pagerduty` skill is available, prefer it for on-call by schedule name, incident, escalation policy and user lookups: its workflows return compact results that fit the context window. The steps below work without it.',
     '',
     '### Identifying the Authenticated User',
     '',
@@ -573,7 +555,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     '',
     '### The `from` Parameter (Write Actions)',
     '',
-    'Every write action (triggerIncident, acknowledgeIncident, resolveIncident, updateIncident, addResponders, runResponsePlay) requires a `from` parameter — the email address of the acting PagerDuty user.',
+    'Every write action (triggerIncident, acknowledgeIncident, resolveIncident, updateIncident, addResponders) requires a `from` parameter — the email address of the acting PagerDuty user.',
     'This is needed because org-scoped API tokens have no implicit user identity.',
     'To get the email, call `browseUsers` (`get`) first and use the returned `email` field.',
     '',
@@ -612,9 +594,9 @@ export const PagerdutyConnector: ConnectorSpec = {
     '1. Call `browseUsers` (`get`) to get your user id for `requester_id`.',
     '2. Call `addResponders` with the incident ID, your user ID, a message, and the IDs of users or escalation policies to notify.',
     '',
-    'To run a predefined multi-step response play:',
-    '1. Call `browseUsers` (`get`) to get your user id for `requester_id`.',
-    '2. Call `runResponsePlay` with the incident ID, response play ID, your email as `from`, and your user id as `requester_id`.',
+    'To run a predefined multi-step incident workflow:',
+    '1. Call `browseIncidents` (`list_workflows`) to find the incident workflow ID.',
+    '2. Call `manageIncidents` (`start_workflow`) with that workflow ID and the incident ID.',
     '',
     '### Working with Escalation Policies',
     '',

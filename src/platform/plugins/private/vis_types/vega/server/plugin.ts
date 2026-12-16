@@ -7,28 +7,38 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { firstValueFrom } from 'rxjs';
-import type { PluginInitializerContext, CoreSetup, Logger, Plugin } from '@kbn/core/server';
+import { distinctUntilChanged, type Subscription } from 'rxjs';
+import type {
+  PluginInitializerContext,
+  CoreSetup,
+  CoreStart,
+  Logger,
+  Plugin,
+} from '@kbn/core/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
+import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
+import { getLegacyVegaReplacementPanel } from '@kbn/vega-utils';
 import type {
   VisTypeVegaPluginSetupDependencies,
   VisTypeVegaPluginSetup,
   VisTypeVegaPluginStart,
 } from './types';
-import {
-  VEGA_AS_CODE_ENABLED_FLAG,
-  VEGA_EMBEDDABLE_TYPE,
-  VEGA_SAVED_OBJECT_TYPE,
-} from '../common/constants';
-import { getVegaEmbeddableSchema } from './embeddable/schema';
+import { VEGA_SAVED_OBJECT_TYPE } from '../common/constants';
+import { getVegaEmbeddableSchema, type VegaByValueState } from './embeddable/schema';
 import { getTransforms } from './embeddable/transforms';
 import { vegaLibraryItemSavedObjectType } from './vega_saved_object';
 import { registerRoutes } from './api/register_routes';
 import { vegaApiBodyEntry } from './api/api_body_entry';
+import {
+  LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT,
+  LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
+} from './legacy_vega_panel_replacement/constants';
 
 export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisTypeVegaPluginStart> {
   private readonly logger: Logger;
   private apiUsageCounter?: UsageCounter;
+  private legacyVegaPanelReplacementEnabled = LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT;
+  private legacyVegaPanelReplacementSubscription?: Subscription;
 
   constructor(initializerContext: PluginInitializerContext) {
     this.logger = initializerContext.logger.get();
@@ -36,31 +46,19 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
 
   public setup(
     core: CoreSetup,
-    { embeddable, savedObjectsManagement, usageCollection }: VisTypeVegaPluginSetupDependencies
+    {
+      embeddable,
+      savedObjectsManagement,
+      usageCollection,
+      visualizations,
+    }: VisTypeVegaPluginSetupDependencies
   ) {
-    // Startup-only: public API/OpenAPI contract should not hot-swap mid-process.
-    // The embeddable definition is registered only once the flag is known, so
-    // `getSchema` can never observe the default (disabled) value while the flag is on.
-    void core
-      .getStartServices()
-      .then(async ([{ featureFlags }]) => {
-        const asCodeEnabled = await firstValueFrom(
-          featureFlags.getBooleanValue$(VEGA_AS_CODE_ENABLED_FLAG, false)
-        );
-        embeddable.registerEmbeddableServerDefinition(VEGA_EMBEDDABLE_TYPE, {
-          title: 'Vega',
-          getTransforms: (drilldownTransforms) => getTransforms(drilldownTransforms, this.logger),
-          getSchema: (getDrilldownsSchema) =>
-            asCodeEnabled ? getVegaEmbeddableSchema(getDrilldownsSchema) : undefined,
-        });
-        // Without the flag there's no public API, so Vega library items are export problems.
-        if (asCodeEnabled) {
-          savedObjectsManagement.registerApiBodyEntry(VEGA_SAVED_OBJECT_TYPE, vegaApiBodyEntry);
-        }
-      })
-      .catch((error) => {
-        this.logger.error(`Failed to register the Vega embeddable or API body entry: ${error}`);
-      });
+    embeddable.registerEmbeddableServerDefinition(VEGA_EMBEDDABLE_TYPE, {
+      title: 'Vega',
+      getTransforms: (drilldownTransforms) => getTransforms(drilldownTransforms, this.logger),
+      getSchema: (getDrilldownsSchema) => getVegaEmbeddableSchema(getDrilldownsSchema),
+    });
+    savedObjectsManagement.registerApiBodyEntry(VEGA_SAVED_OBJECT_TYPE, vegaApiBodyEntry);
 
     core.savedObjects.registerType(vegaLibraryItemSavedObjectType);
 
@@ -69,10 +67,39 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
     }
     registerRoutes(core.http, this.apiUsageCounter, this.logger);
 
+    const logger = this.logger.get('legacyPanelReplacement');
+    visualizations.registerLegacyPanelReplacement(VEGA_VIS_NAME, {
+      to: VEGA_EMBEDDABLE_TYPE,
+      replace: (args) => {
+        if (!this.legacyVegaPanelReplacementEnabled) return;
+        const result = getLegacyVegaReplacementPanel({ ...args, logger });
+        if ('unsupportedReason' in result) {
+          logger.warn(
+            `Legacy Vega panel was not replaced with a vega panel, because ${result.unsupportedReason}`
+          );
+          return;
+        }
+        return result.config satisfies VegaByValueState;
+      },
+    });
+
     return {};
   }
 
-  public start() {
+  public start(core: CoreStart) {
+    this.legacyVegaPanelReplacementSubscription = core.featureFlags
+      .getBooleanValue$(
+        LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
+        LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT
+      )
+      .pipe(distinctUntilChanged())
+      .subscribe((enabled) => {
+        this.legacyVegaPanelReplacementEnabled = enabled;
+      });
     return {};
+  }
+
+  public stop() {
+    this.legacyVegaPanelReplacementSubscription?.unsubscribe();
   }
 }

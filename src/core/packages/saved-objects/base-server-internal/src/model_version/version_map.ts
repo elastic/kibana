@@ -72,7 +72,7 @@ export const getVirtualVersionMap = ({
  */
 export const getLatestMappingsVersionNumber = (type: SavedObjectsType): number => {
   const versionMap =
-    typeof type.modelVersions === 'function' ? type.modelVersions() : type.modelVersions ?? {};
+    typeof type.modelVersions === 'function' ? type.modelVersions() : (type.modelVersions ?? {});
   return Object.entries(versionMap)
     .filter(([version, info]) =>
       info.changes?.some((change) => change.type === 'mappings_addition')

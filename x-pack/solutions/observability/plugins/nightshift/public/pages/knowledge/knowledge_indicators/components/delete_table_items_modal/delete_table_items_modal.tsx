@@ -21,13 +21,18 @@ import {
   EuiText,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { KnowledgeIndicator } from '@kbn/nightshift-ai';
-import { upperFirst } from 'lodash';
 import React, { useMemo } from 'react';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../../../common/ebt_constants';
 import { SeverityBadge } from '../../../../../components/ui/severity_badge';
 import { getKnowledgeIndicatorTitle } from '../../utils/get_knowledge_indicator_title';
+import { getFeatureTypeLabel } from '../../utils/get_feature_type_label';
 
 interface DeleteTableItemsModalProps {
   title: string;
@@ -35,6 +40,7 @@ interface DeleteTableItemsModalProps {
   onConfirm: () => void;
   onCancel: () => void;
   isLoading?: boolean;
+  confirmEbtAction?: string;
 }
 
 export function DeleteTableItemsModal({
@@ -43,6 +49,7 @@ export function DeleteTableItemsModal({
   onConfirm,
   onCancel,
   isLoading = false,
+  confirmEbtAction = NIGHTSHIFT_EBT_ACTIONS.CONFIRM_DELETE_KNOWLEDGE_INDICATORS,
 }: DeleteTableItemsModalProps) {
   const listItems = useMemo(
     () =>
@@ -53,9 +60,7 @@ export function DeleteTableItemsModal({
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
               {item.kind === 'feature' ? (
                 <EuiFlexItem grow={false}>
-                  <EuiBadge color="hollow" css={TYPE_BADGE_CSS}>
-                    {upperFirst(item.feature.type)}
-                  </EuiBadge>
+                  <EuiBadge color="hollow">{getFeatureTypeLabel(item.feature.type)}</EuiBadge>
                 </EuiFlexItem>
               ) : null}
               {item.kind === 'query' ? (
@@ -100,6 +105,10 @@ export function DeleteTableItemsModal({
           data-test-subj="significantEventsAppDeleteTableItemsModalDeleteButton"
           color="danger"
           onClick={onConfirm}
+          {...getEbtProps({
+            action: confirmEbtAction,
+            element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATOR_DELETE_MODAL,
+          })}
           isLoading={isLoading}
           fill
         >
@@ -150,8 +159,4 @@ const CANCEL_BUTTON_LABEL = i18n.translate(
 const MODAL_TABLE_CSS = css`
   max-height: 300px;
   overflow: auto;
-`;
-
-const TYPE_BADGE_CSS = css`
-  text-transform: capitalize;
 `;

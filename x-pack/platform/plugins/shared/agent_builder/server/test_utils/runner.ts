@@ -31,12 +31,17 @@ import type {
   ConversationEventTypesService,
   ConversationStateManager,
   PluginsService,
+  ConnectorSkillsService,
+  ContextEngineService,
   PromptManager,
   SkillsService,
   ToolManager,
+  ToolScope,
   ToolPromptManager,
   ToolStateManager,
   WritableSkillsStore,
+  SkillLoadLog,
+  SkillLoadRecorder,
 } from '@kbn/agent-builder-server/runner';
 import type { AttachmentsService } from '@kbn/agent-builder-server/runner/attachments_service';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools/handler';
@@ -64,6 +69,8 @@ export const createDeploymentInfoMock = (): DeploymentInfo => ({
 
 export type ToolResultStoreMock = jest.Mocked<WritableToolResultStore>;
 export type SkillsStoreMock = jest.Mocked<WritableSkillsStore>;
+export type SkillLoadLogMock = jest.Mocked<SkillLoadLog>;
+export type SkillLoadRecorderMock = jest.Mocked<SkillLoadRecorder>;
 export type SkillRegistryMock = jest.Mocked<SkillRegistry>;
 export type AttachmentsServiceStartMock = jest.Mocked<AttachmentServiceStart>;
 export type ToolProviderMock = jest.Mocked<ToolProvider>;
@@ -74,11 +81,14 @@ export type PromptManagerMock = jest.Mocked<PromptManager>;
 export type StateManagerMock = jest.Mocked<ConversationStateManager>;
 export type SkillsServiceMock = jest.Mocked<SkillsService>;
 export type ToolManagerMock = jest.Mocked<ToolManager>;
+export type ToolScopeMock = jest.Mocked<ToolScope>;
 export type ToolPromptManagerMock = jest.Mocked<ToolPromptManager>;
 export type ToolStateManagerMock = jest.Mocked<ToolStateManager>;
 export type SkillServiceStartMock = jest.Mocked<SkillServiceStart>;
 export type PluginsServiceStartMock = jest.Mocked<PluginsServiceStart>;
 export type PluginsServiceMock = jest.Mocked<PluginsService>;
+export type ConnectorSkillsServiceMock = jest.Mocked<ConnectorSkillsService>;
+export type ContextEngineServiceMock = jest.Mocked<ContextEngineService>;
 
 export const createToolProviderMock = (): ToolProviderMock => {
   return {
@@ -140,6 +150,16 @@ export const createToolResultStoreMock = (): ToolResultStoreMock => {
   } as unknown as ToolResultStoreMock;
 };
 
+export const createSkillLoadRecorderMock = (): SkillLoadRecorderMock => ({
+  record: jest.fn(),
+});
+
+export const createSkillLoadLogMock = (): SkillLoadLogMock => ({
+  record: jest.fn(),
+  forToolCall: jest.fn().mockImplementation(() => createSkillLoadRecorderMock()),
+  drain: jest.fn().mockReturnValue([]),
+});
+
 export const createSkillsStoreMock = (): SkillsStoreMock => {
   return {
     has: jest.fn(),
@@ -200,14 +220,24 @@ export const createToolManagerMock = (): ToolManagerMock => {
     setMaxToolResultTokens: jest.fn(),
     addTools: jest.fn(),
     list: jest.fn(),
-    recordToolUse: jest.fn(),
     getToolIdMapping: jest.fn(),
+    resolveToolId: jest.fn((toolName: string) => toolName),
     getToolMeta: jest.fn(),
     getExecutable: jest.fn(),
-    getDynamicToolIds: jest.fn(),
+    hasExecutableTool: jest.fn().mockReturnValue(false),
+    syncDynamicTools: jest.fn(),
     getSummarizer: jest.fn(),
     getDynamicTool: jest.fn(),
+    hasDynamicTool: jest.fn().mockReturnValue(false),
     listDynamicTools: jest.fn().mockReturnValue([]),
+  };
+};
+
+export const createToolScopeMock = (): ToolScopeMock => {
+  return {
+    resolveToolId: jest.fn((toolName: string) => toolName),
+    getSchema: jest.fn(),
+    execute: jest.fn(),
   };
 };
 
@@ -238,6 +268,21 @@ export const createPluginsServiceMock = (): PluginsServiceMock => {
   };
 };
 
+export const createConnectorSkillsServiceMock = (): ConnectorSkillsServiceMock => {
+  return {
+    resolveSkillIds: jest.fn().mockResolvedValue([]),
+  };
+};
+
+export const createContextEngineServiceMock = (): ContextEngineServiceMock => {
+  return {
+    isAvailable: jest.fn().mockReturnValue(false),
+    recall: jest.fn().mockResolvedValue([]),
+    remember: jest.fn().mockResolvedValue({ id: 'memory-id' }),
+    forget: jest.fn().mockResolvedValue([]),
+  };
+};
+
 export const createSkillRegistryMock = (): SkillRegistryMock => {
   return {
     has: jest.fn().mockResolvedValue(false),
@@ -254,7 +299,7 @@ export const createAttachmentStateManagerMock = (): AttachmentStateManagerMock =
   const mock: AttachmentStateManagerMock = {
     get: jest.fn(),
     getAttachmentRecord: jest.fn(),
-    getActive: jest.fn(),
+    getActive: jest.fn().mockReturnValue([]),
     getAll: jest.fn(),
     getDiff: jest.fn(),
     add: jest.fn(),
@@ -324,9 +369,12 @@ export interface AgentHandlerContextMock extends AgentHandlerContext {
   toolRegistry: ToolRegistryMock;
   resultStore: ToolResultStoreMock;
   skillsStore: SkillsStoreMock;
+  skillLoads: SkillLoadLogMock;
   attachments: AttachmentsServiceMock;
   skills: SkillsServiceMock;
   plugins: PluginsServiceMock;
+  connectorSkills: ConnectorSkillsServiceMock;
+  contextEngine: ContextEngineServiceMock;
   toolManager: ToolManagerMock;
   conversationEvents: jest.Mocked<ConversationEventTypesService>;
 }
@@ -354,6 +402,7 @@ export const createAgentHandlerContextMock = (): AgentHandlerContextMock => {
     conversationEvents: createConversationEventTypesServiceMock(),
     resultStore: createToolResultStoreMock(),
     skillsStore: createSkillsStoreMock(),
+    skillLoads: createSkillLoadLogMock(),
     attachmentStateManager: createAttachmentStateManagerMock(),
     events: {
       emit: jest.fn(),
@@ -369,17 +418,18 @@ export const createAgentHandlerContextMock = (): AgentHandlerContextMock => {
     bashService: undefined,
     skills: createSkillsServiceMock(),
     plugins: createPluginsServiceMock(),
+    connectorSkills: createConnectorSkillsServiceMock(),
+    contextEngine: createContextEngineServiceMock(),
     conversationTemplates: createInMemoryConversationTemplates(),
     toolManager: createToolManagerMock(),
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
       bash: false,
       apiDiscovery: false,
-      dynamicTools: false,
     },
     subAgentExecutor: {
       executeSubAgent: jest.fn(),
@@ -398,6 +448,9 @@ export const createAgentHandlerContextMock = (): AgentHandlerContextMock => {
     },
     conversationClient: {
       exists: jest.fn().mockResolvedValue(false),
+      getWithVersion: jest.fn(),
+      peekVersion: jest.fn(),
+      getUser: jest.fn().mockReturnValue({ id: 'user-1', username: 'alice' }),
       patchMetadata: jest.fn().mockResolvedValue({ changedFields: [] }),
     },
     executionMode: AgentExecutionMode.conversation,
@@ -411,11 +464,13 @@ export interface ToolHandlerContextMock extends ToolHandlerContext {
   toolProvider: ToolProviderMock;
   resultStore: ToolResultStoreMock;
   skillsStore: SkillsStoreMock;
+  skillLoads: SkillLoadRecorderMock;
   attachments: AttachmentStateManagerMock;
   prompts: ToolPromptManagerMock;
   stateManager: ToolStateManagerMock;
   skills: SkillsServiceMock;
   toolManager: ToolManagerMock;
+  toolScope: ToolScopeMock;
   savedObjectsClient: ReturnType<
     ReturnType<typeof savedObjectsServiceMock.createStartContract>['getScopedClient']
   >;
@@ -436,6 +491,7 @@ export const createToolHandlerContextMock = (): ToolHandlerContextMock => {
     runner: createScopedRunnerMock(),
     resultStore: createToolResultStoreMock(),
     skillsStore: createSkillsStoreMock(),
+    skillLoads: createSkillLoadRecorderMock(),
     events: {
       reportProgress: jest.fn(),
       sendUiEvent: jest.fn(),
@@ -446,17 +502,17 @@ export const createToolHandlerContextMock = (): ToolHandlerContextMock => {
     attachments: createAttachmentStateManagerMock(),
     skills: createSkillsServiceMock(),
     toolManager: createToolManagerMock(),
+    toolScope: createToolScopeMock(),
     savedObjectsClient: savedObjectsServiceMock.createStartContract().getScopedClient({} as any),
     runContext: { runId: 'mock-run-id', stack: [] },
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
       bash: false,
       apiDiscovery: false,
-      dynamicTools: false,
     },
     executionMode: AgentExecutionMode.conversation,
     interactivity: { enabled: true },
@@ -479,13 +535,20 @@ export const createHooksServiceStartMock = (): jest.Mocked<HooksServiceStart> =>
   };
 };
 
+/** The core mock leaves the global client undefined; runs read one global setting through it. */
+const createUiSettingsStartMock = () => {
+  const uiSettings = uiSettingsServiceMock.createStartContract();
+  uiSettings.globalAsScopedToClient.mockReturnValue(uiSettingsServiceMock.createClient());
+  return uiSettings;
+};
+
 export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
   return {
     elasticsearch: elasticsearchServiceMock.createStart(),
     http: httpServiceMock.createStartContract(),
     security: securityServiceMock.createStart(),
     savedObjects: savedObjectsServiceMock.createStartContract(),
-    uiSettings: uiSettingsServiceMock.createStartContract(),
+    uiSettings: createUiSettingsStartMock(),
     deductiveRegister: false,
     deploymentInfo: createDeploymentInfoMock(),
     spaces: spacesMock.createStart(),
@@ -499,6 +562,7 @@ export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
     request: httpServerMock.createKibanaRequest(),
     resultStore: createToolResultStoreMock(),
     skillsStore: createSkillsStoreMock(),
+    skillLoads: createSkillLoadLogMock(),
     attachmentStateManager: createAttachmentStateManagerMock(),
     attachmentsService: createAttachmentsServiceStartMock(),
     renderersService: { getRegisteredRenderers: () => [], getRenderer: () => undefined },
@@ -512,13 +576,12 @@ export const createScopedRunnerDepsMock = (): CreateScopedRunnerDepsMock => {
     toolManager: createToolManagerMock(),
     experimentalFeatures: {
       skills: false,
-      aiIndices: false,
+      memoryTools: false,
       sml: false,
       relevantSkills: false,
       backgroundWake: false,
       bash: false,
       apiDiscovery: false,
-      dynamicTools: false,
     },
     subAgentExecutor: {
       executeSubAgent: jest.fn(),
@@ -540,7 +603,7 @@ export const createRunnerDepsMock = (): CreateRunnerDepsMock => {
     http: httpServiceMock.createStartContract(),
     security: securityServiceMock.createStart(),
     savedObjects: savedObjectsServiceMock.createStartContract(),
-    uiSettings: uiSettingsServiceMock.createStartContract(),
+    uiSettings: createUiSettingsStartMock(),
     deductiveRegister: false,
     deploymentInfo: createDeploymentInfoMock(),
     spaces: spacesMock.createStart(),

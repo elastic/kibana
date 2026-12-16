@@ -11,7 +11,8 @@
  * Generates the EDOT React Native data of `digital_experience_mobile`, but for
  * weather-demo-react-native alone, with its three versions on both platforms.
  *
- * Scenario options: those of `digital_experience_mobile` (platform, withManualSpans, scale, seed).
+ * Scenario options: those of `digital_experience_mobile` (platform, withManualSpans, scale, seed,
+ * trafficCurve; the app has no incident and no flags).
  *
  * Run:
  *   node scripts/synthtrace digital_experience_mobile_single_app --from=now-30m --to=now

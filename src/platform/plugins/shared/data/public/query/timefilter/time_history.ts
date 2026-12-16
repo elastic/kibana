@@ -9,7 +9,7 @@
 
 import moment from 'moment';
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { TimeRange } from '@kbn/es-query';
 import type { InputTimeRange } from './types';
 import { PersistedLog } from '../persisted_log';

@@ -10,8 +10,8 @@
 import fs from 'fs';
 import { escape } from 'he';
 import Path from 'path';
+import type { InfraFailureReason } from '@kbn/scout-reporting';
 import { getScoutFailures, type ScoutTestFailureExtended } from './get_scout_failures';
-import type { InfraFailureReason } from './infra_failure_rules';
 import type { ProcessReportsParams } from './process_reports_types';
 import { createFailureIssue, updateFailureIssue, updateSuiteIssue } from './report_failure';
 import { reportFailuresToEs } from './report_failures_to_es';
@@ -170,6 +170,14 @@ export async function processScoutReports(
         continue;
       }
 
+      // its per-test issue, if any, is left for the suite issue it gets to replace
+      if (!perTestIssues) {
+        log.info(`No suite issue tracks this test yet: ${failure.classname} - ${failure.name}`);
+        failure.failureCount = 0;
+        updateScoutHtmlReport({ log, reportDir, failure, reportUpdate });
+        continue;
+      }
+
       const existingIssue = existingIssues.getForFailure(failure);
       if (existingIssue) {
         const { newBody, newCount } = await updateFailureIssue(
@@ -191,15 +199,6 @@ export async function processScoutReports(
         }
         updateScoutHtmlReport({ log, reportDir, failure, reportUpdate });
         recordGithubIssue(failure);
-        continue;
-      }
-
-      if (!perTestIssues) {
-        log.info(
-          `No failed-test issue tracks this test yet: ${failure.classname} - ${failure.name}`
-        );
-        failure.failureCount = 0;
-        updateScoutHtmlReport({ log, reportDir, failure, reportUpdate });
         continue;
       }
 
