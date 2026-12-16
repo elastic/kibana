@@ -65,9 +65,9 @@ describe('ServiceAccountsMetrics', () => {
       'kibana.security.service_accounts.assume.count',
       'kibana.security.service_accounts.assume.duration',
       'kibana.security.service_accounts.credential_refresh.count',
-      'kibana.security.service_accounts.binding.integrity.failure.count',
+      'kibana.security.service_accounts.workload_bindings.integrity.failure.count',
       'kibana.security.service_accounts.execution.exchange_attempts',
-      'kibana.security.service_accounts.workload_binding.bulk.size',
+      'kibana.security.service_accounts.workload_bindings.bulk.size',
     ]) {
       expect(meter.get(name)).toBeDefined();
     }
@@ -83,7 +83,7 @@ describe('ServiceAccountsMetrics', () => {
     const attempts = boundaries('kibana.security.service_accounts.execution.exchange_attempts');
     expect(bucketOf(attempts, 1)).not.toBe(bucketOf(attempts, 2));
 
-    const bulk = boundaries('kibana.security.service_accounts.workload_binding.bulk.size');
+    const bulk = boundaries('kibana.security.service_accounts.workload_bindings.bulk.size');
     expect(new Set([0, 1, 2, 999, 1000].map((size) => bucketOf(bulk, size))).size).toBe(5);
     expect(bucketOf(bulk, 1000)).toBe(bulk.length - 1);
   });
@@ -205,7 +205,7 @@ describe('ServiceAccountsMetrics', () => {
     });
 
     expect(
-      meter.get('kibana.security.service_accounts.binding.integrity.failure.count').add
+      meter.get('kibana.security.service_accounts.workload_bindings.integrity.failure.count').add
     ).toHaveBeenCalledWith(1, {
       'kibana.plugin.id': 'alerting',
       'kibana.service_account.workload.type': 'rule',
@@ -234,7 +234,7 @@ describe('ServiceAccountsMetrics', () => {
     serviceAccountsMetrics.recordBindingBulkSize({ pluginId: 'alerting', size: 0 });
 
     expect(
-      meter.get('kibana.security.service_accounts.workload_binding.bulk.size').record
+      meter.get('kibana.security.service_accounts.workload_bindings.bulk.size').record
     ).toHaveBeenCalledWith(0, { 'kibana.plugin.id': 'alerting' });
   });
 

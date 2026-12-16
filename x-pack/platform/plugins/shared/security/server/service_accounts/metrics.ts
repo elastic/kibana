@@ -449,7 +449,7 @@ export class ServiceAccountsMetrics {
     );
 
     this.bindingIntegrityFailureCount = meter.createCounter(
-      'kibana.security.service_accounts.binding.integrity.failure.count',
+      'kibana.security.service_accounts.workload_bindings.integrity.failure.count',
       {
         description:
           'Number of workload binding reads that failed integrity verification, partitioned by ' +
@@ -473,7 +473,7 @@ export class ServiceAccountsMetrics {
     );
 
     this.bindingBulkSize = meter.createHistogram(
-      'kibana.security.service_accounts.workload_binding.bulk.size',
+      'kibana.security.service_accounts.workload_bindings.bulk.size',
       {
         description: 'Number of changes in one bulk update of workload bindings.',
         unit: '{change}',
