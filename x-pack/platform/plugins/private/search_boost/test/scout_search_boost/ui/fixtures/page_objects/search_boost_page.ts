@@ -114,6 +114,24 @@ export class SearchBoostPage {
     return this.projectDefaults.getByTestId(`searchBoostProjectDefaultValue-${type}`);
   }
 
+  /** The card of the project default of the given type. */
+  projectDefaultCard(type: BoostProfileType) {
+    return this.projectDefaults.getByTestId(`searchBoostProjectDefault-${type}`);
+  }
+
+  /** The flyout that edits the project default of the given type. */
+  projectDefaultFlyout(type: BoostProfileType) {
+    return this.page.getByTestId(`searchBoostProjectDefaultFlyout-${type}`);
+  }
+
+  /** Chooses a custom profile in the open project default flyout. */
+  async selectProjectDefaultCustomProfile(type: BoostProfileType, profileName: string) {
+    const flyout = this.projectDefaultFlyout(type);
+    await flyout.getByRole('radio', { name: 'Custom boost profile' }).check();
+    await flyout.getByTestId('searchBoostProjectDefaultCustomSelect').click();
+    await this.page.getByRole('option', { name: profileName, exact: true }).click();
+  }
+
   /** The badge with what the project default of the given type applies to. */
   projectDefaultCount(type: BoostProfileType) {
     return this.projectDefaults.getByTestId(`searchBoostProjectDefaultCount-${type}`);
