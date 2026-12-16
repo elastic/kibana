@@ -16,11 +16,12 @@ export interface IsomerPluginStart {
 }
 
 const createRuntime = async (): Promise<KibanaIsomerRuntime> => {
-  const [{ createKibanaIsomerRuntime }, { componentsPack }] = await Promise.all([
+  const [{ createKibanaIsomerRuntime }, { componentsPack }, { chartsPack }] = await Promise.all([
     import('@kbn/isomer'),
     import('@kbn/isomer-components'),
+    import('@elastic/isomer-primitives-charts'),
   ]);
-  return createKibanaIsomerRuntime({ packs: [componentsPack] });
+  return createKibanaIsomerRuntime({ packs: [componentsPack, chartsPack] });
 };
 
 export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart> {
@@ -44,7 +45,7 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
   private readonly getRuntime = (): Promise<KibanaIsomerRuntime> => {
     this.runtime ??= createRuntime().then(
       (runtime) => {
-        this.logger.debug('Built the Isomer runtime with the components pack.');
+        this.logger.debug('Built the Isomer runtime with the components and charts packs.');
         return runtime;
       },
       (error) => {

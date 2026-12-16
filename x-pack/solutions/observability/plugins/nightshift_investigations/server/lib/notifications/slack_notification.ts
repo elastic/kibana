@@ -50,7 +50,7 @@ export const slackNotificationHandler: NotificationHandler = {
     const { channel, thread_ts: threadTs } = parseSlackNotificationParams(
       notificationDestination.params
     );
-    const { text, blocks } = renderInvestigationSlackMessage({
+    const { text, blocks, withoutNativeBlocks } = renderInvestigationSlackMessage({
       runtime,
       investigation,
       url,
@@ -58,17 +58,24 @@ export const slackNotificationHandler: NotificationHandler = {
       reason,
       automationName: notificationDestination.automation_name,
     });
-    const params: JsonObject = editedMessageTs
-      ? {
-          subAction: 'updateMessage',
-          subActionParams: { channel, messageTs: editedMessageTs, text, blocks },
-        }
-      : {
-          subAction: 'sendMessage',
-          subActionParams: { channel, text, blocks, ...(threadTs ? { threadTs } : {}) },
-        };
+    const toParams = (messageBlocks: JsonObject[]): JsonObject =>
+      editedMessageTs
+        ? {
+            subAction: 'updateMessage',
+            subActionParams: { channel, messageTs: editedMessageTs, text, blocks: messageBlocks },
+          }
+        : {
+            subAction: 'sendMessage',
+            subActionParams: {
+              channel,
+              text,
+              blocks: messageBlocks,
+              ...(threadTs ? { threadTs } : {}),
+            },
+          };
     return {
-      params,
+      params: toParams(blocks),
+      ...(withoutNativeBlocks && { fallbackParams: toParams(withoutNativeBlocks) }),
       getOutcome: (response) => {
         if (response.status !== 'ok') {
           return {

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { EvidenceChart } from '@kbn/agentic-investigations-plugin/common';
 import type { NotifiableInvestigation } from './notification_delivery';
 import { testIsomerRuntime as runtime } from './notification_routing.mock';
 import type { SlackBlock } from './investigation_slack_composition';
@@ -51,7 +52,157 @@ const leadsOf = ({ blocks }: ReturnType<typeof render>): string =>
 const detailsOf = ({ blocks }: ReturnType<typeof render>): string =>
   JSON.stringify(blocks.find(({ type }) => type === 'container'));
 
+const MINUTE = 60_000;
+const START = Date.parse('2026-11-03T14:00:00Z');
+
+const withChart = (chart: Partial<EvidenceChart> = {}): NotifiableInvestigation =>
+  completed({
+    impact: {
+      summary: 'Checkout errors for 12% of users.',
+      chart: {
+        type: 'line',
+        title: 'Checkout error rate',
+        x_axis: { type: 'time' },
+        y_axis: { label: 'Error rate', unit: 'percent' },
+        series: [
+          {
+            name: 'checkout',
+            points: [1, 1, 12, 14, 9].map((y, index) => ({
+              x: new Date(START + index * 5 * MINUTE).toISOString(),
+              y,
+            })),
+          },
+        ],
+        ...chart,
+      },
+    },
+  });
+
+const chartIndex = (blocks: SlackBlock[]): number =>
+  blocks.findIndex(({ type }) => type === 'data_visualization');
+
 describe('renderInvestigationSlackMessage', () => {
+  it('draws the impact chart natively between the leads and the conclusion, outside the details', () => {
+    const { blocks, withoutNativeBlocks } = render({ investigation: withChart() });
+    const chart = chartIndex(blocks);
+    const container = blocks.findIndex(({ type }) => type === 'container');
+
+    expect(chart).toBeGreaterThan(-1);
+    expect(chart).toBeLessThan(container);
+    expect(JSON.stringify(blocks.slice(0, chart))).toContain('Checkout errors for 12% of users.');
+    expect(JSON.stringify(blocks.slice(chart + 1, container))).toContain('Conclusion');
+    expect(blocks[chart]).toEqual({
+      type: 'data_visualization',
+      title: 'Checkout error rate',
+      chart: {
+        type: 'line',
+        series: [
+          {
+            name: 'checkout',
+            data: [
+              { label: '14:00 UTC', value: 1 },
+              { label: '14:05 UTC', value: 1 },
+              { label: '14:10 UTC', value: 12 },
+              { label: '14:15 UTC', value: 14 },
+              { label: '14:20 UTC', value: 9 },
+            ],
+          },
+        ],
+        axis_config: {
+          categories: ['14:00 UTC', '14:05 UTC', '14:10 UTC', '14:15 UTC', '14:20 UTC'],
+          x_label: 'Nov 3',
+          y_label: 'Error rate (%)',
+        },
+      },
+    });
+    expect(withoutNativeBlocks?.map(({ type }) => type)).toEqual(
+      blocks.map(({ type }) => (type === 'data_visualization' ? 'table' : type))
+    );
+    expect(withoutNativeBlocks?.find(({ type }) => type === 'container')).toMatchObject({
+      width: 'full',
+      default_collapsed: true,
+    });
+  });
+
+  it('captions the chart with its annotations right under it', () => {
+    const { blocks } = render({
+      investigation: withChart({
+        annotations: [{ x: '2026-11-03T14:08:00Z', label: 'checkout v2.14.3 deploy' }],
+      }),
+    });
+
+    expect(blocks[chartIndex(blocks) + 1]).toEqual({
+      type: 'context',
+      elements: [
+        { type: 'plain_text', text: 'Event: checkout v2.14.3 deploy at Nov 3, 14:08 UTC.' },
+      ],
+    });
+  });
+
+  it('thins a long time series to evenly spaced points that keep its spike', () => {
+    const points = Array.from({ length: 30 }, (_, index) => ({
+      x: new Date(START + index * MINUTE).toISOString(),
+      y: index === 2 ? 12 : 1,
+    }));
+    const { blocks } = render({ investigation: withChart({ series: [{ name: 'a', points }] }) });
+    const { categories } = (
+      blocks[chartIndex(blocks)].chart as { axis_config: { categories: string[] } }
+    ).axis_config;
+    const [{ data }] = (
+      blocks[chartIndex(blocks)].chart as {
+        series: Array<{ data: Array<{ label: string; value: number }> }>;
+      }
+    ).series;
+
+    expect(categories).toHaveLength(15);
+    expect([categories[0], categories.at(-1)]).toEqual(['14:00 UTC', '14:28 UTC']);
+    expect(data.find(({ label }) => label === '14:02 UTC')?.value).toBe(12);
+  });
+
+  it('posts the table when thinning would drop a highest or lowest point', () => {
+    const points = Array.from({ length: 30 }, (_, index) => ({
+      x: new Date(START + index * MINUTE).toISOString(),
+      y: index,
+    }));
+    const { blocks, withoutNativeBlocks } = render({
+      investigation: withChart({ series: [{ name: 'a', points }] }),
+    });
+
+    expect(chartIndex(blocks)).toBe(-1);
+    expect(blocks.some(({ type }) => type === 'table')).toBe(true);
+    expect(withoutNativeBlocks).toBeUndefined();
+  });
+
+  it('posts the table rather than fill a point one series misses', () => {
+    const at = (minutes: number) => new Date(START + minutes * MINUTE).toISOString();
+    const { blocks } = render({
+      investigation: withChart({
+        series: [
+          { name: 'checkout', points: [0, 5, 10].map((minutes) => ({ x: at(minutes), y: 1 })) },
+          { name: 'payments', points: [0, 10].map((minutes) => ({ x: at(minutes), y: 3 })) },
+        ],
+      }),
+    });
+
+    expect(chartIndex(blocks)).toBe(-1);
+    expect(blocks.some(({ type }) => type === 'table')).toBe(true);
+    expect(JSON.stringify(blocks)).not.toContain('points is missing');
+  });
+
+  it('posts the table when Slack cannot draw the chart, such as a series name past 20 characters', () => {
+    const { blocks, withoutNativeBlocks } = render({
+      investigation: withChart({
+        series: [
+          { name: 'checkout-service-eu-west-1', points: [{ x: '2026-11-03T14:00:00Z', y: 1 }] },
+        ],
+      }),
+    });
+
+    expect(chartIndex(blocks)).toBe(-1);
+    expect(blocks.some(({ type }) => type === 'table')).toBe(true);
+    expect(withoutNativeBlocks).toBeUndefined();
+  });
+
   it('shows a spaced lead sentence per finding, and the rest in one closed full-width card', () => {
     const message = render({ automationName: 'Prod critical alerts' });
     const { blocks } = message;
