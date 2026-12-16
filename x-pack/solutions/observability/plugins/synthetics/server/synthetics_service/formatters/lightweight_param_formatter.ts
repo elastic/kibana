@@ -31,7 +31,9 @@ export function replaceVarsWithParams(vars: ParsedVars, params: Record<string, u
       if (v.type === 'nonvar') {
         return v.content;
       }
-      return paramToString(params[v.content.name]) || v.content.default || '${' + v.content.name + '}';
+      return (
+        paramToString(params[v.content.name]) || v.content.default || '${' + v.content.name + '}'
+      );
     })
     .join('');
 }
