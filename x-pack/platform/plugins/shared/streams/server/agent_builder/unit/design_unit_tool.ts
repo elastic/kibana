@@ -99,7 +99,7 @@ const summarizeProblem = (message: string): string => {
 };
 
 /** The line the chat shows while a step of the design runs, so a retry does not look like a hang. */
-export const describeProgress = (progress: DesignUnitProgress): string => {
+const describeProgress = (progress: DesignUnitProgress): string => {
   switch (progress.step) {
     case 'drafting':
       return 'Drafting the pipeline';

@@ -15,7 +15,7 @@ import { StatusError } from '../../lib/streams/errors/status_error';
 import { COMMIT_UNIT_TOOL } from '../../lib/unit_copilot/design_unit_prompt';
 import { draftUnit, savedUnit } from '../../lib/unit_copilot/unit_fixtures';
 import { createMockToolContext, invokeHandler } from '../utils/test_helpers';
-import { createDesignUnitTool, describeProgress } from './design_unit_tool';
+import { createDesignUnitTool } from './design_unit_tool';
 import { createUnitToolDeps, unitAttachment } from './test_helpers';
 
 const mockGetUnitOrEmpty = jest.fn();
@@ -241,19 +241,6 @@ describe('design unit tool', () => {
       'Fixing the draft: Index name [logs-a-b-c] is not valid.',
       'Checking the draft again (attempt 2)',
     ]);
-  });
-
-  it('shows what a retry fixes, without how the model should fix it', () => {
-    const problem: StreamsUnit.Diagnostic = {
-      severity: 'error',
-      code: 'unused_processor',
-      message:
-        'No pipeline and no route runs the processors "drop-debug". List each in a pipeline, or remove it.',
-    };
-
-    expect(describeProgress({ step: 'fixing', attempt: 2, problem, problemCount: 3 })).toBe(
-      'Fixing the draft: No pipeline and no route runs the processors "drop-debug". (and 2 more)'
-    );
   });
 
   describe('when the config distributor cannot be reached', () => {

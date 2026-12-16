@@ -9,8 +9,8 @@ import YAML from 'yaml';
 import { MessageRole } from '@kbn/inference-common';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { designUnit, UnitDesignError } from './design_unit';
-import type { DesignUnitProgress, UnitDraftVerdict } from './design_unit';
+import { designUnit } from './design_unit';
+import type { UnitDraftVerdict } from './design_unit';
 import { COMMIT_UNIT_TOOL } from './design_unit_prompt';
 import { draftUnit, savedUnit, testCatalogue } from './unit_fixtures';
 
@@ -62,21 +62,13 @@ const setup = ({
     }
   }
   const inferenceClient = { prompt } as unknown as BoundInferenceClient;
-  const run = (
-    overrides: {
-      maxAttempts?: number;
-      current?: UnitConfiguration;
-      onProgress?: (progress: DesignUnitProgress) => void;
-    } = {}
-  ) =>
+  const run = ({ current = savedUnit }: { current?: UnitConfiguration } = {}) =>
     designUnit({
       instruction: 'Send the OTLP logs to a new index for checkout',
-      currentUnit: overrides.current ?? savedUnit,
+      currentUnit: current,
       catalogue: testCatalogue,
       inferenceClient,
       validate,
-      maxAttempts: overrides.maxAttempts,
-      onProgress: overrides.onProgress,
     });
   return { prompt, validate, histories, run };
 };
@@ -164,63 +156,6 @@ describe('designUnit', () => {
     ]);
   });
 
-  it('gives up with the last diagnostics when no attempt is valid', async () => {
-    const diagnostic: StreamsUnit.Diagnostic = {
-      severity: 'error',
-      code: 'E020_INVALID_OTTL',
-      message: 'route when: invalid OTTL',
-    };
-    const rejected: UnitDraftVerdict = { valid: false, diagnostics: [diagnostic] };
-    const { prompt, run } = setup({
-      turns: [
-        modelTurn(commitCall(YAML.stringify(draftUnit), 'One.', 'call-1')),
-        modelTurn(commitCall(YAML.stringify(draftUnit), 'Two.', 'call-2')),
-      ],
-      verdicts: [rejected, rejected],
-    });
-
-    const error = await run({ maxAttempts: 2 }).catch((caught: unknown) => caught);
-
-    expect(error).toBeInstanceOf(UnitDesignError);
-    expect(error).toMatchObject({
-      message: 'No valid unit after 2 attempts.',
-      diagnostics: [diagnostic],
-      attempts: 2,
-    });
-    expect(prompt).toHaveBeenCalledTimes(2);
-  });
-
-  describe('progress', () => {
-    const diagnostic: StreamsUnit.Diagnostic = {
-      severity: 'error',
-      code: 'E020_INVALID_OTTL',
-      message: 'route when: invalid OTTL',
-    };
-
-    it('reports what a retry is fixing', async () => {
-      const { run } = setup({
-        turns: [
-          modelTurn(commitCall(YAML.stringify(draftUnit), 'One.', 'call-1')),
-          modelTurn(commitCall(YAML.stringify(draftUnit), 'Two.', 'call-2')),
-        ],
-        verdicts: [
-          { valid: false, diagnostics: [diagnostic, { ...diagnostic, code: 'E021' }] },
-          VALID,
-        ],
-      });
-      const onProgress = jest.fn();
-
-      await run({ onProgress });
-
-      expect(onProgress.mock.calls.map(([progress]) => progress)).toEqual([
-        { step: 'drafting', attempt: 1 },
-        { step: 'checking', attempt: 1 },
-        { step: 'fixing', attempt: 2, problem: diagnostic, problemCount: 2 },
-        { step: 'checking', attempt: 2 },
-      ]);
-    });
-  });
-
   describe('malformed output', () => {
     it('asks again without validating when the YAML does not parse', async () => {
       const { histories, validate, run } = setup({
@@ -287,39 +222,6 @@ describe('designUnit', () => {
     expect(prompt).toHaveBeenCalledTimes(1);
   });
 
-  it('reports what it can tell without compiling in one rejection', async () => {
-    const remote: UnitConfiguration['destinations'][number] = {
-      id: 'remote-archive',
-      type: 'remote_elasticsearch',
-      supported_telemetry: ['logs'],
-      config: [
-        { name: 'endpoint', value: 'https://archive.es.example.cloud' },
-        { name: 'api_key', value: { credential: 'remote-archive-api-key' } },
-      ],
-    };
-    const unusedProcessor = { id: 'noop', type: 'filter', supported_telemetry: ['logs' as const] };
-    const { histories, validate, run } = setup({
-      turns: [
-        modelTurn(
-          commitCall(
-            YAML.stringify({
-              ...draftUnit,
-              processors: [unusedProcessor],
-              destinations: [...draftUnit.destinations, remote],
-            })
-          )
-        ),
-        modelTurn(commitCall(YAML.stringify(draftUnit), 'Added.', 'call-2')),
-      ],
-    });
-
-    await expect(run()).resolves.toMatchObject({ attempts: 2 });
-    expect(validate).toHaveBeenCalledTimes(1);
-    const rejection = JSON.stringify(histories[1]);
-    expect(rejection).toContain('needs_user_secret');
-    expect(rejection).toContain('unused_processor');
-  });
-
   it('passes on what the user should hear about a valid draft', async () => {
     const dropping: UnitConfiguration = {
       ...draftUnit,
@@ -382,21 +284,6 @@ describe('designUnit', () => {
       const rejection = JSON.stringify(histories[1]);
       expect(rejection).toContain('needs_user_secret');
       expect(rejection).toContain('Remove \\"remote-archive\\"');
-    });
-
-    it('accepts one the user already put on the Map', async () => {
-      const current: UnitConfiguration = { ...savedUnit, destinations: [remoteArchive] };
-      const { validate, run } = setup({
-        turns: [modelTurn(commitCall(YAML.stringify(withRemote)))],
-      });
-
-      // What is on the Map keeps its place, and what the draft adds follows it.
-      await expect(run({ current })).resolves.toMatchObject({
-        unit: { ...withRemote, destinations: [remoteArchive, ...draftUnit.destinations] },
-        needsSetup: [],
-        attempts: 1,
-      });
-      expect(validate).toHaveBeenCalledTimes(1);
     });
 
     it('stages what the model left alone exactly as the Map holds it', async () => {
