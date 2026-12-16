@@ -139,7 +139,7 @@ test.describe(
       // The APM search bar ignores a range submit while its ad hoc data view is still
       // loading, so wait for the data view's field request before touching the picker.
       // Register the wait before navigating so the response can't be missed.
-      const apmDataViewFieldsLoaded = page.waitForResponse(
+      const apmDataViewFieldsResponse = page.waitForResponse(
         (response) => {
           const url = new URL(response.url());
           return (
@@ -157,7 +157,9 @@ test.describe(
         rangeFrom: testData.START_DATE,
         rangeTo: testData.END_DATE,
       });
-      await apmDataViewFieldsLoaded;
+      // waitForResponse resolves when the headers arrive, so also wait for the whole body.
+      const fieldsResponse = await apmDataViewFieldsResponse;
+      expect(await fieldsResponse.finished()).toBeNull();
 
       await test.step('Open date picker and select new time range', async () => {
         // datePicker.setAbsoluteRange auto-detects the picker variant, opens the
