@@ -8,6 +8,7 @@
 import type { Observable } from 'rxjs';
 import type {
   AgentExecutionMode,
+  AssistantResponse,
   ChatEvent,
   ChatTriggerMode,
   ConverseInput,
@@ -210,10 +211,8 @@ interface BaseAgentExecution {
   error?: SerializedExecutionError;
   /** Why the execution was aborted, present when status is 'aborted' and the origin recorded it. */
   abortReason?: ExecutionAbortReason;
-  /** Number of events stored on the document (kept in sync with `events.length`). */
-  eventCount: number;
-  /** Inline events emitted during the execution. The array index is the event number. */
-  events: ChatEvent[];
+  /** The response of the completed round. Absent until the execution completes. */
+  response?: AssistantResponse;
   /** Caller-provided metadata. */
   metadata?: Record<string, string>;
   /** The ID of the parent execution that spawned this standalone execution. */
@@ -318,7 +317,7 @@ export type ExecuteAgentParams = ExecuteConversationAgentParams | ExecuteStandal
  * Options for {@link AgentExecutionService.followExecution}.
  */
 export interface FollowExecutionOptions {
-  /** Only return events with event_number greater than this value. */
+  /** Number of events to skip from the start of the execution. */
   since?: number;
 }
 
@@ -395,7 +394,8 @@ export interface AgentExecutionService {
   assertCanRunAgent(params: { request: KibanaRequest; agentId: string }): Promise<void>;
 
   /**
-   * Retrieve an agent execution by its ID.
+   * Retrieve an agent execution by its ID. Does not return the events; use `followExecution` to
+   * read them.
    */
   getExecution(executionId: string): Promise<AgentExecution | undefined>;
 
@@ -414,7 +414,7 @@ export interface AgentExecutionService {
 
   /**
    * Follow an execution by polling for events.
-   * Returns an observable that emits events as they are written to the data stream.
+   * Returns an observable that emits events as they are stored.
    * The observable completes when the execution reaches a terminal status.
    */
   followExecution(executionId: string, options?: FollowExecutionOptions): Observable<ChatEvent>;
@@ -422,7 +422,7 @@ export interface AgentExecutionService {
   /**
    * Find executions matching the given filters. Defaults to current space unless spaceId is explicitly provided.
    * Callers that override spaceId are responsible for their own authorization.
-   * Note: returned executions have `events: []` (events are excluded for performance). Use `getExecution` or `readEvents` for full events.
+   * Returned executions carry no events. `response` is only set for executions stored in batches.
    */
   findExecutions(
     request: KibanaRequest,

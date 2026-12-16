@@ -30,6 +30,43 @@ import {
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+interface StoredEventReader {
+  /** Position reached in the stored events; comparable to `ExecutionPeek.cursor`. */
+  getCursor: () => number;
+  /** Reads what was stored since the last read: `read` is every event, `fresh` those past `since`. */
+  readNext: () => Promise<{ read: ChatEvent[]; fresh: ChatEvent[] }>;
+}
+
+/**
+ * Reads the stored events of an execution from the start, in order. The cursor is opaque (it does
+ * not count events), so the first `since` events are skipped by counting them as they are read.
+ */
+const createStoredEventReader = ({
+  executionId,
+  executionClient,
+  since = 0,
+}: {
+  executionId: string;
+  executionClient: AgentExecutionClient;
+  since?: number;
+}): StoredEventReader => {
+  let cursor = 0;
+  let remainingToSkip = since;
+  return {
+    getCursor: () => cursor,
+    readNext: async () => {
+      const { events: read, cursor: nextCursor } = await executionClient.readEvents(
+        executionId,
+        cursor
+      );
+      cursor = nextCursor;
+      const skipped = Math.min(remainingToSkip, read.length);
+      remainingToSkip -= skipped;
+      return { read, fresh: skipped > 0 ? read.slice(skipped) : read };
+    },
+  };
+};
+
 /**
  * Wraps the polling async generator into an Observable<ChatEvent>.
  *
@@ -70,14 +107,15 @@ export const followExecution$ = ({
  *
  * Uses a two-step polling approach to minimize data transfer:
  * 1. Lightweight `peek` (real-time GET with `_source_includes`) to fetch only
- *    the status, error, and event count.
- * 2. Full `readEvents` GET only when the event count has increased.
+ *    the status, error, and stored events cursor.
+ * 2. `readEvents` only when the cursor has advanced.
  *
- * - Yields new events from each poll.
+ * - Yields new events from each poll, past the first `since` events of the execution.
  * - On terminal `failed` / `aborted` status: drains up to the terminal timeline event (so the
  *   `execution_failed` / `execution_aborted` written by the executing node reaches the follower),
  *   then throws the appropriate error.
- * - On terminal `completed` status: drains remaining events then returns.
+ * - On terminal `completed` status: reads up to the cursor published with that status, drains
+ *   remaining events, then returns.
  * - Otherwise: waits {@link FOLLOW_POLL_INTERVAL_MS} and polls again.
  */
 async function* pollExecutionEvents(
@@ -90,10 +128,11 @@ async function* pollExecutionEvents(
     since?: number;
   }
 ): AsyncGenerator<ChatEvent> {
-  let lastEventIndex = since ?? 0;
+  const reader = createStoredEventReader({ executionId, executionClient, since });
   // Latched across polls: a terminal timeline event (or `round_complete`) read while the status was
-  // still `running` must be remembered when the terminal status arrives on a later poll.
-  let receivedExecutionTerminal = false;
+  // still `running` must be remembered when the terminal status arrives on a later poll. Both are
+  // looked for in every event read, skipped ones included.
+  let executionTerminal: ChatEvent | undefined;
   let receivedRoundComplete = false;
   let lastStatus: ExecutionStatus | undefined;
   let lastHeartbeat: string | undefined;
@@ -122,13 +161,13 @@ async function* pollExecutionEvents(
       );
     }
 
-    // 1. Lightweight peek: status + event count + last heartbeat (no events payload)
+    // 1. Lightweight peek: status + stored events cursor + last heartbeat (no events payload)
     const peek = await executionClient.peek(executionId);
     if (!peek) {
       throw new Error(`Execution ${executionId} not found`);
     }
 
-    const { status, error, eventCount, lastHeartbeat: heartbeat } = peek;
+    const { status, error, cursor: storedCursor, lastHeartbeat: heartbeat } = peek;
 
     // 2. Advancing heartbeat is a liveness signal
     if (heartbeat !== undefined && heartbeat !== lastHeartbeat) {
@@ -136,24 +175,15 @@ async function* pollExecutionEvents(
       lastLivenessTime = Date.now();
     }
 
-    // 3. Fetch new events only if the count has increased
-    const hasNewEvents = eventCount > lastEventIndex;
-    if (hasNewEvents) {
-      const { events: newEvents } = await executionClient.readEvents(executionId, lastEventIndex);
-
-      if (newEvents.length > 0) {
+    // 3. Fetch new events only if the cursor has advanced
+    if (storedCursor > reader.getCursor()) {
+      const { read, fresh } = await reader.readNext();
+      if (read.length > 0) {
         lastLivenessTime = Date.now();
       }
-      for (const event of newEvents) {
-        yield event;
-        if (isRoundCompleteEvent(event)) {
-          receivedRoundComplete = true;
-        }
-        if (isExecutionTerminalEvent(event)) {
-          receivedExecutionTerminal = true;
-        }
-      }
-      lastEventIndex += newEvents.length;
+      receivedRoundComplete ||= read.some(isRoundCompleteEvent);
+      executionTerminal = read.findLast(isExecutionTerminalEvent) ?? executionTerminal;
+      yield* fresh;
     }
 
     // 4. Status changes also count as liveness
@@ -170,8 +200,8 @@ async function* pollExecutionEvents(
     if (status === ExecutionStatus.failed) {
       // The worker writes `failed` after its event flush settled, so the terminal event is either
       // already read or one short retry away.
-      if (!receivedExecutionTerminal) {
-        yield* drainUntilTerminal(executionId, executionClient, lastEventIndex, {
+      if (!executionTerminal) {
+        yield* drainUntilTerminal(reader, {
           timeoutMs: FOLLOW_TERMINAL_READ_MAX_RETRIES * FOLLOW_TERMINAL_READ_RETRY_DELAY_MS,
           pollMs: FOLLOW_TERMINAL_READ_RETRY_DELAY_MS,
         });
@@ -184,24 +214,21 @@ async function* pollExecutionEvents(
     if (status === ExecutionStatus.aborted) {
       // `aborted` is flipped by the abort request before the worker has stopped: keep draining for
       // a bounded window so the `execution_aborted` terminal can be forwarded first.
-      let drainedTerminal: ChatEvent | undefined;
-      if (!receivedExecutionTerminal) {
-        drainedTerminal = yield* drainUntilTerminal(executionId, executionClient, lastEventIndex, {
-          timeoutMs: FOLLOW_ABORT_DRAIN_TIMEOUT_MS,
-          pollMs: FOLLOW_POLL_INTERVAL_MS,
-        });
-      }
+      executionTerminal ??= yield* drainUntilTerminal(reader, {
+        timeoutMs: FOLLOW_ABORT_DRAIN_TIMEOUT_MS,
+        pollMs: FOLLOW_POLL_INTERVAL_MS,
+      });
       // The worker records the abort error (with its `abort_reason`) after winding down; prefer
       // it so followers see the same attribution as live clients, else derive it from the
-      // terminal that was drained.
+      // terminal event that was read.
       const latest = await executionClient.peek(executionId);
       const persistedError = latest?.error ?? error;
       if (persistedError && isRequestAbortedError(deserializeExecutionError(persistedError))) {
         throw deserializeExecutionError(persistedError);
       }
       const abortedBy =
-        drainedTerminal && isExecutionAbortedEvent(drainedTerminal)
-          ? drainedTerminal.data.aborted_by
+        executionTerminal && isExecutionAbortedEvent(executionTerminal)
+          ? executionTerminal.data.aborted_by
           : undefined;
       throw createRequestAbortedError(
         'request was aborted',
@@ -210,8 +237,25 @@ async function* pollExecutionEvents(
     }
 
     if (status === ExecutionStatus.completed) {
+      // The worker writes `completed` together with the final cursor: a follower that has not
+      // reached it has not read everything, and must not end the stream as if it had.
+      for (
+        let retry = 0;
+        reader.getCursor() < storedCursor && retry < FOLLOW_TERMINAL_READ_MAX_RETRIES;
+        retry++
+      ) {
+        await delay(FOLLOW_TERMINAL_READ_RETRY_DELAY_MS);
+        const { read, fresh } = await reader.readNext();
+        receivedRoundComplete ||= read.some(isRoundCompleteEvent);
+        yield* fresh;
+      }
+      if (reader.getCursor() < storedCursor) {
+        throw createInternalError(
+          `Execution ${executionId} completed but some of its events could not be read`
+        );
+      }
       if (!receivedRoundComplete) {
-        yield* drainRemainingEvents(executionId, executionClient, lastEventIndex);
+        yield* drainRemainingEvents(reader);
       }
       return;
     }
@@ -228,22 +272,11 @@ async function* pollExecutionEvents(
  * update and the final event append are separate operations. This generator
  * retries a few times, stopping early once a `roundComplete` event is found.
  */
-async function* drainRemainingEvents(
-  executionId: string,
-  executionClient: AgentExecutionClient,
-  lastEventIndex: number
-): AsyncGenerator<ChatEvent> {
+async function* drainRemainingEvents(reader: StoredEventReader): AsyncGenerator<ChatEvent> {
   for (let retry = 0; retry < FOLLOW_TERMINAL_READ_MAX_RETRIES; retry++) {
-    const { events: finalEvents } = await executionClient.readEvents(executionId, lastEventIndex);
-    let receivedRoundComplete = false;
-    for (const event of finalEvents) {
-      yield event;
-      if (isRoundCompleteEvent(event)) {
-        receivedRoundComplete = true;
-      }
-    }
-    lastEventIndex += finalEvents.length;
-    if (receivedRoundComplete || finalEvents.length > 0) {
+    const { read, fresh } = await reader.readNext();
+    yield* fresh;
+    if (read.length > 0) {
       break;
     }
     await delay(FOLLOW_TERMINAL_READ_RETRY_DELAY_MS);
@@ -257,22 +290,14 @@ async function* drainRemainingEvents(
  * reaches the follower before the error.
  */
 async function* drainUntilTerminal(
-  executionId: string,
-  executionClient: AgentExecutionClient,
-  lastEventIndex: number,
+  reader: StoredEventReader,
   { timeoutMs, pollMs }: { timeoutMs: number; pollMs: number }
 ): AsyncGenerator<ChatEvent, ChatEvent | undefined> {
   const deadline = Date.now() + timeoutMs;
   while (true) {
-    const { events } = await executionClient.readEvents(executionId, lastEventIndex);
-    let terminal: ChatEvent | undefined;
-    for (const event of events) {
-      yield event;
-      if (isExecutionTerminalEvent(event)) {
-        terminal = event;
-      }
-    }
-    lastEventIndex += events.length;
+    const { read, fresh } = await reader.readNext();
+    yield* fresh;
+    const terminal = read.findLast(isExecutionTerminalEvent);
     if (terminal || Date.now() >= deadline) {
       return terminal;
     }

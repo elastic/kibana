@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { AgentExecutionMode, ChatEventType, ExecutionStatus } from '@kbn/agent-builder-common';
+import { AgentExecutionMode, ExecutionStatus } from '@kbn/agent-builder-common';
 import type { AgentExecution } from '@kbn/agent-builder-server/execution';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
@@ -19,8 +19,6 @@ describe('KibanaTaskStore', () => {
       status: ExecutionStatus.running,
       agentId: 'agent-1',
       spaceId: 'default',
-      eventCount: 0,
-      events: [],
       executionMode: AgentExecutionMode.conversation,
       agentParams: { nextInput: { message: 'hello' } },
       ...overrides,
@@ -95,12 +93,7 @@ describe('KibanaTaskStore', () => {
     const getExecution = jest.fn().mockResolvedValue(
       createExecution({
         status: ExecutionStatus.completed,
-        events: [
-          {
-            type: ChatEventType.roundComplete,
-            data: { round: { id: 'r-1', response: { message: 'hi there' } } },
-          } as any,
-        ],
+        response: { message: 'hi there' },
       })
     );
     const store = createStore(getExecution);

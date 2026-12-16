@@ -7674,7 +7674,6 @@ describe('ConversationClient', () => {
     const holderHeartbeat = (lastHeartbeat: string) =>
       mockExecutionClient.peek.mockResolvedValue({
         status: ExecutionStatus.running,
-        eventCount: 0,
         lastHeartbeat,
       });
 

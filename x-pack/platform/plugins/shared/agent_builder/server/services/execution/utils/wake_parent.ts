@@ -19,7 +19,6 @@ import {
   isConversationBusyError,
   isConversationNotFoundError,
   isConversationPausedError,
-  isRoundCompleteEvent,
 } from '@kbn/agent-builder-common';
 import type {
   AgentExecution,
@@ -99,7 +98,7 @@ export const describeFinishedChild = (child: AgentExecution): string =>
     executionId: child.executionId,
     agentId: child.agentId,
     status: child.status,
-    response: child.events.find(isRoundCompleteEvent)?.data.round.response.message,
+    response: child.response?.message,
     error: child.error?.message,
   });
 

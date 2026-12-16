@@ -51,7 +51,10 @@ import {
 } from '../../../../scout_agent_builder_shared/lib/proxy_scenario';
 import { createToolViaKbn } from '../../../../scout_agent_builder_shared/lib/tools_kbn';
 import { createSystemIndicesEsClient } from '../../../../scout_agent_builder_shared/lib/system_indices_es_client';
-import { AGENT_EXECUTIONS_INDEX } from '../../../../scout_agent_builder_shared/lib/constants';
+import {
+  AGENT_EXECUTIONS_INDEX,
+  AGENT_EXECUTION_BATCHES_INDEX,
+} from '../../../../scout_agent_builder_shared/lib/constants';
 import {
   apiTest,
   API_AGENT_BUILDER,
@@ -175,7 +178,27 @@ apiTest.describe(
       await deleteAgentViaKbn(kbnClient, HITL_AGENT_ID);
       await asAdmin.delete(`${API_AGENT_BUILDER}/tools/${encodeURIComponent(HITL_TOOL_ID)}`);
       // Conversation deletion does not cascade to execution documents; remove the ones this
-      // suite created so repeated runs do not accumulate them on a shared server.
+      // suite created so repeated runs do not accumulate them on a shared server. Their event
+      // batches go first, selected by execution so that none is deleted while its execution stays.
+      await sysEsClient.indices.refresh({ index: AGENT_EXECUTIONS_INDEX });
+      const { hits } = await sysEsClient.search({
+        index: AGENT_EXECUTIONS_INDEX,
+        size: 1000,
+        _source: false,
+        query: { range: { '@timestamp': { gte: suiteStartedAt } } },
+      });
+      const executionIds = hits.hits.flatMap(({ _id: executionId }) =>
+        executionId ? [executionId] : []
+      );
+      if (executionIds.length > 0) {
+        await sysEsClient.deleteByQuery({
+          index: AGENT_EXECUTION_BATCHES_INDEX,
+          query: { terms: { execution_id: executionIds } },
+          refresh: true,
+          conflicts: 'proceed',
+          ignore_unavailable: true,
+        });
+      }
       await sysEsClient.deleteByQuery({
         index: AGENT_EXECUTIONS_INDEX,
         query: { range: { '@timestamp': { gte: suiteStartedAt } } },

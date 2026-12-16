@@ -33,7 +33,12 @@ import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { ExecutionConversationAccess, RunAgentFn } from '@kbn/agent-builder-server';
 import type { ConversationOperation } from '@kbn/agent-builder-server/execution';
-import type { ChatEvent, ConverseInput, ConversationRoundAuthor } from '@kbn/agent-builder-common';
+import type {
+  AssistantResponse,
+  ChatEvent,
+  ConverseInput,
+  ConversationRoundAuthor,
+} from '@kbn/agent-builder-common';
 import {
   agentBuilderDefaultAgentId,
   isRoundCompleteEvent,
@@ -89,9 +94,13 @@ import {
 } from '../../tracing';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import type { MeteringService } from '../metering';
-import type { AgentExecutionClient } from './persistence';
+import type { AgentExecutionClient, EventBatch } from './persistence';
 
-import { EVENT_BATCH_INTERVAL_MS } from './constants';
+import {
+  EVENT_BATCH_INTERVAL_MS,
+  FINAL_FLUSH_MAX_ATTEMPTS,
+  FINAL_FLUSH_RETRY_DELAY_MS,
+} from './constants';
 
 /**
  * Dependencies needed to build and run an agent event stream.
@@ -530,41 +539,93 @@ const handleConversationExecution = async ({
   }
 };
 
+/** What `collectAndWriteEvents` stored for an execution whose event stream completed. */
+export interface PersistedEventsSummary {
+  /** Number of event batches created for the execution. */
+  batchCount: number;
+  /** Response of the round the execution completed, when it completed one. */
+  response?: AssistantResponse;
+}
+
 /**
- * Subscribe to the event stream and append events to the execution document in batches.
- * Returns a promise that resolves when the observable completes and all events are flushed.
+ * Subscribe to the event stream and store its events as batch documents, one per flush, publishing
+ * the number of batches on the execution document after each.
+ * Returns a promise that resolves when the observable completes and all events are stored.
  */
 export const collectAndWriteEvents = ({
   events$,
   execution,
   executionClient,
   logger,
+  onBatchCreated,
 }: {
   events$: Observable<ChatEvent>;
   execution: AgentExecution;
   executionClient: AgentExecutionClient;
   logger: Logger;
-}): Promise<void> => {
-  return new Promise<void>((resolve, reject) => {
+  /**
+   * Called each time a batch is confirmed created, with the number of batches created so far. A
+   * caller needs it when the promise rejects, which leaves it without a summary.
+   */
+  onBatchCreated?: (batchCount: number) => void;
+}): Promise<PersistedEventsSummary> => {
+  const { executionId } = execution;
+  return new Promise<PersistedEventsSummary>((resolve, reject) => {
     let pendingEvents: ChatEvent[] = [];
+    // A batch whose write was attempted keeps its sequence, timestamp and events until the write is
+    // confirmed: the attempt may have reached Elasticsearch, and a batch never changes.
+    let batchInFlight: EventBatch | undefined;
+    let createdCount = 0;
+    let publishedCount = 0;
+    let response: AssistantResponse | undefined;
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
     let flushChain: Promise<void> = Promise.resolve();
 
-    const flush = async () => {
-      if (pendingEvents.length === 0) {
+    const createBatchInFlight = async () => {
+      if (!batchInFlight) {
         return;
       }
-      // A streamed message arrives as many small chunk events, whose wrappers outweigh the text many
-      // times over when stored as is. Stored events are only read by polling, a batch at a time, so
-      // merging the chunks of a batch costs readers nothing.
-      const batch = mergeAdjacentChunkEvents(pendingEvents);
-      pendingEvents = [];
-      await executionClient.appendEvents(execution.executionId, batch);
+      await executionClient.createEventBatch(executionId, batchInFlight);
+      batchInFlight = undefined;
+      createdCount++;
+      onBatchCreated?.(createdCount);
     };
 
-    // Flushes run one after another, so a single append per execution is in flight: overlapping
-    // appends conflict on the document and can land out of order. Events emitted meanwhile go in
-    // the next batch. A failed flush is reported to its caller and does not stop the later ones.
+    const flush = async () => {
+      // 1. A batch left over by a failed flush goes first, so batches are created in order.
+      await createBatchInFlight();
+      // 2. The events pending now form the next batch. Events emitted during the writes wait for
+      // the next flush: looping until none is pending would never publish under a steady stream.
+      if (pendingEvents.length > 0) {
+        batchInFlight = {
+          sequence: createdCount,
+          timestamp: new Date().toISOString(),
+          // A streamed message arrives as many small chunk events, whose wrappers outweigh the text
+          // many times over when stored as is. Stored events are only read by polling, a batch at a
+          // time, so merging the chunks of a batch costs readers nothing.
+          events: mergeAdjacentChunkEvents(pendingEvents),
+        };
+        pendingEvents = [];
+        await createBatchInFlight();
+      }
+      // 3. Readers only read the batches the execution document counts.
+      if (publishedCount < createdCount) {
+        const batchCount = createdCount;
+        try {
+          await executionClient.publishBatchCount(executionId, batchCount);
+          publishedCount = batchCount;
+        } catch (err) {
+          // The batches exist: the next publication, or the terminal status write, covers them.
+          logger.warn(
+            `Failed to publish batch count ${batchCount} for execution ${executionId}: ${err.message}`
+          );
+        }
+      }
+    };
+
+    // Flushes run one after another, so the batches of an execution are created in sequence, one
+    // write at a time. Events emitted meanwhile go in the next batch. A failed flush is reported to
+    // its caller and does not stop the later ones, which retry the batch it left in flight.
     const enqueueFlush = (): Promise<void> => {
       const next = flushChain.then(flush);
       flushChain = next.catch(() => undefined);
@@ -582,9 +643,7 @@ export const collectAndWriteEvents = ({
           flushTimer = undefined;
           lastFlushAt = Date.now();
           enqueueFlush().catch((err) => {
-            logger.error(
-              `Failed to flush events for execution ${execution.executionId}: ${err.message}`
-            );
+            logger.error(`Failed to flush events for execution ${executionId}: ${err.message}`);
           });
         }, delay);
       }
@@ -598,10 +657,28 @@ export const collectAndWriteEvents = ({
     };
 
     // Queued behind every flush already started, so it resolves once all the events have landed.
-    const finalFlush = (): Promise<void> => enqueueFlush();
+    // A failed flush leaves its batch to the next one, and the last flush has none: it makes its
+    // own attempts. A retried batch is the same document under the same ID, so a write that did
+    // land, with only its acknowledgement lost, is not stored twice.
+    const finalFlush = async (): Promise<void> => {
+      for (let attempt = 1; attempt < FINAL_FLUSH_MAX_ATTEMPTS; attempt++) {
+        try {
+          return await enqueueFlush();
+        } catch (err) {
+          logger.warn(
+            `Failed to flush the last events of execution ${executionId}, retrying (attempt ${attempt} of ${FINAL_FLUSH_MAX_ATTEMPTS}): ${err.message}`
+          );
+          await new Promise((resume) => setTimeout(resume, FINAL_FLUSH_RETRY_DELAY_MS));
+        }
+      }
+      return enqueueFlush();
+    };
 
     events$.subscribe({
       next: (event) => {
+        if (isRoundCompleteEvent(event)) {
+          ({ response } = event.data.round);
+        }
         pendingEvents.push(event);
         scheduleFlush();
       },
@@ -612,14 +689,14 @@ export const collectAndWriteEvents = ({
         finalFlush()
           .catch((flushErr) => {
             logger.error(
-              `Failed to flush events for execution ${execution.executionId} after error: ${flushErr.message}`
+              `Failed to flush events for execution ${executionId} after error: ${flushErr.message}`
             );
           })
           .finally(() => reject(err));
       },
       complete: () => {
         cleanup();
-        finalFlush().then(resolve, reject);
+        finalFlush().then(() => resolve({ batchCount: createdCount, response }), reject);
       },
     });
   });

@@ -25,7 +25,8 @@ const createMockExecutionClient = () =>
     create: jest.fn(),
     get: jest.fn(),
     updateStatus: jest.fn(),
-    appendEvents: jest.fn(),
+    createEventBatch: jest.fn(),
+    publishBatchCount: jest.fn(),
     updateHeartbeat: jest.fn(),
     peek: jest.fn(),
     delete: jest.fn(),
@@ -63,19 +64,16 @@ const terminalEvent = (
  */
 const peekResult = (
   status: ExecutionStatus,
-  eventCount: number,
+  cursor: number,
   error?: { code: AgentBuilderErrorCode; message: string },
   lastHeartbeat?: string
-): ExecutionPeek => ({ status, eventCount, error, lastHeartbeat });
+): ExecutionPeek => ({ status, cursor, error, lastHeartbeat });
 
 /**
- * Helper to build the return value of `executionClient.readEvents`.
+ * Helper to build the return value of `executionClient.readEvents`: the events read, and the
+ * cursor to read from next.
  */
-const readEventsResult = (
-  events: ChatEvent[],
-  status: ExecutionStatus,
-  error?: { code: AgentBuilderErrorCode; message: string }
-) => ({ events, status, error });
+const readEventsResult = (events: ChatEvent[], cursor: number) => ({ events, cursor });
 
 /**
  * Collect all events emitted by the observable.
@@ -113,9 +111,7 @@ describe('followExecution$', () => {
     // peek: completed with 2 events
     executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.completed, 2));
     // readEvents: returns both events
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([chunk, complete], ExecutionStatus.completed)
-    );
+    executionClient.readEvents.mockResolvedValueOnce(readEventsResult([chunk, complete], 2));
 
     const result = await collectEvents(
       followExecution$({ executionId: EXECUTION_ID, executionClient })
@@ -134,15 +130,11 @@ describe('followExecution$', () => {
 
     // Poll 1: peek says running with 1 event
     executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.running, 1));
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([chunk1], ExecutionStatus.running)
-    );
+    executionClient.readEvents.mockResolvedValueOnce(readEventsResult([chunk1], 1));
 
     // Poll 2: peek says completed with 3 events total
     executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.completed, 3));
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([chunk2, complete], ExecutionStatus.completed)
-    );
+    executionClient.readEvents.mockResolvedValueOnce(readEventsResult([chunk2, complete], 3));
 
     const promise = collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient }));
 
@@ -164,14 +156,10 @@ describe('followExecution$', () => {
 
     // Poll 1: peek says completed with 1 event (no roundComplete yet)
     executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.completed, 1));
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([chunk], ExecutionStatus.completed)
-    );
+    executionClient.readEvents.mockResolvedValueOnce(readEventsResult([chunk], 1));
 
     // Drain retry 1: roundComplete arrives
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([complete], ExecutionStatus.completed)
-    );
+    executionClient.readEvents.mockResolvedValueOnce(readEventsResult([complete], 2));
 
     const result = await collectEvents(
       followExecution$({ executionId: EXECUTION_ID, executionClient })
@@ -191,18 +179,12 @@ describe('followExecution$', () => {
 
     // Poll 1: peek says completed with 1 event (no roundComplete)
     executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.completed, 1));
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([chunk], ExecutionStatus.completed)
-    );
+    executionClient.readEvents.mockResolvedValueOnce(readEventsResult([chunk], 1));
 
     // Drain retry 1: nothing yet
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([], ExecutionStatus.completed)
-    );
+    executionClient.readEvents.mockResolvedValueOnce(readEventsResult([], 1));
     // Drain retry 2: roundComplete arrives
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([complete], ExecutionStatus.completed)
-    );
+    executionClient.readEvents.mockResolvedValueOnce(readEventsResult([complete], 2));
 
     const promise = collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient }));
 
@@ -225,15 +207,11 @@ describe('followExecution$', () => {
 
     // Poll 1: roundComplete lands while the status is still running
     executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.running, 1));
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([complete], ExecutionStatus.running)
-    );
+    executionClient.readEvents.mockResolvedValueOnce(readEventsResult([complete], 1));
 
     // Poll 2: completed, with the events written after roundComplete
     executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.completed, 2));
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([trailing], ExecutionStatus.completed)
-    );
+    executionClient.readEvents.mockResolvedValueOnce(readEventsResult([trailing], 2));
 
     const promise = collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient }));
 
@@ -257,7 +235,7 @@ describe('followExecution$', () => {
         message: 'something went wrong',
       })
     );
-    executionClient.readEvents.mockResolvedValue(readEventsResult([], ExecutionStatus.failed));
+    executionClient.readEvents.mockResolvedValue(readEventsResult([], 0));
 
     const promise = collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient }));
     await jest.advanceTimersByTimeAsync(
@@ -276,7 +254,7 @@ describe('followExecution$', () => {
 
     // peek: failed without error, no events
     executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.failed, 0));
-    executionClient.readEvents.mockResolvedValue(readEventsResult([], ExecutionStatus.failed));
+    executionClient.readEvents.mockResolvedValue(readEventsResult([], 0));
 
     const promise = collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient }));
     await jest.advanceTimersByTimeAsync(
@@ -294,7 +272,7 @@ describe('followExecution$', () => {
 
     // peek: aborted, no events; the worker never writes execution_aborted (worker lost)
     executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.aborted, 0));
-    executionClient.readEvents.mockResolvedValue(readEventsResult([], ExecutionStatus.aborted));
+    executionClient.readEvents.mockResolvedValue(readEventsResult([], 0));
 
     const promise = collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient }));
     await jest.advanceTimersByTimeAsync(constants.FOLLOW_ABORT_DRAIN_TIMEOUT_MS + 1000);
@@ -310,14 +288,14 @@ describe('followExecution$', () => {
     const executionClient = createMockExecutionClient();
     executionClient.peek.mockResolvedValueOnce({
       status: ExecutionStatus.failed,
-      eventCount: 0,
+      cursor: 0,
       error: {
         code: AgentBuilderErrorCode.internalError,
         message: 'Error executing agent',
         causes: [{ name: 'Error', message: 'Error calling connector', code: 'connector_error' }],
       } as never,
     });
-    executionClient.readEvents.mockResolvedValue(readEventsResult([], ExecutionStatus.failed));
+    executionClient.readEvents.mockResolvedValue(readEventsResult([], 0));
 
     const promise = collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient }));
     await jest.advanceTimersByTimeAsync(
@@ -342,9 +320,7 @@ describe('followExecution$', () => {
           message: 'boom',
         })
       );
-      executionClient.readEvents.mockResolvedValueOnce(
-        readEventsResult([chunk, failed], ExecutionStatus.failed)
-      );
+      executionClient.readEvents.mockResolvedValueOnce(readEventsResult([chunk, failed], 2));
 
       const result = await collectEvents(
         followExecution$({ executionId: EXECUTION_ID, executionClient })
@@ -365,9 +341,7 @@ describe('followExecution$', () => {
           message: 'boom',
         })
       );
-      executionClient.readEvents.mockResolvedValueOnce(
-        readEventsResult([failed], ExecutionStatus.failed)
-      );
+      executionClient.readEvents.mockResolvedValueOnce(readEventsResult([failed], 1));
 
       const result = await collectEvents(
         followExecution$({ executionId: EXECUTION_ID, executionClient })
@@ -384,9 +358,7 @@ describe('followExecution$', () => {
 
       // poll 1: running, the event batch (incl. the terminal) landed before the status update
       executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.running, 1));
-      executionClient.readEvents.mockResolvedValueOnce(
-        readEventsResult([failed], ExecutionStatus.running)
-      );
+      executionClient.readEvents.mockResolvedValueOnce(readEventsResult([failed], 1));
       // poll 2: failed, nothing new
       executionClient.peek.mockResolvedValueOnce(
         peekResult(ExecutionStatus.failed, 1, {
@@ -420,12 +392,10 @@ describe('followExecution$', () => {
         .mockResolvedValueOnce(peekResult(ExecutionStatus.aborted, 0))
         .mockResolvedValueOnce({
           status: ExecutionStatus.aborted,
-          eventCount: 1,
+          cursor: 1,
           error: persistedError as never,
         });
-      executionClient.readEvents.mockResolvedValueOnce(
-        readEventsResult([aborted], ExecutionStatus.aborted)
-      );
+      executionClient.readEvents.mockResolvedValueOnce(readEventsResult([aborted], 1));
 
       const result = await collectEvents(
         followExecution$({ executionId: EXECUTION_ID, executionClient })
@@ -449,9 +419,7 @@ describe('followExecution$', () => {
       } as ChatEvent;
 
       executionClient.peek.mockResolvedValue(peekResult(ExecutionStatus.aborted, 0));
-      executionClient.readEvents.mockResolvedValueOnce(
-        readEventsResult([aborted], ExecutionStatus.aborted)
-      );
+      executionClient.readEvents.mockResolvedValueOnce(readEventsResult([aborted], 1));
 
       const result = await collectEvents(
         followExecution$({ executionId: EXECUTION_ID, executionClient })
@@ -465,6 +433,35 @@ describe('followExecution$', () => {
       });
     });
 
+    it('aborted: derives abort_reason from a terminal event read before the status turned aborted', async () => {
+      const executionClient = createMockExecutionClient();
+      const aborted = {
+        ...terminalEvent(TimelineEventType.executionAborted),
+        data: { time_to_last_token: 1, aborted_by: { source: 'task_manager' } },
+      } as ChatEvent;
+
+      // poll 1: the terminal is read while the status is still `running`
+      executionClient.peek
+        .mockResolvedValueOnce(peekResult(ExecutionStatus.running, 1))
+        .mockResolvedValue(peekResult(ExecutionStatus.aborted, 1));
+      executionClient.readEvents.mockResolvedValueOnce(readEventsResult([aborted], 1));
+
+      const promise = collectEvents(
+        followExecution$({ executionId: EXECUTION_ID, executionClient })
+      );
+      await jest.advanceTimersByTimeAsync(constants.FOLLOW_POLL_INTERVAL_MS);
+      const result = await promise;
+
+      expect(result.events).toEqual([aborted]);
+      expect(isRequestAbortedError(result.error!)).toBe(true);
+      expect(
+        (result.error as unknown as { meta: Record<string, unknown> }).meta.abort_reason
+      ).toEqual({
+        source: 'task_manager',
+      });
+      expect(executionClient.readEvents).toHaveBeenCalledTimes(1);
+    });
+
     it('aborted: drains until execution_aborted arrives, yields it, then throws RequestAbortedError', async () => {
       const executionClient = createMockExecutionClient();
       const aborted = terminalEvent(TimelineEventType.executionAborted);
@@ -472,8 +469,8 @@ describe('followExecution$', () => {
       executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.aborted, 0));
       // first drain read: the worker has not persisted the terminal yet; second: it has
       executionClient.readEvents
-        .mockResolvedValueOnce(readEventsResult([], ExecutionStatus.aborted))
-        .mockResolvedValueOnce(readEventsResult([aborted], ExecutionStatus.aborted));
+        .mockResolvedValueOnce(readEventsResult([], 0))
+        .mockResolvedValueOnce(readEventsResult([aborted], 1));
 
       const promise = collectEvents(
         followExecution$({ executionId: EXECUTION_ID, executionClient })
@@ -497,9 +494,7 @@ describe('followExecution$', () => {
 
       executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.aborted, 0));
       executionClient.readEvents.mockImplementation(async () =>
-        Date.now() >= writtenAt
-          ? readEventsResult([aborted], ExecutionStatus.aborted)
-          : readEventsResult([], ExecutionStatus.aborted)
+        Date.now() >= writtenAt ? readEventsResult([aborted], 1) : readEventsResult([], 0)
       );
 
       const promise = collectEvents(
@@ -527,20 +522,154 @@ describe('followExecution$', () => {
     expect(result.error!.message).toContain('not found');
   });
 
-  it('respects the since parameter', async () => {
-    const executionClient = createMockExecutionClient();
+  describe('stored events cursor', () => {
+    it('advances with the cursor returned by the read, not with the number of events', async () => {
+      const executionClient = createMockExecutionClient();
 
-    const complete = roundCompleteEvent();
+      // each read returns one batch: two events in the first, one in the second
+      executionClient.peek
+        .mockResolvedValueOnce(peekResult(ExecutionStatus.running, 1))
+        .mockResolvedValueOnce(peekResult(ExecutionStatus.completed, 2));
+      executionClient.readEvents
+        .mockResolvedValueOnce(
+          readEventsResult([messageChunkEvent('a'), messageChunkEvent('b')], 1)
+        )
+        .mockResolvedValueOnce(readEventsResult([roundCompleteEvent()], 2));
 
-    // peek: completed with 6 events total (since=5 means we expect 1 new event)
-    executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.completed, 6));
-    executionClient.readEvents.mockResolvedValueOnce(
-      readEventsResult([complete], ExecutionStatus.completed)
-    );
+      const promise = collectEvents(
+        followExecution$({ executionId: EXECUTION_ID, executionClient })
+      );
+      await jest.advanceTimersByTimeAsync(constants.FOLLOW_POLL_INTERVAL_MS);
+      const result = await promise;
 
-    await collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient, since: 5 }));
+      expect(result.error).toBeUndefined();
+      expect(result.events).toEqual([
+        messageChunkEvent('a'),
+        messageChunkEvent('b'),
+        roundCompleteEvent(),
+      ]);
+      expect(executionClient.readEvents.mock.calls).toEqual([
+        [EXECUTION_ID, 0],
+        [EXECUTION_ID, 1],
+      ]);
+    });
 
-    expect(executionClient.readEvents).toHaveBeenCalledWith(EXECUTION_ID, 5);
+    it('skips the first `since` events, reading from the start', async () => {
+      const executionClient = createMockExecutionClient();
+
+      executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.completed, 1));
+      executionClient.readEvents.mockResolvedValueOnce(
+        readEventsResult([messageChunkEvent('a'), messageChunkEvent('b'), roundCompleteEvent()], 1)
+      );
+
+      const result = await collectEvents(
+        followExecution$({ executionId: EXECUTION_ID, executionClient, since: 2 })
+      );
+
+      expect(executionClient.readEvents).toHaveBeenCalledWith(EXECUTION_ID, 0);
+      expect(result.error).toBeUndefined();
+      expect(result.events).toEqual([roundCompleteEvent()]);
+    });
+
+    it('keeps skipping across reads, including the reads made after a terminal status', async () => {
+      const executionClient = createMockExecutionClient();
+      const failed = terminalEvent(TimelineEventType.executionFailed);
+
+      // since = 2: the poll reads one event, the drain after `failed` reads one more and the terminal
+      executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.failed, 1));
+      executionClient.readEvents
+        .mockResolvedValueOnce(readEventsResult([messageChunkEvent('a')], 1))
+        .mockResolvedValueOnce(readEventsResult([messageChunkEvent('b'), failed], 2));
+
+      const result = await collectEvents(
+        followExecution$({ executionId: EXECUTION_ID, executionClient, since: 2 })
+      );
+
+      expect(result.events).toEqual([failed]);
+      expect(result.error).toBeDefined();
+    });
+
+    it('latches a terminal event that was skipped, so no drain read follows', async () => {
+      const executionClient = createMockExecutionClient();
+
+      executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.failed, 1));
+      executionClient.readEvents.mockResolvedValueOnce(
+        readEventsResult([terminalEvent(TimelineEventType.executionFailed)], 1)
+      );
+
+      const result = await collectEvents(
+        followExecution$({ executionId: EXECUTION_ID, executionClient, since: 1 })
+      );
+
+      expect(result.events).toEqual([]);
+      expect(result.error).toBeDefined();
+      expect(executionClient.readEvents).toHaveBeenCalledTimes(1);
+    });
+
+    it('latches a round_complete that was skipped, so no drain read follows', async () => {
+      const executionClient = createMockExecutionClient();
+
+      executionClient.peek.mockResolvedValueOnce(peekResult(ExecutionStatus.completed, 1));
+      executionClient.readEvents.mockResolvedValueOnce(
+        readEventsResult([messageChunkEvent('a'), roundCompleteEvent()], 1)
+      );
+
+      const result = await collectEvents(
+        followExecution$({ executionId: EXECUTION_ID, executionClient, since: 2 })
+      );
+
+      expect(result.error).toBeUndefined();
+      expect(result.events).toEqual([]);
+      expect(executionClient.readEvents).toHaveBeenCalledTimes(1);
+    });
+
+    it('completed: errors when the stored events stop short of the advertised cursor', async () => {
+      const executionClient = createMockExecutionClient();
+
+      // round_complete was read, but the third batch never becomes readable
+      executionClient.peek.mockResolvedValue(peekResult(ExecutionStatus.completed, 3));
+      executionClient.readEvents
+        .mockResolvedValueOnce(readEventsResult([messageChunkEvent('a'), roundCompleteEvent()], 2))
+        .mockResolvedValue(readEventsResult([], 2));
+
+      const promise = collectEvents(
+        followExecution$({ executionId: EXECUTION_ID, executionClient })
+      );
+      await jest.advanceTimersByTimeAsync(
+        constants.FOLLOW_TERMINAL_READ_MAX_RETRIES * constants.FOLLOW_TERMINAL_READ_RETRY_DELAY_MS
+      );
+      const result = await promise;
+
+      expect(result.events).toEqual([messageChunkEvent('a'), roundCompleteEvent()]);
+      expect(isAgentBuilderError(result.error!)).toBe(true);
+      expect(result.error!.message).toContain('could not be read');
+      // the read of the poll, then one per retry
+      expect(executionClient.readEvents).toHaveBeenCalledTimes(
+        1 + constants.FOLLOW_TERMINAL_READ_MAX_RETRIES
+      );
+    });
+
+    it('completed: delivers a batch that becomes readable on a retry', async () => {
+      const executionClient = createMockExecutionClient();
+
+      executionClient.peek.mockResolvedValue(peekResult(ExecutionStatus.completed, 3));
+      executionClient.readEvents
+        .mockResolvedValueOnce(readEventsResult([roundCompleteEvent()], 2))
+        .mockResolvedValueOnce(readEventsResult([messageChunkEvent('late')], 3));
+
+      const promise = collectEvents(
+        followExecution$({ executionId: EXECUTION_ID, executionClient })
+      );
+      await jest.advanceTimersByTimeAsync(constants.FOLLOW_TERMINAL_READ_RETRY_DELAY_MS);
+      const result = await promise;
+
+      expect(result.error).toBeUndefined();
+      expect(result.events).toEqual([roundCompleteEvent(), messageChunkEvent('late')]);
+      expect(executionClient.readEvents.mock.calls).toEqual([
+        [EXECUTION_ID, 0],
+        [EXECUTION_ID, 2],
+      ]);
+    });
   });
 
   it('times out after FOLLOW_EXECUTION_TIMEOUT_MS', async () => {
@@ -557,7 +686,7 @@ describe('followExecution$', () => {
     let readCount = 0;
     executionClient.readEvents.mockImplementation(async () => {
       readCount++;
-      return readEventsResult([messageChunkEvent(`msg-${readCount}`)], ExecutionStatus.running);
+      return readEventsResult([messageChunkEvent(`msg-${readCount}`)], readCount);
     });
 
     const promise = collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient }));
@@ -613,9 +742,7 @@ describe('followExecution$', () => {
       }
       return peekResult(ExecutionStatus.completed, 1, undefined, `hb-${pollCount}`);
     });
-    executionClient.readEvents.mockResolvedValue(
-      readEventsResult([complete], ExecutionStatus.completed)
-    );
+    executionClient.readEvents.mockResolvedValue(readEventsResult([complete], 1));
 
     const promise = collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient }));
 
@@ -643,9 +770,7 @@ describe('followExecution$', () => {
       }
       return peekResult(ExecutionStatus.completed, 1, undefined, 'hb-run');
     });
-    executionClient.readEvents.mockResolvedValue(
-      readEventsResult([complete], ExecutionStatus.completed)
-    );
+    executionClient.readEvents.mockResolvedValue(readEventsResult([complete], 1));
 
     const promise = collectEvents(followExecution$({ executionId: EXECUTION_ID, executionClient }));
 
@@ -692,7 +817,7 @@ describe('followExecution$', () => {
     let readCount = 0;
     executionClient.readEvents.mockImplementation(async () => {
       readCount++;
-      return readEventsResult([messageChunkEvent(`msg-${readCount}`)], ExecutionStatus.running);
+      return readEventsResult([messageChunkEvent(`msg-${readCount}`)], readCount);
     });
 
     const subscription = followExecution$({

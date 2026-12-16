@@ -21,6 +21,7 @@ import {
   handleAgentExecution,
   collectAndWriteEvents,
   type AgentExecutionDeps,
+  type PersistedEventsSummary,
 } from '../execution_runner';
 import { serializeExecutionError } from '../utils/serialize_execution_error';
 import { releaseActiveExecution } from '../utils/conversations';
@@ -150,8 +151,22 @@ class TaskHandlerImpl implements TaskHandler {
       return;
     }
 
-    // 2. Update status to running
-    await executionClient.updateStatus(executionId, ExecutionStatus.running);
+    // 2. Update status to running. `batchCount` marks the execution as storing its events in
+    // batches; writing it can require a mapping update, which can fail like any other write.
+    try {
+      await executionClient.updateStatus(executionId, ExecutionStatus.running, { batchCount: 0 });
+    } catch (error) {
+      await this.handleExecutionFailure({ execution, executionClient, error });
+      // No event stream was set up, so nothing else delivers the callback of this failure.
+      await deliverFailureCallback({
+        execution,
+        error,
+        callbackDeliveryService: this.deps.callbackDeliveryService,
+        logger: this.logger,
+      });
+      await this.reportSettledToParent({ execution, executionClient, fakeRequest });
+      return;
+    }
 
     // 3. Set up abort monitoring and heartbeat reporting
     const abortMonitor = new AbortMonitor({
@@ -168,9 +183,13 @@ class TaskHandlerImpl implements TaskHandler {
     });
     heartbeatReporter.start();
 
+    // Kept up to date while the run writes, for the failure path: a run that fails returns no
+    // summary, and the batches it created must still be counted on the execution document.
+    let createdBatchCount = 0;
+
     // 4. Build a single multicast event stream; wrapping the async setup makes setup
     // errors surface as stream errors too.
-    const runWith = async (request: KibanaRequest) => {
+    const runWith = async (request: KibanaRequest): Promise<PersistedEventsSummary> => {
       const events$ = connectable(
         from(
           handleAgentExecution({
@@ -198,12 +217,15 @@ class TaskHandlerImpl implements TaskHandler {
         execution,
         executionClient,
         logger: this.logger,
+        onBatchCreated: (batchCount) => {
+          createdBatchCount = batchCount;
+        },
       });
 
       events$.connect();
 
       try {
-        await persistencePromise;
+        return await persistencePromise;
       } finally {
         // 6. Drain callback delivery whether or not persistence succeeded.
         await callbackDeliveryPromise;
@@ -213,24 +235,31 @@ class TaskHandlerImpl implements TaskHandler {
     // The service account credential lives for the whole run and is retired once it settles.
     let entered = false;
     try {
+      let summary: PersistedEventsSummary | undefined;
       if (execution.runAs && runAs) {
-        await runAs.withScopedRequest(
+        summary = await runAs.withScopedRequest(
           async (request) => {
             entered = true;
-            await runWith(request);
+            return runWith(request);
           },
           { expectedServiceAccountId: execution.runAs.serviceAccountId }
         );
       } else if (fakeRequest) {
         entered = true;
-        await runWith(fakeRequest);
+        summary = await runWith(fakeRequest);
       }
-      await executionClient.updateStatus(executionId, ExecutionStatus.completed);
+      // The final batch count goes with the status, so a reader that sees `completed` knows how
+      // many batches to read.
+      await executionClient.updateStatus(executionId, ExecutionStatus.completed, {
+        response: summary?.response,
+        batchCount: summary?.batchCount,
+      });
     } catch (error) {
       await this.handleExecutionFailure({
         execution,
         executionClient,
         error: entered ? error : describeCredentialError(execution, error),
+        batchCount: createdBatchCount,
       });
     } finally {
       abortMonitor.stop();
@@ -270,15 +299,17 @@ class TaskHandlerImpl implements TaskHandler {
     });
   }
 
-  /** Records the execution's failed or aborted status. */
+  /** Records the execution's failed or aborted status, with the batches its run created if any. */
   private async handleExecutionFailure({
     execution,
     executionClient,
     error,
+    batchCount = 0,
   }: {
     execution: AgentExecution;
     executionClient: AgentExecutionClient;
     error?: unknown;
+    batchCount?: number;
   }): Promise<void> {
     const { executionId } = execution;
     const message = error instanceof Error ? error.message : String(error);
@@ -291,7 +322,10 @@ class TaskHandlerImpl implements TaskHandler {
         ? ExecutionStatus.aborted
         : ExecutionStatus.failed;
 
-      await executionClient.updateStatus(executionId, status, { error: serializedError });
+      await executionClient.updateStatus(executionId, status, {
+        error: serializedError,
+        ...(batchCount > 0 ? { batchCount } : {}),
+      });
     } catch (statusError) {
       this.logger.error(
         `Failed to update status for execution ${executionId}: ${statusError.message}`

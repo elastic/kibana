@@ -110,8 +110,6 @@ describe('Create Insights Route Handler', () => {
           executionMode: AgentExecutionMode.conversation,
           spaceId: 'default',
           agentParams: { conversationId: 'existing-conv-id' },
-          eventCount: 0,
-          events: [],
         },
       ]);
 
@@ -151,8 +149,6 @@ describe('Create Insights Route Handler', () => {
           executionMode: AgentExecutionMode.conversation,
           spaceId: 'default',
           agentParams: { conversationId: 'existing-conv-id' },
-          eventCount: 0,
-          events: [],
         },
       ]);
 
@@ -338,8 +334,6 @@ describe('Create Insights Route Handler', () => {
           agentId: 'agent-1',
           spaceId: 'default',
           agentParams: { conversationId: 'existing-conv-id' },
-          eventCount: 0,
-          events: [],
         },
       ]);
 

@@ -192,7 +192,8 @@ export interface ExecutionStart {
    */
   executeAgent(params: ExecuteAgentParams): Promise<ExecuteAgentResult>;
   /**
-   * Retrieve an agent execution by its ID.
+   * Retrieve an agent execution by its ID. The events of the execution are not returned, and are
+   * not available through this contract.
    */
   getExecution(executionId: string): Promise<AgentExecution | undefined>;
   /**
