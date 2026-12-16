@@ -18,6 +18,8 @@ const ELSER_NOT_READY = [
   'Model download task is currently running',
   'not allocated to any nodes',
   'timed out',
+  // On a fresh stack the model's own index can still be starting.
+  'no_shard_available_action_exception',
 ];
 export const ELSER_DOWNLOAD_TIMEOUT_MS = 300_000;
 
