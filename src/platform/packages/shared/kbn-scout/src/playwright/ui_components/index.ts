@@ -9,8 +9,6 @@
 
 import { KibanaCodeEditorWrapper } from './monaco_editor';
 import { EsqlEditor } from './esql_editor';
-import { CasesComponent } from './cases';
 
-export { KibanaCodeEditorWrapper, EsqlEditor, CasesComponent };
+export { KibanaCodeEditorWrapper, EsqlEditor };
 export type { EsqlControlOptions, LookupIndexEditor } from './esql_editor';
-export type { CasesComponentOptions } from './cases';

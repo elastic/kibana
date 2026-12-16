@@ -38,7 +38,6 @@ import { ResponseTool } from './flyout_v2/document/tools/response_tool';
 import { EntityFlyoutAnomaliesPage } from './entity_flyout_anomalies_page';
 import { CoverageOverviewPage } from './coverage_overview';
 import { SecurityOverviewPage } from './security_overview_page';
-import { SecurityCasesPage } from './security_cases_page';
 import { RuleEditPage } from './rule_edit_page';
 import { WatchlistEditFlyout } from './watchlist_edit_flyout';
 import { OnboardingPage } from './onboarding_page';
@@ -103,8 +102,6 @@ export interface SecurityPageObjects extends PageObjects {
   coverageOverviewPage: CoverageOverviewPage;
   /** Security Overview page — threat intelligence panel. */
   securityOverviewPage: SecurityOverviewPage;
-  /** Cases plugin UI an "Add to case" action opens: case selector, create-case form, toast and case view. */
-  securityCasesPage: SecurityCasesPage;
   /** Detection rule edit page — save flow and the save-with-warnings confirmation modal. */
   ruleEditPage: RuleEditPage;
   /** Watchlist create / edit flyout — opened from the Watchlists tab of the Entity analytics management page. */
@@ -155,7 +152,6 @@ export function extendPageObjects(
     entityFlyoutAnomaliesPage: createLazyPageObject(EntityFlyoutAnomaliesPage, page),
     coverageOverviewPage: createLazyPageObject(CoverageOverviewPage, page),
     securityOverviewPage: createLazyPageObject(SecurityOverviewPage, page),
-    securityCasesPage: createLazyPageObject(SecurityCasesPage, page),
     ruleEditPage: createLazyPageObject(RuleEditPage, page),
     watchlistEditFlyout: createLazyPageObject(WatchlistEditFlyout, page),
     onboardingPage: createLazyPageObject(OnboardingPage, page),

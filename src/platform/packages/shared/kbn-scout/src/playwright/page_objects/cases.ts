@@ -8,7 +8,7 @@
  */
 
 import type { Locator } from '@playwright/test';
-import type { ScoutPage } from '../..';
+import type { ScoutPage } from '..';
 
 export interface CasesComponentOptions {
   /** Budget for the toast, case view and attachments waits; the action timeout when unset. */
@@ -16,10 +16,10 @@ export interface CasesComponentOptions {
 }
 
 /**
- * UI component object for the Cases plugin UI that any "Add to case" action opens: the case
- * selector modal, the create-case form, the case-created toast and the case view. It knows no
- * app: navigation to a case and attachment-specific locators (accordions, rows) belong to the
- * solution's wrapper.
+ * Page object for the Cases plugin UI: the embedded parts any "Add to case" action opens (the case
+ * selector modal, the create-case form and the case-created toast) and the Cases app case view
+ * they lead to. It knows no solution: navigation to a case and attachment-specific locators
+ * (accordions, rows) belong to the solution's wrapper.
  *
  * @example
  * const cases = new CasesComponent(page, { timeout: 30_000 });
