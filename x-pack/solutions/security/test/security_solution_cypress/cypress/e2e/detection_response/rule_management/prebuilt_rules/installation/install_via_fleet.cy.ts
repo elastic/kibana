@@ -37,12 +37,12 @@ describe(
         // Wait for the rules table to populate — the UI signal that the
         // prebuilt rules package finished initializing. Server-contract
         // assertions live in the API integration tests.
-        cy.get<JQuery<HTMLElement>>(RULE_NAME, {
+        cy.get(RULE_NAME, {
           timeout: PREBUILT_RULES_PACKAGE_INSTALLATION_TIMEOUT_MS,
         }).should('have.length.at.least', 1);
 
         // Install the first 3 visible prebuilt rules one at a time.
-        cy.get<JQuery<HTMLElement>>(RULE_NAME).then(($rules) => {
+        cy.get(RULE_NAME).then(($rules) => {
           const ruleNames = $rules
             .toArray()
             .slice(0, 3)

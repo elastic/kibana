@@ -40,3 +40,6 @@ export type {
   ManagedWorkflowStatus,
   ManagedWorkflowStatusReport,
 } from './types';
+
+export { computeDefinitionBinding } from './lib/definition_binding';
+export type { DefinitionBindingInput } from './lib/definition_binding';
