@@ -44,6 +44,7 @@ apiTest.describe('[NON-MKI] Refresh UIAM session', { tag: tags.serverless.all },
       const samlResponse = await createSAMLResponse({
         username,
         email: 'elastic_viewer@elastic.co',
+        full_name: 'Elastic Viewer',
         roles: ['viewer'],
         serverless: {
           uiamEnabled: true,
@@ -197,10 +198,11 @@ apiTest.describe('[NON-MKI] Refresh UIAM session', { tag: tags.serverless.all },
         projectType: projectType!,
         roles: ['viewer', 'editor'],
         email: 'elastic_viewer@elastic.co',
+        fullName: 'Elastic Viewer',
       });
 
-      log.info('Waiting for the access token to expire (+6s)…');
-      await setTimeoutAsync(6000);
+      log.info('Waiting for the access token to expire (+10s)…');
+      await setTimeoutAsync(10000);
       log.info('Wait time is over, making the request again.');
 
       const response = await apiClient.post('authentication/slow/me', {
