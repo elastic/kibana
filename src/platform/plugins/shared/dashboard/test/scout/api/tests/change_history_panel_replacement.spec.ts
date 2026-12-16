@@ -91,13 +91,25 @@ apiTest.describe(
           )
           .toBe(1);
 
+        // The details route searches the history too, and consecutive searches can be served by shard
+        // copies sitting at different refresh points, so the version the list saw may not be
+        // searchable yet: read the panels from the response that found it
         const getVersionPanels = async () => {
-          const details = await apiClient.get(`${HISTORY_PATH}/${dashboardId}/${changeId}`, {
-            headers,
-            responseType: 'json',
-          });
-          expect(details).toHaveStatusCode(200);
-          return details.body.snapshot.panels;
+          let panels: Array<{ type: string }> = [];
+          await expect
+            .poll(
+              async () => {
+                const details = await apiClient.get(`${HISTORY_PATH}/${dashboardId}/${changeId}`, {
+                  headers,
+                  responseType: 'json',
+                });
+                panels = details.body.snapshot?.panels ?? [];
+                return details.statusCode;
+              },
+              { timeout: HISTORY_SEARCHABLE_TIMEOUT }
+            )
+            .toBe(200);
+          return panels;
         };
 
         const [storedPanel] = await getVersionPanels();
