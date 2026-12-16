@@ -80,7 +80,7 @@ export const getDeleteByQueryTaskStatus = async ({
   const [failure] = response?.failures ?? [];
   if (failure) {
     throw new Error(
-      `Delete by query task ${taskId} failed: ${failure.cause.reason ?? failure.cause.type}`
+      `Delete by query task ${taskId} failed: ${failure.cause?.reason ?? failure.cause?.type}`
     );
   }
   if (response?.timed_out) {

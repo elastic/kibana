@@ -107,6 +107,19 @@ describe('delete by query task helpers', () => {
       await expect(getStatus()).rejects.toThrow('Delete by query task node:1 failed: rejected');
     });
 
+    it('throws when a failure has no cause', async () => {
+      esClient.tasks.get.mockResolvedValueOnce({
+        completed: true,
+        task: {},
+        response: {
+          deleted: 3,
+          failures: [{ shard: 0, reason: { type: 'search_phase_execution_exception' } }],
+        },
+      } as never);
+
+      await expect(getStatus()).rejects.toThrow('Delete by query task node:1 failed');
+    });
+
     it('throws when the delete by query timed out', async () => {
       esClient.tasks.get.mockResolvedValueOnce({
         completed: true,
