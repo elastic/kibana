@@ -14,10 +14,12 @@ import { coreMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import { ExecutionStatus, ExecutionType } from '@kbn/workflows';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 import { workflowsExecutionEngineMock } from '@kbn/workflows-execution-engine/server/mocks';
 import { z } from '@kbn/zod/v4';
 import { WorkflowsService } from './workflows_management_service';
 import { WORKFLOWS_EXECUTIONS_INDEX, WORKFLOWS_STEP_EXECUTIONS_INDEX } from '../../common';
+import { ConcurrentScheduleUpdateError } from '../tasks/concurrent_schedule_update_error';
 
 describe('WorkflowsService', () => {
   let service: WorkflowsService;
@@ -44,6 +46,20 @@ describe('WorkflowsService', () => {
       updated_at: '2023-01-01T00:00:00.000Z',
     },
   };
+
+  /**
+   * A read of the saved document that returns the yaml the last write stored, as a real re-read
+   * does. The scheduler only binds a save to the document it finds still holding that save's yaml.
+   */
+  const readBackAfterWrite =
+    (hit: { _id: string; _source: Record<string, unknown> }) => async () => {
+      const written = mockEsClient.index.mock.calls.at(-1)?.[0] as { document?: { yaml?: string } };
+      return {
+        hits: {
+          hits: [{ ...hit, _source: { ...hit._source, yaml: written?.document?.yaml } }],
+        },
+      } as any;
+    };
 
   beforeEach(async () => {
     mockEsClient = {
@@ -1143,6 +1159,38 @@ steps:
       );
     });
 
+    it('binds the scheduled task to the yaml it saved', async () => {
+      const mockTaskScheduler = {
+        scheduleWorkflowTask: jest.fn().mockResolvedValue(undefined),
+      };
+      service.setTaskScheduler(mockTaskScheduler as any);
+      const yaml = `
+name: scheduled workflow
+enabled: true
+triggers:
+  - type: 'scheduled'
+    with:
+      every: '5m'
+steps:
+  - type: console
+    name: step-one
+    with:
+      message: "Hello"
+`;
+      const mockRequest = { auth: { credentials: { username: 'test-user' } } } as any;
+      mockEsClient.index.mockResolvedValue({ _id: 'new-workflow-id' } as any);
+
+      await service.createWorkflow({ yaml }, 'default', mockRequest);
+
+      expect(mockTaskScheduler.scheduleWorkflowTask).toHaveBeenCalledWith(
+        expect.any(String),
+        'default',
+        expect.objectContaining({ type: 'scheduled' }),
+        mockRequest,
+        computeDefinitionBinding({ yaml })
+      );
+    });
+
     it('does not schedule triggers when workflow is disabled', async () => {
       const mockTaskScheduler = {
         scheduleWorkflowTask: jest.fn().mockResolvedValue(undefined),
@@ -1850,7 +1898,13 @@ steps:
 
       await service.bulkCreateWorkflows(workflows, 'default', mockRequest);
 
-      expect(mockTaskScheduler.scheduleWorkflowTask).toHaveBeenCalled();
+      expect(mockTaskScheduler.scheduleWorkflowTask).toHaveBeenCalledWith(
+        expect.any(String),
+        'default',
+        expect.objectContaining({ type: 'scheduled' }),
+        mockRequest,
+        computeDefinitionBinding({ yaml: workflows[0].yaml })
+      );
     });
 
     it('does not schedule triggers when workflow is disabled', async () => {
@@ -2005,6 +2059,18 @@ steps:
     });
 
     it('should update scheduled tasks with the caller request when an overwrite keeps the scheduled trigger', async () => {
+      const overwriteScheduledYaml = `
+name: scheduled workflow
+triggers:
+  - type: 'scheduled'
+    with:
+      every: '5m'
+steps:
+  - type: console
+    name: step-one
+    with:
+      message: "Hello"
+`;
       const mockTaskScheduler = {
         scheduleWorkflowTask: jest.fn(),
         updateWorkflowTasks: jest.fn().mockResolvedValue(undefined),
@@ -2026,6 +2092,7 @@ steps:
               _source: {
                 ...mockWorkflowDocument._source,
                 name: 'scheduled workflow',
+                yaml: overwriteScheduledYaml,
                 triggerTypes: ['scheduled'],
                 definition: {
                   name: 'scheduled workflow',
@@ -2039,23 +2106,7 @@ steps:
         },
       } as any);
 
-      const workflows = [
-        {
-          id: 'my-custom-id',
-          yaml: `
-name: scheduled workflow
-triggers:
-  - type: 'scheduled'
-    with:
-      every: '5m'
-steps:
-  - type: console
-    name: step-one
-    with:
-      message: "Hello"
-`,
-        },
-      ];
+      const workflows = [{ id: 'my-custom-id', yaml: overwriteScheduledYaml }];
 
       await service.bulkCreateWorkflows(workflows, 'default', mockRequest, { overwrite: true });
 
@@ -2066,6 +2117,61 @@ steps:
       );
       expect(mockTaskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
       expect(mockTaskScheduler.scheduleWorkflowTask).not.toHaveBeenCalled();
+    });
+
+    it('logs a failed scheduler sync after an overwrite instead of dropping it', async () => {
+      const yaml = `
+name: scheduled workflow
+triggers:
+  - type: 'scheduled'
+    with:
+      every: '5m'
+steps:
+  - type: console
+    name: step-one
+    with:
+      message: "Hello"
+`;
+      const mockTaskScheduler = {
+        scheduleWorkflowTask: jest.fn(),
+        updateWorkflowTasks: jest.fn().mockRejectedValue(new Error('task manager down')),
+        unscheduleWorkflowTasks: jest.fn(),
+      };
+      service.setTaskScheduler(mockTaskScheduler as any);
+      mockEsClient.bulk.mockResolvedValue({
+        errors: false,
+        items: [{ index: { _id: 'my-custom-id', status: 200 } }],
+        took: 10,
+      } as any);
+      mockEsClient.search.mockResolvedValueOnce({
+        hits: {
+          hits: [
+            {
+              _id: 'my-custom-id',
+              _source: {
+                ...mockWorkflowDocument._source,
+                yaml,
+                triggerTypes: ['scheduled'],
+                definition: {
+                  name: 'scheduled workflow',
+                  enabled: true,
+                  triggers: [{ type: 'scheduled', with: { every: '5m' } }],
+                  steps: [],
+                },
+              },
+            },
+          ],
+        },
+      } as any);
+
+      await service.bulkCreateWorkflows([{ id: 'my-custom-id', yaml }], 'default', mockRequest, {
+        overwrite: true,
+      });
+
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to sync the schedule of workflow my-custom-id')
+      );
+      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('task manager down'));
     });
 
     it('should warn without failing the overwrite when the task scheduler is unavailable', async () => {
@@ -2917,7 +3023,7 @@ steps:
       service.setTaskScheduler(taskScheduler as any);
       mockEsClient.search
         .mockResolvedValueOnce({ hits: { hits: [existingDoc] } } as any)
-        .mockResolvedValueOnce({ hits: { hits: [updatedDoc] } } as any);
+        .mockImplementationOnce(readBackAfterWrite(updatedDoc));
 
       await service.updateWorkflow('test-workflow-id', { tags: ['new'] }, 'default', request);
 
@@ -2930,6 +3036,101 @@ steps:
         request
       );
       expect(taskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
+    });
+
+    describe('when the saved yaml may be superseded', () => {
+      const request = { auth: { credentials: { username: 'test-user' } } } as any;
+      const scheduledDefinition = {
+        name: 'Test Workflow',
+        enabled: true,
+        triggers: [{ type: 'scheduled', with: { every: '30s' } }],
+        steps: [],
+      };
+      const existingDoc = {
+        _id: 'test-workflow-id',
+        _source: {
+          ...mockWorkflowDocument._source,
+          enabled: true,
+          valid: true,
+          triggerTypes: ['scheduled'],
+          definition: scheduledDefinition,
+          yaml: [
+            'name: Test Workflow',
+            'enabled: true',
+            'triggers:',
+            '  - type: scheduled',
+            '    with:',
+            '      every: 30s',
+            'steps: []',
+          ].join('\n'),
+        },
+      };
+      const newerSave = {
+        ...existingDoc,
+        _source: { ...existingDoc._source, yaml: `${existingDoc._source.yaml}\n# a newer save` },
+      };
+      const makeScheduler = () => ({
+        updateWorkflowTasks: jest.fn().mockResolvedValue(undefined),
+        unscheduleWorkflowTasks: jest.fn().mockResolvedValue(undefined),
+      });
+
+      it('leaves the schedule to a newer save when the stored yaml is no longer the saved one', async () => {
+        const taskScheduler = makeScheduler();
+        service.setTaskScheduler(taskScheduler as any);
+        mockEsClient.search
+          .mockResolvedValueOnce({ hits: { hits: [existingDoc] } } as any)
+          .mockResolvedValueOnce({ hits: { hits: [newerSave] } } as any);
+
+        await service.updateWorkflow('test-workflow-id', { tags: ['new'] }, 'default', request);
+
+        expect(taskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
+        expect(taskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
+      });
+
+      it('replaces the task of a concurrent save when this save is still the latest', async () => {
+        const taskScheduler = makeScheduler();
+        taskScheduler.updateWorkflowTasks.mockRejectedValueOnce(
+          new ConcurrentScheduleUpdateError('test-workflow-id')
+        );
+        service.setTaskScheduler(taskScheduler as any);
+        mockEsClient.search
+          .mockResolvedValueOnce({ hits: { hits: [existingDoc] } } as any)
+          .mockImplementationOnce(readBackAfterWrite(existingDoc))
+          .mockImplementationOnce(readBackAfterWrite(existingDoc));
+
+        await service.updateWorkflow('test-workflow-id', { tags: ['new'] }, 'default', request);
+
+        expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(2);
+      });
+
+      it('leaves the schedule to a concurrent save that has been superseded since', async () => {
+        const taskScheduler = makeScheduler();
+        taskScheduler.updateWorkflowTasks.mockRejectedValueOnce(
+          new ConcurrentScheduleUpdateError('test-workflow-id')
+        );
+        service.setTaskScheduler(taskScheduler as any);
+        mockEsClient.search
+          .mockResolvedValueOnce({ hits: { hits: [existingDoc] } } as any)
+          .mockImplementationOnce(readBackAfterWrite(existingDoc))
+          .mockResolvedValueOnce({ hits: { hits: [newerSave] } } as any);
+
+        await service.updateWorkflow('test-workflow-id', { tags: ['new'] }, 'default', request);
+
+        expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(1);
+      });
+
+      it('rethrows a scheduler failure that is not a concurrent save', async () => {
+        const taskScheduler = makeScheduler();
+        taskScheduler.updateWorkflowTasks.mockRejectedValueOnce(new Error('task manager down'));
+        service.setTaskScheduler(taskScheduler as any);
+        mockEsClient.search
+          .mockResolvedValueOnce({ hits: { hits: [existingDoc] } } as any)
+          .mockImplementationOnce(readBackAfterWrite(existingDoc));
+
+        await expect(
+          service.updateWorkflow('test-workflow-id', { tags: ['new'] }, 'default', request)
+        ).rejects.toThrow('task manager down');
+      });
     });
 
     it('warns when an enabled scheduled workflow needs scheduler sync but the scheduler is unavailable', async () => {

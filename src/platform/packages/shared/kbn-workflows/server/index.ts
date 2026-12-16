@@ -9,6 +9,8 @@
 
 export { ExecutionError } from './errors/execution_error';
 export { loadWorkflowExampleContent } from './examples';
+export { computeDefinitionBinding } from './lib/definition_binding';
+export type { DefinitionBindingInput } from './lib/definition_binding';
 export {
   getStepExecutionsByIds,
   getStepExecutionsByWorkflowExecution,
