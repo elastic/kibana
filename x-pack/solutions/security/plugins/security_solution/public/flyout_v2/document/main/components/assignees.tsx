@@ -45,9 +45,10 @@ import {
 
 const UpdateAssigneesButton: FC<{
   isDisabled: boolean;
+  isLoading: boolean;
   toolTipMessage: string;
   togglePopover: () => void;
-}> = memo(({ togglePopover, isDisabled, toolTipMessage }) => (
+}> = memo(({ togglePopover, isDisabled, isLoading, toolTipMessage }) => (
   <EuiToolTip position="bottom" content={toolTipMessage}>
     <EuiButtonIcon
       aria-label="Update assignees"
@@ -55,6 +56,7 @@ const UpdateAssigneesButton: FC<{
       iconType={'plusCircle'}
       onClick={togglePopover}
       isDisabled={isDisabled}
+      isLoading={isLoading}
     />
   </EuiToolTip>
 ));
@@ -160,10 +162,15 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
     [eventId, hasAlertsUpdate, isPlatinumPlus, isRemoteDocument]
   );
 
-  // Load the popover's users up front, so it opens at its final height. EuiPopover keeps the side
-  // it opened on, and a list that fills in later grows off the bottom of a short screen.
-  useSuggestUsers({ searchTerm: '', enabled: showAssignees && !isUpdateDisabled });
-  useGetCurrentUserProfile();
+  // Load the popover's users up front and open it only once they are loaded. EuiPopover keeps the
+  // side it opened on, so a list that fills in later grows off the bottom of a short screen.
+  const { isFetching: isFetchingSuggestedUsers } = useSuggestUsers({
+    searchTerm: '',
+    enabled: showAssignees && !isUpdateDisabled,
+  });
+  const { isFetching: isFetchingCurrentUserProfile } = useGetCurrentUserProfile();
+  const isWaitingForUsers =
+    isPopoverOpen && (isFetchingSuggestedUsers || isFetchingCurrentUserProfile);
 
   const updateAssigneesPopover = useMemo(
     () => (
@@ -180,6 +187,7 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
           <UpdateAssigneesButton
             togglePopover={handleButtonClick}
             isDisabled={isUpdateDisabled}
+            isLoading={isWaitingForUsers}
             toolTipMessage={
               upsellingMessage ??
               i18n.translate(
@@ -191,7 +199,7 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
             }
           />
         }
-        isOpen={isPopoverOpen}
+        isOpen={isPopoverOpen && !isWaitingForUsers}
         panelStyle={{
           minWidth: ASSIGNEES_PANEL_WIDTH,
         }}
@@ -210,6 +218,7 @@ export const Assignees = memo(({ hit, onAlertUpdated, showAssignees = true }: As
       handleButtonClick,
       isPopoverOpen,
       isUpdateDisabled,
+      isWaitingForUsers,
       searchInputId,
       togglePopover,
       upsellingMessage,

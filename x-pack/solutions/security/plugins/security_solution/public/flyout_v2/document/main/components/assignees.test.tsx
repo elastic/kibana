@@ -220,6 +220,24 @@ describe('<Assignees />', () => {
     expect(useSuggestUsers).toHaveBeenCalledWith({ searchTerm: '', enabled: false });
   });
 
+  it('keeps the popover closed while its users are loading', () => {
+    (useSuggestUsers as jest.Mock).mockReturnValue({ isFetching: true, data: undefined });
+    const { getByTestId, queryByTestId } = renderAssignees();
+
+    fireEvent.click(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID));
+
+    expect(queryByTestId('mock-assignees-apply-panel')).not.toBeInTheDocument();
+    expect(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID)).toBeDisabled();
+  });
+
+  it('opens the popover once its users are loaded', () => {
+    const { getByTestId } = renderAssignees();
+
+    fireEvent.click(getByTestId(ASSIGNEES_ADD_BUTTON_TEST_ID));
+
+    expect(getByTestId('mock-assignees-apply-panel')).toBeInTheDocument();
+  });
+
   it('renders the empty state when assignees are hidden', () => {
     const { getByTestId, queryByTestId } = renderAssignees({ showAssignees: false });
 
