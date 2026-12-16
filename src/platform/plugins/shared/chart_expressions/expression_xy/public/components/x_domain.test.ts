@@ -145,7 +145,7 @@ describe('getXDomain', () => {
 
       expect(extendedDomain).toEqual({
         min: months[0],
-        max: months[2],
+        max: Date.parse('2026-04-01T00:00:00.000Z') - 28 * DAY,
         minInterval: 28 * DAY,
       });
       expect(lastBucketEnd).toBe(Date.parse('2026-04-01T00:00:00.000Z'));

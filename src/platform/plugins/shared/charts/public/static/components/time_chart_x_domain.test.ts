@@ -95,7 +95,8 @@ describe('getTimeChartXDomain', () => {
 
       expect(result).toEqual({
         min: months[0],
-        max: months[2],
+        // Shifted so `max + minInterval` reaches Apr 1 (the true end of 31-day March).
+        max: Date.parse('2026-04-01T00:00:00.000Z') - 28 * DAY,
         minInterval: 28 * DAY,
         lastBucketEnd: Date.parse('2026-04-01T00:00:00.000Z'),
       });
@@ -136,7 +137,8 @@ describe('getTimeChartXDomain', () => {
 
       expect(result).toEqual({
         min: days[0],
-        max: days[1],
+        // Shifted so `max + 23h` reaches the full 24h end of the post-DST day.
+        max: Date.parse('2026-03-10T04:00:00.000Z') - 23 * HOUR,
         minInterval: 23 * HOUR,
         lastBucketEnd: Date.parse('2026-03-10T04:00:00.000Z'),
       });
@@ -199,7 +201,7 @@ describe('getTimeChartXDomain', () => {
         })
       ).toEqual({
         min: jan,
-        max: mar,
+        max: apr - 28 * DAY,
         minInterval: 28 * DAY,
         lastBucketEnd: apr,
       });

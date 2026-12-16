@@ -98,7 +98,9 @@ export const getTimeChartXDomain = ({
     const lastBucketEnd = addInterval(computedDomain.max, resolved, timeZone);
     return {
       min: computedDomain.min,
-      max: hasBars ? computedDomain.max : lastBucketEnd,
+      // Histogram bars extend the x-axis to `max + minInterval`; shift `max` so a last bucket
+      // longer than `minInterval` (e.g. a 31-day month after Feb, or post-DST day) still reaches `lastBucketEnd`.
+      max: hasBars ? Math.max(computedDomain.max, lastBucketEnd - minInterval) : lastBucketEnd,
       minInterval,
       lastBucketEnd,
     };
@@ -130,7 +132,9 @@ export const getTimeChartXDomain = ({
 
   return {
     min: domainMin,
-    max: hasBars ? lastBucketStart : lastBucketEnd,
+    // Histogram bars extend the x-axis to `max + minInterval`; shift `max` so a last bucket
+    // longer than `minInterval` still reaches `lastBucketEnd` and renders its right endzone.
+    max: hasBars ? Math.max(lastBucketStart, lastBucketEnd - minInterval) : lastBucketEnd,
     minInterval,
     lastBucketEnd,
   };
