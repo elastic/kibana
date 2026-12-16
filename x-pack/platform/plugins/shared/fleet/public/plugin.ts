@@ -102,6 +102,7 @@ import { getFleetDeepLinks } from './deep_links';
 import { createIngestHubStart, registerIngestHubApps } from './ingest_hub/register';
 import type { IngestFlow, IngestHubStart } from './ingest_hub/types';
 import { createAddIntegrationModalStart } from './lazy_add_integration_modal';
+import { createHomeAddIntegrationsModal } from './home_add_integrations_modal';
 import type { AddIntegrationModalStart } from './applications/integrations/add_integration_modal/types';
 
 export type { FleetConfigType } from '../common/types';
@@ -202,6 +203,7 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
   private logger: Logger;
   private ingestFlows: IngestFlow[] = [];
   private cloudSetup?: CloudSetup;
+  private homeSetup?: HomePublicPluginSetup;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.config = this.initializerContext.config.get<FleetConfigType>();
@@ -320,6 +322,8 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
     // Register components for home/add data integration
     if (deps.home) {
       const { home } = deps;
+      // Kept to register the Add integration modal with home in start, once the modal exists.
+      this.homeSetup = home;
       import('./components/home_integration')
         .then(({ TutorialDirectoryHeaderLink, TutorialModuleNotice }) => {
           home.tutorials.registerDirectoryHeaderLink(PLUGIN_ID, TutorialDirectoryHeaderLink);
@@ -441,6 +445,11 @@ export class FleetPlugin implements Plugin<FleetSetup, FleetStart, FleetSetupDep
       kibanaVersion: this.kibanaVersion,
       extensions: this.extensions,
     });
+
+    // The Add integrations button on the home page opens the modal. Home can't depend on Fleet.
+    this.homeSetup?.addData.registerAddIntegrationsModal(
+      createHomeAddIntegrationsModal(addIntegrationModal, authz)
+    );
 
     //  capabilities.fleetv2 returns fleet privileges and capabilities.fleet returns integrations privileges
     return {

@@ -14,6 +14,7 @@ const createSetupMock = (): jest.Mocked<AddDataServiceSetup> => {
   const setup = {
     registerAddDataTab: jest.fn(),
     registerCloudConnectStatusHook: jest.fn(),
+    registerAddIntegrationsModal: jest.fn(),
   };
   return setup;
 };
@@ -26,6 +27,7 @@ const createMock = (): jest.Mocked<PublicMethodsOf<AddDataService>> => {
       isCloudConnected: false,
       isLoading: false,
     })),
+    getAddIntegrationsModal: jest.fn(() => undefined),
   };
   service.setup.mockImplementation(createSetupMock);
   return service;

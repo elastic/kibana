@@ -8,9 +8,13 @@
  */
 
 import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { I18nProvider } from '@kbn/i18n-react';
 import { AddData } from './add_data';
 import { shallowWithIntl } from '@kbn/test-jest-helpers';
 import type { ApplicationStart } from '@kbn/core/public';
+import type { AddIntegrationsModal } from '../../../services';
+import { createAppNavigationHandler } from '../app_navigation_handler';
 
 jest.mock('../app_navigation_handler', () => {
   return {
@@ -26,6 +30,7 @@ jest.mock('../../kibana_services', () => ({
         isLoading: false,
         isCloudConnected: false,
       })),
+      getAddIntegrationsModal: jest.fn(),
     },
     notifications: {
       tours: { isEnabled: jest.fn().mockReturnValue(true) },
@@ -75,5 +80,70 @@ describe('AddData', () => {
     );
     expect(component.find('SetupCloudConnect')).toHaveLength(0);
     expect(component.find('MoveData')).toHaveLength(1);
+  });
+});
+
+describe('AddData Add integrations button', () => {
+  const navigationHandler = jest.fn();
+  const { addDataService } = jest.requireMock('../../kibana_services').getServices();
+
+  const createModal = (isEnabled: boolean): AddIntegrationsModal => ({
+    useIsEnabled: () => isEnabled,
+    Component: ({ onClose }) => (
+      <div data-test-subj="mockAddIntegrationsModal">
+        <button type="button" onClick={onClose}>
+          close
+        </button>
+      </div>
+    ),
+  });
+
+  const renderAddData = () =>
+    render(
+      <I18nProvider>
+        <AddData
+          addBasePath={addBasePathMock}
+          application={applicationStartMock}
+          isDarkMode={false}
+          isCloudEnabled={true}
+        />
+      </I18nProvider>
+    );
+
+  beforeEach(() => {
+    jest.mocked(createAppNavigationHandler).mockReturnValue(navigationHandler);
+  });
+
+  test('opens the Integrations app without a registered modal', () => {
+    addDataService.getAddIntegrationsModal.mockReturnValue(undefined);
+    renderAddData();
+
+    fireEvent.click(screen.getByTestId('homeAddData'));
+
+    expect(createAppNavigationHandler).toHaveBeenCalledWith('/app/integrations/browse');
+    expect(navigationHandler).toHaveBeenCalled();
+  });
+
+  test('opens the Integrations app when the modal is disabled', () => {
+    addDataService.getAddIntegrationsModal.mockReturnValue(createModal(false));
+    renderAddData();
+
+    fireEvent.click(screen.getByTestId('homeAddData'));
+
+    expect(navigationHandler).toHaveBeenCalled();
+    expect(screen.queryByTestId('mockAddIntegrationsModal')).not.toBeInTheDocument();
+  });
+
+  test('opens and closes the modal when it is enabled', () => {
+    addDataService.getAddIntegrationsModal.mockReturnValue(createModal(true));
+    renderAddData();
+
+    fireEvent.click(screen.getByTestId('homeAddData'));
+
+    expect(navigationHandler).not.toHaveBeenCalled();
+    expect(screen.getByTestId('mockAddIntegrationsModal')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('close'));
+    expect(screen.queryByTestId('mockAddIntegrationsModal')).not.toBeInTheDocument();
   });
 });

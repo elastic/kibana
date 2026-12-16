@@ -17,6 +17,7 @@ export { installationStatuses } from '../common/constants';
 export type { FleetSetup, FleetStart, FleetStartServices } from './plugin';
 export type {
   AddIntegrationModalProps,
+  AddIntegrationModalReturnTo,
   AddIntegrationModalSelection,
   AddIntegrationModalStart,
 } from './applications/integrations/add_integration_modal/types';

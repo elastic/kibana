@@ -130,5 +130,15 @@ export const createAddIntegrationModalStart = (
   };
   AddIntegrationModal.displayName = 'AddIntegrationModal';
 
-  return { useIsEnabled, Component: AddIntegrationModal };
+  const navigateToSelection: AddIntegrationModalStart['navigateToSelection'] = async (
+    selection,
+    returnTo
+  ) => {
+    const { navigateToSelection: navigate } = await import(
+      /* webpackChunkName: "fleet-integrations-app" */ './applications/integrations'
+    );
+    await navigate(services.startServices.application, selection, returnTo);
+  };
+
+  return { useIsEnabled, Component: AddIntegrationModal, navigateToSelection };
 };

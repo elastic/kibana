@@ -15,15 +15,20 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import type { ObservabilityOnboardingLocatorParams } from '@kbn/deeplinks-observability';
+import type { AddIntegrationModalSelection } from '@kbn/fleet-plugin/public';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useUiTracker } from '@kbn/observability-shared-plugin/public';
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
+import { observabilityAppId } from '../../../../common';
+import { OVERVIEW_PATH } from '../../../../common/locators/paths';
 import type { ObservabilityPublicPluginsStart } from '../../../plugin';
 import { useObservabilityOnboarding } from '../../../hooks/use_observability_onboarding';
 
+const useNoAddIntegrationModal = () => false;
+
 export function ObservabilityOnboardingCallout() {
-  const { application, share } = useKibana<ObservabilityPublicPluginsStart>().services;
+  const { application, share, fleet } = useKibana<ObservabilityPublicPluginsStart>().services;
   const onboardingHref = share?.url.locators
     .get<ObservabilityOnboardingLocatorParams>('OBSERVABILITY_ONBOARDING_LOCATOR')
     ?.useUrl({ category: 'host' });
@@ -37,8 +42,31 @@ export function ObservabilityOnboardingCallout() {
     trackMetric({ metric: 'observability_onboarding_dismiss' });
   }, [dismissObservabilityOnboarding, trackMetric]);
 
+  // Fleet's Add integration modal, behind its feature flag, for users who can add integrations.
+  const addIntegrationModal = fleet?.addIntegrationModal;
+  const useIsAddIntegrationModalEnabled =
+    addIntegrationModal?.useIsEnabled ?? useNoAddIntegrationModal;
+  const isAddIntegrationModalEnabled =
+    useIsAddIntegrationModalEnabled() && Boolean(fleet?.authz.integrations.all);
+  const [isAddIntegrationModalOpen, setIsAddIntegrationModalOpen] = useState(false);
+  const closeAddIntegrationModal = useCallback(() => setIsAddIntegrationModalOpen(false), []);
+  const onSelectIntegration = useCallback(
+    (selection: AddIntegrationModalSelection) => {
+      setIsAddIntegrationModalOpen(false);
+      void addIntegrationModal?.navigateToSelection(selection, {
+        appId: observabilityAppId,
+        path: OVERVIEW_PATH,
+      });
+    },
+    [addIntegrationModal]
+  );
+
   const addData = () => {
     trackMetric({ metric: 'observability_onboarding_get_started' });
+    if (isAddIntegrationModalEnabled) {
+      setIsAddIntegrationModalOpen(true);
+      return;
+    }
     application?.navigateToUrl(onboardingHref!);
   };
 
@@ -95,6 +123,12 @@ export function ObservabilityOnboardingCallout() {
         </EuiFlexGroup>
       </EuiPanel>
       <EuiSpacer />
+      {addIntegrationModal && isAddIntegrationModalEnabled && isAddIntegrationModalOpen && (
+        <addIntegrationModal.Component
+          onSelect={onSelectIntegration}
+          onClose={closeAddIntegrationModal}
+        />
+      )}
     </>
   ) : null;
 }

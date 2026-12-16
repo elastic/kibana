@@ -109,8 +109,9 @@ describe('createAddIntegrationModalStart', () => {
     });
 
     it('does not reload the body when the host re-renders', async () => {
-      const { Component: Modal } = createAddIntegrationModalStart(services);
-      const { rerender } = renderModal({ useIsEnabled: () => true, Component: Modal });
+      const modalStart = createAddIntegrationModalStart(services);
+      const { Component: Modal } = modalStart;
+      const { rerender } = renderModal({ ...modalStart, useIsEnabled: () => true });
       await screen.findByTestId('addIntegrationModalBody');
 
       rerender(

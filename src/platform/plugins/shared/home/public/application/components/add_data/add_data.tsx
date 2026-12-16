@@ -9,7 +9,7 @@
 
 import { i18n } from '@kbn/i18n';
 import type { FC, MouseEvent } from 'react';
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -36,6 +36,8 @@ const getAddDataHref = (tab: 'sampleData' | 'fileDataViz'): string => {
   return `#/tutorial_directory/${tab}?${params.toString()}`;
 };
 
+const useNoAddIntegrationsModal = () => false;
+
 interface Props {
   addBasePath: (path: string) => string;
   application: ApplicationStart;
@@ -54,6 +56,17 @@ export const AddData: FC<Props> = ({ addBasePath, application, isDarkMode, isClo
   );
   const { isLoading: isCloudConnectStatusLoading, isCloudConnected: isAlreadyConnected } =
     useCloudConnectStatus();
+
+  // Fleet registers the Add integration modal, behind its feature flag.
+  const addIntegrationsModal = useMemo(
+    () => addDataService.getAddIntegrationsModal(),
+    [addDataService]
+  );
+  const useIsAddIntegrationsModalEnabled =
+    addIntegrationsModal?.useIsEnabled ?? useNoAddIntegrationsModal;
+  const isAddIntegrationsModalEnabled = useIsAddIntegrationsModalEnabled();
+  const [isAddIntegrationsModalOpen, setIsAddIntegrationsModalOpen] = useState(false);
+  const closeAddIntegrationsModal = useCallback(() => setIsAddIntegrationsModalOpen(false), []);
 
   const canAccessIntegrations = application.capabilities.navLinks.integrations;
   const hideAnnouncements = !notifications.tours.isEnabled();
@@ -114,6 +127,11 @@ export const AddData: FC<Props> = ({ addBasePath, application, isDarkMode, isClo
                 onClick={(event: MouseEvent) => {
                   if (hasActiveModifierKey(event)) return;
                   trackUiMetric(METRIC_TYPE.CLICK, 'home_tutorial_directory');
+                  if (isAddIntegrationsModalEnabled) {
+                    event.preventDefault();
+                    setIsAddIntegrationsModalOpen(true);
+                    return;
+                  }
                   createAppNavigationHandler('/app/integrations/browse')(event);
                 }}
               >
@@ -145,6 +163,11 @@ export const AddData: FC<Props> = ({ addBasePath, application, isDarkMode, isClo
                 />
               </EuiButtonEmpty>
             </div>
+            {addIntegrationsModal &&
+              isAddIntegrationsModalEnabled &&
+              isAddIntegrationsModalOpen && (
+                <addIntegrationsModal.Component onClose={closeAddIntegrationsModal} />
+              )}
           </div>
 
           <div css={narrowCloudConnectColumn ? cloudConnectColumn : undefined}>

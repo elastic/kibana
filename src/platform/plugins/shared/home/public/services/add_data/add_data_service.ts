@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { ComponentType } from 'react';
+
 /** @public */
 export interface AddDataTab {
   id: string;
@@ -23,6 +25,24 @@ export interface CloudConnectStatusResult {
 /** @public */
 export type CloudConnectStatusHook = () => CloudConnectStatusResult;
 
+/** @public */
+export interface AddIntegrationsModalProps {
+  /** Called when the user closes the modal, or once a selection has been handled. */
+  onClose: () => void;
+}
+
+/**
+ * A modal that the Add integrations button on the home page opens instead of linking to the
+ * Integrations app. Registered by Fleet, which home can't depend on.
+ * @public
+ */
+export interface AddIntegrationsModal {
+  /** Hook: whether the button opens the modal. Call it in a React component. */
+  useIsEnabled: () => boolean;
+  /** The modal. It handles the selection itself. */
+  Component: ComponentType<AddIntegrationsModalProps>;
+}
+
 const defaultCloudConnectStatusHook: CloudConnectStatusHook = () => ({
   isCloudConnected: false,
   isLoading: true,
@@ -31,6 +51,7 @@ const defaultCloudConnectStatusHook: CloudConnectStatusHook = () => ({
 export class AddDataService {
   private addDataTabs: Record<string, AddDataTab> = {};
   private cloudConnectStatusHook: CloudConnectStatusHook = defaultCloudConnectStatusHook;
+  private addIntegrationsModal?: AddIntegrationsModal;
 
   public setup() {
     return {
@@ -50,6 +71,13 @@ export class AddDataService {
       registerCloudConnectStatusHook: (hook: CloudConnectStatusHook) => {
         this.cloudConnectStatusHook = hook;
       },
+      /**
+       * Registers the modal that the Add integrations button on the home page opens.
+       * Used by the fleet plugin, since home can't depend on it.
+       */
+      registerAddIntegrationsModal: (modal: AddIntegrationsModal) => {
+        this.addIntegrationsModal = modal;
+      },
     };
   }
 
@@ -59,6 +87,10 @@ export class AddDataService {
 
   public getCloudConnectStatusHook(): CloudConnectStatusHook {
     return this.cloudConnectStatusHook;
+  }
+
+  public getAddIntegrationsModal(): AddIntegrationsModal | undefined {
+    return this.addIntegrationsModal;
   }
 }
 

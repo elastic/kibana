@@ -29,6 +29,12 @@ export interface AddIntegrationModalProps {
   onClose: () => void;
 }
 
+/** Where Cancel on the add integration page goes back to. */
+export interface AddIntegrationModalReturnTo {
+  appId: string;
+  path?: string;
+}
+
 /** The Add integration modal on Fleet's start contract. */
 export interface AddIntegrationModalStart {
   /**
@@ -38,4 +44,13 @@ export interface AddIntegrationModalStart {
   useIsEnabled: () => boolean;
   /** The modal. Its content loads on first render; it renders nothing while disabled. */
   Component: React.FC<AddIntegrationModalProps>;
+  /**
+   * Opens the page that adds the selected integration, or its overview page when it has no add
+   * integration flow. Cancel on the add integration page goes back to `returnTo`. For hosts that
+   * don't handle the selection themselves.
+   */
+  navigateToSelection: (
+    selection: AddIntegrationModalSelection,
+    returnTo: AddIntegrationModalReturnTo
+  ) => Promise<void>;
 }

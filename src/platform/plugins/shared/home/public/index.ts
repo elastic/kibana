@@ -19,6 +19,8 @@ export type {
 
 export type {
   AddDataTab,
+  AddIntegrationsModal,
+  AddIntegrationsModalProps,
   FeatureCatalogueCategory,
   FeatureCatalogueEntry,
   FeatureCatalogueRegistry,
