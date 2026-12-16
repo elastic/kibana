@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { DEFAULT_MAP_STATE, map } from './map';
+import { DEFAULT_MAP_REDUCER_STATE, map } from './map';
 import { SET_MAP_SETTINGS } from '../../actions/map_action_constants';
 import type { MapSettings } from '../../../server';
 import type { Writable } from '@kbn/utility-types';
@@ -13,7 +13,7 @@ import type { Writable } from '@kbn/utility-types';
 describe('SET_MAP_SETTINGS', () => {
   test('Should preserve previous settings when setting partial map settings', () => {
     const initialState = {
-      ...DEFAULT_MAP_STATE,
+      ...DEFAULT_MAP_REDUCER_STATE,
     };
     (initialState.settings as Writable<MapSettings>).auto_fit_to_data_bounds = false;
     (initialState.settings as Writable<MapSettings>).show_timeslider_toggle_button = false;

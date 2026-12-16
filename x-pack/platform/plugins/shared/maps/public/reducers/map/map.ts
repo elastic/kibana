@@ -62,7 +62,7 @@ import {
 import { startDataRequest, stopDataRequest, updateSourceDataRequest } from './data_request_utils';
 import type { MapReducerState } from './types';
 
-export const DEFAULT_MAP_STATE: MapReducerState = {
+export const DEFAULT_MAP_REDUCER_STATE: MapReducerState = {
   executionContext: { name: APP_ID },
   mapInitError: null,
   openTooltips: [],
@@ -86,7 +86,10 @@ export const DEFAULT_MAP_STATE: MapReducerState = {
   __pauseSyncData: false,
 };
 
-export function map(state: MapReducerState = DEFAULT_MAP_STATE, action: Record<string, any>) {
+export function map(
+  state: MapReducerState = DEFAULT_MAP_REDUCER_STATE,
+  action: Record<string, any>
+) {
   switch (action.type) {
     case UPDATE_DRAW_STATE:
       return {
