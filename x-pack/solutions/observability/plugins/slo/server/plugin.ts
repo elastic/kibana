@@ -328,6 +328,8 @@ export class SLOPlugin implements Plugin<
             summaryTransformManager,
             racClient,
             telemetry: telemetryService.getReporter(toEventOrigin(request)),
+            username: coreStart.security.authc.getCurrentUser(request)?.username,
+            basePath: coreStart.http.basePath,
           };
         },
       },

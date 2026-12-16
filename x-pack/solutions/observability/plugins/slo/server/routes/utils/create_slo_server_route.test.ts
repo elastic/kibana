@@ -53,6 +53,119 @@ describe('createSloServerRoute', () => {
 
     expect(getRouteOptions(routes[ENDPOINT]).tags).toEqual(['existing', 'oas-tag:slo']);
   });
+
+  it('keeps the route guards out of the registered route', () => {
+    const routes = createSloServerRoute({
+      endpoint: ENDPOINT,
+      options: { access: 'public', license: false, requiresResources: true },
+      security,
+      handler: jest.fn(),
+    });
+
+    expect(getRouteOptions(routes[ENDPOINT])).toEqual({ access: 'public', tags: ['oas-tag:slo'] });
+  });
+
+  describe('route guards', () => {
+    const createResources = ({
+      hasPlatinum = true,
+      ensureInstalled = jest.fn().mockResolvedValue(undefined),
+    }: {
+      hasPlatinum?: boolean;
+      ensureInstalled?: jest.Mock;
+    } = {}) => {
+      const licensingStart = jest.fn().mockResolvedValue({
+        getLicense: jest.fn().mockResolvedValue({
+          hasAtLeast: jest.fn().mockReturnValue(hasPlatinum),
+        }),
+      });
+
+      return {
+        licensingStart,
+        ensureInstalled,
+        resources: {
+          request: {},
+          plugins: { licensing: { start: licensingStart } },
+          resourceInstallState: { ensureInstalled },
+        } as never,
+      };
+    };
+
+    const createHandler = (guards: { license?: false; requiresResources?: true } = {}) => {
+      const innerHandler = jest.fn().mockResolvedValue({ ok: true });
+      const routes = createSloServerRoute({
+        endpoint: ENDPOINT,
+        options: { access: 'public', ...guards },
+        security,
+        handler: innerHandler,
+      });
+
+      return { innerHandler, handler: routes[ENDPOINT].handler };
+    };
+
+    it('responds 403 without a platinum license by default', async () => {
+      const { innerHandler, handler } = createHandler();
+      const { resources } = createResources({ hasPlatinum: false });
+
+      await expect(handler(resources)).rejects.toMatchObject({ output: { statusCode: 403 } });
+      expect(innerHandler).not.toHaveBeenCalled();
+    });
+
+    it('runs the handler with a platinum license', async () => {
+      const { innerHandler, handler } = createHandler();
+      const { resources } = createResources();
+
+      await expect(handler(resources)).resolves.toEqual({ ok: true });
+      expect(innerHandler).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips the license check when the route opts out', async () => {
+      const { innerHandler, handler } = createHandler({ license: false });
+      const { resources, licensingStart } = createResources({ hasPlatinum: false });
+
+      await expect(handler(resources)).resolves.toEqual({ ok: true });
+      expect(innerHandler).toHaveBeenCalledTimes(1);
+      expect(licensingStart).not.toHaveBeenCalled();
+    });
+
+    it('does not wait for the resources unless the route requires them', async () => {
+      const { handler } = createHandler();
+      const { resources, ensureInstalled } = createResources();
+
+      await handler(resources);
+
+      expect(ensureInstalled).not.toHaveBeenCalled();
+    });
+
+    it('waits for the resources before running the handler when the route requires them', async () => {
+      const { innerHandler, handler } = createHandler({ requiresResources: true });
+      const { resources, ensureInstalled } = createResources();
+
+      await expect(handler(resources)).resolves.toEqual({ ok: true });
+      expect(ensureInstalled).toHaveBeenCalledTimes(1);
+      expect(innerHandler).toHaveBeenCalledTimes(1);
+    });
+
+    it('responds 503 when the required resources are not installed', async () => {
+      const { innerHandler, handler } = createHandler({ requiresResources: true });
+      const { resources } = createResources({
+        ensureInstalled: jest.fn().mockRejectedValue(new SLOResourcesNotInstalled('not ready')),
+      });
+
+      await expect(handler(resources)).rejects.toMatchObject({
+        output: { statusCode: 503 },
+        message: 'not ready',
+      });
+      expect(innerHandler).not.toHaveBeenCalled();
+    });
+
+    it('checks the license before the resources', async () => {
+      const { handler } = createHandler({ requiresResources: true });
+      const { resources, ensureInstalled } = createResources({ hasPlatinum: false });
+
+      await expect(handler(resources)).rejects.toMatchObject({ output: { statusCode: 403 } });
+      expect(ensureInstalled).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('handleSLOError', () => {
