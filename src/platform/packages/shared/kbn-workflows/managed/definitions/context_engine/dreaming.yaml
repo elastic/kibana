@@ -86,7 +86,6 @@ steps:
     with:
       ai_index_id: '{{ consts.ai_index_id }}'
       source: memories
-      max_hours: 720
 
   # History is read only when neither a given time nor a saved cursor says where to start.
   - name: history

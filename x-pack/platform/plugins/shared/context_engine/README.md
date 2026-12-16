@@ -610,8 +610,8 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
 
 - A run reads the cursor with `context-engine.getDreamingCursor`. With no cursor (before the first
   save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
-  window, and on a first run to `first_run_since` (see "Dreaming first run"). A cursor older than
-  `max_hours` (720) moves forward to that age.
+  window, and on a first run to `first_run_since` (see "Dreaming first run"). A saved cursor is
+  read as saved, however old, so a backlog that a run left behind is continued where it stopped.
 - Each pass of the loop saves the cursor with `context-engine.setDreamingCursor` in its
   `checkpoint` step, once the page is written. Memory dreaming saves the page's last memory and
   its id, except that when the read was not capped, or the page's last memory is later than the
@@ -655,10 +655,11 @@ show it. A first run stops at the workflow's read limit like any other run. Drea
 transcript dreaming queue the next run from the cursor they saved, and relationships and
 maintenance continue from where the last run stopped, so a large backlog takes several runs.
 
-Only a first run starts there. Later runs resume from the last run or the saved cursor, never more
-than 30 days back (`max_hours: 720`) when the schedule was paused for longer. A manual run with
-the optional `since` input (ISO 8601) replaces all of these: it is not clamped, and it ignores the
-saved cursor and the last run's resume point.
+Only a first run starts there. A later run resumes from the saved cursor, else from the last run,
+which is never more than 30 days back (`max_hours: 720`) when the schedule was paused for longer.
+The saved cursor is not clamped, so a first run that stopped at its limit is continued where it
+stopped. A manual run with the optional `since` input (ISO 8601) replaces all of these: it is not
+clamped, and it ignores the saved cursor and the last run's resume point.
 
 A failed branch of a `parallel` step fails the whole step by default (`mode: fail-fast`): branches
 that have not started are skipped, branches in flight finish, and the step, and with it the run,

@@ -172,6 +172,15 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
         steps: { saved_cursor: { output: { found: true, from: '2026-11-20T00:00:00.000Z' } } },
       })
     ).toBe('2026-11-20T00:00:00.000Z');
+    expect(
+      from({
+        inputs: {},
+        steps: {
+          last_run: firstRun,
+          saved_cursor: { output: { found: true, from: '2025-03-04T05:06:07.000Z' } },
+        },
+      })
+    ).toBe('2025-03-04T05:06:07.000Z');
   });
 
   it('starts from the saved cursor before the last run output, unless given a time', () => {
@@ -243,11 +252,11 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW', () => {
     expect((history.steps ?? []).map(({ name }: Step) => name)).toEqual(['last_run', 'resume']);
   });
 
-  it('reads the saved cursor of its AI index, never older than the longest window', () => {
+  it('reads the saved cursor of its AI index as saved, however old, so a backlog drains in full', () => {
     expect(findStep(render().steps, 'saved_cursor')).toEqual({
       name: 'saved_cursor',
       type: 'context-engine.getDreamingCursor',
-      with: { ai_index_id: '{{ consts.ai_index_id }}', source: 'transcripts', max_hours: 720 },
+      with: { ai_index_id: '{{ consts.ai_index_id }}', source: 'transcripts' },
     });
   });
 
