@@ -142,6 +142,24 @@ describe('TriggerConfigPanel', () => {
     expect(lastFragment()).toContain('dry_run');
   });
 
+  it('keeps the panel while an input is typed in the YAML tab, from its name to its type', () => {
+    const { lastFragment } = renderPanel();
+    fireEvent.click(screen.getByTestId('workflowTriggerConfigPanelView-yaml'));
+    const typed = 'type: manual\ninputs:\n  type: object\n  properties:\n    input_1:';
+
+    // `input_1:` is a property with no schema yet, which every keystroke up to its type passes through.
+    fireEvent.change(screen.getByTestId('workflowTriggerConfigPanelYaml'), {
+      target: { value: typed },
+    });
+    expect(screen.getByTestId('workflowTriggerConfigPanelYaml')).toHaveValue(typed);
+    expect(lastFragment()).toContain('input_1');
+
+    fireEvent.change(screen.getByTestId('workflowTriggerConfigPanelYaml'), {
+      target: { value: `${typed}\n      type: number` },
+    });
+    expect(lastFragment()).toContain('type: number');
+  });
+
   it('does not apply a draft that is not valid YAML', () => {
     const { onFragmentChange } = renderPanel();
     onFragmentChange.mockClear();
