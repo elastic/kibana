@@ -222,6 +222,7 @@ paths:
       summary: Delete an Elastic Endpoint exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
     get:
       description: Get the details of an Elastic Endpoint exception list item,
         specified by the `id` or `item_id` field.
@@ -340,6 +341,7 @@ paths:
       summary: Get an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
     post:
       description: Create an Elastic Endpoint exception list item, and associate it
         with the Elastic Endpoint exception list.
@@ -509,6 +511,7 @@ paths:
       summary: Create an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
     put:
       description: Update an Elastic Endpoint exception list item, specified by the
         `id` or `item_id` field.
@@ -672,6 +675,7 @@ paths:
       summary: Update an Elastic Endpoint rule exception list item
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
   /api/endpoint_list/items/_find:
     get:
       description: Get a list of all Elastic Endpoint exception list items.
@@ -846,6 +850,7 @@ paths:
       summary: Get Elastic Endpoint exception list items
       tags:
         - Security Endpoint Exceptions API
+      x-space-isolated: false
 components:
   schemas:
     EndpointList:
