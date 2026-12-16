@@ -36398,7 +36398,7 @@ paths:
         - content: Kibana
           name: product_name
     post:
-      description: |-
+      description: |
         **Spaces method and path for this operation:**
 
         <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/endpoint_list/items</span></div>
@@ -36581,7 +36581,7 @@ paths:
         - content: Kibana
           name: product_name
     put:
-      description: |-
+      description: |
         **Spaces method and path for this operation:**
 
         <div><span class="operation-verb put">put</span>&nbsp;<span class="operation-path">/s/{space_id}/api/endpoint_list/items</span></div>
