@@ -288,6 +288,12 @@ export const createEntitySourcesService = ({
       },
     });
 
+    // TEMP-DEBUG(310103): remove before merge
+    logger.info(
+      `[WatchlistSync][TEMP] cleanup watchlist=${meta.id} buckets=${JSON.stringify(
+        aggResponse.aggregations?.source_ids
+      )} active=${JSON.stringify(activeSourceIds)} ignored=${JSON.stringify(ignoredSourceIds)}`
+    );
     const excludedIds = new Set([...ignoredSourceIds, ...activeSourceIds]);
     const orphanedSourceIds: string[] = (
       (aggResponse.aggregations?.source_ids as { buckets: Array<{ key: string }> })?.buckets ?? []
@@ -305,6 +311,10 @@ export const createEntitySourcesService = ({
     for (const sourceId of orphanedSourceIds) {
       if (isAborted(abortSignal, 'stopping orphaned entity cleanup')) break;
       const staleEntities = await findEntitiesBySource(meta, sourceId, abortSignal);
+      // TEMP-DEBUG(310103): remove before merge
+      logger.info(
+        `[WatchlistSync][TEMP] source=${sourceId} staleEntities=${staleEntities.length}`
+      );
       if (staleEntities.length === 0) {
         // No entities for this orphaned source
       } else {
