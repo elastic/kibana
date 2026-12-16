@@ -17,6 +17,12 @@ import type {
   HuntCoordinatorTier2,
 } from '../hunt_coordinator';
 import type { ValidatedBehavior } from '../tier2/types';
+import {
+  MATCH_EXTRACTION_CONFIDENCE,
+  MATCH_EXTRACTION_SEVERITY,
+  MATCH_RUN_SHAPES,
+  MATCH_TECHNIQUE_ID,
+} from './match_run_shapes.fixture';
 
 const window = { from: '2026-08-26T00:00:00.000Z', to: '2026-09-25T00:00:00.000Z' };
 
@@ -652,7 +658,7 @@ describe('buildHuntNarrative', () => {
 
       expect(narrative).toContain('### Hunt Watch found no confirmed hits');
       expect(narrative).toContain(
-        'Behavior Hunt matched rows for 1 technique, but nothing ties them to this report.'
+        'Behavior Hunt matched rows for 1 technique that nothing ties to this report. They need review.'
       );
       expect(narrative).not.toContain('did not complete');
       expect(narrative).not.toContain('Coverage: incomplete');
@@ -663,7 +669,7 @@ describe('buildHuntNarrative', () => {
       const narrative = buildHuntNarrative(unlinkedOnly(), ctx);
 
       expect(narrative).toContain(
-        '**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.\n- The query for T1543.002 matched 2 rows in the hunt window.'
+        '**Needs review.** These queries ran and matched rows that nothing ties to this report. A review item opens for them if a run that retires the report finds them. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.\n- The query for T1543.002 matched 2 rows in the hunt window.'
       );
       expect(narrative).not.toContain('unlinked to report:');
     });
@@ -672,7 +678,7 @@ describe('buildHuntNarrative', () => {
       const narrative = buildHuntNarrative(unlinkedOnly(), ctx);
 
       expect(narrative).toContain(
-        '1 executed as ES|QL against the Behavior Hunt targets and 0 matched live activity, not counting 1 whose matches nothing ties to this report.'
+        '1 executed as ES|QL against the Behavior Hunt targets and 0 matched live activity, not counting 1 that needs review because nothing ties its rows to this report.'
       );
     });
 
@@ -687,11 +693,11 @@ describe('buildHuntNarrative', () => {
 
       expect(narrative).toContain('### Hunt Watch confirmed a hit');
       expect(narrative).toContain(
-        'Behavior Hunt derived behaviors from the report text, but nothing ties what they matched to this report.'
+        'Behavior Hunt derived behaviors from the report text, and what they matched needs review because nothing ties it to this report.'
       );
       expect(narrative).not.toContain('none matched live activity');
       expect(narrative).not.toContain('Coverage: incomplete');
-      expect(narrative).toContain('**Matched, but not tied to this report.**');
+      expect(narrative).toContain('**Needs review.**');
     });
 
     it('still says the hunt did not complete when another search did not run', () => {
@@ -709,7 +715,7 @@ describe('buildHuntNarrative', () => {
       );
 
       expect(narrative).toContain('### Hunt Watch did not complete the hunt');
-      const [coverage, unlinked] = narrative.split('**Matched, but not tied to this report.**');
+      const [coverage, unlinked] = narrative.split('**Needs review.**');
       expect(coverage).toContain('- query ungrounded: discarded');
       expect(coverage).not.toContain('Not retried');
       expect(coverage).not.toContain('T1543.002 matched 2 rows');
@@ -718,9 +724,80 @@ describe('buildHuntNarrative', () => {
 
     it('says so in the headline instead of calling coverage incomplete', () => {
       expect(buildHuntHeadline(unlinkedOnly())).toBe(
-        'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; 1 match not tied to the report'
+        'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; 1 match needs review'
       );
     });
+
+    it('names the matches beside incomplete coverage in the headline and the summary', () => {
+      const withAnotherGap = unlinkedOnly({
+        completeness: 'incomplete_retryable',
+        tier2: tier2([unlinkedBehavior], {
+          incomplete: [
+            { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
+            unlinkedGap,
+          ],
+        }),
+      });
+
+      expect({
+        headline: buildHuntHeadline(withAnotherGap),
+        summary: buildHuntNarrative(withAnotherGap, ctx).split('\n\n')[1],
+      }).toEqual({
+        headline:
+          'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; coverage incomplete; 1 match needs review',
+        summary:
+          'Hunt Watch did not complete the hunt for threat report **"CloudTrail retrospective: AdministratorAccess attach"** (`ti-report-aws-iam-historic-01`): IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior. 1 match needs review.',
+      });
+    });
+
+    // The results message is written before the run knows whether it retires the report.
+    it.each(['incomplete_final', 'incomplete_retryable'] as const)(
+      'uses the one wording for matches on an %s run',
+      (completeness) => {
+        const needsReviewBlock = (narrative: string) =>
+          narrative.slice(narrative.indexOf('**Needs review.**')).split('\n\n')[0];
+        const narrative = buildHuntNarrative(unlinkedOnly({ completeness }), ctx);
+
+        expect({
+          block: needsReviewBlock(narrative),
+          claimsOpened: /opened|was flagged/i.test(narrative),
+          readsCleared: /benign|not a hit|not counted as a hit/i.test(narrative),
+        }).toEqual({
+          block:
+            '**Needs review.** These queries ran and matched rows that nothing ties to this report. A review item opens for them if a run that retires the report finds them. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.\n- The query for T1543.002 matched 2 rows in the hunt window.',
+          claimsOpened: false,
+          readsCleared: false,
+        });
+      }
+    );
+  });
+
+  describe('a run with a match', () => {
+    const matchLine = (narrative: string) =>
+      narrative.split('\n').find((line) => line.startsWith(`- **${MATCH_TECHNIQUE_ID}`));
+
+    it.each(MATCH_RUN_SHAPES.map(({ name, result: run }) => [name, run] as const))(
+      'shows the match as needing review with its rows and no extraction numbers, on %s',
+      (_name, run) => {
+        const narrative = buildHuntNarrative(run, ctx);
+        const line = matchLine(narrative) ?? '';
+
+        expect({
+          line,
+          extraction: [
+            MATCH_EXTRACTION_SEVERITY,
+            `${Math.round(MATCH_EXTRACTION_CONFIDENCE * 100)}%`,
+          ].filter((value) => line.includes(value)),
+          readsCleared: /benign|not a hit|not counted as a hit/i.test(
+            `${buildHuntHeadline(run, ctx)}\n${narrative}`
+          ),
+        }).toEqual({
+          line: '- **T1543.002 Create or Modify System Process: Systemd Service** ("Hunt: Systemd Service (T1543.002)"): needs review. Its query matched at least 100 rows, and nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator).',
+          extraction: [],
+          readsCleared: false,
+        });
+      }
+    );
   });
 
   it('does not call a final gap a question of whether the environment is clean when there is a hit', () => {
@@ -1188,7 +1265,7 @@ describe('buildHuntNarrative when no search ran', () => {
         ctx
       );
       expect(narrative).toContain(
-        'executed and matched at least 25 rows, but nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator), so they are not counted as a hit.'
+        'needs review. Its query matched at least 25 rows, and nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator).'
       );
       expect(narrative).not.toContain('matched no rows');
     });

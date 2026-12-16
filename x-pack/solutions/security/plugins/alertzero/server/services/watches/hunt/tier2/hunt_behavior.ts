@@ -1419,13 +1419,15 @@ export const huntBehavior = async (
       const executeReason = executed.execution.inconclusive_reason;
       if (executeReason === 'unlinked_to_report') {
         const { row_count: rowCount, row_limit_reached: rowLimitReached } = executed.execution;
+        // Written before the run knows whether it retires the report, so the same on every run.
         gap(
           behavior.technique_id,
           executeReason,
-          `The query for ${behavior.technique_id} matched ${rowLimitReached ? 'at least ' : ''}` +
-            `${rowCount} row${rowCount === 1 ? '' : 's'} in the hunt window, but it filters on no ` +
-            `extracted indicator and no matching row is on a host or user where IOC Hunt matched ` +
-            `an indicator, so nothing ties them to this report and they are not counted as a hit.`
+          `Needs review: the query for ${behavior.technique_id} matched ` +
+            `${rowLimitReached ? 'at least ' : ''}${rowCount} row${rowCount === 1 ? '' : 's'} ` +
+            `in the hunt window. It filters on no extracted indicator and no matching row is on ` +
+            `a host or user where IOC Hunt matched an indicator, so nothing ties them to this ` +
+            `report. A review item opens for them if a run that retires the report finds them.`
         );
       } else if (executeReason) {
         gap(

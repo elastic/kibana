@@ -987,6 +987,30 @@ describe('huntBehavior', () => {
       );
     });
 
+    // Written before the run knows whether it retires the report, so it never says a review item
+    // opened, and never calls the rows cleared.
+    it('words the gap as a match that needs review, with its row count', async () => {
+      executeEsqlMock.mockResolvedValue(matchedRows);
+      const huntWithLimit = (rowLimit: number) =>
+        huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          { ...executeParams, row_limit: rowLimit },
+          esClient
+        );
+      const detailOf = async (rowLimit: number) =>
+        (await huntWithLimit(rowLimit)).incomplete?.find(
+          ({ reason }) => reason === 'unlinked_to_report'
+        )?.detail;
+      const rest =
+        ' in the hunt window. It filters on no extracted indicator and no matching row is on a host or user where IOC Hunt matched an indicator, so nothing ties them to this report. A review item opens for them if a run that retires the report finds them.';
+
+      expect({ underTheLimit: await detailOf(25), atTheLimit: await detailOf(2) }).toEqual({
+        underTheLimit: `Needs review: the query for T1078.004 matched 2 rows${rest}`,
+        atTheLimit: `Needs review: the query for T1078.004 matched at least 2 rows${rest}`,
+      });
+    });
+
     describe('the rows of a match', () => {
       const untiedExecution = {
         executed: true,

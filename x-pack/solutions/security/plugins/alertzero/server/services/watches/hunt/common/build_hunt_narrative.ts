@@ -103,13 +103,28 @@ const describeTier2Skip = (
   }
 };
 
+/** How many matches need review, as a clause for the headline and the summary. */
+const matchesNeedReview = (count: number): string =>
+  `${plural(count, 'match', 'matches')} ${count === 1 ? 'needs' : 'need'} review`;
+
 const describeBehavior = (behavior: ValidatedBehavior): string => {
   const label = `**${behavior.technique_id} ${behavior.technique_name}**`.trim();
+  const { execution } = behavior;
+  // A match's extraction severity and confidence are what made the false criticals, so its line
+  // gives only the title.
+  if (execution?.executed && execution.inconclusive_reason === 'unlinked_to_report') {
+    const title = behavior.title ? ` ("${behavior.title}")` : '';
+    return `- ${label}${title}: needs review. Its query matched ${
+      execution.row_limit_reached ? 'at least ' : ''
+    }${plural(
+      execution.row_count,
+      'row'
+    )}, and nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator).`;
+  }
   const confidence = `confidence ${Math.round(behavior.confidence * 100)}%`;
   const meta = behavior.title
     ? ` ("${behavior.title}", ${behavior.severity}, ${confidence})`
     : ` (${behavior.severity}, ${confidence})`;
-  const { execution } = behavior;
   if (!execution || !execution.executed) {
     return `- ${label}${meta}: validated but not executed against the environment.`;
   }
@@ -117,9 +132,6 @@ const describeBehavior = (behavior: ValidatedBehavior): string => {
     execution.row_count,
     'row'
   )}`;
-  if (execution.inconclusive_reason === 'unlinked_to_report') {
-    return `- ${label}${meta}: executed and matched ${matched}, but nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator), so they are not counted as a hit.`;
-  }
   if (!execution.hit) {
     return `- ${label}${meta}: executed and matched no rows in the hunt window.`;
   }
@@ -182,7 +194,9 @@ const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {
       confirmed.length
     } matched live activity${
       unlinked.length > 0
-        ? `, not counting ${unlinked.length} whose matches nothing ties to this report`
+        ? `, not counting ${unlinked.length} that ${
+            unlinked.length === 1 ? 'needs' : 'need'
+          } review because nothing ties ${unlinked.length === 1 ? 'its' : 'their'} rows to this report`
         : ''
     }.`
   );
@@ -372,7 +386,8 @@ const describeCoverage = (
   const unlinkedLines =
     unlinked.length > 0
       ? [
-          '**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.',
+          // Written before the run knows whether it retires the report, so the same on every run.
+          '**Needs review.** These queries ran and matched rows that nothing ties to this report. A review item opens for them if a run that retires the report finds them. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.',
           ...unlinked.map(({ detail }) => `- ${detail}`),
         ]
       : [];
@@ -495,11 +510,12 @@ const describeOutcome = (
     !result.has_confirmed_hit &&
     !gaps.onlyUnlinkedMatchesLeft
   ) {
+    const matches = gaps.unlinked.length;
     return {
       heading: 'Hunt Watch did not complete the hunt',
       summary: `Hunt Watch did not complete the hunt for ${report}: ${describeTier1Outcome(
         result.tier1
-      )}; ${describeTier2Outcome(result)}.`,
+      )}; ${describeTier2Outcome(result)}.${matches > 0 ? ` ${matchesNeedReview(matches)}.` : ''}`,
     };
   }
   if (tier1Hit && tier2Hit) {
@@ -517,7 +533,7 @@ const describeOutcome = (
     const tier2Note = result.tier2
       ? result.tier2.status === 'behaviors_proposed'
         ? gaps.unlinked.length > 0
-          ? 'Behavior Hunt derived behaviors from the report text, but nothing ties what they matched to this report.'
+          ? 'Behavior Hunt derived behaviors from the report text, and what they matched needs review because nothing ties it to this report.'
           : 'Behavior Hunt derived behaviors from the report text but none matched live activity.'
         : 'Behavior Hunt derived no executable behaviors from the report text.'
       : result.tier2_skipped_reason
@@ -554,7 +570,7 @@ const describeOutcome = (
         ? ` Behavior Hunt matched rows for ${plural(
             unlinked,
             'technique'
-          )}, but nothing ties them to this report.`
+          )} that nothing ties to this report. They need review.`
         : ''
     }`,
   };
@@ -668,12 +684,13 @@ export const buildHuntHeadline = (
   }
   const outcome = result.has_confirmed_hit ? 'confirmed hit' : 'no confirmed hits';
   const { unlinked, onlyUnlinkedMatchesLeft } = readGaps(result);
+  const matches = unlinked.length > 0 ? `; ${matchesNeedReview(unlinked.length)}` : '';
   const coverage =
     result.completeness === 'complete'
       ? ''
       : onlyUnlinkedMatchesLeft
-        ? `; ${plural(unlinked.length, 'match', 'matches')} not tied to the report`
-        : '; coverage incomplete';
+        ? matches
+        : `; coverage incomplete${matches}`;
   return `${outcome}: ${describeTier1Outcome(result.tier1)}; ${describeTier2Outcome(
     result
   )}${coverage}`;
