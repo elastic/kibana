@@ -58,6 +58,9 @@ describe('Security Plugin', () => {
           hasAtLeast: expect.any(Function),
           features$: expect.any(Observable),
         },
+        accountManagement: {
+          registerSection: expect.any(Function),
+        },
       });
     });
 

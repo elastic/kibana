@@ -7,6 +7,7 @@
 
 import type { SecurityLicense } from '@kbn/security-plugin-types-common';
 
+import type { AccountManagementSetup } from './account_management';
 import type { AuthenticationServiceSetup, AuthenticationServiceStart } from './authentication';
 import type { AuthorizationServiceSetup, AuthorizationServiceStart } from './authorization';
 import type { SecurityNavControlServiceStart } from './nav_control';
@@ -27,6 +28,10 @@ export interface SecurityPluginSetup {
    * Exposes information about the available security features under the current license.
    */
   license: SecurityLicense;
+  /**
+   * Registers extra sections on the user settings page (`/security/account`).
+   */
+  accountManagement: AccountManagementSetup;
 }
 
 export interface SecurityPluginStart {

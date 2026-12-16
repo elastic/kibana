@@ -17,6 +17,7 @@ export interface HeaderRightGroupProps {
   search?: ReactNode;
   help?: ReactNode;
   actions?: ReactNode;
+  notifications?: ReactNode;
   userMenu?: ReactNode;
 }
 
@@ -48,6 +49,11 @@ const useHeaderRightGroupStyles = () => {
       align-items: center;
     `;
 
+    const notificationsSlot = css`
+      display: flex;
+      align-items: center;
+    `;
+
     const userMenuSlot = css`
       display: flex;
       align-items: center;
@@ -58,13 +64,14 @@ const useHeaderRightGroupStyles = () => {
       searchSlot,
       actionsSlot,
       helpSlot,
+      notificationsSlot,
       userMenuSlot,
     };
   }, [euiTheme]);
 };
 
 export const HeaderRightGroup = React.memo<HeaderRightGroupProps>(
-  ({ search, help, actions, userMenu }) => {
+  ({ search, help, actions, notifications, userMenu }) => {
     const styles = useHeaderRightGroupStyles();
 
     return (
@@ -77,6 +84,14 @@ export const HeaderRightGroup = React.memo<HeaderRightGroupProps>(
         {help && (
           <div css={styles.helpSlot} data-test-subj={CHROME_HEADER_TEST_SUBJECTS.help}>
             {help}
+          </div>
+        )}
+        {notifications && (
+          <div
+            css={styles.notificationsSlot}
+            data-test-subj={CHROME_HEADER_TEST_SUBJECTS.notifications}
+          >
+            {notifications}
           </div>
         )}
         {actions && (

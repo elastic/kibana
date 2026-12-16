@@ -73,6 +73,7 @@ import { useSecurityApiClients } from '../../components';
 import { Breadcrumb } from '../../components/breadcrumb';
 import { ChangePasswordModal } from '../../management/users/edit_user/change_password_modal';
 import { isUserReserved } from '../../management/users/user_utils';
+import { AccountManagementSections } from '../account_management_sections';
 
 /** Validates avatar initials by grapheme, so an emoji with a skin tone counts as one character. */
 export const validateAvatarInitials = (value: string): string | undefined => {
@@ -921,6 +922,7 @@ export const UserProfile: FunctionComponent<UserProfileProps> = ({ user, data })
                   {/* Cloud users modify space configuration via the space configuration modal in the user menu */}
                   {isCloudUser ? null : <UserSpacePreferenceEditor formik={formik} />}
                 </Form>
+                <AccountManagementSections />
               </KibanaPageTemplate.Section>
               {formChanges.count > 0 ? (
                 <KibanaPageTemplate.BottomBar

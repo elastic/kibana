@@ -79,6 +79,7 @@ export interface ChromeState {
   inlineAppHeaderOwnerId: number;
   appHeader: State<ChromeAppHeaderConfig | undefined>;
   userMenu: State<ReactNode>;
+  notifications: State<ReactNode>;
 
   /** Help system */
   help: {
@@ -138,6 +139,7 @@ export function createChromeState({ application, docLinks }: ChromeStateDeps): C
   const inlineAppHeader = createState<InlineAppHeaderState | undefined>(undefined);
   const appHeader = createState<ChromeAppHeaderConfig | undefined>(undefined);
   const userMenu = createState<ReactNode>(null);
+  const notifications = createState<ReactNode>(null);
 
   // Help System
   const helpExtension = createState<ChromeHelpExtension | undefined>(undefined);
@@ -184,6 +186,7 @@ export function createChromeState({ application, docLinks }: ChromeStateDeps): C
     projectPicker,
     subscriptionBadge,
     userMenu,
+    notifications,
     feedbackHandler,
     newsfeedHandler,
   };

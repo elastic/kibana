@@ -32,6 +32,7 @@ import {
   useContextSwitcher,
   useHasAppMenuConfig,
   useHasInlineAppHeader,
+  useNotifications,
   useProjectPicker,
   useSubscriptionBadge,
   useUserMenu,
@@ -54,6 +55,7 @@ export const ClassicHeader = React.memo(() => {
   const hasAppMenuConfig = useHasAppMenuConfig();
   const hasInlineAppHeader = useHasInlineAppHeader();
   const userMenu = useUserMenu();
+  const notifications = useNotifications();
   const contextSwitcher = useContextSwitcher();
   const projectPicker = useProjectPicker();
   const subscriptionBadge = useSubscriptionBadge();
@@ -64,6 +66,7 @@ export const ClassicHeader = React.memo(() => {
       search={isSmall ? search : undefined}
       help={dark(<HelpButton />)}
       actions={<AiButtonSlot />}
+      notifications={notifications}
       userMenu={userMenu}
     />
   );

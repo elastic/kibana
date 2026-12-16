@@ -36,6 +36,7 @@
       "dashboard",
       "home",
       "maps",
+      "notificationCenter",
       "taskManager",
       "usageCollection",
       "spaces",

@@ -19,7 +19,6 @@ const validInput = {
   namespace: 'inference',
   type: 'modelStatus',
   title: 'Inference endpoint deprecated',
-  description: 'Your inference endpoint is deprecated and will stop working in a future version.',
   severity: 'warning',
   cta: {
     link: '/app/management/data/inference_endpoints',
@@ -48,20 +47,17 @@ describe('notificationWriteSchema', () => {
     ).toThrow();
   });
 
-  it.each(['notification_id', 'namespace', 'type', 'title', 'description'] as const)(
+  it.each(['notification_id', 'namespace', 'type', 'title'] as const)(
     'rejects an empty %s',
     (field) => {
       expect(() => notificationWriteSchema.parse({ ...validInput, [field]: '' })).toThrow();
     }
   );
 
-  it.each(['notification_id', 'namespace', 'type', 'title', 'description'] as const)(
-    'requires %s',
-    (field) => {
-      const { [field]: _omitted, ...rest } = validInput;
-      expect(() => notificationWriteSchema.parse(rest)).toThrow();
-    }
-  );
+  it.each(['notification_id', 'namespace', 'type', 'title'] as const)('requires %s', (field) => {
+    const { [field]: _omitted, ...rest } = validInput;
+    expect(() => notificationWriteSchema.parse(rest)).toThrow();
+  });
 
   it('accepts an omitted event_timestamp (state notifications carry none)', () => {
     const { event_timestamp: _omitted, ...rest } = validInput;
@@ -148,6 +144,40 @@ describe('notificationWriteSchema', () => {
       expect(notificationWriteSchema.parse({ ...validInput, cta }).cta).toEqual(cta);
     });
 
+    it('accepts a per-notification models page search link', () => {
+      const cta = {
+        link: '/app/management/modelManagement/elastic_inference_service?q=gemini',
+        linkText: 'View model',
+      };
+      expect(notificationWriteSchema.parse({ ...validInput, cta }).cta).toEqual(cta);
+    });
+
+    it('accepts a locator without an internal path', () => {
+      const cta = { linkText: 'View', locator: { id: 'SEARCH_INFERENCE_ENDPOINTS' } };
+      expect(notificationWriteSchema.parse({ ...validInput, cta }).cta).toEqual(cta);
+    });
+
+    it('rejects a locator id that is empty', () => {
+      expect(() =>
+        notificationWriteSchema.parse({
+          ...validInput,
+          cta: { linkText: 'View', locator: { id: '' } },
+        })
+      ).toThrow();
+    });
+
+    it('rejects a locator with more than 20 params', () => {
+      const params = Object.fromEntries(
+        Array.from({ length: 21 }, (_value, index) => [`key${index}`, 'value'])
+      );
+      expect(() =>
+        notificationWriteSchema.parse({
+          ...validInput,
+          cta: { linkText: 'View', locator: { id: 'SEARCH_INFERENCE_ENDPOINTS', params } },
+        })
+      ).toThrow();
+    });
+
     it.each([
       'http://evil.com',
       'https://evil.com',
@@ -164,6 +194,33 @@ describe('notificationWriteSchema', () => {
     });
   });
 
+  it('rejects a description (title is the only body field)', () => {
+    expect(() =>
+      notificationWriteSchema.parse({ ...validInput, description: 'not supported' })
+    ).toThrow();
+  });
+
+  describe('sender', () => {
+    it('is optional', () => {
+      expect(notificationWriteSchema.parse(validInput)).not.toHaveProperty('sender');
+    });
+
+    it('accepts an id and an optional name', () => {
+      const sender = { id: 'inference.lifecycle', name: 'Inference' };
+      expect(notificationWriteSchema.parse({ ...validInput, sender }).sender).toEqual(sender);
+    });
+
+    it('rejects an empty sender id', () => {
+      expect(() => notificationWriteSchema.parse({ ...validInput, sender: { id: '' } })).toThrow();
+    });
+
+    it('rejects unknown sender fields', () => {
+      expect(() =>
+        notificationWriteSchema.parse({ ...validInput, sender: { id: 'svc', extra: true } })
+      ).toThrow();
+    });
+  });
+
   describe('targeting', () => {
     it('omits profile_uid and space_ids when the notification is a broadcast', () => {
       const parsed = notificationWriteSchema.parse(validInput);
@@ -171,18 +228,46 @@ describe('notificationWriteSchema', () => {
       expect(parsed).not.toHaveProperty('space_ids');
     });
 
-    it('accepts a target user and spaces', () => {
-      const targeted = { ...validInput, profile_uid: 'u_abc123', space_ids: ['default', 'ops'] };
+    it('accepts "*" alone and rejects it mixed with named spaces', () => {
+      expect(notificationWriteSchema.parse({ ...validInput, space_ids: ['*'] }).space_ids).toEqual([
+        '*',
+      ]);
+      expect(() =>
+        notificationWriteSchema.parse({ ...validInput, space_ids: ['*', 'ops'] })
+      ).toThrow();
+    });
+
+    it('accepts recipients and spaces', () => {
+      const targeted = {
+        ...validInput,
+        profile_uid: ['u_abc123'],
+        space_ids: ['default', 'ops'],
+      };
       expect(notificationWriteSchema.parse(targeted)).toEqual(targeted);
     });
 
-    it('rejects an empty profile_uid', () => {
-      expect(() => notificationWriteSchema.parse({ ...validInput, profile_uid: '' })).toThrow();
+    it('accepts several recipients', () => {
+      const input = { ...validInput, profile_uid: ['u_a', 'u_b'] };
+      expect(notificationWriteSchema.parse(input).profile_uid).toEqual(['u_a', 'u_b']);
     });
 
-    it('rejects a profile_uid longer than 256 characters', () => {
+    it('rejects a string, an empty array, an empty uid, and more than 100 recipients', () => {
       expect(() =>
-        notificationWriteSchema.parse({ ...validInput, profile_uid: 'x'.repeat(257) })
+        notificationWriteSchema.parse({ ...validInput, profile_uid: 'u_abc' })
+      ).toThrow();
+      expect(() => notificationWriteSchema.parse({ ...validInput, profile_uid: [] })).toThrow();
+      expect(() => notificationWriteSchema.parse({ ...validInput, profile_uid: [''] })).toThrow();
+      expect(() =>
+        notificationWriteSchema.parse({
+          ...validInput,
+          profile_uid: Array.from({ length: 101 }, (_, i) => `u_${i}`),
+        })
+      ).toThrow();
+    });
+
+    it('rejects a profile uid longer than 256 characters', () => {
+      expect(() =>
+        notificationWriteSchema.parse({ ...validInput, profile_uid: ['x'.repeat(257)] })
       ).toThrow();
     });
 
