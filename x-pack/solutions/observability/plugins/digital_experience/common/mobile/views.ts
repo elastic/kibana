@@ -16,6 +16,7 @@ import type {
   MobileViewUsage,
 } from '../types/mobile';
 import { isCrashEvent, mobilePanelCrashedQuery } from './crash_rate';
+import { CRASH_TIME } from './crash_time';
 import { mobileDocuments } from './documents';
 import { RESULT_COLUMNS, mobileColumn, resultColumn } from './fields';
 import { mobilePanelQuery, withEnvironment, type MobilePanelFilters } from './filters';
@@ -124,16 +125,21 @@ export const mobileSlowestViewsQuery = (
 /**
  * Crashes per screen, from the crash-time screen the crash records carry, most crashes first. The
  * release and OS version filters match what crashed, as on the Crashes tab, which also leaves out the
- * EDOT iOS crashes sent too late.
+ * EDOT iOS crashes sent too late. Dated by when they happened, as the Crashes tab: EDOT iOS sends a
+ * crash on the next launch, so the source window reads `CRASH_DELAY_MS` past `end`.
  */
 export const mobileCrashesByViewQuery = (
   filters: MobilePanelFilters,
-  { environment, logs }: MobileViewsOptions
+  { environment, logs }: MobileViewsOptions,
+  { start, end }: { start: number; end: number }
 ): ComposerQuery => {
+  const crashTime = esql.exp(CRASH_TIME);
   const crashes = onScreens(
     mobilePanelCrashedQuery(filters, mobileDocuments({ indices: logs })),
     environment
-  ).pipe`WHERE ${isCrashEvent()}`.pipe`STATS
+  ).pipe`WHERE ${isCrashEvent()}`.pipe`WHERE ${crashTime} >= TO_DATETIME(${{
+    crashTimeStart: new Date(start).toISOString(),
+  }}) AND ${crashTime} < TO_DATETIME(${{ crashTimeEnd: new Date(end).toISOString() }})`.pipe`STATS
       ${resultColumn('crashes')} = COUNT(*)
       BY ${screen} = ${mobileColumn('screenName')}`;
   return topScreens(crashes, 'crashes');

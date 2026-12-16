@@ -32,6 +32,11 @@ const options: MobileViewsOptions = {
   traces: ['traces-generic.otel-default'],
 };
 
+const RANGE = {
+  start: Date.parse('2026-12-15T00:00:00.000Z'),
+  end: Date.parse('2026-12-16T00:00:00.000Z'),
+};
+
 // Without the backticks that quote the dotted field names
 const textOf = (query: { toRequest: () => { query: string } }): string =>
   query.toRequest().query.replace(/`/g, '');
@@ -41,7 +46,10 @@ describe('mobile views queries', () => {
     ['usage', mobileViewsByUsageQuery],
     ['errors', mobileViewsByErrorsQuery],
     ['slowest', mobileSlowestViewsQuery],
-    ['crashes', mobileCrashesByViewQuery],
+    [
+      'crashes',
+      (f: MobilePanelFilters, o: MobileViewsOptions) => mobileCrashesByViewQuery(f, o, RANGE),
+    ],
   ] as const)('filters the %s by the page filters and the environment', (_, build) => {
     const query = textOf(build(filters, options));
 
@@ -89,7 +97,7 @@ describe('mobile views queries', () => {
   });
 
   it('counts the crashes of both SDKs on the crash-time screen', () => {
-    const query = textOf(mobileCrashesByViewQuery(filters, options));
+    const query = textOf(mobileCrashesByViewQuery(filters, options, RANGE));
 
     expect(query).toContain('"app.crash"');
     expect(query).toContain('crashes = COUNT(*)');
@@ -98,6 +106,21 @@ describe('mobile views queries', () => {
     expect(query).toMatch(/WHERE crash_release IN \("2\.0\.0"\)/);
     // An EDOT iOS crash sent too late is left out, as from every other crash count
     expect(query).toContain('AND NOT COALESCE(');
+  });
+
+  it('dates the crashes by when they happened, in the range, as the Crashes tab does', () => {
+    const request = mobileCrashesByViewQuery(filters, options, RANGE).toRequest();
+
+    // An EDOT iOS crash's observed time, not when the next launch sent it
+    expect(request.query.replace(/`/g, '')).toMatch(
+      /WHERE LEAST\(@timestamp, .+\) >= TO_DATETIME\(\?crashTimeStart\) AND LEAST\(@timestamp, .+\) < TO_DATETIME\(\?crashTimeEnd\)/
+    );
+    expect(request.params).toEqual(
+      expect.arrayContaining([
+        { crashTimeStart: '2026-12-15T00:00:00.000Z' },
+        { crashTimeEnd: '2026-12-16T00:00:00.000Z' },
+      ])
+    );
   });
 });
 

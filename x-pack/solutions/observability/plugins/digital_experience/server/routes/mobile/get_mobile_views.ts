@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { ComposerQuery } from '@elastic/esql';
 import type { Logger } from '@kbn/core/server';
 import { toSources } from '../../../common/indices';
+import { CRASH_DELAY_MS } from '../../../common/mobile/crash_time';
 import {
   mobileCrashesByViewQuery,
   mobileSlowestViewsQuery,
@@ -45,15 +47,22 @@ export const getMobileViews = async ({
     traces: toSources(indices.traces),
   };
   const filter = timeFilter(start, end, undefined);
-  const tables: Array<[MobileViewsTable, string, ComposerQuery]> = [
-    ['byUsage', 'get_mobile_views_by_usage', mobileViewsByUsageQuery(filters, options)],
-    ['byErrors', 'get_mobile_views_by_errors', mobileViewsByErrorsQuery(filters, options)],
-    ['slowest', 'get_mobile_slowest_views', mobileSlowestViewsQuery(filters, options)],
-    ['crashes', 'get_mobile_crashes_by_view', mobileCrashesByViewQuery(filters, options)],
+  // An EDOT iOS crash is sent up to `CRASH_DELAY_MS` after it happened; its query keeps the range's.
+  const crashFilter = timeFilter(start, end + CRASH_DELAY_MS, undefined);
+  const tables: Array<[MobileViewsTable, string, ComposerQuery, estypes.QueryDslQueryContainer]> = [
+    ['byUsage', 'get_mobile_views_by_usage', mobileViewsByUsageQuery(filters, options), filter],
+    ['byErrors', 'get_mobile_views_by_errors', mobileViewsByErrorsQuery(filters, options), filter],
+    ['slowest', 'get_mobile_slowest_views', mobileSlowestViewsQuery(filters, options), filter],
+    [
+      'crashes',
+      'get_mobile_crashes_by_view',
+      mobileCrashesByViewQuery(filters, options, { start, end }),
+      crashFilter,
+    ],
   ];
   const settled = await Promise.allSettled(
-    tables.map(([, operationName, query]) =>
-      runEsql<MobileViewRow>(esClient, operationName, query, filter)
+    tables.map(([, operationName, query, tableFilter]) =>
+      runEsql<MobileViewRow>(esClient, operationName, query, tableFilter)
     )
   );
   const rejected = settled.filter(

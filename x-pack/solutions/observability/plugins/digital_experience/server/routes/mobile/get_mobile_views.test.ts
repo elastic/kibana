@@ -11,6 +11,7 @@ import {
 } from '../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { LOCAL_INDICES } from '../../../common/indices';
+import { CRASH_DELAY_MS } from '../../../common/mobile/crash_time';
 import { getMobileViews } from './get_mobile_views';
 
 const HOUR = 60 * 60 * 1000;
@@ -44,6 +45,17 @@ describe('getMobileViews', () => {
     ]);
 
     expect(client.esql.query).toHaveBeenCalledTimes(4);
+    // The crashes read the reports sent up to a day after the range, then keep its crashes
+    const ranges = client.esql.query.mock.calls.map(
+      ([request]) =>
+        (request.filter as { bool: { filter: Array<{ range?: unknown }> } }).bool.filter[0]
+    );
+    expect(ranges.slice(0, 3)).toEqual(
+      Array(3).fill({ range: { '@timestamp': { gte: START, lt: END, format: 'epoch_millis' } } })
+    );
+    expect(ranges[3]).toEqual({
+      range: { '@timestamp': { gte: START, lt: END + CRASH_DELAY_MS, format: 'epoch_millis' } },
+    });
     expect(response).toEqual({
       byUsage: [{ screen: 'Checkout', loads: 30, users: 4 }],
       byErrors: [{ screen: 'Checkout', errors: 3, loads: 30, errorRate: 0.1 }],
