@@ -34,6 +34,14 @@ export const TRIGGER_SCHEMA_ASSIGNEES_REMOVED_DESCRIPTION = i18n.translate(
   { defaultMessage: 'Profile UIDs of assignees removed.' }
 );
 
+export const TRIGGER_SCHEMA_VERSION_CONFLICTS_DESCRIPTION = i18n.translate(
+  'xpack.securitySolution.workflows.triggers.schema.versionConflicts',
+  {
+    defaultMessage:
+      'Number of alerts that Elasticsearch did not update because the alert version changed. Elasticsearch counts a conflict only when the request sets `conflicts` to `proceed`. If this number is more than 0, the list of alert IDs can include an alert that did not change.',
+  }
+);
+
 export const TRIGGER_SCHEMA_PREVIOUS_STATUS_ID_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.workflows.triggers.schema.previousStatusId',
   { defaultMessage: 'ID of the alert or attack this previous status entry refers to.' }
@@ -54,14 +62,6 @@ export const ALERT_STATUS_CHANGED_SCHEMA_PREVIOUS_STATUSES_DESCRIPTION = i18n.tr
 export const ALERT_STATUS_CHANGED_SCHEMA_TRUNCATED_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.workflows.triggers.alertStatusChanged.schema.truncated',
   { defaultMessage: 'True if the number of affected alerts exceeded the capture limit.' }
-);
-
-export const ALERT_STATUS_CHANGED_SCHEMA_VERSION_CONFLICTS_DESCRIPTION = i18n.translate(
-  'xpack.securitySolution.workflows.triggers.alertStatusChanged.schema.versionConflicts',
-  {
-    defaultMessage:
-      'Number of alerts that Elasticsearch did not update because the alert version changed. Elasticsearch counts a conflict only when the request sets `conflicts` to `proceed`. If this number is more than 0, the list of alert IDs can include an alert that did not change.',
-  }
 );
 
 // Alert tags changed
@@ -91,14 +91,6 @@ export const ALERT_ASSIGNEES_CHANGED_SCHEMA_TRUNCATED_DESCRIPTION = i18n.transla
   {
     defaultMessage:
       'True if any payload field was capped: the number of affected alerts exceeded the capture limit, the number of assignees in the request exceeded the per-operation limit, or an assignee UID exceeded the maximum allowed length.',
-  }
-);
-
-export const ALERT_ASSIGNEES_CHANGED_SCHEMA_VERSION_CONFLICTS_DESCRIPTION = i18n.translate(
-  'xpack.securitySolution.workflows.triggers.alertAssigneesChanged.schema.versionConflicts',
-  {
-    defaultMessage:
-      'Number of alerts that Elasticsearch did not update because the alert version changed. Elasticsearch counts a conflict only when the request sets `conflicts` to `proceed`. If this number is more than 0, the list of alert IDs can include an alert that did not change.',
   }
 );
 
