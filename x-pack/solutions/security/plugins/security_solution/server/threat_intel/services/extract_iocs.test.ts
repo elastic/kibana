@@ -1406,6 +1406,36 @@ describe('classifySectionSpans', () => {
       { start: 0, end: text.length, kind: 'references' },
     ]);
   });
+
+  // The heading pattern as written, so a change to it that the line screen does not follow fails here.
+  test.each([
+    '##  ',
+    '##\t',
+    '## x',
+    '##  x',
+    '## x\r',
+    '## x\ry',
+    '##  \r',
+    '##  \rx',
+    '## x\u2028',
+    '## x\u2029y',
+    '##\u2028',
+    '## \r\r',
+    '##x',
+    '# x',
+    ' ## x',
+    '###  x',
+  ])(
+    'a line that starts a section above it exactly when the heading pattern matches: %j',
+    (line) => {
+      const above = '## References\nhttps://elastic.co\n';
+      const [span] = classifySectionSpans(`${above}${line}\nevil.com`);
+      const endsSection = /^##[ \t]+(.+?)\r?$/.test(line);
+      expect(span.end).toBe(
+        endsSection ? above.length : above.length + line.length + 1 + 'evil.com'.length
+      );
+    }
+  );
 });
 
 // ── Real vendor header classification (header-normalizer validation) ────────────
