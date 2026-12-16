@@ -45,14 +45,14 @@ export const createHttpReader = ({
   };
 
   return async (url, { signal } = {}) => {
-    const deadline = timeoutSignal(timeoutMs);
     // Follows the caller's signal and the deadline. AbortSignal.any is not in every runtime,
     // such as the jsdom environment of Jest tests.
     const controller = new AbortController();
     const abort = () => controller.abort();
-    signal?.addEventListener('abort', abort, { once: true });
-    deadline.addEventListener('abort', abort, { once: true });
+    const deadline = timeoutSignal(timeoutMs);
     try {
+      signal?.addEventListener('abort', abort, { once: true });
+      deadline.addEventListener('abort', abort, { once: true });
       if (signal?.aborted || deadline.aborted) {
         abort();
       }
