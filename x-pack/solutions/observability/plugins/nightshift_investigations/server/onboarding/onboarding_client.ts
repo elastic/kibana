@@ -33,6 +33,7 @@ import { installInvestigationAgent } from '../lib/install_investigation_agent';
 import { OnboardingUnavailableError } from './errors';
 import {
   createLocalElasticsearchConnector,
+  LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID,
   resolveLocalElasticsearchUrl,
 } from './local_elasticsearch_connector';
 import { parseSuggestions } from './parse_suggestions';
@@ -272,37 +273,29 @@ export const createOnboardingClient = ({
         if (!actions || !elasticsearch) {
           throw new OnboardingUnavailableError(getConnectorsUnavailableMessage());
         }
-        const url = resolveLocalElasticsearchUrl({ cloud, elasticsearch, esHosts });
+        const registry = await agentBuilder.agents.getRegistry({ request });
+        const agent = await registry.get(NIGHTSHIFT_INVESTIGATION_AGENT_ID);
+        const currentConnectorIds = agent.configuration.connector_ids ?? [];
         const actionsClient = await actions.getActionsClientWithRequest(request);
+        const connectors = await actionsClient.getAll({ includeSystemActions: false });
+        const hasElasticsearchConnector = connectors.some(
+          ({ id, actionTypeId }) =>
+            actionTypeId === LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID &&
+            currentConnectorIds.includes(id)
+        );
+        if (hasElasticsearchConnector) return { agent_installed: true };
+
         const connectorId = await createLocalElasticsearchConnector({
           esClient: elasticsearch.client.asScoped(request).asCurrentUser,
           actionsClient,
           spaceId,
-          url,
+          url: resolveLocalElasticsearchUrl({ cloud, elasticsearch, esHosts }),
           logger,
         });
-        try {
-          const registry = await agentBuilder.agents.getRegistry({ request });
-          const agent = await registry.get(NIGHTSHIFT_INVESTIGATION_AGENT_ID);
-          const currentConnectorIds = agent.configuration.connector_ids ?? [];
-          if (!currentConnectorIds.includes(connectorId)) {
-            await registry.update(NIGHTSHIFT_INVESTIGATION_AGENT_ID, {
-              configuration: { connector_ids: [...currentConnectorIds, connectorId] },
-            });
-          }
-        } catch (error) {
-          // A connector nothing uses would keep its key alive; deleting it invalidates the key
-          // through the connector lifecycle listener.
-          try {
-            await actionsClient.delete({ id: connectorId });
-          } catch (deleteError) {
-            logger.warn(
-              `Could not delete unattached local Elasticsearch connector "${connectorId}": ${
-                (deleteError as Error).message
-              }`
-            );
-          }
-          throw error;
+        if (!currentConnectorIds.includes(connectorId)) {
+          await registry.update(NIGHTSHIFT_INVESTIGATION_AGENT_ID, {
+            configuration: { connector_ids: [...currentConnectorIds, connectorId] },
+          });
         }
         logger.info(
           `Added local Elasticsearch connector "${connectorId}" to the investigation agent in space "${spaceId}"`

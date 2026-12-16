@@ -29,6 +29,7 @@ const setup = ({
   workflow = { id: NIGHTSHIFT_ONBOARDING_SUGGESTIONS_WORKFLOW_ID, definition: {} },
   agentInstalled = true,
   agentConnectorIds = [],
+  connectors = [],
   withAgentBuilder = true,
   withExecutionService = true,
   agentExecutions = [],
@@ -43,6 +44,8 @@ const setup = ({
   agentInstalled?: boolean;
   /** The agent's connector list as read back after `ensure`. */
   agentConnectorIds?: string[];
+  /** The connectors the actions client lists. */
+  connectors?: Array<{ id: string; actionTypeId: string }>;
   withAgentBuilder?: boolean;
   /** Whether Agent Builder exposes its execution service. */
   withExecutionService?: boolean;
@@ -77,6 +80,7 @@ const setup = ({
   const agentAvailability = { kind: 'always' } as never;
   const actionsClient = actionsClientMock.create();
   actionsClient.create.mockResolvedValue({ id: 'local-es' } as never);
+  actionsClient.getAll.mockResolvedValue(connectors as never);
   const actions = {
     getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClient),
   } as unknown as ActionsPluginStart;
@@ -184,23 +188,24 @@ describe('createOnboardingClient', () => {
     });
   });
 
-  it('still enables, and deletes the unattached connector, when it cannot be added to the agent', async () => {
-    const { client, registry, actionsClient, logger, request } = setup({ agentConnectorIds: [] });
-    registry.update.mockRejectedValue(new Error('forbidden'));
+  it('does not create another connector when the agent already has an Elasticsearch one', async () => {
+    const { client, registry, actionsClient, esClient, request } = setup({
+      agentConnectorIds: ['local-es'],
+      connectors: [{ id: 'local-es', actionTypeId: '.elasticsearch' }],
+    });
 
     expect(await client.enable(request)).toEqual({ agent_installed: true });
-    // Deleting the connector invalidates its key through the connector lifecycle listener.
-    expect(actionsClient.delete).toHaveBeenCalledWith({ id: 'local-es' });
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('forbidden'));
+    expect(esClient.security.createApiKey).not.toHaveBeenCalled();
+    expect(actionsClient.create).not.toHaveBeenCalled();
+    expect(registry.update).not.toHaveBeenCalled();
   });
 
-  it('still enables when the unattached connector cannot be deleted either', async () => {
+  it('still enables, and keeps the connector, when it cannot be added to the agent', async () => {
     const { client, registry, actionsClient, logger, request } = setup({ agentConnectorIds: [] });
     registry.update.mockRejectedValue(new Error('forbidden'));
-    actionsClient.delete.mockRejectedValue(new Error('gone'));
 
     expect(await client.enable(request)).toEqual({ agent_installed: true });
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('gone'));
+    expect(actionsClient.delete).not.toHaveBeenCalled();
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('forbidden'));
   });
 

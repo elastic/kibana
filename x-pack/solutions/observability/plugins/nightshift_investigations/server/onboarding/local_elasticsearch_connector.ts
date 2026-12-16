@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { badRequest, forbidden } from '@hapi/boom';
-import { v4 as uuidv4, validate as isUuid } from 'uuid';
+import { badRequest, forbidden, isBoom } from '@hapi/boom';
+import { v5 as uuidv5, validate as isUuid } from 'uuid';
 import type { ActionsClient, ConnectorLifecycleListener } from '@kbn/actions-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import { connectorsSpecs } from '@kbn/connector-specs';
@@ -18,8 +18,12 @@ import {
   getLocalConnectorApiKeyFailedMessage,
 } from '../routes/error_messages';
 
-const LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID = connectorsSpecs.Elasticsearch.metadata.id;
+export const LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID = connectorsSpecs.Elasticsearch.metadata.id;
 const LOCAL_ELASTICSEARCH_CONNECTOR_NAME = 'Local Elasticsearch';
+const LOCAL_ELASTICSEARCH_CONNECTOR_ID_NAMESPACE = '926350c9-c8ca-43dd-8719-df00952b0f75';
+
+export const getLocalElasticsearchConnectorId = (spaceId: string): string =>
+  uuidv5(spaceId, LOCAL_ELASTICSEARCH_CONNECTOR_ID_NAMESPACE);
 
 const LOCAL_ELASTICSEARCH_API_KEY_ROLE_DESCRIPTORS = {
   nightshift_local_read: {
@@ -133,8 +137,7 @@ export const createLocalElasticsearchConnector = async ({
   url: string;
   logger: Logger;
 }): Promise<string> => {
-  // The id is chosen up front so the API key can be named after the connector.
-  const connectorId = uuidv4();
+  const connectorId = getLocalElasticsearchConnectorId(spaceId);
   const apiKey = await createReadOnlyApiKey(esClient, spaceId, connectorId);
   try {
     const connector = await actionsClient.create({
@@ -155,6 +158,7 @@ export const createLocalElasticsearchConnector = async ({
         `Could not invalidate API key "${apiKey.id}": ${(invalidateError as Error).message}`
       );
     }
+    if (isBoom(error, 409)) return connectorId;
     throw error;
   }
 };
