@@ -21,24 +21,44 @@ const INLINE_ESQL_PATTERN =
 // Only spans that open with a source command are queries; other spans (`host.name`) are
 // field names and must stay part of the surrounding query text.
 const INLINE_QUERY_SPAN_PATTERN = /`((?:FROM|TS|METRICS)\b[^`\n]*)`/g;
-const MAX_QUERY_LENGTH = 10_000;
-// A dot that starts a name (not `host.name` or `1.5`): used when the parser cannot read the query.
+const MAX_QUERY_LENGTH = 2000;
+// The parser is superlinear on long operator runs and deep nesting (seconds, or a stack
+// overflow), so such inputs are skipped before parsing: 50+ chained operators or NOTs, 25+
+// consecutive opening parens, or over 300 operator characters in total.
+const PARSER_HAZARD_PATTERN = /(?:[-+*/]\s*){50,}|(?:\bNOT\s+){50,}|(?:\(\s*){25,}/i;
+const MAX_OPERATOR_CHARS = 300;
+// A dot that starts a name (not `host.name` or `1.5`): used when the parser finds no source.
 const DOT_NAME_PATTERN = /(?:^|[^\w])\.[A-Za-z_*-]/;
+
+const isHiddenSource = (name: string): boolean =>
+  name
+    .replace(/^("""|"|`)([\s\S]*)\1$/, '$2')
+    .split(',')
+    .some((piece) => {
+      const source = piece
+        .trim()
+        .replace(/::.*$/, '')
+        .replace(/^[^:]*:/, '');
+      return source.startsWith('.') || source.startsWith('<');
+    });
 
 // The client may be the internal user, so queries that read system/hidden indices are not
 // run, as index-resolves does. Sources come from the ES|QL parser (subqueries, FORK and
-// LOOKUP JOIN included); a query it cannot parse is still sent, unless it mentions any
-// dot-prefixed name, so a source can never hide behind a syntax error.
+// LOOKUP JOIN included). On a syntax error the partial tree decides when it holds sources;
+// otherwise any dot-prefixed name skips the query, so a source cannot hide behind an error.
+// Anything the parser cannot handle safely (size, hazards, exceptions) is skipped.
 const needsSkipForSources = (query: string): boolean => {
-  if (query.length > MAX_QUERY_LENGTH) return true;
-  const { root, errors } = Parser.parse(query);
-  if (errors.length > 0) return DOT_NAME_PATTERN.test(query);
-  const sources: string[] = [];
-  Walker.walk(root, { visitSource: (node) => sources.push(node.name) });
-  return sources.some((name) => {
-    const source = name.replace(/::.*$/, '').replace(/^[^:]*:/, '');
-    return source.startsWith('.') || source.startsWith('<');
-  });
+  if (query.length > MAX_QUERY_LENGTH || PARSER_HAZARD_PATTERN.test(query)) return true;
+  if ((query.match(/[-+*/]/g)?.length ?? 0) > MAX_OPERATOR_CHARS) return true;
+  try {
+    const { root, errors } = Parser.parse(query);
+    const sources: string[] = [];
+    Walker.walk(root, { visitSource: (node) => sources.push(node.name) });
+    if (errors.length > 0 && sources.length === 0) return DOT_NAME_PATTERN.test(query);
+    return sources.some(isHiddenSource);
+  } catch {
+    return true;
+  }
 };
 
 const extractEsqlQueries = (content: string): string[] => {

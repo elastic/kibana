@@ -390,4 +390,83 @@ describe('esql-compile', () => {
     });
     expect(Date.now() - start).toBeLessThan(1000);
   });
+
+  it.each(['FROM "logs-*,.kibana"', 'FROM `.kibana`', 'FROM "logs-*", ".kibana"'])(
+    'skips the quoted hidden source in %j',
+    async (from) => {
+      const { esClient, requestMock } = createEsClient();
+      await esqlCompileEvaluator.evaluate({
+        trace: { traceId, esClient },
+        round: round('```esql\n' + from + ' | LIMIT 1\n```'),
+        log,
+      });
+      expect(requestMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it('sends a quoted comma list of visible sources', async () => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\nFROM "logs-*,metrics-*" | LIMIT 1\n```'),
+      log,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['9.8k chained additions', 'FROM logs-* | EVAL x = ' + '1+'.repeat(4900) + '1'],
+    ['1k unary minus run', 'FROM logs-* | EVAL x = ' + '-'.repeat(1000) + '1'],
+    ['3k unary minus run', 'FROM logs-* | EVAL x = ' + '-'.repeat(3000) + '1'],
+    ['deep parens', 'FROM logs-* | WHERE ' + '('.repeat(500) + 'x' + ')'.repeat(500)],
+    ['many NOTs', 'FROM logs-* | WHERE ' + 'NOT '.repeat(100) + 'x'],
+    ['300+ operators under the cap', 'FROM logs-* | EVAL x = ' + '1+'.repeat(400) + '1'],
+  ])('skips %s quickly without throwing', async (_label, query) => {
+    const { esClient, requestMock } = createEsClient();
+    const start = Date.now();
+    const result = await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\n' + query + '\n```'),
+      log,
+    });
+    expect(Date.now() - start).toBeLessThan(200);
+    expect(requestMock).not.toHaveBeenCalled();
+    expect(result.scores).toEqual([]);
+  });
+
+  it('still sends a realistic ~1.5k-char query with a long WHERE', async () => {
+    const clauses = Array.from({ length: 40 }, (_, i) => `host.name == "web${i}.example.com"`);
+    const query = `FROM logs-endpoint.events.process-*\n| WHERE ${clauses.join(
+      ' OR '
+    )}\n| LIMIT 10`;
+    expect(query.length).toBeGreaterThan(1300);
+    expect(query.length).toBeLessThan(2000);
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\n' + query + '\n```'),
+      log,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a broken query whose partial tree shows only visible sources', async () => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\nFROM logs-* | WHERE file.extension == ".exe" |\n```'),
+      log,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips a broken query that reads a hidden source', async () => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\nFROM .kibana | WHERE\n```'),
+      log,
+    });
+    expect(requestMock).not.toHaveBeenCalled();
+  });
 });
