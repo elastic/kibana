@@ -6,9 +6,13 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { DynamicMetricAgg, DynamicMetricUnit } from '@kbn/entity-store/common';
+import type {
+  DefinitionCategory,
+  DynamicMetricAgg,
+  DynamicMetricUnit,
+} from '@kbn/entity-store/common';
 
-export type { DynamicMetricAgg, DynamicMetricUnit };
+export type { DefinitionCategory, DynamicMetricAgg, DynamicMetricUnit };
 
 /** The most rows one list request may ask for, and the route's default `limit`. */
 export const MAX_LIST_LIMIT = 9_999;
@@ -107,6 +111,8 @@ export interface InventoryType {
    * it is empty.
    */
   defaultColumns?: string[];
+  /** The definition's `dynamic.category`, the family the type is grouped under; absent when it declares none. */
+  category?: DefinitionCategory;
 }
 
 export interface GetTypesResponse {
@@ -196,10 +202,10 @@ export interface AlertCountsError {
 /** The active alerts of the entities of a type, counted by one query over the alert indices. */
 export interface AlertCounts {
   /**
-   * Entity id to the number of active classic alerts whose grouping fields reproduce the entity's
-   * identity. An entity with none is absent, and one whose alerts group by other fields than its
-   * identity is undercounted. Counts above the `COUNT_DISTINCT` precision threshold (3000) are
-   * approximate.
+   * Entity id to the number of active alerts of one alert system (classic or alerting v2) whose
+   * grouping fields reproduce the entity's identity. An entity with none is absent, and one whose
+   * alerts group by other fields than its identity is undercounted. Classic counts above the
+   * `COUNT_DISTINCT` precision threshold (3000) are approximate; alerting v2 counts are exact.
    */
   byEntityId: Record<string, number>;
   /**
@@ -209,7 +215,11 @@ export interface AlertCounts {
    * seen the window end. An entity with none is absent.
    */
   inMaintenanceByEntityId: Record<string, number>;
-  /** The query sent, or null when none could be built; see `errors` for why. */
+  /**
+   * The query sent, or null when none was sent: it could not be built (see `errors` for why), or
+   * there was nothing to count, as when an alerting v2 space has no rule that groups by an identity
+   * field. Then `errors` is empty.
+   */
   query: ListQueryDiagnostic | null;
   /** Why counts are missing or incomplete, kept apart from the `error` of the list queries, which are about rows. */
   errors: AlertCountsError[];
@@ -268,6 +278,12 @@ export interface ListResponse {
   unsupportedMetrics: UnsupportedMetric[];
   /** Present only when the request set `includeAlertCounts`; covers the returned rows only. */
   alertCounts?: AlertCounts;
+  /**
+   * Present with `alertCounts`: the same count for the active alerts of alerting v2 rules. The two
+   * systems are counted apart because they fail and change independently, and an alert id is only
+   * unique within its own system, so a caller adds them to get a total.
+   */
+  alertCountsV2?: AlertCounts;
 }
 
 /** The body the inventory sends to Elasticsearch's `POST /_query` for one query. */
