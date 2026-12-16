@@ -66,9 +66,9 @@ export interface UseFormattedValueTelemetryParams {
    */
   tabId: FlyoutTabId;
   /**
-   * Whether the value can be rendered with the format
+   * Why the value can't be rendered with the format, undefined when it can
    */
-  isValid: boolean;
+  invalidReason: FlyoutFormattedFieldFallbackReason | undefined;
 }
 
 export interface FormattedValueTelemetry {
@@ -86,7 +86,7 @@ export const useFormattedValueTelemetry = ({
   format,
   hit,
   tabId,
-  isValid,
+  invalidReason,
 }: UseFormattedValueTelemetryParams): FormattedValueTelemetry => {
   const { telemetry } = useKibana().services;
   const formatId = getFormatId(format);
@@ -114,15 +114,10 @@ export const useFormattedValueTelemetry = ({
   );
 
   useEffect(() => {
-    if (isValid) {
-      return;
+    if (invalidReason) {
+      reportFallback(invalidReason);
     }
-    reportFallback(
-      format.kind === 'blocked'
-        ? FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.BLOCKED_FORMATTER
-        : FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.INVALID_VALUE
-    );
-  }, [format.kind, isValid, reportFallback]);
+  }, [invalidReason, reportFallback]);
 
   const onRendered = useCallback(
     () =>
@@ -143,12 +138,12 @@ export const useFormattedValueTelemetry = ({
   );
 
   const onImageLoadError = useCallback(
-    () => reportFallback(FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.INVALID_VALUE),
+    () => reportFallback(FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.IMAGE_DECODE_ERROR),
     [reportFallback]
   );
 
   // URL formatter links have no click handler, so clicks on links inside the value are caught here.
-  // Reruns with isValid because the container only mounts for valid values.
+  // Reruns with invalidReason because the container only mounts for valid values.
   const linkContainerRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const container = linkContainerRef.current;
@@ -167,7 +162,7 @@ export const useFormattedValueTelemetry = ({
     };
     container.addEventListener('click', onClick);
     return () => container.removeEventListener('click', onClick);
-  }, [isValid, tabId, telemetry, telemetryFieldName]);
+  }, [invalidReason, tabId, telemetry, telemetryFieldName]);
 
   return { onRendered, onRenderError, onImageLoadError, linkContainerRef };
 };

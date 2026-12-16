@@ -13,6 +13,7 @@ describe('getTelemetryFieldName', () => {
     'kibana.alert.rule.name',
     'kibana.alert.risk_score',
     'kibana.alert.ancestors.id',
+    'kibana.alert.rule.threat.tactic.name',
   ])('should return %s for a schema field', (fieldName) => {
     expect(getTelemetryFieldName(fieldName)).toBe(fieldName);
   });

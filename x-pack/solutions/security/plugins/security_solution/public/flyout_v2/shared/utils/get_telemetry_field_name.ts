@@ -6,7 +6,7 @@
  */
 
 import { alertFieldMap, legacyAlertFieldMap } from '@kbn/alerts-as-data-utils';
-import { alertsFieldMap } from '../../../../common/field_maps';
+import { alertsFieldMap, rulesFieldMap } from '../../../../common/field_maps';
 import { getEcsField } from '../components/table_field_name_cell';
 
 export const CUSTOM_FIELD_NAME = 'custom';
@@ -15,6 +15,7 @@ const ALERT_FIELD_MAPS: ReadonlyArray<Readonly<Record<string, unknown>>> = [
   alertFieldMap,
   legacyAlertFieldMap,
   alertsFieldMap,
+  rulesFieldMap,
 ];
 
 const isAlertSchemaField = (fieldName: string): boolean =>

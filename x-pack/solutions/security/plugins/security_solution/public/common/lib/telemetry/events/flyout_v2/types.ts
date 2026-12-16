@@ -270,6 +270,10 @@ export type FlyoutActionType = (typeof FLYOUT_ACTION)[keyof typeof FLYOUT_ACTION
 export const FLYOUT_FORMATTED_FIELD_FALLBACK_REASON = {
   BLOCKED_FORMATTER: 'blocked_formatter',
   INVALID_VALUE: 'invalid_value',
+  INVALID_URL: 'invalid_url',
+  MALFORMED_BASE64: 'malformed_base64',
+  IMAGE_TOO_LARGE: 'image_too_large',
+  IMAGE_DECODE_ERROR: 'image_decode_error',
   RENDER_ERROR: 'render_error',
 } as const;
 export type FlyoutFormattedFieldFallbackReason =

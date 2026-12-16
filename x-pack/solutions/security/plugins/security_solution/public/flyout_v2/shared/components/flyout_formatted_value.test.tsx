@@ -216,22 +216,22 @@ describe('FlyoutFormattedValue', () => {
       expect(mockedTelemetry.reportEvent).toHaveBeenCalledTimes(1);
       expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
         FlyoutV2EventTypes.FormattedFieldFallback,
-        { ...eventBase, formatId: 'image', reason: 'invalid_value' }
+        { ...eventBase, formatId: 'image', reason: 'image_decode_error' }
       );
     });
 
     it.each([
-      ['not base64', 'not base64!'],
-      ['too large', 'A'.repeat(MAX_IMAGE_BASE64_LENGTH + 1)],
-      ['not a string', 123],
-    ])('should render the fallback when the value is %s', (_, value) => {
+      ['not base64', 'not base64!', 'malformed_base64'],
+      ['too large', 'A'.repeat(MAX_IMAGE_BASE64_LENGTH + 1), 'image_too_large'],
+      ['not a string', 123, 'malformed_base64'],
+    ])('should render the fallback when the value is %s', (_, value, reason) => {
       renderValue(imageFormat, value);
 
       expect(screen.queryByTestId(FLYOUT_FORMATTED_IMAGE_TEST_ID)).not.toBeInTheDocument();
       expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
       expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
         FlyoutV2EventTypes.FormattedFieldFallback,
-        { ...eventBase, formatId: 'image', reason: 'invalid_value' }
+        { ...eventBase, formatId: 'image', reason }
       );
     });
   });
@@ -262,7 +262,7 @@ describe('FlyoutFormattedValue', () => {
     const scriptUrl = ['javascript', 'alert(1)'].join(':');
 
     it.each([scriptUrl, 'data:text/html,hi', 'not a url', ''])(
-      'should render the fallback and report an invalid value for %s',
+      'should render the fallback and report an invalid url for %s',
       (value) => {
         renderValue(trustedLinkFormat, value, 'event.url');
 
@@ -270,7 +270,7 @@ describe('FlyoutFormattedValue', () => {
         expect(screen.getByTestId(FALLBACK_TEST_ID)).toBeInTheDocument();
         expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
           FlyoutV2EventTypes.FormattedFieldFallback,
-          { ...eventBase, fieldName: 'event.url', formatId: 'url', reason: 'invalid_value' }
+          { ...eventBase, fieldName: 'event.url', formatId: 'url', reason: 'invalid_url' }
         );
       }
     );

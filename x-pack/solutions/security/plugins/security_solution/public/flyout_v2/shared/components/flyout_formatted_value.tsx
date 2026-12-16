@@ -11,7 +11,11 @@ import { EuiImage, EuiLink } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import type { DataView } from '@kbn/data-views-plugin/public';
-import type { FlyoutTabId } from '../../../common/lib/telemetry';
+import {
+  FLYOUT_FORMATTED_FIELD_FALLBACK_REASON,
+  type FlyoutFormattedFieldFallbackReason,
+  type FlyoutTabId,
+} from '../../../common/lib/telemetry';
 import { isUrlInvalid } from '../../../common/utils/validators';
 import type { FlyoutFieldFormat } from '../utils/get_flyout_field_format';
 import { useFormattedValueTelemetry } from '../hooks/use_formatted_value_telemetry';
@@ -69,22 +73,33 @@ export interface FlyoutFormattedValueProps {
   fallback: ReactNode;
 }
 
-const isValidTrustedLink = (value: unknown): value is string =>
-  typeof value === 'string' && value !== '' && !isUrlInvalid(value);
+const getImageInvalidReason = (value: unknown): FlyoutFormattedFieldFallbackReason | undefined => {
+  if (typeof value !== 'string') {
+    return FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.MALFORMED_BASE64;
+  }
+  if (value.length > MAX_IMAGE_BASE64_LENGTH) {
+    return FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.IMAGE_TOO_LARGE;
+  }
+  return BASE64_REGEX.test(value)
+    ? undefined
+    : FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.MALFORMED_BASE64;
+};
 
-const isValidImage = (value: unknown): value is string =>
-  typeof value === 'string' && value.length <= MAX_IMAGE_BASE64_LENGTH && BASE64_REGEX.test(value);
-
-const isValidValue = (format: FlyoutFieldFormat, value: unknown): boolean => {
+const getInvalidReason = (
+  format: FlyoutFieldFormat,
+  value: unknown
+): FlyoutFormattedFieldFallbackReason | undefined => {
   switch (format.kind) {
     case 'trustedLink':
-      return isValidTrustedLink(value);
+      return typeof value === 'string' && value !== '' && !isUrlInvalid(value)
+        ? undefined
+        : FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.INVALID_URL;
     case 'image':
-      return isValidImage(value);
+      return getImageInvalidReason(value);
     case 'blocked':
-      return false;
+      return FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.BLOCKED_FORMATTER;
     default:
-      return value != null;
+      return value != null ? undefined : FLYOUT_FORMATTED_FIELD_FALLBACK_REASON.INVALID_VALUE;
   }
 };
 
@@ -219,11 +234,11 @@ const FormattedContent = ({
  */
 export const FlyoutFormattedValue = memo(
   ({ fieldName, format, value, hit, dataView, tabId, fallback }: FlyoutFormattedValueProps) => {
-    const isValid = isValidValue(format, value);
+    const invalidReason = getInvalidReason(format, value);
     const { onRendered, onRenderError, onImageLoadError, linkContainerRef } =
-      useFormattedValueTelemetry({ fieldName, format, hit, tabId, isValid });
+      useFormattedValueTelemetry({ fieldName, format, hit, tabId, invalidReason });
 
-    if (!isValid) {
+    if (invalidReason) {
       return <>{fallback}</>;
     }
 
