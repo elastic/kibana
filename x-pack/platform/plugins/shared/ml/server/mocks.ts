@@ -22,6 +22,7 @@ const createSetupContract = () =>
     resultsServiceProvider: createResultsServiceProviderMock(),
     alertingServiceProvider: createAlertingServiceProviderMock(),
     trainedModelsProvider: createTrainedModelsProviderMock(),
+    getElserModel: jest.fn().mockResolvedValue({ model_id: '.elser_model_2' }),
   }) as unknown as jest.Mocked<MlPluginSetup>;
 
 const createStartContract = () => jest.fn();

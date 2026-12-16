@@ -5,8 +5,26 @@
  * 2.0.
  */
 
+import { mobileSessionsIndexMappings } from './mobile_sessions_index';
 import { toMobileSessionDocuments } from './mobile_summary_documents';
 import { attributeColumn } from './summary_queries';
+
+interface MappingNode {
+  type?: string;
+  properties?: Record<string, MappingNode>;
+}
+
+const documentPaths = (value: object, prefix = ''): string[] =>
+  Object.entries(value).flatMap(([name, field]) =>
+    field !== null && typeof field === 'object' && !Array.isArray(field)
+      ? documentPaths(field, `${prefix}${name}.`)
+      : [`${prefix}${name}`]
+  );
+
+const mappedPaths = (properties: Record<string, MappingNode>, prefix = ''): string[] =>
+  Object.entries(properties).flatMap(([name, mapping]) =>
+    mapping.properties ? mappedPaths(mapping.properties, `${prefix}${name}.`) : [`${prefix}${name}`]
+  );
 
 const row = {
   service: 'shop-ios',
@@ -28,6 +46,9 @@ const row = {
   tap_count: 12,
   http_request_count: 9,
   http_failed_request_count: 2,
+  // Two timed requests, each once, as the request duration query sums them.
+  http_request_duration_sum_ms: 1800,
+  http_request_duration_count: 2,
   [attributeColumn('environment')]: 'production',
   [attributeColumn('user')]: 'ana@example.com',
   [attributeColumn('appVersion')]: '2.3.0',
@@ -66,6 +87,7 @@ describe('toMobileSessionDocuments', () => {
         tap_count: 12,
         http_request_count: 9,
         http_failed_request_count: 2,
+        http_request_duration: { sum_ms: 1800, count: 2 },
         platform: 'ios',
         environment: 'production',
         user: { key: 'ana@example.com' },
@@ -88,6 +110,30 @@ describe('toMobileSessionDocuments', () => {
     ]);
   });
 
+  it('maps every field of the summary, and maps the request duration as app starts are', () => {
+    const [document] = toMobileSessionDocuments([row]);
+    const { properties } = mobileSessionsIndexMappings;
+
+    // `kibana_url` is set when the summary is written, not built from a row.
+    expect([...documentPaths(document), 'kibana_url'].sort()).toEqual(
+      mappedPaths(properties).sort()
+    );
+    expect(properties.http_request_duration.properties).toEqual({
+      sum_ms: { type: 'double' },
+      count: { type: 'long' },
+    });
+  });
+
+  it('takes the request duration as the request duration query summed it', () => {
+    // 10 ms once and 1,000 ms stored twice by a retried export: each request counts once.
+    const [document] = toMobileSessionDocuments([
+      { ...row, http_request_duration_sum_ms: 1010, http_request_duration_count: 2 },
+    ]);
+
+    expect(document.http_request_duration).toEqual({ sum_ms: 1010, count: 2 });
+    expect(document.http_request_duration.sum_ms / document.http_request_duration.count).toBe(505);
+  });
+
   it('defaults missing counts and attributes', () => {
     const [document] = toMobileSessionDocuments([
       {
@@ -108,6 +154,7 @@ describe('toMobileSessionDocuments', () => {
         hang_thresholds_ms: [],
         app_start: { cold: { sum_ms: 0, count: 0 }, warm: { sum_ms: 0, count: 0 } },
         tap_count: 0,
+        http_request_duration: { sum_ms: 0, count: 0 },
         platform: null,
         environment: null,
         app: { version: null, build_id: null, installation_id: null },
