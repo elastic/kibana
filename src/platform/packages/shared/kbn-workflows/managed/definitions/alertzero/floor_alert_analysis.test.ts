@@ -194,6 +194,14 @@ describe('ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW yaml', () => {
     expect(unscoped.map(({ name, with: { path } }) => `${name}: ${path}`)).toEqual([]);
   });
 
+  it('caps the ES|QL columns of an alert shown in the prompt at 25 columns, 500 characters a value and 4,000 in all', () => {
+    expect(workflow.consts).toMatchObject({
+      esql_max_columns: 25,
+      esql_max_value_chars: 500,
+      esql_max_total_chars: 4000,
+    });
+  });
+
   it('sets the run-wide configuration from consts and reads no setting', () => {
     expect(workflow.consts.workflow_tag_namespace).toBeUndefined();
     expect(findStepByName(workflow.steps, 'fetch_runtime_config')).toBeUndefined();
@@ -214,6 +222,9 @@ describe('ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW yaml', () => {
       auto_close_confidence_score_max_threshold:
         '${{ consts.auto_close_confidence_score_max_threshold }}',
       tag_prefix: '{{ consts.tag_prefix }}',
+      esql_max_columns: '${{ consts.esql_max_columns }}',
+      esql_max_value_chars: '${{ consts.esql_max_value_chars }}',
+      esql_max_total_chars: '${{ consts.esql_max_total_chars }}',
     });
   });
 
@@ -1220,6 +1231,9 @@ const makeRenderContext = (batchAlerts: unknown[], relatedSummaries: unknown[] =
     batch_output_tokens: 0,
     normalized_version: 'v0_0_4',
     connector_id: 'test-connector',
+    esql_max_columns: 25,
+    esql_max_value_chars: 500,
+    esql_max_total_chars: 4000,
   },
   steps: {
     get_rule_metadata: {

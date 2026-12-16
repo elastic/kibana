@@ -297,6 +297,11 @@ consts:
   # Prefix of the tags that build_tags_filter_expr and the auto-close tag name. This workflow
   # writes none of the verdict tags.
   tag_prefix: "alert-analysis"
+  # What the prompt shows of an alert's ES|QL columns (`Esql.*`, named by the rule's query): how
+  # many columns, the length of each value, and the total of all names and values per alert.
+  esql_max_columns: 25
+  esql_max_value_chars: 500
+  esql_max_total_chars: 4000
 
   # Tag suffix appended when an alert is auto-closed by this workflow
   closed_tag_suffix: "closed"
@@ -487,6 +492,9 @@ steps:
       auto_close_confidence_score_max_threshold: "${{ consts.auto_close_confidence_score_max_threshold }}"
       # Prefix for the auto-close tag and the tag filter expression.
       tag_prefix: "{{ consts.tag_prefix }}"
+      esql_max_columns: "${{ consts.esql_max_columns }}"
+      esql_max_value_chars: "${{ consts.esql_max_value_chars }}"
+      esql_max_total_chars: "${{ consts.esql_max_total_chars }}"
 
   # ---------------------------------------------------------------------------
   # Apply caller-supplied input overrides
@@ -1506,17 +1514,18 @@ steps:
                 {% endif -%}
                 {% comment %}── ES|QL columns (named by the rule's query, capped per column, in count and in total) ─{% endcomment -%}
                 {% if a.Esql -%}
-                {% assign esql_budget = 4000 -%}
+                {% assign esql_budget = variables.esql_max_total_chars -%}
                 {% assign esql_shown = 0 -%}
-                {% for column in a.Esql limit: 25 -%}
+                {% for column in a.Esql limit: variables.esql_max_columns -%}
                 {% assign shown = column[1] | join: ', ' -%}
+                {% comment %}join renders an object as [object Object], so an object value is shown as its JSON{% endcomment -%}
                 {% assign encoded = column[1] | json -%}
                 {% assign head = encoded | slice: 0, 1 -%}
                 {% if head == '{' -%}
                 {% assign shown = encoded -%}
                 {% endif -%}
                 {% assign esql_name = column[0] | escape -%}
-                {% assign cell = shown | truncate: 500 | escape -%}
+                {% assign cell = shown | truncate: variables.esql_max_value_chars | escape -%}
                 {% assign esql_budget = esql_budget | minus: esql_name.size | minus: cell.size -%}
                 {% if esql_budget < 0 -%}
                 {% break -%}
