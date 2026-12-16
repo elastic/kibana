@@ -57,8 +57,9 @@ upload_cdn_assets() {
   cdn_assets_folder="$(mktemp -d)"
   tar -xf "$archive" -C "$cdn_assets_folder" --strip=1
 
-  # Release writers are create-only; a retried upload must skip assets that already landed
-  cdn_gcloud storage cp -r --no-clobber "$cdn_assets_folder/*" "gs://$GCS_SA_CDN_BUCKET/$GIT_ABBREV_COMMIT"
+  # Release writers are create-only; a retried upload must skip assets that already landed.
+  # Copy into the bucket root: copying to an existing gs://<bucket>/<commit> would nest the folder.
+  cdn_gcloud storage cp -r --no-clobber "$cdn_assets_folder/$GIT_ABBREV_COMMIT" "gs://$GCS_SA_CDN_BUCKET/"
 
   echo "--- Validate CDN assets"
   node "$(git rev-parse --show-toplevel)/.buildkite/scripts/steps/artifacts/validate_cdn_assets.ts" \
