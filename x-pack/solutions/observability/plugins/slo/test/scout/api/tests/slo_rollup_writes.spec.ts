@@ -8,7 +8,7 @@
 import { v4 } from 'uuid';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { BulkPurgeRollupResponse, CreateSLOResponse } from '@kbn/slo-schema';
-import { tags } from '@kbn/scout-oblt';
+import { tags, type EsClient } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import {
   apiTest,
@@ -28,6 +28,11 @@ import { SLI_DESTINATION_INDEX_PATTERN } from '../../../../common/constants';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DELETE_BY_QUERY_ACTION = 'indices:data/write/delete/byquery';
+
+const listDeleteByQueryTaskIds = async (esClient: EsClient): Promise<Set<string>> => {
+  const { nodes } = await esClient.tasks.list({ actions: DELETE_BY_QUERY_ACTION });
+  return new Set(Object.values(nodes ?? {}).flatMap(({ tasks }) => Object.keys(tasks)));
+};
 
 const instanceFilter = (
   sloId: string,
@@ -128,12 +133,17 @@ apiTest.describe(
           insertSloSummaryDocs(esClient, [createDummySummaryDoc(sloId, 'a', now)]),
         ]);
 
+        const taskIdsBeforeRequest = await listDeleteByQueryTaskIds(esClient);
         const response = await apiClient.post('api/observability/slos/_delete_instances', {
           headers,
           body: { list: [{ sloId, instanceId: 'a', excludeRollup: true }] },
           responseType: 'json',
         });
         expect(response).toHaveStatusCode(204);
+        // The route schedules its delete by query tasks before responding
+        const requestTaskIds = [...(await listDeleteByQueryTaskIds(esClient))].filter(
+          (taskId) => !taskIdsBeforeRequest.has(taskId)
+        );
 
         await pollUntilTrue(
           async () => (await countSloSummaryDocs(esClient, instanceFilter(sloId, 'a'))) === 0,
@@ -141,10 +151,10 @@ apiTest.describe(
         );
         await pollUntilTrue(
           async () => {
-            const { nodes } = await esClient.tasks.list({ actions: DELETE_BY_QUERY_ACTION });
-            return Object.values(nodes ?? {}).every(({ tasks }) => Object.keys(tasks).length === 0);
+            const runningTaskIds = await listDeleteByQueryTaskIds(esClient);
+            return requestTaskIds.every((taskId) => !runningTaskIds.has(taskId));
           },
-          { timeoutMs: 30_000, label: 'delete by query tasks did not complete' }
+          { timeoutMs: 30_000, label: 'the request delete by query tasks did not complete' }
         );
         await esClient.indices.refresh({ index: SLI_DESTINATION_INDEX_PATTERN });
 
