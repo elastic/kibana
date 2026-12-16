@@ -55,6 +55,8 @@ interface WorkingEvent {
   title: string;
   summary: string;
   severity: TriagerSeverity;
+  /** The newest answer's hypothesis, which a later join case shows the triager. */
+  symptomHypothesis?: string;
   signals: DetectionSignal[];
   unscored?: string;
 }
@@ -108,6 +110,7 @@ const toCaseEvent = (event: WorkingEvent): CaseEvent => ({
   summary: event.summary,
   status: 'active',
   severity: event.severity,
+  ...(event.symptomHypothesis === undefined ? {} : { symptom_hypothesis: event.symptomHypothesis }),
   // Newest first: the case reads the newest members of an event.
   members: [...event.signals].reverse().map(toCaseMember),
 });
@@ -177,7 +180,7 @@ export const replayTriage = async ({
   };
   const openEvent = (
     signal: DetectionSignal,
-    content: Pick<WorkingEvent, 'title' | 'summary' | 'severity' | 'unscored'>
+    content: Pick<WorkingEvent, 'title' | 'summary' | 'severity' | 'symptomHypothesis' | 'unscored'>
   ) => {
     const event: WorkingEvent = {
       id: signal.group_hash,
@@ -341,6 +344,7 @@ export const replayTriage = async ({
         title: answer.title,
         summary: answer.summary,
         severity: answer.severity,
+        symptomHypothesis: answer.symptom_hypothesis,
       });
       continue;
     }
@@ -348,6 +352,7 @@ export const replayTriage = async ({
     // The newest answer names the event; its severity only raises it, so one late weaker answer cannot hide the incident.
     joined.title = answer.title;
     joined.summary = answer.summary;
+    joined.symptomHypothesis = answer.symptom_hypothesis;
     joined.severity = mostSevere(joined.severity, answer.severity);
     counts.joined += 1;
     reportJoin({

@@ -45,10 +45,11 @@ import { getReplayedIdentity } from './replayed_identity';
 import { replayJoins } from './replayed_joins';
 
 /**
- * A replay reads the evidence of every series one after another, which can outlast Kibana's
- * default socket idle timeout (120 seconds), so the route sets its own.
+ * A replay reads the evidence of every series one after another, and a triage replay runs the
+ * triager once per signal in order (about 30 seconds a case), which outlasts Kibana's default
+ * socket idle timeout (120 seconds), so the route sets its own.
  */
-const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 5 * 60_000;
+const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 15 * 60_000;
 
 interface JudgeCaseReplayBody {
   triage?: TriageReplayRequest;
