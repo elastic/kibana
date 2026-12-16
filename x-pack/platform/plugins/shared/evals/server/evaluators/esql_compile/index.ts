@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { Parser, Walker } from '@elastic/esql';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { EvaluatorDefinition } from '../types';
 import { collectRoundText } from '../round_text';
+import { parseSources } from './parse_worker';
 
 const ESQL_BLOCK_PATTERN = /```(?:esql|ES\|QL|esql-query)\s*\n([\s\S]*?)```/gi;
 // Inline ES|QL: starts with FROM and runs over lines that continue with `|`; it ends at
@@ -22,13 +22,14 @@ const INLINE_ESQL_PATTERN =
 // field names and must stay part of the surrounding query text.
 const INLINE_QUERY_SPAN_PATTERN = /`((?:FROM|TS|METRICS)\b[^`\n]*)`/g;
 const MAX_QUERY_LENGTH = 2000;
-// The parser is superlinear on long operator runs and deep nesting (seconds, or a stack
-// overflow; fuzzed depth 4 reached 2.2 s, depth 3 stayed near 0.6 s), and it is synchronous, so such inputs are
-// skipped before parsing: 50+ chained operators or NOTs, paren nesting deeper than 3, or
-// over 600 operator characters in total. The rest of one evaluation shares a parse budget.
+// The parser is superlinear on long operator runs and deep nesting, so cheap screens skip
+// such input before it reaches the parse worker: 50+ chained operators or NOTs, paren nesting
+// deeper than 6, or over 600 operator characters. The worker's cut-off is the real bound, so
+// depth 6 only filters the extremes while chains like TO_LOWER(SUBSTRING(TRIM(CONCAT(..)))) are
+// still checked. One evaluation also shares a parse budget.
 const PARSER_HAZARD_PATTERN = /(?:[-+*/]\s*){50,}|(?:\bNOT\s+){50,}/i;
 const MAX_OPERATOR_CHARS = 600;
-const MAX_PAREN_DEPTH = 3;
+const MAX_PAREN_DEPTH = 6;
 const PARSE_BUDGET_MS = 500;
 
 // Parens inside string literals count too: over-skipping is safe.
@@ -57,23 +58,22 @@ const isHiddenSource = (name: string): boolean =>
     });
 
 // The client may be the internal user, so queries that read system/hidden indices are not
-// run, as index-resolves does. Sources come from the ES|QL parser (subqueries, FORK and
-// LOOKUP JOIN included). On a syntax error the partial tree decides when it holds sources;
+// run, as index-resolves does. Sources come from the ES|QL parser in a worker (subqueries, FORK
+// and LOOKUP JOIN included). On a syntax error the partial tree decides when it holds sources;
 // otherwise any dot-prefixed name skips the query, so a source cannot hide behind an error.
-// Anything the parser cannot handle safely (size, hazards, exceptions) is skipped.
-const needsSkipForSources = (query: string): boolean => {
+// Anything that cannot be checked safely (size, hazards, worker timeout or failure) is skipped.
+const needsSkipForSources = async (
+  query: string,
+  onIssue: (message: string) => void
+): Promise<boolean> => {
   if (query.length > MAX_QUERY_LENGTH || PARSER_HAZARD_PATTERN.test(query)) return true;
   if (exceedsParenDepth(query)) return true;
   if ((query.match(/[-+*/]/g)?.length ?? 0) > MAX_OPERATOR_CHARS) return true;
-  try {
-    const { root, errors } = Parser.parse(query);
-    const sources: string[] = [];
-    Walker.walk(root, { visitSource: (node) => sources.push(node.name) });
-    if (errors.length > 0 && sources.length === 0) return DOT_NAME_PATTERN.test(query);
-    return sources.some(isHiddenSource);
-  } catch {
-    return true;
-  }
+  const parsed = await parseSources(query, onIssue);
+  if (!parsed) return true;
+  const { sources, hasErrors } = parsed;
+  if (hasErrors && sources.length === 0) return DOT_NAME_PATTERN.test(query);
+  return sources.some(isHiddenSource);
 };
 
 const extractEsqlQueries = (content: string): string[] => {
@@ -175,7 +175,7 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
   direction: 'maximize',
   description:
     'Executes each ES|QL query in the round output with LIMIT 0 to verify it parses and the referenced indices/columns exist.',
-  async evaluate({ round, trace }) {
+  async evaluate({ round, trace, log }) {
     const content = collectRoundText(round);
     const queries = extractEsqlQueries(content);
 
@@ -196,17 +196,20 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
       return { scores: [], notApplicable: { reason: 'No Elasticsearch access without a trace' } };
     }
 
-    // Source checks run first and sequentially: parsing is synchronous, so the budget bounds
-    // the time one evaluation can block the event loop. Queries past it are skipped unparsed.
+    // Source checks run first and sequentially; the budget bounds the time one evaluation
+    // spends in them, and queries past it are skipped unchecked.
     let parseMs = 0;
     const toVerify = queries.slice(0, MAX_QUERIES);
-    const skipSource = toVerify.map((q) => {
-      if (parseMs > PARSE_BUDGET_MS) return true;
+    const skipSource: boolean[] = [];
+    for (const q of toVerify) {
+      if (parseMs > PARSE_BUDGET_MS) {
+        skipSource.push(true);
+        continue;
+      }
       const start = Date.now();
-      const skip = needsSkipForSources(q);
+      skipSource.push(await needsSkipForSources(q, (message) => log.debug(message)));
       parseMs += Date.now() - start;
-      return skip;
-    });
+    }
     const checked = await Promise.all(
       toVerify.map((q, i) => verifyQuery(trace.esClient, q, skipSource[i]))
     );

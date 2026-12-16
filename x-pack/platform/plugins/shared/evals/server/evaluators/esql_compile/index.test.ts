@@ -498,20 +498,22 @@ describe('esql-compile', () => {
       expect(requestMock).toHaveBeenCalledTimes(1);
     });
 
-    it('skips a depth-4 query without parsing it', async () => {
+    it('sends a depth-4 string-cleanup chain', async () => {
       const { requestMock } = await run([
-        'FROM logs-* | EVAL x = ROUND(ABS(TO_DOUBLE(LENGTH(host.name))))',
+        'FROM logs-* | EVAL x = TO_LOWER(SUBSTRING(TRIM(CONCAT(host.name, "a")), 1, 5))',
       ]);
-      expect(requestMock).not.toHaveBeenCalled();
+      expect(requestMock).toHaveBeenCalledTimes(1);
     });
 
-    it('checks the slowest fuzzed depth-3 expression within a generous bound', async () => {
-      // Slowest of 70 seeded fuzz cases at depth <= 3: ~610 ms in a cold process.
+    it('skips a reviewer-style slow query at the worker cut-off', async () => {
+      // Dense NOT NOT / - - / CASE / COALESCE / :: input, depth <= 6; ~540 ms cold in-process.
       const query =
-        'FROM logs-* | EVAL y = DATE_TRUNC(LENGTH(bytes), NOT NOT @timestamp) OR -@timestamp OR @timestamp::double OR LENGTH(ROUND(NOT a, "x"), "x", CASE(NOT (bytes), CASE(host.name), ABS(bytes)::keyword::double))';
-      const { ms, requestMock } = await run([query]);
-      expect(ms).toBeLessThan(2000);
-      expect(requestMock).toHaveBeenCalledTimes(1);
+        'FROM logs-* | EVAL y = NOT NOT NOT NOT - - COALESCE(- - b + COALESCE(- - CASE(bytes, bytes, b), NOT NOT NOT NOT COALESCE(b, "x", "x")), NOT NOT - - COALESCE(NOT NOT - - CASE(b, b, b), CASE(1, 1, bytes), NOT NOT COALESCE("x", 1, b)) + bytes, NOT NOT 1)::double::keyword + - - COALESCE(NOT NOT b, "x", COALESCE(COALESCE(1, a, a) + CASE(1, bytes), - - COALESCE(bytes, "x", bytes) + "x" + CASE(b, "x") + CASE(a, a, b))) OR - - NOT NOT b OR - - NOT NOT CASE(1, a, - - CASE(COALESCE(a, "x", b), 1))';
+      await run(['FROM logs-* | LIMIT 1']);
+      const { ms, requestMock, result } = await run([query]);
+      expect(ms).toBeLessThan(300);
+      expect(requestMock).not.toHaveBeenCalled();
+      expect(result.scores).toEqual([]);
     });
 
     it('skips 20 varied depth-10 queries quickly', async () => {
