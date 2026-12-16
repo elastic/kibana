@@ -33,6 +33,7 @@ apiTest.describe('Discover panel import', { tag: tags.deploymentAgnostic }, () =
       const dataView = await savedObjects.create({
         space,
         type: 'index-pattern',
+        overwrite: false,
         attributes: { title: 'hosts-*' },
       });
       const { state, reference } = createLegacyInlinePanel(dataView.id);
@@ -45,6 +46,7 @@ apiTest.describe('Discover panel import', { tag: tags.deploymentAgnostic }, () =
       const dashboard = await savedObjects.create({
         space,
         type: 'dashboard',
+        overwrite: false,
         attributes: {
           title: 'Legacy dashboard',
           kibanaSavedObjectMeta: { searchSourceJSON: '{}' },

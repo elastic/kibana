@@ -149,10 +149,9 @@ export function toStoredSearchEmbeddableByValue(
 
     // Reference names follow the JSON path, e.g. tabs[0].data_source.ref_id
     const refNamePrefix = `tabs[${index}]`;
-    const { dataView, references: dataViewReferences } = extractDataViewReference(
-      tab.data_source,
-      { refNamePrefix }
-    );
+    const { dataView, references: dataViewReferences } = extractDataViewReference(tab.data_source, {
+      refNamePrefix,
+    });
     const { filters = [], references: filterReferences } = extractFilterReferences(tab.filters, {
       refNamePrefix,
     });

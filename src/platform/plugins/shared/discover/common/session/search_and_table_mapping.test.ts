@@ -18,7 +18,10 @@ import { parseSearchSourceJSON } from '@kbn/data-plugin/common';
 import { DataGridDensity, DiscoverTabType } from '@kbn/discover-session-constants';
 import { VIEW_MODE } from '@kbn/saved-search-plugin/common';
 import { cloneDeep } from 'lodash';
-import { toStoredSearchAndTableAttributes, toStoredTableSettings } from './search_and_table_mapping';
+import {
+  toStoredSearchAndTableAttributes,
+  toStoredTableSettings,
+} from './search_and_table_mapping';
 
 describe('search and table mapping', () => {
   describe('toStoredTableSettings', () => {

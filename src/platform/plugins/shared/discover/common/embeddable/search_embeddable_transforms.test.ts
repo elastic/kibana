@@ -505,7 +505,11 @@ describe('searchEmbeddableTransforms', () => {
       };
 
       expect(transformIn!(apiState)).toEqual({
-        state: { title: 'Title', selected_tab_id: 'tab-1', overrides: { column_order: ['message'] } },
+        state: {
+          title: 'Title',
+          selected_tab_id: 'tab-1',
+          overrides: { column_order: ['message'] },
+        },
         references: [
           { name: SAVED_SEARCH_SAVED_OBJECT_REF_NAME, type: SavedSearchType, id: 'session-1' },
         ],
