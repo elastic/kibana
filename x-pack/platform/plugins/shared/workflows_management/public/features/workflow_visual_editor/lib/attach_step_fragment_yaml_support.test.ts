@@ -305,6 +305,34 @@ describe('attachStepFragmentYamlSupport', () => {
 
       handle.dispose();
     });
+
+    it('drops a marker whose line changed since it was published, and keeps the others', async () => {
+      // monaco-yaml validates a while after the last edit, so until it catches up its markers
+      // describe older text.
+      const { handle, fragmentModel, target } = attach();
+      fragmentModel.setValue('name: first\nty pe: console\n');
+      await jest.advanceTimersByTimeAsync(300);
+      const onLine = (line: number): monaco.editor.IMarkerData => ({
+        ...schemaMarkerAt(target),
+        startLineNumber: target.virtual.startLineNumber + line - 1,
+        endLineNumber: target.virtual.startLineNumber + line - 1,
+      });
+      monaco.editor.setModelMarkers(target.model, 'yaml', [onLine(1), onLine(2)]);
+      await jest.advanceTimersByTimeAsync(300);
+      const markerLines = () =>
+        monaco.editor
+          .getModelMarkers({ resource: fragmentModel.uri, owner: BATCHED_CUSTOM_MARKER_OWNER })
+          .map((marker) => marker.startLineNumber)
+          .sort();
+      expect(markerLines()).toEqual([1, 2]);
+
+      fragmentModel.setValue('name: first\ntype: console\n');
+      await jest.advanceTimersByTimeAsync(300);
+
+      expect(markerLines()).toEqual([1]);
+
+      handle.dispose();
+    });
   });
 
   it('works out where the step is once for the same workflow text', () => {
