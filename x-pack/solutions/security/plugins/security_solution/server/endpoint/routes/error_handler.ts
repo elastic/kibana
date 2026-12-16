@@ -9,11 +9,7 @@ import type { IKibanaResponse, KibanaResponseFactory, Logger } from '@kbn/core/s
 import { FleetFileNotFound } from '@kbn/fleet-plugin/server/errors';
 import { stringify } from '../utils/stringify';
 import { CustomHttpRequestError } from '../../utils/custom_http_request_error';
-import {
-  EndpointAuthorizationError,
-  EndpointHttpError,
-  NotFoundError,
-} from '../errors';
+import { EndpointAuthorizationError, EndpointHttpError, NotFoundError } from '../errors';
 import { EndpointHostUnEnrolledError, EndpointHostNotFoundError } from '../services/metadata';
 
 /**
