@@ -12,6 +12,18 @@ import type { FailedStepContext } from '../workflow_context_manager/workflow_exe
 
 const LOG_MESSAGE = 'Workflow execution failed';
 
+const CAUSE_CODE_PATTERN = /^0x[0-9A-F]+\/[A-Z_.]+$/;
+
+const getErrorStatus = (error: EsWorkflowExecution['error']): number | undefined => {
+  const status = error?.details?.status;
+  return typeof status === 'number' ? status : undefined;
+};
+
+const getErrorCode = (error: EsWorkflowExecution['error']): string | undefined => {
+  const code = error?.details?.causeCode;
+  return typeof code === 'string' && CAUSE_CODE_PATTERN.test(code) ? code : undefined;
+};
+
 /**
  * Makes a workflow execution that ended in FAILED observable from platform logs and traces.
  *
@@ -21,8 +33,10 @@ const LOG_MESSAGE = 'Workflow execution failed';
  * (Task Manager) transaction so SREs can alert on failures of specific managed workflows.
  *
  * Workflow ids and step ids are only included for managed (Elastic-authored) workflows; for user
- * workflows they are user-chosen and are left out. Error messages are never included, only the
- * error type, since messages can embed user data.
+ * workflows they are user-chosen and are left out. Error messages are never included, since
+ * messages can embed user data. Only the error type and a few values that cannot hold free text
+ * are added: a numeric HTTP status, a boolean retryable flag, and an error code that must match
+ * the UIAM code pattern. Anything else in `error.details` is ignored.
  *
  * Logged at `warn` so user-owned failures do not count as plugin errors in the existing
  * `plugins.workflowsExecutionEngine` ERROR alerts. Filter on the message and `isManaged` /
@@ -42,6 +56,8 @@ export function logWorkflowExecutionFailure({
     ? (execution.originManagedWorkflowId ?? undefined)
     : undefined;
   const failedStepId = isManaged ? failedStepContext?.stepId : undefined;
+  const errorStatus = getErrorStatus(execution.error);
+  const errorCode = getErrorCode(execution.error);
 
   const meta: Record<string, unknown> = {
     workflowRunId: execution.id,
@@ -51,6 +67,11 @@ export function logWorkflowExecutionFailure({
     ...(originManagedWorkflowId !== undefined ? { originManagedWorkflowId } : {}),
     ...(failedStepId !== undefined ? { failedStepId } : {}),
     errorType: execution.error?.type,
+    ...(errorStatus !== undefined ? { errorStatus } : {}),
+    ...(errorCode !== undefined ? { errorCode } : {}),
+    ...(execution.error?.retryable !== undefined
+      ? { errorRetryable: execution.error.retryable }
+      : {}),
   };
   logger.warn(LOG_MESSAGE, meta);
 
@@ -62,6 +83,12 @@ export function logWorkflowExecutionFailure({
       transaction.setLabel('managed_workflow_id', originManagedWorkflowId ?? execution.workflowId);
       if (failedStepId !== undefined) {
         transaction.setLabel('workflow_failed_step_id', failedStepId);
+      }
+      if (errorStatus !== undefined) {
+        transaction.setLabel('workflow_error_status', errorStatus);
+      }
+      if (errorCode !== undefined) {
+        transaction.setLabel('workflow_error_code', errorCode);
       }
     }
   }

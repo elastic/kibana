@@ -108,6 +108,52 @@ describe('logWorkflowExecutionFailure', () => {
     expect(setLabel).not.toHaveBeenCalledWith('workflow_failed_step_id', expect.anything());
   });
 
+  it('adds the HTTP status, retryable flag and UIAM code of the error, labeling managed runs', () => {
+    const logger = loggingSystemMock.createLogger();
+
+    logWorkflowExecutionFailure({
+      logger,
+      execution: buildExecution({
+        managed: true,
+        error: {
+          type: 'KibanaApiCallError',
+          message: 'HTTP 400: secret stream name',
+          details: { status: 400, causeCode: '0x28D520/AUTHENTICATION.API_KEY' },
+          retryable: false,
+        },
+      }),
+    });
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Workflow execution failed',
+      expect.objectContaining({
+        errorType: 'KibanaApiCallError',
+        errorStatus: 400,
+        errorCode: '0x28D520/AUTHENTICATION.API_KEY',
+        errorRetryable: false,
+      })
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('secret');
+    expect(setLabel).toHaveBeenCalledWith('workflow_error_status', 400);
+    expect(setLabel).toHaveBeenCalledWith('workflow_error_code', '0x28D520/AUTHENTICATION.API_KEY');
+  });
+
+  it('drops a code that does not look like a UIAM code, so free text cannot be logged', () => {
+    const logger = loggingSystemMock.createLogger();
+
+    logWorkflowExecutionFailure({
+      logger,
+      execution: buildExecution({
+        error: { type: 'StepError', message: 'x', details: { causeCode: 'user typed this' } },
+      }),
+    });
+
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Workflow execution failed',
+      expect.not.objectContaining({ errorCode: expect.anything() })
+    );
+  });
+
   it('never logs the error message', () => {
     const logger = loggingSystemMock.createLogger();
 
