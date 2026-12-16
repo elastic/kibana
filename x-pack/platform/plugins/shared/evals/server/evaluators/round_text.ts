@@ -54,15 +54,25 @@ export const collectRoundText = (round: EvidenceRound): string => {
   return parts.join('\n\n');
 };
 
-/**
- * Text the agent read rather than wrote: the input message and every tool result, flattened
- * like the round text so JSON-string results are searched by their leaves.
- */
-export const collectSeenText = (round: EvidenceRound): string => {
-  const parts: string[] = [stripBom(round.input.message)];
-  for (const step of round.steps) {
-    const result = typeof step.result === 'string' ? parseJson(stripBom(step.result)) : step.result;
-    flattenArguments(result, undefined, parts);
-  }
+const flattenText = (value: unknown): string => {
+  const parts: string[] = [];
+  const parsed = typeof value === 'string' ? parseJson(stripBom(value)) : value;
+  flattenArguments(parsed, undefined, parts);
   return parts.join('\n\n');
 };
+
+export interface SeenSources {
+  /** The input message: always something the agent read. */
+  input: string;
+  /** Per step, the result text and the arguments the agent sent, flattened like the round text. */
+  steps: Array<{ result: string; arguments: string }>;
+}
+
+// Per step, so a tool echoing the agent's own arguments can be told from data it read.
+export const collectSeenSources = (round: EvidenceRound): SeenSources => ({
+  input: stripBom(round.input.message),
+  steps: round.steps.map((step) => ({
+    result: flattenText(step.result),
+    arguments: flattenText(step.arguments),
+  })),
+});

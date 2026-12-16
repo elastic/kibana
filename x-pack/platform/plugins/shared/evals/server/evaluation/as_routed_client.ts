@@ -6,7 +6,7 @@
  */
 
 import { getSpaceNPRE } from '@kbn/cps-server-utils';
-import type { SpaceId } from '@kbn/core-spaces-common';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import type { ElasticsearchClient, IClusterClient, KibanaRequest } from '@kbn/core/server';
 
 // Routes CPS by the space the evaluation resolves in. A workflow step's fake request does not
@@ -20,6 +20,6 @@ export const asRoutedClient = (
     ? client.asScoped(request, { projectRouting: 'space' })
     : client.asScoped(request, {
         projectRouting: 'expression',
-        value: getSpaceNPRE(spaceId as SpaceId),
+        value: getSpaceNPRE(asSpaceId(spaceId)),
       })
   ).asCurrentUser;

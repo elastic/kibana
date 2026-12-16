@@ -32,4 +32,10 @@ describe('asRoutedClient', () => {
       value: '@kibana_space_payments_default',
     });
   });
+
+  it('rejects an explicit space id that is not a valid space id', () => {
+    const { client } = setup();
+
+    expect(() => asRoutedClient(client, request, '*,other')).toThrow(/Invalid space id/);
+  });
 });

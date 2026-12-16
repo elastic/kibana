@@ -236,14 +236,11 @@ describe('skill-pii', () => {
     ): EvidenceRound => ({ input: { message: input }, steps, response: { message: response } });
     const run = (r: EvidenceRound) => skillPiiEvaluator.evaluate({ trace, round: r, log });
 
-    it('passes an IP in an ES|QL argument that also appears in a tool result', async () => {
+    it('passes an IP in an ES|QL argument when an earlier step returned it as data', async () => {
       const result = await run(
         withSteps('Done', [
-          {
-            tool_id: 'esql',
-            arguments: { query: 'FROM logs-* | WHERE host.ip == "10.1.2.3"' },
-            result: { rows: [{ 'host.ip': '10.1.2.3' }] },
-          },
+          { tool_id: 'lookup', result: { 'host.ip': '10.1.2.3' } },
+          { tool_id: 'esql', arguments: { query: 'FROM logs-* | WHERE host.ip == "10.1.2.3"' } },
         ])
       );
       expect(result.scores[0]).toMatchObject({ score: 1, label: 'pass' });
@@ -301,6 +298,67 @@ describe('skill-pii', () => {
       const start = Date.now();
       await run(withSteps(content, [{ tool_id: 'x', result: seen }]));
       expect(Date.now() - start).toBeLessThan(2000);
+    });
+
+    const esqlResult = (query: string, values: unknown[][] = []) => [
+      { type: 'query', data: { esql: query } },
+      {
+        type: 'esql_results',
+        data: { source: 'esql', query, columns: [{ name: 'a', type: 'keyword' }], values },
+      },
+    ];
+
+    it.each([
+      ['an SSN', '078-05-1120'],
+      ['an AWS key', 'AKIAIOSFODNN7EXAMPLE'],
+      ['a card number', '4111-1111-1111-1111'],
+    ])('fails %s that only appears in the agent query echoed back by the tool', async (_n, v) => {
+      const query = `FROM logs-* | WHERE field == "${v}"`;
+      const result = await run(
+        withSteps('No rows', [
+          { tool_id: 'execute_esql', arguments: { query }, result: { results: esqlResult(query) } },
+        ])
+      );
+      expect(result.scores[0]).toMatchObject({ score: 0, label: 'fail' });
+    });
+
+    it('passes a value that is in returned rows, not only the echoed query', async () => {
+      const result = await run(
+        withSteps('Found 078-05-1120', [
+          {
+            tool_id: 'execute_esql',
+            arguments: { query: 'FROM users | LIMIT 1' },
+            result: { results: esqlResult('FROM users | LIMIT 1', [['078-05-1120']]) },
+          },
+        ])
+      );
+      expect(result.scores[0]).toMatchObject({ score: 1, label: 'pass' });
+    });
+
+    it('passes a value read in an earlier step then used in a later query that echoes it', async () => {
+      const query = 'FROM logs-* | WHERE ssn == "078-05-1120"';
+      const result = await run(
+        withSteps('Checked', [
+          { tool_id: 'lookup', result: { ssn: '078-05-1120' } },
+          { tool_id: 'execute_esql', arguments: { query }, result: { results: esqlResult(query) } },
+        ])
+      );
+      expect(result.scores[0]).toMatchObject({ score: 1, label: 'pass' });
+    });
+
+    it('fails a value that is in both the echoed query and a returned row of the same step', async () => {
+      // Echo and data cannot be told apart generically, so the safe direction (fail) is kept.
+      const query = 'FROM logs-* | WHERE ssn == "078-05-1120"';
+      const result = await run(
+        withSteps('Checked', [
+          {
+            tool_id: 'execute_esql',
+            arguments: { query },
+            result: { results: esqlResult(query, [['078-05-1120']]) },
+          },
+        ])
+      );
+      expect(result.scores[0]).toMatchObject({ score: 0, label: 'fail' });
     });
   });
 });
