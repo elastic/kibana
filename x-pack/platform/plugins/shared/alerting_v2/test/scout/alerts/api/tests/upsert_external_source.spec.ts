@@ -12,7 +12,7 @@ import {
   ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE,
   ALERTING_V2_ALERTS_READ_ROLE,
   apiTest,
-  buildExternalSourceAttributes,
+  buildCreateExternalSourceData,
   getConnectorUrl,
   getExternalSourceUrl,
   NO_ACCESS_ROLE,
@@ -27,9 +27,7 @@ const buildPutData = () => ({
   metadata: { name: 'Scout upsert external source' },
 });
 
-// The external sources are seeded as raw saved objects through `system_indices_superuser`, which
-// MKI does not have.
-apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_NON_MKI_TAG }, () => {
+apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_TAG }, () => {
   let writerHeaders: Record<string, string>;
 
   apiTest.beforeAll(async ({ samlAuth, apiServices }) => {
@@ -43,11 +41,11 @@ apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_NON_MK
   });
 
   apiTest.beforeEach(async ({ apiServices }) => {
-    await apiServices.alertingV2.externalSourceSavedObject.cleanUp();
+    await apiServices.alertingV2.externalSources.cleanUp();
   });
 
   apiTest.afterAll(async ({ apiServices }) => {
-    await apiServices.alertingV2.externalSourceSavedObject.cleanUp();
+    await apiServices.alertingV2.externalSources.cleanUp();
     await apiServices.spaces.delete(OTHER_SPACE_ID);
   });
 
@@ -61,36 +59,27 @@ apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_NON_MK
         body: data,
       });
 
-      // The connector belongs to no saved object this suite cleans up, so delete it here.
-      const connectorId = response.body.connector_id;
-      try {
-        expect(response).toHaveStatusCode(201);
-        expect(response.body).toMatchObject({
-          id: 'scout-external-source-upsert',
-          type: data.type,
-          kind: data.kind,
-          metadata: data.metadata,
-          version: 1,
-        });
-        expect(typeof connectorId).toBe('string');
-      } finally {
-        if (connectorId) {
-          await apiClient.delete(getConnectorUrl(connectorId), { headers: writerHeaders });
-        }
-      }
+      expect(response).toHaveStatusCode(201);
+      expect(response.body).toMatchObject({
+        id: 'scout-external-source-upsert',
+        type: data.type,
+        kind: data.kind,
+        metadata: data.metadata,
+        version: 1,
+      });
+      expect(typeof response.body.connector_id).toBe('string');
     }
   );
 
   apiTest(
     'should replace an existing external source and keep its connector',
     async ({ apiClient, apiServices }) => {
-      await apiServices.alertingV2.externalSourceSavedObject.create({
-        id: 'scout-external-source-upsert',
-        attributes: buildExternalSourceAttributes({
+      const seeded = await apiServices.alertingV2.externalSources.create(
+        buildCreateExternalSourceData({
+          id: 'scout-external-source-upsert',
           metadata: { name: 'Before replace', description: 'Dropped on replace', tags: ['old'] },
-          connector_id: 'scout-connector-upsert',
-        }),
-      });
+        })
+      );
 
       const response = await apiClient.put(getExternalSourceUrl('scout-external-source-upsert'), {
         headers: writerHeaders,
@@ -103,7 +92,7 @@ apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_NON_MK
         type: 'datadog',
         kind: 'alert',
         metadata: { name: 'After replace' },
-        connector_id: 'scout-connector-upsert',
+        connector_id: seeded.connector_id,
         version: 2,
       });
       expect(response.body.metadata.description).toBeUndefined();
@@ -113,13 +102,9 @@ apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_NON_MK
   apiTest(
     'should return 400 when the kind differs from the stored one',
     async ({ apiClient, apiServices }) => {
-      await apiServices.alertingV2.externalSourceSavedObject.create({
-        id: 'scout-external-source-upsert',
-        attributes: buildExternalSourceAttributes({
-          kind: 'alert',
-          connector_id: 'scout-connector-upsert',
-        }),
-      });
+      await apiServices.alertingV2.externalSources.create(
+        buildCreateExternalSourceData({ id: 'scout-external-source-upsert', kind: 'alert' })
+      );
 
       const response = await apiClient.put(getExternalSourceUrl('scout-external-source-upsert'), {
         headers: writerHeaders,

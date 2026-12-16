@@ -11,7 +11,7 @@ import {
   ALERTING_V2_ALERTS_ALL_ROLE,
   ALERTING_V2_ALERTS_READ_ROLE,
   apiTest,
-  buildExternalSourceAttributes,
+  buildCreateExternalSourceData,
   getExternalSourceUrl,
   NO_ACCESS_ROLE,
   testData,
@@ -19,10 +19,9 @@ import {
 
 const OTHER_SPACE_ID = 'external-source-update-other';
 
-// The external sources are seeded as raw saved objects through `system_indices_superuser`, which
-// MKI does not have.
-apiTest.describe('Update external source API', { tag: testData.API_ENGINE_NON_MKI_TAG }, () => {
+apiTest.describe('Update external source API', { tag: testData.API_ENGINE_TAG }, () => {
   let writerHeaders: Record<string, string>;
+  let seededConnectorId: string;
 
   apiTest.beforeAll(async ({ samlAuth, apiServices }) => {
     const { cookieHeader } = await samlAuth.asInteractiveUser(ALERTING_V2_ALERTS_ALL_ROLE);
@@ -33,22 +32,22 @@ apiTest.describe('Update external source API', { tag: testData.API_ENGINE_NON_MK
   });
 
   apiTest.beforeEach(async ({ apiServices }) => {
-    await apiServices.alertingV2.externalSourceSavedObject.cleanUp();
-    await apiServices.alertingV2.externalSourceSavedObject.create({
-      id: 'scout-external-source-update',
-      attributes: buildExternalSourceAttributes({
+    await apiServices.alertingV2.externalSources.cleanUp();
+    const seeded = await apiServices.alertingV2.externalSources.create(
+      buildCreateExternalSourceData({
+        id: 'scout-external-source-update',
         metadata: {
           name: 'Before update',
           description: 'Original description',
           routing_tags: ['scout'],
         },
-        connector_id: 'scout-connector-update',
-      }),
-    });
+      })
+    );
+    seededConnectorId = seeded.connector_id;
   });
 
   apiTest.afterAll(async ({ apiServices }) => {
-    await apiServices.alertingV2.externalSourceSavedObject.cleanUp();
+    await apiServices.alertingV2.externalSources.cleanUp();
     await apiServices.spaces.delete(OTHER_SPACE_ID);
   });
 
@@ -65,7 +64,7 @@ apiTest.describe('Update external source API', { tag: testData.API_ENGINE_NON_MK
         id: 'scout-external-source-update',
         kind: 'alert',
         metadata: { name: 'After update', routing_tags: ['scout'] },
-        connector_id: 'scout-connector-update',
+        connector_id: seededConnectorId,
         version: 2,
       });
       expect(response.body.metadata.description).toBeUndefined();
@@ -105,14 +104,13 @@ apiTest.describe('Update external source API', { tag: testData.API_ENGINE_NON_MK
   apiTest(
     'should return 400 when adding routing tags to a signal external source',
     async ({ apiClient, apiServices }) => {
-      await apiServices.alertingV2.externalSourceSavedObject.create({
-        id: 'scout-external-source-update-signal',
-        attributes: buildExternalSourceAttributes({
+      await apiServices.alertingV2.externalSources.create(
+        buildCreateExternalSourceData({
+          id: 'scout-external-source-update-signal',
           kind: 'signal',
           metadata: { name: 'Signal source' },
-          connector_id: 'scout-connector-update-signal',
-        }),
-      });
+        })
+      );
 
       const response = await apiClient.patch(
         getExternalSourceUrl('scout-external-source-update-signal'),
@@ -149,14 +147,13 @@ apiTest.describe('Update external source API', { tag: testData.API_ENGINE_NON_MK
   apiTest(
     'space: should update an external source in the non-default space in the URL',
     async ({ apiClient, apiServices }) => {
-      await apiServices.alertingV2.externalSourceSavedObject.create({
-        id: 'scout-external-source-update-other-space',
-        attributes: buildExternalSourceAttributes({
+      await apiServices.alertingV2.externalSources.create(
+        buildCreateExternalSourceData({
+          id: 'scout-external-source-update-other-space',
           metadata: { name: 'Other space before' },
-          connector_id: 'scout-connector-update-other',
         }),
-        spaceId: OTHER_SPACE_ID,
-      });
+        { spaceId: OTHER_SPACE_ID }
+      );
 
       const inDefault = await apiClient.patch(
         getExternalSourceUrl('scout-external-source-update-other-space'),
