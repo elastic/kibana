@@ -32,7 +32,6 @@ const _allowedExperimentalValues = {
   enableResolveDependencies: true, // When enabled, the resolve dependencies step will be available during package installation.
   enableOtelUI: true, // When enabled, OTel-specific UI elements (e.g. Collector Config tab) will be shown.
   enableIncludeTagsInEvents: true, // When enabled, the include_tags_in_events agent policy advanced setting is available in the UI.
-  enableIntegrationTileClickToAdd: true, // When enabled, clicking an integration tile navigates directly to the add-integration page instead of the overview page.
   // NOTE: Prefer Kibana feature flags over adding new entries here. See x-pack/platform/plugins/shared/fleet/common/constants/feature_flags.ts
 };
 
