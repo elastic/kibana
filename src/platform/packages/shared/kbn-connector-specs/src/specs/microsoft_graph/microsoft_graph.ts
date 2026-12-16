@@ -12,6 +12,7 @@ import { lazySchema, z } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import { GRAPH_DEFAULT_SCOPE, TOKEN_URL_PLACEHOLDER } from '../microsoft_entra_id/constants';
 import { buildGraphUrl, callGraph } from '../microsoft_entra_id/graph_client';
+import { userActions } from '../microsoft_entra_id/user_actions';
 import type { RequestInput } from './types';
 import { RequestInputSchema } from './types';
 
@@ -95,6 +96,7 @@ export const MicrosoftGraph: ConnectorSpec = {
         return { status, headers: { ...responseHeaders }, data };
       },
     },
+    resetUserPassword: userActions.resetUserPassword,
   },
   test: {
     enabled: true,

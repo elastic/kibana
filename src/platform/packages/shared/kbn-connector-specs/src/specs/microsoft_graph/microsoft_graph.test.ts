@@ -18,16 +18,45 @@ describe('MicrosoftGraph', () => {
   const adapter = jest.fn();
   const client = axios.create({ adapter });
   const ctx: ActionContext = { client, log: loggerMock.create(), getClient: jest.fn() };
-  const { request } = MicrosoftGraph.actions;
+  const { request, resetUserPassword } = MicrosoftGraph.actions;
 
   beforeEach(() => {
     adapter.mockReset();
     client.defaults.headers.common.Authorization = 'Bearer test';
   });
 
-  it('limits the request action to Workflows', () => {
+  it('limits both actions to Workflows', () => {
     expect(MicrosoftGraph.metadata.supportedFeatureIds).toEqual(['workflows']);
     expect(request).toMatchObject({ isTool: false, scope: 'destroy' });
+    expect(resetUserPassword).toMatchObject({ isTool: false, scope: 'destroy' });
+  });
+
+  it('resets a password without taking or returning a password', async () => {
+    const userId = 'alex@example.org';
+    const input = resetUserPassword.input.parse({ userId, password: 'ignored' });
+    expect(input).toEqual({ userId });
+    adapter.mockResolvedValue({ status: 204 });
+
+    await expect(resetUserPassword.handler(ctx, input)).resolves.toEqual({
+      status: 'requested',
+      userId,
+    });
+    expect(adapter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'patch',
+        url: 'https://graph.microsoft.com/v1.0/users/alex%40example.org',
+      })
+    );
+  });
+
+  it('returns notFound when the user does not exist', async () => {
+    const userId = '6e7b768e-07e2-4810-8459-485f84f8f204';
+    adapter.mockRejectedValue({ response: { status: 404 } });
+
+    await expect(resetUserPassword.handler(ctx, { userId })).resolves.toMatchObject({
+      status: 'notFound',
+      userId,
+    });
   });
 
   it('sends one request and returns the status, headers and page unchanged', async () => {
@@ -151,6 +180,7 @@ describe('MicrosoftGraph', () => {
     for (const body of [
       'é'.repeat(131073),
       { text: 'a'.repeat(262144) },
+      { passwordProfile: { forceChangePasswordNextSignIn: true } },
       { password: 'test' },
       '{"password":"test"}',
     ]) {

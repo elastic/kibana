@@ -43,9 +43,18 @@ The connector uses the `https://graph.microsoft.com/.default` scope. After you c
 
 ### Test the connector [microsoft-graph-test]
 
-The test checks for a Microsoft Entra access token. It doesn't read directory data or check permissions for a specific request. Run a workflow step to check those permissions.
+The test checks that Microsoft Entra issued an access token. On success, it returns `{}`. It doesn't identify the tenant or check permissions for a specific request.
+
+To verify the tenant before you change data, use `request` to run `GET /organization` with `Organization.Read.All`. Compare `data.value[0].id` with your **Directory (tenant) ID**.
 
 ## Connector actions [microsoft-graph-connector-actions]
+
+`resetUserPassword`
+:   Use `microsoft-graph.resetUserPassword` to invalidate a user's current password. This action requires the `User-PasswordProfile.ReadWrite.All` application permission. It doesn't support federated users.
+
+    The only input is `userId` (required), the user's object ID or user principal name. The connector generates a random 32-character password and requires a change at the next sign-in. It doesn't accept or return a password. The user or an administrator must set a new password through self-service password reset or the Microsoft Entra admin center.
+
+    The action returns `status: requested` if Graph accepts the change or `status: notFound` if the user doesn't exist.
 
 `request`
 :   Sends one request and returns `status`, `headers`, and `data`. If Graph returns an error, the step fails with the HTTP status and the error details that Graph provides. The connector doesn't follow redirects or fetch additional pages.
@@ -71,6 +80,27 @@ The `request` action accepts these inputs:
 :   (Optional) Up to 256 KiB for `POST`, `PUT`, or `PATCH`. The connector sends strings unchanged and converts other values to JSON. The default content type is `application/json`.
 
 Workflows saves inputs and results in the execution history. Keep secrets out of requests and responses. The connector blocks batch requests and some credential operations, such as `addPassword`. You can use `GET` and `DELETE` on an existing temporary access pass because neither operation returns the pass itself.
+
+After Graph returns HTTP `204`, the next read might still show the old data. For example, a new group member might not appear immediately. Wait a few seconds and retry the read, not the change.
+
+### Read the next page [microsoft-graph-next-page]
+
+If `data` contains `@odata.nextLink`, don't pass the full URL to `path`. Keep the same API version, path, and request headers. Copy the query parameters from the link into `query`. Decode the values once because the connector encodes them when it builds the URL.
+
+For example, if the link ends in `/v1.0/users?$top=10&$skiptoken=abc%3D`, use the following step. Replace `my-graph-connector` with your connector ID and `abc=` with the decoded token from your link.
+
+```yaml
+- name: next_users
+  type: microsoft-graph.request
+  connector-id: my-graph-connector
+  with:
+    apiVersion: v1.0
+    method: GET
+    path: /users
+    query:
+      $top: 10
+      $skiptoken: "abc="
+```
 
 ### Count accounts that allow sign-in [microsoft-graph-example]
 

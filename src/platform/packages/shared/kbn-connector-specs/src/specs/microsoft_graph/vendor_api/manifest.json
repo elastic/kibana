@@ -7,12 +7,19 @@
         "path": "/users/$count",
         "source": "v1"
       }
+    ],
+    "resetUserPassword": [
+      {
+        "method": "patch",
+        "path": "/users/{user-id}",
+        "source": "v1"
+      }
     ]
   },
   "sources": {
     "v1": {
       "apiVersion": "v1.0",
-      "fetchedAt": "2026-12-14T09:59:06.464Z",
+      "fetchedAt": "2026-12-16T07:49:32.792Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml"
     }
