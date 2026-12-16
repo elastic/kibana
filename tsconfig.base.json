@@ -2801,6 +2801,8 @@
       "@kbn/streams-ai/*": ["./x-pack/platform/packages/shared/kbn-streams-ai/*"],
       "@kbn/streams-app-plugin": ["./x-pack/platform/plugins/shared/streams_app"],
       "@kbn/streams-app-plugin/*": ["./x-pack/platform/plugins/shared/streams_app/*"],
+      "@kbn/streams-dev-cli": ["./x-pack/platform/packages/private/kbn-streams-dev-cli"],
+      "@kbn/streams-dev-cli/*": ["./x-pack/platform/packages/private/kbn-streams-dev-cli/*"],
       "@kbn/streams-plugin": ["./x-pack/platform/plugins/shared/streams"],
       "@kbn/streams-plugin/*": ["./x-pack/platform/plugins/shared/streams/*"],
       "@kbn/streams-schema": ["./x-pack/platform/packages/shared/kbn-streams-schema"],

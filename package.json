@@ -2065,6 +2065,7 @@
     "@kbn/stdio-dev-helpers": "workspace:*",
     "@kbn/storybook": "workspace:*",
     "@kbn/streamlang-tests": "workspace:*",
+    "@kbn/streams-dev-cli": "workspace:*",
     "@kbn/styled-components-mapping-cli": "workspace:*",
     "@kbn/swc-config": "workspace:*",
     "@kbn/swc-register": "workspace:*",

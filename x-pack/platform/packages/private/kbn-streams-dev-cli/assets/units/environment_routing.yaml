@@ -1,0 +1,48 @@
+# Routes by deployment environment: production and staging land in separate data streams,
+# and staging drops everything below INFO before it is indexed.
+sources:
+  - id: shop-logs
+    type: otlp
+    supported_telemetry: [logs]
+processors:
+  - id: drop-debug
+    description: Drops TRACE and DEBUG records.
+    type: filter
+    supported_telemetry: [logs]
+    config:
+      - name: conditions
+        value:
+          - conditions:
+              - 'log.severity_number < SEVERITY_NUMBER_INFO'
+destinations:
+  - id: es-production
+    description: Production application logs.
+    type: elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: index
+        value: logs-shop.otel-production
+      - name: api_key
+        value: { credential: es-production-api-key }
+  - id: es-staging
+    description: Staging application logs, without debug noise.
+    type: elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: index
+        value: logs-shop.otel-staging
+      - name: api_key
+        value: { credential: es-staging-api-key }
+pipelines:
+  - id: main
+    supported_telemetry: [logs]
+    config:
+      - name: sources
+        value: [shop-logs]
+      - name: routes
+        value:
+          - when: 'resource.attributes["deployment.environment.name"] == "production"'
+            destinations: [es-production]
+          - when: 'resource.attributes["deployment.environment.name"] == "staging"'
+            processors: [drop-debug]
+            destinations: [es-staging]

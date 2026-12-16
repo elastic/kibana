@@ -6123,6 +6123,9 @@ importers:
       '@kbn/streamlang-tests':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-streamlang-tests
+      '@kbn/streams-dev-cli':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/private/kbn-streams-dev-cli
       '@kbn/styled-components-mapping-cli':
         specifier: workspace:*
         version: link:packages/kbn-styled-components-mapping-cli
@@ -9124,6 +9127,8 @@ importers:
   x-pack/platform/packages/private/kbn-secrets: {}
 
   x-pack/platform/packages/private/kbn-secrets-ui: {}
+
+  x-pack/platform/packages/private/kbn-streams-dev-cli: {}
 
   x-pack/platform/packages/private/maps/vector_tile_utils: {}
 

@@ -1,0 +1,55 @@
+# Every managed source type on one map: OTLP (logs, metrics, traces), Prometheus remote
+# write (metrics) and managed _bulk (docs), each signal in its own data stream.
+sources:
+  - id: shop-telemetry
+    type: otlp
+    supported_telemetry: [logs, metrics, traces]
+  - id: shop-prometheus
+    type: prometheus_remote_write
+    supported_telemetry: [metrics]
+  - id: business-events
+    type: async_bulk
+    supported_telemetry: [docs]
+destinations:
+  - id: es-observability
+    description: Logs, metrics and traces from OTLP, and metrics from Prometheus.
+    type: elasticsearch
+    supported_telemetry: [logs, metrics, traces]
+    config:
+      - name: index
+        telemetry: [logs]
+        value: logs-shop.otel-default
+      - name: index
+        telemetry: [metrics]
+        value: metrics-shop.otel-default
+      - name: index
+        telemetry: [traces]
+        value: traces-shop.otel-default
+      - name: api_key
+        value: { credential: es-observability-api-key }
+  - id: es-events
+    description: Business events written with the bulk API.
+    type: elasticsearch
+    supported_telemetry: [docs]
+    config:
+      - name: index
+        value: logs-events.all-default
+      - name: api_key
+        value: { credential: es-events-api-key }
+pipelines:
+  - id: telemetry
+    supported_telemetry: [logs, metrics, traces]
+    config:
+      - name: sources
+        value: [shop-telemetry, shop-prometheus]
+      - name: routes
+        value:
+          - destinations: [es-observability]
+  - id: events
+    supported_telemetry: [docs]
+    config:
+      - name: sources
+        value: [business-events]
+      - name: routes
+        value:
+          - destinations: [es-events]

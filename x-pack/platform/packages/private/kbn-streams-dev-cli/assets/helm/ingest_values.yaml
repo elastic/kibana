@@ -1,0 +1,67 @@
+# Values for the hosted-otel-collector ingest chart on a local kind cluster.
+#
+# The chart itself is rendered from the hosted-otel-collector checkout at the commit of the
+# image, so the collector runs its production configuration: the full middleware chain (source
+# validation against the distributor, API key authorization against Elasticsearch), the same
+# pipelines, and the streams-telemetry pipeline that produces source metrics.
+#
+# Each override below stands in for a piece of ECP that does not exist on kind. Nothing here
+# changes how a request is validated, authorized, routed or reported.
+
+# --- No ingress proxy in front of the collector -------------------------------------------
+# On ECP the proxy terminates public TLS and connects to the collector over mTLS. Locally the
+# collector is reached through `kubectl port-forward`, so it listens on plain HTTP.
+proxy:
+  tls:
+    client_ca_file: ""
+    mtls_enabled: false
+    scheme: http
+otlp:
+  tls:
+    disabled: true
+# The ProxyApplicationConfig CRD belongs to that proxy.
+proxyApplicationConfig:
+  enabled: false
+
+# --- Elasticsearch --------------------------------------------------------------------------
+# <project>.es.svc.cluster.local:9200 is the local Elasticsearch proxy (assets/k8s/es_proxy.yaml).
+elasticsearch:
+  protocol: http
+  port: 9200
+
+# --- Kafka ----------------------------------------------------------------------------------
+# The WarpStream agent the controller's Tilt setup runs, over the same mTLS as on ECP.
+kafka:
+  brokers:
+    - warpstream.warpstream:9092
+  tls:
+    serverNameOverride: warpstream.warpstream.svc.cluster.local
+
+# --- Platform back-pressure -----------------------------------------------------------------
+# Load shedding reads consumer lag and each project's billing class from platform-owned Kafka
+# topics that only exist on ECP. With one developer sending traffic it would never trigger.
+kafkaclassresolver:
+  enabled: false
+loadshedder:
+  serverless:
+    enabled: false
+
+# --- Operator telemetry ---------------------------------------------------------------------
+# The collector's own operational telemetry goes to a gateway that kind does not have. The
+# user-facing source metrics do not use it: they loop back through the collector to Kafka.
+telemetry:
+  servers: []
+
+# --- Sized for a laptop ---------------------------------------------------------------------
+hpa:
+  enabled: false
+# kind nodes carry no ECP hardware-profile labels.
+nodeAffinity:
+  hardwareProfile: ""
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
