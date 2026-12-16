@@ -105,6 +105,7 @@ import {
 } from './build_investigation_message';
 import {
   InvestigationNotFoundError,
+  InvestigationNotRetryableError,
   InvestigationFailureContextError,
   InvestigationQuotaDeniedError,
   InvalidInvestigationContextError,
@@ -801,6 +802,30 @@ export class NightshiftInvestigationsClient {
     }
   }
 
+  /**
+   * Records a run on the investigation as soon as it is accepted, so the investigation reads as in
+   * progress right away instead of when the run's `_ensure` step records itself a few seconds
+   * later, and its failed state clears with it. A failure here does not fail the retry: the run
+   * records itself.
+   */
+  private async recordAcceptedRun(
+    conversations: ConversationPublicClient,
+    { id, workflowExecutionIds }: InvestigationConversation,
+    executionId: string
+  ): Promise<void> {
+    try {
+      await conversations.patchMetadata(id, {
+        workflow_execution_ids: [...workflowExecutionIds, executionId],
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Could not record the retry run "${executionId}" on investigation "${id}"; the run records itself: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
   private async releaseClaims(
     agenticInvestigations: AgenticInvestigationsPluginStart,
     investigationId: string
@@ -1038,6 +1063,54 @@ export class NightshiftInvestigationsClient {
    */
   async ensureOrCreate(investigationId: string, executionId = investigationId): Promise<string> {
     return this.ensureInvestigationConversation(investigationId, executionId, true);
+  }
+
+  /**
+   * Runs the investigation's latest run again, as a follow-up round on the same investigation:
+   * the same request, subjects and context, with the failed run left on its record. It refuses an
+   * investigation that is closed or whose latest run did not fail, so a retry never doubles a run
+   * that is working. A follow-up adds a round to an investigation that was already paid for, so it
+   * is not charged to the daily limits.
+   */
+  async retry(investigationId: string): Promise<{ investigation_id: string }> {
+    if (!(await this.checkInfrastructureAvailability())) {
+      throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
+    }
+    const { agentBuilder } = this.requireWriteDeps();
+    const conversations = await agentBuilder.conversations.getScopedClient({
+      request: this.request,
+    });
+    const found = await findInvestigationConversation(conversations, investigationId);
+    if (!found) throw new InvestigationNotFoundError(investigationId);
+    const latestExecutionId = found.workflowExecutionIds.at(-1);
+    if (found.status === 'closed' || !latestExecutionId) {
+      throw new InvestigationNotRetryableError(investigationId);
+    }
+
+    const { execution, inputs } = await this.readInvestigationExecution(
+      investigationId,
+      latestExecutionId
+    );
+    if (!UNSUCCESSFUL_EXECUTION_STATUSES.includes(execution.status)) {
+      throw new InvestigationNotRetryableError(investigationId);
+    }
+
+    const spaceId = this.getSpaceId();
+    const workflow = await this.getInvestigationWorkflow(spaceId);
+    await this.installAgents(agentBuilder, spaceId);
+    const context = isPlainObject(inputs?.context) ? inputs.context : {};
+    // The run is a follow-up: its investigation exists, and the failure handler must not report it
+    // as one that could not be created.
+    const executionId = await this.runInvestigationWorkflow(workflow, spaceId, {
+      ...inputs,
+      investigation_id: investigationId,
+      context: { ...context, is_follow_up: true },
+    });
+    await this.recordAcceptedRun(conversations, found, executionId);
+    this.logger.info(
+      `Retried investigation "${investigationId}" after execution "${latestExecutionId}", execution_id=${executionId}`
+    );
+    return { investigation_id: investigationId };
   }
 
   /** Records a failed run and its context without reopening a conversation the user has closed. */

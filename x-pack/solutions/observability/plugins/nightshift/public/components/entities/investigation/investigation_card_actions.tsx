@@ -30,6 +30,7 @@ import {
   useSetInvestigationStatus,
 } from '@kbn/agentic-investigations-plugin/public';
 import {
+  getInvestigationFailure,
   INVESTIGATION_TEMPLATE_ID,
   type InvestigationSummary,
 } from '@kbn/agentic-investigations-plugin/common';
@@ -45,6 +46,7 @@ import {
   setNightshiftInvestigationIdParam,
 } from '../../../common/url_params';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
+import { useRetryInvestigation } from '../../../data/investigations/retry_investigation';
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from '../../../data/investigations/use_fetch_investigations';
 import { useKibana } from '../../../hooks/use_kibana';
 
@@ -70,6 +72,10 @@ const openLabel = i18n.translate('xpack.nightshift.investigations.cardOpenLabel'
 
 const openInChatLabel = i18n.translate('xpack.nightshift.investigations.cardOpenInChatLabel', {
   defaultMessage: 'Open in chat',
+});
+
+const retryLabel = i18n.translate('xpack.nightshift.investigations.cardRetryLabel', {
+  defaultMessage: 'Retry',
 });
 
 const openMenuLabel = i18n.translate('xpack.nightshift.investigations.cardOpenMenuLabel', {
@@ -125,6 +131,9 @@ export const InvestigationCardActions = ({
   const canManage = useCanManageInvestigations();
   const { mutateAsync: setInvestigationStatus } = useSetInvestigationStatus();
   const { getChatHref, openChat } = useOpenInChat();
+  const { retry, isRetrying } = useRetryInvestigation();
+  // A run that recorded nothing has no output to assign or chat about: the row offers a retry.
+  const canRetry = canManage && getInvestigationFailure(investigation) === 'failed';
   const isClosed = investigation.metadata.status === 'closed';
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isCloseModalOpen, setIsCloseModalOpen] = useState(false);
@@ -300,46 +309,68 @@ export const InvestigationCardActions = ({
 
   return (
     <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
-      {assignees != null && (
-        <EuiFlexItem
-          grow={false}
-          data-test-subj="nightshiftInvestigationCardAssignees"
-          // The list item around the card is tagged "view investigation", which a click here is not.
-          {...getEbtProps({
-            action: NIGHTSHIFT_EBT_ACTIONS.ASSIGN_INVESTIGATION,
-            element: ebtElement,
-          })}
-        >
-          {assignees}
+      {canRetry ? (
+        <EuiFlexItem grow={false}>
+          <EuiToolTip content={retryLabel} disableScreenReaderOutput>
+            <EuiButtonIcon
+              size="s"
+              color="text"
+              iconType="refresh"
+              aria-label={retryLabel}
+              isDisabled={isRetrying}
+              onClick={() => retry(investigation.id)}
+              data-test-subj="nightshiftInvestigationCardRetry"
+              {...getEbtProps({
+                action: NIGHTSHIFT_EBT_ACTIONS.RETRY_INVESTIGATION,
+                element: ebtElement,
+              })}
+            />
+          </EuiToolTip>
         </EuiFlexItem>
-      )}
-      <span
-        aria-hidden="true"
-        css={css({
-          width: '1px',
-          height: euiTheme.size.base,
-          background: euiTheme.colors.backgroundLightText,
-          marginLeft: euiTheme.size.s,
-          marginRight: euiTheme.size.xs,
-        })}
-      />
-      <EuiFlexItem grow={false}>
-        <EuiToolTip content={openInChatLabel} disableScreenReaderOutput>
-          <EuiButtonIcon
-            size="s"
-            color="text"
-            iconType="productAgent"
-            aria-label={openInChatLabel}
-            href={chatHref}
-            onClick={handleOpenChat}
-            data-test-subj="nightshiftInvestigationCardOpenInChat"
-            {...getEbtProps({
-              action: NIGHTSHIFT_EBT_ACTIONS.OPEN_IN_CHAT,
-              element: ebtElement,
+      ) : (
+        <>
+          {assignees != null && (
+            <EuiFlexItem
+              grow={false}
+              data-test-subj="nightshiftInvestigationCardAssignees"
+              // The list item around the card is tagged "view investigation", which a click here is not.
+              {...getEbtProps({
+                action: NIGHTSHIFT_EBT_ACTIONS.ASSIGN_INVESTIGATION,
+                element: ebtElement,
+              })}
+            >
+              {assignees}
+            </EuiFlexItem>
+          )}
+          <span
+            aria-hidden="true"
+            css={css({
+              width: '1px',
+              height: euiTheme.size.base,
+              background: euiTheme.colors.backgroundLightText,
+              marginLeft: euiTheme.size.s,
+              marginRight: euiTheme.size.xs,
             })}
           />
-        </EuiToolTip>
-      </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiToolTip content={openInChatLabel} disableScreenReaderOutput>
+              <EuiButtonIcon
+                size="s"
+                color="text"
+                iconType="productAgent"
+                aria-label={openInChatLabel}
+                href={chatHref}
+                onClick={handleOpenChat}
+                data-test-subj="nightshiftInvestigationCardOpenInChat"
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.OPEN_IN_CHAT,
+                  element: ebtElement,
+                })}
+              />
+            </EuiToolTip>
+          </EuiFlexItem>
+        </>
+      )}
       <EuiFlexItem grow={false}>
         <EuiPopover
           aria-label={openMenuLabel}

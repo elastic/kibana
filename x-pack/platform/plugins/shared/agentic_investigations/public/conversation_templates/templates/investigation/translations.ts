@@ -88,3 +88,23 @@ export const FAILED_CALLOUT_CLOSE = i18n.translate(
   'xpack.agenticInvestigations.investigations.failedCalloutClose',
   { defaultMessage: 'Close' }
 );
+
+export const FAILED_CALLOUT_RETRY = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutRetry',
+  { defaultMessage: 'Retry' }
+);
+
+export const FAILED_CALLOUT_RETRY_ERROR = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutRetryError',
+  { defaultMessage: 'Could not retry the investigation' }
+);
+
+export const FAILED_CALLOUT_RETRYING = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutRetrying',
+  { defaultMessage: 'Retrying…' }
+);
+
+export const FAILED_CALLOUT_RETRY_STARTED = i18n.translate(
+  'xpack.agenticInvestigations.investigations.failedCalloutRetryStarted',
+  { defaultMessage: 'Retrying the investigation' }
+);

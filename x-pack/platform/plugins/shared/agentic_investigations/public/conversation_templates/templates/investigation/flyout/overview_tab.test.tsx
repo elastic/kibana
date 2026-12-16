@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
@@ -76,7 +76,8 @@ const emptyInvestigation: Investigation = {
 const overviewElement = (
   overviewConversation: Conversation,
   queryClient: QueryClient,
-  callout?: React.ComponentProps<typeof InvestigationOverview>['callout']
+  callout?: React.ComponentProps<typeof InvestigationOverview>['callout'],
+  retry?: React.ComponentProps<typeof InvestigationOverview>['retry']
 ) => (
   <EuiProvider>
     <I18nProvider>
@@ -86,6 +87,7 @@ const overviewElement = (
           groupedAttachments={groupedAttachments}
           proposedActionsContent={<div>Proposed rows</div>}
           callout={callout}
+          retry={retry}
         />
       </QueryClientProvider>
     </I18nProvider>
@@ -94,8 +96,9 @@ const overviewElement = (
 
 const renderOverview = (
   overviewConversation: Conversation = conversation,
-  queryClient: QueryClient = new QueryClient()
-) => render(overviewElement(overviewConversation, queryClient));
+  queryClient: QueryClient = new QueryClient(),
+  retry?: React.ComponentProps<typeof InvestigationOverview>['retry']
+) => render(overviewElement(overviewConversation, queryClient, undefined, retry));
 
 describe('InvestigationOverview', () => {
   it('hides a failed callout and shows a healthy callout when switching investigations', () => {
@@ -201,6 +204,21 @@ describe('InvestigationOverview', () => {
 
     expect(screen.getByTestId('investigationFailureCallout-incomplete')).toBeInTheDocument();
     expect(screen.getByText('Proposed rows')).toBeInTheDocument();
+  });
+
+  it('offers Retry only when a retry is registered, and runs it for the investigation', async () => {
+    mockUseInvestigation.mockReturnValue({
+      data: { ...investigation, last_run_status: 'timed_out' as const },
+    });
+    const { unmount } = renderOverview();
+    expect(screen.queryByTestId('investigationFailureCalloutRetry')).not.toBeInTheDocument();
+    unmount();
+
+    const retry = jest.fn().mockResolvedValue(undefined);
+    renderOverview(conversation, new QueryClient(), retry);
+    fireEvent.click(screen.getByTestId('investigationFailureCalloutRetry'));
+
+    await waitFor(() => expect(retry).toHaveBeenCalledWith('conv-1'));
   });
 
   it('falls back to the conversation when the investigation cannot be read', () => {

@@ -77,6 +77,7 @@ const withInProgress =
     matchTotal,
     isPreviousData,
     refetchCritical,
+    criticalIds = [],
     refetchClosed = jest.fn(),
   }: {
     ids: string[];
@@ -84,6 +85,7 @@ const withInProgress =
     matchTotal?: number;
     isPreviousData?: boolean;
     refetchCritical: jest.Mock;
+    criticalIds?: string[];
     refetchClosed?: jest.Mock;
   }) =>
   (params: FetchInvestigationsParams) => {
@@ -94,7 +96,7 @@ const withInProgress =
       return sectionResult({ refetch: refetchClosed });
     }
     if (isCritical(params)) {
-      return sectionResult({ total: 3, refetch: refetchCritical });
+      return sectionResult({ ids: criticalIds, total: 3, refetch: refetchCritical });
     }
     return sectionResult();
   };
@@ -416,6 +418,21 @@ describe('useInvestigationSections', () => {
     rerender({ query: 'checkout errors' });
 
     expect(refetchCritical).not.toHaveBeenCalled();
+  });
+
+  it('refetches the sections when a listed investigation moves into progress, as a retry does', () => {
+    const refetchCritical = jest.fn();
+    mockUseFetchInvestigations.mockImplementation(
+      withInProgress({ ids: [], criticalIds: ['failed-a'], refetchCritical })
+    );
+    const { rerender } = renderSections();
+
+    mockUseFetchInvestigations.mockImplementation(
+      withInProgress({ ids: ['failed-a'], criticalIds: ['failed-a'], refetchCritical })
+    );
+    rerender({});
+
+    expect(refetchCritical).toHaveBeenCalledTimes(1);
   });
 
   it('refetches every section and the severity counts when the status signal bumps', async () => {

@@ -229,10 +229,12 @@ export const useInvestigationSections = ({
   const { refetch: refetchUnfilteredSeverityCounts } = unfilteredSeverityCountsQuery;
 
   // An investigation leaving the in-progress section landed in one of the others, so the rest are
-  // stale the moment one finishes. Two signals are needed to see that: a loaded id disappearing
+  // stale the moment one finishes; one entering it left one of the others, so they are stale then
+  // too. Two signals are needed to see that: a loaded id disappearing
   // catches one finishing while another starts in the same tick, which leaves the total flat; a
   // shrinking total catches one finishing past the loaded window, where the loaded ids never move.
   const inProgressInvestigations = inProgress.investigations;
+  const hasInProgressBaseline = useRef(false);
   const previousInProgress = useRef({
     query: filterKey,
     total: inProgress.matchTotal,
@@ -240,7 +242,8 @@ export const useInvestigationSections = ({
   });
 
   useEffect(() => {
-    if (inProgress.isPreviousData) {
+    // The first page arriving is not a change: there is nothing earlier to compare it with.
+    if (inProgress.isPreviousData || inProgress.isInitialLoading) {
       return;
     }
 
@@ -248,14 +251,26 @@ export const useInvestigationSections = ({
     const previous = previousInProgress.current;
     previousInProgress.current = { query: filterKey, total: inProgress.matchTotal, ids };
 
-    if (previous.query !== filterKey) {
+    if (previous.query !== filterKey || !hasInProgressBaseline.current) {
+      hasInProgressBaseline.current = true;
       return;
     }
 
-    const hasFinished =
+    // One leaving the in-progress section lands in another one. One entering it from another one
+    // (a retried investigation) is still listed there until that section is read again; new work
+    // is listed nowhere yet, so it needs no refetch.
+    const hasLeft =
       inProgress.matchTotal < previous.total || [...previous.ids].some((id) => !ids.has(id));
+    const listedElsewhere = toInvestigationIds([
+      ...critical.investigations,
+      ...high.investigations,
+      ...medium.investigations,
+      ...low.investigations,
+      ...notRated.investigations,
+    ]);
+    const hasEntered = [...ids].some((id) => !previous.ids.has(id) && listedElsewhere.has(id));
 
-    if (!hasFinished) {
+    if (!hasLeft && !hasEntered) {
       return;
     }
 
@@ -275,7 +290,13 @@ export const useInvestigationSections = ({
     hasSearchQuery,
     inProgress.matchTotal,
     inProgress.isPreviousData,
+    inProgress.isInitialLoading,
     inProgressInvestigations,
+    critical.investigations,
+    high.investigations,
+    medium.investigations,
+    low.investigations,
+    notRated.investigations,
     refetchCritical,
     refetchHigh,
     refetchMedium,

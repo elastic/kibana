@@ -65,6 +65,12 @@ export type InvestigationOverviewCallout = ComponentType<{
   investigationId: string;
 }>;
 
+/**
+ * Runs the investigation's failed run again. A solution registers it for its agent: the retry
+ * starts a run only that solution knows how to start. Rejects when the retry could not start.
+ */
+export type InvestigationRetry = (investigationId: string) => Promise<void>;
+
 /** A flyout a solution registers for the alerts of one `source`. */
 export interface AlertFlyoutRegistration {
   Component: ComponentType<AlertFlyoutProps>;
@@ -97,6 +103,11 @@ export interface AgenticInvestigationsPublicPluginStart {
     agentId: string,
     callout: InvestigationOverviewCallout
   ) => () => void;
+  /**
+   * Registers the retry the investigation flyout offers for this agent's failed or incomplete
+   * investigations. Without one, the flyout shows no Retry button.
+   */
+  registerInvestigationRetry: (agentId: string, retry: InvestigationRetry) => () => void;
   /**
    * The investigation card the `investigation` template's brief card renders, for a solution
    * that lists investigations from the query API itself. Loaded on first render.

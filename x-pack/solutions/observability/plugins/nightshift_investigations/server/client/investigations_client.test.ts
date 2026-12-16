@@ -43,6 +43,7 @@ import {
   AutomationDailyLimitReachedError,
   InvalidInvestigationContextError,
   InvestigationNotFoundError,
+  InvestigationNotRetryableError,
   InvestigationQuotaDeniedError,
   InvestigationUnavailableError,
 } from './errors';
@@ -2053,6 +2054,79 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
         trigger_type: 'manual',
       })
     ).rejects.toThrow(InvestigationUnavailableError);
+    expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
+  });
+});
+
+describe('NightshiftInvestigationsClient.retry()', () => {
+  const runInputs = {
+    message: 'Why is checkout slow?',
+    investigation_id: 'inv-1',
+    subjects: [{ type: 'manual', id: 'inv-1' }],
+    context: { is_follow_up: false, source: 'manual', trigger_type: 'manual' },
+  };
+  const withLatestRun = (status: ExecutionStatus) =>
+    mockManagement.getWorkflowExecution.mockResolvedValue({
+      spaceId: SPACE_ID,
+      effectiveIdentity: INVESTIGATOR_IDENTITY,
+      id: 'exec-2',
+      workflowId: NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+      status,
+      context: { inputs: runInputs },
+    });
+
+  beforeEach(() => {
+    mockManagement.getWorkflow.mockResolvedValue({
+      id: BOUND_WORKFLOW_ID,
+      enabled: true,
+      valid: true,
+      definition: BOUND_DEFINITION,
+    });
+    mockManagement.runWorkflow.mockResolvedValue('exec-3');
+  });
+
+  it('runs the latest failed run again on the same investigation, as a follow-up', async () => {
+    withConversations(
+      makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-1', 'exec-2'] })
+    );
+    withLatestRun(ExecutionStatus.FAILED);
+
+    await expect(makeClient().retry('inv-1')).resolves.toEqual({ investigation_id: 'inv-1' });
+
+    expect(mockManagement.getWorkflowExecution).toHaveBeenCalledWith(
+      'exec-2',
+      SPACE_ID,
+      expect.anything()
+    );
+    expect(mockManagement.runWorkflow.mock.calls[0][2]).toMatchObject({
+      message: 'Why is checkout slow?',
+      investigation_id: 'inv-1',
+      context: { is_follow_up: true, source: 'manual' },
+    });
+    expect(investigationQuotaCallback).not.toHaveBeenCalled();
+    // Recorded at once, so the investigation reads as in progress before the run records itself.
+    expect(conversations.patchMetadata).toHaveBeenCalledWith('inv-1', {
+      workflow_execution_ids: ['exec-1', 'exec-2', 'exec-3'],
+    });
+  });
+
+  it('still starts the retry when recording the run fails', async () => {
+    withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-2'] }));
+    withLatestRun(ExecutionStatus.FAILED);
+    conversations.patchMetadata.mockRejectedValue(new Error('conflict'));
+
+    await expect(makeClient().retry('inv-1')).resolves.toEqual({ investigation_id: 'inv-1' });
+  });
+
+  it.each([
+    ['is closed', 'closed' as const, ExecutionStatus.FAILED],
+    ['is still running', 'open' as const, ExecutionStatus.RUNNING],
+    ['succeeded', 'open' as const, ExecutionStatus.COMPLETED],
+  ])('refuses an investigation whose latest run %s', async (_, status, executionStatus) => {
+    withConversations(makeConversation({ id: 'inv-1', status, workflowExecutionIds: ['exec-2'] }));
+    withLatestRun(executionStatus);
+
+    await expect(makeClient().retry('inv-1')).rejects.toThrow(InvestigationNotRetryableError);
     expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
   });
 });

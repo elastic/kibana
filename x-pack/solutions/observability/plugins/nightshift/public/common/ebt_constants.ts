@@ -70,6 +70,7 @@ export const NIGHTSHIFT_EBT_ACTIONS = {
   OPEN_DISCONNECT_SLACK_CHANNELS: 'openDisconnectSlackChannels',
   OPEN_INVESTIGATION: 'openInvestigation',
   REFRESH_SLACK_CHANNELS: 'refreshSlackChannels',
+  RETRY_INVESTIGATION: 'retryInvestigation',
   REJECT_SLACK_WORKSPACE: 'rejectSlackWorkspace',
   TOGGLE_SANDBOX_CONNECTOR: 'toggleSandboxConnector',
   DELETE_AUTOMATION: 'deleteAutomation',

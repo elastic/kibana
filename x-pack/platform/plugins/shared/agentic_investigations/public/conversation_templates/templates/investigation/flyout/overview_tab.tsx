@@ -23,7 +23,7 @@ import { useInvestigation } from '../../../../investigations/hooks/use_investiga
 import { OptionalContentBoundary } from '../../../shared/optional_content_boundary';
 import { getInvestigationDisplayTitle } from '../to_view_model';
 import { FailureCallout } from './failure_callout';
-import type { InvestigationOverviewCallout } from '../../../../types';
+import type { InvestigationOverviewCallout, InvestigationRetry } from '../../../../types';
 
 const readMetadataString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim().length > 0 ? value : undefined;
@@ -118,6 +118,8 @@ export const InvestigationOverview: React.FC<
     /** Present when a solution registered an entity flyout. Entity-store ids open it. */
     onOpenEntity?: (entity: ImpactEntityTarget) => void;
     callout?: InvestigationOverviewCallout;
+    /** Registered for the investigation's agent; the failure callout offers Retry with it. */
+    retry?: InvestigationRetry;
   }
 > = ({
   conversation,
@@ -126,6 +128,7 @@ export const InvestigationOverview: React.FC<
   proposedActionsCount,
   onOpenEntity,
   callout: OverviewCallout,
+  retry,
 }) => {
   const { data } = useInvestigation(conversation.id);
   useRefetchProposalsOnChange(conversation.id, data?.proposals);
@@ -154,12 +157,12 @@ export const InvestigationOverview: React.FC<
   // A run that recorded nothing leaves nothing to show but the failure: the trigger and the
   // proposals belong to an investigation that never ran.
   if (data && getInvestigationFailure(data) === 'failed') {
-    return <FailureCallout summary={data} investigation={investigation} />;
+    return <FailureCallout summary={data} investigation={investigation} retry={retry} />;
   }
 
   return (
     <>
-      <FailureCallout summary={data} investigation={investigation} />
+      <FailureCallout summary={data} investigation={investigation} retry={retry} />
       {OverviewCallout && (
         <OptionalContentBoundary key={conversation.id}>
           <OverviewCallout investigationId={conversation.id} />

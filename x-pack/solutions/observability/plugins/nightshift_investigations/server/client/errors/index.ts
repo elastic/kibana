@@ -12,3 +12,4 @@ export { InvalidInvestigationContextError } from './invalid_investigation_contex
 export { InvestigationUnavailableError } from './investigation_unavailable_error';
 export { InvalidNotificationDestinationError } from './invalid_notification_destination_error';
 export { AutomationDailyLimitReachedError } from './automation_daily_limit_reached_error';
+export { InvestigationNotRetryableError } from './investigation_not_retryable_error';
