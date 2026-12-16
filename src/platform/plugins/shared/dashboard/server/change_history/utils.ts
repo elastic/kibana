@@ -27,7 +27,7 @@ import type { DashboardPanel, DashboardState } from '@kbn/as-code-dashboard-sche
 import type { DashboardSavedObjectAttributes } from '../dashboard_saved_object';
 import type { getDashboardStateSchema } from '../api/dashboard_state_schemas';
 import { transformDashboardOut } from '../api/transforms';
-import { getReplacementDashboardPanel } from '../api/transforms/out/replace_panels';
+import { getReplacementDashboardPanel } from '../api/transforms/out/get_replacement_dashboard_panel';
 import { getErrorMessage } from '../api/transforms/utils';
 import { isDashboardSection } from '../../common';
 import { DASHBOARD_SAVED_OBJECT_TYPE } from '../../common/constants';
