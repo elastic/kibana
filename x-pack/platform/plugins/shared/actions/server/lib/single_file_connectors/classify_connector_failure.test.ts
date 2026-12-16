@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+import { createServer } from 'http';
+import type { AddressInfo } from 'net';
+import axios from 'axios';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { actionsConfigMock } from '../../actions_config.mock';
+import { getBeforeRedirectFn } from '../before_redirect';
 import { classifyConnectorFailure, getHttpStatus } from './classify_connector_failure';
 import { AllowlistDeniedError } from './connector_network_errors';
 import { RelayRequestError } from '../relay/relay_error';
@@ -86,6 +92,44 @@ describe('classifyConnectorFailure', () => {
       });
 
       expect(classifyConnectorFailure(error)).toBe('denied');
+    });
+
+    it('classifies a refused redirect, which axios wraps as a failed request', async () => {
+      const configurationUtilities = actionsConfigMock.create();
+      configurationUtilities.ensureHostnameAllowed.mockImplementation(() => {
+        throw new Error('target hostname is not allowed');
+      });
+      const server = createServer((_req, res) => {
+        res.writeHead(302, { location: 'http://denied.example/' });
+        res.end();
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+      try {
+        const { port } = server.address() as AddressInfo;
+        const error = await axios
+          .get(`http://127.0.0.1:${port}`, {
+            adapter: 'http',
+            proxy: false,
+            beforeRedirect: getBeforeRedirectFn(
+              configurationUtilities,
+              loggingSystemMock.createLogger()
+            ),
+          })
+          .catch((err: unknown) => err);
+
+        expect(error).toMatchObject({ code: 'ERR_FR_REDIRECTION_FAILURE' });
+        expect(classifyConnectorFailure(error)).toBe('denied');
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
+    });
+
+    it('stops looking when the causes loop', () => {
+      const error = new Error('loops');
+      error.cause = error;
+
+      expect(classifyConnectorFailure(error)).toBe('handler');
     });
   });
 

@@ -35,6 +35,22 @@ const NETWORK_ERROR_CODES = new Set([
   'ERR_NETWORK',
 ]);
 
+/** Deep enough for the wrapping axios and follow-redirects add; bounded in case causes loop. */
+const MAX_CAUSE_DEPTH = 5;
+
+/**
+ * Whether Kibana's egress policy refused the call. A refused redirect is thrown inside
+ * follow-redirects, which wraps it, as axios then does again, so the causes are checked too.
+ */
+const isAllowlistDenied = (error: unknown): boolean => {
+  let current = error;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth++) {
+    if (current instanceof AllowlistDeniedError) return true;
+    current = current.cause;
+  }
+  return false;
+};
+
 /** The HTTP status an axios error carries, used for `errorMeta` and the retry date. */
 export const getHttpStatus = (error: unknown): number | undefined => {
   const status = (error as AxiosLikeError | undefined)?.response?.status;
@@ -80,10 +96,10 @@ const isNetworkError = (error: unknown): boolean => {
  * (authorization, rate limiting, disabled connectors, invalid config) never reach here.
  */
 export const classifyConnectorFailure = (error: unknown): ConnectorExecuteFailureClass => {
-  // Checked first: the request never left Kibana, so it carries no status and no transport
-  // code. An admin has to widen `xpack.actions.allowedHosts`; neither the connector nor the
-  // vendor is at fault.
-  if (error instanceof AllowlistDeniedError) return 'denied';
+  // Checked first: a refused redirect otherwise looks like a request that got no response. An
+  // admin has to widen `xpack.actions.allowedHosts`; neither the connector nor the vendor is at
+  // fault.
+  if (isAllowlistDenied(error)) return 'denied';
 
   const status = getVendorStatus(error);
 
