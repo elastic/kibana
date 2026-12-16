@@ -82,6 +82,7 @@ jest.mock('./use_discovery_ki_nodes', () => ({
 const typeNode: DiscoveryNode = {
   id: 'type:playbook',
   level: 'type',
+  groupId: 'fact',
   key: 'playbook',
   label: 'Playbook',
   count: 2,
@@ -99,6 +100,7 @@ const layout: DiscoveryLayout = {
 const groupNode = (id: string): DiscoveryNode => ({
   id,
   level: 'group',
+  groupId: 'fact',
   key: id,
   label: id,
   cx: 0,

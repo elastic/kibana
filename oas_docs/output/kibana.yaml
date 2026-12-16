@@ -44079,6 +44079,7 @@ paths:
       summary: Get features
       tags:
         - system
+      x-space-isolated: false
       x-state: Technical Preview
       x-metaTags:
         - content: Kibana
@@ -96570,6 +96571,7 @@ paths:
       summary: Get Kibana's current status
       tags:
         - system
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name

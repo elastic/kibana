@@ -6,8 +6,7 @@
  */
 
 import { esql } from '@elastic/esql';
-import { TELEMETRY_SDK_NAME } from '@kbn/apm-types';
-import { CRASH_EVENTS, resourceAttributeField } from '../../../common/otel_data';
+import { CRASH_EVENTS } from '../../../common/otel_data';
 import { withCrashFingerprint } from '../../../common/mobile/crash_groups';
 import {
   isIosReport,
@@ -93,7 +92,6 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       times = VALUES(${crashTime}),
       release = LAST(${crashRelease}, ${crashTime}),
       os_name = LAST(${cleanedValueOf(mobileColumn('osName'))}, ${crashTime}),
-      sdk_name = LAST(${esql.col(resourceAttributeField(TELEMETRY_SDK_NAME))}, ${crashTime}),
       os_version = LAST(${crashOsVersion}, ${crashTime}),
       device_model = LAST(${cleanedValueOf(mobileColumn('deviceModelIdentifier'))}, ${crashTime}),
       device_model_name = LAST(${deviceModelOf()}, ${crashTime}),

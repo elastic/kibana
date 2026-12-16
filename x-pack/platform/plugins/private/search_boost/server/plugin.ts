@@ -6,6 +6,7 @@
  */
 
 import type { CoreSetup, Logger, Plugin, PluginInitializerContext } from '@kbn/core/server';
+import { isSearchBoostAvailable } from '../common/availability';
 import { SEARCH_BOOST_APP_ID } from '../common/constants';
 import { registerRoutes } from './routes';
 import { registerSearchBoostUsageCollector } from './lib/telemetry';
@@ -18,7 +19,14 @@ export class SearchBoostPlugin implements Plugin<void, void, SearchBoostSetupDep
     this.logger = initializerContext.logger.get();
   }
 
-  public setup(core: CoreSetup, { features, usageCollection }: SearchBoostSetupDependencies) {
+  public setup(
+    core: CoreSetup,
+    { features, cloud, usageCollection }: SearchBoostSetupDependencies
+  ) {
+    if (!isSearchBoostAvailable(cloud?.serverless.projectType)) {
+      return;
+    }
+
     registerRoutes(core.http.createRouter());
 
     if (usageCollection) {
