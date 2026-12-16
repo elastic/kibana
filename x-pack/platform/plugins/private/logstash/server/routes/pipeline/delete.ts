@@ -21,6 +21,7 @@ export function registerPipelineDeleteRoute(router: LogstashPluginRouter) {
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: `Delete a managed Logstash pipeline`,
       },
