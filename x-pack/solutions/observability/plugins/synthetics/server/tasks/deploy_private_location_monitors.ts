@@ -27,7 +27,10 @@ import type {
 import { ConfigKey } from '../../common/runtime_types';
 import { MonitorConfigRepository } from '../services/monitor_config_repository';
 import type { SyntheticsMonitorClient } from '../synthetics_service/synthetics_monitor/synthetics_monitor_client';
-import type { FailedPolicyUpdate } from '../synthetics_service/private_location/synthetics_private_location';
+import type {
+  FailedPolicyUpdate,
+  PrivateConfig,
+} from '../synthetics_service/private_location/synthetics_private_location';
 import type { SyntheticsServerSetup } from '../types';
 import {
   formatHeartbeatRequest,
@@ -37,13 +40,6 @@ import {
   getParamsForSpace,
   monitorUsesGlobalParams,
 } from '../synthetics_service/formatters/param_utils';
-
-/** A formatted monitor config with the params its fields resolve against. */
-interface SyncConfig {
-  config: HeartbeatConfig;
-  /** The space's global params merged with the monitor's own params, monitor wins. */
-  globalParams: Record<string, string>;
-}
 
 /** What is needed to strip a deleted maintenance window from a monitor saved object. */
 interface MonitorMwReference {
@@ -316,7 +312,7 @@ export class DeployPrivateLocationMonitors {
     deferredBumps,
   }: {
     allPrivateLocations: PrivateLocationAttributes[];
-    configsBySpaces: Record<string, SyncConfig[]>;
+    configsBySpaces: Record<string, PrivateConfig[]>;
     monitorSpaceIds: Set<string>;
     maintenanceWindows: MaintenanceWindow[];
     deferredBumps?: Set<string>;
@@ -325,7 +321,7 @@ export class DeployPrivateLocationMonitors {
     const failedCreatesBySpace: FailedCreatesBySpace[] = [];
 
     for (const spaceId of monitorSpaceIds) {
-      const privateConfigs: Array<SyncConfig> = [];
+      const privateConfigs: PrivateConfig[] = [];
       const monitors = configsBySpaces[spaceId];
       this.debugLog(`Processing spaceId: ${spaceId}, monitors count: ${monitors?.length ?? 0}`);
       if (!monitors) {
@@ -429,7 +425,7 @@ export class DeployPrivateLocationMonitors {
     options: { modifiedParamKeys?: string[] } = {}
   ) {
     const { modifiedParamKeys } = options;
-    const configsBySpaces: Record<string, SyncConfig[]> = {};
+    const configsBySpaces: Record<string, PrivateConfig[]> = {};
     const monitorSpaceIds = new Set<string>();
     let skippedMonitorsCount = 0;
 
@@ -447,9 +443,9 @@ export class DeployPrivateLocationMonitors {
       }
 
       monitorSpaceIds.add(spaceId);
-      // Lightweight monitors only get their params through `globalParams`, so keep the
+      // Lightweight monitors only get their params through `effectiveParams`, so keep the
       // merged map: dropping it leaves `${key}` unresolved for monitor-level params.
-      const { str: paramsString, params } = mixParamsWithGlobalParams(
+      const { str: paramsString, params: effectiveParams } = mixParamsWithGlobalParams(
         getParamsForSpace(paramsBySpace, spaceId),
         normalizedMonitor
       );
@@ -468,7 +464,7 @@ export class DeployPrivateLocationMonitors {
           },
           paramsString
         ),
-        globalParams: params,
+        effectiveParams,
       });
     }
 

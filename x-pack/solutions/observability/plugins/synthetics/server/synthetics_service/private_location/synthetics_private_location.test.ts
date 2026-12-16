@@ -119,7 +119,7 @@ describe('SyntheticsPrivateLocation', () => {
 
   describe('inspectPackagePolicy', () => {
     const request = {
-      privateConfig: { config: testConfig, globalParams: {} },
+      privateConfig: { config: testConfig, effectiveParams: {} },
       maintenanceWindows: [],
       spaceId: 'default',
     };
@@ -360,7 +360,7 @@ describe('SyntheticsPrivateLocation', () => {
 
       try {
         await syntheticsPrivateLocation.createPackagePolicies(
-          [{ config: testConfig, globalParams: {} }],
+          [{ config: testConfig, effectiveParams: {} }],
           [mockPrivateLocation],
           'test-space',
           []
@@ -383,7 +383,7 @@ describe('SyntheticsPrivateLocation', () => {
 
       try {
         await syntheticsPrivateLocation.editMonitors(
-          [{ config: testConfig, globalParams: {} }],
+          [{ config: testConfig, effectiveParams: {} }],
           [mockPrivateLocation],
           'test-space',
           []
@@ -726,7 +726,7 @@ describe('SyntheticsPrivateLocation', () => {
       jest.spyOn(PackagePolicyService.prototype, 'bulkDelete').mockResolvedValue(undefined);
 
       await syntheticsPrivateLocation.editMonitors(
-        [{ config: { ...testConfig, locations: [conditionLocation] }, globalParams: {} }],
+        [{ config: { ...testConfig, locations: [conditionLocation] }, effectiveParams: {} }],
         [conditionLocation],
         'default',
         []
@@ -966,7 +966,7 @@ describe('SyntheticsPrivateLocation', () => {
       jest.spyOn(PackagePolicyService.prototype, 'bulkDelete').mockResolvedValue(undefined);
 
       await syntheticsPrivateLocation.editMonitors(
-        [{ config: testConfig, globalParams: {} }],
+        [{ config: testConfig, effectiveParams: {} }],
         [mockPrivateLocation],
         'default',
         []
@@ -1013,7 +1013,7 @@ describe('SyntheticsPrivateLocation', () => {
       jest.spyOn(PackagePolicyService.prototype, 'bulkDelete').mockResolvedValue(undefined);
 
       await syntheticsPrivateLocation.editMonitors(
-        [{ config, globalParams: {} }],
+        [{ config, effectiveParams: {} }],
         [conditionLocation],
         'default',
         []
@@ -1060,7 +1060,7 @@ describe('SyntheticsPrivateLocation', () => {
       jest.spyOn(PackagePolicyService.prototype, 'bulkDelete').mockResolvedValue(undefined);
 
       await syntheticsPrivateLocation.editMonitors(
-        [{ config, globalParams: {} }],
+        [{ config, effectiveParams: {} }],
         [conditionLocation],
         'default',
         []
@@ -1108,7 +1108,7 @@ describe('SyntheticsPrivateLocation', () => {
       jest.spyOn(PackagePolicyService.prototype, 'bulkDelete').mockResolvedValue(undefined);
 
       await syntheticsPrivateLocation.editMonitors(
-        [{ config, globalParams: {} }],
+        [{ config, effectiveParams: {} }],
         [conditionLocation],
         'default',
         []
@@ -1161,7 +1161,7 @@ describe('SyntheticsPrivateLocation', () => {
       jest.spyOn(PackagePolicyService.prototype, 'bulkDelete').mockResolvedValue(undefined);
 
       await syntheticsPrivateLocation.editMonitors(
-        [{ config, globalParams: {} }],
+        [{ config, effectiveParams: {} }],
         [conditionLocation],
         'default',
         []
@@ -1201,7 +1201,7 @@ describe('SyntheticsPrivateLocation', () => {
         });
 
       await syntheticsPrivateLocation.createPackagePolicies(
-        [{ config: { ...testConfig, locations: [conditionLocation] }, globalParams: {} }],
+        [{ config: { ...testConfig, locations: [conditionLocation] }, effectiveParams: {} }],
         [conditionLocation],
         'default',
         []
@@ -1330,7 +1330,7 @@ describe('SyntheticsPrivateLocation', () => {
       });
 
       await syntheticsPrivateLocation.createPackagePolicies(
-        [{ config: testConfig, globalParams: {} }],
+        [{ config: testConfig, effectiveParams: {} }],
         [mockPrivateLocation, conditionLocation],
         'default',
         []
@@ -1369,7 +1369,7 @@ describe('SyntheticsPrivateLocation', () => {
       jest.spyOn(PackagePolicyService.prototype, 'bulkDelete').mockResolvedValue(undefined);
 
       await syntheticsPrivateLocation.editMonitors(
-        [{ config: testConfig, globalParams: {} }],
+        [{ config: testConfig, effectiveParams: {} }],
         [mockPrivateLocation, conditionLocation],
         'default',
         []
@@ -1403,7 +1403,7 @@ describe('SyntheticsPrivateLocation', () => {
       await syntheticsPrivateLocation.inspectPackagePolicy({
         privateConfig: {
           config: { ...testConfig, locations: [conditionLocation] },
-          globalParams: {},
+          effectiveParams: {},
         },
         allPrivateLocations: [conditionLocation],
         maintenanceWindows: [],
@@ -1448,7 +1448,7 @@ describe('SyntheticsPrivateLocation', () => {
         .mockResolvedValue({ created: [], failed: [] });
 
       await syntheticsPrivateLocation.createPackagePolicies(
-        [{ config: testConfig, globalParams: {} }],
+        [{ config: testConfig, effectiveParams: {} }],
         [mockPrivateLocation],
         'default',
         []
@@ -1485,7 +1485,7 @@ describe('SyntheticsPrivateLocation', () => {
       await syntheticsPrivateLocation.inspectPackagePolicy({
         privateConfig: {
           config: { ...testConfig, locations: [conditionLocation] },
-          globalParams: {},
+          effectiveParams: {},
         },
         allPrivateLocations: [conditionLocation],
         maintenanceWindows: [],
@@ -1655,8 +1655,8 @@ describe('SyntheticsPrivateLocation', () => {
 
         const { failedUpdates } = await syntheticsPrivateLocation.editMonitors(
           [
-            { config: okConfig, globalParams: {} },
-            { config: badConfig, globalParams: {} },
+            { config: okConfig, effectiveParams: {} },
+            { config: badConfig, effectiveParams: {} },
           ],
           [locationA],
           'default',
@@ -1678,7 +1678,7 @@ describe('SyntheticsPrivateLocation', () => {
       });
 
       const { failedUpdates } = await syntheticsPrivateLocation.editMonitors(
-        [{ config: badConfig, globalParams: {} }],
+        [{ config: badConfig, effectiveParams: {} }],
         [locationB, locationA],
         'default',
         []
@@ -1693,7 +1693,7 @@ describe('SyntheticsPrivateLocation', () => {
       const { syntheticsPrivateLocation } = setup();
 
       const { failedUpdates } = await syntheticsPrivateLocation.editMonitors(
-        [{ config: { ...badConfig, locations: [locationA, locationB] }, globalParams: {} }],
+        [{ config: { ...badConfig, locations: [locationA, locationB] }, effectiveParams: {} }],
         [locationA, locationB],
         'default',
         []
@@ -1751,7 +1751,7 @@ describe('SyntheticsPrivateLocation', () => {
         .mockResolvedValue({ created, failed: [] } as any);
 
       await makePrivateLocation().createPackagePolicies(
-        [{ config: testConfig, globalParams: {} }],
+        [{ config: testConfig, effectiveParams: {} }],
         [mockPrivateLocation],
         'default',
         [],
@@ -1768,7 +1768,7 @@ describe('SyntheticsPrivateLocation', () => {
         .mockResolvedValue({ created: [{ id: 'm1-loc1' }], failed: [] } as any);
 
       await makePrivateLocation().createPackagePolicies(
-        [{ config: testConfig, globalParams: {} }],
+        [{ config: testConfig, effectiveParams: {} }],
         [mockPrivateLocation],
         'default',
         []
@@ -1816,7 +1816,7 @@ describe('SyntheticsPrivateLocation', () => {
         bulkCreate.mockClear();
 
         const result = await makeLocation([{ id: 'basic' }]).createPackagePolicies(
-          [{ config: getBrowserConfig(), globalParams: {} }],
+          [{ config: getBrowserConfig(), effectiveParams: {} }],
           [mockPrivateLocation],
           'default',
           [],
@@ -1846,7 +1846,7 @@ describe('SyntheticsPrivateLocation', () => {
         const result = await makeLocation([{ id: 'basic' }], {
           shardingOff: true,
         }).createPackagePolicies(
-          [{ config: getBrowserConfig(), globalParams: {} }],
+          [{ config: getBrowserConfig(), effectiveParams: {} }],
           [mockPrivateLocation],
           'default',
           [],
@@ -1869,7 +1869,7 @@ describe('SyntheticsPrivateLocation', () => {
           [{ id: 'complete', local_metadata: { elastic: { agent: { complete: true } } } }],
           { shardingOff: true }
         ).createPackagePolicies(
-          [{ config: getBrowserConfig(), globalParams: {} }],
+          [{ config: getBrowserConfig(), effectiveParams: {} }],
           [mockPrivateLocation],
           'default',
           [],
@@ -1889,7 +1889,7 @@ describe('SyntheticsPrivateLocation', () => {
         const result = await makeLocation([
           { id: 'complete', local_metadata: { elastic: { agent: { complete: true } } } },
         ]).createPackagePolicies(
-          [{ config: getBrowserConfig(), globalParams: {} }],
+          [{ config: getBrowserConfig(), effectiveParams: {} }],
           [mockPrivateLocation],
           'default',
           [],
@@ -1906,7 +1906,7 @@ describe('SyntheticsPrivateLocation', () => {
           .mockResolvedValue({ created: [{ id: 'm1-loc1' }], failed: [] } as any);
 
         const result = await makeLocation([{ id: 'basic' }]).createPackagePolicies(
-          [{ config: getBrowserConfig(), globalParams: {} }],
+          [{ config: getBrowserConfig(), effectiveParams: {} }],
           [mockPrivateLocation],
           'default',
           []

@@ -80,7 +80,7 @@ export class SyntheticsMonitorClient {
 
       const { privateLocations, publicLocations } = this.parseLocations(formattedConfig);
       if (privateLocations.length > 0) {
-        privateConfigs.push({ config: formattedConfig, globalParams: params });
+        privateConfigs.push({ config: formattedConfig, effectiveParams: params });
       }
 
       if (publicLocations.length > 0) {
@@ -112,8 +112,7 @@ export class SyntheticsMonitorClient {
     allPrivateLocations: SyntheticsPrivateLocations,
     spaceId: string
   ) {
-    const privateConfigs: Array<{ config: HeartbeatConfig; globalParams: Record<string, string> }> =
-      [];
+    const privateConfigs: PrivateConfig[] = [];
 
     const publicConfigs: ConfigData[] = [];
     const deletedPublicConfigs: ConfigData[] = [];
@@ -158,7 +157,7 @@ export class SyntheticsMonitorClient {
         privateLocations.length > 0 ||
         this.hasPrivateLocations(editedMonitor.decryptedPreviousMonitor)
       ) {
-        privateConfigs.push({ config: editedConfig, globalParams: params });
+        privateConfigs.push({ config: editedConfig, effectiveParams: params });
       }
     }
 
@@ -220,7 +219,7 @@ export class SyntheticsMonitorClient {
             (loc) => !loc.isServiceManaged && loc.id === locationId
           ),
         },
-        globalParams: params,
+        effectiveParams: params,
       });
     }
 
@@ -271,7 +270,7 @@ export class SyntheticsMonitorClient {
           },
           [ConfigKey.ENABLED]: true,
         },
-        globalParams: params,
+        effectiveParams: params,
       };
     }
 
@@ -390,7 +389,7 @@ export class SyntheticsMonitorClient {
 
     const { privateLocations, publicLocations } = this.parseLocations(formattedConfig);
     if (privateLocations.length > 0) {
-      privateConfigs.push({ config: formattedConfig, globalParams: params });
+      privateConfigs.push({ config: formattedConfig, effectiveParams: params });
     }
 
     const publicPromise = this.serviceManagedLocations.inspectMonitor(

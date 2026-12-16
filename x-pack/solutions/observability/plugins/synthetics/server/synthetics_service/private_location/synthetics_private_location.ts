@@ -69,7 +69,8 @@ import { getAgentShardingMode, type AgentShardingMode } from './agent_sharding_l
 
 export interface PrivateConfig {
   config: HeartbeatConfig;
-  globalParams: Record<string, string>;
+  /** Space globals merged with monitor-level params, with monitor values taking precedence. */
+  effectiveParams: Record<string, string>;
 }
 
 interface EnrolledAgents {
@@ -239,7 +240,7 @@ export class SyntheticsPrivateLocation {
     privateLocation: PrivateLocation,
     newPolicyTemplate: NewPackagePolicy,
     spaceId: string,
-    globalParams: Record<string, string>,
+    effectiveParams: Record<string, string>,
     maintenanceWindows: MaintenanceWindow[],
     testRunId?: string,
     runOnce?: boolean,
@@ -333,7 +334,7 @@ export class SyntheticsPrivateLocation {
           ...(runOnce ? { run_once: runOnce } : {}),
           ...(config.fields?.kibanaUrl ? { kibanaUrl: config.fields.kibanaUrl } : {}),
         },
-        globalParams,
+        effectiveParams,
         maintenanceWindows,
         undefined,
         secretConnections,
@@ -458,7 +459,7 @@ export class SyntheticsPrivateLocation {
       ? await this.getEnrolledAgentsByLocation(referencedPrivateLocations)
       : new Map<string, EnrolledAgents>();
 
-    for (const { config, globalParams } of configs) {
+    for (const { config, effectiveParams } of configs) {
       try {
         const { locations } = config;
         const fleetManagedLocations = locations.filter((loc) => !loc.isServiceManaged);
@@ -490,7 +491,7 @@ export class SyntheticsPrivateLocation {
             location,
             newPolicyTemplate,
             spaceId,
-            globalParams,
+            effectiveParams,
             maintenanceWindows,
             testRunId,
             runOnce,
@@ -562,7 +563,7 @@ export class SyntheticsPrivateLocation {
     if (!privateConfig) {
       return null;
     }
-    const { config, globalParams } = privateConfig;
+    const { config, effectiveParams } = privateConfig;
     const privateLocation = config.locations.find((loc) => !loc.isServiceManaged);
     const location = allPrivateLocations.find((loc) => loc.id === privateLocation?.id);
     if (!location) {
@@ -589,7 +590,7 @@ export class SyntheticsPrivateLocation {
         location,
         newPolicyTemplate,
         spaceId,
-        globalParams,
+        effectiveParams,
         maintenanceWindows,
         undefined,
         undefined,
@@ -629,7 +630,7 @@ export class SyntheticsPrivateLocation {
    * many batches in sequence can bump each agent policy once, not once per batch.
    */
   async editMonitors(
-    configs: Array<{ config: HeartbeatConfig; globalParams: Record<string, string> }>,
+    configs: PrivateConfig[],
     allPrivateLocations: SyntheticsPrivateLocations,
     spaceId: string,
     maintenanceWindows: MaintenanceWindow[],
@@ -671,7 +672,7 @@ export class SyntheticsPrivateLocation {
         : new Map<string, EnrolledAgents>();
     const existingPolicyById = new Map(existingPolicies.map((policy) => [policy.id, policy]));
 
-    for (const { config, globalParams } of configs) {
+    for (const { config, effectiveParams } of configs) {
       const { locations } = config;
 
       const monitorPrivateLocations = locations.filter((loc) => !loc.isServiceManaged);
@@ -709,7 +710,7 @@ export class SyntheticsPrivateLocation {
               privateLocation,
               newPolicyTemplate,
               spaceId,
-              globalParams,
+              effectiveParams,
               maintenanceWindows,
               undefined,
               undefined,

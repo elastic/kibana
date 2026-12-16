@@ -134,7 +134,7 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
 
     // keep the test focused on the failed-create control flow, not on monitor formatting
     jest.spyOn(deployer, 'mixParamsWithMonitors').mockImplementation((monitors: any) => ({
-      configsBySpaces: { space1: monitors.map((config: any) => ({ config, globalParams: {} })) },
+      configsBySpaces: { space1: monitors.map((config: any) => ({ config, effectiveParams: {} })) },
       monitorSpaceIds: new Set(['space1']),
     }));
     jest
@@ -158,7 +158,7 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
       const { deployer } = buildDeployer({ pages: [], editMonitors });
 
       jest.spyOn(deployer, 'getAllMonitorConfigs').mockResolvedValue({
-        configsBySpaces: { space1: [{ config: { id: 'm1' }, globalParams: {} }] },
+        configsBySpaces: { space1: [{ config: { id: 'm1' }, effectiveParams: {} }] },
         monitorSpaceIds: new Set(['space1']),
         maintenanceWindows: [],
       } as any);
@@ -177,7 +177,7 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
       const { deployer } = buildDeployer({ pages: [], editMonitors });
 
       jest.spyOn(deployer, 'getAllMonitorConfigs').mockResolvedValue({
-        configsBySpaces: { space1: [{ config: { id: 'm1' }, globalParams: {} }] },
+        configsBySpaces: { space1: [{ config: { id: 'm1' }, effectiveParams: {} }] },
         monitorSpaceIds: new Set(['space1']),
         maintenanceWindows: [],
       } as any);
@@ -399,7 +399,7 @@ describe('DeployPrivateLocationMonitors failed-create handling', () => {
       const { deployer } = buildDeployer({ pages: [], editMonitors });
 
       jest.spyOn(deployer, 'getAllMonitorConfigs').mockResolvedValue({
-        configsBySpaces: { space1: [{ config: { id: 'm1' }, globalParams: {} }] },
+        configsBySpaces: { space1: [{ config: { id: 'm1' }, effectiveParams: {} }] },
         monitorSpaceIds: new Set(['space1']),
         maintenanceWindows: [],
       } as any);
@@ -457,7 +457,7 @@ describe('DeployPrivateLocationMonitors.mixParamsWithMonitors', () => {
     expect(JSON.parse(configsBySpaces.space1[0].config.params as string)).toEqual({
       GLOBAL_KEY: 'global_value',
     });
-    expect(configsBySpaces.space1[0].globalParams).toEqual({ GLOBAL_KEY: 'global_value' });
+    expect(configsBySpaces.space1[0].effectiveParams).toEqual({ GLOBAL_KEY: 'global_value' });
   });
 });
 
@@ -502,7 +502,7 @@ describe('DeployPrivateLocationMonitors.syncAllPackagePolicies monitor params', 
     expect(editMonitors).toHaveBeenCalledTimes(1);
     return editMonitors.mock.calls[0][0] as Array<{
       config: { id: string; urls: string };
-      globalParams: Record<string, string>;
+      effectiveParams: Record<string, string>;
     }>;
   };
 
@@ -511,22 +511,22 @@ describe('DeployPrivateLocationMonitors.syncAllPackagePolicies monitor params', 
   });
 
   it('resolves lightweight monitor fields against params defined only on the monitor', async () => {
-    const [{ config, globalParams }] = await syncWithMonitors(
+    const [{ config, effectiveParams }] = await syncWithMonitors(
       [httpMonitor('m1', 'https://${host}/health', { host: 'example.com' })],
       { space1: { GLOBAL_KEY: 'global_value' } }
     );
 
     expect(config.urls).toBe('https://${host}/health');
-    expect(globalParams).toEqual({ GLOBAL_KEY: 'global_value', host: 'example.com' });
+    expect(effectiveParams).toEqual({ GLOBAL_KEY: 'global_value', host: 'example.com' });
   });
 
   it('lets a monitor param override a global param with the same key', async () => {
-    const [{ globalParams }] = await syncWithMonitors(
+    const [{ effectiveParams }] = await syncWithMonitors(
       [httpMonitor('m1', 'https://${host}/health', { host: 'monitor.example.com' })],
       { space1: { host: 'global.example.com' } }
     );
 
-    expect(globalParams).toEqual({ host: 'monitor.example.com' });
+    expect(effectiveParams).toEqual({ host: 'monitor.example.com' });
   });
 
   it('keeps each monitor its own params', async () => {
@@ -538,7 +538,7 @@ describe('DeployPrivateLocationMonitors.syncAllPackagePolicies monitor params', 
       { space1: {} }
     );
 
-    expect(configs.map(({ globalParams }) => globalParams)).toEqual([
+    expect(configs.map(({ effectiveParams }) => effectiveParams)).toEqual([
       { host: 'one.example.com' },
       { host: 'two.example.com' },
     ]);

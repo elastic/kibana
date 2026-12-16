@@ -81,7 +81,7 @@ describe('SyncGlobalParamsPrivateLocationsTask.runTask', () => {
       .spyOn(getPrivateLocationsModule, 'getPrivateLocations')
       .mockResolvedValue([{ id: 'pl-1' }] as any);
     jest.spyOn(task.deployPackagePolicies, 'getAllMonitorConfigs').mockResolvedValue({
-      configsBySpaces: { space1: [{ config: { id: 'm1' }, globalParams: {} }] },
+      configsBySpaces: { space1: [{ config: { id: 'm1' }, effectiveParams: {} }] },
       monitorSpaceIds: new Set(['space1']),
       maintenanceWindows: [],
     } as any);
