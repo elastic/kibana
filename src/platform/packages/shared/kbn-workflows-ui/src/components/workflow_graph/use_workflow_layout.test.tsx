@@ -862,7 +862,7 @@ describe('useWorkflowLayout', () => {
         // The failure goes down the fallback lane and the run then goes on because of `continue`,
         // so the lane leads nowhere: only the edge leaving the step may be lit into the next one.
         const withFallback = (
-          fallback: Array<{ name: string; type: string }>,
+          fallback: Array<Record<string, unknown>>,
           onFailure: Record<string, unknown> = { continue: true }
         ) =>
           minimal({
@@ -955,6 +955,51 @@ describe('useWorkflowLayout', () => {
 
           expect(traversedOf(edgeBetween(edges, 'notify', 'cleanup'))).toBe(true);
           expect(traversedOf(edgeBetween(edges, 'cleanup', 'next'))).toBe(false);
+        });
+
+        it('unlights the way out of a lane that ends in an if, not the edges into its join', () => {
+          const workflow = withFallback([
+            {
+              name: 'route',
+              type: 'if',
+              condition: 'x > 1',
+              steps: [{ name: 'notify', type: 'console' }],
+              else: [{ name: 'other', type: 'console' }],
+            },
+          ]);
+          const stepExecutions = [
+            stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('route', ExecutionStatus.COMPLETED),
+            stepExec('notify', ExecutionStatus.COMPLETED, { gate: 'route', scopeId: 'true' }),
+            stepExec('next', ExecutionStatus.COMPLETED),
+          ];
+          const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+            .current;
+
+          expect(traversedOf(edgeBetween(edges, 'notify', 'route-join'))).toBe(true);
+          expect(traversedOf(edgeBetween(edges, 'route-join', 'next'))).toBe(false);
+          expect(continuedOf(edgeBetween(edges, 'flaky', 'next'))).toBe(true);
+        });
+
+        it('does not draw the way out of the lane as continued when the last fallback step continued too', () => {
+          const workflow = withFallback([
+            { name: 'notify', type: 'console', 'on-failure': { continue: true } },
+          ]);
+          const stepExecutions = [
+            stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+            stepExec('flaky', ExecutionStatus.FAILED),
+            stepExec('notify', ExecutionStatus.FAILED, undefined, CONTINUED),
+            stepExec('next', ExecutionStatus.COMPLETED),
+          ];
+          const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+            .current;
+
+          const fromFallback = edgeBetween(edges, 'notify', 'next');
+          expect(continuedOf(fromFallback)).toBeFalsy();
+          expect(labelOf(fromFallback)).toBeUndefined();
+          expect(traversedOf(fromFallback)).toBe(false);
+          expect(continuedOf(edgeBetween(edges, 'flaky', 'next'))).toBe(true);
         });
       });
 

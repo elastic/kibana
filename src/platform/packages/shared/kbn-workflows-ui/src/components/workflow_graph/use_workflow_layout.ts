@@ -306,13 +306,22 @@ export function useWorkflowLayout({
 
     const nodeById = new Map(allDomainNodes.map((n) => [n.id, n]));
     const fallbackNodesByOwner = new Map<string, string[]>();
+    const fallbackOwnerByNode = new Map<string, string>();
+    const addToLane = (ownerId: string, nodeId: string) => {
+      if (fallbackOwnerByNode.has(nodeId)) return;
+      fallbackOwnerByNode.set(nodeId, ownerId);
+      const laneNodes = fallbackNodesByOwner.get(ownerId);
+      if (laneNodes) laneNodes.push(nodeId);
+      else fallbackNodesByOwner.set(ownerId, [nodeId]);
+    };
     allDomainNodes.forEach((node) => {
       if (node.type === 'trigger' || node.data.fallbackOf === undefined) return;
-      const ownerId = node.data.fallbackOf;
-      const laneNodes = fallbackNodesByOwner.get(ownerId);
-      if (laneNodes) laneNodes.push(node.id);
-      else fallbackNodesByOwner.set(ownerId, [node.id]);
+      addToLane(node.data.fallbackOf, node.id);
     });
+    // The joins and bypasses of an if/switch inside a lane belong to it too, but are not domain nodes.
+    transformed.fallbackLanes.forEach(({ owner, nodes }) =>
+      nodes.forEach((nodeId) => addToLane(owner, nodeId))
+    );
 
     const allEdges = [
       ...transformed.edges,
@@ -342,6 +351,7 @@ export function useWorkflowLayout({
       allDomainNodes,
       nodeById,
       fallbackNodesByOwner,
+      fallbackOwnerByNode,
       allEdges,
       mergeNodeIds,
     };
@@ -350,6 +360,7 @@ export function useWorkflowLayout({
     transformed.foreachGroups,
     transformed.nodes,
     transformed.edges,
+    transformed.fallbackLanes,
   ]);
 
   const { forkNodeToJoinId } = transformed;
@@ -612,8 +623,14 @@ export function useWorkflowLayout({
   ]);
 
   const derivedEdges = useMemo<Edge[]>(() => {
-    const { allBypassLaneIds, nodeById, allEdges, mergeNodeIds, fallbackNodesByOwner } =
-      topologyMeta;
+    const {
+      allBypassLaneIds,
+      nodeById,
+      allEdges,
+      mergeNodeIds,
+      fallbackNodesByOwner,
+      fallbackOwnerByNode,
+    } = topologyMeta;
     const { traversedForkEdgeIds, traversedBypassIds } = branchTraversal;
     // Regular step cards with a failure route mount named continuation handles.
     const nodesWithFailureHandle = new Set(
@@ -636,11 +653,14 @@ export function useWorkflowLayout({
     // A step that failed and continued carries a fallback only as a side branch: the run went on
     // from the step itself (the continued edge), not from the end of the lane. So the edge that
     // leaves such a lane is not a path the run took, and stays grey.
-    const leavesContinuedFallbackLane = (e: { source: string; target: string }): boolean => {
-      const source = nodeById.get(e.source);
-      if (!source || source.type === 'trigger') return false;
-      const { fallbackOf } = source.data;
+    const leavesContinuedFallbackLane = (e: {
+      source: string;
+      target: string;
+      isFailure?: boolean;
+    }): boolean => {
+      const fallbackOf = fallbackOwnerByNode.get(e.source);
       return (
+        !e.isFailure &&
         fallbackOf !== undefined &&
         hasContinued(fallbackOf) &&
         !fallbackNodesByOwner.get(fallbackOf)?.includes(e.target)
@@ -652,7 +672,10 @@ export function useWorkflowLayout({
       grew = false;
       for (const e of allEdges) {
         const intoNewLane =
-          !e.isFailure && allBypassLaneIds.has(e.target) && !continuedLaneIds.has(e.target);
+          !e.isFailure &&
+          allBypassLaneIds.has(e.target) &&
+          !continuedLaneIds.has(e.target) &&
+          !leavesContinuedFallbackLane(e);
         if (intoNewLane && (hasContinued(e.source) || continuedLaneIds.has(e.source))) {
           continuedLaneIds.add(e.target);
           grew = true;
@@ -663,7 +686,6 @@ export function useWorkflowLayout({
     // The edge out of a plain step (not a failure, branch or bypass edge) is lit once the step is
     // done, or was skipped by its guard.
     const isStepEdgeTraversed = (e: { source: string; target: string }): boolean => {
-      if (leavesContinuedFallbackLane(e)) return false;
       // Trigger nodes have no persisted step execution; mirror the node's
       // synthetic "completed" status so the trigger's outgoing edge highlights
       // alongside it once the run has started.
@@ -680,11 +702,16 @@ export function useWorkflowLayout({
 
     const mapped = allEdges.map((e) => {
       const isFailure = e.isFailure === true;
-      const leavesContinuedStep = !isFailure && !e.branchType && hasContinued(e.source);
-      const continued = leavesContinuedStep || (!isFailure && continuedLaneIds.has(e.source));
+      const exitsLane = leavesContinuedFallbackLane(e);
+      const leavesContinuedStep =
+        !isFailure && !exitsLane && !e.branchType && hasContinued(e.source);
+      const continued =
+        leavesContinuedStep || (!isFailure && !exitsLane && continuedLaneIds.has(e.source));
 
       let traversed: boolean;
-      if (isFailure) {
+      if (exitsLane) {
+        traversed = false;
+      } else if (isFailure) {
         // A guard can skip the lane head while a later step still runs.
         traversed =
           fallbackNodesByOwner.get(e.source)?.some((nodeId) => {
