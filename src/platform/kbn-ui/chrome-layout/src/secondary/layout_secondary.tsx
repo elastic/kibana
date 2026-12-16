@@ -11,7 +11,12 @@ import type { ReactNode } from 'react';
 import React from 'react';
 import { css } from '@emotion/react';
 import { euiShadow, type UseEuiTheme } from '@elastic/eui';
-import { APP_SECONDARY_SCROLL_CONTAINER_ID, layoutLevels, layoutVar } from '../constants';
+import {
+  APP_SECONDARY_SCROLL_CONTAINER_ID,
+  layoutLevels,
+  layoutVar,
+  layoutVarName,
+} from '../constants';
 import type { LayoutAppearance } from '../layout.types';
 import { useLayoutConfig } from '../layout_config_context';
 import type { EmotionFn } from '../types';
@@ -37,6 +42,16 @@ const root =
       min-height: 0;
       z-index: ${layoutLevels.content};
       position: relative;
+
+      // Scope the application surface contract to this slot so mounted apps stay slot-agnostic.
+      ${layoutVarName('application.topBar.height')}: 0px;
+      ${layoutVarName('application.bottomBar.height')}: 0px;
+      ${layoutVarName('application.content.top')}: ${layoutVar('secondary.top')};
+      ${layoutVarName('application.content.bottom')}: ${layoutVar('secondary.bottom')};
+      ${layoutVarName('application.content.left')}: ${layoutVar('secondary.left')};
+      ${layoutVarName('application.content.right')}: ${layoutVar('secondary.right')};
+      ${layoutVarName('application.content.height')}: ${layoutVar('secondary.height')};
+      ${layoutVarName('application.content.width')}: ${layoutVar('secondary.width')};
 
       ${
         isFramed

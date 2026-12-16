@@ -14,15 +14,19 @@ import {
   EuiButtonEmpty,
   EuiButtonIcon,
   EuiToolTip,
+  euiOverflowScroll,
   useEuiTheme,
   type EuiThemeComputed,
+  type UseEuiTheme,
 } from '@elastic/eui';
+import { layoutVar, layoutVarName } from '@kbn/ui-chrome-layout';
 import type { SecondaryApplicationStart } from '@kbn/core-application-browser';
 
 const SECONDARY_DEFAULT_WIDTH = 480;
 const SECONDARY_MIN_WIDTH = 340;
 const SECONDARY_MAX_SAVED_WIDTH = 1200;
 const PRIMARY_MIN_WIDTH = 360;
+const SECONDARY_TOOLBAR_HEIGHT = 36;
 const SECONDARY_WIDTH_STORAGE_KEY = 'twoPanel:poc:secondaryWidth';
 
 const readSavedSecondaryWidth = (): number => {
@@ -77,21 +81,38 @@ const secondaryPanelToolbarStyles = (euiTheme: EuiThemeComputed) => css`
   align-items: center;
   justify-content: flex-end;
   gap: ${euiTheme.size.xs};
-  padding: ${euiTheme.size.xxs} ${euiTheme.size.xs};
+  height: ${SECONDARY_TOOLBAR_HEIGHT}px;
+  box-sizing: border-box;
+  padding: 0 ${euiTheme.size.xs};
   border-bottom: ${euiTheme.border.thin};
   flex-shrink: 0;
 `;
 
-const secondaryPanelContentStyles = css`
+const secondaryPanelContentStyles = (theme: UseEuiTheme) => css`
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
-  overflow-y: auto;
-  container-type: size;
-  --kbn-application--content-height: 100cqh;
+  ${euiOverflowScroll(theme, { direction: 'y' })};
+  ${layoutVarName('application.content.top')}: calc(
+    ${layoutVar('secondary.top')} + ${SECONDARY_TOOLBAR_HEIGHT}px
+  );
+  ${layoutVarName('application.content.height')}: calc(
+    ${layoutVar('secondary.height')} - ${SECONDARY_TOOLBAR_HEIGHT}px
+  );
 `;
+
+const clampSecondaryWidth = (
+  preferredWidth: number,
+  viewportWidth: number,
+  navigationWidth: number,
+  sidebarWidth: number
+): number => {
+  const available = Math.max(0, viewportWidth - navigationWidth - sidebarWidth);
+  const maxWidth = Math.max(SECONDARY_MIN_WIDTH, available - PRIMARY_MIN_WIDTH);
+  return Math.min(available, Math.max(SECONDARY_MIN_WIDTH, Math.min(preferredWidth, maxWidth)));
+};
 
 export function useSecondaryPanel(
   secondary: SecondaryApplicationStart | undefined,
@@ -99,7 +120,8 @@ export function useSecondaryPanel(
   sidebarWidth: number
 ) {
   const [isOpen, setIsOpen] = useState(() => secondary?.isOpen() ?? false);
-  const [width, setWidth] = useState(readSavedSecondaryWidth);
+  const [preferredWidth, setPreferredWidth] = useState(readSavedSecondaryWidth);
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [isResizing, setIsResizing] = useState(false);
 
   useEffect(() => {
@@ -109,6 +131,14 @@ export function useSecondaryPanel(
     const sub = secondary.isOpen$.subscribe(setIsOpen);
     return () => sub.unsubscribe();
   }, [secondary]);
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const width = clampSecondaryWidth(preferredWidth, viewportWidth, navigationWidth, sidebarWidth);
 
   const onResizeStart = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
@@ -121,15 +151,13 @@ export function useSecondaryPanel(
       document.body.style.cursor = 'col-resize';
 
       const onPointerMove = (moveEvent: PointerEvent) => {
-        const maxWidth = Math.max(
-          SECONDARY_MIN_WIDTH,
-          window.innerWidth - navigationWidth - sidebarWidth - PRIMARY_MIN_WIDTH
+        latestWidth = clampSecondaryWidth(
+          Math.round(startWidth + (startX - moveEvent.clientX)),
+          window.innerWidth,
+          navigationWidth,
+          sidebarWidth
         );
-        latestWidth = Math.min(
-          maxWidth,
-          Math.max(SECONDARY_MIN_WIDTH, Math.round(startWidth + (startX - moveEvent.clientX)))
-        );
-        setWidth(latestWidth);
+        setPreferredWidth(latestWidth);
       };
 
       const onPointerUp = () => {
@@ -165,7 +193,8 @@ export const SecondaryPanel = ({
   onResizeStart,
   children,
 }: SecondaryPanelProps) => {
-  const { euiTheme } = useEuiTheme();
+  const theme = useEuiTheme();
+  const { euiTheme } = theme;
 
   return (
     <>
@@ -198,7 +227,7 @@ export const SecondaryPanel = ({
             />
           </EuiToolTip>
         </div>
-        <div css={secondaryPanelContentStyles}>{children}</div>
+        <div css={secondaryPanelContentStyles(theme)}>{children}</div>
       </div>
     </>
   );

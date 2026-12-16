@@ -10,7 +10,11 @@
 import { css } from '@emotion/react';
 import { useEuiTheme, useEuiBreakpoint } from '@elastic/eui';
 
-import { layoutVar, layoutLevels } from '@kbn/core-chrome-layout-constants';
+import {
+  APP_MAIN_SCROLL_CONTAINER_ID,
+  layoutVar,
+  layoutLevels,
+} from '@kbn/core-chrome-layout-constants';
 import { useEmbeddableConsoleContentStyles, useEmbeddableConsoleStyleVariables } from './styles';
 
 export const useStyles = () => {
@@ -20,7 +24,7 @@ export const useStyles = () => {
 
   return {
     embeddableConsoleGlobal: css`
-      .kbnBody--hasEmbeddableConsole .euiPageTemplate main {
+      .kbnBody--hasEmbeddableConsole #${APP_MAIN_SCROLL_CONTAINER_ID} .euiPageTemplate main {
         // Ensure page content is not overlapped by console control bar
         padding-bottom: ${euiTheme.size.xxl};
       }
