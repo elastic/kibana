@@ -2147,7 +2147,7 @@ describe('AiIndexService', () => {
     });
   });
 
-  describe('getMany', () => {
+  describe('listByIds', () => {
     it('matches requested ids by id, or by _id for pre-upgrade entries, in the requested space', async () => {
       const earlyDocument = { ...aiIndexDocument, id: 'a_early', space: 'marketing' };
       const lateDocument = { ...aiIndexDocument, id: 'z_late', space: 'marketing' };
@@ -2156,10 +2156,9 @@ describe('AiIndexService', () => {
         storedHit(lateDocument, { id: 'es-late' })
       );
 
-      await expect(service.getMany(['z_late', 'a_early', 'z_late'], 'marketing')).resolves.toEqual([
-        toHttpItem(earlyDocument),
-        toHttpItem(lateDocument),
-      ]);
+      await expect(
+        service.listByIds(['z_late', 'a_early', 'z_late'], 'marketing')
+      ).resolves.toEqual([toHttpItem(earlyDocument), toHttpItem(lateDocument)]);
       expect(storageClient.search).toHaveBeenCalledTimes(1);
       expect(storageClient.search.mock.calls[0][0]).toMatchObject({
         size: 2 + MAX_AI_INDICES,
@@ -2187,7 +2186,7 @@ describe('AiIndexService', () => {
       const ensure = jest.fn();
       service = createServiceWithManaged({ ensure, managedIds: ['elastic'] });
 
-      await expect(service.getMany([], DEFAULT_SPACE)).resolves.toEqual([]);
+      await expect(service.listByIds([], DEFAULT_SPACE)).resolves.toEqual([]);
       expect(storageClient.search).not.toHaveBeenCalled();
       expect(ensure).not.toHaveBeenCalled();
     });
@@ -2207,7 +2206,7 @@ describe('AiIndexService', () => {
       );
       service = createServiceWithManaged({ ensure, managedIds: ['elastic', 'security'] });
 
-      await expect(service.getMany(['z_user', 'security'], DEFAULT_SPACE)).resolves.toEqual([
+      await expect(service.listByIds(['z_user', 'security'], DEFAULT_SPACE)).resolves.toEqual([
         toHttpItem(securityDocument),
         toHttpItem(userDocument),
       ]);
@@ -2227,7 +2226,7 @@ describe('AiIndexService', () => {
       mockSearchHits();
       service = createServiceWithManaged({ ensure, managedIds: ['elastic'] });
 
-      await expect(service.getMany(['z_unknown'], DEFAULT_SPACE)).resolves.toEqual([]);
+      await expect(service.listByIds(['z_unknown'], DEFAULT_SPACE)).resolves.toEqual([]);
       expect(ensure).not.toHaveBeenCalled();
       expect(storageClient.search).toHaveBeenCalledTimes(1);
     });
@@ -2245,7 +2244,7 @@ describe('AiIndexService', () => {
         managedIds: ['elastic', 'z_managed', 'unrequested_managed'],
       });
 
-      const items = await service.getMany(requestedIds, DEFAULT_SPACE);
+      const items = await service.listByIds(requestedIds, DEFAULT_SPACE);
 
       expect(items).toHaveLength(MAX_AI_INDICES + 2);
       expect(ensure).toHaveBeenCalledTimes(1);
@@ -2268,7 +2267,7 @@ describe('AiIndexService', () => {
       });
       service = createServiceWithManaged({ ensure, managedIds: ['ok', 'broken'], logger });
 
-      await expect(service.getMany(['ok', 'broken'], DEFAULT_SPACE)).resolves.toEqual([
+      await expect(service.listByIds(['ok', 'broken'], DEFAULT_SPACE)).resolves.toEqual([
         toHttpItem(okDocument),
       ]);
       expect(ensure).toHaveBeenCalledWith('ok', DEFAULT_SPACE);
@@ -2289,7 +2288,7 @@ describe('AiIndexService', () => {
           searchResponse(hits.slice(0, size)) as Awaited<ReturnType<AiIndexStorageClient['search']>>
       );
 
-      const items = await service.getMany(['alpha', 'zulu'], DEFAULT_SPACE);
+      const items = await service.listByIds(['alpha', 'zulu'], DEFAULT_SPACE);
 
       expect(items.map(({ id }) => id)).toEqual(['alpha', 'zulu']);
     });
@@ -2598,7 +2597,7 @@ describe('AiIndexService', () => {
       await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([
         expect.objectContaining({ id: 'orders' }),
       ]);
-      await expect(service.getMany(['orders'], DEFAULT_SPACE)).resolves.toEqual([
+      await expect(service.listByIds(['orders'], DEFAULT_SPACE)).resolves.toEqual([
         expect.objectContaining({ id: 'orders' }),
       ]);
 

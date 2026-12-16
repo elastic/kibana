@@ -83,7 +83,7 @@ const STREAM_BACKING = backing('ai-index-ds-foo');
 
 describe('searchAiIndices', () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
-  const aiIndexService = { getMany: jest.fn(), list: jest.fn() };
+  const aiIndexService = { list: jest.fn(), listByIds: jest.fn() };
   const logger = loggingSystemMock.createLogger();
   const baseParams: SearchAiIndicesParams = {
     esClient,
@@ -105,7 +105,7 @@ describe('searchAiIndices', () => {
 
   const givenAiIndices = (...aiIndices: AiIndexItem[]): void => {
     aiIndexService.list.mockResolvedValue(aiIndices.slice(0, MAX_AI_INDICES));
-    aiIndexService.getMany.mockImplementation(async (ids: readonly string[]) =>
+    aiIndexService.listByIds.mockImplementation(async (ids: readonly string[]) =>
       aiIndices.filter(({ id }) => ids.includes(id))
     );
   };
@@ -143,14 +143,14 @@ describe('searchAiIndices', () => {
     it('returns nothing without listing AI indices when aiIndexIds is empty', async () => {
       await expect(searchAiIndices({ ...baseParams, aiIndexIds: [] })).resolves.toEqual([]);
       expect(aiIndexService.list).not.toHaveBeenCalled();
-      expect(aiIndexService.getMany).not.toHaveBeenCalled();
+      expect(aiIndexService.listByIds).not.toHaveBeenCalled();
       expect(esClient.esql.query).not.toHaveBeenCalled();
     });
 
     it.each([0, -1])('returns nothing without listing AI indices when size is %d', async (size) => {
       await expect(searchAiIndices({ ...baseParams, size })).resolves.toEqual([]);
       expect(aiIndexService.list).not.toHaveBeenCalled();
-      expect(aiIndexService.getMany).not.toHaveBeenCalled();
+      expect(aiIndexService.listByIds).not.toHaveBeenCalled();
       expect(esClient.esql.query).not.toHaveBeenCalled();
     });
 
@@ -167,7 +167,7 @@ describe('searchAiIndices', () => {
         pattern
       );
       expect(aiIndexService.list).not.toHaveBeenCalled();
-      expect(aiIndexService.getMany).not.toHaveBeenCalled();
+      expect(aiIndexService.listByIds).not.toHaveBeenCalled();
       expect(esClient.esql.query).not.toHaveBeenCalled();
     });
 
@@ -183,7 +183,7 @@ describe('searchAiIndices', () => {
         /size/
       );
       expect(aiIndexService.list).not.toHaveBeenCalled();
-      expect(aiIndexService.getMany).not.toHaveBeenCalled();
+      expect(aiIndexService.listByIds).not.toHaveBeenCalled();
       expect(esClient.esql.query).not.toHaveBeenCalled();
     });
   });
@@ -199,7 +199,7 @@ describe('searchAiIndices', () => {
       await searchAiIndices(baseParams);
 
       expect(aiIndexService.list).toHaveBeenCalledWith('default');
-      expect(aiIndexService.getMany).not.toHaveBeenCalled();
+      expect(aiIndexService.listByIds).not.toHaveBeenCalled();
       expect(esqlRequest().query).toMatch(
         /^FROM "ai-index-idx-plain", "ai-index-idx-other" METADATA/
       );
@@ -210,7 +210,7 @@ describe('searchAiIndices', () => {
 
       await searchAiIndices({ ...baseParams, aiIndexIds: ['other', 'unknown'] });
 
-      expect(aiIndexService.getMany).toHaveBeenCalledWith(['other', 'unknown'], 'default');
+      expect(aiIndexService.listByIds).toHaveBeenCalledWith(['other', 'unknown'], 'default');
       expect(aiIndexService.list).not.toHaveBeenCalled();
       expect(probeAiIndicesMock).toHaveBeenCalledWith({
         esClient,

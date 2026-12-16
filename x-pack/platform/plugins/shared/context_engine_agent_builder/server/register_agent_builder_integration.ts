@@ -49,7 +49,7 @@ export const registerContextEngineAgentBuilderIntegration = ({
         esClient: coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
         request,
       })
-      .getMany(ids);
+      .listByIds(ids);
     // A failed write check only turns memory off for the run; the AI indices stay readable.
     const memoryWritableIds = await contextEngine
       .getSessionMemoryClient(request)

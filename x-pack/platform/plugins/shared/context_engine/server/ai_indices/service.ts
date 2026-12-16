@@ -779,7 +779,7 @@ export class AiIndexService {
    * The AI indices of the space among `aiIndexIds`, sorted by id, one per id. Unknown ids are left
    * out; managed ids without an entry yet are bootstrapped first.
    */
-  async getMany(aiIndexIds: readonly string[], spaceId: string): Promise<AiIndexItem[]> {
+  async listByIds(aiIndexIds: readonly string[], spaceId: string): Promise<AiIndexItem[]> {
     const ids = [...new Set(aiIndexIds)];
     if (ids.length === 0) {
       return [];

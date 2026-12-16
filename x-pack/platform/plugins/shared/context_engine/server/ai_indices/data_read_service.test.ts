@@ -45,7 +45,7 @@ describe('AiIndexDataReadService', () => {
   const esqlQuery = jest.fn();
   const esClient = { esql: { query: esqlQuery } } as unknown as ElasticsearchClient;
   const auditLogger = { log: jest.fn() } as unknown as jest.Mocked<AuditLogger>;
-  const aiIndexService = { get: jest.fn(), getMany: jest.fn(), list: jest.fn() };
+  const aiIndexService = { get: jest.fn(), list: jest.fn(), listByIds: jest.fn() };
   const logger = loggingSystemMock.createLogger();
   const isMemoryEnabled = jest.fn().mockResolvedValue(true);
   const service = new AiIndexDataReadService({
@@ -61,7 +61,7 @@ describe('AiIndexDataReadService', () => {
     esqlQuery.mockReset();
     auditLogger.log.mockReset();
     aiIndexService.get.mockReset();
-    aiIndexService.getMany.mockReset();
+    aiIndexService.listByIds.mockReset();
     aiIndexService.list.mockReset();
     isMemoryEnabled.mockClear();
     describeAiIndexMock.mockReset();
@@ -391,7 +391,7 @@ describe('AiIndexDataReadService', () => {
     });
   });
 
-  describe('getMany', () => {
+  describe('listByIds', () => {
     const withId = (id: string): AiIndexItem => ({ ...aiIndex, id });
     const auditedGets = () =>
       auditLogger.log.mock.calls.map(([event]) => ({
@@ -408,7 +408,7 @@ describe('AiIndexDataReadService', () => {
         'forbidden',
         'closed',
       ].map(withId);
-      aiIndexService.getMany.mockResolvedValue([readable, notCreated, forbidden, closed]);
+      aiIndexService.listByIds.mockResolvedValue([readable, notCreated, forbidden, closed]);
       probeAiIndicesMock.mockResolvedValue([
         { aiIndex: readable },
         { aiIndex: notCreated, missing: true },
@@ -417,9 +417,9 @@ describe('AiIndexDataReadService', () => {
       ]);
       const ids = ['readable', 'not-created', 'forbidden', 'closed', 'unknown', 'unknown'];
 
-      const result = await service.getMany(ids);
+      const result = await service.listByIds(ids);
 
-      expect(aiIndexService.getMany).toHaveBeenCalledWith(ids, 'marketing');
+      expect(aiIndexService.listByIds).toHaveBeenCalledWith(ids, 'marketing');
       expect(aiIndexService.list).not.toHaveBeenCalled();
       expect(probeAiIndicesMock).toHaveBeenCalledWith({
         esClient,
@@ -456,9 +456,9 @@ describe('AiIndexDataReadService', () => {
     });
 
     it('audits one failure without an id and rethrows when the lookup fails', async () => {
-      aiIndexService.getMany.mockRejectedValue(new Error('boom'));
+      aiIndexService.listByIds.mockRejectedValue(new Error('boom'));
 
-      await expect(service.getMany(['readable'])).rejects.toThrow('boom');
+      await expect(service.listByIds(['readable'])).rejects.toThrow('boom');
 
       expect(probeAiIndicesMock).not.toHaveBeenCalled();
       expect(auditedGets()).toEqual([
@@ -467,10 +467,12 @@ describe('AiIndexDataReadService', () => {
     });
 
     it('audits one failure without an id and rethrows when the probe is refused outright', async () => {
-      aiIndexService.getMany.mockResolvedValue([withId('readable')]);
+      aiIndexService.listByIds.mockResolvedValue([withId('readable')]);
       probeAiIndicesMock.mockRejectedValue(new Error('security_exception'));
 
-      await expect(service.getMany(['readable', 'unknown'])).rejects.toThrow('security_exception');
+      await expect(service.listByIds(['readable', 'unknown'])).rejects.toThrow(
+        'security_exception'
+      );
 
       expect(auditedGets()).toEqual([
         { action: 'ai_index_get', id: undefined, outcome: 'failure', error: 'Error' },

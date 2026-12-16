@@ -156,7 +156,7 @@ describe('recall client', () => {
       query: jest.fn(),
       describe: jest.fn(),
       export: jest.fn(),
-      getMany: jest.fn(),
+      listByIds: jest.fn(),
       list: jest.fn(),
       search: jest.fn(),
     };

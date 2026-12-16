@@ -57,7 +57,7 @@ export interface AiIndexDataReadServiceApi {
    */
   list(): Promise<AiIndexItem[]>;
   /** The AI Indices among `ids` that the caller can read, by the same rule as `list`. Unknown ids are left out. */
-  getMany(ids: readonly string[]): Promise<AiIndexItem[]>;
+  listByIds(ids: readonly string[]): Promise<AiIndexItem[]>;
   /** Hybrid search over the readable AI Indices in this space, scoped to `userId`. */
   search(request: SearchAiIndicesRequest): Promise<AiIndexSearchResult[]>;
 }
@@ -68,7 +68,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       esClient: ElasticsearchClient;
       spaceId: string;
       auditLogger: AuditLogger;
-      aiIndexService: Pick<AiIndexService, 'get' | 'getMany' | 'list'>;
+      aiIndexService: Pick<AiIndexService, 'get' | 'list' | 'listByIds'>;
       logger: Logger;
       isMemoryEnabled: () => Promise<boolean>;
     }
@@ -167,10 +167,10 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
   }
 
   /** Audits a `get` of each requested id: a success when returned, a failure with the reason when left out. */
-  async getMany(ids: readonly string[]): Promise<AiIndexItem[]> {
+  async listByIds(ids: readonly string[]): Promise<AiIndexItem[]> {
     const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
     try {
-      const aiIndices = await aiIndexService.getMany(ids, spaceId);
+      const aiIndices = await aiIndexService.listByIds(ids, spaceId);
       const probed = await probeAiIndices({ esClient, aiIndices, logger });
 
       const found = new Set(aiIndices.map(({ id }) => id));
