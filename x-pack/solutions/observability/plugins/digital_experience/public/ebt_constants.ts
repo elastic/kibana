@@ -138,6 +138,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CREATE_SLO: 'createSlo',
   /** The user takes the SLO of a template on to the SLO plugin's editor, before creating it. */
   OPEN_SLO_EDITOR: 'openSloEditor',
+  /** The user picks a step of a funnel, or what it lost, to see the sessions behind it. */
+  SELECT_FUNNEL_STEP: 'selectFunnelStep',
 } as const;
 
 /*
@@ -149,6 +151,10 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
 export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
   ENVIRONMENT_FILTER: 'environmentFilter',
   INSTRUMENTATION_DOCS_LINK: 'instrumentationDocsLink',
+  /** The bar of a step of a funnel chart. */
+  FUNNEL_STEP: 'funnelStep',
+  /** What a step of a funnel chart lost since the step before it. */
+  FUNNEL_DROPOFF: 'funnelDropoff',
 } as const;
 
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {
