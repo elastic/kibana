@@ -776,6 +776,10 @@ describe('relaySearchMessages', () => {
       error: relayError(429, { reason: 'throttled', retryAfterSeconds: 30 }),
       expected: { ok: false, reason: 'throttled', retry_after_seconds: 30 },
     },
+    {
+      error: relayError(429, { reason: 'budget_exhausted', relayMessage: 'read budget exhausted' }),
+      expected: { ok: false, reason: 'budget_exhausted', message: 'read budget exhausted' },
+    },
   ])('returns $expected.reason as a result, not an error', async ({ error, expected }) => {
     const searchMessages = jest.fn().mockRejectedValue(error);
 

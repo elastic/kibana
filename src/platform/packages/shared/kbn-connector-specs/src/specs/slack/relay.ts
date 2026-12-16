@@ -319,7 +319,7 @@ const RELAY_DEFAULT_HISTORY_WINDOW_SECONDS = 2 * 60 * 60;
  * A read or search the Relay refused. Returned, not thrown: Agent Builder hints every thrown 403
  * as bad credentials and every 429 as "do not move on". `not_ready` means the Relay has not
  * recorded the @mention's run yet. The `search_*` reasons are Slack refusing the search itself, and
- * retrying won't help.
+ * `budget_exhausted` means this run has used up its Relay calls; retrying either won't help.
  */
 type RelayReadOutcome =
   | { ok: false; reason: RelayRefusalReason; channel?: string; message?: string }
@@ -331,6 +331,7 @@ const RELAY_REFUSAL_REASONS = [
   'search_not_granted',
   'search_restricted',
   'search_unavailable',
+  'budget_exhausted',
 ] as const;
 
 type RelayRefusalReason = (typeof RELAY_REFUSAL_REASONS)[number];
@@ -360,7 +361,7 @@ const getRelayErrorDetails = (error: unknown) => {
 
 const toReadOutcome = (error: unknown, channel?: string): RelayReadOutcome | undefined => {
   const { statusCode, reason, relayMessage, retryAfterSeconds } = getRelayErrorDetails(error);
-  if (statusCode === 403 && isRelayRefusal(reason)) {
+  if ((statusCode === 403 || statusCode === 429) && isRelayRefusal(reason)) {
     return {
       ok: false,
       reason,
