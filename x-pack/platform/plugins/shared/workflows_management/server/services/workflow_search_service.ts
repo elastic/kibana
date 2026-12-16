@@ -24,6 +24,7 @@ import { CREATOR_SUB_AGGS, labelCreatorBuckets } from './workflow_creator_labels
 import type { WorkflowLookupItem } from '../../common/lib/workflow_dependents/types';
 import { isIndexNotFoundError } from '../api/lib/es_error_helpers';
 import { paginateWithSearchAfter } from '../api/lib/paginate_with_search_after';
+import { isCallableFromUnmanaged } from '../api/lib/workflow_dependents_impact';
 import { transformStorageDocumentToWorkflowDto } from '../api/lib/workflow_dto_transform';
 import {
   buildConditionalTermsFilters,
@@ -213,7 +214,7 @@ export class WorkflowSearchService {
             esClient.search<WorkflowProperties>({
               pit: { id: pitId, keep_alive: keepAlive },
               size: pageSize,
-              _source: ['name', 'enabled', 'definition', 'managed'],
+              _source: ['name', 'enabled', 'definition', 'managed', 'originManagedWorkflowId'],
               query,
               // A caller on an unavailable shard would be missed, and the change reported safe.
               allow_partial_search_results: false,
@@ -233,6 +234,7 @@ export class WorkflowSearchService {
               enabled: source.enabled,
               definition: source.definition,
               managed: source.managed === true,
+              callableFromUnmanaged: isCallableFromUnmanaged(source),
             });
           }
         }

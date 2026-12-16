@@ -18,10 +18,12 @@ import {
   RESOURCE_ATTRIBUTES_DEPLOYMENT_ENVIRONMENT_NAME,
   SERVICE_ENVIRONMENT,
   SERVICE_NAME,
+  SERVER_ADDRESS,
   SERVICE_VERSION,
   SESSION_ID,
+  STATUS_CODE,
   TELEMETRY_SDK_LANGUAGE,
-  TELEMETRY_SDK_NAME,
+  URL_PATH,
 } from '@kbn/apm-types';
 import {
   APP_INSTALLATION_ID,
@@ -49,7 +51,6 @@ export const MOBILE_FIELDS = {
   distroName: resourceAttributeField(TELEMETRY_DISTRO_NAME),
   osName: resourceAttributeField(OS_NAME),
   sdkLanguage: TELEMETRY_SDK_LANGUAGE,
-  sdkName: TELEMETRY_SDK_NAME,
   serviceName: SERVICE_NAME,
   /** The release, as the SDKs send it; the build is in `app.build_id`. */
   serviceVersion: SERVICE_VERSION,
@@ -87,13 +88,31 @@ export const MOBILE_FIELDS = {
   httpMethod: attributeField(HTTP_REQUEST_METHOD),
   httpStatusCode: attributeField(HTTP_RESPONSE_STATUS_CODE),
   urlFull: attributeField('url.full'),
+  serverAddress: attributeField(SERVER_ADDRESS),
+  urlPath: attributeField(URL_PATH),
+  /** The route template an instrumentation reports, e.g. `/users/{id}`; it needs no normalizing. */
+  urlTemplate: attributeField('url.template'),
   errorType: attributeField(ERROR_TYPE),
   /** The connection an event was sent on, e.g. `wifi` or `cell`; `exception` span events have none. */
   networkConnectionType: attributeField('network.connection.type'),
-  /** From GeoIP at ingest, on the event or its resource, as the session summaries read it. */
+  carrierName: attributeField('network.carrier.name'),
+  /** The span status: `Error` when the operation failed. */
+  spanStatus: STATUS_CODE,
+  /**
+   * From GeoIP at ingest, on the event or its resource, as the session summaries read it: the ECS
+   * names of an Elasticsearch ingest pipeline, then the OTel names of the collector's processor.
+   */
   countryIso: attributeField('client.geo.country_iso_code'),
   resourceCountryIso: resourceAttributeField('client.geo.country_iso_code'),
+  otelCountryIso: attributeField('geo.country.iso_code'),
+  otelResourceCountryIso: resourceAttributeField('geo.country.iso_code'),
   screenName: attributeField(APP_SCREEN_NAME),
+  /** Of an `elastic.app.screen.rendering` event: the frames of a screen view, the first excluded. */
+  frameCount: attributeField('elastic.app.screen.frame.count'),
+  /** Of a rendering event: frames over 16 ms up to 700 ms. Proposed to the SDKs. */
+  frameSlowCount: attributeField('elastic.app.screen.frame.slow.count'),
+  /** Of a rendering event: frames over 700 ms. Slow and frozen frames don't overlap. Proposed. */
+  frameFrozenCount: attributeField('elastic.app.screen.frame.frozen.count'),
   widgetName: attributeField(APP_WIDGET_NAME),
   widgetId: attributeField(APP_WIDGET_ID),
   logBody: OTEL_LOG_BODY,
@@ -193,6 +212,32 @@ export const RESULT_COLUMNS = {
   thresholds: 'thresholds',
   fatal: 'fatal',
   hangs: 'hangs',
+  endpoint: 'endpoint',
+  method: 'method',
+  host: 'host',
+  p95: 'p95',
+  average: 'average',
+  timeSpent: 'time_spent',
+  withOutcome: 'with_outcome',
+  clientErrors: 'client_errors',
+  serverErrors: 'server_errors',
+  networkFailures: 'network_failures',
+  failureRate: 'failure_rate',
+  slowestSample: 'slowest_sample',
+  slowestDurationMs: 'slowest_duration_ms',
+  slowestFailedSample: 'slowest_failed_sample',
+  slowestFailedDurationMs: 'slowest_failed_duration_ms',
+  connectionType: 'connection_type',
+  carrier: 'carrier',
+  screen: 'screen',
+  loads: 'loads',
+  errors: 'errors',
+  averageLoadMs: 'average_load_ms',
+  crashes: 'crashes',
+  visits: 'visits',
+  frozenVisits: 'frozen_visits',
+  slowFrames: 'slow_frames',
+  totalFrames: 'total_frames',
 } as const;
 
 /** The `elastic.error.kind` values of a freeze: an ANR on Android, a hang on iOS. */

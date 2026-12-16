@@ -13,6 +13,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { BrushEndListener, SettingsProps } from '@elastic/charts';
 import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import { getCoreVitalsComponent } from '@kbn/observability-plugin/public';
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 import { encodeOverviewFilters } from '../../../../common/overview_filters_param';
 import type { FilterValue } from '../../../../common/filter_values';
 import type { OverviewFilters, OverviewPercentile } from '../../../../common/overview_filters';
@@ -22,8 +23,14 @@ import type {
   ApplicationOverviewKpisResponse,
   ApplicationOverviewResponse,
 } from '../../../../common/types/overview';
+import type {
+  VersionComparisonResponse,
+  VersionRow,
+  VersionsResponse,
+} from '../../../../common/types/versions';
 import type { ApplicationUsageResponse } from '../../../../common/types/usage';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useIndices } from '../../../hooks/use_indices';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../hooks/use_overview_filters';
 import { useQueryParam } from '../../../hooks/use_query_param';
@@ -35,6 +42,7 @@ import {
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { AudienceMapPanel } from './components/audience_map_panel';
+import { SessionsTrend } from './components/sessions_trend_chart';
 import { VitalsTrendPanel } from './components/vitals_trend_panel';
 import { OtelOverview } from './otel_overview';
 
@@ -65,6 +73,7 @@ jest.mock('../../../hooks/use_application_links', () => {
           return '/sessions';
         },
         errorsHref: '/errors',
+        versionErrorsHref: (version: string) => `/errors?version=${version}`,
       };
     },
   };
@@ -74,10 +83,11 @@ jest.mock('../../../hooks/use_discover_href', () => ({
   useDiscoverHrefOf: () => (esql: string | undefined) => (esql ? `/discover/${esql}` : undefined),
 }));
 jest.mock('../../../hooks/use_environment');
+jest.mock('../../../hooks/use_indices');
 jest.mock('../../../hooks/use_overview_filters');
 jest.mock('../../../hooks/use_overview_search');
 jest.mock('../../../hooks/use_query_param');
-// Its own test covers the chart; here the Overview only has to reload it on Refresh.
+// The charts' own tests cover their Lens queries.
 jest.mock('./components/vitals_trend_panel', () => ({
   VitalsTrendPanel: jest.fn(() => null),
 }));
@@ -106,11 +116,20 @@ jest.mock('../../../hooks/use_time_range', () => ({
 }));
 
 const OVERVIEW_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/overview';
+const TREND_SOURCE_ENDPOINT = `${OVERVIEW_ENDPOINT}/trend-source`;
 
 const KPIS_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/overview/kpis';
 
 const ENTRY_PAGES_ENDPOINT =
   'GET /internal/digital_experience/applications/{serviceName}/overview/entry-pages';
+
+const VERSIONS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions';
+
+const VERSION_COMPARISON_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions/comparison';
+const VERSION_TRENDS_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/overview/versions/trends';
 
 const USAGE_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/usage';
 
@@ -145,6 +164,19 @@ const respondWith = (pageLoads: number) => async (endpoint: string) => {
   if (endpoint === ENTRY_PAGES_ENDPOINT) {
     return ENTRY_PAGES_RESPONSE;
   }
+  if (endpoint === VERSIONS_ENDPOINT) {
+    return VERSIONS_RESPONSE;
+  }
+  if (endpoint === VERSION_TRENDS_ENDPOINT) {
+    return {
+      histogram: { interval: { value: 600, unit: 's' }, start: 0, end: 3_600_000 },
+      lcp: [],
+      jsErrorsPerLoad: [],
+    };
+  }
+  if (endpoint === VERSION_COMPARISON_ENDPOINT) {
+    return VERSION_COMPARISON_RESPONSE;
+  }
   return endpoint === ERRORS_ENDPOINT ? ERRORS_RESPONSE : response(pageLoads);
 };
 
@@ -155,6 +187,40 @@ const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
     { page: '/', sessions: 30, bounceRate: 0.4 },
     { page: '/products', sessions: 10, bounceRate: 0.1 },
   ],
+};
+
+const versionRow = (version: string, firstSeen: number, sessions: number): VersionRow => ({
+  version,
+  firstSeen,
+  lastSeen: firstSeen + 1000,
+  isBaseline: false,
+  sessions,
+  recordedSessions: sessions,
+  pageLoads: sessions * 2,
+  lcp: 2400,
+  inp: 180,
+  cls: 0.05,
+  jsErrors: 2,
+  httpRequests: 100,
+  failedHttpRequests: 1,
+});
+
+const VERSIONS_RESPONSE: VersionsResponse = {
+  serviceName: 'shop',
+  environments: ['production'],
+  versions: [versionRow('2.0.0', 2_000_000, 500), versionRow('1.9.0', 1_000_000, 900)],
+  totalVersions: 2,
+};
+
+const VERSION_COMPARISON_RESPONSE: VersionComparisonResponse = {
+  version: VERSIONS_RESPONSE.versions[0],
+  previous: VERSIONS_RESPONSE.versions[1],
+  earlierVersions: 1,
+  allPrevious: { versions: 1, metrics: VERSIONS_RESPONSE.versions[1] },
+  newErrorGroups: [
+    { fingerprint: 'new', type: 'RangeError', message: 'Invalid length', events: 4 },
+  ],
+  hasMoreNewErrorGroups: false,
 };
 
 const NO_VITAL = { p75Ms: null, sampleCount: 0, ratings: null };
@@ -339,11 +405,17 @@ beforeEach(() => {
     .mockReturnValue({ fetch } as unknown as ReturnType<typeof createRepositoryClient>);
   jest.mocked(getCoreVitalsComponent).mockReturnValue(<div data-test-subj="coreVitals" />);
   jest.mocked(useEnvironment).mockReturnValue({ environment: undefined, setEnvironment });
+  jest.mocked(useIndices).mockReturnValue({
+    indices: LOCAL_INDICES,
+    isLoading: false,
+    isCrossProjectSearch: false,
+  });
   mockFilters({});
   mockSearch();
   jest.mocked(useTimeRange).mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange });
   jest.mocked(useKibanaServices).mockReturnValue({
     http: {},
+    lens: { EmbeddableComponent: jest.fn() },
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
 });
@@ -371,6 +443,134 @@ const expectFetchedWith = (query: Record<string, string>, endpoint = OVERVIEW_EN
 };
 
 describe('OtelOverview', () => {
+  describe('Lens trend source', () => {
+    const wideRange = { ...timeRange, rangeFrom: '2020-10-20T13:00:00.000Z' };
+    const source = { summariesQuery: { term: { 'service.name': 'shop' } } };
+    const sessions = () => jest.mocked(SessionsTrend).mock.calls.at(-1)?.[0];
+    const vitals = () => jest.mocked(VitalsTrendPanel).mock.calls.at(-1)?.[0];
+    const checks = () =>
+      fetch.mock.calls.filter(([endpoint]) => endpoint === TREND_SOURCE_ENDPOINT);
+    beforeEach(() => {
+      jest
+        .mocked(useTimeRange)
+        .mockReturnValue({ timeRange: wideRange, isTimeRangeInUrl: true, setTimeRange });
+      fetch.mockImplementation(async (endpoint: string) =>
+        endpoint === TREND_SOURCE_ENDPOINT ? source : respond(endpoint)
+      );
+    });
+
+    it('starts both charts from one scoped check while the Overview is pending', async () => {
+      mockFilters({ browser: include('Chrome') });
+      jest.mocked(useEnvironment).mockReturnValue({ environment: 'staging', setEnvironment });
+      fetch.mockImplementation(async (endpoint: string) => {
+        if (endpoint === OVERVIEW_ENDPOINT) {
+          return new Promise(() => {});
+        }
+        return endpoint === TREND_SOURCE_ENDPOINT ? source : respond(endpoint);
+      });
+      renderOverview();
+      await waitFor(() => expect(vitals()?.source).toEqual(source));
+      expect(sessions()?.source).toEqual(source);
+      expect(checks()).toHaveLength(1);
+      expectFetchedWith(
+        {
+          start: wideRange.rangeFrom,
+          end: wideRange.rangeTo,
+          environment: 'staging',
+          ...filterParams,
+        },
+        TREND_SOURCE_ENDPOINT
+      );
+    });
+
+    it('keeps both sources mounted during refresh but not when the environment changes', async () => {
+      const { rerender } = renderOverview();
+      await waitFor(() => expect(vitals()?.source).toEqual(source));
+      mockSearch({ percentile: 95 });
+      rerender(<OtelOverview serviceName="shop" />);
+      expect(checks()).toHaveLength(1);
+      let resolveRefresh: (response: typeof source) => void = () => {};
+      const pending = new Promise<typeof source>((resolve) => {
+        resolveRefresh = resolve;
+      });
+      fetch.mockImplementation((endpoint: string) =>
+        endpoint === TREND_SOURCE_ENDPOINT ? pending : respond(endpoint)
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(checks()).toHaveLength(2));
+      expect(sessions()?.source).toEqual(source);
+      expect(vitals()?.source).toEqual(source);
+      expect(vitals()?.lastReloadRequestTime).toBeUndefined();
+      fetch.mockReturnValue(new Promise(() => {}));
+      jest.mocked(useEnvironment).mockReturnValue({ environment: 'staging', setEnvironment });
+      rerender(<OtelOverview serviceName="shop" />);
+      await act(async () => resolveRefresh(source));
+      expect(sessions()?.source).toBeUndefined();
+      expect(vitals()?.source).toBeUndefined();
+    });
+
+    it.each(['short', 'kuery', 'pageUrl', 'pageContains', 'remote'])(
+      'switches to events immediately without another check for %s',
+      async (mode) => {
+        const { rerender } = renderOverview();
+        await waitFor(() => expect(vitals()?.source).toEqual(source));
+        if (mode === 'short') {
+          jest
+            .mocked(useTimeRange)
+            .mockReturnValue({ timeRange, isTimeRangeInUrl: true, setTimeRange });
+        } else if (mode === 'kuery') {
+          mockSearch({ kuery: 'user.id: test' });
+        } else if (mode === 'remote') {
+          jest.mocked(useIndices).mockReturnValue({
+            indices: resolveIndices(['eu-west']),
+            isLoading: false,
+            isCrossProjectSearch: false,
+          });
+        } else {
+          mockFilters({ [mode]: include('/cart') });
+        }
+        rerender(<OtelOverview serviceName="shop" />);
+        expect(sessions()?.source).toEqual({ summariesQuery: null });
+        expect(vitals()?.source).toEqual({ summariesQuery: null });
+        expect(checks()).toHaveLength(1);
+      }
+    );
+
+    it('keeps the summary scope when the Overview fails', async () => {
+      fetch.mockImplementation(async (endpoint: string) => {
+        if (endpoint === OVERVIEW_ENDPOINT) {
+          throw new Error('Overview failed');
+        }
+        return endpoint === TREND_SOURCE_ENDPOINT ? source : respond(endpoint);
+      });
+      renderOverview();
+      await screen.findByTestId('digitalExperienceOverviewError');
+      await waitFor(() => expect(vitals()?.source).toEqual(source));
+      expect(sessions()?.source).toEqual(source);
+    });
+
+    it('offers a retry instead of querying events on a source error', async () => {
+      let failed = true;
+      fetch.mockImplementation(async (endpoint: string) => {
+        if (endpoint === TREND_SOURCE_ENDPOINT) {
+          if (failed) {
+            throw new Error('Lookup failed');
+          }
+          return source;
+        }
+        return respond(endpoint);
+      });
+      renderOverview();
+      await screen.findByTestId('digitalExperienceOverviewTrendSourceError');
+      expect(sessions()?.source).toBeUndefined();
+      expect(vitals()?.source).toBeUndefined();
+      failed = false;
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewTrendSourceRetry'));
+      await waitFor(() => expect(vitals()?.source).toEqual(source));
+      expect(sessions()?.source).toEqual(source);
+    });
+  });
+
   it('shows the KPIs, the vitals and the trends of the application', async () => {
     renderOverview();
 
@@ -379,6 +579,26 @@ describe('OtelOverview', () => {
     expect(screen.getByTestId('coreVitals')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceOverviewPageLoadsTrend')).toBeInTheDocument();
     expect(screen.getByTestId('digitalExperienceOverviewLoadTimeTrend')).toBeInTheDocument();
+  });
+
+  it('says when the events of a query or page filter do not reach the time range', async () => {
+    fetch.mockImplementation(async (endpoint: string) =>
+      endpoint === KPIS_ENDPOINT
+        ? { ...kpisResponse(0), eventsCoverage: { from: Date.UTC(2021, 0, 10) } }
+        : respond(endpoint)
+    );
+    renderOverview();
+
+    expect(await screen.findByTestId('digitalExperienceOverviewEventsCoverage')).toHaveTextContent(
+      'Events only reach back to'
+    );
+  });
+
+  it('shows no coverage notice when the events cover the time range', async () => {
+    renderOverview();
+
+    await findPageLoads('1,533');
+    expect(screen.queryByTestId('digitalExperienceOverviewEventsCoverage')).not.toBeInTheDocument();
   });
 
   it('asks for the application and the time range, and for all environments by default', async () => {
@@ -1139,9 +1359,9 @@ describe('OtelOverview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
 
-    // The Overview, its KPIs, its usage, its entry pages and its top errors, on mount and on Refresh.
+    // The Overview, its KPIs, its usage, its entry pages, its versions and its top errors, on mount and on Refresh.
     await waitFor(() => {
-      return expect(fetch).toHaveBeenCalledTimes(10);
+      return expect(fetch).toHaveBeenCalledTimes(12);
     });
   });
 
@@ -1319,6 +1539,67 @@ describe('OtelOverview', () => {
     fireEvent.click(screen.getByTestId('digitalExperienceOverviewEntryPagesRetry'));
 
     expect(await screen.findByTitle('/products')).toBeInTheDocument();
+  });
+
+  it('lists the versions with their sessions and opens the comparison of one', async () => {
+    renderOverview();
+
+    const panel = await screen.findByTestId('digitalExperienceOverviewVersions');
+    const links = await within(panel).findAllByTestId('digitalExperienceOverviewVersionLink');
+    expect(links.map((link) => link.textContent)).toEqual(['2.0.0', '1.9.0']);
+    expect(within(panel).getByText('900')).toBeInTheDocument();
+
+    fireEvent.click(links[0]);
+
+    const flyout = await screen.findByTestId('digitalExperienceOverviewVersionComparison');
+    expect(await within(flyout).findByText('RangeError')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith(
+      VERSION_COMPARISON_ENDPOINT,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          query: expect.objectContaining({ version: '2.0.0' }),
+        }),
+      })
+    );
+  });
+
+  it('narrows the versions by the Overview filters', async () => {
+    mockFilters({ browser: include('Chrome') });
+    renderOverview();
+
+    await waitFor(() =>
+      expectFetchedWith(
+        {
+          start: timeRange.rangeFrom,
+          end: timeRange.rangeTo,
+          filters: encodeOverviewFilters({ browser: include('Chrome') }) ?? '',
+        },
+        VERSIONS_ENDPOINT
+      )
+    );
+  });
+
+  it('shows a retryable error instead of the versions only', async () => {
+    let versionsFail = true;
+    fetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint !== VERSIONS_ENDPOINT) {
+        return respond(endpoint);
+      }
+      if (versionsFail) {
+        throw new Error('Could not load the versions.');
+      }
+      return VERSIONS_RESPONSE;
+    });
+    renderOverview();
+
+    expect(await screen.findByTestId('digitalExperienceOverviewVersionsError')).toBeInTheDocument();
+    await findPageLoads('1,533');
+    expect(screen.getByTestId('digitalExperienceOverviewTopPages')).toBeInTheDocument();
+
+    versionsFail = false;
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewVersionsRetry'));
+
+    expect(await screen.findByText('1.9.0')).toBeInTheDocument();
   });
 
   it('opens each tile and trend in Discover with the query of the KPI response', async () => {

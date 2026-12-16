@@ -30,7 +30,7 @@ const renderWithQueryClient = <T,>(core: CoreStart, useHook: () => T) => {
 };
 
 describe('useUpdateKi', () => {
-  it('PATCHes the KI content and invalidates the list and single-KI queries', async () => {
+  it('PATCHes the KI content and invalidates the list and every single-KI query', async () => {
     const core = coreMock.createStart();
     (core.http.patch as jest.Mock).mockResolvedValue({ id: 'ki-1', result: 'updated' });
 
@@ -54,13 +54,13 @@ describe('useUpdateKi', () => {
       queryKey: ['context_engine', 'ai_index', 'sample-ki', 'list_ki'],
     });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki', 'ai-index-idx-sample-ki', 'ki-1'],
+      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki'],
     });
   });
 });
 
 describe('useDeleteKi', () => {
-  it('DELETEs the KI and invalidates the list and single-KI queries', async () => {
+  it('DELETEs the KI and invalidates the list and every single-KI query', async () => {
     const core = coreMock.createStart();
     (core.http.delete as jest.Mock).mockResolvedValue({ id: 'ki-1' });
 
@@ -80,13 +80,13 @@ describe('useDeleteKi', () => {
       queryKey: ['context_engine', 'ai_index', 'sample-ki', 'list_ki'],
     });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki', 'ai-index-idx-sample-ki', 'ki-1'],
+      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki'],
     });
   });
 });
 
 describe('useRestoreKi', () => {
-  it('POSTs to the restore endpoint and invalidates the list and single-KI queries', async () => {
+  it('POSTs to the restore endpoint and invalidates the list and every single-KI query', async () => {
     const core = coreMock.createStart();
     (core.http.post as jest.Mock).mockResolvedValue({ id: 'ki-1' });
 
@@ -106,7 +106,7 @@ describe('useRestoreKi', () => {
       queryKey: ['context_engine', 'ai_index', 'sample-ki', 'list_ki'],
     });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
-      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki', 'ai-index-idx-sample-ki', 'ki-1'],
+      queryKey: ['context_engine', 'ai_index', 'sample-ki', 'ki'],
     });
   });
 });

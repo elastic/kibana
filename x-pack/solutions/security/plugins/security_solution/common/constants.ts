@@ -280,6 +280,10 @@ export const INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION =
 /** This hidden Kibana Advanced Setting stores gap reason types to exclude from gap monitoring and auto-fill */
 export const EXCLUDED_GAP_REASONS_KEY = 'securitySolution:excludedGapReasons' as const;
 
+/** This hidden Kibana Advanced Setting stores the latest default field formats version seeded on the Security default data view */
+export const DEFAULT_FIELD_FORMATS_VERSION_KEY =
+  'securitySolution:defaultFieldFormatsVersion' as const;
+
 /** The default value for the included data stream namespaces setting (empty = no filter) */
 export const DATA_STREAM_NAMESPACES_DEFAULT_SETTING: string[] = [];
 

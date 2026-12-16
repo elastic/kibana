@@ -13,7 +13,6 @@ import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import type { CoreWebVital } from '../../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../../common/core_web_vitals';
-import type { OverviewFilters } from '../../../../../common/overview_filters';
 import { toPagePath } from '../../../../../common/sessions';
 import type { TopPage } from '../../../../../common/types/usage';
 import {
@@ -29,7 +28,7 @@ import { DataPanel } from '../../../../components/data_panel';
 import { VITAL_LABELS } from '../../../../utils/web_vitals';
 import { WebVitalValue } from '../../../../components/web_vital_badges';
 import { TruncatedCode } from '../../../../components/truncated_code';
-import { useCreateAlert } from '../../../alerts/create_alert_context';
+import { useCreateAlert, type OverviewAlertContext } from '../../../alerts/create_alert_context';
 import { CreateAlertIconButton } from '../../../alerts/create_alert_icon_button';
 import { PageSloCell } from '../../../slos/application_slo_chips';
 import type { DigitalExperienceSlo } from '../../../slos/slo_items';
@@ -41,7 +40,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.topPages.title', 
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.topPages.subtitle', {
   defaultMessage:
-    'The pages loaded the most, with their load time, web vitals (p75) and JS errors, grouped by route where the app reports one and by URL without its query string otherwise. Select a page to filter the Overview by it.',
+    'Pages with the most loads in the available events, with load time, web vitals (p75) and JS errors. Pages are grouped by route or, if unavailable, by URL without the query string. Select a page to filter the Overview.',
 });
 
 const NO_ROUTE_NOTE = i18n.translate('xpack.digitalExperience.overview.topPages.noRouteNote', {
@@ -58,7 +57,7 @@ const JS_ERRORS_LABEL = i18n.translate('xpack.digitalExperience.overview.topPage
 });
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.topPages.empty', {
-  defaultMessage: 'No page loads in this time range.',
+  defaultMessage: 'No page loads in the available events.',
 });
 
 const NO_SLOS: readonly DigitalExperienceSlo[] = [];
@@ -88,7 +87,7 @@ export function TopPagesPanel({
   selectedUrls: readonly string[];
   /** Includes the page in the filter, or removes it when it is included already. */
   onSelectPage: (url: string) => void;
-  alertContext?: { serviceName: string; environment?: string; filters?: OverviewFilters };
+  alertContext?: OverviewAlertContext;
   /** The SLOs of the application, whose status of a page is shown on its row. */
   slos?: readonly DigitalExperienceSlo[];
 }) {

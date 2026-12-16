@@ -230,6 +230,8 @@ const seenColumn = (group: string): string => `seen_${group}`;
 /** The column of a source field's value on the latest event of its group, e.g. `raw_attributes_user_id`. */
 export const RAW_PREFIX = 'raw_';
 const rawColumn = (field: string): string => `${RAW_PREFIX}${field.replace(/\./g, '_')}`;
+export const CLEANED_PREFIX = 'c_raw_';
+const cleanedColumn = (field: string): string => `${CLEANED_PREFIX}${field.replace(/\./g, '_')}`;
 
 /** A column of the summary and the aggregation that computes it. */
 export type Stat = readonly [column: string, aggregation: string];
@@ -239,14 +241,14 @@ type AttributeFields = Readonly<Record<string, readonly string[]>>;
 
 /**
  * What reads each attribute from its group's latest event by `rank`: the `seenEvals` that time
- * each group, the `stats` that keep its fields as they are on that event, and the `evals` that
- * clean them into attributes, the first of its fields with a value.
+ * each group, the `stats` that keep its fields as they are on that event, the `cleanedEvals` that
+ * clean each raw field once, and the `evals` that select the first value for each attribute.
  */
 export const attributeQueryParts = <TFields extends AttributeFields>(
   fields: TFields,
   groups: Readonly<Record<string, ReadonlyArray<keyof TFields & string>>>,
   rank: string = '@timestamp'
-): { seenEvals: string[]; stats: Stat[]; evals: string[] } => {
+): { seenEvals: string[]; stats: Stat[]; cleanedEvals: string[]; evals: string[] } => {
   const groupFields = (attributes: ReadonlyArray<keyof TFields & string>): string[] => [
     ...new Set(attributes.flatMap((attribute) => fields[attribute])),
   ];
@@ -259,19 +261,20 @@ export const attributeQueryParts = <TFields extends AttributeFields>(
           .map((field) => `TO_STRING(${field}) IS NOT NULL`)
           .join(' OR ')}, ${rank}, null)`
     ),
-    // The fields are cleaned into attributes only once per session, after the last stage:
-    // cleaning every event's fields took about 40% of the query.
+    // Clean only after the last stage: cleaning every event's fields took about 40% of the query.
     stats: Object.entries(groups).flatMap(([group, attributes]) =>
       groupFields(attributes).map((field): Stat => [
         rawColumn(field),
         `LAST(TO_STRING(${field}), ${seenColumn(group)})`,
       ])
     ),
+    // Plain COALESCE arguments use the eager evaluator; function arguments use the slower lazy one.
+    cleanedEvals: [...new Set(Object.values(fields).flat())].map(
+      (field) => `${cleanedColumn(field)} = ${cleanedValue(rawColumn(field))}`
+    ),
     evals: Object.entries(fields).map(
       ([attribute, candidates]) =>
-        `${attributeColumn(attribute)} = COALESCE(${candidates
-          .map((field) => cleanedValue(rawColumn(field)))
-          .join(', ')})`
+        `${attributeColumn(attribute)} = COALESCE(${candidates.map(cleanedColumn).join(', ')})`
     ),
   };
 };
@@ -279,6 +282,7 @@ export const attributeQueryParts = <TFields extends AttributeFields>(
 const {
   seenEvals: SEEN_EVALS,
   stats: ATTRIBUTE_STATS,
+  cleanedEvals: CLEANED_EVALS,
   evals: ATTRIBUTE_EVALS,
 } = attributeQueryParts(SESSION_ATTRIBUTE_FIELDS, SESSION_ATTRIBUTE_GROUPS);
 
@@ -515,9 +519,10 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
         visit_count = MAX(visit_count),
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
+| EVAL ${CLEANED_EVALS.join(',\n       ')}
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}
 | EVAL ${BRANCH_COUNT_EVALS.join(', ')}
-| DROP ${RAW_PREFIX}*
+| DROP ${RAW_PREFIX}*, ${CLEANED_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],
 });
