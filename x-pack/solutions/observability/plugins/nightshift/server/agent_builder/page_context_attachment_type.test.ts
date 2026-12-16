@@ -10,12 +10,12 @@ import { pageContextAttachmentType, formatPageContext } from './page_context_att
 describe('pageContextAttachmentType', () => {
   it('rejects a missing or oversized url', () => {
     expect(pageContextAttachmentType.validate({})).toMatchObject({ valid: false });
+    expect(pageContextAttachmentType.validate({ nightshiftUrl: 'a'.repeat(2049) })).toMatchObject({
+      valid: false,
+    });
     expect(
-      pageContextAttachmentType.validate({ nightshiftUrl: 'a'.repeat(2049) })
-    ).toMatchObject({ valid: false });
-    expect(pageContextAttachmentType.validate({ nightshiftUrl: 'http://k/app/nightshift' })).toEqual(
-      { valid: true, data: { nightshiftUrl: 'http://k/app/nightshift' } }
-    );
+      pageContextAttachmentType.validate({ nightshiftUrl: 'http://k/app/nightshift' })
+    ).toEqual({ valid: true, data: { nightshiftUrl: 'http://k/app/nightshift' } });
   });
 
   it('keeps the Nightshift link and the investigation instruction in the guidance', () => {

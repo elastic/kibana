@@ -33,7 +33,10 @@ export const pageContextAttachmentType: AttachmentTypeDefinition = {
       : { valid: false, error: result.error.message };
   },
   format: (attachment) => ({
-    getRepresentation: () => ({ type: 'text', value: formatPageContext(pageContextSchema.parse(attachment.data)) }),
+    getRepresentation: () => ({
+      type: 'text',
+      value: formatPageContext(pageContextSchema.parse(attachment.data)),
+    }),
   }),
   getAgentDescription: () =>
     'Page context for Nightshift pages. Follow its instructions for questions about Nightshift data.',
