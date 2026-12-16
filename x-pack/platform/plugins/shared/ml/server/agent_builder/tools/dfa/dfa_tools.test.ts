@@ -383,7 +383,10 @@ describe('data frame analytics tools', () => {
       buildMlClient: () => mlClient as any,
       ...dataViewsFor(dataViewDelete),
     } as any);
-    const result = await tool.handler({ job_id: 'flight-delay' }, createContext(indicesDelete));
+    const result = await tool.handler(
+      { job_id: 'flight-delay', dest_index: 'flight-delay-results' },
+      createContext(indicesDelete)
+    );
     expect(indicesDelete).toHaveBeenCalledWith({ index: 'flight-delay-results' });
     expect(dataViewDelete).not.toHaveBeenCalled();
     expect(mlClient.deleteDataFrameAnalytics).toHaveBeenCalledWith({
@@ -408,7 +411,7 @@ describe('data frame analytics tools', () => {
       ...dataViewsFor(dataViewDelete),
     } as any);
     const result = await tool.handler(
-      { job_id: 'flight-delay', delete_data_view: true },
+      { job_id: 'flight-delay', dest_index: 'flight-delay-results', delete_data_view: true },
       createContext(jest.fn().mockResolvedValue({ acknowledged: true }))
     );
     expect(dataViewDelete).toHaveBeenCalledWith('dv-1');
@@ -426,7 +429,7 @@ describe('data frame analytics tools', () => {
       ...dataViewsFor(dataViewDelete),
     } as any);
     const result = await tool.handler(
-      { job_id: 'flight-delay', delete_data_view: true },
+      { job_id: 'flight-delay', dest_index: 'flight-delay-results', delete_data_view: true },
       createContext(indicesDelete)
     );
     expect(indicesDelete).not.toHaveBeenCalled();
@@ -445,7 +448,10 @@ describe('data frame analytics tools', () => {
       buildMlClient: () => mlClient as any,
       ...dataViewsFor(dataViewDelete),
     } as any);
-    const result = await tool.handler({ job_id: 'flight-delay' }, createContext(indicesDelete));
+    const result = await tool.handler(
+      { job_id: 'flight-delay', dest_index: 'flight-delay-results' },
+      createContext(indicesDelete)
+    );
     expect(dataViewDelete).not.toHaveBeenCalled();
     expect(mlClient.deleteDataFrameAnalytics).toHaveBeenCalled();
     expect(resultData(result)?.deleted).toBe(true);
