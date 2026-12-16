@@ -8,7 +8,11 @@
 import type { Logger } from '@kbn/logging';
 import type { EncryptedSavedObjectsPluginStart } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { KibanaRequest, SavedObjectsClientContract } from '@kbn/core/server';
+import type {
+  ElasticsearchClient,
+  KibanaRequest,
+  SavedObjectsClientContract,
+} from '@kbn/core/server';
 import type { EvalsRouter, EvalsWorkflowsManagementSetup } from '../types';
 import type { SpaceDependencies } from './shared/resolve_dataset_spaces';
 import type { EvaluatorRegistry } from '../evaluators/types';
@@ -65,6 +69,8 @@ export interface RouteDependencies extends SpaceDependencies {
   canEncrypt: boolean;
   evaluatorRegistry: EvaluatorRegistry;
   getInferenceStart: () => Promise<InferenceServerStart>;
+  /** The requester's own client, routed to the request's space under CPS, for probing user data. */
+  getQueryClient?: (request: KibanaRequest) => Promise<ElasticsearchClient>;
   getEncryptedSavedObjectsStart: () => Promise<EncryptedSavedObjectsPluginStart>;
   getInternalRemoteConfigsSoClient: () => Promise<SavedObjectsClientContract>;
   getCurrentUsername?: (request: KibanaRequest) => Promise<string | undefined>;

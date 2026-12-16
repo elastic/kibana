@@ -130,6 +130,8 @@ export class EvalsPlugin
       getSpaceId: (request) =>
         plugins.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
       getTraceReader: (request) => coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
+      getQueryClient: (request) =>
+        coreStart.elasticsearch.client.asScoped(request, { projectRouting: 'space' }).asCurrentUser,
     });
 
     if (this.config.mode !== 'full') {
@@ -226,6 +228,12 @@ export class EvalsPlugin
     const getInferenceStart = () =>
       coreSetup.getStartServices().then(([, pluginsStart]) => pluginsStart.inference);
 
+    const getQueryClient = async (request: KibanaRequest) => {
+      const [coreStart] = await coreSetup.getStartServices();
+      return coreStart.elasticsearch.client.asScoped(request, { projectRouting: 'space' })
+        .asCurrentUser;
+    };
+
     const getSpaceId = async (request: KibanaRequest): Promise<string> => {
       const [, pluginsStart] = await coreSetup.getStartServices();
       return pluginsStart.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
@@ -275,6 +283,7 @@ export class EvalsPlugin
       canEncrypt: encryptedSavedObjects.canEncrypt,
       evaluatorRegistry,
       getInferenceStart,
+      getQueryClient,
       getEncryptedSavedObjectsStart: () =>
         coreSetup.getStartServices().then(([, pluginsStart]) => pluginsStart.encryptedSavedObjects),
       getInternalRemoteConfigsSoClient: () => internalRemoteConfigsSoClientPromise,

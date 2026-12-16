@@ -91,6 +91,10 @@ describe('POST /internal/evals/_evaluate', () => {
     createEvaluatorRegistryMock(definitions);
 
   const callerClient = { marker: 'caller' } as unknown as ElasticsearchClient;
+  const asScoped = jest.fn().mockReturnValue({ asCurrentUser: callerClient });
+  const getQueryClient = jest.fn(
+    async (request: unknown) => asScoped(request, { projectRouting: 'space' }).asCurrentUser
+  );
 
   const buildContext = (
     searchMock: jest.Mock = jest.fn().mockResolvedValue({
@@ -106,7 +110,6 @@ describe('POST /internal/evals/_evaluate', () => {
             asInternalUser: {
               search: searchMock,
             },
-            asCurrentUser: callerClient,
           },
         },
       }),
@@ -138,6 +141,7 @@ describe('POST /internal/evals/_evaluate', () => {
         } as unknown as InferenceServerStart),
       getEncryptedSavedObjectsStart: async () => encryptedSavedObjectsMock.createStart(),
       getInternalRemoteConfigsSoClient: async () => savedObjectsClientMock.create(),
+      getQueryClient,
       getSpaceId,
     });
 
@@ -167,7 +171,7 @@ describe('POST /internal/evals/_evaluate', () => {
   it('resolves evaluators from the active space', async () => {
     const latency = buildEvaluator({ name: 'latency', kind: 'code' });
     const evaluatorRegistry = buildEvaluatorRegistry([latency]);
-    const asScoped = jest.spyOn(evaluatorRegistry, 'asScoped');
+    const registryAsScoped = jest.spyOn(evaluatorRegistry, 'asScoped');
     const { handler, getSpaceId } = setup({
       evaluatorRegistry,
       spaceId: 'marketing',
@@ -187,7 +191,7 @@ describe('POST /internal/evals/_evaluate', () => {
 
     expect(response.status).toBe(200);
     expect(getSpaceId).toHaveBeenCalledWith(request);
-    expect(asScoped).toHaveBeenCalledWith({ spaceId: 'marketing' });
+    expect(registryAsScoped).toHaveBeenCalledWith({ spaceId: 'marketing' });
   });
 
   it('gives evaluators the current-user client for cluster checks, not the internal user', async () => {
@@ -210,6 +214,7 @@ describe('POST /internal/evals/_evaluate', () => {
     );
 
     const { trace } = evaluate.mock.calls[0][0];
+    expect(asScoped).toHaveBeenCalledWith(expect.anything(), { projectRouting: 'space' });
     expect(trace.queryClient).toBe(callerClient);
     expect(trace.esClient).not.toBe(callerClient);
   });

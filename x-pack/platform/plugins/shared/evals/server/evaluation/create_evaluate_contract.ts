@@ -56,6 +56,8 @@ interface EvaluateContractDependencies {
   evaluationService: EvaluationService;
   getSpaceId: (request: KibanaRequest) => string;
   getTraceReader: (request: KibanaRequest) => ElasticsearchClient;
+  /** Client the cluster-probing evaluators query with: the caller, routed to their space. */
+  getQueryClient: (request: KibanaRequest) => ElasticsearchClient;
 }
 
 const EvaluateEvidenceInput = lazySchema(() =>
@@ -83,7 +85,12 @@ const parseOrThrow = <T>(result: z.ZodSafeParseResult<T>): T => {
  * input is held to the same bounds as an `_evaluate` request body here.
  */
 export const createEvaluateContract =
-  ({ evaluationService, getSpaceId, getTraceReader }: EvaluateContractDependencies): EvaluateFn =>
+  ({
+    evaluationService,
+    getSpaceId,
+    getTraceReader,
+    getQueryClient,
+  }: EvaluateContractDependencies): EvaluateFn =>
   async (params) => {
     const { request } = params;
     if (params.evidence && params.subject) {
@@ -118,7 +125,6 @@ export const createEvaluateContract =
       subject,
       evaluators,
       traceReader: getTraceReader(request),
-      // The reader here is already the caller's scoped client.
-      queryClient: getTraceReader(request),
+      queryClient: getQueryClient(request),
     });
   };

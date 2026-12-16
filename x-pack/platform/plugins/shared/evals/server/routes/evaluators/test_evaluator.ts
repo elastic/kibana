@@ -30,6 +30,7 @@ export const registerTestEvaluatorRoute = ({
   logger,
   evaluatorRegistry,
   getInferenceStart,
+  getQueryClient,
 }: RouteDependencies) => {
   router.versioned
     .post({
@@ -77,6 +78,7 @@ export const registerTestEvaluatorRoute = ({
 
         try {
           const coreContext = await context.core;
+          const queryClient = await getQueryClient?.(request);
           // This draft is rendered once and never stored, so it is held out of the shared
           // template cache for the duration of the run.
           const [result] = await withUncachedTemplates(
@@ -92,7 +94,7 @@ export const registerTestEvaluatorRoute = ({
                 // would let `manage_evals` alone pull back trace content the caller has no
                 // Elasticsearch privileges for.
                 traceReader: coreContext.elasticsearch.client.asCurrentUser,
-                queryClient: coreContext.elasticsearch.client.asCurrentUser,
+                queryClient,
               })
           );
           const testResult: TestEvaluatorResponse['result'] = {

@@ -22,13 +22,21 @@ describe('createEvaluateContract', () => {
     };
     const getSpaceId = jest.fn().mockReturnValue('request-space');
     const getTraceReader = jest.fn().mockReturnValue(traceReader);
-    const evaluate = createEvaluateContract({ evaluationService, getSpaceId, getTraceReader });
+    const queryClient = { search: jest.fn() } as unknown as ElasticsearchClient;
+    const getQueryClient = jest.fn().mockReturnValue(queryClient);
+    const evaluate = createEvaluateContract({
+      evaluationService,
+      getSpaceId,
+      getTraceReader,
+      getQueryClient,
+    });
 
-    return { evaluate, evaluationService, getSpaceId, getTraceReader };
+    return { evaluate, evaluationService, getSpaceId, getTraceReader, getQueryClient, queryClient };
   };
 
   it("evaluates in the request's space, reading traces as the request", async () => {
-    const { evaluate, evaluationService, getSpaceId, getTraceReader } = setup();
+    const { evaluate, evaluationService, getSpaceId, getTraceReader, getQueryClient, queryClient } =
+      setup();
 
     await evaluate({
       request,
@@ -38,13 +46,14 @@ describe('createEvaluateContract', () => {
 
     expect(getSpaceId).toHaveBeenCalledWith(request);
     expect(getTraceReader).toHaveBeenCalledWith(request);
+    expect(getQueryClient).toHaveBeenCalledWith(request);
     expect(evaluationService.evaluate).toHaveBeenCalledWith({
       request,
       spaceId: 'request-space',
       subject: { mode: 'single-turn', traces: [{ trace_id: TRACE_ID }] },
       evaluators: [{ name: 'groundedness', connector_id: 'judge-connector' }],
       traceReader,
-      queryClient: traceReader,
+      queryClient,
     });
   });
 
