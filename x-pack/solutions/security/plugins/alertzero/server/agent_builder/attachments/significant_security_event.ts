@@ -143,7 +143,10 @@ const formatSignificantSecurityEventForAgent = (
           'Finding: needs review. A Behavior Hunt query matched rows that nothing ties to this report, so nothing here is confirmed yet.',
         ]
       : []),
-    `Severity: ${data.severity} (confidence ${data.confidence})`,
+    // A finding awaiting review carries a placeholder confidence, which is not evidence.
+    needsReview
+      ? `Severity: ${data.severity}`
+      : `Severity: ${data.severity} (confidence ${data.confidence})`,
     `Status: ${data.status}`,
     `Source watch: ${data.source_watch} / Capability: ${data.capability} / Run: ${data.run_id}`,
     `Threat report: ${data.report_id}`,

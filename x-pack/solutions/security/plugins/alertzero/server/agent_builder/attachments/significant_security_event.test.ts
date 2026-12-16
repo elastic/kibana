@@ -475,7 +475,7 @@ describe('createSignificantSecurityEventAttachmentType', () => {
       }).toEqual({
         lines: [
           'Finding: needs review. A Behavior Hunt query matched rows that nothing ties to this report, so nothing here is confirmed yet.',
-          'Severity: low (confidence 0.3)',
+          'Severity: low',
           'Hunt result: needs review (2026-07-30T13:00:00.000Z to 2026-07-30T15:00:00.000Z)',
           'Confirmed by: nothing yet (needs review)',
         ],
