@@ -41,8 +41,8 @@ export interface GetReportFidelityParams {
   model: InferenceChatModel;
 }
 export interface ReportFidelityInput {
-  /** prepareTranslation's `prompt_story`: the judge compares against the export itself. */
-  promptStory: string;
+  /** prepareTranslation's `sanitized_original_workflow`: the judge compares against the export itself. */
+  sanitizedOriginalWorkflow: string;
   generatedWorkflow: GeneratedWorkflow;
   /** resolveSubWorkflows' resolved sub-stories: the judge must treat their workflow-ids as resolved, not guessed. */
   subWorkflows: SubWorkflowReference[];
@@ -59,10 +59,10 @@ export const getReportFidelity: NodeHelperCreator<
   const fidelityReport = FIDELITY_REPORT_PROMPT.pipe(
     model.withStructuredOutput(FidelityReportSchema, { name: 'fidelity_report' })
   );
-  return async ({ promptStory, generatedWorkflow, subWorkflows }) => {
+  return async ({ sanitizedOriginalWorkflow, generatedWorkflow, subWorkflows }) => {
     const raw = await fidelityReport.invoke({
       rules: FIDELITY_REPORT_RULES,
-      story: promptStory,
+      story: sanitizedOriginalWorkflow,
       valid: String(generatedWorkflow.valid),
       errors: generatedWorkflow.valid
         ? 'None.'

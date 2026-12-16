@@ -56,14 +56,14 @@ export interface PrepareTranslationInput {
 }
 export interface PrepareTranslationOutput {
   /** The export without embedded sub-stories or layout, for every prompt (generator and fidelity). */
-  prompt_story: string;
+  sanitized_original_workflow: string;
   unsupported_reasons: string[];
   /** Absent when the original workflow has an unsupported action: the graph goes straight to translationResult. */
   translation_context?: TranslationContext;
 }
 
 /** The original workflow as every prompt sees it: omit embedded sub-stories and diagram layout. */
-const getPromptStory = (story: TinesStoryExport): string => {
+const sanitizeOriginalWorkflow = (story: TinesStoryExport): string => {
   const { send_to_stories: _embedded, ...ownStory } = story;
   return JSON.stringify(ownStory, (key, value) =>
     DROPPED_KEYS.has(key.toLowerCase()) ? undefined : value
@@ -87,11 +87,11 @@ export const getPrepareTranslation: NodeHelperCreator<
 > = () => {
   return async ({ original_workflow: original }) => {
     const story = TinesStoryExport.parse(JSON.parse(original.data));
-    const promptStory = getPromptStory(story);
+    const sanitizedOriginalWorkflow = sanitizeOriginalWorkflow(story);
     const unsupportedReasons = getUnsupportedActionReasons(story);
     if (unsupportedReasons.length > 0) {
       return {
-        prompt_story: promptStory,
+        sanitized_original_workflow: sanitizedOriginalWorkflow,
         unsupported_reasons: unsupportedReasons,
       };
     }
@@ -99,11 +99,11 @@ export const getPrepareTranslation: NodeHelperCreator<
       (story as { send_to_story_enabled?: unknown }).send_to_story_enabled === true;
     const hasPageFields = collectPages([story]).pages.some((page) => page.fields.length > 0);
     return {
-      prompt_story: promptStory,
+      sanitized_original_workflow: sanitizedOriginalWorkflow,
       unsupported_reasons: unsupportedReasons,
       translation_context: {
         nl_query: `Create an Elastic workflow named "${story.name}" that does what the Tines story in the context does.`,
-        additional_context: `## Tines story export\n\`\`\`json\n${promptStory}\n\`\`\``,
+        additional_context: `## Tines story export\n\`\`\`json\n${sanitizedOriginalWorkflow}\n\`\`\``,
         additional_instructions: [
           TINES_BATCH_RULES,
           ...(isCallee ? [SEND_TO_STORY_CALLEE_INSTRUCTIONS] : []),

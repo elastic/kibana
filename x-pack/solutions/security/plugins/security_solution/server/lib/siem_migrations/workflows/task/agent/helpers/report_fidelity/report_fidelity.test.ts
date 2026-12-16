@@ -22,7 +22,7 @@ const construct = {
 const modelReturning = (value: unknown) =>
   ({ withStructuredOutput: () => async () => value } as never);
 const input = {
-  promptStory: '{"name":"Alert testing"}',
+  sanitizedOriginalWorkflow: '{"name":"Alert testing"}',
   generatedWorkflow: { yaml: 'steps: []', valid: true, errors: [] },
   subWorkflows: [],
 };

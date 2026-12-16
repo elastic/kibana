@@ -85,13 +85,15 @@ describe('prepareTranslation', () => {
         agents: [{ ...webhook, options: { headers }, diagram_notes: 'notes' }, callMisp],
       }),
     });
-    expect(JSON.parse(result.prompt_story)).toEqual({
+    expect(JSON.parse(result.sanitized_original_workflow)).toEqual({
       name: parent.name,
       guid: parent.guid,
       links: parent.links,
       agents: [{ ...webhook, options: { headers } }, callMisp],
     });
-    expect(result.translation_context?.additional_context).toContain(result.prompt_story);
+    expect(result.translation_context?.additional_context).toContain(
+      result.sanitized_original_workflow
+    );
   });
 
   it('should not build a prompt when the original workflow has an unsupported action', async () => {
