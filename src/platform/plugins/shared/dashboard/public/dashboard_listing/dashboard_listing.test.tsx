@@ -123,6 +123,44 @@ test('supplies tab props when rendering the dashboards tab', () => {
   expect(element.props.parentProps.showCreateButton).toBe(false);
 });
 
+test('switching tabs keeps `_g` in the URL and drops tab specific params', () => {
+  const tab: DashboardListingTab = {
+    id: 'annotations',
+    title: 'Annotations',
+    getTableList: jest.fn(),
+  };
+  const globalState = '_g=(time:(from:now-3h,to:now))';
+  let location: Location | undefined;
+
+  render(
+    <I18nProvider>
+      <MemoryRouter initialEntries={[`/list?filter=abc&${globalState}`]}>
+        <Route path={['/list/:activeTab', '/list']}>
+          <DashboardListing
+            goToDashboard={jest.fn()}
+            getDashboardUrl={jest.fn()}
+            getTabs={() => [tab]}
+          />
+        </Route>
+        <Route
+          render={(routeProps) => {
+            location = routeProps.location;
+            return null;
+          }}
+        />
+      </MemoryRouter>
+    </I18nProvider>
+  );
+
+  const annotationsHeaderTab = mockAppHeader.mock.calls[0][0].tabs.find(
+    (headerTab: { id: string }) => headerTab.id === 'annotations'
+  );
+  act(() => annotationsHeaderTab.onClick());
+
+  expect(location?.pathname).toBe('/list/annotations');
+  expect(location?.search).toBe(`?${globalState}`);
+});
+
 test('works without getTabs (for embedded use cases)', () => {
   render(
     <I18nProvider>
