@@ -766,10 +766,10 @@ describe('prepareConversation', () => {
   describe('ProcessedAttachmentVersionRef type field and conversation attachmentTypes', () => {
     const makeStateManager = (
       attachments: VersionedAttachment[],
-      parentAttachments?: VersionedAttachment[]
+      parentConversationAttachments?: VersionedAttachment[]
     ) =>
       createAttachmentStateManager(attachments, {
-        parentAttachments,
+        parentConversationAttachments,
         getTypeDefinition: (type: string) => ({
           id: type,
           validate: (input: unknown) => ({ valid: true, data: input }),

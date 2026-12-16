@@ -356,7 +356,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
 
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
-      parentAttachments: parentConversation?.attachments,
+      parentConversationAttachments: parentConversation?.attachments,
     });
 
     const stateManager = createConversationStateManager(conversation);

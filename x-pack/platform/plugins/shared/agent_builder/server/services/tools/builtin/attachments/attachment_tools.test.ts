@@ -535,7 +535,10 @@ describe('attachment tools', () => {
     };
 
     const createThreadManager = (parent: VersionedAttachment[] = [parentAttachment]) =>
-      createAttachmentStateManager([], { getTypeDefinition, parentAttachments: parent });
+      createAttachmentStateManager([], {
+        getTypeDefinition,
+        parentConversationAttachments: parent,
+      });
 
     it('reads a parent attachment the thread does not have, at the current or a given version', async () => {
       const manager = createThreadManager();

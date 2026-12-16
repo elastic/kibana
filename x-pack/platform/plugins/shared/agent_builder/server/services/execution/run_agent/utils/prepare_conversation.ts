@@ -339,7 +339,7 @@ const prepareRoundInput = ({
   const inputAttachments: Partial<ProcessedRoundInput> = {};
   if (input.attachment_refs) {
     const isParentRef = ({ attachment_id: attachmentId }: AttachmentVersionRef): boolean =>
-      attachmentStateManager.getParentAttachmentRecord(attachmentId) !== undefined;
+      attachmentStateManager.getParentConversationAttachmentRecord(attachmentId) !== undefined;
 
     const [parentRefs, ownRefs] = partition(input.attachment_refs, isParentRef);
 
@@ -347,7 +347,7 @@ const prepareRoundInput = ({
       ...ref,
       type: (
         attachmentStateManager.getAttachmentRecord(ref.attachment_id) ??
-        attachmentStateManager.getParentAttachmentRecord(ref.attachment_id)
+        attachmentStateManager.getParentConversationAttachmentRecord(ref.attachment_id)
       )?.type,
     }));
 
@@ -356,7 +356,9 @@ const prepareRoundInput = ({
       // not say they are read-only here.
       inputAttachments.attachment_context = [
         formatAttachmentsMetadata(ownRefs, attachmentStateManager),
-        formatAttachmentsMetadata(parentRefs, attachmentStateManager, { fromParent: true }),
+        formatAttachmentsMetadata(parentRefs, attachmentStateManager, {
+          fromParentConversation: true,
+        }),
       ]
         .filter(Boolean)
         .join('\n');

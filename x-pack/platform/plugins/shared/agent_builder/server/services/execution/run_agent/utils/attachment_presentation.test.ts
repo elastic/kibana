@@ -173,8 +173,10 @@ describe('formatAttachmentsMetadata', () => {
 
     const result = formatAttachmentsMetadata(
       [makeRef(attachment)],
-      { getParentAttachmentRecord: () => attachment } as unknown as AttachmentStateManager,
-      { fromParent: true }
+      {
+        getParentConversationAttachmentRecord: () => attachment,
+      } as unknown as AttachmentStateManager,
+      { fromParentConversation: true }
     );
 
     expect(result).toContain('<attachments count="1" source="parent_conversation">');

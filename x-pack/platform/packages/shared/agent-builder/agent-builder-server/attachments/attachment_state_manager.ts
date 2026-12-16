@@ -136,9 +136,9 @@ export interface AttachmentStateManager {
    * In a thread, the record of an attachment of the parent conversation. Nothing when the thread
    * has an attachment with that ID: its own wins.
    */
-  getParentAttachmentRecord(id: string): VersionedAttachment | undefined;
+  getParentConversationAttachmentRecord(id: string): VersionedAttachment | undefined;
   /** In a thread, the parent conversation's active attachments the thread has no attachment of its own for. */
-  getParentActive(): VersionedAttachment[];
+  getParentConversationAttachments(): VersionedAttachment[];
   /** Get diff between two versions of an attachment. In a thread, also of the parent's. */
   getDiff(id: string, fromVersion: number, toVersion: number): AttachmentDiff | undefined;
 
@@ -198,12 +198,12 @@ export interface CreateAttachmentStateManagerOptions {
    * The attachments of a thread's parent conversation. They can be read by ID, but are never
    * listed with the thread's own, changed or written back with them.
    */
-  parentAttachments?: VersionedAttachment[];
+  parentConversationAttachments?: VersionedAttachment[];
 }
 
 interface AttachmentStore {
   attachments: Map<string, VersionedAttachment>;
-  parentAttachments: Map<string, VersionedAttachment>;
+  parentConversationAttachments: Map<string, VersionedAttachment>;
   dirty: boolean;
   changes: AttachmentChange[];
 }
@@ -245,7 +245,7 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
   }
 
   private getOwnOrParent(id: string): VersionedAttachment | undefined {
-    return this.store.attachments.get(id) ?? this.store.parentAttachments.get(id);
+    return this.store.attachments.get(id) ?? this.store.parentConversationAttachments.get(id);
   }
 
   get(id: string, options?: { version?: number }) {
@@ -280,12 +280,14 @@ class AttachmentStateManagerImpl implements AttachmentStateManager {
     return Array.from(this.store.attachments.values());
   }
 
-  getParentAttachmentRecord(id: string): VersionedAttachment | undefined {
-    return this.store.attachments.has(id) ? undefined : this.store.parentAttachments.get(id);
+  getParentConversationAttachmentRecord(id: string): VersionedAttachment | undefined {
+    return this.store.attachments.has(id)
+      ? undefined
+      : this.store.parentConversationAttachments.get(id);
   }
 
-  getParentActive(): VersionedAttachment[] {
-    return Array.from(this.store.parentAttachments.values()).filter(
+  getParentConversationAttachments(): VersionedAttachment[] {
+    return Array.from(this.store.parentConversationAttachments.values()).filter(
       (attachment) => isAttachmentActive(attachment) && !this.store.attachments.has(attachment.id)
     );
   }
@@ -730,13 +732,16 @@ export const createAttachmentStateManager = (
     attachments.set(next.id, next);
   }
 
-  const parentAttachments = new Map<string, VersionedAttachment>();
-  for (const attachment of options.parentAttachments ?? []) {
-    parentAttachments.set(attachment.id, { ...structuredClone(attachment), readonly: true });
+  const parentConversationAttachments = new Map<string, VersionedAttachment>();
+  for (const attachment of options.parentConversationAttachments ?? []) {
+    parentConversationAttachments.set(attachment.id, {
+      ...structuredClone(attachment),
+      readonly: true,
+    });
   }
 
   return new AttachmentStateManagerImpl(
-    { attachments, parentAttachments, dirty: false, changes: [] },
+    { attachments, parentConversationAttachments, dirty: false, changes: [] },
     options
   );
 };

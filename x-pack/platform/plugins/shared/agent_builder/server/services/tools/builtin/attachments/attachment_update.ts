@@ -41,7 +41,7 @@ export const createAttachmentUpdateTool = ({
   ) => {
     const existing = attachmentManager.getAttachmentRecord(attachmentId);
 
-    if (!existing && attachmentManager.getParentAttachmentRecord(attachmentId)) {
+    if (!existing && attachmentManager.getParentConversationAttachmentRecord(attachmentId)) {
       return {
         results: [
           createErrorResult({

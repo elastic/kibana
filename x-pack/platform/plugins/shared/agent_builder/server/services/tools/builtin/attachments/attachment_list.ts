@@ -46,16 +46,18 @@ export const createAttachmentListTool = (): InternalBuiltinToolDefinition<
     });
 
     // A thread also lists its parent's attachments, read-only.
-    const fromParent = attachmentManager.getParentActive().map((attachment) => ({
-      attachment_id: attachment.id,
-      type: attachment.type,
-      description: attachment.description,
-      current_version: attachment.current_version,
-      readonly: true,
-      source: 'parent_conversation',
-    }));
+    const parentConversationAttachments = attachmentManager
+      .getParentConversationAttachments()
+      .map((attachment) => ({
+        attachment_id: attachment.id,
+        type: attachment.type,
+        description: attachment.description,
+        current_version: attachment.current_version,
+        readonly: true,
+        source: 'parent_conversation',
+      }));
 
-    const attachmentList = [...ownAttachments, ...fromParent];
+    const attachmentList = [...ownAttachments, ...parentConversationAttachments];
 
     return {
       results: [

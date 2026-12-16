@@ -1202,8 +1202,9 @@ describe('AttachmentStateManager', () => {
       ],
     };
 
-    const createThreadManager = (parentAttachments: VersionedAttachment[] = [parentAttachment]) =>
-      createAttachmentStateManager([], { getTypeDefinition, parentAttachments });
+    const createThreadManager = (
+      parentConversationAttachments: VersionedAttachment[] = [parentAttachment]
+    ) => createAttachmentStateManager([], { getTypeDefinition, parentConversationAttachments });
 
     it("reads the parent's attachments", () => {
       const mgr = createThreadManager();
@@ -1238,12 +1239,14 @@ describe('AttachmentStateManager', () => {
         { ...parentAttachment, id: 'parent-deleted', active: false },
       ]);
 
-      expect(mgr.getParentAttachmentRecord('parent-1')).toMatchObject({
+      expect(mgr.getParentConversationAttachmentRecord('parent-1')).toMatchObject({
         id: 'parent-1',
         readonly: true,
       });
-      expect(mgr.getParentAttachmentRecord('parent-deleted')).toMatchObject({ active: false });
-      expect(mgr.getParentActive().map(({ id }) => id)).toEqual(['parent-1']);
+      expect(mgr.getParentConversationAttachmentRecord('parent-deleted')).toMatchObject({
+        active: false,
+      });
+      expect(mgr.getParentConversationAttachments().map(({ id }) => id)).toEqual(['parent-1']);
     });
 
     it('does not let the thread change them', async () => {
@@ -1254,7 +1257,9 @@ describe('AttachmentStateManager', () => {
       expect(mgr.rename('parent-1', 'Renamed')).toBe(false);
 
       expect(mgr.get('parent-1')?.data.data).toEqual({ content: 'parent v2' });
-      expect(mgr.getParentAttachmentRecord('parent-1')?.description).toBe('Parent notes');
+      expect(mgr.getParentConversationAttachmentRecord('parent-1')?.description).toBe(
+        'Parent notes'
+      );
       expect(mgr.getAll()).toEqual([]);
       expect(mgr.hasChanges()).toBe(false);
     });
@@ -1266,16 +1271,16 @@ describe('AttachmentStateManager', () => {
 
       expect(mgr.get('parent-1')?.data.data).toEqual({ content: 'thread' });
       expect(mgr.getAll().map(({ id }) => id)).toEqual(['parent-1']);
-      expect(mgr.getParentAttachmentRecord('parent-1')).toBeUndefined();
-      expect(mgr.getParentActive()).toEqual([]);
+      expect(mgr.getParentConversationAttachmentRecord('parent-1')).toBeUndefined();
+      expect(mgr.getParentConversationAttachments()).toEqual([]);
     });
 
     it('does not mutate the attachments it was given', () => {
-      const parentAttachments = [structuredClone(parentAttachment)];
+      const parentConversationAttachments = [structuredClone(parentAttachment)];
 
-      createThreadManager(parentAttachments);
+      createThreadManager(parentConversationAttachments);
 
-      expect(parentAttachments).toEqual([parentAttachment]);
+      expect(parentConversationAttachments).toEqual([parentAttachment]);
     });
   });
 });

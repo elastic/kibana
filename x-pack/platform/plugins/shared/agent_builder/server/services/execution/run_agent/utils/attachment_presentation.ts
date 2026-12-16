@@ -11,24 +11,24 @@ import { generateXmlTree, type XmlNode } from '@kbn/agent-builder-genai-utils/to
 
 /**
  * Formats attachment metadata (id/type/version/estimated tokens/description) as XML.
- * Returns `''` for an empty list. `fromParent` marks them as a thread's parent's, which are
+ * Returns `''` for an empty list. `fromParentConversation` marks them as a thread's parent's, which are
  * read-only.
  */
 export const formatAttachmentsMetadata = (
   attachmentRefs: AttachmentVersionRef[],
   attachmentStateManager: Pick<
     AttachmentStateManager,
-    'getAttachmentRecord' | 'getParentAttachmentRecord'
+    'getAttachmentRecord' | 'getParentConversationAttachmentRecord'
   >,
-  { fromParent = false }: { fromParent?: boolean } = {}
+  { fromParentConversation = false }: { fromParentConversation?: boolean } = {}
 ): string => {
   if (attachmentRefs.length === 0) {
     return '';
   }
 
   const attachmentElements: XmlNode[] = attachmentRefs.flatMap((attachmentRef) => {
-    const attachment = fromParent
-      ? attachmentStateManager.getParentAttachmentRecord(attachmentRef.attachment_id)
+    const attachment = fromParentConversation
+      ? attachmentStateManager.getParentConversationAttachmentRecord(attachmentRef.attachment_id)
       : attachmentStateManager.getAttachmentRecord(attachmentRef.attachment_id);
     if (!attachment) {
       return [];
@@ -65,13 +65,13 @@ export const formatAttachmentsMetadata = (
       tagName: 'attachments',
       attributes: {
         count: attachmentElements.length,
-        ...(fromParent ? { source: 'parent_conversation' } : {}),
+        ...(fromParentConversation ? { source: 'parent_conversation' } : {}),
       },
       children: [
         {
           tagName: 'note',
           children: [
-            fromParent
+            fromParentConversation
               ? 'These attachments belong to the parent conversation and are read-only. Use attachment_read(attachment_id) to access content.'
               : 'Use attachment_read(attachment_id) to access content.',
           ],
