@@ -128,7 +128,10 @@ describe('APM metrics static dashboard helpers', () => {
         expect(convertedPanels.length).toBeGreaterThan(0);
         convertedPanels.forEach(({ config }) => {
           expect(config?.title).toBeTruthy();
-          expect(config?.attributes?.state?.query?.esql).toMatch(/^FROM metrics-\*\.otel-\*\n/);
+          // Counter panels use TS, gauge panels and the overview table use FROM.
+          expect(config?.attributes?.state?.query?.esql).toMatch(
+            /^(FROM|TS) metrics-\*\.otel-\*\n/
+          );
         });
       }
     );

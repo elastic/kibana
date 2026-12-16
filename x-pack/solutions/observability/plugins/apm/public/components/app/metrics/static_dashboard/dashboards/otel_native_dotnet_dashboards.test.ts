@@ -168,4 +168,20 @@ describe('OTel native .NET dashboards', () => {
       }
     }
   );
+
+  // error.type is unbounded, unlike cpu.mode and the heap generations.
+  it.each(['otel_native-edot-dotnet', 'otel_native-otel_other-dotnet'] as const)(
+    '%s charts the ten most frequent exception types, folds the rest into Other and sets a row limit',
+    async (fileName) => {
+      const byType = (await loadPanels(fileName)).find(
+        ({ title }) => title === 'Exceptions by Type (per Minute)'
+      );
+      const esql = byType ? esqlOf(byType) : '';
+
+      expect(esql).toContain('MV_SLICE(MV_SORT(rank_keys, "DESC"), 0, 9)');
+      expect(esql).toContain('CASE(is_other, "Other", error.type)');
+      expect(esql).toContain('| KEEP @timestamp, error.type, exceptions\n');
+      expect(esql).toMatch(/\n\| LIMIT \d+$/);
+    }
+  );
 });

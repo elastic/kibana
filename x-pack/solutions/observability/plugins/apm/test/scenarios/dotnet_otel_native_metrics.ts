@@ -16,32 +16,35 @@
  * Framework services emit what OpenTelemetry.Instrumentation.Runtime and
  * .Process report there (process.runtime.dotnet.* and process.*).
  *
- * Documents mirror what the Elasticsearch exporter stores for each temporality:
- *   - delta: a document carries the increment since `start_timestamp` (the
- *     previous export) and counters are mapped as TSDB gauges;
- *   - cumulative: a document carries the running total since process start
- *     (`start_timestamp`) and counters are mapped as TSDB counters; the
- *     dashboards take the increase between exports per `start_timestamp`.
+ * Documents carry what each temporality exports:
+ *   - delta: the increment since `start_timestamp` (the previous export);
+ *   - cumulative: the running total since process start (`start_timestamp`).
  * UpDownCounters (memory, heap sizes, assemblies, timers, threads) stay
  * cumulative even under a delta preference, so for delta services they are
  * separate documents with `temporality: cumulative` and `start_timestamp` at
  * process start, as real EDOT data is.
- * The same field names therefore need different mappings, so each temporality
- * gets its own TSDS data stream. Seeding both into one project reproduces the
- * mixed-temporality case: `metrics-*.otel-*` then resolves the counters to both
- * gauge and counter types, which the dashboards convert before use. Pass
- * `--scenarioOpts temporality=delta` (or `cumulative`) to validate one dashboard
- * family on its own.
+ *
+ * The dashboards chart counters with `TS` + `RATE`, which needs every counter
+ * mapped as a TSDB counter and reads the temporality from
+ * `index.time_series.temporality_field`. `--scenarioOpts layout=<layout>` picks
+ * how the data is stored:
+ *   - `managed_otlp` (default): one data stream for both temporalities, every
+ *     counter mapped as a counter and the temporality field set, as the managed
+ *     OTLP endpoint stores them. All four dashboards render.
+ *   - `exporter`: one data stream per temporality, with delta counters mapped as
+ *     TSDB gauges, as older backing indices have them. `metrics-*.otel-*` then
+ *     resolves the counters to both gauge and counter types and the counter
+ *     panels cannot render. Use it only to reproduce that limitation.
+ * Pass `temporality=delta` (or `cumulative`) to load one dashboard family on its own.
  *
  * Expected panel readings per instance (the dashboards average across the two
  * instances, so the panels read the same):
  *   CPU                 user 20% + system 5% of one core (.NET Framework shows the 25% total)
  *   GC collections      gen0 6 / gen1 4 / gen2 2 per minute
  *   exceptions          4 per minute; delta services export the counter on every
- *                       other interval only (8 per export) to exercise the
- *                       sparse synchronous-counter maths, so with 1 minute
- *                       buckets (ranges up to ~100 minutes) the EDOT panel
- *                       alternates 8 / 0 and reads 4 from 2 minute buckets up
+ *                       other interval only (8 per export), a sparse series
+ *                       that still reads 4. "Exceptions by Type" sums the
+ *                       instances, so it reads 8
  *   .NET 10 only:
  *   allocation          1 MiB/s
  *   GC pause            2% of wall clock          JIT time    1% of wall clock
@@ -52,18 +55,16 @@
  * gen0/gen1/gen2/loh/poh 8/4/16/2/1 MiB, timers 5, thread-pool threads 24,
  * queue length 3; .NET Framework: live objects 24 MiB, process threads 30.
  *
- * `layout=managed_otlp` stores both temporalities in one data stream with every
- * counter mapped as a counter and `index.time_series.temporality_field` set, as the
- * managed OTLP endpoint does. `gap=true` stops the second instance of each service
- * for 20 minutes from an hour before the end of the range, then restarts it.
+ * `gap=true` stops the second instance of each service for 20 minutes from an hour
+ * before the end of the range, then restarts it.
  *
  * Re-running replaces the scenario's own data streams (`metrics-dotnet_synth*.otel-default`);
  * nothing else is touched. Remove them with `DELETE _data_stream/metrics-dotnet_synth*.otel-default`.
  *
  * Usage (from the repo root; the scenario has no short-name alias):
  *   node scripts/synthtrace x-pack/solutions/observability/plugins/apm/test/scenarios/dotnet_otel_native_metrics.ts --from=now-8h --to=now
- *   node scripts/synthtrace x-pack/solutions/observability/plugins/apm/test/scenarios/dotnet_otel_native_metrics.ts --from=now-8h --to=now --scenarioOpts temporality=cumulative
- *   node scripts/synthtrace x-pack/solutions/observability/plugins/apm/test/scenarios/dotnet_otel_native_metrics.ts --from=now-8h --to=now --scenarioOpts layout=managed_otlp,gap=true
+ *   node scripts/synthtrace x-pack/solutions/observability/plugins/apm/test/scenarios/dotnet_otel_native_metrics.ts --from=now-8h --to=now --scenarioOpts temporality=cumulative,gap=true
+ *   node scripts/synthtrace x-pack/solutions/observability/plugins/apm/test/scenarios/dotnet_otel_native_metrics.ts --from=now-8h --to=now --scenarioOpts layout=exporter
  */
 
 import type { Client } from '@elastic/elasticsearch';
@@ -78,13 +79,14 @@ const ENVIRONMENT = getSynthtraceEnvironment(__filename);
 type Temporality = 'delta' | 'cumulative';
 type Runtime = 'net10' | 'netfx';
 /**
- * exporter:     one data stream per temporality; delta counters mapped as gauges.
  * managed_otlp: one data stream for both, every counter mapped as a counter and
  *               `index.time_series.temporality_field` set, as the managed OTLP
- *               endpoint stores them (seen on 9.5.7).
+ *               endpoint stores them (seen on 9.5.7). The dashboards need this.
+ * exporter:     one data stream per temporality; delta counters mapped as gauges,
+ *               which the dashboards' TS + RATE counter panels cannot read.
  */
-type Layout = 'exporter' | 'managed_otlp';
-const LAYOUTS: Layout[] = ['exporter', 'managed_otlp'];
+type Layout = 'managed_otlp' | 'exporter';
+const LAYOUTS: Layout[] = ['managed_otlp', 'exporter'];
 
 const TEMPORALITIES: Temporality[] = ['delta', 'cumulative'];
 const EXPORT_INTERVAL_MS = 60_000;
@@ -99,7 +101,7 @@ const GAP_MINUTES = 20;
 
 const DEFAULT_SCENARIO_OPTS: { temporality: Temporality | 'both'; layout: Layout; gap: boolean } = {
   temporality: 'both',
-  layout: 'exporter',
+  layout: 'managed_otlp',
   gap: false,
 };
 
