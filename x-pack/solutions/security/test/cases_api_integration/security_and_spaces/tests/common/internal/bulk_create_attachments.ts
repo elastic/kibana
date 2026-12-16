@@ -28,7 +28,7 @@ import {
   getPostCaseRequest,
   fileAttachmentMetadata,
   fileMetadata,
-  userActionSourceApi,
+  userActionSourceUser,
   postCommentAlertMultipleIdsReq,
   postCommentUserReq,
   buildUnifiedAlertReq,
@@ -212,7 +212,10 @@ export default ({ getService }: FtrProviderContext): void => {
             comment_id: theCase.comments?.find((comment) => comment.id === userAction.comment_id)
               ?.id,
             owner: 'securitySolutionFixture',
-            source: userActionSourceApi,
+            // `POST /internal/cases/{id}/attachments/_bulk_create` is an internal route, so with
+            // `restrictInternalApis` on it only answers requests that carry the internal origin
+            // header. Its user actions can therefore only ever have the `user` source.
+            source: userActionSourceUser,
           });
         });
       });

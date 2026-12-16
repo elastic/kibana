@@ -79,6 +79,7 @@ import {
 export default ({ getService }: FtrProviderContext): void => {
   const supertest = getService('supertest');
   const supertestWithoutAuth = getService('supertestWithoutAuth');
+  const supertestWithoutInternalOrigin = getService('supertestWithoutInternalOrigin');
   const esArchiver = getService('esArchiver');
   const es = getService('es');
   const log = getService('log');
@@ -147,8 +148,10 @@ export default ({ getService }: FtrProviderContext): void => {
 
       it('creates a user action', async () => {
         const postedCase = await createCase(supertest, postCaseReq);
+        // `POST /api/cases/{id}/comments` is public, so the agent that sends no internal origin
+        // header still reaches it, and Kibana records the `api` source asserted below.
         const patchedCase = await createComment({
-          supertest,
+          supertest: supertestWithoutInternalOrigin,
           caseId: postedCase.id,
           params: postCommentUserReq,
         });

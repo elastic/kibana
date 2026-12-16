@@ -14,7 +14,7 @@ import {
 import type { UserActions } from '@kbn/cases-plugin/common/types/domain';
 import { AttachmentType } from '@kbn/cases-plugin/common/types/domain';
 import { UserActionTypes } from '@kbn/cases-plugin/common/types/domain';
-import type { FtrProviderContext } from '../../../../../common/ftr_provider_context';
+import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import {
   createComment,
   deleteAllCaseItems,
@@ -25,6 +25,7 @@ import { postCommentUserReq } from '../../../../common/lib/mock';
 
 export default function createGetTests({ getService }: FtrProviderContext) {
   const supertest = getService('supertest');
+  const supertestWithoutInternalOrigin = getService('supertestWithoutInternalOrigin');
   const kibanaServer = getService('kibanaServer');
   const es = getService('es');
 
@@ -1539,7 +1540,13 @@ export default function createGetTests({ getService }: FtrProviderContext) {
       });
 
       it('matches user actions written before action sources with the none source filter', async () => {
-        await createComment({ supertest, caseId: CASE_ID, params: postCommentUserReq });
+        // The comment has to be recorded with the `api` source, so it goes through the agent that
+        // sends no internal origin header. `POST /api/cases/{id}/comments` is public.
+        await createComment({
+          supertest: supertestWithoutInternalOrigin,
+          caseId: CASE_ID,
+          params: postCommentUserReq,
+        });
 
         const { userActions: withoutSource } = await findInternalCaseUserActions({
           supertest,
