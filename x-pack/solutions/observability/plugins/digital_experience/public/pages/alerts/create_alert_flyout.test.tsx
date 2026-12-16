@@ -181,7 +181,7 @@ describe('CreateAlertFlyout', () => {
     expect(screen.queryByTestId('digitalExperienceAlertFiltersIgnored')).not.toBeInTheDocument();
     expect(screen.getByText(/only in production/)).toBeInTheDocument();
     expect(screen.getByText(/ignores the selected version/)).toBeInTheDocument();
-    expect(screen.getByText(/at least 50 sessions/)).toHaveTextContent(/last 24 hours/);
+    expect(screen.getByText(/at least 50 recorded sessions/)).toHaveTextContent(/last 24 hours/);
     for (const control of [
       'CustomRecoveryToggle',
       'RecoveryThresholdInput',

@@ -41,32 +41,34 @@ export const releaseMetricLabel = (metric: ReleaseRegressionMetric): string =>
 const dimensions = 'application, environment, app_version';
 const recent = '@timestamp > TO_DATETIME(?_tend) - 24 hours';
 
-// Only the first sighting needs historical documents. The other branches can push down the 24h filter.
+// Only the first sighting needs historical documents. The other branch can push down the 24h filter.
+// `sessions` counts the recorded sessions behind each value, not the sessions they stand for under
+// sampling: a p75 over a handful of sampled sessions must not pass a floor of 50.
 const releaseStats = (metric: ReleaseRegressionMetric): string[] => {
-  const errors = metric === 'js_error_rate';
-  const counts = errors
-    ? `, errors = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_EXCEPTION}", loads = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_NAVIGATION_TIMING}"`
-    : '';
+  const firstSeen = `  (STATS first_seen = MIN(@timestamp) BY ${dimensions})`;
+  const merge = `| STATS first_ms = TO_LONG(MIN(first_seen)), session_count = MAX(sessions), metric_value = MAX(measured) BY ${dimensions}`;
+  const sessionId = `session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}`;
+  if (metric !== 'js_error_rate') {
+    return [
+      '| FORK',
+      firstSeen,
+      `  (WHERE ${recent} AND ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_WEB_VITAL}" AND TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})) == "${metric}"`,
+      `   | EVAL ${sessionId}`,
+      `   | STATS measured = PERCENTILE(TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD}), 75), sessions = COUNT_DISTINCT(session_id) BY ${dimensions})`,
+      merge,
+    ];
+  }
+  // The error and page load counts stand for the sessions that were not recorded, as they do on the Overview.
   return [
     '| FORK',
-    `  (STATS first_seen = MIN(@timestamp) BY ${dimensions})`,
+    firstSeen,
     `  (WHERE ${recent}`,
-    `   | EVAL session_id = ${cleanedValue(SOURCE_SESSION_ID_FIELD)}, ${sessionRateEval()}`,
-    `   | STATS recorded = COUNT_DISTINCT(session_id)${counts} BY ${dimensions}, session_rate`,
-    `   | STATS sessions = ROUND(SUM(recorded / session_rate))${
-      errors
-        ? ', js_errors = ROUND(SUM(errors / session_rate)), page_loads = ROUND(SUM(loads / session_rate))'
-        : ''
-    } BY ${dimensions}`,
-    ...(errors ? ['   | EVAL measured = CASE(page_loads > 0, js_errors / page_loads, null)'] : []),
+    `   | EVAL ${sessionId}, ${sessionRateEval()}`,
+    `   | STATS recorded = COUNT_DISTINCT(session_id), errors = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_EXCEPTION}", loads = COUNT(*) WHERE ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_NAVIGATION_TIMING}" BY ${dimensions}, session_rate`,
+    `   | STATS sessions = SUM(recorded), js_errors = ROUND(SUM(errors / session_rate)), page_loads = ROUND(SUM(loads / session_rate)) BY ${dimensions}`,
+    '   | EVAL measured = CASE(page_loads > 0, js_errors / page_loads, null)',
     '  )',
-    ...(!errors
-      ? [
-          `  (WHERE ${recent} AND ${SOURCE_EVENT_NAME_FIELD} == "${EVENT_WEB_VITAL}" AND TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})) == "${metric}"`,
-          `   | STATS measured = PERCENTILE(TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD}), 75) BY ${dimensions})`,
-        ]
-      : []),
-    `| STATS first_ms = TO_LONG(MIN(first_seen)), session_count = MAX(sessions), metric_value = MAX(measured) BY ${dimensions}`,
+    merge,
   ];
 };
 

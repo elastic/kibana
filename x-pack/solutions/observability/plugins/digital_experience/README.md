@@ -115,8 +115,10 @@ Overview filters don't apply. A regression rule doesn't replace a fixed-threshol
 Every 15 minutes, the rule orders `service.version` values by first sighting in 31 days of
 local EDOT logs and traces. The newest version must have appeared within the last 24 hours.
 It compares that day's measurements with the immediate predecessor's over the same 24 hours.
-Both versions need at least 50 sessions after sampling adjustment, a measurement, and a
-nonzero baseline. A low-volume canary never causes an older pair to be evaluated instead.
+Both versions need at least 50 recorded sessions that reported the measurement, and a nonzero
+baseline. The floor counts recorded sessions, not the sessions they stand for under sampling,
+so an application that records 10% of its sessions needs about ten times the traffic to
+qualify. A low-volume canary never causes an older pair to be evaluated instead.
 
 The default threshold is a **20% relative increase**, inclusive. For example, p75 LCP rising
 from 2,000 ms to 2,400 ms qualifies. The reason names both versions and values and links to

@@ -1026,7 +1026,7 @@ export function CreateAlertFlyout({
               <p>
                 <FormattedMessage
                   id="xpack.digitalExperience.alerts.createFlyout.releaseEligibilityDescription"
-                  defaultMessage="The newest release must first appear in the last 24 hours. During that time, each release needs at least {minSamples} sessions and a measured value. The previous value must be greater than zero."
+                  defaultMessage="The newest release must first appear in the last 24 hours. During that time, each release needs at least {minSamples} recorded sessions that reported the measurement. The previous value must be greater than zero."
                   values={{ minSamples: parsedMinSamples }}
                 />
               </p>

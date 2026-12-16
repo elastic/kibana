@@ -158,6 +158,31 @@ describe('buildAlertRuleData schema and ES|QL validation', () => {
     }
   );
 
+  it.each(['lcp', 'inp', 'cls'] as const)(
+    'floors %s releases on the recorded sessions that reported it, not on the sessions sampling stands for',
+    (metric) => {
+      const query = getBreachEsqlQuery(
+        buildAlertRuleData({ templateId: 'release_regression', serviceName: 'shop', metric }).query
+      );
+      expect(query).toContain('sessions = COUNT_DISTINCT(session_id)');
+      expect(query).not.toContain('session_rate');
+    }
+  );
+
+  it('floors JS error releases on recorded sessions while the counts stay extrapolated', () => {
+    const query = getBreachEsqlQuery(
+      buildAlertRuleData({
+        templateId: 'release_regression',
+        serviceName: 'shop',
+        metric: 'js_error_rate',
+      }).query
+    );
+    expect(query).toContain('sessions = SUM(recorded)');
+    expect(query).not.toContain('SUM(recorded / session_rate)');
+    expect(query).toContain('js_errors = ROUND(SUM(errors / session_rate))');
+    expect(query).toContain('page_loads = ROUND(SUM(loads / session_rate))');
+  });
+
   describe.each(groupableTemplates)('template %s', (templateId) => {
     it.each(GROUPING_COMBINATIONS)(
       'produces a valid CreateRuleData and ES|QL for grouping %j',

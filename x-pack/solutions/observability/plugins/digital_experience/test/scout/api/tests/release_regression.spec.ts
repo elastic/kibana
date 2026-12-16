@@ -63,7 +63,8 @@ apiTest.describe(
           age: number,
           sessions: number,
           lcp: number,
-          environment = 'prod'
+          environment = 'prod',
+          samplingRate?: number
         ) =>
           Array.from({ length: sessions }, (_, i) => ({
             '@timestamp': new Date(now - age * hour).toISOString(),
@@ -78,6 +79,7 @@ apiTest.describe(
             },
             attributes: {
               'session.id': `${version}-${age}-${i}`,
+              ...(samplingRate ? { 'session.sampling_rate': samplingRate } : {}),
               'browser.web_vital.name': 'lcp',
               'browser.web_vital.value': lcp,
             },
@@ -150,6 +152,24 @@ apiTest.describe(
             previous_value: 0.1,
             current_value: 0.12,
             value: 0.2,
+          }),
+        ]);
+
+        // Five recorded sessions at a 10% rate stand for 50, but give a p75 of five.
+        const sampled = async () =>
+          (await run()).filter(({ environment }) => environment === 'sampled');
+        await ingest(
+          ...release('s1', 8, 50, 1000, 'sampled', 0.1),
+          ...release('s2', 2, 5, 1500, 'sampled', 0.1)
+        );
+        expect(await sampled()).toStrictEqual([]);
+        await ingest(...release('s2', 1, 45, 1500, 'sampled', 0.1));
+        expect(await sampled()).toStrictEqual([
+          expect.objectContaining({
+            previous_version: 's1',
+            current_version: 's2',
+            samples: 50,
+            value: 0.5,
           }),
         ]);
       }

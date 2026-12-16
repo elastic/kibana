@@ -732,7 +732,7 @@ export const buildAlertRuleData = (
     groupingFields = ['application', 'environment', 'current_version', 'previous_version'];
     breachSegment = `WHERE value >= threshold | SORT value DESC | LIMIT ${DEFAULT_ALERT_MAX_GROUPS}`;
     noData = { strategy: noDataStrategy.keep_last };
-    description = `${label} increased by at least ${Number((threshold * 100).toFixed(6))}% compared with the previous release (min ${defaults.minSamples} sessions per version)`;
+    description = `${label} increased by at least ${Number((threshold * 100).toFixed(6))}% compared with the previous release (min ${defaults.minSamples} recorded sessions per version)`;
     const unit = input.metric === 'lcp' || input.metric === 'inp' ? ' ms' : '';
     const precision = unit ? 1 : 6;
     reasonTemplate = `${label} on {{data.application}} ({{data.environment}}) rose {{data.change_pct}}% from {{data.previous_value | round: ${precision}}}${unit} ({{data.previous_version}}, {{data.previous_sessions}} sessions) to {{data.current_value | round: ${precision}}}${unit} ({{data.current_version}}, {{data.current_sessions}} sessions) — {{data.view_url}}`;
