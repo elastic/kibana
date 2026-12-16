@@ -65,7 +65,7 @@ describe('AwsIdentityFederationAuth', () => {
     expect(AwsIdentityFederationAuth.schema.safeParse({ roleArn: 'not-an-arn' }).success).toBe(
       false
     );
-    expect(Object.keys(AwsIdentityFederationAuth.schema.shape)).toEqual(['roleArn', 'externalId']);
+    expect(Object.keys(AwsIdentityFederationAuth.schema.shape)).toEqual(['roleArn']);
   });
 
   it('asks the framework for role credentials and signs with the session token', async () => {
@@ -77,7 +77,6 @@ describe('AwsIdentityFederationAuth', () => {
     expect(getToken).toHaveBeenCalledWith({
       authType: 'aws_identity_federation',
       roleArn: SECRET.roleArn,
-      externalId: undefined,
     });
     expect(signed.headers.get('x-amz-security-token')).toBe(CREDENTIALS.sessionToken);
     const authorization = signed.headers.get('Authorization') as string;

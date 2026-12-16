@@ -34,12 +34,9 @@ const authSchema = lazySchema(() =>
           // quick-create link; without it the widget is a plain text field.
           widget: 'launchLinkText',
           launchLabel: i18n.AWS_IDENTITY_FEDERATION_LAUNCH_CLOUDFORMATION_LABEL,
+          // Not a secret: also saved in the config so the edit form shows it.
+          persistInConfig: true,
         }),
-      externalId: z.string().min(1).optional().meta({
-        sensitive: true,
-        label: i18n.AWS_IDENTITY_FEDERATION_EXTERNAL_ID_LABEL,
-        helpText: i18n.AWS_IDENTITY_FEDERATION_EXTERNAL_ID_HELP_TEXT,
-      }),
     })
     .meta({ label: i18n.AWS_IDENTITY_FEDERATION_LABEL })
 );
@@ -102,7 +99,7 @@ export const AwsIdentityFederationAuth: AuthTypeSpec<AwsIdentityFederationAuthSc
     axiosInstance: AxiosInstance,
     secret: AwsIdentityFederationAuthSchema
   ): Promise<AxiosInstance> => {
-    const { roleArn, externalId } = secret;
+    const { roleArn } = secret;
 
     // Resolved on every signed request: the framework caches the credentials and
     // refreshes them before expiry, so a long execution never signs with stale ones.
@@ -111,7 +108,6 @@ export const AwsIdentityFederationAuth: AuthTypeSpec<AwsIdentityFederationAuthSc
         const serialized = await ctx.getToken({
           authType: AWS_IDENTITY_FEDERATION_AUTH_ID,
           roleArn,
-          externalId,
         });
         if (!serialized) {
           throw new Error(

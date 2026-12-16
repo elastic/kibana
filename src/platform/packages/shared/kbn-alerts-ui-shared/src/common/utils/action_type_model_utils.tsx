@@ -14,7 +14,11 @@ import type { DocLinksStart, HttpSetup, IUiSettingsClient } from '@kbn/core/publ
 import type { IconType } from '@elastic/eui';
 import { getConnectorSpec, isInboundOnlyConnectorSpec } from '@kbn/connector-specs';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
-import { fromConnectorSpecSchema, narrowSecretsSchemaForAuthMode } from '@kbn/connector-specs';
+import {
+  fromConnectorSpecSchema,
+  getAuthFieldsPersistedInConfig,
+  narrowSecretsSchemaForAuthMode,
+} from '@kbn/connector-specs';
 import type { ConnectorZodSchema } from '@kbn/connector-specs';
 import { getMeta, setMeta } from '@kbn/connector-specs';
 import { UseField, type FieldHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
@@ -220,10 +224,12 @@ export function transformSpecToActionTypeModel(
     actionParamsFields: lazy(async () => ({ default: () => null })),
     validateParams: async () => ({ errors: {} }),
     connectorForm: {
-      serializer: createConnectorFormSerializer() as unknown as NonNullable<
-        ActionTypeModel['connectorForm']
-      >['serializer'],
-      deserializer: createConnectorFormDeserializer() as unknown as NonNullable<
+      serializer: createConnectorFormSerializer(
+        getAuthFieldsPersistedInConfig(spec.schema)
+      ) as unknown as NonNullable<ActionTypeModel['connectorForm']>['serializer'],
+      deserializer: createConnectorFormDeserializer(
+        getAuthFieldsPersistedInConfig(spec.schema)
+      ) as unknown as NonNullable<
         ActionTypeModel['connectorForm']
       >['deserializer'],
       hideSettingsTitle: registeredSpec !== undefined && isInboundOnlyConnectorSpec(registeredSpec),
@@ -231,7 +237,9 @@ export function transformSpecToActionTypeModel(
   };
 }
 
-function createConnectorFormSerializer() {
+// Auth fields marked `persistInConfig` travel both ways: a copy is saved in the config so the
+// edit form can prefill them, because the API never returns secrets.
+function createConnectorFormSerializer(authFieldsPersistedInConfig: string[] = []) {
   return (formData: Record<string, unknown>) => {
     const secrets = formData?.secrets as Record<string, unknown> | undefined;
     const config = formData?.config as Record<string, unknown> | undefined;
@@ -240,6 +248,13 @@ function createConnectorFormSerializer() {
       ...(config ?? {}),
       ...(secrets?.authType ? { authType: secrets.authType } : {}),
     };
+    for (const name of authFieldsPersistedInConfig) {
+      if (secrets?.[name] !== undefined) {
+        updatedConfig[name] = secrets[name];
+      } else {
+        delete updatedConfig[name];
+      }
+    }
 
     if (updatedConfig.selectedActions == null) {
       delete updatedConfig.selectedActions;
@@ -249,15 +264,30 @@ function createConnectorFormSerializer() {
   };
 }
 
-function createConnectorFormDeserializer() {
+function createConnectorFormDeserializer(authFieldsPersistedInConfig: string[] = []) {
   return (apiData: Record<string, unknown>) => {
     const config = apiData?.config as Record<string, unknown> | undefined;
     const secrets = apiData?.secrets as Record<string, unknown> | undefined;
 
-    if (!config?.authType || secrets?.authType) {
+    const restoredSecrets: Record<string, unknown> = {};
+    for (const name of authFieldsPersistedInConfig) {
+      if (secrets?.[name] === undefined && config?.[name] !== undefined) {
+        restoredSecrets[name] = config[name];
+      }
+    }
+    const hasRestoredSecrets = Object.keys(restoredSecrets).length > 0;
+
+    if ((!config?.authType || secrets?.authType) && !hasRestoredSecrets) {
       return apiData;
     }
 
-    return { ...apiData, secrets: { ...(secrets ?? {}), authType: config.authType } };
+    return {
+      ...apiData,
+      secrets: {
+        ...(secrets ?? {}),
+        ...restoredSecrets,
+        ...(config?.authType && !secrets?.authType ? { authType: config.authType } : {}),
+      },
+    };
   };
 }

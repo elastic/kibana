@@ -123,7 +123,6 @@ export const getAwsFederatedCredentials = async ({
   const credentials = await assumeRoleWithWebIdentity({
     token,
     roleArn: opts.roleArn,
-    externalId: opts.externalId,
     roleSessionName: buildRoleSessionName(connectorId),
     logger,
     configurationUtilities,
@@ -218,7 +217,6 @@ const writeCachedCredentials = async ({
 interface AssumeRoleParams {
   token: string;
   roleArn: string;
-  externalId?: string;
   roleSessionName: string;
   logger: Logger;
   configurationUtilities: ActionsConfigurationUtilities;
@@ -228,7 +226,6 @@ interface AssumeRoleParams {
 const assumeRoleWithWebIdentity = async ({
   token,
   roleArn,
-  externalId,
   roleSessionName,
   logger,
   configurationUtilities,
@@ -241,9 +238,6 @@ const assumeRoleWithWebIdentity = async ({
     RoleSessionName: roleSessionName,
     WebIdentityToken: token,
   });
-  if (externalId) {
-    form.set('ExternalId', externalId);
-  }
   const { httpAgent, httpsAgent } = getCustomAgents(configurationUtilities, logger, STS_ENDPOINT);
   const startedAt = Date.now();
   try {

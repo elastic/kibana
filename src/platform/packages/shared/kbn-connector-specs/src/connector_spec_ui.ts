@@ -50,6 +50,11 @@ export interface BaseMetadata {
   launchUrl?: string;
   /** Button label for the LaunchLinkText widget. */
   launchLabel?: string;
+  /**
+   * Non-secret auth field that is also saved in the connector config, so the form shows it
+   * again when the connector is edited (secrets are never returned by the API).
+   */
+  persistInConfig?: boolean;
   [x: string]: unknown;
 }
 

@@ -137,7 +137,6 @@ export interface EarsGetTokenOpts {
 export interface AwsIdentityFederationGetTokenOpts {
   authType: 'aws_identity_federation';
   roleArn: string;
-  externalId?: string;
 }
 
 export type GetTokenOpts =

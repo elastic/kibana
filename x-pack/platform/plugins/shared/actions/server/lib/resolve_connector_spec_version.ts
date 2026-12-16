@@ -8,6 +8,7 @@
 import Boom from '@hapi/boom';
 import { i18n } from '@kbn/i18n';
 import type { ConnectorSpec } from '@kbn/connector-specs';
+import { getAuthFieldsPersistedInConfigFromSpec } from '@kbn/connector-specs';
 import { CONNECTOR_SPEC_VERSION_MAX_LENGTH } from '../../common';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type { ActionType } from '../types';
@@ -119,7 +120,9 @@ export const resolveConnectorSpecVersion = ({
     ...actionType,
     validate: {
       ...actionType.validate,
-      config: generateConfigSchema(selectedSpec.schema, Object.keys(selectedSpec.actions ?? {})),
+      config: generateConfigSchema(selectedSpec.schema, Object.keys(selectedSpec.actions ?? {}), {
+        authFieldsPersistedInConfig: getAuthFieldsPersistedInConfigFromSpec(selectedSpec.auth),
+      }),
       secrets: generateSecretsSchema(selectedSpec.auth, configurationUtilities),
     },
   };

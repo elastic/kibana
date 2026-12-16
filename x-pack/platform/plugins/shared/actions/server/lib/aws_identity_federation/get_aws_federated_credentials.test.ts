@@ -102,15 +102,6 @@ describe('getAwsFederatedCredentials', () => {
     expect(connectorTokenClient.update).not.toHaveBeenCalled();
   });
 
-  it('sends the external id when configured', async () => {
-    mockedAxios.post.mockResolvedValue(stsResponse(Math.floor(Date.now() / 1000) + 3600));
-
-    await getAwsFederatedCredentials({ ...params(), opts: { ...opts, externalId: 'ext-1' } });
-
-    const form = new URLSearchParams(mockedAxios.post.mock.calls[0][1] as string);
-    expect(form.get('ExternalId')).toBe('ext-1');
-  });
-
   it('reuses cached credentials that are not about to expire', async () => {
     const cached = {
       accessKeyId: 'ASIACACHED',

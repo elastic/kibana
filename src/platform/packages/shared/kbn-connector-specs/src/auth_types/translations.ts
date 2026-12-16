@@ -418,13 +418,6 @@ export const AWS_IDENTITY_FEDERATION_LAUNCH_CLOUDFORMATION_LABEL = i18n.translat
   }
 );
 
-export const AWS_IDENTITY_FEDERATION_EXTERNAL_ID_LABEL = i18n.translate(
-  'connectorSpecs.awsIdentityFederation.externalId.label',
-  {
-    defaultMessage: 'External ID',
-  }
-);
-
 export const AWS_IAM_ROLE_LABEL = i18n.translate('connectorSpecs.awsIamRole.label', {
   defaultMessage: 'AWS IAM Role',
 });
@@ -468,13 +461,6 @@ export const AWS_IAM_ROLE_EXTERNAL_ID_LABEL = i18n.translate(
   'connectorSpecs.awsIamRole.externalId.label',
   {
     defaultMessage: 'External ID',
-  }
-);
-
-export const AWS_IDENTITY_FEDERATION_EXTERNAL_ID_HELP_TEXT = i18n.translate(
-  'connectorSpecs.awsIdentityFederation.externalId.helpText',
-  {
-    defaultMessage: 'Optional. Sent to STS when the role trust policy requires an external ID.',
   }
 );
 

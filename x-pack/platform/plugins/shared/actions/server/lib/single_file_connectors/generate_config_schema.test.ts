@@ -25,6 +25,18 @@ const isConnectorSpec = (value: unknown): value is ConnectorSpec =>
   typeof value === 'object' && value !== null && 'metadata' in value && 'actions' in value;
 
 describe('generateConfigSchema', () => {
+  it('accepts the auth fields persisted in config as optional strings', () => {
+    const result = generateConfigSchema(z.object({ region: z.string() }), [], {
+      authFieldsPersistedInConfig: ['roleArn'],
+    });
+
+    expect(result.schema.parse({ region: 'eu-west-1' })).toEqual({ region: 'eu-west-1' });
+    expect(
+      result.schema.parse({ region: 'eu-west-1', roleArn: 'arn:aws:iam::123456789012:role/r' })
+    ).toEqual({ region: 'eu-west-1', roleArn: 'arn:aws:iam::123456789012:role/r' });
+    expect(() => result.schema.parse({ region: 'eu-west-1', roleArn: 42 })).toThrow();
+  });
+
   it('accepts the reserved outboundEnabled key as a boolean', () => {
     const result = generateConfigSchema(z.object({ apiUrl: z.string() }));
 
