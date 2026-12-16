@@ -30,7 +30,6 @@ import {
   useAdditionalEpisodesDataSource,
   useQueryV2Source,
 } from '../context/episode_data_source_context';
-import { useToastSourceErrors } from './use_toast_source_errors';
 import {
   generateTimeBuckets,
   computeOverlapCounts,
@@ -160,7 +159,6 @@ export const useEpisodesHistogramQuery = ({
   }, [rawEpisodes, timeRange, bucketInterval, breakdownField]);
 
   const sourceErrors = queryResult?.sourceErrors ?? EMPTY_SOURCE_ERRORS;
-  useToastSourceErrors(sourceErrors, services.notifications?.toasts, 'histogram');
 
   return {
     table,

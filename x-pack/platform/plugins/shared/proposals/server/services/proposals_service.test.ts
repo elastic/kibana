@@ -6,6 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
+import { analyticsServiceMock } from '@kbn/core/server/mocks';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
@@ -139,6 +140,7 @@ const createService = (
   workflowsApi: ReturnType<typeof createWorkflowsApi> | null = createWorkflowsApi()
 ) => {
   const logger = loggerMock.create();
+  const analytics = analyticsServiceMock.createAnalyticsServiceStart();
   const attachmentsClient = {
     create: jest.fn().mockResolvedValue({ id: 'attachment-1' }),
     get: jest.fn(),
@@ -153,12 +155,14 @@ const createService = (
     service: new ProposalsService({
       storage,
       logger,
+      analytics,
       getWorkflowsApi: () => (workflowsApi ?? undefined) as never,
       getAttachmentsClient,
     }),
     workflowsApi: workflowsApi ?? createWorkflowsApi(),
     attachmentsClient,
     logger,
+    analytics,
   };
 };
 
@@ -1459,6 +1463,104 @@ describe('ProposalsService', () => {
       expect(proposal.decisionMode).toBe('manual');
       // Stamped by the service, so the recorded moment is the moment written.
       expect(proposal.decidedAt).toEqual(expect.any(String));
+    });
+
+    describe('decision telemetry', () => {
+      it('reports a recorded decision without its reason, rationale or category', async () => {
+        const storage = createStorage(baseDocument());
+        const { service, analytics } = createService(storage);
+
+        await service.update(
+          {
+            id: 'proposal-1',
+            decision: 'dismissed',
+            status: 'no_action',
+            decidedBy: analyst('analyst'),
+            decisionMode: 'manual',
+            dismissReason: 'duplicate',
+            rationale: 'customer secret text',
+          },
+          SPACE_ID
+        );
+
+        expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+        expect(analytics.reportEvent).toHaveBeenCalledWith('proposals_proposal_decided', {
+          proposal_id: 'proposal-1',
+          decision: 'dismissed',
+          decision_mode: 'manual',
+          status: 'no_action',
+          origin: 'alertzero',
+          conversation_id: 'conv-1',
+          confidence: 'medium',
+          impact: 'low',
+        });
+        const reported = JSON.stringify(analytics.reportEvent.mock.calls);
+        expect(reported).not.toContain('customer secret text');
+        expect(reported).not.toContain('duplicate');
+      });
+
+      it('reports an auto approval as auto', async () => {
+        const storage = createStorage(baseDocument());
+        const { service, analytics } = createService(storage);
+
+        await service.update(
+          { id: 'proposal-1', decision: 'approved', status: 'executing', decisionMode: 'auto' },
+          SPACE_ID
+        );
+
+        expect(analytics.reportEvent).toHaveBeenCalledWith(
+          'proposals_proposal_decided',
+          expect.objectContaining({ decision: 'approved', decision_mode: 'auto' })
+        );
+      });
+
+      it('reports nothing for an update that records no decision', async () => {
+        const storage = createStorage(baseDocument({ decision: 'approved', status: 'executing' }));
+        const { service, analytics } = createService(storage);
+
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID);
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID);
+
+        expect(analytics.reportEvent).not.toHaveBeenCalled();
+      });
+
+      it('reports nothing when the decision is refused', async () => {
+        const storage = createStorage(baseDocument({ decision: 'approved', status: 'executing' }));
+        const { service, analytics } = createService(storage);
+
+        await expect(
+          service.update({ id: 'proposal-1', decision: 'dismissed', status: 'no_action' }, SPACE_ID)
+        ).rejects.toThrow(ProposalConflictError);
+
+        expect(analytics.reportEvent).not.toHaveBeenCalled();
+      });
+
+      it('reports nothing when the write does not land', async () => {
+        const storage = createStorage(baseDocument());
+        storage.index.mockRejectedValueOnce(new Error('write failed'));
+        const { service, analytics } = createService(storage);
+
+        await expect(
+          service.update({ id: 'proposal-1', decision: 'approved', status: 'executing' }, SPACE_ID)
+        ).rejects.toThrow();
+
+        expect(analytics.reportEvent).not.toHaveBeenCalled();
+      });
+
+      it('does not fail a decision that landed when the reporter throws', async () => {
+        const storage = createStorage(baseDocument());
+        const { service, analytics } = createService(storage);
+        analytics.reportEvent.mockImplementationOnce(() => {
+          throw new Error('ebt down');
+        });
+
+        const proposal = await service.update(
+          { id: 'proposal-1', decision: 'approved', status: 'executing' },
+          SPACE_ID
+        );
+
+        expect(proposal.decision).toBe('approved');
+      });
     });
 
     it('should move an approved proposal to a terminal execution state', async () => {
