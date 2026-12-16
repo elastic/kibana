@@ -444,7 +444,10 @@ describe('enrichReportCore', () => {
         entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device'),
         { ...entry('  ', '', 'host_software'), vendor: 'Microsoft' },
       ]);
-      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['ot_ics_device', 'host_software']);
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual([
+        'ot_ics_device',
+        'host_software',
+      ]);
     });
 
     it('drops a device with a blank product', async () => {
@@ -477,7 +480,12 @@ describe('enrichReportCore', () => {
     });
 
     it('drops a device whose product is made only of category words', async () => {
-      const products = ['VPN gateway', 'firewall appliance', 'wireless router', 'industrial controller'];
+      const products = [
+        'VPN gateway',
+        'firewall appliance',
+        'wireless router',
+        'industrial controller',
+      ];
       for (const product of products) {
         const result = await run([entry(product, `the ${product}`, 'network_appliance')], {
           text: `Attackers abused the ${product} in this campaign.`,

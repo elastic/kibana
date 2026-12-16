@@ -135,9 +135,7 @@ const technologySchema = lazySchema(() =>
       .array(z.string())
       .nullish()
       .transform((values) =>
-        [
-          ...new Set((values ?? []).map((value) => value.slice(0, 64)).filter(Boolean)),
-        ].slice(0, 10)
+        [...new Set((values ?? []).map((value) => value.slice(0, 64)).filter(Boolean))].slice(0, 10)
       ),
     evidence_quote: z
       .string()
