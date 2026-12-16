@@ -9,7 +9,6 @@
 
 import { i18n } from '@kbn/i18n';
 import type { AnnotationConversionFailureReason } from './convert_annotations_to_esql';
-import type { PanelQueryInjectionFailureReason } from './inject_panel_query_into_esql';
 
 /**
  * Specific reasons why ES|QL conversion failed.
@@ -235,15 +234,6 @@ export const annotationConversionFailureToReason: Record<
   time_field_not_found: 'query_annotation_time_field_not_found',
   filter_not_convertible: 'query_annotation_filter_not_convertible',
   data_view_only_field_not_supported: 'query_annotation_data_view_only_field_not_supported',
-};
-
-/** Maps each panel-query injection failure to its tooltip reason; exhaustive by construction. */
-export const panelQueryInjectionFailureToReason: Record<
-  PanelQueryInjectionFailureReason,
-  EsqlConversionFailureReason
-> = {
-  query_not_convertible: 'panel_query_not_convertible',
-  data_view_only_field_not_supported: 'panel_query_data_view_only_field_not_supported',
 };
 
 /** Builds tooltip content for a conversion failure */

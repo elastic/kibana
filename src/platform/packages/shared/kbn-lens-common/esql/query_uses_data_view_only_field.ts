@@ -20,7 +20,7 @@ export const isDataViewOnlyField = (indexPattern: IndexPattern, fieldName: strin
 const getDataViewOnlyFieldNames = (indexPattern: IndexPattern): Set<string> =>
   new Set(
     indexPattern.fields
-      .filter((field) => field.runtime || field.scripted)
+      .filter((field) => isDataViewOnlyField(indexPattern, field.name))
       .map((field) => field.name)
   );
 
