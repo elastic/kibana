@@ -15,10 +15,13 @@ import {
   getClonedDatasetName,
   getManagedSettingKeys,
 } from './dataset_form_initial_values';
+import { DatasetFieldsService } from './options_step/dataset_fields_service';
+
+const allFieldDefinitions = new DatasetFieldsService().getAllFieldDefinitions();
 
 describe('dataset_form_initial_values', () => {
   it('creates empty form values', () => {
-    const values = emptyDatasetFormValues();
+    const values = emptyDatasetFormValues(allFieldDefinitions);
     expect(values.name).toBe('');
     expect(values.description).toBe('');
     expect(values.data_source).toBe('');
@@ -50,7 +53,7 @@ describe('dataset_form_initial_values', () => {
 
   describe('getManagedSettingKeys', () => {
     it('SHOULD include the typed settings and every field definition id', () => {
-      expect([...getManagedSettingKeys()].sort()).toEqual(
+      expect([...getManagedSettingKeys(allFieldDefinitions)].sort()).toEqual(
         [
           'format',
           'file_exclusions',
@@ -89,7 +92,7 @@ describe('dataset_form_initial_values', () => {
       settings: { error_mode: 'skip_row' },
     };
 
-    const result = dataSetToFormValues(data);
+    const result = dataSetToFormValues(data, allFieldDefinitions);
     expect(result.name).toBe('id');
     expect(result.description).toBe('');
     expect(result.data_source).toBe('source');
@@ -109,7 +112,7 @@ describe('dataset_form_initial_values', () => {
       },
     };
 
-    const result = dataSetToFormValues(data);
+    const result = dataSetToFormValues(data, allFieldDefinitions);
     expect(result.settings.fieldValues.header_row).toBe('false');
   });
 
@@ -125,7 +128,7 @@ describe('dataset_form_initial_values', () => {
       },
     };
 
-    const result = dataSetToFormValues(data);
+    const result = dataSetToFormValues(data, allFieldDefinitions);
     expect(result.settings.max_errors).toBe('10');
     expect(result.settings.max_error_ratio).toBe('0.1');
     expect(result.settings.fieldValues.skip_rows).toBe('12');
@@ -141,7 +144,7 @@ describe('dataset_form_initial_values', () => {
       },
     };
 
-    const result = dataSetToFormValues(data);
+    const result = dataSetToFormValues(data, allFieldDefinitions);
     expect(result.settings.fieldValues.escape).toBe('\\t');
   });
 
@@ -157,7 +160,7 @@ describe('dataset_form_initial_values', () => {
       },
     };
 
-    const result = dataSetToFormValues(data);
+    const result = dataSetToFormValues(data, allFieldDefinitions);
     expect(result.settings.schema_resolution).toBe('union_by_name');
     expect(result.settings.fieldValues.partition_path).toBe('/year={year}/');
     expect(result.settings.fieldListValues.file_exclusions).toEqual(['**/tmp/**']);
@@ -169,12 +172,15 @@ describe('dataset_form_initial_values', () => {
     ['an omitted setting', { format: 'csv' as const }, false],
     ['missing settings', undefined, false],
   ])('flags file_exclusions as explicitly empty only for %s', (_label, settings, expected) => {
-    const result = dataSetToFormValues({
-      name: 'id',
-      data_source: 'source',
-      resource: 'r',
-      settings,
-    });
+    const result = dataSetToFormValues(
+      {
+        name: 'id',
+        data_source: 'source',
+        resource: 'r',
+        settings,
+      },
+      allFieldDefinitions
+    );
 
     expect(result.settings.fieldListValues.file_exclusions).toEqual([]);
     expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(expected);
@@ -222,25 +228,28 @@ describe('dataset_form_initial_values', () => {
     };
 
     it('uses the field name as the implicit source path of @timestamp', () => {
-      const { fields } = cloneDataSetToFormValues(data).mappings;
+      const { fields } = cloneDataSetToFormValues(data, allFieldDefinitions).mappings;
 
       expect(fields.find(({ name }) => name === '@timestamp')?.path).toBe('@timestamp');
     });
 
     it('leaves the optional source path of other fields empty', () => {
-      const { fields } = dataSetToFormValues(data).mappings;
+      const { fields } = dataSetToFormValues(data, allFieldDefinitions).mappings;
 
       expect(fields.find(({ name }) => name === 'message')?.path).toBe('');
     });
   });
 
   it('keeps an explicit empty file_exclusions when copying a dataset', () => {
-    const result = cloneDataSetToFormValues({
-      name: 'logs',
-      data_source: 'source',
-      resource: 'r',
-      settings: { file_exclusions: [] },
-    });
+    const result = cloneDataSetToFormValues(
+      {
+        name: 'logs',
+        data_source: 'source',
+        resource: 'r',
+        settings: { file_exclusions: [] },
+      },
+      allFieldDefinitions
+    );
 
     expect(result.ui.fileExclusionsExplicitlyEmpty).toBe(true);
   });
@@ -254,8 +263,8 @@ describe('dataset_form_initial_values', () => {
       settings: { format: 'csv', delimiter: ';', target_split_size: '64mb' },
     };
 
-    expect(cloneDataSetToFormValues(data)).toEqual({
-      ...dataSetToFormValues(data),
+    expect(cloneDataSetToFormValues(data, allFieldDefinitions)).toEqual({
+      ...dataSetToFormValues(data, allFieldDefinitions),
       name: 'logs-copy',
     });
   });

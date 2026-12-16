@@ -17,6 +17,7 @@ import type { DataSourcesClient } from './data_sources_client';
 import type { DiscoverEsqlLinkParams } from './get_discover_locator';
 import type { DatasetsClient } from './datasets_client';
 import type { ServiceRegistry } from './service_registry';
+import type { DatasetFieldsService } from './create_dataset_wizard/options_step/dataset_fields_service';
 import type { ReportUiCounter } from './ui_counters';
 
 export interface SetupDependencies {
@@ -47,5 +48,6 @@ export interface DataFederationKibanaServices {
   cloudInfo?: FederatedIdentityClusterInfo;
   featureFlags?: FederatedDataFeatureFlags;
   serviceRegistry: ServiceRegistry;
+  datasetFieldsService: DatasetFieldsService;
   reportUiCounter?: ReportUiCounter;
 }

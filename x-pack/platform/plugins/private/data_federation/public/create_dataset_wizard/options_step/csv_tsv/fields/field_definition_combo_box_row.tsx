@@ -12,16 +12,7 @@ import {
   EuiComboBoxNoCustomOption,
   type EuiComboBoxNoCustomOptionOption,
 } from '../../../components/eui_combo_box_no_custom_option';
-import {
-  getFieldFormBinding,
-  getFieldLabel,
-  getFieldOptionDescription,
-  getFieldOptionLabel,
-  getFieldOptionTestSubj,
-  getFieldPlaceholder,
-  getFieldTestSubj,
-  type FieldDefinition,
-} from '../csv_tsv_field_definitions';
+import type { DatasetField } from '../../dataset_field';
 import { FIELD_VALIDATION_RULES } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
@@ -35,7 +26,7 @@ export function FieldDefinitionComboBoxRow<T extends string>({
   isValue,
   options: providedOptions,
 }: {
-  definition: FieldDefinition;
+  definition: DatasetField;
   /** Shown in the help text and marked with a default badge when it matches an option. */
   defaultValue?: string;
   /** Narrows definition option values to the form field's value type. */
@@ -45,14 +36,14 @@ export function FieldDefinitionComboBoxRow<T extends string>({
 }) {
   const { validator } = definition;
   const { field, fieldState, onChange } = useComboBoxSelectionValidity({
-    ...getFieldFormBinding(definition),
+    ...definition.getFormBinding(),
     deps: validator ? FIELD_VALIDATION_RULES[validator]?.deps : undefined,
   });
-  const testSubj = getFieldTestSubj(definition);
+  const testSubj = definition.getTestSubj();
   const { value: fieldValue, onBlur } = field;
   const value = typeof fieldValue === 'string' && isValue(fieldValue) ? fieldValue : '';
   const error = fieldState.error?.message;
-  const label = getFieldLabel(definition);
+  const label = definition.getLabel();
   const isInvalid = Boolean(error);
 
   const options = useMemo(
@@ -63,9 +54,9 @@ export function FieldDefinitionComboBoxRow<T extends string>({
           ? [
               {
                 value: option.value,
-                label: getFieldOptionLabel(definition, option),
-                description: getFieldOptionDescription(definition, option),
-                'data-test-subj': getFieldOptionTestSubj(definition, option),
+                label: definition.getOptionLabel(option),
+                description: definition.getOptionDescription(option),
+                'data-test-subj': definition.getOptionTestSubj(option),
               },
             ]
           : []
@@ -84,7 +75,7 @@ export function FieldDefinitionComboBoxRow<T extends string>({
           defaultValue !== undefined && isValue(defaultValue) ? defaultValue : undefined
         }
         isInvalid={isInvalid}
-        placeholder={getFieldPlaceholder(definition)}
+        placeholder={definition.getPlaceholder()}
         aria-label={label}
         data-test-subj={testSubj}
       />

@@ -25,6 +25,9 @@ import {
 import type { DataFederationKibanaServices } from '../types';
 import { createServiceRegistry } from '../service_registry/create_service_registry';
 import { UI_COUNTER_EVENTS } from '../ui_counters';
+import { DatasetFieldsService } from '../create_dataset_wizard/options_step/dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
 
 const createToastsMock = (): ToastsStart =>
   ({
@@ -85,6 +88,7 @@ const renderFederatedS3EditFlyout = (onSave: jest.Mock) => {
     dataSourcesClient: createClientMock(),
     datasetsClient: createDatasetsClientMock(),
     serviceRegistry: createServiceRegistry(),
+    datasetFieldsService,
     toasts: createToastsMock(),
     docLinks: createDocLinksMock(),
     featureFlags: {},
@@ -122,6 +126,7 @@ const renderCreateFlyout = (
     featureFlags: {},
     cloudInfo,
     serviceRegistry: createServiceRegistry(),
+    datasetFieldsService,
   };
 
   return render(
@@ -145,6 +150,7 @@ describe('CreateDataSourceFlyout', () => {
         featureFlags: {},
         reportUiCounter,
         serviceRegistry: createServiceRegistry(),
+        datasetFieldsService,
       };
       const view = render(
         <EuiProvider>
@@ -339,6 +345,7 @@ describe('CreateDataSourceFlyout', () => {
       dataSourcesClient: client,
       datasetsClient: createDatasetsClientMock(),
       serviceRegistry: createServiceRegistry(),
+      datasetFieldsService,
       toasts,
       docLinks: createDocLinksMock(),
       featureFlags: {},
@@ -394,6 +401,7 @@ describe('CreateDataSourceFlyout', () => {
       dataSourcesClient: client,
       datasetsClient: createDatasetsClientMock(),
       serviceRegistry: createServiceRegistry(),
+      datasetFieldsService,
       toasts,
       docLinks: createDocLinksMock(),
       featureFlags: {},
@@ -438,6 +446,7 @@ describe('CreateDataSourceFlyout', () => {
       dataSourcesClient: createClientMock(),
       datasetsClient: createDatasetsClientMock(),
       serviceRegistry: createServiceRegistry(),
+      datasetFieldsService,
       toasts: createToastsMock(),
       docLinks: createDocLinksMock(),
       featureFlags: {},
@@ -479,6 +488,7 @@ describe('CreateDataSourceFlyout', () => {
       dataSourcesClient: createClientMock(),
       datasetsClient: createDatasetsClientMock(),
       serviceRegistry: createServiceRegistry(),
+      datasetFieldsService,
       toasts: createToastsMock(),
       docLinks: createDocLinksMock(),
       featureFlags: {},
@@ -663,6 +673,7 @@ describe('CreateDataSourceFlyout', () => {
         dataSourcesClient: createClientMock(),
         datasetsClient: createDatasetsClientMock(),
         serviceRegistry: createServiceRegistry(),
+        datasetFieldsService,
         toasts: createToastsMock(),
         docLinks: createDocLinksMock(),
         featureFlags: {},

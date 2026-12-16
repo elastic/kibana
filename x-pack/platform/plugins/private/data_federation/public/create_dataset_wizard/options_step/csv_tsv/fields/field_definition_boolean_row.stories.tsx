@@ -11,16 +11,18 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
 import type { FieldFormValues } from '../../../create_dataset_form_state';
-import {
-  getCsvTsvFieldDefinition,
-  HEADER_ROW_FIELD_ID,
-  TRIM_SPACES_FIELD_ID,
-} from '../csv_tsv_field_definitions';
+import { HEADER_ROW_FIELD_ID, TRIM_SPACES_FIELD_ID } from '../field_ids';
 import { FieldDefinitionBooleanRow } from './field_definition_boolean_row';
+import { DatasetFieldsService } from '../../dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
 
 type StoryArgs = Pick<FieldFormValues, 'trim_spaces'>;
 
-const trimSpacesDefinition = getCsvTsvFieldDefinition('csv', TRIM_SPACES_FIELD_ID);
+const trimSpacesDefinition = datasetFieldsService.getFileTypeFieldDefinition(
+  'csv',
+  TRIM_SPACES_FIELD_ID
+);
 
 const meta: Meta<StoryArgs> = {
   title: 'data_federation/Fields/FieldDefinitionBooleanRow',
@@ -45,7 +47,10 @@ export const TrimSpacesEnabled: Story = {
   args: { trim_spaces: 'true' },
 };
 
-const headerRowDefinition = getCsvTsvFieldDefinition('csv', HEADER_ROW_FIELD_ID);
+const headerRowDefinition = datasetFieldsService.getFileTypeFieldDefinition(
+  'csv',
+  HEADER_ROW_FIELD_ID
+);
 
 export const HeaderRowWithOptionDescriptions: Story = {
   render: () => (

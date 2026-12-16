@@ -17,10 +17,13 @@ import type {
 } from '../../../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../../../dataset_form_initial_values';
 import { ErrorConfig } from './error_config';
+import { DatasetFieldsService } from '../../dataset_fields_service';
+
+const allFieldDefinitions = new DatasetFieldsService().getAllFieldDefinitions();
 
 const renderErrorConfig = (errorMode: DatasetErrorModeFormValue = 'skip_row') => {
   const Wrapper = () => {
-    const defaultValues = emptyDatasetFormValues();
+    const defaultValues = emptyDatasetFormValues(allFieldDefinitions);
     const methods = useForm<CreateDatasetFormValues>({
       defaultValues: {
         ...defaultValues,

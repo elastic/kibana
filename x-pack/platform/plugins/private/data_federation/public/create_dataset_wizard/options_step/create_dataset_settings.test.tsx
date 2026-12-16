@@ -28,21 +28,22 @@ import {
   COLUMN_PREFIX_FIELD_ID,
   DELIMITER_FIELD_ID,
   ESCAPE_FIELD_ID,
-  getCsvTsvFieldDefinition,
-  getFieldOptionKey,
-  getFieldOptionLabel,
-  getFieldPlaceholder,
   QUOTE_FIELD_ID,
   TRIM_SPACES_FIELD_ID,
-} from './csv_tsv/csv_tsv_field_definitions';
+} from './csv_tsv/field_ids';
+import { getFieldOptionKey } from './dataset_field';
+import { DatasetFieldsService } from './dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
+const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
 
 const getDelimiterOptionLabel = (optionKey: string): string => {
-  const definition = getCsvTsvFieldDefinition('csv', DELIMITER_FIELD_ID);
+  const definition = datasetFieldsService.getFileTypeFieldDefinition('csv', DELIMITER_FIELD_ID);
   const option = definition.options?.find(
     (candidate) => getFieldOptionKey(candidate) === optionKey
   );
   if (!option) throw new Error(`Unknown delimiter option ${optionKey}`);
-  return getFieldOptionLabel(definition, option);
+  return definition.getOptionLabel(option);
 };
 
 const renderSettings = () => {
@@ -53,7 +54,7 @@ const renderSettings = () => {
         description: '',
         data_source: '',
         resource: '',
-        settings: emptyCreateDatasetSettingsFormValues(),
+        settings: emptyCreateDatasetSettingsFormValues(allFieldDefinitions),
         ui: {
           formatWasAutoDetected: false,
           additionalCommonSettingsIsOpen: true,
@@ -68,7 +69,7 @@ const renderSettings = () => {
     return (
       <I18nProvider>
         <EuiProvider>
-          <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+          <KibanaContextProvider services={{ docLinks: docLinksMock, datasetFieldsService }}>
             <FormProvider {...methods}>
               <CreateDatasetFormatField control={control} />
               <CreateDatasetAdditionalSettings control={control} />
@@ -292,7 +293,11 @@ const renderAdditionalSettings = (
         description: '',
         data_source: '',
         resource: '',
-        settings: { ...emptyCreateDatasetSettingsFormValues(), format, error_mode: errorMode },
+        settings: {
+          ...emptyCreateDatasetSettingsFormValues(allFieldDefinitions),
+          format,
+          error_mode: errorMode,
+        },
         ui: {
           formatWasAutoDetected: false,
           additionalCommonSettingsIsOpen: true,
@@ -304,7 +309,7 @@ const renderAdditionalSettings = (
     return (
       <I18nProvider>
         <EuiProvider>
-          <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+          <KibanaContextProvider services={{ docLinks: docLinksMock, datasetFieldsService }}>
             <FormProvider {...methods}>
               <CreateDatasetAdditionalSettings control={methods.control} />
             </FormProvider>
@@ -322,30 +327,27 @@ describe('CreateDatasetAdditionalSettings', () => {
     const { getByTestId, queryByTestId } = renderAdditionalSettings();
 
     expect(getByTestId('createDatasetWizardCommonSettings')).toBeInTheDocument();
-    expect(getByTestId('createDatasetSharedCommonSettings')).toBeInTheDocument();
+    expect(getByTestId('createDatasetCommonSettings')).toBeInTheDocument();
 
     expect(getByTestId('createDatasetWizardAdvancedSettings')).toBeInTheDocument();
-    expect(getByTestId('createDatasetSharedAdvancedSettings')).toBeInTheDocument();
+    expect(getByTestId('createDatasetAdvancedSettings')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsFileExclusions')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsPartitionDetection')).toBeInTheDocument();
     expect(queryByTestId('createDatasetSettingsPartitionPath')).toBeNull();
     expect(getByTestId('createDatasetSettingsErrorMode')).toBeInTheDocument();
     expect(queryByTestId('createDatasetSettingsMaxErrors')).toBeNull();
     expect(queryByTestId('createDatasetSettingsMaxErrorRatio')).toBeNull();
-    expect(queryByTestId('createDatasetParquetAdvancedSettings')).toBeNull();
   });
 
   it('shows only shared advanced settings when parquet is selected', () => {
     const { getByTestId, queryByTestId } = renderAdditionalSettings('parquet');
 
     expect(queryByTestId('createDatasetWizardCommonSettings')).toBeNull();
-    expect(queryByTestId('createDatasetSharedCommonSettings')).toBeNull();
-    expect(queryByTestId('createDatasetParquetCommonSettings')).toBeNull();
+    expect(queryByTestId('createDatasetCommonSettings')).toBeNull();
 
     expect(getByTestId('createDatasetWizardAdvancedSettings')).toBeInTheDocument();
-    expect(getByTestId('createDatasetSharedAdvancedSettings')).toBeInTheDocument();
+    expect(getByTestId('createDatasetAdvancedSettings')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsErrorMode')).toBeInTheDocument();
-    expect(queryByTestId('createDatasetParquetAdvancedSettings')).toBeNull();
   });
 
   it.each<DatasetErrorModeFormValue>(['skip_row', 'null_field'])(
@@ -368,8 +370,7 @@ describe('CreateDatasetAdditionalSettings', () => {
   it('shows csv/tsv common and advanced settings when csv is selected', () => {
     const { getByTestId, queryByTestId } = renderAdditionalSettings('csv');
 
-    expect(getByTestId('createDatasetSharedCommonSettings')).toBeInTheDocument();
-    expect(getByTestId('createDatasetCsvTsvCommonSettings')).toBeInTheDocument();
+    expect(getByTestId('createDatasetCommonSettings')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsDelimiter')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsMode')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsHeaderRow')).toBeInTheDocument();
@@ -377,10 +378,8 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(getByTestId('createDatasetSettingsDatetimeFormat')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsNullValue')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsEncoding')).toBeInTheDocument();
-    expect(queryByTestId('createDatasetParquetCommonSettings')).toBeNull();
 
-    expect(getByTestId('createDatasetCsvTsvAdvancedSettings')).toBeInTheDocument();
-    expect(getByTestId('createDatasetSharedAdvancedSettings')).toBeInTheDocument();
+    expect(getByTestId('createDatasetAdvancedSettings')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsErrorMode')).toBeInTheDocument();
     const trimSpacesField = getByTestId('createDatasetSettingsTrimSpaces');
     expect(trimSpacesField).toBeInTheDocument();
@@ -390,14 +389,16 @@ describe('CreateDatasetAdditionalSettings', () => {
     // `Trim spaces` defaults to false, represented by an empty selection (placeholder shown).
     expect(
       within(trimSpacesField).getByPlaceholderText(
-        getFieldPlaceholder(getCsvTsvFieldDefinition('csv', TRIM_SPACES_FIELD_ID))
+        datasetFieldsService
+          .getFileTypeFieldDefinition('csv', TRIM_SPACES_FIELD_ID)
+          .getPlaceholder()
       )
     ).toBeInTheDocument();
     const quoteField = getByTestId('createDatasetSettingsQuote') as HTMLInputElement;
     expect(quoteField).toHaveValue('');
     expect(quoteField).toHaveAttribute(
       'placeholder',
-      getFieldPlaceholder(getCsvTsvFieldDefinition('csv', QUOTE_FIELD_ID))
+      datasetFieldsService.getFileTypeFieldDefinition('csv', QUOTE_FIELD_ID).getPlaceholder()
     );
     const quoteRow = quoteField.closest('.euiFormRow');
     expect(quoteRow).not.toBeNull();
@@ -407,7 +408,9 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(columnPrefixField).toHaveValue('');
     expect(columnPrefixField).toHaveAttribute(
       'placeholder',
-      getFieldPlaceholder(getCsvTsvFieldDefinition('csv', COLUMN_PREFIX_FIELD_ID))
+      datasetFieldsService
+        .getFileTypeFieldDefinition('csv', COLUMN_PREFIX_FIELD_ID)
+        .getPlaceholder()
     );
     const columnPrefixRow = columnPrefixField.closest('.euiFormRow');
     expect(columnPrefixRow).not.toBeNull();
@@ -416,7 +419,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(escapeField).toHaveValue('');
     expect(escapeField).toHaveAttribute(
       'placeholder',
-      getFieldPlaceholder(getCsvTsvFieldDefinition('csv', ESCAPE_FIELD_ID))
+      datasetFieldsService.getFileTypeFieldDefinition('csv', ESCAPE_FIELD_ID).getPlaceholder()
     );
     const escapeRow = escapeField.closest('.euiFormRow');
     expect(escapeRow).not.toBeNull();
@@ -427,13 +430,12 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(queryByTestId('createDatasetSettingsComment')).toBeNull();
     expect(queryByTestId('createDatasetSettingsMultiValueSyntax')).toBeNull();
     expect(queryByTestId('createDatasetSettingsMaxFieldSize')).toBeNull();
-    expect(queryByTestId('createDatasetParquetAdvancedSettings')).toBeNull();
   });
 
   it('shows csv/tsv common and advanced settings when tsv is selected', () => {
     const { getByTestId } = renderAdditionalSettings('tsv');
-    expect(getByTestId('createDatasetCsvTsvCommonSettings')).toBeInTheDocument();
-    expect(getByTestId('createDatasetCsvTsvAdvancedSettings')).toBeInTheDocument();
+    expect(getByTestId('createDatasetCommonSettings')).toBeInTheDocument();
+    expect(getByTestId('createDatasetAdvancedSettings')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsNullValue')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsSkipRows')).toBeInTheDocument();
 
@@ -450,9 +452,8 @@ describe('CreateDatasetAdditionalSettings', () => {
 
   it('shows ndjson common settings and no ndjson advanced settings when ndjson is selected', () => {
     const { getByTestId, queryByTestId } = renderAdditionalSettings('ndjson');
-    expect(getByTestId('createDatasetNdjsonCommonSettings')).toBeInTheDocument();
+    expect(getByTestId('createDatasetCommonSettings')).toBeInTheDocument();
     expect(getByTestId('createDatasetSettingsDatetimeFormat')).toBeInTheDocument();
-    expect(queryByTestId('createDatasetNdjsonAdvancedSettings')).toBeNull();
     expect(queryByTestId('createDatasetSettingsSchemaSampleSize')).toBeNull();
   });
 
@@ -480,7 +481,7 @@ describe('CreateDatasetAdditionalSettings', () => {
           description: '',
           data_source: '',
           resource: '',
-          settings: emptyCreateDatasetSettingsFormValues(),
+          settings: emptyCreateDatasetSettingsFormValues(allFieldDefinitions),
           ui: {
             formatWasAutoDetected: false,
             additionalCommonSettingsIsOpen: true,
@@ -492,7 +493,7 @@ describe('CreateDatasetAdditionalSettings', () => {
       return (
         <I18nProvider>
           <EuiProvider>
-            <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+            <KibanaContextProvider services={{ docLinks: docLinksMock, datasetFieldsService }}>
               <FormProvider {...methods}>
                 <button
                   type="button"

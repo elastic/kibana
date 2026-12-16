@@ -22,20 +22,19 @@ import {
   type CreateDatasetFormValues,
   type CreateDatasetSettingsFormValues,
 } from './create_dataset_form_state';
-import {
-  getAllFieldDefinitionIds,
-  getAllFieldDefinitions,
-} from './options_step/csv_tsv/csv_tsv_field_definitions';
+import type { FieldDefinition } from './types';
 
 /** Unset settings, with an empty value for every field a definition configures. */
-export const emptyCreateDatasetSettingsFormValues = (): CreateDatasetSettingsFormValues => ({
+export const emptyCreateDatasetSettingsFormValues = (
+  allFieldDefinitions: readonly FieldDefinition[]
+): CreateDatasetSettingsFormValues => ({
   format: '',
   schema_resolution: '',
   error_mode: '',
   max_errors: '',
   max_error_ratio: '',
-  fieldValues: settingsToFieldValues({}, getAllFieldDefinitions()),
-  fieldListValues: settingsToFieldListValues({}, getAllFieldDefinitions()),
+  fieldValues: settingsToFieldValues({}, allFieldDefinitions),
+  fieldListValues: settingsToFieldListValues({}, allFieldDefinitions),
 });
 
 const mappingsToEditorValue = (mappings: DatasetMappings | undefined): MappingEditorValue => {
@@ -63,21 +62,24 @@ const FIELD_VALUE_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** Dataset settings the form manages: its typed settings and the fields definitions configure. */
-export const getManagedSettingKeys = (): ReadonlySet<string> =>
+export const getManagedSettingKeys = (
+  allFieldDefinitions: readonly FieldDefinition[]
+): ReadonlySet<string> =>
   new Set([
-    ...Object.keys(emptyCreateDatasetSettingsFormValues()).filter(
+    ...Object.keys(emptyCreateDatasetSettingsFormValues(allFieldDefinitions)).filter(
       (key) => !FIELD_VALUE_KEYS.has(key)
     ),
-    ...getAllFieldDefinitionIds(),
+    ...allFieldDefinitions.map(({ id }) => id),
   ]);
 
 const getUnmanagedDatasetSettings = (
-  settings: DataSetWithName['settings'] | undefined
+  settings: DataSetWithName['settings'] | undefined,
+  allFieldDefinitions: readonly FieldDefinition[]
 ): SerializableRecord => {
   if (!settings) return {};
 
   // Preserve settings keys we don't manage in the UI so edits don't drop them.
-  const managedKeys = getManagedSettingKeys();
+  const managedKeys = getManagedSettingKeys(allFieldDefinitions);
   const unmanaged: SerializableRecord = {};
   for (const [key, value] of Object.entries(settings as unknown as SerializableRecord)) {
     if (!managedKeys.has(key) && value !== undefined) {
@@ -87,12 +89,14 @@ const getUnmanagedDatasetSettings = (
   return unmanaged;
 };
 
-export const emptyDatasetFormValues = (): CreateDatasetFormValues => ({
+export const emptyDatasetFormValues = (
+  allFieldDefinitions: readonly FieldDefinition[]
+): CreateDatasetFormValues => ({
   name: '',
   description: '',
   data_source: '',
   resource: '',
-  settings: emptyCreateDatasetSettingsFormValues(),
+  settings: emptyCreateDatasetSettingsFormValues(allFieldDefinitions),
   ui: {
     formatWasAutoDetected: false,
     additionalCommonSettingsIsOpen: true,
@@ -125,9 +129,10 @@ export const dataSetFromListItem = (item: DataSetWithName): DataSetWithName => (
 });
 
 const settingsToFormValues = (
-  settings: DatasetSettings | undefined
+  settings: DatasetSettings | undefined,
+  allFieldDefinitions: readonly FieldDefinition[]
 ): CreateDatasetSettingsFormValues => {
-  const defaults = emptyCreateDatasetSettingsFormValues();
+  const defaults = emptyCreateDatasetSettingsFormValues(allFieldDefinitions);
   if (!settings) {
     return defaults;
   }
@@ -145,22 +150,25 @@ const settingsToFormValues = (
     // Read regardless of format, which a saved dataset may leave to detection.
     fieldValues: {
       ...defaults.fieldValues,
-      ...settingsToFieldValues(s, getAllFieldDefinitions()),
+      ...settingsToFieldValues(s, allFieldDefinitions),
     },
     fieldListValues: {
       ...defaults.fieldListValues,
-      ...settingsToFieldListValues(s, getAllFieldDefinitions()),
+      ...settingsToFieldListValues(s, allFieldDefinitions),
     },
     // API-only fields (segment_size) are not in the form.
   };
 };
 
-export const dataSetToFormValues = (data: DataSetWithName): CreateDatasetFormValues => ({
+export const dataSetToFormValues = (
+  data: DataSetWithName,
+  allFieldDefinitions: readonly FieldDefinition[]
+): CreateDatasetFormValues => ({
   name: data.name,
   description: data.description ?? '',
   data_source: data.data_source,
   resource: data.resource,
-  settings: settingsToFormValues(data.settings),
+  settings: settingsToFormValues(data.settings, allFieldDefinitions),
   ui: {
     formatWasAutoDetected: false,
     additionalCommonSettingsIsOpen: true,
@@ -169,7 +177,7 @@ export const dataSetToFormValues = (data: DataSetWithName): CreateDatasetFormVal
     comboBoxValidity: {},
     errorModeIsValid: true,
     schemaResolutionIsValid: true,
-    unmanagedSettings: getUnmanagedDatasetSettings(data.settings),
+    unmanagedSettings: getUnmanagedDatasetSettings(data.settings, allFieldDefinitions),
     fileExclusionsExplicitlyEmpty: data.settings?.file_exclusions?.length === 0,
   },
   mappings: mappingsToEditorValue(data.mappings),
@@ -194,7 +202,10 @@ export const getClonedDatasetName = (name: string): string =>
   )}${CLONED_DATASET_NAME_SUFFIX}`;
 
 /** Maps a saved dataset to form initial state for creating a copy of it under a new name. */
-export const cloneDataSetToFormValues = (data: DataSetWithName): CreateDatasetFormValues => ({
-  ...dataSetToFormValues(data),
+export const cloneDataSetToFormValues = (
+  data: DataSetWithName,
+  allFieldDefinitions: readonly FieldDefinition[]
+): CreateDatasetFormValues => ({
+  ...dataSetToFormValues(data, allFieldDefinitions),
   name: getClonedDatasetName(data.name),
 });

@@ -7,7 +7,7 @@
 
 import React from 'react';
 
-import type { FieldDefinition } from '../csv_tsv_field_definitions';
+import type { DatasetField } from '../../dataset_field';
 import { FieldDefinitionBooleanRow } from './field_definition_boolean_row';
 import { FieldDefinitionNumberRow } from './field_definition_number_row';
 import { FieldDefinitionStringComboBoxRow } from './field_definition_string_combo_box_row';
@@ -19,7 +19,7 @@ import { FieldDefinitionStringSelectRow } from './field_definition_string_select
  * Form row for a field definition, chosen by its value type. String definitions with options get
  * a combo box that also accepts custom values unless they are restricted to their options.
  */
-export function FieldDefinitionRow({ definition }: { definition: FieldDefinition }) {
+export function FieldDefinitionRow({ definition }: { definition: DatasetField }) {
   const { valueType, options, restrictToOptions } = definition;
   switch (valueType) {
     case 'string':

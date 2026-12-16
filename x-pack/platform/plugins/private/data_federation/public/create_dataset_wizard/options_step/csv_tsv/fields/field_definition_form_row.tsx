@@ -13,12 +13,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { FormRowLabelWithInfo } from '../../../components/form_row_label_with_info';
 import { createDatasetWizardStrings } from '../../../create_dataset_wizard_i18n';
 import { encodeEscapeCharacterToFormValue } from '../../../create_dataset_form_state';
-import {
-  getFieldInfoText,
-  getFieldLabel,
-  getFieldMessageId,
-  type FieldDefinition,
-} from '../csv_tsv_field_definitions';
+import type { DatasetField } from '../../dataset_field';
 
 /** Form row with the label, info tip, and default value help text of a field definition. */
 export function FieldDefinitionFormRow({
@@ -27,7 +22,7 @@ export function FieldDefinitionFormRow({
   error,
   children,
 }: {
-  definition: FieldDefinition;
+  definition: DatasetField;
   /** Omitting it omits the help text, which describes the default. */
   defaultValue?: string;
   error?: string;
@@ -36,15 +31,12 @@ export function FieldDefinitionFormRow({
   return (
     <EuiFormRow
       label={
-        <FormRowLabelWithInfo
-          label={getFieldLabel(definition)}
-          infoText={getFieldInfoText(definition)}
-        />
+        <FormRowLabelWithInfo label={definition.getLabel()} infoText={definition.getInfoText()} />
       }
       helpText={
         defaultValue === undefined || definition.helpText === undefined ? undefined : (
           <FormattedMessage
-            id={getFieldMessageId(definition.id, 'helpText')}
+            id={definition.getMessageId('helpText')}
             defaultMessage={definition.helpText}
             values={{
               defaultValue: (

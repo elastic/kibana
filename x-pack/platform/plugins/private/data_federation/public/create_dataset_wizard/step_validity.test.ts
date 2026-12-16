@@ -9,6 +9,14 @@ import { TIMESTAMP_FIELD_ID, TIMESTAMP_LOGICAL_FIELD_NAME } from './constants';
 import type { CreateDatasetFormValues, FieldFormValues } from './create_dataset_form_state';
 import { emptyDatasetFormValues } from './dataset_form_initial_values';
 import { getValidStepIds } from './step_validity';
+import { DatasetFieldsService } from './options_step/dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
+const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
+
+/** Runs `getValidStepIds` with the field definitions of the format the values choose. */
+const validStepIdsFor = (values: CreateDatasetFormValues) =>
+  getValidStepIds(values, datasetFieldsService.getFieldDefinitions(values.settings.format));
 
 type SettingsInput = Partial<Omit<CreateDatasetFormValues['settings'], 'fieldValues'>>;
 
@@ -21,7 +29,7 @@ const buildValues = ({
   fieldValues?: FieldFormValues;
   mappings?: Partial<CreateDatasetFormValues['mappings']>;
 } = {}): CreateDatasetFormValues => {
-  const values = emptyDatasetFormValues();
+  const values = emptyDatasetFormValues(allFieldDefinitions);
   return {
     ...values,
     settings: {
@@ -36,7 +44,7 @@ const buildValues = ({
 
 describe('getValidStepIds', () => {
   it('SHOULD include every skippable step WHEN all values are valid', () => {
-    expect(getValidStepIds(buildValues())).toEqual(['settings', 'mapping']);
+    expect(validStepIdsFor(buildValues())).toEqual(['settings', 'mapping']);
   });
 
   describe('WHEN an Additional settings rule fails', () => {
@@ -58,7 +66,7 @@ describe('getValidStepIds', () => {
         {},
       ],
     ])('SHOULD exclude the settings step for %s', (_label, settings, fieldValues) => {
-      expect(getValidStepIds(buildValues({ settings, fieldValues }))).toEqual(['mapping']);
+      expect(validStepIdsFor(buildValues({ settings, fieldValues }))).toEqual(['mapping']);
     });
   });
 
@@ -68,7 +76,7 @@ describe('getValidStepIds', () => {
       ['max errors without a budget error mode', { error_mode: 'fail_fast', max_errors: 'x' }, {}],
       ['a partition path without template detection', {}, { partition_detection: 'hive' }],
     ])('SHOULD include the settings step for %s', (_label, settings, fieldValues) => {
-      expect(getValidStepIds(buildValues({ settings, fieldValues }))).toEqual([
+      expect(validStepIdsFor(buildValues({ settings, fieldValues }))).toEqual([
         'settings',
         'mapping',
       ]);
@@ -78,7 +86,7 @@ describe('getValidStepIds', () => {
   describe('WHEN a delimiter matches the default quote of only one format', () => {
     it('SHOULD include the settings step for TSV', () => {
       expect(
-        getValidStepIds(
+        validStepIdsFor(
           buildValues({ settings: { format: 'tsv' }, fieldValues: { delimiter: '"' } })
         )
       ).toEqual(['settings', 'mapping']);
@@ -86,7 +94,7 @@ describe('getValidStepIds', () => {
 
     it('SHOULD exclude the settings step for CSV', () => {
       expect(
-        getValidStepIds(
+        validStepIdsFor(
           buildValues({ settings: { format: 'csv' }, fieldValues: { delimiter: '"' } })
         )
       ).toEqual(['mapping']);
@@ -111,7 +119,7 @@ describe('getValidStepIds', () => {
       ],
       ['a defined schema without mapped fields', { dynamic: false }],
     ])('SHOULD exclude the mapping step for %s', (_label, mappings) => {
-      expect(getValidStepIds(buildValues({ mappings }))).toEqual(['settings']);
+      expect(validStepIdsFor(buildValues({ mappings }))).toEqual(['settings']);
     });
   });
 });

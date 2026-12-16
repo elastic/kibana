@@ -23,6 +23,9 @@ import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
 
 import { UI_COUNTER_EVENTS } from '../ui_counters';
 import { docLinksMock } from '../doc_links_mock';
+import { DatasetFieldsService } from './options_step/dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
 
 // `CreateDatasetWizardPage` reaches `@kbn/monaco` through code editors used in the mapping step.
 // Loading the real module pulls in Monaco language registration which evaluates generated i18n
@@ -81,6 +84,7 @@ describe('CreateDatasetWizardPage', () => {
               <KibanaContextProvider
                 services={{
                   docLinks: docLinksMock,
+                  datasetFieldsService,
                   datasetsClient: { add },
                   dataSourcesClient: { add: jest.fn() },
                   reportUiCounter,
@@ -117,6 +121,7 @@ describe('CreateDatasetWizardPage', () => {
               <KibanaContextProvider
                 services={{
                   docLinks: docLinksMock,
+                  datasetFieldsService,
                   datasetsClient: { add, delete: remove },
                   dataSourcesClient: { add: jest.fn() },
                   reportUiCounter,
@@ -156,6 +161,7 @@ describe('CreateDatasetWizardPage', () => {
               <KibanaContextProvider
                 services={{
                   docLinks: docLinksMock,
+                  datasetFieldsService,
                   datasetsClient: { add },
                   dataSourcesClient: { add: jest.fn() },
                   reportUiCounter,
@@ -539,6 +545,7 @@ describe('CreateDatasetWizardPage', () => {
               <KibanaContextProvider
                 services={{
                   docLinks: docLinksMock,
+                  datasetFieldsService,
                   datasetsClient: { add, delete: jest.fn() },
                   dataSourcesClient: { add: jest.fn() },
                   toasts: { addDanger },

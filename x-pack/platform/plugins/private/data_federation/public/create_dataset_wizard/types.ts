@@ -5,9 +5,62 @@
  * 2.0.
  */
 
+import type { FieldValidatorKey } from './options_step/csv_tsv/field_validation_rules';
+
 export type DatasetWizardStepId = 'dataset' | 'settings' | 'mapping' | 'review';
 
 export interface DatasetWizardStepContent {
   isValid?: boolean;
   validate: () => Promise<boolean>;
+}
+
+export interface FieldOptionDefinition {
+  /** Names the option in message ids and test subjects when its value is not suited to them. */
+  readonly id?: string;
+  readonly value: string;
+  /** Omitted when the value itself is displayed; such values are not translated. */
+  readonly label?: string;
+  readonly description?: string;
+}
+
+/** Type of the value the field contributes to the dataset settings. */
+export type FieldValueType = 'string' | 'boolean' | 'number' | 'stringList';
+
+/** Settings section a field is rendered in. */
+export type FieldSet = 'common' | 'advanced';
+
+/** Shows a field only while another field has the given value. */
+export interface FieldVisibilityCondition {
+  readonly field: string;
+  readonly equals: string;
+}
+
+export interface FieldDefinition {
+  readonly id: string;
+  readonly valueType: FieldValueType;
+  /** Omitted for fields that are defined but not rendered from the definition. */
+  readonly fieldSet?: FieldSet;
+  readonly label: string;
+  /** Describes the default value; omitted for fields without one. */
+  readonly helpText?: string;
+  readonly infoText: string;
+  readonly placeholder?: string;
+  readonly defaultValue?: string;
+  /** Default values of a `stringList` field. */
+  readonly defaultValues?: readonly string[];
+  /** Omitted for fields that are always shown. Hidden fields are not validated or sent. */
+  readonly visibleWhen?: FieldVisibilityCondition;
+  readonly maxLength?: number;
+  /** Bounds and increment of a number field's input. */
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
+  readonly validator?: FieldValidatorKey;
+  readonly options?: readonly FieldOptionDefinition[];
+  /** Whether a string field only accepts its options rather than also custom values. */
+  readonly restrictToOptions?: boolean;
+  /** Whether surrounding whitespace is removed from a custom value; defaults to true. */
+  readonly trim?: boolean;
+  /** Whether the form value writes control characters and the backslash as escape sequences, e.g. `\t`. */
+  readonly escapeSequences?: boolean;
 }

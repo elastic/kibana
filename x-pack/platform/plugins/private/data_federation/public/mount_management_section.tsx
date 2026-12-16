@@ -21,6 +21,7 @@ import { DataSourcesClient } from './data_sources_client';
 import { DatasetsClient } from './datasets_client';
 import { getDiscoverLocator } from './get_discover_locator';
 import { createServiceRegistry } from './service_registry';
+import { DatasetFieldsService } from './create_dataset_wizard/options_step/dataset_fields_service';
 import { createReportUiCounter } from './ui_counters';
 
 export const mountManagementSection = (
@@ -58,6 +59,7 @@ export const mountManagementSection = (
       enableAzureDataSourceType,
     },
     serviceRegistry,
+    datasetFieldsService: new DatasetFieldsService(),
     reportUiCounter: createReportUiCounter(usageCollection),
   };
 

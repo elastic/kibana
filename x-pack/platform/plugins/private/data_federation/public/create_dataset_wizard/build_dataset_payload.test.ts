@@ -8,11 +8,20 @@
 import type { SerializableRecord } from '@kbn/utility-types';
 import { buildDatasetPayload } from './build_dataset_payload';
 import type {
+  CreateDatasetFormValues,
   CreateDatasetSettingsFormValues,
   FieldFormValues,
   FieldListFormValues,
 } from './create_dataset_form_state';
 import { emptyDatasetFormValues } from './dataset_form_initial_values';
+import { DatasetFieldsService } from './options_step/dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
+const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
+
+/** Runs `buildDatasetPayload` with the field definitions of the format the values choose. */
+const buildPayload = (values: CreateDatasetFormValues) =>
+  buildDatasetPayload(values, datasetFieldsService.getFieldDefinitions(values.settings.format));
 
 const buildSettings = (
   settings: Partial<Omit<CreateDatasetSettingsFormValues, 'fieldValues' | 'fieldListValues'>>,
@@ -27,8 +36,8 @@ const buildSettings = (
     fieldListValues?: FieldListFormValues;
   } = {}
 ) => {
-  const values = emptyDatasetFormValues();
-  return buildDatasetPayload({
+  const values = emptyDatasetFormValues(allFieldDefinitions);
+  return buildPayload({
     ...values,
     name: 'logs',
     data_source: 'source-1',

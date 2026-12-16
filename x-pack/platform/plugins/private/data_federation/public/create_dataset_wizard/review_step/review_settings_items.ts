@@ -7,16 +7,11 @@
 
 import { decodeCsvCharacterSequence, type DatasetSettings } from '../../../common';
 import { getSchemaResolutionDisplayLabel } from '../components/fields/schema_resolution_select';
-import type { DatasetFormatFormValue } from '../create_dataset_form_state';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { getManagedSettingKeys } from '../dataset_form_initial_values';
 import { getFormatDisplayLabel } from '../define_step/fields/format_select';
 import { getErrorModeDisplayLabel } from '../options_step/all_types/fields/error_mode_select';
-import {
-  getFormatFieldDefinitions,
-  getFieldLabel,
-  getFieldValueLabel,
-} from '../options_step/csv_tsv/csv_tsv_field_definitions';
+import type { DatasetField } from '../options_step/dataset_field';
 
 type SettingValue = NonNullable<DatasetSettings[keyof DatasetSettings]>;
 
@@ -37,13 +32,13 @@ export interface ReviewItem {
 export type ReviewStep = 'dataset' | 'additional' | 'mapping';
 
 /** Labels for the settings, grouped by the step that sets them and in the order the form asks for them. */
-const getSettingLabelsByStep = (format: DatasetFormatFormValue) =>
+const getSettingLabelsByStep = (fieldDefinitions: readonly DatasetField[]) =>
   ({
     dataset: [{ key: 'format', label: createDatasetWizardStrings.settingsFormatLabel }],
     additional: [
-      ...getFormatFieldDefinitions(format).map((definition) => ({
+      ...fieldDefinitions.map((definition) => ({
         key: definition.id,
-        label: getFieldLabel(definition),
+        label: definition.getLabel(),
       })),
       { key: 'error_mode', label: createDatasetWizardStrings.settingsErrorModeLabel },
       { key: 'max_errors', label: createDatasetWizardStrings.settingsMaxErrorsLabel },
@@ -60,10 +55,11 @@ const getSettingLabelsByStep = (format: DatasetFormatFormValue) =>
  * without a label is listed last in the Additional step under its key.
  */
 const getReviewedSettingsByStep = (
-  format: DatasetFormatFormValue
+  fieldDefinitions: readonly DatasetField[],
+  allFieldDefinitions: readonly DatasetField[]
 ): Record<ReviewStep, ReadonlyArray<{ key: string; label: string }>> => {
-  const managedKeys = getManagedSettingKeys();
-  const labelsByStep = getSettingLabelsByStep(format);
+  const managedKeys = getManagedSettingKeys(allFieldDefinitions);
+  const labelsByStep = getSettingLabelsByStep(fieldDefinitions);
   const labeledKeys = new Set(
     Object.values(labelsByStep)
       .flat()
@@ -86,12 +82,12 @@ const getReviewedSettingsByStep = (
  * its option's label, or as the value itself when no option has a label for it.
  */
 const getValueLabelGetters = (
-  format: DatasetFormatFormValue
+  fieldDefinitions: readonly DatasetField[]
 ): Partial<Record<string, (value: string) => string>> => ({
   ...Object.fromEntries(
-    getFormatFieldDefinitions(format).map((definition) => [
+    fieldDefinitions.map((definition) => [
       definition.id,
-      (value: string) => getFieldValueLabel(definition, value),
+      (value: string) => definition.getValueLabel(value),
     ])
   ),
   format: getFormatDisplayLabel,
@@ -116,16 +112,24 @@ const formatText = (value: string): string => {
 
 const CSV_CHARACTER_KEYS: readonly string[] = ['delimiter', 'quote', 'escape'];
 
-const formatString = (format: DatasetFormatFormValue, key: string, value: string): string => {
+const formatString = (
+  fieldDefinitions: readonly DatasetField[],
+  key: string,
+  value: string
+): string => {
   const character = CSV_CHARACTER_KEYS.includes(key) ? decodeCsvCharacterSequence(value) : value;
-  const label = getValueLabelGetters(format)[key]?.(character) ?? character;
+  const label = getValueLabelGetters(fieldDefinitions)[key]?.(character) ?? character;
   return label === character ? formatText(character) : label;
 };
 
-const formatValue = (format: DatasetFormatFormValue, key: string, value: SettingValue): string => {
+const formatValue = (
+  fieldDefinitions: readonly DatasetField[],
+  key: string,
+  value: SettingValue
+): string => {
   if (typeof value === 'boolean') return formatBoolean(value);
   if (Array.isArray(value)) return value.map(formatText).join(', ');
-  if (typeof value === 'string') return formatString(format, key, value);
+  if (typeof value === 'string') return formatString(fieldDefinitions, key, value);
   return String(value);
 };
 
@@ -134,11 +138,12 @@ const formatValue = (format: DatasetFormatFormValue, key: string, value: Setting
  * Settings left unset are omitted, since Elasticsearch decides them.
  */
 export const getSettingsReviewItems = (
-  settings: DatasetSettings | undefined
+  settings: DatasetSettings | undefined,
+  fieldDefinitions: readonly DatasetField[],
+  allFieldDefinitions: readonly DatasetField[]
 ): Record<ReviewStep, ReviewItem[]> => {
   const applied = settings ?? {};
-  const format = applied.format ?? '';
-  const reviewedSettingsByStep = getReviewedSettingsByStep(format);
+  const reviewedSettingsByStep = getReviewedSettingsByStep(fieldDefinitions, allFieldDefinitions);
   const settingValues = new Map<string, SettingValue | undefined>(Object.entries(applied));
   const toItems = (labels: ReadonlyArray<{ key: string; label: string }>) =>
     labels.flatMap<ReviewItem>(({ key, label }) => {
@@ -148,7 +153,7 @@ export const getSettingsReviewItems = (
         {
           key,
           label,
-          value: formatValue(format, key, value),
+          value: formatValue(fieldDefinitions, key, value),
           // Format is a required choice, so it is neither a default nor an override.
           ...(key === 'format' ? {} : { origin: 'custom' as const }),
         },

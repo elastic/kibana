@@ -19,10 +19,13 @@ import type { DatasetWizardStepContent } from '../types';
 import { WizardStepProvider } from '../wizard_step_context';
 import { StepMapping } from './step_mapping';
 import { docLinksMock } from '../../doc_links_mock';
+import { DatasetFieldsService } from '../options_step/dataset_fields_service';
+
+const allFieldDefinitions = new DatasetFieldsService().getAllFieldDefinitions();
 
 const renderStep = () => {
   const updateContent = jest.fn<void, [DatasetWizardStepContent]>();
-  const emptyValues = emptyDatasetFormValues();
+  const emptyValues = emptyDatasetFormValues(allFieldDefinitions);
   const defaultValues: CreateDatasetFormValues = {
     ...emptyValues,
     settings: { ...emptyValues.settings, format: 'csv' },

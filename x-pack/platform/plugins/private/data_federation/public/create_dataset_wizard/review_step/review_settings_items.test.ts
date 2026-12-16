@@ -10,12 +10,26 @@ import {
   type CreateDatasetSettingsFormValues,
 } from '../create_dataset_form_state';
 import { emptyCreateDatasetSettingsFormValues } from '../dataset_form_initial_values';
-import { getFormatFieldDefinitions } from '../options_step/csv_tsv/csv_tsv_field_definitions';
 import { getSettingsReviewItems } from './review_settings_items';
 import type { DatasetSettings } from '../../../common';
+import { DatasetFieldsService } from '../options_step/dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
+const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
+
+/** Runs `getSettingsReviewItems` with the field definitions of the format the settings choose. */
+const reviewItemsByStep = (settings: DatasetSettings | undefined) =>
+  getSettingsReviewItems(
+    settings,
+    datasetFieldsService.getFieldDefinitions(settings?.format ?? ''),
+    allFieldDefinitions
+  );
 
 const toApiSettings = (settings: CreateDatasetSettingsFormValues): DatasetSettings | undefined =>
-  buildDatasetSettingsFromFormValues(settings, getFormatFieldDefinitions(settings.format));
+  buildDatasetSettingsFromFormValues(
+    settings,
+    datasetFieldsService.getFieldDefinitions(settings.format)
+  );
 
 const mergedSettingsFromForm = (
   settings: CreateDatasetSettingsFormValues,
@@ -28,7 +42,7 @@ const mergedSettingsFromForm = (
 
 const allSettingsForFormat = (format: CreateDatasetSettingsFormValues['format']) => {
   const settings: CreateDatasetSettingsFormValues = {
-    ...emptyCreateDatasetSettingsFormValues(),
+    ...emptyCreateDatasetSettingsFormValues(allFieldDefinitions),
     format,
     schema_resolution: 'union_by_name',
     error_mode: 'skip_row',
@@ -65,7 +79,7 @@ const allSettingsForFormat = (format: CreateDatasetSettingsFormValues['format'])
 };
 
 const allReviewItems = (settings: DatasetSettings | undefined) =>
-  Object.values(getSettingsReviewItems(settings)).flat();
+  Object.values(reviewItemsByStep(settings)).flat();
 
 /** Reviews the settings the way the wizard does: from the payload, not the form values. */
 const reviewItemsFor = (values: ReturnType<typeof allSettingsForFormat>) =>
@@ -159,7 +173,7 @@ describe('getSettingsReviewItems', () => {
 
   it('groups the settings by the step that sets them', () => {
     const { settings, unmanagedSettings } = allSettingsForFormat('csv');
-    const { dataset, mapping } = getSettingsReviewItems(
+    const { dataset, mapping } = reviewItemsByStep(
       mergedSettingsFromForm(settings, unmanagedSettings)
     );
 
@@ -175,7 +189,7 @@ describe('getSettingsReviewItems', () => {
   });
 
   it('marks a picked schema resolution as custom, even the one applied by default', () => {
-    const { mapping } = getSettingsReviewItems({
+    const { mapping } = reviewItemsByStep({
       format: 'parquet',
       schema_resolution: 'first_file_wins',
     });
@@ -185,7 +199,7 @@ describe('getSettingsReviewItems', () => {
 
   it('lists the additional settings in the order the form asks for them', () => {
     const { settings, unmanagedSettings } = allSettingsForFormat('csv');
-    const keys = getSettingsReviewItems(
+    const keys = reviewItemsByStep(
       mergedSettingsFromForm(settings, unmanagedSettings)
     ).additional.map(({ key }) => key);
 
@@ -211,7 +225,7 @@ describe('getSettingsReviewItems', () => {
 
   it('omits the settings the user left unset', () => {
     const items = reviewItemsFor({
-      settings: { ...emptyCreateDatasetSettingsFormValues(), format: 'csv' },
+      settings: { ...emptyCreateDatasetSettingsFormValues(allFieldDefinitions), format: 'csv' },
       unmanagedSettings: {},
     });
 

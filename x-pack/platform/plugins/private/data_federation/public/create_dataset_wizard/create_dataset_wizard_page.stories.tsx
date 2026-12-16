@@ -16,6 +16,9 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { DataSetWithName, DataSource } from '../../common';
 import { docLinksMock } from '../doc_links_mock';
 import { CreateDatasetWizardPage } from './create_dataset_wizard_page';
+import { DatasetFieldsService } from './options_step/dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
 
 const dataSources: DataSource[] = [{ name: 'source-1', type: 's3', description: '', settings: {} }];
 
@@ -44,6 +47,7 @@ const WizardStory = ({ saveErrorMessage }: WizardStoryProps) => (
       <KibanaContextProvider
         services={{
           docLinks: docLinksMock,
+          datasetFieldsService,
           datasetsClient: {
             add: async () => {
               throw new Error(saveErrorMessage);

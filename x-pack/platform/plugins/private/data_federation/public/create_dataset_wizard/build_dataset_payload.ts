@@ -14,7 +14,7 @@ import {
   DEFAULT_SCHEMA_RESOLUTION,
   type CreateDatasetFormValues,
 } from './create_dataset_form_state';
-import { getFormatFieldDefinitions } from './options_step/csv_tsv/csv_tsv_field_definitions';
+import type { FieldDefinition } from './types';
 
 // todo this should eventually be removed
 const CSV_TSV_SETTING_KEYS: readonly string[] = [
@@ -72,16 +72,17 @@ const getCompatibleUnmanagedSettings = (
     )
   );
 
-export const buildDatasetPayload = (values: CreateDatasetFormValues): DataSetWithName => {
+/** `fieldDefinitions` are those of the format the values choose. */
+export const buildDatasetPayload = (
+  values: CreateDatasetFormValues,
+  fieldDefinitions: readonly FieldDefinition[]
+): DataSetWithName => {
   const description = values.description?.trim();
   const keepsEmptyFileExclusions =
     values.ui.fileExclusionsExplicitlyEmpty &&
     (values.settings.fieldListValues.file_exclusions ?? []).length === 0;
   const appliedSettings: DatasetSettingsFile = {
-    ...buildDatasetSettingsFromFormValues(
-      values.settings,
-      getFormatFieldDefinitions(values.settings.format)
-    ),
+    ...buildDatasetSettingsFromFormValues(values.settings, fieldDefinitions),
     ...(keepsEmptyFileExclusions ? { file_exclusions: [] } : {}),
   };
   const unmanagedSettings = getCompatibleUnmanagedSettings(

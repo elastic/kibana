@@ -5,6 +5,4 @@
  * 2.0.
  */
 
-export * from './shared_common_settings';
-export * from './shared_advanced_settings';
 export * from './fields';

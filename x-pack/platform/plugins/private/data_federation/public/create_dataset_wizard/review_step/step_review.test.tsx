@@ -11,16 +11,21 @@ import { fireEvent, render } from '@testing-library/react';
 import { FormProvider, useForm } from 'react-hook-form';
 
 import { I18nProvider } from '@kbn/i18n-react';
+import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { DataSource } from '../../../common';
 import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../dataset_form_initial_values';
 import { StepReview } from './step_review';
+import { DatasetFieldsService } from '../options_step/dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
+const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
 
 const dataSources: DataSource[] = [{ name: 'source-1', type: 's3', description: '', settings: {} }];
 
 const renderStepReview = (overrides: Partial<CreateDatasetFormValues> = {}) => {
   const defaultValues: CreateDatasetFormValues = {
-    ...emptyDatasetFormValues(),
+    ...emptyDatasetFormValues(allFieldDefinitions),
     name: 'clickbench',
     description: 'sample-test',
     data_source: 'source-1',
@@ -28,7 +33,7 @@ const renderStepReview = (overrides: Partial<CreateDatasetFormValues> = {}) => {
     mappings: { dynamic: true, fields: [] },
     ...overrides,
     settings: {
-      ...emptyDatasetFormValues().settings,
+      ...emptyDatasetFormValues(allFieldDefinitions).settings,
       format: 'parquet',
       ...overrides.settings,
     },
@@ -46,7 +51,9 @@ const renderStepReview = (overrides: Partial<CreateDatasetFormValues> = {}) => {
   return render(
     <EuiProvider>
       <I18nProvider>
-        <Wrapper />
+        <KibanaContextProvider services={{ datasetFieldsService }}>
+          <Wrapper />
+        </KibanaContextProvider>
       </I18nProvider>
     </EuiProvider>
   );
@@ -56,7 +63,7 @@ describe('StepReview', () => {
   it('summarizes the dataset, settings and mappings', () => {
     const { getByText, getByTestId, queryByTestId } = renderStepReview({
       settings: {
-        ...emptyDatasetFormValues().settings,
+        ...emptyDatasetFormValues(allFieldDefinitions).settings,
         format: 'parquet',
         schema_resolution: 'first_file_wins',
       },
@@ -88,7 +95,7 @@ describe('StepReview', () => {
   it('lists each value in the column of the step where it is set', () => {
     const { getByTestId } = renderStepReview({
       settings: {
-        ...emptyDatasetFormValues().settings,
+        ...emptyDatasetFormValues(allFieldDefinitions).settings,
         format: 'parquet',
         schema_resolution: 'strict',
         error_mode: 'skip_row',
@@ -110,7 +117,7 @@ describe('StepReview', () => {
 
   it('marks only the preselected mapping options as defaults in the untouched wizard', () => {
     const { getByTestId, queryByTestId, queryAllByText } = renderStepReview({
-      mappings: emptyDatasetFormValues().mappings,
+      mappings: emptyDatasetFormValues(allFieldDefinitions).mappings,
     });
 
     expect(getByTestId('createDatasetWizardReview-timestamp_mapping')).toHaveTextContent(
@@ -131,7 +138,7 @@ describe('StepReview', () => {
   it('lists the mapping in the order of the step', () => {
     const { getByTestId } = renderStepReview({
       settings: {
-        ...emptyDatasetFormValues().settings,
+        ...emptyDatasetFormValues(allFieldDefinitions).settings,
         format: 'parquet',
         schema_resolution: 'strict',
       },
@@ -263,7 +270,11 @@ describe('StepReview', () => {
 
   it('hides the empty message once a setting is configured', () => {
     const { queryByTestId } = renderStepReview({
-      settings: { ...emptyDatasetFormValues().settings, format: 'parquet', error_mode: 'skip_row' },
+      settings: {
+        ...emptyDatasetFormValues(allFieldDefinitions).settings,
+        format: 'parquet',
+        error_mode: 'skip_row',
+      },
     });
 
     expect(queryByTestId('createDatasetWizardReviewEmptyColumn')).toBeNull();

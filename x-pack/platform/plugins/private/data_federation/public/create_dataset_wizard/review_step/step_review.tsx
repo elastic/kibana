@@ -20,6 +20,7 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import { useFormContext } from 'react-hook-form';
+import { useKibana } from '@kbn/kibana-react-plugin/public';
 
 import type {
   DataSetWithName,
@@ -27,6 +28,7 @@ import type {
   DatasetMappingProperty,
   DatasetMappings,
 } from '../../../common';
+import type { DataFederationKibanaServices } from '../../types';
 import { buildDatasetRequest } from '../../dataset_request';
 import { getDataSourceTypeVerbose } from '../../get_data_source_type_label';
 import { buildDatasetPayload } from '../build_dataset_payload';
@@ -209,11 +211,20 @@ const getMappingReviewItems = (
 
 export function StepReview({ dataSources }: { dataSources: DataSource[] }) {
   const { getValues } = useFormContext<CreateDatasetFormValues>();
-  const payload = buildDatasetPayload(getValues());
+  const {
+    services: { datasetFieldsService },
+  } = useKibana<DataFederationKibanaServices>();
+  const values = getValues();
+  const fieldDefinitions = datasetFieldsService.getFieldDefinitions(values.settings.format);
+  const payload = buildDatasetPayload(values, fieldDefinitions);
   const { method, path, body } = buildDatasetRequest(payload);
   const request = `${method} ${path}\n${JSON.stringify(body, null, 2)}`;
 
-  const settingsItems = getSettingsReviewItems(payload.settings);
+  const settingsItems = getSettingsReviewItems(
+    payload.settings,
+    fieldDefinitions,
+    datasetFieldsService.getAllFieldDefinitions()
+  );
 
   const summaryTab = (
     <>

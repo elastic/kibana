@@ -11,12 +11,18 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
 import type { FieldFormValues } from '../../../create_dataset_form_state';
-import { COLUMN_PREFIX_FIELD_ID, getCsvTsvFieldDefinition } from '../csv_tsv_field_definitions';
+import { COLUMN_PREFIX_FIELD_ID } from '../field_ids';
 import { FieldDefinitionStringRow } from './field_definition_string_row';
+import { DatasetFieldsService } from '../../dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
 
 type StoryArgs = Pick<FieldFormValues, 'column_prefix'>;
 
-const columnPrefixDefinition = getCsvTsvFieldDefinition('csv', COLUMN_PREFIX_FIELD_ID);
+const columnPrefixDefinition = datasetFieldsService.getFileTypeFieldDefinition(
+  'csv',
+  COLUMN_PREFIX_FIELD_ID
+);
 
 const meta: Meta<StoryArgs> = {
   title: 'data_federation/Fields/FieldDefinitionStringRow',

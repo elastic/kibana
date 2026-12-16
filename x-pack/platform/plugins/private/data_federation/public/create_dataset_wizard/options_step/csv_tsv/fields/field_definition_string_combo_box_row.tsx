@@ -14,19 +14,11 @@ import {
   EuiComboBoxWithCustomOption,
   type ComboBoxPresetOption,
 } from '../../../components/eui_combo_box_with_custom_option';
-import {
-  getFieldLabel,
-  getFieldOptionLabel,
-  getFieldOptionTestSubj,
-  getFieldPlaceholder,
-  getFieldTestSubj,
-  getFieldFormName,
-  type FieldDefinition,
-} from '../csv_tsv_field_definitions';
+import type { DatasetField } from '../../dataset_field';
 import { CUSTOM_VALUE_VALIDATORS, FIELD_VALIDATION_RULES } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
-const assertStringField = ({ id, valueType }: FieldDefinition): void => {
+const assertStringField = ({ id, valueType }: DatasetField): void => {
   if (valueType !== 'string') {
     throw new Error(`CSV/TSV field definition ${id} is not a string field`);
   }
@@ -37,24 +29,24 @@ const assertStringField = ({ id, valueType }: FieldDefinition): void => {
  * value its validator's custom value check accepts (by default, any non-blank value) can be
  * entered as a custom option.
  */
-export function FieldDefinitionStringComboBoxRow({ definition }: { definition: FieldDefinition }) {
+export function FieldDefinitionStringComboBoxRow({ definition }: { definition: DatasetField }) {
   assertStringField(definition);
   const { defaultValue, validator, trim = true } = definition;
   const { field, fieldState } = useController({
-    name: getFieldFormName(definition),
+    name: definition.getFormName(),
     rules: validator ? FIELD_VALIDATION_RULES[validator] : undefined,
   });
   const { value, onChange, onBlur } = field;
   const error = fieldState.error?.message;
-  const testSubj = getFieldTestSubj(definition);
+  const testSubj = definition.getTestSubj();
   const isValidCustomValue = validator ? CUSTOM_VALUE_VALIDATORS[validator] : undefined;
 
   const presetOptions = useMemo(
     (): readonly ComboBoxPresetOption[] =>
       (definition.options ?? []).map((option) => ({
         value: option.value,
-        label: getFieldOptionLabel(definition, option),
-        'data-test-subj': getFieldOptionTestSubj(definition, option),
+        label: definition.getOptionLabel(option),
+        'data-test-subj': definition.getOptionTestSubj(option),
         append:
           option.value === defaultValue ? (
             <EuiBadge color="hollow">{createDatasetWizardStrings.defaultBadgeLabel}</EuiBadge>
@@ -71,8 +63,8 @@ export function FieldDefinitionStringComboBoxRow({ definition }: { definition: F
         onBlur={onBlur}
         presetOptions={presetOptions}
         isValidCustomOption={isValidCustomValue}
-        placeholder={getFieldPlaceholder(definition)}
-        aria-label={getFieldLabel(definition)}
+        placeholder={definition.getPlaceholder()}
+        aria-label={definition.getLabel()}
         data-test-subj={testSubj}
       />
     </FieldDefinitionFormRow>

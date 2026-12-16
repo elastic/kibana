@@ -17,6 +17,9 @@ import type {
   FieldFormValues,
 } from '../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../dataset_form_initial_values';
+import { DatasetFieldsService } from '../options_step/dataset_fields_service';
+
+const allFieldDefinitions = new DatasetFieldsService().getAllFieldDefinitions();
 
 interface DatasetFormStoryProviderProps {
   settings?: Partial<Omit<CreateDatasetSettingsFormValues, 'fieldValues'>>;
@@ -31,7 +34,7 @@ const toFormValues = ({
   settings,
   fieldValues,
 }: Pick<DatasetFormStoryProviderProps, 'settings' | 'fieldValues'>): CreateDatasetFormValues => {
-  const emptyValues = emptyDatasetFormValues();
+  const emptyValues = emptyDatasetFormValues(allFieldDefinitions);
   return {
     ...emptyValues,
     settings: {

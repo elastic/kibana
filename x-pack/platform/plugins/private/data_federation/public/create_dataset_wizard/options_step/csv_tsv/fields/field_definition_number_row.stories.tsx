@@ -11,12 +11,18 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
 import type { FieldFormValues } from '../../../create_dataset_form_state';
-import { getCsvTsvFieldDefinition, SKIP_ROWS_FIELD_ID } from '../csv_tsv_field_definitions';
+import { SKIP_ROWS_FIELD_ID } from '../field_ids';
 import { FieldDefinitionNumberRow } from './field_definition_number_row';
+import { DatasetFieldsService } from '../../dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
 
 type StoryArgs = Pick<FieldFormValues, 'skip_rows'>;
 
-const skipRowsDefinition = getCsvTsvFieldDefinition('csv', SKIP_ROWS_FIELD_ID);
+const skipRowsDefinition = datasetFieldsService.getFileTypeFieldDefinition(
+  'csv',
+  SKIP_ROWS_FIELD_ID
+);
 
 const meta: Meta<StoryArgs> = {
   title: 'data_federation/Fields/FieldDefinitionNumberRow',

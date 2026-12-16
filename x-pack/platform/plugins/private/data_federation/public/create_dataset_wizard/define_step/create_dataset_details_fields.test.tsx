@@ -18,6 +18,9 @@ import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../dataset_form_initial_values';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { docLinksMock } from '../../doc_links_mock';
+import { DatasetFieldsService } from '../options_step/dataset_fields_service';
+
+const allFieldDefinitions = new DatasetFieldsService().getAllFieldDefinitions();
 
 jest.mock('../../create_data_source_flyout', () => ({
   CreateDataSourceFlyout: ({
@@ -60,7 +63,7 @@ function Harness({
 }) {
   const [dataSources, setDataSources] = useState(initialDataSources);
   const methods = useForm<CreateDatasetFormValues>({
-    defaultValues: emptyDatasetFormValues(),
+    defaultValues: emptyDatasetFormValues(allFieldDefinitions),
   });
 
   return (

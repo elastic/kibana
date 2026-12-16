@@ -7,11 +7,11 @@
 
 import React, { useCallback } from 'react';
 
-import type { FieldDefinition } from '../csv_tsv_field_definitions';
+import type { DatasetField } from '../../dataset_field';
 import { FieldDefinitionComboBoxRow } from './field_definition_combo_box_row';
 
 /** Combo box row for a string field definition that only accepts the definition's options. */
-export function FieldDefinitionStringSelectRow({ definition }: { definition: FieldDefinition }) {
+export function FieldDefinitionStringSelectRow({ definition }: { definition: DatasetField }) {
   const { id, valueType, defaultValue, options } = definition;
   const isOptionValue = useCallback(
     (candidate: string): candidate is string =>

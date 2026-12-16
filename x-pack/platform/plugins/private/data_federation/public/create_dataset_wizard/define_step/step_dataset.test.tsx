@@ -15,6 +15,9 @@ import type { CreateDatasetFormValues } from '../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../dataset_form_initial_values';
 import { StepDataset } from './step_dataset';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
+import { DatasetFieldsService } from '../options_step/dataset_fields_service';
+
+const allFieldDefinitions = new DatasetFieldsService().getAllFieldDefinitions();
 
 // Avoid pulling in `DataSourceSelect` (which requires Kibana services) for these tests.
 jest.mock('./create_dataset_details_fields', () => ({
@@ -26,7 +29,7 @@ const renderStep = () => {
 
   const Wrapper = () => {
     const formMethods = useForm<CreateDatasetFormValues>({
-      defaultValues: emptyDatasetFormValues(),
+      defaultValues: emptyDatasetFormValues(allFieldDefinitions),
     });
     const format = useWatch({ control: formMethods.control, name: 'settings.format' });
 

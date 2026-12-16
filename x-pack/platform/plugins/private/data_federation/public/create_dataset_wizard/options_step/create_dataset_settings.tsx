@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { type FunctionComponent } from 'react';
+import React from 'react';
 import { EuiAccordion, EuiFormRow, EuiSpacer, EuiTitle } from '@elastic/eui';
 import type { Control } from 'react-hook-form';
 import { useController, useWatch } from 'react-hook-form';
@@ -15,15 +15,9 @@ import {
   type CreateDatasetFormValues,
   type DatasetFormatFormValue,
 } from '../create_dataset_form_state';
-import { CsvTsvAdvancedSettings } from './csv_tsv/csv_tsv_advanced_settings';
-import { CsvTsvCommonSettings } from './csv_tsv/csv_tsv_common_settings';
+import { AdvancedSettings } from './advanced_settings';
+import { CommonSettings } from './common_settings';
 import { FormatSelect } from '../define_step/fields/format_select';
-
-import { NdjsonCommonSettings } from './ndjson/ndjson_common_settings';
-import { ParquetAdvancedSettings } from './parquet/parquet_advanced_settings';
-import { ParquetCommonSettings } from './parquet/parquet_common_settings';
-import { SharedAdvancedSettings } from './all_types/shared_advanced_settings';
-import { SharedCommonSettings } from './all_types/shared_common_settings';
 
 // ---------------------------------------------------------------------------
 // Top-level export
@@ -86,12 +80,6 @@ export function CreateDatasetAdditionalSettings({
   const advancedAccordionIsOpen = Boolean(advancedAccordionField.value);
 
   const format: DatasetFormatFormValue = useWatch({ control, name: 'settings.format' });
-  const FormatCommonSettingsComponent = format
-    ? FORMAT_COMMON_SETTING_COMPONENTS[format]
-    : undefined;
-  const FormatAdvancedSettingsComponent = format
-    ? FORMAT_ADVANCED_SETTING_COMPONENTS[format]
-    : undefined;
 
   // Common settings should only show if there are actual common settings for this format.
   // When no format is selected, keep the sections visible so users know where settings live.
@@ -99,17 +87,7 @@ export function CreateDatasetAdditionalSettings({
   const showCommonSettings = format ? hasCommonSettingsForFormat : true;
   const showAdvancedAsPlainContent = Boolean(format) && !hasCommonSettingsForFormat;
 
-  const advancedSettingsContent = (
-    <>
-      {FormatAdvancedSettingsComponent ? (
-        <>
-          <FormatAdvancedSettingsComponent control={control} />
-          <EuiSpacer size="m" />
-        </>
-      ) : null}
-      <SharedAdvancedSettings control={control} />
-    </>
-  );
+  const advancedSettingsContent = <AdvancedSettings control={control} />;
 
   return (
     <>
@@ -128,10 +106,7 @@ export function CreateDatasetAdditionalSettings({
             onToggle={(nextIsOpen) => commonAccordionField.onChange(nextIsOpen)}
             paddingSize="m"
           >
-            <SharedCommonSettings control={control} />
-            {FormatCommonSettingsComponent ? (
-              <FormatCommonSettingsComponent control={control} />
-            ) : null}
+            <CommonSettings control={control} />
           </EuiAccordion>
           <EuiSpacer size="m" />
         </>
@@ -165,33 +140,9 @@ export function CreateDatasetAdditionalSettings({
   );
 }
 
-function NdjsonAdvancedSettings(_props: { control: Control<CreateDatasetFormValues> }) {
-  return null;
-}
-
 const FORMAT_HAS_COMMON_SETTINGS: Record<Exclude<DatasetFormatFormValue, ''>, boolean> = {
   csv: true,
   tsv: true,
   ndjson: true,
   parquet: false,
-};
-
-const FORMAT_COMMON_SETTING_COMPONENTS: Record<
-  Exclude<DatasetFormatFormValue, ''>,
-  FunctionComponent<{ control: Control<CreateDatasetFormValues> }>
-> = {
-  csv: CsvTsvCommonSettings,
-  tsv: CsvTsvCommonSettings,
-  ndjson: NdjsonCommonSettings,
-  parquet: ParquetCommonSettings,
-};
-
-const FORMAT_ADVANCED_SETTING_COMPONENTS: Record<
-  Exclude<DatasetFormatFormValue, ''>,
-  FunctionComponent<{ control: Control<CreateDatasetFormValues> }>
-> = {
-  csv: CsvTsvAdvancedSettings,
-  tsv: CsvTsvAdvancedSettings,
-  ndjson: NdjsonAdvancedSettings,
-  parquet: ParquetAdvancedSettings,
 };

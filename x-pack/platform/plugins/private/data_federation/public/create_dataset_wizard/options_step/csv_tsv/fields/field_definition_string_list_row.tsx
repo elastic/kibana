@@ -9,28 +9,23 @@ import React from 'react';
 import { EuiComboBox } from '@elastic/eui';
 import { useController } from 'react-hook-form';
 
-import {
-  getFieldLabel,
-  getFieldListFormName,
-  getFieldTestSubj,
-  type FieldDefinition,
-} from '../csv_tsv_field_definitions';
+import type { DatasetField } from '../../dataset_field';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
 const formatDefaultValues = (defaultValues: readonly string[]): string =>
   `[${defaultValues.map((value) => `"${value}"`).join(', ')}]`;
 
-const assertStringListField = ({ id, valueType }: FieldDefinition): void => {
+const assertStringListField = ({ id, valueType }: DatasetField): void => {
   if (valueType !== 'stringList') {
     throw new Error(`field definition ${id} is not a string list field`);
   }
 };
 
 /** Combo box row for a `stringList` field definition, accepting any number of custom values. */
-export function FieldDefinitionStringListRow({ definition }: { definition: FieldDefinition }) {
+export function FieldDefinitionStringListRow({ definition }: { definition: DatasetField }) {
   assertStringListField(definition);
   const { defaultValues } = definition;
-  const { field } = useController({ name: getFieldListFormName(definition) });
+  const { field } = useController({ name: definition.getListFormName() });
   const { value, onChange, onBlur } = field;
   const values: string[] = Array.isArray(value) ? value : [];
 
@@ -54,9 +49,9 @@ export function FieldDefinitionStringListRow({ definition }: { definition: Field
           onChange(options.map((option) => option.label));
         }}
         onBlur={onBlur}
-        data-test-subj={getFieldTestSubj(definition)}
+        data-test-subj={definition.getTestSubj()}
         fullWidth
-        aria-label={getFieldLabel(definition)}
+        aria-label={definition.getLabel()}
       />
     </FieldDefinitionFormRow>
   );

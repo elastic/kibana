@@ -23,7 +23,7 @@ import {
 
 import { createDatasetWizardStrings } from './create_dataset_wizard_i18n';
 import type { MappingEditorValue } from './mapping_step/mapping_editor';
-import type { FieldDefinition } from './options_step/csv_tsv/csv_tsv_field_definitions';
+import type { FieldDefinition } from './types';
 
 export type DatasetFormatFormValue = '' | DatasetFormat;
 export type DatasetErrorModeFormValue = '' | DatasetErrorMode;

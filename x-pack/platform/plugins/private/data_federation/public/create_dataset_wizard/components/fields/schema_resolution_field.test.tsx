@@ -15,6 +15,9 @@ import type { CreateDatasetFormValues } from '../../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../../dataset_form_initial_values';
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
 import { SchemaResolutionField } from './schema_resolution_field';
+import { DatasetFieldsService } from '../../options_step/dataset_fields_service';
+
+const allFieldDefinitions = new DatasetFieldsService().getAllFieldDefinitions();
 
 const renderField = ({
   defaultSchemaResolution = '',
@@ -26,9 +29,9 @@ const renderField = ({
   const Wrapper = () => {
     const methods = useForm<CreateDatasetFormValues>({
       defaultValues: {
-        ...emptyDatasetFormValues(),
+        ...emptyDatasetFormValues(allFieldDefinitions),
         settings: {
-          ...emptyDatasetFormValues().settings,
+          ...emptyDatasetFormValues(allFieldDefinitions).settings,
           schema_resolution: defaultSchemaResolution,
         },
       },

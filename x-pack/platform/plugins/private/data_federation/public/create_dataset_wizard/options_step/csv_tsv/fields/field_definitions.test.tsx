@@ -13,12 +13,15 @@ import { I18nProvider } from '@kbn/i18n-react';
 
 import type { CreateDatasetFormValues } from '../../../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../../../dataset_form_initial_values';
-import { getUniversalFieldDefinitions } from '../csv_tsv_field_definitions';
 import { FieldDefinitions } from './field_definitions';
+import { DatasetFieldsService } from '../../dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
+const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
 
 const renderUniversalFields = (partitionDetection = '') => {
   const Wrapper = () => {
-    const defaultValues = emptyDatasetFormValues();
+    const defaultValues = emptyDatasetFormValues(allFieldDefinitions);
     defaultValues.settings.fieldValues.partition_detection = partitionDetection;
     const methods = useForm<CreateDatasetFormValues>({ defaultValues });
     const fileExclusions = useWatch({
@@ -28,7 +31,7 @@ const renderUniversalFields = (partitionDetection = '') => {
 
     return (
       <FormProvider {...methods}>
-        <FieldDefinitions definitions={getUniversalFieldDefinitions()} />
+        <FieldDefinitions definitions={datasetFieldsService.getUniversalFieldDefinitions()} />
         <div data-test-subj="fileExclusionsValue">{JSON.stringify(fileExclusions)}</div>
       </FormProvider>
     );

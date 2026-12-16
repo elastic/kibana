@@ -94,17 +94,18 @@ export function CreateDatasetWizardPage({
 }) {
   const history = useHistory();
   const {
-    services: { datasetsClient, toasts, reportUiCounter },
+    services: { datasetsClient, toasts, reportUiCounter, datasetFieldsService },
   } = useKibana<DataFederationKibanaServices>();
   const isEditMode = initialDataSet !== undefined;
   const isCloneMode = !isEditMode && cloneFromDataSet !== undefined;
   const [saveError, setSaveError] = useState<SaveError | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const formDefaultValues = useMemo((): CreateDatasetFormValues => {
-    if (initialDataSet) return dataSetToFormValues(initialDataSet);
-    if (cloneFromDataSet) return cloneDataSetToFormValues(cloneFromDataSet);
-    return emptyDatasetFormValues();
-  }, [initialDataSet, cloneFromDataSet]);
+    const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
+    if (initialDataSet) return dataSetToFormValues(initialDataSet, allFieldDefinitions);
+    if (cloneFromDataSet) return cloneDataSetToFormValues(cloneFromDataSet, allFieldDefinitions);
+    return emptyDatasetFormValues(allFieldDefinitions);
+  }, [initialDataSet, cloneFromDataSet, datasetFieldsService]);
   const methods = useForm<CreateDatasetFormValues>({
     defaultValues: formDefaultValues,
   });
@@ -117,13 +118,24 @@ export function CreateDatasetWizardPage({
   // dataset's optional steps hold defaults that always pass, while its required steps must be visited.
   const [validatedStepIds, setValidatedStepIds] = useState<ReadonlySet<DatasetWizardStepId>>(
     () =>
-      new Set(isEditMode || isCloneMode ? getValidStepIds(formDefaultValues) : OPTIONAL_STEP_IDS)
+      new Set(
+        isEditMode || isCloneMode
+          ? getValidStepIds(
+              formDefaultValues,
+              datasetFieldsService.getFieldDefinitions(formDefaultValues.settings.format)
+            )
+          : OPTIONAL_STEP_IDS
+      )
   );
 
   // Rules can depend on values from other steps (e.g. CSV character defaults on the format), so a
   // validated step must also still pass for the current values to be skipped over.
   const skipsUnvalidatedStep = (index: number) => {
-    const validStepIds = getValidStepIds(methods.getValues());
+    const values = methods.getValues();
+    const validStepIds = getValidStepIds(
+      values,
+      datasetFieldsService.getFieldDefinitions(values.settings.format)
+    );
     return STEPS.slice(activeStepIndex + 1, index).some(
       ({ id }) => !validatedStepIds.has(id) || !validStepIds.includes(id)
     );
@@ -172,7 +184,10 @@ export function CreateDatasetWizardPage({
     let savedName: string;
     const savedFormat = values.settings?.format as DatasetFormat | undefined;
     try {
-      const payload = buildDatasetPayload(values);
+      const payload = buildDatasetPayload(
+        values,
+        datasetFieldsService.getFieldDefinitions(values.settings.format)
+      );
       await datasetsClient.add(payload, { create: !isEditMode });
       savedName = payload.name;
     } catch (error) {
@@ -196,7 +211,16 @@ export function CreateDatasetWizardPage({
       setIsSaving(false);
       goToDatasets();
     }
-  }, [datasetsClient, goToDatasets, isEditMode, loadDataSets, methods, reportUiCounter, toasts]);
+  }, [
+    datasetsClient,
+    datasetFieldsService,
+    goToDatasets,
+    isEditMode,
+    loadDataSets,
+    methods,
+    reportUiCounter,
+    toasts,
+  ]);
 
   const activeStepId = STEPS[activeStepIndex].id;
   const isLastStep = activeStepIndex === LAST_STEP_INDEX;

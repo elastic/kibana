@@ -11,10 +11,6 @@ import {
   emptyDatasetFormValues,
 } from './dataset_form_initial_values';
 import {
-  getAllFieldDefinitionIds,
-  getFormatFieldDefinitions,
-} from './options_step/csv_tsv/csv_tsv_field_definitions';
-import {
   buildDatasetSettingsFromFormValues,
   validateDelimiter,
   validateDistinctCsvCharacter,
@@ -28,13 +24,17 @@ import {
   type FieldFormValues,
   type FieldListFormValues,
 } from './create_dataset_form_state';
+import { DatasetFieldsService } from './options_step/dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
+const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
 
 const settingsWith = (
   settings: Partial<Omit<CreateDatasetSettingsFormValues, 'fieldValues' | 'fieldListValues'>> = {},
   fieldValues: FieldFormValues = {},
   fieldListValues: FieldListFormValues = {}
 ): CreateDatasetSettingsFormValues => {
-  const empty = emptyCreateDatasetSettingsFormValues();
+  const empty = emptyCreateDatasetSettingsFormValues(allFieldDefinitions);
   return {
     ...empty,
     ...settings,
@@ -44,12 +44,15 @@ const settingsWith = (
 };
 
 const build = (settings: CreateDatasetSettingsFormValues) =>
-  buildDatasetSettingsFromFormValues(settings, getFormatFieldDefinitions(settings.format));
+  buildDatasetSettingsFromFormValues(
+    settings,
+    datasetFieldsService.getFieldDefinitions(settings.format)
+  );
 
 describe('create_dataset_form_state', () => {
   describe('validatePartitionPath', () => {
     const formWith = (partitionDetection: '' | 'hive' | 'template', partitionPath = '') => {
-      const values = emptyDatasetFormValues();
+      const values = emptyDatasetFormValues(allFieldDefinitions);
       values.settings.fieldValues.partition_detection = partitionDetection;
       values.settings.fieldValues.partition_path = partitionPath;
       return values;
@@ -205,7 +208,7 @@ describe('create_dataset_form_state', () => {
 
   describe('validateDistinctCsvCharacter', () => {
     const formValues = (fieldValues: FieldFormValues, format: DatasetFormatFormValue = 'csv') => {
-      const values = emptyDatasetFormValues();
+      const values = emptyDatasetFormValues(allFieldDefinitions);
       return { ...values, settings: settingsWith({ format }, fieldValues) };
     };
     const conflictsOf = (fieldValues: FieldFormValues, format: DatasetFormatFormValue = 'csv') => {
@@ -296,14 +299,15 @@ describe('create_dataset_form_state', () => {
 
   describe('emptyCreateDatasetSettingsFormValues', () => {
     it('returns empty-string defaults for all fields', () => {
-      expect(emptyCreateDatasetSettingsFormValues()).toEqual({
+      expect(emptyCreateDatasetSettingsFormValues(allFieldDefinitions)).toEqual({
         format: '',
         schema_resolution: '',
         error_mode: '',
         max_errors: '',
         max_error_ratio: '',
         fieldValues: Object.fromEntries(
-          getAllFieldDefinitionIds()
+          datasetFieldsService
+            .getAllFieldDefinitionIds()
             .filter((id) => id !== 'file_exclusions')
             .map((id) => [id, ''])
         ),
@@ -312,7 +316,9 @@ describe('create_dataset_form_state', () => {
     });
 
     it('includes an empty value for every field definition except string lists', () => {
-      expect(Object.keys(emptyCreateDatasetSettingsFormValues().fieldValues)).toEqual([
+      expect(
+        Object.keys(emptyCreateDatasetSettingsFormValues(allFieldDefinitions).fieldValues)
+      ).toEqual([
         'delimiter',
         'mode',
         'header_row',

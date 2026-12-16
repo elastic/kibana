@@ -9,16 +9,11 @@ import React from 'react';
 import { EuiFieldNumber } from '@elastic/eui';
 import { useController, useFormContext } from 'react-hook-form';
 
-import {
-  getFieldPlaceholder,
-  getFieldTestSubj,
-  getFieldFormName,
-  type FieldDefinition,
-} from '../csv_tsv_field_definitions';
+import type { DatasetField } from '../../dataset_field';
 import { FIELD_VALIDATION_RULES } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
-const assertNumberField = ({ id, valueType }: FieldDefinition): void => {
+const assertNumberField = ({ id, valueType }: DatasetField): void => {
   if (valueType !== 'number') {
     throw new Error(`field definition ${id} is not a number field`);
   }
@@ -28,10 +23,10 @@ const assertNumberField = ({ id, valueType }: FieldDefinition): void => {
  * Number input row for a number field definition, bound to the text form field its id names.
  * The value is validated as it changes so an invalid number is flagged while typing.
  */
-export function FieldDefinitionNumberRow({ definition }: { definition: FieldDefinition }) {
+export function FieldDefinitionNumberRow({ definition }: { definition: DatasetField }) {
   assertNumberField(definition);
   const { defaultValue, min, max, step, validator } = definition;
-  const formName = getFieldFormName(definition);
+  const formName = definition.getFormName();
   const { trigger } = useFormContext();
   const { field, fieldState } = useController({
     name: formName,
@@ -43,12 +38,12 @@ export function FieldDefinitionNumberRow({ definition }: { definition: FieldDefi
   return (
     <FieldDefinitionFormRow definition={definition} defaultValue={defaultValue} error={error}>
       <EuiFieldNumber
-        data-test-subj={getFieldTestSubj(definition)}
+        data-test-subj={definition.getTestSubj()}
         fullWidth
         min={min}
         max={max}
         step={step}
-        placeholder={getFieldPlaceholder(definition)}
+        placeholder={definition.getPlaceholder()}
         isInvalid={Boolean(error)}
         value={typeof value === 'string' ? value : ''}
         onChange={(e) => {

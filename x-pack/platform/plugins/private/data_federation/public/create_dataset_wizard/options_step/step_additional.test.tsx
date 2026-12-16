@@ -20,22 +20,29 @@ import type { DatasetWizardStepContent } from '../types';
 import { WizardStepProvider } from '../wizard_step_context';
 import { StepAdditional } from './step_additional';
 import { docLinksMock } from '../../doc_links_mock';
+import { DatasetFieldsService } from './dataset_fields_service';
+
+const datasetFieldsService = new DatasetFieldsService();
+const allFieldDefinitions = datasetFieldsService.getAllFieldDefinitions();
 
 const renderStep = (settings: DatasetSettings) => {
   const updateContent = jest.fn<void, [DatasetWizardStepContent]>();
-  const defaultValues = dataSetToFormValues({
-    name: 'logs-dataset',
-    data_source: 'source-1',
-    resource: 's3://bucket/*',
-    settings,
-  });
+  const defaultValues = dataSetToFormValues(
+    {
+      name: 'logs-dataset',
+      data_source: 'source-1',
+      resource: 's3://bucket/*',
+      settings,
+    },
+    allFieldDefinitions
+  );
 
   const Wrapper = () => {
     const methods = useForm<CreateDatasetFormValues>({ defaultValues });
     return (
       <I18nProvider>
         <EuiProvider>
-          <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+          <KibanaContextProvider services={{ docLinks: docLinksMock, datasetFieldsService }}>
             <FormProvider {...methods}>
               <WizardStepProvider value={updateContent}>
                 <StepAdditional />

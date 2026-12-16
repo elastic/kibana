@@ -9,27 +9,22 @@ import React from 'react';
 import { EuiFieldText } from '@elastic/eui';
 import { useController } from 'react-hook-form';
 
-import {
-  getFieldPlaceholder,
-  getFieldTestSubj,
-  getFieldFormName,
-  type FieldDefinition,
-} from '../csv_tsv_field_definitions';
+import type { DatasetField } from '../../dataset_field';
 import { FIELD_VALIDATION_RULES } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
-const assertStringField = ({ id, valueType }: FieldDefinition): void => {
+const assertStringField = ({ id, valueType }: DatasetField): void => {
   if (valueType !== 'string') {
     throw new Error(`field definition ${id} is not a string field`);
   }
 };
 
 /** Text input row for a string field definition, bound to the form field its id names. */
-export function FieldDefinitionStringRow({ definition }: { definition: FieldDefinition }) {
+export function FieldDefinitionStringRow({ definition }: { definition: DatasetField }) {
   assertStringField(definition);
   const { defaultValue, maxLength, validator } = definition;
   const { field, fieldState } = useController({
-    name: getFieldFormName(definition),
+    name: definition.getFormName(),
     rules: validator ? FIELD_VALIDATION_RULES[validator] : undefined,
   });
   const { value, onChange, name, ref } = field;
@@ -38,9 +33,9 @@ export function FieldDefinitionStringRow({ definition }: { definition: FieldDefi
   return (
     <FieldDefinitionFormRow definition={definition} defaultValue={defaultValue} error={error}>
       <EuiFieldText
-        data-test-subj={getFieldTestSubj(definition)}
+        data-test-subj={definition.getTestSubj()}
         fullWidth
-        placeholder={getFieldPlaceholder(definition)}
+        placeholder={definition.getPlaceholder()}
         maxLength={maxLength}
         isInvalid={Boolean(error)}
         value={typeof value === 'string' ? value : ''}

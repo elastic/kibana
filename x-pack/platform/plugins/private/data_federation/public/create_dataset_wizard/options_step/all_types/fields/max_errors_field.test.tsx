@@ -15,11 +15,14 @@ import type { CreateDatasetFormValues } from '../../../create_dataset_form_state
 import { emptyDatasetFormValues } from '../../../dataset_form_initial_values';
 import { createDatasetWizardStrings } from '../../../create_dataset_wizard_i18n';
 import { MaxErrorsField } from './max_errors_field';
+import { DatasetFieldsService } from '../../dataset_fields_service';
+
+const allFieldDefinitions = new DatasetFieldsService().getAllFieldDefinitions();
 
 const renderField = () => {
   const Wrapper = () => {
     const methods = useForm<CreateDatasetFormValues>({
-      defaultValues: emptyDatasetFormValues(),
+      defaultValues: emptyDatasetFormValues(allFieldDefinitions),
     });
 
     const maxErrors = useWatch({ control: methods.control, name: 'settings.max_errors' });

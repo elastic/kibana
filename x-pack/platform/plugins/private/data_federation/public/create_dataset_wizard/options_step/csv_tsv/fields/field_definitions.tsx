@@ -7,12 +7,12 @@
 
 import React from 'react';
 
-import type { FieldDefinition } from '../csv_tsv_field_definitions';
+import type { DatasetField } from '../../dataset_field';
 import { ConditionalFieldDefinitionRow } from './conditional_field_definition_row';
 import { FieldDefinitionRow } from './field_definition_row';
 
 /** Renders a form row for each field definition, omitting those whose `visibleWhen` condition fails. */
-export function FieldDefinitions({ definitions }: { definitions: ReadonlyArray<FieldDefinition> }) {
+export function FieldDefinitions({ definitions }: { definitions: ReadonlyArray<DatasetField> }) {
   return (
     <>
       {definitions.map((definition) =>
