@@ -9,12 +9,11 @@ import { setTimeout as setTimeoutAsync } from 'timers/promises';
 import type { Cookie } from 'tough-cookie';
 
 import type { ApiClientFixture } from '@kbn/scout';
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
+import { apiTest } from '../../../scout/api/fixtures';
 import {
   createSessionCookie,
-  getSessionInfo,
   INTERNAL_ORIGIN_HEADER,
   requireSessionCookie,
 } from '../fixtures/token_helpers';
@@ -31,12 +30,12 @@ apiTest.describe(
   () => {
     apiTest(
       'should support minimal authentication even when access token is expired',
-      async ({ apiClient, config }) => {
+      async ({ apiClient, apiServices, config }) => {
         const sessionCookie = await createSessionCookie(apiClient, config);
 
         // Access token expiration is set to 15s for these tests.
         // Let's wait for 20s to make sure token expires.
-        const initialSessionInfo = await getSessionInfo(apiClient, sessionCookie);
+        const initialSessionInfo = await apiServices.security.getSessionInfo(sessionCookie);
         await setTimeoutAsync(20000);
 
         // Access the minimal auth endpoint with the session cookie. The minimal route relies on
@@ -54,7 +53,8 @@ apiTest.describe(
         expect(minimalResponse.headers['set-cookie']).toBeDefined();
         const refreshedSessionCookie = requireSessionCookie(minimalResponse.headers['set-cookie']);
 
-        const refreshedSessionInfo = await getSessionInfo(apiClient, refreshedSessionCookie);
+        const refreshedSessionInfo =
+          await apiServices.security.getSessionInfo(refreshedSessionCookie);
         expect(refreshedSessionInfo.expiresInMs).toBeLessThan(
           initialSessionInfo.expiresInMs - 15000
         );
@@ -74,8 +74,7 @@ apiTest.describe(
         const secondRefreshedSessionCookie = requireSessionCookie(
           secondMinimalResponse.headers['set-cookie']
         );
-        const secondRefreshedSessionInfo = await getSessionInfo(
-          apiClient,
+        const secondRefreshedSessionInfo = await apiServices.security.getSessionInfo(
           secondRefreshedSessionCookie
         );
         expect(secondRefreshedSessionInfo.expiresInMs).toBeLessThan(

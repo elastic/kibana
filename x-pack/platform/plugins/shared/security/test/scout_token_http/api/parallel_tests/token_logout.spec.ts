@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
-import { createSessionCookie, findSessionCookie, getCurrentUser } from '../fixtures/token_helpers';
+import { apiTest } from '../../../scout/api/fixtures';
+import { createSessionCookie, findSessionCookie } from '../fixtures/token_helpers';
 
 apiTest.describe('Token authentication: logout', { tag: ['@local-stateful-classic'] }, () => {
   apiTest('redirects to login', async ({ apiClient, config }) => {
@@ -36,14 +36,14 @@ apiTest.describe('Token authentication: logout', { tag: ['@local-stateful-classi
 
   apiTest(
     'invalidates the session cookie in case it is replayed',
-    async ({ apiClient, config }) => {
+    async ({ apiClient, apiServices, config }) => {
       const cookie = await createSessionCookie(apiClient, config);
 
       // destroy it
       await apiClient.get('/api/security/logout', { headers: { Cookie: cookie.cookieString() } });
 
       // verify that the cookie no longer works
-      const response = await getCurrentUser(apiClient, cookie);
+      const response = await apiServices.security.getCurrentUser(cookie);
       expect(response).toHaveStatusCode(401);
     }
   );

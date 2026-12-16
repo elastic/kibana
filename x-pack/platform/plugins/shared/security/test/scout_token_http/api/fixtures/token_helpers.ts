@@ -12,13 +12,12 @@ import { parse as parseCookie } from 'tough-cookie';
 import type { ApiClientFixture, EsClient, ScoutTestConfig } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
-/**
- * Scout restricts internal APIs, which includes the routes the `test_endpoints` plugin registers.
- * Unlike `INTERNAL_API_HEADERS`, it does not send `kbn-xsrf`, which also marks a request as AJAX.
- */
-export const INTERNAL_ORIGIN_HEADER = { 'x-elastic-internal-origin': 'kibana' } as const;
+import {
+  INTERNAL_API_HEADERS,
+  INTERNAL_ORIGIN_HEADER,
+} from '../../../scout/api/fixtures/security_api_service';
 
-export const INTERNAL_API_HEADERS = { 'kbn-xsrf': 'scout', ...INTERNAL_ORIGIN_HEADER } as const;
+export { INTERNAL_API_HEADERS, INTERNAL_ORIGIN_HEADER };
 
 /** Returns the parsed `sid` cookie of a response, or `undefined` if the response does not set one. */
 export function findSessionCookie(setCookie: string | string[] | undefined): Cookie | undefined {
@@ -74,20 +73,6 @@ export function requireSessionCookie(setCookie: string | string[] | undefined): 
   return cookie;
 }
 
-/** Reads the session without extending it (`kbn-system-request`). */
-export async function getSessionInfo(apiClient: ApiClientFixture, cookie: Cookie) {
-  const response = await apiClient.get('/internal/security/session', {
-    headers: {
-      ...INTERNAL_ORIGIN_HEADER,
-      'kbn-system-request': 'true',
-      Cookie: cookie.cookieString(),
-    },
-    responseType: 'json',
-  });
-  expect(response).toHaveStatusCode(200);
-  return response.body;
-}
-
 /** Calls the Elasticsearch authenticate API with a bearer token and returns the status and error body. */
 export async function authenticateWithBearer(
   esClient: EsClient,
@@ -105,11 +90,4 @@ export async function authenticateWithBearer(
     }
     return { statusCode: error.statusCode, body: error.body };
   }
-}
-
-export function getCurrentUser(apiClient: ApiClientFixture, cookie: Cookie) {
-  return apiClient.get('/internal/security/me', {
-    headers: { ...INTERNAL_API_HEADERS, Cookie: cookie.cookieString() },
-    responseType: 'json',
-  });
 }

@@ -8,14 +8,10 @@
 import { setTimeout as setTimeoutAsync } from 'timers/promises';
 import type { Cookie } from 'tough-cookie';
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
-import {
-  createSessionCookie,
-  getCurrentUser,
-  requireSessionCookie,
-} from '../fixtures/token_helpers';
+import { apiTest } from '../../../scout/api/fixtures';
+import { createSessionCookie, requireSessionCookie } from '../fixtures/token_helpers';
 
 const expectNewSessionCookie = (originalCookie: Cookie, newCookie: Cookie) => {
   expect(newCookie.httpOnly).toBe(true);
@@ -28,7 +24,7 @@ apiTest.describe(
   () => {
     apiTest(
       'expired access token should be automatically refreshed',
-      async ({ apiClient, config }) => {
+      async ({ apiClient, apiServices, config }) => {
         const originalCookie = await createSessionCookie(apiClient, config);
 
         // Access token expiration is set to 15s for these tests.
@@ -37,7 +33,7 @@ apiTest.describe(
 
         // This api call should succeed and automatically refresh token. Returned cookie will contain
         // the new access and refresh token pair.
-        const firstResponse = await getCurrentUser(apiClient, originalCookie);
+        const firstResponse = await apiServices.security.getCurrentUser(originalCookie);
         expect(firstResponse).toHaveStatusCode(200);
 
         const firstNewCookie = requireSessionCookie(firstResponse.headers['set-cookie']);
@@ -45,7 +41,7 @@ apiTest.describe(
 
         // Request with old cookie should return another valid cookie we can use to authenticate requests
         // if it happens within 60 seconds of the refresh token being used
-        const secondResponse = await getCurrentUser(apiClient, originalCookie);
+        const secondResponse = await apiServices.security.getCurrentUser(originalCookie);
         expect(secondResponse).toHaveStatusCode(200);
 
         const secondNewCookie = requireSessionCookie(secondResponse.headers['set-cookie']);
@@ -53,10 +49,10 @@ apiTest.describe(
         expect(secondNewCookie.value).not.toBe(firstNewCookie.value);
 
         // The first new cookie should authenticate a subsequent request
-        expect(await getCurrentUser(apiClient, firstNewCookie)).toHaveStatusCode(200);
+        expect(await apiServices.security.getCurrentUser(firstNewCookie)).toHaveStatusCode(200);
 
         // The second new cookie should authenticate a subsequent request
-        expect(await getCurrentUser(apiClient, secondNewCookie)).toHaveStatusCode(200);
+        expect(await apiServices.security.getCurrentUser(secondNewCookie)).toHaveStatusCode(200);
       }
     );
   }

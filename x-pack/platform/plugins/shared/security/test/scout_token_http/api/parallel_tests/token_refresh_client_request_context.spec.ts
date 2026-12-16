@@ -5,14 +5,14 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
+import { apiTest } from '../../../scout/api/fixtures';
 import {
   refreshConcurrently,
   refreshWithSlowRequest,
 } from '../../../scout/api/fixtures/token_refresh';
-import { createSessionCookie, getCurrentUser } from '../fixtures/token_helpers';
+import { createSessionCookie } from '../fixtures/token_helpers';
 
 const CLIENT = 'request-context';
 
@@ -23,7 +23,7 @@ apiTest.describe(
   () => {
     apiTest(
       `expired access token should be automatically refreshed by the ${CLIENT} client`,
-      async ({ apiClient, config }) => {
+      async ({ apiClient, apiServices, config }) => {
         const sessionCookie = await createSessionCookie(apiClient, config);
 
         // Access token expiration is set to 15s for these tests. The test endpoint waits 30s after
@@ -37,7 +37,7 @@ apiTest.describe(
         expect(newSessionCookie.value).not.toBe(sessionCookie.value);
 
         // The new cookie with fresh pair of access and refresh tokens should work.
-        expect(await getCurrentUser(apiClient, newSessionCookie)).toHaveStatusCode(200);
+        expect(await apiServices.security.getCurrentUser(newSessionCookie)).toHaveStatusCode(200);
       }
     );
 

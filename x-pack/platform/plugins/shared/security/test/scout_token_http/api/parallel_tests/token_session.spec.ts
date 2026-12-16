@@ -5,31 +5,31 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
-import { createSessionCookie, getCurrentUser } from '../fixtures/token_helpers';
+import { apiTest } from '../../../scout/api/fixtures';
+import { createSessionCookie } from '../fixtures/token_helpers';
 
 apiTest.describe('Token authentication: session', { tag: ['@local-stateful-classic'] }, () => {
-  apiTest('accepts valid session cookie', async ({ apiClient, config }) => {
+  apiTest('accepts valid session cookie', async ({ apiClient, apiServices, config }) => {
     const cookie = await createSessionCookie(apiClient, config);
 
-    const response = await getCurrentUser(apiClient, cookie);
+    const response = await apiServices.security.getCurrentUser(cookie);
 
     expect(response).toHaveStatusCode(200);
   });
 
   apiTest(
     'accepts multiple requests for a single valid session cookie',
-    async ({ apiClient, config }) => {
+    async ({ apiClient, apiServices, config }) => {
       const cookie = await createSessionCookie(apiClient, config);
 
       // try it once
-      const responseOne = await getCurrentUser(apiClient, cookie);
+      const responseOne = await apiServices.security.getCurrentUser(cookie);
       expect(responseOne).toHaveStatusCode(200);
 
       // try it again to verify it isn't invalidated after a single request
-      const responseTwo = await getCurrentUser(apiClient, cookie);
+      const responseTwo = await apiServices.security.getCurrentUser(cookie);
       expect(responseTwo).toHaveStatusCode(200);
     }
   );

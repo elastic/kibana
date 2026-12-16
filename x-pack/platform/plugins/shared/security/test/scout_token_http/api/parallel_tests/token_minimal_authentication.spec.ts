@@ -5,20 +5,16 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
-import {
-  createSessionCookie,
-  getCurrentUser,
-  INTERNAL_ORIGIN_HEADER,
-} from '../fixtures/token_helpers';
+import { apiTest } from '../../../scout/api/fixtures';
+import { createSessionCookie, INTERNAL_ORIGIN_HEADER } from '../fixtures/token_helpers';
 
 apiTest.describe(
   'Token authentication: minimal authentication',
   { tag: ['@local-stateful-classic'] },
   () => {
-    apiTest('should support minimal authentication', async ({ apiClient, config }) => {
+    apiTest('should support minimal authentication', async ({ apiClient, apiServices, config }) => {
       const sessionCookie = await createSessionCookie(apiClient, config);
 
       // Access the minimal and default auth endpoint with the session cookie.
@@ -27,7 +23,7 @@ apiTest.describe(
         responseType: 'json',
       });
       expect(minimalResponse).toHaveStatusCode(200);
-      const defaultResponse = await getCurrentUser(apiClient, sessionCookie);
+      const defaultResponse = await apiServices.security.getCurrentUser(sessionCookie);
       expect(defaultResponse).toHaveStatusCode(200);
 
       expect(minimalResponse.body.principal.username).toBe(defaultResponse.body.username);
