@@ -63,6 +63,12 @@ jest.mock('./execution_functions/finalize_workflow_start_failure', () => ({
   finalizeWorkflowStartFailure: (...args: unknown[]) => mockFinalizeWorkflowStartFailure(...args),
 }));
 
+const mockFinalizeCancelledWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+jest.mock('./execution_functions/finalize_cancelled_execution', () => ({
+  finalizeCancelledWorkflowExecution: (...args: unknown[]) =>
+    mockFinalizeCancelledWorkflowExecution(...args),
+}));
+
 const mockCompleteStartFailureCleanup = jest.fn().mockResolvedValue(undefined);
 jest.mock('./execution_functions/complete_start_failure_cleanup', () => ({
   completeStartFailureCleanup: (...args: unknown[]) => mockCompleteStartFailureCleanup(...args),
@@ -1376,5 +1382,90 @@ describe('workflow:resume task runner event fields', () => {
       space_id: spaceId,
       outcome: 'failed',
     });
+  });
+
+  it('finalizes CANCELLED without MissingExecutionIdentityError when claimed without identity and cancelRequested is true', async () => {
+    setupPlugin();
+    mockFinalizeCancelledWorkflowExecution.mockClear();
+    const workflowRunId = 'exec-cancel-no-identity';
+    const workflowId = 'wf-cancel-no-identity';
+    const spaceId = 'default';
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId,
+      spaceId,
+      triggeredBy: 'manual',
+      status: 'running',
+      cancelRequested: true,
+      cancelledAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    taskManagerStart.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          params: { workflowRunId, spaceId },
+          attempts: 1,
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockFinalizeCancelledWorkflowExecution).toHaveBeenCalledWith(
+      expect.objectContaining({
+        spaceId,
+        execution: expect.objectContaining({ id: workflowRunId, cancelRequested: true }),
+      })
+    );
+    expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
+    expect(mockResumeWorkflow).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: workflowRunId,
+      workflow_id: workflowId,
+      space_id: spaceId,
+      outcome: 'cancelled',
+    });
+  });
+
+  it('defers a credential-free cancellation resume while the execution still has a live workflow:run task', async () => {
+    setupPlugin();
+    mockFinalizeCancelledWorkflowExecution.mockClear();
+    const workflowRunId = 'exec-cancel-no-identity-active';
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId: 'wf-1',
+      spaceId: 'default',
+      triggeredBy: 'manual',
+      status: 'running',
+      cancelRequested: true,
+      cancelledAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    taskManagerStart.get.mockResolvedValue({
+      ...taskManagerMock.createTask(),
+      id: `workflow:${workflowRunId}:manual`,
+      status: TaskStatus.Running,
+    });
+
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          params: { workflowRunId, spaceId: 'default' },
+          attempts: 1,
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+      })
+    );
+
+    expect(await runner.run()).toEqual({ runAt: expect.any(Date), state: {} });
+    expect(mockFinalizeCancelledWorkflowExecution).not.toHaveBeenCalled();
+    expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
   });
 });

@@ -6,8 +6,9 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { ExecutionStatus, isTerminalStatus, WORKFLOW_EXECUTE_STEP_TYPE } from '@kbn/workflows';
+import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
+import { finalizeCancelledWorkflowExecution } from './finalize_cancelled_execution';
 import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
 import { setupDependencies } from './setup_dependencies';
@@ -23,7 +24,6 @@ import {
   getExecutionServiceAccountId,
   withWorkflowExecutionIdentity,
 } from '../service_account_execution';
-import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type {
   InternalResumeWorkflowExecution,
   WorkflowsExecutionEnginePluginStart,
@@ -179,94 +179,19 @@ async function resumeWorkflowWithRequest({
       Array.isArray(loadedExecution.stepExecutionIds);
     if (!hasCompleteCheckpoint) {
       workflowExecutionCursor.stop();
-      const finishedAt = new Date().toISOString();
-      const nonTerminalSteps =
-        typeof stepExecutionRepository.getNonTerminalStepExecutionsByWorkflowExecution ===
-        'function'
-          ? await stepExecutionRepository.getNonTerminalStepExecutionsByWorkflowExecution(
-              loadedExecution.id,
-              loadedExecution.stepExecutionIds
-            )
-          : (
-              await stepExecutionRepository.getStepExecutionsByWorkflowExecution(
-                loadedExecution.id,
-                loadedExecution.stepExecutionIds
-              )
-            ).filter((step) => !isTerminalStatus(step.status));
-
-      // Cancel any synchronous child workflow executions owned by non-terminal `workflow.execute`
-      // steps (matching `WorkflowExecuteStepImpl.onCancel()`) before publishing parent cancellation.
-      for (const step of nonTerminalSteps) {
-        const childExecutionId =
-          step.stepType === WORKFLOW_EXECUTE_STEP_TYPE &&
-          typeof step.state?.executionId === 'string' &&
-          step.state.executionId.length > 0
-            ? step.state.executionId
-            : undefined;
-        if (childExecutionId) {
-          try {
-            await workflowsExecutionEngine.cancelWorkflowExecution(
-              childExecutionId,
-              spaceId,
-              fakeRequest
-            );
-          } catch (error) {
-            logger.warn(
-              `Failed to cancel child workflow execution ${childExecutionId} for step ${step.id} during incomplete-checkpoint cancellation of ${workflowRunId}: ${
-                error instanceof Error ? error.message : String(error)
-              }`
-            );
-          }
-        }
-      }
-
-      if (nonTerminalSteps.length > 0) {
-        await stepExecutionRepository.bulkUpsert(
-          nonTerminalSteps.map((step) => ({
-            id: step.id,
-            status: ExecutionStatus.CANCELLED,
-            error: {
-              type: 'WorkflowCancelled',
-              message: loadedExecution.cancellationReason ?? 'Workflow cancelled.',
-            },
-            finishedAt,
-          }))
-        );
-      }
-
-      const startedAtMs = loadedExecution.startedAt ? Date.parse(loadedExecution.startedAt) : NaN;
-      const duration = Number.isFinite(startedAtMs)
-        ? Math.max(0, Date.parse(finishedAt) - startedAtMs)
-        : 0;
-      const refreshForQueueDrain =
-        Boolean(loadedExecution.concurrencyGroupKey) &&
-        loadedExecution.workflowDefinition?.settings?.concurrency?.strategy === 'queue';
-
-      await workflowExecutionRepository.updateWorkflowExecution(
-        {
-          id: loadedExecution.id,
-          status: ExecutionStatus.CANCELLED,
-          finishedAt,
-          duration,
-        },
-        refreshForQueueDrain ? { refresh: 'wait_for' } : {}
-      );
-      await publishFinishedWorkflowExecution(loadedExecution, {
-        status: ExecutionStatus.CANCELLED,
-        finishedAt,
-        duration,
-      });
-      await eventQueue.flush({ signal });
-      await handlePostExecutionLoop({
-        workflowRunId,
+      await finalizeCancelledWorkflowExecution({
+        execution: loadedExecution,
         spaceId,
         logger,
         workflowExecutionRepository,
         stepExecutionRepository,
-        internalResumeWorkflowExecution,
         workflowTaskManager,
+        internalResumeWorkflowExecution,
         meteringService,
         cloudSetup: dependencies.cloudSetup,
+        cancelChildExecution: (childExecutionId) =>
+          workflowsExecutionEngine.cancelWorkflowExecution(childExecutionId, spaceId, fakeRequest),
+        flushEvents: () => eventQueue.flush({ signal }),
       });
       return {};
     }

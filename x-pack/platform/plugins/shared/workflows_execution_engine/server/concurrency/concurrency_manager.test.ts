@@ -540,15 +540,13 @@ describe('ConcurrencyManager', () => {
           cancelledBy: 'system',
         },
       ]);
-      // Both executions still get forceRunIdleTasks with scheduling context so taskless orphans
-      // have a resume task scheduled to finalize cancellation.
+      // Both executions still get forceRunIdleTasks with spaceId only so taskless orphans
+      // schedule a credential-free cancellation-only resume without cloning the caller's key.
       expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1', {
         spaceId: 'default',
-        fakeRequest,
       });
       expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-2', {
         spaceId: 'default',
-        fakeRequest,
       });
     });
 

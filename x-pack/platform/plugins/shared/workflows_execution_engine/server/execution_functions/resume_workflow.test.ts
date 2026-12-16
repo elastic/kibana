@@ -451,6 +451,168 @@ describe('resumeWorkflow', () => {
       expect(callOrder).toEqual(['cancelChild', 'bulkUpsertSteps', 'updateWorkflowExecution']);
     });
 
+    it('propagates transient child cancellation errors without closing parent steps or publishing parent CANCELLED', async () => {
+      const execution = {
+        id: workflowRunId,
+        workflowId: 'wf-1',
+        spaceId,
+        status: ExecutionStatus.RUNNING,
+        cancelRequested: true,
+        cancellationReason: 'Parent cancelled',
+        startedAt: '2025-06-01T12:00:00.000Z',
+        currentNodeId: undefined,
+        stepExecutionIds: ['step-child-1'],
+      };
+      const cancelWorkflowExecution = jest.fn().mockRejectedValue(new Error('transient ES error'));
+      const bulkUpsertSteps = jest.fn().mockResolvedValue(undefined);
+      const updateWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+
+      mockSetupDependencies.mockResolvedValue({
+        workflowRuntime: {
+          ...nonFailedRuntimeMethods(),
+          resume: jest.fn().mockRejectedValue(new Error('should not be called')),
+          saveState: jest.fn(),
+          getCurrentNode: () => null,
+          getWorkflowExecution: () => execution,
+        },
+        workflowExecutionCursor: { stop: jest.fn() },
+        stepExecutionRuntimeFactory: {},
+        workflowExecutionState: { getWorkflowExecution: () => execution },
+        eventQueue: { flush: jest.fn().mockResolvedValue(undefined) },
+        workflowLogger: {},
+        nodesFactory: {},
+        workflowExecutionGraph: { getNode: () => undefined },
+        esClient: {},
+        workflowTaskManager: {
+          removeTasksForExecution: jest.fn().mockResolvedValue(undefined),
+        },
+        workflowExecutionRepository: {},
+        loadSecrets: jest.fn().mockResolvedValue(true),
+      } as never);
+
+      await expect(
+        resumeWorkflow({
+          workflowRunId,
+          spaceId,
+          signal: new AbortController().signal,
+          dependencies,
+          logger: logger as Logger,
+          config: { logging: { console: false } } as never,
+          fakeRequest,
+          workflowsExecutionEngine: {
+            ...mockWorkflowExecutionEngine,
+            cancelWorkflowExecution,
+          } as any,
+          workflowExecutionRepository: {
+            ...mockWorkflowExecutionRepositoryForResume,
+            updateWorkflowExecution,
+          } as any,
+          stepExecutionRepository: {
+            ...mockStepExecutionRepositoryForResume,
+            getNonTerminalStepExecutionsByWorkflowExecution: jest.fn().mockResolvedValue([
+              {
+                id: 'step-child-1',
+                stepType: WORKFLOW_EXECUTE_STEP_TYPE,
+                status: ExecutionStatus.WAITING_FOR_CHILD,
+                state: { executionId: 'child-exec-1' },
+              },
+            ]),
+            bulkUpsert: bulkUpsertSteps,
+          } as any,
+        })
+      ).rejects.toThrow('transient ES error');
+
+      expect(cancelWorkflowExecution).toHaveBeenCalledWith('child-exec-1', spaceId, fakeRequest);
+      expect(bulkUpsertSteps).not.toHaveBeenCalled();
+      expect(updateWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it('falls back to persisted parent lineage to cancel a sync child whose ID was not yet flushed to step state', async () => {
+      const execution = {
+        id: workflowRunId,
+        workflowId: 'wf-1',
+        spaceId,
+        status: ExecutionStatus.RUNNING,
+        cancelRequested: true,
+        cancellationReason: 'Parent cancelled',
+        startedAt: '2025-06-01T12:00:00.000Z',
+        currentNodeId: undefined,
+        stepExecutionIds: ['step-child-unflushed'],
+      };
+      const cancelWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+      const getActiveSyncChildExecutionIdsByParent = jest
+        .fn()
+        .mockResolvedValue(['child-from-lineage-1']);
+      const bulkUpsertSteps = jest.fn().mockResolvedValue(undefined);
+      const updateWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+
+      mockSetupDependencies.mockResolvedValue({
+        workflowRuntime: {
+          ...nonFailedRuntimeMethods(),
+          resume: jest.fn().mockRejectedValue(new Error('should not be called')),
+          saveState: jest.fn(),
+          getCurrentNode: () => null,
+          getWorkflowExecution: () => execution,
+        },
+        workflowExecutionCursor: { stop: jest.fn() },
+        stepExecutionRuntimeFactory: {},
+        workflowExecutionState: { getWorkflowExecution: () => execution },
+        eventQueue: { flush: jest.fn().mockResolvedValue(undefined) },
+        workflowLogger: {},
+        nodesFactory: {},
+        workflowExecutionGraph: { getNode: () => undefined },
+        esClient: {},
+        workflowTaskManager: {
+          removeTasksForExecution: jest.fn().mockResolvedValue(undefined),
+        },
+        workflowExecutionRepository: {},
+        loadSecrets: jest.fn().mockResolvedValue(true),
+      } as never);
+
+      await resumeWorkflow({
+        workflowRunId,
+        spaceId,
+        signal: new AbortController().signal,
+        dependencies,
+        logger: logger as Logger,
+        config: { logging: { console: false } } as never,
+        fakeRequest,
+        workflowsExecutionEngine: {
+          ...mockWorkflowExecutionEngine,
+          cancelWorkflowExecution,
+        } as any,
+        workflowExecutionRepository: {
+          ...mockWorkflowExecutionRepositoryForResume,
+          getActiveSyncChildExecutionIdsByParent,
+          updateWorkflowExecution,
+        } as any,
+        stepExecutionRepository: {
+          ...mockStepExecutionRepositoryForResume,
+          getNonTerminalStepExecutionsByWorkflowExecution: jest.fn().mockResolvedValue([
+            {
+              id: 'step-child-unflushed',
+              stepType: WORKFLOW_EXECUTE_STEP_TYPE,
+              status: ExecutionStatus.RUNNING,
+              state: {},
+            },
+          ]),
+          bulkUpsert: bulkUpsertSteps,
+        } as any,
+      });
+
+      expect(getActiveSyncChildExecutionIdsByParent).toHaveBeenCalledWith(workflowRunId, spaceId);
+      expect(cancelWorkflowExecution).toHaveBeenCalledWith(
+        'child-from-lineage-1',
+        spaceId,
+        fakeRequest
+      );
+      expect(bulkUpsertSteps).toHaveBeenCalledTimes(1);
+      expect(updateWorkflowExecution).toHaveBeenCalledWith(
+        expect.objectContaining({ id: workflowRunId, status: ExecutionStatus.CANCELLED }),
+        {}
+      );
+    });
+
     it.each([undefined, '10s'])(
       'defers a late notification to the next wait or timeout deadline (%s)',
       async (timeout) => {

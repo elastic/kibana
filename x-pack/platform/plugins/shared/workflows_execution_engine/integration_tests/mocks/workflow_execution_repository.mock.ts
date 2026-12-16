@@ -454,4 +454,19 @@ export class WorkflowExecutionRepositoryMock implements Required<WorkflowExecuti
       await this.updateWorkflowExecution(update);
     }
   }
+
+  public async getActiveSyncChildExecutionIdsByParent(
+    parentWorkflowExecutionId: string,
+    spaceId: string
+  ): Promise<string[]> {
+    return Array.from(this.workflowExecutions.values())
+      .filter(
+        (exec) =>
+          exec.spaceId === spaceId &&
+          !TerminalExecutionStatuses.includes(exec.status) &&
+          exec.context?.parentWorkflowExecutionId === parentWorkflowExecutionId &&
+          exec.context?.parentWorkflowInvocation === 'sync'
+      )
+      .map((exec) => exec.id);
+  }
 }

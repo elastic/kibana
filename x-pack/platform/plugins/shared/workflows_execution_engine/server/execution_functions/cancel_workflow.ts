@@ -10,6 +10,7 @@ import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { WorkflowExecutionNotFoundError } from '@kbn/workflows/common/errors';
 import { drainConcurrencyQueueSlots } from '../concurrency/concurrency_queue_drainer';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { getExecutionTaskRunAs, getWorkflowTaskRunAs } from '../service_account_execution';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
 
@@ -35,7 +36,7 @@ export const cancelWorkflow = async ({
 }: {
   workflowExecutionId: string;
   spaceId: string;
-  schedulingRequest: KibanaRequest;
+  schedulingRequest?: KibanaRequest;
   workflowExecutionRepository: WorkflowExecutionRepository;
   workflowTaskManager: WorkflowTaskManager;
   logger: Logger;
@@ -103,10 +104,22 @@ export const cancelWorkflow = async ({
 
   // QUEUED: dormant task was removed above — forceRunIdleTasks would runSoon that id and throw not-found.
   if (!wasQueued) {
-    await workflowTaskManager.forceRunIdleTasks(workflowExecution.id, {
-      spaceId: workflowExecution.spaceId,
-      fakeRequest: schedulingRequest,
-    });
+    const targetRunAs = getExecutionTaskRunAs(workflowExecution);
+    if (targetRunAs) {
+      await workflowTaskManager.forceRunIdleTasks(workflowExecution.id, {
+        spaceId: workflowExecution.spaceId,
+        runAs: targetRunAs,
+      });
+    } else if (schedulingRequest && !getWorkflowTaskRunAs(schedulingRequest)) {
+      await workflowTaskManager.forceRunIdleTasks(workflowExecution.id, {
+        spaceId: workflowExecution.spaceId,
+        fakeRequest: schedulingRequest,
+      });
+    } else {
+      await workflowTaskManager.forceRunIdleTasks(workflowExecution.id, {
+        spaceId: workflowExecution.spaceId,
+      });
+    }
   }
 
   if (shouldRefreshBeforeQueueDrain && concurrencySettings && concurrencyGroupKey) {

@@ -18,7 +18,7 @@ import {
   ExecutionStatus,
 } from '@kbn/workflows';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
-import { getExecutionTaskRunAs, getWorkflowTaskRunAs } from '../service_account_execution';
+import { getExecutionTaskRunAs } from '../service_account_execution';
 import { WorkflowTemplatingEngine } from '../templating_engine';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
@@ -269,9 +269,9 @@ export class ConcurrencyManager {
       }
 
       // Propagate cancellation to running tasks (can be done in parallel).
-      // Resolve each displaced execution's own service-account identity so a collision never
-      // schedules recovery under the incoming execution's pinned binding.
-      const callerHasRunAs = Boolean(fakeRequest && getWorkflowTaskRunAs(fakeRequest));
+      // Never forward the incoming execution's request to a displaced execution: bound
+      // executions use their own recorded service-account binding, while unbound executions
+      // wake their own existing task or schedule a credential-free cancellation-only resume.
       await Promise.all(
         executionIdsToCancel.map((id) => {
           const existing = existingById.get(id);
@@ -283,10 +283,7 @@ export class ConcurrencyManager {
             });
           }
           if (fakeRequest) {
-            return this.workflowTaskManager.forceRunIdleTasks(
-              id,
-              callerHasRunAs ? { spaceId } : { spaceId, fakeRequest }
-            );
+            return this.workflowTaskManager.forceRunIdleTasks(id, { spaceId });
           }
           return this.workflowTaskManager.forceRunIdleTasks(id);
         })

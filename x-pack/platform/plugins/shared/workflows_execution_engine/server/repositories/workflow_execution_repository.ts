@@ -798,4 +798,57 @@ export class WorkflowExecutionRepository {
 
     return { results, total, nextSearchAfter };
   }
+
+  /**
+   * Returns IDs of non-terminal direct synchronous child workflow executions of
+   * `parentWorkflowExecutionId` in `spaceId`, paginated via `search_after`.
+   */
+  public async getActiveSyncChildExecutionIdsByParent(
+    parentWorkflowExecutionId: string,
+    spaceId: string
+  ): Promise<string[]> {
+    const pageSize = 1_000;
+    const childIds: string[] = [];
+    let searchAfter: estypes.SortResults | undefined;
+
+    while (true) {
+      const response = await this.workflowExecutionsDataClient.search({
+        query: {
+          bool: {
+            filter: [
+              { term: { spaceId } },
+              { terms: { status: [...NonTerminalExecutionStatuses] } },
+              { term: { 'executionChain.executionId': parentWorkflowExecutionId } },
+              { term: { 'executionChain.invocation': 'sync' } },
+            ],
+          },
+        },
+        _source: ['id', 'context.parentWorkflowExecutionId', 'context.parentWorkflowInvocation'],
+        sort: [{ id: { order: 'asc' } }],
+        size: pageSize,
+        ...(searchAfter ? { search_after: searchAfter } : {}),
+      });
+
+      const hits = response.hits.hits;
+      for (const hit of hits) {
+        const source = hit._source as Partial<EsWorkflowExecution> | undefined;
+        const id = source?.id ?? hit._id;
+        if (
+          id &&
+          source?.context?.parentWorkflowExecutionId === parentWorkflowExecutionId &&
+          source?.context?.parentWorkflowInvocation === 'sync'
+        ) {
+          childIds.push(id);
+        }
+      }
+
+      const lastSort = hits.length > 0 ? hits[hits.length - 1]?.sort : undefined;
+      if (hits.length < pageSize || !lastSort) {
+        break;
+      }
+      searchAfter = lastSort;
+    }
+
+    return childIds;
+  }
 }

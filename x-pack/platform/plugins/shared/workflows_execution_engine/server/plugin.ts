@@ -55,6 +55,7 @@ import {
   runWorkflow,
 } from './execution_functions';
 import { completeStartFailureCleanup } from './execution_functions/complete_start_failure_cleanup';
+import { finalizeCancelledWorkflowExecution } from './execution_functions/finalize_cancelled_execution';
 import { finalizeWorkflowStartFailure } from './execution_functions/finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './execution_functions/handle_post_execution_loop';
 import { resumeWaitingWorkflowExecution } from './execution_functions/resume_waiting_workflow_execution';
@@ -299,6 +300,75 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           outcome: 'cancelled',
         });
       },
+    };
+  }
+
+  /**
+   * Handles a `workflow:resume` task claimed without a Task Manager identity.
+   * When cancellation was already requested (e.g. a taskless execution displaced by
+   * `cancel-in-progress`), finalizes `CANCELLED` directly without executing workflow steps
+   * or cloning another caller's credentials; otherwise fails with missing identity.
+   */
+  private createMissingIdentityResumeTaskRunner({
+    core,
+    cloudSetup,
+    workflowRunId,
+    spaceId,
+    setCustomTaskRunEventFields,
+  }: {
+    core: CoreSetup<WorkflowsExecutionEnginePluginStartDeps, WorkflowsExecutionEnginePluginStart>;
+    cloudSetup: ContextDependencies['cloudSetup'];
+    workflowRunId: string;
+    spaceId: string;
+    setCustomTaskRunEventFields: (fields: Record<string, unknown>) => void;
+  }) {
+    const fallbackRunner = this.createMissingIdentityTaskRunner({
+      workflowRunId,
+      spaceId,
+      setCustomTaskRunEventFields,
+    });
+    return {
+      run: async () => {
+        const { workflowExecutionRepository, stepExecutionRepository } =
+          this.createScopedRepositories();
+        const currentExecution = await workflowExecutionRepository.getWorkflowExecutionById(
+          workflowRunId,
+          spaceId
+        );
+        if (
+          currentExecution &&
+          !isTerminalStatus(currentExecution.status) &&
+          currentExecution.cancelRequested
+        ) {
+          const [, pluginsStart] = await core.getStartServices();
+          if (
+            currentExecution.status === ExecutionStatus.RUNNING &&
+            (await shouldDeferResumeWhileRunning(currentExecution, pluginsStart.taskManager))
+          ) {
+            return { runAt: new Date(Date.now() + 1000), state: {} };
+          }
+          await finalizeCancelledWorkflowExecution({
+            execution: currentExecution,
+            spaceId,
+            logger: this.logger,
+            workflowExecutionRepository,
+            stepExecutionRepository,
+            workflowTaskManager: new WorkflowTaskManager(pluginsStart.taskManager),
+            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+            meteringService: this.meteringService,
+            cloudSetup,
+          });
+          stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+            workflow_execution_id: workflowRunId,
+            workflow_id: currentExecution.workflowId,
+            space_id: spaceId,
+            outcome: 'cancelled',
+          });
+          return;
+        }
+        return fallbackRunner.run();
+      },
+      cancel: fallbackRunner.cancel,
     };
   }
 
@@ -750,7 +820,9 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         createTaskRunner: ({ taskInstance, fakeRequest, signal, setCustomTaskRunEventFields }) => {
           const { workflowRunId, spaceId } = taskInstance.params as ResumeWorkflowExecutionParams;
           if (!fakeRequest) {
-            return this.createMissingIdentityTaskRunner({
+            return this.createMissingIdentityResumeTaskRunner({
+              core,
+              cloudSetup: setupDependencies.cloudSetup,
               workflowRunId,
               spaceId,
               setCustomTaskRunEventFields,
