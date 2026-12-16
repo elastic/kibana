@@ -10,6 +10,7 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { executeEsql, generateEsql } from '@kbn/agent-builder-genai-utils';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { HUNT_HIT_NAME_MAX, HuntBehaviorResponse } from '@kbn/alertzero-common';
 import type { HuntBehaviorModels } from '../types';
 import { huntBehavior } from './hunt_behavior';
 import {
@@ -984,6 +985,127 @@ describe('huntBehavior', () => {
           detail: expect.stringContaining('at least 2 rows'),
         })
       );
+    });
+
+    describe('the rows of a match', () => {
+      const untiedExecution = {
+        executed: true,
+        row_count: 2,
+        hit: false,
+        inconclusive_reason: 'unlinked_to_report',
+      };
+      const huntMatch = () =>
+        huntBehavior(buildMockModel([t1078Candidate]), logger, executeParams, esClient);
+
+      it('records the hosts, users and rows of a match beside the same execution', async () => {
+        executeEsqlMock.mockResolvedValue(matchedRows);
+        const [behavior] = (await huntMatch()).behaviors;
+
+        expect(behavior.execution).toEqual(untiedExecution);
+        expect(behavior.unlinked_match).toEqual({
+          hosts: ['build-host', 'web-host'],
+          users: ['svc-deploy', 'alice'],
+          hits: [
+            {
+              id: 'doc-1',
+              index: 'logs-aws.cloudtrail-default',
+              host: 'build-host',
+              user: 'svc-deploy',
+              fields: {},
+            },
+            {
+              id: 'doc-2',
+              index: 'logs-aws.cloudtrail-default',
+              host: 'web-host',
+              user: 'alice',
+              fields: {},
+            },
+          ],
+        });
+        expect(behavior.affected_hosts).toBeUndefined();
+        expect(behavior.affected_users).toBeUndefined();
+        expect(behavior.hits).toBeUndefined();
+      });
+
+      it('keeps the first 10 rows of a match', async () => {
+        executeEsqlMock.mockResolvedValue({
+          ...matchedRows,
+          values: Array.from({ length: 12 }, (_, i) => [
+            `doc-${i}`,
+            'logs-aws.cloudtrail-default',
+            'build-host',
+            'svc-deploy',
+          ]),
+        });
+        const [behavior] = (await huntMatch()).behaviors;
+
+        expect(behavior.execution).toEqual({ ...untiedExecution, row_count: 12 });
+        expect(behavior.unlinked_match?.hits?.map(({ id }) => id)).toEqual(
+          Array.from({ length: 10 }, (_, i) => `doc-${i}`)
+        );
+      });
+
+      it('records the match as before when collecting its rows fails', async () => {
+        executeEsqlMock.mockResolvedValue(matchedRows);
+        const collected = await huntMatch();
+        jest.mocked(logger.warn).mockClear();
+
+        // The same rows, with a document id that throws when it is read.
+        const unreadableId = [...matchedRows.values[0]];
+        Object.defineProperty(unreadableId, 0, {
+          get: () => {
+            throw new Error('unreadable cell');
+          },
+        });
+        executeEsqlMock.mockResolvedValue({
+          ...matchedRows,
+          values: [unreadableId, matchedRows.values[1]],
+        });
+        const failed = await huntMatch();
+        const [behavior] = failed.behaviors;
+
+        expect(behavior.execution).toEqual(untiedExecution);
+        expect(behavior.unlinked_match).toBeUndefined();
+        expect(failed.has_hit).toBe(false);
+        expect(failed.incomplete).toEqual(collected.incomplete);
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('T1078.004'));
+      });
+
+      it('drops the rows of a match whose host name is over the bound, and the result still parses', async () => {
+        executeEsqlMock.mockResolvedValue({
+          ...matchedRows,
+          values: [
+            [
+              'doc-1',
+              'logs-aws.cloudtrail-default',
+              'h'.repeat(HUNT_HIT_NAME_MAX + 1),
+              'svc-deploy',
+            ],
+            ['doc-2', 'logs-aws.cloudtrail-default', 'web-host', 'alice'],
+          ],
+        });
+        const result = await huntMatch();
+        const [behavior] = result.behaviors;
+
+        expect(behavior.execution).toEqual(untiedExecution);
+        expect(behavior.unlinked_match).toBeUndefined();
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('T1078.004'));
+        expect(HuntBehaviorResponse.safeParse(result).success).toBe(true);
+      });
+
+      it('records none for a behavior with a row tied to the report', async () => {
+        executeEsqlMock.mockResolvedValue(matchedRows);
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          { ...executeParams, article_context: { indicator_hosts: ['WEB-HOST'] } },
+          esClient
+        );
+        const [behavior] = result.behaviors;
+
+        expect(behavior.execution).toEqual({ executed: true, row_count: 1, hit: true });
+        expect(behavior.unlinked_match).toBeUndefined();
+      });
     });
   });
 

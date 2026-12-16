@@ -13,6 +13,7 @@ import type {
   HuntForThreatHit,
   HuntIncompleteness,
   HuntIncompleteReason,
+  HuntUnlinkedMatch,
 } from '@kbn/alertzero-common';
 
 /** Severity level for a hunted behavior. */
@@ -111,6 +112,8 @@ export interface ValidatedBehavior {
   affected_users_truncated?: boolean;
   /** Required-index execute rows; same Discover-ref shape as Tier 1 `hits[]`. */
   hits?: HuntForThreatHit[];
+  /** The rows of an `unlinked_to_report` execution. None of them reaches the fields above. */
+  unlinked_match?: HuntUnlinkedMatch;
 }
 
 export interface HuntBehaviorResult {

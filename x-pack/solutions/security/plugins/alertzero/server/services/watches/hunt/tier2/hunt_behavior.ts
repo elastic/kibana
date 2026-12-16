@@ -23,6 +23,7 @@ import {
   HUNT_EVIDENCE_FIELDS_MAX_KEYS,
   HUNT_EVIDENCE_FIELD_VALUE_MAX,
   HUNT_HIT_NAME_MAX,
+  HuntUnlinkedMatch,
 } from '@kbn/alertzero-common';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { HuntBehaviorModels } from '../types';
@@ -67,6 +68,8 @@ const MAX_AFFECTED_ENTITIES = 20;
 const MAX_ORIGIN_NAME_LENGTH = 512;
 /** Cap Tier 2 Discover refs to match SSE `events[]` / `alerts[]` max. */
 const MAX_HITS = 50;
+/** `HuntUnlinkedMatch.hits` max. */
+const MAX_UNLINKED_MATCH_HITS = 10;
 
 /**
  * A behavior with no execution result. `reason` is omitted only where nothing went
@@ -395,6 +398,80 @@ const onIndicatorAssetFilter = ({
   };
 };
 
+/** Discover refs for the first `max` rows that carry a document id and index. */
+const hitRefsOf = (
+  rows: unknown[][],
+  { columns, idCol, indexCol, tsCol, hostCol, userCol }: RowView,
+  max: number
+): HuntForThreatHit[] => {
+  const hits: HuntForThreatHit[] = [];
+  if (idCol < 0 || indexCol < 0) return hits;
+  for (const row of rows) {
+    if (hits.length >= max) break;
+    const id = row[idCol];
+    const index = row[indexCol];
+    if (typeof id !== 'string' || id.length === 0) continue;
+    if (typeof index !== 'string' || index.length === 0) continue;
+    const timestamp = tsCol >= 0 ? row[tsCol] : undefined;
+    // The wire schema caps both names; a longer computed value would fail the envelope.
+    const hostRaw =
+      hostCol >= 0 ? cellAsString(row[hostCol])?.slice(0, HUNT_HIT_NAME_MAX) : undefined;
+    const userRaw =
+      userCol >= 0 ? cellAsString(row[userCol])?.slice(0, HUNT_HIT_NAME_MAX) : undefined;
+    const fields = evidenceFieldsFromRow(row, columns);
+    hits.push({
+      id,
+      index,
+      ...(typeof timestamp === 'string' && timestamp.length > 0 ? { timestamp } : {}),
+      ...(hostRaw && hostRaw.length > 0 ? { host: hostRaw } : {}),
+      ...(userRaw && userRaw.length > 0 ? { user: userRaw } : {}),
+      fields,
+    });
+  }
+  return hits;
+};
+
+/**
+ * The hosts, users and first rows of a match. The stored result is validated whole, so a value
+ * outside the bounds a finding stores, or a failure collecting them, drops them with a warning
+ * and leaves the match as its `execution` records it.
+ */
+const unlinkedMatchOf = (
+  view: RowView,
+  techniqueId: string,
+  logger: Logger
+): HuntUnlinkedMatch | undefined => {
+  try {
+    const { requiredRows, hostCol, userCol } = view;
+    const namesIn = (column: number): string[] =>
+      column >= 0
+        ? uniqueTrimmed(
+            requiredRows.map((row) => row[column]),
+            MAX_AFFECTED_ENTITIES
+          ).items
+        : [];
+    const hosts = namesIn(hostCol);
+    const users = namesIn(userCol);
+    const hits = hitRefsOf(requiredRows, view, MAX_UNLINKED_MATCH_HITS);
+    const parsed = HuntUnlinkedMatch.safeParse({
+      ...(hosts.length > 0 ? { hosts } : {}),
+      ...(users.length > 0 ? { users } : {}),
+      ...(hits.length > 0 ? { hits } : {}),
+    });
+    if (parsed.success) return parsed.data;
+    logger.warn(
+      `[hunt:esql] the rows matched for ${techniqueId} fall outside the bounds a finding stores, ` +
+        `so the match is recorded without them. ${parsed.error.message.slice(0, 300)}`
+    );
+  } catch (err) {
+    logger.warn(
+      `[hunt:esql] collecting the rows matched for ${techniqueId} failed, so the match is ` +
+        `recorded without them. ${((err as Error).message ?? '').slice(0, 300)}`
+    );
+  }
+  return undefined;
+};
+
 const executeValidatedEsql = async ({
   esClient,
   logger,
@@ -425,6 +502,7 @@ const executeValidatedEsql = async ({
   affected_hosts_truncated?: boolean;
   affected_users_truncated?: boolean;
   hits?: HuntForThreatHit[];
+  unlinked_match?: HuntUnlinkedMatch;
 }> => {
   const matchesRequired = buildMatchesRequired(allowedIndices);
 
@@ -501,6 +579,7 @@ const executeValidatedEsql = async ({
           `required-index row(s), none tied to the report (no extracted IOC in the query, no ` +
           `host or user IOC Hunt matched). Treating as hit: false.`
       );
+      const unlinkedMatch = unlinkedMatchOf(asWritten, techniqueId, logger);
       return {
         execution: {
           executed: true,
@@ -509,11 +588,12 @@ const executeValidatedEsql = async ({
           inconclusive_reason: 'unlinked_to_report',
           ...(asWritten.values.length >= rowCap ? { row_limit_reached: true } : {}),
         },
+        ...(unlinkedMatch ? { unlinked_match: unlinkedMatch } : {}),
       };
     }
 
     const {
-      view: { columns, values, indexCol, idCol, hostCol, userCol, tsCol },
+      view: { values, indexCol, hostCol, userCol },
       rows: linkedRows,
     } = linked;
     const saturated = values.length >= rowCap;
@@ -541,31 +621,7 @@ const executeValidatedEsql = async ({
     // confirm required-index rows — while losing the ids the refs are built from. The
     // hit stands, since rows really did match; what it cannot do is show its work, so
     // downstream event attachment needs to hear that rather than render nothing.
-    const hits: HuntForThreatHit[] = [];
-    if (idCol >= 0 && indexCol >= 0) {
-      for (const row of linkedRows) {
-        if (hits.length >= MAX_HITS) break;
-        const id = row[idCol];
-        const index = row[indexCol];
-        if (typeof id !== 'string' || id.length === 0) continue;
-        if (typeof index !== 'string' || index.length === 0) continue;
-        const timestamp = tsCol >= 0 ? row[tsCol] : undefined;
-        // The wire schema caps both names; a longer computed value would fail the envelope.
-        const hostRaw =
-          hostCol >= 0 ? cellAsString(row[hostCol])?.slice(0, HUNT_HIT_NAME_MAX) : undefined;
-        const userRaw =
-          userCol >= 0 ? cellAsString(row[userCol])?.slice(0, HUNT_HIT_NAME_MAX) : undefined;
-        const fields = evidenceFieldsFromRow(row, columns);
-        hits.push({
-          id,
-          index,
-          ...(typeof timestamp === 'string' && timestamp.length > 0 ? { timestamp } : {}),
-          ...(hostRaw && hostRaw.length > 0 ? { host: hostRaw } : {}),
-          ...(userRaw && userRaw.length > 0 ? { user: userRaw } : {}),
-          fields,
-        });
-      }
-    }
+    const hits = hitRefsOf(linkedRows, linked.view, MAX_HITS);
 
     const refsUnavailable = linkedRows.length > 0 && hits.length === 0;
     if (refsUnavailable) {
@@ -1390,6 +1446,7 @@ export const huntBehavior = async (
       if (executed.affected_hosts_truncated) behavior.affected_hosts_truncated = true;
       if (executed.affected_users_truncated) behavior.affected_users_truncated = true;
       if (executed.hits) behavior.hits = executed.hits;
+      if (executed.unlinked_match) behavior.unlinked_match = executed.unlinked_match;
       return published;
     };
 
