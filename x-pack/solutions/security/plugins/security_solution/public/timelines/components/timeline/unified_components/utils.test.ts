@@ -82,7 +82,7 @@ describe('utils', () => {
           },
         ],
         dataView: new DataView({
-          spec: mockDataViewSpec,
+          spec: mockSourcererScope.sourcererDataView,
           fieldFormats: fieldFormatsMock,
         }),
       });
