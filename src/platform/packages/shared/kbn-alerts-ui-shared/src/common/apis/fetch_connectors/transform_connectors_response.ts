@@ -31,6 +31,7 @@ const transformConnector: RewriteRequestCase<
   auth_mode: authMode,
   is_inbound_events_enabled: isInboundEventsEnabled,
   spec_version: specVersion,
+  is_outbound_actions_enabled: isOutboundActionsEnabled,
   ...res
 }) => ({
   actionTypeId,
@@ -43,5 +44,6 @@ const transformConnector: RewriteRequestCase<
   ...(authMode !== undefined ? { authMode } : {}),
   ...(isInboundEventsEnabled !== undefined ? { isInboundEventsEnabled } : {}),
   ...(specVersion !== undefined ? { specVersion } : {}),
+  ...(isOutboundActionsEnabled !== undefined ? { isOutboundActionsEnabled } : {}),
   ...res,
 });

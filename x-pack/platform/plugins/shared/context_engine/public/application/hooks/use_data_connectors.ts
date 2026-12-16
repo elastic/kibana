@@ -37,14 +37,6 @@ export interface UseDataConnectorsResult {
 }
 
 /**
- * A connector with outbound actions off cannot run, so it is not a data source. The field is
- * read with an `in` check because the connector response type does not include it yet. The API
- * change that returns it should add it to that type, and this check can then read it directly.
- */
-const isOutboundActionsOff = (connector: object): boolean =>
-  'is_outbound_actions_enabled' in connector && connector.is_outbound_actions_enabled === false;
-
-/**
  * Lists the connectors whose type declares the `contextEngine` feature id and that can run actions.
  */
 export const useDataConnectors = ({
@@ -106,11 +98,12 @@ export const useDataConnectors = ({
     [typeNameById]
   );
 
-  // The options a user can pick from. A connector with outbound off is left out.
+  // The options a user can pick from. A connector with outbound actions off cannot run, so it is
+  // not a data source and is left out.
   const connectors = useMemo<DataConnector[]>(
     () =>
       dataConnectorResponses
-        .filter((connector) => !isOutboundActionsOff(connector))
+        .filter((connector) => connector.is_outbound_actions_enabled !== false)
         .map(toDataConnector),
     [dataConnectorResponses, toDataConnector]
   );

@@ -254,10 +254,19 @@ function createConnectorFormDeserializer() {
     const config = apiData?.config as Record<string, unknown> | undefined;
     const secrets = apiData?.secrets as Record<string, unknown> | undefined;
 
+    // An outbound-off connector stores `selectedActions: []`. The form reads that to mean no selection,
+    // because the selection field rejects an empty list while Run actions is on.
+    const normalizedConfig =
+      config && Array.isArray(config.selectedActions) && config.selectedActions.length === 0
+        ? { ...config, selectedActions: null }
+        : config;
+    const normalized =
+      normalizedConfig === config ? apiData : { ...apiData, config: normalizedConfig };
+
     if (!config?.authType || secrets?.authType) {
-      return apiData;
+      return normalized;
     }
 
-    return { ...apiData, secrets: { ...(secrets ?? {}), authType: config.authType } };
+    return { ...normalized, secrets: { ...(secrets ?? {}), authType: config.authType } };
   };
 }

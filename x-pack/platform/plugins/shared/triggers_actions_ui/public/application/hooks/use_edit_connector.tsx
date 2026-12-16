@@ -13,7 +13,12 @@ import { useKibana } from '../../common/lib/kibana';
 
 type UpdateConnectorSchema = Pick<
   ActionConnectorWithoutId,
-  'name' | 'config' | 'secrets' | 'isInboundEventsEnabled' | 'specVersion'
+  | 'name'
+  | 'config'
+  | 'secrets'
+  | 'isInboundEventsEnabled'
+  | 'isOutboundActionsEnabled'
+  | 'specVersion'
 > & {
   id: string;
 };

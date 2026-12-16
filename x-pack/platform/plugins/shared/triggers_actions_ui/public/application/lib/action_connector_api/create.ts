@@ -16,15 +16,24 @@ import type {
 const rewriteBodyRequest: RewriteResponseCase<
   Pick<
     ActionConnectorWithoutId,
-    'actionTypeId' | 'name' | 'config' | 'secrets' | 'isInboundEventsEnabled' | 'specVersion'
+    | 'actionTypeId'
+    | 'name'
+    | 'config'
+    | 'secrets'
+    | 'isInboundEventsEnabled'
+    | 'isOutboundActionsEnabled'
+    | 'specVersion'
   >
-> = ({ actionTypeId, isInboundEventsEnabled, specVersion, ...res }) => ({
+> = ({ actionTypeId, isInboundEventsEnabled, isOutboundActionsEnabled, specVersion, ...res }) => ({
   ...res,
   connector_type_id: actionTypeId,
   ...(isInboundEventsEnabled !== undefined
     ? { is_inbound_events_enabled: isInboundEventsEnabled }
     : {}),
   ...(specVersion !== undefined ? { spec_version: specVersion } : {}),
+  ...(isOutboundActionsEnabled !== undefined
+    ? { is_outbound_actions_enabled: isOutboundActionsEnabled }
+    : {}),
 });
 
 const rewriteBodyRes: RewriteRequestCase<
@@ -39,6 +48,7 @@ const rewriteBodyRes: RewriteRequestCase<
   auth_mode: authMode,
   spec_version: specVersion,
   is_inbound_events_enabled: isInboundEventsEnabled,
+  is_outbound_actions_enabled: isOutboundActionsEnabled,
   ...res
 }) => ({
   ...res,
@@ -51,6 +61,7 @@ const rewriteBodyRes: RewriteRequestCase<
   ...(authMode !== undefined ? { authMode } : {}),
   ...(isInboundEventsEnabled !== undefined ? { isInboundEventsEnabled } : {}),
   ...(specVersion !== undefined ? { specVersion } : {}),
+  ...(isOutboundActionsEnabled !== undefined ? { isOutboundActionsEnabled } : {}),
 });
 
 export async function createActionConnector({
@@ -61,7 +72,13 @@ export async function createActionConnector({
   http: HttpSetup;
   connector: Pick<
     ActionConnectorWithoutId,
-    'actionTypeId' | 'name' | 'config' | 'secrets' | 'isInboundEventsEnabled' | 'specVersion'
+    | 'actionTypeId'
+    | 'name'
+    | 'config'
+    | 'secrets'
+    | 'isInboundEventsEnabled'
+    | 'isOutboundActionsEnabled'
+    | 'specVersion'
   >;
   id?: string;
 }): Promise<ActionConnector> {
