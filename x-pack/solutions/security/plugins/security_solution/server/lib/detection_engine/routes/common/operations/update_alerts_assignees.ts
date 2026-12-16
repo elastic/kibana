@@ -22,18 +22,32 @@ import {
   type AuditAlertUpdateTarget,
 } from './audit_alert_updates';
 
-type UpdateAlertsAssigneesArgs = {
-  context: SecuritySolutionRequestHandlerContext;
-  index: Indices;
-  assignees: SetAlertAssigneesRequestBody['assignees'];
-} & (
+/** The alerts that a request changes: a list of ids, or a query with its options. */
+export type AlertsAssigneesSelector =
   | { ids: string[] }
   | {
       query: QueryDslQueryContainer;
       conflicts?: 'abort' | 'proceed';
       runtimeMappings?: MappingRuntimeFields;
-    }
-);
+    };
+
+type UpdateAlertsAssigneesArgs = {
+  context: SecuritySolutionRequestHandlerContext;
+  index: Indices;
+  assignees: SetAlertAssigneesRequestBody['assignees'];
+} & AlertsAssigneesSelector;
+
+// `_update_by_query` accepts `runtime_mappings`. The JavaScript client has no type for the
+// field. This type adds it, so the code does not suppress a type error.
+type UpdateByQueryRequestWithRuntimeMappings = UpdateByQueryRequest & {
+  runtime_mappings?: MappingRuntimeFields;
+};
+
+interface SelectorRequestParts {
+  target: AuditAlertUpdateTarget;
+  filter: QueryDslQueryContainer;
+  queryOptions: Pick<UpdateByQueryRequestWithRuntimeMappings, 'conflicts' | 'runtime_mappings'>;
+}
 
 /**
  * Adds/removes assignees on the alerts matching the provided `ids` or `query` within `index`.
@@ -43,23 +57,27 @@ export const updateAlertsAssignees = async (args: UpdateAlertsAssigneesArgs) => 
   const { context, index, assignees } = args;
   const esClient = (await context.core).elasticsearch.client.asCurrentUser;
   const auditLogger = (await context.securitySolution).getAuditLogger();
-  const target: AuditAlertUpdateTarget =
-    'ids' in args ? { ids: args.ids } : { query: args.query, operation: 'assignees' };
-  const filter = 'ids' in args ? { terms: { _id: args.ids } } : args.query;
+  const { target, filter, queryOptions }: SelectorRequestParts =
+    'ids' in args
+      ? { target: { ids: args.ids }, filter: { terms: { _id: args.ids } }, queryOptions: {} }
+      : {
+          target: { query: args.query, operation: 'assignees' },
+          filter: args.query,
+          queryOptions: {
+            conflicts: args.conflicts ?? 'proceed',
+            ...(args.runtimeMappings ? { runtime_mappings: args.runtimeMappings } : {}),
+          },
+        };
 
   auditAlertUpdateIntent(auditLogger, target);
 
-  const runtimeMappings = 'query' in args ? args.runtimeMappings : undefined;
-  // `_update_by_query` accepts `runtime_mappings`. The JavaScript client has no type for the
-  // field. This type adds it, so the code does not suppress a type error.
-  const request: UpdateByQueryRequest & { runtime_mappings?: MappingRuntimeFields } = {
+  const request: UpdateByQueryRequestWithRuntimeMappings = {
     index,
     refresh: true,
     script: getUpdateAlertAssigneesScript(assignees),
     query: { bool: { filter } },
     ignore_unavailable: true,
-    ...('query' in args ? { conflicts: args.conflicts ?? 'proceed' } : {}),
-    ...(runtimeMappings ? { runtime_mappings: runtimeMappings } : {}),
+    ...queryOptions,
   };
 
   try {
