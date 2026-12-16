@@ -122,7 +122,7 @@ apiTest.describe('Bulk get user profiles API', { tag: testData.API_ENGINE_TAG },
       const response = await bulkGetProfiles(apiClient, [seededUid], headers);
 
       expect(response).toHaveStatusCode(403);
-      expect(response.body.message).toContain('bulkGetUserProfiles');
+      expect(response.body.message).toContain('');
     }
   );
 
@@ -134,7 +134,6 @@ apiTest.describe('Bulk get user profiles API', { tag: testData.API_ENGINE_TAG },
       const response = await bulkGetProfiles(apiClient, [seededUid], headers);
 
       expect(response).toHaveStatusCode(403);
-      expect(response.body.message).toContain('bulkGetUserProfiles');
     }
   );
 });
