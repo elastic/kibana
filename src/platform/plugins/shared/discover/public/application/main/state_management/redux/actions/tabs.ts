@@ -40,12 +40,13 @@ import {
   NEW_TAB_ID,
   PROFILE_STATE_URL_KEY,
 } from '../../../../../../common/constants';
-import { createInternalStateAsyncThunk, createTabItem } from '../utils';
+import { createInternalStateAsyncThunk } from '../utils';
 import {
   forgetDiscoverSession,
   rememberDiscoverSession,
 } from '../../../../../services/discover_recently_accessed_service';
 import { setBreadcrumbs } from '../../../../../utils/breadcrumbs';
+import { createTabItem } from '../../../../../utils/create_tab_item';
 import { DEFAULT_TAB_STATE } from '../constants';
 import type { DiscoverAppLocatorParams } from '../../../../../../common';
 import { parseAppLocatorParams } from '../../../../../../common/app_locator_get_location';

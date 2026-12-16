@@ -233,7 +233,7 @@ describe('DiscoverSessionSaveModalContainer', () => {
 
       expect(modalProps).toEqual({
         description: 'description',
-        hasLibraryItemWithTitle: expect.any(Function),
+        hasLibraryItemWithTitle: services.discoverSessionService.hasLibraryItemWithTitle,
         hideDashboardOptions: true,
         initialTags: [],
         initialTimeRestore: false,

@@ -101,9 +101,8 @@ export const serializeState = ({
   savedObjectId?: string;
   selectedTabId?: string;
 }): DiscoverSessionEmbeddableState => {
-  const { tab, inlineDataViewId } = panelTab;
-
   if (savedObjectId) {
+    const { tab } = panelTab;
     const sessionTab = runtimeState.tabs?.find(({ id }) => id === selectedTabId)?.tab;
 
     return {
@@ -120,11 +119,6 @@ export const serializeState = ({
     };
   }
 
-  // Unlinking a linked panel turns the session tab it shows into the by-value tab
-  if (!tab) {
-    throw new Error('The selected tab of this panel no longer exists');
-  }
-
   const { title, description, ...titleOptions } = serializeTitles() ?? {};
 
   return {
@@ -134,6 +128,6 @@ export const serializeState = ({
     title: title ?? runtimeState.savedObjectTitle,
     description: description ?? runtimeState.savedObjectDescription,
     ...titleOptions,
-    tabs: [toByValuePanelTab(tab, inlineDataViewId)],
+    tabs: [toByValuePanelTab(panelTab)],
   };
 };

@@ -119,7 +119,6 @@ export {
 export {
   type TabActionInjector,
   createTabActionInjector,
-  createTabItem,
   getSerializedSearchSourceDataViewDetails,
   parseControlGroupJson,
   extractEsqlVariables,

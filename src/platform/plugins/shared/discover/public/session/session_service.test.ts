@@ -83,6 +83,33 @@ const session: SaveDiscoverSessionParams = {
   tabs: [runtimeTab],
 };
 describe('Discover session service', () => {
+  it('matches an exact library title ignoring case', async () => {
+    const apiClient = createApiClient();
+    const discoverSessionService = createDiscoverSessionService({ apiClient });
+    apiClient.search.mockResolvedValue({
+      data: [{ id: 'one', data: { title: 'LOGS' }, meta: { managed: false } }],
+      meta: { page: 1, per_page: 20, total: 1 },
+    });
+
+    await expect(discoverSessionService.hasLibraryItemWithTitle('Logs')).resolves.toBe(true);
+    expect(apiClient.search).toHaveBeenCalledWith({ query: '"Logs"' });
+  });
+
+  it('checks only the first page and ignores partial titles and description matches', async () => {
+    const apiClient = createApiClient();
+    const discoverSessionService = createDiscoverSessionService({ apiClient });
+    apiClient.search.mockResolvedValue({
+      data: [
+        { id: 'one', data: { title: 'Logs overview' }, meta: { managed: false } },
+        { id: 'two', data: { title: 'Events', description: 'Logs' }, meta: { managed: false } },
+      ],
+      meta: { page: 1, per_page: 2, total: 3 },
+    });
+
+    await expect(discoverSessionService.hasLibraryItemWithTitle('Logs')).resolves.toBe(false);
+    expect(apiClient.search).toHaveBeenCalledTimes(1);
+  });
+
   it('loads through REST with resolution metadata and warnings', async () => {
     const apiClient = createApiClient();
     const discoverSessionService = createDiscoverSessionService({ apiClient });

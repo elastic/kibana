@@ -221,7 +221,7 @@ export const DiscoverSessionSaveModalContainer = ({
   return (
     <DiscoverSessionSaveDashboardModal
       description={persistedDiscoverSession?.description}
-      hasLibraryItemWithTitle={services.savedSearch.hasLibraryItemWithTitle}
+      hasLibraryItemWithTitle={services.discoverSessionService.hasLibraryItemWithTitle}
       hideDashboardOptions={!showDashboardOptions}
       initialTags={persistedDiscoverSession?.tags ?? []}
       initialTimeRestore={initialTimeRestore}

@@ -24,6 +24,7 @@ import type { DiscoverSessionInternalData } from '../../../server/api/internal_s
 import {
   fromSessionApiTab,
   getTableSettingsOverrides,
+  toSessionApiTab,
   toTabInitState,
   withDataView,
   withFilters,
@@ -100,6 +101,44 @@ describe('fromSessionApiTab', () => {
       sort: [],
     });
   });
+});
+
+describe('toSessionApiTab', () => {
+  const identity = { id: 'tab-1', label: 'Tab 1' };
+  const metricsTab: DiscoverSessionApiEmbeddableTab = {
+    type: DiscoverTabType.Metrics,
+    data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'TS metrics-*' },
+    sort: [],
+    dimensions: ['host.name'],
+    search_term: 'cpu',
+    counter_aggregation: 'max',
+    gauge_aggregation: 'avg',
+    histogram_percentile: 'p99',
+  };
+
+  it('restores the inline Data View ID when saving to the library', () => {
+    const tab: DiscoverSessionApiEmbeddableTab = {
+      ...classicTab,
+      data_source: { type: AS_CODE_DATA_VIEW_SPEC_TYPE, index_pattern: 'logs-*' },
+    };
+
+    expect(
+      toSessionApiTab({ tab, inlineDataViewId: INLINE_DATA_VIEW_ID }, identity).data_source
+    ).toEqual({
+      ...tab.data_source,
+      id: INLINE_DATA_VIEW_ID,
+    });
+  });
+
+  it.each([esqlTab, metricsTab])(
+    'omits only the panel sample size from a $type ES|QL tab',
+    (tab) => {
+      expect(toSessionApiTab({ tab: { ...tab, sample_size: 200 } }, identity)).toEqual({
+        ...tab,
+        ...identity,
+      });
+    }
+  );
 });
 
 describe('getTableSettingsOverrides', () => {

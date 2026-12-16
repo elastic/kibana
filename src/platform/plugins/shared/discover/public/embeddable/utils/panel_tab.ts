@@ -28,7 +28,11 @@ import {
 } from '@kbn/presentation-publishing';
 import type { DiscoverSessionInternalData } from '../../../server/api/internal_schema';
 import { fromStoredTableSettings } from '../../../common/embeddable/transform_utils';
-import { getInlineDataView } from '../../../common/session/inline_data_view';
+import type { EsqlTab } from '../../../common/embeddable/types';
+import {
+  getInlineDataView,
+  restoreInlineDataViewId,
+} from '../../../common/session/inline_data_view';
 import {
   fromStoredQueryField,
   toStoredSearchSource,
@@ -39,6 +43,7 @@ import {
 import { omitInlineDataViewIdFromFilters } from '../../../common/session/session_tab_mapping';
 import { toStoredTabTypeState } from '../../../common/session/tab_type_state';
 import { isDiscoverSessionEsqlTab } from '../../../common/session/type_guards';
+import type { DiscoverSessionClientRequestTab } from '../../session/api_client';
 import type {
   SearchEmbeddablePanelTab,
   SearchEmbeddableSessionTab,
@@ -67,10 +72,13 @@ const [classicTabSchema, esqlTabSchema, metricsTabSchema] =
   discoverSessionApiEmbeddableByValueConfigSchema.shape.tabs.element.options;
 
 // Keys come from the panel tab schemas, so session-only fields never reach a panel tab.
-// Like the session API, an ES|QL tab has no sample size, so a panel keeps only its own one.
 const CLASSIC_TAB_KEYS = classicTabSchema.keyof().options;
+// ES|QL and Metrics only support sample_size on the panel.
 const ESQL_TAB_KEYS = esqlTabSchema.omit({ sample_size: true }).keyof().options;
 const METRICS_TAB_KEYS = metricsTabSchema.omit({ sample_size: true }).keyof().options;
+
+const pickEsqlTabFields = (tab: EsqlTab) =>
+  tab.type === DiscoverTabType.Metrics ? pick(tab, METRICS_TAB_KEYS) : pick(tab, ESQL_TAB_KEYS);
 
 /** Reads a session tab returned by the HTTP API as a linked panel shows it. */
 export const fromSessionApiTab = (
@@ -79,14 +87,7 @@ export const fromSessionApiTab = (
   const { id, label } = sessionTab;
 
   if (isDiscoverSessionEsqlTab(sessionTab)) {
-    return {
-      id,
-      label,
-      tab:
-        sessionTab.type === DiscoverTabType.Metrics
-          ? pick(sessionTab, METRICS_TAB_KEYS)
-          : pick(sessionTab, ESQL_TAB_KEYS),
-    };
+    return { id, label, tab: pickEsqlTabFields(sessionTab) };
   }
 
   const tab = pick(sessionTab, CLASSIC_TAB_KEYS);
@@ -186,14 +187,43 @@ export const withDataView = (
   return { tab: nextTab, inlineDataViewId };
 };
 
+const requirePanelTab = ({ tab, inlineDataViewId }: SearchEmbeddablePanelTab) => {
+  if (!tab) {
+    throw new Error('The selected tab of this panel no longer exists');
+  }
+
+  return { tab, inlineDataViewId };
+};
+
+/** Converts the panel tab to a session tab, restoring its inline Data View ID. */
+export const toSessionApiTab = (
+  panelTab: SearchEmbeddablePanelTab,
+  { id, label }: Pick<DiscoverSessionClientRequestTab, 'id' | 'label'>
+): DiscoverSessionClientRequestTab => {
+  const { tab, inlineDataViewId } = requirePanelTab(panelTab);
+
+  if (isDiscoverSessionEsqlTab(tab)) {
+    return { id, label, ...pickEsqlTabFields(tab) };
+  }
+
+  return {
+    id,
+    label,
+    ...tab,
+    data_source: restoreInlineDataViewId(tab.data_source, inlineDataViewId),
+  };
+};
+
 /** Converts a session tab to a by-value tab, dropping filter references to its inline Data View. */
 export const toByValuePanelTab = (
-  tab: DiscoverSessionApiEmbeddableTab,
-  inlineDataViewId?: string
-): DiscoverSessionApiEmbeddableTab =>
-  inlineDataViewId && !isDiscoverSessionEsqlTab(tab)
+  panelTab: SearchEmbeddablePanelTab
+): DiscoverSessionApiEmbeddableTab => {
+  const { tab, inlineDataViewId } = requirePanelTab(panelTab);
+
+  return inlineDataViewId && !isDiscoverSessionEsqlTab(tab)
     ? { ...tab, filters: omitInlineDataViewIdFromFilters(tab.filters, inlineDataViewId) }
     : tab;
+};
 
 /** Applies a linked panel's overrides to its session tab, where empty column settings keep widths. */
 export const applyTableSettingOverrides = <Tab extends TableSettings>(

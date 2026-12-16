@@ -48,8 +48,10 @@ import { initializeFetch, isEsqlMode } from './initialize_fetch';
 import { initializeInlineEditingApi } from './initialize_inline_editing_api';
 import { initializeSearchEmbeddableApi } from './initialize_search_embeddable_api';
 import type { SearchEmbeddableApi, SearchEmbeddablePanelApiState } from './types';
+import { toSessionApiTab } from './utils/panel_tab';
 import { deserializeState, serializeState } from './utils/serialization_utils';
 import { createInMemoryContextAwarenessToolkit } from '../context_awareness';
+import { createTabItem } from '../utils/create_tab_item';
 import { ScopedServicesProvider } from '../components/scoped_services_provider';
 import { isFieldStatsMode } from './utils/is_field_stats_mode';
 import { isTabDeleted } from './utils/is_tab_deleted';
@@ -64,7 +66,8 @@ export const getSearchEmbeddableFactory = ({
   };
   discoverServices: DiscoverServices;
 }) => {
-  const { save, hasLibraryItemWithTitle } = discoverServices.savedSearch;
+  const { discoverSessionClient } = discoverServices;
+  const { hasLibraryItemWithTitle } = discoverServices.discoverSessionService;
 
   const savedSearchEmbeddableFactory: EmbeddablePublicDefinition<
     SearchEmbeddablePanelApiState,
@@ -280,14 +283,14 @@ export const getSearchEmbeddableFactory = ({
           ),
         saveToLibrary: async (title: string) => {
           const description = titleManager.api.description$.getValue();
-          const savedObjectId = await save({
-            ...api.savedSearch$.getValue(),
+          const { id } = await discoverSessionClient.create({
             title,
-            ...(description && { description }),
+            description,
+            tabs: [toSessionApiTab(searchEmbeddable.getTab(), createTabItem())],
           });
           defaultTitle$.next(title);
           defaultDescription$.next(description);
-          return savedObjectId!;
+          return id;
         },
         hasLibraryItemWithTitle,
         getSerializedStateByValue: () => serialize(undefined),

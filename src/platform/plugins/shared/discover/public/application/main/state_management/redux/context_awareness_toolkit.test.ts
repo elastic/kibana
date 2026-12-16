@@ -15,7 +15,8 @@ import { getDiscoverInternalStateMock } from '../../../../__mocks__/discover_sta
 import { createDiscoverServicesMock } from '../../../../__mocks__/services';
 import { getPersistedTabMock } from './__mocks__/internal_state.mocks';
 import { createContextAwarenessToolkit } from './context_awareness_toolkit';
-import { createTabItem, internalStateActions, selectAllTabs, selectTab, type TabState } from '.';
+import { createTabItem } from '../../../../utils/create_tab_item';
+import { internalStateActions, selectAllTabs, selectTab, type TabState } from '.';
 import { TEST_PROFILE_STATE_DEF } from '../../../../context_awareness/__mocks__/profile_state';
 
 describe('createContextAwarenessToolkit', () => {

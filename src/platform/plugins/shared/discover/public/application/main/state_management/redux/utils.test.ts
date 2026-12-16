@@ -8,67 +8,16 @@
  */
 
 import {
-  createTabItem,
   extractEsqlVariables,
   getSerializedSearchSourceDataViewDetails,
   parseControlGroupJson,
 } from './utils';
-import { type TabState } from './types';
-import { getTabStateMock } from './__mocks__/internal_state.mocks';
 import { ESQLVariableType, EsqlControlType } from '@kbn/esql-types';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
 import type { ControlPanelState, ControlPanelsState } from '@kbn/control-group-renderer';
 import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import type { DataViewListItem, DataViewSpec } from '@kbn/data-views-plugin/public';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
-
-const createMockTabState = (id: string, label: string): TabState => getTabStateMock({ id, label });
-
-describe('createTabItem', () => {
-  it('should create a tab with default label when no tabs exist', () => {
-    const result = createTabItem([]);
-    expect(result.label).toBe('Untitled');
-  });
-
-  it('should create a tab with default label when no tabs with default label exist', () => {
-    const tabs = [
-      createMockTabState('tab1', 'Custom Label'),
-      createMockTabState('tab2', 'Another Tab'),
-    ];
-
-    const result = createTabItem(tabs);
-    expect(result.label).toBe('Untitled');
-  });
-
-  it('should create a tab with number 2 when one default tab exists', () => {
-    const tabs = [createMockTabState('tab1', 'Untitled')];
-
-    const result = createTabItem(tabs);
-    expect(result.label).toBe('Untitled 2');
-  });
-
-  it('should create a tab with incremented number when multiple default tabs exist', () => {
-    const tabs = [
-      createMockTabState('tab1', 'Untitled'),
-      createMockTabState('tab2', 'Untitled 2'),
-      createMockTabState('tab3', 'Untitled 5'),
-    ];
-
-    const result = createTabItem(tabs);
-    expect(result.label).toBe('Untitled 6');
-  });
-
-  it('should ignore non-matching tab labels', () => {
-    const tabs = [
-      createMockTabState('tab1', 'Untitled'),
-      createMockTabState('tab2', 'Almost Untitled 2'), // This shouldn't match
-      createMockTabState('tab3', 'UntitledX'), // This shouldn't match
-    ];
-
-    const result = createTabItem(tabs);
-    expect(result.label).toBe('Untitled 2');
-  });
-});
 
 describe('getSerializedSearchSourceDataViewDetails', () => {
   it('should return undefined when serializedSearchSource has no index', () => {

@@ -21,7 +21,6 @@ import {
   toDiscoverSessionApiData,
 } from './session_conversions';
 
-// Coordinates session loading, saving, and deletion through the HTTP API.
 // Loads convert the API response and return its warnings without showing UI.
 // Internal routes preserve inline Data View IDs; tab restoration fills any missing IDs.
 // Saves convert the session into a create or upsert request, then keep the submitted tabs
@@ -34,6 +33,7 @@ interface DiscoverSessionLoadResult {
 
 export interface DiscoverSessionService {
   get: (id: string) => Promise<DiscoverSessionLoadResult>;
+  hasLibraryItemWithTitle: (title: string) => Promise<boolean>;
   save: (
     session: SaveDiscoverSessionParams,
     options: SaveDiscoverSessionOptions
@@ -41,7 +41,7 @@ export interface DiscoverSessionService {
   delete: (id: string) => Promise<void>;
 }
 
-/** Loads, saves, and deletes Discover sessions through the HTTP API. */
+/** Converts Discover sessions to and from the HTTP API and checks for duplicate library titles. */
 export const createDiscoverSessionService = ({
   apiClient,
 }: {
@@ -54,6 +54,14 @@ export const createDiscoverSessionService = ({
         session: fromDiscoverSessionApiResponse(response, response.resolve),
         warnings: response.warnings ?? [],
       };
+    },
+    hasLibraryItemWithTitle: async (title) => {
+      const phrase = JSON.stringify(title);
+      const normalizedTitle = title.toLowerCase();
+      // Check only the most relevant results so the duplicate warning takes one request.
+      const { data: sessions } = await apiClient.search({ query: phrase });
+
+      return sessions.some(({ data }) => data.title.toLowerCase() === normalizedTitle);
     },
     save: async (session, options) => {
       const data = toDiscoverSessionApiData(session);

@@ -11,6 +11,7 @@ import { omit, pick } from 'lodash';
 import deepEqual from 'react-fast-compare';
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, combineLatest, map, skip, Subject } from 'rxjs';
+import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
 import type { Adapters } from '@kbn/inspector-plugin/common';
 import type { ISearchSource, SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import type { DataView } from '@kbn/data-views-plugin/common';
@@ -122,22 +123,19 @@ const initializeSearchSource = async (
   return { searchSource, dataView, esqlSource: undefined };
 };
 
-const initializedSavedSearch = (
-  stateManager: SearchEmbeddableStateManager,
-  searchSource: ISearchSource,
-  discoverServices: DiscoverServices,
-  tabTypeState: SavedSearch['tabTypeState']
-): SavedSearch => {
-  return {
-    ...Object.keys(stateManager).reduce((prev, key) => {
-      return {
-        ...prev,
-        [key]: stateManager[key as keyof SearchEmbeddableStateManager].getValue(),
-      };
-    }, discoverServices.savedSearch.getNew()),
-    searchSource,
-    tabTypeState,
-  };
+// A by-value tab has no inline ID. Keep the one assigned on load so filters can reference it.
+const withGeneratedDataViewId = (
+  panelTab: SearchEmbeddablePanelTab,
+  dataView: DataView | undefined
+): SearchEmbeddablePanelTab => {
+  const { tab, inlineDataViewId } = panelTab;
+  const generatedId = dataView?.id;
+
+  if (tab?.data_source.type === AS_CODE_DATA_VIEW_SPEC_TYPE && !inlineDataViewId && generatedId) {
+    return { ...panelTab, inlineDataViewId: generatedId };
+  }
+
+  return panelTab;
 };
 
 const getProjectRoutingOverrides = (query: Query | AggregateQuery | undefined) => {
@@ -172,8 +170,6 @@ export const initializeSearchEmbeddableApi = async ({
   reinitializeState: (panelTab: SearchEmbeddablePanelTab) => Promise<void>;
   esqlSource$: BehaviorSubject<EsqlSource | undefined>;
 }> => {
-  /** The tab the panel shows, which the subjects below publish */
-  let panelTab = initialTab;
   const initialState = toTabInitState(initialTab);
 
   /** We **must** have a search source, so start by initializing it  */
@@ -181,6 +177,8 @@ export const initializeSearchEmbeddableApi = async ({
     discoverServices,
     initialState.serializedSearchSource
   );
+  /** The tab the panel shows, which the subjects below publish */
+  let panelTab = withGeneratedDataViewId(initialTab, dataView);
   const searchSource$ = new BehaviorSubject<ISearchSource>(searchSource);
   const dataSources$ = new BehaviorSubject<DataView[] | undefined>(
     dataView ? [dataView] : undefined
@@ -256,9 +254,12 @@ export const initializeSearchEmbeddableApi = async ({
   };
 
   // Consumers that need a live SavedSearch get one derived from the tab and its SearchSource.
-  const savedSearch$ = new BehaviorSubject(
-    initializedSavedSearch(stateManager, searchSource, discoverServices, initialState.tabTypeState)
-  );
+  const savedSearch$ = new BehaviorSubject<SavedSearch>({
+    ...pick(initialState, tableStateKeys),
+    searchSource,
+    tabTypeState: initialState.tabTypeState,
+    managed: false,
+  });
 
   // Watch the table settings and the tab's view mode.
   const tableSubjects: TableSubjects = pick(stateManager, tableStateKeys);
@@ -367,7 +368,7 @@ export const initializeSearchEmbeddableApi = async ({
     );
 
     // A tab the panel cannot load leaves the tab it shows unchanged
-    panelTab = nextPanelTab;
+    panelTab = withGeneratedDataViewId(nextPanelTab, newDataView);
 
     // Ensure all state updates happen synchronously to prevent multiple reloads
     savedSearch$.next({ ...savedSearch$.getValue(), tabTypeState: state.tabTypeState });

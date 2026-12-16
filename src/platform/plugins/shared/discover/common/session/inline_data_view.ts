@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
+import { AS_CODE_DATA_VIEW_SPEC_TYPE, type AsCodeDataView } from '@kbn/as-code-data-views-schema';
 import { fromStoredDataView } from '@kbn/as-code-data-views-transforms';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import { ESQL_TYPE } from '@kbn/data-view-utils';
@@ -32,6 +32,12 @@ export const getInlineDataView = (
 
   return index;
 };
+
+/** Restores the inline Data View ID for the internal session API. */
+export const restoreInlineDataViewId = (dataSource: AsCodeDataView, id?: string) =>
+  dataSource.type === AS_CODE_DATA_VIEW_SPEC_TYPE && id !== undefined
+    ? { ...dataSource, id }
+    : dataSource;
 
 /** Compares public definitions with the same defaults, without changing the spec or including its ID. */
 export const getDataViewSpecKey = (dataView: DataViewSpec): string => {

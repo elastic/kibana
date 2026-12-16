@@ -8,7 +8,6 @@
  */
 
 import { isPlainObject } from 'lodash';
-import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
 import { toStoredTags } from '@kbn/as-code-shared-transforms';
 import { extractReferences } from '@kbn/data-plugin/common';
 import type { DiscoverSession, DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
@@ -34,7 +33,7 @@ import type {
   DiscoverSessionInternalData,
   DiscoverSessionInternalResponse,
 } from '../../server/api/internal_schema';
-import { getInlineDataView } from '../../common/session/inline_data_view';
+import { getInlineDataView, restoreInlineDataViewId } from '../../common/session/inline_data_view';
 import { isDiscoverSessionEsqlTab } from '../../common/session/type_guards';
 import type {
   DiscoverSessionClientRequestData,
@@ -141,19 +140,15 @@ const fromDiscoverTabToApiTab = (tab: DiscoverSessionTab): DiscoverSessionClient
     ...(visContext !== undefined && { vis_context: visContext }),
     ...(controlPanels !== undefined && { control_panels: controlPanels }),
   };
-  const inlineDataViewId = getInlineDataView(searchSource)?.id;
 
-  if (
-    isDiscoverSessionEsqlTab(converted) ||
-    converted.data_source.type !== AS_CODE_DATA_VIEW_SPEC_TYPE ||
-    inlineDataViewId === undefined
-  ) {
+  if (isDiscoverSessionEsqlTab(converted)) {
     return converted;
   }
 
+  const inlineDataViewId = getInlineDataView(searchSource)?.id;
   return {
     ...converted,
-    data_source: { ...converted.data_source, id: inlineDataViewId },
+    data_source: restoreInlineDataViewId(converted.data_source, inlineDataViewId),
   };
 };
 
