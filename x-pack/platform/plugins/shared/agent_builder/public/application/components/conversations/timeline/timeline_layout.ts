@@ -24,14 +24,16 @@ const findPreviousPersonOrThreadStart = (
 
 /**
  * The date line goes before a person's message that is sent on a different day than the previous
- * person's message (or the start of the thread). Replies and other events never get one.
+ * person's message (or the start of the thread). The first message and replies never get one.
  */
 export const showsDateDivider = (items: TimelineItem[], index: number): boolean => {
   const item = items[index];
   if (item.kind !== 'userMessage') return false;
 
   const previous = findPreviousPersonOrThreadStart(items, index);
-  return !previous || !moment(itemDate(item)).isSame(moment(itemDate(previous)), 'day');
+  if (!previous) return false;
+
+  return !moment(itemDate(item)).isSame(moment(itemDate(previous)), 'day');
 };
 
 export type TimelineSpace = 'xs' | 'l' | 'xl' | 'xlWithoutActions';

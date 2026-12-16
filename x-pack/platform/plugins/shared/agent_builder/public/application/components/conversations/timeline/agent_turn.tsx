@@ -48,7 +48,7 @@ interface AgentTurnProps {
 interface TurnInteractionState {
   isLatest: boolean;
   isActive: boolean;
-  startedAt?: string;
+  startedAt: string;
 }
 
 // One `AgentResponse` at the same position for running, awaiting-prompt and completed turns, so

@@ -124,9 +124,11 @@ export const UserMessage = ({
     display: flex;
     flex-direction: ${rowDirection};
     align-items: center;
-    column-gap: ${euiTheme.size.base};
+    column-gap: calc(${euiTheme.size.base} - ${euiTheme.size.xs});
     min-block-size: ${euiTheme.size.l};
-    padding-inline-${side}: ${textInset};
+    padding-inline-${side}: calc(
+      ${textInset} + ${euiTheme.border.width.thin} - ${euiTheme.size.xs}
+    );
     opacity: ${isActive ? 1 : 0};
     transition: opacity 0.2s ease;
     @media (hover: none) {

@@ -52,8 +52,8 @@ describe('spaceBefore', () => {
 });
 
 describe('showsDateDivider', () => {
-  it('shows one before the first person message', () => {
-    expect(showsDateDivider([person('u1')], 0)).toBe(true);
+  it('skips the first person message', () => {
+    expect(showsDateDivider([person('u1')], 0)).toBe(false);
   });
 
   it('skips a person message sent on the same day as the previous one', () => {

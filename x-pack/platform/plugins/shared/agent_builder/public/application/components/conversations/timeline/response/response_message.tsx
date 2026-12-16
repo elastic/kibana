@@ -33,10 +33,10 @@ export interface ResponseMessageProps {
   executionId?: string;
   executionTerminatedEvent?: ExecutionTerminatedEvent;
   /** Keeps the action icons visible; otherwise they show while `isActive`. */
-  isLatest?: boolean;
+  isLatest: boolean;
   /** True while the reply is hovered or has keyboard focus. */
-  isActive?: boolean;
-  startedAt?: string;
+  isActive: boolean;
+  startedAt: string;
 }
 
 export const ResponseMessage: React.FC<ResponseMessageProps> = ({
@@ -48,8 +48,8 @@ export const ResponseMessage: React.FC<ResponseMessageProps> = ({
   conversationId,
   executionId,
   executionTerminatedEvent,
-  isLatest = true,
-  isActive = false,
+  isLatest,
+  isActive,
   startedAt,
 }) => {
   const { euiTheme } = useEuiTheme();
@@ -99,6 +99,7 @@ export const ResponseMessage: React.FC<ResponseMessageProps> = ({
           grow={false}
           css={css`
             margin-block-start: ${euiTheme.size.s};
+            margin-inline-start: -${euiTheme.size.xs};
           `}
         >
           <ResponseActions

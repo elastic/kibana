@@ -53,9 +53,9 @@ export const Timeline: React.FC<TimelineProps> = ({
 
   const { euiTheme } = useEuiTheme();
   const { size } = euiTheme;
-  const actionsRowHeight = `calc(${size.l} + ${size.l} + ${size.s})`;
+  const actionsBlockHeight = `calc(${size.xs} + ${size.s} + ${size.l})`;
   const marginForSpace = (space: TimelineSpace): string =>
-    space === 'xlWithoutActions' ? `calc(${size.xl} + ${size.l} + ${size.s})` : size[space];
+    space === 'xlWithoutActions' ? `calc(${size.xl} + ${actionsBlockHeight})` : size[space];
 
   return (
     <>
@@ -120,9 +120,11 @@ export const Timeline: React.FC<TimelineProps> = ({
                   date={itemDate(item)}
                   css={css`
                     margin-block: ${
-                        space === 'xlWithoutActions' ? actionsRowHeight : euiTheme.size.l
+                        space === 'xlWithoutActions'
+                          ? `calc(${size.l} + ${actionsBlockHeight})`
+                          : size.l
                       }
-                      ${euiTheme.size.base};
+                      ${size.base};
                   `}
                 />
               )}

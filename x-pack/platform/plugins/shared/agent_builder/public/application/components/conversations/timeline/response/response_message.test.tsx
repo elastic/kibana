@@ -37,6 +37,9 @@ describe('ResponseMessage', () => {
       <ResponseMessage
         response={{ message: 'hi' }}
         steps={[]}
+        isLatest
+        isActive={false}
+        startedAt="2025-01-01T09:00:00.000Z"
         isLoading={false}
         executionTerminatedEvent={terminated}
       />
@@ -58,6 +61,9 @@ describe('ResponseMessage', () => {
       <ResponseMessage
         response={{ message: '' }}
         steps={[]}
+        isLatest
+        isActive={false}
+        startedAt="2025-01-01T09:00:00.000Z"
         isLoading={false}
         executionTerminatedEvent={terminated}
       />
@@ -71,6 +77,9 @@ describe('ResponseMessage', () => {
       <ResponseMessage
         response={{ message: 'hi' }}
         steps={[]}
+        isLatest
+        isActive={false}
+        startedAt="2025-01-01T09:00:00.000Z"
         isLoading={true}
         executionTerminatedEvent={terminated}
       />

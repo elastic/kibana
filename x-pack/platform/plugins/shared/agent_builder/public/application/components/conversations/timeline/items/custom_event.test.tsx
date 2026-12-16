@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { EventActorType } from '@kbn/agent-builder-common';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 import { useUserProfiles } from '../../../../hooks/use_user_profiles';
@@ -159,6 +160,22 @@ describe('CustomEvent', () => {
 
     expect(mockUseUserProfiles).toHaveBeenCalledWith({ uids: [] });
     expect(screen.getByText('Elastic AI Agent')).toBeInTheDocument();
+  });
+
+  it('darkens the actor name while the event is hovered', async () => {
+    const item = createCustomEventItem({
+      event: createCustomEvent({
+        actor: { type: EventActorType.user, id: 'u_uid-1', username: 'elastic' },
+      }),
+      definition: { type: CUSTOM_EVENT_TYPE, render: () => null, getHeader: noteHeader },
+    });
+    render(<CustomEvent item={item} />);
+    const name = screen.getByText('elastic');
+    const idleColor = getComputedStyle(name).color;
+
+    await userEvent.hover(screen.getByTestId('agentBuilderTimelineCustomEvent'));
+
+    expect(getComputedStyle(name).color).not.toBe(idleColor);
   });
 
   it('shows a callout instead of crashing when getHeader throws', () => {
