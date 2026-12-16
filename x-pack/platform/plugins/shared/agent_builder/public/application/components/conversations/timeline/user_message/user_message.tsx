@@ -15,23 +15,25 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { ConversationRoundAuthor, ConversationRoundOrigin } from '@kbn/agent-builder-common';
 import type {
   Attachment,
   AttachmentVersionRef,
   VersionedAttachment,
 } from '@kbn/agent-builder-common/attachments';
-import { AttachmentType, ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
+import { ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
 import { useUserMessageAuthor } from '../../../../hooks/use_user_message_author';
 import { ResponseActions } from '../response/response_actions';
 import { AttachmentReferences } from '../attachments/attachment_references';
 import { UserMessageText } from './user_message_text';
 import { UserMessageAvatar } from './user_message_avatar';
 import { AuthorHeader, MessageTime } from '../author_header';
-import { UserMessageImages } from './user_message_images';
+import { UserMessageAttachmentTiles } from './user_message_attachment_tiles';
+import { isTileAttachment, useUserMessageFiles } from './use_user_message_files';
 import { useHoverOrFocus } from '../use_hover_or_focus';
 import { useUserMessageThumbnails } from './use_user_message_thumbnails';
+import { withLinkedAttachmentRefs } from './with_linked_attachment_refs';
 
 const labels = {
   userMessage: i18n.translate('xpack.agentBuilder.userMessage.userInput', {
@@ -49,11 +51,9 @@ interface UserMessageProps {
   conversationAttachments?: VersionedAttachment[];
   fallbackAttachments?: Attachment[];
 }
-
 /** A person's bubble is as wide as its text, up to this share of the conversation column. */
 const BUBBLE_MAX_WIDTH = '80%';
 
-const EXCLUDE_IMAGE_TYPES: AttachmentType[] = [AttachmentType.image];
 const USER_ACTOR_FILTER = [ATTACHMENT_REF_ACTOR.user];
 
 export const UserMessage = ({
@@ -62,19 +62,34 @@ export const UserMessage = ({
   isPendingCurrentRound,
   origin,
   startedAt,
-  attachmentRefs,
+  attachmentRefs: eventAttachmentRefs,
   conversationAttachments,
   fallbackAttachments,
 }: UserMessageProps) => {
   const { euiTheme } = useEuiTheme();
   const { isActive, handlers } = useHoverOrFocus();
-  const [hoveredImageName, setHoveredImageName] = useState<string | null>(null);
+  const [hoveredAttachmentName, setHoveredAttachmentName] = useState<string | null>(null);
   const {
     profile: authorProfile,
     name: authorName,
     isCurrentUser,
   } = useUserMessageAuthor({ author, origin, isPendingCurrentRound });
+  const attachmentRefs = useMemo(
+    () =>
+      withLinkedAttachmentRefs({
+        text: input,
+        attachmentRefs: eventAttachmentRefs,
+        conversationAttachments,
+      }),
+    [input, eventAttachmentRefs, conversationAttachments]
+  );
   const thumbnails = useUserMessageThumbnails({
+    attachmentRefs,
+    conversationAttachments,
+    fallbackAttachments,
+    actorFilter: USER_ACTOR_FILTER,
+  });
+  const files = useUserMessageFiles({
     attachmentRefs,
     conversationAttachments,
     fallbackAttachments,
@@ -82,7 +97,7 @@ export const UserMessage = ({
   });
 
   const hasText = input.trim().length > 0;
-  const hasBubble = hasText || thumbnails.length > 0;
+  const hasBubble = hasText || thumbnails.length > 0 || files.length > 0;
 
   const inputContainerStyles = css`
     background: ${euiTheme.colors.backgroundBasePlain};
@@ -154,10 +169,13 @@ export const UserMessage = ({
             aria-label={labels.userMessage}
           >
             <EuiFlexGroup direction="column" gutterSize="none">
-              <UserMessageImages thumbnails={thumbnails} hoveredImageName={hoveredImageName} />
+              <UserMessageAttachmentTiles
+                    thumbnails={thumbnails}
+                    files={files}
+                    hoveredAttachmentName={hoveredAttachmentName} />
               <EuiFlexItem grow={false}>
                 <EuiText size="s">
-                  <UserMessageText text={input} onHoverImage={setHoveredImageName} />
+                  <UserMessageText text={input} onHoverAttachment={setHoveredAttachmentName} />
                 </EuiText>
               </EuiFlexItem>
             </EuiFlexGroup>
@@ -170,7 +188,7 @@ export const UserMessage = ({
         fallbackAttachments={fallbackAttachments}
         actorFilter={USER_ACTOR_FILTER}
         justifyContent={isCurrentUser ? 'flexEnd' : 'flexStart'}
-        excludeTypes={EXCLUDE_IMAGE_TYPES}
+        isExcluded={isTileAttachment}
       />
       {/* The footer row keeps its height while hidden, so nothing shifts on hover. */}
       <div css={footerStyles} data-test-subj="agentBuilderUserMessageFooter">

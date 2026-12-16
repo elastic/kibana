@@ -27,6 +27,7 @@ export function defineRoutes({ router, featureRegistry }: RouteDefinitionParams)
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: `Get features`,
       },

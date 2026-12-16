@@ -1,9 +1,189 @@
 {
-  "sha1": "5c10bbc03c68e923df9a0abfee7dfa1a3cf9acb2",
+  "sha1": "1b318ce9f6ee32a30a2c4b12c31be9db6f4c4aca",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "c2396b124788b27-ec81396f33929ce",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Rome clocks go back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-dfaa7e75a9195aa",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Rome clocks go forward",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-63bfb3e156e31e0",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: New York clocks go back",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-eedb12894413e00",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: New York clocks go forward",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-87b9749a1d83ed1",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: St. Johns rollback one minute after midnight",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-b97fb0751d970e0",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Santiago skipped midnight",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-4e583dc684e6a53",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: New York ISO weeks across the clock change",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-af7dc128e615be9",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: Rome months and month multiples",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
+    {
+      "id": "c2396b124788b27-f5f46bcbd20e1e5",
+      "title": "ES date rounding parity for ES|QL bucket keys roundToBucketKey matches ES|QL BUCKET: UTC year multiples",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/data/test/scout/api/tests/date_rounding_bucket_keys.spec.ts",
+        "line": 237,
+        "column": 30
+      }
+    },
     {
       "id": "641219711c48a84-f1cec04c368de2f",
       "title": "KQL telemetry API should increment the opt *in* counter in the kql-telemetry document and report success",

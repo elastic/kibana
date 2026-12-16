@@ -6,7 +6,7 @@
  */
 
 import { RIGHT_ALIGNMENT } from '@elastic/eui';
-import type { ColumnPreset } from '@kbn/shared-ux-column-presets';
+import { columnPresetActions, type ColumnPreset } from '@kbn/shared-ux-column-presets';
 
 // Every column has a fixed width and a single line, so filtering or longer values never resize
 // the table or its rows.
@@ -17,6 +17,22 @@ export const metricColumnPreset: ColumnPreset = () => ({
   minWidth: '8.5em',
   className: 'eui-textNoWrap',
   align: RIGHT_ALIGNMENT,
+});
+
+/**
+ * A metric sized to its content, for a table with `tableLayout="auto"` that has more columns than
+ * fixed widths fit, e.g. a share with its count such as `0.513% (2,265)`.
+ */
+export const contentMetricColumnPreset: ColumnPreset = () => ({
+  className: 'eui-textNoWrap',
+  align: RIGHT_ALIGNMENT,
+});
+
+/** A row action with a short label, e.g. a menu button, where the shared actions preset fits an icon. */
+export const textActionColumnPreset: ColumnPreset = () => ({
+  ...columnPresetActions({}),
+  width: '8em',
+  minWidth: '8em',
 });
 
 /**

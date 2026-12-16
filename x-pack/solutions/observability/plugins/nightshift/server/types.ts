@@ -6,12 +6,15 @@
  */
 
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
+import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 
 export interface NightshiftServerSetupDependencies {
   features: FeaturesPluginSetup;
 }
 
-export type NightshiftServerStartDependencies = Record<string, never>;
+export interface NightshiftServerStartDependencies {
+  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
+}
 
 export type NightshiftServerSetup = Record<string, never>;
 

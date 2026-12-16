@@ -451,6 +451,8 @@ Ground first: make sure the target index exists and every field you reference is
             visualization: validatedConfig,
             chart_type: selectedChartType,
             esql: esqlQuery,
+            ...(existingData &&
+              'panel_settings' in existingData && { panel_settings: existingData.panel_settings }),
           };
           selectedChartTypeForResult = selectedChartType;
         }
