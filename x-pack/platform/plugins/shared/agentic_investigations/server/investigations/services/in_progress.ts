@@ -33,9 +33,11 @@ const MAX_FAILURE_REASON_LENGTH = 1_000;
 /** How an investigation's latest run ended, when it did not finish its work. */
 export interface UnsuccessfulRun {
   status: InvestigationRunFailureStatus;
-  /** The run's error message, when the workflow recorded one. */
+  /** The workflow execution of that run. */
+  executionId: string;
+  /** The run's error message, when the workflow recorded one. Read by `addRunDetails`. */
   reason?: string;
-  /** The `title` input the run started with, for investigations Agent Builder has not titled. */
+  /** The `title` input the run started with, for investigations Agent Builder has not titled. Read by `addRunDetails`. */
   title?: string;
 }
 
@@ -71,13 +73,16 @@ export class InProgressResolver {
   /**
    * The run state of the given investigations, by id. Open investigations with workflow
    * executions get an entry; the others are not in progress and have no unsuccessful run.
-   * Reads each execution status once, and the details of the latest run only for investigations
-   * where it did not succeed.
+   * Reads each execution status once. The details of an unsuccessful run (its error and `title`
+   * input) take one more read each, so callers that only need the states, such as a filter over
+   * many investigations, pass `includeDetails: false` and add them with {@link addRunDetails} for
+   * the few they report.
    */
   async findRunStates(
     request: KibanaRequest,
     spaceId: string,
-    conversations: InProgressCandidate[]
+    conversations: InProgressCandidate[],
+    { includeDetails = true }: { includeDetails?: boolean } = {}
   ): Promise<Map<string, RunState>> {
     const workflowsManagement = this.deps.getWorkflowsManagement();
     const candidates = conversations
@@ -106,34 +111,58 @@ export class InProgressResolver {
     );
 
     const states = new Map<string, RunState>();
+    for (const { id, executionIds } of candidates) {
+      const inProgress = executionIds.some((executionId) => working.has(executionId));
+      const state: RunState = { inProgress };
+      states.set(id, state);
+      if (inProgress) {
+        continue;
+      }
+      const latestExecutionId = [...executionIds]
+        .reverse()
+        .find((executionId) => statusById.has(executionId));
+      const status = toUnsuccessfulRunStatus(
+        latestExecutionId === undefined ? undefined : statusById.get(latestExecutionId)
+      );
+      if (latestExecutionId !== undefined && status !== undefined) {
+        state.lastUnsuccessfulRun = { status, executionId: latestExecutionId };
+      }
+    }
+    return includeDetails ? this.addRunDetails(request, spaceId, states) : states;
+  }
+
+  /**
+   * The given states with the error and `title` input of each unsuccessful run, one read per
+   * run. A read that fails leaves its details out: reads must not fail on it.
+   */
+  async addRunDetails(
+    request: KibanaRequest,
+    spaceId: string,
+    states: Map<string, RunState>
+  ): Promise<Map<string, RunState>> {
+    const workflowsManagement = this.deps.getWorkflowsManagement();
+    const withDetails = new Map(states);
+    if (!workflowsManagement) {
+      return withDetails;
+    }
     await Promise.all(
-      candidates.map(async ({ id, executionIds }) => {
-        const inProgress = executionIds.some((executionId) => working.has(executionId));
-        const state: RunState = { inProgress };
-        states.set(id, state);
-        if (inProgress) {
+      [...states].map(async ([id, { inProgress, lastUnsuccessfulRun }]) => {
+        if (!lastUnsuccessfulRun) {
           return;
         }
-        const latestExecutionId = [...executionIds]
-          .reverse()
-          .find((executionId) => statusById.has(executionId));
-        const status = toUnsuccessfulRunStatus(
-          latestExecutionId === undefined ? undefined : statusById.get(latestExecutionId)
+        const details = await this.readRunDetails(
+          workflowsManagement,
+          request,
+          spaceId,
+          lastUnsuccessfulRun.executionId
         );
-        if (latestExecutionId !== undefined && status !== undefined) {
-          state.lastUnsuccessfulRun = {
-            status,
-            ...(await this.readRunDetails(
-              workflowsManagement,
-              request,
-              spaceId,
-              latestExecutionId
-            )),
-          };
-        }
+        withDetails.set(id, {
+          inProgress,
+          lastUnsuccessfulRun: { ...lastUnsuccessfulRun, ...details },
+        });
       })
     );
-    return states;
+    return withDetails;
   }
 
   /**

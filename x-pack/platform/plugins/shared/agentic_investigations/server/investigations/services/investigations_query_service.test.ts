@@ -138,8 +138,11 @@ const setup = ({
     findByConversationId: jest.fn().mockResolvedValue(hypotheses),
   };
   const inProgress = {
+    addRunDetails: jest.fn(
+      async (_r: unknown, _s: string, states: Map<string, RunState>) => states
+    ),
     findRunStates: jest.fn(
-      async (_r: unknown, _s: string, conversations: Array<{ id: string }>) =>
+      async (_r: unknown, _s: string, conversations: Array<{ id: string }>, _options?: object) =>
         new Map<string, RunState>(
           conversations.map(({ id }) => [
             id,
@@ -620,17 +623,112 @@ describe('InvestigationsQueryService', () => {
         parseQuery({ in_progress: 'true', per_page: 1 })
       );
 
-      // The page reuses the state the filter resolved instead of resolving it again.
+      // The page reuses the state the filter resolved instead of resolving it again. The filter
+      // reads no run details; the page adds them for its own investigations.
       expect(inProgress.findRunStates).toHaveBeenCalledTimes(1);
-      expect(inProgress.findRunStates).toHaveBeenCalledWith(request, SPACE_ID, [
-        expect.objectContaining({ id: 'idle' }),
-        expect.objectContaining({ id: 'busy-new' }),
-        expect.objectContaining({ id: 'busy-old' }),
-      ]);
+      expect(inProgress.findRunStates).toHaveBeenCalledWith(
+        request,
+        SPACE_ID,
+        [
+          expect.objectContaining({ id: 'idle' }),
+          expect.objectContaining({ id: 'busy-new' }),
+          expect.objectContaining({ id: 'busy-old' }),
+        ],
+        { includeDetails: false }
+      );
+      expect(inProgress.addRunDetails).toHaveBeenCalledTimes(1);
+      expect([...inProgress.addRunDetails.mock.calls[0][2].keys()]).toEqual(['busy-new']);
       expect(response.pagination.total).toBe(2);
       expect(response.results.map(({ id, in_progress: busy }) => ({ id, busy }))).toEqual([
         { id: 'busy-new', busy: true },
       ]);
+    });
+
+    describe('failed filter', () => {
+      const failedRun: UnsuccessfulRun = {
+        status: 'failed',
+        executionId: 'exec-1',
+        reason: 'boom',
+      };
+      const seed = () =>
+        setup({
+          searchResults: [
+            conversation('failed', { created_at: '2026-01-03T00:00:00.000Z' }),
+            conversation('fine', { created_at: '2026-01-02T00:00:00.000Z' }),
+            conversation('busy', { created_at: '2026-01-01T00:00:00.000Z' }),
+          ],
+          inProgressIds: ['busy'],
+          unsuccessfulRuns: { failed: failedRun },
+        });
+
+      it('returns only the investigations whose latest run did not succeed for failed=true', async () => {
+        const { service, inProgress } = seed();
+
+        const response = await service.list(request, parseQuery({ failed: 'true' }));
+
+        expect(response.pagination.total).toBe(1);
+        expect(response.results).toEqual([
+          expect.objectContaining({
+            id: 'failed',
+            last_run_status: 'failed',
+            failure_reason: 'boom',
+          }),
+        ]);
+        expect(inProgress.findRunStates).toHaveBeenCalledTimes(1);
+        expect(inProgress.findRunStates).toHaveBeenCalledWith(
+          request,
+          SPACE_ID,
+          expect.any(Array),
+          { includeDetails: false }
+        );
+        expect([...inProgress.addRunDetails.mock.calls[0][2].keys()]).toEqual(['failed']);
+      });
+
+      it('leaves them out for failed=false', async () => {
+        const { service } = seed();
+
+        const response = await service.list(request, parseQuery({ failed: 'false' }));
+
+        expect(response.results.map(({ id }) => id).sort()).toEqual(['busy', 'fine']);
+      });
+
+      it('combines with in_progress', async () => {
+        const { service } = seed();
+
+        const response = await service.list(
+          request,
+          parseQuery({ failed: 'false', in_progress: 'false' })
+        );
+
+        expect(response.results.map(({ id }) => id)).toEqual(['fine']);
+      });
+
+      it('narrows the search to open investigations with workflow executions for failed=true', async () => {
+        const { service, client } = seed();
+
+        await service.list(request, parseQuery({ failed: 'true' }));
+
+        const filter = searchFilter(client);
+        expect(filter).toContain('NOT metadata.status: closed');
+        expect(filter).toContain('metadata.workflow_execution_ids: *');
+      });
+
+      it('leaves the failed investigations out of the severity counts for failed=false', async () => {
+        const { service } = setup({
+          searchResults: [
+            conversation('failed', { metadata: { severity: 'medium' } }),
+            conversation('fine', { metadata: { severity: 'medium' } }),
+          ],
+          unsuccessfulRuns: { failed: failedRun },
+        });
+
+        await expect(service.severityCounts(request, { failed: false })).resolves.toEqual({
+          low: 0,
+          medium: 1,
+          high: 0,
+          critical: 0,
+        });
+      });
     });
 
     it('searches open investigations with workflow executions, most recently updated first, for in_progress=true', async () => {
@@ -796,10 +894,11 @@ describe('InvestigationsQueryService', () => {
         unsuccessfulRuns: {
           untitled: {
             status: 'failed',
+            executionId: 'exec-1',
             reason: 'Sandbox allocate failed',
             title: 'Checkout errors',
           },
-          titled: { status: 'timed_out', title: 'Ignored once titled' },
+          titled: { status: 'timed_out', executionId: 'exec-2', title: 'Ignored once titled' },
         },
       });
 

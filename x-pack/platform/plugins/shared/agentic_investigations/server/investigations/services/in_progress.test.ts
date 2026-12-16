@@ -362,17 +362,18 @@ describe('InProgressResolver', () => {
         inProgress: false,
         lastUnsuccessfulRun: {
           status: 'failed',
+          executionId: 'failed',
           reason: 'Sandbox allocate failed',
           title: 'Checkout errors',
         },
       });
       expect(states.get('b')).toEqual({
         inProgress: false,
-        lastUnsuccessfulRun: { status: 'timed_out' },
+        lastUnsuccessfulRun: { status: 'timed_out', executionId: 'timed-out' },
       });
       expect(states.get('c')).toEqual({
         inProgress: false,
-        lastUnsuccessfulRun: { status: 'cancelled' },
+        lastUnsuccessfulRun: { status: 'cancelled', executionId: 'cancelled' },
       });
     });
 
@@ -426,8 +427,45 @@ describe('InProgressResolver', () => {
 
       expect(states.get('a')).toEqual({
         inProgress: false,
-        lastUnsuccessfulRun: { status: 'failed' },
+        lastUnsuccessfulRun: { status: 'failed', executionId: 'failed' },
       });
+    });
+
+    it('reads no run details with includeDetails: false, and adds them for the states given', async () => {
+      const { resolver, getWorkflowExecution } = setup({
+        statuses: { failed: ExecutionStatus.FAILED, other: ExecutionStatus.TIMED_OUT },
+        details: { failed: { error: 'boom', title: 'Checkout errors' } },
+      });
+      const candidates = [
+        investigation('a', { workflow_execution_ids: ['failed'] }),
+        investigation('b', { workflow_execution_ids: ['other'] }),
+      ];
+
+      const states = await resolver.findRunStates(request, SPACE_ID, candidates, {
+        includeDetails: false,
+      });
+
+      expect(getWorkflowExecution).not.toHaveBeenCalled();
+      expect(states.get('a')?.lastUnsuccessfulRun).toEqual({
+        status: 'failed',
+        executionId: 'failed',
+      });
+
+      const withDetails = await resolver.addRunDetails(
+        request,
+        SPACE_ID,
+        new Map(states.has('a') ? [['a', { ...states.get('a'), inProgress: false }]] : [])
+      );
+
+      expect(getWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(withDetails.get('a')?.lastUnsuccessfulRun).toEqual({
+        status: 'failed',
+        executionId: 'failed',
+        reason: 'boom',
+        title: 'Checkout errors',
+      });
+      // The states it was given are left as they were.
+      expect(states.get('a')?.lastUnsuccessfulRun?.reason).toBeUndefined();
     });
 
     it('reads run details only for investigations whose latest run did not succeed', async () => {

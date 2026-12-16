@@ -248,11 +248,12 @@ export class InvestigationsQueryService {
   }
 
   /**
-   * The candidates, narrowed by `in_progress` when it is set. In progress needs workflow execution
-   * reads, so it is resolved once, over the capped candidates only: an investigation in progress
-   * beyond the first {@link MAX_INVESTIGATION_CANDIDATES} is not found, and the candidates the
-   * filter removes are not replaced. The ids in progress are returned so the page reports the
-   * state the filter used.
+   * The candidates, narrowed by `in_progress` and `failed` when they are set. Both need workflow
+   * execution reads, so they are resolved once, over the capped candidates only: an investigation
+   * in progress or failed beyond the first {@link MAX_INVESTIGATION_CANDIDATES} is not found, and
+   * the candidates the filters remove are not replaced. The run states are returned so the page
+   * reports the state the filters used. They hold no run details: the page adds those for the
+   * investigations it shows.
    */
   private async findCandidates({
     request,
@@ -268,20 +269,27 @@ export class InvestigationsQueryService {
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
   }): Promise<{ candidates: ConversationSummary[]; runStates?: Map<string, RunState> }> {
     const candidates = await this.readCandidates({ spaceId, filters, ...rest });
-    if (filters.in_progress === undefined) {
+    const { in_progress: inProgress, failed } = filters;
+    if (inProgress === undefined && failed === undefined) {
       return { candidates };
     }
-    const runStates = await this.deps.inProgress.findRunStates(request, spaceId, candidates);
+    const runStates = await this.deps.inProgress.findRunStates(request, spaceId, candidates, {
+      includeDetails: false,
+    });
     return {
-      candidates: candidates.filter(
-        ({ id }) => (runStates.get(id)?.inProgress ?? false) === filters.in_progress
-      ),
+      candidates: candidates.filter(({ id }) => {
+        const state = runStates.get(id);
+        return (
+          (inProgress === undefined || (state?.inProgress ?? false) === inProgress) &&
+          (failed === undefined || (state?.lastUnsuccessfulRun !== undefined) === failed)
+        );
+      }),
       runStates,
     };
   }
 
   /**
-   * Every investigation the caller can read that matches the filters other than `in_progress`,
+   * Every investigation the caller can read that matches the filters other than `in_progress` and `failed`,
    * capped at {@link MAX_INVESTIGATION_CANDIDATES}, the first ones in `compare` order. The cap
    * applies only after the access check and those filters, so investigations the caller cannot
    * read, or that a filter Agent Builder cannot apply drops, never take a candidate slot.
@@ -430,7 +438,7 @@ export class InvestigationsQueryService {
     client: ConversationPublicClient;
     spaceId: string;
     conversations: ConversationSummary[];
-    /** Already resolved for these conversations by the `in_progress` filter. */
+    /** Already resolved, without run details, by the `in_progress` or `failed` filter. */
     runStates?: Map<string, RunState>;
   }): Promise<InvestigationSummary[]> {
     if (conversations.length === 0) {
@@ -447,7 +455,18 @@ export class InvestigationsQueryService {
         spaceId,
         logger: this.deps.logger,
       }),
-      resolvedRunStates ?? this.deps.inProgress.findRunStates(request, spaceId, conversations),
+      resolvedRunStates
+        ? this.deps.inProgress.addRunDetails(
+            request,
+            spaceId,
+            new Map(
+              ids.flatMap((id) => {
+                const state = resolvedRunStates.get(id);
+                return state ? [[id, state] as const] : [];
+              })
+            )
+          )
+        : this.deps.inProgress.findRunStates(request, spaceId, conversations),
     ]);
     const subjectsByConversation = groupBy(subjects, ({ conversationId }) => conversationId);
     const impactByConversation = new Map(impacts.map((impact) => [impact.conversationId, impact]));
@@ -592,9 +611,10 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
     const closed = nodeBuilder.is('metadata.status', 'closed');
     clauses.push(statuses[0] === 'closed' ? closed : nodeTypes.function.buildNode('not', closed));
   }
-  if (filters.in_progress === true) {
-    // Only an open investigation with a recorded workflow execution can be in progress. The lone
-    // wildcard node is an `exists` query; the string '*' would match that literal value.
+  if (filters.in_progress === true || filters.failed === true) {
+    // Only an open investigation with a recorded workflow execution can be in progress or have a
+    // failed run. The lone wildcard node is an `exists` query; the string '*' would match that
+    // literal value.
     clauses.push(
       nodeTypes.function.buildNode('not', nodeBuilder.is('metadata.status', 'closed')),
       nodeBuilder.is('metadata.workflow_execution_ids', nodeTypes.wildcard.buildNode('*'))
