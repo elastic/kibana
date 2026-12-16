@@ -76,20 +76,7 @@ const SERVICE_TAG = /^service(?:\.name)?:(.+)$/;
  */
 type Stated = string[] | undefined;
 
-/**
- * What a rule's query states. `unclear` means it states no service that could be read but may
- * mention a service field, so it may restrict the service and a tag cannot be trusted on its own.
- */
-type QueryStatement = Stated | 'unclear' | 'unparsable';
-
-/**
- * Whether a query may mention a service field anywhere: as a column, a key, a field list, a
- * pattern such as `service.*`, or inside Lucene or KQL text. Deliberately broad.
- */
-const mayUseServiceField = (text: string): boolean => /service/i.test(text);
-
-const settle = (stated: Stated, queryText: string): QueryStatement =>
-  stated ?? (mayUseServiceField(queryText) ? 'unclear' : undefined);
+type QueryStatement = Stated | 'unparsable';
 
 const isStated = (clause: Stated): clause is string[] => clause !== undefined;
 
@@ -158,7 +145,7 @@ const readsIndicesDirectly = ({ header = [], commands: [from] }: ESQLAstQueryExp
  */
 const readEsql = (esql: unknown): QueryStatement => {
   const root = parseEsql(esql);
-  if (typeof esql !== 'string' || root === undefined) return 'unparsable';
+  if (root === undefined) return 'unparsable';
   const clauses: Stated[] = [];
   if (readsIndicesDirectly(root)) {
     for (const command of root.commands.slice(1)) {
@@ -166,7 +153,7 @@ const readEsql = (esql: unknown): QueryStatement => {
       clauses.push(...command.args.map(readEsqlExpression));
     }
   }
-  return settle(allOf(clauses), esql);
+  return allOf(clauses);
 };
 
 /** Commands that filter, group, sort or drop, and never give a column another meaning. */
@@ -235,9 +222,6 @@ const readDsl = (query: unknown): Stated => {
   return readDslLeaf(query.term ?? query.terms ?? query.match_phrase ?? query.match);
 };
 
-const readDslQuery = (query: unknown): QueryStatement =>
-  settle(readDsl(query), JSON.stringify(query) ?? '');
-
 const isQuery = (value: unknown): value is Query =>
   isRecord(value) && typeof value.language === 'string' && value.query !== undefined;
 
@@ -253,14 +237,15 @@ const parseDslBody = (esQuery: unknown): Record<string, unknown> | undefined => 
 
 /**
  * A runtime field can give a service field another meaning for this one query. An ad hoc data
- * view of a saved search can hold them too. A saved data view is stored as its id only, so its
- * runtime fields cannot be seen from here.
+ * view of a saved search can hold them too, and a parent search can add both runtime fields and
+ * filters, so it is not read. A saved data view is stored as its id only, so its runtime fields
+ * cannot be seen from here.
  */
-const hasRuntimeFields = (params: Record<string, unknown>): boolean => {
+const mayRedefineFields = (params: Record<string, unknown>): boolean => {
   const hasEntries = (value: unknown) => isRecord(value) && !isEmpty(value);
   if (params.searchType === 'searchSource') {
-    const { index } = getSearchConfiguration(params);
-    return isRecord(index) && hasEntries(index.runtimeFieldMap);
+    const { index, parent } = getSearchConfiguration(params);
+    return parent !== undefined || (isRecord(index) && hasEntries(index.runtimeFieldMap));
   }
   return hasEntries(parseDslBody(params.esQuery)?.runtime_mappings);
 };
@@ -272,26 +257,27 @@ const readRuleQuery = (params: Record<string, unknown>): QueryStatement => {
       return readEsql(isRecord(params.esqlQuery) ? params.esqlQuery.esql : undefined);
     }
     if (params.searchType === 'searchSource') {
-      const { query, filter, nonHighlightingFilters, parent } = getSearchConfiguration(params);
+      if (mayRedefineFields(params)) return undefined;
+      const { query, filter, nonHighlightingFilters } = getSearchConfiguration(params);
       // Kibana's own translation of a saved search: KQL and filter pills become query DSL, with
-      // negated and disabled pills already handled. Filters of a parent search are not read.
-      const dsl = buildEsQuery(
-        undefined,
-        isQuery(query) ? query : [],
-        [...toArray(filter), ...toArray(nonHighlightingFilters)].filter(isFilter),
-        {
-          // A leading wildcard is valid KQL here; without this the translation throws.
-          allowLeadingWildcards: true,
-          queryStringOptions: {},
-          ignoreFilterIfFieldNotInIndex: false,
-        }
+      // negated and disabled pills already handled.
+      return readDsl(
+        buildEsQuery(
+          undefined,
+          isQuery(query) ? query : [],
+          [...toArray(filter), ...toArray(nonHighlightingFilters)].filter(isFilter),
+          {
+            // A leading wildcard is valid KQL here; without this the translation throws.
+            allowLeadingWildcards: true,
+            queryStringOptions: {},
+            ignoreFilterIfFieldNotInIndex: false,
+          }
+        )
       );
-      if (hasRuntimeFields(params)) return 'unclear';
-      return parent === undefined ? readDslQuery(dsl) : (readDsl(dsl) ?? 'unclear');
     }
     const body = parseDslBody(params.esQuery);
     if (body === undefined) return 'unparsable';
-    return hasRuntimeFields(params) ? 'unclear' : readDslQuery(body.query);
+    return mayRedefineFields(params) ? undefined : readDsl(body.query);
   } catch (error) {
     // Malformed KQL or JSON.
     return 'unparsable';
@@ -304,7 +290,7 @@ const keepsGroupField = (params: Record<string, unknown>): boolean => {
     if (params.searchType === 'esqlQuery') {
       return keepsEsqlServiceField(isRecord(params.esqlQuery) ? params.esqlQuery.esql : undefined);
     }
-    return !hasRuntimeFields(params);
+    return !mayRedefineFields(params);
   } catch (error) {
     return false;
   }
@@ -358,8 +344,9 @@ export const toKnownServices = (features: readonly Feature[]): Map<string, strin
 
 /**
  * The one known service an ES query alert is about, when the alert or its rule states it. It
- * reads only what is stated outright: the alert's service group, a positive service filter in the
- * rule's query, or a `service:` tag. It never infers a service from an index, a dataset or a name.
+ * reads only what is stated outright: the alert's service group, or a positive service filter in
+ * the rule's query, which a `service:` tag can contradict. It never infers a service from an
+ * index, a dataset or a name.
  */
 export const resolveEsQueryEntity = ({
   rule,
@@ -379,8 +366,8 @@ export const resolveEsQueryEntity = ({
   const fromQuery = fromGroup === undefined ? readRuleQuery(rule.params) : undefined;
   if (fromQuery === 'unparsable') return { status: 'unparsable' };
 
-  // A tag must agree with the query, so a query that may restrict the service leaves it unused.
-  const fromRule = fromQuery === 'unclear' ? undefined : allOf([fromQuery, readTags(rule.tags)]);
+  // A tag only confirms or contradicts the query; it never names a service on its own.
+  const fromRule = fromQuery === undefined ? undefined : allOf([fromQuery, readTags(rule.tags)]);
   const stated = fromGroup ?? fromRule;
   if (stated === undefined) return { status: 'no_service_stated' };
 

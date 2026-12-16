@@ -231,18 +231,19 @@ describe('resolveEsQueryEntity', () => {
       ).toEqual({ status: 'ambiguous' });
     });
 
-    it('does not trust a tag when the search has a parent that is not read', () => {
+    it.each([
+      ['its query', undefined],
+      ['its group', { 'service.name': 'checkout' }],
+    ])('does not read %s when the search has a parent', (_, alertGrouping) => {
       const searchConfiguration = {
-        query: { query: 'log.level: error', language: 'kuery' },
-        parent: { query: { query: 'service.name: inventory', language: 'kuery' } },
+        query: { query: 'service.name: checkout', language: 'kuery' },
+        parent: { index: { runtimeFieldMap: { 'service.name': { type: 'keyword' } } } },
       };
       expect(
         resolveEsQueryEntity({
-          rule: {
-            tags: ['service:checkout'],
-            params: { searchType: 'searchSource', searchConfiguration },
-          },
+          rule: { tags: [], params: { searchType: 'searchSource', searchConfiguration } },
           knownServices,
+          alertGrouping,
         })
       ).toEqual({ status: 'no_service_stated' });
     });
@@ -342,10 +343,32 @@ describe('resolveEsQueryEntity', () => {
   });
 
   describe('rule tags', () => {
-    it.each(['service:checkout', 'service.name:checkout'])('resolves the tag %s', (tag) => {
-      expect(resolveEsql('FROM logs-* | WHERE log.level == "error"', { tags: [tag] })).toEqual(
-        resolved('checkout')
-      );
+    it.each(['service:checkout', 'service.name:checkout'])(
+      'resolves when the tag %s agrees with the query',
+      (tag) => {
+        expect(
+          resolveEsql('FROM logs-* | WHERE service.name == "checkout"', { tags: [tag] })
+        ).toEqual(resolved('checkout'));
+      }
+    );
+
+    it('does not resolve a tag on its own', () => {
+      expect(
+        resolveEsql('FROM logs-* | WHERE log.level == "error"', { tags: ['service:checkout'] })
+      ).toEqual({ status: 'no_service_stated' });
+    });
+
+    it('does not resolve a tag next to a service filter on a wildcard field', () => {
+      const searchConfiguration = { query: { query: 'servi*.name: inventory', language: 'kuery' } };
+      expect(
+        resolveEsQueryEntity({
+          rule: {
+            tags: ['service:checkout'],
+            params: { searchType: 'searchSource', searchConfiguration },
+          },
+          knownServices,
+        })
+      ).toEqual({ status: 'no_service_stated' });
     });
 
     it('ignores every other tag', () => {
