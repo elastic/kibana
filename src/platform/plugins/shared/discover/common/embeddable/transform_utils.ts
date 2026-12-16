@@ -16,6 +16,8 @@ import {
   type SerializedSearchSourceFields,
 } from '@kbn/data-plugin/common';
 import type { SavedObjectReference } from '@kbn/core/server';
+import { injectDataViewReference } from '@kbn/as-code-data-views-transforms';
+import { injectFilterReferences } from '@kbn/as-code-filters-transforms';
 import { DiscoverTabType } from '@kbn/discover-session-constants';
 import type {
   DiscoverSessionApiEmbeddableTab,
@@ -23,6 +25,7 @@ import type {
   DiscoverSessionApiTabBase,
 } from '@kbn/as-code-discover-schema';
 import {
+  hasStoredTabReferences,
   isDiscoverSessionEmbeddableByReferenceState,
   isSearchEmbeddableByValueState,
 } from './type_guards';
@@ -31,10 +34,11 @@ import type {
   DiscoverSessionEmbeddableByValueState,
   DiscoverSessionEmbeddableState,
   SearchEmbeddableByReferenceState,
-  SearchEmbeddableState,
+  StoredDeclarativeByReferencePanel,
   StoredSearchEmbeddableByReferenceState,
   StoredSearchEmbeddableByValueState,
   StoredSearchEmbeddableState,
+  TransformOutInput,
 } from './types';
 import {
   DISCOVER_SESSION_EMBEDDABLE_SYNTHETIC_TAB_ID,
@@ -51,9 +55,27 @@ import { toStoredTabTypeState, fromStoredTabTypeState } from '../session/tab_typ
 import { isDiscoverSessionEsqlTab } from '../session/type_guards';
 
 export function fromStoredSearchEmbeddable(
-  storedState: SearchEmbeddableState | StoredSearchEmbeddableState,
+  storedState: TransformOutInput,
   references: SavedObjectReference[] = []
 ): DiscoverSessionEmbeddableState {
+  if ('tabs' in storedState) {
+    return {
+      ...storedState,
+      tabs: storedState.tabs.map((tab) => {
+        if (!hasStoredTabReferences(tab)) return tab;
+        return {
+          ...tab,
+          data_source: injectDataViewReference(tab.data_source, references),
+          filters: injectFilterReferences(tab.filters, references) ?? [],
+        };
+      }),
+    };
+  }
+
+  if ('ref_id' in storedState) {
+    return storedState;
+  }
+
   return isSearchEmbeddableByValueState(storedState)
     ? fromStoredSearchEmbeddableByValue(storedState, [
         ...references,
@@ -72,9 +94,25 @@ export function toStoredSearchEmbeddable(
 }
 
 export function fromStoredSearchEmbeddableByRef(
-  storedState: SearchEmbeddableByReferenceState | StoredSearchEmbeddableByReferenceState,
+  storedState:
+    | StoredDeclarativeByReferencePanel
+    | SearchEmbeddableByReferenceState
+    | StoredSearchEmbeddableByReferenceState,
   references: SavedObjectReference[] = []
 ): DiscoverSessionEmbeddableByReferenceState {
+  const { savedObjectId, ...panel } = {
+    ...storedState,
+    savedObjectId:
+      references.find(
+        (ref) => SavedSearchType === ref.type && ref.name === SAVED_SEARCH_SAVED_OBJECT_REF_NAME
+      )?.id ??
+      ('savedObjectId' in storedState && storedState.savedObjectId),
+  };
+  if (!savedObjectId) throw new Error(`Missing reference of type "${SavedSearchType}"`);
+  if ('selected_tab_id' in panel || 'overrides' in panel) {
+    return { ...panel, ref_id: savedObjectId, overrides: panel.overrides ?? {} };
+  }
+
   const {
     sort,
     columns,
@@ -87,22 +125,13 @@ export function fromStoredSearchEmbeddableByRef(
     jsonModeSettings,
     grid,
     selectedTabId,
-    savedObjectId,
     ...otherAttrs
-  } = {
-    ...storedState,
-    savedObjectId:
-      references.find(
-        (ref) => SavedSearchType === ref.type && ref.name === SAVED_SEARCH_SAVED_OBJECT_REF_NAME
-      )?.id ??
-      ('savedObjectId' in storedState && storedState.savedObjectId),
-  };
-  if (!savedObjectId) throw new Error(`Missing reference of type "${SavedSearchType}"`);
+  } = panel;
   return {
     ...otherAttrs,
     ref_id: savedObjectId,
     selected_tab_id: selectedTabId,
-    overrides: fromStoredTableSettings(storedState),
+    overrides: fromStoredTableSettings(panel),
   };
 }
 
