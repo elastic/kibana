@@ -559,6 +559,14 @@ describe('actionTypeRegistry', () => {
         /must match the other versions/
       );
       expect(actionTypeRegistry.getSpec('catalog-type', '1.1')).toBeUndefined();
+
+      const differentLicense = buildSpecType('catalog-type', '1.2', {
+        minimumLicenseRequired: 'enterprise',
+      });
+      expect(() => actionTypeRegistry.registerNewVersion(differentLicense, '1.2')).toThrow(
+        /requires "enterprise" license, which does not match the registered "basic" license/
+      );
+      expect(actionTypeRegistry.getSpec('catalog-type', '1.2')).toBeUndefined();
     });
 
     test('prevents mixing plain register() and registerNewVersion() on the same id', () => {

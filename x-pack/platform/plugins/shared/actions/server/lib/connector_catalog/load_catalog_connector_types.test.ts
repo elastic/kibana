@@ -464,6 +464,54 @@ describe('loadCatalogConnectorTypes', () => {
     expect(result.message).toContain(KIBANA_VERSION);
   });
 
+  it('marks a version as unbuildable when its license tier differs from the registered version', async () => {
+    const storage = createStorage({
+      manifest: createManifest([
+        { id: '.declarative-a', version: '1.0' },
+        { id: '.declarative-a', version: '1.1' },
+      ]),
+      definitions: [
+        createDefinition(
+          '.declarative-a',
+          '1.0',
+          createLicensedYaml('.declarative-a', '1.0', 'gold')
+        ),
+        createDefinition(
+          '.declarative-a',
+          '1.1',
+          createLicensedYaml('.declarative-a', '1.1', 'enterprise')
+        ),
+      ],
+    });
+
+    await expect(load(storage)).resolves.toBe(1);
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'requires "enterprise" license, which does not match the registered "gold" license'
+      )
+    );
+    expect(registry.get('.declarative-a', '1.0')).toBeDefined();
+    expect(registry.hasVersion('.declarative-a', '1.1')).toBe(false);
+    expect(() => registry.get('.declarative-a', '1.1')).toThrow(
+      expect.objectContaining({
+        constructor: SpecVersionUnavailableError,
+        reason: 'cannot_build',
+      })
+    );
+
+    const result = await executeConnector('.declarative-a', '1.1');
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: 'error',
+        retry: false,
+        message: expect.stringContaining('"1.1"'),
+      })
+    );
+    expect(result.message).toContain(KIBANA_VERSION);
+  });
+
   it('warns about manifest rows with an invalid or major 0 version and does not mark them', async () => {
     const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
     const storage = createStorage({

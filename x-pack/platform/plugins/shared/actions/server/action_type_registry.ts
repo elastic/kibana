@@ -302,6 +302,11 @@ export class ActionTypeRegistry {
             `Spec version "${version}" of connector type "${id}" must match the other versions: all have an executor and params validator, or none do.`
           );
         }
+        if (existing.minimumLicenseRequired !== actionType.minimumLicenseRequired) {
+          throw new Error(
+            `Spec version "${version}" of connector type "${id}" requires "${actionType.minimumLicenseRequired}" license, which does not match the registered "${existing.minimumLicenseRequired}" license.`
+          );
+        }
       }
     }
 
