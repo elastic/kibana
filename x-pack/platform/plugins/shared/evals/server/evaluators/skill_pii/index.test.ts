@@ -202,4 +202,20 @@ describe('skill-pii', () => {
     });
     expect(result.scores[0]).toMatchObject({ score: 0, label: 'fail' });
   });
+
+  it('redacts matched PII in the reported findings', async () => {
+    const result = await skillPiiEvaluator.evaluate({
+      round: round('Contact jane.doe@corp.com, ssn 123-45-6789'),
+      log,
+    });
+    const serialized = JSON.stringify(result.scores[0].metadata);
+    expect(serialized).not.toContain('jane.doe@corp.com');
+    expect(serialized).not.toContain('123-45-6789');
+    expect(result.scores[0].metadata?.findings).toEqual(
+      expect.arrayContaining([
+        { type: 'email', match: 'jane…om' },
+        { type: 'ssn', match: '123-…89' },
+      ])
+    );
+  });
 });

@@ -107,7 +107,10 @@ export const skillPiiEvaluator: EvaluatorDefinition = {
       let match = pattern.exec(content);
       while (match) {
         if (!isSafeMatch(content, match)) {
-          findings.push({ type: name, match: match[0] });
+          // Redact so the report does not re-leak the PII it found.
+          const value = match[0];
+          const redacted = value.length > 8 ? `${value.slice(0, 4)}…${value.slice(-2)}` : '***';
+          findings.push({ type: name, match: redacted });
         }
         match = pattern.exec(content);
       }

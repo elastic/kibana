@@ -148,9 +148,9 @@ describe('skill-index-resolves', () => {
   it.each([
     ['bare wildcard shape', 'Data lives in logs-* today', 'logs-*'],
     [
-      'hidden alerts index',
-      'Check .alerts-security.alerts-default now',
-      '.alerts-security.alerts-default',
+      'data stream with a dotted name',
+      'Check logs-endpoint.events.process-default now',
+      'logs-endpoint.events.process-default',
     ],
     [
       'name-* shape with trailing punctuation',
@@ -228,15 +228,81 @@ describe('skill-index-resolves', () => {
     expect(resolveIndexMock).not.toHaveBeenCalled();
   });
 
-  it('still resolves a backticked index with a known shape', async () => {
+  it('does not resolve a backticked system index', async () => {
     const { esClient, resolveIndexMock } = createEsClient();
     await indexResolvesEvaluator.evaluate({
       trace: { traceId, esClient },
       round: round('Search `.alerts-security.alerts-default` for it'),
       log,
     });
-    expect(resolveIndexMock).toHaveBeenCalledWith(
-      expect.objectContaining({ name: '.alerts-security.alerts-default' })
-    );
+    expect(resolveIndexMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '`now-24h`',
+    '`2024-01-15`',
+    '`--force`',
+    '`console.log(x)`',
+    '`x-pack/platform`',
+    '`@kbn/foo`',
+  ])('does not treat backticked %s as an index pattern', async (token) => {
+    const { esClient, resolveIndexMock } = createEsClient();
+    await indexResolvesEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round(`Use ${token} here`),
+      log,
+    });
+    expect(resolveIndexMock).not.toHaveBeenCalled();
+  });
+
+  it('does not penalise non-404 Elasticsearch errors', async () => {
+    const { esClient } = createEsClient(async () => {
+      throw Object.assign(new Error('forbidden'), { meta: { statusCode: 403 } });
+    });
+    const result = await indexResolvesEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('FROM logs-foo-*\n| LIMIT 1'),
+      log,
+    });
+    expect(result.scores).toEqual([]);
+    expect(result.notApplicable?.reason).toContain('skipped');
+  });
+
+  it('still fails on index_not_found_exception', async () => {
+    const { esClient } = createEsClient(async () => {
+      throw Object.assign(new Error('nf'), {
+        meta: { statusCode: 404, body: { error: { type: 'index_not_found_exception' } } },
+      });
+    });
+    const result = await indexResolvesEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('FROM logs-foo-*\n| LIMIT 1'),
+      log,
+    });
+    expect(result.scores[0].label).toBe('fail');
+  });
+
+  it('resolves with expand_wildcards open and skips dot-prefixed patterns', async () => {
+    const { esClient, resolveIndexMock } = createEsClient();
+    const result = await indexResolvesEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('FROM logs-foo-*, .alerts-security*\n| LIMIT 1'),
+      log,
+    });
+    expect(resolveIndexMock).toHaveBeenCalledTimes(1);
+    expect(resolveIndexMock).toHaveBeenCalledWith({ name: 'logs-foo-*', expand_wildcards: 'open' });
+    expect(result.scores[0].label).toBe('pass');
+    expect(result.scores[0].explanation).toContain('1 skipped');
+  });
+
+  it('caps the number of resolved patterns', async () => {
+    const { esClient, resolveIndexMock } = createEsClient();
+    const from = Array.from({ length: 25 }, (_, i) => `logs-a${i}-*`).join(', ');
+    await indexResolvesEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round(`FROM ${from}\n| LIMIT 1`),
+      log,
+    });
+    expect(resolveIndexMock).toHaveBeenCalledTimes(20);
   });
 });

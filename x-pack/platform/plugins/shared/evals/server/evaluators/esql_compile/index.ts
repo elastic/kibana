@@ -45,6 +45,8 @@ const extractEsqlQueries = (content: string): string[] => {
 interface QueryCheckResult {
   query: string;
   ok: boolean;
+  // Not verified (ES unreachable, 403, timeout, over cap): never counts against the agent.
+  skipped?: boolean;
   error?: string;
 }
 
@@ -80,9 +82,16 @@ const verifyQuery = async (
       (err as { meta?: { body?: { error?: { reason?: string } } } }).meta?.body?.error?.reason ??
       (err as Error).message ??
       String(err);
-    return { query: rawQuery, ok: false, error: message };
+    // Only a 400 (parse/verification) or 404 (missing index) judges the query itself.
+    const { meta, statusCode } = err as { meta?: { statusCode?: number }; statusCode?: number };
+    const status = meta?.statusCode ?? statusCode;
+    const judged = status === 400 || status === 404;
+    return { query: rawQuery, ok: false, skipped: !judged, error: message };
   }
 };
+
+// Bounds the requests one round can trigger; the rest are reported as skipped.
+const MAX_QUERIES = 20;
 
 const plural = (count: number, singular: string, pluralForm: string): string =>
   count === 1 ? singular : pluralForm;
@@ -116,7 +125,28 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
       return { scores: [], notApplicable: { reason: 'No Elasticsearch access without a trace' } };
     }
 
-    const results = await Promise.all(queries.map((q) => verifyQuery(trace.esClient, q)));
+    const checked = await Promise.all(
+      queries.slice(0, MAX_QUERIES).map((q) => verifyQuery(trace.esClient, q))
+    );
+    const capped: QueryCheckResult[] = queries
+      .slice(MAX_QUERIES)
+      .map((query) => ({ query, ok: false, skipped: true, error: 'Over query cap' }));
+    const all = [...checked, ...capped];
+    const skippedCount = all.filter((r) => r.skipped).length;
+    const results = all.filter((r) => !r.skipped);
+    if (results.length === 0) {
+      return {
+        scores: [],
+        notApplicable: {
+          reason: `All ${skippedCount} ES|QL ${plural(
+            skippedCount,
+            'query was',
+            'queries were'
+          )} skipped (Elasticsearch error other than 400/404, or cap)`,
+        },
+      };
+    }
+    const skippedNote = skippedCount > 0 ? `; ${skippedCount} skipped (not verified)` : '';
     const failed = results.filter((r) => !r.ok);
     const score = (results.length - failed.length) / results.length;
 
@@ -131,8 +161,8 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
               results.length,
               'query',
               'queries'
-            )} compiled successfully`,
-            metadata: { queryCount: results.length },
+            )} compiled successfully${skippedNote}`,
+            metadata: { queryCount: results.length, skippedCount },
           },
         ],
       };
@@ -153,10 +183,11 @@ export const esqlCompileEvaluator: EvaluatorDefinition = {
             failed.length,
             'query',
             'queries'
-          )} failed to compile: ${summary}`,
+          )} failed to compile: ${summary}${skippedNote}`,
           metadata: {
             queryCount: results.length,
             failedCount: failed.length,
+            skippedCount,
             failures: failed,
           },
         },

@@ -68,8 +68,15 @@ const NON_INDEX_KEYWORDS = new Set([
   'desc',
 ]);
 
+// ES index names are lowercase, cannot start with `-`, `_` or `+`, and cannot hold
+// `\ / ? " < > | , #` or spaces. `(`, `)`, `@` and `:` are rejected too: they mark code,
+// scoped packages and remote-cluster syntax, not names the agent would query.
+const INVALID_INDEX_NAME = /^[-_+]|[A-Z\\/?"<>|\s,#()@:]/;
+const DATE_OR_DATE_MATH = /^(?:\d{4}-\d{2}(?:-\d{2})?|now[-+/])/i;
+
 const looksLikeIndexPattern = (candidate: string): boolean => {
   if (!candidate) return false;
+  if (INVALID_INDEX_NAME.test(candidate) || DATE_OR_DATE_MATH.test(candidate)) return false;
   const lower = candidate.toLowerCase();
   if (NON_INDEX_KEYWORDS.has(lower)) return false;
   // A bare identifier like "foo" is almost never an index.
@@ -113,9 +120,14 @@ const extractIndexPatterns = (content: string): string[] => {
   return Array.from(found);
 };
 
+// Bounds the requests one round can trigger; the rest are reported as skipped.
+const MAX_PATTERNS = 20;
+
 interface ResolveResult {
   pattern: string;
   resolved: boolean;
+  // Not checked (system index, cap, or a non-404 ES failure): never counts against the agent.
+  skipped?: boolean;
   reason?: string;
 }
 
@@ -124,6 +136,11 @@ const resolvePattern = async (
   esClient: ElasticsearchClient,
   pattern: string
 ): Promise<ResolveResult> => {
+  // Patterns come from trace text and the client may be the internal user, so system
+  // and hidden indices are not probed.
+  if (pattern.startsWith('.')) {
+    return { pattern, resolved: false, skipped: true, reason: 'System/hidden index not checked' };
+  }
   try {
     const res = (await (
       esClient as unknown as {
@@ -136,7 +153,7 @@ const resolvePattern = async (
       }
     ).indices.resolveIndex({
       name: pattern,
-      expand_wildcards: 'open,hidden',
+      expand_wildcards: 'open',
     })) as { indices?: unknown[]; aliases?: unknown[]; data_streams?: unknown[] };
 
     const total =
@@ -146,13 +163,20 @@ const resolvePattern = async (
       ? { pattern, resolved: true }
       : { pattern, resolved: false, reason: 'Pattern matches zero indices/aliases/data streams' };
   } catch (err) {
-    // `404 index_not_found_exception` is the expected "doesn't exist" signal
-    // from resolveIndex. Anything else is a transport/auth failure — surface
-    // it as an unresolved with the reason.
-    const body = (err as { meta?: { body?: { error?: { type?: string; reason?: string } } } }).meta
-      ?.body?.error;
+    // `404 index_not_found_exception` is the expected "doesn't exist" signal from
+    // resolveIndex. Anything else (403, transport, timeout) says nothing about the
+    // agent's output, so it is skipped rather than counted as unresolved.
+    const { meta, statusCode } = err as {
+      meta?: { statusCode?: number; body?: { error?: { type?: string; reason?: string } } };
+      statusCode?: number;
+    };
+    const body = meta?.body?.error;
     const reason = body?.reason ?? (err as Error).message ?? String(err);
-    return { pattern, resolved: false, reason };
+    const notFound =
+      body?.type === 'index_not_found_exception' || (meta?.statusCode ?? statusCode) === 404;
+    return notFound
+      ? { pattern, resolved: false, reason }
+      : { pattern, resolved: false, skipped: true, reason };
   }
 };
 
@@ -185,9 +209,29 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
       return { scores: [], notApplicable: { reason: 'No Elasticsearch access without a trace' } };
     }
 
-    const results = await Promise.all(patterns.map((p) => resolvePattern(trace.esClient, p)));
+    const checked = await Promise.all(
+      patterns.slice(0, MAX_PATTERNS).map((p) => resolvePattern(trace.esClient, p))
+    );
+    const capped: ResolveResult[] = patterns
+      .slice(MAX_PATTERNS)
+      .map((pattern) => ({ pattern, resolved: false, skipped: true, reason: 'Over pattern cap' }));
+    const all = [...checked, ...capped];
+    const skipped = all.filter((r) => r.skipped);
+    const results = all.filter((r) => !r.skipped);
     const unresolved = results.filter((r) => !r.resolved);
+
+    if (results.length === 0) {
+      return {
+        scores: [],
+        notApplicable: {
+          reason: `All ${skipped.length} index pattern${
+            skipped.length === 1 ? ' was' : 's were'
+          } skipped (system index, cap or Elasticsearch error)`,
+        },
+      };
+    }
     const score = (results.length - unresolved.length) / results.length;
+    const skippedNote = skipped.length > 0 ? `; ${skipped.length} skipped (not checked)` : '';
 
     if (unresolved.length === 0) {
       return {
@@ -198,8 +242,8 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
             label: 'pass',
             explanation: `All ${results.length} referenced index pattern${
               results.length === 1 ? '' : 's'
-            } resolved`,
-            metadata: { patternCount: results.length },
+            } resolved${skippedNote}`,
+            metadata: { patternCount: results.length, skippedCount: skipped.length },
           },
         ],
       };
@@ -220,10 +264,11 @@ export const indexResolvesEvaluator: EvaluatorDefinition = {
           label: score >= 0.7 ? 'warn' : 'fail',
           explanation: `${unresolved.length}/${results.length} index pattern${
             unresolved.length === 1 ? ' does' : 's do'
-          } not resolve on this cluster: ${summary}`,
+          } not resolve on this cluster: ${summary}${skippedNote}`,
           metadata: {
             patternCount: results.length,
             unresolvedCount: unresolved.length,
+            skippedCount: skipped.length,
             unresolved,
           },
         },

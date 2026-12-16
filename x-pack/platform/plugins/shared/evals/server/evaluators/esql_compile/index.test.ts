@@ -24,7 +24,7 @@ const createEsClient = (rejects?: Error) => {
   if (rejects) {
     requestMock.mockRejectedValue(
       Object.assign(rejects, {
-        meta: { body: { error: { reason: rejects.message } } },
+        meta: { statusCode: 400, body: { error: { reason: rejects.message } } },
       })
     );
   } else {
@@ -154,7 +154,7 @@ describe('esql-compile', () => {
     const { esClient, requestMock } = createEsClient();
     requestMock.mockImplementation(({ body }: { body: { query: string } }) =>
       body.query.includes('bad-index')
-        ? Promise.reject(new Error('index not found'))
+        ? Promise.reject(Object.assign(new Error('index not found'), { meta: { statusCode: 400 } }))
         : Promise.resolve({})
     );
     const result = await esqlCompileEvaluator.evaluate({
@@ -221,5 +221,31 @@ describe('esql-compile', () => {
     expect(requestMock).toHaveBeenCalledWith(
       expect.objectContaining({ body: { query: 'FROM logs-* | LIMIT 1\n| LIMIT 0' } })
     );
+  });
+
+  it('does not penalise non-400/404 Elasticsearch errors', async () => {
+    const { esClient, requestMock } = createEsClient();
+    requestMock.mockRejectedValue(
+      Object.assign(new Error('forbidden'), { meta: { statusCode: 403 } })
+    );
+    const result = await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\nFROM logs-*\n```'),
+      log,
+    });
+    expect(result.scores).toEqual([]);
+    expect(result.notApplicable?.reason).toContain('skipped');
+  });
+
+  it('skips queries beyond the cap', async () => {
+    const { esClient, requestMock } = createEsClient();
+    const blocks = Array.from({ length: 25 }, (_, i) => `\`\`\`esql\nFROM logs-${i}\n\`\`\``);
+    const result = await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round(blocks.join('\n')),
+      log,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(20);
+    expect(result.scores[0].explanation).toContain('5 skipped');
   });
 });
