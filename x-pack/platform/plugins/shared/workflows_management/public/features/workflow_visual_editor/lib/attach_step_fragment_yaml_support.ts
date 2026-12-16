@@ -106,6 +106,8 @@ export const attachStepFragmentYamlSupport = (
   let lastCustom:
     | { readonly results: YamlValidationResult[]; readonly target: ResolvedFragmentTarget }
     | undefined;
+  /** The shadow text, by line, that monaco-yaml's markers were last published for. */
+  let schemaMarkersLines: readonly string[] = [];
   /** The step's or trigger's range for the last workflow text, so a keystroke in the fragment does not re-parse the workflow. */
   let lastRange:
     | {
@@ -165,15 +167,24 @@ export const attachStepFragmentYamlSupport = (
     monaco.editor.setModelMarkers(fragmentModel, BATCHED_CUSTOM_MARKER_OWNER, markers);
   };
 
-  /** The custom results beside the schema markers monaco-yaml has published for the shadow model so far. */
+  /**
+   * The custom results beside the schema markers monaco-yaml has published for the shadow model so far. Its
+   * markers describe the text it last validated, which can be older: a marker is kept only where its lines are
+   * unchanged since.
+   */
   const publishWithSchemaMarkers = (
     customResults: YamlValidationResult[],
     { virtual, yamlDocument }: ResolvedFragmentTarget
   ): void => {
+    const lines = shadowModel.getLinesContent();
+    const isUnchanged = (line: number) => lines[line - 1] === schemaMarkersLines[line - 1];
     const schemaResults = collectYamlSchemaValidationResults(
       shadowModel,
       yamlDocument,
       getInputs().workflowZodSchema
+    ).filter(
+      ({ startLineNumber, endLineNumber }) =>
+        isUnchanged(startLineNumber) && isUnchanged(endLineNumber)
     );
     const merged = mergeWorkflowYamlValidationResults(customResults, schemaResults);
     publish(filterHighlightableValidationResults(merged), virtual);
@@ -231,6 +242,8 @@ export const attachStepFragmentYamlSupport = (
   // depend on them; while a run is under way it reads them itself when it ends.
   const markersListener = monaco.editor.onDidChangeMarkers((uris) => {
     if (!uris.some((uri) => uri.toString() === shadowModel.uri.toString())) return;
+    // monaco-yaml publishes only a result whose model version is still current, so this is the text it is for.
+    schemaMarkersLines = shadowModel.getLinesContent();
     if (isDisposed || !lastCustom || lastCustom.target.virtual.yaml !== shadowModel.getValue()) {
       return;
     }
