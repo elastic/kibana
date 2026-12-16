@@ -208,7 +208,9 @@ describe('alert id aliases', () => {
   describe('readable text after the alias citations are removed', () => {
     const scrub = (detailsMarkdown: string) =>
       restoreAlertIds({
-        aliasToId: new Map([['AL1', ID_1]]),
+        aliasToId: new Map(
+          [1, 2, 3, 4, 5].map((n): [string, string] => [`AL${n}`, `${ID_1}-${n}`])
+        ),
         discoveries: [discovery({ detailsMarkdown })],
         prefix: 'AL',
       }).discoveries?.[0].detailsMarkdown;
@@ -237,7 +239,7 @@ describe('alert id aliases', () => {
     });
 
     it('scrubs an alias in any letter case, as the id restore accepts it', () => {
-      expect(scrub('Saw (al1, Al2) and al1')).toBe('Saw and');
+      expect(scrub('Saw (al1, Al2) and then al1')).toBe('Saw and then');
     });
 
     it('does not scrub a word that only starts like an alias', () => {
@@ -248,6 +250,47 @@ describe('alert id aliases', () => {
       const { prefix } = aliasAlertIds([alert(ID_1, '\nmessage,saw a1 and a2')]);
 
       expect(prefix).toBe('AL');
+    });
+  });
+
+  describe('alias citations written as prose', () => {
+    const scrub = (detailsMarkdown: string) =>
+      restoreAlertIds({
+        aliasToId: new Map([1, 2, 3, 4, 5].map((n): [string, string] => [`A${n}`, `${ID_1}-${n}`])),
+        discoveries: [discovery({ detailsMarkdown })],
+        prefix: 'A',
+      }).discoveries?.[0].detailsMarkdown;
+
+    it.each([
+      ['(alerts A1, A2 and A3)', '(alerts)'],
+      ['See A1, A2, A3 for details.', 'See for details.'],
+      ['See A1, A2, and A3 for details.', 'See for details.'],
+      ['See A1 and A2 for details.', 'See for details.'],
+      ['See A1 or A2 for details.', 'See for details.'],
+      ['Evidence: [A1], [A2].', 'Evidence.'],
+      ['Evidence: [A1, A2].', 'Evidence.'],
+      ['Evidence: A1; A2.', 'Evidence.'],
+      ['alerts A1+A2 ran', 'alerts ran'],
+      ['A1/A2', ''],
+      ['A1 & A2 ran', 'ran'],
+      ['ran, A1, then stopped', 'ran, then stopped'],
+      ['A1: details', 'details'],
+      ['Chain (A1 A2).', 'Chain.'],
+      ['Moved A1 to host-2', 'Moved to host-2'],
+    ])('turns %p into %p', (input, expected) => {
+      expect(scrub(input)).toBe(expected);
+    });
+
+    it('keeps the words of a parenthesis that mixes aliases and words, without a stray space', () => {
+      expect(scrub('Chain (A1 A2 and related)')).toBe('Chain (and related)');
+    });
+
+    it('only removes aliases of this generation', () => {
+      expect(scrub('OWASP A01 and stage A200 hold')).toBe('OWASP A01 and stage A200 hold');
+    });
+
+    it('stops a list at the first token that is not an alias of this generation', () => {
+      expect(scrub('see A1 and A99 here')).toBe('see and A99 here');
     });
   });
 
@@ -269,7 +312,10 @@ describe('alert id aliases', () => {
 
   describe('model output that is hostile to a regular expression', () => {
     const MAX_MS = 250;
-    const aliasToId = new Map([['AL1', ID_1]]);
+    // the scrub only removes aliases of the generation, so the map holds every alias the text cites
+    const aliasToId = new Map(
+      Array.from({ length: 2000 }, (_, index): [string, string] => [`AL${index + 1}`, ID_1])
+    );
 
     const run = (overrides: Partial<AttackDiscovery>) => {
       const start = Date.now();
@@ -299,7 +345,31 @@ describe('alert id aliases', () => {
     it('keeps the text around an unclosed alias list', () => {
       const { discovery: result } = run({ detailsMarkdown: 'see (AL1, AL2 and others' });
 
-      expect(result?.detailsMarkdown).toBe('see (, and others');
+      expect(result?.detailsMarkdown).toBe('see (and others');
+    });
+
+    it.each([
+      [
+        'a bracketed list that never closes',
+        (count: number) => `see [${aliasList(count)} and more`,
+      ],
+      ['a long chain of aliases and conjunctions', (count: number) => aliasList(count, ' and ')],
+      ['a long chain of bracketed aliases', (count: number) => `[AL1], `.repeat(count)],
+      ['alternating openers that never close', (count: number) => '[(AL1, '.repeat(count)],
+    ])('scrubs %s in linear time', (_name, build) => {
+      const { discovery: result, elapsedMs } = run({ detailsMarkdown: build(2000) });
+
+      expect(elapsedMs).toBeLessThan(MAX_MS);
+      expect(result?.detailsMarkdown).not.toMatch(/AL\d+/);
+    });
+
+    it('scrubs a very long chain of the same alias in linear time', () => {
+      const { discovery: result, elapsedMs } = run({
+        detailsMarkdown: `x ${'AL1 and '.repeat(100000)}AL1 y`,
+      });
+
+      expect(elapsedMs).toBeLessThan(MAX_MS);
+      expect(result?.detailsMarkdown).toBe('x y');
     });
 
     it('scrubs many opening parentheses followed by long alias lists in linear time', () => {
@@ -323,7 +393,7 @@ describe('alert id aliases', () => {
     it('does not scrub a group that holds something other than aliases', () => {
       const { discovery: result } = run({ detailsMarkdown: 'host (AL1 on web-01)' });
 
-      expect(result?.detailsMarkdown).toBe('host ( on web-01)');
+      expect(result?.detailsMarkdown).toBe('host (on web-01)');
     });
 
     it('handles a long run of whitespace after an alias in linear time', () => {
