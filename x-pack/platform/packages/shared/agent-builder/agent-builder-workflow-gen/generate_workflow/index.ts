@@ -7,7 +7,6 @@
 
 export { generateWorkflow } from './generate_workflow';
 export { createGenerateWorkflowGraph } from './graph';
-export { DEFAULT_MAX_RETRIES, DEFAULT_RECURSION_LIMIT } from './constants';
 export type {
   GenerateWorkflowOptions,
   GenerateWorkflowDeps,

@@ -10,8 +10,6 @@ import { getWorkflowMigrationAgent } from './graph';
 
 const mockGeneratorInvoke = jest.fn();
 jest.mock('@kbn/agent-builder-workflow-gen', () => ({
-  DEFAULT_MAX_RETRIES: 3,
-  DEFAULT_RECURSION_LIMIT: 40,
   createGenerateWorkflowGraph: () => ({ invoke: mockGeneratorInvoke }),
 }));
 

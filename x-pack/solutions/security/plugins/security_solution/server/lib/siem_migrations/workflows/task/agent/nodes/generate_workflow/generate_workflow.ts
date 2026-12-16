@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-import {
-  DEFAULT_MAX_RETRIES,
-  DEFAULT_RECURSION_LIMIT,
-  type createGenerateWorkflowGraph,
-} from '@kbn/agent-builder-workflow-gen';
+import type { createGenerateWorkflowGraph } from '@kbn/agent-builder-workflow-gen';
 import { formatSubWorkflows } from '../../sub_graphs/prepare_original_workflow/helpers/resolve_sub_workflows';
 import type { GraphNode } from '../../types';
 
@@ -27,12 +23,12 @@ export const getGenerateWorkflowNode = ({ graph }: GetGenerateWorkflowNodeParams
           .filter(Boolean)
           .join('\n\n'),
         additionalInstructions: context.additional_instructions,
-        maxRetries: DEFAULT_MAX_RETRIES,
+        maxRetries: 3,
       },
-      // Same options as generateWorkflow() (generate_workflow.ts:51-55): its LLM calls stay grouped in APM/LangSmith.
+      // Match generateWorkflow() defaults and keep its LLM calls grouped in APM/LangSmith.
       // Hitting the recursion limit throws, so the item is FAILED and retryable.
       {
-        recursionLimit: DEFAULT_RECURSION_LIMIT,
+        recursionLimit: 40,
         tags: ['generate_workflow'],
         metadata: { graphName: 'generate_workflow' },
       }

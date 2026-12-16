@@ -8,8 +8,6 @@
 export {
   generateWorkflow,
   createGenerateWorkflowGraph,
-  DEFAULT_MAX_RETRIES,
-  DEFAULT_RECURSION_LIMIT,
   type GenerateWorkflowOptions,
   type GenerateWorkflowDeps,
   type GenerateWorkflowParams,

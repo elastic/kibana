@@ -7,7 +7,6 @@
 
 import { withActiveInferenceSpan, ElasticGenAIAttributes } from '@kbn/inference-tracing';
 import { findLastAgentStep } from './actions';
-import { DEFAULT_MAX_RETRIES, DEFAULT_RECURSION_LIMIT } from './constants';
 import { createGenerateWorkflowGraph } from './graph';
 import type { GenerateWorkflowParams, GenerateWorkflowResponse } from './types';
 
@@ -16,7 +15,7 @@ export const generateWorkflow = async ({
   workflow,
   additionalContext,
   additionalInstructions,
-  maxRetries = DEFAULT_MAX_RETRIES,
+  maxRetries = 3,
   model,
   logger,
   request,
@@ -49,7 +48,7 @@ export const generateWorkflow = async ({
           maxRetries,
         },
         {
-          recursionLimit: DEFAULT_RECURSION_LIMIT,
+          recursionLimit: 40,
           tags: ['generate_workflow'],
           metadata: { graphName: 'generate_workflow' },
         }
