@@ -11,29 +11,21 @@ import type { Query } from '@kbn/es-query';
 import { convertQueryToESQLExpression, injectWhereClauseAfterSourceCommand } from '@kbn/esql-utils';
 
 import type { IndexPattern } from '../types';
+import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
 import { queryUsesDataViewOnlyField } from './query_uses_data_view_only_field';
-
-export type PanelQueryInjectionFailureReason =
-  | 'query_not_convertible'
-  | 'data_view_only_field_not_supported';
 
 export type InjectPanelQueryIntoEsqlResult =
   | { success: true; esql: string }
-  | { success: false; reason: PanelQueryInjectionFailureReason };
+  | {
+      success: false;
+      reason: Extract<
+        EsqlConversionFailureReason,
+        'panel_query_not_convertible' | 'panel_query_data_view_only_field_not_supported'
+      >;
+    };
 
-const normalizePanelQuery = (panelQuery: Query | undefined): Query | undefined => {
-  if (!panelQuery) {
-    return undefined;
-  }
-  if (typeof panelQuery.query !== 'string') {
-    return panelQuery;
-  }
-  const trimmed = panelQuery.query.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  return trimmed === panelQuery.query ? panelQuery : { ...panelQuery, query: trimmed };
-};
+const isBlank = (panelQuery: Query | undefined): boolean =>
+  typeof panelQuery?.query === 'string' ? !panelQuery.query.trim() : !panelQuery?.query;
 
 /**
  * Inlines a chart-scoped KQL/Lucene query as a `WHERE` after the source command.
@@ -49,17 +41,16 @@ export const injectPanelQueryIntoEsql = ({
   panelQuery: Query | undefined;
   indexPattern: IndexPattern;
 }): InjectPanelQueryIntoEsqlResult => {
-  const normalizedQuery = normalizePanelQuery(panelQuery);
-  if (!normalizedQuery) {
+  if (isBlank(panelQuery)) {
     return { success: true, esql };
   }
 
-  const condition = convertQueryToESQLExpression(normalizedQuery);
+  const condition = convertQueryToESQLExpression(panelQuery);
   if (!condition) {
-    return { success: false, reason: 'query_not_convertible' };
+    return { success: false, reason: 'panel_query_not_convertible' };
   }
-  if (queryUsesDataViewOnlyField(normalizedQuery, indexPattern)) {
-    return { success: false, reason: 'data_view_only_field_not_supported' };
+  if (queryUsesDataViewOnlyField(panelQuery, indexPattern)) {
+    return { success: false, reason: 'panel_query_data_view_only_field_not_supported' };
   }
 
   return { success: true, esql: injectWhereClauseAfterSourceCommand(esql, condition) };

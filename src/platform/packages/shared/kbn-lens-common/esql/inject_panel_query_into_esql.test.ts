@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { Query } from '@kbn/es-query';
 import type { IndexPattern, IndexPatternField } from '../types';
 import { injectPanelQueryIntoEsql } from './inject_panel_query_into_esql';
 
@@ -39,57 +40,25 @@ const scriptedField = {
 } as IndexPatternField;
 
 describe('injectPanelQueryIntoEsql', () => {
-  it('returns the ES|QL unchanged when the panel query is missing', () => {
+  it.each<[string, Query | undefined]>([
+    ['missing', undefined],
+    ['empty', { query: '', language: 'kuery' }],
+    ['whitespace', { query: '   ', language: 'kuery' }],
+  ])('returns the ES|QL unchanged when the panel query is %s', (_, panelQuery) => {
     expect(
-      injectPanelQueryIntoEsql({
-        esql: baseQuery,
-        panelQuery: undefined,
-        indexPattern: createIndexPattern(),
-      })
+      injectPanelQueryIntoEsql({ esql: baseQuery, panelQuery, indexPattern: createIndexPattern() })
     ).toEqual({ success: true, esql: baseQuery });
   });
 
-  it('returns the ES|QL unchanged when the panel query is empty or whitespace', () => {
-    const indexPattern = createIndexPattern();
+  it.each<[string, Query, string]>([
+    ['KQL', { query: 'host.name : "web-1"', language: 'kuery' }, `KQL("""host.name : "web-1"""")`],
+    ['Lucene', { query: 'host:"web-1"', language: 'lucene' }, `QSTR("""host:\\"web-1\\"""")`],
+  ])('injects a %s panel query after the source command', (_, panelQuery, where) => {
     expect(
-      injectPanelQueryIntoEsql({
-        esql: baseQuery,
-        panelQuery: { query: '', language: 'kuery' },
-        indexPattern,
-      })
-    ).toEqual({ success: true, esql: baseQuery });
-    expect(
-      injectPanelQueryIntoEsql({
-        esql: baseQuery,
-        panelQuery: { query: '   ', language: 'kuery' },
-        indexPattern,
-      })
-    ).toEqual({ success: true, esql: baseQuery });
-  });
-
-  it('injects a KQL panel query after the source command', () => {
-    expect(
-      injectPanelQueryIntoEsql({
-        esql: baseQuery,
-        panelQuery: { query: 'host.name : "web-1"', language: 'kuery' },
-        indexPattern: createIndexPattern(),
-      })
+      injectPanelQueryIntoEsql({ esql: baseQuery, panelQuery, indexPattern: createIndexPattern() })
     ).toEqual({
       success: true,
-      esql: 'FROM logs-*\n| WHERE KQL("""host.name : "web-1"""") | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)',
-    });
-  });
-
-  it('injects a Lucene panel query after the source command', () => {
-    expect(
-      injectPanelQueryIntoEsql({
-        esql: baseQuery,
-        panelQuery: { query: 'host:"web-1"', language: 'lucene' },
-        indexPattern: createIndexPattern(),
-      })
-    ).toEqual({
-      success: true,
-      esql: 'FROM logs-*\n| WHERE QSTR("""host:\\"web-1\\"""") | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)',
+      esql: `FROM logs-*\n| WHERE ${where} | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | STATS count = COUNT(*)`,
     });
   });
 
@@ -100,26 +69,19 @@ describe('injectPanelQueryIntoEsql', () => {
         panelQuery: { query: 'a = 1', language: 'sql' as 'kuery' },
         indexPattern: createIndexPattern(),
       })
-    ).toEqual({ success: false, reason: 'query_not_convertible' });
+    ).toEqual({ success: false, reason: 'panel_query_not_convertible' });
   });
 
-  it('rejects a KQL panel query that references a runtime field', () => {
+  it.each<[string, Query, IndexPatternField]>([
+    ['KQL', { query: 'runtime_host : "web-1"', language: 'kuery' }, runtimeField],
+    ['Lucene', { query: 'scripted_host:web-1', language: 'lucene' }, scriptedField],
+  ])('rejects a %s panel query that references a data view only field', (_, panelQuery, field) => {
     expect(
       injectPanelQueryIntoEsql({
         esql: baseQuery,
-        panelQuery: { query: 'runtime_host : "web-1"', language: 'kuery' },
-        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+        panelQuery,
+        indexPattern: createIndexPattern({ fields: [field] }),
       })
-    ).toEqual({ success: false, reason: 'data_view_only_field_not_supported' });
-  });
-
-  it('rejects a Lucene panel query that references a scripted field', () => {
-    expect(
-      injectPanelQueryIntoEsql({
-        esql: baseQuery,
-        panelQuery: { query: 'scripted_host:web-1', language: 'lucene' },
-        indexPattern: createIndexPattern({ fields: [scriptedField] }),
-      })
-    ).toEqual({ success: false, reason: 'data_view_only_field_not_supported' });
+    ).toEqual({ success: false, reason: 'panel_query_data_view_only_field_not_supported' });
   });
 });

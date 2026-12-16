@@ -13,7 +13,6 @@ import type {
   FormBasedPrivateState,
   FramePublicAPI,
   GenericIndexPatternColumn,
-  IndexPattern,
   VisualizationState,
   LensDatasourceId,
   TypedLensSerializedState,
@@ -32,7 +31,6 @@ import {
   getFailureTooltipText,
   injectPanelQueryIntoEsql,
   isEsqlQuerySuccess,
-  panelQueryInjectionFailureToReason,
   type EsqlConversionFailureReason,
   type ColumnRoles,
 } from '@kbn/lens-common';
@@ -120,27 +118,6 @@ const makeNonConvertibleLayer = (
   failureReason,
 });
 
-interface ChartScopedSearch {
-  /** Chart-scoped KQL/Lucene query from the query bar, if any. */
-  query: Query | undefined;
-}
-
-/** Inlines the chart-scoped query into ES|QL; a no-op when it is empty. */
-const inlineChartScopedSearchIntoEsql = (
-  esql: string,
-  { query }: ChartScopedSearch,
-  indexPattern: IndexPattern
-): { success: true; esql: string } | { success: false; reason: EsqlConversionFailureReason } => {
-  const injectResult = injectPanelQueryIntoEsql({ esql, panelQuery: query, indexPattern });
-  if (!injectResult.success) {
-    return {
-      success: false,
-      reason: panelQueryInjectionFailureToReason[injectResult.reason],
-    };
-  }
-  return { success: true, esql: injectResult.esql };
-};
-
 export const useEsqlConversionCheck = (
   showConvertToEsqlButton: boolean,
   {
@@ -199,10 +176,8 @@ export const useEsqlConversionCheck = (
 
     const layers = datasourceState.layers as Record<string, FormBasedLayer>;
     // The flyout has no query bar, so the panel's saved `state.query` is the one the chart uses.
+    // Panel filter pills are not inlined: they keep applying as request filters after conversion.
     const panelQuery = getChartScopedFilterQuery(attributes.state.query);
-    // Panel filter pills are not inlined: they stay in `state.filters` and keep
-    // applying as request filters after conversion.
-    const chartScopedSearch: ChartScopedSearch = { query: panelQuery };
 
     const hasNonStaticReferenceLine = layerIds.some((layerId) => {
       const layerType = activeVisualization.getLayerType(layerId, state) ?? layerTypes.DATA;
@@ -293,11 +268,11 @@ export const useEsqlConversionCheck = (
         continue;
       }
 
-      const inlined = inlineChartScopedSearchIntoEsql(
-        esqlLayer.esql,
-        chartScopedSearch,
-        indexPattern
-      );
+      const inlined = injectPanelQueryIntoEsql({
+        esql: esqlLayer.esql,
+        panelQuery,
+        indexPattern,
+      });
       if (!inlined.success) {
         convertibleLayers.push(makeNonConvertibleLayer(layerId, layerTypes.DATA, inlined.reason));
         continue;
@@ -326,7 +301,7 @@ export const useEsqlConversionCheck = (
           coreStart,
           startDependencies,
           columnRoles,
-          chartScopedSearch
+          panelQuery
         )
       : undefined;
 
@@ -429,7 +404,7 @@ function tryConvertTrendlineLayer(
   coreStart: CoreStart,
   startDependencies: LensPluginStartDependencies,
   columnRoles: ColumnRoles,
-  chartScopedSearch: ChartScopedSearch
+  panelQuery: Query | undefined
 ):
   | { success: true; layer: ConvertibleLayer }
   | { success: false; reason?: EsqlConversionFailureReason } {
@@ -488,11 +463,11 @@ function tryConvertTrendlineLayer(
       return { success: false, reason: esqlLayer?.reason };
     }
 
-    const inlined = inlineChartScopedSearchIntoEsql(
-      esqlLayer.esql,
-      chartScopedSearch,
-      indexPattern
-    );
+    const inlined = injectPanelQueryIntoEsql({
+      esql: esqlLayer.esql,
+      panelQuery,
+      indexPattern,
+    });
     if (!inlined.success) {
       return { success: false, reason: inlined.reason };
     }

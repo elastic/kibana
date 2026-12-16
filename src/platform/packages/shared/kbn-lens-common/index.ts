@@ -497,7 +497,6 @@ export {
   esqlConversionFailureTitle,
   getFailureTooltip,
   getFailureTooltipText,
-  panelQueryInjectionFailureToReason,
 } from './esql/to_esql_failure_reasons';
 export type { CreateEsAggsIdMapEntryParams } from './esql/create_es_aggs_id_map_entry';
 export type { GetDefaultLabelFn } from './esql/operations';
@@ -531,10 +530,6 @@ export {
   CONVERTED_ANNOTATION_QUERY_LIMIT,
   convertQueryAnnotationsToEsql,
 } from './esql/convert_annotations_to_esql';
-export type {
-  InjectPanelQueryIntoEsqlResult,
-  PanelQueryInjectionFailureReason,
-} from './esql/inject_panel_query_into_esql';
 export { injectPanelQueryIntoEsql } from './esql/inject_panel_query_into_esql';
 export {
   extractAggId,
