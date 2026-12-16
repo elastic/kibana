@@ -13,6 +13,7 @@ import type {
   XyChartNode,
 } from '@elastic/isomer-primitives-charts/schema';
 import type { EvidenceChart } from '@kbn/agentic-investigations-plugin/common';
+import { i18n } from '@kbn/i18n';
 
 type EvidenceUnit = NonNullable<EvidenceChart['y_axis']['unit']>;
 type Annotation = Extract<XyChartNode['layers'][number], { kind: 'annotations' }>['events'][number];
@@ -133,7 +134,15 @@ export const evidenceChartToXyChart = (chart: EvidenceChart): XyChartNode => {
 
   const xColumn: ChartColumn = {
     id: 'x',
-    label: xAxis.label || (xAxis.type === 'time' ? 'Time' : 'Category'),
+    label:
+      xAxis.label ||
+      (xAxis.type === 'time'
+        ? i18n.translate('xpack.nightshiftInvestigations.notifications.chart.timeLabel', {
+            defaultMessage: 'Time',
+          })
+        : i18n.translate('xpack.nightshiftInvestigations.notifications.chart.categoryLabel', {
+            defaultMessage: 'Category',
+          })),
     type: temporal ? 'date' : 'string',
     role: 'dimension',
     ...(temporal && { format: TIME_FORMAT }),
@@ -141,7 +150,12 @@ export const evidenceChartToXyChart = (chart: EvidenceChart): XyChartNode => {
   const format = yAxis.unit ? Y_FORMATS[yAxis.unit] : undefined;
   const yColumns = series.map(({ name }, index): ChartColumn => ({
     id: `series${index}`,
-    label: name || `Series ${index + 1}`,
+    label:
+      name ||
+      i18n.translate('xpack.nightshiftInvestigations.notifications.chart.seriesLabel', {
+        defaultMessage: 'Series {number}',
+        values: { number: index + 1 },
+      }),
     type: 'number',
     role: 'metric',
     ...(format && { format }),

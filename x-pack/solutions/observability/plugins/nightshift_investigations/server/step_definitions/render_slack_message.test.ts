@@ -78,6 +78,38 @@ describe('nightshift.renderSlackMessage step', () => {
     }
   );
 
+  it('leaves the native chart out of the blocks', async () => {
+    const { definition, getNotifiableInvestigation, context } = setup();
+    getNotifiableInvestigation.mockResolvedValue({
+      investigation_id: 'inv-1',
+      title: 'Checkout latency spike',
+      verdict: 'A bad deploy saturated the database pool.',
+      impact: {
+        summary: 'Checkout errors for 12% of users.',
+        chart: {
+          type: 'line',
+          title: 'Checkout error rate',
+          x_axis: { type: 'time' },
+          y_axis: { unit: 'percent' },
+          series: [
+            {
+              name: 'checkout',
+              points: [
+                { x: '2026-11-03T14:00:00Z', y: 1 },
+                { x: '2026-11-03T14:05:00Z', y: 12 },
+              ],
+            },
+          ],
+        },
+      },
+    } as never);
+    const { output } = (await definition.handler(
+      context({ investigation_id: 'inv-1', phase: 'completed' })
+    )) as { output: { blocks: SlackBlock[] } };
+    expect(output.blocks.map(({ type }) => type)).not.toContain('data_visualization');
+    expect(JSON.stringify(output.blocks)).toContain('Checkout error rate');
+  });
+
   it('passes the failure reason through', async () => {
     const { definition, context } = setup();
     const { output } = (await definition.handler(
