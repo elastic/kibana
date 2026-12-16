@@ -82,11 +82,11 @@ The one thing the enum cannot catch is a valid member used by the wrong producer
 
 #### Producers may front the gate with a bridge
 
-AlertZero's Workers do not call `system-create-proposal`. They call `system-create-alertzero-proposal`, a managed workflow that forwards every input and supplies `origin: alertzero` as a literal. The bridge declares no `origin` input at all, so there is nothing for a call site to get wrong.
+AlertZero's Workers do not call `system-create-proposal`. They call `system-create-alertzero-proposal`, a managed workflow that forwards every input and supplies `origin: alertzero` as a literal. The bridge declares no `origin` input at all, so there is nothing for a call site to get wrong. It forwards with `run-as-mode: inherit` when it runs as a Worker's service account, and as its caller otherwise, which is how a user's workflow reaches it.
 
 Two properties make this safe to copy for another producer:
 
-- **It must outlive the gate it waits on.** `workflow.execute` parks the caller in `WAITING_FOR_CHILD` for as long as the decision is held, and the engine's default workflow timeout is 6h. Because `expiresIn` is caller-configurable there is no fixed window to size against, so the bridge tracks the gate's `52w` sentinel rather than any particular deadline. A bridge that leaves `settings.timeout` unset is cancelled mid-decision, and the cancel reaches the gate, which runs no handler: the decision is lost, and the proposal is only settled `expired` the next time it is read (see [Settling orphaned proposals](#settling-orphaned-proposals)).
+- **It must outlive the gate it waits on.** `workflow.execute` parks the caller in `WAITING_FOR_CHILD` for as long as the decision is held, and the engine's default workflow timeout is 6h. Because `expiresIn` is caller-configurable there is no fixed window to size against, so the bridge tracks the gate's `52w` sentinel rather than any particular deadline. A bridge that leaves `settings.timeout` unset is cancelled mid-decision, and the cancel reaches the gate, which runs no handler: the decision is lost, and the proposal is only settled `aborted` (or `expired`, once its deadline has passed) the next time it is read (see [Settling orphaned proposals](#settling-orphaned-proposals)).
 - **It must re-declare the gate's `outputs`.** Callers read `steps.<step>.output.decision`, `.status` and `.proposalId`. A bridge that does not forward them leaves every one of those expressions undefined — falsy, so approval branches simply stop firing, with nothing logged.
 
 `create_proposal.test.ts` next to the bridge pins both, plus input parity with the gate, so an input added to `system-create-proposal` fails the build rather than being silently dropped at the hop. `proposal_origin.test.ts` in the AlertZero plugin sweeps every AlertZero definition to keep the bridge the only thing that reaches the gate.
@@ -96,20 +96,21 @@ Two properties make this safe to copy for another producer:
 `decision` records what a human concluded; `status` records where the proposal got to. They are separate fields because they answer different questions and settle at different times.
 
 - **`decision: approved | dismissed`** — absent until someone decides, and immutable once set. Groups with `decidedBy` / `decidedAt` / `decisionMode` / `rationale` / `dismissReason`.
-- **`status: pending | executing | succeeded | failed | expired | no_action`** — always defined.
+- **`status: pending | executing | succeeded | failed | expired | aborted | no_action`** — always defined.
 
 The split exists because a single field could not express both: `status` has to say whether an approved action succeeded, and `decision` has to survive that outcome so the queue knows a human already answered.
 
 Because `pending` is only ever valid while undecided, the two axes give you two distinct reads rather than one:
 
 - **`status: 'pending'`** — undecided *and not yet settled*: "awaiting a human right now". This is what a decision queue filters on.
-- **`decision` does not exist** — `status ∈ {pending, expired}`: "no human ever answered", including deadlines that passed unanswered.
+- **`decision` does not exist** — `status ∈ {pending, expired, aborted}`: "no human ever answered", including deadlines that passed unanswered and workflows that stopped before anyone could.
 
 Nothing needs the second today, so only the first is exposed as a filter.
 
 Two of the statuses exist to stop other values doing double duty:
 
 - **`expired`** means nobody answered in time, so `dismissed` no longer has to cover both "a human declined" and "the deadline passed".
+- **`aborted`** means nobody answered because the gate workflow stopped before the deadline: it was cancelled, timed out at the workflow level, failed, or ran out of attempts. Without it such a proposal read `expired` while its deadline was still ahead. A proposal with no `expiresAt` has no deadline to pass, so it can only be `aborted`.
 - **`no_action`** means a human answered and nothing will execute: a dismissal of any kind, or an approval of a proposal carrying no action. It reads as "no action was executed" under both. Without it, both cases would sit at `pending` forever, indistinguishable from awaiting.
 
 The only valid combinations, enforced by `ProposalsService.update`:
@@ -118,6 +119,7 @@ The only valid combinations, enforced by `ProposalsService.update`:
 | --- | --- | --- |
 | absent | `pending` | Awaiting a human |
 | absent | `expired` | The deadline passed unanswered |
+| absent | `aborted` | The gate workflow stopped before the deadline, unanswered |
 | `dismissed` | `no_action` | Declined |
 | `approved` | `no_action` | Accepted, but there is nothing to run |
 | `approved` | `executing` | The action is running |
@@ -137,7 +139,7 @@ A to-do runs nothing and nobody waits on its outcome, so it carries no gate work
 - **The creator picks it.** `create_proposal.ts` — behind the start contract's `createProposal` and the `proposals.create` tool — takes an optional `gate`. Omitted, it sends `category: 'todo'` down the direct path and everything else through `system-create-proposal` as before; `gate: 'none'` sends any proposal down the direct path (see [Gateless proposals may carry an action](#gateless-proposals-may-carry-an-action)). The `proposals.createProposal` step takes the same `gate` input, and with `none` records no execution on the proposal. `create()` refuses the combinations that would strand a record: a gated proposal without an execution id, and a gateless one carrying an execution id or a deadline. A `todo` still refuses an action, gated or not.
 - **`releaseGate()` keeps its name and branches inside.** For a gateless proposal with nothing to run — every dismissal, and the approval of a proposal with no action — it writes `decision`, `status: no_action`, `decidedBy` (resolved from the request), `decisionMode: manual` and the annotations in a single sequence-number-guarded write, with no resume and no `gateReleasedAt`. The first writer wins; the second gets a 409. In-process callers such as `InvestigationStatusService.setStatus` therefore dismiss a pending to-do exactly as they do a gated proposal.
 - **Workflow steps cannot touch one.** `update()` — the entry point behind `proposals.updateProposal` and `proposals.settleIncompleteProposal` — refuses a gateless proposal; the direct path writes through the private `applyUpdate()` instead. The one exception is the resolve run a gateless action proposal's approval started, below. Both steps pass the calling execution, which is how `update()` tells that run from any other workflow: the release mark alone says an approval happened, not who is writing, and `settleIncompleteProposal` skips `manage_proposals`.
-- **Consequences.** A to-do has no deadline, so it stays `pending` until someone decides it or its investigation is closed; it does not appear in the platform Inbox, which lists parked `waitForApproval` steps; deciding it needs only `manage_proposals`, not Workflows `execute`; and it emits no workflows HITL audit events. To-dos created before this change keep their gate and deadline.
+- **Consequences.** A to-do has no deadline, so it stays `pending` until someone decides it or its investigation is closed; deciding it needs only `manage_proposals`, not Workflows `execute`; and it emits no workflows HITL audit events. To-dos created before this change keep their gate and deadline.
 
 #### Gateless proposals may carry an action
 
@@ -153,9 +155,9 @@ The approval answers before the decision lands, as it does behind a gate. While 
 
 **These checks trust the step's context.** A step reads the run's workflow id, execution id, `triggeredBy` and inputs only from its context, and a step test (`POST /api/workflows/step/test`) can override all of them through `contextOverride`. A user who can test steps can therefore pass for the resolve run, or for a gated proposal's own run in `settleIncompleteProposal`. Until the workflows engine stops `contextOverride` from replacing identity fields ([follow-up](https://github.com/elastic/kibana/issues/307668)), these checks refuse ordinary runs, not a deliberate impersonation. Writing through `proposals.updateProposal` still requires `manage_proposals`, which can decide the proposal anyway.
 
-Note the consequence for an undecided proposal: `expired` is its *only* terminal status, since every execution state requires an approval. A malfunction before anyone decided therefore settles as "no decision was reached" rather than as a failure.
+Note the consequence for an undecided proposal: `expired` and `aborted` are its *only* terminal statuses, since every execution state requires an approval. A malfunction before anyone decided therefore settles as "no decision was reached" rather than as a failure. When a settle has to pick between the two without being told, it reads the deadline (`undecidedEndStatus` in `@kbn/proposals-common`): `expired` once `expiresAt` has passed, `aborted` before it.
 
-Two independent guards replace what used to be one terminal check: a status cannot *change* once it is `succeeded | failed | expired | no_action`, and a `decision` cannot be overwritten once set. They are independent because the axes settle independently — the decision guard is what refuses a second approver on a proposal that is still `pending` behind the gate.
+Two independent guards replace what used to be one terminal check: a status cannot *change* once it is `succeeded | failed | expired | aborted | no_action`, and a `decision` cannot be overwritten once set. They are independent because the axes settle independently — the decision guard is what refuses a second approver on a proposal that is still `pending` behind the gate.
 
 Re-writing the *same* terminal status is deliberately allowed, so settling stays idempotent. The workflow's failure handler records `failed` on a record the loop may have already failed — if the clone step throws after `record_action_failure` succeeded, say — and refusing that would replace the real error with a conflict about recording it.
 
@@ -184,7 +186,7 @@ re-offered. `revise()` writes a new revision, points the predecessor at it with
 `supersededBy`, and marks that predecessor `superseded`; both rows carry the same
 `rootProposalId`, so the chain is one query rather than a pointer walk. Only the
 head is live: `excludeSuperseded` hides the rest from the queue, and `revise()`
-refuses a proposal that is already superseded, decided, or expired, so a chain
+refuses a proposal that is already superseded, decided, expired or aborted, so a chain
 cannot fork and cannot be extended past its deadline.
 
 The gate does not re-park on a revision. It stays parked on the *original*
@@ -210,7 +212,7 @@ revisions back until the proposal is decided or expires, because lifting it
 under a resume that did land would reopen the window. A retry cloned from a
 failed action does not inherit it.
 
-A gate resumed through any other surface — the platform's resume API, the Inbox,
+A gate resumed through any other surface — the platform's resume API or
 Agent Builder — carries no mark, so a revision landing before its adopt is
 executed, exactly as one landing at any point during the park would be. Those
 surfaces answer an execution rather than a revision, so there is no shown
@@ -305,7 +307,7 @@ flowchart TB
 
 Three boundaries are worth stating outright. `ProposalsService` is the **only** writer of the index — the steps and the routes both go through it, and there is no second path. The solution plugin owns no storage: it contributes a Worker and a UI, and reaches the record only through the HTTP API. And **the gate workflow is the only writer of a decision for a gated proposal**: the routes release the gate, and the child it resolves each answer in records what was decided. A gateless proposal — see [To-dos are gateless](#to-dos-are-gateless) — has no gate to funnel through. With nothing to run, the service writes its decision itself, synchronously, in the same `releaseGate()` call; an approved action starts the same child directly, which records the decision as it would behind a gate. Either way, **an action always runs inside `system-resolve-proposal`, as the decider, after the privilege check.**
 
-That last one is the point of the design. Every resume surface — this API, the platform's own resume route, the Inbox, Agent Builder — funnels through the same parked gate, so a check and a write placed behind it cover all of them at once. Writing the decision in the approve route instead would mean only that one route ever recorded it.
+That last one is the point of the design. Every resume surface — this API, the platform's own resume route, Agent Builder — funnels through the same parked gate, so a check and a write placed behind it cover all of them at once. Writing the decision in the approve route instead would mean only that one route ever recorded it.
 
 The Agent is where the action is chosen. A Worker spawns it with an `ai.agent` step; the agent reads the action catalog to see which actions exist and what each one takes, then returns structured output naming an `actionWorkflowId` and its `actionInput`. Neither this plugin nor the gate workflow decides which action is appropriate.
 
@@ -362,21 +364,21 @@ The gate sits inside a `while` loop, because releasing a gate is not the same th
 
 1. **Park on the gate** for whatever is left of the deadline, under a step-level `on-failure: continue` so a timeout stays inside the loop instead of reaching the workflow-level handler — which is what makes an unanswered proposal end the run as `completed` with an output, instead of `failed`. The remaining time is computed here, in the only branch that needs it; the autonomy path never waits. The key is honoured by the engine but unmodelled by `WaitForApprovalStepSchema` — see "Known limitations" and [#19315](https://github.com/elastic/security-team/issues/19315).
 2. **Copy the gate outcome into variables immediately**, inside the iteration that produced it — `waitForApproval` is not exempt from output eviction, and a step output resolves to its latest execution, so a later iteration that skipped the gate would read this pass's values. Whether the gate timed out travels the same way, because the branch that handles it runs past the point where `steps.await_decision` is still readable.
-3. **Settle `expired` if the gate timed out**, via `settleIncompleteProposal` (adopts the live head itself, no privilege check), so expiry needs no decider and settles whatever identity woke the run. A proposal that reaches the gate already past its deadline — a cloned retry after a long action — parks for a second (`at_least: 1`) and times out into the same branch. It comes before the resolution, because a timed-out gate answers blank and the child would otherwise record a dismissal nobody made. Budget exhaustion settles the same way after the loop exits.
+3. **Settle `expired` if the gate timed out**, via `settleIncompleteProposal` (adopts the live head itself, no privilege check), so expiry needs no decider and settles whatever identity woke the run. A proposal that reaches the gate already past its deadline — a cloned retry after a long action — parks for a second (`at_least: 1`) and times out into the same branch. It comes before the resolution, because a timed-out gate answers blank and the child would otherwise record a dismissal nobody made. Budget exhaustion settles through the same step after the loop exits, as `aborted`, since the deadline has not passed.
 4. **Resolve the answer in `system-resolve-proposal`**, as whoever answered (`run-as-mode: default`), or as the caller's service account when its autonomy approved (`run-as-mode: inherit`). `run-as-mode` has to be literal, so these are two steps, each adopting only its own result. The child, in order:
    1. checks the resumer's privilege and reports `refused` when denied, having written nothing — skipped on the autonomy path, which has no resumer;
    2. adopts the chain's live head, because a revision appended during the park would have superseded the carried id and `updateProposal` refuses a superseded row;
    3. records the decision together with the status it implies — never on its own, because `approved` + `pending` is not a legal pair;
    4. runs the action, with the same identity split, and reports `settled` or `action_failed`.
 5. **Recover a failed child**, which reports nothing, by reading the live head as the gate's own identity. Undecided means the answer never landed: the proposal waits for a human, even when the attempt ran under autonomy. An approval caught at `executing` is recorded as `failed` and re-offered, with an error saying the action may have run, since nothing recorded its outcome. The child keeps that case rare: once the action has run, its success write retries and never fails the child, so a lost write cannot turn a successful action into a re-offer. Anything already settled completes the loop.
-6. On `action_failed`, **clone** the proposal in the gate, adopt the new id, and loop; the clone inherits the deadline so a chain of retries cannot outlive it, and the gate's execution id, so approving it resumes this run. Cloning here rather than in the child keeps the window in which the clone is pending but the gate not yet waiting to a single step. Cloning a proposal that already carries `supersededBy` is refused, because overwriting the pointer would orphan the first clone.
+6. On `action_failed`, **clone** the proposal in the gate, adopt the new id, and loop; the clone inherits the deadline so a chain of retries cannot outlive it, and the gate's execution id, so approving it resumes this run. Cloning here rather than in the child keeps the window in which the clone is pending but the gate not yet waiting to a single step. Cloning a proposal that already carries `supersededBy` is refused, because overwriting the pointer would orphan the first clone. The clone is also refused once the proposal's conversation has been deleted; the gate then ends `failed` through the workflow-level handler, and the original action error stays on the record.
 7. On `refused`, or a failure that decided nothing, **park again** on the same proposal, for a human.
 
 The child reads the chain explicitly once per answer. Incomplete settles — gate expiry, attempt-budget exhaustion, and the workflow-level failure handler — adopt inside `proposals.settleIncompleteProposal` instead.
 
 Three invariants the loop depends on:
 
-- **`max-iterations` exits into `settle_unfinished`.** A `while` is in `flowControlStepTypes`, which `handleWorkflowLevelOnFailure` skips, so the error `on-limit: fail` throws would reach no handler at all — hence `on-limit: continue`, which leaves the loop for a post-loop settle that records `expired`. The deadline is still what normally settles: every park is bounded by the time left on it, so the expiry check is reached on the first iteration after it passes. The iteration limit is a runaway guard — see "Known limitations".
+- **`max-iterations` exits into `settle_unfinished`.** A `while` is in `flowControlStepTypes`, which `handleWorkflowLevelOnFailure` skips, so the error `on-limit: fail` throws would reach no handler at all — hence `on-limit: continue`, which leaves the loop for a post-loop settle that records `aborted`. The deadline is still what normally settles: every park is bounded by the time left on it, so the expiry check is reached on the first iteration after it passes. The iteration limit is a runaway guard — see "Known limitations".
 - **No `iteration-timeout`.** It wraps the loop body in a step-timeout zone, which would cut the parked gate short.
 - **Never read a loop-body step output after the loop.** Those are evicted on exit. `data.set` variables survive both the loop and a HITL park, which is why everything the loop carries lives in one.
 
@@ -393,7 +395,7 @@ Conditions use a single `and` or a single comparison throughout. Liquid has no o
 | `proposals.cloneProposal` | manage | Fails the step |
 | `proposals.checkDecidePrivileges` | manage | **Returns `false`** |
 
-`settleIncompleteProposal` deliberately skips `manage_proposals`: gate expiry, attempt-budget exhaustion, and the workflow-level fallback may run under a denied resumer's API key, and `updateProposal` would fail the settle. In exchange it settles only a proposal its own run owns: a gated proposal whose `workflowExecutionId` is the calling execution (revisions and retries carry their gate's), or a gateless one from its resolve run. A step test can still pass for that run (see [Gateless proposals may carry an action](#gateless-proposals-may-carry-an-action)). `updateProposal`, which checks the privilege, may write to any gated proposal in the space, which is how a Worker expires proposals it raised in an earlier run. It adopts the live head, then writes `failed` or `expired` (explicit status, or discriminated from whether the record already has a decision).
+`settleIncompleteProposal` deliberately skips `manage_proposals`: gate expiry, attempt-budget exhaustion, and the workflow-level fallback may run under a denied resumer's API key, and `updateProposal` would fail the settle. In exchange it settles only a proposal its own run owns: a gated proposal whose `workflowExecutionId` is the calling execution (revisions and retries carry their gate's), or a gateless one from its resolve run. A step test can still pass for that run (see [Gateless proposals may carry an action](#gateless-proposals-may-carry-an-action)). `updateProposal`, which checks the privilege, may write to any gated proposal in the space, which is how a Worker expires proposals it raised in an earlier run. It adopts the live head, then writes `failed`, `expired` or `aborted`: the explicit status when one is passed, otherwise `failed` when the record already has a decision, and for an undecided one `expired` once its deadline has passed and `aborted` before it. A proposal already settled as `expired` or `aborted` is left as it is and its status returned, so a gate that times out after the orphan sweep closed its proposal still completes. Any other settled status still conflicts, so a late settle cannot rewrite what an action did.
 
 Each failure mode gets its own `ExecutionError.type` (`PermissionError`, `ConflictError`, `ExpiredError`, `NotFoundError`, `ValidationError`, `ApiError`), because the type is the only part of an error a workflow can branch on — `ExecutionError` carries just `{ type, message, details? }`, and all three timeout sources already share `TimeoutError`.
 
@@ -452,7 +454,7 @@ An action declaring `always-gate` therefore overrides any autonomy the caller re
 
 **An auto-approved action runs as the caller's service account.** With no approver to run as, the gate resolves the approval with `run-as-mode: inherit`, and the child runs the action the same way (`execute_as_worker`, restricted to workflows tagged `action`). `autoApprove: true` therefore needs a caller that is itself running as a service account: otherwise the resolution fails before deciding anything, and the proposal waits for a human.
 
-**The calling workflow must itself be managed.** An unmanaged parent can neither execute a managed child nor see globally-installed definitions, so a Worker registered outside `@kbn/workflows/managed` cannot reach the gate.
+**The calling workflow must itself be managed, unless it goes through a bridge that opts in.** An unmanaged parent can only execute a managed workflow whose definition sets `callableFromUnmanaged`, and the gate does not, so a caller cannot choose its own `origin`. `system-create-alertzero-proposal` does: a user's workflow can raise an AlertZero proposal through it. That run executes as the user who ran the workflow, so they need the privilege to manage proposals, and `autoApprove: true` always waits for a human: there is no service account to inherit, so the bridge forwards `autoApprove: false` on that path. Call it with `workflow.executeAsync`: a synchronous `workflow.execute` keeps the caller waiting until the analyst decides, and the caller's default 6h timeout cancels the gate.
 
 Omitting an optional input is safe. A Liquid template for an absent input still renders — as `''` — so every optional step input is declared with `optionalStepInput`, which treats `''` and `null` as absent. Without it, `actionInput: '${{ inputs.actionInput }}'` on a non-action proposal would fail schema validation before the handler ran.
 
@@ -509,7 +511,7 @@ Two routes are deliberately absent. There is **no update route**: `status` is a 
 
 An open queue filters on `status: 'pending'`, which is the whole "awaiting" condition. `excludeExpired` is still worth passing alongside it, because it filters on the deadline *date* rather than the status: between the deadline passing and the gate workflow settling the record there is task lag during which it still reads `pending`.
 
-A recently expired proposal *does* reach a closed queue, through `decidedWithinHours`: `update` stamps `decidedAt` whenever it settles a proposal, including one nobody decided, so "you missed this" surfaces as activity. It carries no `decision`, though — which is why a consumer must classify on the status. `isAwaitingDecision()` exists for exactly that, and classifying on the decision instead puts an unanswerable proposal back in the open queue.
+A recently expired or aborted proposal *does* reach a closed queue, through `decidedWithinHours`: `update` stamps `decidedAt` whenever it settles a proposal, including one nobody decided, so "you missed this" surfaces as activity. It carries no `decision`, though — which is why a consumer must classify on the status. `isAwaitingDecision()` exists for exactly that, and classifying on the decision instead puts an unanswerable proposal back in the open queue.
 
 **The two decision routes are privilege-checked bridges to the gate, not writers.** Each loads the proposal, asserts no decision exists yet, asserts the deadline has not passed, compares the submitted `actionInput` against the record on an approval, and resumes. The workflow behind the gate records the decision.
 
@@ -535,7 +537,7 @@ The service surface follows from that: `releaseGate()` makes that one write, `cl
 
 A cancelled or timed-out gate execution runs no handler, so nothing in the workflow settles its proposal; a parent whose own timeout cancels the gate is enough ([#20138](https://github.com/elastic/security-team/issues/20138)). The service settles those proposals itself, whenever they are read (`get`, `list`) or decided (`releaseGate`):
 
-- **Only an ended gate settles.** The gates of the `pending` and `executing` proposals being read are fetched with a single `getWorkflowExecutionStatuses`. A terminal gate settles a `pending` proposal as `expired` and an `executing` one as `failed`, with an `executionError` naming the status the gate ended in. A gate that ended can never write again, so this settle cannot race the gate.
+- **Only an ended gate settles.** The gates of the `pending` and `executing` proposals being read are fetched with a single `getWorkflowExecutionStatuses`. A terminal gate settles a `pending` proposal as `aborted` — or `expired` if its deadline has already passed by the time it is read — and an `executing` one as `failed`, with an `executionError` naming the status the gate ended in. A gate that ended can never write again, so this settle cannot race the gate.
 - **The deadline alone never settles.** A live gate expires its own proposal at the deadline, and a decision released just before the deadline may still be on its way to the gate, whose write would conflict with an `expired` written first and lose an approval the route already answered. `releaseGate` refuses a decision past the deadline before reading the gate, but writes nothing.
 - **A gate that cannot be read is left alone.** An execution that is missing, or that the caller cannot read, settles nothing.
 - **It is best effort.** Every settle goes through `update()`, so its guards decide a race, and a lost race or a failed lookup is logged rather than thrown. A read never fails because of a settle.
@@ -640,9 +642,9 @@ The point of the exercise is the identity behaviour: a rule created by an approv
 ## Known limitations
 
 - **Two steps rely on an `on-failure` their schema does not model** ([#19315](https://github.com/elastic/security-team/issues/19315)). Neither `WaitForApprovalStepSchema` nor `WorkflowExecuteStepSchema` merges `StepWithOnFailureSchema`, unlike the connector-derived schema every custom step gets — so zod drops the key on any path that validates steps against the full schema. The engine honours it on both: a HITL wait fails through the ordinary `failStep` path with a `TimeoutError`, and `handleStepLevelOnFailure` wraps any step declaring the key with no exclusion by type. Both are load-bearing here — the gate's settles an unanswered proposal, the action's keeps a failed action inside the loop to be cloned — and they reach the engine only because managed workflows install under `lightweightValidation`, which does not validate steps. The schema-parity test beside the definition pins exactly these two so a third cannot appear unnoticed, and so the list shrinks when #19315 lands.
-- **An exhausted iteration budget settles as `expired`.** `max-iterations` is 200 with `on-limit: continue`, so hitting it exits the loop into `settle_unfinished`, which calls `settleIncompleteProposal` with `status: expired` and reports `final_status: expired`. Reaching the limit means something spun — a resumer who keeps failing the decide check, or a long chain of action retries.
+- **An exhausted iteration budget settles as `aborted`.** `max-iterations` is 200 with `on-limit: continue`, so hitting it exits the loop into `settle_unfinished`, which calls `settleIncompleteProposal` with `status: aborted` and reports `final_status: aborted`. Reaching the limit means something spun — a resumer who keeps failing the decide check, or a long chain of action retries.
 - **A write can still lose a race to a revision.** Every write is preceded by the one adopt, but a revision landing in the window between them makes the write conflict. A gate released through the approve or dismiss route is immune, since `revise()` refuses its proposal from the release on; this is reachable only through the other resume surfaces. Nothing retries, so a conflict reaches the workflow-level handler — which adopts and settles the live head rather than stranding it. Losing a decision to a millisecond race is bad but bounded, and a retry per write would undo the single-adopt simplification. If it ever matters, the fix is one retry around the whole post-adopt section, not one per write.
-- **A decision resumed past the deadline is accepted for a few seconds.** The engine schedules the gate's timeout task at the deadline, but it fires when Task Manager claims it, and `resume()` only checks expiry when the wake carries no input. A resume arriving in that gap is taken. The approve and dismiss routes are not affected — `releaseGate` refuses a proposal past its deadline — so this is reachable only through the platform's generic resume API or the Inbox. Not worth a step in the loop to catch at 72h deadlines.
+- **A decision resumed past the deadline is accepted for a few seconds.** The engine schedules the gate's timeout task at the deadline, but it fires when Task Manager claims it, and `resume()` only checks expiry when the wake carries no input. A resume arriving in that gap is taken. The approve and dismiss routes are not affected — `releaseGate` refuses a proposal past its deadline — so this is reachable only through the platform's generic resume API. Not worth a step in the loop to catch at 72h deadlines.
 - **Deep paging stops at 10,000.** The list pages with `from`/`size` inside Elasticsearch's default result window. Going past that needs `search_after`, which the list does not expose yet.
 - **`.kibana-*` index naming** buys us out of a system index registration, at the cost of living in a namespace we do not own.
 - **No Scout API coverage yet.** The HTTP surface is covered by Jest only, as `anonymization` shipped.

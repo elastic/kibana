@@ -1,5 +1,5 @@
 {
-  "sha1": "33ddae4e396c61806549ee202aef04e1b5c48301",
+  "sha1": "907fb5343001b3a5c2936be71abc8dc8072d0062",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -67,6 +67,58 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_platform_engineer_endpoint_policy_manager.spec.ts",
         "line": 39,
         "column": 22
+      }
+    },
+    {
+      "id": "3c70b1db5735a2a-5763622e4b272fc",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as rule_author does not offer Respond in the row actions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_rule_author.spec.ts",
+        "line": 29,
+        "column": 9
+      }
+    },
+    {
+      "id": "309f7e21d8ac894-0e7c4ab9e1e2935",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as t1_analyst and t2_analyst does not offer Respond in the row actions as t1_analyst",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_t1_t2_analyst.spec.ts",
+        "line": 29,
+        "column": 9
+      }
+    },
+    {
+      "id": "309f7e21d8ac894-d440955bcffebc9",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as t1_analyst and t2_analyst does not offer Respond in the row actions as t2_analyst",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_t1_t2_analyst.spec.ts",
+        "line": 39,
+        "column": 22
+      }
+    },
+    {
+      "id": "477eb13381b1b15-ee7bc4427c9ce1b",
+      "title": "Endpoint list row actions on Security Complete with Endpoint Complete as threat_intelligence_analyst does not offer Respond in the row actions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/endpoint_list_row_actions_threat_intelligence_analyst.spec.ts",
+        "line": 29,
+        "column": 9
       }
     },
     {
@@ -186,29 +238,29 @@
     {
       "id": "b0dffb06abbb800-0ad39475aa1614d",
       "title": "Isolate a host from a case adds the isolate and release comments to the case activity",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/isolate_from_case.spec.ts",
-        "line": 67,
+        "line": 68,
         "column": 13
       }
     },
     {
       "id": "4591e4c8f142640-a15767c0aefd7c4",
       "title": "Response console isolate from the endpoint list isolates the host and the endpoint list shows it as isolated",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/isolate_from_console.spec.ts",
-        "line": 51,
-        "column": 56
+        "line": 52,
+        "column": 43
       }
     },
     {
@@ -253,6 +305,45 @@
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_from_case.spec.ts",
         "line": 50,
+        "column": 7
+      }
+    },
+    {
+      "id": "76c09ac1c3aafef-a0fa68732a3d56e",
+      "title": "Response console help panel on Security Complete with Endpoint Complete as endpoint_operations_analyst lists every response action in the help panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_help_panel_endpoint_operations_analyst.spec.ts",
+        "line": 52,
+        "column": 73
+      }
+    },
+    {
+      "id": "f87866283308f32-88a279627c5464a",
+      "title": "Response console help panel on Security Complete with Endpoint Complete as soc_manager lists every response action in the help panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_help_panel_soc_manager.spec.ts",
+        "line": 52,
+        "column": 73
+      }
+    },
+    {
+      "id": "839146df5a1e06b-34bfd1ceb2a9ffc",
+      "title": "Response console help panel on Security Complete with Endpoint Complete as t3_analyst lists the granted response actions and not execute in the help panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_response_actions/ui/parallel_tests/response_console_help_panel_t3_analyst.spec.ts",
+        "line": 52,
         "column": 7
       }
     }

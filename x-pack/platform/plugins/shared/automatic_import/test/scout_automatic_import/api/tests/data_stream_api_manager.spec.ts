@@ -9,10 +9,10 @@ import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { autoImportApiTest as apiTest, COMMON_API_HEADERS } from '../fixtures';
 import {
-  DATA_STREAM_TASK_SETTLE_TIMEOUT_MS,
   MANAGER_DS_FLOW_DATA_STREAM_ID,
   MANAGER_DS_FLOW_INTEGRATION_ID,
   dataStreamsApiBasePath,
+  scoutApiErrorText,
 } from '../fixtures/api_test_constants';
 
 apiTest.describe('automatic_import Data Stream API (manager)', { tag: tags.stateful.all }, () => {
@@ -20,27 +20,12 @@ apiTest.describe('automatic_import Data Stream API (manager)', { tag: tags.state
   const dsBasePath = dataStreamsApiBasePath(MANAGER_DS_FLOW_INTEGRATION_ID);
 
   apiTest.beforeAll(async ({ apiServices, samlAuth }) => {
-    await apiServices.autoImport.createIntegrationWithDataStream(
+    // A pending data stream with no scheduled task, so the edits request below always meets
+    // unfinished analysis.
+    await apiServices.autoImport.createPendingDataStream(
       MANAGER_DS_FLOW_INTEGRATION_ID,
-      'Scout Manager DS Flow Integration',
-      MANAGER_DS_FLOW_DATA_STREAM_ID,
-      'Scout Manager DS Flow'
+      MANAGER_DS_FLOW_DATA_STREAM_ID
     );
-    // Creating a data stream starts a background analysis task whose final status write can
-    // overwrite the PATCH result if it lands mid-request, so let it finish before the test runs.
-    await expect
-      .poll(
-        () =>
-          apiServices.autoImport.getDataStreamStatus(
-            MANAGER_DS_FLOW_INTEGRATION_ID,
-            MANAGER_DS_FLOW_DATA_STREAM_ID
-          ),
-        {
-          timeout: DATA_STREAM_TASK_SETTLE_TIMEOUT_MS,
-          message: 'the data stream analysis task did not finish',
-        }
-      )
-      .not.toMatch(/^(pending|processing)$/);
     ({ cookieHeader } = await samlAuth.asAutoImportManager());
   });
 
@@ -49,8 +34,8 @@ apiTest.describe('automatic_import Data Stream API (manager)', { tag: tags.state
   });
 
   apiTest(
-    'manager flow: upload samples, patch pipeline, read results, delete data stream',
-    async ({ apiClient }) => {
+    'manager flow: upload samples, reject edits before analysis completes, delete data stream',
+    async ({ apiClient, apiServices }) => {
       const uploadResponse = await apiClient.post(
         `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}/upload`,
         {
@@ -63,41 +48,29 @@ apiTest.describe('automatic_import Data Stream API (manager)', { tag: tags.state
         }
       );
       expect(uploadResponse).toHaveStatusCode(200);
+      expect(uploadResponse.body.errors).toBe(false);
+      // The current version, so the request passes the version check and reaches the status check.
+      const version = await apiServices.autoImport.getDataStreamVersion(
+        MANAGER_DS_FLOW_INTEGRATION_ID,
+        MANAGER_DS_FLOW_DATA_STREAM_ID
+      );
 
-      const patchResponse = await apiClient.patch(
-        `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}`,
+      const editsResponse = await apiClient.put(
+        `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}/edits`,
         {
           headers: { ...COMMON_API_HEADERS, ...cookieHeader },
           body: {
             ingest_pipeline: {
               processors: [{ set: { field: 'scout_api_test_marker', value: true } }],
             },
+            changes: [],
+            version,
           },
           responseType: 'json',
         }
       );
-      expect(patchResponse).toHaveStatusCode(200);
-      const patchBody = patchResponse.body as { ingest_pipeline?: unknown };
-      expect(
-        typeof patchBody.ingest_pipeline === 'object' && patchBody.ingest_pipeline !== null
-      ).toBe(true);
-
-      const resultsResponse = await apiClient.get(
-        `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}/results`,
-        {
-          headers: { ...COMMON_API_HEADERS, ...cookieHeader },
-          responseType: 'json',
-        }
-      );
-      expect(resultsResponse).toHaveStatusCode(200);
-      const resultsBody = resultsResponse.body as {
-        ingest_pipeline?: unknown;
-        results?: unknown;
-      };
-      expect(
-        typeof resultsBody.ingest_pipeline === 'object' && resultsBody.ingest_pipeline !== null
-      ).toBe(true);
-      expect(Array.isArray(resultsBody.results)).toBe(true);
+      expect(editsResponse).toHaveStatusCode(400);
+      expect(scoutApiErrorText(editsResponse.body)).toContain('has not completed yet');
 
       const deleteResponse = await apiClient.delete(
         `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}`,

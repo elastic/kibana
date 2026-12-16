@@ -933,6 +933,29 @@ export const getSaveRuleErrorDescription = (name: string): string =>
     values: { name },
   });
 
+export const PROJECT_DEFAULT_SAVED_TOASTS: Readonly<Record<BoostProfileType, string>> = {
+  indices: i18n.translate('xpack.searchBoost.saveProjectDefault.indicesSuccessToast', {
+    defaultMessage: 'Saved the project default for indices',
+  }),
+  data_streams: i18n.translate('xpack.searchBoost.saveProjectDefault.dataStreamsSuccessToast', {
+    defaultMessage: 'Saved the project default for data streams',
+  }),
+};
+
+export const SAVE_PROJECT_DEFAULT_ERROR_TOAST = i18n.translate(
+  'xpack.searchBoost.saveProjectDefault.errorToast',
+  { defaultMessage: 'Unable to save project default' }
+);
+
+export const SAVE_PROJECT_DEFAULT_ERROR_DESCRIPTIONS: Readonly<Record<BoostProfileType, string>> = {
+  indices: i18n.translate('xpack.searchBoost.saveProjectDefault.indicesErrorDescription', {
+    defaultMessage: 'An error prevented the project default for indices from being saved.',
+  }),
+  data_streams: i18n.translate('xpack.searchBoost.saveProjectDefault.dataStreamsErrorDescription', {
+    defaultMessage: 'An error prevented the project default for data streams from being saved.',
+  }),
+};
+
 export const UNCONFIRMED_RULE_REASON = i18n.translate(
   'xpack.searchBoost.deleteProfile.unconfirmedRuleReason',
   { defaultMessage: 'Started using the profile after the deletion was confirmed.' }

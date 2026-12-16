@@ -21,6 +21,7 @@ describe('updateGlobalSettings', () => {
     repository.save.mockResolvedValue({
       sliRetention: { enabled: true, periodDays: 200, updatedAt: SAVED_AT },
     });
+    repository.get.mockResolvedValue({});
 
     const response = await updateGlobalSettings({
       repository,
@@ -38,6 +39,7 @@ describe('updateGlobalSettings', () => {
         updatedAt: SAVED_AT.toISOString(),
         effective: { enabled: true, periodDays: 200, source: 'settings' },
       },
+      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
     });
   });
 
@@ -45,6 +47,7 @@ describe('updateGlobalSettings', () => {
     repository.save.mockResolvedValue({
       sliRetention: { enabled: false, periodDays: 400, updatedAt: SAVED_AT },
     });
+    repository.get.mockResolvedValue({});
 
     const response = await updateGlobalSettings({
       repository,
@@ -62,6 +65,57 @@ describe('updateGlobalSettings', () => {
         updatedAt: SAVED_AT.toISOString(),
         effective: { enabled: true, periodDays: 200, source: 'config' },
       },
+      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
+    });
+  });
+
+  it('saves the SLI index rounding alone and returns every stored block', async () => {
+    repository.save.mockResolvedValue({
+      sliIndexRounding: { rounding: 'weekly', updatedAt: SAVED_AT },
+    });
+    repository.get.mockResolvedValue({
+      sliRetention: { enabled: true, periodDays: 200, updatedAt: SAVED_AT },
+    });
+
+    const response = await updateGlobalSettings({
+      repository,
+      override: undefined,
+      settings: { sliIndexRounding: { rounding: 'weekly' } },
+    });
+
+    expect(repository.save).toHaveBeenCalledWith({ sliIndexRounding: { rounding: 'weekly' } });
+    expect(response).toEqual({
+      sliRetention: {
+        enabled: true,
+        periodDays: 200,
+        updatedAt: SAVED_AT.toISOString(),
+        effective: { enabled: true, periodDays: 200, source: 'settings' },
+      },
+      sliIndexRounding: {
+        rounding: 'weekly',
+        source: 'settings',
+        updatedAt: SAVED_AT.toISOString(),
+      },
+    });
+  });
+
+  it('returns the saved blocks when the stored settings cannot be read back', async () => {
+    repository.save.mockResolvedValue({
+      sliRetention: { enabled: true, periodDays: 400, updatedAt: SAVED_AT },
+    });
+    repository.get.mockResolvedValue({});
+
+    const response = await updateGlobalSettings({
+      repository,
+      override: undefined,
+      settings: { sliRetention: { enabled: true, periodDays: 400 } },
+    });
+
+    expect(response.sliRetention).toEqual({
+      enabled: true,
+      periodDays: 400,
+      updatedAt: SAVED_AT.toISOString(),
+      effective: { enabled: true, periodDays: 400, source: 'settings' },
     });
   });
 });

@@ -111,7 +111,25 @@ describe('getExecutionState', () => {
     });
   });
 
-  it('includes output for completed execution', async () => {
+  it('returns the output declared by a workflow.output step rather than the last step output', () => {
+    // What the last-step logic returns when the `workflow.output` step is nested in an `if`.
+    getWorkflowOutputMock.mockReturnValue([{ hits: 3 }, { verdict: 'benign' }]);
+
+    const state = toWorkflowExecutionState({
+      id: 'exec-declared',
+      status: ExecutionStatus.COMPLETED,
+      workflowId: 'workflow-declared',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      finishedAt: '2026-01-01T00:00:05.000Z',
+      workflowDefinition: { name: 'Declared output' },
+      context: { spaceId: 'default', inputs: {}, output: { verdict: 'benign' } },
+      stepExecutions: [{ id: 'step-1' }],
+    } as unknown as WorkflowExecutionDto);
+
+    expect(state.output).toEqual({ verdict: 'benign' });
+  });
+
+  it('falls back to the last step output when the workflow declares none', async () => {
     const workflowApi = createWorkflowApi();
     const stepExecutions = [{ id: 'step-1' }];
     workflowApi.getWorkflowExecution = jest.fn().mockResolvedValue({
@@ -120,6 +138,7 @@ describe('getExecutionState', () => {
       startedAt: '2026-01-01T00:00:00.000Z',
       finishedAt: '2026-01-01T00:00:05.000Z',
       workflowDefinition: { name: 'Workflow One' },
+      context: { spaceId: 'default', inputs: {} },
       stepExecutions,
     });
     getWorkflowOutputMock.mockReturnValue({ transformed: true });

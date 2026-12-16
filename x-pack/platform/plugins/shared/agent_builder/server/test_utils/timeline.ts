@@ -8,6 +8,7 @@
 import type {
   AttachmentEventSource,
   AttachmentTimelineEvent,
+  SkillLoadedEvent,
   Conversation,
   ConversationEvent,
   ConversationRound,
@@ -510,6 +511,31 @@ export const attachmentEventFixture = ({
       };
   }
 };
+
+/** A stored `skill_loaded` event: the agent loaded `skillId` with tool call `toolCallId`. */
+export const skillLoadedEventFixture = ({
+  id,
+  skillId = 'skill-1',
+  toolCallId,
+  createdAt = T0,
+  executionId,
+  triggerEventId,
+}: {
+  id: string;
+  skillId?: string;
+  toolCallId: string;
+  createdAt?: string;
+  executionId?: string;
+  triggerEventId?: string;
+}): SkillLoadedEvent => ({
+  id,
+  type: TimelineEventType.skillLoaded,
+  created_at: createdAt,
+  actor: agentActor,
+  ...(executionId ? { execution_id: executionId } : {}),
+  ...(triggerEventId ? { trigger_event_id: triggerEventId } : {}),
+  data: { skill_id: skillId, tool_call_id: toolCallId },
+});
 
 /**
  * A round `r1` paused on an ask_user_question (exec_0), answered with option `a` (choice 0), and

@@ -18,7 +18,7 @@ import {
 import { eventLoggerMock } from '@kbn/event-log-plugin/server/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { spacesServiceMock } from '@kbn/spaces-plugin/server/spaces_service/spaces_service.mock';
-import type { ActionType as ConnectorType } from '../types';
+import type { ActionType as ConnectorType, ActionTypeExecutorRawResult } from '../types';
 import { ConnectorUsageCollector } from '../types';
 import { actionsAuthorizationMock, actionsMock } from '../mocks';
 import {
@@ -83,7 +83,7 @@ const executeParams = {
   actionId: CONNECTOR_ID,
   params: ACTION_PARAMS,
   executionId: '123abc',
-  request: {} as KibanaRequest,
+  request: { spaceId: asSpaceId('some-namespace') } as KibanaRequest,
   source: SOURCE,
 };
 
@@ -323,7 +323,6 @@ beforeEach(() => {
   jest.resetAllMocks();
   jest.clearAllMocks();
   mockGetRequestBodyByte.mockReturnValue(0);
-  spacesMock.getSpaceId.mockReturnValue(asSpaceId('some-namespace'));
   loggerMock.get.mockImplementation(() => loggerMock);
   securityMockStart.authc.getCurrentUser.mockImplementation(() => mockUser);
 
@@ -405,10 +404,8 @@ describe('Action Executor', () => {
       }
 
       if (executeUnsecure) {
-        expect(spacesMock.getSpaceId).not.toHaveBeenCalled();
         expect(securityMockStart.authc.getCurrentUser).not.toHaveBeenCalled();
       } else {
-        expect(spacesMock.getSpaceId).toHaveBeenCalled();
         expect(securityMockStart.authc.getCurrentUser).toHaveBeenCalled();
       }
 
@@ -792,7 +789,7 @@ describe('Action Executor', () => {
           secrets: {},
           params: { foo: true },
           logger: loggerMock,
-          request: {},
+          request: executeParams.request,
           connectorUsageCollector: expect.any(ConnectorUsageCollector),
           profileUid: executeUnsecure ? undefined : mockUser?.profile_uid,
           ...(executeUnsecure ? {} : { source: SOURCE }),
@@ -1301,7 +1298,7 @@ describe('Action Executor', () => {
         secrets: {},
         params: { foo: true },
         logger: loggerMock,
-        request: {},
+        request: executeParams.request,
         connectorUsageCollector: expect.any(ConnectorUsageCollector),
         source: SOURCE,
         profileUid: mockUser?.profile_uid,
@@ -1491,7 +1488,7 @@ describe('Action Executor', () => {
         secrets: {},
         params: { foo: true },
         logger: loggerMock,
-        request: {},
+        request: executeParams.request,
         connectorUsageCollector: expect.any(ConnectorUsageCollector),
         source: SOURCE,
         profileUid: mockUser?.profile_uid,
@@ -2125,6 +2122,43 @@ describe('Connector metrics', () => {
     });
   });
 
+  test('reports the failure class, vendor status and error name, and keeps them off the result', async () => {
+    mockConnector();
+    connectorTypeRegistry.isSpecActionType.mockReturnValueOnce(true);
+    (
+      connectorType.executor as jest.MockedFunction<NonNullable<ConnectorType['executor']>>
+    ).mockResolvedValueOnce({
+      actionId: CONNECTOR_ID,
+      status: 'error',
+      message: 'Request failed with status code 429',
+      // What the spec executor returns: `ConnectorType['executor']` is declared with the
+      // public result, which deliberately has no room for these.
+      failure: { class: 'vendor_4xx', statusCode: 429, errorName: 'AxiosError' },
+    } as ActionTypeExecutorRawResult<void>);
+
+    const result = await actionExecutor.execute(executeParams);
+
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        'error.failure_class': 'vendor_4xx',
+        'error.status_code': '429',
+      })
+    );
+    // The class already says why; the name would only add series.
+    expect(connectorExecuteCounter.add).toHaveBeenCalledWith(
+      1,
+      expect.not.objectContaining({ 'error.name': expect.anything() })
+    );
+
+    // Telemetry only: these must not reach the `_execute` response, Agent Builder or Workflows.
+    expect(result).not.toHaveProperty('failure');
+    expect(result).toMatchObject({
+      status: 'error',
+      message: 'Request failed with status code 429',
+    });
+  });
+
   test('flags a spec-based connector type', async () => {
     mockConnector();
     connectorTypeRegistry.isSpecActionType.mockReturnValueOnce(true);
@@ -2245,6 +2279,7 @@ describe('Connector metrics', () => {
       success: false,
       'error.type': 'auth_failed',
       'error.source': 'user',
+      'error.name': 'ConnectorAuthorizationError',
     });
   });
 });
@@ -2358,7 +2393,7 @@ describe('Event log', () => {
       executionId: '123abc',
       consumer: 'test-consumer',
       relatedSavedObjects: [],
-      request: {} as KibanaRequest,
+      request: executeParams.request,
       actionExecutionId: '2',
     });
     expect(eventLogger.logEvent).toHaveBeenCalledTimes(1);
@@ -2913,9 +2948,6 @@ describe('execute() - spaceId override', () => {
       spaceId: asSpaceId('override-space'),
     });
 
-    // spacesMock.getSpaceId should not be called when spaceId is provided
-    expect(spacesMock.getSpaceId).not.toHaveBeenCalled();
-
     // The action should be fetched from the override space namespace
     expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenCalledWith(
       'action',
@@ -2931,9 +2963,6 @@ describe('execute() - spaceId override', () => {
     connectorTypeRegistry.get.mockReturnValueOnce(connectorType);
 
     await actionExecutor.execute(executeParams);
-
-    // spacesMock.getSpaceId should be called when no spaceId override is provided
-    expect(spacesMock.getSpaceId).toHaveBeenCalled();
 
     // The action should be fetched from the namespace derived from request
     expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenCalledWith(
