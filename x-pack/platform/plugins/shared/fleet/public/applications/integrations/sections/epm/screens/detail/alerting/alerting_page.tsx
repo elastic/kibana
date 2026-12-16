@@ -25,7 +25,6 @@ import {
   useAuthz,
   useStartServices,
 } from '../../../../../hooks';
-import { ExperimentalFeaturesService } from '../../../../../services';
 import { sendRequestInstallRuleAssets } from '../../../../../hooks';
 import { SideBarColumn } from '../../../components/side_bar_column';
 
@@ -77,7 +76,6 @@ export const AlertingPage = ({ packageInfo, refetchPackageInfo }: AlertingPagePr
   }, [refetchPackageInfo, refetch]);
 
   // Detect missing inactivity monitoring template
-  const { enableIntegrationInactivityAlerting } = ExperimentalFeaturesService.get();
   const hasDataStreams = (packageInfo.data_streams?.length ?? 0) > 0;
   const isIntegrationPackage = packageInfo.type === 'integration';
   const inactivityTemplatePrefix = getInactivityMonitoringTemplatePrefix(name);
@@ -91,11 +89,7 @@ export const AlertingPage = ({ packageInfo, refetchPackageInfo }: AlertingPagePr
     [alertingAssets, inactivityTemplatePrefix]
   );
   const showInactivityCallout =
-    enableIntegrationInactivityAlerting &&
-    isIntegrationPackage &&
-    hasDataStreams &&
-    !hasInactivityTemplate &&
-    !isLoading;
+    isIntegrationPackage && hasDataStreams && !hasInactivityTemplate && !isLoading;
 
   const handleReinstallAlertingAssets = useCallback(async () => {
     setIsReinstalling(true);
