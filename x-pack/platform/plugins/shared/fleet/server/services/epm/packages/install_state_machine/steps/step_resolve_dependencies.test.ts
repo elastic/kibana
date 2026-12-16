@@ -92,32 +92,11 @@ describe('stepResolveDependencies', () => {
     esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
     jest.clearAllMocks();
 
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
+    mockGetExperimentalFeatures.mockReturnValue(
+      {} as ReturnType<typeof mockGetExperimentalFeatures>
+    );
     mockedWithPackageSpan.mockImplementation((_name, fn) => fn());
     mockedPkgToPkgKey.mockImplementation(({ name, version }) => `${name}-${version}`);
-  });
-
-  it('returns early without running when enableResolveDependencies is not true', async () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: false,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
-
-    await stepResolveDependencies(
-      createContext({
-        packageInstallContext: {
-          packageInfo: {
-            name: 'pkg',
-            version: '1.0.0',
-            requires: { content: [{ package: 'dep', version: '1.0.0' }] },
-          },
-        },
-      } as Partial<InstallContext>)
-    );
-
-    expect(mockedWithPackageSpan).not.toHaveBeenCalled();
-    expect(mockedGetInstallation).not.toHaveBeenCalled();
   });
 
   it('does not run dependency check when skipDependencyCheck is true', async () => {
@@ -139,9 +118,9 @@ describe('stepResolveDependencies', () => {
   });
 
   it('throws PackageDependencyError when dependant requires incompatible version', async () => {
-    mockGetExperimentalFeatures.mockReturnValue({
-      enableResolveDependencies: true,
-    } as ReturnType<typeof mockGetExperimentalFeatures>);
+    mockGetExperimentalFeatures.mockReturnValue(
+      {} as ReturnType<typeof mockGetExperimentalFeatures>
+    );
     mockedGetInstalledPackageSavedObjects.mockResolvedValue({
       saved_objects: [
         {
