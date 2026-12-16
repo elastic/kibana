@@ -320,4 +320,61 @@ describe('EndpointsPanel', () => {
 
     expect(screen.getByTestId('digitalExperienceMobileNetworkEndpointsEmpty')).toBeInTheDocument();
   });
+
+  describe('on a phone', () => {
+    const { innerWidth } = window;
+
+    beforeEach(() => {
+      // EUI lays a table out as cards below its `m` breakpoint.
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    });
+
+    afterEach(() => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: innerWidth });
+    });
+
+    it('folds the failure classes under the failure rate, in a collapsed breakdown', async () => {
+      renderPanel([FAILING]);
+
+      expect(screen.queryByTestId('digitalExperienceMobileNetworkClientErrors')).toBeNull();
+      expect(screen.getByTestId('digitalExperienceMobileNetworkFailureRate')).toHaveTextContent(
+        '30%'
+      );
+      const breakdown = screen.getByTestId('digitalExperienceMobileNetworkFailureBreakdown');
+      const toggle = within(breakdown).getByRole('button', { name: 'Failure breakdown' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      await userEvent.click(toggle);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(breakdown).toHaveTextContent('3 of 10 requests with a known outcome failed');
+      expect(breakdown).toHaveTextContent('4xx1');
+      expect(breakdown).toHaveTextContent('5xx1');
+      expect(breakdown).toHaveTextContent('Network failures1');
+    });
+
+    it('says request, not requests, for a single known outcome', async () => {
+      renderPanel([
+        {
+          ...BASE,
+          count: 1,
+          withOutcome: 1,
+          serverErrors: 1,
+          failureRate: 1,
+          slowestRequest: SLOWEST,
+        },
+      ]);
+
+      const breakdown = screen.getByTestId('digitalExperienceMobileNetworkFailureBreakdown');
+      await userEvent.click(within(breakdown).getByRole('button', { name: 'Failure breakdown' }));
+
+      expect(breakdown).toHaveTextContent('1 of 1 request with a known outcome failed');
+    });
+
+    it('has no breakdown without a known outcome', () => {
+      renderPanel([{ ...BASE, withOutcome: 0, failureRate: null }]);
+
+      expect(screen.queryByTestId('digitalExperienceMobileNetworkFailureBreakdown')).toBeNull();
+    });
+  });
 });
