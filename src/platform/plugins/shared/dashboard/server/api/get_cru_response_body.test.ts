@@ -42,12 +42,19 @@ describe('getDashboardCRUResponseBody', () => {
     ['update', false],
   ] as const)('%s replaces panels: %s', async (operation, replacesPanels) => {
     const savedObjectsClient = savedObjectsClientMock.create();
-    await getDashboardCRUResponseBody(savedObject, operation, jest.fn() as never, {
+    const strictValidationSchema = jest.fn() as never;
+    await getDashboardCRUResponseBody(savedObject, operation, strictValidationSchema, {
       savedObjectsClient,
     });
 
-    const [, , , { replacementPanelContext } = {}] =
-      jest.mocked(transformDashboardOut).mock.calls[0];
-    expect(replacementPanelContext).toEqual(replacesPanels ? { savedObjectsClient } : undefined);
+    expect(transformDashboardOut).toHaveBeenCalledWith(
+      savedObject.attributes,
+      savedObject.references,
+      strictValidationSchema,
+      {
+        isDashboardAppRequest: false,
+        replacementPanelContext: replacesPanels ? { savedObjectsClient } : undefined,
+      }
+    );
   });
 });
