@@ -677,5 +677,142 @@ describe('sharedBulk', () => {
       expect(result.errors).toBe(true);
       expect(esClient.bulk).toHaveBeenCalledTimes(1);
     });
+
+    it('also retries legacy keyword mapping failures and Error instances without losing message', async () => {
+      const { esClient, logger } = createSetup();
+      const legacyKeywordError = {
+        type: 'mapper_parsing_exception',
+        reason: "failed to parse field [error] of type [keyword] in document with id 'exec-kw'",
+      };
+      const errInstance = new Error('boom from Error instance');
+
+      esClient.bulk
+        .mockResolvedValueOnce({
+          errors: true,
+          items: [{ update: { _id: 'exec-kw', _index: INDEX, error: legacyKeywordError } }],
+        } as never)
+        .mockResolvedValueOnce({
+          errors: false,
+          items: [{ update: { _id: 'exec-kw', _index: INDEX, result: 'updated' } }],
+        } as never);
+
+      const result = await sharedBulk<{ id: string; error?: unknown }>({
+        esClient,
+        request: {
+          items: [{ operation: 'update', document: { id: 'exec-kw', error: errInstance }, index: INDEX }],
+        },
+        logger,
+        fallbackIndexes: [INDEX],
+      });
+
+      expect(result.errors).toBe(false);
+      expect(esClient.bulk.mock.calls[1][0].operations).toEqual([
+        { update: { _id: 'exec-kw', _index: INDEX } },
+        {
+          doc: {
+            id: 'exec-kw',
+            error: JSON.stringify({ type: 'Error', message: 'boom from Error instance' }),
+          },
+        },
+      ]);
+    });
+
+    it('normalizes legacy string errors for updater sources and preserves stringifyError across OCC retries', async () => {
+      const { esClient, logger } = createSetup();
+      const existingError = { type: 'StepError', message: 'previous' };
+      const nextError = { type: 'TaskRecoveryError', message: 'recovered' };
+      const observedErrors: unknown[] = [];
+
+      esClient.mget
+        .mockResolvedValueOnce({
+          docs: [
+            {
+              _id: 'exec-occ',
+              _index: INDEX,
+              found: true,
+              _seq_no: 1,
+              _primary_term: 1,
+              _source: { id: 'exec-occ', status: 'running', error: JSON.stringify(existingError) },
+            },
+          ],
+        } as never)
+        .mockResolvedValueOnce({
+          docs: [
+            {
+              _id: 'exec-occ',
+              _index: INDEX,
+              found: true,
+              _seq_no: 1,
+              _primary_term: 1,
+              _source: { id: 'exec-occ', status: 'running', error: JSON.stringify(existingError) },
+            },
+          ],
+        } as never)
+        .mockResolvedValueOnce({
+          docs: [
+            {
+              _id: 'exec-occ',
+              _index: INDEX,
+              found: true,
+              _seq_no: 2,
+              _primary_term: 1,
+              _source: { id: 'exec-occ', status: 'running', error: JSON.stringify(existingError) },
+            },
+          ],
+        } as never);
+
+      esClient.bulk
+        .mockResolvedValueOnce({
+          errors: true,
+          items: [{ update: { _id: 'exec-occ', _index: INDEX, error: legacyTextError } }],
+        } as never)
+        .mockResolvedValueOnce({
+          errors: true,
+          items: [
+            {
+              update: {
+                _id: 'exec-occ',
+                _index: INDEX,
+                error: { type: 'version_conflict_engine_exception', reason: 'conflict' },
+              },
+            },
+          ],
+        } as never)
+        .mockResolvedValueOnce({
+          errors: false,
+          items: [{ update: { _id: 'exec-occ', _index: INDEX, result: 'updated', _seq_no: 3, _primary_term: 1 } }],
+        } as never);
+
+      const result = await sharedBulk<{ id: string; status: string; error?: unknown }>({
+        esClient,
+        request: {
+          items: [
+            {
+              operation: 'update',
+              documentId: 'exec-occ',
+              sourceFields: ['status', 'error'],
+              retryOnConflict: 1,
+              updater: (source) => {
+                observedErrors.push(source.error);
+                return { status: 'failed', error: nextError };
+              },
+            },
+          ],
+        },
+        logger,
+        fallbackIndexes: [INDEX],
+      });
+
+      expect(result.errors).toBe(false);
+      expect(observedErrors).toEqual([existingError, existingError, existingError]);
+      expect(esClient.bulk).toHaveBeenCalledTimes(3);
+      // Both retry rounds (legacy fallback + subsequent OCC retry) must keep error stringified.
+      expect(esClient.bulk.mock.calls[1][0].operations?.[1]).toEqual({
+        doc: { id: 'exec-occ', status: 'failed', error: JSON.stringify(nextError) },
+      });
+      expect(esClient.bulk.mock.calls[2][0].operations?.[1]).toEqual({
+        doc: { id: 'exec-occ', status: 'failed', error: JSON.stringify(nextError) },
+      });
+    });
   });
 });

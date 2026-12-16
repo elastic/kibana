@@ -173,4 +173,28 @@ describe('getExecutionsByIds', () => {
     ]);
     expect(result.missing).toEqual([]);
   });
+
+  it('normalizes legacy stringified error fields back into SerializedError objects', async () => {
+    const { esClient, logger } = createSetup();
+    const expectedError = { type: 'ConnectorExecutionError', message: 'boom' };
+    esClient.mget.mockResolvedValue({
+      docs: [
+        {
+          _id: 'exec-legacy',
+          _index: DEFAULT_INDEX,
+          found: true,
+          _source: { id: 'exec-legacy', status: 'failed', error: JSON.stringify(expectedError) },
+        },
+      ],
+    } as never);
+
+    const result = await getExecutionsByIds<{ id: string; status: string; error?: unknown }>({
+      esClient,
+      ids: ['exec-legacy'],
+      defaultIndex: DEFAULT_INDEX,
+      logger,
+    });
+
+    expect(result.items[0].document.error).toEqual(expectedError);
+  });
 });

@@ -25,6 +25,7 @@ import {
   type BulkUpdaterItem,
   isBulkUpdaterItem,
 } from '../../types';
+import { normalizeStringError } from '../normalize_string_error';
 
 export type { SharedBulkItem, SharedBulkRequestOptions } from './types';
 
@@ -169,7 +170,7 @@ const mgetUpdaterSources = async <TExecution extends { id: string }>(
     ) {
       // `_source.includes` can omit `id`; updaters and callers key by document.id.
       foundById.set(doc._id, {
-        source: { ...doc._source, id: doc._id } as TExecution,
+        source: normalizeStringError({ ...doc._source, id: doc._id } as TExecution),
         seqNo: doc._seq_no,
         primaryTerm: doc._primary_term,
         index: doc._index,
@@ -236,7 +237,7 @@ const mgetUpdaterSources = async <TExecution extends { id: string }>(
           !isSoftDeleted(doc._source)
         ) {
           foundById.set(doc._id, {
-            source: { ...doc._source, id: doc._id } as TExecution,
+            source: normalizeStringError({ ...doc._source, id: doc._id } as TExecution),
             seqNo: doc._seq_no,
             primaryTerm: doc._primary_term,
             index: doc._index,
@@ -263,19 +264,39 @@ const LEGACY_TEXT_ERROR_MAPPING_TYPES = new Set([
   'mapper_parsing_exception',
 ]);
 
+const LEGACY_TEXT_ERROR_REASON_RE = /failed to parse field \[error\] of type \[(?:text|keyword)\]/;
+
 const isLegacyTextErrorMappingFailure = (error: estypes.ErrorCause | undefined): boolean =>
   Boolean(
     error?.type &&
       LEGACY_TEXT_ERROR_MAPPING_TYPES.has(error.type) &&
-      error.reason?.includes('failed to parse field [error] of type [text]')
+      error.reason &&
+      LEGACY_TEXT_ERROR_REASON_RE.test(error.reason)
   );
 
 const hasObjectError = (document: Record<string, unknown>): boolean =>
   typeof document.error === 'object' && document.error !== null;
 
 const stringifyLegacyError = (error: unknown): string => {
+  const serializable =
+    error instanceof Error
+      ? {
+          type:
+            'type' in error && typeof (error as { type?: unknown }).type === 'string'
+              ? (error as { type: string }).type
+              : error.name || 'Error',
+          message: error.message,
+          ...('details' in error && (error as { details?: unknown }).details !== undefined
+            ? { details: (error as { details: unknown }).details }
+            : {}),
+          ...('retryable' in error &&
+          typeof (error as { retryable?: unknown }).retryable === 'boolean'
+            ? { retryable: (error as { retryable: boolean }).retryable }
+            : {}),
+        }
+      : error;
   try {
-    return JSON.stringify(error);
+    return JSON.stringify(serializable);
   } catch {
     return String(error);
   }

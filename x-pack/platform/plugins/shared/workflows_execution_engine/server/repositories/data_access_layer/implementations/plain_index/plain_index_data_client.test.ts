@@ -281,4 +281,24 @@ describe('PlainIndexDataClient additional indexes', () => {
     });
     expect(esClient.indices.refresh).toHaveBeenCalledWith({ index: '.workflows-executions' });
   });
+
+  it('normalizes legacy stringified errors in search results', async () => {
+    const { esClient, dataAccess } = createDataAccess();
+    const expectedError = { type: 'TaskRecoveryError', message: 'interrupted' };
+    esClient.search.mockResolvedValue({
+      hits: {
+        hits: [
+          {
+            _id: 'exec-1',
+            _index: '.workflows-executions',
+            _source: { id: 'exec-1', status: 'failed', error: JSON.stringify(expectedError) },
+          },
+        ],
+      },
+    } as never);
+
+    const result = await dataAccess.search({ query: { match_all: {} } });
+
+    expect((result.hits.hits[0]._source as { error?: unknown })?.error).toEqual(expectedError);
+  });
 });
