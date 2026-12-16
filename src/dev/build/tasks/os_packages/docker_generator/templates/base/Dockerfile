@@ -43,10 +43,40 @@ WORKDIR /usr/share/kibana
 # REF: https://docs.openshift.org/latest/creating_images/guidelines.html
 # The chmod runs in the same layer as the extraction so overlayfs does not
 # copy every file up into a new layer just to change its mode.
+{{#tarZstd}}
 RUN tar \
   --strip-components=1 \
-  {{#tarZstd}}-I zstd -xf{{/tarZstd}}{{^tarZstd}}-zxf{{/tarZstd}} /tmp/kibana.{{tarExt}} && \
+  -I zstd -xf /tmp/kibana.{{tarExt}} && \
   chmod -R g=u /usr/share/kibana
+{{/tarZstd}}
+{{^tarZstd}}
+# TEST ONLY (do not merge): same work as `tar -zxf ... && chmod -R g=u`, split
+# into its three parts so each one is timed on its own.
+RUN set -e; \
+  echo "DIAG arch=$(uname -m) nproc=$(nproc)"; \
+  echo "DIAG tar=$(readlink -f "$(command -v tar)")"; \
+  echo "DIAG gzip=$(readlink -f "$(command -v gzip)")"; \
+  (tar --version 2>&1 || true) | head -n 1 | sed 's/^/DIAG tar-version: /'; \
+  (gzip --version 2>&1 || true) | head -n 1 | sed 's/^/DIAG gzip-version: /'; \
+  ls -l /tmp/kibana.{{tarExt}} | sed 's/^/DIAG tarball: /'; \
+  s=$(date +%s); gzip -dc /tmp/kibana.{{tarExt}} > /tmp/kibana.tar; \
+  echo "DIAG gzip-decompress seconds=$(( $(date +%s) - s ))"; \
+  s=$(date +%s); tar --strip-components=1 -xf /tmp/kibana.tar; \
+  echo "DIAG tar-extract-uncompressed seconds=$(( $(date +%s) - s ))"; \
+  rm /tmp/kibana.tar; \
+  s=$(date +%s); chmod -R g=u /usr/share/kibana; \
+  echo "DIAG chmod seconds=$(( $(date +%s) - s ))"
+{{#wolfi}}
+# TEST ONLY (do not merge): time GNU gzip on the same tarball. Never fails the build.
+RUN ( apk --no-cache add gzip && \
+      echo "DIAG gnu-gzip=$(readlink -f "$(command -v gzip)")" && \
+      ( (gzip --version 2>&1 || true) | head -n 1 | sed 's/^/DIAG gnu-gzip-version: /' ) && \
+      s=$(date +%s) && gzip -dc /tmp/kibana.{{tarExt}} > /tmp/kibana.tar && \
+      echo "DIAG gnu-gzip-decompress seconds=$(( $(date +%s) - s ))" ) || \
+    echo "DIAG gnu-gzip test failed"; \
+    rm -f /tmp/kibana.tar
+{{/wolfi}}
+{{/tarZstd}}
 
 # Add an init process, check the checksum to make sure it's a match
 RUN set -e ; \
