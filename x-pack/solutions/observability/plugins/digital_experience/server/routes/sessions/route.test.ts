@@ -6,12 +6,15 @@
  */
 
 import { LOCAL_INDICES, resolveClusterIndices } from '../../../common/indices';
+import { encodeSessionFacets } from '../../../common/session_facets';
 import { isBoom } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
   SESSIONS_LOOKBACK_DAYS,
+  SESSIONS_MAX_SESSION_MS,
+  SESSIONS_VERSION,
   type SessionRequest,
   type SessionsStatus,
   type SessionsStatusResponse,
@@ -31,7 +34,10 @@ import {
   MOBILE_SESSIONS_PLATFORM,
   SESSIONS_PLATFORMS,
 } from '../../services/sessions/sessions_platforms';
-import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
+import {
+  getSessionsStatusResponse,
+  getSessionsTask,
+} from '../../services/sessions/sessions_status';
 import {
   hasPlatformsSourceData,
   hasSessionsSourceData,
@@ -45,11 +51,12 @@ import { runSessionsSoon } from '../../services/sessions/run_sessions_soon';
 import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_sessions_privilege';
 import type { SessionsServices } from '../create_digital_experience_server_route';
 import { getSession, getSessionVisits } from './get_session';
-import { listSessions } from './list_sessions';
+import { getSessionsHistogram, listSessions } from './list_sessions';
 import { getSessionReplayEvents } from './session_replay';
 import {
   SESSIONS_DISABLE_ENDPOINT,
   SESSIONS_ENABLE_ENDPOINT,
+  SESSIONS_HISTOGRAM_ENDPOINT,
   SESSIONS_LIST_ENDPOINT,
   SESSIONS_RUN_ENDPOINT,
   SESSIONS_STATUS_ENDPOINT,
@@ -187,9 +194,13 @@ const clientErrorOf = async (promise: Promise<unknown>) => {
   return { statusCode: error.output.statusCode, message: error.message, data: error.data };
 };
 
-const querySchemaOf = () =>
+const querySchemaOf = (
+  endpoint:
+    | typeof SESSIONS_LIST_ENDPOINT
+    | typeof SESSIONS_HISTOGRAM_ENDPOINT = SESSIONS_LIST_ENDPOINT
+) =>
   (
-    sessionsRouteRepository[SESSIONS_LIST_ENDPOINT].params as unknown as {
+    sessionsRouteRepository[endpoint].params as unknown as {
       shape: {
         query: {
           parse: (query: unknown) => Record<string, unknown>;
@@ -900,9 +911,40 @@ describe('sessions routes', () => {
     });
   });
 
+  it('previews a draft without retrieving session documents or checking comparison coverage', async () => {
+    const { result } = runHandler(SESSIONS_LIST_ENDPOINT, {
+      params: {
+        path: { serviceName: 'web' },
+        query: { start: START, end: END, preview: true, browser: 'Chrome' },
+      },
+    });
+    await result;
+    expect(getSessionsTask).not.toHaveBeenCalled();
+    expect(listSessions).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        page: 0,
+        perPage: 0,
+        summariesFrom: null,
+        facets: expect.objectContaining({ browsers: 'Chrome' }),
+      })
+    );
+  });
+
   it('lists sessions as the current user with the environment, facets and filters', async () => {
+    const oldestWeek = '2026-10-19T00:00:00.000Z';
+    jest.mocked(getSessionsTask).mockResolvedValue(
+      taskManagerMock.createTask({
+        state: {
+          version: SESSIONS_VERSION,
+          checkpoint: END,
+          summariesFrom: oldestWeek,
+          summarizedFrom: '2026-10-01T00:00:00.000Z',
+        },
+      })
+    );
     jest.mocked(listSessions).mockResolvedValue({ sessions: [] } as never);
-    const { result, coreContext } = runHandler(SESSIONS_LIST_ENDPOINT, {
+    const { result, coreContext, services } = runHandler(SESSIONS_LIST_ENDPOINT, {
       params: {
         path: { serviceName: 'web' },
         query: {
@@ -926,8 +968,11 @@ describe('sessions routes', () => {
     });
 
     expect(await result).toEqual({ sessions: [] });
+    expect(getSessionsTask).toHaveBeenCalledWith(services.taskManager, BROWSER_SESSIONS_PLATFORM);
     expect(listSessions).toHaveBeenCalledWith(coreContext.elasticsearch.client.asCurrentUser, {
       indices: LOCAL_INDICES,
+      summariesFrom: Date.parse(oldestWeek) + SESSIONS_MAX_SESSION_MS,
+      comparisonLagMs: 0,
       serviceName: 'web',
       start: START,
       end: END,
@@ -950,6 +995,57 @@ describe('sessions routes', () => {
     });
   });
 
+  it('matches the previous window to the covered part of a live range', async () => {
+    jest.mocked(getSessionsTask).mockResolvedValue(
+      taskManagerMock.createTask({
+        state: {
+          version: SESSIONS_VERSION,
+          checkpoint: '2026-10-27T10:13:00.000Z',
+          summariesFrom: '2026-10-19T00:00:00.000Z',
+        },
+      })
+    );
+    await runHandler(SESSIONS_LIST_ENDPOINT, {
+      params: {
+        path: { serviceName: 'web' },
+        query: { start: START, end: '2026-10-27T10:15:00.000Z' },
+      },
+    }).result;
+    expect(listSessions).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ summariesFrom: expect.any(Number), comparisonLagMs: 120_000 })
+    );
+  });
+
+  it.each([
+    ['the task is lagging', START, END],
+    ['the checkpoint is exactly at the start of the range', START, '2026-10-27T10:02:00.000Z'],
+    [
+      'normal lag leaves the previous period incomplete',
+      '2026-10-27T10:01:00.000Z',
+      '2026-10-27T10:02:00.000Z',
+    ],
+  ])('omits the comparison when %s', async (_reason, start, end) => {
+    jest.mocked(getSessionsTask).mockResolvedValue(
+      taskManagerMock.createTask({
+        state: {
+          version: SESSIONS_VERSION,
+          checkpoint: START,
+          summariesFrom: '2026-10-19T00:00:00.000Z',
+        },
+      })
+    );
+    const { result } = runHandler(SESSIONS_LIST_ENDPOINT, {
+      params: { path: { serviceName: 'web' }, query: { start, end } },
+    });
+
+    await result;
+    expect(listSessions).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ summariesFrom: null })
+    );
+  });
+
   it('answers 404 for an unknown session', async () => {
     jest.mocked(getSession).mockResolvedValue(null);
     const { result, coreContext } = runHandler(SESSION_DETAIL_ENDPOINT, {
@@ -968,6 +1064,25 @@ describe('sessions routes', () => {
 
   describe('list query validation', () => {
     const range = { start: START, end: '2026-10-28T10:00:00Z' };
+
+    it.each([
+      [SESSIONS_LIST_ENDPOINT, listSessions],
+      [SESSIONS_HISTOGRAM_ENDPOINT, getSessionsHistogram],
+    ] as const)('validates and forwards complex facets for %s', async (endpoint, read) => {
+      const schema = querySchemaOf(endpoint);
+      const browser = [{ value: 'Chrome', exclude: true }];
+      const input = { ...range, country: 'DE', ...encodeSessionFacets({ browser }) };
+      expect(schema.safeParse({ ...input, facets: 'invalid' }).success).toBe(false);
+      expect(schema.safeParse({ ...input, browser: 'Safari' }).success).toBe(false);
+      const query = schema.parse(input);
+      await runHandler(endpoint, { params: { path: { serviceName: 'web' }, query } }).result;
+      expect(read).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          facets: expect.objectContaining({ browsers: browser, countries: 'DE' }),
+        })
+      );
+    });
 
     it('accepts ISO date-times, coerces paging and applies the defaults', () => {
       expect(querySchemaOf().parse({ ...range, page: '2' })).toEqual({

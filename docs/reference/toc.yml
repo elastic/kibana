@@ -111,7 +111,9 @@ toc:
           - file: connectors-kibana/cisco-duo-action-type.md
           - file: connectors-kibana/cisco-fmc-action-type.md
           - file: connectors-kibana/cisco-ise-action-type.md
+          - file: connectors-kibana/cisco-secure-access-action-type.md
           - file: connectors-kibana/confluence-cloud-action-type.md
+          - file: connectors-kibana/cortex-xdr-action-type.md
           - file: connectors-kibana/crowdstrike2-action-type.md
           - file: connectors-kibana/databricks-action-type.md
           - file: connectors-kibana/datadog-action-type.md
@@ -183,7 +185,9 @@ toc:
           - file: connectors-kibana/solarwinds-platform-action-type.md
           - file: connectors-kibana/sophos-central-action-type.md
           - file: connectors-kibana/sublime-security-action-type.md
+          - file: connectors-kibana/supabase-action-type.md
           - file: connectors-kibana/tavily-action-type.md
+          - file: connectors-kibana/tenable-vm-action-type.md
           - file: connectors-kibana/threatq-action-type.md
           - file: connectors-kibana/trello-action-type.md
           - file: connectors-kibana/trend-vision-one-action-type.md

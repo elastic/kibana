@@ -780,7 +780,8 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
         return { status: 'missing' };
       }
 
-      // Read the same way the exchange reads it, so the creation time is authenticated.
+      // Do not start a non-cancellable credential read after the account lookup was cancelled.
+      signal?.throwIfAborted();
       const credential = await this.credentialStore.getDecrypted(id);
       // The saved objects client takes no signal, so the read above runs to the end. An answer
       // that arrives after the caller gave up is dropped here instead of reaching the cleanup.

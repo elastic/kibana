@@ -71,7 +71,20 @@ describe('mobileSummaryKpiStats', () => {
       RESULT_COLUMNS.coldStarts,
       RESULT_COLUMNS.warmStart,
       RESULT_COLUMNS.warmStarts,
+      RESULT_COLUMNS.failedHttpRequests,
+      RESULT_COLUMNS.requestLatency,
     ]);
+  });
+
+  it('divides the failed requests by the requests, and the duration by the timed requests', () => {
+    const stats = mobileSummaryKpiStats();
+
+    expect(stats).toContain(
+      'failed_http_requests = CASE(SUM(http_request_count) > 0, TO_DOUBLE(SUM(http_failed_request_count)) / SUM(http_request_count), NULL)'
+    );
+    expect(stats).toContain(
+      'request_latency = CASE(SUM(http_request_duration.count) > 0, TO_DOUBLE(SUM(http_request_duration.sum_ms)) / SUM(http_request_duration.count), NULL)'
+    );
   });
 
   it('counts the crashed sessions and users from the native crashes', () => {

@@ -67,6 +67,8 @@
     "@kbn/as-code-shared-transforms",
     "@kbn/as-code-data-views-schema",
     "@kbn/as-code-data-views-transforms",
+    "@kbn/as-code-filters-schema",
+    "@kbn/as-code-filters-transforms",
     "@kbn/data-views-types",
     "@kbn/shared-ux-router",
     "@kbn/core-saved-objects-api-server",

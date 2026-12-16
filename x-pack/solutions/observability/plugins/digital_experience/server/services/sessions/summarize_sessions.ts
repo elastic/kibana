@@ -36,6 +36,7 @@ import {
   type ChangedWindow,
   type RebuildWindow,
   type SessionEvents,
+  type SessionKey,
   type SummaryQuery,
 } from './summary_queries';
 import { sessionDocumentId, toEsqlRows, type EsqlRow } from './summary_documents';
@@ -164,11 +165,14 @@ export const lookbackStart = (now: number): number => {
 
 export const queryEsql = (
   esClient: ElasticsearchClient,
-  { query, params }: SummaryQuery,
+  { query, params, filter }: SummaryQuery,
   signal: AbortSignal
 ): Promise<estypes.EsqlEsqlResult> =>
   // A shard that fails fails the query, so a failure never writes partial summaries.
-  esClient.esql.query({ query, params, allow_partial_results: false }, { signal });
+  esClient.esql.query(
+    { query, params, ...(filter ? { filter } : {}), allow_partial_results: false },
+    { signal }
+  );
 
 export const runEsql = async (
   esClient: ElasticsearchClient,
@@ -491,6 +495,73 @@ async function* companionPages(
   }
 }
 
+const SESSION_KEY_COLUMNS = ['service', 'session'] as const;
+
+/** The batch ids of the sessions of `keys`, as sent, so a supplement reads those sessions alone. */
+export const supplementSessionIdsOf = (
+  batch: readonly string[],
+  keys: readonly SessionKey[]
+): string[] => {
+  const sessions = new Set(keys.map(({ session }) => session));
+  return batch.filter((id) => sessions.has(id.toLowerCase()));
+};
+
+/** The sessions of the summary rows, as their `service` and `session` columns key them. */
+export const sessionKeysOf = ({ columns, values }: estypes.EsqlEsqlResult): SessionKey[] => {
+  const [serviceAt, sessionAt] = SESSION_KEY_COLUMNS.map((key) =>
+    columns.findIndex(({ name }) => name === key)
+  );
+  if (serviceAt < 0 || sessionAt < 0) {
+    return [];
+  }
+  return values.flatMap((row) => {
+    const service = row[serviceAt];
+    const session = row[sessionAt];
+    return typeof service === 'string' && typeof session === 'string' ? [{ service, session }] : [];
+  });
+};
+
+/**
+ * The summary rows with the other columns of each supplement's row of the same `service` and
+ * `session`, null where a supplement has none for the session.
+ */
+export const joinSessionColumns = (
+  response: estypes.EsqlEsqlResult,
+  supplements: readonly estypes.EsqlEsqlResult[]
+): estypes.EsqlEsqlResult => {
+  if (supplements.length === 0) {
+    return response;
+  }
+  const keyOf = (columns: estypes.EsqlEsqlColumnInfo[], row: estypes.FieldValue[]): string => {
+    const indexes = SESSION_KEY_COLUMNS.map((key) => columns.findIndex(({ name }) => name === key));
+    return JSON.stringify(indexes.map((index) => (index < 0 ? null : (row[index] ?? null))));
+  };
+  const joined = supplements.map(({ columns, values }) => {
+    const extra = columns.flatMap((column, index) =>
+      (SESSION_KEY_COLUMNS as readonly string[]).includes(column.name) ? [] : [{ column, index }]
+    );
+    const byKey = new Map(values.map((row) => [keyOf(columns, row), row]));
+    return { extra, byKey };
+  });
+  return {
+    ...response,
+    columns: [
+      ...response.columns,
+      ...joined.flatMap(({ extra }) => extra.map(({ column }) => column)),
+    ],
+    values: response.values.map((row) => {
+      const key = keyOf(response.columns, row);
+      return [
+        ...row,
+        ...joined.flatMap(({ extra, byKey }) => {
+          const match = byKey.get(key);
+          return extra.map(({ index }) => match?.[index] ?? null);
+        }),
+      ];
+    }),
+  };
+};
+
 /** The sessions written, or the two halves of a batch whose rows filled the ES|QL response. */
 type BatchResult = { written: number } | { halves: [string[], string[]] };
 
@@ -504,22 +575,37 @@ const summarizeBatch = async (
   maxRows: number,
   waitForRefresh: boolean
 ): Promise<BatchResult> => {
-  const { companions } = platform;
-  const [response, ...companionResponses] = await Promise.all([
+  const { companions, supplementQueries = [] } = platform;
+  const [summaryResponse, companionResponses] = await Promise.all([
     queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal),
-    ...companions.map((companion) =>
-      queryEsql(esClient, companion.summaryQuery(window, batch, maxRows), signal)
+    Promise.all(
+      companions.map((companion) =>
+        queryEsql(esClient, companion.summaryQuery(window, batch, maxRows), signal)
+      )
     ),
   ]);
   // Any query filling its response may have left rows out, so the batch is split for all of them.
-  const filled = [response, ...companionResponses].some(({ values }) => values.length >= maxRows);
+  const filled = [summaryResponse, ...companionResponses].some(
+    ({ values }) => values.length >= maxRows
+  );
   if (filled && batch.length > 1) {
     const half = Math.ceil(batch.length / 2);
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
+  // Read for the sessions the summary returned, so a cut response never joins another's row.
+  const keys = sessionKeysOf(summaryResponse);
+  const sessionIds = supplementSessionIdsOf(batch, keys);
+  const supplementResponses =
+    keys.length === 0
+      ? []
+      : await Promise.all(
+          supplementQueries.map((query) =>
+            queryEsql(esClient, query(window, sessionIds, keys, maxRows), signal)
+          )
+        );
   const written = await writeSummaries(
     esClient,
-    response,
+    joinSessionColumns(summaryResponse, supplementResponses),
     platform.toDocuments,
     (documents) => toBulkLines(platform.indexBase, documents),
     signal,
@@ -529,7 +615,7 @@ const summarizeBatch = async (
   if (companions.length === 0) {
     return { written };
   }
-  const sessionRows = toEsqlRows(response);
+  const sessionRows = toEsqlRows(summaryResponse);
   for (const [index, companion] of companions.entries()) {
     for await (const page of companionPages(
       esClient,
