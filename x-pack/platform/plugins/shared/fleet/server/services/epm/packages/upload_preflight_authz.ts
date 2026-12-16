@@ -335,9 +335,6 @@ function filterToInstalledSavedObjectTypes(
     ) {
       continue;
     }
-    if (type === KibanaSavedObjectType.sloTemplate && !features.enableSloTemplates) {
-      continue;
-    }
     installed.add(type);
   }
   return installed;
