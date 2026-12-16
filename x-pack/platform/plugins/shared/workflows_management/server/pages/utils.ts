@@ -7,7 +7,7 @@
 
 import type { SavedObject, SavedObjectsClientContract } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers, SavedObjectsUtils } from '@kbn/core/server';
-import { getWorkflowPageSavedObjectId, WORKFLOW_PAGE_SAVED_OBJECT_TYPE } from './page_saved_object';
+import { WORKFLOW_PAGE_SAVED_OBJECT_TYPE } from './page_saved_object';
 import type { WorkflowPageAttributes } from './page_saved_object';
 import type { WorkflowPageRef } from './page_secret';
 import type { WorkflowPageDto } from './types';
@@ -20,17 +20,16 @@ export const namespaceOf = (spaceId: string): string | undefined =>
 export const isPageOnline = (attributes: WorkflowPageAttributes, canEncrypt: boolean): boolean =>
   canEncrypt && attributes.enabled && attributes.access != null;
 
-/** Reads a page, or returns `undefined` when it does not exist. */
+/** Reads a page of the space by its saved object id, or returns `undefined` when it does not exist. */
 export const getPageOrUndefined = async (
   client: SavedObjectsClientContract,
-  ref: WorkflowPageRef
+  spaceId: string,
+  pageObjectId: string
 ): Promise<SavedObject<WorkflowPageAttributes> | undefined> => {
   try {
-    return await client.get<WorkflowPageAttributes>(
-      WORKFLOW_PAGE_SAVED_OBJECT_TYPE,
-      getWorkflowPageSavedObjectId(ref),
-      { namespace: namespaceOf(ref.spaceId) }
-    );
+    return await client.get<WorkflowPageAttributes>(WORKFLOW_PAGE_SAVED_OBJECT_TYPE, pageObjectId, {
+      namespace: namespaceOf(spaceId),
+    });
   } catch (error) {
     if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
       return undefined;

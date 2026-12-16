@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { inject, injectable } from 'inversify';
 import { v4 as uuidv4 } from 'uuid';
 import type { CoreStart, IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
@@ -13,27 +12,27 @@ import type { RouteSecurity } from '@kbn/core-http-server';
 import { Logger as CoreLogger } from '@kbn/core-di';
 import { CoreStart as CoreStartToken, Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
-import {
-  JUDGE_CASE_REPLAY_DEFAULT_LIMIT,
-  JUDGE_CASE_REPLAY_MAX_LIMIT,
-  JUDGE_CASE_REPLAY_PATH,
-} from '../../../common/judge_case_replay';
-import type {
-  JudgeCaseReplayBody,
-  JudgeCaseReplayResponse,
-} from '../../../common/judge_case_replay';
+import { JUDGE_CASE_REPLAY_PATH } from '../../../common/judge_case_replay';
+import type { JudgeCaseReplayResponse } from '../../../common/judge_case_replay';
+import { memoizeDependencyMap } from '../../lib/dependency_map/memoize_dependency_map';
+import { DependencyMap } from '../../lib/dependency_map/tokens';
 import { AccountScope } from '../../lib/engine/account_scope';
+import { DetectionEngineSystemClient } from '../../lib/engine/tokens';
+import { JUDGE_CASE_SETTINGS } from '../../lib/judge_case/constants';
 import { createEvidenceReader } from '../../lib/judge_case/evidence_reader';
 import { replayCases } from '../../lib/judge_case/replay_cases';
+import { resolveNodes } from '../../lib/triage/joins/resolve_nodes';
 import { DetectionAccountService } from '../../lib/service_account/detection_account';
 import { DetectionSignalStore } from '../../lib/signals/signal_store';
 import { BaseEngineRoute } from '../base_engine_route';
-import { getIdentityScenarios } from './identity_scenarios';
 import { EngineRouteContext } from '../engine_route_context';
 import { compareReplayedSignals } from './compare_replayed_signals';
+import { readReplayedDependencies } from './read_replayed_dependencies';
+import { getReplayedIdentity } from './replayed_identity';
+import { replayJoins } from './replayed_joins';
 
 /**
- * A replay reads the evidence of up to 8 signals one after another, which can outlast Kibana's
+ * A replay reads the evidence of every series one after another, which can outlast Kibana's
  * default socket idle timeout (120 seconds), so the route sets its own.
  */
 const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 5 * 60_000;
@@ -45,7 +44,7 @@ const JUDGE_CASE_REPLAY_IDLE_SOCKET_MS = 5 * 60_000;
  * carries rows the caller can't read.
  */
 @injectable()
-export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | null> {
+export class JudgeCaseReplayRoute extends BaseEngineRoute {
   static method = 'post' as const;
   static path = JUDGE_CASE_REPLAY_PATH;
   static security: RouteSecurity = {
@@ -58,26 +57,11 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
     description:
       'Builds a new-event case for each of the newest stored signals and returns it with its evidence counts and size. Runs the signals evidence queries as the calling user and writes nothing.',
   };
-  static validate = {
-    request: {
-      // An omitted body reaches the schema as `null`.
-      body: schema.nullable(
-        schema.object({
-          limit: schema.number({
-            defaultValue: JUDGE_CASE_REPLAY_DEFAULT_LIMIT,
-            min: 1,
-            max: JUDGE_CASE_REPLAY_MAX_LIMIT,
-            validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
-          }),
-        })
-      ),
-    },
-  };
+  static validate = false as const;
 
   constructor(
     @inject(EngineRouteContext) ctx: EngineRouteContext,
-    @inject(Request)
-    request: KibanaRequest<unknown, unknown, JudgeCaseReplayBody | null>,
+    @inject(Request) request: KibanaRequest,
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
     @inject(AccountScope) private readonly accountScope: AccountScope,
     @inject(CoreStartToken('elasticsearch'))
@@ -88,8 +72,6 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
   }
 
   protected async execute(): Promise<IKibanaResponse> {
-    const limit = this.request.body?.limit ?? JUDGE_CASE_REPLAY_DEFAULT_LIMIT;
-
     return this.runAsAccount<JudgeCaseReplayResponse>({
       account: this.account,
       fn: ({ accountRequest, spaceId, abortSignal }) =>
@@ -100,7 +82,13 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
           fn: async (scope) => {
             const signals = await scope
               .get(DetectionSignalStore)
-              .readNewest({ spaceId, limit, abortSignal });
+              // The search needs a size: the evidence reader's query cap, since a series past it
+              // would get no evidence read anyway.
+              .readNewest({
+                spaceId,
+                limit: JUDGE_CASE_SETTINGS.max_evidence_queries_per_run,
+                abortSignal,
+              });
             // One reader for the request, as the calling user: a case never carries rows the caller can't read.
             const reader = createEvidenceReader({
               esClient: this.elasticsearch.client.asScoped(this.request).asCurrentUser,
@@ -111,18 +99,45 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
             const baselines = await compareReplayedSignals({
               signals,
               store: scope.get(DetectionSignalStore),
+              esClient: scope.get(DetectionEngineSystemClient),
               spaceId,
               logger: this.logger,
               abortSignal,
             });
-            // Temporary: identity against synthetic events, until the working set exists (#2080).
+            // Temporary: the signal's series and identity outcome, until the working set exists (#2080).
             const cases = replayed.map((entry, index) => ({
               ...entry,
-              identity: getIdentityScenarios(signals[index]),
+              identity: getReplayedIdentity(signals[index]),
             }));
 
+            const dependencyMap = memoizeDependencyMap(scope.get(DependencyMap));
+            const nodes = await resolveNodes({ signals, dependencyMap, logger: this.logger });
+            const dependencies = await readReplayedDependencies({
+              signals,
+              nodes,
+              dependencyMap,
+              logger: this.logger,
+            });
+            const joins = await replayJoins({
+              signals,
+              nodes,
+              comparisons: new Map(
+                signals.flatMap(({ group_hash: groupHash }, index) => {
+                  const comparison = baselines[index]?.comparison;
+                  return comparison ? [[groupHash, comparison] as const] : [];
+                })
+              ),
+              dependencyMap,
+              logger: this.logger,
+            });
+
             return {
-              cases: cases.map((entry, index) => ({ ...entry, baseline: baselines[index] })),
+              cases: cases.map((entry, index) => ({
+                ...entry,
+                baseline: baselines[index],
+                dependencies: dependencies[index],
+                joins: joins[index],
+              })),
               reader: reader.stats(),
             };
           },

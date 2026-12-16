@@ -1,9 +1,37 @@
 {
-  "sha1": "29572a0d940f21de0a17c6517ee3bc70f78dbf8f",
+  "sha1": "b82a3d3b4af7d544a7846ca1d1604f4eae867f79",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "22ef9a92e85ddac-e9d98dbf2a8b933",
+      "title": "[NON-MKI] User profile resolution for UIAM Bearer requests resolves a derived profile ID for a UIAM OAuth Bearer user before login and the full profile after login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_uiam_oauth_local/api/parallel_tests/uiam_bearer_profile.spec.ts",
+        "line": 220,
+        "column": 21
+      }
+    },
+    {
+      "id": "22ef9a92e85ddac-026b0dff339cee4",
+      "title": "[NON-MKI] User profile resolution for UIAM Bearer requests resolves the same profile across session, UIAM API key, OAuth Bearer, and direct UIAM Bearer",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_uiam_oauth_local/api/parallel_tests/uiam_bearer_profile.spec.ts",
+        "line": 271,
+        "column": 16
+      }
+    },
     {
       "id": "861db30738bf803-c74e3a077423f40",
       "title": "[NON-MKI] MCP OAuth authorization_code flow via SDK StreamableHTTPClientTransport should complete full MCP handshake via SAML-backed authorization_code flow (default space)",
