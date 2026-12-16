@@ -25,6 +25,7 @@ import {
   FILTER_SOURCE_FIELDS,
   PAGE_PATH_FIELDS,
 } from '../../../common/overview_filter_fields';
+import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
 import { facetAggregations, facetBuckets, type FacetAggregation } from '../helpers/aggregations';
 import { environmentFilter } from '../helpers/environment';
 import { eventCount } from './queries';
@@ -125,6 +126,35 @@ export const filterRuntimeMappings = (): estypes.MappingRuntimeFields =>
       },
     ])
   );
+
+export const REGION_FIELD = 'digital_experience_geo_region';
+export const CITY_FIELD = 'digital_experience_geo_city';
+
+/** Runtime fields coalescing ECS and OTel GeoIP region/city fields for sub-country drill-down. */
+export const geoSubdivisionRuntimeMappings = (): estypes.MappingRuntimeFields => ({
+  [REGION_FIELD]: {
+    type: 'keyword' as const,
+    script: {
+      source: COALESCE_SCRIPT,
+      params: {
+        fields: [...SESSION_ATTRIBUTE_FIELDS.region],
+        labels: {},
+        pathFields: [],
+      },
+    },
+  },
+  [CITY_FIELD]: {
+    type: 'keyword' as const,
+    script: {
+      source: COALESCE_SCRIPT,
+      params: {
+        fields: [...SESSION_ATTRIBUTE_FIELDS.city],
+        labels: {},
+        pathFields: [],
+      },
+    },
+  },
+});
 
 /** `value` as a wildcard pattern's literal text: `*` and `?` match themselves. */
 const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');

@@ -18,8 +18,8 @@ interface SumAggregation {
 /** One application in `sessionsSearch`. */
 export type SessionsBucket = Record<CoreWebVital, SummedVitalBucket> & {
   key: string;
-  /** The sessions of the application that started in the time range. */
-  startedSessions: { doc_count: number };
+  /** The sessions of the application that started in the time range, extrapolated for sampling. */
+  startedSessions: { doc_count: number; weight: SumAggregation };
   environments: TermsAggregation;
   pageLoads: SumAggregation;
   jsErrors: SumAggregation;

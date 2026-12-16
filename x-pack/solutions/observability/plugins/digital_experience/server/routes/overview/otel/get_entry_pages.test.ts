@@ -83,7 +83,7 @@ describe('buildEntryPagesRequest', () => {
 });
 
 describe('getEntryPages', () => {
-  it('lists the pages with their sessions and bounce rate', async () => {
+  it('lists the pages with their extrapolated sessions and bounce rate across mixed sampling rates', async () => {
     const client = elasticsearchServiceMock.createElasticsearchClient();
     client.search.mockResolvedValue({
       took: 1,
@@ -93,8 +93,19 @@ describe('getEntryPages', () => {
       aggregations: {
         entry_pages: {
           buckets: [
-            { key: '/', doc_count: 30, bounced: { doc_count: 12 } },
-            { key: '/products', doc_count: 15, bounced: { doc_count: 0 } },
+            // e.g. 2 sessions at 0.25 (weight 8) + 2 at 0.5 (weight 4) = 12; 1 bounced at 0.25 (weight 4) + 1 at 1 (weight 1) = 5 -> 5/12
+            {
+              key: '/',
+              doc_count: 5,
+              weight: { value: 12.5 },
+              bounced: { doc_count: 2, weight: { value: 5 } },
+            },
+            {
+              key: '/products',
+              doc_count: 15,
+              weight: { value: 30 },
+              bounced: { doc_count: 0, weight: { value: 0 } },
+            },
           ],
         },
       },
@@ -102,9 +113,26 @@ describe('getEntryPages', () => {
 
     await expect(getEntryPages(client, PARAMS)).resolves.toEqual({
       entryPages: [
-        { page: '/', sessions: 30, bounceRate: 0.4 },
-        { page: '/products', sessions: 15, bounceRate: 0 },
+        { page: '/', sessions: 13, bounceRate: 0.4 },
+        { page: '/products', sessions: 30, bounceRate: 0 },
       ],
+    });
+    expect(buildEntryPagesRequest(PARAMS)).toMatchObject({
+      runtime_mappings: {
+        digital_experience_session_weight: {
+          type: 'double',
+          script: { params: { field: 'session.sampling_rate' } },
+        },
+      },
+      aggs: {
+        entry_pages: {
+          terms: { field: 'entry_page', order: { weight: 'desc' } },
+          aggs: {
+            weight: { sum: { field: 'digital_experience_session_weight' } },
+            bounced: { aggs: { weight: { sum: { field: 'digital_experience_session_weight' } } } },
+          },
+        },
+      },
     });
   });
 

@@ -73,6 +73,8 @@ const onRetryUsage = jest.fn();
 const renderPanel = ({
   hasCountryData,
   countries = COUNTRIES,
+  regions,
+  cities,
   isUsageLoading = false,
   usageError,
   lastReloadRequestTime,
@@ -80,6 +82,8 @@ const renderPanel = ({
 }: {
   hasCountryData?: boolean;
   countries?: Breakdowns['countries'];
+  regions?: Breakdowns['regions'];
+  cities?: Breakdowns['cities'];
   isUsageLoading?: boolean;
   usageError?: Error;
   lastReloadRequestTime?: number;
@@ -91,6 +95,8 @@ const renderPanel = ({
         serviceName="shop"
         hasCountryData={hasCountryData}
         countries={countries}
+        regions={regions}
+        cities={cities}
         totalPageLoads={40}
         isUsageLoading={isUsageLoading}
         usageError={usageError}
@@ -441,5 +447,77 @@ describe('AudienceMapPanel', () => {
     expect(
       screen.queryByTestId('digitalExperienceOverviewAudienceMapView-map')
     ).not.toBeInTheDocument();
+  });
+
+  it('shades the map by Google Core Web Vitals thresholds for LCP and INP', () => {
+    renderPanel({ hasCountryData: true });
+
+    const lcpViz = lastProps().attributes.state.visualization as {
+      palette?: {
+        params?: { rangeType?: string; colorStops?: Array<{ stop: number; color: string }> };
+      };
+    };
+    expect(lcpViz.palette?.params?.rangeType).toBe('number');
+    expect(lcpViz.palette?.params?.colorStops?.map(({ stop }) => stop)).toEqual([0, 2500, 4000]);
+
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewAudienceMap-inp'));
+    const inpViz = lastProps().attributes.state.visualization as {
+      palette?: {
+        params?: { rangeType?: string; colorStops?: Array<{ stop: number; color: string }> };
+      };
+    };
+    expect(inpViz.palette?.params?.colorStops?.map(({ stop }) => stop)).toEqual([0, 200, 500]);
+  });
+
+  describe('city and region drill-down below country', () => {
+    it('drills down to regions and cities when a single country is filtered and GeoIP data exists', () => {
+      jest.mocked(useResizeObserver).mockReturnValue({ width: 1200, height: 400 });
+      jest.mocked(useOverviewFilters).mockReturnValue({
+        filters: { country: [{ value: 'DE', exclude: false }] },
+        params: {},
+        setFilter: jest.fn(),
+        setFilters: jest.fn(),
+        clearFilters: jest.fn(),
+        hasActiveFilters: true,
+      });
+
+      renderPanel({
+        countries: [country('DE', 30)],
+        regions: [country('Bavaria', 20), country('Berlin', 10)],
+        cities: [country('Munich', 18), country('Berlin', 10)],
+      });
+
+      const regionsSection = screen.getByTestId('digitalExperienceOverviewRegions');
+      expect(within(regionsSection).getByText('Regions in Germany')).toBeInTheDocument();
+      expect(within(regionsSection).getByText('Bavaria')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewGeoLevel-city'));
+      const citiesSection = screen.getByTestId('digitalExperienceOverviewCities');
+      expect(within(citiesSection).getByText('Cities in Germany')).toBeInTheDocument();
+      expect(within(citiesSection).getByText('Munich')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewCountriesBack'));
+      expect(onSelectFilter).toHaveBeenCalledWith('country', 'DE');
+    });
+
+    it('stays on countries when a country is filtered but GeoIP has no region or city data', () => {
+      jest.mocked(useResizeObserver).mockReturnValue({ width: 1200, height: 400 });
+      jest.mocked(useOverviewFilters).mockReturnValue({
+        filters: { country: [{ value: 'DE', exclude: false }] },
+        params: {},
+        setFilter: jest.fn(),
+        setFilters: jest.fn(),
+        clearFilters: jest.fn(),
+        hasActiveFilters: true,
+      });
+
+      renderPanel({ countries: [country('DE', 30)] });
+
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+      expect(screen.queryByTestId('digitalExperienceOverviewRegions')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('digitalExperienceOverviewCountriesBack')
+      ).not.toBeInTheDocument();
+    });
   });
 });

@@ -61,7 +61,7 @@ export interface BreakdownItemsParams {
 /**
  * The rows of a breakdown: a click on a name filters the Overview by it, or takes the filter off
  * when it is already selected, and the arrow opens its sessions (`sessionsLinkElement` names it in
- * the usage events; a device has none, as Sessions has no device filter).
+ * the usage events).
  */
 export const breakdownItems = (
   { filters, sessionsHref, onSelectFilter }: BreakdownItemsParams,
@@ -94,7 +94,7 @@ export const breakdownItems = (
               {filter === 'country' ? countryName(name) : name}
             </EuiLink>
           </EuiFlexItem>
-          {sessionsLinkElement && filter !== 'device' && (
+          {sessionsLinkElement && (
             <EuiFlexItem grow={false}>
               <EuiButtonIcon
                 iconType="chevronSingleRight"

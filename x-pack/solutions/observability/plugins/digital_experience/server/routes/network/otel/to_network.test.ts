@@ -45,14 +45,22 @@ const request = (
   samples: {
     slowest?: ReturnType<typeof sampleHit>;
     slowestFailed?: ReturnType<typeof sampleHit>;
+    weight?: number;
+    withOutcomeWeight?: number;
+    failedWeight?: number;
   } = {}
 ): RequestBucket => {
   return {
     key: [url, method],
     key_as_string: `${url}|${method}`,
     doc_count: count,
-    withOutcome: { doc_count: count },
-    failed: { doc_count: failed, slowest: sample(samples.slowestFailed) },
+    weight: { value: samples.weight ?? count },
+    withOutcome: { doc_count: count, weight: { value: samples.withOutcomeWeight ?? count } },
+    failed: {
+      doc_count: failed,
+      weight: { value: samples.failedWeight ?? failed },
+      slowest: sample(samples.slowestFailed),
+    },
     duration: { values: p95Ns === null ? [] : [{ key: 95, value: p95Ns }] },
     slowest: sample(samples.slowest),
   };
@@ -173,6 +181,36 @@ describe('toHttpRequests', () => {
     expect(group.slowestRequest).toBeNull();
     expect(group.slowestFailedRequest).toBeNull();
   });
+
+  it('uses extrapolated weights and rounds mixed-sampling-rate counts', () => {
+    // 1 request at 0.25 (weight 4) + 1 at 0.3 (weight 3.333) = 7.333; failed: 1 at 0.3 (weight 3.333)
+    const aggregations: HttpRequestsAggregations = {
+      ...NO_ENVIRONMENTS,
+      inEnvironment: {
+        doc_count: 0,
+        requests: termsAggregate([
+          request('https://api/checkout', 'POST', 2, 1, 100_000_000, {
+            weight: 4 + 1 / 0.3,
+            withOutcomeWeight: 4 + 1 / 0.3,
+            failedWeight: 1 / 0.3,
+          }),
+        ]),
+      },
+    };
+
+    expect(toHttpRequests(aggregations)).toEqual([
+      {
+        method: 'POST',
+        url: 'https://api/checkout',
+        count: 7,
+        p95Ms: 100,
+        failedCount: 3,
+        failedRatio: 1 / 0.3 / (4 + 1 / 0.3),
+        slowestRequest: null,
+        slowestFailedRequest: null,
+      },
+    ]);
+  });
 });
 
 describe('toSlowestResources', () => {
@@ -185,6 +223,7 @@ describe('toSlowestResources', () => {
       {
         key: 'https://cdn/app.js',
         doc_count: 2,
+        weight: { value: 6.4 },
         duration: percentile(850.5),
         transferSize: percentile(4096),
         initiatorType: termsAggregate(keyBuckets(['script'])),
@@ -193,6 +232,7 @@ describe('toSlowestResources', () => {
       {
         key: 'https://cdn/logo.svg',
         doc_count: 1,
+        weight: { value: 1 },
         duration: percentile(null),
         transferSize: percentile(null),
         initiatorType: termsAggregate([]),
@@ -205,7 +245,7 @@ describe('toSlowestResources', () => {
         url: 'https://cdn/app.js',
         initiatorType: 'script',
         renderBlocking: true,
-        count: 2,
+        count: 6,
         p75Ms: 850.5,
         transferSizeP75Bytes: 4096,
       },

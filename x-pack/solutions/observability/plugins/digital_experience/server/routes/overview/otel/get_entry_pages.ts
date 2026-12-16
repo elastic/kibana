@@ -9,19 +9,26 @@ import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
 import type { OverviewFilters } from '../../../../common/overview_filters';
+import { SESSION_SAMPLING_RATE } from '../../../../common/session_sampling';
 import { PAGE_LIST_ROWS } from '../../../../common/top_rows';
 import type { ApplicationEntryPagesResponse } from '../../../../common/types/overview';
 import type { CountedTermsAggregation } from '../../../lib/helpers/aggregations';
+import { sessionWeightRuntimeMappings, sessionWeightSum } from '../../../lib/otel/session_weight';
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { summaryFilterClauses } from './summary_filters';
 
 /** How many entry pages the Overview holds, which its table pages through. */
 export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS;
 
+interface WeightAgg {
+  value: number | null;
+}
+
 interface EntryPageBucket {
   key: string | number;
   doc_count: number;
-  bounced: { doc_count: number };
+  weight: WeightAgg;
+  bounced: { doc_count: number; weight: WeightAgg };
 }
 
 interface EntryPagesAggs {
@@ -49,6 +56,7 @@ export const buildEntryPagesRequest = ({
   allow_no_indices: true,
   size: 0,
   allow_partial_search_results: false,
+  runtime_mappings: sessionWeightRuntimeMappings(SESSION_SAMPLING_RATE),
   query: {
     bool: {
       filter: [
@@ -65,8 +73,14 @@ export const buildEntryPagesRequest = ({
   },
   aggs: {
     entry_pages: {
-      terms: { field: 'entry_page', size: ENTRY_PAGES_SIZE },
-      aggs: { bounced: { filter: { term: { bounced: true } } } },
+      terms: { field: 'entry_page', size: ENTRY_PAGES_SIZE, order: { weight: 'desc' as const } },
+      aggs: {
+        weight: sessionWeightSum(),
+        bounced: {
+          filter: { term: { bounced: true } },
+          aggs: { weight: sessionWeightSum() },
+        },
+      },
     },
   },
 });
@@ -83,10 +97,14 @@ export const getEntryPages = async (
   );
   const aggs = response.aggregations;
   return {
-    entryPages: (aggs?.entry_pages.buckets ?? []).map((bucket) => ({
-      page: String(bucket.key),
-      sessions: bucket.doc_count,
-      bounceRate: bucket.doc_count > 0 ? bucket.bounced.doc_count / bucket.doc_count : 0,
-    })),
+    entryPages: (aggs?.entry_pages.buckets ?? []).map((bucket) => {
+      const weight = bucket.weight.value ?? 0;
+      const bouncedWeight = bucket.bounced.weight.value ?? 0;
+      return {
+        page: String(bucket.key),
+        sessions: Math.round(weight),
+        bounceRate: weight > 0 ? bouncedWeight / weight : 0,
+      };
+    }),
   };
 };

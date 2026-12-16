@@ -96,7 +96,7 @@ describe('BreakdownsPanel', () => {
     expect(browsers.getAllByRole('progressbar')[0]).toHaveAttribute('max', '60');
   });
 
-  it('links each browser and operating system to its sessions', () => {
+  it('links each browser, operating system and device to its sessions', () => {
     renderPanel();
 
     expect(screen.getByRole('link', { name: 'Sessions on Chrome' })).toHaveAttribute(
@@ -107,15 +107,14 @@ describe('BreakdownsPanel', () => {
       'href',
       '/sessions?os=macOS'
     );
-  });
-
-  it('lists the devices by name, without sessions to open', () => {
-    renderPanel();
-
-    const devices = within(screen.getByTestId('digitalExperienceOverviewDevices'));
-    expect(devices.getByText('iPhone')).toBeInTheDocument();
-    expect(devices.getByText('Pixel 8')).toBeInTheDocument();
-    expect(devices.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sessions on iPhone' })).toHaveAttribute(
+      'href',
+      '/sessions?device=iPhone'
+    );
+    expect(screen.getByRole('link', { name: 'Sessions on Pixel 8' })).toHaveAttribute(
+      'href',
+      '/sessions?device=Pixel+8'
+    );
   });
 
   it('filters by a browser, an operating system or a device when its row is clicked', () => {

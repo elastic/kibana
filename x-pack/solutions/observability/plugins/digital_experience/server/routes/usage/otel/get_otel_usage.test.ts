@@ -193,17 +193,21 @@ describe('getOtelUsage', () => {
         aggregations: {
           ...NO_ENVIRONMENTS,
           inEnvironment: {
-            pageLoads: { doc_count: 30, topPages: termsAggregate([]) },
+            pageLoads: { doc_count: 30, weight: { value: 30 }, topPages: termsAggregate([]) },
             clicks: {
               doc_count: 40,
+              weight: { value: 40 },
               selectors: termsAggregate([
-                { key: '#buy', doc_count: 20, tagName: termsAggregate([]) },
+                { key: '#buy', doc_count: 20, weight: { value: 20 }, tagName: termsAggregate([]) },
               ]),
             },
             frustration: {
               doc_count: 3,
-              byType: termsAggregate([{ key: 'elastic.frustration.rage_click', doc_count: 3 }]),
-              sessions: { value: 1 },
+              weight: { value: 3 },
+              byType: termsAggregate([
+                { key: 'elastic.frustration.rage_click', doc_count: 3, weight: { value: 3 } },
+              ]),
+              sessionsByWeight: termsAggregate([{ key: 1, doc_count: 1, sessions: { value: 1 } }]),
               elements: termsAggregate([]),
               pages: termsAggregate([]),
             },
@@ -241,12 +245,44 @@ describe('getOtelUsage', () => {
       expect(client.esql.query).toHaveBeenCalledTimes(1);
       const [[{ query }]] = client.esql.query.mock.calls;
       expect(query).toContain('SET unmapped_fields = "nullify"');
-      expect(query).toContain('clicks = SUM(click_count)');
-      expect(query).toContain('js_errors = SUM(js_error_count)');
-      expect(query).toContain('crossing_rage_clicks = SUM(rage_click_count) WHERE is_crossing');
-      expect(query).toContain('affected_sessions = COUNT(*) WHERE frustration_count > 0');
+      expect(query).toContain('session_weight = CASE(');
+      expect(query).toContain('session.sampling_rate');
+      expect(query).toContain('clicks = SUM(click_count * session_weight)');
+      expect(query).toContain('js_errors = SUM(js_error_count * session_weight)');
+      expect(query).toContain(
+        'crossing_rage_clicks = SUM(rage_click_count * session_weight) WHERE is_crossing'
+      );
+      expect(query).toContain(
+        'affected_sessions = SUM(session_weight) WHERE frustration_count > 0'
+      );
       expect(query).toContain('frustration_coverage = COUNT(*) WHERE');
-      expect(query).not.toContain('sampling_rate');
+    });
+
+    it('rounds extrapolated counts from mixed-rate session summaries', async () => {
+      const [total, ...rows] = sessionsRows(4);
+      const { esClient } = setup([
+        {
+          ...total,
+          page_loads: 63.6,
+          clicks: 204.4,
+          js_errors: 5.6,
+          rage_clicks: 7.4,
+          dead_clicks: 3.6,
+          error_clicks: 2.2,
+          frustration: 13.2,
+          affected_sessions: 4.5,
+        },
+        ...rows.map((item) => ({ ...item, page_loads: 33.4, js_errors: 2.6 })),
+      ]);
+      const usage = await getOtelUsage({ esClient, ...MONTH });
+
+      expect(usage.breakdowns.pageLoads).toBe(64);
+      expect(usage.breakdowns.browsers[0]).toMatchObject({ pageLoads: 33, jsErrors: 3 });
+      expect(usage.sessionTotals).toEqual({
+        clicks: 204,
+        jsErrors: 6,
+        frustration: { rageClicks: 7, deadClicks: 4, errorClicks: 2, total: 13, sessions: 5 },
+      });
     });
 
     it.each([
@@ -325,6 +361,26 @@ describe('getOtelUsage', () => {
       const logsAggs = JSON.stringify(client.search.mock.calls[0][0]?.aggs);
       expect(logsAggs).not.toContain('"browsers"');
       expect(logsAggs).not.toContain('segmentSignals');
+    });
+
+    it('includes region and city breakdowns from session summaries when GeoIP provides them', async () => {
+      const { client, esClient } = setup([
+        ...sessionsRows(4),
+        row('regions', 'Community of Madrid', 20, 1950),
+        row('cities', 'Madrid', 18, 1900),
+      ]);
+
+      const usage = await getOtelUsage({ esClient, ...OVERVIEW });
+
+      expect(usage.breakdowns.regions).toEqual([
+        { name: 'Community of Madrid', pageLoads: 20, lcpP75Ms: 1950, inpP75Ms: 120, jsErrors: 2 },
+      ]);
+      expect(usage.breakdowns.cities).toEqual([
+        { name: 'Madrid', pageLoads: 18, lcpP75Ms: 1900, inpP75Ms: 120, jsErrors: 2 },
+      ]);
+      const [[{ query }]] = client.esql.query.mock.calls;
+      expect(query).toContain('BY name = geo.region');
+      expect(query).toContain('BY name = geo.city');
     });
 
     it('uses retained history for breakdowns, segments and the country map beyond the lookback', async () => {

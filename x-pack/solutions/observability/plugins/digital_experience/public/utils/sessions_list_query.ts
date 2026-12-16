@@ -160,6 +160,7 @@ export const sessionsListQueryRt = t.partial({
   search: filterValueRt(SESSIONS_LIST_MAX_SEARCH_LENGTH),
   browser: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
   os: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
+  device: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.device),
   country: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
   appVersion: appVersionFilterRt,
   entryPage: entryPageFilterRt,

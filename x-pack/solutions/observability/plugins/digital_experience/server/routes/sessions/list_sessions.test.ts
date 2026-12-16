@@ -257,6 +257,22 @@ describe('buildListSessionsRequest', () => {
     });
   });
 
+  it('filters by the device of the summaries and counts devices apart from their own selection', () => {
+    const browser = { term: { 'user_agent.browser': 'Chrome' } };
+    const device = { term: { 'user_agent.device': 'iPhone' } };
+    const request = buildListSessionsRequest({
+      ...baseParams,
+      facets: { browsers: 'Chrome', devices: 'iPhone' },
+    });
+
+    expect(request.post_filter).toEqual({ bool: { filter: [browser, device] } });
+    expect(request.aggs?.devices.filter).toEqual({ bool: { filter: [browser] } });
+    expect(request.aggs?.browsers.filter).toEqual({ bool: { filter: [device] } });
+    expect(request.aggs?.devices.aggs?.values).toEqual({
+      terms: { field: 'user_agent.device', size: 10 },
+    });
+  });
+
   it('applies mixed selections to the list, chart and KPIs but omits each facet from its own counts', () => {
     const params = {
       ...baseParams,
@@ -724,6 +740,7 @@ describe('parseListSessionsResponse', () => {
           },
         },
         os: { values: { buckets: [] } },
+        devices: { values: { buckets: [] } },
         countries: { values: { buckets: [] } },
         appVersions: { values: { buckets: [] } },
         entryPages: { values: { buckets: [] } },
@@ -752,6 +769,7 @@ describe('parseListSessionsResponse', () => {
         environments: { buckets: [{ key: 'staging' }, { key: 'production' }] },
         browsers: { values: { buckets: [{ key: 'Chrome', doc_count: 80 }] } },
         os: { values: { buckets: [] } },
+        devices: { values: { buckets: [{ key: 'iPhone', doc_count: 25 }] } },
         countries: {
           values: {
             buckets: [
@@ -799,6 +817,7 @@ describe('parseListSessionsResponse', () => {
       facets: {
         browsers: [{ key: 'Chrome', count: 80 }],
         os: [],
+        devices: [{ key: 'iPhone', count: 25 }],
         countries: [{ key: 'NL', count: 12 }],
         appVersions: [{ key: '2.1.0', count: 30 }],
         entryPages: [],
@@ -843,7 +862,14 @@ describe('parseListSessionsResponse', () => {
       total: 0,
       page: 0,
       perPage: 25,
-      facets: { browsers: [], os: [], countries: [], appVersions: [], entryPages: [] },
+      facets: {
+        browsers: [],
+        os: [],
+        devices: [],
+        countries: [],
+        appVersions: [],
+        entryPages: [],
+      },
       kpis: {
         totalSessions: 0,
         sessionsWithJsErrors: 0,

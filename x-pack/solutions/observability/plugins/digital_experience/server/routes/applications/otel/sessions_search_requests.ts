@@ -8,7 +8,13 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { CORE_WEB_VITAL, CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
-import { p75Of, sumOf } from '../../../lib/helpers/aggregations';
+import { SESSION_SAMPLING_RATE } from '../../../../common/session_sampling';
+import { p75Of } from '../../../lib/helpers/aggregations';
+import {
+  scaledSummarySum,
+  sessionWeightRuntimeMappings,
+  sessionWeightSum,
+} from '../../../lib/otel/session_weight';
 import { environmentFilter, environmentNotDefinedFilter } from '../../../lib/helpers/environment';
 import { dateHistogram, type HistogramParams } from '../../../lib/helpers/time_series';
 import { MAX_ENVIRONMENTS } from '../../../lib/constants';
@@ -34,7 +40,7 @@ type SessionsSearchRequest = estypes.SearchRequest & {
   track_total_hits: boolean;
 };
 
-const PAGE_LOADS = sumOf('page_load_count');
+const PAGE_LOADS = scaledSummarySum('page_load_count');
 
 /** Both searches read the same applications: the cap keeps those with the most page loads. */
 const applicationsTerms = {
@@ -92,6 +98,7 @@ export const sessionsSearch = ({
 
   return {
     ...overlappingSessions({ start, end, indices }),
+    runtime_mappings: sessionWeightRuntimeMappings(SESSION_SAMPLING_RATE),
     aggs: {
       // Every environment for the picker, whatever the selected one.
       environments: { terms: { field: ENVIRONMENT_FIELD, size: MAX_ENVIRONMENTS } },
@@ -105,11 +112,14 @@ export const sessionsSearch = ({
               environments: {
                 terms: { field: ENVIRONMENT_FIELD, size: MAX_ENVIRONMENTS_PER_APPLICATION },
               },
-              startedSessions: { filter: startedInRange },
+              startedSessions: {
+                filter: startedInRange,
+                aggs: { weight: sessionWeightSum() },
+              },
               pageLoads: PAGE_LOADS,
-              jsErrors: sumOf('js_error_count'),
-              httpRequests: sumOf('http_request_count'),
-              failedHttpRequests: sumOf('http_failed_request_count'),
+              jsErrors: scaledSummarySum('js_error_count'),
+              httpRequests: scaledSummarySum('http_request_count'),
+              failedHttpRequests: scaledSummarySum('http_failed_request_count'),
               lcp: summedVitalAggs(CORE_WEB_VITAL.lcp),
               inp: summedVitalAggs(CORE_WEB_VITAL.inp),
               cls: summedVitalAggs(CORE_WEB_VITAL.cls),

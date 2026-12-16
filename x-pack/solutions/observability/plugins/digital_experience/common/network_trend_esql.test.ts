@@ -188,29 +188,31 @@ describe('requestFailureRateTrendQuery', () => {
 });
 
 describe('requestStatusTrendQuery', () => {
-  it('counts the requests of each class of response status, and those without a response', () => {
+  it('counts the requests of each class of response status, and those without a response, scaled by session sampling rate', () => {
     const esql = requestStatusTrendQuery({ serviceName: 'shop' });
 
+    expect(esql).toContain('session_weight = CASE(');
     expect(esql).toContain(
-      'success = COUNT(*) WHERE attributes.http.response.status_code >= 200 AND attributes.http.response.status_code < 300'
+      'success = SUM(session_weight) WHERE attributes.http.response.status_code >= 200 AND attributes.http.response.status_code < 300'
     );
     expect(esql).toContain(
-      'redirect = COUNT(*) WHERE attributes.http.response.status_code >= 300 AND attributes.http.response.status_code < 400'
+      'redirect = SUM(session_weight) WHERE attributes.http.response.status_code >= 300 AND attributes.http.response.status_code < 400'
     );
     expect(esql).toContain(
-      'client_error = COUNT(*) WHERE attributes.http.response.status_code >= 400 AND attributes.http.response.status_code < 500'
+      'client_error = SUM(session_weight) WHERE attributes.http.response.status_code >= 400 AND attributes.http.response.status_code < 500'
     );
     expect(esql).toContain(
-      'server_error = COUNT(*) WHERE attributes.http.response.status_code >= 500,'
+      'server_error = SUM(session_weight) WHERE attributes.http.response.status_code >= 500,'
     );
-    expect(esql).toContain(`no_response = COUNT(*) WHERE ${NO_RESPONSE}`);
+    expect(esql).toContain(`no_response = SUM(session_weight) WHERE ${NO_RESPONSE}`);
+    expect(esql).toContain('success = ROUND(COALESCE(success, 0))');
   });
 
   it('puts an error span with the status 0 of a failed XMLHttpRequest in no response, in no other class', () => {
     const esql = requestStatusTrendQuery({ serviceName: 'shop' });
 
     expect(esql).toContain(
-      'no_response = COUNT(*) WHERE ((attributes.http.response.status_code IS NULL OR attributes.http.response.status_code == 0)'
+      'no_response = SUM(session_weight) WHERE ((attributes.http.response.status_code IS NULL OR attributes.http.response.status_code == 0)'
     );
     // The status classes start at 200, so the status 0 is counted once, in no response
     expect(esql).not.toMatch(/status_code >= 0\b/);

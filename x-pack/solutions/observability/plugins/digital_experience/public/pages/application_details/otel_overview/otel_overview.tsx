@@ -84,9 +84,6 @@ import { useTrendSource } from './hooks/use_trend_source';
 import { EMPTY_USAGE, usageRequestOf } from './utils/usage_request';
 import { versionsRequestOf } from './utils/versions_request';
 
-/** The filters the Sessions tab has no filter for. */
-const DEVICE_FILTER_NAMES = ['device'] as const;
-
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.overview.fetchErrorTitle', {
   defaultMessage: 'Could not load the Overview',
 });
@@ -246,7 +243,6 @@ function UsageAndErrorsPanels({
   alertContext,
   slos,
   hasUnappliedFilters,
-  isDrilldownBroader,
   onSelectFilter,
 }: {
   serviceName: string;
@@ -260,8 +256,6 @@ function UsageAndErrorsPanels({
   slos: readonly DigitalExperienceSlo[];
   /** Whether a filter or query is set that the entry pages, from the session summaries, can't use. */
   hasUnappliedFilters: boolean;
-  /** Whether a filter is set that the Sessions tab can't take, which a page's link leaves out. */
-  isDrilldownBroader: boolean;
   /** Includes the value in a filter, or takes it off when it is included already. */
   onSelectFilter: (name: OverviewFilterName, value: string) => void;
 }) {
@@ -338,7 +332,6 @@ function UsageAndErrorsPanels({
           isLoading={entryPages.isLoading}
           sessionsHref={sessionsHref}
           hasUnappliedFilters={hasUnappliedFilters}
-          isDrilldownBroader={isDrilldownBroader}
         />
       )}
       <EuiSpacer size="m" />
@@ -475,8 +468,6 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const selectFilterValue = (name: OverviewFilterName, value: string) =>
     setFilter(name, toggleFilterValue(filters[name] ?? [], value, false));
 
-  const isDrilldownBroader = DEVICE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0);
-
   const refreshAll = () => {
     setLastReloadRequestTime(Date.now());
     overview.refresh();
@@ -601,6 +592,8 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           usage.isLoading || usage.error ? undefined : usage.response?.hasCountryVitals === true
         }
         countries={usage.response?.breakdowns.countries ?? EMPTY_USAGE.breakdowns.countries}
+        regions={usage.response?.breakdowns.regions}
+        cities={usage.response?.breakdowns.cities}
         summariesQuery={usage.response?.summariesQuery ?? null}
         totalPageLoads={usage.response?.breakdowns.pageLoads ?? 0}
         isUsageLoading={usage.isLoading}
@@ -650,7 +643,6 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         alertContext={alertContext}
         slos={slos}
         hasUnappliedFilters={hasUnappliedFilters}
-        isDrilldownBroader={isDrilldownBroader}
         onSelectFilter={selectFilterValue}
       />
     </>

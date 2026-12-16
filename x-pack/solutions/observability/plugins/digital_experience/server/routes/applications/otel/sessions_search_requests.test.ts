@@ -148,7 +148,14 @@ describe('sessionsSearch', () => {
         min_doc_count: 0,
         extended_bounds: { min: START, max: END },
       });
-      expect(pageLoadsOverTime.aggs).toEqual({ pageLoads: { sum: { field: 'page_load_count' } } });
+      expect(pageLoadsOverTime.aggs).toMatchObject({
+        pageLoads: {
+          sum: {
+            field: 'page_load_count',
+            script: { params: { rate: 'session.sampling_rate' } },
+          },
+        },
+      });
     });
   });
 
@@ -226,8 +233,13 @@ describe('sessionsVitalsSearch', () => {
     }).aggs as unknown as Record<string, Aggregation>;
 
     expect(applications.terms).toEqual(inEnvironment().aggs.applications.terms);
-    expect(applications.aggs).toEqual({
-      pageLoads: { sum: { field: 'page_load_count' } },
+    expect(applications.aggs).toMatchObject({
+      pageLoads: {
+        sum: {
+          field: 'page_load_count',
+          script: { params: { rate: 'session.sampling_rate' } },
+        },
+      },
       lcp: { percentiles: { field: 'web_vitals.lcp', percents: [75], keyed: false } },
       inp: { percentiles: { field: 'web_vitals.inp', percents: [75], keyed: false } },
       cls: { percentiles: { field: 'web_vitals.cls', percents: [75], keyed: false } },

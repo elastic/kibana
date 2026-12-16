@@ -50,11 +50,6 @@ const BOUNCE_RATE_LABEL = i18n.translate(
   { defaultMessage: 'Bounce rate' }
 );
 
-const DRILLDOWN_NOTE = i18n.translate('xpack.digitalExperience.overview.entryPages.drilldownNote', {
-  defaultMessage:
-    'The Sessions tab has no filter for the device, so a page opens sessions across all devices.',
-});
-
 const SESSIONS_TAB_LINK = i18n.translate(
   'xpack.digitalExperience.overview.entryPages.sessionsTabLink',
   { defaultMessage: 'Sessions tab' }
@@ -75,7 +70,6 @@ export function EntryPagesPanel({
   isLoading,
   sessionsHref,
   hasUnappliedFilters,
-  isDrilldownBroader,
 }: {
   entryPages: EntryPage[];
   isLoading: boolean;
@@ -83,8 +77,6 @@ export function EntryPagesPanel({
   sessionsHref: (query: SessionsListUrlQuery) => string;
   /** A page filter or the KQL query is set, which leave this table whole. */
   hasUnappliedFilters: boolean;
-  /** A selected filter that the Sessions tab can't take, so a page opens more sessions than it lists. */
-  isDrilldownBroader: boolean;
 }) {
   const { formatNumber, formatPercent } = useFormatters();
 
@@ -129,11 +121,7 @@ export function EntryPagesPanel({
   return (
     <DataPanel
       title={TITLE}
-      subtitle={[
-        SUBTITLE,
-        ...(hasUnappliedFilters ? [FILTERS_NOTE] : []),
-        ...(isDrilldownBroader ? [DRILLDOWN_NOTE] : []),
-      ].join(' ')}
+      subtitle={[SUBTITLE, ...(hasUnappliedFilters ? [FILTERS_NOTE] : [])].join(' ')}
       isLoading={isLoading}
       isEmpty={entryPages.length === 0}
       emptyMessage={

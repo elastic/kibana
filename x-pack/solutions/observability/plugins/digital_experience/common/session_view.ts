@@ -27,6 +27,7 @@ const sessionViewSchema = lazySchema(() =>
       search: text(SESSIONS_LIST_MAX_SEARCH_LENGTH),
       browser: text(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
       os: text(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
+      device: text(SESSIONS_LIST_MAX_FACET_LENGTHS.device),
       country: text(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
       appVersion: text(SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion),
       entryPage: text(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),

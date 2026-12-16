@@ -247,16 +247,20 @@ describe('useSharedFilters', () => {
   it('returns the filters the Sessions list has too, and only the ones set', () => {
     mockFilters({ browser: include('Chrome'), device: include('iPhone'), pageUrl: include('/') });
 
-    expect(renderHook(() => useSharedFilters()).result.current()).toEqual({ browser: 'Chrome' });
+    expect(renderHook(() => useSharedFilters()).result.current()).toEqual({
+      browser: 'Chrome',
+      device: 'iPhone',
+    });
   });
 
   it('keeps several values and exclusions alongside single included values', () => {
     const shared = {
       browser: include('Chrome', 'Firefox'),
       os: exclude('Linux'),
+      device: exclude('iPhone'),
       country: include('DE'),
     };
-    mockFilters({ ...shared, device: exclude('iPhone') });
+    mockFilters({ ...shared, pageContains: include('/checkout') });
 
     const query = renderHook(() => useSharedFilters()).result.current();
     expect(query).toEqual({ country: 'DE', facets: expect.any(String) });

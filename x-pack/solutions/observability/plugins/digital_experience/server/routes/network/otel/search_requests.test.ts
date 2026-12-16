@@ -167,15 +167,22 @@ describe('httpRequestsSearch', () => {
     expect(filter).toContainEqual({ exists: { field: 'http.request.method' } });
   });
 
-  it('groups by URL and method, with the outcomes and the p95 duration', () => {
+  it('groups by URL and method, with the weighted outcomes and the p95 duration', () => {
     const { requests } = httpRequestsSearch(PARAMS).aggs.inEnvironment.aggs;
 
     expect(requests.multi_terms).toEqual({
       terms: [{ field: 'url.full' }, { field: 'http.request.method' }],
       size: 10,
+      order: { weight: 'desc' },
       collect_mode: 'breadth_first',
     });
-    expect(Object.keys(requests.aggs)).toEqual(['withOutcome', 'failed', 'duration', 'slowest']);
+    expect(Object.keys(requests.aggs)).toEqual([
+      'weight',
+      'withOutcome',
+      'failed',
+      'duration',
+      'slowest',
+    ]);
     expect(requests.aggs.duration.percentiles).toMatchObject({ field: 'duration', percents: [95] });
   });
 
@@ -196,7 +203,10 @@ describe('httpRequestsSearch', () => {
     };
 
     expect(requests.aggs.slowest).toEqual(slowestWithTrace);
-    expect(requests.aggs.failed.aggs).toEqual({ slowest: slowestWithTrace });
+    expect(requests.aggs.failed.aggs).toEqual({
+      weight: { sum: { field: 'digital_experience_session_weight' } },
+      slowest: slowestWithTrace,
+    });
   });
 
   it('lists every environment for the picker and filters the requests to the selected one', () => {

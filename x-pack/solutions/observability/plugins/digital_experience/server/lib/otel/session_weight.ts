@@ -6,7 +6,10 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { SOURCE_SESSION_SAMPLING_RATE_FIELD } from '../../../common/session_sampling';
+import {
+  SESSION_SAMPLING_RATE,
+  SOURCE_SESSION_SAMPLING_RATE_FIELD,
+} from '../../../common/session_sampling';
 
 /** The runtime field with how many documents each one stands for. */
 export const SESSION_WEIGHT_FIELD = 'digital_experience_session_weight';
@@ -39,10 +42,12 @@ const WEIGHT_SCRIPT = `
 `;
 
 /** The runtime field of the weights; add it to a search that sums them (`sessionWeightSum`). */
-export const sessionWeightRuntimeMappings = (): estypes.MappingRuntimeFields => ({
+export const sessionWeightRuntimeMappings = (
+  field: string = SOURCE_SESSION_SAMPLING_RATE_FIELD
+): estypes.MappingRuntimeFields => ({
   [SESSION_WEIGHT_FIELD]: {
     type: 'double',
-    script: { source: WEIGHT_SCRIPT, params: { field: SOURCE_SESSION_SAMPLING_RATE_FIELD } },
+    script: { source: WEIGHT_SCRIPT, params: { field } },
   },
 });
 
@@ -51,6 +56,22 @@ export const sessionWeightRuntimeMappings = (): estypes.MappingRuntimeFields => 
  * session is `1 / rate` times as many. Percentiles and ratios of the recorded sessions are left
  * as they are (see `extrapolatedCount`), only counts are scaled.
  */
-export const sessionWeightSum = (): estypes.AggregationsAggregationContainer => ({
+export const sessionWeightSum = () => ({
   sum: { field: SESSION_WEIGHT_FIELD },
+});
+
+const SUMMARY_WEIGHT_SCRIPT = `
+  double rate = doc[params.rate].size() > 0 ? doc[params.rate].value : 1.0;
+  return rate > 0 && rate <= 1 ? _value / rate : _value;
+`;
+
+/** A sum over a numeric session-summary counter scaled by `1 / session.sampling_rate`. */
+export const scaledSummarySum = (field: string): estypes.AggregationsAggregationContainer => ({
+  sum: {
+    field,
+    script: {
+      source: SUMMARY_WEIGHT_SCRIPT,
+      params: { rate: SESSION_SAMPLING_RATE },
+    },
+  },
 });

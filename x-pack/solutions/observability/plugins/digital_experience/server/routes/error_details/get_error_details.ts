@@ -16,6 +16,7 @@ import {
   esqlFilterEvals,
   esqlLogConditions,
 } from '../../../common/overview_filters_esql';
+import { SESSION_WEIGHT_COLUMN, sessionWeightEval } from '../../../common/session_sampling';
 import { TOP_ROWS } from '../../../common/top_rows';
 import type { JsErrorDetails, JsErrorTraffic } from '../../../common/types/errors';
 import { runEsql } from '../../lib/esql';
@@ -48,13 +49,15 @@ const errorDetailsQuery = (
   fingerprint: string
 ): ComposerQuery => {
   return fingerprintedErrorDocuments(filters, indices.logs)
-    .pipe`WHERE fingerprint == ${{ fingerprint }}`.pipe(`EVAL ${dimensions}`).pipe(`FORK
+    .pipe`WHERE fingerprint == ${{ fingerprint }}`.pipe(
+    `EVAL ${dimensions}, ${sessionWeightEval()}`
+  ).pipe(`FORK
       (WHERE browser_name IS NOT NULL
-       | STATS events = COUNT(*) BY browser_name
+       | STATS events = SUM(${SESSION_WEIGHT_COLUMN}) BY browser_name
        | SORT events DESC, browser_name
        | LIMIT ${TOP_ROWS})
       (WHERE app_version IS NOT NULL
-       | STATS events = COUNT(*), first_seen = MIN(@timestamp) BY app_version
+       | STATS events = SUM(${SESSION_WEIGHT_COLUMN}), first_seen = MIN(@timestamp) BY app_version
        | SORT events DESC, app_version
        | LIMIT ${TOP_ROWS})
       (WHERE session_id IS NOT NULL
@@ -81,12 +84,12 @@ const trafficQuery = (
   ];
   const query = esql(`FROM ${indices.logs}`)
     .addSetCommand('unmapped_fields', 'nullify')
-    .pipe(`EVAL ${[...esqlFilterEvals(filters), dimensions].join(', ')}`)
+    .pipe(`EVAL ${[...esqlFilterEvals(filters), dimensions, sessionWeightEval()].join(', ')}`)
     .pipe(`WHERE ${conditions.join(' AND ')}`);
-  const counts = ['page_views = COUNT(*)'];
+  const counts = [`page_views = SUM(${SESSION_WEIGHT_COLUMN})`];
   const countViews = (column: string, field: string, name: string) => {
     query.setParam(column, name);
-    counts.push(`${column} = COUNT(*) WHERE ${field} == ?${column}`);
+    counts.push(`${column} = SUM(${SESSION_WEIGHT_COLUMN}) WHERE ${field} == ?${column}`);
   };
   browsers.forEach(({ name }, index) => countViews(`browser_${index}`, 'browser_name', name));
   versions.forEach(({ name }, index) => countViews(`version_${index}`, 'app_version', name));
@@ -117,9 +120,9 @@ export const getErrorDetails = async (
     if (sessionId && lastSeen) {
       details.sampleSessions.push({ sessionId, browser: browser ?? null, lastSeen, count });
     } else if (version && firstSeen) {
-      versions.push({ name: version, firstSeen, count });
+      versions.push({ name: version, firstSeen, count: Math.round(count) });
     } else if (browser) {
-      details.browsers.push({ name: browser, count });
+      details.browsers.push({ name: browser, count: Math.round(count) });
     }
   }
   if (!rows.length) {
@@ -137,14 +140,14 @@ export const getErrorDetails = async (
     traffic.find((row) => row.event_name === EVENT_NAVIGATION_TIMING);
   if (views || versions.length) {
     details.traffic = {
-      pageViews: views?.page_views ?? 0,
+      pageViews: Math.round(views?.page_views ?? 0),
       browsers: details.browsers.map(({ name }, index) => ({
         name,
-        pageViews: views?.[`browser_${index}`] ?? 0,
+        pageViews: Math.round(views?.[`browser_${index}`] ?? 0),
       })),
       versions: versions.map((version, index) => ({
         ...version,
-        pageViews: views?.[`version_${index}`] ?? 0,
+        pageViews: Math.round(views?.[`version_${index}`] ?? 0),
       })),
     };
   }

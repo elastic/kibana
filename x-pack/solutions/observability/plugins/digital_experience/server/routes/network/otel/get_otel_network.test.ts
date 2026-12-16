@@ -156,8 +156,13 @@ describe('getOtelNetwork', () => {
                 {
                   key: ['https://api/cart', 'GET'],
                   doc_count: 2,
-                  withOutcome: { doc_count: 2 },
-                  failed: { doc_count: 0, slowest: { request: { hits: { hits: [] } } } },
+                  weight: { value: 2 },
+                  withOutcome: { doc_count: 2, weight: { value: 2 } },
+                  failed: {
+                    doc_count: 0,
+                    weight: { value: 0 },
+                    slowest: { request: { hits: { hits: [] } } },
+                  },
                   duration: { values: [] },
                   slowest: sampleHits('trace1'),
                 },

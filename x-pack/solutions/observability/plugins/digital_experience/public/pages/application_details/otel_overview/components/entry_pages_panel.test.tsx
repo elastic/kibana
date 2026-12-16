@@ -29,19 +29,13 @@ const Providers = ({ children }: { children: React.ReactNode }) => (
 
 const sessionsHref = jest.fn((query: { entryPage?: string }) => `/sessions?e=${query.entryPage}`);
 
-const renderPanel = (
-  entryPages = ENTRY_PAGES,
-  isLoading = false,
-  hasUnappliedFilters = false,
-  isDrilldownBroader = false
-) =>
+const renderPanel = (entryPages = ENTRY_PAGES, isLoading = false, hasUnappliedFilters = false) =>
   render(
     <EntryPagesPanel
       entryPages={entryPages}
       isLoading={isLoading}
       sessionsHref={sessionsHref}
       hasUnappliedFilters={hasUnappliedFilters}
-      isDrilldownBroader={isDrilldownBroader}
     />,
     { wrapper: Providers }
   );
@@ -81,15 +75,6 @@ describe('EntryPagesPanel', () => {
     expect(screen.getByText(/leave this table whole/)).toBeInTheDocument();
   });
 
-  it('says that a page opens more sessions than it lists, only when a filter was left out of the link', () => {
-    const { unmount } = renderPanel();
-    expect(screen.queryByText(/has no filter for the device/)).not.toBeInTheDocument();
-    unmount();
-
-    renderPanel(ENTRY_PAGES, false, false, true);
-    expect(screen.getByText(/has no filter for the device/)).toBeInTheDocument();
-  });
-
   it('links an empty table to the Sessions tab, where sessions are set up', () => {
     renderPanel([]);
 
@@ -109,7 +94,6 @@ describe('EntryPagesPanel', () => {
         isLoading
         sessionsHref={sessionsHref}
         hasUnappliedFilters={false}
-        isDrilldownBroader={false}
       />
     );
     expect(screen.getByTestId('digitalExperienceOverviewEntryPagesLoading')).toBeInTheDocument();

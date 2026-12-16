@@ -37,6 +37,7 @@ export const sessionsListRequestQuery = ({
       query: state.search,
       browser: state.browser,
       os: state.os,
+      device: state.device,
       country: state.country,
       appVersion: state.appVersion,
       entryPage: state.entryPage,

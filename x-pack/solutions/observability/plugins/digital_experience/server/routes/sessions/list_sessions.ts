@@ -47,6 +47,7 @@ const ENVIRONMENT_FIELD = 'environment';
 export const SESSION_FACET_FIELDS = {
   browsers: 'user_agent.browser',
   os: 'user_agent.os',
+  devices: 'user_agent.device',
   countries: 'geo.country_iso',
   appVersions: 'service.version',
   entryPages: 'entry_page',
@@ -428,6 +429,7 @@ export const parseListSessionsResponse = (
     facets: {
       browsers: selectableBuckets(aggs?.browsers, 'browser'),
       os: selectableBuckets(aggs?.os, 'os'),
+      devices: selectableBuckets(aggs?.devices, 'device'),
       countries: selectableBuckets(aggs?.countries, 'country'),
       appVersions: selectableBuckets(aggs?.appVersions, 'appVersion'),
       entryPages: selectableBuckets(aggs?.entryPages, 'entryPage'),

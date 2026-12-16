@@ -12,7 +12,9 @@ import type { IUiSettingsClient } from '@kbn/core/public';
 import type { Datatable } from '@kbn/expressions-plugin/public';
 import type { FormatFactory } from '@kbn/field-formats-plugin/common';
 import type { ViewMode } from '@kbn/presentation-publishing';
+import { CUSTOM_PALETTE } from '@kbn/coloring';
 import type { VectorLayerDescriptor } from '../../../common';
+import type { OrdinalColorStop } from '../../../common/descriptor_types';
 import {
   FIELD_ORIGIN,
   LAYER_TYPE,
@@ -22,9 +24,56 @@ import {
   VECTOR_STYLES,
 } from '../../../common';
 import { emsWorldLayerId, LAYER_STYLE_TYPE } from '../../../common/constants';
-import type { ChoroplethChartProps } from './types';
+import type { ChoroplethChartConfig, ChoroplethChartProps } from './types';
 import { getEmsSuggestion } from './get_ems_suggestion';
 import { PassiveMap } from '../passive_map';
+
+/** Converts a Lens custom absolute palette into Maps ordinal color stops (inclusive lower bounds). */
+export function toCustomColorRamp(
+  palette: ChoroplethChartConfig['palette'],
+  data: Datatable,
+  valueAccessor: string
+): OrdinalColorStop[] | undefined {
+  const params = palette?.params;
+  if (palette?.name !== CUSTOM_PALETTE || params?.rangeType !== 'number') {
+    return undefined;
+  }
+  const colorStops = params.colorStops;
+  if (!colorStops?.length) {
+    return undefined;
+  }
+
+  let minDataValue: number | undefined;
+  for (const row of data.rows) {
+    const value = row[valueAccessor];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      minDataValue = minDataValue === undefined ? value : Math.min(minDataValue, value);
+    }
+  }
+
+  const ramp: OrdinalColorStop[] = [];
+  for (let i = 0; i < colorStops.length; i++) {
+    const { color } = colorStops[i];
+    let stop: number | null | undefined = colorStops[i].stop;
+    if (stop == null && i === 0) {
+      const upper = params.stops?.[0]?.stop;
+      if (typeof upper === 'number' && Number.isFinite(upper)) {
+        stop =
+          upper > 0 && (minDataValue === undefined || minDataValue >= 0)
+            ? 0
+            : Math.min(minDataValue ?? upper, upper) - 1;
+      }
+    }
+    if (typeof stop !== 'number' || !Number.isFinite(stop) || !color) {
+      return undefined;
+    }
+    if (ramp.length > 0 && stop <= ramp[ramp.length - 1].stop) {
+      return undefined;
+    }
+    ramp.push({ stop, color });
+  }
+  return ramp.length ? ramp : undefined;
+}
 
 interface Props extends ChoroplethChartProps {
   formatFactory: FormatFactory;
@@ -60,6 +109,7 @@ export function ChoroplethChart({
   }
 
   const emsLayerLabel = getEmsLayerLabel(emsLayerId, emsFileLayers);
+  const customColorRamp = toCustomColorRamp(args.palette, data, args.valueAccessor);
 
   const choroplethLayer: VectorLayerDescriptor = {
     id: args.layerId,
@@ -115,7 +165,8 @@ export function ChoroplethChart({
               name: args.valueAccessor,
               origin: FIELD_ORIGIN.JOIN,
             },
-            use_custom_color_ramp: false,
+            use_custom_color_ramp: Boolean(customColorRamp),
+            ...(customColorRamp ? { custom_color_ramp: customColorRamp } : {}),
           },
         },
         [VECTOR_STYLES.LINE_COLOR]: {

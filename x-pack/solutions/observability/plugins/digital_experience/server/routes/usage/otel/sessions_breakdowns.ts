@@ -11,6 +11,11 @@ import { isResponseError } from '@kbn/es-errors';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { getHistogramInterval, supportsSessionTrends } from '../../../../common/histogram';
 import type { DigitalExperienceIndices } from '../../../../common/indices';
+import {
+  SESSION_SAMPLING_RATE,
+  SESSION_WEIGHT_COLUMN,
+  sessionWeightEval,
+} from '../../../../common/session_sampling';
 import { PAGE_LIST_ROWS, TOP_ROWS } from '../../../../common/top_rows';
 import type { BreakdownItem, Breakdowns, SessionUsageTotals } from '../../../../common/types/usage';
 import { runEsql } from '../../../lib/esql';
@@ -29,8 +34,10 @@ export type SessionsBreakdownsParams = SummariesScope & { indices: DigitalExperi
 const BREAKDOWN_FIELDS = {
   browsers: [SESSION_FACET_FIELDS.browsers, TOP_ROWS],
   operatingSystems: [SESSION_FACET_FIELDS.os, TOP_ROWS],
-  devices: ['user_agent.device', TOP_ROWS],
+  devices: [SESSION_FACET_FIELDS.devices, TOP_ROWS],
   countries: [SESSION_FACET_FIELDS.countries, PAGE_LIST_ROWS],
+  regions: ['geo.region', PAGE_LIST_ROWS],
+  cities: ['geo.city', PAGE_LIST_ROWS],
 } as const;
 
 type BreakdownName = keyof typeof BREAKDOWN_FIELDS;
@@ -43,12 +50,14 @@ const TOTAL = 'total';
 const PAGE_LOADS = ['page_loads', 'page_load_count'] as const;
 const JS_ERRORS = ['js_errors', 'js_error_count'] as const;
 
-const ROW_COUNTS = [
-  PAGE_LOADS,
-  JS_ERRORS,
+const SCALED_ROW_COUNTS = [PAGE_LOADS, JS_ERRORS] as const;
+
+const SAMPLE_ROW_COUNTS = [
   ['lcp_samples', 'web_vital_samples.lcp.count'],
   ['inp_samples', 'web_vital_samples.inp.count'],
 ] as const;
+
+const ROW_COUNTS = [...SCALED_ROW_COUNTS, ...SAMPLE_ROW_COUNTS] as const;
 
 const FRUSTRATION_COUNTS = [
   ['rage_clicks', 'rage_click_count'],
@@ -77,34 +86,42 @@ type SessionsBreakdownsRow = Record<RowCount | `crossing_${RowCount}`, number | 
 
 const COLUMN_SEPARATOR = ',\n          ';
 
-/** The page loads and the bounded counts of rows, and what the crossing sessions hold of them. */
-const rowCountStats = (counts: readonly CountField[]) =>
+/** The extrapolated counts of rows, and what the crossing sessions hold of them. */
+const scaledCountStats = (counts: readonly CountField[]) =>
+  counts.flatMap(([name, field]) => [
+    `${name} = SUM(${field} * ${SESSION_WEIGHT_COLUMN})`,
+    `crossing_${name} = SUM(${field} * ${SESSION_WEIGHT_COLUMN}) WHERE is_crossing`,
+  ]);
+
+/** Recorded sample counts (unscaled) for bounding timing accuracy across period edges. */
+const sampleCountStats = (counts: readonly CountField[]) =>
   counts.flatMap(([name, field]) => [
     `${name} = SUM(${field})`,
     `crossing_${name} = SUM(${field}) WHERE is_crossing`,
   ]);
 
 const SESSION_TOTAL_STATS = [
-  ...rowCountStats(TOTAL_COUNTS),
+  ...scaledCountStats(TOTAL_COUNTS),
   'clicks_coverage = COUNT(click_count)',
   'js_errors_coverage = COUNT(js_error_count)',
   // Older summaries lack the frustration fields. A partial sum is not a measured total.
   `frustration_coverage = COUNT(*) WHERE ${FRUSTRATION_COUNTS.map(
     ([, field]) => `${field} IS NOT NULL`
   ).join(' AND ')}`,
-  'affected_sessions = COUNT(*) WHERE frustration_count > 0',
-  'crossing_affected_sessions = COUNT(*) WHERE is_crossing AND frustration_count > 0',
+  `affected_sessions = SUM(${SESSION_WEIGHT_COLUMN}) WHERE frustration_count > 0`,
+  `crossing_affected_sessions = SUM(${SESSION_WEIGHT_COLUMN}) WHERE is_crossing AND frustration_count > 0`,
 ];
 
 /**
  * The breakdowns and their segments from the session summaries, of the sessions that overlap the
  * period (the request's `filter`, `summariesScopeQuery`) with all their page loads, vitals and JS
  * errors, as the KPI row reads them, in one query: a `FORK` branch for the totals and one per
- * breakdown, each row tagged by its `breakdown`. A row's LCP and INP merge its sessions'
- * histograms, cast to `tdigest` for ES|QL's `PERCENTILE`, so every row has them, not only the rows
- * with the most vitals as on the events. A value whose sessions loaded no page is no row, as on
- * the events, which count page loads. The `crossing_` columns are what the sessions crossing the
- * period's edges hold, which bounds what the summaries count beyond the events.
+ * breakdown, each row tagged by its `breakdown`. Counts are scaled by `1 / session.sampling_rate`
+ * as on the events. A row's LCP and INP merge its sessions' histograms, cast to `tdigest` for
+ * ES|QL's `PERCENTILE`, so every row has them, not only the rows with the most vitals as on the
+ * events. A value whose sessions loaded no page is no row, as on the events, which count page
+ * loads. The `crossing_` columns are what the sessions crossing the period's edges hold, which
+ * bounds what the summaries count beyond the events.
  */
 export const sessionsBreakdownsQuery = ({
   start,
@@ -116,13 +133,14 @@ export const sessionsBreakdownsQuery = ({
 }): ComposerQuery => {
   const totals = [
     'recorded_sessions = COUNT(*)',
-    ...rowCountStats([PAGE_LOADS]),
+    ...scaledCountStats([PAGE_LOADS]),
     ...(withSessionTotals ? SESSION_TOTAL_STATS : []),
     // What the country map draws: a session with a country and an LCP or INP.
     `country_vitals = COUNT(*) WHERE ${SESSION_FACET_FIELDS.countries} IS NOT NULL AND (web_vital_samples.lcp.count >= 1 OR web_vital_samples.inp.count >= 1)`,
   ];
   const rows = [
-    ...rowCountStats(ROW_COUNTS),
+    ...scaledCountStats(SCALED_ROW_COUNTS),
+    ...sampleCountStats(SAMPLE_ROW_COUNTS),
     'lcp = PERCENTILE(web_vital_histograms.lcp::tdigest, 75)',
     'inp = PERCENTILE(web_vital_histograms.inp::tdigest, 75)',
   ];
@@ -141,7 +159,7 @@ export const sessionsBreakdownsQuery = ({
   return esql(
     [
       `FROM ${indices.browserSessions}`,
-      `| EVAL is_crossing = ${crossingEdgesCondition(start, end)}`,
+      `| EVAL ${sessionWeightEval(SESSION_SAMPLING_RATE)}, is_crossing = ${crossingEdgesCondition(start, end)}`,
       `| FORK (STATS ${totals.join(COLUMN_SEPARATOR)}
         | EVAL breakdown = ${escapeStringValue(TOTAL)})
        ${BREAKDOWN_NAMES.map(branch).join('\n       ')}`,
@@ -150,6 +168,7 @@ export const sessionsBreakdownsQuery = ({
 };
 
 const valueOf = (value: number | null | undefined): number => value ?? 0;
+const countOf = (value: number | null | undefined): number => Math.round(valueOf(value));
 
 const toItem = ({
   name,
@@ -159,10 +178,10 @@ const toItem = ({
   js_errors: jsErrors,
 }: SessionsBreakdownsRow): BreakdownItem => ({
   name: String(name),
-  pageLoads: valueOf(pageLoads),
+  pageLoads: countOf(pageLoads),
   lcpP75Ms: lcp,
   inpP75Ms: inp,
-  jsErrors: valueOf(jsErrors),
+  jsErrors: countOf(jsErrors),
 });
 
 /** The total page loads and each count of every row, with what the crossing sessions hold. */
@@ -183,10 +202,10 @@ const sessionTotalsOf = (row: SessionsBreakdownsRow): SessionUsageTotals | undef
   };
   const totals: SessionUsageTotals = {};
   if (row.clicks_coverage === row.recorded_sessions && bounded('clicks')) {
-    totals.clicks = valueOf(row.clicks);
+    totals.clicks = countOf(row.clicks);
   }
   if (row.js_errors_coverage === row.recorded_sessions && bounded('js_errors')) {
-    totals.jsErrors = valueOf(row.js_errors);
+    totals.jsErrors = countOf(row.js_errors);
   }
   if (
     row.frustration_coverage === row.recorded_sessions &&
@@ -194,11 +213,11 @@ const sessionTotalsOf = (row: SessionsBreakdownsRow): SessionUsageTotals | undef
     bounded('affected_sessions')
   ) {
     totals.frustration = {
-      rageClicks: valueOf(row.rage_clicks),
-      deadClicks: valueOf(row.dead_clicks),
-      errorClicks: valueOf(row.error_clicks),
-      total: valueOf(row.frustration),
-      sessions: valueOf(row.affected_sessions),
+      rageClicks: countOf(row.rage_clicks),
+      deadClicks: countOf(row.dead_clicks),
+      errorClicks: countOf(row.error_clicks),
+      total: countOf(row.frustration),
+      sessions: countOf(row.affected_sessions),
     };
   }
   return Object.keys(totals).length ? totals : undefined;
@@ -222,13 +241,17 @@ const toSessionsBreakdowns = (
       .map(toItem)
       .sort((a, b) => b.pageLoads - a.pageLoads)
       .slice(0, BREAKDOWN_FIELDS[name][1]);
+  const regions = itemsOf('regions');
+  const cities = itemsOf('cities');
   return {
     breakdowns: {
-      pageLoads: valueOf(total.page_loads),
+      pageLoads: countOf(total.page_loads),
       browsers: itemsOf('browsers'),
       operatingSystems: itemsOf('operatingSystems'),
       devices: itemsOf('devices'),
       countries: itemsOf('countries'),
+      ...(regions.length > 0 ? { regions } : {}),
+      ...(cities.length > 0 ? { cities } : {}),
     },
     hasCountryVitals: valueOf(total.country_vitals) > 0,
   };
