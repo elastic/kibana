@@ -11,9 +11,7 @@ import type { IBasePath, IScopedClusterClient, Logger } from '@kbn/core/server';
 import type { ResetSLOResponse } from '@kbn/slo-schema';
 import { resetSLOResponseSchema } from '@kbn/slo-schema';
 import {
-  SLI_DESTINATION_INDEX_PATTERN,
   SLO_MODEL_VERSION,
-  SUMMARY_DESTINATION_INDEX_PATTERN,
   SUMMARY_TEMP_INDEX_NAME,
   getSLOPipelineId,
   getSLOSummaryPipelineId,
@@ -32,6 +30,7 @@ import { REQUEST_RETRY_OPTIONS, retryTransientEsErrors } from '../utils/retry';
 import type { RollbackOperation } from '../utils/run_rollback';
 import { runRollback } from '../utils/run_rollback';
 import { REQUEST_DEADLINE_MS, withDeadline } from '../utils/with_deadline';
+import { SLODataPurger } from './slo_data_purger';
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import { createTempSummaryDocument } from './summary_transform_generator/helpers/create_temp_summary';
 import type { ITransformManager } from './transform_manager';
@@ -39,6 +38,8 @@ import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_exp
 import { getSloApmLabels } from './utils';
 
 export class ResetSLO {
+  private readonly dataPurger: SLODataPurger;
+
   constructor(
     private scopedClusterClient: IScopedClusterClient,
     private repository: SLODefinitionRepository,
@@ -48,7 +49,9 @@ export class ResetSLO {
     private spaceId: string,
     private basePath: IBasePath,
     private telemetry: SloTelemetryReporter
-  ) {}
+  ) {
+    this.dataPurger = new SLODataPurger(scopedClusterClient.asCurrentUser);
+  }
 
   public async execute(sloId: string): Promise<ResetSLOResponse> {
     return withDeadline(REQUEST_DEADLINE_MS, (signal) => this.reset(sloId, signal));
@@ -92,7 +95,7 @@ export class ResetSLO {
       ]);
 
       // Delete after we uninstalled the transforms
-      await Promise.all([this.deleteRollupData(slo, signal), this.deleteSummaryData(slo, signal)]);
+      await this.dataPurger.deleteRevisionData(slo, { signal });
     } catch (err) {
       if (signal.aborted) {
         throw err;
@@ -110,41 +113,6 @@ export class ResetSLO {
         error: err,
       });
     }
-  }
-
-  private async deleteRollupData(slo: SLODefinition, signal: AbortSignal): Promise<void> {
-    await this.scopedClusterClient.asCurrentUser.deleteByQuery(
-      {
-        index: SLI_DESTINATION_INDEX_PATTERN,
-        wait_for_completion: false,
-        conflicts: 'proceed',
-        slices: 'auto',
-        query: {
-          bool: {
-            filter: [{ term: { 'slo.id': slo.id } }, { term: { 'slo.revision': slo.revision } }],
-          },
-        },
-      },
-      { signal }
-    );
-  }
-
-  private async deleteSummaryData(slo: SLODefinition, signal: AbortSignal): Promise<void> {
-    await this.scopedClusterClient.asCurrentUser.deleteByQuery(
-      {
-        index: SUMMARY_DESTINATION_INDEX_PATTERN,
-        refresh: true,
-        wait_for_completion: false,
-        conflicts: 'proceed',
-        slices: 'auto',
-        query: {
-          bool: {
-            filter: [{ term: { 'slo.id': slo.id } }, { term: { 'slo.revision': slo.revision } }],
-          },
-        },
-      },
-      { signal }
-    );
   }
 
   private async deletePipeline(id: string, signal: AbortSignal) {

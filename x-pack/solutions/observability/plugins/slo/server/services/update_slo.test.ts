@@ -787,6 +787,7 @@ describe('UpdateSLO', () => {
       1,
       expect.objectContaining({
         index: SLI_DESTINATION_INDEX_PATTERN,
+        refresh: false,
         query: {
           bool: {
             filter: [
@@ -802,6 +803,7 @@ describe('UpdateSLO', () => {
       2,
       expect.objectContaining({
         index: SUMMARY_DESTINATION_INDEX_PATTERN,
+        refresh: true,
         query: {
           bool: {
             filter: [

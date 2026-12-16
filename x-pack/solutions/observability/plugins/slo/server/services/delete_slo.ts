@@ -10,8 +10,6 @@ import { addTransactionLabels } from '@kbn/apm-utils';
 import type { RulesClientApi } from '@kbn/alerting-plugin/server/types';
 import type { IScopedClusterClient, Logger } from '@kbn/core/server';
 import {
-  SLI_DESTINATION_INDEX_PATTERN,
-  SUMMARY_DESTINATION_INDEX_PATTERN,
   getSLOSummaryTransformId,
   getSLOTransformId,
   getCustomSLOWildcardPipelineId,
@@ -20,6 +18,7 @@ import {
 import type { SloTelemetryReporter } from '../lib/telemetry';
 import { SLO_DELETED_EBT_EVENT_TYPE, toSloDefinitionEbtData } from '../lib/telemetry';
 import { retryTransientEsErrors } from '../utils/retry';
+import { SLODataPurger } from './slo_data_purger';
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import type { ITransformManager } from './transform_manager';
 import { getSloApmLabels } from './utils';
@@ -31,6 +30,8 @@ interface Options {
 }
 
 export class DeleteSLO {
+  private readonly dataPurger: SLODataPurger;
+
   constructor(
     private repository: SLODefinitionRepository,
     private transformManager: ITransformManager,
@@ -40,7 +41,9 @@ export class DeleteSLO {
     private logger: Logger,
     private telemetry: SloTelemetryReporter,
     private signal: AbortSignal = new AbortController().signal
-  ) {}
+  ) {
+    this.dataPurger = new SLODataPurger(scopedClusterClient.asCurrentUser);
+  }
 
   public async execute(
     sloId: string,
@@ -82,61 +85,11 @@ export class DeleteSLO {
     }));
 
     await Promise.all([
-      this.deleteRollupData(slo.id, options.skipDataDeletion),
-      this.deleteSummaryData(slo.id, options.skipDataDeletion),
+      options.skipDataDeletion
+        ? undefined
+        : this.dataPurger.deleteSloData([slo.id], { signal: this.signal }),
       this.deleteAssociatedRules(slo.id, options.skipRuleDeletion),
     ]);
-  }
-
-  private async deleteRollupData(sloId: string, skip: boolean): Promise<void> {
-    if (skip) {
-      return;
-    }
-
-    await this.scopedClusterClient.asCurrentUser.deleteByQuery(
-      {
-        index: SLI_DESTINATION_INDEX_PATTERN,
-        wait_for_completion: false,
-        conflicts: 'proceed',
-        slices: 'auto',
-        query: {
-          bool: {
-            filter: {
-              term: {
-                'slo.id': sloId,
-              },
-            },
-          },
-        },
-      },
-      { signal: this.signal }
-    );
-  }
-
-  private async deleteSummaryData(sloId: string, skip: boolean): Promise<void> {
-    if (skip) {
-      return;
-    }
-
-    await this.scopedClusterClient.asCurrentUser.deleteByQuery(
-      {
-        index: SUMMARY_DESTINATION_INDEX_PATTERN,
-        refresh: false,
-        wait_for_completion: false,
-        conflicts: 'proceed',
-        slices: 'auto',
-        query: {
-          bool: {
-            filter: {
-              term: {
-                'slo.id': sloId,
-              },
-            },
-          },
-        },
-      },
-      { signal: this.signal }
-    );
   }
 
   private async deleteAssociatedRules(sloId: string, skip: boolean): Promise<void> {

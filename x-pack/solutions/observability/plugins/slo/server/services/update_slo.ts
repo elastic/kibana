@@ -12,9 +12,7 @@ import type { UpdateSLOParams, UpdateSLOResponse } from '@kbn/slo-schema';
 import { updateSLOResponseSchema } from '@kbn/slo-schema';
 import { isEqual, pick } from 'lodash';
 import {
-  SLI_DESTINATION_INDEX_PATTERN,
   SLO_RESOURCES_VERSION,
-  SUMMARY_DESTINATION_INDEX_PATTERN,
   SUMMARY_TEMP_INDEX_NAME,
   getSLOPipelineId,
   getSLOSummaryPipelineId,
@@ -38,6 +36,7 @@ import { REQUEST_RETRY_OPTIONS, retryTransientEsErrors } from '../utils/retry';
 import type { RollbackOperation } from '../utils/run_rollback';
 import { ROLLBACK_DEADLINE_MS, runRollback } from '../utils/run_rollback';
 import { REQUEST_DEADLINE_MS, withDeadline, withTimeoutSignal } from '../utils/with_deadline';
+import { SLODataPurger } from './slo_data_purger';
 import type { SLODefinitionRepository } from './slo_definition_repository';
 import { createTempSummaryDocument } from './summary_transform_generator/helpers/create_temp_summary';
 import type { ITransformManager } from './transform_manager';
@@ -45,6 +44,8 @@ import { assertExpectedIndicatorSourceIndexPrivileges } from './utils/assert_exp
 import { getSloApmLabels } from './utils';
 
 export class UpdateSLO {
+  private readonly dataPurger: SLODataPurger;
+
   constructor(
     private repository: SLODefinitionRepository,
     private transformManager: ITransformManager,
@@ -55,7 +56,9 @@ export class UpdateSLO {
     private basePath: IBasePath,
     private userId: string,
     private telemetry: SloTelemetryReporter
-  ) {}
+  ) {
+    this.dataPurger = new SLODataPurger(scopedClusterClient.asCurrentUser);
+  }
 
   public async execute(sloId: string, params: UpdateSLOParams): Promise<UpdateSLOResponse> {
     return withDeadline(REQUEST_DEADLINE_MS, (signal) => this.update(sloId, params, signal));
@@ -273,7 +276,7 @@ export class UpdateSLO {
         this.deletePipeline(getWildcardPipelineId(slo.id, slo.revision), signal),
       ]);
 
-      await Promise.all([this.deleteRollupData(slo, signal), this.deleteSummaryData(slo, signal)]);
+      await this.dataPurger.deleteRevisionData(slo, { signal });
     } catch (err) {
       this.logger.warn(
         'Failed to clean up resources for previous SLO revision. Old resources may continue producing data.',
@@ -288,41 +291,6 @@ export class UpdateSLO {
         }
       );
     }
-  }
-
-  private async deleteRollupData(slo: SLODefinition, signal: AbortSignal): Promise<void> {
-    await this.scopedClusterClient.asCurrentUser.deleteByQuery(
-      {
-        index: SLI_DESTINATION_INDEX_PATTERN,
-        wait_for_completion: false,
-        conflicts: 'proceed',
-        slices: 'auto',
-        query: {
-          bool: {
-            filter: [{ term: { 'slo.id': slo.id } }, { term: { 'slo.revision': slo.revision } }],
-          },
-        },
-      },
-      { signal }
-    );
-  }
-
-  private async deleteSummaryData(slo: SLODefinition, signal: AbortSignal): Promise<void> {
-    await this.scopedClusterClient.asCurrentUser.deleteByQuery(
-      {
-        index: SUMMARY_DESTINATION_INDEX_PATTERN,
-        refresh: true,
-        wait_for_completion: false,
-        conflicts: 'proceed',
-        slices: 'auto',
-        query: {
-          bool: {
-            filter: [{ term: { 'slo.id': slo.id } }, { term: { 'slo.revision': slo.revision } }],
-          },
-        },
-      },
-      { signal }
-    );
   }
 
   private async deletePipeline(id: string, signal: AbortSignal) {

@@ -102,13 +102,18 @@ exports[`DeleteSLO happy path removes all resources associated to the slo 5`] = 
         "index": ".slo-observability.sli-v3*",
         "query": Object {
           "bool": Object {
-            "filter": Object {
-              "term": Object {
-                "slo.id": "irrelevant",
+            "filter": Array [
+              Object {
+                "terms": Object {
+                  "slo.id": Array [
+                    "irrelevant",
+                  ],
+                },
               },
-            },
+            ],
           },
         },
+        "refresh": false,
         "slices": "auto",
         "wait_for_completion": false,
       },
@@ -122,14 +127,18 @@ exports[`DeleteSLO happy path removes all resources associated to the slo 5`] = 
         "index": ".slo-observability.summary-v3*",
         "query": Object {
           "bool": Object {
-            "filter": Object {
-              "term": Object {
-                "slo.id": "irrelevant",
+            "filter": Array [
+              Object {
+                "terms": Object {
+                  "slo.id": Array [
+                    "irrelevant",
+                  ],
+                },
               },
-            },
+            ],
           },
         },
-        "refresh": false,
+        "refresh": true,
         "slices": "auto",
         "wait_for_completion": false,
       },

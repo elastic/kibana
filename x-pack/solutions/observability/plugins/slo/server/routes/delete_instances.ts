@@ -7,7 +7,7 @@
 
 import path from 'path';
 import { deleteSLOInstancesParamsSchema } from '@kbn/slo-schema';
-import { DeleteSLOInstances } from '../services';
+import { SLODataPurger } from '../services';
 import { createSloServerRoute } from './utils/create_slo_server_route';
 import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
@@ -32,8 +32,7 @@ export const deleteSloInstancesRoute = createSloServerRoute({
 
     const { scopedClusterClient } = await getScopedClients({ request, logger });
 
-    const deleteSloInstances = new DeleteSLOInstances(scopedClusterClient.asCurrentUser);
-    await deleteSloInstances.execute(params.body);
+    await new SLODataPurger(scopedClusterClient.asCurrentUser).deleteInstances(params.body.list);
 
     return response.noContent();
   },

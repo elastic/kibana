@@ -12,6 +12,7 @@ import type { EventOrigin, SloTelemetryService } from '../../../lib/telemetry';
 import { toEventOrigin } from '../../../lib/telemetry';
 import type { SLOPluginStartDependencies } from '../../../types';
 import { DeleteSLO } from '../../delete_slo';
+import { SLODataPurger } from '../../slo_data_purger';
 import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
 import type { ITransformParamsGenerator } from '../../transform_manager';
 import { TransformManager } from '../../transform_manager';
@@ -108,7 +109,7 @@ export class BulkDeleteTask {
               try {
                 const results = await runBulkDelete(params, {
                   deleteSLO,
-                  scopedClusterClient,
+                  dataPurger: new SLODataPurger(scopedClusterClient.asCurrentUser),
                   rulesClient,
                   logger: this.logger,
                   signal,

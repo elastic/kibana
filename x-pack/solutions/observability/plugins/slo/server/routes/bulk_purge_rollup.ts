@@ -9,7 +9,7 @@ import path from 'path';
 import { bulkPurgeRollupSchema, bulkPurgeRollupResponseSchema } from '@kbn/slo-schema';
 import { createSloServerRoute } from './utils/create_slo_server_route';
 import { assertPlatinumLicense } from './utils/assert_platinum_license';
-import { BulkPurgeRollupData } from '../services/bulk_purge_rollup_data';
+import { SLODataPurger } from '../services';
 
 export const bulkPurgeRollupRoute = createSloServerRoute({
   endpoint: 'POST /api/observability/slos/_bulk_purge_rollup 2023-10-31',
@@ -34,8 +34,8 @@ export const bulkPurgeRollupRoute = createSloServerRoute({
     await assertPlatinumLicense(plugins);
 
     const { repository, scopedClusterClient } = await getScopedClients({ request, logger });
-    const purgeRollupData = new BulkPurgeRollupData(scopedClusterClient.asCurrentUser, repository);
+    const slos = await repository.findAllByIds(params.body.list);
 
-    return purgeRollupData.execute(params.body);
+    return new SLODataPurger(scopedClusterClient.asCurrentUser).purgeRollupData(params.body, slos);
   },
 });

@@ -15,12 +15,15 @@ import {
   createSummaryTransformManagerMock,
   createTransformManagerMock,
 } from '../../mocks';
+import { SLODataPurger } from '../../slo_data_purger';
 import { runBulkDelete } from './run_bulk_delete';
 
 describe('runBulkDelete', () => {
   let telemetry: jest.Mocked<SloTelemetryReporter>;
   let deleteSLO: DeleteSLO;
   let executeSpy: jest.SpyInstance;
+  let dataPurger: SLODataPurger;
+  let deleteSloDataSpy: jest.SpyInstance;
 
   beforeEach(() => {
     telemetry = createSloTelemetryReporterMock();
@@ -38,17 +41,20 @@ describe('runBulkDelete', () => {
       .mockImplementation(async (sloId) =>
         sloId === 'failing-slo' ? Promise.reject(new Error('boom')) : undefined
       );
+    dataPurger = new SLODataPurger(elasticsearchServiceMock.createElasticsearchClient());
+    deleteSloDataSpy = jest.spyOn(dataPurger, 'deleteSloData');
   });
 
   it('deletes each SLO as part of a bulk deletion', async () => {
+    const { signal } = new AbortController();
     const results = await runBulkDelete(
       { list: ['slo-1', 'failing-slo', 'slo-2'] },
       {
         deleteSLO,
-        scopedClusterClient: elasticsearchServiceMock.createScopedClusterClient(),
+        dataPurger,
         rulesClient: rulesClientMock.create(),
         logger: loggingSystemMock.createLogger(),
-        signal: new AbortController().signal,
+        signal,
       }
     );
 
@@ -61,17 +67,18 @@ describe('runBulkDelete', () => {
     executeSpy.mock.calls.forEach(([, options]) => {
       expect(options).toEqual({ skipRuleDeletion: true, skipDataDeletion: true, bulk: true });
     });
+    expect(deleteSloDataSpy).toHaveBeenCalledTimes(1);
+    expect(deleteSloDataSpy).toHaveBeenCalledWith(['slo-1', 'slo-2'], { signal });
   });
 
   it('does not delete any data or rules when every SLO deletion fails', async () => {
-    const scopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
     const rulesClient = rulesClientMock.create();
 
     const results = await runBulkDelete(
       { list: ['failing-slo'] },
       {
         deleteSLO,
-        scopedClusterClient,
+        dataPurger,
         rulesClient,
         logger: loggingSystemMock.createLogger(),
         signal: new AbortController().signal,
@@ -79,7 +86,7 @@ describe('runBulkDelete', () => {
     );
 
     expect(results).toEqual([{ id: 'failing-slo', success: false, error: 'boom' }]);
-    expect(scopedClusterClient.asCurrentUser.deleteByQuery).not.toHaveBeenCalled();
+    expect(deleteSloDataSpy).not.toHaveBeenCalled();
     expect(rulesClient.bulkDeleteRules).not.toHaveBeenCalled();
   });
 });

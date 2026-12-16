@@ -7,15 +7,14 @@
 
 export * from './create_slo';
 export * from './delete_slo';
-export * from './delete_slo_instances';
 export * from './find_slo';
-export * from './bulk_purge_rollup_data';
 export * from './get_slo';
 export * from './historical_summary_client';
 export * from './resource_installer';
 export * from './resource_install_state';
 export * from './burn_rates_client';
 export * from './slo_definition_repository';
+export * from './slo_data_purger';
 export * from './transform_manager';
 export * from './update_slo';
 export * from './summary_client';

@@ -6,17 +6,14 @@
  */
 
 import type { RulesClientApi } from '@kbn/alerting-plugin/server/types';
-import type { IScopedClusterClient, Logger } from '@kbn/core/server';
+import type { Logger } from '@kbn/core/server';
 import type { BulkDeleteParams, BulkDeleteResult } from '@kbn/slo-schema';
 import pLimit from 'p-limit';
-import {
-  SLI_DESTINATION_INDEX_PATTERN,
-  SUMMARY_DESTINATION_INDEX_PATTERN,
-} from '../../../../common/constants';
 import type { DeleteSLO } from '../../delete_slo';
+import type { SLODataPurger } from '../../slo_data_purger';
 
 interface Dependencies {
-  scopedClusterClient: IScopedClusterClient;
+  dataPurger: SLODataPurger;
   rulesClient: RulesClientApi;
   deleteSLO: DeleteSLO;
   logger: Logger;
@@ -27,7 +24,7 @@ export async function runBulkDelete(
   params: BulkDeleteParams,
   dependencies: Dependencies
 ): Promise<BulkDeleteResult[]> {
-  const { scopedClusterClient, rulesClient, deleteSLO, logger, signal } = dependencies;
+  const { dataPurger, rulesClient, deleteSLO, logger, signal } = dependencies;
 
   logger.debug(`Starting bulk deletion for SLO [${params.list.join(', ')}]`);
 
@@ -65,47 +62,7 @@ export async function runBulkDelete(
   }
 
   try {
-    await Promise.all([
-      scopedClusterClient.asCurrentUser.deleteByQuery(
-        {
-          index: SLI_DESTINATION_INDEX_PATTERN,
-          refresh: false,
-          wait_for_completion: false,
-          conflicts: 'proceed',
-          slices: 'auto',
-          query: {
-            bool: {
-              filter: {
-                terms: {
-                  'slo.id': itemsDeletedSuccessfully,
-                },
-              },
-            },
-          },
-        },
-        { signal }
-      ),
-      scopedClusterClient.asCurrentUser.deleteByQuery(
-        {
-          index: SUMMARY_DESTINATION_INDEX_PATTERN,
-
-          refresh: false,
-          wait_for_completion: false,
-          conflicts: 'proceed',
-          slices: 'auto',
-          query: {
-            bool: {
-              filter: {
-                terms: {
-                  'slo.id': itemsDeletedSuccessfully,
-                },
-              },
-            },
-          },
-        },
-        { signal }
-      ),
-    ]);
+    await dataPurger.deleteSloData(itemsDeletedSuccessfully, { signal });
   } catch (err) {
     logger.debug(`Error scheduling tasks for data deletion: ${err}`);
   }

@@ -77,6 +77,33 @@ describe('DeleteSLO', () => {
       expect(mockRepository.deleteById).toMatchSnapshot();
     });
 
+    it('deletes the rollup and summary data of the slo', async () => {
+      const slo = createSLO({ id: 'irrelevant' });
+      mockRepository.findById.mockResolvedValueOnce(slo);
+
+      await deleteSLO.execute(slo.id);
+
+      const query = { bool: { filter: [{ terms: { 'slo.id': ['irrelevant'] } }] } };
+      expect(mockScopedClusterClient.asCurrentUser.deleteByQuery).toHaveBeenCalledTimes(2);
+      expect(mockScopedClusterClient.asCurrentUser.deleteByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ index: '.slo-observability.sli-v3*', refresh: false, query }),
+        { signal: expect.any(AbortSignal) }
+      );
+      expect(mockScopedClusterClient.asCurrentUser.deleteByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ index: '.slo-observability.summary-v3*', refresh: true, query }),
+        { signal: expect.any(AbortSignal) }
+      );
+    });
+
+    it('does not delete the slo data when skipping data deletion', async () => {
+      const slo = createSLO({ id: 'irrelevant' });
+      mockRepository.findById.mockResolvedValueOnce(slo);
+
+      await deleteSLO.execute(slo.id, { skipDataDeletion: true, skipRuleDeletion: false });
+
+      expect(mockScopedClusterClient.asCurrentUser.deleteByQuery).not.toHaveBeenCalled();
+    });
+
     it('reports the slo_deleted telemetry event', async () => {
       const slo = createSLO({ id: 'irrelevant' });
       mockRepository.findById.mockResolvedValueOnce(slo);

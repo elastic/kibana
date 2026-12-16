@@ -11,7 +11,7 @@ import {
   purgeInstancesStatusParamsSchema,
   type PurgeInstancesStatusResponse,
 } from '@kbn/slo-schema';
-import { purgeInstances } from '../services/purge_instances';
+import { SLODataPurger } from '../services';
 import { createSloServerRoute } from './utils/create_slo_server_route';
 import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
@@ -35,7 +35,10 @@ export const purgeInstancesRoute = createSloServerRoute({
     });
 
     const settings = await settingsRepository.get();
-    return await purgeInstances(params.body, { settings, scopedClusterClient, spaceId });
+    return await new SLODataPurger(scopedClusterClient.asCurrentUser).purgeStaleInstances(
+      params.body,
+      { spaceId, settings }
+    );
   },
 });
 
