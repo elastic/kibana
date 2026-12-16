@@ -13,7 +13,6 @@ const _allowedExperimentalValues = {
   enableSSLSecrets: true,
   enabledUpgradeAgentlessDeploymentsTask: true,
   enablePackageRollback: true,
-  enableAutoInstallContentPackages: true,
   enableOtelIntegrations: true,
   enableAgentStatusAlerting: true,
   enableAgentPrivilegeLevelChange: true,
