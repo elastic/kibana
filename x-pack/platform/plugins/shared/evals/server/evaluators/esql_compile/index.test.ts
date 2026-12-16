@@ -491,10 +491,26 @@ describe('esql-compile', () => {
       expect(requestMock).not.toHaveBeenCalled();
     });
 
-    it('still sends a realistic depth-6 query', async () => {
+    it('still sends a realistic depth-3 query', async () => {
       const query =
-        'FROM logs-*\n| WHERE ((a == 1 AND (b == 2 OR (c == 3 AND (d == 4 OR (e == 5))))))\n| EVAL x = ABS(ROUND(LENGTH(TO_LOWER(host.name))))';
+        'FROM logs-*\n| WHERE (a == 1 AND (b == 2 OR (c == 3)))\n| EVAL x = ROUND(TO_DOUBLE(bytes) / CASE(a > 1, 2, 3))';
       const { requestMock } = await run([query]);
+      expect(requestMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips a depth-4 query without parsing it', async () => {
+      const { requestMock } = await run([
+        'FROM logs-* | EVAL x = ROUND(ABS(TO_DOUBLE(LENGTH(host.name))))',
+      ]);
+      expect(requestMock).not.toHaveBeenCalled();
+    });
+
+    it('checks the slowest fuzzed depth-3 expression within a generous bound', async () => {
+      // Slowest of 70 seeded fuzz cases at depth <= 3: ~610 ms in a cold process.
+      const query =
+        'FROM logs-* | EVAL y = DATE_TRUNC(LENGTH(bytes), NOT NOT @timestamp) OR -@timestamp OR @timestamp::double OR LENGTH(ROUND(NOT a, "x"), "x", CASE(NOT (bytes), CASE(host.name), ABS(bytes)::keyword::double))';
+      const { ms, requestMock } = await run([query]);
+      expect(ms).toBeLessThan(2000);
       expect(requestMock).toHaveBeenCalledTimes(1);
     });
 

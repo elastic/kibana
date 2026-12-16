@@ -23,12 +23,12 @@ const INLINE_ESQL_PATTERN =
 const INLINE_QUERY_SPAN_PATTERN = /`((?:FROM|TS|METRICS)\b[^`\n]*)`/g;
 const MAX_QUERY_LENGTH = 2000;
 // The parser is superlinear on long operator runs and deep nesting (seconds, or a stack
-// overflow; ~250 ms at depth 6, ~0.5 s at 10), and it is synchronous, so such inputs are
-// skipped before parsing: 50+ chained operators or NOTs, paren nesting deeper than 6, or
+// overflow; fuzzed depth 4 reached 2.2 s, depth 3 stayed near 0.6 s), and it is synchronous, so such inputs are
+// skipped before parsing: 50+ chained operators or NOTs, paren nesting deeper than 3, or
 // over 600 operator characters in total. The rest of one evaluation shares a parse budget.
 const PARSER_HAZARD_PATTERN = /(?:[-+*/]\s*){50,}|(?:\bNOT\s+){50,}/i;
 const MAX_OPERATOR_CHARS = 600;
-const MAX_PAREN_DEPTH = 6;
+const MAX_PAREN_DEPTH = 3;
 const PARSE_BUDGET_MS = 500;
 
 // Parens inside string literals count too: over-skipping is safe.
