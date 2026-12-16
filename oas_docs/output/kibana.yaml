@@ -80569,6 +80569,7 @@ paths:
       summary: Get Universal Profiling setup status
       tags:
         - Universal Profiling
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -80600,6 +80601,7 @@ paths:
       summary: Initialize Universal Profiling setup
       tags:
         - Universal Profiling
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
