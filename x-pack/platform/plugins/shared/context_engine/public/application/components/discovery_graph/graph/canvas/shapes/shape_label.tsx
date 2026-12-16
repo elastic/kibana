@@ -18,12 +18,11 @@ import { css } from '@emotion/react';
 import React from 'react';
 import { kiLabelCapitalizeCss } from '../../../../ki/shared/ki_type_display';
 import { ZOOM_CSS_VARIABLE } from '../../../constants';
-import type { ShapeStyle } from './shape_node_base';
 
 export interface ShapeLabelProps {
   label: string;
   count: number | undefined;
-  fontScale: ShapeStyle['labelFontScale'];
+  fontScale: 's' | 'xs';
   maxWidth: string;
   /** Distance from the top of the node box. */
   top?: string;
