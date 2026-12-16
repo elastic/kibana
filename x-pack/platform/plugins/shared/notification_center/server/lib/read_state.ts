@@ -110,6 +110,14 @@ export class ReadStateService {
     await client.set(OVERRIDES_KEY, withMarkedRead(overrides, id));
   }
 
+  /** Record that the user opened the bell now. Only the unread dot honors it; the list is unchanged. */
+  public async markSeen(): Promise<string> {
+    const client = this.requireClient();
+    const seenBefore = new Date().toISOString();
+    await client.set(SEEN_BEFORE_KEY, seenBefore);
+    return seenBefore;
+  }
+
   /** Mark everything read up to now for the user. */
   public async markAllRead(): Promise<string> {
     const client = this.requireClient();

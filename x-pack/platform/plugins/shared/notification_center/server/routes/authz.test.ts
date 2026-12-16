@@ -10,6 +10,7 @@ import { GetNotificationsRoute } from './get_notifications';
 import { GetUnreadStatusRoute } from './get_unread_status';
 import { MarkAllReadRoute } from './mark_all_read';
 import { MarkReadRoute } from './mark_read';
+import { MarkSeenRoute } from './mark_seen';
 
 describe('notification route authorization', () => {
   it('requires read on the list and unread routes, and reports the update privilege', () => {
@@ -22,7 +23,7 @@ describe('notification route authorization', () => {
   });
 
   it('requires only read on mark routes since they only change the callers own read state', () => {
-    for (const route of [MarkReadRoute, MarkAllReadRoute]) {
+    for (const route of [MarkReadRoute, MarkAllReadRoute, MarkSeenRoute]) {
       expect(route.security.authz).toEqual({
         requiredPrivileges: [apiPrivileges.readNotifications],
       });

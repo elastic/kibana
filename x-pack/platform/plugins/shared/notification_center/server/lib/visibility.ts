@@ -60,22 +60,18 @@ export const buildNotificationVisibilityFilters = (
 };
 
 /**
- * Roles treated as admin. `system_indices_superuser` is the superset role local serverless dev
- * clusters authenticate with. `admin` is the project admin role on serverless and cloud realms.
+ * Resolve visibility from the caller's space, profile, and All privilege. Superusers hold the
+ * privilege through the security plugin, so no role names are matched here.
  */
-const SUPERUSER_ROLES = ['superuser', 'system_indices_superuser', 'admin'];
-
-/** Resolve visibility from the caller's space, profile, superuser role, and All privilege. */
 export const resolveNotificationVisibility = (
   request: KibanaRequest,
   security: SecurityServiceStart
 ): NotificationVisibility => {
-  const user = security.authc.getCurrentUser(request);
-  const profileUid = user?.profile_uid;
+  const profileUid = security.authc.getCurrentUser(request)?.profile_uid;
   const hasAllPrivilege = request.authzResult?.[apiPrivileges.updateNotifications] === true;
   return {
     spaceId: request.spaceId,
     ...(profileUid && { profileUid }),
-    includeSystem: hasAllPrivilege || SUPERUSER_ROLES.some((role) => user?.roles?.includes(role)),
+    includeSystem: hasAllPrivilege,
   };
 };

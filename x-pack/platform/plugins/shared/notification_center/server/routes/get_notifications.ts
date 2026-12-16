@@ -56,12 +56,12 @@ export class GetNotificationsRoute {
 
   async handle() {
     const visibility = resolveNotificationVisibility(this.request, this.security);
-    // Preference read overlaps the read-state fetch. The search starts once the
-    // disabled namespaces are known, because they belong in the query filter.
+    // Start the read-state fetch first so it overlaps the preference read. The search starts once
+    // the disabled namespaces are known, because they belong in the query filter.
+    const readState = this.readState.hasUserProfile ? this.readState.get() : undefined;
     const disabledNamespaces = this.userStorage
       ? await getDisabledNamespaces(this.userStorage, this.logger)
       : [];
-    const readState = this.readState.hasUserProfile ? this.readState.get() : undefined;
     const result = await this.notifications.query(
       this.request.query,
       visibility,

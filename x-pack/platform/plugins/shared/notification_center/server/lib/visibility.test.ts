@@ -46,13 +46,11 @@ describe('resolveNotificationVisibility', () => {
   });
 
   it.each(['superuser', 'system_indices_superuser', 'admin'])(
-    'lets %s include system notifications',
+    'does not grant system notifications from the %s role name alone',
     (role) => {
-      expect(resolveNotificationVisibility(request, securityFor('u_root', [role]))).toEqual({
-        spaceId: 'ops',
-        profileUid: 'u_root',
-        includeSystem: true,
-      });
+      expect(
+        resolveNotificationVisibility(request, securityFor('u_root', [role])).includeSystem
+      ).toBe(false);
     }
   );
 
