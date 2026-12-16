@@ -231,6 +231,99 @@ describe('resumeWorkflow', () => {
       expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
     });
 
+    it.each([
+      {
+        label: 'stepExecutionIds is absent (interrupted before first step)',
+        execution: {
+          id: workflowRunId,
+          workflowId: 'wf-1',
+          spaceId,
+          status: ExecutionStatus.RUNNING,
+          cancelRequested: true,
+          currentNodeId: 'step_1',
+          stepExecutionIds: undefined,
+        },
+      },
+      {
+        label: 'currentNodeId is absent',
+        execution: {
+          id: workflowRunId,
+          workflowId: 'wf-1',
+          spaceId,
+          status: ExecutionStatus.RUNNING,
+          cancelRequested: true,
+          currentNodeId: undefined,
+          stepExecutionIds: ['step-exec-1'],
+        },
+      },
+    ])(
+      'finalizes CANCELLED directly without calling resume() when cancelled and $label',
+      async ({ execution }) => {
+        const resume = jest.fn().mockRejectedValue(new Error('should not be called'));
+        const saveState = jest.fn().mockResolvedValue(undefined);
+        const takeJustFinalizedTerminalState = jest.fn().mockReturnValue(false);
+        const updateWorkflowExecution = jest.fn();
+        const flushWorkflowAndSteps = jest.fn().mockResolvedValue(undefined);
+        const cursorStop = jest.fn();
+        const eventQueueFlush = jest.fn().mockResolvedValue(undefined);
+        const loadSecrets = jest.fn().mockResolvedValue(true);
+
+        mockSetupDependencies.mockResolvedValue({
+          workflowRuntime: {
+            ...nonFailedRuntimeMethods(),
+            resume,
+            saveState,
+            takeJustFinalizedTerminalState,
+            getCurrentNode: () => (execution.currentNodeId ? { id: execution.currentNodeId } : null),
+            getWorkflowExecution: () => ({ ...execution, status: ExecutionStatus.CANCELLED }),
+          },
+          workflowExecutionCursor: { stop: cursorStop },
+          stepExecutionRuntimeFactory: {},
+          workflowExecutionState: {
+            getWorkflowExecution: () => execution,
+            updateWorkflowExecution,
+            flushWorkflowAndSteps,
+          },
+          eventQueue: { flush: eventQueueFlush },
+          workflowLogger: {},
+          nodesFactory: {},
+          workflowExecutionGraph: {
+            getNode: (id: string) => (id === 'step_1' ? { id: 'step_1' } : undefined),
+          },
+          esClient: {},
+          workflowTaskManager: {
+            removeTasksForExecution: jest.fn().mockResolvedValue(undefined),
+          },
+          workflowExecutionRepository: {},
+          loadSecrets,
+        } as never);
+
+        await resumeWorkflow({
+          workflowRunId,
+          spaceId,
+          signal: new AbortController().signal,
+          dependencies,
+          logger: logger as Logger,
+          config: { logging: { console: false } } as never,
+          fakeRequest,
+          workflowsExecutionEngine: mockWorkflowExecutionEngine,
+          workflowExecutionRepository: mockWorkflowExecutionRepositoryForResume as any,
+          stepExecutionRepository: mockStepExecutionRepositoryForResume,
+        });
+
+        expect(resume).not.toHaveBeenCalled();
+        expect(loadSecrets).not.toHaveBeenCalled();
+        expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
+        expect(updateWorkflowExecution).toHaveBeenCalledWith({
+          status: ExecutionStatus.CANCELLED,
+        });
+        expect(cursorStop).toHaveBeenCalled();
+        expect(saveState).toHaveBeenCalled();
+        expect(flushWorkflowAndSteps).toHaveBeenCalled();
+        expect(eventQueueFlush).toHaveBeenCalled();
+      }
+    );
+
     it.each([undefined, '10s'])(
       'defers a late notification to the next wait or timeout deadline (%s)',
       async (timeout) => {

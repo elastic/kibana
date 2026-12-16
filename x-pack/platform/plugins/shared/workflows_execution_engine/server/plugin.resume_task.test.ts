@@ -231,10 +231,15 @@ describe('workflow:resume task runner event fields', () => {
       cancelRequested: true,
       cancelledAt: new Date(Date.now() - 60_000).toISOString(),
     });
-    taskManagerStart.get.mockResolvedValue({
-      ...taskManagerMock.createTask(),
-      id: 'workflow:wf-sched:scheduled',
-      status: TaskStatus.Idle,
+    taskManagerStart.get.mockImplementation(async (id) => {
+      if (id === 'workflow:wf-sched:scheduled') {
+        return {
+          ...taskManagerMock.createTask(),
+          id,
+          status: TaskStatus.Idle,
+        };
+      }
+      throw SavedObjectsErrorHelpers.createGenericNotFoundError();
     });
     const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE].createTaskRunner(
       taskManagerMock.createRunContext({

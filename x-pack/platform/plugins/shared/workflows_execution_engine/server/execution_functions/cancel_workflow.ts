@@ -72,7 +72,12 @@ export const cancelWorkflow = async ({
     });
   }
 
-  const cancelledAt = new Date().toISOString();
+  // Preserve the original cancellation timestamp on repeated cancel calls so retries
+  // do not keep resetting the grace window for taking over an orphaned running execution.
+  const cancelledAt =
+    workflowExecution.cancelRequested && workflowExecution.cancelledAt
+      ? workflowExecution.cancelledAt
+      : new Date().toISOString();
   await workflowExecutionRepository.updateWorkflowExecution(
     {
       id: workflowExecution.id,

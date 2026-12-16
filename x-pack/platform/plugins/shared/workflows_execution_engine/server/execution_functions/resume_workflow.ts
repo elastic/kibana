@@ -23,6 +23,7 @@ import {
   getExecutionServiceAccountId,
   withWorkflowExecutionIdentity,
 } from '../service_account_execution';
+import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type {
   InternalResumeWorkflowExecution,
   WorkflowsExecutionEnginePluginStart,
@@ -163,6 +164,42 @@ async function resumeWorkflowWithRequest({
       // A notification is not approval. Keep HITL parked until input, cancellation, or a deadline.
       if (!Number.isFinite(nextRunAt)) return {};
       return { retryAt: new Date(nextRunAt) };
+    }
+  }
+
+  // An execution interrupted right after marking RUNNING (before persisting its first step)
+  // or missing a resolvable currentNodeId cannot complete `workflowRuntime.resume()`. When
+  // cancellation was requested, finalize CANCELLED directly so the resume task does not throw
+  // and turn into FAILED (TaskRecoveryError) on the next attempt.
+  if (loadedExecution.cancelRequested) {
+    const hasCompleteCheckpoint =
+      typeof loadedExecution.currentNodeId === 'string' &&
+      loadedExecution.currentNodeId.length > 0 &&
+      Boolean(workflowExecutionGraph.getNode?.(loadedExecution.currentNodeId)) &&
+      Array.isArray(loadedExecution.stepExecutionIds);
+    if (!hasCompleteCheckpoint) {
+      workflowExecutionState.updateWorkflowExecution({
+        status: ExecutionStatus.CANCELLED,
+      });
+      workflowExecutionCursor.stop();
+      await workflowRuntime.saveState();
+      await workflowExecutionState.flushWorkflowAndSteps();
+      if (workflowRuntime.takeJustFinalizedTerminalState()) {
+        await publishFinishedWorkflowExecution(workflowRuntime.getWorkflowExecution());
+      }
+      await eventQueue.flush({ signal });
+      await handlePostExecutionLoop({
+        workflowRunId,
+        spaceId,
+        logger,
+        workflowExecutionRepository,
+        stepExecutionRepository,
+        internalResumeWorkflowExecution,
+        workflowTaskManager,
+        meteringService,
+        cloudSetup: dependencies.cloudSetup,
+      });
+      return {};
     }
   }
 

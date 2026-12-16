@@ -76,7 +76,10 @@ import {
   bulkScheduleRunTasksOrMarkFailed,
   scheduleRunTaskOrMarkFailed,
 } from './lib/schedule_workflow_run_task';
-import { shouldDeferResumeWhileRunning } from './lib/should_defer_resume_while_running';
+import {
+  shouldDeferResumeWhileRunning,
+  trackActiveInlineExecution,
+} from './lib/should_defer_resume_while_running';
 import {
   failExecutionMissingIdentity,
   markScheduledExecutionFailedAfterTaskError,
@@ -1886,20 +1889,25 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         }
         const [, , workflowsExecutionEngine] = await this.coreSetup.getStartServices();
 
-        await runWorkflow({
-          workflowExecutionRepository,
-          stepExecutionRepository,
-          workflowRunId: workflowExecution.id,
-          spaceId: workflowExecution.spaceId,
-          signal: new AbortController().signal, // TODO: We need to think how to pass this properly from outer task
-          logger: this.logger,
-          config: this.config,
-          fakeRequest: request,
-          dependencies,
-          workflowsExecutionEngine,
-          meteringService: this.meteringService,
-          internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-        });
+        const releaseInlineExecution = trackActiveInlineExecution(workflowExecution.id);
+        try {
+          await runWorkflow({
+            workflowExecutionRepository,
+            stepExecutionRepository,
+            workflowRunId: workflowExecution.id,
+            spaceId: workflowExecution.spaceId,
+            signal: new AbortController().signal, // TODO: We need to think how to pass this properly from outer task
+            logger: this.logger,
+            config: this.config,
+            fakeRequest: request,
+            dependencies,
+            workflowsExecutionEngine,
+            meteringService: this.meteringService,
+            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+          });
+        } finally {
+          releaseInlineExecution();
+        }
       } else {
         // Schedule a task: either we're not in a task, or this is a child execution (must not run inline)
         const taskInstance = { ...createTaskInstance(workflowExecution, ['workflows']), runAs };
