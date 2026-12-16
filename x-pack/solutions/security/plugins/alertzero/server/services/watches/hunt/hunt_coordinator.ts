@@ -25,7 +25,12 @@ import {
 import { tier2AllowedIndices, unqualifiedExclusions } from './common/cps_scope';
 import { resolveHuntScope } from './common/resolve_index_scope';
 import { needsModelDatasetMatch, resolveTier2Targets } from './common/resolve_tier2_targets';
-import type { Tier2TargetSource } from './common/resolve_tier2_targets';
+import type { Tier2Targets, Tier2TargetSource } from './common/resolve_tier2_targets';
+import {
+  curatedOtDatasets,
+  decideTechnologyApplicability,
+} from './common/decide_technology_applicability';
+import type { DatasetMatchAnswer } from './common/decide_technology_applicability';
 import { generateRecommendations } from './common/build_recommendations';
 import { selectHuntCallModel } from './common/select_hunt_call_model';
 import { buildHuntHeadline, buildHuntNarrative } from './common/build_hunt_narrative';
@@ -69,6 +74,13 @@ export type HuntCoordinatorTier2SkipReason =
    * generate against. Deterministic for this run; not counted as lost coverage.
    */
   | 'no_tier2_targets'
+  /**
+   * The report is about a technology this environment holds no data for (see
+   * `decideTechnologyApplicability`). Behavior Hunt was skipped on purpose, not for lack of a model
+   * or a target. Deterministic for this run, and unlike `no_tier2_targets` it names a final gap, so
+   * the report retires and packaging writes no coverage item for it.
+   */
+  | 'no_data_for_technology'
   /**
    * Tier 1 mapped no searchable term and, under `on_hits`, the run had nothing for Tier 2
    * either: no report text and no vendor or product from the report. A run that has any of
@@ -459,13 +471,23 @@ const coordinatorGaps = ({
   tier2Executed,
   skipReason,
   skipDetail,
+  skipGapDetail,
 }: {
   tier1: HuntForThreatResult;
   tier2Executed: boolean;
   skipReason?: HuntCoordinatorTier2SkipReason;
   skipDetail?: string;
+  /** The gap's own detail for a skip that is a gap in itself (`no_data_for_technology`). */
+  skipGapDetail?: string;
 }): HuntIncompleteness[] => {
   const gaps: HuntIncompleteness[] = [];
+
+  if (skipReason === 'no_data_for_technology') {
+    gaps.push({
+      reason: 'no_data_for_technology',
+      detail: skipGapDetail ?? skipDetail ?? 'This environment has no data for the technology.',
+    });
+  }
 
   if (skipReason && TIER2_REQUESTED_BUT_UNAVAILABLE.has(skipReason)) {
     gaps.push({
@@ -543,6 +565,16 @@ const buildSkippedReportResult = ({
     completed_successfully: false,
     ...(gap ? { incomplete: [gap] } : {}),
   };
+};
+
+/** What the dataset-match model did on this run, in the terms the applicability decision reads. */
+const datasetMatchAnswerOf = ({
+  dataset_match: match,
+  empty_answer: emptyAnswer,
+}: Tier2Targets): DatasetMatchAnswer => {
+  if (match === undefined) return 'not_called';
+  if (match.status === 'failed' || match.status === 'matched') return match.status;
+  return emptyAnswer ?? 'unclear';
 };
 
 const huntCoordinatorCore = async (
@@ -876,6 +908,7 @@ const huntCoordinatorCore = async (
     message,
     nextStep,
     skipDetail,
+    skipGapDetail,
     surfaceSkipDetail = false,
     // True only where Tier 2 was handed the report text before this run gave up on it.
     readReportText = false,
@@ -884,6 +917,7 @@ const huntCoordinatorCore = async (
     message: string;
     nextStep: string;
     skipDetail?: string;
+    skipGapDetail?: string;
     /** Carries `skipDetail` onto the result so the narrative can tell why `no_inference` happened. */
     surfaceSkipDetail?: boolean;
     readReportText?: boolean;
@@ -895,6 +929,7 @@ const huntCoordinatorCore = async (
       tier2Executed: false,
       skipReason: reason,
       skipDetail,
+      skipGapDetail,
     });
     const runAndSkipGaps = [...runGaps(readReportText), ...skipGaps];
     const completeness = huntCompletenessOf(runAndSkipGaps);
@@ -998,6 +1033,61 @@ const huntCoordinatorCore = async (
   //
   // The same holds for a call that ran and failed: no answer is not an empty answer, so it stays
   // retryable too. Only a call that answered and found nothing retires the report.
+  // Whether this environment holds data for the technology the report is about. Every input is
+  // already computed, and a report that gets no Behavior Hunt saves its model spend. Only a
+  // positive "no data" skips; anything unclear hunts as today.
+  const technologies = reportContext?.technologies ?? { status: 'not_assessed' as const };
+  const applicability = decideTechnologyApplicability({
+    report: {
+      technologies,
+      categories: reportContext?.categories ?? [],
+      hasTechniqueIds: (reportContext?.techniques.length ?? 0) > 0,
+      // A report without a loaded context has no history to read, which is not "never hunted".
+      huntedBefore: reportContext?.hunted_before ?? true,
+    },
+    trigger,
+    ioc: {
+      hitIndexCount: Math.max(tier1Raw.per_index.length, tier1Raw.has_confirmed_hit ? 1 : 0),
+      gapReasons: [...(tier1Raw.incomplete ?? []), ...inputGaps(true)].map(({ reason }) => reason),
+    },
+    environment: {
+      scopeOk: scope.status === 'ok' && scope.visibility !== undefined,
+      crossProjectSearch,
+      remoteEntry: scope.visibility?.remote_entry ?? true,
+      plainIndexCount: scope.visibility?.plain_index_count ?? 0,
+      aliasCount: scope.visibility?.alias_count ?? 0,
+      droppedPatternCount: scopeGaps.length,
+      datasetCount: scope.discovered.length,
+      otDatasets: curatedOtDatasets(scope.discovered),
+    },
+    reportMatchCount: scope.report_matches.length,
+    datasetMatch: datasetMatchAnswerOf(targets),
+  });
+  if (reportId !== undefined && technologies.status === 'named') {
+    logger.info(
+      `hunt_coordinator: technology applicability for report ${reportId} (${technologies.label}): ${
+        applicability.outcome
+      } - ${
+        applicability.outcome === 'applicable'
+          ? applicability.basis
+          : applicability.outcome === 'unknown'
+            ? applicability.why
+            : applicability.checked.join('; ')
+      }`
+    );
+  }
+  if (applicability.outcome === 'no_data') {
+    const { technology, checked } = applicability;
+    return tier1Only({
+      reason: 'no_data_for_technology',
+      message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no data for this technology in this environment: ${technology}).`,
+      nextStep: `This environment has no data for the technology the report is about (${technology}), so Behavior Hunt was skipped and the report is retired without a coverage item. To hunt it, onboard its logs, then run a hunt on this report.`,
+      skipDetail: technology,
+      skipGapDetail: `${technology}. Checked: ${checked.join('; ')}.`,
+      surfaceSkipDetail: true,
+    });
+  }
+
   if (targets.tier2_targets.length === 0) {
     if (targets.dataset_match?.status === 'failed') {
       const failure = targets.dataset_match.message ?? 'the model call failed';

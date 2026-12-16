@@ -1166,3 +1166,88 @@ describe('short narrative when no query executed', () => {
     );
   });
 });
+
+describe('a hunt that skipped Behavior Hunt for want of data for the technology', () => {
+  const technology = 'Siemens RUGGEDCOM APE1808';
+  const noDataGap = {
+    reason: 'no_data_for_technology' as const,
+    detail: `${technology}. Checked: IOC Hunt found no match; no dataset matched the report's vendor or product.`,
+  };
+  const noData = (overrides: Partial<HuntCoordinatorCoreResult> = {}): HuntCoordinatorCoreResult =>
+    result({
+      status: 'tier1_only',
+      tier2_targets: ['logs-endpoint.events.process-*'],
+      tier2_target_sources: ['actionable'],
+      tier1: tier1({
+        resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }],
+        searched_iocs: 1,
+        searched_ioc_count: 1,
+      }),
+      tier2_skipped_reason: 'no_data_for_technology',
+      tier2_skip_detail: technology,
+      incomplete: [noDataGap],
+      completeness: 'incomplete_final',
+      completed_successfully: true,
+      ...overrides,
+    });
+  const noIndicator = (overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
+    noData({
+      tier1: tier1({ status: 'no_searchable_terms' }),
+      incomplete: [
+        noDataGap,
+        {
+          reason: 'nothing_searched',
+          detail: 'IOC Hunt mapped no searchable term and Behavior Hunt executed no query.',
+        },
+      ],
+      ...overrides,
+    });
+
+  it('keeps the full message when IOC Hunt searched, and names the reason in the coverage list and the Behavior Hunt section', () => {
+    const narrative = buildHuntNarrative(noData(), ctx);
+
+    expect(narrative).toContain('### Hunt Watch found no confirmed hits');
+    expect(narrative).toContain('**Coverage: incomplete.**');
+    expect(narrative).toContain(`- no data for technology: ${noDataGap.detail}`);
+    expect(narrative).toContain(
+      `Behavior Hunt was skipped because this environment has no data for the technology the report is about (${technology}).`
+    );
+    expect(narrative).toContain(
+      "IOC Hunt found no match in any index, no dataset matched the report's vendor or product, none of the datasets in the default data view is OT or IoT telemetry, and the dataset-match model named none."
+    );
+    expect(narrative).toContain('To hunt it, onboard its logs, then run a hunt on this report.');
+    expect(narrative).toContain('IOC Hunt found no documents matching those indicators');
+  });
+
+  it('names the reason as the second clause of the short message when IOC Hunt had nothing to search', () => {
+    const narrative = buildHuntNarrative(noIndicator(), ctx);
+
+    expect(narrative).toContain('### Hunt Watch searched nothing for this report');
+    expect(narrative).toContain(
+      'The report has no indicator IOC Hunt could search, and this environment has no data for the technology the report is about.'
+    );
+  });
+
+  it('never says the product is absent and never gives a clean verdict', () => {
+    for (const narrative of [
+      buildHuntNarrative(noData(), ctx),
+      buildHuntNarrative(noIndicator(), ctx),
+    ]) {
+      expect(narrative).not.toMatch(/absent/i);
+      expect(narrative).toContain('not a statement that the environment is clean');
+    }
+  });
+
+  it('keeps the headline as every other skip reason has it', () => {
+    expect(buildHuntHeadline(noData())).toBe(
+      'no confirmed hits: IOC Hunt found no matches; Behavior Hunt skipped; coverage incomplete'
+    );
+  });
+
+  it('reads without a technology name when the skip detail is absent', () => {
+    const narrative = buildHuntNarrative(noData({ tier2_skip_detail: undefined }), ctx);
+    expect(narrative).toContain(
+      'Behavior Hunt was skipped because this environment has no data for the technology the report is about.'
+    );
+  });
+});

@@ -231,14 +231,14 @@ export const HuntCoordinatorResult = lazySchema(() =>
       .optional(),
     tier2_skipped_reason: z.string().optional(),
     /**
-     * Why Behavior Hunt was skipped, when the reason alone is ambiguous. Set when no_inference means the dataset-match model call failed rather than that no model was configured. Capped to match the producer clamp on the failure message.
+     * Why Behavior Hunt was skipped, when the reason alone is ambiguous. Set when no_inference means the dataset-match model call failed rather than that no model was configured, and, for no_data_for_technology, to the technology the report is about. Capped to match the producer clamp on the failure message.
      */
     tier2_skip_detail: z
       .string()
       .max(200)
       .optional()
       .describe(
-        'Why Behavior Hunt was skipped, when the reason alone is ambiguous. Set when no_inference means the dataset-match model call failed rather than that no model was configured. Capped to match the producer clamp on the failure message.'
+        'Why Behavior Hunt was skipped, when the reason alone is ambiguous. Set when no_inference means the dataset-match model call failed rather than that no model was configured, and, for no_data_for_technology, to the technology the report is about. Capped to match the producer clamp on the failure message.'
       ),
     /**
      * Model tiers that had no usable model on this run, in tier order. Absent when every tier resolved. A missing balanced or frontier model is what makes Behavior Hunt report no_inference; a missing efficient model quietly degrades dataset matching and recommendations without skipping anything.

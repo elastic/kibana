@@ -738,4 +738,86 @@ describe('resolveHuntScope', () => {
     });
     expect(env.fieldCapsFn).not.toHaveBeenCalled();
   });
+
+  describe('what the universe holds besides data streams', () => {
+    const resolveVisibility = async (
+      resolved: ReturnType<typeof resolveResponse>,
+      indexPatterns: string[] = UNIVERSE
+    ) => {
+      const { esClient } = createEsClient({ resolved });
+      const scope = await resolveHuntScope({ esClient, spaceId: SPACE_ID, indexPatterns });
+      return scope.visibility;
+    };
+
+    it('counts nothing for a universe of data streams alone', async () => {
+      expect(
+        await resolveVisibility(resolveResponse({ dataStreams: ['logs-okta.system-default'] }))
+      ).toEqual({ plain_index_count: 0, alias_count: 0, remote_entry: false });
+    });
+
+    it('counts a plain index', async () => {
+      expect(
+        await resolveVisibility(
+          resolveResponse({
+            dataStreams: ['logs-okta.system-default'],
+            indices: ['metrics-endpoint.metadata_current_default'],
+          })
+        )
+      ).toEqual(expect.objectContaining({ plain_index_count: 1 }));
+    });
+
+    it('does not count the backing index of a data stream as a plain index', async () => {
+      const resolved = {
+        ...resolveResponse({ dataStreams: ['logs-okta.system-default'] }),
+        indices: [
+          {
+            name: '.ds-logs-okta.system-default-2026.09.30-000001',
+            attributes: ['open', 'hidden'],
+            data_stream: 'logs-okta.system-default',
+          },
+        ],
+      };
+      expect(await resolveVisibility(resolved)).toEqual(
+        expect.objectContaining({ plain_index_count: 0 })
+      );
+    });
+
+    it('does not count a hidden dot-prefixed index, which no hunt searches', async () => {
+      expect(
+        await resolveVisibility(
+          resolveResponse({
+            dataStreams: ['logs-okta.system-default'],
+            indices: ['.internal.alerts-security.alerts-default-000001'],
+          })
+        )
+      ).toEqual(expect.objectContaining({ plain_index_count: 0 }));
+    });
+
+    it('counts an alias', async () => {
+      expect(
+        await resolveVisibility(
+          resolveResponse({ dataStreams: ['logs-okta.system-default'], aliases: ['all-logs'] })
+        )
+      ).toEqual(expect.objectContaining({ alias_count: 1 }));
+    });
+
+    it('flags a remote entry in the universe', async () => {
+      expect(
+        await resolveVisibility(resolveResponse({ dataStreams: ['logs-okta.system-default'] }), [
+          'logs-*',
+          'infosec_zocalo:logs-*',
+        ])
+      ).toEqual(expect.objectContaining({ remote_entry: true }));
+    });
+
+    it('flags a resolved name from a remote cluster', async () => {
+      expect(
+        await resolveVisibility(
+          resolveResponse({
+            dataStreams: ['logs-okta.system-default', 'infosec_zocalo:logs-aws.cloudtrail-default'],
+          })
+        )
+      ).toEqual(expect.objectContaining({ remote_entry: true }));
+    });
+  });
 });

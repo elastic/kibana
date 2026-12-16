@@ -88,6 +88,10 @@ const describeTier2Skip = (
         : 'Behavior Hunt was skipped because no GenAI connector was available.';
     case 'no_tier2_targets':
       return 'Behavior Hunt was skipped because no index could be chosen for it: the report matched no dataset, IOC Hunt hit no index, and no index in the default data view carries process telemetry.';
+    case 'no_data_for_technology':
+      return `Behavior Hunt was skipped because this environment has no data for the technology the report is about${
+        detail ? ` (${detail})` : ''
+      }. IOC Hunt found no match in any index, no dataset matched the report's vendor or product, none of the datasets in the default data view is OT or IoT telemetry, and the dataset-match model named none. To hunt it, onboard its logs, then run a hunt on this report.`;
     case 'no_report_text':
       return 'Behavior Hunt was skipped because the report has no body text to derive behaviors from.';
     case 'no_searchable_input':
@@ -545,6 +549,8 @@ const describeNothingSearchedBehaviors = (result: HuntCoordinatorCoreResult): st
         : 'no model was available for Behavior Hunt';
     case 'no_tier2_targets':
       return 'Behavior Hunt could not select a data source to run on';
+    case 'no_data_for_technology':
+      return 'this environment has no data for the technology the report is about';
     case 'no_report_text':
       return 'the report has no body text for Behavior Hunt';
     case 'tier2_failed':

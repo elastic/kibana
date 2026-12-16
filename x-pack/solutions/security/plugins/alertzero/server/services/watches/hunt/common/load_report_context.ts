@@ -11,6 +11,8 @@ import { HuntIocType, isHuntEligibleIoc } from '@kbn/alertzero-common';
 import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 import { buildHuntSpaceFilterTerms } from './space_filter';
 import { MAX_HUNT_TECHNIQUE_IDS } from './hunt_technique_limit';
+import { readReportTechnologies } from './report_technologies';
+import type { ReportTechnologies } from './report_technologies';
 
 /** What a hunt needs from a threat report: the IOCs and techniques Tier 1 searches for and the text Tier 2 reads. */
 export interface ReportHuntContext {
@@ -63,6 +65,18 @@ export interface ReportHuntContext {
   vendor?: string;
   product?: string;
   /**
+   * What the report says it is about, read tolerantly from `extracted.technologies[]`. A missing
+   * field is `not_assessed`, which hunts as today.
+   */
+  technologies: ReportTechnologies;
+  /** The report's `extracted.categories`, unknown values included. */
+  categories: string[];
+  /**
+   * True when this space already hunted the report: its evidence element for the space carries a
+   * hunt stamp or a technique in either ledger array. Another space's element does not count.
+   */
+  hunted_before: boolean;
+  /**
    * What the bounds below dropped, so the run can report the part of the report it
    * never looked at. Silently hunting a prefix is the failure mode: an IOC past the
    * limit reads exactly like an IOC that was searched and found nothing, and the
@@ -87,10 +101,13 @@ interface StoredReportSource {
   severity?: { level?: string };
   evidence?: Array<{
     space_id?: string;
+    last_hunted_at?: string;
     hunted_technique_ids?: string[];
     pending_technique_ids?: string[];
   }>;
   extracted?: {
+    categories?: unknown;
+    technologies?: unknown;
     iocs?: Array<{ type?: string; value?: string; tier?: unknown; deferred_unreviewed?: unknown }>;
     ttps?: { techniques?: string[] };
     vulnerability?: { vendor?: string; product?: string };
@@ -194,8 +211,11 @@ export const loadReportHuntContext = async ({
       'severity.level',
       'lineage.extraction_method',
       'evidence.space_id',
+      'evidence.last_hunted_at',
       'evidence.hunted_technique_ids',
       'evidence.pending_technique_ids',
+      'extracted.categories',
+      'extracted.technologies',
       'extracted.iocs',
       'extracted.ttps.techniques',
       'extracted.vulnerability.vendor',
@@ -296,8 +316,17 @@ export const loadReportHuntContext = async ({
   const pending = (Array.isArray(ledger?.pending_technique_ids) ? ledger.pending_technique_ids : [])
     .filter(isHuntTechnique)
     .slice(0, MAX_HUNT_TECHNIQUE_IDS);
+  const huntedBefore =
+    ledger !== undefined &&
+    (typeof ledger.last_hunted_at === 'string' || alreadySearched.length > 0 || pending.length > 0);
+  const categories = (
+    Array.isArray(source.extracted?.categories) ? source.extracted.categories : []
+  ).filter((category): category is string => typeof category === 'string' && category.length > 0);
   return {
     extraction_pending: extractionPending,
+    technologies: readReportTechnologies(source.extracted?.technologies),
+    categories,
+    hunted_before: huntedBefore,
     already_searched_technique_ids: alreadySearched,
     pending_technique_ids: pending,
     ...(title !== undefined ? { title } : {}),

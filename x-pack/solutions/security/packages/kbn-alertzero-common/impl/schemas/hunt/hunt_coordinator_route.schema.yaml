@@ -402,8 +402,9 @@ components:
           description: >-
             Why Behavior Hunt was skipped, when the reason alone is ambiguous.
             Set when no_inference means the dataset-match model call
-            failed rather than that no model was configured. Capped to
-            match the producer clamp on the failure message.
+            failed rather than that no model was configured, and, for
+            no_data_for_technology, to the technology the report is about.
+            Capped to match the producer clamp on the failure message.
         unavailable_model_tiers:
           type: array
           description: >-

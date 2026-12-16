@@ -11,6 +11,8 @@ import type { HuntForThreatResult } from '@kbn/alertzero-common';
 import { parseIndexScopeEntry, splitRemoteCluster } from '../../../../../common/remote_cluster';
 import { boundTargetPatterns, collapseIndexName } from './classify_actionable_indices';
 import { scopeGuardPatterns } from './cps_scope';
+import { emptyAnswerOf } from './dataset_match_answer';
+import type { EmptyDatasetAnswer } from './dataset_match_answer';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
 import { clusterCovers, exclusionReachesCluster, literalPrefix } from './index_glob';
 import { matchDatasetsWithModel } from './match_hunt_datasets';
@@ -51,6 +53,11 @@ export interface Tier2Targets {
    * Internal to the coordinator; never copied onto the wire result.
    */
   dataset_match?: Tier2DatasetMatch;
+  /**
+   * What an `empty` answer meant: the model named nothing, named a dataset the code dropped, or
+   * had nothing to choose from. Set only for an `empty` answer. Internal to the coordinator.
+   */
+  empty_answer?: EmptyDatasetAnswer;
 }
 
 const uniq = (values: string[]): string[] => Array.from(new Set(values));
@@ -223,6 +230,7 @@ export const resolveTier2Targets = async ({
 
   let modelMatches: string[] = [];
   let datasetMatch: Tier2DatasetMatch | undefined;
+  let emptyAnswer: EmptyDatasetAnswer | undefined;
   if (model && report && needsModelDatasetMatch({ scope, tier1, report })) {
     const matched = await matchDatasetsWithModel({
       model,
@@ -234,6 +242,7 @@ export const resolveTier2Targets = async ({
     if (matched.status === 'matched') {
       modelMatches = uniq(matched.matches.flatMap((dataset) => dataset.search_patterns));
     }
+    if (matched.status === 'empty') emptyAnswer = emptyAnswerOf(matched);
     datasetMatch =
       matched.status === 'failed'
         ? { status: 'failed', ...(matched.message ? { message: matched.message } : {}) }
@@ -304,6 +313,7 @@ export const resolveTier2Targets = async ({
       tier2_target_sources: [],
       report_intent_targets: reportIntentTargets,
       ...(datasetMatch ? { dataset_match: datasetMatch } : {}),
+      ...(emptyAnswer ? { empty_answer: emptyAnswer } : {}),
       degraded: universeNarrowed,
     };
   }
@@ -318,6 +328,7 @@ export const resolveTier2Targets = async ({
       tier2_target_sources: [],
       report_intent_targets: reportIntentTargets,
       ...(datasetMatch ? { dataset_match: datasetMatch } : {}),
+      ...(emptyAnswer ? { empty_answer: emptyAnswer } : {}),
       degraded: true,
     };
   }
@@ -351,6 +362,7 @@ export const resolveTier2Targets = async ({
       tier2_target_sources: [],
       report_intent_targets: reportIntentTargets,
       ...(datasetMatch ? { dataset_match: datasetMatch } : {}),
+      ...(emptyAnswer ? { empty_answer: emptyAnswer } : {}),
       degraded: true,
     };
   }
@@ -360,6 +372,7 @@ export const resolveTier2Targets = async ({
     tier2_target_sources: contributing.map(([source]) => source),
     report_intent_targets: reportIntentTargets,
     ...(datasetMatch ? { dataset_match: datasetMatch } : {}),
+    ...(emptyAnswer ? { empty_answer: emptyAnswer } : {}),
     degraded: modelMatches.length > 0 || bounded.collapsed || universeNarrowed,
   };
 };

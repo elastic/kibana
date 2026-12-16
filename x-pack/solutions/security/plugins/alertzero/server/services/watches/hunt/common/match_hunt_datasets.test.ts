@@ -7,6 +7,7 @@
 
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { loggerMock } from '@kbn/logging-mocks';
+import { emptyAnswerOf } from './dataset_match_answer';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
 import {
   HUNT_DATASET_MATCH_MIN_CONFIDENCE,
@@ -599,5 +600,79 @@ describe('matchDatasetsWithModel', () => {
     expect(variables.report_text).toHaveLength(6000);
     expect(variables.datasets).toContain('okta.system');
     expect(chatComplete.mock.calls[0][0].template.id).toBe('.hunt-dataset-match');
+  });
+});
+
+describe('matchDatasetsWithModel: what an empty answer meant', () => {
+  const buildInvoke = (output: unknown) => {
+    const invoke = jest.fn().mockResolvedValue(output);
+    const model = {
+      chatModel: {
+        withStructuredOutput: jest.fn().mockReturnValue({ invoke }),
+      } as unknown as ScopedModel['chatModel'],
+      inferenceClient: {} as ScopedModel['inferenceClient'],
+      connector: {} as ScopedModel['connector'],
+    } as ScopedModel;
+    return model;
+  };
+
+  it('is named_nothing when the model answered with no dataset at all', async () => {
+    const result = await matchDatasetsWithModel({
+      model: buildInvoke({ datasets: [] }),
+      datasets,
+      report: { text: 'unrelated' },
+    });
+    expect(result).toEqual({ status: 'empty' });
+    expect(emptyAnswerOf(result)).toBe('named_nothing');
+  });
+
+  it('is named_unusable when the model named a dataset that is not in the list', async () => {
+    const result = await matchDatasetsWithModel({
+      model: buildInvoke({ datasets: [{ dataset: 'nope.nothing', confidence: 0.95 }] }),
+      datasets,
+      report: { text: 'x' },
+    });
+    expect(result).toEqual({ status: 'empty' });
+    expect(emptyAnswerOf(result)).toBe('named_unusable');
+  });
+
+  it('is named_unusable when the model named a dataset below the confidence floor', async () => {
+    const result = await matchDatasetsWithModel({
+      model: buildInvoke({
+        datasets: [
+          { dataset: 'okta.system', confidence: HUNT_DATASET_MATCH_MIN_CONFIDENCE - 0.01 },
+        ],
+      }),
+      datasets,
+      report: { vendor: 'Okta' },
+    });
+    expect(result).toEqual({ status: 'empty' });
+    expect(emptyAnswerOf(result)).toBe('named_unusable');
+  });
+
+  it('is no_datasets when there was nothing to choose from', async () => {
+    const result = await matchDatasetsWithModel({
+      model: buildInvoke({ datasets: [] }),
+      datasets: [],
+      report: { vendor: 'Okta' },
+    });
+    expect(result).toEqual({ status: 'empty' });
+    expect(emptyAnswerOf(result)).toBe('no_datasets');
+  });
+
+  it('records no answer for a match or a failure', async () => {
+    const matched = await matchDatasetsWithModel({
+      model: buildInvoke({ datasets: [{ dataset: 'okta.system', confidence: 0.9 }] }),
+      datasets,
+      report: { vendor: 'Okta' },
+    });
+    expect(emptyAnswerOf(matched)).toBeUndefined();
+    const failed = await matchDatasetsWithModel({
+      model: buildInvoke(undefined),
+      datasets,
+      report: { vendor: 'Okta' },
+    });
+    expect(failed.status).toBe('failed');
+    expect(emptyAnswerOf(failed)).toBeUndefined();
   });
 });

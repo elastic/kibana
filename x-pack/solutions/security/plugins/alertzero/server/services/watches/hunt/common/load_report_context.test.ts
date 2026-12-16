@@ -836,4 +836,151 @@ describe('loadReportHuntContext', () => {
       );
     });
   });
+
+  describe('the technologies the report is about', () => {
+    const withExtracted = (extracted: Record<string, unknown>) =>
+      respond([
+        {
+          ...reportHit,
+          _source: {
+            ...reportHit._source,
+            extracted: { ...reportHit._source.extracted, ...extracted },
+          },
+        },
+      ]);
+    const load = () => loadReportHuntContext({ esClient, spaceId: 'hunt-a', reportId: 'rpt-1' });
+
+    it('reads a missing field as not assessed', async () => {
+      expect((await load())?.technologies).toEqual({ status: 'not_assessed' });
+    });
+
+    it('reads an empty list as assessed with none named', async () => {
+      esClient.search.mockResolvedValue(withExtracted({ technologies: [] }));
+      expect((await load())?.technologies).toEqual({ status: 'none_named' });
+    });
+
+    it('reads a device-only list as named and device only', async () => {
+      esClient.search.mockResolvedValue(
+        withExtracted({
+          technologies: [
+            { vendor: 'Siemens', product: 'RUGGEDCOM APE1808', kind: 'ot_ics_device' },
+          ],
+        })
+      );
+      expect((await load())?.technologies).toEqual({
+        status: 'named',
+        label: 'Siemens RUGGEDCOM APE1808',
+        deviceOnly: true,
+      });
+    });
+
+    it('reads a list with an os entry beside the device as not device only', async () => {
+      esClient.search.mockResolvedValue(
+        withExtracted({
+          technologies: [
+            { vendor: 'Siemens', product: 'RUGGEDCOM APE1808', kind: 'ot_ics_device' },
+            { vendor: 'Palo Alto', product: 'PAN-OS', kind: 'os' },
+          ],
+        })
+      );
+      expect((await load())?.technologies).toEqual(
+        expect.objectContaining({ status: 'named', deviceOnly: false })
+      );
+    });
+
+    it('asks the index for the field', async () => {
+      await load();
+      const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
+      expect(source).toEqual(expect.arrayContaining(['extracted.technologies']));
+    });
+  });
+
+  describe('the categories the report carries', () => {
+    const withCategories = (categories: unknown) =>
+      respond([
+        {
+          ...reportHit,
+          _source: {
+            ...reportHit._source,
+            extracted: { ...reportHit._source.extracted, categories },
+          },
+        },
+      ]);
+    const load = () => loadReportHuntContext({ esClient, spaceId: 'hunt-a', reportId: 'rpt-1' });
+
+    it('is empty when the report has none', async () => {
+      expect((await load())?.categories).toEqual([]);
+    });
+
+    it('keeps string values, including ones this build does not know, and drops the rest', async () => {
+      esClient.search.mockResolvedValue(
+        withCategories(['ot-ics', 'some-future-category', 7, null, ''])
+      );
+      expect((await load())?.categories).toEqual(['ot-ics', 'some-future-category']);
+    });
+
+    it('is empty when the field is not an array', async () => {
+      esClient.search.mockResolvedValue(withCategories('ot-ics'));
+      expect((await load())?.categories).toEqual([]);
+    });
+
+    it('asks the index for the field', async () => {
+      await load();
+      const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
+      expect(source).toEqual(expect.arrayContaining(['extracted.categories']));
+    });
+  });
+
+  describe('whether this space hunted the report before', () => {
+    const withEvidence = (evidence: unknown) =>
+      respond([{ ...reportHit, _source: { ...reportHit._source, evidence } }]);
+    const load = () => loadReportHuntContext({ esClient, spaceId: 'hunt-a', reportId: 'rpt-1' });
+
+    it('is false when the report has no evidence', async () => {
+      expect((await load())?.hunted_before).toBe(false);
+    });
+
+    it('is true from a hunt stamp in this space', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([{ space_id: 'hunt-a', last_hunted_at: '2026-12-01T00:00:00.000Z' }])
+      );
+      expect((await load())?.hunted_before).toBe(true);
+    });
+
+    it.each([['hunted_technique_ids'], ['pending_technique_ids']])(
+      'is true from %s in this space',
+      async (field) => {
+        esClient.search.mockResolvedValue(
+          withEvidence([{ space_id: 'hunt-a', [field]: ['T1078.004'] }])
+        );
+        expect((await load())?.hunted_before).toBe(true);
+      }
+    );
+
+    it('is false for an element with empty arrays and no stamp', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([{ space_id: 'hunt-a', hunted_technique_ids: [], pending_technique_ids: [] }])
+      );
+      expect((await load())?.hunted_before).toBe(false);
+    });
+
+    it('is false when only another space hunted the report', async () => {
+      esClient.search.mockResolvedValue(
+        withEvidence([
+          {
+            space_id: 'hunt-b',
+            last_hunted_at: '2026-12-01T00:00:00.000Z',
+            hunted_technique_ids: ['T1078.004'],
+          },
+        ])
+      );
+      expect((await load())?.hunted_before).toBe(false);
+    });
+
+    it('asks the index for the stamp', async () => {
+      await load();
+      const source = (esClient.search as unknown as jest.Mock).mock.calls[0][0]._source;
+      expect(source).toEqual(expect.arrayContaining(['evidence.last_hunted_at']));
+    });
+  });
 });

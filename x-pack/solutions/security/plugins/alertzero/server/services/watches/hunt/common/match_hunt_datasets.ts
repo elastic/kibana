@@ -9,6 +9,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { Logger } from '@kbn/core/server';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import type { HuntIoc } from '@kbn/alertzero-common';
+import { withEmptyAnswer } from './dataset_match_answer';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
 import { invokeHuntStructured } from './invoke_hunt_structured';
 import {
@@ -277,7 +278,7 @@ export const matchDatasetsWithModel = async ({
   report: HuntScopeReportContext;
   logger?: Logger;
 }): Promise<MatchDatasetsWithModelResult> => {
-  if (datasets.length === 0) return { status: 'empty' };
+  if (datasets.length === 0) return withEmptyAnswer({ status: 'empty' }, 'no_datasets');
 
   const ranked = rankOptionsForModel(datasets, report);
   const options =
@@ -371,7 +372,10 @@ export const matchDatasetsWithModel = async ({
     if (hallucinated === 0 && belowThreshold === 0) {
       logger?.debug('Hunt dataset model matching returned no datasets');
     }
-    return { status: 'empty' };
+    return withEmptyAnswer(
+      { status: 'empty' },
+      output.datasets.length === 0 ? 'named_nothing' : 'named_unusable'
+    );
   }
 
   const scored = matches.flatMap((dataset) => {

@@ -23,6 +23,14 @@ describe('GAP_REASON_PHRASES', () => {
   });
 });
 
+describe('the no_data_for_technology phrase', () => {
+  it('says there is no data, never that the product is absent', () => {
+    expect(GAP_REASON_PHRASES.no_data_for_technology).toBe(
+      'no data for this technology in this environment'
+    );
+  });
+});
+
 describe('dedupeCoverageGaps', () => {
   const gap = { reason: 'input_truncated', detail: 'only the first 50 IOCs were hunted' };
 

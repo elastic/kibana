@@ -7,6 +7,7 @@
 
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import { loggerMock } from '@kbn/logging-mocks';
+import { withEmptyAnswer } from './dataset_match_answer';
 import type { DiscoveredDataset } from './discover_hunt_datasets';
 import { buildMatchesRequired } from './matches_required';
 import { matchDatasetsWithModel } from './match_hunt_datasets';
@@ -220,6 +221,40 @@ describe('resolveTier2Targets', () => {
         degraded: false,
         dataset_match: { status: 'empty' },
       });
+    });
+
+    it.each([['named_nothing'], ['named_unusable'], ['no_datasets']] as const)(
+      'carries what an empty answer meant (%s) beside the result',
+      async (answer) => {
+        matchDatasetsWithModelMock.mockResolvedValueOnce(
+          withEmptyAnswer({ status: 'empty' }, answer)
+        );
+
+        const result = await resolveTier2Targets({
+          scope: emptyScope,
+          tier1: hits(),
+          report,
+          model,
+          logger,
+        });
+
+        expect(result.dataset_match).toEqual({ status: 'empty' });
+        expect(result.empty_answer).toBe(answer);
+      }
+    );
+
+    it('carries no empty answer when the model matched or failed', async () => {
+      matchDatasetsWithModelMock.mockResolvedValueOnce({ status: 'failed', message: 'down' });
+
+      const result = await resolveTier2Targets({
+        scope: emptyScope,
+        tier1: hits(),
+        report,
+        model,
+        logger,
+      });
+
+      expect(result).not.toHaveProperty('empty_answer');
     });
 
     it('contributes nothing, and reads failed with the message, when the model call failed', async () => {
