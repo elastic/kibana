@@ -1627,6 +1627,7 @@ packages:
   - 'x-pack/solutions/observability/packages/alert-details'
   - 'x-pack/solutions/observability/packages/alerting-test-data'
   - 'x-pack/solutions/observability/packages/get-padded-alert-time-range-util'
+  - 'x-pack/solutions/observability/packages/kbn-alerting-scaffold'
   - 'x-pack/solutions/observability/packages/kbn-alerts-grouping'
   - 'x-pack/solutions/observability/packages/kbn-apm-embeddable-common'
   - 'x-pack/solutions/observability/packages/kbn-evals-suite-nightshift-investigations'

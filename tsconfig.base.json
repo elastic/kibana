@@ -129,6 +129,8 @@
       "@kbn/alerting-plugin/*": ["./x-pack/platform/plugins/shared/alerting/*"],
       "@kbn/alerting-rule-utils": ["./x-pack/platform/packages/shared/alerting-rule-utils"],
       "@kbn/alerting-rule-utils/*": ["./x-pack/platform/packages/shared/alerting-rule-utils/*"],
+      "@kbn/alerting-scaffold": ["./x-pack/solutions/observability/packages/kbn-alerting-scaffold"],
+      "@kbn/alerting-scaffold/*": ["./x-pack/solutions/observability/packages/kbn-alerting-scaffold/*"],
       "@kbn/alerting-state-types": ["./x-pack/platform/packages/private/kbn-alerting-state-types"],
       "@kbn/alerting-state-types/*": ["./x-pack/platform/packages/private/kbn-alerting-state-types/*"],
       "@kbn/alerting-types": ["./src/platform/packages/shared/kbn-alerting-types"],
