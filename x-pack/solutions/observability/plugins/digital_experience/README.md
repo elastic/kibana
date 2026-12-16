@@ -114,15 +114,16 @@ on serverless and stateful.
 - **Source and type:** `source` is the data model, `otel` or `classic`. Mobile applications
   are OpenTelemetry only, so they are `otel`; what sets them apart is their `applicationType`,
   `mobile` (`web` for EDOT Browser and Classic RUM), and their `platforms` (`android`, `ios`).
-- **Identity:** a mobile `telemetry.sdk.name` (`android`, `iOS`), or, once the SDKs send the
-  upstream values (elastic/rum-dev#106), the Elastic distribution
-  (`resource.attributes.telemetry.distro.name: elastic`) on a mobile resource `os.name`: `Android`,
-  `iOS` or `iPadOS`, over `traces-*.otel-*,logs-*.otel-*`. The same rule as the mobile session
-  summaries. Not `os.type`, which can't tell the platforms apart (Android sends `linux`, iOS
+- **Identity:** the Elastic distribution (`resource.attributes.telemetry.distro.name: elastic`) on a
+  mobile resource `os.name`: `Android`, `iOS` or `iPadOS`, over `traces-*.otel-*,logs-*.otel-*`. The
+  same rule, `mobileSelector` in `common/mobile/selector.ts`, as the mobile session summaries, the
+  alert rules and the backend spans. Not `telemetry.sdk.name`, which is the upstream one now
+  (elastic/rum-dev#106, #117), so an SDK that sends the old name without the distribution is not
+  read. Not `os.type`, which can't tell the platforms apart (Android sends `linux`, iOS
   `darwin`), nor `telemetry.sdk.language`, which is `java` for EDOT Android and backend Java alike.
   EDOT Browser is the Elastic distribution too and reports the device's OS, e.g. `iOS` on an
   iPhone, so its documents (`telemetry.sdk.language: webjs`) are left out.
-- **Platform:** `android` for `os.name: Android` or `telemetry.sdk.name: android`, `ios` otherwise.
+- **Platform:** `android` for `os.name: Android`, `ios` otherwise.
 - **Key:** one application per `service.name`, as obs-execution#645 has it: a React Native app is
   one row, with the platforms it reported on (`VALUES(platform)`).
 - **Framework:** React Native will be marked by `elastic.app.framework.name`, pending the SDK team's
@@ -1679,14 +1680,13 @@ column of every row.
 A second task (`digital_experience:mobile-sessions-summaries`) summarizes EDOT Android and EDOT iOS
 sessions into `digital-experience-sessions-mobile-<version>`, with the same loop, settings and
 checkpoints as the browser one, and its own `MOBILE_SESSIONS_VERSION`, template and state. No page
-reads them yet. It reads events by `telemetry.sdk.name` (`android`, `iOS`) rather than the SDK
-language, as EDOT Android's is `java`, like any Java backend. Both SDKs are moving to the upstream
-`telemetry.sdk.*` values, so it also reads events with `telemetry.distro.name: elastic` and an
-`os.name` of `Android`, `iOS` or `iPadOS`, but EDOT Browser's (`webjs`). A summary has start/end time and duration, events,
+reads them yet. It reads events with `telemetry.distro.name: elastic` and an `os.name` of
+`Android`, `iOS` or `iPadOS`, but EDOT Browser's (`webjs`), rather than by the SDK language, as EDOT
+Android's is `java`, like any Java backend, or by `telemetry.sdk.name`, which is the upstream one.
+A summary has start/end time and duration, events,
 crashes (`app.crash`, or `crash` from older EDOT iOS), screen views (EDOT iOS `UIViewController`
 spans), taps (`app.widget.click`), HTTP requests (once per span id, as both SDKs may send a span
-twice) and failed requests, the platform (`android` or `ios`, from the OS name, or from
-`telemetry.sdk.name` for an older EDOT Android that sends no OS), and the
+twice) and failed requests, the platform (`android` or `ios`, from the OS name), and the
 environment, user, app version, build and installation id, device model identifier, OS,
 connection type and geo attributes of its latest events (`MOBILE_SESSION_ATTRIBUTE_FIELDS`). An
 EDOT iOS crash report's app and OS version come from its `Version:` and `OS Version:` lines
