@@ -34,8 +34,9 @@ export type {
   StepExecutionError,
   WorkflowExecution,
 } from './workflows_client';
-export { describeResponseActionStep } from './step_suite';
+export { CASE_TIMEOUT_MS, responseActionStepCases } from './step_suite';
 export type {
+  ResponseActionStepCase,
   ResponseActionStepPrivilegeCase,
   ResponseActionStepSuiteContext,
   ResponseActionStepTestSpec,

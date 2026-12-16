@@ -19,7 +19,6 @@ import type { ActionDetails } from '../../../../common/endpoint/types';
 import { responseActionStepOutputSchema } from '../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import type { ResponseActionStepOutput } from '../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import type { ResponseActionStepsEnvironment } from './environment';
-import { apiTest } from './environment';
 import {
   expectNoNewAction,
   expectOneNewAction,
@@ -29,7 +28,7 @@ import {
   type EmulatedOutcome,
 } from './emulated_endpoint';
 import { responseActionStepRole } from './roles';
-import { deleteLeftoverWorkflows, stepOf, workflowsClient } from './workflows_client';
+import { stepOf, workflowsClient } from './workflows_client';
 
 export interface ResponseActionStepPrivilegeCase {
   /** EndpointAuthz key. It is what the step reports in `details.privilege`. */
@@ -48,10 +47,12 @@ export interface ResponseActionStepTestSpec {
   extraWith?: string;
   /** Output schema; defaults to responseActionStepOutputSchema. A step with extra output fields passes its common definition's outputSchema. */
   outputSchema?: { parse: (value: unknown) => unknown };
+  /** The command the step must dispatch, so a step that dispatches the opposite operation fails. */
+  command: ActionDetails['command'];
   /** Extra assertions on each successful host result, for steps with per-host output fields. */
   expectSuccessResult?: (result: Record<string, unknown>, action: ActionDetails) => void;
-  /** Step-specific cases, registered inside the same describe. */
-  extraCases?: (ctx: ResponseActionStepSuiteContext) => void;
+  /** Step-specific cases, run by the spec's own describe next to the shared ones. */
+  extraCases?: (ctx: ResponseActionStepSuiteContext) => ResponseActionStepCase[];
 }
 
 export interface ResponseActionStepSuiteContext {
@@ -60,6 +61,12 @@ export interface ResponseActionStepSuiteContext {
   stepYaml: (endpointIds: readonly string[], extra?: string, caseTitle?: string) => string;
   /** A `waitForApproval` step named `approve`, then the `ra` step. */
   approvalYaml: (endpointIds: readonly string[], caseTitle?: string) => string;
+}
+
+/** A case the spec registers with `apiTest`, so every spec file holds its own `describe`. */
+export interface ResponseActionStepCase {
+  title: string;
+  run: (fixtures: CaseFixtures) => Promise<void>;
 }
 
 interface CaseFixtures {
@@ -75,7 +82,7 @@ interface CaseFixtures {
 
 const STEP_NAME = 'ra';
 const APPROVAL_NAME = 'approve';
-const CASE_TIMEOUT_MS = 240_000;
+export const CASE_TIMEOUT_MS = 240_000;
 const TIMED_OUT_WAIT = '20s';
 
 const buildContext = (spec: ResponseActionStepTestSpec): ResponseActionStepSuiteContext => {
@@ -107,8 +114,10 @@ const buildContext = (spec: ResponseActionStepTestSpec): ResponseActionStepSuite
   return { spec, stepYaml, approvalYaml };
 };
 
-/** Registers the shared response action cases against the worker's emulated hosts. */
-export const describeResponseActionStep = (spec: ResponseActionStepTestSpec): void => {
+/** The shared response action cases, run against the worker's emulated hosts. */
+export const responseActionStepCases = (
+  spec: ResponseActionStepTestSpec
+): ResponseActionStepCase[] => {
   const ctx = buildContext(spec);
   const [commandPrivilege] = spec.privileges;
   if (!commandPrivilege || commandPrivilege.enforcedBy !== 'dispatch') {
@@ -132,7 +141,10 @@ export const describeResponseActionStep = (spec: ResponseActionStepTestSpec): vo
     omitted?: ResponseActionStepPrivilegeCase
   ): Promise<Record<string, string>> => {
     const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(
-      responseActionStepRole({ spaceId: env.spaceId, siemSubFeatures: subFeaturesWithout(omitted) })
+      responseActionStepRole({
+        spaceId: env.spaceId,
+        siemSubFeatures: subFeaturesWithout(omitted),
+      })
     );
 
     return apiKeyHeader;
@@ -185,512 +197,507 @@ export const describeResponseActionStep = (spec: ResponseActionStepTestSpec): vo
       outcomes,
     });
 
-  apiTest.describe(spec.stepType, { tag: ['@local-stateful-classic'] }, () => {
-    apiTest.setTimeout(CASE_TIMEOUT_MS);
+  const cases: ResponseActionStepCase[] = [];
+  const addCase = (title: string, run: ResponseActionStepCase['run']) => {
+    cases.push({ title, run });
+  };
 
-    apiTest.afterEach(async () => {
-      await deleteLeftoverWorkflows();
-    });
+  addCase(
+    'success: every host confirms',
+    async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+      const fixtures: CaseFixtures = {
+        apiClient,
+        requestAuth,
+        esClient,
+        kbnClient,
+        config,
+        responseActionSteps,
+      };
+      const {
+        responseActionSteps: {
+          hosts: [hostA, hostB],
+          systemEs,
+          spaceId,
+        },
+      } = fixtures;
+      const before = await hostActionIds(fixtures, [hostA.agentId, hostB.agentId]);
+      const title = 'success: every host confirms';
+      const { workflows, workflowId, executionId } = await start(
+        apiClient,
+        responseActionSteps,
+        await headersFor(fixtures),
+        ctx.stepYaml([hostA.agentId, hostB.agentId], '', title)
+      );
 
-    apiTest(
-      'success: every host confirms',
-      async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-        const fixtures: CaseFixtures = {
-          apiClient,
-          requestAuth,
-          esClient,
-          kbnClient,
-          config,
-          responseActionSteps,
-        };
-        const {
-          responseActionSteps: {
-            hosts: [hostA, hostB],
-            systemEs,
-            spaceId,
-          },
-        } = fixtures;
-        const before = await hostActionIds(fixtures, [hostA.agentId, hostB.agentId]);
-        const title = 'success: every host confirms';
-        const { workflows, workflowId, executionId } = await start(
-          apiClient,
-          responseActionSteps,
-          await headersFor(fixtures),
-          ctx.stepYaml([hostA.agentId, hostB.agentId], '', title)
-        );
-
-        const { action_id: actionId } = await workflows.waitForDispatch(executionId, STEP_NAME);
-        const action = await respond(fixtures, actionId, {
-          [hostA.agentId]: 'success',
-          [hostB.agentId]: 'success',
-        });
-        const execution = await workflows.waitForEnd(executionId);
-
-        expect(execution.status).toBe(ExecutionStatus.COMPLETED);
-        const output = parseOutput(stepOf(execution, STEP_NAME).output);
-        expect(output.status).toBe('success');
-        expect(output.action_ids).toStrictEqual([actionId]);
-        expect(output.dropped_endpoint_ids).toStrictEqual([]);
-        expect(output.results.map(({ endpoint_id: id, status }) => [id, status])).toStrictEqual([
-          [hostA.agentId, 'success'],
-          [hostB.agentId, 'success'],
-        ]);
-        expect(output.results.map(({ host_name: hostName }) => hostName)).toStrictEqual([
-          hostA.hostname,
-          hostB.hostname,
-        ]);
-        output.results.forEach((result) => spec.expectSuccessResult?.(result, action));
-        for (const host of [hostA, hostB]) {
-          expectOneNewAction(
-            hostActionIdsOf(before, host.agentId),
-            await findHostActionIds(systemEs, host.agentId),
-            actionId
-          );
-        }
-        expect(await findActionOriginSpaceIds(systemEs, actionId)).toStrictEqual([spaceId]);
-
-        await workflows.delete(workflowId);
-      }
-    );
-
-    apiTest(
-      'partial: an unknown host is dropped',
-      async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-        const fixtures: CaseFixtures = {
-          apiClient,
-          requestAuth,
-          esClient,
-          kbnClient,
-          config,
-          responseActionSteps,
-        };
-        const {
-          responseActionSteps: {
-            hosts: [hostA],
-            systemEs,
-          },
-        } = fixtures;
-        // Not a seeded host, so it is dropped from the action while A is valid.
-        const unknownId = randomUUID();
-        const before = await hostActionIds(fixtures, [hostA.agentId, unknownId]);
-        const { workflows, workflowId, executionId } = await start(
-          apiClient,
-          responseActionSteps,
-          await headersFor(fixtures),
-          ctx.stepYaml([hostA.agentId, unknownId], '', 'partial: an unknown host is dropped')
-        );
-
-        const { action_id: actionId } = await workflows.waitForDispatch(executionId, STEP_NAME);
-        await respond(fixtures, actionId, { [hostA.agentId]: 'success' });
-        const execution = await workflows.waitForEnd(executionId);
-
-        expect(execution.status).toBe(ExecutionStatus.COMPLETED);
-        const output = parseOutput(stepOf(execution, STEP_NAME).output);
-        expectNoNewAction(
-          hostActionIdsOf(before, unknownId),
-          await findHostActionIds(systemEs, unknownId)
-        );
-        expect(output.status).toBe('partial');
-        expect(output.dropped_endpoint_ids).toStrictEqual([unknownId]);
-        expect(output.results.map(({ endpoint_id: id, status }) => [id, status])).toStrictEqual([
-          [hostA.agentId, 'success'],
-          [unknownId, 'dropped'],
-        ]);
-        expectOneNewAction(
-          hostActionIdsOf(before, hostA.agentId),
-          await findHostActionIds(systemEs, hostA.agentId),
-          actionId
-        );
-
-        await workflows.delete(workflowId);
-      }
-    );
-
-    apiTest(
-      'failed: the only host reports an error',
-      async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-        const fixtures: CaseFixtures = {
-          apiClient,
-          requestAuth,
-          esClient,
-          kbnClient,
-          config,
-          responseActionSteps,
-        };
-        const {
-          responseActionSteps: {
-            hosts: [hostA],
-            systemEs,
-          },
-        } = fixtures;
-        const before = await hostActionIds(fixtures, [hostA.agentId]);
-        const { workflows, workflowId, executionId } = await start(
-          apiClient,
-          responseActionSteps,
-          await headersFor(fixtures),
-          ctx.stepYaml([hostA.agentId], '', 'failed: the only host reports an error')
-        );
-
-        const { action_id: actionId } = await workflows.waitForDispatch(executionId, STEP_NAME);
-        await respond(fixtures, actionId, { [hostA.agentId]: 'failure' });
-        const execution = await workflows.waitForEnd(executionId);
-
-        expect(execution.status).toBe(ExecutionStatus.COMPLETED);
-        const output = parseOutput(stepOf(execution, STEP_NAME).output);
-        expect(output.status).toBe('failed');
-        expect(output.error_code).toBeUndefined();
-        expect(output.results[0].status).toBe('failed');
-        expect(output.results[0].error?.length).toBeGreaterThan(0);
-        expectOneNewAction(
-          hostActionIdsOf(before, hostA.agentId),
-          await findHostActionIds(systemEs, hostA.agentId),
-          actionId
-        );
-
-        await workflows.delete(workflowId);
-      }
-    );
-
-    apiTest(
-      'timed_out: no host answers by wait_timeout',
-      async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-        const fixtures: CaseFixtures = {
-          apiClient,
-          requestAuth,
-          esClient,
-          kbnClient,
-          config,
-          responseActionSteps,
-        };
-        const {
-          responseActionSteps: {
-            hosts: [, hostB],
-            systemEs,
-          },
-        } = fixtures;
-        const before = await hostActionIds(fixtures, [hostB.agentId]);
-        const { workflows, workflowId, executionId } = await start(
-          apiClient,
-          responseActionSteps,
-          await headersFor(fixtures),
-          ctx.stepYaml(
-            [hostB.agentId],
-            `      wait_timeout: ${TIMED_OUT_WAIT}\n`,
-            'timed_out: no host answers by wait_timeout'
-          )
-        );
-
-        // The step ends on the first poll after the deadline, at most 30s later.
-        const { action_id: actionId } = await workflows.waitForDispatch(executionId, STEP_NAME);
-        const execution = await workflows.waitForEnd(executionId);
-
-        expect(execution.status).toBe(ExecutionStatus.COMPLETED);
-        const output = parseOutput(stepOf(execution, STEP_NAME).output);
-        expect(output.status).toBe('timed_out');
-        expect(output.results[0].status).toBe('pending');
-        expectOneNewAction(
-          hostActionIdsOf(before, hostB.agentId),
-          await findHostActionIds(systemEs, hostB.agentId),
-          actionId
-        );
-
-        await workflows.delete(workflowId);
-      }
-    );
-
-    apiTest(
-      'AGENTS_NOT_IN_SPACE: no requested host is in this space',
-      async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-        const fixtures: CaseFixtures = {
-          apiClient,
-          requestAuth,
-          esClient,
-          kbnClient,
-          config,
-          responseActionSteps,
-        };
-        const {
-          responseActionSteps: { otherSpaceHost: hostX, systemEs },
-        } = fixtures;
-        const before = await hostActionIds(fixtures, [hostX.agentId]);
-        const { workflows, workflowId, executionId } = await start(
-          apiClient,
-          responseActionSteps,
-          await headersFor(fixtures),
-          ctx.stepYaml(
-            [hostX.agentId],
-            '',
-            'AGENTS_NOT_IN_SPACE: no requested host is in this space'
-          )
-        );
-
-        const execution = await workflows.waitForEnd(executionId);
-
-        expect(execution.status).toBe(ExecutionStatus.FAILED);
-        const { error } = stepOf(execution, STEP_NAME);
-        expect(error?.type).toBe('ValidationError');
-        expect(error?.details?.code).toBe('AGENTS_NOT_IN_SPACE');
-        expectNoNewAction(
-          hostActionIdsOf(before, hostX.agentId),
-          await findHostActionIds(systemEs, hostX.agentId)
-        );
-
-        await workflows.delete(workflowId);
-      }
-    );
-
-    // The route reads host metadata without a space filter, then rejects the whole request when any
-    // requested host is outside the space, so one foreign host fails the step instead of dropping.
-    apiTest(
-      'AGENTS_NOT_IN_SPACE: one host from another space rejects the request',
-      async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-        const fixtures: CaseFixtures = {
-          apiClient,
-          requestAuth,
-          esClient,
-          kbnClient,
-          config,
-          responseActionSteps,
-        };
-        const {
-          responseActionSteps: {
-            hosts: [hostA],
-            otherSpaceHost: hostX,
-            systemEs,
-          },
-        } = fixtures;
-        const before = await hostActionIds(fixtures, [hostA.agentId, hostX.agentId]);
-        const { workflows, workflowId, executionId } = await start(
-          apiClient,
-          responseActionSteps,
-          await headersFor(fixtures),
-          ctx.stepYaml(
-            [hostA.agentId, hostX.agentId],
-            '',
-            'AGENTS_NOT_IN_SPACE: one host from another space rejects the request'
-          )
-        );
-
-        const execution = await workflows.waitForEnd(executionId);
-
-        expect(execution.status).toBe(ExecutionStatus.FAILED);
-        expect(stepOf(execution, STEP_NAME).error?.details?.code).toBe('AGENTS_NOT_IN_SPACE');
-        for (const host of [hostA, hostX]) {
-          expectNoNewAction(
-            hostActionIdsOf(before, host.agentId),
-            await findHostActionIds(systemEs, host.agentId)
-          );
-        }
-
-        await workflows.delete(workflowId);
-      }
-    );
-
-    spec.privileges
-      .filter(({ enforcedBy }) => enforcedBy === 'dispatch')
-      .forEach((missing) => {
-        apiTest(
-          `MISSING_PRIVILEGE without ${missing.privilege}`,
-          async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-            const fixtures: CaseFixtures = {
-              apiClient,
-              requestAuth,
-              esClient,
-              kbnClient,
-              config,
-              responseActionSteps,
-            };
-            const {
-              responseActionSteps: {
-                hosts: [hostA],
-                systemEs,
-              },
-            } = fixtures;
-            const before = await hostActionIds(fixtures, [hostA.agentId]);
-            const { workflows, workflowId, executionId } = await start(
-              apiClient,
-              responseActionSteps,
-              await headersFor(fixtures, missing),
-              ctx.stepYaml([hostA.agentId], '', `MISSING_PRIVILEGE without ${missing.privilege}`)
-            );
-
-            const execution = await workflows.waitForEnd(executionId);
-
-            expect(execution.status).toBe(ExecutionStatus.FAILED);
-            const { error } = stepOf(execution, STEP_NAME);
-            expect(error?.type).toBe('PermissionError');
-            expect(error?.details?.code).toBe('MISSING_PRIVILEGE');
-            expect(error?.details?.privilege).toBe(missing.privilege);
-            expect(error?.details?.status).toBe(403);
-            expectNoNewAction(
-              hostActionIdsOf(before, hostA.agentId),
-              await findHostActionIds(systemEs, hostA.agentId)
-            );
-
-            await workflows.delete(workflowId);
-          }
-        );
+      const { action_id: actionId } = await workflows.waitForDispatch(executionId, STEP_NAME);
+      const action = await respond(fixtures, actionId, {
+        [hostA.agentId]: 'success',
+        [hostB.agentId]: 'success',
       });
+      const execution = await workflows.waitForEnd(executionId);
 
-    spec.privileges
-      .filter(({ enforcedBy }) => enforcedBy === 'status')
-      .forEach((missing) => {
-        apiTest(
-          `STATUS_UNREADABLE_FORBIDDEN without ${missing.privilege}`,
-          async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-            const fixtures: CaseFixtures = {
-              apiClient,
-              requestAuth,
-              esClient,
-              kbnClient,
-              config,
-              responseActionSteps,
-            };
-            const {
+      expect(execution.status).toBe(ExecutionStatus.COMPLETED);
+      const output = parseOutput(stepOf(execution, STEP_NAME).output);
+      expect(output.status).toBe('success');
+      expect(output.action_ids).toStrictEqual([actionId]);
+      expect(output.dropped_endpoint_ids).toStrictEqual([]);
+      expect(output.results.map(({ endpoint_id: id, status }) => [id, status])).toStrictEqual([
+        [hostA.agentId, 'success'],
+        [hostB.agentId, 'success'],
+      ]);
+      expect(output.results.map(({ host_name: hostName }) => hostName)).toStrictEqual([
+        hostA.hostname,
+        hostB.hostname,
+      ]);
+      expect(action.command).toBe(spec.command);
+      output.results.forEach((result) => spec.expectSuccessResult?.(result, action));
+      for (const host of [hostA, hostB]) {
+        expectOneNewAction(
+          hostActionIdsOf(before, host.agentId),
+          await findHostActionIds(systemEs, host.agentId),
+          actionId
+        );
+      }
+      expect(await findActionOriginSpaceIds(systemEs, actionId)).toStrictEqual([spaceId]);
+
+      await workflows.delete(workflowId);
+    }
+  );
+
+  addCase(
+    'partial: an unknown host is dropped',
+    async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+      const fixtures: CaseFixtures = {
+        apiClient,
+        requestAuth,
+        esClient,
+        kbnClient,
+        config,
+        responseActionSteps,
+      };
+      const {
+        responseActionSteps: {
+          hosts: [hostA],
+          systemEs,
+        },
+      } = fixtures;
+      // Not a seeded host, so it is dropped from the action while A is valid.
+      const unknownId = randomUUID();
+      const before = await hostActionIds(fixtures, [hostA.agentId, unknownId]);
+      const { workflows, workflowId, executionId } = await start(
+        apiClient,
+        responseActionSteps,
+        await headersFor(fixtures),
+        ctx.stepYaml([hostA.agentId, unknownId], '', 'partial: an unknown host is dropped')
+      );
+
+      const { action_id: actionId } = await workflows.waitForDispatch(executionId, STEP_NAME);
+      await respond(fixtures, actionId, { [hostA.agentId]: 'success' });
+      const execution = await workflows.waitForEnd(executionId);
+
+      expect(execution.status).toBe(ExecutionStatus.COMPLETED);
+      const output = parseOutput(stepOf(execution, STEP_NAME).output);
+      expectNoNewAction(
+        hostActionIdsOf(before, unknownId),
+        await findHostActionIds(systemEs, unknownId)
+      );
+      expect(output.status).toBe('partial');
+      expect(output.dropped_endpoint_ids).toStrictEqual([unknownId]);
+      expect(output.results.map(({ endpoint_id: id, status }) => [id, status])).toStrictEqual([
+        [hostA.agentId, 'success'],
+        [unknownId, 'dropped'],
+      ]);
+      expectOneNewAction(
+        hostActionIdsOf(before, hostA.agentId),
+        await findHostActionIds(systemEs, hostA.agentId),
+        actionId
+      );
+
+      await workflows.delete(workflowId);
+    }
+  );
+
+  addCase(
+    'failed: the only host reports an error',
+    async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+      const fixtures: CaseFixtures = {
+        apiClient,
+        requestAuth,
+        esClient,
+        kbnClient,
+        config,
+        responseActionSteps,
+      };
+      const {
+        responseActionSteps: {
+          hosts: [hostA],
+          systemEs,
+        },
+      } = fixtures;
+      const before = await hostActionIds(fixtures, [hostA.agentId]);
+      const { workflows, workflowId, executionId } = await start(
+        apiClient,
+        responseActionSteps,
+        await headersFor(fixtures),
+        ctx.stepYaml([hostA.agentId], '', 'failed: the only host reports an error')
+      );
+
+      const { action_id: actionId } = await workflows.waitForDispatch(executionId, STEP_NAME);
+      await respond(fixtures, actionId, { [hostA.agentId]: 'failure' });
+      const execution = await workflows.waitForEnd(executionId);
+
+      expect(execution.status).toBe(ExecutionStatus.COMPLETED);
+      const output = parseOutput(stepOf(execution, STEP_NAME).output);
+      expect(output.status).toBe('failed');
+      expect(output.error_code).toBeUndefined();
+      expect(output.results[0].status).toBe('failed');
+      expect(output.results[0].error?.length).toBeGreaterThan(0);
+      expectOneNewAction(
+        hostActionIdsOf(before, hostA.agentId),
+        await findHostActionIds(systemEs, hostA.agentId),
+        actionId
+      );
+
+      await workflows.delete(workflowId);
+    }
+  );
+
+  addCase(
+    'timed_out: no host answers by wait_timeout',
+    async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+      const fixtures: CaseFixtures = {
+        apiClient,
+        requestAuth,
+        esClient,
+        kbnClient,
+        config,
+        responseActionSteps,
+      };
+      const {
+        responseActionSteps: {
+          hosts: [, hostB],
+          systemEs,
+        },
+      } = fixtures;
+      const before = await hostActionIds(fixtures, [hostB.agentId]);
+      const { workflows, workflowId, executionId } = await start(
+        apiClient,
+        responseActionSteps,
+        await headersFor(fixtures),
+        ctx.stepYaml(
+          [hostB.agentId],
+          `      wait_timeout: ${TIMED_OUT_WAIT}\n`,
+          'timed_out: no host answers by wait_timeout'
+        )
+      );
+
+      // The step ends on the first poll after the deadline, at most 30s later.
+      const { action_id: actionId } = await workflows.waitForDispatch(executionId, STEP_NAME);
+      const execution = await workflows.waitForEnd(executionId);
+
+      expect(execution.status).toBe(ExecutionStatus.COMPLETED);
+      const output = parseOutput(stepOf(execution, STEP_NAME).output);
+      expect(output.status).toBe('timed_out');
+      expect(output.results[0].status).toBe('pending');
+      expectOneNewAction(
+        hostActionIdsOf(before, hostB.agentId),
+        await findHostActionIds(systemEs, hostB.agentId),
+        actionId
+      );
+
+      await workflows.delete(workflowId);
+    }
+  );
+
+  addCase(
+    'AGENTS_NOT_IN_SPACE: no requested host is in this space',
+    async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+      const fixtures: CaseFixtures = {
+        apiClient,
+        requestAuth,
+        esClient,
+        kbnClient,
+        config,
+        responseActionSteps,
+      };
+      const {
+        responseActionSteps: { otherSpaceHost: hostX, systemEs },
+      } = fixtures;
+      const before = await hostActionIds(fixtures, [hostX.agentId]);
+      const { workflows, workflowId, executionId } = await start(
+        apiClient,
+        responseActionSteps,
+        await headersFor(fixtures),
+        ctx.stepYaml([hostX.agentId], '', 'AGENTS_NOT_IN_SPACE: no requested host is in this space')
+      );
+
+      const execution = await workflows.waitForEnd(executionId);
+
+      expect(execution.status).toBe(ExecutionStatus.FAILED);
+      const { error } = stepOf(execution, STEP_NAME);
+      expect(error?.type).toBe('ValidationError');
+      expect(error?.details?.code).toBe('AGENTS_NOT_IN_SPACE');
+      expectNoNewAction(
+        hostActionIdsOf(before, hostX.agentId),
+        await findHostActionIds(systemEs, hostX.agentId)
+      );
+
+      await workflows.delete(workflowId);
+    }
+  );
+
+  // The route reads host metadata without a space filter, then rejects the whole request when any
+  // requested host is outside the space, so one foreign host fails the step instead of dropping.
+  addCase(
+    'AGENTS_NOT_IN_SPACE: one host from another space rejects the request',
+    async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+      const fixtures: CaseFixtures = {
+        apiClient,
+        requestAuth,
+        esClient,
+        kbnClient,
+        config,
+        responseActionSteps,
+      };
+      const {
+        responseActionSteps: {
+          hosts: [hostA],
+          otherSpaceHost: hostX,
+          systemEs,
+        },
+      } = fixtures;
+      const before = await hostActionIds(fixtures, [hostA.agentId, hostX.agentId]);
+      const { workflows, workflowId, executionId } = await start(
+        apiClient,
+        responseActionSteps,
+        await headersFor(fixtures),
+        ctx.stepYaml(
+          [hostA.agentId, hostX.agentId],
+          '',
+          'AGENTS_NOT_IN_SPACE: one host from another space rejects the request'
+        )
+      );
+
+      const execution = await workflows.waitForEnd(executionId);
+
+      expect(execution.status).toBe(ExecutionStatus.FAILED);
+      expect(stepOf(execution, STEP_NAME).error?.details?.code).toBe('AGENTS_NOT_IN_SPACE');
+      for (const host of [hostA, hostX]) {
+        expectNoNewAction(
+          hostActionIdsOf(before, host.agentId),
+          await findHostActionIds(systemEs, host.agentId)
+        );
+      }
+
+      await workflows.delete(workflowId);
+    }
+  );
+
+  spec.privileges
+    .filter(({ enforcedBy }) => enforcedBy === 'dispatch')
+    .forEach((missing) => {
+      addCase(
+        `MISSING_PRIVILEGE without ${missing.privilege}`,
+        async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+          const fixtures: CaseFixtures = {
+            apiClient,
+            requestAuth,
+            esClient,
+            kbnClient,
+            config,
+            responseActionSteps,
+          };
+          const {
+            responseActionSteps: {
               hosts: [hostA],
               systemEs,
-              adminHeaders,
-              spaceId,
-            } = responseActionSteps;
-            const before = await hostActionIds(fixtures, [hostA.agentId]);
-            const { workflows, workflowId, executionId } = await start(
-              apiClient,
-              responseActionSteps,
-              await headersFor(fixtures, missing),
-              ctx.stepYaml(
-                [hostA.agentId],
-                '',
-                `STATUS_UNREADABLE_FORBIDDEN without ${missing.privilege}`
-              )
-            );
-            const admin = workflowsClient(apiClient, adminHeaders, spaceId);
-            const { action_id: actionId } = await admin.waitForDispatch(executionId, STEP_NAME);
-            const execution = await workflows.waitForEnd(executionId);
+            },
+          } = fixtures;
+          const before = await hostActionIds(fixtures, [hostA.agentId]);
+          const { workflows, workflowId, executionId } = await start(
+            apiClient,
+            responseActionSteps,
+            await headersFor(fixtures, missing),
+            ctx.stepYaml([hostA.agentId], '', `MISSING_PRIVILEGE without ${missing.privilege}`)
+          );
 
-            expect(execution.status).toBe(ExecutionStatus.COMPLETED);
-            const output = parseOutput(stepOf(execution, STEP_NAME).output);
-            expect(output.status).toBe('failed');
-            expect(output.error_code).toBe('STATUS_UNREADABLE_FORBIDDEN');
-            expect(output.results[0].status).toBe('pending');
-            expectOneNewAction(
-              hostActionIdsOf(before, hostA.agentId),
-              await findHostActionIds(systemEs, hostA.agentId),
-              actionId
-            );
-            await workflows.delete(workflowId);
-          }
-        );
+          const execution = await workflows.waitForEnd(executionId);
+
+          expect(execution.status).toBe(ExecutionStatus.FAILED);
+          const { error } = stepOf(execution, STEP_NAME);
+          expect(error?.type).toBe('PermissionError');
+          expect(error?.details?.code).toBe('MISSING_PRIVILEGE');
+          expect(error?.details?.privilege).toBe(missing.privilege);
+          expect(error?.details?.status).toBe(403);
+          expectNoNewAction(
+            hostActionIdsOf(before, hostA.agentId),
+            await findHostActionIds(systemEs, hostA.agentId)
+          );
+
+          await workflows.delete(workflowId);
+        }
+      );
+    });
+
+  spec.privileges
+    .filter(({ enforcedBy }) => enforcedBy === 'status')
+    .forEach((missing) => {
+      addCase(
+        `STATUS_UNREADABLE_FORBIDDEN without ${missing.privilege}`,
+        async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+          const fixtures: CaseFixtures = {
+            apiClient,
+            requestAuth,
+            esClient,
+            kbnClient,
+            config,
+            responseActionSteps,
+          };
+          const {
+            hosts: [hostA],
+            systemEs,
+            adminHeaders,
+            spaceId,
+          } = responseActionSteps;
+          const before = await hostActionIds(fixtures, [hostA.agentId]);
+          const { workflows, workflowId, executionId } = await start(
+            apiClient,
+            responseActionSteps,
+            await headersFor(fixtures, missing),
+            ctx.stepYaml(
+              [hostA.agentId],
+              '',
+              `STATUS_UNREADABLE_FORBIDDEN without ${missing.privilege}`
+            )
+          );
+          const admin = workflowsClient(apiClient, adminHeaders, spaceId);
+          const { action_id: actionId } = await admin.waitForDispatch(executionId, STEP_NAME);
+          const execution = await workflows.waitForEnd(executionId);
+
+          expect(execution.status).toBe(ExecutionStatus.COMPLETED);
+          const output = parseOutput(stepOf(execution, STEP_NAME).output);
+          expect(output.status).toBe('failed');
+          expect(output.error_code).toBe('STATUS_UNREADABLE_FORBIDDEN');
+          expect(output.results[0].status).toBe('pending');
+          expectOneNewAction(
+            hostActionIdsOf(before, hostA.agentId),
+            await findHostActionIds(systemEs, hostA.agentId),
+            actionId
+          );
+          await workflows.delete(workflowId);
+        }
+      );
+    });
+
+  addCase(
+    `approver without ${commandPrivilege.privilege}: fails before any action, though the starter has it`,
+    async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+      const fixtures: CaseFixtures = {
+        apiClient,
+        requestAuth,
+        esClient,
+        kbnClient,
+        config,
+        responseActionSteps,
+      };
+      const {
+        responseActionSteps: {
+          hosts: [hostA],
+          spaceId,
+          systemEs,
+        },
+      } = fixtures;
+      const before = await hostActionIds(fixtures, [hostA.agentId]);
+      const { workflows, workflowId, executionId } = await start(
+        apiClient,
+        responseActionSteps,
+        await headersFor(fixtures),
+        ctx.approvalYaml(
+          [hostA.agentId],
+          `approver without ${commandPrivilege.privilege}: fails before any action, though the starter has it`
+        )
+      );
+
+      const waiting = await workflows.waitForStatus(executionId, ExecutionStatus.WAITING_FOR_INPUT);
+      const approver = workflowsClient(
+        apiClient,
+        await headersFor(fixtures, commandPrivilege),
+        spaceId
+      );
+      await approver.resume(executionId, stepOf(waiting, APPROVAL_NAME).id, {
+        approved: true,
+      });
+      const execution = await workflows.waitForEnd(executionId);
+
+      expect(execution.status).toBe(ExecutionStatus.FAILED);
+      const { error } = stepOf(execution, STEP_NAME);
+      expect(error?.details?.code).toBe('MISSING_PRIVILEGE');
+      expect(error?.type).toBe('PermissionError');
+      expect(error?.details?.status).toBe(403);
+      expect(error?.details?.privilege).toBe(commandPrivilege.privilege);
+      expectNoNewAction(
+        hostActionIdsOf(before, hostA.agentId),
+        await findHostActionIds(systemEs, hostA.agentId)
+      );
+
+      await workflows.delete(workflowId);
+    }
+  );
+
+  addCase(
+    `approver with ${commandPrivilege.privilege}: runs although the starter lacks it`,
+    async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
+      const fixtures: CaseFixtures = {
+        apiClient,
+        requestAuth,
+        esClient,
+        kbnClient,
+        config,
+        responseActionSteps,
+      };
+      const {
+        responseActionSteps: {
+          hosts: [, hostB],
+          spaceId,
+          systemEs,
+        },
+      } = fixtures;
+      const before = await hostActionIds(fixtures, [hostB.agentId]);
+      const { workflows, workflowId, executionId } = await start(
+        apiClient,
+        responseActionSteps,
+        await headersFor(fixtures, commandPrivilege),
+        ctx.approvalYaml(
+          [hostB.agentId],
+          `approver with ${commandPrivilege.privilege}: runs although the starter lacks it`
+        )
+      );
+
+      const waiting = await workflows.waitForStatus(executionId, ExecutionStatus.WAITING_FOR_INPUT);
+      const approver = workflowsClient(apiClient, await headersFor(fixtures), spaceId);
+      await approver.resume(executionId, stepOf(waiting, APPROVAL_NAME).id, {
+        approved: true,
       });
 
-    apiTest(
-      `approver without ${commandPrivilege.privilege}: fails before any action, though the starter has it`,
-      async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-        const fixtures: CaseFixtures = {
-          apiClient,
-          requestAuth,
-          esClient,
-          kbnClient,
-          config,
-          responseActionSteps,
-        };
-        const {
-          responseActionSteps: {
-            hosts: [hostA],
-            spaceId,
-            systemEs,
-          },
-        } = fixtures;
-        const before = await hostActionIds(fixtures, [hostA.agentId]);
-        const { workflows, workflowId, executionId } = await start(
-          apiClient,
-          responseActionSteps,
-          await headersFor(fixtures),
-          ctx.approvalYaml(
-            [hostA.agentId],
-            `approver without ${commandPrivilege.privilege}: fails before any action, though the starter has it`
-          )
-        );
+      const { action_id: actionId } = await workflows.waitForDispatch(executionId, STEP_NAME);
+      const action = await respond(fixtures, actionId, {
+        [hostB.agentId]: 'success',
+      });
+      const execution = await workflows.waitForEnd(executionId);
 
-        const waiting = await workflows.waitForStatus(
-          executionId,
-          ExecutionStatus.WAITING_FOR_INPUT
-        );
-        const approver = workflowsClient(
-          apiClient,
-          await headersFor(fixtures, commandPrivilege),
-          spaceId
-        );
-        await approver.resume(executionId, stepOf(waiting, APPROVAL_NAME).id, { approved: true });
-        const execution = await workflows.waitForEnd(executionId);
+      expect(execution.status).toBe(ExecutionStatus.COMPLETED);
+      const output = parseOutput(stepOf(execution, STEP_NAME).output);
+      expect(output.status).toBe('success');
+      expect(action.command).toBe(spec.command);
+      expectOneNewAction(
+        hostActionIdsOf(before, hostB.agentId),
+        await findHostActionIds(systemEs, hostB.agentId),
+        actionId
+      );
 
-        expect(execution.status).toBe(ExecutionStatus.FAILED);
-        const { error } = stepOf(execution, STEP_NAME);
-        expect(error?.details?.code).toBe('MISSING_PRIVILEGE');
-        expect(error?.type).toBe('PermissionError');
-        expect(error?.details?.status).toBe(403);
-        expect(error?.details?.privilege).toBe(commandPrivilege.privilege);
-        expectNoNewAction(
-          hostActionIdsOf(before, hostA.agentId),
-          await findHostActionIds(systemEs, hostA.agentId)
-        );
+      await workflows.delete(workflowId);
+    }
+  );
 
-        await workflows.delete(workflowId);
-      }
-    );
-
-    apiTest(
-      `approver with ${commandPrivilege.privilege}: runs although the starter lacks it`,
-      async ({ apiClient, requestAuth, esClient, kbnClient, config, responseActionSteps }) => {
-        const fixtures: CaseFixtures = {
-          apiClient,
-          requestAuth,
-          esClient,
-          kbnClient,
-          config,
-          responseActionSteps,
-        };
-        const {
-          responseActionSteps: {
-            hosts: [, hostB],
-            spaceId,
-            systemEs,
-          },
-        } = fixtures;
-        const before = await hostActionIds(fixtures, [hostB.agentId]);
-        const { workflows, workflowId, executionId } = await start(
-          apiClient,
-          responseActionSteps,
-          await headersFor(fixtures, commandPrivilege),
-          ctx.approvalYaml(
-            [hostB.agentId],
-            `approver with ${commandPrivilege.privilege}: runs although the starter lacks it`
-          )
-        );
-
-        const waiting = await workflows.waitForStatus(
-          executionId,
-          ExecutionStatus.WAITING_FOR_INPUT
-        );
-        const approver = workflowsClient(apiClient, await headersFor(fixtures), spaceId);
-        await approver.resume(executionId, stepOf(waiting, APPROVAL_NAME).id, { approved: true });
-
-        const { action_id: actionId } = await workflows.waitForDispatch(executionId, STEP_NAME);
-        await respond(fixtures, actionId, { [hostB.agentId]: 'success' });
-        const execution = await workflows.waitForEnd(executionId);
-
-        expect(execution.status).toBe(ExecutionStatus.COMPLETED);
-        const output = parseOutput(stepOf(execution, STEP_NAME).output);
-        expect(output.status).toBe('success');
-        expectOneNewAction(
-          hostActionIdsOf(before, hostB.agentId),
-          await findHostActionIds(systemEs, hostB.agentId),
-          actionId
-        );
-
-        await workflows.delete(workflowId);
-      }
-    );
-
-    spec.extraCases?.(ctx);
-  });
+  return [...cases, ...(spec.extraCases?.(ctx) ?? [])];
 };

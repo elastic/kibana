@@ -19,6 +19,7 @@ const TERMINAL: string[] = [
 const DELETE_CONFLICT_ATTEMPTS = 6;
 const DELETE_CONFLICT_DELAY_MS = 2000;
 const POLL_INTERVAL_MS = 2000;
+const CANCEL_TIMEOUT_MS = 30_000;
 
 export interface StepExecutionError {
   type: string;
@@ -56,7 +57,10 @@ const manualWorkflowYaml = (name: string, stepsYaml: string) =>
   `name: ${name}\nenabled: true\ntriggers:\n  - type: manual\nsteps:\n${stepsYaml}`;
 
 /** Workflows created and not yet deleted, so a failed case still gets them removed. */
-const pendingDeletions = new Map<string, () => Promise<unknown>>();
+const pendingDeletions = new Map<
+  string,
+  { cancel: () => Promise<void>; remove: () => Promise<void> }
+>();
 
 /** Action ids the steps dispatched, for removing their documents in the worker teardown. */
 const dispatchedActionIds = new Set<string>();
@@ -69,11 +73,32 @@ export const takeDispatchedActionIds = (): string[] => {
   return ids;
 };
 
-/** Deletes every workflow a case created and did not delete, e.g. because an assertion threw. */
+/**
+ * Cancels and deletes every workflow a case created and did not delete, e.g. because an assertion
+ * threw while an approval was pending or an action was still polling. A force delete answers 409
+ * until such an execution ends, so the executions are cancelled and awaited first.
+ * Throws when a workflow could not be removed, so a leak fails the case instead of going unseen.
+ */
 export const deleteLeftoverWorkflows = async (): Promise<void> => {
-  const deletions = [...pendingDeletions.values()];
+  const leftovers = [...pendingDeletions.entries()];
   pendingDeletions.clear();
-  await Promise.all(deletions.map((remove) => remove().catch(() => undefined)));
+  const failures = (
+    await Promise.all(
+      leftovers.map(async ([workflowId, { cancel, remove }]) => {
+        try {
+          await cancel();
+          await remove();
+
+          return undefined;
+        } catch (error) {
+          return `${workflowId}: ${error instanceof Error ? error.message : String(error)}`;
+        }
+      })
+    )
+  ).filter((failure): failure is string => failure !== undefined);
+  if (failures.length > 0) {
+    throw new Error(`Could not clean up leftover workflows:\n${failures.join('\n')}`);
+  }
 };
 
 /** Creates, runs and resumes workflows in the required space using the caller's credentials. */
@@ -96,14 +121,46 @@ export const workflowsClient = (
       if (response.statusCode < 300 || response.statusCode === 404) return;
       if (response.statusCode !== 409 || attempt >= DELETE_CONFLICT_ATTEMPTS) {
         throw new Error(
-          `Deleting workflow ${workflowId} failed with ${response.statusCode}: ${JSON.stringify(
-            response.body
-          )}`
+          `Deleting workflow ${workflowId} failed with ${
+            response.statusCode
+          }: ${JSON.stringify(response.body)}`
         );
       }
 
       await new Promise((resolve) => setTimeout(resolve, DELETE_CONFLICT_DELAY_MS));
     }
+  };
+
+  // Cancels every active execution of the workflow, then waits until the cancelled ones ended.
+  const cancelActiveExecutions = async (workflowId: string) => {
+    const response = await apiClient.post(api(`/workflow/${workflowId}/executions/cancel`), {
+      headers: { ...allHeaders, 'elastic-api-version': '2023-10-31' },
+      responseType: 'json',
+    });
+    if (response.statusCode === 404) return;
+    if (response.statusCode >= 300) {
+      throw new Error(
+        `Cancelling executions of ${workflowId} failed with ${
+          response.statusCode
+        }: ${JSON.stringify(response.body)}`
+      );
+    }
+
+    const deadline = Date.now() + CANCEL_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      const active = await apiClient.get(api(`/workflow/${workflowId}/executions`), {
+        headers: allHeaders,
+        responseType: 'json',
+      });
+      const results: Array<{ status: string }> = active.body?.results ?? [];
+      if (active.statusCode >= 300 || results.every(({ status }) => TERMINAL.includes(status))) {
+        return;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    }
+
+    throw new Error(`Executions of ${workflowId} still active ${CANCEL_TIMEOUT_MS}ms after cancel`);
   };
 
   const getExecution = async (executionId: string): Promise<WorkflowExecution> => {
@@ -144,7 +201,12 @@ export const workflowsClient = (
     expect(response).toHaveStatusCode(200);
     // Bulk create can save invalid workflows, which also need cleanup.
     const created: CreatedWorkflow[] = response.body.created ?? [];
-    created.forEach(({ id }) => pendingDeletions.set(id, () => remove(id)));
+    created.forEach(({ id }) =>
+      pendingDeletions.set(id, {
+        cancel: () => cancelActiveExecutions(id),
+        remove: () => remove(id),
+      })
+    );
     expect(created).toHaveLength(1);
 
     return created[0];
