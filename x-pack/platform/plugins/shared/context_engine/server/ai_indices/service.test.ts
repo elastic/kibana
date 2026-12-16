@@ -19,6 +19,7 @@ import {
   transcriptDreamingWorkflowIdFor,
 } from '../dreaming/schedule';
 import { encodeAfter } from '../dreaming/session_transcripts';
+import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 import { createSpaceDslFilter } from '../utils/space_filter';
 import { AiIndexService } from './service';
 import {
@@ -1693,7 +1694,7 @@ describe('AiIndexService', () => {
                 createSpaceDslFilter('team_ops'),
                 expect.objectContaining({
                   bool: expect.objectContaining({
-                    should: [{ term: { id: 'ops_logs' } }, { ids: { values: ['ops_logs'] } }],
+                    should: [{ terms: { id: ['ops_logs'] } }, { ids: { values: ['ops_logs'] } }],
                   }),
                 }),
               ],
@@ -2147,7 +2148,7 @@ describe('AiIndexService', () => {
   });
 
   describe('getMany', () => {
-    it('matches explicit ids in the requested space and uses _id only on legacy entries', async () => {
+    it('matches requested ids by id, or by _id for pre-upgrade entries, in the requested space', async () => {
       const earlyDocument = { ...aiIndexDocument, id: 'a_early', space: 'marketing' };
       const lateDocument = { ...aiIndexDocument, id: 'z_late', space: 'marketing' };
       mockSearchHits(
@@ -2161,20 +2162,21 @@ describe('AiIndexService', () => {
       ]);
       expect(storageClient.search).toHaveBeenCalledTimes(1);
       expect(storageClient.search.mock.calls[0][0]).toMatchObject({
-        size: 2,
+        size: 2 + MAX_AI_INDICES,
         query: {
           bool: {
-            filter: createSpaceDslFilter('marketing'),
-            should: [
-              { terms: { id: ['z_late', 'a_early'] } },
+            filter: [
+              createSpaceDslFilter('marketing'),
               {
                 bool: {
-                  filter: { ids: { values: ['z_late', 'a_early'] } },
-                  must_not: { exists: { field: 'id' } },
+                  should: [
+                    { terms: { id: ['z_late', 'a_early'] } },
+                    { ids: { values: ['z_late', 'a_early'] } },
+                  ],
+                  minimum_should_match: 1,
                 },
               },
             ],
-            minimum_should_match: 1,
           },
         },
         sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
@@ -2214,13 +2216,8 @@ describe('AiIndexService', () => {
       expect(storageClient.search).toHaveBeenCalledTimes(2);
       const [[initial], [retry]] = storageClient.search.mock.calls;
       expect(initial).toMatchObject({
-        size: 2,
-        query: {
-          bool: {
-            filter: createSpaceDslFilter(DEFAULT_SPACE),
-            should: expect.arrayContaining([{ terms: { id: ['z_user', 'security'] } }]),
-          },
-        },
+        size: 2 + MAX_AI_INDICES,
+        query: createAiIndexIdentityDslFilter(['z_user', 'security'], DEFAULT_SPACE),
       });
       expect(retry).toEqual(initial);
     });
@@ -2255,7 +2252,7 @@ describe('AiIndexService', () => {
       expect(ensure).toHaveBeenCalledWith('z_managed', DEFAULT_SPACE);
       expect(storageClient.search).toHaveBeenCalledTimes(2);
       for (const [request] of storageClient.search.mock.calls) {
-        expect(request.size).toBe(MAX_AI_INDICES + 2);
+        expect(request.size).toBe(requestedIds.length + MAX_AI_INDICES);
       }
     });
 
@@ -2277,6 +2274,24 @@ describe('AiIndexService', () => {
       expect(ensure).toHaveBeenCalledWith('ok', DEFAULT_SPACE);
       expect(ensure).toHaveBeenCalledWith('broken', DEFAULT_SPACE);
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('broken'));
+    });
+
+    it('returns one entry per requested id when the registry holds duplicates', async () => {
+      const alpha: AiIndexDocument = { ...aiIndexDocument, id: 'alpha' };
+      const zulu: AiIndexDocument = { ...aiIndexDocument, id: 'zulu' };
+      const hits = [
+        storedHit(alpha, { id: 'es-alpha-1' }),
+        storedHit(alpha, { id: 'es-alpha-2' }),
+        storedHit(zulu, { id: 'es-zulu' }),
+      ];
+      storageClient.search.mockImplementation(
+        async ({ size }) =>
+          searchResponse(hits.slice(0, size)) as Awaited<ReturnType<AiIndexStorageClient['search']>>
+      );
+
+      const items = await service.getMany(['alpha', 'zulu'], DEFAULT_SPACE);
+
+      expect(items.map(({ id }) => id)).toEqual(['alpha', 'zulu']);
     });
   });
 
@@ -2611,7 +2626,7 @@ describe('AiIndexService', () => {
                 createSpaceDslFilter('team'),
                 expect.objectContaining({
                   bool: expect.objectContaining({
-                    should: [{ term: { id: 'orders' } }, { ids: { values: ['orders'] } }],
+                    should: [{ terms: { id: ['orders'] } }, { ids: { values: ['orders'] } }],
                   }),
                 }),
               ],

@@ -17,13 +17,26 @@ import type {
 import { AiIndexAuditAction, aiIndexAuditEvent } from '../audit/audit_events';
 import { describeAiIndex } from './describe';
 import { exportAiIndex, type AiIndexExport } from './export';
-import { AiIndexNotReadableError } from './errors';
-import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
+import { AiIndexNotFoundError, AiIndexNotReadableError } from './errors';
+import {
+  filterReadableAiIndices,
+  probeAiIndices,
+  type ProbedAiIndex,
+} from './filter_readable_ai_indices';
 import { queryAiIndices } from './query';
 import { searchAiIndices, type AiIndexSearchResult, type SearchAiIndicesRequest } from './search';
 import type { AiIndexService } from './service';
 
 export type { AiIndexSearchResult, SearchAiIndicesRequest } from './search';
+
+/** The error a read of an AI index fails with when its readability probe failed. */
+const toReadError = (
+  aiIndexId: string,
+  { privilege, reason }: NonNullable<ProbedAiIndex['failure']>
+): Error =>
+  privilege
+    ? new AiIndexNotReadableError(aiIndexId)
+    : new Error(`AI index '${aiIndexId}' is not available: ${reason}`);
 
 /** An export, and whether the AI index it is of is managed. */
 export interface AiIndexExportResult extends AiIndexExport {
@@ -81,10 +94,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
     if (failure === undefined) {
       return;
     }
-    if (failure.privilege) {
-      throw new AiIndexNotReadableError(aiIndex.id);
-    }
-    throw new Error(`AI index '${aiIndex.id}' is not available: ${failure.reason}`);
+    throw toReadError(aiIndex.id, failure);
   }
 
   async describe(id: string, { userId }: AiIndexReadScope = {}): Promise<DescribeAiIndexResponse> {
@@ -156,16 +166,37 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
     }
   }
 
-  /** Audits a `get` of each AI index returned. */
+  /** Audits a `get` of each requested id: a success when returned, a failure with the reason when left out. */
   async getMany(ids: readonly string[]): Promise<AiIndexItem[]> {
     const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
     try {
       const aiIndices = await aiIndexService.getMany(ids, spaceId);
-      const readable = await filterReadableAiIndices({ esClient, aiIndices, logger });
-      for (const { id } of readable) {
-        auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id }));
+      const probed = await probeAiIndices({ esClient, aiIndices, logger });
+
+      const found = new Set(aiIndices.map(({ id }) => id));
+      for (const id of new Set(ids)) {
+        if (!found.has(id)) {
+          auditLogger.log(
+            aiIndexAuditEvent({
+              action: AiIndexAuditAction.GET,
+              id,
+              error: new AiIndexNotFoundError(id),
+            })
+          );
+        }
       }
-      return readable;
+
+      return probed.flatMap(({ aiIndex, failure }) => {
+        const { id } = aiIndex;
+        if (failure === undefined) {
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id }));
+          return [aiIndex];
+        }
+        auditLogger.log(
+          aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id, error: toReadError(id, failure) })
+        );
+        return [];
+      });
     } catch (error) {
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, error }));
       throw error;

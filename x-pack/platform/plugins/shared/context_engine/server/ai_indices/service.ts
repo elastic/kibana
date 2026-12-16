@@ -54,24 +54,17 @@ import {
 import { buildTraceQueries } from './trace_queries';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 
-const createAiIndexIdsDslFilter = (
-  spaceId: string,
-  ids: string[]
-): estypes.QueryDslQueryContainer => ({
-  bool: {
-    filter: createSpaceDslFilter(spaceId),
-    should: [
-      { terms: { id: ids } },
-      {
-        bool: {
-          filter: { ids: { values: ids } },
-          must_not: { exists: { field: 'id' } },
-        },
-      },
-    ],
-    minimum_should_match: 1,
-  },
-});
+/** Keeps the first item of each id, in order. */
+const uniqueById = (items: AiIndexItem[]): AiIndexItem[] => {
+  const seen = new Set<string>();
+  return items.filter(({ id }) => {
+    if (seen.has(id)) {
+      return false;
+    }
+    seen.add(id);
+    return true;
+  });
+};
 
 const withoutLegacyEdges = (dreaming: StoredDreamingConfig): AiIndexDreamingConfig => {
   if (!dreaming.entities || !('edges' in dreaming.entities)) {
@@ -783,8 +776,8 @@ export class AiIndexService {
   }
 
   /**
-   * The AI indices of the space among `aiIndexIds`, sorted by id. Unknown ids are left out; managed
-   * ids without an entry yet are bootstrapped first.
+   * The AI indices of the space among `aiIndexIds`, sorted by id, one per id. Unknown ids are left
+   * out; managed ids without an entry yet are bootstrapped first.
    */
   async getMany(aiIndexIds: readonly string[], spaceId: string): Promise<AiIndexItem[]> {
     const ids = [...new Set(aiIndexIds)];
@@ -792,8 +785,11 @@ export class AiIndexService {
       return [];
     }
 
-    const query = createAiIndexIdsDslFilter(spaceId, ids);
-    const items = await this.searchRegistry(query, ids.length);
+    const query = createAiIndexIdentityDslFilter(ids, spaceId);
+    // Concurrent creates can leave several entries for one id. The extra room keeps those copies
+    // from pushing other requested ids out of the window.
+    const size = ids.length + MAX_AI_INDICES;
+    const items = uniqueById(await this.searchRegistry(query, size));
     const presentIds = new Set(items.map(({ id }) => id));
     const missingManagedIds = ids.filter(
       (id) => !presentIds.has(id) && this.managedBootstrap?.isManaged(id)
@@ -803,7 +799,7 @@ export class AiIndexService {
     }
 
     await this.bootstrapManaged(missingManagedIds, spaceId);
-    return this.searchRegistry(query, ids.length);
+    return uniqueById(await this.searchRegistry(query, size));
   }
 
   /**
