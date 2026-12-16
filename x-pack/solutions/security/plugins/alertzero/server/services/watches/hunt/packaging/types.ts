@@ -150,13 +150,13 @@ export interface CurrentRunFinding {
 }
 
 /**
- * Staged current-run Investigation state packaging reads. Scoped by `runId`;
- * never accumulated attachments from prior runs.
+ * Staged current-run Investigation state packaging reads, from confirmed findings only. Scoped by
+ * `runId`; never accumulated attachments from prior runs.
  */
 export interface CurrentRunState {
   runId: string;
   reportId: string;
-  /** Count of current-run SSE attachments matched (scoped by runId/reportId). */
+  /** Count of confirmed current-run SSE attachments matched (scoped by runId/reportId). */
   sseCount: number;
   /** True when at least one current-run SSE has `hunt_result.has_confirmed_hit`. */
   hasConfirmedHit: boolean;
