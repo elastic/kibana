@@ -15,9 +15,22 @@ import {
   type TokenRates,
   type TokenUsage,
 } from '@kbn/eis-model-pricing';
+import { TRACES_INDEX_PATTERN } from '../constants';
 
-export const ESTIMATED_COST_CACHE_READ_FIELD = 'attributes.gen_ai.usage.cache_read.input_tokens';
-export const ESTIMATED_COST_CACHE_WRITE_FIELD = 'attributes.gen_ai.usage.cache_write.input_tokens';
+const CACHE_READ_FIELD = 'attributes.gen_ai.usage.cache_read.input_tokens';
+const CACHE_WRITE_FIELD = 'attributes.gen_ai.usage.cache_write.input_tokens';
+const INPUT_TOKENS_FIELD = 'attributes.gen_ai.usage.input_tokens';
+const OUTPUT_TOKENS_FIELD = 'attributes.gen_ai.usage.output_tokens';
+const REQUEST_MODEL_FIELD = 'attributes.gen_ai.request.model';
+const RESPONSE_MODEL_FIELD = 'attributes.gen_ai.response.model';
+
+// The query always names these, so ES|QL rejects it when the cluster maps none of them.
+const USAGE_FIELDS = [
+  INPUT_TOKENS_FIELD,
+  OUTPUT_TOKENS_FIELD,
+  REQUEST_MODEL_FIELD,
+  RESPONSE_MODEL_FIELD,
+] as const;
 
 const UNKNOWN_MODEL = 'unknown';
 
@@ -29,6 +42,42 @@ export interface EstimatedCostCacheColumns {
   withCacheReads: boolean;
   withCacheWrites: boolean;
 }
+
+export interface EstimatedCostColumns extends EstimatedCostCacheColumns {
+  /** Fields the query needs that no `traces-*` index maps; the query fails while any are listed. */
+  unmappedUsageFields: string[];
+}
+
+/** The field capabilities call both Elasticsearch clients (Kibana's and the standalone one) offer. */
+export interface EstimatedCostFieldCapsClient {
+  fieldCaps(params: {
+    index: string;
+    fields: string[];
+    allow_no_indices: boolean;
+    ignore_unavailable: boolean;
+  }): Promise<{ fields: Record<string, unknown> }>;
+}
+
+/**
+ * Reads which fields the cost query names are mapped. Cache fields appear only once a provider
+ * reported them, so the query sums only those the cluster knows about.
+ */
+export const getEstimatedCostColumns = async (
+  esClient: EstimatedCostFieldCapsClient
+): Promise<EstimatedCostColumns> => {
+  const { fields } = await esClient.fieldCaps({
+    index: TRACES_INDEX_PATTERN,
+    fields: [...USAGE_FIELDS, CACHE_READ_FIELD, CACHE_WRITE_FIELD],
+    allow_no_indices: true,
+    ignore_unavailable: true,
+  });
+
+  return {
+    withCacheReads: Object.hasOwn(fields, CACHE_READ_FIELD),
+    withCacheWrites: Object.hasOwn(fields, CACHE_WRITE_FIELD),
+    unmappedUsageFields: USAGE_FIELDS.filter((field) => !Object.hasOwn(fields, field)),
+  };
+};
 
 /** The part of an ES|QL response the cost query is parsed from. */
 export interface EstimatedCostEsqlTable {
@@ -87,29 +136,27 @@ export const buildEstimatedCostQuery = (
 
   const promptTierExpression = buildPromptTierExpression(getLongContextThresholds(prices));
   const cacheStats = [
-    withCacheReads ? `cached_tokens = SUM(TO_LONG(${ESTIMATED_COST_CACHE_READ_FIELD})),` : '',
-    withCacheWrites
-      ? `cache_write_tokens = SUM(TO_LONG(${ESTIMATED_COST_CACHE_WRITE_FIELD})),`
-      : '',
+    withCacheReads ? `cached_tokens = SUM(TO_LONG(${CACHE_READ_FIELD})),` : '',
+    withCacheWrites ? `cache_write_tokens = SUM(TO_LONG(${CACHE_WRITE_FIELD})),` : '',
   ].join('\n');
 
   // TO_LONG resolves union types (integer vs long across trace index generations); the null
   // filter must run on the converted column, since a union-typed field can't be referenced
   // directly. The tracer writes "unknown" as the request model when it has no model id, so that
   // falls back too.
-  return `FROM traces-*
+  return `FROM ${TRACES_INDEX_PATTERN}
         | WHERE ${traceIdCondition(traceIds)}
-        | EVAL prompt_tokens = TO_LONG(attributes.gen_ai.usage.input_tokens)
+        | EVAL prompt_tokens = TO_LONG(${INPUT_TOKENS_FIELD})
         | WHERE prompt_tokens IS NOT NULL
         | STATS
         input_tokens = SUM(prompt_tokens),
         ${cacheStats}
-        output_tokens = SUM(TO_LONG(attributes.gen_ai.usage.output_tokens)),
+        output_tokens = SUM(TO_LONG(${OUTPUT_TOKENS_FIELD})),
         trace_ids = VALUES(trace.id)
         BY model = CASE(
-          attributes.gen_ai.request.model IS NULL OR attributes.gen_ai.request.model == "${UNKNOWN_MODEL}",
-          attributes.gen_ai.response.model,
-          attributes.gen_ai.request.model
+          ${REQUEST_MODEL_FIELD} IS NULL OR ${REQUEST_MODEL_FIELD} == "${UNKNOWN_MODEL}",
+          ${RESPONSE_MODEL_FIELD},
+          ${REQUEST_MODEL_FIELD}
         ),
         prompt_tier = ${promptTierExpression}`;
 };

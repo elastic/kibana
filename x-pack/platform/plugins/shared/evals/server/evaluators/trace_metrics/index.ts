@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient } from '@kbn/core/server';
 import {
   EIS_MODEL_PRICES,
   getPriceTableVersion,
@@ -13,12 +12,9 @@ import {
 } from '@kbn/eis-model-pricing';
 import {
   buildEstimatedCostQuery,
-  ESTIMATED_COST_CACHE_READ_FIELD,
-  ESTIMATED_COST_CACHE_WRITE_FIELD,
+  getEstimatedCostColumns,
   parseEstimatedCostUsage,
   summarizeEstimatedCost,
-  TRACES_INDEX_PATTERN,
-  type EstimatedCostCacheColumns,
 } from '@kbn/evals-common';
 import type { EvaluatorDefinition, EvaluatorResult, TraceAccessor } from '../types';
 import { createTraceAccessor } from '../trace_accessor';
@@ -227,30 +223,16 @@ export const toolCallsEvaluatorDef: EvaluatorDefinition = {
 
 const ESTIMATED_COST_EVALUATOR_NAME = 'estimated_cost_usd';
 
-// ES|QL rejects a query naming a field no index maps, and these appear only once a provider
-// reported them, so the query only sums the ones the cluster knows about.
-const getCacheColumns = async (
-  esClient: ElasticsearchClient
-): Promise<EstimatedCostCacheColumns> => {
-  const { fields } = await esClient.fieldCaps({
-    index: TRACES_INDEX_PATTERN,
-    fields: [ESTIMATED_COST_CACHE_READ_FIELD, ESTIMATED_COST_CACHE_WRITE_FIELD],
-    allow_no_indices: true,
-    ignore_unavailable: true,
-  });
-
-  return {
-    withCacheReads: Object.hasOwn(fields, ESTIMATED_COST_CACHE_READ_FIELD),
-    withCacheWrites: Object.hasOwn(fields, ESTIMATED_COST_CACHE_WRITE_FIELD),
-  };
-};
+const costUnavailable = (explanation: string): EvaluatorResult => ({
+  scores: [{ name: ESTIMATED_COST_EVALUATOR_NAME, label: 'unavailable', explanation }],
+});
 
 let snapshotPriceTableVersion: string | undefined;
 
 /**
  * Prices with the bundled EIS snapshot rather than the live catalog, so grading never makes an
  * outbound request from the Kibana server. The version fingerprint matches a live catalog with
- * the same prices, so costs from both stay comparable.
+ * the same prices, so a cost that differs from a suite run can be traced to the price table.
  */
 const describeSnapshotPriceSource = () => {
   snapshotPriceTableVersion ??= getPriceTableVersion(EIS_MODEL_PRICES);
@@ -262,8 +244,8 @@ const describeSnapshotPriceSource = () => {
 };
 
 /**
- * Shares its query and pricing with the `@kbn/evals` cost evaluator, so a trace scores the same
- * whether a Kibana suite or an external SDK asks, given the same price table.
+ * Uses the same query and pricing logic as the `@kbn/evals` cost evaluator, for the one trace the
+ * route grades, priced with the bundled snapshot.
  */
 export const estimatedCostEvaluatorDef: EvaluatorDefinition = {
   name: ESTIMATED_COST_EVALUATOR_NAME,
@@ -275,36 +257,34 @@ export const estimatedCostEvaluatorDef: EvaluatorDefinition = {
     'Returns the estimated USD cost of the LLM calls in the trace, at Elastic Inference Service list prices.',
   async evaluate({ trace }) {
     const { traceId, esClient } = requireTrace(trace, ESTIMATED_COST_EVALUATOR_NAME);
-    const query = buildEstimatedCostQuery(
-      [traceId],
-      await getCacheColumns(esClient),
-      EIS_MODEL_PRICES
-    );
-    const usages = parseEstimatedCostUsage(await esClient.esql.query({ query }), EIS_MODEL_PRICES);
+    const columns = await getEstimatedCostColumns(esClient);
+    if (columns.unmappedUsageFields.length > 0) {
+      return costUnavailable(
+        `No traces index maps ${columns.unmappedUsageFields.join(', ')}, so token usage cannot be read`
+      );
+    }
 
+    const response = await esClient.esql.query({
+      query: buildEstimatedCostQuery([traceId], columns, EIS_MODEL_PRICES),
+    });
+    // A failed shard can drop spans, and their cost with them.
+    if (response.is_partial) {
+      throw new Error(`The cost query for trace ${traceId} returned partial results`);
+    }
+
+    const usages = parseEstimatedCostUsage(response, EIS_MODEL_PRICES);
     if (usages.length === 0) {
-      return {
-        scores: [
-          {
-            name: ESTIMATED_COST_EVALUATOR_NAME,
-            label: 'unavailable',
-            explanation: `Trace ${traceId} has no spans that report token usage`,
-          },
-        ],
-      };
+      return costUnavailable(`Trace ${traceId} has no spans that report token usage`);
     }
 
     // A partial sum would understate the cost, so one unpriced model leaves the trace unscored.
     const { costUsd, explanation } = summarizeEstimatedCost(usages);
+    const metadata = { ...describeSnapshotPriceSource(), models: usages };
     return {
       scores: [
-        {
-          name: ESTIMATED_COST_EVALUATOR_NAME,
-          score: costUsd,
-          ...(costUsd === null ? { label: 'unavailable' } : {}),
-          explanation,
-          metadata: { ...describeSnapshotPriceSource(), models: usages },
-        },
+        costUsd === null
+          ? { name: ESTIMATED_COST_EVALUATOR_NAME, label: 'unavailable', explanation, metadata }
+          : { name: ESTIMATED_COST_EVALUATOR_NAME, score: costUsd, explanation, metadata },
       ],
     };
   },

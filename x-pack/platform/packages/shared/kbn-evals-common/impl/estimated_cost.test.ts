@@ -8,6 +8,7 @@
 import type { ModelPriceTable } from '@kbn/eis-model-pricing';
 import {
   buildEstimatedCostQuery,
+  getEstimatedCostColumns,
   parseEstimatedCostUsage,
   summarizeEstimatedCost,
 } from './estimated_cost';
@@ -44,6 +45,33 @@ const columns = [
   { name: 'model' },
   { name: 'prompt_tier' },
 ];
+
+describe('getEstimatedCostColumns', () => {
+  const withMappedFields = (fields: string[]) => ({
+    fieldCaps: jest.fn().mockResolvedValue({
+      fields: Object.fromEntries(fields.map((field) => [field, {}])),
+    }),
+  });
+
+  it('reports the cache fields the cluster maps and the usage fields it does not', async () => {
+    await expect(
+      getEstimatedCostColumns(
+        withMappedFields([
+          'attributes.gen_ai.usage.input_tokens',
+          'attributes.gen_ai.request.model',
+          'attributes.gen_ai.usage.cache_read.input_tokens',
+        ])
+      )
+    ).resolves.toEqual({
+      withCacheReads: true,
+      withCacheWrites: false,
+      unmappedUsageFields: [
+        'attributes.gen_ai.usage.output_tokens',
+        'attributes.gen_ai.response.model',
+      ],
+    });
+  });
+});
 
 describe('buildEstimatedCostQuery', () => {
   it('matches one trace by equality and several with IN', () => {

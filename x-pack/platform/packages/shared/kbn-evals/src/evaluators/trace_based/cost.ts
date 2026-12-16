@@ -14,11 +14,9 @@ import {
 } from '@kbn/eis-model-pricing';
 import {
   buildEstimatedCostQuery,
-  ESTIMATED_COST_CACHE_READ_FIELD,
-  ESTIMATED_COST_CACHE_WRITE_FIELD,
+  getEstimatedCostColumns,
   parseEstimatedCostUsage,
   summarizeEstimatedCost,
-  type EstimatedCostCacheColumns,
 } from '@kbn/evals-common';
 import type { Evaluator } from '../../types';
 import { createTraceBasedEvaluator, type EsqlResponse } from './factory';
@@ -47,22 +45,6 @@ export const loadProcessPrices = (log: ToolingLog): Promise<EisModelPrices> => {
     return prices;
   });
   return processPrices;
-};
-
-// ES|QL rejects a query naming a field no index maps, and these appear only once a provider
-// reported them, so the query only sums the ones the cluster knows about.
-const getCacheColumns = async (traceEsClient: EsClient): Promise<EstimatedCostCacheColumns> => {
-  const { fields } = await traceEsClient.fieldCaps({
-    index: 'traces-*',
-    fields: [ESTIMATED_COST_CACHE_READ_FIELD, ESTIMATED_COST_CACHE_WRITE_FIELD],
-    allow_no_indices: true,
-    ignore_unavailable: true,
-  });
-
-  return {
-    withCacheReads: Object.hasOwn(fields, ESTIMATED_COST_CACHE_READ_FIELD),
-    withCacheWrites: Object.hasOwn(fields, ESTIMATED_COST_CACHE_WRITE_FIELD),
-  };
 };
 
 /**
@@ -126,7 +108,7 @@ export function createEstimatedCostEvaluator({
         prices = await pricesLoad;
         return buildEstimatedCostQuery(
           traceIds,
-          await getCacheColumns(traceEsClient),
+          await getEstimatedCostColumns(traceEsClient),
           prices.prices
         );
       },

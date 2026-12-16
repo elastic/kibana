@@ -64,13 +64,14 @@ export {
 } from './impl/judge_score_direction';
 export {
   buildEstimatedCostQuery,
+  getEstimatedCostColumns,
   parseEstimatedCostUsage,
   summarizeEstimatedCost,
-  ESTIMATED_COST_CACHE_READ_FIELD,
-  ESTIMATED_COST_CACHE_WRITE_FIELD,
 } from './impl/estimated_cost';
 export type {
   EstimatedCostCacheColumns,
+  EstimatedCostColumns,
+  EstimatedCostFieldCapsClient,
   EstimatedCostEsqlTable,
   EstimatedCostModelUsage,
   EstimatedCostSummary,

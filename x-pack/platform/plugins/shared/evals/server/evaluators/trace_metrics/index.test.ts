@@ -160,11 +160,22 @@ describe('trace metrics evaluators', () => {
       { name: 'prompt_tier', type: 'integer' },
     ];
 
-    const createEsqlClient = (values: Array<Array<number | string | null>>) => {
+    const USAGE_FIELDS = [
+      'attributes.gen_ai.usage.input_tokens',
+      'attributes.gen_ai.usage.output_tokens',
+      'attributes.gen_ai.request.model',
+      'attributes.gen_ai.response.model',
+    ];
+
+    const createEsqlClient = (
+      values: Array<Array<number | string | null>>,
+      mappedFields: string[] = [...USAGE_FIELDS, CACHE_READ_FIELD]
+    ) => {
       const queryMock = jest.fn().mockResolvedValue({ columns, values });
-      const fieldCapsMock = jest
-        .fn()
-        .mockResolvedValue({ indices: [], fields: { [CACHE_READ_FIELD]: {} } });
+      const fieldCapsMock = jest.fn().mockResolvedValue({
+        indices: [],
+        fields: Object.fromEntries(mappedFields.map((field) => [field, {}])),
+      });
       const esClient = {
         esql: { query: queryMock },
         fieldCaps: fieldCapsMock,
@@ -224,7 +235,6 @@ describe('trace metrics evaluators', () => {
         scores: [
           expect.objectContaining({
             name: 'estimated_cost_usd',
-            score: null,
             label: 'unavailable',
             explanation: expect.stringContaining(
               'Could not price acme-unreleased-model (no EIS list price)'
@@ -248,6 +258,78 @@ describe('trace metrics evaluators', () => {
           },
         ],
       });
+    });
+
+    it('leaves the score out when the trace is unpriced', async () => {
+      const { esClient } = createEsqlClient([[5_000, 0, 500, traceId, 'acme-unreleased-model', 0]]);
+
+      const { scores } = await estimatedCostEvaluatorDef.evaluate({
+        trace: { traceId, esClient },
+        round,
+        log,
+      });
+
+      expect(scores[0]).not.toHaveProperty('score');
+    });
+
+    it('queries without cache columns when the cluster maps none', async () => {
+      const { esClient, queryMock } = createEsqlClient(
+        [[1_000_000, null, 0, traceId, SOL, 0]],
+        USAGE_FIELDS
+      );
+
+      const { scores } = await estimatedCostEvaluatorDef.evaluate({
+        trace: { traceId, esClient },
+        round,
+        log,
+      });
+
+      const [[{ query }]] = queryMock.mock.calls;
+      expect(query).not.toContain('cache_');
+      expect(scores[0].explanation).toContain('cache reads not reported');
+    });
+
+    it('returns unavailable without querying when a usage field is unmapped', async () => {
+      const { esClient, queryMock } = createEsqlClient(
+        [],
+        USAGE_FIELDS.filter((field) => field !== 'attributes.gen_ai.response.model')
+      );
+
+      await expect(
+        estimatedCostEvaluatorDef.evaluate({ trace: { traceId, esClient }, round, log })
+      ).resolves.toEqual({
+        scores: [
+          {
+            name: 'estimated_cost_usd',
+            label: 'unavailable',
+            explanation:
+              'No traces index maps attributes.gen_ai.response.model, so token usage cannot be read',
+          },
+        ],
+      });
+      expect(queryMock).not.toHaveBeenCalled();
+    });
+
+    it('throws rather than scoring a partial response', async () => {
+      const { esClient, queryMock } = createEsqlClient([]);
+      queryMock.mockResolvedValue({
+        columns,
+        values: [[1_000_000, 0, 0, traceId, SOL, 0]],
+        is_partial: true,
+      });
+
+      await expect(
+        estimatedCostEvaluatorDef.evaluate({ trace: { traceId, esClient }, round, log })
+      ).rejects.toThrow(`The cost query for trace ${traceId} returned partial results`);
+    });
+
+    it('lets a failed query surface as an error', async () => {
+      const { esClient, queryMock } = createEsqlClient([]);
+      queryMock.mockRejectedValue(new Error('verification_exception: Unknown column'));
+
+      await expect(
+        estimatedCostEvaluatorDef.evaluate({ trace: { traceId, esClient }, round, log })
+      ).rejects.toThrow('verification_exception: Unknown column');
     });
 
     it('refuses in-memory evidence, which has no trace to price', async () => {
