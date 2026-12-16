@@ -44,6 +44,7 @@ import {
 import { updateColumnParam } from '../layer_helpers';
 import type { FieldBasedOperationErrorMessage, OperationDefinition, ParamEditorProps } from '.';
 import { getInvalidFieldMessage } from './helpers';
+import { getDateHistogramTimeZone } from '../../get_date_histogram_time_zone';
 import { TIME_SHIFT_MULTIPLE_DATE_HISTOGRAMS } from '../../../../user_messages_ids';
 
 const { isValidInterval } = search.aggs;
@@ -95,7 +96,8 @@ const normalizeIntervalParamValue = (intervalValue: string) =>
 /** The interval the `auto` date histogram picks over `dateRange`, like the agg that `toEsAggsFn` builds. */
 const getAutoIntervalExpression = (
   { fromDate, toDate }: DateRange,
-  uiSettings: IUiSettingsClient
+  uiSettings: IUiSettingsClient,
+  timeZone: string | undefined
 ): string | undefined => {
   const dates = toAbsoluteDates({ from: fromDate, to: toDate });
   if (!dates || dates.from >= dates.to) {
@@ -106,7 +108,7 @@ const getAutoIntervalExpression = (
     {
       from: dates.from.valueOf(),
       to: dates.to.valueOf(),
-      timeZone: ianaTimeZoneOrUtc(uiSettings.get(UI_SETTINGS.DATEFORMAT_TZ)),
+      timeZone: ianaTimeZoneOrUtc(timeZone),
     }
   ).expression;
 };
@@ -216,7 +218,16 @@ export const dateHistogramOperation: OperationDefinition<
     uiSettings,
   }: ParamEditorProps<DateHistogramIndexPatternColumn>) {
     const field = currentColumn && indexPattern.getFieldByName(currentColumn.sourceField);
-    const autoInterval = getAutoIntervalExpression(dateRange, uiSettings) ?? '1h';
+    const autoInterval =
+      getAutoIntervalExpression(
+        dateRange,
+        uiSettings,
+        getDateHistogramTimeZone(
+          indexPattern,
+          currentColumn.sourceField,
+          uiSettings.get(UI_SETTINGS.DATEFORMAT_TZ)
+        )
+      ) ?? '1h';
     const intervalIsRestricted =
       field!.aggregationRestrictions && field!.aggregationRestrictions.date_histogram;
 
