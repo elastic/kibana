@@ -8,6 +8,8 @@
 import React from 'react';
 import { act, fireEvent, waitFor, within } from '@testing-library/react';
 
+import { coreMock } from '@kbn/core/public/mocks';
+
 import type { Output } from '../../../../types';
 import { createFleetTestRendererMock } from '../../../../../../mock';
 import { useFleetStatus } from '../../../../../../hooks/use_fleet_status';
@@ -127,6 +129,8 @@ const remoteEsOutputLabels = ['Hosts', 'Service token'];
 jest.setTimeout(30_000);
 
 describe('EditOutputFlyout', () => {
+  const fleetDocLinks = coreMock.createStart().docLinks.links.fleet;
+
   const mockStartServices = (isServerlessEnabled?: boolean, managedOtlpUrl?: string) => {
     mockUseStartServices.mockReturnValue({
       notifications: {
@@ -136,7 +140,7 @@ describe('EditOutputFlyout', () => {
       },
       docLinks: {
         links: {
-          fleet: {},
+          fleet: fleetDocLinks,
           logstash: {},
           kibana: {},
           observability: {},
@@ -162,6 +166,32 @@ describe('EditOutputFlyout', () => {
 
   it('should render the flyout if there is not output provided', async () => {
     renderFlyout();
+  });
+
+  it('should update the Advanced YAML configuration link when switching output types', () => {
+    mockUseOtlpOutputEnabled.mockReturnValue(true);
+    const { utils } = renderFlyout();
+    const typeSelect = utils.getByTestId('settingsOutputsFlyout.typeInput');
+    const linkName = /^Advanced YAML configuration/;
+
+    expect(utils.getByRole('link', { name: linkName })).toHaveAttribute(
+      'href',
+      fleetDocLinks.esSettings
+    );
+
+    const selectedTypes = ['logstash', 'kafka', 'remote_elasticsearch', 'otlp', 'elasticsearch'];
+    const hrefs = selectedTypes.map((type) => {
+      fireEvent.change(typeSelect, { target: { value: type } });
+      return utils.queryByRole('link', { name: linkName })?.getAttribute('href') ?? null;
+    });
+
+    expect(hrefs).toEqual([
+      fleetDocLinks.logstashSettings,
+      fleetDocLinks.kafkaSettings,
+      fleetDocLinks.remoteESOoutput,
+      null,
+      fleetDocLinks.esSettings,
+    ]);
   });
 
   it('should render the flyout if the output provided is a ES output', async () => {

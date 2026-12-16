@@ -136,7 +136,6 @@ describe('allowedExperimentalValues', () => {
     'enableResolveDependencies',
     'enableOtelUI',
     'enableIncludeTagsInEvents',
-    'enableIntegrationCollectionTiles',
     'enableIntegrationTileClickToAdd',
   ];
 

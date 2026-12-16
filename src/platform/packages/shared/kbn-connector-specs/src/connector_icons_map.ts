@@ -618,6 +618,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
   ],
   [
+    '.cisco_ftd',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoFtd" */ './specs/cisco_ftd/icon')),
+  ],
+  [
     '.microsoft_entra_id',
     lazy(
       () =>

@@ -60,7 +60,7 @@ const setup = (rows: Rows, connectionRows: Rows = [], filters: MobilePanelFilter
       traces: { buckets: [{ key: TRACE_ID, doc_count: 4, transactions: { doc_count: 1 } }] },
     },
   } as never);
-  const run = () =>
+  const run = (options: { kuery?: string; timeZone?: string } = {}) =>
     getMobileNetwork({
       esClient,
       logger,
@@ -70,6 +70,7 @@ const setup = (rows: Rows, connectionRows: Rows = [], filters: MobilePanelFilter
       start: START,
       end: END,
       environment: 'production',
+      ...options,
     });
   return { client, run };
 };
@@ -187,7 +188,7 @@ describe('getMobileNetwork', () => {
 
     const { endpoints } = await run();
 
-    const bySpent = [...endpoints].sort((a, b) => b.timeSpentMs - a.timeSpentMs);
+    const bySpent = [...endpoints].sort((a, b) => (b.timeSpentMs ?? 0) - (a.timeSpentMs ?? 0));
     const byP95 = [...endpoints].sort((a, b) => (b.p95Ms ?? 0) - (a.p95Ms ?? 0));
     expect(bySpent.map(({ endpoint, timeSpentMs }) => [endpoint, timeSpentMs])).toEqual([
       ['/a', 100_000],
@@ -196,7 +197,7 @@ describe('getMobileNetwork', () => {
     expect(byP95[0].endpoint).toBe('/b');
   });
 
-  it('has no p95, average or failure rate where the row has none', async () => {
+  it('has no p95, average, time spent or failure rate where the row has none', async () => {
     const { run } = setup([
       row({ count: 3, with_outcome: 0, p95: null, average: null, time_spent: null }),
     ]);
@@ -207,7 +208,7 @@ describe('getMobileNetwork', () => {
       p95Ms: null,
       avgMs: null,
       failureRate: null,
-      timeSpentMs: 0,
+      timeSpentMs: null,
     });
   });
 
@@ -246,17 +247,21 @@ describe('getMobileNetwork', () => {
     });
   });
 
-  it("adds the tab's KQL query, on the span fields, to the range filter of every read", async () => {
-    const kuery = { match: { 'attributes.server.address': 'api.example.com' } };
-    const { client, run } = setup([], [], { ...FILTERS, kuery });
+  it("runs the tab's KQL query as ES|QL `KQL()` in the user's time zone, in every read", async () => {
+    const { client, run } = setup([]);
 
-    await run();
+    await run({
+      kuery: 'attributes.server.address : "api.example.com"',
+      timeZone: 'Europe/Madrid',
+    });
 
     expect(client.esql.query).toHaveBeenCalledTimes(2);
     client.esql.query.mock.calls.forEach(([request]) => {
-      expect(request.filter).toEqual({
-        bool: { filter: [timeFilter(START, END, undefined), kuery] },
-      });
+      expect(request.filter).toEqual(timeFilter(START, END, undefined));
+      expect(request.query).toContain(
+        '| WHERE KQL("attributes.server.address : \\"api.example.com\\"")'
+      );
+      expect(request.time_zone).toBe('Europe/Madrid');
     });
   });
 
