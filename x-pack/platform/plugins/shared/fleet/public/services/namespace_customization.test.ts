@@ -7,7 +7,10 @@
 
 import { sendUpdatePackage } from '../hooks/use_request/epm';
 
-import { updateNamespaceCustomization } from './namespace_customization';
+import {
+  getNextNamespaceCustomizationEnabledFor,
+  updateNamespaceCustomization,
+} from './namespace_customization';
 
 jest.mock('../hooks/use_request/epm', () => ({
   sendUpdatePackage: jest.fn(),
@@ -68,5 +71,36 @@ describe('updateNamespaceCustomization', () => {
     mockSendUpdatePackage.mockResolvedValue({ data: null, error });
 
     expect(await updateNamespaceCustomization(params)).toEqual({ status: 'failed', error });
+  });
+});
+
+describe('getNextNamespaceCustomizationEnabledFor', () => {
+  it('adds the namespace when opting in, keeping the others', () => {
+    expect(getNextNamespaceCustomizationEnabledFor(['dev'], 'prod', true)).toEqual(['dev', 'prod']);
+  });
+
+  it('removes the namespace when opting out', () => {
+    expect(getNextNamespaceCustomizationEnabledFor(['dev', 'prod'], 'prod', false)).toEqual([
+      'dev',
+    ]);
+  });
+
+  it('trims the namespace', () => {
+    expect(getNextNamespaceCustomizationEnabledFor([], ' prod ', true)).toEqual(['prod']);
+  });
+
+  it.each([
+    ['already opted in', ['prod'], 'prod', true],
+    ['already opted out', ['dev'], 'prod', false],
+    ['an empty namespace', ['dev'], '  ', true],
+    ['no namespace', ['dev'], undefined, true],
+  ])('returns undefined for %s', (_, enabledFor, namespace, enabled) => {
+    expect(
+      getNextNamespaceCustomizationEnabledFor(
+        enabledFor as string[],
+        namespace as string | undefined,
+        enabled as boolean
+      )
+    ).toBeUndefined();
   });
 });

@@ -113,6 +113,7 @@ describe('applyNamespaceCustomizationChange', () => {
     expect(notifications.toasts.addError).toHaveBeenCalled();
     expect(notifications.toasts.addSuccess).not.toHaveBeenCalled();
   });
+
   it('shows the success toast even when the update reports conflicting templates', async () => {
     const notifications = buildNotifications();
     mockSendUpdatePackage.mockResolvedValueOnce({

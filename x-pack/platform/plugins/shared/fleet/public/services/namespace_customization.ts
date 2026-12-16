@@ -6,9 +6,32 @@
  */
 
 import type { NamespaceConflictWarning } from '../../common/types';
-import { getNextNamespaceCustomizationEnabledFor } from '../../common/services/namespace_customization';
 import { sendUpdatePackage } from '../hooks/use_request/epm';
 import type { RequestError } from '../hooks';
+
+/**
+ * The package's `namespace_customization_enabled_for` list with the namespace opted in or out.
+ * Returns `undefined` when there is nothing to change: the namespace is empty, or it is already
+ * in the state asked for.
+ */
+export const getNextNamespaceCustomizationEnabledFor = (
+  enabledFor: string[],
+  namespace: string | undefined,
+  enabled: boolean
+): string[] | undefined => {
+  const trimmed = namespace?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const isEnabled = enabledFor.includes(trimmed);
+  if (enabled && !isEnabled) {
+    return [...enabledFor, trimmed];
+  }
+  if (!enabled && isEnabled) {
+    return enabledFor.filter((ns) => ns !== trimmed);
+  }
+  return undefined;
+};
 
 export interface UpdateNamespaceCustomizationParams {
   pkgName: string;
