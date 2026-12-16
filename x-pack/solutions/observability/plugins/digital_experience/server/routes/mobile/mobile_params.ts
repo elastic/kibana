@@ -18,14 +18,15 @@ import {
   isStartBeforeEnd,
   kueryParam,
   serviceNameParam,
+  timeRangeQuery,
   timeRangeShape,
   timeZoneShape,
 } from '../params';
 import type { MobileSummaryIndices } from '../../lib/mobile/summary_queries';
 
 /**
- * The mobile application page's time range, filters and KQL query (over the summaries' fields), the
- * filters as one `filters` param (see `mobile_filters.ts`).
+ * The mobile application page's time range, filters and the tab's KQL query (over the fields of the
+ * data it reads), the filters as one `filters` param (see `mobile_filters.ts`).
  */
 export const mobileFiltersShape = () => ({
   ...timeRangeShape(),
@@ -49,6 +50,13 @@ export const mobileFiltersParams = () =>
   z.object({
     path: z.object({ serviceName: serviceNameParam() }),
     query: z.object(mobileFiltersShape()).refine(isStartBeforeEnd, START_AFTER_END_ISSUE),
+  });
+
+/** The params of the mobile routes that read the time range alone, not the page's filters. */
+export const mobileTimeRangeParams = () =>
+  z.object({
+    path: z.object({ serviceName: serviceNameParam() }),
+    query: timeRangeQuery(),
   });
 
 /** The params of the mobile routes that bucket by time, in the user's time zone. */

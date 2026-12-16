@@ -10,7 +10,8 @@ import { toAppStart, type StartType } from '../../../common/mobile/app_starts';
 import { crashFreeShareOf, crashRateOf } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
-import { toComparedValue, type KpiRow } from '../../../common/mobile/kpis';
+import { toComparedValue } from '../../../common/compared_value';
+import type { KpiRow } from '../../../common/mobile/kpis';
 import type { ComparedAppStart, MobileKpisResponse } from '../../../common/types/mobile';
 import { runEsql } from '../../lib/esql';
 import {
@@ -138,6 +139,14 @@ export const getMobileKpis = async ({
     ),
     crashFreeUsers: toComparedValue(rowCrashFreeUsersOf(current), rowCrashFreeUsersOf(before)),
     errorRate: toComparedValue(errorRateOf(current), errorRateOf(before)),
+    failedHttpRequests: toComparedValue(
+      kpiOf(current, RESULT_COLUMNS.failedHttpRequests),
+      kpiOf(before, RESULT_COLUMNS.failedHttpRequests)
+    ),
+    requestLatency: toComparedValue(
+      kpiOf(current, RESULT_COLUMNS.requestLatency),
+      kpiOf(before, RESULT_COLUMNS.requestLatency)
+    ),
     coldStart: comparedAppStart(current, before, 'cold'),
     warmStart: comparedAppStart(current, before, 'warm'),
     platforms: toPlatforms(platformRow?.[RESULT_COLUMNS.platforms]),

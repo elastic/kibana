@@ -12,10 +12,14 @@ import type { CommonStepDefinition } from '../../step_registry/types';
 
 export const DataRegexExtractStepTypeId = 'data.regexExtract' as const;
 
-export const ConfigSchema = z.object({
-  source: z.unknown(),
-  errorIfNoMatch: z.boolean().optional().default(false),
-});
+export const ConfigSchema = lazySchema(() =>
+  z.object({
+    source: z
+      .unknown()
+      .meta({ workflowForm: { language: 'plaintext', preferData: true, advanced: false } }),
+    errorIfNoMatch: z.boolean().optional().default(false),
+  })
+);
 
 const fieldRecordSchema = () => z.record(z.string(), z.unknown());
 

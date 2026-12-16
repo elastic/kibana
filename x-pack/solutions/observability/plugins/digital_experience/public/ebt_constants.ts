@@ -63,6 +63,7 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   VIEW_ALL: 'viewAll',
   /** The user opens a dashboard of an application from its Overview. */
   VIEW_DASHBOARD: 'viewDashboard',
+  VIEW_ERRORS: 'viewErrors',
   /** The user saves a page's panels as a Kibana dashboard. */
   SAVE_AS_DASHBOARD: 'saveAsDashboard',
   /** The user opens a session's details. */
@@ -71,6 +72,13 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   SELECT_TAB: 'selectTab',
   PLAY_REPLAY: 'playReplay',
   HIDE_REPLAY: 'hideReplay',
+  /** The user copies a session's ID from the sessions list. */
+  COPY_SESSION_ID: 'copySessionId',
+  /** The user collapses or expands the sessions chart. */
+  TOGGLE_SESSIONS_CHART: 'toggleSessionsChart',
+  TOGGLE_SESSION_JOURNEY: 'toggleSessionJourney',
+  /** The user goes back from a zoomed-in sessions chart to the range before. */
+  CLEAR_CHART_ZOOM: 'clearChartZoom',
   /** The user jumps from the session timeline to one of its page visits. */
   SELECT_PAGE_VISIT: 'selectPageVisit',
   /** The user opens or closes a page visit of a session's journey. */
@@ -89,18 +97,25 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   BACK_TO_SESSIONS: 'backToSessions',
   /** The user clears the list's search and filters. */
   CLEAR_FILTERS: 'clearFilters',
+  TOGGLE_AUTO_APPLY: 'toggleAutoApply',
   /** The user closes the filters flyout without applying what they picked. */
   CANCEL_FILTERS: 'cancelFilters',
   /** The user opens the details of a request, an error or folded requests in a page visit. */
   EXPAND_ACTIVITY: 'expandActivity',
   /** The user leaves for the distributed trace of a request. */
   VIEW_TRACE: 'viewTrace',
+  /** The user opens the menu of a row's request traces. */
+  OPEN_TRACE_MENU: 'openTraceMenu',
   /** The user opens the raw events behind a page in Discover. */
   OPEN_IN_DISCOVER: 'openInDiscover',
   /** The user shows or hides the sessions list beside a session. */
   TOGGLE_SESSIONS_LIST: 'toggleSessionsList',
   /** The user turns the comparison with the previous period on or off. */
   TOGGLE_COMPARE: 'toggleCompare',
+  /** The user opens a version of the application to compare it with the versions before it. */
+  OPEN_VERSION_COMPARISON: 'openVersionComparison',
+  /** The user picks what a version is compared with: the version before it, or all before it. */
+  SELECT_VERSION_BASELINE: 'selectVersionBaseline',
   /** The user moves to another page of a list. */
   CHANGE_PAGE: 'changePage',
   /** The user opens the flyout to schedule a report. */
@@ -146,6 +161,10 @@ export const MOBILE_APPLICATION_EBT_ELEMENTS = {
   DEVICE_FILTER: 'mobileDeviceFilter',
   COUNTRY_FILTER: 'mobileCountryFilter',
   RETRY: 'mobileRetry',
+  ALL_FILTERS: 'mobileAllFilters',
+  ALL_FILTERS_APPLY: 'mobileAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'mobileAllFiltersCancel',
+  ALL_FILTERS_RESET: 'mobileAllFiltersReset',
   CLEAR_FILTERS: 'mobileClearFilters',
   COMPARE_TOGGLE: 'mobileCompareToggle',
 } as const;
@@ -155,6 +174,10 @@ export const MOBILE_CRASHES_EBT_ELEMENTS = {
   CRASH_GROUP: 'mobileCrashGroup',
   OPEN_SESSION: 'mobileCrashOpenSession',
   KIND_TOGGLE: 'mobileCrashKindToggle',
+} as const;
+
+export const MOBILE_NETWORK_EBT_ELEMENTS = {
+  RETRY: 'mobileNetworkRetry',
 } as const;
 
 export const APPLICATIONS_LIST_EBT_ELEMENTS = {
@@ -186,6 +209,15 @@ export const APPLICATION_OVERVIEW_EBT_ELEMENTS = {
   ENTRY_PAGE_SESSIONS_LINK: 'overviewEntryPageSessionsLink',
   ENTRY_PAGES_SET_UP_LINK: 'overviewEntryPagesSetUpLink',
   ENTRIES_RETRY: 'overviewEntryPagesRetry',
+  VERSIONS_RETRY: 'overviewVersionsRetry',
+  VERSIONS_DASHBOARD_LINK: 'overviewVersionsDashboardLink',
+  VERSION_COMPARISON_LINK: 'overviewVersionComparisonLink',
+  VERSION_COMPARISON_RETRY: 'overviewVersionComparisonRetry',
+  VERSION_COMPARISON_DASHBOARD_LINK: 'overviewVersionComparisonDashboardLink',
+  VERSION_ERRORS_LINK: 'overviewVersionErrorsLink',
+  VERSION_SESSIONS_LINK: 'overviewVersionSessionsLink',
+  VERSION_ERROR_GROUP_LINK: 'overviewVersionErrorGroupLink',
+  VERSION_BASELINE: 'overviewVersionBaseline',
   DISCOVER_LINK: 'overviewDiscoverLink',
   FRUSTRATION_DASHBOARD_LINK: 'overviewFrustrationDashboardLink',
   BROWSER_FILTER: 'overviewBrowserFilter',
@@ -227,7 +259,12 @@ export const ERRORS_EBT_ELEMENTS = {
   COPY_LINK: 'errorsCopyLink',
   CLEAR_SELECTION: 'errorsClearSelection',
   VIEW_ALL: 'errorsViewAll',
-  CLEAR_KUERY: 'errorsClearKuery',
+  ERROR_TYPE_FILTER: 'errorsTypeFilter',
+  ALL_FILTERS: 'errorsAllFilters',
+  ALL_FILTERS_APPLY: 'errorsAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'errorsAllFiltersCancel',
+  ALL_FILTERS_RESET: 'errorsAllFiltersReset',
+  CLEAR_FILTERS: 'errorsClearFilters',
 } as const;
 
 export const REPORTS_EBT_ELEMENTS = {
@@ -248,9 +285,19 @@ export const REPORTS_EBT_ELEMENTS = {
 
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
+  METHOD_FILTER: 'networkMethodFilter',
+  STATUS_CODE_FILTER: 'networkStatusCodeFilter',
+  DOMAIN_FILTER: 'networkDomainFilter',
+  REQUEST_URL_FILTER: 'networkRequestUrlFilter',
+  ALL_FILTERS: 'networkAllFilters',
+  ALL_FILTERS_APPLY: 'networkAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'networkAllFiltersCancel',
+  ALL_FILTERS_RESET: 'networkAllFiltersReset',
+  CLEAR_FILTERS: 'networkClearFilters',
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',
   TRACE_LINK: 'networkTraceLink',
   TRACE_DISCOVER_LINK: 'networkTraceDiscoverLink',
+  TRACE_MENU: 'networkTraceMenu',
 } as const;
 
 export const SESSIONS_EBT_ELEMENTS = {
@@ -263,6 +310,8 @@ export const SESSIONS_EBT_ELEMENTS = {
   RETRY: 'sessionsRetry',
   SESSION_RETRY: 'sessionRetry',
   SESSION_LINK: 'sessionLink',
+  JOURNEY_TOGGLE: 'sessionJourneyToggle',
+  CLEAR_ISSUES: 'sessionsClearIssueFilters',
   ERRORS_FILTER: 'sessionsErrorsFilter',
   FAILED_REQUESTS_FILTER: 'sessionsFailedRequestsFilter',
   FRUSTRATION_FILTER: 'sessionsFrustrationFilter',
@@ -276,13 +325,22 @@ export const SESSIONS_EBT_ELEMENTS = {
   BROWSER_FILTER: 'sessionsBrowserFilter',
   OS_FILTER: 'sessionsOsFilter',
   COUNTRY_FILTER: 'sessionsCountryFilter',
+  APP_VERSION_FILTER: 'sessionsAppVersionFilter',
   ENTRY_PAGE_FILTER: 'sessionsEntryPageFilter',
+  ALL_FILTERS: 'sessionsAllFilters',
+  ALL_FILTERS_APPLY: 'sessionsAllFiltersApply',
+  ALL_FILTERS_CANCEL: 'sessionsAllFiltersCancel',
+  ALL_FILTERS_RESET: 'sessionsAllFiltersReset',
   CLEAR_FILTERS: 'sessionsClearFilters',
   WATERFALL_PAGE: 'sessionWaterfallPage',
   VISIT_TOGGLE: 'sessionVisitToggle',
   JOURNEY_TOOLBAR: 'sessionJourneyToolbar',
   DOCS_LINK: 'sessionsDocsLink',
   COLUMN_SELECTOR: 'sessionsColumnSelector',
+  CHART_TOGGLE: 'sessionsChartToggle',
+  CHART_RETRY: 'sessionsChartRetry',
+  CLEAR_ZOOM: 'sessionsClearZoom',
+  COPY_SESSION_ID: 'sessionsCopySessionId',
   SESSION_NOT_FOUND_BACK: 'sessionNotFoundBack',
   ACTIVITY_KIND_FILTER: 'sessionActivityKindFilter',
   ACTIVITY_SEARCH: 'sessionActivitySearch',

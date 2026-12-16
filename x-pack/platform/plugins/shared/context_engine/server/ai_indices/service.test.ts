@@ -70,7 +70,7 @@ const createConflictError = () =>
   });
 
 const DEFAULT_SPACE = 'default';
-const AI_INDICES_INDEX = '.contextengine-ai-indices';
+const AI_INDICES_INDEX = '.context-engine-ai-indices';
 
 interface SearchHitInput {
   _id: string;
@@ -1400,13 +1400,37 @@ describe('AiIndexService', () => {
         ).rejects.toBeInstanceOf(AiIndexNotFoundError);
       });
 
-      it('throws AiIndexConflictError when a concurrent write wins (409)', async () => {
+      it('reads again and writes again when a concurrent write wins, and keeps what that write changed', async () => {
+        mockSearchHitsOnce(storedHit(aiIndexDocument));
+        mockSearchHitsOnce(
+          storedHit(
+            { ...aiIndexDocument, automations: [{ type: 'workflow', value: 'wf-1' }] },
+            { seqNo: 8 }
+          )
+        );
+        storageClient.index.mockRejectedValueOnce(createConflictError());
+        storageClient.index.mockResolvedValueOnce({} as never);
+
+        await expect(
+          service.setDreaming('customer_support', DEFAULT_SPACE, dreaming)
+        ).resolves.toEqual(dreaming);
+
+        expect(storageClient.index).toHaveBeenCalledTimes(2);
+        const [retryArgs] = storageClient.index.mock.calls[1];
+        expect(retryArgs.if_seq_no).toBe(8);
+        expect(retryArgs.document).toEqual(
+          expect.objectContaining({ dreaming, automations: [{ type: 'workflow', value: 'wf-1' }] })
+        );
+      });
+
+      it('throws AiIndexConflictError when concurrent writes keep winning, after a bounded number of tries', async () => {
         mockSearchHits(storedHit(aiIndexDocument));
         storageClient.index.mockRejectedValue(createConflictError());
 
         await expect(
           service.setDreaming('customer_support', DEFAULT_SPACE, dreaming)
         ).rejects.toBeInstanceOf(AiIndexConflictError);
+        expect(storageClient.index).toHaveBeenCalledTimes(3);
       });
     });
 
@@ -2482,6 +2506,68 @@ describe('AiIndexService', () => {
           },
         })
       );
+    });
+  });
+
+  describe('legacy migration', () => {
+    it('runs once and gates registry reads', async () => {
+      const migrateLegacy = jest.fn().mockResolvedValue(undefined);
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        migrateLegacy,
+      });
+
+      await service.list(DEFAULT_SPACE);
+      await service.list(DEFAULT_SPACE);
+
+      expect(migrateLegacy).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails reads while migration fails and retries on the next read', async () => {
+      const migrateLegacy = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('boom'))
+        .mockResolvedValue(undefined);
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        migrateLegacy,
+      });
+
+      await expect(service.list(DEFAULT_SPACE)).rejects.toThrow('boom');
+      expect(storageClient.search).not.toHaveBeenCalled();
+
+      await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([]);
+      expect(migrateLegacy).toHaveBeenCalledTimes(2);
+    });
+
+    it('gates spend target reads', async () => {
+      const migrateLegacy = jest.fn().mockRejectedValueOnce(new Error('boom'));
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        migrateLegacy,
+      });
+
+      await expect(service.listSpendTargets(DEFAULT_SPACE)).rejects.toThrow('boom');
+      expect(storageClient.search).not.toHaveBeenCalled();
+    });
+
+    it('retries after a failure that settled before any read', async () => {
+      const migrateLegacy = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('boom'))
+        .mockResolvedValue(undefined);
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        migrateLegacy,
+      });
+      await new Promise(setImmediate);
+
+      await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([]);
+      expect(migrateLegacy).toHaveBeenCalledTimes(2);
     });
   });
 
