@@ -1606,22 +1606,8 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
         ]),
       };
 
-      it('does not ask for the template types while the installers skip them', async () => {
+      it('asks for only the slo template type while the installers skip the alerting rule templates', async () => {
         (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableSloTemplates: false,
-          enableAgentStatusAlerting: false,
-        });
-        const security = makeSecurity(true);
-        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
-
-        await expect(check({ archiveSignals: templateSignals })).resolves.toEqual([]);
-
-        expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
-      });
-
-      it('asks for only the template types whose flag is on', async () => {
-        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableSloTemplates: true,
           enableAgentStatusAlerting: false,
         });
         const security = makeSecurity(true);
@@ -1638,9 +1624,8 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
         });
       });
 
-      it('asks for both template types once both flags are on', async () => {
+      it('asks for both template types once the alerting flag is on', async () => {
         (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableSloTemplates: true,
           enableAgentStatusAlerting: true,
         });
         const security = makeSecurity(true);
@@ -1658,7 +1643,6 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
 
       it('still gates the templates of an earlier install, which an upgrade deletes whatever the flags say', async () => {
         (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableSloTemplates: false,
           enableAgentStatusAlerting: false,
         });
         const security = makeSecurity(true);

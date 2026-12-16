@@ -126,7 +126,6 @@ describe('allowedExperimentalValues', () => {
     'disableAgentlessLegacyAPI',
     'enableAgentlessPoliciesUI',
     'enableEsqlViewInstall',
-    'enableSloTemplates',
     'enableVersionSpecificPolicies',
     'enableIntegrationInactivityAlerting',
     'enableOpAMP',

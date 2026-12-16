@@ -30,7 +30,6 @@ jest.mock('../../..', () => ({
   appContextService: {
     getExperimentalFeatures: jest.fn().mockReturnValue({
       enableAgentStatusAlerting: false,
-      enableSloTemplates: false,
     }),
     getSavedObjects: jest.fn().mockReturnValue({
       getUnsafeInternalClient: jest.fn().mockReturnValue({
