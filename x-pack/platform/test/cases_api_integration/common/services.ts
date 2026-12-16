@@ -5,4 +5,15 @@
  * 2.0.
  */
 
-export { services } from '../../api_integration/services';
+import type { FtrProviderContext } from '@kbn/ftr-common-functional-services';
+import { withInternalOrigin } from '@kbn/ftr-common-functional-services';
+
+import { services as apiIntegrationServices } from '../../api_integration/services';
+
+export const services = {
+  ...apiIntegrationServices,
+  supertest: (context: FtrProviderContext) =>
+    withInternalOrigin(apiIntegrationServices.supertest(context)),
+  supertestWithoutAuth: (context: FtrProviderContext) =>
+    withInternalOrigin(apiIntegrationServices.supertestWithoutAuth(context)),
+};
