@@ -77,8 +77,6 @@ export function useSingleAgentMenuItems({
   const isAgentless = agentPolicy?.supports_agentless === true;
   const isAgentUpdating = isStuckInUpdating(agent);
   const hasFleetAllPrivileges = authz.fleet.allAgents;
-  const agentPrivilegeLevelChangeEnabled =
-    ExperimentalFeaturesService.get().enableAgentPrivilegeLevelChange;
   const agentRollbackEnabled = ExperimentalFeaturesService.get().enableAgentRollback;
 
   const agentHasValidRollback = useMemo(() => {
@@ -376,11 +374,7 @@ export function useSingleAgentMenuItems({
     const securityChildren: MenuItem[] = [];
 
     // Remove root privilege
-    if (
-      authz.fleet.allAgents &&
-      isAgentEligibleForPrivilegeLevelChange(agent, agentPolicy) &&
-      agentPrivilegeLevelChangeEnabled
-    ) {
+    if (authz.fleet.allAgents && isAgentEligibleForPrivilegeLevelChange(agent, agentPolicy)) {
       securityChildren.push({
         id: 'remove-root',
         name: (
@@ -504,7 +498,6 @@ export function useSingleAgentMenuItems({
     agent,
     authz.fleet.allAgents,
     authz.fleet.readAgents,
-    agentPrivilegeLevelChangeEnabled,
     isAgentUpdating,
     agentRollbackEnabled,
     agentHasValidRollback,

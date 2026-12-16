@@ -615,7 +615,6 @@ groups:
           ```yaml
           xpack.fleet.experimentalFeatures:
             useSpaceAwareness: false
-            enableAgentPrivilegeLevelChange: true
           ```
 
       - setting: xpack.fleet.enableManagedLogsAndMetricsDataviews

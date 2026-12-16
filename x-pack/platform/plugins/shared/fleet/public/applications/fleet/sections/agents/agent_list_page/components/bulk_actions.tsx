@@ -80,8 +80,6 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
   const isLicenceAllowingScheduleUpgrade = licenseService.hasAtLeast(LICENSE_FOR_SCHEDULE_UPGRADE);
   const doesLicenseAllowMigration = licenseService.hasAtLeast(LICENSE_FOR_AGENT_MIGRATION);
   const doesLicenseAllowRollback = licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK);
-  const agentPrivilegeLevelChangeEnabled =
-    ExperimentalFeaturesService.get().enableAgentPrivilegeLevelChange;
   const agentRollbackEnabled = ExperimentalFeaturesService.get().enableAgentRollback;
 
   // Bulk actions menu states
@@ -396,26 +394,22 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
         ),
         panelTitle: 'Security and removal',
         children: [
-          ...(agentPrivilegeLevelChangeEnabled
-            ? [
-                {
-                  id: 'remove-root',
-                  name: (
-                    <FormattedMessage
-                      id="xpack.fleet.agentBulkActions.bulkChangeAgentsPrivilegeLevel"
-                      defaultMessage="Remove root privilege for {agentCount, plural, one {# agent} other {# agents}}"
-                      values={{ agentCount }}
-                    />
-                  ),
-                  icon: 'lock' as const,
-                  disabled: !authz.fleet.allAgents,
-                  onClick: () => {
-                    setIsAgentPrivilegeChangeModalOpen(true);
-                  },
-                  'data-test-subj': 'agentBulkActionsBulkChangeAgentsPrivilegeLevel',
-                },
-              ]
-            : []),
+          {
+            id: 'remove-root',
+            name: (
+              <FormattedMessage
+                id="xpack.fleet.agentBulkActions.bulkChangeAgentsPrivilegeLevel"
+                defaultMessage="Remove root privilege for {agentCount, plural, one {# agent} other {# agents}}"
+                values={{ agentCount }}
+              />
+            ),
+            icon: 'lock' as const,
+            disabled: !authz.fleet.allAgents,
+            onClick: () => {
+              setIsAgentPrivilegeChangeModalOpen(true);
+            },
+            'data-test-subj': 'agentBulkActionsBulkChangeAgentsPrivilegeLevel',
+          },
           {
             id: 'unenroll',
             name: (
@@ -462,7 +456,6 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
     agentRollbackEnabled,
     doesLicenseAllowRollback,
     maintainanceItems,
-    agentPrivilegeLevelChangeEnabled,
     isTagAddVisible,
     agents,
     exportMenuItem,

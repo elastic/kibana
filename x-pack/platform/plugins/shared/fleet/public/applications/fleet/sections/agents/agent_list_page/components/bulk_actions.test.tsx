@@ -103,9 +103,7 @@ describe('AgentBulkActions', () => {
   };
 
   beforeAll(() => {
-    mockedExperimentalFeaturesService.get.mockReturnValue({
-      enableAgentPrivilegeLevelChange: true,
-    } as any);
+    mockedExperimentalFeaturesService.get.mockReturnValue({} as any);
     jest.mocked(useAuthz).mockReturnValue({
       fleet: {
         allAgents: true,
@@ -512,27 +510,6 @@ describe('AgentBulkActions', () => {
         }),
         expect.anything()
       );
-    });
-
-    it('should not show the Remove root privilege button when the feature flag is disabled', async () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({
-        enableAgentPrivilegeLevelChange: false,
-      } as any);
-
-      const results = render({
-        ...defaultProps,
-        selectedAgents: [{ id: 'agent1', tags: ['oldTag'] }, { id: 'agent2' }] as Agent[],
-      });
-
-      const bulkActionsButton = results.getByTestId('agentBulkActionsButton');
-      await act(async () => {
-        fireEvent.click(bulkActionsButton);
-      });
-
-      // Security submenu should exist but not have the privilege change option
-      await navigateToSubmenu(results, 'Security and removal');
-
-      expect(results.queryByText(/Remove root privilege/)).not.toBeInTheDocument();
     });
 
     it('should show enabled CSV action if user has generateAgentReports permission', async () => {
