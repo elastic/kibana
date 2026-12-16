@@ -9,7 +9,16 @@
 # Build stage 0 `builder`:
 # Extract Kibana artifact
 ################################################################################
+{{#dockerCrossCompile}}
+# The builder stage only downloads and unpacks files that are copied into the
+# final image, so it runs on the build platform. Running it for the target
+# platform would put every command under emulation when cross compiling.
+FROM --platform=$BUILDPLATFORM {{{baseImageName}}} AS builder
+ARG TARGETARCH
+{{/dockerCrossCompile}}
+{{^dockerCrossCompile}}
 FROM {{{baseImageName}}} AS builder
+{{/dockerCrossCompile}}
 
 {{#ubi}}
 RUN microdnf install -y findutils tar gzip{{#tarZstd}} zstd{{/tarZstd}}
@@ -43,51 +52,26 @@ WORKDIR /usr/share/kibana
 # REF: https://docs.openshift.org/latest/creating_images/guidelines.html
 # The chmod runs in the same layer as the extraction so overlayfs does not
 # copy every file up into a new layer just to change its mode.
-{{#tarZstd}}
 RUN tar \
   --strip-components=1 \
-  -I zstd -xf /tmp/kibana.{{tarExt}} && \
+  {{#tarZstd}}-I zstd -xf{{/tarZstd}}{{^tarZstd}}-zxf{{/tarZstd}} /tmp/kibana.{{tarExt}} && \
   chmod -R g=u /usr/share/kibana
-{{/tarZstd}}
-{{^tarZstd}}
-# TEST ONLY (do not merge): same work as `tar -zxf ... && chmod -R g=u`, split
-# into its three parts so each one is timed on its own.
-RUN set -e; \
-  echo "DIAG arch=$(uname -m) nproc=$(nproc)"; \
-  echo "DIAG tar=$(readlink -f "$(command -v tar)")"; \
-  echo "DIAG gzip=$(readlink -f "$(command -v gzip)")"; \
-  (tar --version 2>&1 || true) | head -n 1 | sed 's/^/DIAG tar-version: /'; \
-  (gzip --version 2>&1 || true) | head -n 1 | sed 's/^/DIAG gzip-version: /'; \
-  ls -l /tmp/kibana.{{tarExt}} | sed 's/^/DIAG tarball: /'; \
-  s=$(date +%s); gzip -dc /tmp/kibana.{{tarExt}} > /tmp/kibana.tar; \
-  echo "DIAG gzip-decompress seconds=$(( $(date +%s) - s ))"; \
-  s=$(date +%s); tar --strip-components=1 -xf /tmp/kibana.tar; \
-  echo "DIAG tar-extract-uncompressed seconds=$(( $(date +%s) - s ))"; \
-  rm /tmp/kibana.tar; \
-  s=$(date +%s); chmod -R g=u /usr/share/kibana; \
-  echo "DIAG chmod seconds=$(( $(date +%s) - s ))"
-{{#wolfi}}
-# TEST ONLY (do not merge): time GNU gzip on the same tarball. Never fails the build.
-RUN ( apk --no-cache add gzip && \
-      echo "DIAG gnu-gzip=$(readlink -f "$(command -v gzip)")" && \
-      ( (gzip --version 2>&1 || true) | head -n 1 | sed 's/^/DIAG gnu-gzip-version: /' ) && \
-      s=$(date +%s) && gzip -dc /tmp/kibana.{{tarExt}} > /tmp/kibana.tar && \
-      echo "DIAG gnu-gzip-decompress seconds=$(( $(date +%s) - s ))" ) || \
-    echo "DIAG gnu-gzip test failed"; \
-    rm -f /tmp/kibana.tar
-{{/wolfi}}
-{{/tarZstd}}
 
 # Add an init process, check the checksum to make sure it's a match
 RUN set -e ; \
     TINI_BIN="" ; \
+{{#dockerCrossCompile}}
+    arch="${TARGETARCH}"; \
+{{/dockerCrossCompile}}
+{{^dockerCrossCompile}}
     {{#wolfi}}arch="$(apk --print-arch)"{{/wolfi}}{{#ubi}}arch="$(rpm --query --queryformat='%{ARCH}' rpm)"{{/ubi}}; \
+{{/dockerCrossCompile}}
     case "$arch" in \
-        aarch64) \
+        aarch64|arm64) \
             TINI_BIN='tini-arm64' ; \
             TINI_CHECKSUM='07952557df20bfd2a95f9bef198b445e006171969499a1d361bd9e6f8e5e0e81' ; \
             ;; \
-        x86_64) \
+        x86_64|amd64) \
             TINI_BIN='tini-amd64' ; \
             TINI_CHECKSUM='93dcc18adc78c65a028a84799ecf8ad40c936fdfc5f2a57b1acda5a8117fa82c' ; \
             ;; \
@@ -146,6 +130,8 @@ RUN for iter in 1 2 3 4 5; do \
 # Bring in Kibana from the initial stage.
 COPY --from=builder --chown=1000:0 /usr/share/kibana /usr/share/kibana
 COPY --from=builder --chown=0:0 /bin/tini /bin/tini
+# TEST ONLY (do not merge): print the architecture of this stage and of the tini binary (ELF e_machine: b7 00 = aarch64, 3e 00 = x86_64).
+RUN echo "DIAG final-stage arch=$(uname -m) tini-e_machine=$(od -An -tx1 -j18 -N2 /bin/tini || true)"; /bin/tini --version | sed 's/^/DIAG tini-version: /'
 {{#cloud}}
 COPY --from=builder --chown=0:0 /opt /opt
 {{/cloud}}
