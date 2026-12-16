@@ -194,6 +194,14 @@ export function isAgentInWatchingState(agent: Agent) {
   return agent.upgrade_details?.state === 'UPG_WATCHING';
 }
 
+/**
+ * Elastic Agent accepts a rollback while its upgrade watcher is running,
+ * so an agent in UPG_WATCHING does not block a rollback.
+ */
+export function isAgentUpgradeBlockingRollback(agent: Agent) {
+  return isAgentUpgrading(agent) && !isAgentInWatchingState(agent);
+}
+
 export function isAgentUpgrading(agent: Agent) {
   if (agent.upgrade_details) {
     return !['UPG_FAILED', 'UPG_ROLLBACK'].includes(agent.upgrade_details.state);

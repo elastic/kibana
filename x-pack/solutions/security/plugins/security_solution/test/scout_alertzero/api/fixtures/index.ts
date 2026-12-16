@@ -43,6 +43,7 @@ export {
 export { type SupplyWorkflowKey } from './supply_workflow_ids';
 export { findStepOutput, runWorkflow, waitForExecution } from './workflow_runs';
 export {
+  ACKNOWLEDGED_TAG,
   APPLIED_TAG,
   cleanUpReviewCase,
   createWorkerServiceAccount,
@@ -64,16 +65,20 @@ export {
   readRule,
   readRuleExceptionItems,
   RISK_SCORE_PROPOSAL,
+  runReviewCase,
   runScriptedReviewCase,
   SEEDED_EVENT_COUNT,
   seedRuleWithFalsePositives,
   setRuleTuningWorker,
   startReviewHarness,
+  STEP_TIMEOUT_MS,
   TEST_TIMEOUT_MS,
   TP_EVENT_COUNT,
   waitForAlertTag,
   type BacktestOutcome,
   type ReviewCaseFixtures,
+  type ReviewCaseResult,
+  type ReviewScenario,
   type RuleState,
   type SeededRule,
 } from './rule_tuning';

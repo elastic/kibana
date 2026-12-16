@@ -17,7 +17,7 @@ export interface CloudSamlSessionParams {
   email: string;
   password: string;
   log: ToolingLog;
-  /** Disk cache for the Cloud session, the session is not reused when it is not set. */
+  /** Disk cache for the Cloud session token, every call logs in again when it is not set. */
   sessionCache?: CloudSessionCache;
   cloudLoginRetryBudgetMs?: number;
 }

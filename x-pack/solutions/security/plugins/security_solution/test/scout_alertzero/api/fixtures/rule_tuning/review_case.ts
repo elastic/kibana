@@ -69,6 +69,8 @@ export interface ReviewCaseInput {
   /** The query of the seeded rule. */
   query: string;
   scenario: ReviewScenario;
+  /** Budget of each decision, which waits for the proposal to exist. Defaults to a step. */
+  decisionTimeoutMs?: number;
   /** Points the space at a model, and returns what stops it. */
   setUpModel: (space: {
     apiClient: ApiClientFixture;
@@ -120,6 +122,7 @@ export const runReviewCase = async (
     adminHeaders,
     query,
     scenario,
+    decisionTimeoutMs,
     setUpModel,
     onPoll,
     beforeDecision,
@@ -159,6 +162,7 @@ export const runReviewCase = async (
       decisionHeaders,
       decisions: scenario.decisions,
       stepTimeoutMs: STEP_TIMEOUT_MS,
+      decisionTimeoutMs,
       onPoll,
       beforeDecision,
       onExecutionId: (executionId) => executionIds.push(executionId),

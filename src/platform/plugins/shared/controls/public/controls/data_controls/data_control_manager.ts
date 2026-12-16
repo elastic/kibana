@@ -271,7 +271,9 @@ export const initializeDataControlManager = async <EditorState extends object = 
 
       dataControlStateManager.api.setDataViewId(dataViewId);
       const result = await getESQLSingleColumnValues({
-        query,
+        // Only the column is needed, and with `LIMIT 0` the query returns it without reading any data.
+        // It goes on a line of its own, as the query may end with a line comment.
+        query: `${query}\n| LIMIT 0`,
         search: dataService.search.search,
         esqlVariables,
         timeRange: dataService.query.timefilter.timefilter.getTime(),

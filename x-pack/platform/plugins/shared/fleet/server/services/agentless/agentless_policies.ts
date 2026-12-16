@@ -155,7 +155,6 @@ export const packagePolicyToAgentlessPolicy = (packagePolicy: PackagePolicy): Ag
     throw new Error(`Agentless policy ${packagePolicy.id} is missing a package reference`);
   }
 
-  const supportsAgentless = true;
   return {
     id: packagePolicy.id,
     name: packagePolicy.name,
@@ -166,7 +165,10 @@ export const packagePolicyToAgentlessPolicy = (packagePolicy: PackagePolicy): Ag
       title: packagePolicy.package.title,
       version: packagePolicy.package.version,
     },
-    inputs: formatInputs(packagePolicy.inputs, supportsAgentless) ?? {},
+    // Return the stored input state as is: deployment modes are validated against the package
+    // manifest on write, and re-checking here without the manifest would fall back to the
+    // agentless input blocklist and report allowed inputs (e.g. aws-s3) as disabled.
+    inputs: formatInputs(packagePolicy.inputs) ?? {},
     vars: formatVars(packagePolicy.vars),
     var_group_selections: packagePolicy.var_group_selections,
     additional_datastreams_permissions: packagePolicy.additional_datastreams_permissions,
