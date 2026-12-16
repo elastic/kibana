@@ -18,8 +18,6 @@ import {
   EuiListGroupItem,
   EuiButton,
   useEuiTheme,
-  euiYScroll,
-  mathWithUnits,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -45,23 +43,20 @@ import {
 } from '../shared/nav_link';
 const getCollapsibleNavStyles = (euiThemeContext: UseEuiTheme) => {
   const { euiTheme } = euiThemeContext;
-  const solutionsMinHeight = mathWithUnits(euiTheme.size.base, (x) => x * 10);
-  const _euiYScroll = euiYScroll(euiThemeContext);
 
   return {
-    // Always allow the nav to scroll when its content is taller than the viewport (e.g. 400% zoom)
-    navCss: css({
+    // Scroll inside the flyout so its outside close button stays visible.
+    navContent: css({
+      display: 'flex',
+      flexDirection: 'column',
+      flex: '1 1 auto',
+      minBlockSize: 0,
       overflowY: 'auto',
     }),
     navListGroupCss: css({
       gap: euiTheme.size.xs,
     }),
-    navRecentsListGroupCss: [
-      css({ maxHeight: `calc(${euiTheme.size.base} * 10)`, marginRight: `-${euiTheme.size.s}` }),
-      _euiYScroll,
-    ],
-    // Fills the remaining height and scrolls on its own, but never collapses below a usable size
-    navSolutions: [_euiYScroll, css({ minBlockSize: solutionsMinHeight })],
+    navSolutions: css({ flex: '1 0 auto' }),
     navSolutionGroupButton: css({ display: 'block', '&:hover': { textDecoration: 'none' } }),
     navSolutionGroupLink: css({ display: 'block', '&:hover': { textDecoration: 'underline' } }),
   };
@@ -189,202 +184,197 @@ export function CollapsibleNav({
       button={button}
       ownFocus={false}
       size={248}
-      css={styles.navCss}
     >
-      {customNavLink && (
-        <>
-          <EuiFlexItem grow={false} style={{ flexShrink: 0 }}>
-            <EuiCollapsibleNavGroup
-              background="dark"
-              className="eui-yScroll"
-              style={{ maxHeight: '40vh' }}
-            >
-              <EuiThemeProvider colorMode="dark">
-                <EuiListGroup
-                  listItems={[
-                    createEuiListItem({
-                      link: customNavLink as ChromeNavLink,
-                      basePath,
-                      navigateToUrl,
-                      dataTestSubj: 'collapsibleNavCustomNavLink',
-                      onClick: closeNav,
-                      externalLink: true,
-                    }),
-                  ]}
-                  maxWidth="none"
-                  css={styles.navListGroupCss}
-                />
-              </EuiThemeProvider>
-            </EuiCollapsibleNavGroup>
-          </EuiFlexItem>
+      <div css={styles.navContent}>
+        {customNavLink && (
+          <>
+            <EuiFlexItem grow={false} style={{ flexShrink: 0 }}>
+              <EuiCollapsibleNavGroup background="dark">
+                <EuiThemeProvider colorMode="dark">
+                  <EuiListGroup
+                    listItems={[
+                      createEuiListItem({
+                        link: customNavLink as ChromeNavLink,
+                        basePath,
+                        navigateToUrl,
+                        dataTestSubj: 'collapsibleNavCustomNavLink',
+                        onClick: closeNav,
+                        externalLink: true,
+                      }),
+                    ]}
+                    maxWidth="none"
+                    css={styles.navListGroupCss}
+                  />
+                </EuiThemeProvider>
+              </EuiCollapsibleNavGroup>
+            </EuiFlexItem>
 
-          <EuiHorizontalRule margin="none" />
-        </>
-      )}
+            <EuiHorizontalRule margin="none" />
+          </>
+        )}
 
-      {/* Pinned items */}
-      <EuiFlexItem grow={false} style={{ flexShrink: 0 }}>
-        <EuiCollapsibleNavGroup
-          background="light"
-          className="eui-yScroll"
-          style={{ maxHeight: '40vh' }}
-        >
-          <EuiListGroup
-            aria-label={i18n.translate('core.ui.primaryNav.pinnedLinksAriaLabel', {
-              defaultMessage: 'Pinned links',
-            })}
-            listItems={[
-              {
-                label: 'Home',
-                iconType: 'home',
-                href: homeHref,
-                'data-test-subj': 'homeLink',
-                isActive: appId === 'home',
-                onClick: (event) => {
-                  if (isModifiedOrPrevented(event)) {
-                    return;
-                  }
+        {/* Pinned items */}
+        <EuiFlexItem grow={false} style={{ flexShrink: 0 }}>
+          <EuiCollapsibleNavGroup background="light">
+            <EuiListGroup
+              aria-label={i18n.translate('core.ui.primaryNav.pinnedLinksAriaLabel', {
+                defaultMessage: 'Pinned links',
+              })}
+              listItems={[
+                {
+                  label: 'Home',
+                  iconType: 'home',
+                  href: homeHref,
+                  'data-test-subj': 'homeLink',
+                  isActive: appId === 'home',
+                  onClick: (event) => {
+                    if (isModifiedOrPrevented(event)) {
+                      return;
+                    }
 
-                  event.preventDefault();
-                  closeNav();
-                  navigateToUrl(homeHref);
-                },
-              },
-            ]}
-            maxWidth="none"
-            color="text"
-            css={styles.navListGroupCss}
-          />
-        </EuiCollapsibleNavGroup>
-      </EuiFlexItem>
-
-      {/* Recently viewed */}
-      {recentlyAccessed.length > 0 && (
-        <EuiCollapsibleNavGroup
-          key="recentlyViewed"
-          background="light"
-          title={i18n.translate('core.ui.recentlyViewed', { defaultMessage: 'Recently viewed' })}
-          isCollapsible={true}
-          initialIsOpen={getIsCategoryOpen('recentlyViewed', storage)}
-          onToggle={(isCategoryOpen) =>
-            setIsCategoryOpen('recentlyViewed', isCategoryOpen, storage)
-          }
-          data-test-subj="collapsibleNavGroup-recentlyViewed"
-        >
-          <EuiListGroup
-            aria-label={i18n.translate('core.ui.recentlyViewedAriaLabel', {
-              defaultMessage: 'Recently viewed links',
-            })}
-            listItems={recentlyAccessed.map((link) => {
-              // TODO #64541
-              // Can remove icon from recent links completely
-              const { iconType, onClick, ...hydratedLink } = createRecentNavLink(
-                link,
-                allowedLinks,
-                basePath,
-                navigateToUrl
-              );
-
-              return {
-                ...hydratedLink,
-                'data-test-subj': 'collapsibleNavAppLink--recent',
-                onClick: (event) => {
-                  if (!isModifiedOrPrevented(event)) {
+                    event.preventDefault();
                     closeNav();
-                    onClick(event);
-                  }
+                    navigateToUrl(homeHref);
+                  },
                 },
-              };
-            })}
-            maxWidth="none"
-            color="subdued"
-            css={[styles.navListGroupCss, styles.navRecentsListGroupCss]}
-          />
-        </EuiCollapsibleNavGroup>
-      )}
-
-      <EuiHorizontalRule margin="none" />
-
-      <EuiFlexItem css={styles.navSolutions}>
-        {/* Kibana, Observability, Security, and Management sections */}
-        {orderedCategories.map((categoryName) => {
-          const category = categoryDictionary[categoryName]!;
-          const overviewLink = overviewLinks.find((link) => link.category === category);
-
-          return (
-            <EuiCollapsibleNavGroup
-              key={category.id}
-              iconType={category.euiIconType}
-              iconSize="m"
-              buttonElement={overviewLink ? 'div' : 'button'}
-              css={styles.navSolutionGroupButton}
-              title={
-                overviewLink ? (
-                  <a
-                    className="eui-textInheritColor"
-                    css={styles.navSolutionGroupLink}
-                    {...createOverviewLink({
-                      link: overviewLink,
-                      navigateToUrl,
-                      onClick: closeNav,
-                    })}
-                  >
-                    {category.label}
-                  </a>
-                ) : (
-                  category.label
-                )
-              }
-              isCollapsible={true}
-              initialIsOpen={getIsCategoryOpen(category.id, storage)}
-              onToggle={(isCategoryOpen) => setIsCategoryOpen(category.id, isCategoryOpen, storage)}
-              data-test-subj={`collapsibleNavGroup-${category.id}`}
-            >
-              <EuiListGroup
-                aria-label={i18n.translate('core.ui.primaryNavSection.screenReaderLabel', {
-                  defaultMessage: 'Primary navigation links, {category}',
-                  values: { category: category.label },
-                })}
-                listItems={allCategorizedLinks[categoryName].map((link) => readyForEUI(link))}
-                maxWidth="none"
-                color="subdued"
-                css={styles.navListGroupCss}
-              />
-            </EuiCollapsibleNavGroup>
-          );
-        })}
-
-        {/* Things with no category (largely for custom plugins) */}
-        {unknowns.map((link, i) => (
-          <EuiCollapsibleNavGroup data-test-subj={`collapsibleNavGroup-noCategory`} key={i}>
-            <EuiListGroup css={styles.navListGroupCss}>
-              <EuiListGroupItem color="text" {...readyForEUI(link, true)} />
-            </EuiListGroup>
-          </EuiCollapsibleNavGroup>
-        ))}
-      </EuiFlexItem>
-      {integrationsLink && (
-        <EuiFlexItem grow={false}>
-          {/* Span fakes the nav group into not being the first item and therefore adding a top border */}
-          <span />
-          <EuiCollapsibleNavGroup>
-            <EuiButton
-              {...createEuiButtonItem({
-                link: integrationsLink,
-                navigateToUrl,
-                onClick: closeNav,
-              })}
-              fill
-              fullWidth
-              iconType="plusCircle"
-            >
-              {i18n.translate('core.ui.primaryNav.addData', {
-                defaultMessage: 'Add integrations',
-              })}
-            </EuiButton>
+              ]}
+              maxWidth="none"
+              color="text"
+              css={styles.navListGroupCss}
+            />
           </EuiCollapsibleNavGroup>
         </EuiFlexItem>
-      )}
+
+        {/* Recently viewed */}
+        {recentlyAccessed.length > 0 && (
+          <EuiCollapsibleNavGroup
+            key="recentlyViewed"
+            background="light"
+            title={i18n.translate('core.ui.recentlyViewed', { defaultMessage: 'Recently viewed' })}
+            isCollapsible={true}
+            initialIsOpen={getIsCategoryOpen('recentlyViewed', storage)}
+            onToggle={(isCategoryOpen) =>
+              setIsCategoryOpen('recentlyViewed', isCategoryOpen, storage)
+            }
+            data-test-subj="collapsibleNavGroup-recentlyViewed"
+          >
+            <EuiListGroup
+              aria-label={i18n.translate('core.ui.recentlyViewedAriaLabel', {
+                defaultMessage: 'Recently viewed links',
+              })}
+              listItems={recentlyAccessed.map((link) => {
+                // TODO #64541
+                // Can remove icon from recent links completely
+                const { iconType, onClick, ...hydratedLink } = createRecentNavLink(
+                  link,
+                  allowedLinks,
+                  basePath,
+                  navigateToUrl
+                );
+
+                return {
+                  ...hydratedLink,
+                  'data-test-subj': 'collapsibleNavAppLink--recent',
+                  onClick: (event) => {
+                    if (!isModifiedOrPrevented(event)) {
+                      closeNav();
+                      onClick(event);
+                    }
+                  },
+                };
+              })}
+              maxWidth="none"
+              color="subdued"
+              css={styles.navListGroupCss}
+            />
+          </EuiCollapsibleNavGroup>
+        )}
+
+        <EuiHorizontalRule margin="none" />
+
+        <EuiFlexItem css={styles.navSolutions}>
+          {/* Kibana, Observability, Security, and Management sections */}
+          {orderedCategories.map((categoryName) => {
+            const category = categoryDictionary[categoryName]!;
+            const overviewLink = overviewLinks.find((link) => link.category === category);
+
+            return (
+              <EuiCollapsibleNavGroup
+                key={category.id}
+                iconType={category.euiIconType}
+                iconSize="m"
+                buttonElement={overviewLink ? 'div' : 'button'}
+                css={styles.navSolutionGroupButton}
+                title={
+                  overviewLink ? (
+                    <a
+                      className="eui-textInheritColor"
+                      css={styles.navSolutionGroupLink}
+                      {...createOverviewLink({
+                        link: overviewLink,
+                        navigateToUrl,
+                        onClick: closeNav,
+                      })}
+                    >
+                      {category.label}
+                    </a>
+                  ) : (
+                    category.label
+                  )
+                }
+                isCollapsible={true}
+                initialIsOpen={getIsCategoryOpen(category.id, storage)}
+                onToggle={(isCategoryOpen) =>
+                  setIsCategoryOpen(category.id, isCategoryOpen, storage)
+                }
+                data-test-subj={`collapsibleNavGroup-${category.id}`}
+              >
+                <EuiListGroup
+                  aria-label={i18n.translate('core.ui.primaryNavSection.screenReaderLabel', {
+                    defaultMessage: 'Primary navigation links, {category}',
+                    values: { category: category.label },
+                  })}
+                  listItems={allCategorizedLinks[categoryName].map((link) => readyForEUI(link))}
+                  maxWidth="none"
+                  color="subdued"
+                  css={styles.navListGroupCss}
+                />
+              </EuiCollapsibleNavGroup>
+            );
+          })}
+
+          {/* Things with no category (largely for custom plugins) */}
+          {unknowns.map((link, i) => (
+            <EuiCollapsibleNavGroup data-test-subj={`collapsibleNavGroup-noCategory`} key={i}>
+              <EuiListGroup css={styles.navListGroupCss}>
+                <EuiListGroupItem color="text" {...readyForEUI(link, true)} />
+              </EuiListGroup>
+            </EuiCollapsibleNavGroup>
+          ))}
+        </EuiFlexItem>
+        {integrationsLink && (
+          <EuiFlexItem grow={false}>
+            {/* Span fakes the nav group into not being the first item and therefore adding a top border */}
+            <span />
+            <EuiCollapsibleNavGroup>
+              <EuiButton
+                {...createEuiButtonItem({
+                  link: integrationsLink,
+                  navigateToUrl,
+                  onClick: closeNav,
+                })}
+                fill
+                fullWidth
+                iconType="plusCircle"
+              >
+                {i18n.translate('core.ui.primaryNav.addData', {
+                  defaultMessage: 'Add integrations',
+                })}
+              </EuiButton>
+            </EuiCollapsibleNavGroup>
+          </EuiFlexItem>
+        )}
+      </div>
     </EuiCollapsibleNav>
   );
 }
