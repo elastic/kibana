@@ -172,12 +172,13 @@ const formatSet = (values: number[], index: number): string =>
 
 const unique = (values: number[]): number[] => [...new Set(values)].sort((a, b) => a - b);
 
-// Keyed by the canonical zone name only. Intl accepts any casing of a zone, so caching the raw
-// string would let one zone fill the cache with spellings.
+// Keyed case-insensitively: Intl accepts any casing of a zone name, so caching the raw string would
+// let one zone fill the cache with spellings. The valid names are a fixed set, which bounds it.
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
 const getFormatter = (timezone: string): Intl.DateTimeFormat => {
-  const cached = formatters.get(timezone);
+  const key = timezone.toLowerCase();
+  const cached = formatters.get(key);
   if (cached) {
     return cached;
   }
@@ -191,12 +192,7 @@ const getFormatter = (timezone: string): Intl.DateTimeFormat => {
     minute: 'numeric',
     second: 'numeric',
   });
-  const canonical = formatter.resolvedOptions().timeZone;
-  const existing = formatters.get(canonical);
-  if (existing) {
-    return existing;
-  }
-  formatters.set(canonical, formatter);
+  formatters.set(key, formatter);
   return formatter;
 };
 

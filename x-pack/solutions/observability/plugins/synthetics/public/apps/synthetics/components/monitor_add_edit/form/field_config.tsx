@@ -794,12 +794,15 @@ export const FIELD = (readOnly?: boolean): FieldMap => ({
     validation: ([schedule]) => ({
       validate: {
         validTimeout: (value) => {
+          const { number, cron } = schedule as MonitorFields[ConfigKey.SCHEDULE];
           switch (true) {
             case value < 0:
               return i18n.translate('xpack.synthetics.monitorConfig.timeout.greaterThan0Error', {
                 defaultMessage: 'Timeout must be greater than or equal to 0.',
               });
-            case value > parseFloat((schedule as MonitorFields[ConfigKey.SCHEDULE]).number) * 60:
+            // With a cron schedule the frequency field is hidden and only a fallback, its value is
+            // not how often the monitor runs.
+            case typeof cron !== 'string' && value > parseFloat(number) * 60:
               return i18n.translate('xpack.synthetics.monitorConfig.timeout.scheduleError', {
                 defaultMessage: 'Timeout must be less than the monitor frequency.',
               });

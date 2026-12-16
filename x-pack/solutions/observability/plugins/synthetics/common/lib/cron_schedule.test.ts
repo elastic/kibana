@@ -225,6 +225,20 @@ describe('cron_schedule', () => {
     });
   });
 
+  describe('time zone formatter cache', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    // V8 resolves Asia/Kolkata to Asia/Calcutta, so the cache must not depend on the resolved name.
+    it('builds one formatter for a zone whatever its spelling', () => {
+      const constructor = jest.spyOn(Intl, 'DateTimeFormat');
+      getNextCronRuns({ cron: '* * * * *', timezone: 'Asia/Kathmandu' }, WINTER, 30);
+      getNextCronRuns({ cron: '* * * * *', timezone: 'asia/KATHMANDU' }, WINTER, 30);
+      expect(constructor).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('normalizeCron', () => {
     it('collapses whitespace', () => {
       expect(normalizeCron('  0   9 * *\t1-5 ')).toBe('0 9 * * 1-5');
