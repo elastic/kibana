@@ -187,6 +187,28 @@ describe('buildAlertRuleData schema and ES|QL validation', () => {
     expect(query).toContain('page_loads = ROUND(SUM(loads / session_rate))');
   });
 
+  it.each([
+    ['lcp', /event_name == "browser\.web_vital" AND .*?== "lcp"/],
+    ['inp', /event_name == "browser\.web_vital" AND .*?== "inp"/],
+    ['cls', /event_name == "browser\.web_vital" AND .*?== "cls"/],
+    ['js_error_rate', /event_name == "exception" OR event_name == "browser\.navigation_timing"/],
+  ] as const)(
+    'dates %s releases from the events it measures and ignores versions below the floor',
+    (metric, measured) => {
+      const query = getBreachEsqlQuery(
+        buildAlertRuleData({ templateId: 'release_regression', serviceName: 'shop', metric }).query
+      );
+      // The 31 day branch aggregates the measured events only, not every log and span.
+      const firstSighting = new RegExp(
+        `\\(WHERE ${measured.source}\\s*\\| STATS first_seen = MIN\\(@timestamp\\), seen = COUNT\\(\\*\\) BY application, environment, app_version\\)`
+      );
+      expect(query).toMatch(firstSighting);
+      // A version with fewer events than the floor is not a release, whether newest or predecessor.
+      expect(query).toContain('sightings = MAX(seen)');
+      expect(query).toMatch(/\| WHERE sightings >= 50 \| EVAL version_key/);
+    }
+  );
+
   describe.each(groupableTemplates)('template %s', (templateId) => {
     it.each(GROUPING_COMBINATIONS)(
       'produces a valid CreateRuleData and ES|QL for grouping %j',

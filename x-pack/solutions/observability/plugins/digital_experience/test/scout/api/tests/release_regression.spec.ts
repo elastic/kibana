@@ -36,7 +36,7 @@ apiTest.describe(
     });
 
     apiTest(
-      'follows rollouts without skipping canaries or confusing cached versions with new ones',
+      'follows rollouts without being derailed by stray builds or confusing cached versions with new ones',
       async ({ esClient }) => {
         const now = Date.now();
         const rule = buildAlertRuleData({
@@ -93,8 +93,8 @@ apiTest.describe(
         };
 
         await ingest(
-          ...release('cached', 48, 1, 500),
-          ...release('cached', 1, 50, 500),
+          ...release('cached', 48, 1, 2000),
+          ...release('cached', 1, 50, 2000),
           ...release('v9', 5, 50, 2000),
           ...release('v10', 5, 49, 2400),
           ...release('v9', 5, 50, 0, 'zero-baseline'),
@@ -116,12 +116,13 @@ apiTest.describe(
         expect(await run()).toStrictEqual([breach]);
         expect(await run(undefined, now + 24 * hour)).toStrictEqual([]);
 
+        // A stray build with a single session is not a release: the real pair keeps being evaluated.
         await ingest(...release('canary:11|beta', 1, 1, 3600));
-        expect(await run()).toStrictEqual([]);
+        expect(await run()).toStrictEqual([breach]);
         const presence = await run(rule.query.base);
         expect(presence.find((row) => row.current_version === 'v10')).toMatchObject({
           previous_version: 'v9',
-          value: null,
+          value: 0.2,
         });
         expect(presence.some(({ current_version: version }) => version === 'canary:11|beta')).toBe(
           false
@@ -131,6 +132,34 @@ apiTest.describe(
           expect.objectContaining({
             previous_version: 'v10',
             current_version: 'canary:11|beta',
+            value: 0.5,
+          }),
+        ]);
+
+        // A stray build after a rollout, and one between two releases, are skipped in both roles.
+        await ingest(
+          ...release('1.0', 8, 60, 2000, 'stray'),
+          ...release('2.0', 3, 60, 2800, 'stray'),
+          ...release('2.0.0-local', 1, 1, 9000, 'stray'),
+          ...release('a', 40, 1, 2000, 'stray-gap'),
+          ...release('a', 10, 60, 2000, 'stray-gap'),
+          ...release('b-local', 20, 1, 9000, 'stray-gap'),
+          ...release('c', 4, 60, 3000, 'stray-gap')
+        );
+        const strays = (await run())
+          .filter(({ environment }) => String(environment).startsWith('stray'))
+          .sort((a, b) => String(a.environment).localeCompare(String(b.environment)));
+        expect(strays).toStrictEqual([
+          expect.objectContaining({
+            environment: 'stray',
+            previous_version: '1.0',
+            current_version: '2.0',
+            value: 0.4,
+          }),
+          expect.objectContaining({
+            environment: 'stray-gap',
+            previous_version: 'a',
+            current_version: 'c',
             value: 0.5,
           }),
         ]);

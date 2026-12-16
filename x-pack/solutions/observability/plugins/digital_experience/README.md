@@ -114,12 +114,27 @@ It checks each environment independently, even when all environments are selecte
 Overview filters don't apply. A regression rule doesn't replace a fixed-threshold recommendation.
 
 Every 15 minutes, the rule orders `service.version` values by first sighting in 31 days of
-local EDOT logs and traces. The newest version must have appeared within the last 24 hours.
-It compares that day's measurements with the immediate predecessor's over the same 24 hours.
+local EDOT logs and traces. It dates a version from the first event of the kind it measures
+(a web vital for LCP, INP and CLS; an exception or a page load for JavaScript errors).
+A version counts as a release once it has at least 50 such events, so a preview deploy or a
+local build pointing at the collector is never the newest release, nor the predecessor of one.
+The newest release must have appeared within the last 24 hours. While a newer version is still
+below that floor, the previous release stays the newest.
+The rule compares that day's measurements with the immediate predecessor's over the same 24 hours.
 Both versions need at least 50 recorded sessions that reported the measurement, and a nonzero
 baseline. The floor counts recorded sessions, not the sessions they stand for under sampling,
 so an application that records 10% of its sessions needs about ten times the traffic to
-qualify. A low-volume canary never causes an older pair to be evaluated instead.
+qualify.
+
+Limits to know before relying on the rule:
+
+- **Staged rollouts.** The 24-hour window starts at a release's first sighting. A release whose
+  traffic arrives more than 24 hours after its first session is never evaluated.
+- **Fixed floor.** The 50-session floor is not an input. To lower it for a low-traffic or heavily
+  sampled application, edit the two `50` literals in the ES|QL form, knowing that smaller samples
+  make the alert noisier.
+- **Query cost.** Each metric is its own rule, and each one rescans the 31 days of first sightings
+  every 15 minutes. Start with the metrics you act on, for example LCP and JavaScript errors.
 
 The default threshold is a **20% relative increase**, inclusive. For example, p75 LCP rising
 from 2,000 ms to 2,400 ms qualifies. The reason names both versions and values and links to
