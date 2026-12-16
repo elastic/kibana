@@ -36,6 +36,7 @@ export {
 
 export {
   useAssignInvestigation,
+  useRetryInvestigation,
   useSetInvestigationStatus,
   useInvestigationClosePreview,
 } from './investigations/hooks/use_investigations_api';

@@ -11,11 +11,13 @@ import type { CoreStart } from '@kbn/core/public';
 import {
   AGENTIC_INVESTIGATIONS_API_VERSION,
   INVESTIGATION_ASSIGN_URL,
+  INVESTIGATION_RETRY_URL,
   INVESTIGATION_STATUS_URL,
   INVESTIGATION_SEVERITY_URL,
   INVESTIGATION_CLOSE_PREVIEW_URL,
 } from '../../../common';
 import type {
+  RetryInvestigationResponse,
   SetInvestigationSeverityRequest,
   SetInvestigationSeverityResponse,
   SetInvestigationStatusRequest,
@@ -88,6 +90,23 @@ export const useSetInvestigationStatus = () => {
           version: AGENTIC_INVESTIGATIONS_API_VERSION,
           body: JSON.stringify(body),
         }
+      ),
+  });
+};
+
+/** Runs a failed or incomplete investigation again. */
+export const useRetryInvestigation = () => {
+  const { services } = useKibana<CoreStart>();
+
+  return useMutation({
+    mutationFn: ({
+      investigationId,
+    }: {
+      investigationId: string;
+    }): Promise<RetryInvestigationResponse> =>
+      services.http.post<RetryInvestigationResponse>(
+        INVESTIGATION_RETRY_URL.replace('{id}', encodeURIComponent(investigationId)),
+        { version: AGENTIC_INVESTIGATIONS_API_VERSION }
       ),
   });
 };

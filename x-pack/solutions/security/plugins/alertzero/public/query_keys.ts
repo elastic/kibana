@@ -6,6 +6,7 @@
  */
 
 import { queryKeys as platformQueryKeys } from '@kbn/proposals-plugin/public';
+import type { QueueFilters, QueueState } from './pages/investigations/queue_state';
 
 /** Absent without a filter, so an unfiltered key stays the prefix of every filtered one. */
 const entitySegment = (entity?: string | null) => (entity ? [entity] : []);
@@ -84,6 +85,25 @@ export const queryKeys = {
   skills: {
     all: ['alertzero', 'skills'] as const,
     list: () => [...queryKeys.skills.all, 'list'] as const,
+  },
+  /**
+   * The investigations work queue. Under the Agentic Investigations plugin's own investigations
+   * root (`investigationQueryKeys.all`, which it does not export), so its invalidations after a
+   * change made in the details flyout reach the queue too.
+   */
+  investigationsQueue: {
+    all: ['agenticInvestigations', 'investigations', 'alertzeroQueue'] as const,
+    list: (state: QueueState, currentUserUid?: string) =>
+      [...queryKeys.investigationsQueue.all, 'list', state, currentUserUid ?? null] as const,
+    facets: (filters: QueueFilters, currentUserUid?: string) =>
+      [...queryKeys.investigationsQueue.all, 'facets', filters, currentUserUid ?? null] as const,
+    histogram: (filters: QueueFilters, currentUserUid?: string) =>
+      [...queryKeys.investigationsQueue.all, 'histogram', filters, currentUserUid ?? null] as const,
+  },
+  /** The viewing user's saved views of the investigations work queue. */
+  investigationViews: {
+    all: ['alertzero', 'investigation-views'] as const,
+    list: () => [...queryKeys.investigationViews.all, 'list'] as const,
   },
   currentUser: {
     all: ['alertzero', 'current-user'] as const,

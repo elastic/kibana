@@ -78,8 +78,13 @@ export const BACK_TO_WATCHES = i18n.translate('xpack.alertzero.watches.detail.ba
 /* -------------------------------------------------------------------------- */
 
 export const SUBNAV_ARIA_LABEL = i18n.translate('xpack.alertzero.watches.subnav.ariaLabel', {
-  defaultMessage: 'Watches section',
+  defaultMessage: 'AlertZero sections',
 });
+
+export const SUBNAV_INVESTIGATIONS = i18n.translate(
+  'xpack.alertzero.watches.subnav.investigations',
+  { defaultMessage: 'Investigations' }
+);
 
 /**
  * `SUBNAV_WORKERS` and `SUBNAV_SKILLS` deliberately live in

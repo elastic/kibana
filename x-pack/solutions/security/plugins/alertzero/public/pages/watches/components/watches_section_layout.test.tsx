@@ -46,6 +46,10 @@ jest.mock('@kbn/app-header', () => ({
   ),
 }));
 
+jest.mock('./watches_page_saved_views', () => ({
+  WatchesPageSavedViews: () => <div data-test-subj="savedViewsSection" />,
+}));
+
 const mockUseWatches = jest.mocked(useWatches);
 const mockUseKibana = jest.mocked(useKibana);
 
@@ -91,7 +95,14 @@ describe('WatchesSectionLayout', () => {
 
     expect(screen.getByTestId('alertZeroWatchesSectionLayout')).toBeInTheDocument();
     expect(screen.getByTestId('alertZeroWatchesSubnav')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Watches' })).toBeInTheDocument();
+    // The same menu as the Investigations page, so saved views stay one click away.
+    expect(
+      within(screen.getByTestId('alertZeroWatchesSubnav')).getByTestId('savedViewsSection')
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'AlertZero' })).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('alertZeroWatchesSubnav')).getByText('Watches')
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /collapse/i })).not.toBeInTheDocument();
 
     const header = screen.getByTestId('appHeader');

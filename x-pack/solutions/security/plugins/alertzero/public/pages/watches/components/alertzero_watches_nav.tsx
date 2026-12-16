@@ -11,20 +11,22 @@ import {
   EuiListGroup,
   EuiListGroupItem,
   EuiSkeletonText,
+  EuiText,
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
 import { useHistory } from 'react-router-dom';
 import {
   compareWatchesForDisplay,
-  resolveWatchAccent,
   SYSTEM_SECURITY_WATCH_OFFICER_ID,
   type Watch,
 } from '@kbn/alertzero-common';
 import { ALERTZERO_WATCHES_SUBNAV_WIDTH } from '../../../components/layout/constants';
 // Shared with the deep-link registry, which is page-load critical — see the note on their definition.
 import { useWatches } from '../../../hooks/use_watches_api';
+import { BRAND_TITLE } from '../../../components/app_chrome/translations';
 import * as i18n from '../translations';
+import { WatchesPageSavedViews } from './watches_page_saved_views';
 
 /**
  * Either a watch id or one of the global section ids above. Not a closed union: the watch list is
@@ -32,15 +34,21 @@ import * as i18n from '../translations';
  */
 export type WatchesSectionId = string;
 
+/** `active` value for the Investigations queue, which is not a watch. */
+export const INVESTIGATIONS_SECTION_ID = 'investigations';
+
 /** Matches unexported `COMPACT_MIN_HEIGHT_PX` in `@kbn/ui-app-header`. */
 const NAV_HEADER_HEIGHT_PX = 48;
 
 interface AlertZeroWatchesNavProps {
   active: WatchesSectionId;
+  /** Replaces the saved views section, which opens a view on the Investigations queue. */
+  children?: React.ReactNode;
 }
 
-export const AlertZeroWatchesNav: React.FC<AlertZeroWatchesNavProps> = ({ active }) => {
+export const AlertZeroWatchesNav: React.FC<AlertZeroWatchesNavProps> = ({ active, children }) => {
   const { euiTheme } = useEuiTheme();
+  const history = useHistory();
   const { data, isLoading } = useWatches();
 
   const watches = useMemo(
@@ -76,7 +84,7 @@ export const AlertZeroWatchesNav: React.FC<AlertZeroWatchesNavProps> = ({ active
         `}
       >
         <EuiTitle size="xs">
-          <h2>{i18n.PAGE_TITLE}</h2>
+          <h2>{BRAND_TITLE}</h2>
         </EuiTitle>
       </div>
 
@@ -88,6 +96,16 @@ export const AlertZeroWatchesNav: React.FC<AlertZeroWatchesNavProps> = ({ active
           padding: ${euiTheme.size.s};
         `}
       >
+        <EuiListGroup maxWidth={false}>
+          <EuiListGroupItem
+            label={i18n.SUBNAV_INVESTIGATIONS}
+            isActive={active === INVESTIGATIONS_SECTION_ID}
+            onClick={() => history.push('/')}
+            data-test-subj="alertZeroWatchesSubnav-investigations"
+            aria-current={active === INVESTIGATIONS_SECTION_ID ? 'page' : undefined}
+          />
+        </EuiListGroup>
+        <NavSectionTitle>{i18n.PAGE_TITLE}</NavSectionTitle>
         {isLoading && watches.length === 0 ? (
           <EuiSkeletonText
             lines={5}
@@ -111,15 +129,31 @@ export const AlertZeroWatchesNav: React.FC<AlertZeroWatchesNavProps> = ({ active
             ))}
           </EuiListGroup>
         )}
+        {children ?? <WatchesPageSavedViews />}
       </div>
     </aside>
+  );
+};
+
+export const NavSectionTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { euiTheme } = useEuiTheme();
+  return (
+    <EuiText
+      size="xs"
+      color="subdued"
+      css={css`
+        padding: ${euiTheme.size.m} ${euiTheme.size.s} ${euiTheme.size.xs};
+        font-weight: ${euiTheme.font.weight.semiBold};
+      `}
+    >
+      {children}
+    </EuiText>
   );
 };
 
 const WatchNavItem: React.FC<{ watch: Watch; isActive: boolean }> = ({ watch, isActive }) => {
   const { euiTheme } = useEuiTheme();
   const history = useHistory();
-  const accent = resolveWatchAccent(euiTheme.colors, watch.color);
   const path = `/watches/${encodeURIComponent(watch.id)}`;
 
   const label = (
@@ -132,16 +166,6 @@ const WatchNavItem: React.FC<{ watch: Watch; isActive: boolean }> = ({ watch, is
         min-width: 0;
       `}
     >
-      <span
-        aria-hidden={true}
-        css={css`
-          flex-shrink: 0;
-          width: ${euiTheme.size.s};
-          height: ${euiTheme.size.s};
-          border-radius: 50%;
-          background: ${accent};
-        `}
-      />
       <span
         css={css`
           flex: 1 1 auto;

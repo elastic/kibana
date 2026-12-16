@@ -34,6 +34,29 @@ describe('AssigneeAvatarStack', () => {
     expect(screen.queryByText(/^\+/)).toBeNull();
   });
 
+  it('renders no buttons unless a click is handled', () => {
+    renderWithKibanaRenderContext(
+      <AssigneeAvatarStack profiles={[makeProfile('a', { full_name: 'Alice' })]} />
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('makes each avatar a labelled button when a click is handled', () => {
+    const onAssigneeClick = jest.fn();
+    const alice = makeProfile('a', { full_name: 'Alice' });
+    renderWithKibanaRenderContext(
+      <AssigneeAvatarStack
+        profiles={[alice, makeProfile('b')]}
+        assigneeClick={{ onAssigneeClick, getAssigneeClickLabel: (name) => `Filter by ${name}` }}
+      />
+    );
+
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by Alice' }));
+
+    expect(onAssigneeClick).toHaveBeenCalledWith(alice);
+  });
+
   it('renders nothing for an empty list', () => {
     renderWithKibanaRenderContext(<AssigneeAvatarStack profiles={[]} />);
     expect(screen.queryByRole('img')).toBeNull();

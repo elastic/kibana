@@ -99,6 +99,25 @@ describe('ConnectedCloseInvestigationModal', () => {
     expect(invalidateQueries).not.toHaveBeenCalledWith({ queryKey: ['proposals'] });
   });
 
+  it('hands the success report to the host that asks for it', async () => {
+    mockMutateAsync.mockResolvedValue({ failed_proposal_ids: [], dismissed_proposal_ids: [] });
+    const onClosed = jest.fn();
+
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ConnectedCloseInvestigationModal
+          investigation={investigation}
+          onClose={jest.fn()}
+          onClosed={onClosed}
+        />
+      </QueryClientProvider>
+    );
+    fireEvent.click(screen.getByText('confirm close'));
+
+    await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
+    expect(mockAddSuccess).not.toHaveBeenCalled();
+  });
+
   it('keeps the modal open and settles nothing when the close is rejected', async () => {
     mockMutateAsync.mockRejectedValue(
       Object.assign(new Error('Conflict'), {

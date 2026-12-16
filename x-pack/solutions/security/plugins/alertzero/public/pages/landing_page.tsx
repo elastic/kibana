@@ -9,7 +9,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
 import { useWorkers } from '../hooks/use_workers_api';
 import { useInvestigationsCount } from '../hooks/use_investigations_api';
-import { ConversationsPage } from './conversations';
+import { InvestigationsPage } from './investigations';
 import { OnboardingPage } from './onboarding';
 
 export const LandingPage: React.FC = () => {
@@ -61,7 +61,7 @@ export const LandingPage: React.FC = () => {
   // savingInProgress suppresses the transition during the PATCH fan-out: a window-focus
   // refetch between individual PATCHes can return partially-committed state, and we must
   // not unmount the onboarding form before the user's save has fully settled.
-  if ((showQueue || decision === 'queue') && !savingInProgress) return <ConversationsPage />;
+  if ((showQueue || decision === 'queue') && !savingInProgress) return <InvestigationsPage />;
 
   // Guard on decision === null so the spinner only appears before the initial
   // resolution; after the onboarding decision is latched we render directly.

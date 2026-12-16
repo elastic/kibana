@@ -25,9 +25,14 @@ describe('getAlertZeroDeepLinks', () => {
     expect(ids).not.toContain('more');
   });
 
-  it('lists every page in the Classic navigation', () => {
-    for (const { visibleIn } of getAlertZeroDeepLinks()) {
-      expect(visibleIn).toContain('classicSideNav');
+  it('lists every page except Watches in the Classic navigation', () => {
+    for (const { id, visibleIn } of getAlertZeroDeepLinks()) {
+      if (id === SecurityPageName.alertZeroWatches) {
+        // Watches are listed in AlertZero's own menu, so the side nav has no entry for them.
+        expect(visibleIn).toEqual(['globalSearch']);
+      } else {
+        expect(visibleIn).toContain('classicSideNav');
+      }
     }
   });
 

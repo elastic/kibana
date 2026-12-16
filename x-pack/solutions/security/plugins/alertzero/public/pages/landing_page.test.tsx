@@ -37,9 +37,9 @@ jest.mock('../hooks/use_workers_api', () => ({
 }));
 jest.mock('../hooks/use_investigations_api');
 
-// ConversationsPage has complex deps; stub it to keep the test focused on routing logic.
-jest.mock('./conversations', () => ({
-  ConversationsPage: () => <div data-test-subj="conversations-page" />,
+// InvestigationsPage has complex deps; stub it to keep the test focused on routing logic.
+jest.mock('./investigations', () => ({
+  InvestigationsPage: () => <div data-test-subj="investigations-page" />,
 }));
 
 // OnboardingPage has router/kibana deps; keep it real but stub its layout deps.
@@ -135,7 +135,7 @@ describe.skip('LandingPage', () => {
     renderPage();
 
     expect(screen.getByTestId('alertZeroOnboardingIntroPromo')).toBeInTheDocument();
-    expect(screen.queryByTestId('conversations-page')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigations-page')).not.toBeInTheDocument();
   });
 
   it('shows onboarding when all workers are disabled and there are no investigations', () => {
@@ -151,7 +151,7 @@ describe.skip('LandingPage', () => {
 
     renderPage();
 
-    expect(screen.getByTestId('conversations-page')).toBeInTheDocument();
+    expect(screen.getByTestId('investigations-page')).toBeInTheDocument();
     expect(screen.queryByTestId('alertZeroOnboardingIntroPromo')).not.toBeInTheDocument();
   });
 
@@ -160,7 +160,7 @@ describe.skip('LandingPage', () => {
 
     renderPage();
 
-    expect(screen.getByTestId('conversations-page')).toBeInTheDocument();
+    expect(screen.getByTestId('investigations-page')).toBeInTheDocument();
     expect(screen.queryByTestId('alertZeroOnboardingIntroPromo')).not.toBeInTheDocument();
   });
 
@@ -180,7 +180,7 @@ describe.skip('LandingPage', () => {
         renderPage();
 
         expect(screen.queryByTestId('alertZeroOnboardingIntroPromo') != null).toBe(onboarding);
-        expect(screen.queryByTestId('conversations-page') != null).toBe(!onboarding);
+        expect(screen.queryByTestId('investigations-page') != null).toBe(!onboarding);
       }
     );
   });
@@ -191,7 +191,7 @@ describe.skip('LandingPage', () => {
     renderPage();
 
     expect(screen.queryByTestId('alertZeroOnboardingIntroPromo')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('conversations-page')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigations-page')).not.toBeInTheDocument();
     expect(document.querySelector('[class*="euiLoadingSpinner"]')).toBeInTheDocument();
   });
 
@@ -203,7 +203,7 @@ describe.skip('LandingPage', () => {
 
     renderPage();
 
-    expect(screen.getByTestId('conversations-page')).toBeInTheDocument();
+    expect(screen.getByTestId('investigations-page')).toBeInTheDocument();
     expect(document.querySelector('[class*="euiLoadingSpinner"]')).not.toBeInTheDocument();
   });
 
@@ -220,7 +220,7 @@ describe.skip('LandingPage', () => {
 
     renderPage();
 
-    expect(screen.getByTestId('conversations-page')).toBeInTheDocument();
+    expect(screen.getByTestId('investigations-page')).toBeInTheDocument();
     expect(document.querySelector('[class*="euiLoadingSpinner"]')).not.toBeInTheDocument();
   });
 
@@ -232,7 +232,7 @@ describe.skip('LandingPage', () => {
     renderPage();
 
     expect(screen.queryByTestId('alertZeroOnboardingIntroPromo')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('conversations-page')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigations-page')).not.toBeInTheDocument();
     expect(document.querySelector('[class*="euiLoadingSpinner"]')).toBeInTheDocument();
   });
 
@@ -245,7 +245,7 @@ describe.skip('LandingPage', () => {
     renderPage();
 
     expect(screen.queryByTestId('alertZeroOnboardingIntroPromo')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('conversations-page')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigations-page')).not.toBeInTheDocument();
     expect(document.querySelector('[class*="euiLoadingSpinner"]')).toBeInTheDocument();
   });
 
@@ -260,7 +260,7 @@ describe.skip('LandingPage', () => {
     mockUseWorkers.mockReturnValue(workersResult([{ enabled: true }]));
     rerender(wrap(<LandingPage />));
 
-    expect(screen.getByTestId('conversations-page')).toBeInTheDocument();
+    expect(screen.getByTestId('investigations-page')).toBeInTheDocument();
     expect(screen.queryByTestId('alertZeroOnboardingIntroPromo')).not.toBeInTheDocument();
   });
 
@@ -359,7 +359,7 @@ describe.skip('LandingPage', () => {
     // LandingPage must not unmount OnboardingPage while savingInProgress=true, even
     // though showQueue would otherwise be true.
     expect(screen.getByText("Let's get AlertZero working for you!")).toBeInTheDocument();
-    expect(screen.queryByTestId('conversations-page')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigations-page')).not.toBeInTheDocument();
 
     // Settle the fan-out with a mixed outcome: 4 succeed, 1 fails.
     // This exercises the partial-failure path where onSavingChange(false) is
@@ -376,7 +376,7 @@ describe.skip('LandingPage', () => {
     // released, so the partially-committed server state (one enabled worker) cannot
     // transition the page to the queue.
     expect(screen.getByText("Let's get AlertZero working for you!")).toBeInTheDocument();
-    expect(screen.queryByTestId('conversations-page')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigations-page')).not.toBeInTheDocument();
   });
 
   it('releases the save lock on total failure so a subsequent worker enable can transition normally', async () => {
@@ -462,7 +462,7 @@ describe.skip('LandingPage', () => {
     });
     rerender(makeUI());
 
-    expect(screen.getByTestId('conversations-page')).toBeInTheDocument();
+    expect(screen.getByTestId('investigations-page')).toBeInTheDocument();
     expect(screen.queryByTestId('alertZeroOnboardingIntroPromo')).not.toBeInTheDocument();
   });
 
@@ -471,14 +471,14 @@ describe.skip('LandingPage', () => {
     mockUseWorkers.mockReturnValue(workersResult([{ enabled: true }], { isFetching: true }));
     const { rerender } = render(wrap(<LandingPage />));
 
-    expect(screen.getByTestId('conversations-page')).toBeInTheDocument();
+    expect(screen.getByTestId('investigations-page')).toBeInTheDocument();
 
     // Phase 2: fresh response arrives — worker disabled, nothing fetching.
     mockUseWorkers.mockReturnValue(workersResult([{ enabled: false }]));
     rerender(wrap(<LandingPage />));
 
     expect(screen.getByTestId('alertZeroOnboardingIntroPromo')).toBeInTheDocument();
-    expect(screen.queryByTestId('conversations-page')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('investigations-page')).not.toBeInTheDocument();
   });
 
   it('falls through to the queue on workers fetch error', () => {
@@ -491,7 +491,7 @@ describe.skip('LandingPage', () => {
 
     renderPage();
 
-    expect(screen.getByTestId('conversations-page')).toBeInTheDocument();
+    expect(screen.getByTestId('investigations-page')).toBeInTheDocument();
   });
 
   it('falls through to the queue on investigations fetch error', () => {
@@ -504,7 +504,7 @@ describe.skip('LandingPage', () => {
 
     renderPage();
 
-    expect(screen.getByTestId('conversations-page')).toBeInTheDocument();
+    expect(screen.getByTestId('investigations-page')).toBeInTheDocument();
   });
 });
 

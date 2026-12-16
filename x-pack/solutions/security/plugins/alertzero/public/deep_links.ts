@@ -58,7 +58,8 @@ export const getAlertZeroDeepLinks = (capabilities?: Capabilities): AppDeepLink[
       title: i18n.NAV_WATCHES,
       path: '/watches',
       order: -1,
-      visibleIn: ['globalSearch', 'classicSideNav', 'projectSideNav'],
+      // Watches are listed in AlertZero's own menu, beside the Investigations queue.
+      visibleIn: ['globalSearch'],
     },
   ];
 };
