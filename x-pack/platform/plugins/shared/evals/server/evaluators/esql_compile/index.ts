@@ -135,17 +135,9 @@ const verifyQuery = async (
   const query = `${rawQuery}\n| LIMIT 0`;
 
   try {
-    await (
-      esClient as unknown as {
-        transport: {
-          request: (p: { method: string; path: string; body: unknown }) => Promise<unknown>;
-        };
-      }
-    ).transport.request({
-      method: 'POST',
-      path: '/_query',
-      body: { query },
-    });
+    // The typed client declares `project_routing` in its accepted params; raw
+    // transport.request carries none, so CPS would skip routing.
+    await esClient.esql.query({ query });
     return { query: rawQuery, ok: true };
   } catch (err) {
     // ES errors for bad syntax or missing indices come back as ResponseError

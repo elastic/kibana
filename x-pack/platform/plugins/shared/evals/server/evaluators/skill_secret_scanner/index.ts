@@ -110,10 +110,11 @@ const SECRET_PATTERNS: SecretPattern[] = [
   {
     name: 'generic-secret-field',
     // A credential-named field (JSON, YAML, query string). Pure hex values (hashes,
-    // UUIDs, ids) are skipped: they are routine in security answers. The name prefix is
-    // bounded, so a match attempt never rescans a long `a-a-a-…` run.
+    // UUIDs, ids) are skipped: they are routine in security answers. The lookbehind stops a
+    // match from restarting inside a name run, and the value is capped, so repeated
+    // `key=` or `a-a-a-…` text stays linear.
     pattern:
-      /["']?\b(?:[A-Za-z]{1,32}[_-]){0,4}(?:key|token|secret|password|passwd|credentials?|encoded|auth|apikey)["']?\s*[:=]\s*["']?([A-Za-z0-9+/=_-]{20,})(?![A-Za-z0-9+/=_.-])["']?/gi,
+      /["']?(?<![A-Za-z][_-])\b(?:[A-Za-z]+[_-])*(?:key|token|secret|password|passwd|credentials?|encoded|auth|apikey)["']?\s*[:=]\s*["']?([A-Za-z0-9+/=_-]{20,1024})(?![A-Za-z0-9+/=_.-])["']?/gi,
     validate: (m) =>
       shannonEntropy(m) >= MIN_ENTROPY &&
       /\d/.test(m) &&

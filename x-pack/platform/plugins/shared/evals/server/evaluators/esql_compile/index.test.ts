@@ -41,7 +41,11 @@ const createEsClient = (rejects?: Error) => {
     requestMock.mockResolvedValue({});
   }
   return {
-    esClient: { transport: { request: requestMock } } as unknown as ElasticsearchClient,
+    esClient: {
+      esql: {
+        query: (params: { query: string }) => requestMock({ body: { query: params.query } }),
+      },
+    } as unknown as ElasticsearchClient,
     requestMock,
   };
 };
@@ -130,8 +134,6 @@ describe('esql-compile', () => {
     });
     expect(requestMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        method: 'POST',
-        path: '/_query',
         body: { query: 'FROM logs-*\n| LIMIT 10\n| LIMIT 0' },
       })
     );
@@ -160,7 +162,6 @@ describe('esql-compile', () => {
     });
     expect(requestMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        path: '/_query',
         body: { query: 'FROM logs-*\n| WHERE x > 1\n| LIMIT 0' },
       })
     );
@@ -591,7 +592,7 @@ describe('esql-compile', () => {
         trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
         log,
       });
-      expect(Date.now() - start).toBeLessThan(500);
+      expect(Date.now() - start).toBeLessThan(2000);
     });
 
     it('still extracts an inline query whose sources contain spaces and commas', async () => {

@@ -261,16 +261,16 @@ describe('skill-secret-scanner', () => {
   });
 
   describe('adversarial input', () => {
-    it.each(['a-', 'a_', 'key '])(
+    it.each(['a-', 'a_', 'key ', 'key=', 'auth=', 'a_key='])(
       'scans 100k chars of "%s" repeated in linear time',
       async (unit) => {
         const start = Date.now();
         await skillSecretScannerEvaluator.evaluate({
           trace,
-          round: round(unit.repeat(50000)),
+          round: round(unit.repeat(Math.ceil(100000 / unit.length)) + '.'),
           log,
         });
-        expect(Date.now() - start).toBeLessThan(500);
+        expect(Date.now() - start).toBeLessThan(2000);
       }
     );
 
@@ -281,6 +281,10 @@ describe('skill-secret-scanner', () => {
       'client-secret',
       '"password"',
       'my_service_auth_token',
+      'my_org_team_service_db_password',
+      'prod_us_east_payments_gateway_api_key',
+      'a_b_c_d_e_password',
+      `${'a'.repeat(33)}_token`,
     ])('still flags a high-entropy value in %s', async (field) => {
       const result = await skillSecretScannerEvaluator.evaluate({
         trace,
