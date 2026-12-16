@@ -15,10 +15,5 @@ export {
   isDiscoverSessionEmbeddableByReferenceState,
   isSearchEmbeddableLegacyPanelState,
 } from './type_guards';
-export {
-  fromStoredEmbeddableTab,
-  fromStoredSearchEmbeddable,
-  fromStoredSearchEmbeddableByRef,
-  fromStoredSearchEmbeddableByValue,
-  getCommonPanelState,
-} from './transform_utils';
+export { fromStoredEmbeddableTab } from './tab_mapping';
+export { fromStoredSearchEmbeddable, getCommonPanelState } from './transform_utils';

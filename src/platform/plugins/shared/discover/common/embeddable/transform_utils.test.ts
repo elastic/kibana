@@ -15,11 +15,11 @@ import {
 import type { DiscoverSessionApiEmbeddableTab } from '@kbn/as-code-discover-schema';
 import type { SavedObjectReference } from '@kbn/core-saved-objects-common/src/server_types';
 import { cloneDeep } from 'lodash';
+import { fromLegacyByValuePanel } from './legacy_transform_utils';
+import { fromStoredTableSettings } from './tab_mapping';
 import {
   fromStoredSearchEmbeddable,
   fromStoredSearchEmbeddableByRef,
-  fromStoredSearchEmbeddableByValue,
-  fromStoredTableSettings,
   toStoredSearchEmbeddable,
   toStoredSearchEmbeddableByRef,
   toStoredSearchEmbeddableByValue,
@@ -223,7 +223,7 @@ describe('search embeddable transform utils', () => {
     });
   });
 
-  describe('fromStoredSearchEmbeddableByValue', () => {
+  describe('fromLegacyByValuePanel', () => {
     it('converts stored by-value SearchEmbeddable state to panel API shape', () => {
       const storedState: StoredSearchEmbeddableByValueState = {
         title: '[filebeat-*] elasticsearch logs',
@@ -297,7 +297,7 @@ describe('search embeddable transform utils', () => {
         ],
       };
 
-      const result = fromStoredSearchEmbeddableByValue(storedState);
+      const result = fromLegacyByValuePanel(storedState);
 
       expect(result).toEqual(expected);
     });
@@ -640,7 +640,7 @@ describe('search embeddable transform utils', () => {
         },
       ];
 
-      const apiState = fromStoredSearchEmbeddableByValue(storedState, references);
+      const apiState = fromLegacyByValuePanel(storedState, references);
       const { state: saved, references: savedReferences } = toStoredSearchEmbeddableByValue(
         apiState,
         []
@@ -659,7 +659,7 @@ describe('search embeddable transform utils', () => {
 
     it('extracts filter references only for external data views', () => {
       const { state: storedState, reference } = createLegacyInlinePanel('hosts');
-      const apiState = fromStoredSearchEmbeddableByValue(storedState, [reference]);
+      const apiState = fromLegacyByValuePanel(storedState, [reference]);
       const { state, references } = toStoredSearchEmbeddableByValue(apiState);
 
       expect(state.tabs[0]).toHaveProperty('filters[0].condition.value', '200');
@@ -901,10 +901,7 @@ describe('search embeddable transform utils', () => {
       const originalTab = cloneDeep(storedTab);
       const originalReferences = cloneDeep(references);
 
-      const [result] = fromStoredSearchEmbeddableByValue(
-        toByValuePanelState(storedTab),
-        references
-      ).tabs;
+      const [result] = fromLegacyByValuePanel(toByValuePanelState(storedTab), references).tabs;
 
       expect(result.sort).toEqual([{ name: '@timestamp', direction: 'desc' }]);
       expect(result.column_order).toEqual(['message', '@timestamp']);
@@ -942,7 +939,7 @@ describe('search embeddable transform utils', () => {
           }),
         },
       };
-      const [result] = fromStoredSearchEmbeddableByValue(toByValuePanelState(storedTab)).tabs;
+      const [result] = fromLegacyByValuePanel(toByValuePanelState(storedTab)).tabs;
       expect(result.data_source).toEqual({
         type: AS_CODE_ESQL_DATA_SOURCE_TYPE,
         query: esql,
@@ -973,7 +970,7 @@ describe('search embeddable transform utils', () => {
       };
 
       const { attributes, references } = toStoredSearchAndTableAttributes(apiTab);
-      const [result] = fromStoredSearchEmbeddableByValue(
+      const [result] = fromLegacyByValuePanel(
         toByValuePanelState({ ...attributes, hideChart: false, hideTable: false }),
         references
       ).tabs;
@@ -1039,7 +1036,7 @@ describe('search embeddable transform utils', () => {
         tabTypeState: storedMetricsTabTypeState,
       });
 
-      expect(fromStoredSearchEmbeddableByValue(state).tabs).toEqual([metricsTab]);
+      expect(fromLegacyByValuePanel(state).tabs).toEqual([metricsTab]);
     });
 
     it('reads the histogram visualization of a legacy by-value metrics panel', () => {
@@ -1048,15 +1045,13 @@ describe('search embeddable transform utils', () => {
         tabTypeState: { ...storedMetricsTabTypeState, histogramVisualization: 'lnsHeatmap' },
       });
 
-      expect(fromStoredSearchEmbeddableByValue(state).tabs).toEqual([
+      expect(fromLegacyByValuePanel(state).tabs).toEqual([
         { ...metricsTab, histogram_visualization: 'lnsHeatmap' },
       ]);
     });
 
     it('reads a legacy tab without profile state as a default tab', () => {
-      const [resultTab] = fromStoredSearchEmbeddableByValue(
-        toByValuePanelState(legacyEsqlTab)
-      ).tabs;
+      const [resultTab] = fromLegacyByValuePanel(toByValuePanelState(legacyEsqlTab)).tabs;
 
       expect(resultTab).toHaveProperty('type', DiscoverTabType.Default);
     });
@@ -1076,7 +1071,7 @@ describe('search embeddable transform utils', () => {
         tabTypeState: storedMetricsTabTypeState,
       });
 
-      const [resultTab] = fromStoredSearchEmbeddableByValue(state).tabs;
+      const [resultTab] = fromLegacyByValuePanel(state).tabs;
 
       expect(resultTab).toHaveProperty('type', DiscoverTabType.Default);
       expect(resultTab).not.toHaveProperty('dimensions');

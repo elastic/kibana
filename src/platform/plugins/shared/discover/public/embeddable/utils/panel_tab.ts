@@ -27,7 +27,7 @@ import {
   type StateComparators,
 } from '@kbn/presentation-publishing';
 import type { DiscoverSessionInternalData } from '../../../server/api/internal_schema';
-import { fromStoredTableSettings } from '../../../common/embeddable/transform_utils';
+import { fromStoredTableSettings } from '../../../common/embeddable/tab_mapping';
 import { getInlineDataView } from '../../../common/session/inline_data_view';
 import {
   fromStoredQueryField,

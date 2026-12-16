@@ -8,26 +8,20 @@
  */
 
 import { pick } from 'lodash';
-import type { DiscoverSessionTabAttributes } from '@kbn/saved-search-plugin/server';
-import type { DiscoverSessionTab } from '@kbn/saved-search-plugin/common';
-import { extractTabs, SavedSearchType } from '@kbn/saved-search-plugin/common';
-import {
-  injectReferences,
-  parseSearchSourceJSON,
-  type SerializedSearchSourceFields,
-} from '@kbn/data-plugin/common';
 import type { SavedObjectReference } from '@kbn/core/server';
+import { SavedSearchType } from '@kbn/saved-search-plugin/common';
 import {
   extractDataViewReference,
   injectDataViewReference,
 } from '@kbn/as-code-data-views-transforms';
 import { extractFilterReferences, injectFilterReferences } from '@kbn/as-code-filters-transforms';
-import { DiscoverTabType } from '@kbn/discover-session-constants';
-import type {
-  DiscoverSessionApiEmbeddableTab,
-  DiscoverSessionApiEmbeddableOverrides,
-  DiscoverSessionApiTabBase,
-} from '@kbn/as-code-discover-schema';
+import { isDiscoverSessionEsqlTab } from '../session/type_guards';
+import { SAVED_SEARCH_SAVED_OBJECT_REF_NAME } from './constants';
+import {
+  fromLegacyByReferencePanel,
+  fromLegacyByValuePanel,
+  getLegacyDraftTitles,
+} from './legacy_transform_utils';
 import {
   hasStoredTabReferences,
   isDiscoverSessionEmbeddableByReferenceState,
@@ -43,18 +37,8 @@ import type {
   StoredDeclarativeByReferencePanel,
   StoredDeclarativeByValuePanel,
   StoredSearchEmbeddableByReferenceState,
-  StoredSearchEmbeddableByValueState,
   TransformOutInput,
 } from './types';
-import { SAVED_SEARCH_SAVED_OBJECT_REF_NAME } from './constants';
-import { getInlineDataView } from '../session/inline_data_view';
-import {
-  fromStoredSearchAndTable,
-  fromStoredCommonTableSettings,
-} from '../session/search_and_table_mapping';
-import { omitInlineDataViewIdFromFilters } from '../session/session_tab_mapping';
-import { fromStoredTabTypeState } from '../session/tab_type_state';
-import { isDiscoverSessionEsqlTab } from '../session/type_guards';
 
 const EDITABLE_PANEL_KEYS = [
   'title',
@@ -65,18 +49,12 @@ const EDITABLE_PANEL_KEYS = [
   'drilldowns',
 ] as const satisfies ReadonlyArray<keyof DiscoverSessionEmbeddablePanelState>;
 
-/** Keeps the settings shared by linked and inline panels when Discover updates a legacy draft. */
+/** Keeps the settings shared by linked and inline panels. */
 export function getCommonPanelState(
   state: SearchEmbeddablePanelApiState
 ): DiscoverSessionEmbeddablePanelState {
   const panel = pick(state, EDITABLE_PANEL_KEYS);
-  if (!('attributes' in state)) return panel;
-
-  return {
-    ...panel,
-    title: panel.title ?? state.attributes?.title,
-    description: panel.description ?? state.attributes?.description,
-  };
+  return 'attributes' in state ? { ...panel, ...getLegacyDraftTitles(state) } : panel;
 }
 
 export function fromStoredSearchEmbeddable(
@@ -102,10 +80,7 @@ export function fromStoredSearchEmbeddable(
   }
 
   return isSearchEmbeddableByValueState(storedState)
-    ? fromStoredSearchEmbeddableByValue(storedState, [
-        ...references,
-        ...(storedState.attributes.references ?? []),
-      ])
+    ? fromLegacyByValuePanel(storedState, references)
     : fromStoredSearchEmbeddableByRef(storedState, references);
 }
 
@@ -137,30 +112,10 @@ export function fromStoredSearchEmbeddableByRef(
       ('savedObjectId' in storedState && storedState.savedObjectId),
   };
   if (!savedObjectId) throw new Error(`Missing reference of type "${SavedSearchType}"`);
-  if ('selected_tab_id' in panel || 'overrides' in panel) {
-    return { ...panel, ref_id: savedObjectId, overrides: panel.overrides ?? {} };
-  }
 
-  const {
-    sort,
-    columns,
-    rowHeight,
-    sampleSize,
-    rowsPerPage,
-    headerRowHeight,
-    density,
-    documentsDisplayMode,
-    jsonModeSettings,
-    grid,
-    selectedTabId,
-    ...otherAttrs
-  } = panel;
-  return {
-    ...otherAttrs,
-    ref_id: savedObjectId,
-    selected_tab_id: selectedTabId,
-    overrides: fromStoredTableSettings(panel),
-  };
+  return 'selected_tab_id' in panel || 'overrides' in panel
+    ? { ...panel, ref_id: savedObjectId, overrides: panel.overrides ?? {} }
+    : fromLegacyByReferencePanel(panel, savedObjectId);
 }
 
 export function toStoredSearchEmbeddableByRef(
@@ -178,43 +133,6 @@ export function toStoredSearchEmbeddableByRef(
       ...pick(apiState, ['selected_tab_id', 'overrides']),
     },
     references: [...references, discoverSessionReference],
-  };
-}
-
-export function fromStoredSearchEmbeddableByValue(
-  storedState: StoredSearchEmbeddableByValueState,
-  references: SavedObjectReference[] = []
-): DiscoverSessionEmbeddableByValueState {
-  const {
-    sort,
-    columns,
-    rowHeight,
-    sampleSize,
-    rowsPerPage,
-    headerRowHeight,
-    density,
-    documentsDisplayMode,
-    jsonModeSettings,
-    grid,
-    attributes,
-    title,
-    description,
-    ...otherAttrs
-  } = storedState;
-  const [tab] = attributes.tabs ?? extractTabs(attributes).tabs;
-  const { searchSourceJSON } = tab.attributes.kibanaSavedObjectMeta;
-  const searchSource = injectReferences(parseSearchSourceJSON(searchSourceJSON), references);
-  const typedTab = fromStoredEmbeddableTab(tab.attributes, searchSource);
-  const embeddableOverrides = fromStoredTableSettings(storedState);
-  const { hide_title, hide_border } = storedState;
-
-  return {
-    ...otherAttrs,
-    title: title || attributes.title,
-    description: description || attributes.description,
-    ...(hide_title && { hide_title }),
-    ...(hide_border && { hide_border }),
-    tabs: [{ ...typedTab, ...embeddableOverrides }],
   };
 }
 
@@ -246,34 +164,5 @@ export function toStoredSearchEmbeddableByValue(
   return {
     state: { ...getCommonPanelState(apiState), tabs: storedTabs },
     references: [...references, ...tabReferences],
-  };
-}
-
-/** Converts embeddable table settings, preserving sample size for both Classic and ES|QL panels. */
-export const fromStoredTableSettings = (
-  storedState: Partial<DiscoverSessionTabAttributes>
-): DiscoverSessionApiEmbeddableOverrides => ({
-  ...fromStoredCommonTableSettings(storedState),
-  ...(storedState.sampleSize && { sample_size: Math.max(10, storedState.sampleSize) }),
-});
-
-/** Converts a stored tab and its SearchSource, with references inlined, to a by-value panel tab. */
-export function fromStoredEmbeddableTab(
-  tab: DiscoverSessionTab | DiscoverSessionTabAttributes,
-  searchSource: SerializedSearchSourceFields
-): DiscoverSessionApiEmbeddableTab {
-  const apiTab: DiscoverSessionApiTabBase = {
-    ...fromStoredSearchAndTable(tab, searchSource),
-    // The panel API preserves sample_size for ES|QL as well as Classic tabs.
-    ...fromStoredTableSettings(tab),
-  };
-  if (isDiscoverSessionEsqlTab(apiTab)) {
-    return { ...apiTab, ...fromStoredTabTypeState(tab.tabTypeState) };
-  }
-
-  return {
-    ...apiTab,
-    type: DiscoverTabType.Default,
-    filters: omitInlineDataViewIdFromFilters(apiTab.filters, getInlineDataView(searchSource)?.id),
   };
 }
