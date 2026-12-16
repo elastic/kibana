@@ -16873,6 +16873,7 @@ paths:
       summary: Create an APM agent key
       tags:
         - APM agent keys
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -16961,6 +16962,7 @@ paths:
       summary: Save APM server schema
       tags:
         - APM server schema
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17057,6 +17059,7 @@ paths:
                 },
                 "message": "Deployment 1.2"
                 }'
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17216,6 +17219,7 @@ paths:
       summary: Delete agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17271,6 +17275,7 @@ paths:
       summary: Get a list of agent configurations
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17352,6 +17357,7 @@ paths:
       summary: Create or update agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17544,6 +17550,7 @@ paths:
       summary: Lookup single agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -17612,6 +17619,7 @@ paths:
       summary: Get single agent configuration
       tags:
         - APM agent configuration
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name

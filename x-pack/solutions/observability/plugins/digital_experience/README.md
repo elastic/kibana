@@ -1710,6 +1710,49 @@ EDOT iOS crash report's app and OS version come from its `Version:` and `OS Vers
 installation id is a random id per install that both SDKs send, so it counts installs, a proxy for
 users that needs no opt-in user id.
 
+`screen_names` (a keyword list) holds the distinct `app.screen.name` of the session's events, as
+sent, the first 100 in alphabetical order of at most `MAX_SCREEN_NAME_LENGTH` characters. Crash
+group summaries hold `screen_names` too: the crash-time screens of the group's crashes, bounded the
+same way (`screenNamesOf()`). The list isn't paired with `times`, so a group whose session crashed
+on two screens matches either one for its occurrences in the range, even those on the other screen,
+until each occurrence keeps its own screen.
+
+##### Screens and rendering
+
+The Overview's Views section and its rendering charts read the raw OTel events, not the summaries.
+Like the Network tab, their routes tell whether the user can read only some of those indices
+(`isPartial`), and the panels then warn that values may be missing. The Overview's KQL query
+filters the session summaries, so it doesn't apply to these panels, which say so while one is set,
+and don't refetch when it changes:
+
+- `elastic.app.screen.load` spans (with `app.screen.name`), proposed to EDOT Android and EDOT iOS
+  like the rendering events, give each screen's loads, its users (distinct `app.installation.id`)
+  and its average load time. A retried export can store a span twice, so the tables count the loads
+  with `COUNT_DISTINCT(span_id)` at its highest precision (40,000), in one pass per screen rather
+  than one group per load, since the Overview reads them on every change. It is an estimate, within
+  about 0.2% of the exact count on the synthtrace data, but the same in every table and the error
+  rate, which count the same spans. A load stored twice weighs twice in the average load time. A
+  screen needs `MOBILE_VIEWS_MIN_LOADS` (20) loads to rank among the slowest. Handled errors are `exception` events with `app.screen.name`, and the
+  error rate is the errors divided by the loads of the screen. Crashes per screen read the
+  crash-time `app.screen.name` of `app.crash` events, the EDOT iOS crashes sent too late left out as
+  from every crash count. Errors and crashes are counted per record, as log records have no id to
+  count them once by, so a retried export counts them twice. An app whose SDK sends no load spans
+  has empty usage and slowest tables, and no error rate. The four tables are read apart: a failed one
+  shows an error and lists in `failedTables`, and the section fails only when all four do.
+- `elastic.app.screen.rendering` events, one per screen visit and proposed to the SDKs, carry
+  `elastic.app.screen.frame.count`, `elastic.app.screen.frame.slow.count` (over 16 ms, up to
+  700 ms) and `elastic.app.screen.frame.frozen.count` (over 700 ms), the first frame excluded.
+  Android API 24+ and iOS 18+ send them. The Performance charts plot the share of visits with a
+  frozen frame and the share of frames over 16 ms (slow plus frozen), both over the visits that sent
+  the event only.
+- The queries and their row mappers live in `common/mobile/views.ts` and
+  `common/mobile/rendering.ts`; the route handlers only run them, as for the other raw-event panels.
+- **Screen** is a regular mobile filter under **All filters**, with include and exclude, whose
+  options list the screens of `screen_names` (`MV_EXPAND`ed). Clicking a row of a Views table
+  toggles it. The summary panels then keep the sessions that showed the screen, the Crashes tab
+  the crash groups with a crash on it, and the Views tables, the rendering charts and the Discover
+  links the events on it.
+
 Summaries are keyed by the **lowercased** `session.id` (`TO_LOWER` in the query, as EDOT iOS reports
 uppercase ids), and the query filters each id as sent, lowercased and uppercased. Version 2 adds:
 `exception_count` (every record with an `exception.type`, crashes included), `native_crash_count`
