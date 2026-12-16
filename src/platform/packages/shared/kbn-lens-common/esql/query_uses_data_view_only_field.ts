@@ -8,7 +8,13 @@
  */
 
 import { escapeRegExp } from 'lodash';
-import { getKqlFieldNamesFromExpression, type Query } from '@kbn/es-query';
+import {
+  fromKueryExpression,
+  getKqlFieldNames,
+  nodeTypes,
+  type KueryNode,
+  type Query,
+} from '@kbn/es-query';
 
 import type { IndexPattern } from '../types';
 
@@ -29,10 +35,30 @@ const selectorMatchesField = (selector: string, fieldName: string): boolean =>
     ? new RegExp(`^${selector.split('*').map(escapeRegExp).join('.*')}$`).test(fieldName)
     : selector === fieldName;
 
+const isLoneWildcard = (node: KueryNode): boolean =>
+  nodeTypes.wildcard.isNode(node) && nodeTypes.wildcard.isLoneWildcard(node);
+
+/** `*:*` matches every document, so it does not depend on any field. */
+const isMatchAll = (node: KueryNode): boolean =>
+  nodeTypes.function.isNode(node) &&
+  node.function === 'is' &&
+  node.arguments.length === 2 &&
+  node.arguments.every((argument) => isLoneWildcard(argument as KueryNode));
+
+const getKqlFieldSelectors = (node: KueryNode): string[] => {
+  if (isMatchAll(node)) {
+    return [];
+  }
+  if (nodeTypes.function.isNode(node) && ['and', 'or', 'not'].includes(node.function)) {
+    return node.arguments.flatMap((argument) => getKqlFieldSelectors(argument as KueryNode));
+  }
+  return getKqlFieldNames(node);
+};
+
 /** Unparseable KQL yields undefined, which callers treat as "cannot verify". */
 const getKqlFieldNamesOrUndefined = (queryText: string): string[] | undefined => {
   try {
-    return getKqlFieldNamesFromExpression(queryText);
+    return getKqlFieldSelectors(fromKueryExpression(queryText));
   } catch {
     return undefined;
   }
