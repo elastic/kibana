@@ -10,6 +10,7 @@ import type { ServiceMapGrouping } from '@kbn/apm-types';
 import { ApmDocumentType, RollupInterval } from '@kbn/apm-data-access-plugin/common';
 import { AGENT_NAME, SERVICE_ENVIRONMENT, SERVICE_NAME } from '../../../common/es_fields/apm';
 import type { ServiceMapSpan } from '../../../common/service_map/types';
+import { EMPTY_STRATEGY_SCORE } from '../../../common/service_map/test_fixtures';
 import { getServiceCallGraph } from './get_service_call_graph';
 import { getServiceGroupingAttributes } from './get_service_grouping_attributes';
 import { buildServiceGrouping } from './grouping/build_service_grouping';
@@ -118,27 +119,13 @@ beforeEach(() => {
   buildServiceGroupingMock.mockReturnValue(builtGrouping);
 });
 
-/** Not read by these tests: any score will do. */
-const scoring = {
-  score: 0,
-  metrics: {
-    coverage: 0,
-    locality: 0,
-    modularity: 0,
-    balance: 0,
-    groupCount: 0,
-    largestGroupShare: 0,
-    singletonShare: 0,
-  },
-};
-
 const builtGrouping: Omit<ServiceMapGrouping, 'services'> = {
   automatic: 'calls',
   strategies: [
     {
       source: 'calls',
       passes: true,
-      ...scoring,
+      ...EMPTY_STRATEGY_SCORE,
       groups: [{ id: 'notConnected', kind: 'notConnected' }],
       assignment: groupedServices.map(() => 0),
     },

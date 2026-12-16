@@ -7,20 +7,7 @@
 
 import type { ServiceMapGrouping } from '../../../../common/service_map';
 import { formatServiceGroupingCountLine } from './format_service_grouping_count_line';
-
-/** Not read by these tests: any score will do. */
-const scoring = {
-  score: 0,
-  metrics: {
-    coverage: 0,
-    locality: 0,
-    modularity: 0,
-    balance: 0,
-    groupCount: 0,
-    largestGroupShare: 0,
-    singletonShare: 0,
-  },
-};
+import { EMPTY_STRATEGY_SCORE } from '../../../../common/service_map/test_fixtures';
 
 const grouping: ServiceMapGrouping = {
   services: ['cart', 'checkout', 'opbeans-go', 'opbeans-node'],
@@ -29,7 +16,7 @@ const grouping: ServiceMapGrouping = {
     {
       source: 'namePrefix',
       passes: true,
-      ...scoring,
+      ...EMPTY_STRATEGY_SCORE,
       groups: [
         { id: 'namePrefix:cart', kind: 'attribute', attribute: 'namePrefix', value: 'cart' },
         { id: 'namePrefix:opbeans', kind: 'attribute', attribute: 'namePrefix', value: 'opbeans' },
