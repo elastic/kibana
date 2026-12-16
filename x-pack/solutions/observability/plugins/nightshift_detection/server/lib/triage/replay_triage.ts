@@ -10,7 +10,7 @@
 import type { Logger } from '@kbn/core/server';
 import type { IDependencyMap } from '../../../common/dependency_map';
 import type { DetectionSignal } from '../../../common/detection_signal';
-import type { TriagerSeverity } from '../../../common/detection_triager_answer';
+import type { TriagerAnswer, TriagerSeverity } from '../../../common/detection_triager_answer';
 import {
   TRIAGER_SEVERITIES,
   TRIAGER_SEVERITY_FLOOR,
@@ -18,6 +18,7 @@ import {
 import type { JoinCandidate, JoinDependencies, JoinEvent } from '../../../common/join_candidates';
 import type {
   TriageReplay,
+  TriageReplayAffected,
   TriageReplayCounts,
   TriageReplayDecision,
   TriageReplayEvent,
@@ -53,12 +54,42 @@ interface WorkingEvent {
   severity: TriagerSeverity;
   /** The newest answer's hypothesis, which a later join case shows the triager. */
   symptomHypothesis?: string;
+  /** The newest answer's confidence, when it gave one. */
+  confidence?: number;
+  /** What the answers named in `impact.affected`, by name. */
+  affected: Map<string, TriageReplayAffected>;
   signals: DetectionSignal[];
   unscored?: string;
 }
 
 const mostSevere = (current: TriagerSeverity, next: TriagerSeverity): TriagerSeverity =>
   TRIAGER_SEVERITIES.indexOf(next) > TRIAGER_SEVERITIES.indexOf(current) ? next : current;
+
+/** Strongest first: a name an answer blamed stays blamed when a later answer only lists it. */
+const ROLE_STRENGTH: ReadonlyArray<TriageReplayAffected['role']> = [
+  'unknown',
+  'affected',
+  'origin',
+];
+
+/** Adds an answer's `impact.affected` to an event's, keeping each name's strongest role. */
+const mergeAffected = (event: WorkingEvent, answer: TriagerAnswer) => {
+  for (const { name, kind, role, in_topology: inTopology } of answer.impact?.affected ?? []) {
+    const known = event.affected.get(name);
+    if (known && ROLE_STRENGTH.indexOf(known.role) >= ROLE_STRENGTH.indexOf(role)) continue;
+    event.affected.set(name, {
+      name,
+      kind,
+      role,
+      ...(inTopology === undefined ? {} : { in_topology: inTopology }),
+    });
+  }
+};
+
+const getDetectionId = ({ data }: DetectionSignal): string | undefined => {
+  const { detection_id: detectionId } = data.details;
+  return typeof detectionId === 'string' ? detectionId : undefined;
+};
 
 const getKiId = ({ data }: DetectionSignal): string | undefined => {
   const { ki_id: kiId } = data.details;
@@ -104,10 +135,16 @@ const toReplayEvent = (event: WorkingEvent): TriageReplayEvent => ({
   title: event.title,
   summary: event.summary,
   severity: event.severity,
-  members: event.signals.map(({ group_hash: groupHash, data }) => ({
-    group_hash: groupHash,
-    title: data.title,
-  })),
+  ...(event.confidence === undefined ? {} : { confidence: event.confidence }),
+  affected: [...event.affected.values()],
+  members: event.signals.map((signal) => {
+    const detectionId = getDetectionId(signal);
+    return {
+      group_hash: signal.group_hash,
+      title: signal.data.title,
+      ...(detectionId ? { detection_id: detectionId } : {}),
+    };
+  }),
   ...(event.unscored ? { unscored: event.unscored } : {}),
 });
 
@@ -164,14 +201,21 @@ export const replayTriage = async ({
   };
   const openEvent = (
     signal: DetectionSignal,
-    content: Pick<WorkingEvent, 'title' | 'summary' | 'severity' | 'symptomHypothesis' | 'unscored'>
+    content: Pick<
+      WorkingEvent,
+      'title' | 'summary' | 'severity' | 'symptomHypothesis' | 'unscored'
+    >,
+    answer?: TriagerAnswer
   ) => {
     const event: WorkingEvent = {
       id: signal.group_hash,
       createdAt: signal.data.bucket_end,
       signals: [],
+      affected: new Map(),
       ...content,
+      ...(answer?.confidence === undefined ? {} : { confidence: answer.confidence }),
     };
+    if (answer) mergeAffected(event, answer);
     events.push(event);
     addMember(event, signal);
   };
@@ -324,15 +368,22 @@ export const replayTriage = async ({
     const { answer } = outcome;
     const joined = answer.join_event_id ? eventById.get(answer.join_event_id) : undefined;
     if (!joined) {
-      openEvent(signal, {
-        title: answer.title,
-        summary: answer.summary,
-        severity: answer.severity,
-        symptomHypothesis: answer.symptom_hypothesis,
-      });
+      openEvent(
+        signal,
+        {
+          title: answer.title,
+          summary: answer.summary,
+          severity: answer.severity,
+          symptomHypothesis: answer.symptom_hypothesis,
+        },
+        answer
+      );
       continue;
     }
     addMember(joined, signal);
+    // Like the title, confidence is the newest answer's; what the answers named adds up.
+    joined.confidence = answer.confidence ?? joined.confidence;
+    mergeAffected(joined, answer);
     // The newest answer names the event; its severity only raises it, so one late weaker answer cannot hide the incident.
     joined.title = answer.title;
     joined.summary = answer.summary;

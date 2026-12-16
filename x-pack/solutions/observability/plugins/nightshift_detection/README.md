@@ -93,7 +93,7 @@ nothing. An `invalid`, `failed` or `case_failed` case is counted `unscored` with
 its own flagged event at the floor: it is never scored. A signal's `role` is ignored, and no event
 is closed or reopened.
 
-The response has `runner` (`stub` when no model ran, else `triager`), `events`, `unscored`, `decisions`, `counts`, `gaps` and the evidence `reader` stats. `decisions` holds one entry per runner call, in replay order: the candidates the case showed (event, `relation`, `via`), the status, and the join, severity and verdicts of an answered or refuted case, or the reason for an invalid or failed one. A deterministic join makes no runner call and adds no entry. `gaps`
+The response has `runner` (`stub` when no model ran, else `triager`), `events`, `unscored`, `decisions`, `counts`, `gaps` and the evidence `reader` stats. Each event carries the newest answer's `confidence` and `affected`, the services its answers named in `impact.affected`, each with the strongest role any answer gave it (`origin`, then `affected`, then `unknown`); a member replayed from a detection carries its `detection_id`. `decisions` holds one entry per runner call, in replay order: the candidates the case showed (event, `relation`, `via`), the status, and the join, severity and verdicts of an answered or refuted case, or the reason for an invalid or failed one. A deterministic join makes no runner call and adds no entry. `gaps`
 says where the dependency map did not explain the replay: `joined_without_topology` lists joins
 whose only relation was the shared source, and `not_in_topology` lists signals that name a node
 the topology lacks. They are reported, not acted on.

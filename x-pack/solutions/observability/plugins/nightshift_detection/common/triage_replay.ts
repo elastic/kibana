@@ -11,7 +11,7 @@ import { detectionSchema } from '@kbn/significant-events-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { EvidenceReaderStats } from '../server/lib/judge_case/evidence_reader';
 import { detectionSignalSchema } from './detection_signal';
-import type { TriagerSeverity } from './detection_triager_answer';
+import type { IMPACT_ROLES, TriagerSeverity } from './detection_triager_answer';
 
 /** The most signals one replay takes; each one can cost a model call. */
 export const TRIAGE_REPLAY_MAX_SIGNALS = 200;
@@ -55,14 +55,34 @@ export interface TriageReplayUnmapped {
   note?: string;
 }
 
+/** A service or component an answer named in `impact.affected`. */
+export interface TriageReplayAffected {
+  name: string;
+  kind: string;
+  role: (typeof IMPACT_ROLES)[number];
+  /** Whether the dependency map knows the name; absent when no answer looked it up. */
+  in_topology?: boolean | null;
+}
+
 /** An event the replay holds, as it ends. */
 export interface TriageReplayEvent {
   event_id: string;
   title: string;
   summary: string;
   severity: TriagerSeverity;
-  /** The series (`group_hash`) of each member signal, in the order they joined. */
-  members: Array<{ group_hash: string; title: string }>;
+  /** The newest answer's confidence in the event, 0 to 1, when it gave one. */
+  confidence?: number;
+  /**
+   * What the event's answers named in `impact.affected`, one entry per name. A name keeps the
+   * strongest role any answer gave it (`origin`, then `affected`, then `unknown`), so the services
+   * an event blames are its `origin` entries.
+   */
+  affected: TriageReplayAffected[];
+  /**
+   * The series (`group_hash`) of each member signal, in the order they joined, with the
+   * significant-events detection it was mapped from when the body sent detections.
+   */
+  members: Array<{ group_hash: string; title: string; detection_id?: string }>;
   /** Why the signal that opened it was never scored: its case was `invalid`, `failed` or `case_failed`. */
   unscored?: string;
 }
