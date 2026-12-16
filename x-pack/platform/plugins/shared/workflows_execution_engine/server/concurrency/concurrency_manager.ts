@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
 import type {
   ConcurrencySettings,
   EsWorkflowExecution,
@@ -18,7 +17,6 @@ import {
   ExecutionStatus,
 } from '@kbn/workflows';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
-import { getExecutionTaskRunAs } from '../service_account_execution';
 import { WorkflowTemplatingEngine } from '../templating_engine';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
@@ -104,8 +102,7 @@ export class ConcurrencyManager {
     concurrencyGroupKey: string | null,
     currentExecutionId: string,
     spaceId: string,
-    currentExecution?: Partial<EsWorkflowExecution>,
-    fakeRequest?: KibanaRequest
+    currentExecution?: Partial<EsWorkflowExecution>
   ): Promise<boolean> {
     // If no concurrency settings or key, allow execution to proceed
     if (!concurrencySettings || !concurrencyGroupKey) {
@@ -226,67 +223,21 @@ export class ConcurrencyManager {
       // until that loop writes cancelled.
       const executionIdsToCancel = runningExecutionIds.slice(0, executionsToCancel);
 
-      const existingById =
-        typeof this.workflowExecutionRepository.getWorkflowExecutionsByIds === 'function'
-          ? await this.workflowExecutionRepository.getWorkflowExecutionsByIds(
-              executionIdsToCancel,
-              spaceId,
-              {
-                sourceIncludes: [
-                  'id',
-                  'spaceId',
-                  'workflowId',
-                  'workflowDefinition',
-                  'effectiveIdentity',
-                  'cancelRequested',
-                  'cancelledAt',
-                ],
-              }
-            )
-          : new Map<string, EsWorkflowExecution>();
-
       const cancellationTimestamp = new Date().toISOString();
       const cancellationReason = `Cancelled due to concurrency limit (max: ${maxConcurrency})`;
-      const updates = executionIdsToCancel.flatMap((id) => {
-        const existing = existingById.get(id);
-        // Preserve an existing cancellation timestamp so repeated collisions do not reset
-        // the orphaned-running cancellation grace window.
-        if (existing?.cancelRequested && existing.cancelledAt) {
-          return [];
-        }
-        return [
-          {
-            id,
-            cancelRequested: true,
-            cancellationReason,
-            cancelledAt: existing?.cancelledAt ?? cancellationTimestamp,
-            cancelledBy: 'system',
-          },
-        ];
-      });
-      if (updates.length > 0) {
-        await this.workflowExecutionRepository.bulkUpdateWorkflowExecutions(updates);
-      }
+      await this.workflowExecutionRepository.bulkUpdateWorkflowExecutions(
+        executionIdsToCancel.map((id) => ({
+          id,
+          cancelRequested: true,
+          cancellationReason,
+          cancelledAt: cancellationTimestamp,
+          cancelledBy: 'system',
+        }))
+      );
 
-      // Propagate cancellation to running tasks (can be done in parallel).
-      // Never forward the incoming execution's request to a displaced execution: bound
-      // executions use their own recorded service-account binding, while unbound executions
-      // wake their own existing task or schedule a credential-free cancellation-only resume.
+      // Propagate cancellation to running tasks (can be done in parallel)
       await Promise.all(
-        executionIdsToCancel.map((id) => {
-          const existing = existingById.get(id);
-          const displacedRunAs = existing ? getExecutionTaskRunAs(existing) : undefined;
-          if (displacedRunAs) {
-            return this.workflowTaskManager.forceRunIdleTasks(id, {
-              spaceId,
-              runAs: displacedRunAs,
-            });
-          }
-          if (fakeRequest) {
-            return this.workflowTaskManager.forceRunIdleTasks(id, { spaceId });
-          }
-          return this.workflowTaskManager.forceRunIdleTasks(id);
-        })
+        executionIdsToCancel.map((id) => this.workflowTaskManager.forceRunIdleTasks(id))
       );
 
       return true; // Execution can proceed after cancelling old ones

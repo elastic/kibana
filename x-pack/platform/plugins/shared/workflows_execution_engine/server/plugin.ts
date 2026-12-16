@@ -55,7 +55,6 @@ import {
   runWorkflow,
 } from './execution_functions';
 import { completeStartFailureCleanup } from './execution_functions/complete_start_failure_cleanup';
-import { finalizeCancelledWorkflowExecution } from './execution_functions/finalize_cancelled_execution';
 import { finalizeWorkflowStartFailure } from './execution_functions/finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './execution_functions/handle_post_execution_loop';
 import { resumeWaitingWorkflowExecution } from './execution_functions/resume_waiting_workflow_execution';
@@ -300,183 +299,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           outcome: 'cancelled',
         });
       },
-    };
-  }
-
-  /**
-   * Handles a `workflow:resume` task claimed without a Task Manager identity.
-   * When cancellation was already requested (e.g. a taskless execution displaced by
-   * `cancel-in-progress`), finalizes `CANCELLED` directly without executing workflow steps
-   * or cloning another caller's credentials; otherwise fails with missing identity.
-   */
-  private createMissingIdentityResumeTaskRunner({
-    core,
-    cloudSetup,
-    taskInstance,
-    workflowRunId,
-    spaceId,
-    setCustomTaskRunEventFields,
-  }: {
-    core: CoreSetup<WorkflowsExecutionEnginePluginStartDeps, WorkflowsExecutionEnginePluginStart>;
-    cloudSetup: ContextDependencies['cloudSetup'];
-    taskInstance: { id: string; attempts: number };
-    workflowRunId: string;
-    spaceId: string;
-    setCustomTaskRunEventFields: (fields: Record<string, unknown>) => void;
-  }) {
-    const fallbackRunner = this.createMissingIdentityTaskRunner({
-      workflowRunId,
-      spaceId,
-      setCustomTaskRunEventFields,
-    });
-    return {
-      run: async () => {
-        const { workflowExecutionRepository, stepExecutionRepository } =
-          this.createScopedRepositories();
-        const currentExecution = await workflowExecutionRepository.getWorkflowExecutionById(
-          workflowRunId,
-          spaceId
-        );
-        if (!currentExecution?.cancelRequested) {
-          return fallbackRunner.run();
-        }
-
-        const [, pluginsStart] = await core.getStartServices();
-        const workflowTaskManager = new WorkflowTaskManager(pluginsStart.taskManager);
-
-        // Keep wake tasks limited to waking the immediate resume runner so the wake task
-        // and immediate runner can never finalize the same execution concurrently.
-        if (taskInstance.id !== getWorkflowImmediateResumeTaskId(workflowRunId)) {
-          const retainedWake = taskInstance.id === getWorkflowWakeTaskId(workflowRunId);
-          if (isTerminalStatus(currentExecution.status)) {
-            await workflowTaskManager.removeTasksForExecution(workflowRunId, {
-              exceptTaskId: taskInstance.id,
-            });
-            const outcome = mapExecutionStatusToOutcome(currentExecution.status);
-            if (outcome) {
-              stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-                workflow_execution_id: workflowRunId,
-                workflow_id: currentExecution.workflowId,
-                space_id: spaceId,
-                outcome,
-              });
-            }
-            return;
-          }
-          const runAs = getExecutionTaskRunAs(currentExecution);
-          const accepted = await workflowTaskManager.tryRunImmediateResume({
-            executionId: workflowRunId,
-            spaceId,
-            runAs,
-          });
-          if (retainedWake) {
-            return {
-              runAt: new Date(Date.now() + (accepted ? WORKFLOW_WAKE_POLL_INTERVAL_MS : 1000)),
-              state: {},
-            };
-          }
-          if (!accepted) {
-            await workflowTaskManager.handOffToWakeTask({
-              executionId: workflowRunId,
-              spaceId,
-              runAs,
-            });
-          }
-          return;
-        }
-
-        if (isTerminalStatus(currentExecution.status)) {
-          await handlePostExecutionLoop({
-            workflowRunId,
-            spaceId,
-            workflowExecutionRepository,
-            stepExecutionRepository,
-            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-            workflowTaskManager,
-            meteringService: this.meteringService,
-            cloudSetup,
-            logger: this.logger,
-          });
-          const outcome = mapExecutionStatusToOutcome(currentExecution.status);
-          if (outcome) {
-            stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-              workflow_execution_id: workflowRunId,
-              workflow_id: currentExecution.workflowId,
-              space_id: spaceId,
-              outcome,
-            });
-          }
-          return;
-        }
-
-        if (
-          currentExecution.status === ExecutionStatus.RUNNING &&
-          (await shouldDeferResumeWhileRunning(currentExecution, pluginsStart.taskManager))
-        ) {
-          return { runAt: new Date(Date.now() + 1000), state: {} };
-        }
-
-        try {
-          await finalizeCancelledWorkflowExecution({
-            execution: currentExecution,
-            spaceId,
-            logger: this.logger,
-            workflowExecutionRepository,
-            stepExecutionRepository,
-            workflowTaskManager,
-            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-            meteringService: this.meteringService,
-            cloudSetup,
-          });
-          stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-            workflow_execution_id: workflowRunId,
-            workflow_id: currentExecution.workflowId,
-            space_id: spaceId,
-            outcome: 'cancelled',
-          });
-        } catch (error) {
-          logWorkflowTaskFailure(this.logger, error, {
-            taskType: WORKFLOW_RESUME_TASK_TYPE,
-            workflowRunId,
-            spaceId,
-            taskId: taskInstance.id,
-            attempt: taskInstance.attempts,
-            maxAttempts: WORKFLOW_RESUME_TASK_MAX_ATTEMPTS,
-            aborted: false,
-          });
-          await resolveExhaustedWorkflowRunTask({
-            workflowExecutionRepository,
-            stepExecutionRepository,
-            workflowRunId,
-            spaceId,
-            taskAttempts: taskInstance.attempts,
-            maxAttempts: WORKFLOW_RESUME_TASK_MAX_ATTEMPTS,
-            error,
-            logger: this.logger,
-          });
-          if (taskInstance.attempts >= WORKFLOW_RESUME_TASK_MAX_ATTEMPTS) {
-            await handlePostExecutionLoop({
-              workflowRunId,
-              spaceId,
-              workflowExecutionRepository,
-              stepExecutionRepository,
-              internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
-              workflowTaskManager,
-              meteringService: this.meteringService,
-              cloudSetup,
-              logger: this.logger,
-            });
-          }
-          stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
-            workflow_execution_id: workflowRunId,
-            workflow_id: currentExecution.workflowId,
-            space_id: spaceId,
-            outcome: 'failed',
-          });
-          throw error;
-        }
-      },
-      cancel: fallbackRunner.cancel,
     };
   }
 
@@ -928,10 +750,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         createTaskRunner: ({ taskInstance, fakeRequest, signal, setCustomTaskRunEventFields }) => {
           const { workflowRunId, spaceId } = taskInstance.params as ResumeWorkflowExecutionParams;
           if (!fakeRequest) {
-            return this.createMissingIdentityResumeTaskRunner({
-              core,
-              cloudSetup: setupDependencies.cloudSetup,
-              taskInstance,
+            return this.createMissingIdentityTaskRunner({
               workflowRunId,
               spaceId,
               setCustomTaskRunEventFields,
@@ -1522,7 +1341,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     if (workflowExecution.status === ExecutionStatus.FAILED) {
                       return false;
                     }
-                    return this.checkConcurrencyIfNeeded(workflowExecution, fakeRequest);
+                    return this.checkConcurrencyIfNeeded(workflowExecution);
                   }
                 );
                 workflowExecutionId = workflowExecution.id;
@@ -2027,7 +1846,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           if (!inputsValid) {
             return 'stop';
           }
-          const canProceed = await this.checkConcurrencyIfNeeded(execution, originalRequest);
+          const canProceed = await this.checkConcurrencyIfNeeded(execution);
           return canProceed ? 'proceed' : 'blocked';
         }
       );
@@ -2157,7 +1976,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           if (execution.status === ExecutionStatus.FAILED) {
             return 'stop';
           }
-          const canProceed = await this.checkConcurrencyIfNeeded(execution, request);
+          const canProceed = await this.checkConcurrencyIfNeeded(execution);
           return canProceed ? 'proceed' : 'blocked';
         }
       );
@@ -2357,7 +2176,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       const passingIdx = new Set<number>();
       const checkedIdx = new Set<number>();
       const runCheck = async (p: PreparedItem) => {
-        if (await this.checkConcurrencyIfNeeded(p.workflowExecution, request)) {
+        if (await this.checkConcurrencyIfNeeded(p.workflowExecution)) {
           passingIdx.add(p.idx);
           return;
         }
@@ -2408,10 +2227,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   );
                   await publishFinishedWorkflowExecution(item.workflowExecution);
                   checkedIdx.add(item.idx);
-                  const proceed = await this.checkConcurrencyIfNeeded(
-                    item.workflowExecution,
-                    request
-                  );
+                  const proceed = await this.checkConcurrencyIfNeeded(item.workflowExecution);
                   if (proceed) {
                     passingIdx.add(item.idx);
                   }
@@ -2828,8 +2644,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
    * @returns Promise<boolean> - true if execution can proceed, false if it should be dropped
    */
   private async checkConcurrencyIfNeeded(
-    workflowExecution: Partial<EsWorkflowExecution>,
-    fakeRequest?: KibanaRequest
+    workflowExecution: Partial<EsWorkflowExecution>
   ): Promise<boolean> {
     // Guard check: ConcurrencyManager not initialized if task executes before start().
     // This should not occur in normal operation.
@@ -2856,8 +2671,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         workflowExecution.concurrencyGroupKey,
         workflowExecution.id,
         workflowExecution.spaceId,
-        workflowExecution,
-        fakeRequest
+        workflowExecution
       );
 
       if (!canProceed) {

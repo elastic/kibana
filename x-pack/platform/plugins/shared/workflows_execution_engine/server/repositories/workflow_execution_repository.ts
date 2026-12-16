@@ -11,7 +11,6 @@ import {
   ConcurrencySlotOccupyingExecutionStatuses,
   ExecutionStatus,
   NonTerminalExecutionStatuses,
-  WORKFLOW_STEP_TRIGGER_SOURCE,
 } from '@kbn/workflows';
 import type {
   WorkflowExecutionsDataClient,
@@ -798,69 +797,5 @@ export class WorkflowExecutionRepository {
     }
 
     return { results, total, nextSearchAfter };
-  }
-
-  /**
-   * Returns IDs of non-terminal direct synchronous child workflow executions of
-   * `parentWorkflowExecutionId` in `spaceId`, paginated via `search_after`.
-   *
-   * When `legacyWithoutExecutionChain` is true (a nested parent started before `executionChain`
-   * existed, whose children omit `executionChain`), scans non-terminal sub-workflow runs in the
-   * space (`triggeredBy: 'workflow-step'`) and matches `context.parentWorkflowExecutionId`.
-   */
-  public async getActiveSyncChildExecutionIdsByParent(
-    parentWorkflowExecutionId: string,
-    spaceId: string,
-    { legacyWithoutExecutionChain = false }: { legacyWithoutExecutionChain?: boolean } = {}
-  ): Promise<string[]> {
-    const pageSize = 1_000;
-    const childIds: string[] = [];
-    let searchAfter: estypes.SortResults | undefined;
-
-    const filter: estypes.QueryDslQueryContainer[] = [
-      { term: { spaceId } },
-      { terms: { status: [...NonTerminalExecutionStatuses] } },
-      ...(legacyWithoutExecutionChain
-        ? [{ term: { triggeredBy: WORKFLOW_STEP_TRIGGER_SOURCE } }]
-        : [
-            { term: { 'executionChain.executionId': parentWorkflowExecutionId } },
-            { term: { 'executionChain.invocation': 'sync' } },
-          ]),
-    ];
-
-    while (true) {
-      const response = await this.workflowExecutionsDataClient.search({
-        query: {
-          bool: {
-            filter,
-          },
-        },
-        _source: ['id', 'context.parentWorkflowExecutionId', 'context.parentWorkflowInvocation'],
-        sort: [{ id: { order: 'asc' } }],
-        size: pageSize,
-        ...(searchAfter ? { search_after: searchAfter } : {}),
-      });
-
-      const hits = response.hits.hits;
-      for (const hit of hits) {
-        const source = hit._source as Partial<EsWorkflowExecution> | undefined;
-        const id = source?.id ?? hit._id;
-        if (
-          id &&
-          source?.context?.parentWorkflowExecutionId === parentWorkflowExecutionId &&
-          source?.context?.parentWorkflowInvocation === 'sync'
-        ) {
-          childIds.push(id);
-        }
-      }
-
-      const lastSort = hits.length > 0 ? hits[hits.length - 1]?.sort : undefined;
-      if (hits.length < pageSize || !lastSort) {
-        break;
-      }
-      searchAfter = lastSort;
-    }
-
-    return childIds;
   }
 }

@@ -6,12 +6,9 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
+import { ExecutionStatus, isTerminalStatus, WORKFLOW_EXECUTE_STEP_TYPE } from '@kbn/workflows';
+import { WorkflowExecutionNotFoundError } from '@kbn/workflows/common/errors';
 import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
-import {
-  cancelActiveSyncChildExecutions,
-  finalizeCancelledWorkflowExecution,
-} from './finalize_cancelled_execution';
 import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
 import { setupDependencies } from './setup_dependencies';
@@ -27,6 +24,7 @@ import {
   getExecutionServiceAccountId,
   withWorkflowExecutionIdentity,
 } from '../service_account_execution';
+import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type {
   InternalResumeWorkflowExecution,
   WorkflowsExecutionEnginePluginStart,
@@ -175,8 +173,6 @@ async function resumeWorkflowWithRequest({
   // cancellation was requested, finalize CANCELLED directly without touching currentNodeId so
   // the resume task does not throw and turn into FAILED (TaskRecoveryError) on the next attempt.
   if (loadedExecution.cancelRequested) {
-    const cancelChildExecution = (childExecutionId: string) =>
-      workflowsExecutionEngine.cancelWorkflowExecution(childExecutionId, spaceId, fakeRequest);
     const hasCompleteCheckpoint =
       typeof loadedExecution.currentNodeId === 'string' &&
       loadedExecution.currentNodeId.length > 0 &&
@@ -184,33 +180,95 @@ async function resumeWorkflowWithRequest({
       Array.isArray(loadedExecution.stepExecutionIds);
     if (!hasCompleteCheckpoint) {
       workflowExecutionCursor.stop();
-      await finalizeCancelledWorkflowExecution({
-        execution: loadedExecution,
+      const nonTerminalSteps =
+        typeof stepExecutionRepository.getNonTerminalStepExecutionsByWorkflowExecution ===
+        'function'
+          ? await stepExecutionRepository.getNonTerminalStepExecutionsByWorkflowExecution(
+              loadedExecution.id,
+              loadedExecution.stepExecutionIds
+            )
+          : (
+              await stepExecutionRepository.getStepExecutionsByWorkflowExecution(
+                loadedExecution.id,
+                loadedExecution.stepExecutionIds
+              )
+            ).filter((step) => !isTerminalStatus(step.status));
+
+      // Durably cancel any synchronous child workflow referenced by a non-terminal
+      // `workflow.execute` step before closing steps or publishing parent CANCELLED.
+      for (const step of nonTerminalSteps) {
+        const childExecutionId =
+          step.stepType === WORKFLOW_EXECUTE_STEP_TYPE &&
+          typeof step.state?.executionId === 'string' &&
+          step.state.executionId.length > 0
+            ? step.state.executionId
+            : undefined;
+        if (childExecutionId) {
+          try {
+            await workflowsExecutionEngine.cancelWorkflowExecution(
+              childExecutionId,
+              spaceId,
+              fakeRequest
+            );
+          } catch (error) {
+            if (!(error instanceof WorkflowExecutionNotFoundError)) {
+              throw error;
+            }
+          }
+        }
+      }
+
+      const finishedAt = new Date().toISOString();
+      if (nonTerminalSteps.length > 0) {
+        await stepExecutionRepository.bulkUpsert(
+          nonTerminalSteps.map((step) => ({
+            id: step.id,
+            status: ExecutionStatus.CANCELLED,
+            error: {
+              type: 'WorkflowCancelled',
+              message: loadedExecution.cancellationReason ?? 'Workflow cancelled.',
+            },
+            finishedAt,
+          }))
+        );
+      }
+
+      const startedAtMs = loadedExecution.startedAt ? Date.parse(loadedExecution.startedAt) : NaN;
+      const duration = Number.isFinite(startedAtMs)
+        ? Math.max(0, Date.parse(finishedAt) - startedAtMs)
+        : 0;
+      const refreshForQueueDrain =
+        Boolean(loadedExecution.concurrencyGroupKey) &&
+        loadedExecution.workflowDefinition?.settings?.concurrency?.strategy === 'queue';
+
+      await workflowExecutionRepository.updateWorkflowExecution(
+        {
+          id: loadedExecution.id,
+          status: ExecutionStatus.CANCELLED,
+          finishedAt,
+          duration,
+        },
+        refreshForQueueDrain ? { refresh: 'wait_for' } : {}
+      );
+      await publishFinishedWorkflowExecution(loadedExecution, {
+        status: ExecutionStatus.CANCELLED,
+        finishedAt,
+        duration,
+      });
+      await eventQueue.flush({ signal });
+      await handlePostExecutionLoop({
+        workflowRunId,
         spaceId,
         logger,
         workflowExecutionRepository,
         stepExecutionRepository,
-        workflowTaskManager,
         internalResumeWorkflowExecution,
+        workflowTaskManager,
         meteringService,
         cloudSetup: dependencies.cloudSetup,
-        cancelChildExecution,
-        flushEvents: () => eventQueue.flush({ signal }),
       });
       return {};
     }
-
-    // Even with a valid checkpoint, a crash can occur after starting a synchronous child and
-    // before flushing `step.state.executionId` on the parent step. Discover and durably cancel
-    // any active sync children before resuming into step cancellation & terminalization.
-    await cancelActiveSyncChildExecutions({
-      execution: loadedExecution,
-      spaceId,
-      logger,
-      workflowExecutionRepository,
-      workflowTaskManager,
-      cancelChildExecution,
-    });
   }
 
   // If the run cannot use its secrets, `loadSecrets` has already ended the execution (failed,
