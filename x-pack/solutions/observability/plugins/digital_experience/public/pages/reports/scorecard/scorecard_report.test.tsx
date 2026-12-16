@@ -74,15 +74,18 @@ jest.mock('../../application_details/otel_overview/components/overview_toolbar',
   return {
     OverviewToolbar: ({
       actions,
+      children,
       onRefresh,
     }: {
       actions?: React.ReactNode;
+      children?: React.ReactNode;
       onRefresh: () => void;
     }) => {
       return (
         <div data-test-subj="toolbar">
           <button data-test-subj="toolbarRefresh" onClick={onRefresh} />
           {actions}
+          {children}
         </div>
       );
     },
@@ -313,6 +316,9 @@ describe('ScorecardReport', () => {
 
     expect(within(screen.getByTestId('toolbar')).getByTestId('schedule')).toHaveTextContent(
       'shop/production/!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))/user_agent.name : "Chrome"'
+    );
+    expect(screen.getByTestId('digitalExperienceOverviewPill-device')).toHaveTextContent(
+      'Device: Mobile'
     );
   });
 

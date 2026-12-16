@@ -15,6 +15,14 @@ import {
 } from '../constants';
 import { getConnectorUrl } from '../urls';
 
+const KBN_CLIENT_SO_PATH = '/internal/ftr/kbn_client_so';
+const FIND_PAGE_SIZE = 100;
+
+interface FoundExternalSources {
+  saved_objects: Array<{ references: Array<{ type: string; id: string }> }>;
+  total: number;
+}
+
 export interface ExternalSourcesApiService {
   create: (data: CreateExternalSourceData) => Promise<ExternalSourceResponse>;
   /** Whether an external source saved object with this id exists. */
@@ -34,9 +42,28 @@ export const getExternalSourcesApiService = ({
   log: ScoutLogger;
   kbnClient: KbnClient;
 }): ExternalSourcesApiService => {
-  // The saved objects `find` returns only its first page, so the connectors of the external sources
-  // this service creates are also tracked by id and never depend on that page.
+  // Deleting an external source keeps its connector, so a connector outlives its saved object and
+  // is only known here by the id the create route returned.
   const createdConnectorIds = new Set<string>();
+
+  const findAllExternalSources = async (): Promise<FoundExternalSources['saved_objects']> => {
+    const found: FoundExternalSources['saved_objects'] = [];
+    let total = 0;
+    let page = 1;
+    do {
+      const { data } = await kbnClient.request<FoundExternalSources>({
+        method: 'GET',
+        path: `${KBN_CLIENT_SO_PATH}/_find`,
+        query: { type: EXTERNAL_SOURCE_SAVED_OBJECT_TYPE, per_page: FIND_PAGE_SIZE, page },
+      });
+      found.push(...data.saved_objects);
+      ({ total } = data);
+      page += 1;
+      // An empty page ends the loop if sources are deleted while it runs.
+      if (data.saved_objects.length === 0) break;
+    } while (found.length < total);
+    return found;
+  };
 
   return {
     create: (data) =>
@@ -51,20 +78,20 @@ export const getExternalSourcesApiService = ({
         return response.data;
       }),
 
-    // A find, not a get: the KbnClient retries a get that returns 404 several times.
     exists: (id) =>
       measurePerformanceAsync(log, 'externalSources.exists', async () => {
-        const { saved_objects: savedObjects } = await kbnClient.savedObjects.find({
-          type: EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
+        // `ignoreErrors` returns the 404 at once; a plain saved objects `get` retries it.
+        const { status } = await kbnClient.request({
+          method: 'GET',
+          path: `${KBN_CLIENT_SO_PATH}/${EXTERNAL_SOURCE_SAVED_OBJECT_TYPE}/${encodeURIComponent(id)}`,
+          ignoreErrors: [404],
         });
-        return savedObjects.some((savedObject) => savedObject.id === id);
+        return status === 200;
       }),
 
     cleanUp: () =>
       measurePerformanceAsync(log, 'externalSources.cleanUp', async () => {
-        const { saved_objects: savedObjects } = await kbnClient.savedObjects.find({
-          type: EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
-        });
+        const savedObjects = await findAllExternalSources();
         const connectorIds = new Set(createdConnectorIds);
         savedObjects.forEach(({ references }) =>
           references.forEach(({ type, id }) => {

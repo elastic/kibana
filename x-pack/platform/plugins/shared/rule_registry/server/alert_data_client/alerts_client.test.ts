@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { get } from 'lodash';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { alertingAuthorizationMock } from '@kbn/alerting-plugin/server/authorization/alerting_authorization.mock';
 import { ruleDataServiceMock } from '../rule_data_plugin_service/rule_data_plugin_service.mock';
@@ -930,6 +931,65 @@ describe('AlertsClient', () => {
           ],
           total: 2,
           updated: 1,
+        });
+      });
+
+      describe('field types', () => {
+        const index = '.alerts-security.alerts-default';
+        const bulkUpdateTagsByQuery = () =>
+          alertsClient.bulkUpdateTags({
+            query: 'kibana.alert.rule.name: foo bar*',
+            index,
+            add: ['urgent'],
+          });
+        const getKqlClause = () =>
+          get(esClientMock.updateByQuery.mock.calls[0][0].query, 'bool.filter[0].bool.filter[0]');
+
+        it('should build a wildcard query when a keyword value contains a space', async () => {
+          esClientMock.fieldCaps.mockResolvedValueOnce({
+            indices: [index],
+            fields: {
+              'kibana.alert.rule.name': {
+                keyword: { type: 'keyword', searchable: true, aggregatable: true },
+              },
+            },
+          });
+
+          await bulkUpdateTagsByQuery();
+
+          expect(esClientMock.fieldCaps).toHaveBeenCalledTimes(1);
+          expect(esClientMock.fieldCaps).toHaveBeenCalledWith({
+            index,
+            fields: ['kibana.alert.rule.name'],
+            ignore_unavailable: true,
+            allow_no_indices: true,
+            expand_wildcards: ['open', 'hidden'],
+          });
+          expect(getKqlClause()).toEqual({
+            bool: {
+              minimum_should_match: 1,
+              should: [{ wildcard: { 'kibana.alert.rule.name': { value: 'foo bar*' } } }],
+            },
+          });
+        });
+
+        it('should convert the query without field types when they cannot be looked up', async () => {
+          esClientMock.fieldCaps.mockRejectedValueOnce(new Error('field caps failed'));
+
+          await bulkUpdateTagsByQuery();
+
+          expect(getKqlClause()).toEqual({
+            bool: {
+              minimum_should_match: 1,
+              should: [{ query_string: { fields: ['kibana.alert.rule.name'], query: 'foo bar*' } }],
+            },
+          });
+        });
+
+        it('should not look up field types when the query names no field', async () => {
+          await alertsClient.bulkUpdateTags({ query: 'some-query', index, add: ['urgent'] });
+
+          expect(esClientMock.fieldCaps).not.toHaveBeenCalled();
         });
       });
     });

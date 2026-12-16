@@ -63,7 +63,7 @@ export type ExternalSourceType = z.infer<typeof externalSourceTypeSchema>;
 
 /** Metadata */
 
-const metadataNameSchema = lazySchema(() => z.string().min(1).max(MAX_NAME_LENGTH));
+const metadataNameSchema = lazySchema(() => z.string().max(MAX_NAME_LENGTH).trim().min(1));
 const metadataDescriptionSchema = lazySchema(() =>
   z.string().max(MAX_DESCRIPTION_LENGTH).trim().min(1)
 );

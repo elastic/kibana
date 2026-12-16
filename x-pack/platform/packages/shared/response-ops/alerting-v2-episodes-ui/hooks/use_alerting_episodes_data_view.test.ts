@@ -107,7 +107,7 @@ describe('useAlertingEpisodesDataView', () => {
         },
       },
     });
-    expect(mockDataView.addRuntimeField).toHaveBeenCalledTimes(6);
+    expect(mockDataView.addRuntimeField).toHaveBeenCalledTimes(7);
   });
 
   it('should add a runtime field for the rule tags column, which has no backing query field', async () => {
@@ -171,6 +171,22 @@ describe('useAlertingEpisodesDataView', () => {
       type: 'keyword',
       script: { source: "emit('')" },
       customLabel: 'Reason',
+    });
+  });
+
+  it('should add a runtime field for the grouping column, which has no backing query field', async () => {
+    const services = { dataViews, http, spaces: mockSpaces };
+
+    renderHook(() => useAlertingEpisodesDataView({ services }));
+
+    await waitFor(() => {
+      expect(mockDataView.addRuntimeField).toHaveBeenCalled();
+    });
+
+    expect(mockDataView.addRuntimeField).toHaveBeenCalledWith('grouping', {
+      type: 'keyword',
+      script: { source: "emit('')" },
+      customLabel: 'Grouping',
     });
   });
 

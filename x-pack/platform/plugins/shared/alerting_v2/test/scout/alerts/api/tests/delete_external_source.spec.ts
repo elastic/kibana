@@ -6,58 +6,72 @@
  */
 
 import { expect } from '@kbn/scout/api';
+import { ID_MAX_LENGTH } from '@kbn/alerting-v2-schemas';
 import {
+  ALERTING_V2_ALERTS_ALL_ROLE,
   ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE,
   ALERTING_V2_ALERTS_READ_ROLE,
   apiTest,
   buildCreateExternalSourceData,
   getConnectorUrl,
   getExternalSourceUrl,
+  NO_ACCESS_ROLE,
   testData,
 } from '../fixtures';
 
 apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG }, () => {
+  // Deleting an external source needs no connector privileges, so the delete runs without them.
   let writerHeaders: Record<string, string>;
+  // Only used to read the connector that a delete keeps.
+  let connectorReaderHeaders: Record<string, string>;
   let connectorId: string;
 
   apiTest.beforeAll(async ({ samlAuth }) => {
-    const { cookieHeader } = await samlAuth.asInteractiveUser(
+    const { cookieHeader: writerCookie } = await samlAuth.asInteractiveUser(
+      ALERTING_V2_ALERTS_ALL_ROLE
+    );
+    writerHeaders = { ...writerCookie, ...testData.COMMON_HEADERS };
+    const { cookieHeader: connectorReaderCookie } = await samlAuth.asInteractiveUser(
       ALERTING_V2_ALERTS_AND_CONNECTORS_ALL_ROLE
     );
-    writerHeaders = { ...cookieHeader, ...testData.COMMON_HEADERS };
+    connectorReaderHeaders = { ...connectorReaderCookie, ...testData.COMMON_HEADERS };
   });
 
   apiTest.beforeEach(async ({ apiServices }) => {
     await apiServices.alertingV2.externalSources.cleanUp();
     ({ connector_id: connectorId } = await apiServices.alertingV2.externalSources.create(
-      buildCreateExternalSourceData({ id: 'scout-import-delete' })
+      buildCreateExternalSourceData({ id: 'scout-external-source-delete' })
     ));
-  });
-
-  apiTest.afterEach(async ({ apiClient }) => {
-    await apiClient.delete(getConnectorUrl(connectorId), { headers: writerHeaders });
   });
 
   apiTest.afterAll(async ({ apiServices }) => {
     await apiServices.alertingV2.externalSources.cleanUp();
   });
 
-  apiTest('should delete the import and keep its connector', async ({ apiClient, apiServices }) => {
-    const response = await apiClient.delete(getExternalSourceUrl('scout-import-delete'), {
-      headers: writerHeaders,
-    });
+  apiTest(
+    'should delete the external source and keep its connector',
+    async ({ apiClient, apiServices }) => {
+      const response = await apiClient.delete(
+        getExternalSourceUrl('scout-external-source-delete'),
+        {
+          headers: writerHeaders,
+        }
+      );
 
-    expect(response).toHaveStatusCode(204);
+      expect(response).toHaveStatusCode(204);
 
-    expect(await apiServices.alertingV2.externalSources.exists('scout-import-delete')).toBe(false);
+      expect(
+        await apiServices.alertingV2.externalSources.exists('scout-external-source-delete')
+      ).toBe(false);
 
-    const connectorResponse = await apiClient.get(getConnectorUrl(connectorId), {
-      headers: writerHeaders,
-    });
-    expect(connectorResponse).toHaveStatusCode(200);
-  });
+      const connectorResponse = await apiClient.get(getConnectorUrl(connectorId), {
+        headers: connectorReaderHeaders,
+      });
+      expect(connectorResponse).toHaveStatusCode(200);
+    }
+  );
 
-  apiTest('should return 404 when no import has that id', async ({ apiClient }) => {
+  apiTest('should return 404 when no external source has that id', async ({ apiClient }) => {
     const response = await apiClient.delete(getExternalSourceUrl('does-not-exist'), {
       headers: writerHeaders,
     });
@@ -66,16 +80,46 @@ apiTest.describe('Delete external source API', { tag: testData.API_ENGINE_TAG },
     expect(response.body.code).toBe('EXTERNAL_SOURCE_NOT_FOUND');
   });
 
+  apiTest('should return 400 for an invalid id', async ({ apiClient }) => {
+    const response = await apiClient.delete(getExternalSourceUrl('a'.repeat(ID_MAX_LENGTH + 1)), {
+      headers: writerHeaders,
+    });
+
+    expect(response).toHaveStatusCode(400);
+  });
+
   apiTest(
     'authorization: should return 403 for a user with read-only alerts privileges',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser(ALERTING_V2_ALERTS_READ_ROLE);
 
-      const response = await apiClient.delete(getExternalSourceUrl('scout-import-delete'), {
-        headers: { ...cookieHeader, ...testData.COMMON_HEADERS },
-      });
+      const response = await apiClient.delete(
+        getExternalSourceUrl('scout-external-source-delete'),
+        {
+          headers: { ...cookieHeader, ...testData.COMMON_HEADERS },
+        }
+      );
 
       expect(response).toHaveStatusCode(403);
+    }
+  );
+
+  apiTest(
+    'authorization: should return 403 for a user without alerting_v2 privileges',
+    async ({ apiClient, apiServices, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser(NO_ACCESS_ROLE);
+
+      const response = await apiClient.delete(
+        getExternalSourceUrl('scout-external-source-delete'),
+        {
+          headers: { ...cookieHeader, ...testData.COMMON_HEADERS },
+        }
+      );
+
+      expect(response).toHaveStatusCode(403);
+      expect(
+        await apiServices.alertingV2.externalSources.exists('scout-external-source-delete')
+      ).toBe(true);
     }
   );
 });
