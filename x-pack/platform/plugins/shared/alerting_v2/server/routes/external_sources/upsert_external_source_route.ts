@@ -37,7 +37,7 @@ export class UpsertExternalSourceRoute extends BaseAlertingRoute {
     access: 'internal' as const,
     summary: 'Create or replace an external source',
     description:
-      'Creates an external source with the given ID, or replaces it if one already exists. Replacing an external source cannot change its connector.',
+      'Creates an external source with the given ID, or replaces it if one already exists. Replacing an external source cannot change its connector, its kind or its type. Creating the external source also creates its connector as the requesting user, so a request that creates needs privileges to create connectors.',
   } as const;
   static schemas = {
     request: {
