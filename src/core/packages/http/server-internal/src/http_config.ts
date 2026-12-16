@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { EOL, hostname } from 'node:os';
 import url, { URL } from 'node:url';
+import type { UrlWithStringQuery } from 'node:url';
 import type { Duration } from 'moment';
 import type { ByteSizeValue, TypeOf } from '@kbn/config-schema';
 import { offeringBasedSchema, schema } from '@kbn/config-schema';
@@ -38,6 +39,21 @@ const SECOND = 1000;
 const validBasePathRegex = /^\/.*[^\/]$/;
 
 const hostURISchema = schema.uri({ scheme: ['http', 'https'] });
+
+/** Checks that a configured Kibana URL holds only a protocol, host, port, and the base path. */
+const validateKibanaUrl = (
+  setting: string,
+  parsedUrl: UrlWithStringQuery,
+  basePath: string | undefined
+): string | undefined => {
+  if (parsedUrl.query || parsedUrl.hash || parsedUrl.auth) {
+    return `[${setting}] may only contain a protocol, host, port, and pathname`;
+  }
+  if (parsedUrl.path !== (basePath ?? '/')) {
+    return `[${setting}] must contain the [basePath]: ${parsedUrl.path} !== ${basePath}`;
+  }
+  return undefined;
+};
 const match = (regex: RegExp, errorMsg: string) => (str: string) =>
   regex.test(str) ? undefined : errorMsg;
 
@@ -78,7 +94,7 @@ const configSchema = schema.object(
     publicBaseUrl: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
     selfHttp: schema.object({
       // Address for self calls when it should differ from publicBaseUrl, e.g. an in-cluster name.
-      url: schema.maybe(schema.uri({ scheme: ['http', 'https'] })),
+      url: schema.maybe(hostURISchema),
       target: schema.oneOf([schema.literal('auto'), schema.literal('local')], {
         defaultValue: 'auto' as const,
       }),
@@ -327,13 +343,10 @@ const configSchema = schema.object(
       }
 
       const parsedUrl = rawConfig.publicBaseUrl && url.parse(rawConfig.publicBaseUrl);
-      if (parsedUrl) {
-        if (parsedUrl.query || parsedUrl.hash || parsedUrl.auth) {
-          return `[publicBaseUrl] may only contain a protocol, host, port, and pathname`;
-        }
-        if (parsedUrl.path !== (rawConfig.basePath ?? '/')) {
-          return `[publicBaseUrl] must contain the [basePath]: ${parsedUrl.path} !== ${rawConfig.basePath}`;
-        }
+      const publicBaseUrlError =
+        parsedUrl && validateKibanaUrl('publicBaseUrl', parsedUrl, rawConfig.basePath);
+      if (publicBaseUrlError) {
+        return publicBaseUrlError;
       }
 
       const parsedSelfUrl = rawConfig.selfHttp.url && url.parse(rawConfig.selfHttp.url);
@@ -341,11 +354,9 @@ const configSchema = schema.object(
         if (rawConfig.selfHttp.target !== 'auto') {
           return '[selfHttp.url] can only be used when [selfHttp.target] is [auto]';
         }
-        if (parsedSelfUrl.query || parsedSelfUrl.hash || parsedSelfUrl.auth) {
-          return `[selfHttp.url] may only contain a protocol, host, port, and pathname`;
-        }
-        if (parsedSelfUrl.path !== (rawConfig.basePath ?? '/')) {
-          return `[selfHttp.url] must contain the [basePath]: ${parsedSelfUrl.path} !== ${rawConfig.basePath}`;
+        const selfUrlError = validateKibanaUrl('selfHttp.url', parsedSelfUrl, rawConfig.basePath);
+        if (selfUrlError) {
+          return selfUrlError;
         }
       }
 

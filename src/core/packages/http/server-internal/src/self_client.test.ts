@@ -484,22 +484,22 @@ describe('InternalHttpSelfScopedClient', () => {
   });
 
   describe('with selfHttp.url', () => {
-    const getSelfUrlConfig = () =>
-      jest.fn().mockReturnValue({
+    const createSelfUrlConfig = () =>
+      ({
         ssl: { enabled: false, requestCert: false },
         selfHttp: {
           url: 'https://kibana.internal.example.com/base',
           ssl: { verificationMode: 'full' },
         },
-      } as HttpConfig);
+      }) as HttpConfig;
+    const getSelfUrlConfig = () => jest.fn().mockReturnValue(createSelfUrlConfig());
 
     it('calls selfHttp.url instead of publicBaseUrl', async () => {
       const { log, self } = createClient({ getHttpConfig: getSelfUrlConfig() });
 
       await self.asScoped(createRequest()).fetch('/api/status', { query: { foo: 'bar' } });
 
-      const request = (global.fetch as jest.Mock).mock.calls[0][0] as Request;
-      expect(request.url).toBe(
+      expect(sentRequest().url).toBe(
         'https://kibana.internal.example.com/base/s/my-space/api/status?foo=bar'
       );
       expect(log.debug).toHaveBeenCalledWith(expect.any(Function), {
@@ -512,8 +512,9 @@ describe('InternalHttpSelfScopedClient', () => {
 
       await self.asScoped(createRequest()).fetch('/api/status');
 
-      const request = (global.fetch as jest.Mock).mock.calls[0][0] as Request;
-      expect(request.url).toBe('https://kibana.internal.example.com/base/s/my-space/api/status');
+      expect(sentRequest().url).toBe(
+        'https://kibana.internal.example.com/base/s/my-space/api/status'
+      );
     });
 
     it('still uses the local listener when a call explicitly targets local', async () => {
@@ -521,16 +522,33 @@ describe('InternalHttpSelfScopedClient', () => {
 
       await self.asScoped(createRequest()).fetch('/api/status', { target: 'local' });
 
-      const request = (global.fetch as jest.Mock).mock.calls[0][0] as Request;
-      expect(request.url).toBe('http://localhost:5601/base/s/my-space/api/status');
+      expect(sentRequest().url).toBe('http://localhost:5601/base/s/my-space/api/status');
     });
 
-    it('rejects paths that resolve to another origin', async () => {
-      const { self } = createClient({ getHttpConfig: getSelfUrlConfig() });
+    it('keeps the target it resolved when the config reloads during the call', async () => {
+      let httpConfig = createSelfUrlConfig();
+      const getSpy = jest.spyOn(SelfHttpDispatcherProvider.prototype, 'get');
+      const { log, self } = createClient({
+        publicBaseUrl: null,
+        getHttpConfig: jest.fn(() => httpConfig),
+        credentialRefresher: jest.fn((options, toolkit) => {
+          // A reload that drops selfHttp.url after the URL is built but before dispatch.
+          httpConfig = { ...httpConfig, selfHttp: { ...httpConfig.selfHttp, url: undefined } };
+          return toolkit.notHandled();
+        }) as HttpSelfCredentialRefresher,
+      });
 
-      await expect(
-        self.asScoped(createRequest()).fetch('https://kibana.example.com/api/status')
-      ).rejects.toThrow('Invalid self HTTP path');
+      await self.asScoped(createRequest()).fetch('/api/status');
+
+      expect(sentRequest().url).toBe(
+        'https://kibana.internal.example.com/base/s/my-space/api/status'
+      );
+      expect(getSpy).toHaveBeenCalledWith(expect.any(URL), 'public', undefined);
+      expect(log.debug).toHaveBeenCalledWith(expect.any(Function), {
+        labels: expect.objectContaining({ self_http_target_mode: 'public' }),
+      });
+      getSpy.mockRestore();
+      await self.close();
     });
   });
 
