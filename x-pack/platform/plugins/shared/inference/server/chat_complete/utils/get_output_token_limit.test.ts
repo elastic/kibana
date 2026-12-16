@@ -44,6 +44,13 @@ describe('getOutputTokenLimit', () => {
     });
   });
 
+  it.each(['foo1', 'bar-o3x', 'gpt-4o', 'gpt-4.1', 'prod-reasoning'])(
+    'sends max_tokens for %s',
+    (modelName) => {
+      expect(getOutputTokenLimit(16000, { connector, modelName })).toEqual({ max_tokens: 16000 });
+    }
+  );
+
   it('uses the connector default model when the call does not name one', () => {
     const reasoningConnector = {
       type: InferenceConnectorType.OpenAI,

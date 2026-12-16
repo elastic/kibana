@@ -25,25 +25,17 @@ export type OutputTokenLimit =
   | { max_completion_tokens: number }
   | Record<string, never>;
 
+// Matches a reasoning family only as a whole token: at the start of the base model name or after a
+// separator (`.openai-gpt-5.4-chat`, `gpt-5.2-chat`, `o4-mini`), never inside another word (`foo1`).
+const MAX_COMPLETION_TOKENS_FAMILY = new RegExp(
+  `(?:^|[^a-z0-9])(?:${OPENAI_MODELS_REQUIRING_MAX_COMPLETION_TOKENS.join('|')})(?![a-z0-9])`
+);
+
 const modelRequiresMaxCompletionTokens = (model: string): boolean => {
   const normalizedModelName = model.toLowerCase();
+  // Provider prefixes like `openai/gpt-5` or `llm-gateway/gpt-5.2-chat`: use the base model name.
   const baseModelName = normalizedModelName.split('/').pop() ?? normalizedModelName;
-  const matchesFamily = (candidate: string, value: string): boolean =>
-    value.startsWith(candidate) || value.endsWith(candidate);
-
-  if (
-    OPENAI_MODELS_REQUIRING_MAX_COMPLETION_TOKENS.some((candidate) =>
-      matchesFamily(candidate, baseModelName)
-    )
-  ) {
-    return true;
-  }
-
-  // Inference endpoint ids look like `.openai-gpt-5.4-chat` rather than `gpt-5`.
-  const dashed = normalizedModelName.replace(/[^a-z0-9]+/g, '-');
-  return OPENAI_MODELS_REQUIRING_MAX_COMPLETION_TOKENS.some((candidate) =>
-    new RegExp(`(?:^|-)${candidate}(?:-|$)`).test(dashed)
-  );
+  return MAX_COMPLETION_TOKENS_FAMILY.test(baseModelName);
 };
 
 /**

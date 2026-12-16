@@ -118,9 +118,14 @@ const isEmptyModelContent = (content: unknown): boolean => {
 export const assertVisibleAnswerWithinTokenCap = (
   content: unknown,
   reasoningLevel: string | undefined,
-  maxTokens: number | undefined
+  maxTokens: number | undefined,
+  toolCalls?: unknown[]
 ): void => {
   if (maxTokens === undefined || reasoningLevel === undefined || reasoningLevel === 'none') {
+    return;
+  }
+  // A tool call is a valid answer even though the text content is empty.
+  if (toolCalls?.length) {
     return;
   }
   if (isEmptyModelContent(content)) {
@@ -377,7 +382,12 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
         const invocationResult = await runnable.invoke(modelInput, {
           signal: context.abortSignal,
         });
-        assertVisibleAnswerWithinTokenCap(invocationResult.raw?.content, reasoningLevel, maxTokens);
+        assertVisibleAnswerWithinTokenCap(
+          invocationResult.raw?.content,
+          reasoningLevel,
+          maxTokens,
+          invocationResult.raw?.tool_calls
+        );
         return {
           // We modify the output to match the expected schema
           // For now, structured output flow does not output response_metadata,
@@ -393,7 +403,12 @@ export const aiPromptStepDefinition = (coreSetup: CoreSetup<InferenceWorkflowsSt
       const invocationResult = await chatModel.invoke(modelInput, {
         signal: context.abortSignal,
       });
-      assertVisibleAnswerWithinTokenCap(invocationResult.content, reasoningLevel, maxTokens);
+      assertVisibleAnswerWithinTokenCap(
+        invocationResult.content,
+        reasoningLevel,
+        maxTokens,
+        invocationResult.tool_calls
+      );
 
       return {
         output: {
