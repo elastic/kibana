@@ -62,44 +62,30 @@ export async function transformPanelsOut(
   }
 
   // Panels are transformed concurrently, then collected in their stored order
-  const transformedPanels = await Promise.all(
-    (parsedPanels as SavedDashboardPanel[]).map(
-      async (
-        storedPanel
-      ): Promise<
-        { sectionId?: string; panelProperties: DashboardPanel } | { warning: Warnings[number] }
-      > => {
-        const storedPanelReferences = getPanelReferences(containerReferences ?? [], storedPanel);
-        const { panel, panelReferences } = panelBwc(storedPanel, storedPanelReferences ?? []);
-        try {
-          const panelProperties = await transformPanel(
-            panel,
-            panelReferences,
-            containerReferences,
-            options
-          );
-          return { sectionId: storedPanel.gridData.sectionId, panelProperties };
-        } catch (err) {
-          return {
-            warning: {
-              type: 'dropped_panel',
-              panel_type: panel.type,
-              panel_config: panel.embeddableConfig,
-              panel_references: panelReferences,
-              message: `Unable to transform panel config. Error: ${getErrorMessage(err)}`,
-            },
-          };
-        }
-      }
+  const storedPanels = (parsedPanels as SavedDashboardPanel[]).map((storedPanel) => {
+    const storedPanelReferences = getPanelReferences(containerReferences, storedPanel);
+    return { storedPanel, ...panelBwc(storedPanel, storedPanelReferences ?? []) };
+  });
+  const results = await Promise.allSettled(
+    storedPanels.map(({ panel, panelReferences }) =>
+      transformPanel(panel, panelReferences, containerReferences, options)
     )
   );
 
-  transformedPanels.forEach((result) => {
-    if ('warning' in result) {
-      warnings.push(result.warning);
+  storedPanels.forEach(({ storedPanel, panel, panelReferences }, index) => {
+    const result = results[index];
+    if (result.status === 'rejected') {
+      warnings.push({
+        type: 'dropped_panel',
+        panel_type: panel.type,
+        panel_config: panel.embeddableConfig,
+        panel_references: panelReferences,
+        message: `Unable to transform panel config. Error: ${getErrorMessage(result.reason)}`,
+      });
       return;
     }
-    const { sectionId, panelProperties } = result;
+    const panelProperties = result.value;
+    const { sectionId } = storedPanel.gridData;
 
     if (sectionId) {
       if (!sectionsMap[sectionId]) {
