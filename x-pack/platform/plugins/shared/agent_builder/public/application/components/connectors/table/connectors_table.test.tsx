@@ -18,9 +18,6 @@ import { AgentBuilderConnectorsTable } from './connectors_table';
 
 const mockUseListConnectors = jest.fn();
 const mockServices = { isEarsEnabled: true, isEarsExperimentalEnabled: false };
-const mockConnectorTypeIcon = jest.fn((_props: { actionTypeId: string; icon?: string }) => (
-  <span data-test-subj="connectorTypeIcon" />
-));
 
 jest.mock('../../../hooks/tools/use_mcp_connectors', () => ({
   useListConnectors: (...args: unknown[]) => mockUseListConnectors(...args),
@@ -63,8 +60,7 @@ jest.mock('@kbn/response-ops-oauth-hooks', () => ({
 }));
 
 jest.mock('../connector_type_icon', () => ({
-  ConnectorTypeIcon: (props: { actionTypeId: string; icon?: string }) =>
-    mockConnectorTypeIcon(props),
+  ConnectorTypeIcon: () => <span data-test-subj="connectorTypeIcon" />,
 }));
 
 jest.mock('./connectors_table_header', () => ({ ConnectorsTableHeader: () => null }));
@@ -198,17 +194,6 @@ describe('AgentBuilderConnectorsTable', () => {
 
       expect(screen.getByText('Legacy title')).toBeInTheDocument();
       expect(screen.getByText('.other')).toBeInTheDocument();
-    });
-
-    it('passes the spec icon to the connector type icon', () => {
-      renderTable([makeConnector({ icon: '/internal/actions/icons/catalog-only' })]);
-
-      expect(mockConnectorTypeIcon).toHaveBeenCalledWith(
-        expect.objectContaining({
-          actionTypeId: '.catalog-only',
-          icon: '/internal/actions/icons/catalog-only',
-        })
-      );
     });
   });
 });

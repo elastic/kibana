@@ -245,18 +245,15 @@ describe('connector attachment type', () => {
       expect(representation.value).toContain('listThings: List things');
     });
 
-    it('reads the default spec when the pinned version cannot be resolved', async () => {
+    it('keeps the connector metadata without listing sub-actions when the pinned version cannot be resolved', async () => {
       givenSpec({
         id: '.catalog-only',
         displayName: 'Catalog only',
         description: 'Not in the in-tree package',
+        skill: 'List things first.',
         actions: [{ name: 'listThings', isTool: true, description: 'List things' }],
       });
-      const defaultDetail = await mockGetConnectorSpec();
-      mockGetConnectorSpec.mockImplementation(async ({ specVersion }: { specVersion?: string }) => {
-        if (specVersion) throw new Error('Unknown spec_version');
-        return defaultDetail;
-      });
+      mockGetConnectorSpec.mockRejectedValue(new Error('Unknown spec_version'));
       givenConnector({ actionTypeId: '.catalog-only', specVersion: '9.9' });
 
       const formatted = (await connectorType.format(
@@ -265,12 +262,15 @@ describe('connector attachment type', () => {
       )) as AgentFormattedAttachment;
       const representation = (await formatted.getRepresentation!()) as { value: string };
 
+      expect(mockGetConnectorSpec).toHaveBeenCalledTimes(1);
       expect(mockGetConnectorSpec).toHaveBeenCalledWith({
         id: '.catalog-only',
         specVersion: '9.9',
       });
-      expect(mockGetConnectorSpec).toHaveBeenLastCalledWith({ id: '.catalog-only' });
-      expect(representation.value).toContain('listThings: List things');
+      expect(representation.value).toContain('Description: Not in the in-tree package');
+      expect(representation.value).toContain('Connector ID: connector-123');
+      expect(representation.value).not.toContain('listThings');
+      expect(representation.value).not.toContain('List things first.');
     });
 
     it('reads a connector type that only exists in the actions plugin', async () => {

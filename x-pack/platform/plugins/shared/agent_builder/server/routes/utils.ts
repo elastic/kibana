@@ -110,7 +110,6 @@ export const toConnectorItem = (
       ? {
           isEarsExperimental: spec.isEarsExperimental,
           typeDisplayName: spec.displayName,
-          ...(spec.icon !== undefined ? { icon: spec.icon } : {}),
         }
       : {}),
   };

@@ -16,7 +16,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import type { ComponentsNode } from '@kbn/isomer-components';
 import { i18n } from '@kbn/i18n';
-import type { ConnectorSpecProvider } from '@kbn/agent-builder-server';
+import type { ConnectorSpecDetailInfo, ConnectorSpecProvider } from '@kbn/agent-builder-server';
 import {
   createConnectorSpecProvider,
   filterSpecActionsBySelection,
@@ -73,17 +73,19 @@ export const createConnectorAttachmentType = ({
     }
   };
 
-  const getSpecDetailOrDefault = async (
+  const getSpecDetailOrMetadata = async (
     specProvider: ConnectorSpecProvider,
     connectorType: string,
     specVersion: string | undefined
-  ) => {
+  ): Promise<ConnectorSpecDetailInfo | undefined> => {
     if (!specVersion) return specProvider.getSpecDetail(connectorType);
     try {
       return await specProvider.getSpecDetail(connectorType, { specVersion });
     } catch {
-      // A pin that no longer resolves must not hide the connector from the agent.
-      return specProvider.getSpecDetail(connectorType);
+      // A pin that cannot be resolved keeps the connector visible without advertising
+      // another version's sub-actions.
+      const summary = specProvider.getSpec(connectorType);
+      return summary ? { ...summary, actions: [] } : undefined;
     }
   };
 
@@ -131,7 +133,7 @@ export const createConnectorAttachmentType = ({
           // Looked up here, not in format(), which tool selection calls for every attachment each turn.
           const specProvider = createSpecProvider(await getActionsStart(), request);
           const specVersion = await readSpecVersion(request, connectorId);
-          const spec = await getSpecDetailOrDefault(specProvider, connectorType, specVersion);
+          const spec = await getSpecDetailOrMetadata(specProvider, connectorType, specVersion);
           const subActionEntries = spec
             ? filterSpecActionsBySelection(spec.actions, selectedActions)
             : [];

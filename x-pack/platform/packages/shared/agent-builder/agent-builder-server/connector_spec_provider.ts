@@ -20,7 +20,6 @@ export type ConnectorSpecInfo = Pick<
   | 'id'
   | 'displayName'
   | 'description'
-  | 'icon'
   | 'isTechnicalPreview'
   | 'authTypeIds'
   | 'isEarsExperimental'
@@ -32,7 +31,6 @@ export type ConnectorSpecDetailInfo = Pick<
   | 'id'
   | 'displayName'
   | 'description'
-  | 'icon'
   | 'isTechnicalPreview'
   | 'authTypeIds'
   | 'isEarsExperimental'
@@ -72,7 +70,6 @@ export interface SpecActionsClient {
     metadata?: {
       displayName?: string;
       description?: string;
-      icon?: string;
       isTechnicalPreview?: boolean;
     };
     authTypeIds?: string[];
@@ -124,12 +121,10 @@ export const createActionsConnectorSpecProvider = ({
           ...(options?.specVersion ? { specVersion: options.specVersion } : {}),
         });
       // The pinned version's fields win; the default summary fills in what the version omits.
-      const icon = metadata?.icon ?? summary.icon;
       return {
         id: summary.id,
         displayName: metadata?.displayName ?? summary.displayName,
         description: metadata?.description ?? summary.description,
-        ...(icon !== undefined ? { icon } : {}),
         isTechnicalPreview: metadata?.isTechnicalPreview ?? summary.isTechnicalPreview,
         authTypeIds: authTypeIds ?? summary.authTypeIds,
         isEarsExperimental: isEarsExperimental ?? summary.isEarsExperimental,

@@ -149,7 +149,7 @@ export const useConnectorsTableColumns = (): Array<EuiBasicTableColumn<Connector
           return (
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
               <EuiFlexItem grow={false}>
-                <ConnectorTypeIcon actionTypeId={actionTypeId} icon={connector.icon} />
+                <ConnectorTypeIcon actionTypeId={actionTypeId} />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiText size="s">{typeName}</EuiText>

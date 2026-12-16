@@ -228,7 +228,7 @@ export const ConnectorDetailPanel: React.FC<ConnectorDetailPanelProps> = ({
           `}
         >
           <EuiFlexItem grow={false}>
-            <ConnectorTypeIcon actionTypeId={connector.actionTypeId} icon={connector.icon} />
+            <ConnectorTypeIcon actionTypeId={connector.actionTypeId} />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiText size="s" color="subdued">

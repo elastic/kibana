@@ -84,7 +84,6 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
           id: '.catalog-only',
           displayName: 'Catalog only',
           description: 'Not in the in-tree package',
-          icon: '/internal/actions/icons/catalog-only',
           isTechnicalPreview: false,
           authTypeIds: ['ears'],
           isEarsExperimental: true,
@@ -180,7 +179,6 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
     interface ListedConnector {
       id: string;
       isEarsExperimental?: boolean;
-      icon?: string;
       typeDisplayName?: string;
       subActions: Array<{ name: string }>;
     }
@@ -208,14 +206,13 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
       });
     });
 
-    it('lists isEarsExperimental, icon and typeDisplayName from the spec', async () => {
+    it('lists isEarsExperimental and typeDisplayName from the spec', async () => {
       mockGetAll.mockResolvedValue([catalogConnector('c1'), connectorFixtures[0]]);
 
       const connectors = await list();
 
       expect(connectors.find(({ id }) => id === 'c1')).toMatchObject({
         isEarsExperimental: true,
-        icon: '/internal/actions/icons/catalog-only',
         typeDisplayName: 'Catalog only',
         subActions: [{ name: 'listThings' }, { name: 'defaultOnly' }],
       });
@@ -258,7 +255,6 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
       expect(connectors.find(({ id }) => id === 'pinned')).toMatchObject({
         subActions: [],
         isEarsExperimental: true,
-        icon: '/internal/actions/icons/catalog-only',
         typeDisplayName: 'Catalog only',
       });
       expect(connectors.find(({ id }) => id === 'ok')?.subActions).toHaveLength(2);
@@ -284,7 +280,6 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
         id: 'c1',
         isEarsExperimental: true,
         typeDisplayName: 'Catalog only 1.0',
-        icon: '/internal/actions/icons/catalog-only',
         subActions: [{ name: 'listThings' }],
       });
     });
@@ -303,7 +298,6 @@ describe('registerInternalToolsRoutes - _list_connectors', () => {
         id: 'c1',
         subActions: [],
         isEarsExperimental: true,
-        icon: '/internal/actions/icons/catalog-only',
         typeDisplayName: 'Catalog only',
       });
       expect(mockLogger.warn).toHaveBeenCalledWith(
