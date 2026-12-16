@@ -26,7 +26,11 @@ import {
   SESSIONS_VERSION,
 } from '../../../common/sessions';
 import { dropSessionsIndices } from './sessions_index';
-import { BROWSER_SESSIONS_PLATFORM, MOBILE_SESSIONS_PLATFORM } from './sessions_platforms';
+import {
+  BROWSER_SESSIONS_PLATFORM,
+  MOBILE_CRASH_GROUPS_COMPANION,
+  MOBILE_SESSIONS_PLATFORM,
+} from './sessions_platforms';
 import {
   ensureSessionsRetentionTask,
   registerSessionsRetentionTask,
@@ -134,6 +138,19 @@ describe('runSessionsRetentionTask', () => {
       apiKeyInvalid: false,
       failedApiKeyId: null,
     });
+  });
+
+  it('drops the mobile crash groups’ weeks with the mobile sessions’, by the same dates', async () => {
+    await run();
+
+    expect(dropSessionsIndices).toHaveBeenCalledWith(
+      esClient,
+      MOBILE_CRASH_GROUPS_COMPANION,
+      expect.objectContaining({ marginMs: MOBILE_SESSIONS_PLATFORM.rebuildHours * HOUR_MS }),
+      signal
+    );
+    // The browser has none.
+    expect(dropSessionsIndices).toHaveBeenCalledTimes(3);
   });
 
   // Nothing is deleted for age until a deployment says so, but an older version's weeks still go.

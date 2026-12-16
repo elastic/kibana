@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { serverUnavailable } from '@hapi/boom';
 import { getInvestigationRoundJudges } from '@kbn/nightshift-investigation-evaluators';
 import type {
   CoreSetup,
@@ -38,6 +39,8 @@ import { createGatedSandboxStart } from './sandbox_gate';
 import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from './lib/managed_workflows/constants';
 import { createEnsureFailureSweep } from './lib/managed_workflows/ensure_failure_sweep';
 import { sweepInvestigationFailuresStepDefinition } from './step_definitions/sweep_investigation_failures';
+import { createAlertOutcomeServices, type AlertOutcomeServices } from './alert_outcomes/deps';
+import { createIsAlertOutcomesEnabled } from './alert_outcomes/is_alert_outcomes_enabled';
 import { installStaticWorkflows } from './lib/managed_workflows/install_static_workflows';
 import { installInvestigationAgent } from './lib/install_investigation_agent';
 import {
@@ -175,6 +178,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
   private proposals?: NightshiftInvestigationsStartDeps['proposals'];
   private evals?: NightshiftInvestigationsStartDeps['evals'];
   private inference?: NightshiftInvestigationsStartDeps['inference'];
+  private searchInferenceEndpoints?: NightshiftInvestigationsStartDeps['searchInferenceEndpoints'];
   private sandboxStart?: NightshiftInvestigationsStartDeps['sandbox'];
   private ruleRegistry?: NightshiftInvestigationsStartDeps['ruleRegistry'];
   private alertingVTwo?: NightshiftInvestigationsStartDeps['alertingVTwo'];
@@ -205,6 +209,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
   private slackChannelBindingChecker?: SlackChannelBindingChecker;
   private decisionTreesEnabled = false;
   private assistantEnabled = false;
+  private alertOutcomeServices?: AlertOutcomeServices;
 
   constructor(private readonly ctx: PluginInitializerContext<NightshiftInvestigationsConfig>) {
     this.logger = ctx.logger.get();
@@ -315,7 +320,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     core.savedObjects.registerType(nightshiftInvestigationQuotaLedgerSavedObjectType);
 
     const sandboxAllowlistClient = createSandboxAllowlistClient({
-      getDeps: () => ({ savedObjects: this.savedObjects, spaces: this.spaces }),
+      getDeps: () => ({ savedObjects: this.savedObjects }),
     });
 
     const investigationQuotaClient = createInvestigationQuotaClient({
@@ -341,7 +346,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     const onboardingClient = createOnboardingClient({
       getDeps: () => ({
         workflowsManagement: this.workflowsManagement,
-        spaces: this.spaces,
         agentBuilder: this.agentBuilder,
         agentAvailability: this.getInvestigationAvailability(),
         assistantEnabled: this.assistantEnabled,
@@ -351,7 +355,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         esHosts: this.esHosts,
       }),
       logger: this.logger.get('onboarding'),
-      ensureFailureSweep: this.ensureFailureSweep,
     });
 
     const listSandboxConnectors = createListSandboxConnectors({
@@ -360,6 +363,8 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     const listSandboxConnectorTypes = createListSandboxConnectorTypes({
       getActions: () => this.actionsStart,
     });
+
+    const alertOutcomeServices = this.getAlertOutcomeServices(core.getStartServices);
 
     const getTriggerEmitter = (request: KibanaRequest): TriggerEmitter | undefined =>
       createTriggerEmitter({
@@ -412,6 +417,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       registerInvestigationAgentType(plugins.agentBuilder, {
         ...nightshiftAgentOptions,
         decisionTreesEnabled: this.decisionTreesEnabled,
+        isAlertOutcomesEnabled: () => alertOutcomeServices.isEnabled(),
       });
       if (plugins.agenticInvestigations && config.findings_recorder.enabled) {
         const getRecorderOutputRedactor = createSandboxOutputRedactorProvider({
@@ -426,6 +432,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           deps: {
             getAgentBuilder: () => this.agentBuilder,
             getInference: () => this.inference,
+            getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
             getSavedObjects: () => this.savedObjects,
             getUiSettings: () => this.uiSettings,
             getAgenticInvestigations: () => this.agenticInvestigations,
@@ -436,8 +443,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
               this.proposals
                 ? createRecorderProposals({
                     proposals: this.proposals,
-                    getSpaceId: (request) =>
-                      this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+                    getSpaceId: (request) => request.spaceId,
                   })
                 : undefined,
             // The final pass reads the investigation's own workspace (read-only), through the
@@ -449,7 +455,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
               if (!sandboxStart) return undefined;
               // The same per-request check the investigator's sandbox tools pass: a user who may
               // not use the sandbox must not have its files read on their behalf either.
-              const spaceId = this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+              const spaceId = request.spaceId;
               const access = await checkSandboxAccess({
                 request,
                 spaceId,
@@ -560,8 +566,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
 
         if (this.decisionTreesEnabled) {
           const decisionTreeLogger = this.logger.get('decision_trees');
-          const getSpaceId = (request: KibanaRequest) =>
-            this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+          const getSpaceId = (request: KibanaRequest) => request.spaceId;
           for (const tool of createDecisionTreeTools({
             getSandboxStart,
             connectorNames: [],
@@ -635,6 +640,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         plugins.workflowsExtensions.registerStepDefinition(
           resolveModelStepDefinition({
             getInference: () => this.inference,
+            getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
             getSavedObjects: () => this.savedObjects,
             getUiSettings: () => this.uiSettings,
             logger: this.logger.get('resolve_model'),
@@ -659,6 +665,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             getAutomationsSoClient: this.getAutomationsSoClient,
             getTriggerEmitter,
             getWorkflowsManagement: () => this.workflowsManagement,
+            alertOutcomes: alertOutcomeServices,
           })
         );
         plugins.workflowsExtensions.registerStepDefinition(
@@ -730,6 +737,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           wikiOptimizeStepDefinition({
             getAgentBuilder: () => this.agentBuilder,
             getInference: () => this.inference,
+            getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
             getSavedObjects: () => this.savedObjects,
             getUiSettings: () => this.uiSettings,
             analytics: core.analytics,
@@ -742,6 +750,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           memoryOptimizeStepDefinition({
             getAgentBuilder: () => this.agentBuilder,
             getInference: () => this.inference,
+            getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
             getSavedObjects: () => this.savedObjects,
             getUiSettings: () => this.uiSettings,
             logger: this.logger.get('memory'),
@@ -756,6 +765,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           decisionTreePrepareStepDefinition({
             getAgentBuilder: () => this.agentBuilder,
             getInference: () => this.inference,
+            getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
             getSavedObjects: () => this.savedObjects,
             getUiSettings: () => this.uiSettings,
             logger: this.logger.get('decision_trees'),
@@ -766,6 +776,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         plugins.workflowsExtensions.registerStepDefinition(
           decisionTreeReinforceStepDefinition({
             getAgentBuilder: () => this.agentBuilder,
+            getSandboxStart: getGatedSandboxStart,
             getSavedObjects: () => this.savedObjects,
             getUiSettings: () => this.uiSettings,
             isEnabled: () => this.decisionTreesEnabled,
@@ -791,6 +802,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         repository: nightshiftInvestigationsRouteRepository,
         dependencies: {
           getInvestigationsClient: this.getInvestigationsClient,
+          getNotificationRoutingClient: this.getNotificationRoutingClient,
           getTriggerEmitter,
           getAlertsClient: this.getAlertsClient,
           getEpisodeLookup: this.getEpisodeLookup,
@@ -818,7 +830,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             return createWikiStore({
               esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
               logger: this.logger.get('wiki'),
-              spaceId: this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+              spaceId: request.spaceId,
             });
           },
           isDecisionTreesEnabled: () => this.decisionTreesEnabled,
@@ -831,13 +843,12 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             return createDecisionTreeStore({
               esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
               logger: this.logger.get('decision_trees'),
-              spaceId: this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+              spaceId: request.spaceId,
             });
           },
           isMemoryEnabled: () => this.memoryEnabled,
           getInvestigatorServiceAccountService: this.getInvestigatorServiceAccountService,
-          getSpaceId: (request: KibanaRequest) =>
-            this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+          getSpaceId: (request: KibanaRequest) => request.spaceId,
           getMemoryPageStore: (request: KibanaRequest) => {
             if (!this.elasticsearch) {
               throw new Error(
@@ -847,18 +858,29 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             return createMemoryPageStore({
               esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
               logger: this.logger.get('memory'),
-              spaceId: this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+              spaceId: request.spaceId,
             });
           },
           getKnowledgePurgeClient: (request: KibanaRequest) =>
             this.createPurgeClient({
               request,
-              spaceId: this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+              spaceId: request.spaceId,
             }),
           knowledgePurgeTasks: createKnowledgePurgeTasks(
             this.getTaskManager,
             this.logger.get('purge')
           ),
+          getAlertOutcomeServices: () => alertOutcomeServices,
+          getSandboxStart: getGatedSandboxStart,
+          assertCanAccessConversation: async (request: KibanaRequest, conversationId: string) => {
+            if (!this.agentBuilder) {
+              throw serverUnavailable('agentBuilder is not available');
+            }
+            const conversations = await this.agentBuilder.conversations.getScopedClient({
+              request,
+            });
+            await conversations.get(conversationId);
+          },
         },
         core,
         logger: this.logger,
@@ -897,6 +919,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     this.proposals = plugins.proposals;
     this.evals = plugins.evals;
     this.inference = plugins.inference;
+    this.searchInferenceEndpoints = plugins.searchInferenceEndpoints;
     this.sandboxStart = plugins.sandbox;
     this.ruleRegistry = plugins.ruleRegistry;
     this.alertingVTwo = plugins.alertingVTwo;
@@ -958,6 +981,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           featureFlags: coreStart.featureFlags,
           agentBuilder: this.agentBuilder,
           inference: this.inference,
+          searchInferenceEndpoints: this.searchInferenceEndpoints,
           agenticInvestigations: this.agenticInvestigations,
           proposals: this.proposals,
           logger: this.logger,
@@ -1025,6 +1049,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           featureFlags: this.featureFlags,
           agentBuilder: this.agentBuilder,
           inference: this.inference,
+          searchInferenceEndpoints: this.searchInferenceEndpoints,
           agenticInvestigations: this.agenticInvestigations,
           proposals: this.proposals,
           logger: this.logger,
@@ -1036,6 +1061,26 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       },
     });
     return this.investigationAvailability;
+  };
+
+  private getAlertOutcomeServices = (
+    getStartServices: CoreSetup['getStartServices']
+  ): AlertOutcomeServices => {
+    this.alertOutcomeServices ??= createAlertOutcomeServices({
+      isEnabled: createIsAlertOutcomesEnabled(getStartServices),
+      getInternalEsClient: () => this.elasticsearch?.client.asInternalUser,
+      getActions: () => this.actionsStart,
+      getAgentBuilder: () => this.agentBuilder,
+      getAgenticInvestigations: () => this.agenticInvestigations,
+      getInference: () => this.inference,
+      getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
+      getSavedObjects: () => this.savedObjects,
+      getUiSettings: () => this.uiSettings,
+      getInvestigationsClient: (request, spaceId) => this.getInvestigationsClient(request, spaceId),
+      telemetry: this.telemetry,
+      logger: this.logger.get('alert_outcomes'),
+    });
+    return this.alertOutcomeServices;
   };
 
   private ensureFailureSweep = async (request: KibanaRequest, spaceId: string): Promise<void> =>
@@ -1052,13 +1097,11 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     if (!this.featureFlags) {
       throw new Error('featureFlags is not available — plugin start() has not been called');
     }
-    const resolvedSpaceId =
-      spaceId ?? this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+    const resolvedSpaceId = spaceId ?? request.spaceId;
 
     return new NightshiftInvestigationsClient({
       request,
       workflowsManagement: this.workflowsManagement,
-      spaces: this.spaces,
       logger: this.logger,
       spaceIdOverride: spaceId,
       ensureFailureSweep: () => this.ensureFailureSweep(request, resolvedSpaceId),
@@ -1069,6 +1112,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       investigationQuotaCallback: this.investigationQuotaCallback,
       telemetry: this.telemetry,
       inference: this.inference,
+      searchInferenceEndpoints: this.searchInferenceEndpoints,
       savedObjects: this.savedObjects,
       uiSettings: this.uiSettings,
       isServiceAccountExecutionEnabled: this.isServiceAccountExecutionEnabled,
@@ -1078,6 +1122,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           featureFlags: this.featureFlags!,
           agentBuilder: this.agentBuilder,
           inference: this.inference,
+          searchInferenceEndpoints: this.searchInferenceEndpoints,
           agenticInvestigations: this.agenticInvestigations,
           proposals: this.proposals,
           logger: this.logger,
@@ -1094,6 +1139,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           featureFlags: this.featureFlags!,
           agentBuilder: this.agentBuilder,
           inference: this.inference,
+          searchInferenceEndpoints: this.searchInferenceEndpoints,
           agenticInvestigations: this.agenticInvestigations,
           proposals: this.proposals,
           logger: this.logger,
@@ -1199,8 +1245,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     if (!elasticsearch) {
       throw new Error('core services are not available — plugin start() has not been called');
     }
-    const resolvedSpaceId =
-      spaceId ?? this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+    const resolvedSpaceId = spaceId ?? request.spaceId;
     return {
       esClient: elasticsearch.client.asScoped(request).asCurrentUser,
       getRulesClient: alertingVTwo

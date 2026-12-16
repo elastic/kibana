@@ -17,7 +17,6 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import { loggerMock } from '@kbn/logging-mocks';
-import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import {
   WorkflowsManagementApiActions,
   WorkflowsManagementOperationPrivileges,
@@ -39,9 +38,7 @@ import {
   MAX_AI_INDEX_TRACES,
   MAX_AI_INDEX_TRACE_INDEX_EXPRESSIONS,
   MAX_AI_INDEX_USER_ID_LENGTH,
-  MAX_KI_GROUP_PREVIEW_SIZE,
   MAX_KI_EXCLUDE_TYPES,
-  MAX_KI_GROUPS,
   MAX_KI_SEARCH_QUERY_LENGTH,
   MAX_KI_TYPE_COUNTS,
   MAX_KI_TYPE_COUNTS_PATTERNS,
@@ -53,7 +50,6 @@ import {
   AI_INDEX_DREAMING_RUN_PATH,
   AI_INDEX_FEEDBACK_ANALYSIS_PATH,
   AI_INDEX_KI_BY_ID_PATH,
-  AI_INDEX_KI_GROUPS_PATH,
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_RESTORE_PATH,
   AI_INDEX_KI_LIST_PATH,
@@ -155,7 +151,14 @@ describe('ai indices routes', () => {
   let aiIndexService: jest.Mocked<
     Pick<
       AiIndexService,
-      'create' | 'put' | 'get' | 'list' | 'delete' | 'setFeedbackAnalysis' | 'setDreaming'
+      | 'create'
+      | 'put'
+      | 'get'
+      | 'list'
+      | 'delete'
+      | 'setFeedbackAnalysis'
+      | 'setDreaming'
+      | 'updateRunSettings'
     >
   >;
   let improvementsService: jest.Mocked<Pick<ImprovementsServiceApi, 'deleteByAiIndex'>>;
@@ -172,15 +175,14 @@ describe('ai indices routes', () => {
   let actions: ReturnType<typeof actionsMock.createStart>;
   let auditLogger: { log: jest.Mock };
   let esSearch: jest.Mock;
+  let esMsearch: jest.Mock;
   let esEsqlQuery: jest.Mock;
   let esGet: jest.Mock;
   let esDeleteDataStream: jest.Mock;
   let esDeleteIndex: jest.Mock;
   let esInternalSearch: jest.Mock;
-  let spacesStart: ReturnType<typeof spacesMock.createStart>;
   let improvementsClients: unknown[];
   let improvementsSpaceIds: string[];
-  let getSpaces: jest.Mock;
   let getAgentBuilder: jest.Mock;
   let esResolveIndex: jest.Mock;
   let analyticsService: jest.Mocked<Pick<ContextEngineAnalyticsService, 'reportKiWrite'>>;
@@ -205,6 +207,7 @@ describe('ai indices routes', () => {
           client: {
             asCurrentUser: {
               search: esSearch,
+              msearch: esMsearch,
               get: esGet,
               esql: { query: esEsqlQuery },
               indices: {
@@ -257,6 +260,7 @@ describe('ai indices routes', () => {
     actionsClient.listTypes.mockResolvedValue(SUPPORTED_TYPE_IDS.map(buildConnectorType));
     auditLogger = { log: jest.fn() };
     esSearch = jest.fn();
+    esMsearch = jest.fn();
     esGet = jest.fn();
     esEsqlQuery = jest.fn();
     esDeleteDataStream = jest.fn().mockResolvedValue({ acknowledged: true });
@@ -267,7 +271,6 @@ describe('ai indices routes', () => {
       data_streams: [],
     });
     esInternalSearch = jest.fn().mockResolvedValue({ hits: { hits: [] } });
-    spacesStart = spacesMock.createStart();
     aiIndexService = {
       create: jest.fn(),
       put: jest.fn(),
@@ -276,6 +279,7 @@ describe('ai indices routes', () => {
       delete: jest.fn(),
       setFeedbackAnalysis: jest.fn(),
       setDreaming: jest.fn(),
+      updateRunSettings: jest.fn(),
     };
     improvementsService = { deleteByAiIndex: jest.fn().mockResolvedValue(undefined) };
     workflowsManagementApi = {
@@ -283,7 +287,6 @@ describe('ai indices routes', () => {
     };
     improvementsClients = [];
     improvementsSpaceIds = [];
-    getSpaces = jest.fn().mockResolvedValue(spacesStart);
     getAgentBuilder = jest.fn().mockResolvedValue(undefined);
     analyticsService = { reportKiWrite: jest.fn() };
     jest.mocked(updateKi).mockResolvedValue({ id: 'ki-1', result: 'updated' });
@@ -294,7 +297,7 @@ describe('ai indices routes', () => {
       metadata: { space_id: defaultSpaceId },
     });
     scheduleService = {
-      reconcile: jest.fn().mockResolvedValue(undefined),
+      reconcile: jest.fn().mockResolvedValue({ installed: false }),
       remove: jest.fn().mockResolvedValue(undefined),
     };
     dreamingScheduleService = {
@@ -356,7 +359,6 @@ describe('ai indices routes', () => {
       getAgentBuilder,
       getWorkflowsManagementApi: async () => workflowsManagementApi,
       getDreamingScheduleService: () => dreamingScheduleService,
-      getSpaces,
     });
   });
 
@@ -367,19 +369,20 @@ describe('ai indices routes', () => {
     authzResult?: Record<string, boolean>
   ) => {
     const { handler } = getRoute(method, path);
-    return handler(
-      createContext(),
-      httpServerMock.createKibanaRequest({
-        ...request,
-        kibanaRequestState: {
-          requestId: '123',
-          requestUuid: '123e4567-e89b-12d3-a456-426614174000',
-          startTime: new Date('2025-01-01T00:00:00.000Z').getTime(),
-          authzResult,
-        },
-      }),
-      response
-    );
+    const { spaceId, ...rest } = request as Record<string, unknown> & {
+      spaceId?: ReturnType<typeof asSpaceId>;
+    };
+    const kibanaRequest = httpServerMock.createKibanaRequest({
+      ...rest,
+      ...(spaceId !== undefined ? { spaceId } : {}),
+      kibanaRequestState: {
+        requestId: '123',
+        requestUuid: '123e4567-e89b-12d3-a456-426614174000',
+        startTime: new Date('2025-01-01T00:00:00.000Z').getTime(),
+        authzResult,
+      },
+    });
+    return handler(createContext(), kibanaRequest, response);
   };
 
   const withWorkflowDeletePrivilege = {
@@ -394,7 +397,6 @@ describe('ai indices routes', () => {
     await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_LIST_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, { params: { aiIndexId: 'a' } });
-    await callRoute('GET', AI_INDEX_KI_GROUPS_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_HISTOGRAM_PATH, { params: { aiIndexId: 'a' } });
     await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
       params: { aiIndexId: 'a', kiId: 'ki-1' },
@@ -420,7 +422,7 @@ describe('ai indices routes', () => {
     });
 
     expect(response.notFound.mock.calls).toEqual(
-      Array(16).fill([{ body: { message: 'Not Found' } }])
+      Array(15).fill([{ body: { message: 'Not Found' } }])
     );
     expect(aiIndexService.create).not.toHaveBeenCalled();
     expect(aiIndexService.put).not.toHaveBeenCalled();
@@ -450,10 +452,6 @@ describe('ai indices routes', () => {
       security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
     });
     expect(getRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH).config).toMatchObject({
-      access: 'internal',
-      security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
-    });
-    expect(getRoute('GET', AI_INDEX_KI_GROUPS_PATH).config).toMatchObject({
       access: 'internal',
       security: { authz: { requiredPrivileges: [apiPrivileges.readContextEngine] } },
     });
@@ -1389,6 +1387,13 @@ describe('ai indices routes', () => {
         ).toThrow('[exclude_types]');
         expect(() => validateQuery({ exclude_types: '' })).toThrow('[exclude_types]');
       });
+
+      it('accepts untyped as a boolean', () => {
+        expect(validateQuery({ untyped: 'true' })).toEqual(
+          expect.objectContaining({ untyped: true })
+        );
+        expect(() => validateQuery({ untyped: 'maybe' })).toThrow('[untyped]');
+      });
     });
 
     it('passes exclude_types to Elasticsearch as params, a single value as a list', async () => {
@@ -1413,6 +1418,30 @@ describe('ai indices routes', () => {
       });
       expect(response.ok).toHaveBeenCalledWith({
         body: expect.objectContaining({ total: 2, summary: { total: 5, counts_by_type: [] } }),
+      });
+    });
+
+    it('lists only KIs without a filterable type when untyped is true', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery
+        .mockResolvedValueOnce(probe)
+        .mockResolvedValueOnce(rows([]))
+        .mockResolvedValueOnce({
+          columns: [{ name: 'total' }, { name: 'filtered' }],
+          values: [[5, 1]],
+        })
+        .mockResolvedValueOnce(buckets([]));
+
+      await callRoute('GET', AI_INDEX_KI_LIST_PATH, {
+        params: { aiIndexId: 'customer_support' },
+        query: { size: 25, untyped: true },
+      });
+
+      expect(esEsqlQuery.mock.calls[1][0].query).toContain(
+        `| WHERE (type IS NULL OR BYTE_LENGTH(type) > ${MAX_KI_TYPE_FILTER_LENGTH})`
+      );
+      expect(response.ok).toHaveBeenCalledWith({
+        body: expect.objectContaining({ total: 1 }),
       });
     });
 
@@ -1456,181 +1485,6 @@ describe('ai indices routes', () => {
     });
   });
 
-  describe('GET /internal/context_engine/ai_index/{aiIndexId}/kis/_groups', () => {
-    const probe = {
-      columns: ['id', '@timestamp', 'updated_at', 'type', 'title'].map((name) => ({ name })),
-      values: [],
-    };
-    const groupBuckets = (values: unknown[][]) => ({
-      columns: [{ name: 'count' }, { name: 'group_type' }, { name: 'total' }, { name: 'is_other' }],
-      values,
-    });
-    const rows = (values: unknown[][]) => ({
-      columns: ['_index', 'id', 'type', 'title', 'updated_at', 'ki_status'].map((name) => ({
-        name,
-      })),
-      values,
-    });
-
-    const validateQuery = (query: unknown) =>
-      getQuerySchema('GET', AI_INDEX_KI_GROUPS_PATH).validate(query);
-
-    it('defaults to 5 groups of 3 KIs, newest first', () => {
-      expect(validateQuery({})).toEqual({ max_groups: 5, preview_size: 3, sort: 'updated' });
-    });
-
-    it('bounds max_groups and preview_size to integers in range', () => {
-      expect(() =>
-        validateQuery({ max_groups: MAX_KI_GROUPS, preview_size: MAX_KI_GROUP_PREVIEW_SIZE })
-      ).not.toThrow();
-      expect(() => validateQuery({ max_groups: 0 })).toThrow('[max_groups]');
-      expect(() => validateQuery({ max_groups: MAX_KI_GROUPS + 1 })).toThrow('[max_groups]');
-      expect(() => validateQuery({ max_groups: 2.5 })).toThrow('[max_groups]: must be an integer');
-      expect(() => validateQuery({ preview_size: 0 })).toThrow('[preview_size]');
-      expect(() => validateQuery({ preview_size: MAX_KI_GROUP_PREVIEW_SIZE + 1 })).toThrow(
-        '[preview_size]'
-      );
-      expect(() => validateQuery({ preview_size: 2.5 })).toThrow(
-        '[preview_size]: must be an integer'
-      );
-    });
-
-    it('accepts the list filters and rejects list-only params', () => {
-      expect(() =>
-        validateQuery({ status: ['active', 'expired'], sort: 'title', query: 'refund' })
-      ).not.toThrow();
-      expect(() => validateQuery({ query: 'a'.repeat(MAX_KI_SEARCH_QUERY_LENGTH + 1) })).toThrow(
-        '[query]'
-      );
-      expect(() => validateQuery({ type: 'faq' })).toThrow();
-    });
-
-    it('accepts exclude_types as a string or a bounded array of bounded strings', () => {
-      expect(validateQuery({ exclude_types: 'faq' })).toEqual(
-        expect.objectContaining({ exclude_types: 'faq' })
-      );
-      const maxTypes = Array.from({ length: MAX_KI_EXCLUDE_TYPES }, (_, i) => `t${i}`);
-      expect(() => validateQuery({ exclude_types: maxTypes })).not.toThrow();
-      expect(() => validateQuery({ exclude_types: [...maxTypes, 'one-more'] })).toThrow(
-        '[exclude_types]'
-      );
-      expect(() => validateQuery({ exclude_types: '' })).toThrow('[exclude_types]');
-      expect(() =>
-        validateQuery({ exclude_types: 'a'.repeat(MAX_KI_TYPE_FILTER_LENGTH + 1) })
-      ).toThrow('[exclude_types]');
-    });
-
-    it('passes exclude_types to the buckets query as params, a single value as a list', async () => {
-      aiIndexService.get.mockResolvedValue(aiIndexItem);
-      esEsqlQuery
-        .mockResolvedValueOnce(probe)
-        .mockResolvedValueOnce(groupBuckets([[2, 'policy', 3, false]]))
-        .mockResolvedValueOnce(rows([]));
-
-      await callRoute('GET', AI_INDEX_KI_GROUPS_PATH, {
-        params: { aiIndexId: 'customer_support' },
-        query: { max_groups: 10, preview_size: 1, exclude_types: 'faq', sort: 'updated' },
-      });
-
-      expect(esEsqlQuery.mock.calls[1][0]).toEqual({
-        query: expect.stringContaining('WHERE (type IS NULL OR type NOT IN (?excludeType0))'),
-        params: [{ excludeType0: 'faq' }],
-      });
-    });
-
-    it('accepts types as a string or a bounded array of bounded strings', () => {
-      expect(validateQuery({ types: 'faq' })).toEqual(expect.objectContaining({ types: 'faq' }));
-      expect(() =>
-        validateQuery({ types: Array.from({ length: MAX_KI_GROUPS }, (_, i) => `t${i}`) })
-      ).not.toThrow();
-      expect(() =>
-        validateQuery({ types: Array.from({ length: MAX_KI_GROUPS + 1 }, (_, i) => `t${i}`) })
-      ).toThrow('[types]');
-      expect(() => validateQuery({ types: '' })).toThrow('[types]');
-      expect(() => validateQuery({ types: 'a'.repeat(257) })).toThrow('[types]');
-    });
-
-    it('passes the given types to the buckets query as params', async () => {
-      aiIndexService.get.mockResolvedValue(aiIndexItem);
-      esEsqlQuery
-        .mockResolvedValueOnce(probe)
-        .mockResolvedValueOnce(groupBuckets([[2, 'faq', 3, false]]))
-        .mockResolvedValueOnce(rows([]));
-
-      await callRoute('GET', AI_INDEX_KI_GROUPS_PATH, {
-        params: { aiIndexId: 'customer_support' },
-        query: { max_groups: 5, preview_size: 1, types: 'faq', sort: 'updated' },
-      });
-
-      expect(esEsqlQuery.mock.calls[1][0]).toEqual({
-        query: expect.stringContaining('type IN (?groupType0)'),
-        params: [{ groupType0: 'faq' }],
-      });
-    });
-
-    it('returns the groups, reads as the current user and audits the read', async () => {
-      aiIndexService.get.mockResolvedValue(aiIndexItem);
-      esEsqlQuery
-        .mockResolvedValueOnce(probe)
-        .mockResolvedValueOnce(groupBuckets([[2, 'faq', 3, false]]))
-        .mockResolvedValueOnce(rows([[kiBackingIndex, 'ki-1', 'faq', 'Refunds', null, 'active']]));
-
-      await callRoute('GET', AI_INDEX_KI_GROUPS_PATH, {
-        params: { aiIndexId: 'customer_support' },
-        query: { max_groups: 2, preview_size: 1, status: 'active', query: 'refund', sort: 'title' },
-      });
-
-      expect(aiIndexService.get).toHaveBeenCalledWith('customer_support', 'default');
-      expect(esEsqlQuery.mock.calls[1][0]).toEqual({
-        query: expect.stringContaining('| LIMIT 2'),
-        params: [{ searchQuery: 'refund' }],
-      });
-      expect(esEsqlQuery.mock.calls[1][0].query).toContain('WHERE ki_status IN ("active")');
-      expect(esEsqlQuery.mock.calls[2][0].query).toContain('SORT _score DESC, title_sort ASC');
-      expect(esEsqlQuery.mock.calls[2][0].query).toContain('| LIMIT 1');
-      expect(response.ok).toHaveBeenCalledWith({
-        body: {
-          total: 3,
-          total_other: 1,
-          groups: [
-            {
-              type: 'faq',
-              count: 2,
-              kis: [
-                {
-                  id: 'ki-1',
-                  index: kiBackingIndex,
-                  type: 'faq',
-                  title: 'Refunds',
-                  status: 'active',
-                },
-              ],
-            },
-          ],
-        },
-      });
-      expect(auditLogger.log).toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'success' }),
-        })
-      );
-    });
-
-    it('returns 404 and audits the failure when the AI Index does not exist', async () => {
-      aiIndexService.get.mockRejectedValue(new AiIndexNotFoundError('missing'));
-
-      await callRoute('GET', AI_INDEX_KI_GROUPS_PATH, { params: { aiIndexId: 'missing' } });
-
-      expect(response.notFound).toHaveBeenCalled();
-      expect(esEsqlQuery).not.toHaveBeenCalled();
-      expect(auditLogger.log).toHaveBeenCalledWith(
-        expect.objectContaining({
-          event: expect.objectContaining({ action: 'ai_index_list', outcome: 'failure' }),
-        })
-      );
-    });
-  });
-
   describe('GET /internal/context_engine/ai_index/{aiIndexId}/kis/_type_counts', () => {
     const probe = {
       columns: [
@@ -1643,10 +1497,13 @@ describe('ai indices routes', () => {
       ].map((name) => ({ name })),
       values: [],
     };
-    const typeCounts = (values: unknown[][]) => ({
-      columns: [{ name: 'type' }, { name: 'count' }],
-      values,
-    });
+    const typeCounts = (rows: Array<[string, number]>) => {
+      const total = rows.reduce((sum, [, count]) => sum + count, 0);
+      return {
+        columns: [{ name: 'count' }, { name: 'group_type' }, { name: 'total' }],
+        values: rows.map(([type, count]) => [count, type, total]),
+      };
+    };
 
     const validateQuery = (query: unknown) =>
       getQuerySchema('GET', AI_INDEX_KI_TYPE_COUNTS_PATH).validate(query);
@@ -1685,7 +1542,7 @@ describe('ai indices routes', () => {
         allow_partial_results: false,
       });
       expect(response.ok).toHaveBeenCalledWith({
-        body: { types: [{ type: 'faq', count: 2 }], truncated: false },
+        body: { types: [{ type: 'faq', count: 2 }], truncated: false, total: 2, untyped: 0 },
       });
     });
 
@@ -1730,6 +1587,8 @@ describe('ai indices routes', () => {
             { type: 'policy', count: 1 },
           ],
           truncated: false,
+          total: 3,
+          untyped: 0,
         },
       });
     });
@@ -1743,7 +1602,12 @@ describe('ai indices routes', () => {
       });
 
       expect(aiIndexService.get).toHaveBeenCalledWith('customer_support', 'default');
-      const expectedBody = { types: [{ type: 'faq', count: 2 }], truncated: false };
+      const expectedBody = {
+        types: [{ type: 'faq', count: 2 }],
+        truncated: false,
+        total: 2,
+        untyped: 0,
+      };
       expect(response.ok).toHaveBeenCalledWith({ body: expectedBody });
       expect(validateResponse(expectedBody)).toEqual(expectedBody);
       expect(auditLogger.log).toHaveBeenCalledWith(
@@ -1833,17 +1697,62 @@ describe('ai indices routes', () => {
         count: 1,
       }));
 
-      expect(() => validateResponse({ types, truncated: true })).toThrow();
+      expect(() => validateResponse({ types, truncated: true, total: 1001, untyped: 0 })).toThrow();
     });
 
     it('rejects an empty type string in the response schema', () => {
       expect(() =>
-        validateResponse({ types: [{ type: '', count: 1 }], truncated: false })
+        validateResponse({
+          types: [{ type: '', count: 1 }],
+          truncated: false,
+          total: 1,
+          untyped: 0,
+        })
       ).toThrow();
     });
 
     it('rejects a response without truncated in the response schema', () => {
       expect(() => validateResponse({ types: [{ type: 'faq', count: 1 }] })).toThrow();
+    });
+
+    it('accepts the status and search filters of the list', () => {
+      expect(validateQuery({ status: 'active', query: 'cluster' })).toEqual(
+        expect.objectContaining({ status: 'active', query: 'cluster' })
+      );
+      expect(validateQuery({ status: ['active', 'expired'] })).toEqual(
+        expect.objectContaining({ status: ['active', 'expired'] })
+      );
+      expect(() => validateQuery({ status: 'unknown' })).toThrow('[status]');
+      expect(() => validateQuery({ query: '' })).toThrow('[query]');
+      expect(() => validateQuery({ query: 'a'.repeat(MAX_KI_SEARCH_QUERY_LENGTH + 1) })).toThrow(
+        '[query]'
+      );
+    });
+
+    it('counts only the KIs that match the status and search filters', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esEsqlQuery
+        .mockResolvedValueOnce(probe)
+        .mockResolvedValueOnce(typeCounts([['fact.glossary', 1]]));
+
+      await callRoute('GET', AI_INDEX_KI_TYPE_COUNTS_PATH, {
+        params: { aiIndexId: 'customer_support' },
+        query: { status: 'expired', query: 'cluster' },
+      });
+
+      expect(esEsqlQuery.mock.calls[1][0]).toEqual({
+        query: expect.stringContaining('WHERE ki_status IN ("expired")'),
+        params: [{ searchQuery: 'cluster' }],
+        allow_partial_results: false,
+      });
+      expect(response.ok).toHaveBeenCalledWith({
+        body: {
+          types: [{ type: 'fact.glossary', count: 1 }],
+          truncated: false,
+          total: 1,
+          untyped: 0,
+        },
+      });
     });
   });
 
@@ -1940,6 +1849,7 @@ describe('ai indices routes', () => {
             type: 'playbook',
             governance: { lifecycle: { status: 'deleted' } },
           },
+          resolved_references: [],
         },
       });
     });
@@ -1986,8 +1896,203 @@ describe('ai indices routes', () => {
             title: 'Refund playbook',
             content: 'Verify the order first.',
           },
+          resolved_references: [],
         },
       });
+    });
+
+    it('returns its references labelled from the KIs they point at, as seen in the space', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esSearch
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'generated-es-id',
+                _index: kiBackingIndex,
+                _source: {
+                  id: 'relationship-1',
+                  type: 'memory.relationship',
+                  references: [
+                    { uri: 'ki://entity-a', relation: 'relates_to', description: 'from' },
+                    { uri: 'session://conversation-1/turn-1', relation: 'derived_from' },
+                  ],
+                },
+              },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'collapsed',
+                _index: 'other-backing-index',
+                inner_hits: {
+                  revisions: {
+                    hits: {
+                      hits: [
+                        {
+                          _id: 'revision-1',
+                          _index: 'other-backing-index',
+                          sort: [1],
+                          _source: {
+                            id: 'entity-a',
+                            title: 'Team Search',
+                            permissions: { kibana: { privileges: [{ space: defaultSpaceId }] } },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        });
+
+      await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
+        params: { aiIndexId: 'customer_support', kiId: 'relationship-1' },
+        query: { index: kiBackingIndex },
+      });
+
+      expect(esSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({ query: { terms: { id: ['entity-a'] } } }),
+        { signal: undefined }
+      );
+      expect(response.ok).toHaveBeenCalledWith({
+        body: expect.objectContaining({
+          resolved_references: [
+            {
+              uri: 'ki://entity-a',
+              relation: 'relates_to',
+              kind: 'ki',
+              id: 'entity-a',
+              label: 'Team Search',
+              target: { index: 'other-backing-index', status: 'active' },
+            },
+            { uri: 'session://conversation-1/turn-1', relation: 'derived_from', kind: 'other' },
+          ],
+        }),
+      });
+    });
+
+    it('still returns the KI when its data stream cannot collapse on id', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esSearch
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'generated-es-id',
+                _index: kiBackingIndex,
+                _source: {
+                  id: 'relationship-1',
+                  type: 'memory.relationship',
+                  references: [{ uri: 'ki://entity-a', relation: 'relates_to' }],
+                },
+              },
+            ],
+          },
+        })
+        .mockRejectedValueOnce(
+          new errors.ResponseError(
+            elasticsearchClientMock.createApiResponse({
+              statusCode: 400,
+              body: { error: { type: 'search_phase_execution_exception' } },
+            })
+          )
+        );
+      esMsearch.mockResolvedValue({
+        responses: [
+          {
+            hits: {
+              hits: [
+                {
+                  _id: 'revision-1',
+                  _index: kiBackingIndex,
+                  sort: [1],
+                  _source: { id: 'entity-a', title: 'Team Search' },
+                },
+              ],
+            },
+          },
+        ],
+      });
+
+      await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
+        params: { aiIndexId: 'customer_support', kiId: 'relationship-1' },
+        query: { index: kiBackingIndex },
+      });
+
+      expect(response.ok).toHaveBeenCalledWith({
+        body: expect.objectContaining({
+          id: 'relationship-1',
+          resolved_references: [
+            {
+              uri: 'ki://entity-a',
+              relation: 'relates_to',
+              kind: 'ki',
+              id: 'entity-a',
+              label: 'Team Search',
+              target: { index: kiBackingIndex, status: 'active' },
+            },
+          ],
+        }),
+      });
+    });
+
+    it('returns the KI with its references as stored when looking them up fails', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esSearch
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'generated-es-id',
+                _index: kiBackingIndex,
+                _source: {
+                  id: 'relationship-1',
+                  type: 'memory.relationship',
+                  references: [
+                    { uri: 'ki://entity-a', relation: 'relates_to', description: 'Team Search' },
+                  ],
+                },
+              },
+            ],
+          },
+        })
+        .mockRejectedValueOnce(
+          new errors.ResponseError(
+            elasticsearchClientMock.createApiResponse({
+              statusCode: 500,
+              body: { error: { type: 'search_phase_execution_exception' } },
+            })
+          )
+        );
+
+      await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
+        params: { aiIndexId: 'customer_support', kiId: 'relationship-1' },
+        query: { index: kiBackingIndex },
+      });
+
+      expect(response.ok).toHaveBeenCalledWith({
+        body: expect.objectContaining({
+          id: 'relationship-1',
+          resolved_references: [
+            {
+              uri: 'ki://entity-a',
+              relation: 'relates_to',
+              kind: 'ki',
+              id: 'entity-a',
+              label: 'Team Search',
+            },
+          ],
+        }),
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining("Could not look up the references of KI 'relationship-1'")
+      );
     });
 
     it('passes lifecycle_status to getKi', async () => {
@@ -2021,6 +2126,7 @@ describe('ai indices routes', () => {
             type: 'playbook',
             governance: { lifecycle: { status: 'deleted' } },
           },
+          resolved_references: [],
         },
       });
     });
@@ -2553,12 +2659,10 @@ describe('ai indices routes', () => {
       });
 
       it('excludes the deleted entry from the request space, not always default', async () => {
-        const spaces = spacesMock.createStart();
-        spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
-        getSpaces.mockResolvedValue(spaces);
         aiIndexService.delete.mockResolvedValue(undefined);
 
         await callRoute('DELETE', AI_INDEX_BY_ID_PATH, {
+          spaceId: asSpaceId('marketing'),
           params: { aiIndexId: 'customer_support' },
           query: { delete_knowledge_indicators: true },
         });
@@ -2740,7 +2844,6 @@ describe('ai indices routes', () => {
           getAgentBuilder,
           getWorkflowsManagementApi: async () => undefined,
           getDreamingScheduleService: () => dreamingScheduleService,
-          getSpaces: async () => undefined,
         });
         aiIndexService.delete.mockResolvedValue(undefined);
 
@@ -2846,15 +2949,16 @@ describe('ai indices routes', () => {
   });
 
   describe('space scoping', () => {
-    it('resolves the space id from the spaces plugin and threads it through to the service', async () => {
-      const spaces = spacesMock.createStart();
-      spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
-      getSpaces.mockResolvedValue(spaces);
+    it('resolves the space id from the request and threads it through to the service', async () => {
       aiIndexService.get.mockResolvedValue(aiIndexItem);
       aiIndexService.delete.mockResolvedValue(undefined);
 
-      await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
-      await callRoute('DELETE', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
+      const marketingRequest = {
+        spaceId: asSpaceId('marketing'),
+        params: { aiIndexId: 'customer_support' },
+      };
+      await callRoute('GET', AI_INDEX_BY_ID_PATH, marketingRequest);
+      await callRoute('DELETE', AI_INDEX_BY_ID_PATH, marketingRequest);
 
       expect(aiIndexService.get).toHaveBeenCalledWith('customer_support', 'marketing');
       expect(aiIndexService.delete).toHaveBeenCalledWith('customer_support', 'marketing');
@@ -2924,12 +3028,14 @@ describe('ai indices routes', () => {
         body: feedbackAnalysis,
       });
 
-      expect(scheduleService.reconcile).toHaveBeenCalledWith({
-        aiIndexId: 'customer_support',
-        spaceId: defaultSpaceId,
-        feedbackAnalysis,
-        request: expect.anything(),
-      });
+      expect(scheduleService.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aiIndexId: 'customer_support',
+          spaceId: defaultSpaceId,
+          feedbackAnalysis,
+          request: expect.anything(),
+        })
+      );
     });
 
     it('reconciles with the caller, whose credentials the scheduled runs use', async () => {
@@ -2976,12 +3082,14 @@ describe('ai indices routes', () => {
         },
       });
 
-      expect(scheduleService.reconcile).toHaveBeenCalledWith({
-        aiIndexId: 'customer_support',
-        spaceId: defaultSpaceId,
-        feedbackAnalysis,
-        request: expect.anything(),
-      });
+      expect(scheduleService.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aiIndexId: 'customer_support',
+          spaceId: defaultSpaceId,
+          feedbackAnalysis,
+          request: expect.anything(),
+        })
+      );
     });
 
     it('reconciles after a full update, which can drop the block entirely', async () => {
@@ -3000,11 +3108,13 @@ describe('ai indices routes', () => {
         },
       });
 
-      expect(scheduleService.reconcile).toHaveBeenCalledWith({
-        aiIndexId: 'customer_support',
-        spaceId: defaultSpaceId,
-        request: expect.anything(),
-      });
+      expect(scheduleService.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aiIndexId: 'customer_support',
+          spaceId: defaultSpaceId,
+          request: expect.anything(),
+        })
+      );
     });
 
     it('keeps the configuration when the schedule cannot be reconciled', async () => {
@@ -3041,19 +3151,19 @@ describe('ai indices routes', () => {
     });
 
     it('reconciles the schedule into the request space, not always default', async () => {
-      const spaces = spacesMock.createStart();
-      spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
-      getSpaces.mockResolvedValue(spaces);
       aiIndexService.setFeedbackAnalysis.mockResolvedValue(feedbackAnalysis);
       aiIndexService.get.mockResolvedValue({ ...aiIndexItem, feedback_analysis: feedbackAnalysis });
       aiIndexService.create.mockResolvedValue(undefined);
       aiIndexService.put.mockResolvedValue('updated');
 
+      const marketingSpace = { spaceId: asSpaceId('marketing') };
       await callRoute('PUT', AI_INDEX_FEEDBACK_ANALYSIS_PATH, {
+        ...marketingSpace,
         params: { aiIndexId: 'customer_support' },
         body: feedbackAnalysis,
       });
       await callRoute('POST', AI_INDEX_PATH, {
+        ...marketingSpace,
         body: {
           id: 'customer_support',
           dest: { type: 'data_stream', value: 'ai-index-ds-customer_support' },
@@ -3065,6 +3175,7 @@ describe('ai indices routes', () => {
       });
       aiIndexService.get.mockResolvedValueOnce(aiIndexItem);
       await callRoute('PUT', AI_INDEX_BY_ID_PATH, {
+        ...marketingSpace,
         params: { aiIndexId: 'customer_support' },
         body: {
           dest: { type: 'data_stream', value: 'ai-index-ds-customer_support' },
@@ -3076,21 +3187,23 @@ describe('ai indices routes', () => {
       });
 
       expect(scheduleService.reconcile).toHaveBeenCalledTimes(3);
-      expect(scheduleService.reconcile).toHaveBeenCalledWith({
-        aiIndexId: 'customer_support',
-        spaceId: 'marketing',
-        feedbackAnalysis,
-        request: expect.anything(),
-      });
+      expect(scheduleService.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aiIndexId: 'customer_support',
+          spaceId: 'marketing',
+          feedbackAnalysis,
+          request: expect.anything(),
+        })
+      );
     });
 
     it('removes the schedule and improvements from the request space', async () => {
-      const spaces = spacesMock.createStart();
-      spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
-      getSpaces.mockResolvedValue(spaces);
       aiIndexService.delete.mockResolvedValue(undefined);
 
-      await callRoute('DELETE', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
+      await callRoute('DELETE', AI_INDEX_BY_ID_PATH, {
+        spaceId: asSpaceId('marketing'),
+        params: { aiIndexId: 'customer_support' },
+      });
 
       expect(scheduleService.remove).toHaveBeenCalledWith({
         aiIndexId: 'customer_support',
@@ -3376,14 +3489,12 @@ describe('ai indices routes', () => {
 
     describe('PUT /internal/context_engine/ai_index/{aiIndexId}/dreaming', () => {
       it('stores the config in the request space and returns it', async () => {
-        const spaces = spacesMock.createStart();
-        spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
-        getSpaces.mockResolvedValue(spaces);
         aiIndexService.setDreaming.mockResolvedValue(dreaming);
 
         await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
           params: { aiIndexId: 'customer_support' },
           body: dreaming,
+          spaceId: asSpaceId('marketing'),
         });
 
         expect(aiIndexService.setDreaming).toHaveBeenCalledWith(
@@ -3416,6 +3527,64 @@ describe('ai indices routes', () => {
         expect(dreamingScheduleService.getWorkflowIds).toHaveBeenCalledWith({
           aiIndex: expect.objectContaining({ dreaming }),
           spaceId: defaultSpaceId,
+        });
+      });
+
+      it('derives the workflow ids from the Link relationships intent the first setup wrote', async () => {
+        const light = {
+          ...aiIndexItem,
+          run_automations: { budget: 'light' as const, link_relationships: false },
+        };
+        aiIndexService.get.mockResolvedValue(light);
+        const written = {
+          ...light,
+          dreaming,
+          run_automations: { budget: 'light' as const, link_relationships: true },
+        };
+        aiIndexService.updateRunSettings.mockResolvedValue(written);
+
+        await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
+          params: { aiIndexId: 'customer_support' },
+          body: dreaming,
+        });
+
+        expect(dreamingScheduleService.getWorkflowIds).toHaveBeenCalledWith({
+          aiIndex: expect.objectContaining({
+            run_automations: { budget: 'light', link_relationships: true },
+          }),
+          spaceId: defaultSpaceId,
+        });
+      });
+
+      it('works out what the first setup writes from the document the write sees, keeping a pause saved since the read', async () => {
+        const light = { ...aiIndexItem, run_automations: { budget: 'light' as const } };
+        const paused = {
+          ...light,
+          run_automations: {
+            budget: 'light' as const,
+            paused: true,
+            snapshot: { 'wf-1': true },
+          },
+        };
+        aiIndexService.get.mockResolvedValue(light);
+        let written: Record<string, unknown> | undefined;
+        aiIndexService.updateRunSettings.mockImplementation(
+          async (_id: string, _space: string, update: (current: typeof paused) => any) => {
+            written = update(paused);
+            return { ...paused, ...written };
+          }
+        );
+
+        await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
+          params: { aiIndexId: 'customer_support' },
+          body: dreaming,
+        });
+
+        expect(written?.run_automations).toEqual({
+          budget: 'light',
+          paused: true,
+          snapshot: { 'wf-1': true },
+          link_relationships: true,
         });
       });
 

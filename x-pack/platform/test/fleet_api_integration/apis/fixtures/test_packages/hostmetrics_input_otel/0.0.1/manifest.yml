@@ -1,0 +1,32 @@
+format_version: 3.5.0
+name: hostmetrics_input_otel
+title: Host Metrics OpenTelemetry Input Package
+description: >-
+  Minimal copy of the hostmetrics_input_otel input package, used to test that Fleet installs it
+  for system monitoring when an agent policy's data output is OTLP.
+type: input
+version: 0.0.1
+license: basic
+categories:
+  - monitoring
+  - opentelemetry
+conditions:
+  kibana:
+    version: "^9.2.0"
+policy_templates:
+  - name: hostmetricsreceiver
+    type: metrics
+    title: Host Metrics OpenTelemetry Input
+    description: Collect system metrics using OpenTelemetry Collector
+    input: otelcol
+    template_path: input.yml.hbs
+    vars:
+      - name: period
+        type: text
+        title: Period
+        required: false
+        show_user: true
+        default: 30s
+owner:
+  github: elastic/fleet
+  type: elastic

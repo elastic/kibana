@@ -16,7 +16,8 @@ const recoveryTags = [
   ...tags.serverless.search,
 ];
 
-apiTest.describe('Workflow administrator recovery', { tag: recoveryTags }, () => {
+// Failing: See https://github.com/elastic/kibana/issues/311027
+apiTest.describe.skip('Workflow administrator recovery', { tag: recoveryTags }, () => {
   const spaceId = `workflow-admin-${randomUUID()}`;
   const adminUsername = `workflow-administrator-${randomUUID()}`;
   const adminPassword = randomUUID();

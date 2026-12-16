@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
+import { isEqual } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import type { SavedObject, SavedObjectsRawDoc, SavedObjectsRawDocSource } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
@@ -21,6 +23,8 @@ import type {
   GetObservablesPreviewsOptions,
   ObservableKey,
   ObservableServiceContext,
+  ObservableSortField,
+  ObservableSortValues,
   ObservablesPageItem,
   ObservablesPreview,
 } from '../types';
@@ -30,12 +34,16 @@ import {
   buildPreviewAggregations,
   buildSort,
   caseObservablesQuery,
+  compareIds,
+  compareSortValues,
   getPreviewSize,
   getTotal,
+  isSortValues,
   keysQuery,
   logged,
   observableField,
   OLDEST_FIRST,
+  sortValueFilters,
   throwOnErrors,
   toObservable,
 } from '../utils';
@@ -158,6 +166,7 @@ export class ObservableGetter {
     caseId,
     perPage,
     searchAfter,
+    afterTieId,
     sortField,
     sortOrder,
     typeKeys,
@@ -181,23 +190,101 @@ export class ObservableGetter {
           });
         }
 
+        const query = caseObservablesQuery([caseId], filters);
+        const requestSize = Math.min(perPage + 1, MAX_DOCS_PER_PAGE);
         const response = await this.search({
-          size: perPage,
+          size: requestSize,
           track_total_hits: true,
           sort: buildSort(sortField, sortOrder),
           ...(searchAfter != null && { search_after: searchAfter }),
-          query: caseObservablesQuery([caseId], filters),
+          query,
         });
 
-        return {
-          items: response.hits.hits.map((hit) => ({
-            observable: this.toObservableFromRaw(hit),
-            sort: hit.sort ?? [],
-          })),
-          total: getTotal(response.hits.total),
-        };
+        const total = getTotal(response.hits.total);
+        const hits = response.hits.hits;
+        const items = hits
+          .map((hit) => {
+            if (!isSortValues(hit.sort, sortField)) {
+              throw Boom.internal(
+                `Unexpected sort values of a cases-observables object: ${hit.sort}`
+              );
+            }
+            return { observable: this.toObservableFromRaw(hit), sort: hit.sort };
+          })
+          .sort(
+            (a, b) =>
+              compareSortValues(a.sort, b.sort, sortOrder) ||
+              compareIds(a.observable.id, b.observable.id)
+          );
+        const prefix =
+          afterTieId != null && searchAfter != null
+            ? await this.findTiedItems(query, sortField, searchAfter, perPage, afterTieId)
+            : [];
+        const needed = perPage - prefix.length;
+        if (needed === 0) {
+          return { items: prefix, total };
+        }
+
+        // ES may have returned an arbitrary subset of the last tie. Replace it before exposing
+        // any of its IDs as a cursor; an unseen smaller ID could otherwise be skipped forever.
+        const last = items.at(-1);
+        if (
+          last &&
+          total > hits.length &&
+          hits.length === requestSize &&
+          isEqual(items[needed - 1]?.sort, last.sort)
+        ) {
+          const firstTied = items.findIndex((item) => isEqual(item.sort, last.sort));
+          const tied = await this.findTiedItems(query, sortField, last.sort, needed - firstTied);
+          return { items: [...prefix, ...items.slice(0, firstTied), ...tied], total };
+        }
+        return { items: [...prefix, ...items.slice(0, needed)], total };
       }
     );
+  }
+
+  /** ES|QL can page by the real `_id`, including for imported objects with no sortable ID attribute. */
+  private async findTiedItems(
+    query: estypes.QueryDslQueryContainer,
+    sortField: ObservableSortField,
+    values: ObservableSortValues,
+    size: number,
+    afterId?: string
+  ): Promise<ObservablesPageItem[]> {
+    const filter = [query, ...sortValueFilters(sortField, values)];
+    const after =
+      afterId != null
+        ? this.context.savedObjectsSerializer.generateRawId(
+            this.context.namespace,
+            CASE_OBSERVABLE_SAVED_OBJECT,
+            afterId
+          )
+        : '';
+    const { esql } = await import('@elastic/esql');
+    const rows = await this.context.unsecuredSavedObjectsClient.esql({
+      type: CASE_OBSERVABLE_SAVED_OBJECT,
+      namespaces: [this.context.namespace],
+      metadata: ['_id'],
+      filter: { bool: { filter } },
+      allow_partial_results: false,
+      pipeline: esql`WHERE _id > ${{ after }} | SORT _id ASC | LIMIT ${{ size }} | KEEP _id`,
+    });
+    const ids = rows.values.map(([id]) => {
+      if (typeof id !== 'string') throw Boom.internal('Expected an observable saved-object ID');
+      return id;
+    });
+    if (ids.length === 0) return [];
+
+    const page = await this.search({
+      query: { bool: { filter: [...filter, { ids: { values: ids } }] } },
+      size: ids.length,
+    });
+    if (page.hits.hits.length !== ids.length) {
+      throw Boom.conflict('The observables changed while loading this page. Retry the request.');
+    }
+    return page.hits.hits
+      .map((hit) => ({ observable: this.toObservableFromRaw(hit), sort: values }))
+      .sort((a, b) => compareIds(a.observable.id, b.observable.id));
   }
 
   /**

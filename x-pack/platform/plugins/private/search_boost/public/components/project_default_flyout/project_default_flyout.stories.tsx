@@ -133,7 +133,10 @@ const meta: Meta<ProjectDefaultFlyoutProps> = {
   ),
   args: {
     ...INDICES_ARGS,
-    onCreateProfile: action('onCreateProfile'),
+    onCreateProfile: async () => {
+      action('onCreateProfile')();
+      return undefined;
+    },
     onSave: action('onSave'),
     onClose: action('onClose'),
   },
@@ -157,12 +160,16 @@ export const IndicesNoCustomProfiles: Story = {
 };
 
 /**
- * A built-in profile with no label or description listed for it,
- * shows its name instead.
+ * Built-in profiles without a title and description are not shown as cards.
+ * Converted profiles are offered in the custom dropdown.
  */
 export const IndicesUntrackedBuiltInProfile: Story = {
   args: {
-    profiles: [indicesProfile('_converted_indices'), ...CUSTOM_INDICES_PROFILES],
+    profiles: [
+      indicesProfile('default_indices'),
+      indicesProfile('_converted_indices'),
+      ...CUSTOM_INDICES_PROFILES,
+    ],
     selectedProfileName: '_converted_indices',
   },
 };

@@ -150,6 +150,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         // @ts-ignore https://github.com/elastic/kibana/issues/203170
         .post({
           path: routePath,
+          spaceIsolated: false,
           summary,
           description,
           options: {
@@ -206,6 +207,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         // @ts-ignore https://github.com/elastic/kibana/issues/203170
         .get({
           path: routePath,
+          spaceIsolated: false,
           summary,
           description,
           options: {
@@ -258,6 +260,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         // @ts-ignore https://github.com/elastic/kibana/issues/203170
         .get({
           path: routePath,
+          spaceIsolated: false,
           summary,
           description,
           options: {
@@ -315,6 +318,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         // @ts-ignore https://github.com/elastic/kibana/issues/203170
         .put({
           path: routePath,
+          spaceIsolated: false,
           summary,
           description,
           options: {
@@ -376,6 +380,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         // @ts-ignore https://github.com/elastic/kibana/issues/203170
         .delete({
           path: routePath,
+          spaceIsolated: false,
           summary,
           description,
           options: {
@@ -437,6 +442,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         // @ts-ignore https://github.com/elastic/kibana/issues/203170
         .post({
           path: routePath,
+          spaceIsolated: false,
           summary,
           description,
           options: {
@@ -490,6 +496,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         // @ts-ignore https://github.com/elastic/kibana/issues/203170
         .post({
           path: routePath,
+          spaceIsolated: false,
           summary,
           description,
           options: {

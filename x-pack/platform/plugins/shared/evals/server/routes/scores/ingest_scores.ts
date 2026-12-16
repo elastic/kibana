@@ -148,7 +148,9 @@ export const registerIngestScoresRoute = ({
             body: result,
           });
         } catch (error) {
-          logger.error(`Failed to ingest evaluation scores: ${error}`);
+          logger.error(
+            `Failed to ingest evaluation scores for experiment "${request.body.experiment_id}": ${error}`
+          );
           return response.customError({
             statusCode: 500,
             body: {

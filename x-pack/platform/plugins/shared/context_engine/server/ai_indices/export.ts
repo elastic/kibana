@@ -7,9 +7,10 @@
 
 import { Readable, pipeline } from 'stream';
 import { createGzip } from 'zlib';
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { AI_INDEX_EXPORT_AS_OF_MARGIN_MS, AI_INDEX_EXPORT_PAGE_SIZE } from '../../common/constants';
-import type { AiIndexItem } from '../../common/http_api/ai_indices';
+import type { AiIndexItem, QueryAiIndicesResponse } from '../../common/http_api/ai_indices';
 import { AiIndexQueryResponseTooLargeError } from './errors';
 import { executeAiIndexQuery } from './query';
 
@@ -83,37 +84,117 @@ const toExportItem = (row: Record<string, unknown>): AiIndexExportItem | undefin
 const exportableFields = async (
   esClient: ElasticsearchClient,
   target: string
-): Promise<ExportField[]> => {
+): Promise<{ fields: ExportField[]; keywordId: boolean }> => {
   const { fields } = await esClient.fieldCaps({
     index: target,
     fields: [...EXPORT_FIELDS],
     ignore_unavailable: true,
     allow_no_indices: true,
   });
-  return EXPORT_FIELDS.filter((field) => fields[field] !== undefined);
+  return {
+    fields: EXPORT_FIELDS.filter((field) => fields[field] !== undefined),
+    keywordId: Object.keys(fields.id ?? {}).join() === 'keyword',
+  };
 };
 
-const readPage = async (
+type Row = Record<string, unknown>;
+
+/** One page of an export, and the `id` the next page starts after. The last page has no `next`. */
+interface ExportPage {
+  rows: Row[];
+  next?: string;
+}
+
+const toRows = ({ columns, values }: QueryAiIndicesResponse): Row[] =>
+  values.map((row) => Object.fromEntries(columns.map(({ name }, i) => [name, row[i]])));
+
+const lastId = (rows: Row[]): string | undefined =>
+  rows
+    .map(({ id }) => id)
+    .filter((id): id is string => typeof id === 'string')
+    .at(-1);
+
+const readRows = async (
   { esClient, spaceId, aiIndex, userId }: ExportAiIndexParams,
   fields: ExportField[],
   size: number,
-  after?: string
-): Promise<Array<Record<string, unknown>>> => {
-  const where = after === undefined ? '' : ' | WHERE id > ?after';
+  {
+    where,
+    params,
+    filter,
+  }: { where?: string; params?: Record<string, string>; filter?: QueryDslQueryContainer }
+): Promise<Row[]> => {
   // Two documents can share an `id` in a plain index: the newest comes first and is the one kept.
   const sort = fields.includes('updated_at') ? 'id ASC, updated_at DESC NULLS LAST' : 'id ASC';
-  const { columns, values } = await executeAiIndexQuery({
-    esClient,
-    spaceId,
-    query: `FROM ${aiIndex.dest.value}${where} | KEEP ${fields.join(', ')} | SORT ${sort}`,
-    params: after === undefined ? undefined : { after },
-    limit: size,
-    user_id: userId,
-    aiIndexDests: [aiIndex.dest],
-    // A snapshot that silently lacks a shard's items would pass for the whole AI index.
-    allowPartialResults: false,
-  });
-  return values.map((row) => Object.fromEntries(columns.map(({ name }, i) => [name, row[i]])));
+  return toRows(
+    await executeAiIndexQuery({
+      esClient,
+      spaceId,
+      query: `FROM ${aiIndex.dest.value}${where ?? ''} | KEEP ${fields.join(', ')} | SORT ${sort}`,
+      params,
+      filter,
+      limit: size,
+      user_id: userId,
+      aiIndexDests: [aiIndex.dest],
+      // A snapshot that silently lacks a shard's items would pass for the whole AI index.
+      allowPartialResults: false,
+    })
+  );
+};
+
+/** A plain index holds one document per item, so a page is the next `size` rows. */
+const readIndexPage = async (
+  params: ExportAiIndexParams,
+  fields: ExportField[],
+  size: number,
+  after?: string
+): Promise<ExportPage> => {
+  const rows = await readRows(
+    params,
+    fields,
+    size,
+    after === undefined ? {} : { where: ' | WHERE id > ?after', params: { after } }
+  );
+  return { rows, next: rows.length < size ? undefined : lastId(rows) };
+};
+
+/** The documents whose `id` comes after `after` and, when given, no later than `upTo`. */
+const idRange = (after?: string, upTo?: string): QueryDslQueryContainer =>
+  after === undefined && upTo === undefined
+    ? { exists: { field: 'id' } }
+    : { range: { id: { gt: after, lte: upTo } } };
+
+/** Finds the `id` a page ends at, then runs the lifecycle pipeline over that range only. */
+const readStreamPage = async (
+  params: ExportAiIndexParams,
+  fields: ExportField[],
+  size: number,
+  after?: string
+): Promise<ExportPage> => {
+  const { esClient, spaceId, aiIndex, userId } = params;
+  const ids = toRows(
+    await executeAiIndexQuery({
+      esClient,
+      spaceId,
+      query: `FROM ${aiIndex.dest.value} | STATS BY id | SORT id ASC`,
+      filter: idRange(after),
+      limit: size,
+      user_id: userId,
+      // Without the lifecycle pipeline: this only finds where the page ends.
+      aiIndexDests: [],
+      allowPartialResults: false,
+    })
+  );
+  const upTo = lastId(ids);
+  if (upTo === undefined) {
+    return { rows: [] };
+  }
+  const rows = await readRows(params, fields, size, { filter: idRange(after, upTo) });
+  // A full page may not be all of the range: an item written since the ids were read takes a row.
+  if (rows.length === size) {
+    return { rows, next: lastId(rows) };
+  }
+  return { rows, next: ids.length < size ? undefined : upTo };
 };
 
 /**
@@ -122,14 +203,15 @@ const readPage = async (
  */
 async function* readItems(
   params: ExportAiIndexParams,
-  fields: ExportField[]
+  fields: ExportField[],
+  readPage: typeof readIndexPage
 ): AsyncGenerator<AiIndexExportItem> {
   let size = AI_INDEX_EXPORT_PAGE_SIZE;
   let after: string | undefined;
   while (true) {
-    let rows: Array<Record<string, unknown>>;
+    let page: ExportPage;
     try {
-      rows = await readPage(params, fields, size, after);
+      page = await readPage(params, fields, size, after);
     } catch (error) {
       if (error instanceof AiIndexQueryResponseTooLargeError && size > 1) {
         size = Math.ceil(size / 2);
@@ -138,17 +220,17 @@ async function* readItems(
       throw error;
     }
     let last: string | undefined;
-    for (const row of rows) {
+    for (const row of page.rows) {
       const item = toExportItem(row);
       if (item && item.id !== last) {
         last = item.id;
         yield item;
       }
     }
-    if (rows.length < size || last === undefined) {
+    if (page.next === undefined) {
       return;
     }
-    after = last;
+    after = page.next;
   }
 }
 
@@ -172,9 +254,13 @@ async function* noItems(): AsyncGenerator<AiIndexExportItem> {}
  */
 export const exportAiIndex = async (params: ExportAiIndexParams): Promise<AiIndexExport> => {
   const asOf = new Date(Date.now() - AI_INDEX_EXPORT_AS_OF_MARGIN_MS).toISOString();
-  const fields = await exportableFields(params.esClient, params.aiIndex.dest.value);
+  const { dest } = params.aiIndex;
+  const { fields, keywordId } = await exportableFields(params.esClient, dest.value);
+  // The range filter orders ids as ES|QL does only for a keyword. Any other data stream is read
+  // like a plain index, with the lifecycle pipeline over all of it for each page.
+  const readPage = dest.type === 'data_stream' && keywordId ? readStreamPage : readIndexPage;
   // Without ids there is nothing to page by: the AI index is empty or holds something else.
-  const items = fields.includes('id') ? readItems(params, fields) : noItems();
+  const items = fields.includes('id') ? readItems(params, fields, readPage) : noItems();
   const first = await items.next();
   return { asOf, items: startingWith(first, items) };
 };

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { act, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import React from 'react';
 import { Router } from '@kbn/shared-ux-router';
@@ -59,5 +59,40 @@ describe('useSelectedKi', () => {
     );
     act(() => result.current.selectKi({ id: 'y', index: 'i' }));
     expect(history.location.search).toBe('?doc=y');
+  });
+
+  describe('getKiLinkProps', () => {
+    const KiLink = () => {
+      const { getKiLinkProps } = useSelectedKi();
+      return <a {...getKiLinkProps({ id: 'a/b c', index: 'idx-2' })}>open</a>;
+    };
+
+    const renderKiLink = () => {
+      const history = createMemoryHistory({
+        initialEntries: ['/ai_index/a/knowledge_documents/i?doc=x'],
+      });
+      render(
+        <Router history={history}>
+          <KiLink />
+        </Router>
+      );
+      return { history, link: screen.getByText('open') };
+    };
+
+    it('links to the KI and opens it in place on a plain click', () => {
+      const { history, link } = renderKiLink();
+      expect(link).toHaveAttribute('href', '/ai_index/a/knowledge_documents/idx-2?doc=a%2Fb+c');
+
+      expect(fireEvent.click(link)).toBe(false);
+      expect(history.location.pathname).toBe('/ai_index/a/knowledge_documents/idx-2');
+      expect(history.location.search).toBe('?doc=a%2Fb+c');
+    });
+
+    it('leaves a modified click to the browser', () => {
+      const { history, link } = renderKiLink();
+
+      expect(fireEvent.click(link, { metaKey: true })).toBe(true);
+      expect(history.length).toBe(1);
+    });
   });
 });

@@ -7,7 +7,7 @@
 
 import type { JsonObject } from '@kbn/utility-types';
 import type { UserIdAndName, UserPrincipalType } from '../base/users';
-import type { ToolDefinitionWithSchema, ToolOrigin, ToolType } from '../tools/definition';
+import type { DynamicToolDefinition, ToolOrigin, ToolType } from '../tools/definition';
 import type { ToolResult } from '../tools/tool_result';
 import type { ExecutionStatus, SerializedExecutionError } from '../agents/execution_status';
 import type {
@@ -736,11 +736,19 @@ export enum ConversationParentRelation {
 export interface ConversationParentLink {
   id: string;
   relation: ConversationParentRelation;
+  user?: UserIdAndName;
 }
 
 /** Whether the conversation is a thread of another conversation. */
-export const isThread = (conversation?: Pick<Conversation, 'parent_conversation'>): boolean =>
+export const isThread = (
+  conversation?: Pick<Conversation, 'parent_conversation'>
+): conversation is Required<Pick<Conversation, 'parent_conversation'>> =>
   conversation?.parent_conversation?.relation === ConversationParentRelation.thread;
+
+export interface ConversationGetOptions {
+  /** Leaves out the history a thread copied from its parent. */
+  excludeThreadParentHistory?: boolean;
+}
 
 export interface ConversationRoundOrigin {
   /** External system the round input came from. */
@@ -949,11 +957,6 @@ export interface Conversation {
 export interface ConversationInternalState {
   prompt?: PromptStorageState;
   /**
-   * Dynamic tool IDs that were added during conversation rounds.
-   * These tools are persisted across rounds so they remain available.
-   */
-  dynamic_tool_ids?: string[];
-  /**
    * Summary of the context up to its `summarized_up_to` cursor, rendered in place of it.
    * Generated when the context approaches the model's context window limit, possibly mid-round.
    * Reused across rounds until the next compaction replaces it.
@@ -1013,6 +1016,7 @@ export interface ConversationPermissions {
   rename: boolean;
   delete: boolean;
   update_access_control: boolean;
+  feedback: boolean;
 }
 
 export type ConversationWithPermissions = Conversation & {
@@ -1030,8 +1034,8 @@ export interface ConversationListResult {
 }
 
 export type Thread = Pick<
-  Conversation,
-  'id' | 'user' | 'title' | 'created_at' | 'updated_at' | 'read' | 'status'
+  ConversationWithPermissions,
+  'id' | 'user' | 'title' | 'created_at' | 'updated_at' | 'read' | 'status' | 'permissions'
 > & {
   /** The thread's first user message after `thread_started`, absent until someone writes in it. */
   user_message?: UserMessageEvent;
@@ -1112,7 +1116,10 @@ export interface CompactionSummary {
   summarized_round_count: number;
   /** When the summary was generated */
   created_at: string;
-  /** Estimated token count of the serialized summary */
+  /**
+   * Estimated token count of what the summary adds to the prompt: the serialized summary, and the
+   * notice that replays its `dynamic_tools` when it has any.
+   */
   token_count: number;
   /** Structured summary data */
   structured_data: CompactionStructuredData;
@@ -1123,19 +1130,16 @@ export interface CompactionSummary {
   covered_round_ids?: string[];
   /**
    * Definitions of the dynamic tools registered when the summary was generated, re-injected after
-   * it since it hides the tool results that first carried them. Snapshotted rather than read
-   * live so the rendered notice stays identical until the next compaction: a tool loaded later
-   * is seen through its own tool result. Absent when no dynamic tool was registered.
+   * it since it hides the attachment and `skill_loaded` events whose notices first carried them.
+   * Snapshotted rather than read live so the rendered notice stays identical until the next
+   * compaction: a tool made available later is described by the notice of its own event. Absent
+   * when no dynamic tool was registered.
    */
   dynamic_tools?: DynamicToolDefinition[];
-}
-
-/**
- * A tool reachable through the `execute_dynamic_tool` meta-tool, as written into the transcript.
- * `parameters` is the same JSON schema the provider receives for a natively bound tool.
- */
-export interface DynamicToolDefinition {
-  tool_id: string;
-  description: string;
-  parameters: ToolDefinitionWithSchema['schema'];
+  /**
+   * Ids of the skills loaded when the summary was generated. The summary hides their
+   * `skill_loaded` events, so the next runs restore the skills' tools from this list. Absent when
+   * no skill was loaded.
+   */
+  loaded_skill_ids?: string[];
 }

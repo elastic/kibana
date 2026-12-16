@@ -8,18 +8,19 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { SESSIONS_LOOKBACK_DAYS } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
-import { SESSIONS_PLATFORMS } from './sessions_platforms';
+import { SESSIONS_PLATFORMS, type SessionsPlatform } from './sessions_platforms';
 import { NULLIFY_UNMAPPED_FIELDS } from '../../../common/otel_source_fields';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Whether any platform has an event its summaries task would summarize, within the days sessions
- * are built from. A failed search, as when no source index exists yet, counts as none.
+ * Whether any of the platforms has an event its summaries task would summarize, within the days
+ * sessions are built from. A failed search, as when no source index exists yet, counts as none.
  */
-export const hasSessionsSourceData = async (
+export const hasPlatformsSourceData = async (
   client: ElasticsearchClient,
   logger: Logger,
+  platforms: readonly SessionsPlatform[],
   now: number = Date.now()
 ): Promise<boolean> => {
   const params = [
@@ -28,7 +29,7 @@ export const hasSessionsSourceData = async (
   ];
   try {
     const results = await Promise.all(
-      SESSIONS_PLATFORMS.map(({ events }) =>
+      platforms.map(({ events }) =>
         client.esql.query({
           query: `${NULLIFY_UNMAPPED_FIELDS}
 ${events('data_from', 'data_to')}
@@ -44,3 +45,10 @@ ${events('data_from', 'data_to')}
     return false;
   }
 };
+
+/** Whether any platform has an event its summaries task would summarize. */
+export const hasSessionsSourceData = (
+  client: ElasticsearchClient,
+  logger: Logger,
+  now: number = Date.now()
+): Promise<boolean> => hasPlatformsSourceData(client, logger, SESSIONS_PLATFORMS, now);

@@ -11,4 +11,8 @@ export const PROFILES_API_PATH = '/internal/search_boost/profiles';
 
 export const RULES_API_PATH = '/internal/search_boost/rules';
 
+export const TARGETS_API_PATH = '/internal/search_boost/targets';
+
+export const BOOST_LIMITS_API_PATH = '/internal/search_boost/boost_limits';
+
 export const SIMULATE_API_PATH = '/internal/search_boost/simulate';

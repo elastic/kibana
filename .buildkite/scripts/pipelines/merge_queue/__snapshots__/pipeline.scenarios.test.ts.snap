@@ -1,0 +1,89 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`merge_queue pipeline scenarios .github/CODEOWNERS plus docs runs the full pipeline 1`] = `
+[
+  "pre_build",
+  "pick_test_group_run_order",
+  "check_types",
+  "wait",
+  "Spoof Status Checks",
+  "build",
+  "check_oas_snapshot",
+  "quick_checks",
+  "checks",
+  "linting",
+  "linting_with_types",
+  "Mark CI Stats as ready",
+  "wait",
+  "Post-Build",
+]
+`;
+
+exports[`merge_queue pipeline scenarios code diff runs the full pipeline 1`] = `
+[
+  "pre_build",
+  "pick_test_group_run_order",
+  "check_types",
+  "wait",
+  "Spoof Status Checks",
+  "build",
+  "check_oas_snapshot",
+  "quick_checks",
+  "checks",
+  "linting",
+  "linting_with_types",
+  "Mark CI Stats as ready",
+  "wait",
+  "Post-Build",
+]
+`;
+
+exports[`merge_queue pipeline scenarios docs-only diff emits only Spoof Status Checks 1`] = `
+[
+  "Spoof Status Checks",
+]
+`;
+
+exports[`merge_queue pipeline scenarios empty diff emits only Spoof Status Checks 1`] = `
+[
+  "Spoof Status Checks",
+]
+`;
+
+exports[`merge_queue pipeline scenarios null diff runs the full pipeline 1`] = `
+[
+  "pre_build",
+  "pick_test_group_run_order",
+  "check_types",
+  "wait",
+  "Spoof Status Checks",
+  "build",
+  "check_oas_snapshot",
+  "quick_checks",
+  "checks",
+  "linting",
+  "linting_with_types",
+  "Mark CI Stats as ready",
+  "wait",
+  "Post-Build",
+]
+`;
+
+exports[`merge_queue pipeline scenarios rename out of a code path into docs runs the full pipeline 1`] = `
+[
+  "pre_build",
+  "pick_test_group_run_order",
+  "check_types",
+  "wait",
+  "Spoof Status Checks",
+  "build",
+  "check_oas_snapshot",
+  "quick_checks",
+  "checks",
+  "linting",
+  "linting_with_types",
+  "Mark CI Stats as ready",
+  "wait",
+  "Post-Build",
+]
+`;

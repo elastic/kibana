@@ -7,7 +7,6 @@
 
 import type { ProfilingSetupOptions } from '@kbn/profiling-data-access-plugin/server';
 import { isServerless } from '@kbn/profiling-data-access-plugin/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import type { RouteRegisterParameters } from '../..';
 import { getRoutePaths } from '../../../../common';
@@ -47,6 +46,7 @@ export function registerSetupRoute({
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: 'Get Universal Profiling setup status',
         description: 'Check if Universal Profiling has been set up and configured properly',
@@ -93,7 +93,7 @@ export function registerSetupRoute({
           await dependencies.start.profilingDataAccess.services.universalProfiling.getStatus({
             esClient: core.elasticsearch.client,
             soClient: core.savedObjects.client,
-            spaceId: dependencies.setup.spaces?.spacesService?.getSpaceId(request),
+            spaceId: request.spaceId,
             abortSignal: getRequestAbortedSignal(request.events.aborted$),
           });
 
@@ -118,6 +118,7 @@ export function registerSetupRoute({
         },
       },
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: 'Initialize Universal Profiling setup',
         description: 'Set up Universal Profiling resources and configuration',
@@ -179,8 +180,7 @@ export function registerSetupRoute({
           clientWithProfilingAuth: client,
           logger,
           soClient: core.savedObjects.client,
-          spaceId:
-            dependencies.setup.spaces?.spacesService?.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+          spaceId: request.spaceId,
         };
 
         const { universalProfiling } = dependencies.start.profilingDataAccess.services;

@@ -36,7 +36,17 @@ describe('useAiIndexOverviewSections', () => {
       showNoDocsOverview: true,
       showOnboardingPanel: false,
       showAutomationsPanel: false,
+      showSpendPanel: false,
     });
+  });
+
+  it('keeps the spend panel when only removed automations have spend', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, hasRetainedSpend: true })
+    );
+
+    expect(result.current.showAutomationsPanel).toBe(false);
+    expect(result.current.showSpendPanel).toBe(true);
   });
 
   it('shows automations and keeps the no docs Overview until knowledge indicators exist', () => {
@@ -93,6 +103,7 @@ describe('useAiIndexOverviewSections', () => {
       showNoDocsOverview: false,
       showOnboardingPanel: false,
       showAutomationsPanel: true,
+      showSpendPanel: true,
     });
   });
 
