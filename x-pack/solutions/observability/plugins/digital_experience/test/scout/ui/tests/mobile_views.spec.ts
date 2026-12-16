@@ -62,7 +62,8 @@ test.describe('Digital Experience mobile views', { tag: DIGITAL_EXPERIENCE_TAGS 
     });
 
     await test.step('sorts a table by a column', async () => {
-      const screens = usage.getByRole('rowheader');
+      // The screen links, not the cells, whose text has EUI's hidden copy marker
+      const screens = usage.getByTestId('digitalExperienceMobileViewRow');
       await expect(screens).toHaveText([SUMMARIES_VIEWS_SCREEN, 'Cart']);
 
       await usage.getByRole('columnheader', { name: 'Loads' }).getByRole('button').click();
