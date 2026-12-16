@@ -29,6 +29,8 @@ export type PanelMessageSeverity = 'error' | 'warning' | 'info';
 
 interface PanelMessageActionBase {
   readonly label: string;
+  /** Overrides the accessible name of the action when the visible label is not specific enough. */
+  readonly 'aria-label'?: string;
   readonly 'data-test-subj'?: string;
 }
 
@@ -192,7 +194,11 @@ export const PanelMessage = ({
         values={{
           body: content,
           link: (
-            <EuiLink {...getActionLinkProps(action)} data-test-subj={action['data-test-subj']}>
+            <EuiLink
+              {...getActionLinkProps(action)}
+              aria-label={action['aria-label']}
+              data-test-subj={action['data-test-subj']}
+            >
               {action.label}
             </EuiLink>
           ),
@@ -263,7 +269,19 @@ export const PanelMessage = ({
         }
         title={<h2 data-test-subj={`${dataTestSubj}-title`}>{title}</h2>}
         body={<p data-test-subj={`${dataTestSubj}-body`}>{bodyWithLinks}</p>}
-        actions={actionButton}
+        actions={
+          primaryAction ? (
+            <EuiButton
+              color="text"
+              size="s"
+              {...getActionLinkProps(primaryAction)}
+              aria-label={primaryAction['aria-label']}
+              data-test-subj={primaryAction['data-test-subj'] ?? `${dataTestSubj}-primaryAction`}
+            >
+              {primaryAction.label}
+            </EuiButton>
+          ) : undefined
+        }
       />
     </div>
   );

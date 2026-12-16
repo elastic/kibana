@@ -279,7 +279,8 @@ export const buildTimeline = (
  * `browser.navigation` at `DOMContentLoaded`, so without its span, whose timestamp is when the
  * navigation started, the errors the loading page throws would land on the page before it. A span
  * not followed by its page load's navigation starts none, as the summary doesn't count it, nor
- * does it take over an in-app navigation to the same page that comes after it.
+ * does it take over an in-app navigation to the same page that comes after it. An in-app
+ * navigation a router makes before `DOMContentLoaded` leaves the page load's navigation pending.
  */
 const pageLoadStarts = (
   events: OtelEventFields[]
@@ -290,12 +291,13 @@ const pageLoadStarts = (
     const event = events[index];
     const startTime = fieldString(event, '@timestamp');
     if (classify(event) === 'page_view') {
-      nextPageView = index;
+      if (attributeString(event, BROWSER_NAVIGATION_SAME_DOCUMENT) === 'false') {
+        nextPageView = index;
+      }
     } else if (
       eventNameOf(event) === EVENT_DOCUMENT_LOAD &&
       startTime &&
       nextPageView !== undefined &&
-      attributeString(events[nextPageView], BROWSER_NAVIGATION_SAME_DOCUMENT) === 'false' &&
       pageOf(events[nextPageView]) === pageOf(event)
     ) {
       starts.set(index, { pageView: nextPageView, startTime });
@@ -365,9 +367,9 @@ export const buildPageVisitsWithEvents = (
   const visitOf = (page: string | null): SessionPageVisit | undefined =>
     visitOwningVital(visits, current, page);
 
-  const open = (page: string | null, url: string | null, startTime: string) => {
+  const open = (page: string | null, url: string | null, startTime: string): SessionPageVisit => {
     close(startTime);
-    current = {
+    const visit: SessionPageVisit = {
       page,
       url,
       startTime,
@@ -382,16 +384,24 @@ export const buildPageVisitsWithEvents = (
       failedRequestCount: 0,
       transferSize: 0,
     };
+    current = visit;
+    return visit;
   };
 
   const loadStarts = pageLoadStarts(events);
   const startedPageViews = new Set([...loadStarts.values()].map(({ pageView }) => pageView));
+  // The visit each page load's navigation belongs to, which an in-app navigation before it may
+  // have closed by the time it is logged.
+  const pageLoadVisits = new Map<number, SessionPageVisit>();
 
   for (const [index, event] of events.entries()) {
     const loadStart = loadStarts.get(index);
     if (loadStart) {
       const pageView = events[loadStart.pageView];
-      open(pageOf(pageView), detailOf('page_view', pageView), loadStart.startTime);
+      pageLoadVisits.set(
+        loadStart.pageView,
+        open(pageOf(pageView), detailOf('page_view', pageView), loadStart.startTime)
+      );
       continue;
     }
     const timelineEvent = toTimelineEvent(event, sessionStartMs);
@@ -429,8 +439,10 @@ export const buildPageVisitsWithEvents = (
         visit.webVitals[vital.name] = vital.value;
       }
     }
-    if (kind === 'page_view' || kind === 'web_vital') {
-      hold(kind === 'web_vital' ? (visitOf(page) ?? current) : current, timelineEvent);
+    if (kind === 'page_view') {
+      hold(pageLoadVisits.get(index) ?? current, timelineEvent);
+    } else if (kind === 'web_vital') {
+      hold(visitOf(page) ?? current, timelineEvent);
     }
   }
   // Raw events can be newer than the summary, which is as fresh as the task's last run.

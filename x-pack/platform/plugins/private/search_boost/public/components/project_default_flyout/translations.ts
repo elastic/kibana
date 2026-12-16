@@ -77,3 +77,13 @@ export const CREATE_PROFILE_LINK = i18n.translate(
   'xpack.searchBoost.projectDefaultFlyout.createProfileLink',
   { defaultMessage: 'Create profile' }
 );
+
+export const DEFAULT_RULE_NOT_FOUND_MESSAGES: Readonly<Record<BoostProfileType, string>> = {
+  indices: i18n.translate('xpack.searchBoost.projectDefaultFlyout.indicesDefaultRuleNotFound', {
+    defaultMessage: 'Elasticsearch has no default rule for indices.',
+  }),
+  data_streams: i18n.translate(
+    'xpack.searchBoost.projectDefaultFlyout.dataStreamsDefaultRuleNotFound',
+    { defaultMessage: 'Elasticsearch has no default rule for data streams.' }
+  ),
+};

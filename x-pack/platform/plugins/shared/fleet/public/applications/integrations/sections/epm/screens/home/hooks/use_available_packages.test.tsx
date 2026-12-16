@@ -64,14 +64,10 @@ jest.mock('./apply_grouping', () => ({
   applyGrouping: (params: any) => mockApplyGrouping(params),
 }));
 
-const mockExperimentalFeaturesServiceGet = jest.fn();
 const mockApplyGrouping = jest.fn();
 
 jest.mock('../../../../../services', () => ({
   doesPackageHaveIntegrations: (pkg: any) => mockDoesPackageHaveIntegrations(pkg),
-  ExperimentalFeaturesService: {
-    get: () => mockExperimentalFeaturesServiceGet(),
-  },
 }));
 
 jest.mock('../../../../../../../../common/services', () => ({
@@ -192,10 +188,6 @@ describe('useAvailablePackages', () => {
     mockApplyOnboardingOverride.mockImplementation((cards: unknown[]) => cards);
     mockDoesPackageHaveIntegrations.mockImplementation(simplifiedDoesPackageHaveIntegrations);
     mockFilterPolicyTemplatesTiles.mockImplementation(simplifiedFilterPolicyTemplatesTiles);
-
-    mockExperimentalFeaturesServiceGet.mockReturnValue({
-      enableIntegrationCollectionTiles: false,
-    });
 
     // Default: grouping pass is a no-op (returns all items as ungrouped, no collection cards)
     mockApplyGrouping.mockImplementation(({ items }: any) => ({
@@ -406,9 +398,6 @@ describe('useAvailablePackages', () => {
     });
 
     it('should pass the integrations write privilege to applyGrouping', () => {
-      mockExperimentalFeaturesServiceGet.mockReturnValue({
-        enableIntegrationCollectionTiles: true,
-      });
       mockUseAuthz.mockReturnValue({ integrations: { all: false } });
       mockUseGetPackagesQuery.mockReturnValue({
         data: { items: [mockBasicPackage] },
@@ -1020,7 +1009,7 @@ describe('useAvailablePackages', () => {
     });
   });
 
-  describe('collection tile grouping (enableIntegrationCollectionTiles)', () => {
+  describe('collection tile grouping', () => {
     const mockCollectionCard = {
       id: 'collection:nginx',
       name: 'nginx',
@@ -1038,20 +1027,7 @@ describe('useAvailablePackages', () => {
       ],
     };
 
-    it('does not call applyGrouping when flag is off', () => {
-      mockExperimentalFeaturesServiceGet.mockReturnValue({
-        enableIntegrationCollectionTiles: false,
-      });
-
-      renderHook(() => useAvailablePackages({ prereleaseIntegrationsEnabled: false }));
-
-      expect(mockApplyGrouping).not.toHaveBeenCalled();
-    });
-
-    it('calls applyGrouping and emits collection cards when flag is on and enableCollectionGrouping is true', () => {
-      mockExperimentalFeaturesServiceGet.mockReturnValue({
-        enableIntegrationCollectionTiles: true,
-      });
+    it('calls applyGrouping and emits collection cards when enableCollectionGrouping is true', () => {
       mockApplyGrouping.mockReturnValue({
         collectionCards: [mockCollectionCard],
         ungroupedItems: [mockBasicPackage],
@@ -1073,9 +1049,6 @@ describe('useAvailablePackages', () => {
     });
 
     it('emits only normal cards when applyGrouping returns no collection cards', () => {
-      mockExperimentalFeaturesServiceGet.mockReturnValue({
-        enableIntegrationCollectionTiles: true,
-      });
       // Grouping finds nothing to collapse
       mockApplyGrouping.mockReturnValue({
         collectionCards: [],
@@ -1090,11 +1063,7 @@ describe('useAvailablePackages', () => {
       expect(result.current.allCards.every((c) => !c.isCollectionCard)).toBe(true);
     });
 
-    it('skips applyGrouping and emits individual cards when enableCollectionGrouping is false, even if flag is on', () => {
-      mockExperimentalFeaturesServiceGet.mockReturnValue({
-        enableIntegrationCollectionTiles: true,
-      });
-
+    it('skips applyGrouping and emits individual cards when enableCollectionGrouping is false', () => {
       const { result } = renderHook(() =>
         useAvailablePackages({
           prereleaseIntegrationsEnabled: false,
@@ -1142,9 +1111,6 @@ describe('useAvailablePackages', () => {
     };
 
     beforeEach(() => {
-      mockExperimentalFeaturesServiceGet.mockReturnValue({
-        enableIntegrationCollectionTiles: true,
-      });
       mockApplyGrouping.mockReturnValue({
         collectionCards: [nginxCollectionCard],
         ungroupedItems: [],
