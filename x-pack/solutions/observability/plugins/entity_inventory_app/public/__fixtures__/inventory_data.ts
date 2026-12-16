@@ -40,9 +40,9 @@ const HOST_LIST_COLUMNS: InventoryTypeColumn[] = [
 // The columns `buildColumns` produces for the inventory's `k8s.deployment`.
 const K8S_DEPLOYMENT_LIST_COLUMNS: InventoryTypeColumn[] = [
   { name: 'entity.id', kind: 'id' },
+  { name: 'orchestrator.cluster.name', kind: 'identity' },
   { name: 'kubernetes.namespace', kind: 'identity' },
   { name: 'kubernetes.deployment.name', kind: 'identity' },
-  { name: 'k8s.cluster.name', kind: 'attribute' },
   { name: 'k8s.deployment.paused', kind: 'attribute' },
   { name: 'k8s.deployment.label.app', kind: 'attribute' },
   { name: 'k8s.deployment.uid', kind: 'attribute' },
@@ -99,17 +99,22 @@ export const HOST_TYPE_FIXTURE: InventoryType = {
 export const K8S_DEPLOYMENT_TYPE_FIXTURE: InventoryType = {
   type: 'k8s.deployment',
   name: 'K8s Deployment',
-  description: 'A Kubernetes deployment, identified by namespace/name.',
-  identityFields: ['kubernetes.namespace', 'kubernetes.deployment.name'],
+  description:
+    'A Kubernetes deployment, identified by cluster/namespace/name, or by namespace/name where the cluster name is not reported.',
+  identityFields: [
+    'orchestrator.cluster.name',
+    'kubernetes.namespace',
+    'kubernetes.deployment.name',
+  ],
   columns: withLabels(K8S_DEPLOYMENT_LIST_COLUMNS, {
+    'orchestrator.cluster.name': 'Cluster',
     'kubernetes.namespace': 'Namespace',
     'kubernetes.deployment.name': 'Deployment',
-    'k8s.cluster.name': 'Cluster',
     'k8s.deployment.paused': 'Paused',
     'k8s.deployment.label.app': 'App',
     'k8s.deployment.uid': 'UID',
   }),
-  suggestedFilters: ['k8s.cluster.name', 'kubernetes.namespace'],
+  suggestedFilters: ['orchestrator.cluster.name', 'kubernetes.namespace'],
   sources: [
     { indexPattern: 'metrics-kubernetes.state_deployment-*' },
     { indexPattern: 'metrics-k8sclusterreceiver.otel-*' },
@@ -117,7 +122,7 @@ export const K8S_DEPLOYMENT_TYPE_FIXTURE: InventoryType = {
   defaultColumns: [
     'kubernetes.deployment.name',
     'kubernetes.namespace',
-    'k8s.cluster.name',
+    'orchestrator.cluster.name',
     'k8s.deployment.available',
     'last_seen',
   ],
@@ -197,12 +202,13 @@ export const buildK8sDeploymentRows = (count: number): InventoryRow[] =>
     const reportedByOtel = index % 3 !== 1;
     const reportedByElasticAgent = index % 3 !== 0;
     const desired = 1 + (index % 4);
+    const cluster = `prod-cluster-${index % 2}`;
 
     return {
-      'entity.id': `k8s.deployment:${namespace}/${name}`,
+      'entity.id': `k8s.deployment:${cluster}/${namespace}/${name}`,
+      'orchestrator.cluster.name': cluster,
       'kubernetes.namespace': namespace,
       'kubernetes.deployment.name': name,
-      'k8s.cluster.name': `prod-cluster-${index % 2}`,
       'k8s.deployment.available': index % 5 === 4 ? desired - 1 : desired,
       'k8s.deployment.desired': desired,
       'k8s.deployment.paused': reportedByElasticAgent ? index % 11 === 4 : null,

@@ -22,13 +22,13 @@ No body and no parameters. It returns one entry per registered definition that h
     {
       "type": "k8s.deployment",
       "name": "K8s Deployment",
-      "description": "A Kubernetes deployment, identified by namespace/name. Read from the Elastic Agent Kubernetes integration (state_deployment) and the OpenTelemetry k8sclusterreceiver. The same namespace/name in two clusters is one entity; the cluster is shown as a column.",
-      "identityFields": ["kubernetes.namespace", "kubernetes.deployment.name"],
+      "description": "A Kubernetes deployment, identified by cluster/namespace/name, or by namespace/name where the cluster name is not reported. Read from the Elastic Agent Kubernetes integration (state_deployment) and the OpenTelemetry k8sclusterreceiver.",
+      "identityFields": ["orchestrator.cluster.name", "kubernetes.namespace", "kubernetes.deployment.name"],
       "columns": [
         { "name": "entity.id", "kind": "id", "label": "ID" },
+        { "name": "orchestrator.cluster.name", "kind": "identity", "label": "Cluster" },
         { "name": "kubernetes.namespace", "kind": "identity", "label": "Namespace" },
         { "name": "kubernetes.deployment.name", "kind": "identity", "label": "Deployment" },
-        { "name": "k8s.cluster.name", "kind": "attribute", "label": "Cluster" },
         { "name": "k8s.deployment.paused", "kind": "attribute", "label": "Paused" },
         { "name": "k8s.deployment.label.app", "kind": "attribute", "label": "App" },
         { "name": "k8s.deployment.uid", "kind": "attribute", "label": "UID" },
@@ -37,7 +37,7 @@ No body and no parameters. It returns one entry per registered definition that h
         { "name": "k8s.container.restarts", "kind": "metric", "agg": "max", "unit": "count" },
         { "name": "last_seen", "kind": "last_seen", "label": "Last seen" }
       ],
-      "suggestedFilters": ["k8s.cluster.name", "kubernetes.namespace"],
+      "suggestedFilters": ["orchestrator.cluster.name", "kubernetes.namespace"],
       "sources": [
         {
           "indexPattern": "metrics-kubernetes.state_deployment-*",
@@ -45,7 +45,7 @@ No body and no parameters. It returns one entry per registered definition that h
         },
         { "indexPattern": "metrics-k8sclusterreceiver.otel-*" }
       ],
-      "defaultColumns": ["kubernetes.deployment.name", "kubernetes.namespace", "k8s.cluster.name", "k8s.deployment.available", "last_seen"],
+      "defaultColumns": ["kubernetes.deployment.name", "kubernetes.namespace", "orchestrator.cluster.name", "k8s.deployment.available", "last_seen"],
       "category": "kubernetes"
     }
   ]
@@ -247,13 +247,29 @@ definition when it is registered: one it rejects is logged and skipped, and Kiba
 It logs the types it registered at debug, or the rejected ones as an error. At start it logs the
 names of every definition the store holds, its own and the built-ins.
 
+Kubernetes names are unique only within a cluster, and the cluster name is not on every document, so a namespaced Kubernetes type ranks `orchestrator.cluster.name`/`kubernetes.namespace`/name first and falls back to `kubernetes.namespace`/name; a cluster-scoped type does the same with `orchestrator.cluster.name`/name and name.
+
 Registered today:
 
-| type             | identified by                                                                                                                                                                      | sources                                                                                                                                                                                    |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `k8s.deployment` | `<namespace>/<name>` (`kubernetes.namespace`, `kubernetes.deployment.name`; the ECS<->OTel alias layer resolves them on the OTel stream), cluster as the `k8s.cluster.name` column | `metrics-kubernetes.state_deployment-*` filtered to `state_deployment` (available/desired `last`), `metrics-k8sclusterreceiver.otel-*` (available/desired `last`, restarts `max`, a gauge) |
+The identity fields are ECS names; the ECS<->OTel alias layer resolves them on the OTel streams. Each Elastic Agent Kubernetes dataset holds one metricset, so those sources take no filter (`k8s.deployment` keeps its `state_deployment` filter). The k8sclusterreceiver stream holds every kind and `k8sattributes` can copy owner names onto pod documents (only when it matches pods by uid or IP), so each OTel source is filtered to a metric only the kind's own documents carry, except `k8s.deployment`, which reads container restarts from those pod documents.
 
-The same namespace and name in two clusters is one `k8s.deployment` entity today.
+OpenTelemetry collector settings the sources depend on: `k8sattributes` matching pods by uid or IP for the owner names `k8s.deployment` reads from pod and container documents; `allocatable_types_to_report: [cpu, memory]` on the k8s_cluster receiver for node allocatable cpu and memory; and the `k8s.kubelet.version` resource attribute enabled on the k8s_cluster receiver for the kubelet version. Elastic's kube-stack values enable the allocatable metrics and the kubelet version. The OpenTelemetry `k8s.pod.ip` is not read, because a collector's resource detection can stamp its own pod IP onto every cluster-receiver document. Every type below has the category `kubernetes`.
+
+| type | identified by | sources (filter) |
+| --- | --- | --- |
+| `k8s.node` | `<cluster>/<name>` (`orchestrator.cluster.name`, `kubernetes.node.name`), falling back to `<name>` | `metrics-kubernetes.state_node-*`; `metrics-k8sclusterreceiver.otel-*` twice, once for the ready condition (`k8s.node.condition_ready IS NOT NULL`) and once for the allocatable metrics (`allocatable_cpu` or `allocatable_memory` present), which the receiver writes to separate documents; `metrics-kubernetes.node-*`; `metrics-kubeletstatsreceiver.otel-*` (`k8s.node.cpu.usage IS NOT NULL`) |
+| `k8s.namespace` | `<cluster>/<name>` (`orchestrator.cluster.name`, `kubernetes.namespace`), falling back to `<name>` | `metrics-kubernetes.state_namespace-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.namespace.phase IS NOT NULL`) |
+| `k8s.deployment` | `<cluster>/<namespace>/<name>` (`orchestrator.cluster.name`, `kubernetes.namespace`, `kubernetes.deployment.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_deployment-*` (`state_deployment`); `metrics-k8sclusterreceiver.otel-*` (unfiltered) |
+| `k8s.replicaset` | `<cluster>/<namespace>/<name>` (`kubernetes.replicaset.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_replicaset-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.replicaset.desired IS NOT NULL`) |
+| `k8s.statefulset` | `<cluster>/<namespace>/<name>` (`kubernetes.statefulset.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_statefulset-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.statefulset.desired_pods IS NOT NULL`) |
+| `k8s.daemonset` | `<cluster>/<namespace>/<name>` (`kubernetes.daemonset.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_daemonset-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.daemonset.desired_scheduled_nodes IS NOT NULL`) |
+| `k8s.job` | `<cluster>/<namespace>/<name>` (`kubernetes.job.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_job-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.job.active_pods IS NOT NULL`) |
+| `k8s.cronjob` | `<cluster>/<namespace>/<name>` (`kubernetes.cronjob.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_cronjob-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.cronjob.active_jobs IS NOT NULL`) |
+| `k8s.pod` | `<uid>` (`kubernetes.pod.uid`); no cluster, the uid is globally unique | `metrics-kubernetes.state_pod-*`; `metrics-k8sclusterreceiver.otel-*` (`k8s.pod.phase IS NOT NULL`) |
+| `k8s.service` | `<cluster>/<namespace>/<name>` (`kubernetes.service.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_service-*` |
+| `k8s.persistentvolumeclaim` | `<cluster>/<namespace>/<name>` (`kubernetes.persistentvolumeclaim.name`), falling back to `<namespace>/<name>` | `metrics-kubernetes.state_persistentvolumeclaim-*` |
+
+The same namespace and name in two named clusters are two entities. Entities in clusters without a name are identified without the cluster, so two unnamed clusters still merge. One known ingest gap: the Elastic Agent's final `state_job` document for a deleted job carries no cluster name, so a deleted job is listed in both id forms until that document leaves the window.
 
 The definitions under `server/inventory/__fixtures__/` are test-only and stay that way; nothing
 registers them.

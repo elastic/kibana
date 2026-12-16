@@ -40,7 +40,8 @@ export interface PlannedEntityAlerts {
 }
 
 /**
- * Plans alerts grouped by the namespace and name of the archive's `checkout/cart-api` deployment,
+ * Plans alerts grouped by the cluster, namespace and name of the archive's
+ * `scout-cluster/checkout/cart-api` deployment,
  * with ids unique to this run. The test space gets three active alerts and one recovered alert. Of
  * the active ones, one has no maintenance window field, one has an empty list and one is in a
  * maintenance window, so it counts 3 active and 1 in maintenance there. The default space is the
@@ -77,7 +78,7 @@ const buildAlertDoc = ({ uuid, status, spaceId, maintenanceWindowIds }: PlannedA
   'event.kind': 'signal',
   'kibana.alert.status': status,
   'kibana.alert.workflow_status': 'open',
-  'kibana.alert.instance.id': 'checkout,cart-api',
+  'kibana.alert.instance.id': 'scout-cluster,checkout,cart-api',
   'kibana.alert.uuid': uuid,
   'kibana.alert.reason': `Entity inventory Scout alert (${status})`,
   'kibana.alert.rule.category': 'Elasticsearch query',
@@ -89,6 +90,7 @@ const buildAlertDoc = ({ uuid, status, spaceId, maintenanceWindowIds }: PlannedA
   'kibana.alert.start': ALERT_TIMESTAMP,
   'kibana.alert.time_range': { gte: ALERT_TIMESTAMP },
   'kibana.alert.grouping': {
+    orchestrator: { cluster: { name: 'scout-cluster' } },
     kubernetes: { namespace: 'checkout', deployment: { name: 'cart-api' } },
   },
   'kibana.space_ids': [spaceId],
