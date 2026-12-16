@@ -95,20 +95,20 @@ describe('esql optimized query', () => {
       ).toEqual(layers);
     });
 
-    it('keeps non-data layers unchanged next to the data layer that offers a choice', () => {
-      const annotationLayer = buildConvertibleLayer({
-        id: 'annotations',
-        type: layerTypes.ANNOTATIONS,
-        query: '',
-        isConvertibleToEsql: false,
-      });
+    it('does not offer a choice when the data layer is next to annotation or reference line layers', () => {
+      const layers = [
+        buildConvertibleLayer(),
+        buildConvertibleLayer({
+          id: 'annotations',
+          type: layerTypes.ANNOTATIONS,
+          query: '',
+          isConvertibleToEsql: false,
+        }),
+      ];
 
-      const result = addOptimizedQueries([buildConvertibleLayer(), annotationLayer], {
-        layer1: buildFormBasedLayer(['terms', 'average']),
-      });
-
-      expect(hasQueryChoice(result[0])).toBe(true);
-      expect(result[1]).toBe(annotationLayer);
+      expect(
+        addOptimizedQueries(layers, { layer1: buildFormBasedLayer(['terms', 'average']) })
+      ).toEqual(layers);
     });
   });
 });

@@ -35,13 +35,13 @@ const generateOptimizedEsqlQuery = (): string =>
 export const hasTopNDimension = (layer: FormBasedLayer): boolean =>
   Object.values(layer.columns).some((column) => column.operationType === 'terms');
 
-/** The only data layer, with a generated exact query and a top N dimension. */
+/** The only layer of the chart, with a generated exact query and a top N dimension. */
 const canHaveOptimizedQuery = (
   layer: ConvertibleLayer,
   formBasedLayer: FormBasedLayer | undefined,
-  dataLayerCount: number
+  layerCount: number
 ): boolean =>
-  dataLayerCount === 1 &&
+  layerCount === 1 &&
   layer.type === layerTypes.DATA &&
   layer.isConvertibleToEsql &&
   formBasedLayer !== undefined &&
@@ -52,10 +52,8 @@ export const addOptimizedQueries = (
   convertibleLayers: ConvertibleLayer[],
   formBasedLayers: Record<string, FormBasedLayer>
 ): ConvertibleLayer[] => {
-  const dataLayerCount = convertibleLayers.filter(({ type }) => type === layerTypes.DATA).length;
-
   return convertibleLayers.map((layer) =>
-    canHaveOptimizedQuery(layer, formBasedLayers[layer.id], dataLayerCount)
+    canHaveOptimizedQuery(layer, formBasedLayers[layer.id], convertibleLayers.length)
       ? { ...layer, optimizedQuery: generateOptimizedEsqlQuery() }
       : layer
   );
