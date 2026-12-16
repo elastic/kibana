@@ -449,7 +449,9 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
 
     const { spaceId } = this.options;
     const fleetServices = this.options.endpointService.getInternalFleetServices(spaceId);
-    // `getByIDs()`, not `get()`: `get()` reports every error other than not found as a bad request
+    // `getByIDs()`, not `get()`: `get()` reports every error other than not found as a bad request.
+    // Core's `bulkGet` reports a failed `_mget` item as not found too, so a failed read here looks
+    // like a missing policy (no SAS is signed either way).
     const [packagePolicy] = await fleetServices.packagePolicy
       .getByIDs(
         fleetServices.savedObjects.createInternalScopedSoClient({ spaceId }),
