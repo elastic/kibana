@@ -77,14 +77,10 @@ interface PanelLink {
 
 type CopyablePanel = HasUniqueId & HasType & HasSerializableState;
 
-/**
- * Controls are the only pinnable panels, and they hold no chart to copy. Custom content panels
- * are edited through their own "Refine with chat" flow.
- */
+/** Controls are the only pinnable panels, and they hold no chart to copy. */
 const isCopyablePanel = (embeddable: unknown): embeddable is CopyablePanel =>
   apiHasUniqueId(embeddable) &&
   apiHasType(embeddable) &&
-  embeddable.type !== CUSTOM_CONTENT_EMBEDDABLE_TYPE &&
   apiHasSerializableState(embeddable) &&
   !apiCanBePinned(embeddable);
 
@@ -239,6 +235,8 @@ export const createAddToChatAction = ({
 
   const canAddToChat = async (embeddable: unknown): Promise<boolean> => {
     if (!isCopyablePanel(embeddable)) return false;
+    // custom content panels are edited through their own "Refine with chat" flow
+    if (embeddable.type === CUSTOM_CONTENT_EMBEDDABLE_TYPE) return false;
     const parent = apiHasParentApi(embeddable) ? embeddable.parentApi : undefined;
     if (parent && canvasDashboardApis.has(parent)) {
       return false;
