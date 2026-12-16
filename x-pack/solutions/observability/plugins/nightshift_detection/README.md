@@ -57,11 +57,12 @@ Bump `DETECTION_TRIAGER_INSTRUCTIONS_VERSION` when they change: it is stored wit
 
 ### Replaying signals through the triager
 
-Nothing in the engine calls the triager yet (#2079, #2080), so `POST
+Nothing in the engine calls the triager yet, so `POST
 /internal/nightshift/detection/_judge_case_replay` can run it. With a `triage` body it replays the
 signals in the body instead of the stored ones, in the order given, and returns `{ triage }`. It
-reads only, and the triager and its tools run as the calling user. It goes away with #2080, which
-adds the engine's own events set.
+reads only, and the triager and its tools run as the calling user. The replay keeps its own events
+set for the one call, apart from the engine's. nightshift-evals' triager detector calls it
+with the detections Discovery reads, to compare the two on the same input.
 
 ```json
 { "triage": { "connector_id": "my-connector", "deterministic_accept": false, "signals": [] } }
@@ -69,7 +70,9 @@ adds the engine's own events set.
 
 - `signals`: at most 200 stored-shape detection signals, or 10 with `connector_id`: the route answers
   only when the replay ends, and each triager call can take up to its 120-second timeout, so a
-  longer run would outlast the socket. Send more in batches. A signal that is not one gets a 400.
+  longer run would outlast the socket. More gets a 400 with the count. Batches are separate
+  replays: events do not carry across calls, so a signal never joins an event from an earlier batch.
+  A signal that is not one gets a 400.
 - `detections`: instead of `signals`, the same limits: significant-events detections as stored in
   `.significant_events-detections`, the input Discovery reads, so the triager and Discovery can be
   compared on the same detections. Each becomes a signal on the rule-backed query its `rule_uuid`

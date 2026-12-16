@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-// TEMPORARY (#2080): the triager replay goes away with the engine's own events working set.
+// The triager replay's contract. nightshift-evals' triager detector calls it to compare the triager
+// with Discovery on the same detections.
 
 import { detectionSchema } from '@kbn/significant-events-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
