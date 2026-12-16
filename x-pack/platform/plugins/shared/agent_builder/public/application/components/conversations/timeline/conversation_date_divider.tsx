@@ -11,7 +11,7 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import moment from 'moment';
 
-const formatDividerDate = (date: string): string => {
+export const formatDividerDate = (date: string): string => {
   const m = moment(date).locale(i18n.getLocale());
   const now = moment();
 

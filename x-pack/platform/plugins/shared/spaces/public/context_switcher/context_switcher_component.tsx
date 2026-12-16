@@ -17,14 +17,13 @@ import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 
 import {
-  useActiveSpace,
   useEnvironmentContext,
   useFooterLinks,
   useManagementActions,
   useSpaceItems,
+  useSpacesInfo,
 } from './hooks';
 import { ENTER_SPACE_PATH, SPACE_SEARCH_COUNT_THRESHOLD } from '../../common';
-import { SPACES_QUERY_KEY, useSpaces } from '../nav_control/hooks/use_spaces';
 import type { SpacesManager } from '../spaces_manager';
 
 export interface ContextSwitcherComponentProps {
@@ -54,17 +53,15 @@ const ContextSwitcherInner = ({
   core,
   cloud,
   isServerless,
-  allowSolutionVisibility,
+  allowSolutionVisibility: allowSpaceSolutionVisibility,
 }: ContextSwitcherComponentProps) => {
-  const { data: spaces, isLoading } = useSpaces(spacesManager);
-  const activeSpace = useActiveSpace(spacesManager);
+  const { spaces, isLoading, activeSpace, refetch } = useSpacesInfo(spacesManager);
 
   const { spaceItems, activeSpaceItem } = useSpaceItems({
-    spaces,
     activeSpace,
     isServerless,
-    allowSolutionVisibility,
     serverlessProjectType: isServerless ? cloud?.serverless.projectType : undefined,
+    spaces,
   });
 
   const environmentContext = useEnvironmentContext({
@@ -101,8 +98,8 @@ const ContextSwitcherInner = ({
   );
 
   const handleOpen = useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: SPACES_QUERY_KEY });
-  }, []);
+    refetch();
+  }, [refetch]);
 
   const spacesConfig = useMemo((): ContextSwitcherSpacesConfig | undefined => {
     if (!activeSpaceItem) return undefined;
@@ -124,6 +121,7 @@ const ContextSwitcherInner = ({
       environmentContext={environmentContext}
       onOpen={handleOpen}
       footerLinks={footerLinks}
+      allowSpaceSolutionVisibility={allowSpaceSolutionVisibility}
     />
   );
 };

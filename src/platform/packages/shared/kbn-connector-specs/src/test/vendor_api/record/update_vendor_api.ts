@@ -17,22 +17,23 @@ import type {
 } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
 import { forEachRef } from '../json_pointer';
-import { loadVendorSpec } from '../spec/load_vendor_spec';
-import type { VendorApiFixtures } from './fixtures';
-import { vendorApiFixturesSchema } from './fixtures';
+import { readFixtures } from './fixtures';
 import type {
   ManifestCall,
   ManifestOperation,
   ManifestPagination,
   ManifestSource,
+  HtmlSourceFormat,
   MarkdownSourceFormat,
   ProtocolFormat,
   UnmatchedRequest,
   VendorApiManifest,
 } from '../manifest';
 import {
+  isHtmlFormat,
   isMarkdownFormat,
   isNamedCall,
+  preferredOperationsOf,
   isProtocolFormat,
   matchesPathTemplate,
   parseManifest,
@@ -48,17 +49,16 @@ import {
   snapshotFile,
 } from '../spec/load_vendor_specs';
 import { parseSpecText } from '../spec/parse_spec_text';
-import {
-  loadProtocolSpec,
-  parseProtocolSnapshot,
-  projectProtocolSpec,
-} from '../spec/protocol_sources';
+import type { ProtocolSpec } from '../spec/protocol_sources';
+import { parseProtocolSnapshot, projectProtocolSpec } from '../spec/protocol_sources';
 import { projectSpec } from '../spec/project_spec';
 import { assessPagination } from './propose_pagination';
 import type { DriftProblem } from '../drift_problem';
 import { otherProblem, problemTextOf } from '../drift_problem';
 import type { ActionsRecording, RecordingFinding } from './record_actions';
 import { recordActions } from './record_actions';
+import type { SpecLoaders } from '../spec/spec_loaders';
+import { defaultSpecLoaders } from '../spec/spec_loaders';
 import { toStableJson } from '../stable_json';
 
 export type { VendorApiLog } from '../spec/load_vendor_specs';
@@ -69,8 +69,10 @@ export interface UpdateVendorApiOptions {
   readonly directory: string;
   /** Sources to add or point elsewhere, by name; the manifest's are kept otherwise. */
   readonly sources?: Readonly<Record<string, string>>;
-  /** Sources that are Markdown references, GraphQL or MCP, by name. */
-  readonly formats?: Readonly<Record<string, MarkdownSourceFormat | ProtocolFormat>>;
+  /** Sources that are Markdown or HTML references, GraphQL or MCP, by name. */
+  readonly formats?: Readonly<
+    Record<string, MarkdownSourceFormat | HtmlSourceFormat | ProtocolFormat>
+  >;
   /** Per GraphQL or MCP source, the URLs the connector calls; see `ManifestSource`. */
   readonly endpoints?: Readonly<Record<string, readonly string[]>>;
   /** Per Markdown reference, the URL prefixes of the pages to fetch; see `ManifestSource`. */
@@ -96,6 +98,8 @@ export interface UpdateVendorApiOptions {
   readonly fetchText: (url: string) => Promise<string>;
   /** When the document `fetchText` returned for a URL was fetched, if not just now. */
   readonly fetchedAt?: (url: string) => Date | undefined;
+  /** How the specs are loaded, such as once for several recordings; see `createSpecLoadersOnce`. */
+  readonly loaders?: SpecLoaders;
   readonly now: () => Date;
   readonly log: VendorApiLog;
 }
@@ -107,10 +111,16 @@ export interface UpdateVendorApiResult {
   readonly problems: readonly string[];
   /** The `problems` of each action, without the action's name in front. */
   readonly problemsByAction: Readonly<Record<string, readonly string[]>>;
+  /** Per action, the operations of its requests that break the spec, as `METHOD /path`. */
+  readonly violatedOperationsByAction: Readonly<
+    Record<string, readonly { readonly source: string; readonly operation: string }[]>
+  >;
   /** The `problems` that concern no single action, e.g. a missing pagination declaration. */
   readonly otherProblems: readonly DriftProblem[];
   /** The specs the actions were recorded against, by source, without the overlay. */
   readonly specs: Readonly<Record<string, OpenApiDocument>>;
+  /** The GraphQL and MCP specs the actions were recorded against, by source. */
+  readonly protocols: Readonly<Record<string, ProtocolSpec>>;
   /**
    * The zero-based indexes of the overlay actions that match nothing in any source; only
    * assessed when every source was fetched, as a snapshot lacks what the connector doesn't call.
@@ -174,6 +184,12 @@ const describeFinding = (finding: RecordingFinding): string => {
       return `the response override for ${finding.operation} breaks the spec: ${finding.violations
         .map(({ message }) => message)
         .join('; ')}`;
+    case 'loose-input': {
+      const { input, operation, parameter, gap } = finding.loose;
+      return `input "${input}" accepts more than ${operation} allows for its ${parameter}, which declares ${gap.keyword} ${gap.vendor} where the input declares ${gap.connector}; tighten the input, or record why it is looser under "looseInputs" in ${FIXTURES}`;
+    }
+    case 'unused-loose-input':
+      return `lists input "${finding.input}" under "looseInputs" in ${FIXTURES}, but it is no looser than the vendor field it feeds; remove it`;
   }
 };
 
@@ -191,7 +207,9 @@ const isProblem = ({ kind }: RecordingFinding): boolean =>
   kind === 'insufficient-scope' ||
   kind === 'read-scope' ||
   kind === 'unused-query' ||
-  kind === 'rejected-response';
+  kind === 'rejected-response' ||
+  kind === 'loose-input' ||
+  kind === 'unused-loose-input';
 
 /**
  * Regenerates a connector's `vendor_api` artifacts: records its actions against the vendor
@@ -213,6 +231,7 @@ export const updateVendorApi = async ({
   trackFields = false,
   fetchText,
   fetchedAt: fetchedAtOf,
+  loaders = defaultSpecLoaders,
   now,
   log,
 }: UpdateVendorApiOptions): Promise<UpdateVendorApiResult> => {
@@ -221,10 +240,7 @@ export const updateVendorApi = async ({
   const previous: VendorApiManifest | undefined = manifestText
     ? parseManifest(manifestText)
     : undefined;
-  const fixturesText = await read(FIXTURES);
-  const fixtures: VendorApiFixtures = fixturesText
-    ? vendorApiFixturesSchema.parse(JSON.parse(fixturesText))
-    : {};
+  const fixtures = await readFixtures(directory);
   const overlayText = await read(OVERLAY);
   const overlay = overlayText ? (parseSpecText(overlayText) as OverlayDocument) : undefined;
 
@@ -296,9 +312,10 @@ export const updateVendorApi = async ({
       }
       return captures[name];
     };
-  const markdownFormatOf = (name: string): MarkdownSourceFormat | undefined => {
+  // The formats whose source can't be told from its document, so the loader has to be told.
+  const referenceFormatOf = (name: string): MarkdownSourceFormat | HtmlSourceFormat | undefined => {
     const format = formatFlags[name] ?? previous?.sources[name]?.format;
-    return isMarkdownFormat(format) ? format : undefined;
+    return isMarkdownFormat(format) || isHtmlFormat(format) ? format : undefined;
   };
   const pagesOf = (name: string): readonly string[] | undefined =>
     pageFlags[name] ?? previous?.sources[name]?.pages;
@@ -365,7 +382,7 @@ export const updateVendorApi = async ({
           requireCapture(name);
         }
         log.info(capturing ? `Loading ${name} from its capture` : `Loading ${name} from ${url}`);
-        protocols[name] = await loadProtocolSpec({
+        protocols[name] = await loaders.protocol({
           url,
           fetchText: fetchTextOf(name),
           format: declaredFormat,
@@ -389,14 +406,14 @@ export const updateVendorApi = async ({
       if (captured && !capturing) {
         requireCapture(name);
       }
-      const markdownFormat = markdownFormatOf(name);
+      const referenceFormat = referenceFormatOf(name);
       const pages = pagesOf(name);
-      if (!markdownFormat && pages !== undefined) {
+      if (!isMarkdownFormat(referenceFormat) && pages !== undefined) {
         throw new Error(`${name}: --pages only applies to Markdown references; pass --format`);
       }
       log.info(capturing ? `Loading ${name} from its capture` : `Loading ${name} from ${url}`);
-      const { format, apiVersion, document } = await loadVendorSpec(url, fetchTextOf(name), {
-        format: markdownFormat,
+      const { format, apiVersion, document } = await loaders.vendor(url, fetchTextOf(name), {
+        format: referenceFormat,
         pages,
       });
       formats[name] = format;
@@ -424,12 +441,8 @@ export const updateVendorApi = async ({
   log.info(
     `Recording ${Object.keys(connector.actions).length} actions of ${connector.metadata.id}`
   );
-  // A path several sources describe stays on the source it was recorded from, so the latest
-  // specs adding it to another source doesn't move the actions there. Named operations, which
-  // GraphQL and MCP sources record, are matched by name rather than by path.
-  const preferredOperations = Object.values(previous?.operations ?? {})
-    .flat()
-    .filter((call): call is ManifestOperation => !isNamedCall(call));
+  // So the latest specs adding a recorded path to another source don't move the actions there.
+  const preferredOperations = preferredOperationsOf(previous);
   const recording = await recordActions({
     connector,
     specs: { ...specs, ...protocols },
@@ -459,8 +472,16 @@ export const updateVendorApi = async ({
     own.add(text);
     problemsByAction.set(action, own);
   };
+  const violated = new Map<string, Map<string, { source: string; operation: string }>>();
   const warnings = new Set<string>();
   for (const finding of recording.findings) {
+    if (finding.kind === 'request-violation' && finding.operation !== undefined) {
+      const { source, method, path: operationPath } = finding.operation;
+      const operation = `${method.toUpperCase()} ${operationPath}`;
+      const own = violated.get(finding.action) ?? new Map();
+      own.set(`${source} ${operation}`, { source, operation });
+      violated.set(finding.action, own);
+    }
     if (isProblem(finding)) {
       addProblem(describeFinding(finding), actionOf(finding));
     } else {
@@ -585,7 +606,8 @@ export const updateVendorApi = async ({
             projectSpec(
               raw[name],
               used.flatMap((call) => (isNamedCall(call) ? [] : [call])),
-              overlayRefs
+              overlayRefs,
+              recording.expanded[name]
             )
           );
     const unchanged = (await read(file)) === files[file];
@@ -604,6 +626,13 @@ export const updateVendorApi = async ({
       ...(name in protocols && endpoints ? { endpoints: [...endpoints] } : {}),
       ...(tools === undefined ? {} : { tools: [...tools] }),
       ...(isCaptured(name) ? { captured: true as const } : {}),
+      // Moving a pinned source to the vendor's next version is how it is refreshed, so both marks
+      // stay; remove them by hand once a source follows the vendor. A capture replaces the source
+      // with one that is never fetched, which can't also be pinned or follow a release page.
+      ...(!isCaptured(name) && previous?.sources[name]?.pinned ? { pinned: true as const } : {}),
+      ...(!isCaptured(name) && previous?.sources[name]?.latest
+        ? { latest: previous.sources[name].latest }
+        : {}),
       ...(pages === undefined ? {} : { pages: [...pages] }),
       ...(apiVersion === undefined ? {} : { apiVersion }),
       fetchedAt: fetchedAt ?? now().toISOString(),
@@ -640,8 +669,12 @@ export const updateVendorApi = async ({
     problemsByAction: Object.fromEntries(
       [...problemsByAction].map(([action, own]) => [action, [...own]])
     ),
+    violatedOperationsByAction: Object.fromEntries(
+      [...violated].map(([action, own]) => [action, [...own.values()]])
+    ),
     otherProblems: [...otherProblems.values()],
     specs: raw,
+    protocols,
     staleOverlayActions,
     ...(recording.fieldUse ? { fieldUse: recording.fieldUse } : {}),
     ...(recording.untracked ? { untracked: recording.untracked } : {}),

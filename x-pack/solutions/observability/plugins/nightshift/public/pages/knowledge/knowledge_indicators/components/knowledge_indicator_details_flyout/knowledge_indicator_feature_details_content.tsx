@@ -140,6 +140,10 @@ export function KnowledgeIndicatorFeatureDetailsContent({
                 iconType="discoverApp"
                 iconSide="left"
                 onClick={onOpenInDiscover}
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.OPEN_IN_DISCOVER,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATOR_FLYOUT,
+                })}
               >
                 {OPEN_IN_DISCOVER_LABEL}
               </EuiButtonEmpty>
@@ -149,7 +153,7 @@ export function KnowledgeIndicatorFeatureDetailsContent({
           {listItems.map((item, index) => (
             <React.Fragment key={item.title}>
               <EuiDescriptionList
-                type="column"
+                type="responsiveColumn"
                 columnWidths={[1, 2]}
                 compressed
                 listItems={[item]}

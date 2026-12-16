@@ -6,6 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type {
   PostPackagePolicyCreateCallback,
@@ -40,11 +41,19 @@ import { updateAntivirusRegistrationEnabled } from '../../common/endpoint/utils/
 import { validatePolicyAgainstProductFeatures } from './handlers/validate_policy_against_product_features';
 import { validateEndpointPackagePolicy } from './handlers/validate_endpoint_package_policy';
 import {
+  removeExportProviderSettings,
+  validateExportProviderSettings,
+} from './handlers/validate_export_providers';
+import {
+  filterExportProviderKeyReferences,
+  rejectExportProviderCredentialsOnCreate,
+  rejectResponseActionsInOverrides,
+  validateExportProviderCredentials,
+} from './handlers/export_provider_credentials';
+import {
   isPolicySetToEventCollectionOnly,
   ensureOnlyEventCollectionIsAllowed,
-  isAiDataCollectionEnabled,
   isBillablePolicy,
-  isLinuxRansomwareProtectionEnabled,
   removeAiDataCollection,
   removeCustomYaraSignatures,
   removeDeviceControl,
@@ -63,7 +72,10 @@ import type { IRequestContextFactory } from '../request_context_factory';
 import { installEndpointSecurityPrebuiltRule } from '../lib/detection_engine/prebuilt_rules/logic/integrations/install_endpoint_security_prebuilt_rule';
 import { createPolicyArtifactManifest } from './handlers/create_policy_artifact_manifest';
 import { createDefaultPolicy } from './handlers/create_default_policy';
-import { validatePolicyAgainstLicense } from './handlers/validate_policy_against_license';
+import {
+  validateExportProvidersAgainstLicense,
+  validatePolicyAgainstLicense,
+} from './handlers/validate_policy_against_license';
 import { validateIntegrationConfig } from './handlers/validate_integration_config';
 import { removePolicyFromArtifacts } from './handlers/remove_policy_from_artifacts';
 import { notifyProtectionFeatureUsage } from './notify_protection_feature_usage';
@@ -73,19 +85,13 @@ import { createEventFilters } from './handlers/create_event_filters';
 import type { ProductFeaturesService } from '../lib/product_features_service/product_features_service';
 import { removeProtectionUpdatesNote } from './handlers/remove_protection_updates_note';
 import { catchAndWrapError } from '../endpoint/utils';
-import { EndpointIntegrationFleetError } from './handlers/errors';
+import { EndpointIntegrationFleetError, isApiPassThroughError } from './handlers/errors';
 
 const isEndpointPackagePolicy = <T extends { package?: { name: string } }>(
   packagePolicy: T
 ): boolean => {
   return packagePolicy.package?.name === 'endpoint';
 };
-
-const isApiPassThroughError = (error: unknown): boolean =>
-  typeof error === 'object' &&
-  error !== null &&
-  'apiPassThrough' in error &&
-  Boolean(error.apiPassThrough);
 
 const getEndpointPolicyForAgentPolicy = async (
   fleetServices: EndpointInternalFleetServicesInterface,
@@ -132,6 +138,30 @@ const shouldUpdateMetaValues = (
   );
 };
 
+const isExportProvidersEnabled = (
+  productFeatures: ProductFeaturesService,
+  experimentalFeatures: ExperimentalFeatures
+): boolean =>
+  productFeatures.isEnabled(ProductFeatureSecurityKey.endpointResponseActions) &&
+  experimentalFeatures.responseActionsEndpointFileExport;
+
+/**
+ * Fleet merges `overrides` into the agent policy after every callback check, so `response_actions`
+ * there would bypass them. Like the rest of the feature, checked only with export providers enabled.
+ */
+const rejectResponseActionsInOverridesIfEnabled = (
+  packagePolicy: NewPackagePolicy,
+  productFeatures: ProductFeaturesService,
+  experimentalFeatures: ExperimentalFeatures
+): void => {
+  if (
+    isEndpointPackagePolicy(packagePolicy) &&
+    isExportProvidersEnabled(productFeatures, experimentalFeatures)
+  ) {
+    rejectResponseActionsInOverrides(packagePolicy);
+  }
+};
+
 /**
  * Callback to handle creation of PackagePolicies in Fleet
  */
@@ -153,9 +183,34 @@ export const getPackagePolicyCreateCallback = (
     context,
     request
   ): Promise<NewPackagePolicy> => {
+    // Both paths below keep `overrides` (with a request only `inputs` is replaced)
+    rejectResponseActionsInOverridesIfEnabled(
+      newPackagePolicy,
+      productFeatures,
+      experimentalFeatures
+    );
+
     // callback is called outside request context
     if (!context || !request) {
       logger.debug('PackagePolicyCreateCallback called outside request context. Skipping...');
+
+      const endpointPolicyData = newPackagePolicy as NewPolicyData;
+      const incomingPolicyValue = endpointPolicyData.inputs?.[0]?.config?.policy?.value;
+
+      // The incoming policy is kept here (with a request it's replaced by the defaults below),
+      // so it gets the export provider checks and gating of an update
+      if (isEndpointPackagePolicy(newPackagePolicy) && incomingPolicyValue) {
+        if (isExportProvidersEnabled(productFeatures, experimentalFeatures)) {
+          rejectExportProviderCredentialsOnCreate(incomingPolicyValue);
+          validateExportProviderSettings(endpointPolicyData.inputs[0].config);
+          validateExportProvidersAgainstLicense(incomingPolicyValue, licenseService, logger);
+        } else {
+          endpointPolicyData.inputs[0].config = removeExportProviderSettings(
+            endpointPolicyData.inputs[0].config
+          );
+        }
+      }
+
       return newPackagePolicy;
     }
 
@@ -280,7 +335,8 @@ export const getPackagePolicyUpdateCallback = (
   return async (
     newPackagePolicy: NewPackagePolicy,
     soClient,
-    esClient
+    esClient,
+    context
   ): Promise<UpdatePackagePolicy> => {
     if (!isEndpointPackagePolicy(newPackagePolicy)) {
       return newPackagePolicy;
@@ -293,7 +349,23 @@ export const getPackagePolicyUpdateCallback = (
 
     const endpointIntegrationData = newPackagePolicy as NewPolicyData;
 
+    // Read at most once, and only once a check needs it; each caller handles errors its own way
+    let storedPolicyRead: Promise<PackagePolicy | null> | undefined;
+    const getStoredPackagePolicy = (): Promise<PackagePolicy | null> => {
+      storedPolicyRead ??= endpointServices
+        .getInternalFleetServices()
+        .packagePolicy.get(soClient, endpointIntegrationData.id as string);
+
+      return storedPolicyRead;
+    };
+
     try {
+      rejectResponseActionsInOverridesIfEnabled(
+        newPackagePolicy,
+        productFeatures,
+        experimentalFeatures
+      );
+
       // The advanced settings UI may delete mac.ransomware.mode when cleared;
       // restore the default before validation so the typed field is never missing.
       const policyValue = endpointIntegrationData.inputs?.[0]?.config?.policy?.value as
@@ -306,7 +378,7 @@ export const getPackagePolicyUpdateCallback = (
       // Stripped before product-feature and license validation so deployments with the feature
       // gated off never get an error about a field they cannot set.
       if (
-        !isLinuxRansomwareProtectionEnabled(experimentalFeatures) &&
+        !experimentalFeatures.linuxRansomwareProtection &&
         endpointIntegrationData.inputs?.[0]?.config?.policy?.value
       ) {
         endpointIntegrationData.inputs[0].config.policy.value = removeLinuxRansomware(
@@ -314,10 +386,10 @@ export const getPackagePolicyUpdateCallback = (
         );
       }
 
-      // The AI Data Collection card only exists behind its flags, so deployments with it off
+      // The AI Data Collection card only exists behind its flag, so deployments with it off
       // (e.g. Serverless before Endpoint 9.6 is GA) never persist the setting via the API.
       if (
-        !isAiDataCollectionEnabled(experimentalFeatures) &&
+        !experimentalFeatures.endpointAiDataCollection &&
         endpointIntegrationData.inputs?.[0]?.config?.policy?.value
       ) {
         endpointIntegrationData.inputs[0].config.policy.value = removeAiDataCollection(
@@ -353,6 +425,16 @@ export const getPackagePolicyUpdateCallback = (
         );
       }
 
+      // Stripped before license validation for the same reason as custom YARA signatures above.
+      if (
+        !isExportProvidersEnabled(productFeatures, experimentalFeatures) &&
+        endpointIntegrationData.inputs?.[0]?.config?.policy?.value
+      ) {
+        endpointIntegrationData.inputs[0].config = removeExportProviderSettings(
+          endpointIntegrationData.inputs[0].config
+        );
+      }
+
       // Validate that Endpoint Security policy is valid against current license
       if (endpointIntegrationData.inputs?.[0]?.config?.policy?.value) {
         validatePolicyAgainstLicense(
@@ -366,6 +448,40 @@ export const getPackagePolicyUpdateCallback = (
 
       // Make sure policy includes general expected data
       validateEndpointPackagePolicy(endpointIntegrationData.inputs, 'update');
+
+      if (endpointIntegrationData.inputs?.[0]?.config?.policy?.value) {
+        const policyConfig = endpointIntegrationData.inputs[0].config.policy;
+        const packagePolicyId = endpointIntegrationData.id as string;
+        const exportProvidersPolicyValue = policyConfig.value as PolicyConfig;
+
+        // Reject a plaintext key or a malformed reference before deciding which references to keep
+        validateExportProviderCredentials(exportProvidersPolicyValue);
+        // Reject invalid providers (incl. too many of them) before any key or stored policy is read
+        validateExportProviderSettings(endpointIntegrationData.inputs[0].config);
+
+        const keyClient = endpointServices.getExportProviderKeyClient();
+
+        // Drop references this package policy may not keep (foreign, missing or retired keys)
+        const filteredPolicyValue = await filterExportProviderKeyReferences({
+          policy: exportProvidersPolicyValue,
+          packagePolicyId,
+          getStoredPolicy: () =>
+            getStoredPackagePolicy()
+              .then((storedPolicy) => storedPolicy ?? undefined)
+              .catch((error) => {
+                if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+                  return undefined;
+                }
+                throw error;
+              }),
+          keyClient,
+          logger,
+          // Only the key route marks keys, on its own request's context
+          isNewKey: (keyId) => context !== undefined && keyClient.isKeyBeingSaved(context, keyId),
+        });
+
+        policyConfig.value = filteredPolicyValue;
+      }
     } catch (error) {
       // Fleet swallows callback errors lacking `apiPassThrough` and persists the payload unvalidated,
       // so any unexpected failure while checking it must be converted into a rejection.
@@ -387,10 +503,7 @@ export const getPackagePolicyUpdateCallback = (
     if (endpointIntegrationData.id) {
       await notifyProtectionFeatureUsage(
         endpointIntegrationData,
-        (await endpointServices
-          .getInternalFleetServices()
-          .packagePolicy.get(soClient, endpointIntegrationData.id as string)
-          .catch(catchAndWrapError)) as PolicyData,
+        (await getStoredPackagePolicy().catch(catchAndWrapError)) as PolicyData,
         featureUsageService
       );
     }
@@ -602,8 +715,9 @@ export const getPackagePolicyDeleteCallback = (
   const exceptionsClient = endpointServices.getExceptionListsClient();
   const logger = endpointServices.createLogger('endpointPolicyDeleteCallback');
 
-  return async (deletePackagePolicy): Promise<void> => {
+  return async (deletePackagePolicy, _soClient, _esClient, _context, request): Promise<void> => {
     const policiesToRemove: Array<Promise<void>> = [];
+    const deletedEndpointPolicyIds: string[] = [];
 
     for (const policy of deletePackagePolicy) {
       if (isEndpointPackagePolicy(policy)) {
@@ -611,6 +725,10 @@ export const getPackagePolicyDeleteCallback = (
 
         policiesToRemove.push(removePolicyFromArtifacts(exceptionsClient, policy, logger));
         policiesToRemove.push(removeProtectionUpdatesNote(endpointServices, policy));
+
+        if (policy.success === true) {
+          deletedEndpointPolicyIds.push(policy.id);
+        }
       }
     }
 
@@ -619,6 +737,26 @@ export const getPackagePolicyDeleteCallback = (
     policiesToRemove.push(
       updateDeletedPolicyResponseActions(endpointServices, deletePackagePolicy)
     );
+
+    // The owner is gone, so every key of these policies can go too; cleanup would get to them
+    // eventually, but there is no reason to wait. The deletes are audited for the user who deleted
+    // the policies, when Fleet passes the request.
+    if (deletedEndpointPolicyIds.length > 0) {
+      policiesToRemove.push(
+        endpointServices
+          .getExportProviderKeyClient()
+          .deleteKeysForPackagePolicies(deletedEndpointPolicyIds, {
+            auditLogger: request ? endpointServices.security?.audit.asScoped(request) : undefined,
+          })
+          .catch((error) => {
+            logger.warn(
+              `Failed to delete export provider keys of deleted policies [${deletedEndpointPolicyIds.join(
+                ', '
+              )}]: ${error instanceof Error ? error.message : String(error)}`
+            );
+          })
+      );
+    }
 
     await Promise.all(policiesToRemove);
 

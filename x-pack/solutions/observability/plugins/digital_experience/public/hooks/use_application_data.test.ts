@@ -27,6 +27,7 @@ const RESPONSE: ApplicationErrorsResponse = {
   errors: [],
   hasMoreErrors: false,
   environments: ['production'],
+  histogramRange: { start: '2021-01-18T12:00:00.000Z', end: '2021-01-18T13:00:00.000Z' },
 };
 
 const timeRange = { rangeFrom: '2021-01-18T12:00:00.000Z', rangeTo: '2021-01-18T13:00:00.000Z' };

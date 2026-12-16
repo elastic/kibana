@@ -7,7 +7,11 @@
 
 import Boom from '@hapi/boom';
 import { InferenceConnectorType, type InferenceConnector } from '@kbn/inference-common';
-import { getConnectorById, getConnectorByIdWithoutClientRequest } from './get_connector_by_id';
+import {
+  getConnectorsByIds,
+  getConnectorById,
+  getConnectorByIdWithoutClientRequest,
+} from './get_connector_by_id';
 import { getConnectorList } from './get_connector_list';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
@@ -85,6 +89,33 @@ describe('getConnectorById', () => {
     });
 
     expect(result).toEqual(expected);
+  });
+
+  it('looks the id up among the inference endpoints of the given task type', async () => {
+    const expected = createMockInferenceConnector({
+      connectorId: 'decision-endpoint',
+      type: InferenceConnectorType.Inference,
+      isInferenceEndpoint: true,
+    });
+    getConnectorListMock.mockResolvedValue([expected]);
+
+    const result = await getConnectorById({
+      actions,
+      request,
+      connectorId: 'decision-endpoint',
+      esClient,
+      logger,
+      taskType: 'decision',
+    });
+
+    expect(result).toEqual(expected);
+    expect(getConnectorListMock).toHaveBeenCalledWith({
+      actions,
+      request,
+      esClient,
+      logger,
+      taskType: 'decision',
+    });
   });
 
   it('resolves a stack connector ID to its superseding inference endpoint', async () => {
@@ -253,6 +284,106 @@ describe('getConnectorById', () => {
       });
 
       expect(result).toEqual(inferenceEndpoint);
+    });
+  });
+
+  describe('getConnectorsByIds', () => {
+    it('lists connectors and stack connectors once while resolving several aliases', async () => {
+      const firstEndpoint = createMockInferenceConnector({
+        connectorId: 'first-inference-id',
+        type: InferenceConnectorType.Inference,
+        isInferenceEndpoint: true,
+      });
+      const secondEndpoint = createMockInferenceConnector({
+        connectorId: 'second-inference-id',
+        type: InferenceConnectorType.Inference,
+        isInferenceEndpoint: true,
+      });
+      getConnectorListMock.mockResolvedValue([firstEndpoint, secondEndpoint]);
+      const actionsClient = await actions.getActionsClientWithRequest(request);
+      (actions.getActionsClientWithRequest as jest.Mock).mockClear();
+      (actionsClient.getAll as jest.Mock).mockResolvedValue([
+        {
+          id: 'first-alias',
+          actionTypeId: InferenceConnectorType.Inference,
+          name: 'First Stack Connector',
+          config: { inferenceId: 'first-inference-id' },
+          isPreconfigured: true,
+        },
+        {
+          id: 'second-alias',
+          actionTypeId: InferenceConnectorType.Inference,
+          name: 'Second Stack Connector',
+          config: { inferenceId: 'second-inference-id' },
+          isPreconfigured: true,
+        },
+      ]);
+      const result = await getConnectorsByIds({
+        connectorIds: ['first-alias', 'second-alias', 'first-inference-id'],
+        actions,
+        request,
+        esClient,
+        logger,
+      });
+
+      expect(result).toEqual(
+        new Map([
+          ['first-alias', firstEndpoint],
+          ['second-alias', secondEndpoint],
+          ['first-inference-id', firstEndpoint],
+        ])
+      );
+      expect(getConnectorListMock).toHaveBeenCalledTimes(1);
+      expect(actions.getActionsClientWithRequest).toHaveBeenCalledTimes(1);
+      expect(actionsClient.getAll).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not list stack connectors when every id matches directly', async () => {
+      const endpoint = createMockInferenceConnector({ connectorId });
+      getConnectorListMock.mockResolvedValue([endpoint]);
+      const actionsClient = await actions.getActionsClientWithRequest(request);
+      (actions.getActionsClientWithRequest as jest.Mock).mockClear();
+      const result = await getConnectorsByIds({
+        connectorIds: [connectorId],
+        actions,
+        request,
+        esClient,
+        logger,
+      });
+
+      expect(result).toEqual(new Map([[connectorId, endpoint]]));
+      expect(actions.getActionsClientWithRequest).not.toHaveBeenCalled();
+      expect(actionsClient.getAll).not.toHaveBeenCalled();
+    });
+
+    it('leaves out ids that are neither a connector nor an alias', async () => {
+      const endpoint = createMockInferenceConnector({ connectorId });
+      getConnectorListMock.mockResolvedValue([endpoint]);
+      const actionsClient = await actions.getActionsClientWithRequest(request);
+      (actionsClient.getAll as jest.Mock).mockResolvedValue([]);
+
+      const result = await getConnectorsByIds({
+        connectorIds: [connectorId, 'missing-id'],
+        actions,
+        request,
+        esClient,
+        logger,
+      });
+
+      expect(result).toEqual(new Map([[connectorId, endpoint]]));
+    });
+
+    it('does not list connectors when no ids are requested', async () => {
+      const result = await getConnectorsByIds({
+        connectorIds: [],
+        actions,
+        request,
+        esClient,
+        logger,
+      });
+
+      expect(result).toEqual(new Map());
+      expect(getConnectorListMock).not.toHaveBeenCalled();
     });
   });
 });

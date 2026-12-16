@@ -8,7 +8,7 @@
  */
 
 import { isHttpFetchError } from '@kbn/core-http-browser';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import { SavedSearchType } from '@kbn/discover-session-constants';
 import type { SavedSearchCrudTypes } from '../../common/content_management';
 import type { GetSavedSearchDependencies } from '../../common/service/get_saved_searches';

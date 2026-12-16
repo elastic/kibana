@@ -25,10 +25,6 @@ import {
   MATCHING_DATA_STREAMS_TITLE,
   MATCHING_INDICES_TITLE,
   OUTRANKED_ICON_LABEL,
-  getAdditionalHiddenDataStreams,
-  getAdditionalHiddenIndices,
-  getHiddenDataStreams,
-  getHiddenIndices,
   getMatchesCount,
   getMatchesCountWithOutranked,
   getOutrankedTooltip,
@@ -43,22 +39,6 @@ export interface MatchesPopoverProps {
   matches: readonly BoostRuleMatch[];
 }
 
-const getHiddenLabel = (
-  type: BoostProfileType,
-  hiddenCount: number,
-  hasVisibleMatches: boolean
-): string => {
-  if (type === 'indices') {
-    return hasVisibleMatches
-      ? getAdditionalHiddenIndices(hiddenCount)
-      : getHiddenIndices(hiddenCount);
-  }
-
-  return hasVisibleMatches
-    ? getAdditionalHiddenDataStreams(hiddenCount)
-    : getHiddenDataStreams(hiddenCount);
-};
-
 const getListStyles = ({ base }: EuiThemeComputed) => css`
   min-width: ${base * 15}px;
   max-height: ${base * 15}px;
@@ -69,32 +49,18 @@ const outrankedNameStyles = css`
   text-decoration: line-through;
 `;
 
-export const MatchesPopover = ({
-  button,
-  isOpen,
-  closePopover,
-  type,
-  matches,
-}: MatchesPopoverProps) => {
-  const { euiTheme } = useEuiTheme();
-  const titleId = useGeneratedHtmlId({ prefix: 'searchBoostMatchesPopoverTitle' });
+type MatchesPopoverContentProps = Pick<MatchesPopoverProps, 'type' | 'matches'> & {
+  titleId: string;
+};
 
-  const visibleMatches = matches.filter(({ isHidden }) => !isHidden);
-  const hiddenCount = matches.length - visibleMatches.length;
+const MatchesPopoverContent = ({ type, matches, titleId }: MatchesPopoverContentProps) => {
+  const { euiTheme } = useEuiTheme();
+
   const outrankedCount = matches.filter(({ outrankedByRuleName }) => outrankedByRuleName).length;
   const title = type === 'indices' ? MATCHING_INDICES_TITLE : MATCHING_DATA_STREAMS_TITLE;
 
   return (
-    <EuiPopover
-      button={button}
-      isOpen={isOpen}
-      closePopover={closePopover}
-      anchorPosition="downCenter"
-      panelPaddingSize="s"
-      hasArrow={false}
-      aria-labelledby={titleId}
-      data-test-subj="searchBoostMatchesPopover"
-    >
+    <>
       <EuiPopoverTitle>
         <span id={titleId}>{title}</span>
         <EuiText size="xs" color="subdued" data-test-subj="searchBoostMatchesPopoverCount">
@@ -104,7 +70,7 @@ export const MatchesPopover = ({
         </EuiText>
       </EuiPopoverTitle>
       <div css={getListStyles(euiTheme)} data-test-subj="searchBoostMatchesPopoverList">
-        {visibleMatches.map(({ name, outrankedByRuleName }) => (
+        {matches.map(({ name, outrankedByRuleName }) => (
           <EuiFlexGroup
             key={name}
             gutterSize="xs"
@@ -134,12 +100,33 @@ export const MatchesPopover = ({
             ) : null}
           </EuiFlexGroup>
         ))}
-        {hiddenCount > 0 ? (
-          <EuiText size="s" data-test-subj="searchBoostMatchesPopoverHidden">
-            <em>{getHiddenLabel(type, hiddenCount, visibleMatches.length > 0)}</em>
-          </EuiText>
-        ) : null}
       </div>
+    </>
+  );
+};
+
+export const MatchesPopover = ({
+  button,
+  isOpen,
+  closePopover,
+  type,
+  matches,
+}: MatchesPopoverProps) => {
+  const titleId = useGeneratedHtmlId({ prefix: 'searchBoostMatchesPopoverTitle' });
+
+  return (
+    <EuiPopover
+      button={button}
+      isOpen={isOpen}
+      closePopover={closePopover}
+      anchorPosition="downCenter"
+      panelPaddingSize="s"
+      hasArrow={false}
+      aria-labelledby={titleId}
+      data-test-subj="searchBoostMatchesPopover"
+    >
+      {/* Its own component, so the rows are only built while the popover is open. */}
+      <MatchesPopoverContent type={type} matches={matches} titleId={titleId} />
     </EuiPopover>
   );
 };

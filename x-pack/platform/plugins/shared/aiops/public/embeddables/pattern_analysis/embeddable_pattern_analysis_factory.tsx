@@ -21,7 +21,7 @@ import {
   timeRangeComparators,
   titleComparators,
 } from '@kbn/presentation-publishing';
-import type { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import type { AbortReason } from '@kbn/kibana-utils-common';
 import { initializeStateApi } from '@kbn/presentation-publishing';
 import fastIsEqual from 'fast-deep-equal';
 import React, { useEffect, useMemo } from 'react';
@@ -147,9 +147,8 @@ export const getPatternAnalysisEmbeddableFactory = (
         isEditingEnabled: () => true,
         onEdit: async () => {
           try {
-            const { resolveEmbeddablePatternAnalysisUserInput } = await import(
-              './resolve_pattern_analysis_config_input'
-            );
+            const { resolveEmbeddablePatternAnalysisUserInput } =
+              await import('./resolve_pattern_analysis_config_input');
 
             const result = await resolveEmbeddablePatternAnalysisUserInput(
               coreStart,

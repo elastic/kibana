@@ -9,17 +9,20 @@ import { v4 as uuidv4 } from 'uuid';
 import { badRequest } from '@hapi/boom';
 import { i18n } from '@kbn/i18n';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { toSlackPlainText } from '@kbn/connector-specs';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
-import { ExecutionStatus, ExecutionType, TerminalExecutionStatuses } from '@kbn/workflows';
+import {
+  ExecutionStatus,
+  ExecutionType,
+  isSyncParentInvocation,
+  TerminalExecutionStatuses,
+} from '@kbn/workflows';
 import {
   NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
   NIGHTSHIFT_INVESTIGATIONS_TRIGGER_SOURCE,
 } from '@kbn/workflows/managed';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { AgentBuilderPluginStart, ConversationPublicClient } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
@@ -42,8 +45,17 @@ import {
 } from '@kbn/agentic-investigations-plugin/common';
 import { assertNever } from '@kbn/std';
 import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
-import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
+import {
+  resolveNightshiftModelForRequest,
+  type NightshiftInferenceFeatureEndpoints,
+} from '@kbn/nightshift-ai';
 import { UNKNOWN_ALERT_FIELD } from '../lib/alert_snapshot';
+import {
+  getDependencyUnavailableMessage,
+  getInvestigationsUnavailableMessage,
+  getNotRunAsInvestigatorMessage,
+  getServiceAccountRequiredMessage,
+} from '../routes/error_messages';
 import { assertNightshiftSpace } from '../lib/assert_nightshift_space';
 import { installAssistantAgent } from '../lib/install_assistant_agent';
 import { installInvestigationAgent } from '../lib/install_investigation_agent';
@@ -53,7 +65,10 @@ import {
 } from '../lib/notifications/notification_delivery';
 import { investigationNotificationDestinationsSchema } from '../../common/schemas';
 import type { InvestigationNotificationDestination } from '../../common/schemas';
-import { isInvestigationWorkflowExecution } from '../lib/managed_workflows/is_investigation_workflow_execution';
+import {
+  isEntryPointExecution,
+  isInvestigationWorkflowExecution,
+} from '../lib/managed_workflows/is_investigation_workflow_execution';
 import {
   getBoundInvestigationWorkflowId,
   getEntryPointServiceAccountId,
@@ -79,8 +94,11 @@ import {
   DEFAULT_INVESTIGATION_TRIGGER_TYPE,
   freeFormContextSchema,
 } from '../../common';
+import type { RecoveryWindow } from '../alert_outcomes/poll';
+import type { AlertRef, TrackingRecord } from '../alert_outcomes/types';
 import {
   buildAlertRecoveredFollowUpMessage,
+  buildExternalAlertRecoveredFollowUpMessage,
   buildInvestigationMessage,
   buildInvestigationRoundMessage,
   type AlertRecoveredMessageInput,
@@ -114,6 +132,7 @@ import {
   toSlackThreadKey,
   toSlackThreadPermalink,
   toStartSubjects,
+  toAutomationVia,
   toSubjectKeys,
   withoutRecordedSubjects,
   type WorkflowSubjectInput,
@@ -162,6 +181,15 @@ export const UNSUCCESSFUL_EXECUTION_STATUSES: readonly ExecutionStatus[] = [
 ];
 
 export const ALERT_RECOVERED_FOLLOW_UP = 'alert_recovered';
+
+/** An unsuccessful investigation run to report. */
+export interface UnsuccessfulInvestigationRun {
+  /** The execution the outcome is recorded and notified under. */
+  execution: WorkflowExecutionDto;
+  investigationId: string;
+  /** The execution whose status and error explain the outcome. */
+  cause: WorkflowExecutionDto;
+}
 
 /** How an investigation run started, recorded as `inputs.context.entry_point`. */
 export type InvestigationEntryPoint = 'start_api' | 'automation' | 'slack' | 'alert_recovery';
@@ -346,7 +374,7 @@ const toNotifiableInvestigation = (
   fallbackTitle: string | undefined
 ): NotifiableInvestigation => ({
   investigation_id: id,
-  title: titlePending ? fallbackTitle ?? '' : title,
+  title: titlePending ? (fallbackTitle ?? '') : title,
   ...(metadata.severity && { severity: metadata.severity }),
   ...(metadata.summary && { summary: metadata.summary }),
   ...(metadata.verdict && { verdict: metadata.verdict }),
@@ -373,9 +401,6 @@ const toNotifiableInvestigation = (
     })),
 });
 
-const SERVICE_ACCOUNT_REQUIRED_MESSAGE =
-  'Nightshift is not set up in this space. An admin with manage_security must enable the nightshift service account.';
-
 /**
  * Whether a run executes as the space's Nightshift agent account: the account its entry point is
  * bound to. The investigation workflow is installed globally, so anyone allowed to run workflows can
@@ -389,8 +414,6 @@ const runsAsInvestigator = (
   effectiveIdentity?.type === 'service_account' &&
   effectiveIdentity.id === agentServiceAccountId;
 
-const NOT_RUN_AS_INVESTIGATOR_MESSAGE =
-  'Investigations only run as the nightshift service account, through the entry point of the space.';
 type StoredWorkflow = NonNullable<
   Awaited<ReturnType<WorkflowsServerPluginSetup['management']['getWorkflow']>>
 >;
@@ -401,7 +424,6 @@ type InstalledWorkflow = StoredWorkflow & {
 export interface NightshiftInvestigationsClientDeps {
   request: KibanaRequest;
   workflowsManagement?: WorkflowsServerPluginSetup;
-  spaces?: SpacesPluginStart;
   logger: Logger;
   /**
    * Explicit override for contexts where the request cannot carry space info (e.g. workflow step
@@ -418,6 +440,7 @@ export interface NightshiftInvestigationsClientDeps {
   investigationQuotaCallback?: InvestigationQuotaCallback;
   telemetry?: NightshiftTelemetryClient;
   inference?: InferenceServerStart;
+  searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
   savedObjects?: CoreStart['savedObjects'];
   uiSettings?: CoreStart['uiSettings'];
   isAvailable: (connectorId?: string) => Promise<boolean>;
@@ -430,7 +453,6 @@ export interface NightshiftInvestigationsClientDeps {
 export class NightshiftInvestigationsClient {
   private readonly request: KibanaRequest;
   private readonly workflowsManagement: WorkflowsServerPluginSetup | undefined;
-  private readonly spaces: SpacesPluginStart | undefined;
   private readonly logger: Logger;
   private readonly spaceIdOverride?: string;
   private readonly agentBuilder?: AgentBuilderPluginStart;
@@ -440,6 +462,7 @@ export class NightshiftInvestigationsClient {
   private readonly investigationQuotaCallback?: InvestigationQuotaCallback;
   private readonly telemetry?: NightshiftTelemetryClient;
   private readonly inference?: InferenceServerStart;
+  private readonly searchInferenceEndpoints?: NightshiftInferenceFeatureEndpoints;
   private readonly savedObjects?: CoreStart['savedObjects'];
   private readonly uiSettings?: CoreStart['uiSettings'];
   private readonly ensureFailureSweep?: () => Promise<void>;
@@ -451,7 +474,6 @@ export class NightshiftInvestigationsClient {
     this.request = deps.request;
     this.ensureFailureSweep = deps.ensureFailureSweep;
     this.workflowsManagement = deps.workflowsManagement;
-    this.spaces = deps.spaces;
     this.logger = deps.logger;
     this.spaceIdOverride = deps.spaceIdOverride;
     this.agentBuilder = deps.agentBuilder;
@@ -461,6 +483,7 @@ export class NightshiftInvestigationsClient {
     this.investigationQuotaCallback = deps.investigationQuotaCallback;
     this.telemetry = deps.telemetry;
     this.inference = deps.inference;
+    this.searchInferenceEndpoints = deps.searchInferenceEndpoints;
     this.savedObjects = deps.savedObjects;
     this.uiSettings = deps.uiSettings;
     this.checkAvailability = deps.isAvailable;
@@ -489,11 +512,7 @@ export class NightshiftInvestigationsClient {
   };
 
   private getSpaceId(): string {
-    return (
-      this.spaceIdOverride ??
-      this.spaces?.spacesService.getSpaceId(this.request) ??
-      DEFAULT_SPACE_ID
-    );
+    return this.spaceIdOverride ?? this.request.spaceId;
   }
 
   /**
@@ -549,10 +568,13 @@ export class NightshiftInvestigationsClient {
     {
       automationBudget,
       automationId,
+      automationName,
       entryPoint,
     }: {
       automationBudget?: AutomationBudget;
       automationId?: string;
+      /** Recorded on the subjects of a new investigation, so they show what triggered them. */
+      automationName?: string;
       entryPoint: InvestigationEntryPoint;
     }
   ): Promise<StartInvestigationResponse> {
@@ -562,16 +584,19 @@ export class NightshiftInvestigationsClient {
     assertNightshiftSpace(this.getSpaceId());
     if (instructions !== undefined && instructions.length > MAX_AUTOMATION_INSTRUCTIONS_LENGTH) {
       throw badRequest(
-        `Instructions must be at most ${MAX_AUTOMATION_INSTRUCTIONS_LENGTH} characters.`
+        i18n.translate('xpack.nightshiftInvestigations.automations.instructionsTooLong', {
+          defaultMessage: 'Instructions must be at most {max} characters.',
+          values: { max: MAX_AUTOMATION_INSTRUCTIONS_LENGTH },
+        })
       );
     }
     if (!(await this.checkInfrastructureAvailability())) {
-      throw new InvestigationUnavailableError('Investigations are not available');
+      throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
     }
     const { agentBuilder, agenticInvestigations } = this.requireWriteDeps();
     await this.ensureFailureSweep?.();
     if (!this.inference || !this.savedObjects || !this.uiSettings) {
-      throw new InvestigationUnavailableError('Investigations are not available');
+      throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
     }
 
     const parsedNotificationDestinations = investigationNotificationDestinationsSchema
@@ -582,6 +607,7 @@ export class NightshiftInvestigationsClient {
     const resolvedConnectorId = await resolveNightshiftModelForRequest({
       request: this.request,
       inference: this.inference,
+      searchInferenceEndpoints: this.searchInferenceEndpoints,
       savedObjects: this.savedObjects,
       uiSettings: this.uiSettings,
       step: 'investigation',
@@ -605,6 +631,7 @@ export class NightshiftInvestigationsClient {
       triggerType: trigger_type,
       investigationId: newInvestigationId,
       slackThread,
+      via: toAutomationVia({ id: automationId, name: automationName }),
     });
 
     const conversations = await agentBuilder.conversations.getScopedClient({
@@ -808,7 +835,7 @@ export class NightshiftInvestigationsClient {
   private async getInvestigationWorkflow(spaceId: string): Promise<InstalledWorkflow> {
     const { workflowsManagement } = this.requireWriteDeps();
     if (!this.isServiceAccountExecutionEnabled()) {
-      throw new InvestigationUnavailableError(SERVICE_ACCOUNT_REQUIRED_MESSAGE);
+      throw new InvestigationUnavailableError(getServiceAccountRequiredMessage());
     }
     const workflowId = getBoundInvestigationWorkflowId(spaceId);
     const workflow = await workflowsManagement.management.getWorkflow(
@@ -820,7 +847,7 @@ export class NightshiftInvestigationsClient {
       this.logger.warn(
         `Investigation workflow "${workflowId}" is not set up in space "${spaceId}"; an admin must enable the nightshift service account`
       );
-      throw new InvestigationUnavailableError(SERVICE_ACCOUNT_REQUIRED_MESSAGE);
+      throw new InvestigationUnavailableError(getServiceAccountRequiredMessage());
     }
     return { ...workflow, definition: workflow.definition };
   }
@@ -1185,10 +1212,68 @@ export class NightshiftInvestigationsClient {
     }
   }
 
-  /** Reads a persisted unsuccessful investigation run under this request's space and permissions. */
-  async getUnsuccessfulRun(
+  /**
+   * What a notice needs for a failed run that has no investigation conversation to report through.
+   * Resolves to undefined when the conversation exists, or for a follow-up round (including alert
+   * recovery), which only runs on an existing investigation: if its conversation is gone, it was
+   * deleted, and the run stays silent rather than claiming an investigation could not start. A new
+   * investigation's `is_follow_up: false` is set before the start tries to create the conversation,
+   * so it does not show that one was created. A failed lookup counts as no conversation, because it
+   * usually fails for the same reason creation did.
+   */
+  async getNotCreatedNoticeContext(
+    investigationId: string,
     executionId: string
-  ): Promise<{ execution: WorkflowExecutionDto; investigationId: string }> {
+  ): Promise<
+    | {
+        workflowId: string;
+        notificationDestinations: InvestigationNotificationDestination[];
+      }
+    | undefined
+  > {
+    const { agentBuilder } = this.requireWriteDeps();
+    const { execution, inputs } = await this.readInvestigationExecution(
+      investigationId,
+      executionId
+    );
+    if (
+      isAlertRecoveredFollowUp(inputs) ||
+      (isPlainObject(inputs?.context) && inputs.context.is_follow_up === true)
+    ) {
+      return undefined;
+    }
+    const exists = await agentBuilder.conversations
+      .getScopedClient({ request: this.request })
+      .then((conversations) => findInvestigationConversation(conversations, investigationId))
+      .then((found) => found !== undefined)
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `Could not look up investigation "${investigationId}": ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        return false;
+      });
+    if (exists) return undefined;
+    const notificationDestinations =
+      investigationNotificationDestinationsSchema
+        .optional()
+        .parse(inputs?.notificationDestinations) ?? [];
+    notificationDestinations.forEach(validateNotificationDestination);
+    return {
+      workflowId: execution.workflowId ?? NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+      notificationDestinations,
+    };
+  }
+
+  /**
+   * Reads a persisted unsuccessful investigation run under this request's space and permissions.
+   * A space's entry point and the shared investigation it ran are one run, reported once, through
+   * the entry point, under the shared investigation. Resolves to undefined when there is nothing
+   * to report for this execution: the entry point reports it, or the investigation completed and
+   * delivered its own outcome.
+   */
+  async getUnsuccessfulRun(executionId: string): Promise<UnsuccessfulInvestigationRun | undefined> {
     if (!executionId || executionId.length > 500) throw new InvestigationNotFoundError(executionId);
     const { execution, inputs } = await this.readInvestigationExecution(undefined, executionId);
     if (execution.isTestRun || !UNSUCCESSFUL_EXECUTION_STATUSES.includes(execution.status)) {
@@ -1196,7 +1281,85 @@ export class NightshiftInvestigationsClient {
     }
     const investigationId = asString(inputs?.investigation_id) ?? executionId;
     if (investigationId.length > 500) throw new InvestigationNotFoundError(executionId);
-    return { execution, investigationId };
+    const run = await this.resolveInvestigationEntryPoint(execution);
+    if (run.id !== execution.id) return this.getUnsuccessfulRun(run.id);
+    const child = isEntryPointExecution(execution)
+      ? await this.readInvestigationChild(investigationId, execution.id)
+      : undefined;
+    if (!child) return { execution, investigationId, cause: execution };
+    if (child.status === ExecutionStatus.COMPLETED) return undefined;
+    if (!TerminalExecutionStatuses.includes(child.status)) {
+      throw new Error(`Investigation execution ${child.id} has not finished yet`);
+    }
+    // The entry point's step timeout cancels the investigation, which then carries no reason.
+    const parentTimedOut =
+      execution.status === ExecutionStatus.TIMED_OUT || execution.error?.type === 'TimeoutError';
+    return {
+      execution: child,
+      investigationId,
+      cause: child.status === ExecutionStatus.CANCELLED && parentTimedOut ? execution : child,
+    };
+  }
+
+  /** Resolves a shared run to its bound entry point when the entry point waits for it. */
+  private async resolveInvestigationEntryPoint(
+    execution: WorkflowExecutionDto
+  ): Promise<WorkflowExecutionDto> {
+    if (isEntryPointExecution(execution) || !isSyncParentInvocation(execution.context)) {
+      return execution;
+    }
+    const { workflowsManagement } = this.requireWriteDeps();
+    const parent = await workflowsManagement.management.getWorkflowExecution(
+      execution.context.parentWorkflowExecutionId,
+      this.getSpaceId(),
+      { includeOutput: false, omitStepExecutions: true, request: this.request }
+    );
+    return parent?.spaceId === this.getSpaceId() && isEntryPointExecution(parent)
+      ? parent
+      : execution;
+  }
+
+  /** Resolves a delivery receipt's execution to the run ID recorded in automation history. */
+  async getAutomationInvestigationRun(
+    investigationId: string,
+    executionId: string
+  ): Promise<
+    { automationId: string; investigationExecutionId: string; startedAt: string } | undefined
+  > {
+    const { execution, inputs } = await this.readInvestigationExecution(
+      investigationId,
+      executionId
+    );
+    const context = isPlainObject(inputs?.context) ? inputs.context : undefined;
+    const automationId = asString(context?.nightshift_automation_id);
+    if (!automationId) return;
+    const run = await this.resolveInvestigationEntryPoint(execution);
+    return { automationId, investigationExecutionId: run.id, startedAt: run.startedAt };
+  }
+
+  /** The latest shared investigation run a space's entry point started, if it started one. */
+  private async readInvestigationChild(
+    investigationId: string,
+    parentExecutionId: string
+  ): Promise<WorkflowExecutionDto | undefined> {
+    const { workflowsManagement } = this.requireWriteDeps();
+    const children = await workflowsManagement.management.getChildWorkflowExecutions(
+      parentExecutionId,
+      this.getSpaceId(),
+      this.request
+    );
+    const latest = children.filter(isInvestigationWorkflowExecution).at(-1);
+    if (!latest) return undefined;
+    try {
+      const { execution } = await this.readInvestigationExecution(
+        investigationId,
+        latest.executionId
+      );
+      return execution;
+    } catch (error) {
+      if (error instanceof InvestigationNotFoundError) return undefined;
+      throw error;
+    }
   }
 
   /** Prevents a delayed outcome from replacing the aggregate state of a newer investigation run. */
@@ -1250,7 +1413,7 @@ export class NightshiftInvestigationsClient {
       )
       .catch(() => null);
     if (!runsAsInvestigator(execution, getEntryPointServiceAccountId(entryPoint))) {
-      throw new InvestigationUnavailableError(NOT_RUN_AS_INVESTIGATOR_MESSAGE);
+      throw new InvestigationUnavailableError(getNotRunAsInvestigatorMessage());
     }
     return { execution, inputs };
   }
@@ -1321,8 +1484,8 @@ export class NightshiftInvestigationsClient {
         ...(typeof context?.is_follow_up === 'boolean'
           ? { is_follow_up: context.is_follow_up }
           : entryPoint === 'alert_recovery'
-          ? { is_follow_up: true }
-          : {}),
+            ? { is_follow_up: true }
+            : {}),
         ...(asString(context?.nightshift_automation_id)
           ? { automation_id: asString(context?.nightshift_automation_id) }
           : {}),
@@ -1412,17 +1575,28 @@ export class NightshiftInvestigationsClient {
     return toNotifiableInvestigation(await this.getSharedInvestigation(investigationId), undefined);
   }
 
-  private async getSharedInvestigation(investigationId: string): Promise<SharedInvestigation> {
+  async assertCanReadInvestigation(investigationId: string): Promise<void> {
+    await this.getSharedInvestigationsClient()
+      .assertCanRead(investigationId)
+      .catch((error: unknown) => this.rethrowInvestigationReadError(investigationId, error));
+  }
+
+  private getSharedInvestigationsClient() {
     const { agenticInvestigations } = this.requireWriteDeps();
-    return agenticInvestigations
-      .getInvestigationsClient(this.request)
+    return agenticInvestigations.getInvestigationsClient(this.request);
+  }
+
+  private async getSharedInvestigation(investigationId: string): Promise<SharedInvestigation> {
+    return this.getSharedInvestigationsClient()
       .get(investigationId)
-      .catch((error: unknown) => {
-        if (isConversationNotFoundError(error)) {
-          throw new InvestigationNotFoundError(investigationId);
-        }
-        throw error;
-      });
+      .catch((error: unknown) => this.rethrowInvestigationReadError(investigationId, error));
+  }
+
+  private rethrowInvestigationReadError(investigationId: string, error: unknown): never {
+    if (isConversationNotFoundError(error)) {
+      throw new InvestigationNotFoundError(investigationId);
+    }
+    throw error;
   }
 
   /**
@@ -1510,7 +1684,7 @@ export class NightshiftInvestigationsClient {
       return undefined;
     }
     if (!(await this.isAvailable())) {
-      throw new InvestigationUnavailableError('Investigations are not available');
+      throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
     }
 
     const spaceId = this.getSpaceId();
@@ -1605,7 +1779,7 @@ export class NightshiftInvestigationsClient {
     alertInput: Omit<AlertRecoveredMessageInput, 'snapshot'>
   ): Promise<{ investigation_id: string; execution_id: string } | undefined> {
     if (!(await this.checkInfrastructureAvailability())) {
-      throw new InvestigationUnavailableError('Investigations are not available');
+      throw new InvestigationUnavailableError(getInvestigationsUnavailableMessage());
     }
     const { agenticInvestigations } = this.requireWriteDeps();
     const { alertUuid } = alertInput;
@@ -1633,11 +1807,97 @@ export class NightshiftInvestigationsClient {
         ? snapshotRuleType
         : '');
 
+    const executionId = await this.queueAlertRecoveryRound({
+      investigationId: existing.id,
+      message,
+      alertRuleType,
+      subjectType: 'alert',
+      alertSnapshot: alertSubject?.snapshot,
+      alertLabel: `alert/${alertUuid}`,
+    });
+    return { investigation_id: existing.id, execution_id: executionId };
+  }
+
+  /**
+   * Runs a recovery round for an alert Nightshift did not start, which polling found recovered.
+   * Like {@link followUpRecoveredAlert} it never starts an investigation and is not charged to the
+   * quota; it resolves to undefined, running nothing, when the investigation is closed. Throws when
+   * the investigation cannot be read, since a missing one may only be unreadable to this caller.
+   */
+  async followUpExternalAlertRecovery(
+    record: Pick<TrackingRecord, 'investigation_id' | 'subject_type'> & { ref: AlertRef },
+    checkWindow: RecoveryWindow
+  ): Promise<{ investigation_id: string; execution_id: string } | undefined> {
+    if (!(await this.checkInfrastructureAvailability())) {
+      throw new InvestigationUnavailableError('Investigations are not available');
+    }
+    const { agentBuilder } = this.requireWriteDeps();
+    const conversations = await agentBuilder.conversations.getScopedClient({
+      request: this.request,
+    });
+    const investigation = await findInvestigationConversation(
+      conversations,
+      record.investigation_id
+    );
+    if (!investigation) {
+      throw new InvestigationNotFoundError(record.investigation_id);
+    }
+    if (investigation.status !== 'open') {
+      this.logger.debug(
+        `Investigation "${record.investigation_id}" is not open; no recovery round to run`
+      );
+      return undefined;
+    }
+    const { ref } = record;
+    const metadata = (key: string): string | undefined => {
+      const value = ref.metadata[key];
+      return typeof value === 'string' && value ? value : undefined;
+    };
+    const alertUuid = metadata('alert_uuid') ?? 'unknown';
+    const executionId = await this.queueAlertRecoveryRound({
+      investigationId: investigation.id,
+      message: buildExternalAlertRecoveredFollowUpMessage({
+        alertUuid,
+        instanceId: metadata('instance_id'),
+        ruleId: metadata('rule_id'),
+        ruleName: metadata('rule_name'),
+        ruleTypeId: metadata('rule_type_id'),
+        alertStart: metadata('alert_start'),
+        connectorId: ref.connector_id,
+        ...checkWindow,
+      }),
+      alertRuleType: metadata('rule_type_id') ?? '',
+      subjectType: record.subject_type ?? 'manual',
+      alertLabel: `${ref.adapter} alert ${alertUuid}`,
+    });
+    return { investigation_id: investigation.id, execution_id: executionId };
+  }
+
+  /**
+   * Queues a recovery round like any other follow-up: the investigation's queue, its notification
+   * routing, no quota charge. `inputs.context` marks it as an alert recovery, so online evals run
+   * the alert-outcome judges on it.
+   */
+  private async queueAlertRecoveryRound({
+    investigationId,
+    message,
+    alertRuleType,
+    subjectType,
+    alertSnapshot,
+    alertLabel,
+  }: {
+    investigationId: string;
+    message: string;
+    alertRuleType: string;
+    subjectType: string;
+    alertSnapshot?: Record<string, unknown>;
+    alertLabel: string;
+  }): Promise<string> {
     const spaceId = this.getSpaceId();
     this.warnOnSpaceMismatch(spaceId);
     const workflow = await this.getInvestigationWorkflow(spaceId);
     const executionId = await this.runInvestigationWorkflow(workflow, spaceId, {
-      investigation_id: existing.id,
+      investigation_id: investigationId,
       message,
       context: {
         source: 'alert',
@@ -1647,18 +1907,18 @@ export class NightshiftInvestigationsClient {
       },
     });
     this.telemetry?.reportInvestigationStarted({
-      investigation_id: existing.id,
+      investigation_id: investigationId,
       workflow_execution_id: executionId,
       trigger_type: 'automatic',
       entry_point: 'alert_recovery',
-      subject_type: 'alert',
+      subject_type: subjectType,
       is_follow_up: true,
-      ...alertIdentityOf(spaceId, alertSubject?.snapshot),
+      ...alertIdentityOf(spaceId, alertSnapshot),
     });
     this.logger.info(
-      `Requested a recovery round on investigation "${existing.id}" for alert/${alertUuid}, execution_id=${executionId}`
+      `Requested a recovery round on investigation "${investigationId}" for ${alertLabel}, execution_id=${executionId}`
     );
-    return { investigation_id: existing.id, execution_id: executionId };
+    return executionId;
   }
 
   /**
@@ -1688,18 +1948,23 @@ export class NightshiftInvestigationsClient {
    * Claims the Slack thread a root notification started for the investigation, so a mention or
    * reply in it reaches the investigation. `externalConversationId` is the thread key the Relay
    * returned for the post. A thread another investigation holds is left with that one. Resolves to
-   * whether the investigation now holds the thread.
+   * whether the investigation now holds the thread. With the Slack `workspace`, the subject also
+   * records a permalink to the thread; `summary` is what the subject shows for it.
    */
   async claimSlackThread({
     investigationId,
     externalConversationId,
     channel,
     threadTs,
+    workspace,
+    summary,
   }: {
     investigationId: string;
     externalConversationId: string;
     channel: string;
     threadTs: string;
+    workspace?: string;
+    summary?: string;
   }): Promise<boolean> {
     const { agentBuilder, agenticInvestigations } = this.requireWriteDeps();
     const conversations = await agentBuilder.conversations.getScopedClient({
@@ -1720,11 +1985,16 @@ export class NightshiftInvestigationsClient {
       );
       return false;
     }
+    const permalink = workspace
+      ? toSlackThreadPermalink({ workspace, channel, threadTs })
+      : undefined;
+    const subjectSummary = summary?.slice(0, MAX_SLACK_SUBJECT_SUMMARY_LENGTH);
     await subjectsClient.upsertSubjects(investigationId, [
       {
         type: 'slack_thread',
         id: externalConversationId,
-        slack: { channel, thread_ts: threadTs },
+        slack: { channel, thread_ts: threadTs, ...(permalink && { permalink }) },
+        ...(subjectSummary && { summary: subjectSummary }),
       },
     ]);
     return true;
@@ -1782,7 +2052,7 @@ export class NightshiftInvestigationsClient {
    * request ever lacks it, matching and claims would happen in another space than the run.
    */
   private warnOnSpaceMismatch(spaceId: string): void {
-    const requestSpaceId = this.spaces?.spacesService.getSpaceId(this.request);
+    const requestSpaceId = this.request.spaceId;
     if (requestSpaceId !== undefined && requestSpaceId !== spaceId) {
       this.logger.warn(
         `Starting an investigation in space "${spaceId}" from a request scoped to space "${requestSpaceId}"; subjects are matched in the request's space`
@@ -1796,13 +2066,17 @@ export class NightshiftInvestigationsClient {
     agenticInvestigations: AgenticInvestigationsPluginStart;
   } {
     if (!this.workflowsManagement) {
-      throw new InvestigationUnavailableError('workflowsManagement is not available');
+      throw new InvestigationUnavailableError(
+        getDependencyUnavailableMessage('workflowsManagement')
+      );
     }
     if (!this.agentBuilder) {
-      throw new InvestigationUnavailableError('agentBuilder is not available');
+      throw new InvestigationUnavailableError(getDependencyUnavailableMessage('agentBuilder'));
     }
     if (!this.agenticInvestigations) {
-      throw new InvestigationUnavailableError('agenticInvestigations is not available');
+      throw new InvestigationUnavailableError(
+        getDependencyUnavailableMessage('agenticInvestigations')
+      );
     }
     return {
       workflowsManagement: this.workflowsManagement,

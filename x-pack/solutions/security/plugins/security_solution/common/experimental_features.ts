@@ -81,6 +81,12 @@ export const allowedExperimentalValues = Object.freeze({
   responseActionsEndpointKillProcessDescendants: true,
 
   /**
+   * Export `get-file` / `memory-dump` output to external storage for Elastic Defend
+   * Release: 9.7
+   */
+  responseActionsEndpointFileExport: false,
+
+  /**
    * Enables CCS prefixing of endpoint indices so a Defend agent shipping to a remote ES output
    * (Fleet remote output) is visible from the managing cluster's Kibana.
    * Release: 9.5
@@ -104,6 +110,12 @@ export const allowedExperimentalValues = Object.freeze({
   endpointResponseActionsSkill: true,
 
   /**
+   * Gates the Elastic Defend response action workflow steps (9.7, tech preview).
+   * Ships disabled by default.
+   */
+  responseActionsWorkflowStepsEnabled: false,
+
+  /**
    * Enables the Assistant Model Evaluation advanced setting and API endpoint, introduced in `8.11.0`.
    */
   assistantModelEvaluation: false,
@@ -112,11 +124,6 @@ export const allowedExperimentalValues = Object.freeze({
    * Enable resetting risk scores to zero for outdated entities
    */
   enableRiskScoreResetToZero: true,
-
-  /**
-   * Enable privmon modifier in risk scoring calculation
-   */
-  enableRiskScorePrivmonModifier: true,
 
   /**
    * Entity Analytics: Disables the Risk Score AI Assistant tool.
@@ -307,6 +314,7 @@ export const allowedExperimentalValues = Object.freeze({
    * Enables the Elastic Defend Policy Management Agent Builder skill
    */
   elasticDefendPolicyManagementSkill: true,
+  elasticDefendPolicyManagementUniversalSkill: false,
 
   /**
    * Enables the investigate-rule Agent Builder skill.
@@ -364,25 +372,16 @@ export const allowedExperimentalValues = Object.freeze({
   mitreAttackUpdatesUIEnabled: true,
 
   /**
-   * Enables the reworked Elastic Defend policy settings form with
-   * per-operating-system protection configuration.
-   * Release: 9.6
-   */
-  perOsPolicySettings: true,
-
-  /**
    * Enables ransomware protection for Linux in Elastic Defend policies.
    * When disabled, `linux.ransomware` is not added to new policies, is stripped from updated
    * ones, and is not shown in the UI.
-   * Requires `perOsPolicySettings`: the Linux toggle exists only in the per-OS policy form, so the
-   * feature is treated as disabled unless both flags are on (`isLinuxRansomwareProtectionEnabled`).
    * Release: 9.6
    */
   linuxRansomwareProtection: true,
 
   /**
    * Enables the AI Data Collection card in the per-OS Elastic Defend policy settings form and
-   * turns AI event enrichment on by default for new policies (requires `perOsPolicySettings`).
+   * turns AI event enrichment on by default for new policies.
    * Release: 9.6
    */
   endpointAiDataCollection: true,

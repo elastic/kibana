@@ -9,7 +9,7 @@
 import type { LicenseType } from '@kbn/licensing-types';
 import type { ESQLCallbacks } from '@kbn/esql-types';
 import type { ESQLCommand } from '@elastic/esql/types';
-import { EsqlQuery, isList, isSource, Walker, within } from '@elastic/esql';
+import { EsqlQuery, isList, within } from '@elastic/esql';
 import type { ESQLAstAllCommands } from '@elastic/esql/types';
 import { esqlCommandRegistry } from '../../commands/registry';
 import type { ICommandCallbacks } from '../../commands/registry/types';
@@ -20,12 +20,7 @@ import { QueryColumns } from '../../query_columns_service';
 import { retrievePolicies, retrieveSources } from './resources';
 import type { ReferenceMaps, ValidationOptions, ValidationResult } from './types';
 import { getInSubqueries, getSubqueriesToValidate, type InSubqueryReference } from './subqueries';
-import {
-  findNamedSubqueryForSource,
-  getNamedSubqueries,
-  getNamedSubqueriesAvailableTo,
-  type NamedSubquery,
-} from '../../commands/definitions/utils/named_subqueries';
+import { getNamedSubqueries } from '../../commands/definitions/utils/named_subqueries';
 import { getUnmappedFieldsStrategy } from '../../commands/definitions/utils/settings';
 import { isTimeseriesSourceCommand } from '../../commands/definitions/utils/timeseries_check';
 import { areNewUnmappedFieldsAllowed } from '../../query_columns_service/helpers';
@@ -59,63 +54,6 @@ function shouldValidateCallback<K extends keyof ESQLCallbacks>(
 ): boolean {
   return callbacks?.[name] !== undefined;
 }
-
-/** Returns the LETs the main query reads with FROM, directly or through other LETs. */
-const getUsedNamedSubqueries = (
-  rootCommands: ESQLCommand[],
-  namedSubqueries: NamedSubquery[]
-): Set<NamedSubquery> => {
-  const used = new Set<NamedSubquery>();
-  const pending: Array<{ commands: ESQLCommand[]; available: readonly NamedSubquery[] }> = [
-    { commands: rootCommands, available: namedSubqueries },
-  ];
-
-  for (let next = pending.pop(); next; next = pending.pop()) {
-    const { commands, available } = next;
-    const fromCommands = Walker.matchAll(commands, {
-      type: 'command',
-      name: 'from',
-    }) as ESQLCommand[];
-
-    for (const source of fromCommands.flatMap(({ args }) => args.filter(isSource))) {
-      const namedSubquery = findNamedSubqueryForSource(source, available);
-
-      if (namedSubquery && !used.has(namedSubquery)) {
-        used.add(namedSubquery);
-        // A LET body can only read the LETs declared before it.
-        pending.push({
-          commands: namedSubquery.query.commands,
-          available: getNamedSubqueriesAvailableTo(namedSubqueries, namedSubquery),
-        });
-      }
-    }
-  }
-
-  return used;
-};
-
-/**
- * True when the query reads a LET and uses METADATA, in the main query or in a LET it reads.
- * We can't know every METADATA column Elasticsearch adds in this case, so we let it do the check.
- */
-const readsNamedSubqueryWithMetadata = (
-  rootCommands: ESQLCommand[],
-  namedSubqueries: NamedSubquery[]
-): boolean => {
-  if (namedSubqueries.length === 0) {
-    return false;
-  }
-
-  const usedNamedSubqueries = [...getUsedNamedSubqueries(rootCommands, namedSubqueries)];
-
-  if (usedNamedSubqueries.length === 0) {
-    return false;
-  }
-
-  const commands = [...rootCommands, ...usedNamedSubqueries.flatMap(({ query }) => query.commands)];
-
-  return Walker.matchAll(commands, { type: 'option', name: 'metadata' }).length > 0;
-};
 
 /**
  * This function will perform an high level validation of the
@@ -151,18 +89,32 @@ async function validateAst(
   // The LET bindings of the header; empty when the query has none.
   const namedSubqueries = getNamedSubqueries(headerCommands);
 
-  // Only Elasticsearch can validate these queries semantically.
-  if (readsNamedSubqueryWithMetadata(rootCommands, namedSubqueries)) {
-    return { errors: parserErrors, warnings: [] };
-  }
+  // The main query and the body of every LET, which Elasticsearch analyzes like the main query,
+  // even when nothing reads the LET (it only warns). A LET body sees the SET commands and the LETs
+  // declared before it.
+  const pipelines = [
+    { commands: rootCommands, header: headerCommands },
+    ...namedSubqueries.map(({ command, query }) => ({
+      commands: query.commands,
+      header: headerCommands.slice(0, headerCommands.indexOf(command)),
+    })),
+  ];
 
+  // Look up indices and policies in every pipeline: in `LET a = (FROM logs); ROW x = 1 | WHERE x IN
+  // (FROM a)` only the body of `a` reads an index.
   const [sources, availablePolicies, joinIndices, timeSeriesSources, views, datasets, license] =
     await Promise.all([
       shouldValidateCallback(callbacks, 'getSources')
-        ? retrieveSources(rootCommands, callbacks)
+        ? retrieveSources(
+            pipelines.flatMap(({ commands }) => commands),
+            callbacks
+          )
         : new Set<string>(),
       shouldValidateCallback(callbacks, 'getPolicies')
-        ? retrievePolicies(rootCommands, callbacks)
+        ? retrievePolicies(
+            pipelines.flatMap(({ commands }) => commands),
+            callbacks
+          )
         : new Map(),
       shouldValidateCallback(callbacks, 'getJoinIndices')
         ? callbacks?.getJoinIndices?.()
@@ -177,9 +129,6 @@ async function validateAst(
   const hasMinimumLicenseRequired = license
     ? (minimumLicenseRequired: LicenseType) => license.hasAtLeast(minimumLicenseRequired)
     : undefined;
-
-  // An IN subquery can read the LET bindings of the header.
-  const letCommands = namedSubqueries.map(({ command }) => command);
 
   const isRootTimeseries = isTimeseriesSourceCommand(rootCommands);
 
@@ -212,8 +161,16 @@ async function validateAst(
    * The reason is that building the list of columns available in each command requires
    * the full command subsequence that precedes that command.
    */
-  const subqueries = getSubqueriesToValidate(rootCommands, headerCommands);
-  for (const subquery of subqueries) {
+  // Each subquery keeps the commands of its pipeline, which its command is validated against.
+  const subqueries = pipelines.flatMap(({ commands, header }) =>
+    getSubqueriesToValidate(commands, header).map((subquery) => ({
+      subquery,
+      pipelineCommands: commands,
+      pipelineHeader: header,
+    }))
+  );
+
+  for (const { subquery, pipelineCommands, pipelineHeader } of subqueries) {
     const currentCommand = subquery.commands[subquery.commands.length - 1];
 
     const subqueryForColumns =
@@ -249,7 +206,7 @@ async function validateAst(
     const commandMessages = validateCommand(
       currentCommand,
       references,
-      currentCommand.name === 'fork' ? subquery.commands : rootCommands,
+      currentCommand.name === 'fork' ? subquery.commands : pipelineCommands,
       isTimeseriesSourceCommand(subquery.commands),
       {
         ...callbacks,
@@ -273,10 +230,11 @@ async function validateAst(
     ) {
       // We need the columns the subquery returns, which nothing has computed yet.
       // Cheap anyway: its source columns were already cached earlier in this loop.
+      // The pipeline header keeps SET settings such as unmapped_fields and the LETs it can read.
       const rightColumns = await Promise.all(
         inSubqueries.map(({ query }) =>
           new QueryColumns(
-            { ...query, header: letCommands },
+            { ...query, header: pipelineHeader },
             queryString,
             callbacks,
             options

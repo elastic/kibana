@@ -8,7 +8,7 @@
  */
 
 /**
- * The fields of a caller alert that the Alert Analysis workflow reads, in its prompt and outside it.
+ * The fields of a caller alert that the Alert Triage classification workflow reads, in its prompt and outside it.
  * A Worker loads only these, so a field the workflow starts to read must be added here:
  * `alert_analysis_caller_fields.test.ts` fails until it is. `_id` and `_index` are not listed.
  */

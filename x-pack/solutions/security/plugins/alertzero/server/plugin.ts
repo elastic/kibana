@@ -18,6 +18,7 @@ import { chunk } from 'lodash';
 import type { Subscription } from 'rxjs';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
+import type { ActionCatalogClient } from '@kbn/proposals-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { AgentService } from '@kbn/fleet-plugin/server';
 import {
@@ -27,7 +28,7 @@ import {
   TEMPLATE_ID_ESCALATION,
   TEMPLATE_ID_INVESTIGATION,
 } from '@kbn/alertzero-common';
-import { TRIAGE_GROUPING_FLAG } from './alert_triage/constants';
+import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import { getSubscriptionAvailability } from '../common/availability';
 import {
   ALERTZERO_API_PRIVILEGE_READ,
@@ -66,8 +67,12 @@ import { createGetWorkerBlockingReasons } from './services/workers/worker_blocki
 import { ConversationProposalsService } from './services/conversation_proposals/conversation_proposals_service';
 import { WatchWorkflowsManagementClientImpl } from './services/watches/watch_workflows_management_client';
 import { ScanFailuresService } from './services/scan_failures/scan_failures_service';
-import { ActionsService } from './services/actions/actions_service';
-import type { HuntServices } from './services/watches/hunt';
+import { createHuntServices } from './services/watches/hunt';
+import {
+  WORKER_SERVER_DEFINITIONS,
+  createWorkerFeatureFlagValues,
+  type WorkerServerContext,
+} from './workers';
 import { listActionsTool } from './agent_builder_tools/list_actions_tool';
 import { isSpaceSupported } from './lib/is_space_supported';
 import { createAssertAlertZeroAccess } from './agent_builder_tools/assert_alertzero_access';
@@ -77,7 +82,7 @@ import { registerAttachments } from './agent_builder/attachments/register_attach
 import type { StoryProposal } from './services/investigation_summary/format_story';
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
-import { makeScopedResolveHostEnrollment } from './services/fleet/resolve_host_enrollment';
+import { makeReadDefaultIndex } from './step_types/read_default_index';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
 import {
@@ -91,15 +96,12 @@ import {
   registerStepDefinitions,
 } from './step_types';
 
-export class AlertZeroPlugin
-  implements
-    Plugin<
-      AlertZeroPluginSetup,
-      AlertZeroPluginStart,
-      AlertZeroSetupDependencies,
-      AlertZeroStartDependencies
-    >
-{
+export class AlertZeroPlugin implements Plugin<
+  AlertZeroPluginSetup,
+  AlertZeroPluginStart,
+  AlertZeroSetupDependencies,
+  AlertZeroStartDependencies
+> {
   private readonly logger: Logger;
   private readonly config: AlertZeroConfig;
   private readonly isServerless: boolean;
@@ -108,7 +110,6 @@ export class AlertZeroPlugin
   private readonly setServerlessTierAvailable = (available: boolean): void => {
     this.serverlessTierAvailable = available;
   };
-  private spaces?: AlertZeroStartDependencies['spaces'];
   private taskManager?: AlertZeroStartDependencies['taskManager'];
   private workflowsManagementApi?: WorkflowsServerPluginSetup['management'];
   /** Resolved during `start`; the report step awaits it for its owner-bound managed check. */
@@ -116,7 +117,7 @@ export class AlertZeroPlugin
 
   /** Created during `start`; routes resolve them lazily after managed-workflow initialization. */
   private watchesService?: WatchesService;
-  private actionsService?: ActionsService;
+  private actionsService?: ActionCatalogClient;
   private workersService?: WorkersService;
   private conversationProposalsService?: ConversationProposalsService;
   private proposals?: AlertZeroStartDependencies['proposals'];
@@ -128,11 +129,16 @@ export class AlertZeroPlugin
   >['attachments'];
   private searchInferenceEndpoints?: AlertZeroStartDependencies['searchInferenceEndpoints'];
   private inference?: AlertZeroStartDependencies['inference'];
-  private huntServices?: HuntServices;
+  private mitreDataClient?: MitreAttackDataClient;
   private fleetAgentService?: AgentService;
   private coreStart?: CoreStart;
-  private triageGroupingEnabled = true;
-  private triageGroupingFlagSubscription?: Subscription;
+  private readonly workerFeatureFlagValues = createWorkerFeatureFlagValues(
+    WORKER_SERVER_DEFINITIONS.flatMap(({ featureFlags = [] }) => featureFlags)
+  );
+  private workerFeatureFlagValuesSubscription?: Subscription;
+  /** Set at the end of `start`, which returns early when a required plugin or service accounts are missing. */
+  private startFinished = false;
+  private readonly workerContext: WorkerServerContext;
   private scanFailuresService?: ScanFailuresService;
   private threatIntelSupplyService?: ThreatIntelSupplyService;
 
@@ -145,10 +151,38 @@ export class AlertZeroPlugin
   /** Set in start from `xpack.security.serviceAccounts.enabled`. False until then. */
   private serviceAccountsEnabled = false;
 
+  /** The id of each space's advanced-settings saved object. */
+  private readonly kibanaVersion: string;
+
   constructor(context: PluginInitializerContext<AlertZeroConfig>) {
     this.logger = context.logger.get();
     this.config = context.config.get();
+    this.kibanaVersion = context.env.packageInfo.version;
     this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
+    this.workerContext = this.createWorkerServerContext();
+  }
+
+  private createWorkerServerContext(): WorkerServerContext {
+    return {
+      logger: this.logger.get('steps'),
+      getActionsService: () => this.requireActionsService(),
+      getConversations: () => this.requireAgentBuilderConversations(),
+      getProposalsPlugin: () => this.requireProposals(),
+      getInference: () => this.inference,
+      getSearchInferenceEndpoints: () => this.searchInferenceEndpoints,
+      getMitreDataClient: () => this.mitreDataClient,
+      getFleetAgentService: () => this.fleetAgentService,
+      getTaskManager: () => this.requireStarted(this.taskManager, 'Task Manager'),
+      getWorkflowsManagement: () => this.workflowsManagementApi,
+      getInternalEsClient: () => this.requireCoreStart().elasticsearch.client.asInternalUser,
+      isContextEngineEnabled: makeIsContextEngineEnabled(() => this.requireCoreStart()),
+      assertStarted: () => {
+        if (!this.startFinished) {
+          throw new Error('AlertZero has not finished starting');
+        }
+      },
+      getFeatureFlag: (flag) => this.workerFeatureFlagValues.get(flag),
+    };
   }
 
   private readonly registerThreatIntelSupplyWorkflowInstaller = (
@@ -252,30 +286,13 @@ export class AlertZeroPlugin
 
     registerAlertZeroInferenceFeatures(searchInferenceEndpoints, this.logger.get('inference'));
     // Steps register during setup but only run after start; deps resolve lazily.
-    const stepsLogger = this.logger.get('steps');
     registerStepDefinitions({
       workflowsExtensions,
-      getActionsService: () => this.requireActionsService(),
-      getConversations: () => this.requireAgentBuilderConversations(),
+      context: this.workerContext,
       resolveChatModel: (request) => this.resolveSummaryChatModel(request),
-      getProposals: (proposalIds, spaceId, request) =>
+      readProposals: (proposalIds, spaceId, request) =>
         this.readProposals(proposalIds, spaceId, request),
-      getHuntServices: () => this.requireHuntServices(),
-      getResolveHostEnrollment: makeScopedResolveHostEnrollment(
-        () => this.fleetAgentService,
-        stepsLogger
-      ),
-      isContextEngineEnabled: makeIsContextEngineEnabled(() => this.requireCoreStart()),
-      getInternalEsClient: () => this.requireCoreStart().elasticsearch.client.asInternalUser,
-      getTaskManager: () => this.requireStarted(this.taskManager, 'Task Manager'),
-      getWorkflowsManagement: () =>
-        this.requireStarted(this.workflowsManagementApi, 'Workflows management'),
-      grouping: {
-        getProposals: () => this.requireProposals(),
-        getWorkflowsManagement: () => this.workflowsManagementApi,
-        isGroupingEnabled: async () => this.triageGroupingEnabled,
-      },
-      logger: stepsLogger,
+      readDefaultIndex: makeReadDefaultIndex(() => this.requireCoreStart(), this.kibanaVersion),
     });
 
     features.registerKibanaFeature({
@@ -304,24 +321,28 @@ export class AlertZeroPlugin
 
     coreSetup.http.registerRouteHandlerContext<AlertZeroRequestHandlerContext, 'alertzero'>(
       'alertzero',
-      async (context, request) => ({
-        hasRequiredDependencies: Boolean(
-          agentBuilder && proposals && agenticInvestigations && this.serviceAccountsEnabled
-        ),
-        isSpaceSupported: await isSpaceSupported({
-          isServerless: this.isServerless,
-          spaces: this.spaces,
-          request,
-        }),
-        subscription: getSubscriptionAvailability({
-          isServerless: this.isServerless,
-          serverlessTierAvailable: this.serverlessTierAvailable,
-          license: this.isServerless ? undefined : (await context.licensing).license,
-        }),
-      })
+      async (context, request) => {
+        const [, { spaces }] = await coreSetup.getStartServices();
+        return {
+          hasRequiredDependencies: Boolean(
+            agentBuilder && proposals && agenticInvestigations && this.serviceAccountsEnabled
+          ),
+          isSpaceSupported: await isSpaceSupported({
+            isServerless: this.isServerless,
+            spaces,
+            request,
+          }),
+          subscription: getSubscriptionAvailability({
+            isServerless: this.isServerless,
+            serverlessTierAvailable: this.serverlessTierAvailable,
+            license: this.isServerless ? undefined : (await context.licensing).license,
+          }),
+        };
+      }
     );
     const router = coreSetup.http.createRouter<AlertZeroRequestHandlerContext>();
 
+    const huntServices = createHuntServices(this.workerContext);
     registerRoutes({
       router,
       logger: this.logger,
@@ -334,7 +355,10 @@ export class AlertZeroPlugin
       getActionsService: () => this.requireActionsService(),
       getAgentBuilderConversations: () => this.requireAgentBuilderConversations(),
       getAgentBuilderAttachments: () => this.requireAgentBuilderAttachments(),
-      getHuntServices: () => this.requireHuntServices(),
+      getHuntServices: () => {
+        this.workerContext.assertStarted();
+        return huntServices;
+      },
       getScanFailuresService: () => this.requireScanFailuresService(),
       getThreatIntelSupplyService: () => this.threatIntelSupplyService,
       isServerless: this.isServerless,
@@ -352,15 +376,11 @@ export class AlertZeroPlugin
   }
 
   start(core: CoreStart, plugins: AlertZeroStartDependencies): AlertZeroPluginStart {
-    this.spaces = plugins.spaces;
     this.taskManager = plugins.taskManager;
     this.coreStart = core;
-    // The kill switch for Alert Triage grouping. It stays on where no flag provider exists.
-    this.triageGroupingFlagSubscription = core.featureFlags
-      .getBooleanValue$(TRIAGE_GROUPING_FLAG, true)
-      .subscribe((enabled) => {
-        this.triageGroupingEnabled = enabled;
-      });
+    this.workerFeatureFlagValuesSubscription = this.workerFeatureFlagValues.followCoreFeatureFlags(
+      core.featureFlags
+    );
     this.fleetAgentService = plugins.fleet?.agentService;
     this.proposals = plugins.proposals;
     this.agentBuilderConversations = plugins.agentBuilder?.conversations;
@@ -414,13 +434,9 @@ export class AlertZeroPlugin
     );
 
     this.watchesService = new WatchesService();
-    this.actionsService = new ActionsService(
-      () =>
-        this.workflowsManagementApi
-          ? new WatchWorkflowsManagementClientImpl(this.workflowsManagementApi)
-          : undefined,
-      this.logger
-    );
+    // The catalog is shared with every solution that proposes actions. AlertZero lists only the
+    // managed installs (the default), never the space's own workflows.
+    this.actionsService = { list: proposals.listActions };
     this.threatIntelSupplyService =
       management != null
         ? new ThreatIntelSupplyService({
@@ -461,15 +477,8 @@ export class AlertZeroPlugin
 
     this.scanFailuresService = new ScanFailuresService(management, this.logger);
 
-    const mitreDataClient = plugins.mitreAttack?.getMitreDataClient?.();
-
-    this.huntServices = {
-      getProposalsService: () => this.requireProposals().getProposalsService(),
-      getProposalPrivileges: () => this.requireProposals().getProposalPrivileges(),
-      getInference: () => plugins.inference,
-      getSearchInferenceEndpoints: () => plugins.searchInferenceEndpoints,
-      mitreDataClient,
-    };
+    this.mitreDataClient = plugins.mitreAttack?.getMitreDataClient?.();
+    this.startFinished = true;
 
     return this.alertZeroStartContract();
   }
@@ -485,7 +494,7 @@ export class AlertZeroPlugin
     return this.requireStarted(this.watchesService, 'Watches service');
   }
 
-  private requireActionsService(): ActionsService {
+  private requireActionsService(): ActionCatalogClient {
     return this.requireStarted(this.actionsService, 'Actions service');
   }
 
@@ -567,10 +576,6 @@ export class AlertZeroPlugin
     }
   }
 
-  private requireHuntServices(): HuntServices {
-    return this.requireStarted(this.huntServices, 'Hunt services');
-  }
-
   private requireCoreStart(): CoreStart {
     return this.requireStarted(this.coreStart, 'CoreStart');
   }
@@ -580,10 +585,10 @@ export class AlertZeroPlugin
   }
 
   private getSpaceId(request: KibanaRequest): string {
-    return this.spaces?.spacesService.getSpaceId(request) ?? 'default';
+    return request.spaceId;
   }
 
   stop() {
-    this.triageGroupingFlagSubscription?.unsubscribe();
+    this.workerFeatureFlagValuesSubscription?.unsubscribe();
   }
 }

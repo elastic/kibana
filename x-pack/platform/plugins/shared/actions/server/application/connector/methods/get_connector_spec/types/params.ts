@@ -11,5 +11,7 @@ import type { ActionsConfigurationUtilities } from '../../../../../actions_confi
 export interface GetConnectorSpecParams {
   context: ActionsClientContext;
   id: string;
-  configurationUtilities: ActionsConfigurationUtilities;
+  specVersion?: string;
+  /** Defaults to the utilities held by the action type registry. */
+  configurationUtilities?: ActionsConfigurationUtilities;
 }

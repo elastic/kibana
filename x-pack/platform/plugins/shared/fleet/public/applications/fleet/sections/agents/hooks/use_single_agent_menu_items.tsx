@@ -19,6 +19,7 @@ import {
   isAgentEligibleForPrivilegeLevelChange,
   isAgentRequestDiagnosticsSupported,
   isAgentRestartSupported,
+  isAgentUpgradeBlockingRollback,
   isAgentUpgrading,
 } from '../../../../../../common/services';
 import {
@@ -107,7 +108,15 @@ export function useSingleAgentMenuItems({
     };
 
     if (agent.type === 'OPAMP') {
-      items.push(viewAgentJsonMenuItem);
+      items.push({
+        ...viewAgentJsonMenuItem,
+        name: (
+          <FormattedMessage
+            id="xpack.fleet.agentList.viewCollectorDetailsJsonText"
+            defaultMessage="View collector JSON"
+          />
+        ),
+      });
       if (hasFleetAllPrivileges && callbacks.onRemoveCollectorClick) {
         items.push({
           id: 'remove-collector',
@@ -273,7 +282,7 @@ export function useSingleAgentMenuItems({
                   icon: 'clockCounter',
                   disabled:
                     !agentHasValidRollback ||
-                    isAgentUpgrading(agent) ||
+                    isAgentUpgradeBlockingRollback(agent) ||
                     !licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK),
                   onClick: () => {
                     callbacks.onRollbackClick();

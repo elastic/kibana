@@ -11,20 +11,18 @@ import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kb
 import type { ESQLSourceResult, EsqlView } from '@kbn/esql-types';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
-import type { UiActionsSetup, UiActionsStart } from '@kbn/ui-actions-plugin/public';
+import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { FieldsMetadataPublicStart } from '@kbn/fields-metadata-plugin/public';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
 import type { KqlPluginStart } from '@kbn/kql/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import {
   registerESQLEditorAnalyticsEvents,
   type ESQLEditorTelemetryService,
+  type EsqlPluginStartBase,
 } from '@kbn/esql-editor';
-import { registerIndexEditorActions, registerIndexEditorAnalyticsEvents } from '@kbn/index-editor';
-import type { SharePluginStart } from '@kbn/share-plugin/public';
-import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
-import type { FileUploadPluginStart } from '@kbn/file-upload-plugin/public';
+import type { InferencePublicStart } from '@kbn/inference-plugin/public';
 import {
   ESQL_CONTROL_TRIGGER,
   UPDATE_ESQL_QUERY_TRIGGER,
@@ -34,21 +32,14 @@ import { setKibanaServices } from './kibana_services';
 import { EsqlVariablesService } from './variables_service';
 import { EnricherService } from './enricher_service';
 
-interface EsqlPluginSetupDependencies {
-  uiActions: UiActionsSetup;
-}
-
 interface EsqlPluginStartDependencies {
   uiActions: UiActionsStart;
   fieldsMetadata: FieldsMetadataPublicStart;
   licensing?: LicensingPluginStart;
   usageCollection?: UsageCollectionStart;
   cps?: CPSPluginStart;
-  // LOOKUP JOIN deps
-  share: SharePluginStart;
+  inference?: InferencePublicStart;
   data: DataPublicPluginStart;
-  fieldFormats: FieldFormatsStart;
-  fileUpload: FileUploadPluginStart;
   kql: KqlPluginStart;
 }
 
@@ -63,11 +54,10 @@ export interface EsqlPluginSetup {
   registerViewEnricher(enricher: (views: EsqlView[]) => Promise<EsqlView[]>): void;
 }
 
-export interface EsqlPluginStart {
+export interface EsqlPluginStart extends EsqlPluginStartBase {
   variablesService: EsqlVariablesService;
-  isServerless: boolean;
-  enrichSources: (sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>;
-  enrichViews: (views: EsqlView[]) => Promise<EsqlView[]>;
+  /** True when the optional inference plugin is available for NL / suggest-fix features. */
+  isInferenceAvailable: boolean;
   /**
    * Lazily resolves the ES|QL editor telemetry service.
    */
@@ -89,9 +79,8 @@ export class EsqlPlugin implements Plugin<EsqlPluginSetup, EsqlPluginStart> {
     );
   }
 
-  public setup(core: CoreSetup, { uiActions }: EsqlPluginSetupDependencies): EsqlPluginSetup {
+  public setup(core: CoreSetup): EsqlPluginSetup {
     registerESQLEditorAnalyticsEvents(core.analytics);
-    registerIndexEditorAnalyticsEvents(core.analytics);
 
     return {
       registerSourceEnricher: (enricher) => {
@@ -112,9 +101,7 @@ export class EsqlPlugin implements Plugin<EsqlPluginSetup, EsqlPluginStart> {
       usageCollection,
       cps,
       licensing,
-      fileUpload,
-      fieldFormats,
-      share,
+      inference,
       kql,
     }: EsqlPluginStartDependencies
   ): EsqlPluginStart {
@@ -127,35 +114,22 @@ export class EsqlPlugin implements Plugin<EsqlPluginSetup, EsqlPluginStart> {
       UPDATE_ESQL_QUERY_TRIGGER,
       ACTION_UPDATE_ESQL_QUERY,
       async () => {
-        const { UpdateESQLQueryAction } = await import(
-          './triggers/update_esql_query/update_esql_query_actions'
-        );
+        const { UpdateESQLQueryAction } =
+          await import('./triggers/update_esql_query/update_esql_query_actions');
         const appendESQLAction = new UpdateESQLQueryAction(data);
         return appendESQLAction;
       }
     );
 
     uiActions.addTriggerActionAsync(ESQL_CONTROL_TRIGGER, ACTION_CREATE_ESQL_CONTROL, async () => {
-      const { CreateESQLControlAction } = await import(
-        './triggers/esql_controls/esql_control_action'
-      );
+      const { CreateESQLControlAction } =
+        await import('./triggers/esql_controls/esql_control_action');
       const createESQLControlAction = new CreateESQLControlAction(
         core,
-        data.search.search,
+        data.search,
         data.query.timefilter.timefilter
       );
       return createESQLControlAction;
-    });
-
-    /** Async register the index editor UI actions */
-    registerIndexEditorActions({
-      data,
-      coreStart: core,
-      share,
-      uiActions,
-      fieldFormats,
-      fileUpload,
-      kql,
     });
 
     const variablesService = new EsqlVariablesService();
@@ -165,6 +139,7 @@ export class EsqlPlugin implements Plugin<EsqlPluginSetup, EsqlPluginStart> {
     const start = {
       isServerless,
       variablesService,
+      isInferenceAvailable: Boolean(inference),
       getLicense: async () => await licensing?.getLicense(),
       enrichSources: (sources: ESQLSourceResult[]) => this.sourceEnricherService.enrich(sources),
       enrichViews: (views: EsqlView[]) => this.viewEnricherService.enrich(views),

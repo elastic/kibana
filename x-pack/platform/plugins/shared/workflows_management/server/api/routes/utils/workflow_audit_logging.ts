@@ -49,6 +49,25 @@ export const WorkflowManagementAuditActions = {
   PAGE_ENABLED_CHANGE: 'workflow_page_enabled_change',
   PAGE_CREATE: 'workflow_page_create',
   PAGE_RETIRE: 'workflow_page_retire',
+  PAGE_VIEW: 'workflow_page_view',
+  PAGE_SUBMIT: 'workflow_page_submit',
+} as const;
+
+const PAGE_USER_AGENT_MAX_LENGTH = 512;
+
+/** What happened to one public page request. Every value but `served` and `submitted` fails. */
+export type WorkflowPageRequestOutcome =
+  | 'served'
+  | 'submitted'
+  | 'invalid_input'
+  | 'not_found'
+  | 'rate_limited'
+  | 'error';
+
+const PAGE_REQUEST_VERBS = {
+  view: 'opened',
+  load: 'loaded the form of',
+  submit: 'submitted',
 } as const;
 
 type WorkflowAuditEventType = 'access' | 'change' | 'creation' | 'deletion';
@@ -608,6 +627,52 @@ export class WorkflowManagementAuditLog implements WorkflowPageAuditLog {
       ...params,
       verb: 'retired',
       detail: `reason=${params.reason}`,
+    });
+  }
+
+  /**
+   * Logs one public page request, also a failed one. The visitor is anonymous, so the event
+   * carries the socket IP (added by the audit logger) and the user agent. Never the secret.
+   */
+  logPageRequest(
+    request: KibanaRequest,
+    params: {
+      /**
+       * `view` opens the page URL (audited only when it fails), `load` reads the form
+       * definition, `submit` posts it.
+       */
+      kind: 'view' | 'load' | 'submit';
+      /** The page the link id named. Unset until its secret matched. */
+      ref?: { workflowId: string; pageId: string };
+      spaceId: string;
+      outcome: WorkflowPageRequestOutcome;
+      /** Why the visitor got the 404. The visitor never sees it. */
+      reason?: string;
+      executionId?: string;
+      error?: unknown;
+    }
+  ): void {
+    const { kind, ref, spaceId, outcome, reason, executionId, error } = params;
+    const ids = ref ? `[workflowId=${ref.workflowId}] [pageId=${ref.pageId}] ` : '';
+    const failed = outcome !== 'served' && outcome !== 'submitted';
+    const executionPart = executionId ? ` [executionId=${executionId}]` : '';
+    const reasonPart = reason ? ` [reason=${reason}]` : '';
+    const event = createEvent(
+      kind === 'submit'
+        ? WorkflowManagementAuditActions.PAGE_SUBMIT
+        : WorkflowManagementAuditActions.PAGE_VIEW,
+      kind === 'submit' ? 'creation' : 'access',
+      `Anonymous visitor ${PAGE_REQUEST_VERBS[kind]} workflow page ${ids}[space=${spaceId}] [outcome=${outcome}]${reasonPart}${executionPart}`,
+      error
+    );
+    const userAgent = request.headers['user-agent'];
+    this.log(request, {
+      ...event,
+      event: { ...event.event, outcome: failed ? 'failure' : 'success' },
+      // The visitor controls this header, so keep the audit record bounded.
+      ...(typeof userAgent === 'string'
+        ? { user_agent: { original: userAgent.slice(0, PAGE_USER_AGENT_MAX_LENGTH) } }
+        : {}),
     });
   }
 
