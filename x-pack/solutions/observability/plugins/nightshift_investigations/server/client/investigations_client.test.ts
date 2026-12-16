@@ -2129,6 +2129,34 @@ describe('NightshiftInvestigationsClient.retry()', () => {
     await expect(makeClient().retry('inv-1')).rejects.toThrow(InvestigationNotRetryableError);
     expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['does not exist', () => withConversations(), {}, InvestigationNotFoundError],
+    [
+      'has no run recorded',
+      () => withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: [] })),
+      {},
+      InvestigationNotRetryableError,
+    ],
+    [
+      'cannot run because the infrastructure is unavailable',
+      () => withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-2'] })),
+      { isInfrastructureAvailable: jest.fn().mockResolvedValue(false) },
+      InvestigationUnavailableError,
+    ],
+    [
+      'cannot run because the service account is not set up',
+      () => withConversations(makeConversation({ id: 'inv-1', workflowExecutionIds: ['exec-2'] })),
+      { isServiceAccountExecutionEnabled: () => false },
+      InvestigationUnavailableError,
+    ],
+  ])('refuses an investigation that %s', async (_, arrange, overrides, errorType) => {
+    arrange();
+    withLatestRun(ExecutionStatus.FAILED);
+
+    await expect(makeClient(overrides).retry('inv-1')).rejects.toThrow(errorType);
+    expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
+  });
 });
 
 describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
