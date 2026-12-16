@@ -1193,6 +1193,17 @@ steps:
       const result = written(insertStepAfterName(source, STEP, 'step_17'));
       expect(linesOf(result).length - linesOf(source).length).toBe(4);
       expect(written(deleteStepByName(result, 'added'))).toBe(source);
+
+      const withFallback = written(
+        setStepFallback(source, 'step_17', 'name: recover\ntype: console\n')
+      );
+      const startOfStep = source.indexOf('  - name: step_17\n');
+      const endOfStep = source.indexOf('        step 17\n') + '        step 17\n'.length;
+      expect(withFallback.startsWith(source.slice(0, startOfStep))).toBe(true);
+      expect(withFallback.endsWith(source.slice(endOfStep))).toBe(true);
+      expect(parse(withFallback).steps[17]['on-failure']).toEqual({
+        fallback: [{ name: 'recover', type: 'console' }],
+      });
     });
   });
 });
