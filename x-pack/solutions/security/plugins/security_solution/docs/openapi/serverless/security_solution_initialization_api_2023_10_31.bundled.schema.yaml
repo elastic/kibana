@@ -138,6 +138,7 @@ components:
         - init-endpoint-protection
         - init-ai-prompts
         - init-detection-rule-monitoring
+        - init-security-dashboards
       type: string
     InitializationFlowsResult:
       description: Per-flow results. Only requested flows appear in the response, so
@@ -165,6 +166,10 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PackageInstallReadyResult'
             - $ref: '#/components/schemas/InitializationFlowErrorResult'
+        init-security-dashboards:
+          oneOf:
+            - $ref: '#/components/schemas/InstallSecurityDashboardsReadyResult'
+            - $ref: '#/components/schemas/InitializationFlowErrorResult'
         security-data-views:
           oneOf:
             - $ref: '#/components/schemas/SecurityDataViewsReadyResult'
@@ -178,6 +183,34 @@ components:
           type: string
       required:
         - status
+    InstallSecurityDashboardsReadyResult:
+      type: object
+      properties:
+        payload:
+          type: object
+          properties:
+            dashboard_ids:
+              description: Ids of the managed dashboards installed in the space.
+              items:
+                type: string
+              type: array
+            install_status:
+              description: Whether the managed dashboards were installed, or skipped because
+                the native Dashboards experience is disabled.
+              enum:
+                - installed
+                - skipped
+              type: string
+          required:
+            - install_status
+            - dashboard_ids
+        status:
+          enum:
+            - ready
+          type: string
+      required:
+        - status
+        - payload
     PackageInstallReadyResult:
       type: object
       properties:
