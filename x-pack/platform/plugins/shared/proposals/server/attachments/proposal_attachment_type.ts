@@ -67,7 +67,7 @@ const formatProposalForAgent = (proposal: ProposalWithMetadata): string => {
     // future date directly under a banner claiming it was behind us.
     expired ? 'EXPIRED: this proposal can no longer be decided.' : '',
     aborted
-      ? 'ABORTED: the workflow behind this proposal stopped before a decision; it can no longer be decided.'
+      ? 'ABORTED: this proposal was withdrawn or its workflow stopped before a decision; it can no longer be decided. `rationale` below gives the reason when there is one.'
       : '',
     describeOutcome(proposal, expired || aborted),
     'Proposal data (comment and actionInput describe this complete revision):',

@@ -112,7 +112,7 @@ steps:
     type: workflow.executeAsync
     if: "${{ consts.tuning_action_workflow_ids != empty }}"
     with:
-      workflow-id: system-security-abort-stale-proposals
+      workflow-id: system-security-rule-abort-stale-proposals
       run-as-mode: inherit
       inputs:
         action_workflow_ids: "${{ consts.tuning_action_workflow_ids }}"

@@ -219,7 +219,7 @@ The prototype rule workflows remain static global installs and are not advertise
 - `system-security-coverage-review` — launched per pending coverage gap by the coverage sweep, each run holding its own approval gate
 - `system-security-rule-creation` — launched by a coverage review when nothing covers the gap
 - `system-security-rule-preview` — called by both of the above
-- `system-security-abort-stale-proposals` — started by both sweeps (`workflow.executeAsync`) with the actions each owns; aborts pending proposals whose rule changed since, which also cancels the gate their review waits on, and says why in the investigation
+- `system-security-rule-abort-stale-proposals` — started by both sweeps (`workflow.executeAsync`) with the actions each owns; aborts pending proposals whose rule changed since, which also cancels the gate their review waits on, and says why in the investigation
 
 ### Managed definition `version` vs product “v1”
 

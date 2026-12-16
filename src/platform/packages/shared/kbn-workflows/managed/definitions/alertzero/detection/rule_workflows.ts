@@ -21,7 +21,8 @@ export const ALERTZERO_RULE_PREVIEW_WORKFLOW_ID = 'system-security-rule-preview'
 export const ALERTZERO_RULE_TUNING_WORKER_WORKFLOW_ID = 'system-security-rule-tuning-worker';
 export const ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID = 'system-security-rule-tuning-review';
 export const ALERTZERO_RULE_CREATION_WORKFLOW_ID = 'system-security-rule-creation';
-export const ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW_ID = 'system-security-abort-stale-proposals';
+export const ALERTZERO_ABORT_STALE_PROPOSALS_WORKFLOW_ID =
+  'system-security-rule-abort-stale-proposals';
 
 export const ALERTZERO_COVERAGE_REVIEW_WORKFLOW = {
   billable: true,

@@ -211,7 +211,7 @@ describe('proposalAttachmentType', () => {
       const { value } = (await represent(type)) as { value: string };
 
       expect(value).toContain(
-        'ABORTED: the workflow behind this proposal stopped before a decision; it can no longer be decided.'
+        'ABORTED: this proposal was withdrawn or its workflow stopped before a decision; it can no longer be decided. `rationale` below gives the reason when there is one.'
       );
       expect(value).not.toContain('EXPIRED');
       expect(value).not.toContain('Decision: aborted');
