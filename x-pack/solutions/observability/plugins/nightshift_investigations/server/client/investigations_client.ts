@@ -1071,6 +1071,11 @@ export class NightshiftInvestigationsClient {
    * investigation that is closed or whose latest run did not fail, so a retry never doubles a run
    * that is working. A follow-up adds a round to an investigation that was already paid for, so it
    * is not charged to the daily limits.
+   *
+   * The refusal is a check, not a claim: two retries that arrive together can both pass it, because
+   * recording a run on the conversation has no compare-and-set. This is accepted. The workflow's
+   * per-investigation `queue` concurrency runs the second after the first, so they never overlap
+   * and the cost is one extra round.
    */
   async retry(investigationId: string): Promise<{ investigation_id: string }> {
     if (!(await this.checkInfrastructureAvailability())) {
