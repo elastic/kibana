@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { isBoom } from '@hapi/boom';
 import type { SavedObjectError } from '@kbn/core-saved-objects-common';
 import type { Logger } from '@kbn/logging';
 
@@ -27,22 +26,17 @@ export function createPolicyLookupItemError(
   return new FleetErrorWithStatusCode(error.message, responseStatusCode, error);
 }
 
-export function preservePolicyLookupError(
+export function rethrowPolicyLookupError(
   kind: 'agent' | 'package',
-  id: string,
+  lookupContext: string,
   error: Error,
   logger: Logger
-): Error {
-  const statusCode = isESClientError(error)
-    ? error.meta.statusCode
-    : isBoom(error)
-      ? error.output.statusCode
-      : undefined;
-
-  // A backend authentication failure must not trigger a Kibana client logout.
-  if (statusCode === 401) {
-    logger.error(`Failed to retrieve ${kind} policy [${id}]: ${error.message}`);
-    return new FleetErrorWithStatusCode(`Failed to retrieve ${kind} policy`, 500, error);
+): never {
+  // Saved Objects decorates Elasticsearch response errors in place, preserving their type.
+  if (isESClientError(error) && error.meta.statusCode === 401) {
+    // Returning a backend 401 would log the user out of Kibana.
+    logger.error(`Failed to retrieve ${kind} policy [${lookupContext}]: ${error.message}`);
+    throw new FleetErrorWithStatusCode(`Failed to retrieve ${kind} policy`, 500, error);
   }
-  return error;
+  throw error;
 }

@@ -6,6 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
+import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
 
@@ -49,10 +50,23 @@ const policies = [
 ];
 
 const decorateErrors = [
+  [403, SavedObjectsErrorHelpers.decorateForbiddenError],
   [429, SavedObjectsErrorHelpers.decorateTooManyRequestsError],
   [500, SavedObjectsErrorHelpers.decorateGeneralError],
   [503, SavedObjectsErrorHelpers.decorateEsUnavailableError],
 ] as const;
+
+const backendUnauthorizedErrors = [
+  ['Elasticsearch', (error: Error) => error],
+  ['Saved Objects-decorated Elasticsearch', SavedObjectsErrorHelpers.decorateNotAuthorizedError],
+] as const;
+
+function createBackendUnauthorizedError() {
+  return new errors.ResponseError({
+    statusCode: 401,
+    body: { error: { type: 'security_exception', reason: internalMessage } },
+  } as ConstructorParameters<typeof errors.ResponseError>[0]);
+}
 
 async function expectErrorResponse(lookup: Promise<unknown>, statusCode: number, message: string) {
   const response = httpServerMock.createResponseFactory();
@@ -132,6 +146,29 @@ describe.each(policies)(
         await expect(lookup(soClient)).rejects.toBe(error);
         await expectErrorResponse(lookup(soClient), 502, error.message);
       });
+
+      it.each(backendUnauthorizedErrors)(
+        'converts a rejected %s HTTP 401 and keeps its stack and details',
+        async (_source, decorate) => {
+          const error = decorate(createBackendUnauthorizedError());
+          soClient.bulkGet.mockRejectedValue(error);
+
+          await expect(lookup(soClient)).rejects.toMatchObject({ statusCode: 500, meta: error });
+          expect(error.stack).toContain('ORIGINAL STACK TRACE');
+          expect(appContextService.getLogger().error).toHaveBeenCalledWith(
+            expect.stringContaining(`[${policyId}]: ${error.message}`)
+          );
+          await expectErrorResponse(lookup(soClient), 500, `Failed to retrieve ${kind} policy`);
+        }
+      );
+
+      it('preserves a Kibana authentication error', async () => {
+        const error = Boom.unauthorized('Kibana session expired');
+        soClient.bulkGet.mockRejectedValue(error);
+
+        await expect(lookup(soClient)).rejects.toBe(error);
+        await expectErrorResponse(lookup(soClient), 401, error.message);
+      });
     });
 
     it('logs the backend detail and preserves it as metadata for a failed item', async () => {
@@ -145,15 +182,6 @@ describe.each(policies)(
       expect(logError).toHaveBeenCalledWith(
         expect.stringContaining(`[${policyId}]: 503 ${internalMessage}`)
       );
-    });
-
-    it('avoids returning backend HTTP 401 to the single-lookup client', async () => {
-      const error = new errors.ResponseError({
-        statusCode: 401,
-      } as ConstructorParameters<typeof errors.ResponseError>[0]);
-      soClient.bulkGet.mockRejectedValue(error);
-
-      await expectErrorResponse(get(soClient), 500, `Failed to retrieve ${kind} policy`);
     });
 
     it('keeps the Saved Objects not-found error for single lookups', async () => {
@@ -181,7 +209,7 @@ describe('policy lookup enrichment errors', () => {
     appContextService.stop();
   });
 
-  it('preserves HTTP 503 while loading package policies for an agent policy', async () => {
+  it.each([401, 503])('handles backend HTTP %i while enriching an agent policy', async (status) => {
     const soClient = createSavedObjectClientMock();
     soClient.bulkGet.mockResolvedValue({
       saved_objects: [
@@ -193,12 +221,16 @@ describe('policy lookup enrichment errors', () => {
         },
       ],
     });
-    const error = SavedObjectsErrorHelpers.decorateEsUnavailableError(new Error(internalMessage));
+    const error =
+      status === 401
+        ? SavedObjectsErrorHelpers.decorateNotAuthorizedError(createBackendUnauthorizedError())
+        : SavedObjectsErrorHelpers.decorateEsUnavailableError(new Error(internalMessage));
     soClient.find.mockRejectedValue(error);
+
     await expectErrorResponse(
       agentPolicyService.get(soClient, policyId),
-      503,
-      error.output.payload.message
+      status === 401 ? 500 : status,
+      status === 401 ? 'Failed to retrieve package policy' : error.output.payload.message
     );
   });
 
@@ -235,27 +267,64 @@ describe('policy lookup enrichment errors', () => {
     }
   );
 
-  it('preserves HTTP 429 while loading the installation for a package policy', async () => {
-    const soClient = createSavedObjectClientMock();
-    soClient.bulkGet.mockResolvedValue({
-      saved_objects: [
-        {
-          id: policyId,
-          type: LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
-          attributes: { package: { name: 'test-package', version: '1.0.0' } },
-          references: [],
-        },
-      ],
-    });
-    const error = SavedObjectsErrorHelpers.decorateTooManyRequestsError(new Error(internalMessage));
-    soClient.get.mockRejectedValue(error);
+  describe('package installation lookup', () => {
+    let soClient: MockSavedObjectsClient;
 
-    await expect(packagePolicyService.get(soClient, policyId)).rejects.toBe(error);
-    expect(error.stack).toContain('Failed to get package [test-package]');
-    await expectErrorResponse(
-      packagePolicyService.get(soClient, policyId),
-      429,
-      error.output.payload.message
+    beforeEach(() => {
+      soClient = createSavedObjectClientMock();
+      soClient.bulkGet.mockResolvedValue({
+        saved_objects: [
+          {
+            id: policyId,
+            type: LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+            attributes: { package: { name: 'test-package', version: '1.0.0' } },
+            references: [],
+          },
+        ],
+      });
+    });
+
+    it.each(backendUnauthorizedErrors)(
+      'converts a rejected %s HTTP 401 and retains the installation stack',
+      async (_source, decorate) => {
+        const error = decorate(createBackendUnauthorizedError());
+        soClient.get.mockRejectedValue(error);
+
+        await expect(packagePolicyService.get(soClient, policyId)).rejects.toMatchObject({
+          statusCode: 500,
+          meta: error,
+        });
+        expect(error.stack).toContain('Failed to get package [test-package]');
+        await expectErrorResponse(
+          packagePolicyService.get(soClient, policyId),
+          500,
+          'Failed to retrieve package policy'
+        );
+      }
     );
+
+    it.each(decorateErrors)(
+      'preserves a Saved Objects rejection with HTTP %i and its stack',
+      async (statusCode, decorate) => {
+        const error = decorate(new Error(internalMessage));
+        soClient.get.mockRejectedValue(error);
+
+        await expect(packagePolicyService.get(soClient, policyId)).rejects.toBe(error);
+        expect(error.stack).toContain('Failed to get package [test-package]');
+        await expectErrorResponse(
+          packagePolicyService.get(soClient, policyId),
+          statusCode,
+          error.output.payload.message
+        );
+      }
+    );
+
+    it('preserves a Kibana authentication error', async () => {
+      const error = Boom.unauthorized('Kibana session expired');
+      soClient.get.mockRejectedValue(error);
+
+      await expect(packagePolicyService.get(soClient, policyId)).rejects.toBe(error);
+      await expectErrorResponse(packagePolicyService.get(soClient, policyId), 401, error.message);
+    });
   });
 });

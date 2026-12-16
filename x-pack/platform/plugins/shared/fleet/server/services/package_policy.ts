@@ -186,7 +186,7 @@ import {
   type MetaVariable,
 } from './epm/agent/agent';
 import { escapeSearchQueryPhrase, normalizeKuery } from './saved_object';
-import { createPolicyLookupItemError, preservePolicyLookupError } from './policy_lookup_error';
+import { createPolicyLookupItemError, rethrowPolicyLookupError } from './policy_lookup_error';
 import { appContextService, cloudConnectorService } from '.';
 import { removeOldAssets } from './epm/packages/cleanup';
 import type { PackageUpdateEvent, UpdateEventType } from './upgrade_sender';
@@ -1496,7 +1496,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         );
       }
 
-      throw preservePolicyLookupError('package', id, err, logger);
+      throw err;
     });
 
     if (!packagePolicy) {
@@ -1511,7 +1511,8 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           catchAndSetErrorStackTrace.withMessage(
             `Failed to get package [${packagePolicy.package.name}]`
           )
-        );
+        )
+        .catch((error) => rethrowPolicyLookupError('package', id, error, logger));
 
       // If possible, return the experimental features map for the package policy's `package` field
       if (installation && installation.attributes?.experimental_data_stream_features) {
@@ -1553,6 +1554,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         catchAndSetErrorStackTrace.withMessage(
           `Error encountered while attempting to get all package policies for agent policy [${agentPolicyId}]`
         )
+      )
+      .catch((error) =>
+        rethrowPolicyLookupError('package', `agent policy ${agentPolicyId}`, error, logger)
       );
 
     if (!packagePolicySO) {
@@ -1705,7 +1709,8 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           namespaces: isSpacesEnabled ? options.spaceIds : undefined,
         }))
       )
-      .catch(catchAndSetErrorStackTrace.withMessage('bulkGet of package policies failed'));
+      .catch(catchAndSetErrorStackTrace.withMessage('bulkGet of package policies failed'))
+      .catch((error) => rethrowPolicyLookupError('package', ids.join(', '), error, logger));
 
     const packagePolicies = packagePolicySO.saved_objects
       .map((so): PartialPackagePolicy | null => {

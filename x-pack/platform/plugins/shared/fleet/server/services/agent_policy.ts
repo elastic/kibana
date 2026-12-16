@@ -146,7 +146,7 @@ import type { CloudConnectorSOAttributes } from '../types/so_attributes';
 import { appContextService } from '.';
 
 import { mapAgentPolicySavedObjectToAgentPolicy } from './agent_policies/utils';
-import { createPolicyLookupItemError, preservePolicyLookupError } from './policy_lookup_error';
+import { createPolicyLookupItemError, rethrowPolicyLookupError } from './policy_lookup_error';
 
 import {
   elasticAgentManagedManifest,
@@ -828,7 +828,7 @@ class AgentPolicyService {
         );
       }
 
-      throw preservePolicyLookupError('agent', id, err, logger);
+      throw err;
     });
 
     return agentPolicy;
@@ -894,7 +894,10 @@ class AgentPolicyService {
 
     const bulkGetResponse = await soClient
       .bulkGet<AgentPolicySOAttributes>(objects)
-      .catch(catchAndSetErrorStackTrace.withMessage(`Failed to get agent policy by IDs`));
+      .catch(catchAndSetErrorStackTrace.withMessage(`Failed to get agent policy by IDs`))
+      .catch((error) =>
+        rethrowPolicyLookupError('agent', objects.map(({ id }) => id).join(', '), error, logger)
+      );
 
     const agentPolicies = await pMap(
       bulkGetResponse.saved_objects,
