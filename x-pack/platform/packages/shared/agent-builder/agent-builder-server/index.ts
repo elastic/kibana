@@ -258,7 +258,6 @@ export type {
 } from './agent_connectors';
 export type {
   ConnectorSpecDetailInfo,
-  GetSpecDetailOptions,
   ConnectorSpecInfo,
   ConnectorSpecProvider,
   ConnectorSpecSummaryProvider,

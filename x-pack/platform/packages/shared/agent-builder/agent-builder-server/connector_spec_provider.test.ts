@@ -99,45 +99,6 @@ describe('connector spec provider', () => {
     });
   });
 
-  it('forwards the pinned specVersion and prefers the version fields over the summary', async () => {
-    actionsClient.getConnectorSpec.mockResolvedValueOnce({
-      metadata: {
-        displayName: 'Catalog only v1.0',
-        description: 'Older version',
-        isTechnicalPreview: true,
-      },
-      authTypeIds: ['none'],
-      isEarsExperimental: false,
-      actions: [{ name: 'oldThing', isTool: true, scope: 'read', inputSchema: {} }],
-    });
-
-    const detail = await provider.getSpecDetail(CATALOG_CONNECTOR_TYPE_ID, {
-      specVersion: '1.0',
-    });
-
-    expect(actionsClient.getConnectorSpec).toHaveBeenCalledWith({
-      id: CATALOG_CONNECTOR_TYPE_ID,
-      specVersion: '1.0',
-    });
-    expect(detail).toEqual({
-      id: CATALOG_CONNECTOR_TYPE_ID,
-      displayName: 'Catalog only v1.0',
-      description: 'Older version',
-      isTechnicalPreview: true,
-      isEarsExperimental: false,
-      authTypeIds: ['none'],
-      actions: [{ name: 'oldThing', isTool: true, scope: 'read', inputSchema: {} }],
-    });
-  });
-
-  it('treats an empty specVersion as unpinned', async () => {
-    await provider.getSpecDetail(CATALOG_CONNECTOR_TYPE_ID, { specVersion: '' });
-
-    expect(actionsClient.getConnectorSpec).toHaveBeenCalledWith({
-      id: CATALOG_CONNECTOR_TYPE_ID,
-    });
-  });
-
   it('lists the registry once per provider, however many lookups follow', () => {
     const listTypes = jest.fn(actionsStart.listTypes);
     const countingProvider = createConnectorSpecProvider({ actionsStart: { listTypes } });

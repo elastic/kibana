@@ -100,19 +100,6 @@ const formatContext = {
 
 describe('connector attachment type', () => {
   const soClient = { get: jest.fn() };
-  /** Makes the saved connector carry the given attributes, such as a pinned `specVersion`. */
-  const givenConnector = (attributes: Record<string, unknown>) =>
-    soClient.get.mockResolvedValue({
-      id: 'connector-123',
-      type: 'action',
-      attributes: {
-        name: 'My Github Connector',
-        actionTypeId: '.github',
-        config: {},
-        ...attributes,
-      },
-      references: [],
-    });
   const getActionsClientWithRequestMock = jest.fn(async () => ({
     getConnectorSpec: mockGetConnectorSpec,
   }));
@@ -131,7 +118,6 @@ describe('connector attachment type', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     givenNoSpec();
-    givenConnector({});
   });
 
   describe('validate', () => {
@@ -182,95 +168,6 @@ describe('connector attachment type', () => {
       await formatted.getRepresentation!();
 
       expect(getActionsClientWithRequestMock).not.toHaveBeenCalled();
-    });
-
-    it('reads the live pinned spec version of the connector', async () => {
-      givenSpec({
-        id: '.catalog-only',
-        displayName: 'Catalog only',
-        description: 'Not in the in-tree package',
-        actions: [{ name: 'listThingsV1', isTool: true, description: 'List things (1.0)' }],
-      });
-      givenConnector({ actionTypeId: '.catalog-only', specVersion: '1.0' });
-
-      const formatted = (await connectorType.format(
-        createAttachment({ ...validData, connector_type: '.catalog-only' }),
-        formatContext
-      )) as AgentFormattedAttachment;
-      const representation = (await formatted.getRepresentation!()) as { value: string };
-
-      expect(soClient.get).toHaveBeenCalledWith('action', 'connector-123');
-      expect(mockGetConnectorSpec).toHaveBeenCalledWith({
-        id: '.catalog-only',
-        specVersion: '1.0',
-      });
-      expect(representation.value).toContain('listThingsV1: List things (1.0)');
-    });
-
-    it('reads the default spec when the connector is not pinned', async () => {
-      givenSpec({
-        id: '.catalog-only',
-        displayName: 'Catalog only',
-        description: 'Not in the in-tree package',
-        actions: [{ name: 'listThings', isTool: true }],
-      });
-      givenConnector({ actionTypeId: '.catalog-only' });
-
-      const formatted = (await connectorType.format(
-        createAttachment({ ...validData, connector_type: '.catalog-only' }),
-        formatContext
-      )) as AgentFormattedAttachment;
-      await formatted.getRepresentation!();
-
-      expect(mockGetConnectorSpec).toHaveBeenCalledWith({ id: '.catalog-only' });
-    });
-
-    it('reads the default spec when the live connector cannot be read', async () => {
-      givenSpec({
-        id: '.catalog-only',
-        displayName: 'Catalog only',
-        description: 'Not in the in-tree package',
-        actions: [{ name: 'listThings', isTool: true, description: 'List things' }],
-      });
-      soClient.get.mockRejectedValue(new Error('Saved object not found'));
-
-      const formatted = (await connectorType.format(
-        createAttachment({ ...validData, connector_type: '.catalog-only' }),
-        formatContext
-      )) as AgentFormattedAttachment;
-      const representation = (await formatted.getRepresentation!()) as { value: string };
-
-      expect(mockGetConnectorSpec).toHaveBeenCalledTimes(1);
-      expect(mockGetConnectorSpec).toHaveBeenCalledWith({ id: '.catalog-only' });
-      expect(representation.value).toContain('listThings: List things');
-    });
-
-    it('keeps the connector metadata without listing sub-actions when the pinned version cannot be resolved', async () => {
-      givenSpec({
-        id: '.catalog-only',
-        displayName: 'Catalog only',
-        description: 'Not in the in-tree package',
-        skill: 'List things first.',
-        actions: [{ name: 'listThings', isTool: true, description: 'List things' }],
-      });
-      mockGetConnectorSpec.mockRejectedValue(new Error('Unknown spec_version'));
-      givenConnector({ actionTypeId: '.catalog-only', specVersion: '9.9' });
-
-      const formatted = (await connectorType.format(
-        createAttachment({ ...validData, connector_type: '.catalog-only' }),
-        formatContext
-      )) as AgentFormattedAttachment;
-      const representation = (await formatted.getRepresentation!()) as { value: string };
-
-      expect(mockGetConnectorSpec).toHaveBeenCalledTimes(1);
-      expect(mockGetConnectorSpec).toHaveBeenCalledWith({
-        id: '.catalog-only',
-        specVersion: '9.9',
-      });
-      expect(representation.value).toContain('Description: Not in the in-tree package');
-      expect(representation.value).toContain('Connector ID: connector-123');
-      expect(representation.value).not.toContain('listThings');
-      expect(representation.value).not.toContain('List things first.');
     });
 
     it('reads a connector type that only exists in the actions plugin', async () => {
@@ -654,17 +551,6 @@ describe('connector attachment type', () => {
 
       expect(soClient.get).toHaveBeenCalledWith('action', 'connector-123');
       expect(result).toEqual(validData);
-    });
-  });
-
-  describe('resolve with a pinned spec version', () => {
-    it('does not put the connector specVersion on the attachment data', async () => {
-      givenConnector({ specVersion: '1.0' });
-
-      const result = await connectorType.resolve!('connector-123', formatContext as never);
-
-      expect(result).toEqual(validData);
-      expect(result).not.toHaveProperty('spec_version');
     });
   });
 

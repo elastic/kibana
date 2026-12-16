@@ -6,12 +6,7 @@
  */
 
 import type { Connector } from '@kbn/actions-plugin/server';
-import type { Logger } from '@kbn/logging';
-import type {
-  ConnectorSpecDetailInfo,
-  ConnectorSpecInfo,
-  ConnectorSpecProvider,
-} from '@kbn/agent-builder-server';
+import type { ConnectorSpecSummaryProvider } from '@kbn/agent-builder-server';
 import { filterSpecActionsBySelection } from '@kbn/agent-builder-server';
 import type { SelectedActions } from '@kbn/connector-specs';
 import type { ConnectorItem, ConnectorSubAction, OAuthStatus } from '../../common/http_api/tools';
@@ -37,9 +32,11 @@ export const getSSEResponseHeaders = (): Record<string, string> => ({
 });
 
 export const getConnectorSubActions = (
-  spec: Pick<ConnectorSpecInfo, 'actions'> | undefined,
+  specProvider: ConnectorSpecSummaryProvider,
+  actionTypeId: string,
   selectedActions?: SelectedActions
 ): ConnectorSubAction[] => {
+  const spec = specProvider.getSpec(actionTypeId);
   if (!spec) return [];
 
   return filterSpecActionsBySelection(spec.actions, selectedActions).map(
@@ -47,52 +44,15 @@ export const getConnectorSubActions = (
   );
 };
 
-/**
- * Reads the spec for a connector type. A connector pinned to a spec version resolves that
- * version's detail; otherwise the default summary is used.
- */
-export const resolveConnectorSpec = async (
-  specProvider: ConnectorSpecProvider,
-  actionTypeId: string,
-  specVersion?: string
-): Promise<ConnectorSpecInfo | ConnectorSpecDetailInfo | undefined> =>
-  specVersion
-    ? specProvider.getSpecDetail(actionTypeId, { specVersion })
-    : specProvider.getSpec(actionTypeId);
-
-/**
- * Like `resolveConnectorSpec`, but a pinned version that cannot be resolved does not fail
- * the caller. It lists no sub-actions, so another version's actions are never advertised,
- * and keeps the default summary's metadata, so flags such as `isEarsExperimental` still apply.
- */
-export const resolveConnectorSpecOrMetadata = async (
-  specProvider: ConnectorSpecProvider,
-  actionTypeId: string,
-  specVersion: string | undefined,
-  logger: Logger
-): Promise<ConnectorSpecInfo | ConnectorSpecDetailInfo | undefined> => {
-  try {
-    return await resolveConnectorSpec(specProvider, actionTypeId, specVersion);
-  } catch (error) {
-    logger.warn(
-      `Failed to resolve spec '${specVersion}' for connector type '${actionTypeId}': ${
-        (error as Error).message
-      }`
-    );
-    const summary = specProvider.getSpec(actionTypeId);
-    return summary ? { ...summary, actions: [] } : undefined;
-  }
-};
-
 export const toConnectorItem = (
   connector: Connector,
   options: {
-    spec?: ConnectorSpecInfo | ConnectorSpecDetailInfo;
+    specProvider: ConnectorSpecSummaryProvider;
     oauthStatus?: OAuthStatus;
   }
 ): ConnectorItem => {
   const selectedActions = connector.config?.selectedActions as SelectedActions;
-  const { spec } = options;
+  const spec = options.specProvider.getSpec(connector.actionTypeId);
   return {
     id: connector.id,
     name: connector.name,
@@ -105,7 +65,11 @@ export const toConnectorItem = (
     config: connector.config,
     authMode: connector.authMode,
     oauthStatus: options.oauthStatus,
-    subActions: getConnectorSubActions(spec, selectedActions),
+    subActions: getConnectorSubActions(
+      options.specProvider,
+      connector.actionTypeId,
+      selectedActions
+    ),
     ...(spec
       ? {
           isEarsExperimental: spec.isEarsExperimental,

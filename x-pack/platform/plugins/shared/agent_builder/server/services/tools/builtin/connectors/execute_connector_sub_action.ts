@@ -157,12 +157,10 @@ export const createExecuteConnectorSubActionTool = ({
     // Resolve the connector type from the connector ID
     let connectorType: string;
     let selectedActions: SelectedActions;
-    let specVersion: string | undefined;
     try {
       const connector = await actionsClient.get({ id: connectorId });
       connectorType = connector.actionTypeId;
       selectedActions = connector.config?.selectedActions as SelectedActions;
-      specVersion = connector.specVersion;
     } catch (error) {
       return {
         results: [
@@ -174,24 +172,8 @@ export const createExecuteConnectorSubActionTool = ({
       };
     }
 
-    // Validate that we have a known connector spec. A connector pinned to a spec version is
-    // checked against that version's actions; otherwise the default summary is used.
-    const specProvider = createConnectorSpecProvider({ actionsStart: actions, actionsClient });
-    let spec;
-    try {
-      spec = specVersion
-        ? await specProvider.getSpecDetail(connectorType, { specVersion })
-        : specProvider.getSpec(connectorType);
-    } catch (error) {
-      return {
-        results: [
-          createErrorResult({
-            message: `Failed to resolve spec version '${specVersion}' for connector '${connectorId}': ${(error as Error).message}`,
-            metadata: { connectorId, connectorType, subAction },
-          }),
-        ],
-      };
-    }
+    // Validate that we have a known connector spec
+    const spec = createConnectorSpecProvider({ actionsStart: actions }).getSpec(connectorType);
     if (!spec) {
       return {
         results: [

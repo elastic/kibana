@@ -46,17 +46,9 @@ export interface ConnectorSpecSummaryProvider {
   listSpecs(): ConnectorSpecInfo[];
 }
 
-export interface GetSpecDetailOptions {
-  /** Spec version a connector is pinned to; the latest default is used when omitted. */
-  specVersion?: string;
-}
-
 export interface ConnectorSpecProvider extends ConnectorSpecSummaryProvider {
   /** Summary plus skill text and per-action input schemas, or undefined when there is no spec. */
-  getSpecDetail(
-    connectorTypeId: string,
-    options?: GetSpecDetailOptions
-  ): Promise<ConnectorSpecDetailInfo | undefined>;
+  getSpecDetail(connectorTypeId: string): Promise<ConnectorSpecDetailInfo | undefined>;
 }
 
 /** The slice of the actions plugin start contract that serves summaries without a request. */
@@ -66,17 +58,9 @@ export interface SpecActionsStart {
 
 /** The slice of `ActionsClient` that serves each action's input schema and the skill text. */
 export interface SpecActionsClient {
-  getConnectorSpec(options: { id: string; specVersion?: string }): Promise<{
-    metadata?: {
-      displayName?: string;
-      description?: string;
-      isTechnicalPreview?: boolean;
-    };
-    authTypeIds?: string[];
-    isEarsExperimental?: boolean;
-    skill?: string;
-    actions: ConnectorSpecActionDetail[];
-  }>;
+  getConnectorSpec(options: {
+    id: string;
+  }): Promise<{ skill?: string; actions: ConnectorSpecActionDetail[] }>;
 }
 
 /** Summary provider backed by the actions plugin; needs no request, so crawls can use it. */
@@ -109,25 +93,21 @@ export const createActionsConnectorSpecProvider = ({
   const summaryProvider = createActionsStartConnectorSpecSummaryProvider(actionsStart);
   return {
     ...summaryProvider,
-    getSpecDetail: async (connectorTypeId, options) => {
+    getSpecDetail: async (connectorTypeId) => {
       const summary = summaryProvider.getSpec(connectorTypeId);
       if (!summary) return undefined;
 
       // The served actions already carry every field and their input schema, so none are paired.
-      const { metadata, authTypeIds, isEarsExperimental, skill, actions } =
-        await actionsClient.getConnectorSpec({
-          id: connectorTypeId,
-          // An empty version means unpinned, as everywhere else a pin is read.
-          ...(options?.specVersion ? { specVersion: options.specVersion } : {}),
-        });
-      // The pinned version's fields win; the default summary fills in what the version omits.
+      const { skill, actions } = await actionsClient.getConnectorSpec({ id: connectorTypeId });
+      const { id, displayName, description, isTechnicalPreview, authTypeIds, isEarsExperimental } =
+        summary;
       return {
-        id: summary.id,
-        displayName: metadata?.displayName ?? summary.displayName,
-        description: metadata?.description ?? summary.description,
-        isTechnicalPreview: metadata?.isTechnicalPreview ?? summary.isTechnicalPreview,
-        authTypeIds: authTypeIds ?? summary.authTypeIds,
-        isEarsExperimental: isEarsExperimental ?? summary.isEarsExperimental,
+        id,
+        displayName,
+        description,
+        isTechnicalPreview,
+        authTypeIds,
+        isEarsExperimental,
         ...(skill !== undefined ? { skill } : {}),
         actions,
       };

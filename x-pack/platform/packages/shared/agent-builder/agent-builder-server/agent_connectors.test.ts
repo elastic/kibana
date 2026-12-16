@@ -29,7 +29,6 @@ describe('agent connectors', () => {
       name: string;
       actionTypeId: string;
       isOutboundActionsEnabled?: boolean;
-      specVersion?: string;
     }>
   ) => ({
     getAll: jest.fn().mockResolvedValue(connectors),
@@ -129,30 +128,6 @@ describe('agent connectors', () => {
         subActions: [{ name: 'listThings', description: 'listThings description' }],
       });
       expect(detail?.subActions).toHaveLength(1);
-      expect(getConnectorSpec).toHaveBeenCalledWith({ id: '.catalog-only' });
-    });
-
-    it('forwards the connector specVersion and returns the pinned version sub-actions', async () => {
-      const getConnectorSpec = jest.fn().mockResolvedValue({
-        actions: [toolAction('listThingsV1')],
-      });
-      const pinned = { ...catalogConnector, specVersion: '1.0' };
-
-      const detail = await getAgentConnectorDetail(buildClient([pinned]), 'catalog', {
-        specProvider: buildDetailProvider(getConnectorSpec),
-      });
-
-      expect(getConnectorSpec).toHaveBeenCalledWith({ id: '.catalog-only', specVersion: '1.0' });
-      expect(detail?.subActions.map(({ name }) => name)).toEqual(['listThingsV1']);
-    });
-
-    it('does not pin a version for a connector without a specVersion', async () => {
-      const getConnectorSpec = jest.fn().mockResolvedValue({ actions: [] });
-
-      await getAgentConnectorDetail(buildClient([catalogConnector]), 'catalog', {
-        specProvider: buildDetailProvider(getConnectorSpec),
-      });
-
       expect(getConnectorSpec).toHaveBeenCalledWith({ id: '.catalog-only' });
     });
 
