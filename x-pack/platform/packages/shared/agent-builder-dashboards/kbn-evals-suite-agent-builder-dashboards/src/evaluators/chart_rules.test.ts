@@ -121,7 +121,24 @@ describe('chart rules', () => {
     const QUERY =
       'FROM logs | STATS requests = COUNT(*), bytes = SUM(bytes), errors = COUNT(*) WHERE response.keyword >= "500" BY os = machine.os.keyword | EVAL rate = 100.0 * errors / requests';
     const negativeDistributedPalette = { type: 'distributed_palette', palette: 'negative' };
-    const severityCategoricalPalette = { mode: 'categorical', palette: 'severity', mapping: [] };
+    // The categorical color Lens gives a keyword column: palette colors in the order values come.
+    const defaultCategoricalPalette = { mode: 'categorical', palette: 'default', mapping: [] };
+    const severityColor = (index: number) => ({
+      type: 'from_palette',
+      palette: 'severity',
+      index,
+    });
+    // HTTP codes colored by what each means, then gray for any other code.
+    const mappedCodes = {
+      mode: 'categorical',
+      palette: 'severity',
+      mapping: [
+        { values: ['200', '201'], color: severityColor(0) },
+        { values: ['404'], color: severityColor(3) },
+        { values: ['503'], color: severityColor(4) },
+      ],
+    };
+    const severityCategoricalPalette = { ...mappedCodes, unassigned: severityColor(5) };
     const os = { column: 'os' };
     const requests = { column: 'requests' };
     const badge = (
@@ -195,18 +212,79 @@ describe('chart rules', () => {
     });
 
     it('flags a decorated column the query groups by, in rows or metrics', () => {
-      const [inRows] = tableWith([badge('os', severityCategoricalPalette)], [requests]);
-      expect(inRows?.detail).toBe('decorates "os", which the query groups by');
+      const [inRows] = tableWith([badge('os', defaultCategoricalPalette)], [requests]);
+      expect(inRows?.detail).toBe(
+        'decorates "os", which the query groups by, without a color per value'
+      );
       expect(inRows?.path).toBe('rows[0].apply_color_to');
-      expect(tableWith([], [badge('os', severityCategoricalPalette), requests])[0]?.path).toBe(
+      expect(tableWith([], [badge('os', defaultCategoricalPalette), requests])[0]?.path).toBe(
         'metrics[0].apply_color_to'
       );
+    });
+
+    describe('codes the query groups by', () => {
+      // Codes the query groups by, next to a count: the codes are the column worth a badge.
+      const BY_CODES_QUERY = 'FROM logs | STATS requests = COUNT(*) BY response.keyword';
+      const severitySteps = (range: string) => ({
+        type: 'dynamic',
+        range,
+        steps: [
+          { lt: 300, color: '#24c292' },
+          { gte: 300, lt: 400, color: '#b5e5f2' },
+          { gte: 400, lt: 500, color: '#ff995e' },
+          { gte: 500, color: '#ee4c48' },
+        ],
+      });
+
+      it('accepts a color per value: a mapping on text codes, absolute steps on numeric ones', () => {
+        expect(
+          tableWith(
+            [badge('response.keyword', severityCategoricalPalette)],
+            [requests],
+            BY_CODES_QUERY
+          )
+        ).toEqual([]);
+        expect(
+          tableWith(
+            [badge('code', severitySteps('absolute'))],
+            [requests],
+            'FROM logs | STATS requests = COUNT(*) BY code = TO_INTEGER(response.keyword)'
+          )
+        ).toEqual([]);
+      });
+
+      it('flags a mapping with no unassigned color', () => {
+        const [noUnassigned] = tableWith(
+          [badge('response.keyword', mappedCodes)],
+          [requests],
+          BY_CODES_QUERY
+        );
+        expect(noUnassigned?.detail).toBe(
+          `"response.keyword" has no unassigned color, so Lens colors unmapped values in the palette's order`
+        );
+      });
+
+      it('flags any other color: an empty mapping, a palette, auto or percentage steps', () => {
+        const otherColors = [
+          defaultCategoricalPalette,
+          negativeDistributedPalette,
+          { type: 'auto' },
+          severitySteps('percentage'),
+        ];
+        otherColors.forEach((color) => {
+          expect(
+            tableWith([badge('response.keyword', color)], [requests], BY_CODES_QUERY)[0]?.detail
+          ).toBe(
+            'decorates "response.keyword", which the query groups by, without a color per value'
+          );
+        });
+      });
     });
 
     it('reads quoted, computed and inline group-by columns', () => {
       expect(
         tableWith(
-          [badge('Operating system', severityCategoricalPalette)],
+          [badge('Operating system', defaultCategoricalPalette)],
           [requests],
           'FROM logs | STATS requests = COUNT(*) BY `Operating system` = machine.os.keyword'
         )
@@ -220,7 +298,7 @@ describe('chart rules', () => {
       ).toHaveLength(1);
       expect(
         tableWith(
-          [badge('host.keyword', severityCategoricalPalette)],
+          [badge('host.keyword', defaultCategoricalPalette)],
           [requests],
           'FROM logs | INLINE STATS requests = COUNT(*) BY host.keyword'
         )
@@ -236,9 +314,42 @@ describe('chart rules', () => {
       );
     });
 
-    it('accepts a categorical badge and a progress bar with no color', () => {
-      expect(tableWith([os], [badge('requests', severityCategoricalPalette)])).toEqual([]);
+    it('accepts a progress bar with no color', () => {
       expect(tableWith([os], [{ column: 'rate', apply_color_to: 'progress_bar' }])).toEqual([]);
+    });
+
+    describe('categorical badge on a column of codes', () => {
+      // A column of codes the query computes next to a count.
+      const CODES_QUERY =
+        'FROM logs | STATS requests = COUNT(*), worst_code = TOP(response.keyword, 1, "desc") BY url = url.keyword';
+      const codesTable = (color: Record<string, unknown>) =>
+        tableWith([{ column: 'url' }], [requests, badge('worst_code', color)], CODES_QUERY);
+
+      it('accepts a mapping with an unassigned color', () => {
+        expect(codesTable(severityCategoricalPalette)).toEqual([]);
+      });
+
+      it('flags a mapping with no values, or none at all', () => {
+        const [emptyMapping] = codesTable({ ...severityCategoricalPalette, mapping: [] });
+        expect(emptyMapping?.detail).toBe(
+          `"worst_code" maps no values to colors, so Lens colors them in the palette's order`
+        );
+        expect(emptyMapping?.path).toBe('metrics[1].color.mapping');
+        const [noMapping] = codesTable({
+          mode: 'categorical',
+          palette: 'severity',
+          unassigned: severityColor(5),
+        });
+        expect(noMapping?.path).toBe('metrics[1].color.mapping');
+      });
+
+      it('flags a mapping with no unassigned color', () => {
+        const [noUnassigned] = codesTable(mappedCodes);
+        expect(noUnassigned?.detail).toBe(
+          `"worst_code" has no unassigned color, so Lens colors unmapped values in the palette's order`
+        );
+        expect(noUnassigned?.path).toBe('metrics[1].color.unassigned');
+      });
     });
   });
 

@@ -331,6 +331,117 @@ describe('dashboard panel edits evaluator', () => {
         expect(result.score).toBe(1);
       });
     });
+
+    describe('a computed column asked for by its color', () => {
+      // Each URL's most frequent error code, which the agent names.
+      const codesQuery = (alias: string) =>
+        `FROM kibana_sample_data_logs | WHERE TO_INTEGER(response.keyword) >= 400 | STATS c = COUNT(*) BY url.keyword, response.keyword | STATS Requests = SUM(c), \`${alias}\` = TOP(c, 1, "desc", response.keyword) BY url.keyword`;
+      const severityColor = (index: number) => ({
+        type: 'from_palette',
+        palette: 'severity',
+        index,
+      });
+      const codeColor = (errorIndex = 3) => ({
+        mode: 'categorical',
+        palette: 'severity',
+        mapping: [
+          { values: ['400', '403', '404'], color: severityColor(errorIndex) },
+          { values: ['500', '503'], color: severityColor(4) },
+        ],
+        unassigned: severityColor(5),
+      });
+      const codeBadge = (errorIndex?: number) => ({
+        apply_color_to: 'badge',
+        color: codeColor(errorIndex),
+      });
+      const askedColor = {
+        color: {
+          mapping: [
+            { values: ['404'], color: severityColor(3) },
+            { values: ['503'], color: severityColor(4) },
+          ],
+          unassigned: severityColor(5),
+        },
+      };
+      const codesGold: PanelEditGold = {
+        panel: 'errors-by-url',
+        decoratedTableColumns: [askedColor],
+      };
+      const withColumns = (
+        query: string,
+        columns: { rows: Array<Record<string, unknown>>; metrics: Array<Record<string, unknown>> }
+      ) =>
+        editPanel('errors-by-url', (panel) => ({
+          ...panel,
+          config: { ...panel.config, data_source: { type: 'esql', query }, ...columns },
+        }));
+
+      it('matches the column with that color in metrics or in rows, whatever its name', async () => {
+        const inMetrics = withColumns(codesQuery('Top code'), {
+          rows: [{ column: 'url.keyword' }],
+          metrics: [{ column: 'Requests' }, { column: 'Top code', ...codeBadge() }],
+        });
+        const inRows = withColumns(codesQuery('Most frequent error'), {
+          rows: [{ column: 'url.keyword' }, { column: 'Most frequent error', ...codeBadge() }],
+          metrics: [{ column: 'Requests' }],
+        });
+
+        expect((await evaluateEdits([codesGold], inMetrics)).score).toBe(1);
+        expect((await evaluateEdits([codesGold], inRows)).score).toBe(1);
+      });
+
+      it('fails a column the query groups by, even with that color', async () => {
+        const result = await evaluateEdits(
+          [codesGold],
+          withColumns(
+            'FROM kibana_sample_data_logs | WHERE TO_INTEGER(response.keyword) >= 400 | STATS Requests = COUNT(*) BY url.keyword, response.keyword',
+            {
+              rows: [{ column: 'url.keyword' }, { column: 'response.keyword', ...codeBadge() }],
+              metrics: [{ column: 'Requests' }],
+            }
+          )
+        );
+        expect(result.score).toBe(0);
+        expect(result.explanation).toContain(
+          'decorates [response.keyword], asked for [a computed column by its color]; the query groups by response.keyword'
+        );
+      });
+
+      it('fails another color, naming what differs on the closest column', async () => {
+        const result = await evaluateEdits(
+          [codesGold],
+          withColumns(codesQuery('Top code'), {
+            rows: [{ column: 'url.keyword' }],
+            metrics: [{ column: 'Requests' }, { column: 'Top code', ...codeBadge(2) }],
+          })
+        );
+        expect(result.score).toBe(0);
+        expect(result.explanation).toContain(
+          'Top code: color.mapping[0].color.index: expected 3, got 2'
+        );
+      });
+
+      it('counts it with the named columns, so a decorated count fails unless it is named', async () => {
+        const countToo = withColumns(codesQuery('Top code'), {
+          rows: [{ column: 'url.keyword' }],
+          metrics: [
+            { column: 'Requests', ...badge },
+            { column: 'Top code', ...codeBadge() },
+          ],
+        });
+
+        const unnamed = await evaluateEdits([codesGold], countToo);
+        expect(unnamed.score).toBe(0);
+        expect(unnamed.explanation).toContain(
+          'decorates [Requests, Top code], asked for [a computed column by its color]'
+        );
+        const named: PanelEditGold = {
+          ...codesGold,
+          decoratedTableColumns: ['Requests', askedColor],
+        };
+        expect((await evaluateEdits([named], countToo)).score).toBe(1);
+      });
+    });
   });
 
   describe('color', () => {

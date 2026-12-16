@@ -11,6 +11,7 @@ import {
   type DashboardAttachmentData,
 } from '@kbn/agent-builder-dashboards-common';
 import { parseVegaSpec } from '@kbn/dashboard-agent-authoring';
+import { getQuerySummary } from '@kbn/esql-utils';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 
@@ -69,6 +70,17 @@ export const getPanelQueries = ({ config }: AttachmentPanel): string[] => {
     .map(getDataSourceQuery)
     .filter((query): query is string => query !== undefined);
 };
+
+/**
+ * Columns any `STATS … BY` of the panel's queries groups by: the assigned name, else the
+ * expression text. It reads every `STATS`, not only the last one.
+ */
+export const getGroupByColumns = (panel: AttachmentPanel): ReadonlySet<string> =>
+  new Set(
+    getPanelQueries(panel).flatMap((query) =>
+      Array.from(getQuerySummary(query).grouping ?? [], ({ field }) => field)
+    )
+  );
 
 const ESQL_URL_TYPE = 'esql';
 

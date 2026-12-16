@@ -151,10 +151,12 @@ const isAskedOfEveryPanel = (
 /**
  * Gradient area fills, xy legends outside at the bottom with a visibility set,
  * pie legends left to Lens, metrics that color the value, not the background,
- * and tables with at most one decorated column, none of them grouped by and
- * none left without a color, which leaves the colors to Lens's defaults. A
- * table whose decorations the prompt asks for is scored by Dashboard Panel
- * Edits instead.
+ * and tables with at most one decorated column, none of them grouped by unless
+ * its color gives each value its own (codes colored by meaning), none left
+ * without a color, which leaves the colors to Lens's defaults, and none
+ * with a categorical color that maps no values or has no unassigned color,
+ * which colors values in the palette's order. A table whose decorations the
+ * prompt asks for is scored by Dashboard Panel Edits instead.
  */
 export const dashboardChartStylingEvaluator = createRuleEvaluator(
   DASHBOARD_CHART_STYLING_EVALUATOR_NAME,
