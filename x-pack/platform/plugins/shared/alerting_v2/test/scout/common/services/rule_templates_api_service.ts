@@ -73,8 +73,8 @@ export const getRuleTemplatesApiService = ({
             id,
             ...(spaceId ? { space: spaceId } : {}),
           })
-          .catch((error: { response?: { status?: number } }) => {
-            if (error.response?.status !== 404) {
+          .catch((error: { status?: number }) => {
+            if (error.status !== 404) {
               throw error;
             }
           });
