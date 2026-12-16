@@ -267,6 +267,27 @@ export const DENSITY_PICKER_DIMENSION: VariationDimension = {
   ],
 };
 
+/** Hex-map hover card. Charts is the default: a summary, with actions on right-click. */
+export type HexTooltipVariation = 'card' | 'charts';
+
+export const HEX_TOOLTIP_DIMENSION: VariationDimension = {
+  id: 'hexTooltip',
+  label: 'Hex tooltip',
+  defaultOption: 'charts',
+  options: [
+    {
+      id: 'charts',
+      label: 'Charts',
+      description: 'Hover shows the summary. Right-click opens actions.',
+    },
+    {
+      id: 'card',
+      label: 'Card',
+      description: 'Hover shows the full card. Actions open after a short rest.',
+    },
+  ],
+};
+
 /** Color breakdown bar on a collapsed hex group or table section. */
 export type CollapsedGaugeVariation = 'off' | 'on';
 
@@ -391,6 +412,7 @@ export const VARIATION_DIMENSIONS: readonly VariationDimension[] = [
   NAV_BADGES_DIMENSION,
   SUMMARY_CARDS_DIMENSION,
   COLLAPSED_GAUGE_DIMENSION,
+  HEX_TOOLTIP_DIMENSION,
   DENSITY_PICKER_DIMENSION,
   AWS_REINVENT_DIMENSION,
   DASHBOARD_STYLE_DIMENSION,

@@ -259,6 +259,12 @@ type ColorByTourConfig = Props['colorByTourStep'];
 const ColorByTourContext = createContext<ColorByTourConfig>(undefined);
 const ColorByTourClaimedContext = createContext<React.MutableRefObject<boolean> | null>(null);
 
+/** Only one hex-map Color by menu is open. The value is that block's bucket key. */
+const ColorByPopoverOpenContext = createContext<{
+  readonly openBucketKey: BucketKey | null;
+  readonly setOpenBucketKey: React.Dispatch<React.SetStateAction<BucketKey | null>>;
+} | null>(null);
+
 /**
  * Whether value-ramp palette coloring is available (ElasticOn). Threaded
  * via context so the many intermediate card components don't each have to
@@ -474,8 +480,18 @@ const TILE_TOOLTIP_HEIGHT_BASE = 260;
 const TILE_TOOLTIP_HIDE_DELAY_MS = 80;
 /** Rest on one hex before its card starts taking clicks. */
 const TILE_TOOLTIP_ACTIONS_DELAY_MS = 320;
+/** Buttons inside the hex card, in tab order. */
+const TILE_TOOLTIP_FOCUSABLE_SELECTOR =
+  'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const listTooltipFocusables = (root: HTMLElement): HTMLElement[] => [
+  ...root.querySelectorAll<HTMLElement>(TILE_TOOLTIP_FOCUSABLE_SELECTOR),
+];
 /** Time to move from the hex onto the card once actions are open. */
 const TILE_TOOLTIP_ACTIONS_HIDE_DELAY_MS = 280;
+/** Charts-style summary is narrower than the action card. */
+const HEX_CHARTS_TOOLTIP_WIDTH = 280;
+const HEX_CHARTS_TOOLTIP_HEIGHT = 168;
 
 const forwardTooltipWheel = (event: React.WheelEvent<HTMLElement>) => {
   const scrollEl = document.getElementById(APP_MAIN_SCROLL_CONTAINER_ID);
@@ -599,8 +615,19 @@ interface MetricTileProps {
   readonly onHover: TileHoverHandler;
   readonly onFocusHover: TileFocusHandler;
   readonly onHoverEnd: () => void;
+  readonly onTileBlur: (event: React.FocusEvent<HTMLButtonElement>) => void;
+  readonly onTileKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
+  /** Pointer press, so the following focus is not treated as keyboard. */
+  readonly onTilePointerDown: () => void;
+  readonly onTileContextMenu: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  /** Click or Enter. Closes the card before the flyout opens. */
+  readonly onTileActivate: () => void;
+  /** Point the hex at the summary tooltip while it is showing. */
+  readonly describeTooltip?: boolean;
   /** True while this tile’s tooltip card is showing. */
   readonly isTooltipTarget?: boolean;
+  /** Id of the open card, for aria-controls. */
+  readonly tooltipId?: string;
 }
 
 const MetricTile = ({
@@ -614,7 +641,14 @@ const MetricTile = ({
   onHover,
   onFocusHover,
   onHoverEnd,
+  onTileBlur,
+  onTileKeyDown,
+  onTilePointerDown,
+  onTileContextMenu,
+  onTileActivate,
+  describeTooltip = false,
   isTooltipTarget = false,
+  tooltipId,
 }: MetricTileProps) => {
   // Resolve through the shared store so a wizard `displayField` change
   // re-labels the hover card immediately. Stable hash-derived values keep
@@ -687,8 +721,8 @@ const MetricTile = ({
     `,
     [fill, euiTheme, showHexHighlight]
   );
-  // Accessible summary — the visual hover card is decorative, so the
-  // full reading still needs to be reachable by screen readers.
+  // The button name is the reading. Tab from a focused hex moves into the
+  // card's actions; the card itself is portaled, so that move is manual.
   const ariaLabel = i18n.translate('xpack.streams.entityCentricLab.entities.metricTileTooltip', {
     defaultMessage: '{entityName} — {metricLabel} ({stat}): {value}',
     values: {
@@ -704,16 +738,26 @@ const MetricTile = ({
       className={tileClass}
       aria-label={ariaLabel}
       aria-pressed={isSelected}
+      aria-haspopup="dialog"
+      aria-expanded={isTooltipTarget}
+      aria-controls={isTooltipTarget ? tooltipId : undefined}
+      aria-describedby={describeTooltip ? tooltipId : undefined}
       // Stable test-subj uses the canonical name so existing
       // selectors keep working even when the user re-labels via the
       // wizard or swaps the bucket metric.
       data-test-subj={`entityCentricLabHealthTile-${entity.name}`}
       data-tooltip-open={isTooltipTarget ? 'true' : undefined}
-      onClick={() => onSelectEntity(entity.name)}
+      onClick={() => {
+        onTileActivate();
+        onSelectEntity(entity.name);
+      }}
+      onMouseDown={onTilePointerDown}
+      onContextMenu={onTileContextMenu}
       onMouseEnter={(event) => onHover(entity, reading, event)}
       onMouseLeave={onHoverEnd}
       onFocus={(event) => onFocusHover(entity, reading, event)}
-      onBlur={onHoverEnd}
+      onBlur={onTileBlur}
+      onKeyDown={onTileKeyDown}
     />
   );
 };
@@ -774,9 +818,15 @@ const MetricTileTooltip = ({
   fillColor,
   bucketKey,
   actionsOpen,
+  presentation,
+  tooltipId,
+  tooltipRef,
   onDismiss,
   onPointerEnter,
   onPointerLeave,
+  onTooltipKeyDown,
+  onTooltipFocus,
+  onTooltipBlur,
 }: {
   hover: TileHover;
   metric: MetricDescriptor;
@@ -784,11 +834,18 @@ const MetricTileTooltip = ({
   euiTheme: EuiThemeComputed;
   fillColor?: string;
   bucketKey?: BucketKey;
-  /** After a rest on the hex, the card and a one-hex bridge take clicks. */
+  /** After a rest on the hex, the card and a one-hex bridge take clicks. Keyboard focus opens this immediately. */
   actionsOpen: boolean;
+  /** Card is the full hover popover. Charts is a summary until right-click. */
+  presentation: 'card' | 'charts';
+  tooltipId: string;
+  tooltipRef: React.RefObject<HTMLDivElement | null>;
   onDismiss: () => void;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
+  onTooltipKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void;
+  onTooltipFocus: () => void;
+  onTooltipBlur: (event: React.FocusEvent<HTMLDivElement>) => void;
 }) => {
   const { entity, reading, anchorCenterX, tileCenterX, anchorTop, anchorBottom, placeAbove } =
     hover;
@@ -816,8 +873,12 @@ const MetricTileTooltip = ({
       ? null
       : resolveMetricSparkline(entity.name, metric, statId, entity.health);
   const copyValue = entity.name;
-  const CARD_WIDTH = HEX_TILE_TOOLTIP_WIDTH;
+  const charts = presentation === 'charts';
+  const chartsSummary = charts && !actionsOpen;
+  const CARD_WIDTH = chartsSummary ? HEX_CHARTS_TOOLTIP_WIDTH : HEX_TILE_TOOLTIP_WIDTH;
   const gap = HEX_TILE_TOOLTIP_GAP_PX;
+  const chartsSection = (order: number): React.CSSProperties | undefined =>
+    charts ? { order } : undefined;
 
   const handleOpenContextEntity = useCallback(
     (entityName: string) => {
@@ -909,12 +970,21 @@ const MetricTileTooltip = ({
   const bridgeHeight = gap + 10 + ROW_VERTICAL_OVERLAP;
   const tooltip = (
     <div
-      role="tooltip"
+      ref={tooltipRef}
+      id={tooltipId}
+      role={chartsSummary ? 'tooltip' : 'dialog'}
+      aria-modal={chartsSummary ? undefined : false}
       aria-label={displayName}
+      onContextMenu={(event) => {
+        if (charts) event.preventDefault();
+      }}
       className={tooltipClassName}
-      inert={actionsOpen ? undefined : true}
+      inert={actionsOpen || chartsSummary ? undefined : true}
       onMouseEnter={onPointerEnter}
       onMouseLeave={onPointerLeave}
+      onFocus={onTooltipFocus}
+      onBlur={onTooltipBlur}
+      onKeyDown={onTooltipKeyDown}
       onWheel={forwardTooltipWheel}
       style={{
         position: 'fixed',
@@ -926,6 +996,8 @@ const MetricTileTooltip = ({
         pointerEvents: actionsOpen ? 'auto' : 'none',
         zIndex: tooltipLayerZ,
         width: CARD_WIDTH,
+        display: charts ? 'flex' : undefined,
+        flexDirection: charts ? 'column' : undefined,
         borderRadius: euiTheme.border.radius.medium,
         background: euiTheme.colors.emptyShade,
         color: tooltipTextColor,
@@ -943,6 +1015,7 @@ const MetricTileTooltip = ({
           alignItems: 'flex-start',
           gap: 10,
           padding: '12px 12px 10px',
+          ...chartsSection(1),
         }}
       >
         <div style={{ marginTop: 2, flexShrink: 0 }}>
@@ -970,146 +1043,160 @@ const MetricTileTooltip = ({
             {displayName}
           </div>
         </div>
-        <EuiButtonIcon
-          iconType="cross"
-          size="s"
-          color="text"
-          aria-label={i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.close', {
-            defaultMessage: 'Close',
-          })}
-          data-test-subj="entityCentricLabHealthTileTooltipClose"
-          onClick={(event) => {
-            event.stopPropagation();
-            onDismiss();
-          }}
-          onMouseDown={(event) => event.preventDefault()}
-          style={{ flexShrink: 0, marginTop: -2, marginRight: -4 }}
-        />
+        {charts ? null : (
+          <EuiButtonIcon
+            iconType="cross"
+            size="s"
+            color="text"
+            aria-label={i18n.translate(
+              'xpack.streams.entityCentricLab.entities.tileTooltip.close',
+              {
+                defaultMessage: 'Close',
+              }
+            )}
+            data-test-subj="entityCentricLabHealthTileTooltipClose"
+            onClick={(event) => {
+              event.stopPropagation();
+              onDismiss();
+            }}
+            onMouseDown={(event) => event.preventDefault()}
+            style={{ flexShrink: 0, marginTop: -2, marginRight: -4 }}
+          />
+        )}
       </div>
 
-      <div style={{ height: 1, background: euiTheme.border.color }} />
       <div
         style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1px 1fr 1px 1fr',
-          alignItems: 'stretch',
+          display: chartsSummary ? 'none' : 'block',
+          ...chartsSection(3),
         }}
-        data-test-subj="entityCentricLabHealthTileTooltipActions"
-        onMouseDown={(event) => event.preventDefault()}
       >
-        <button
-          type="button"
+        <div style={{ height: 1, background: euiTheme.border.color }} />
+        <div
           style={{
-            ...actionButtonStyle,
-            cursor: onOpenEntity ? 'pointer' : 'not-allowed',
-            opacity: onOpenEntity ? 1 : 0.5,
+            display: 'grid',
+            gridTemplateColumns: '1fr 1px 1fr 1px 1fr',
+            alignItems: 'stretch',
           }}
-          onClick={(event) => {
-            event.stopPropagation();
-            if (onOpenEntity) handleOpenContextEntity(entity.name);
-          }}
-          disabled={!onOpenEntity}
-          data-test-subj="entityCentricLabHealthTileTooltipOpenFlyout"
+          data-test-subj="entityCentricLabHealthTileTooltipActions"
+          onMouseDown={(event) => event.preventDefault()}
         >
-          <EuiIcon type="maximize" size="m" color="text" aria-hidden />
-          {i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.openFlyout', {
-            defaultMessage: 'See details',
-          })}
-        </button>
-        <div style={{ background: euiTheme.border.color }} />
-        <button
-          type="button"
-          style={{
-            ...actionButtonStyle,
-            cursor: onFilterFor ? 'pointer' : 'not-allowed',
-            opacity: onFilterFor ? 1 : 0.5,
-          }}
-          onClick={(event) => {
-            event.stopPropagation();
-            if (onFilterFor) handleFilterFor();
-          }}
-          disabled={!onFilterFor}
-          data-test-subj="entityCentricLabHealthTileTooltipFilterFor"
-        >
-          <EuiIcon type="plusCircle" size="m" color="text" aria-hidden />
-          {i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.filterFor', {
-            defaultMessage: 'Filter for',
-          })}
-        </button>
-        <div style={{ background: euiTheme.border.color }} />
-        <EuiCopy textToCopy={copyValue}>
-          {(copy) => (
-            <button
-              type="button"
-              style={{ ...actionButtonStyle, cursor: 'pointer' }}
-              onClick={(event) => {
-                event.stopPropagation();
-                copy();
-              }}
-              data-test-subj="entityCentricLabHealthTileTooltipCopy"
-            >
-              <EuiIcon type="copy" size="m" color="text" aria-hidden />
-              {i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.copyValue', {
-                defaultMessage: 'Copy value',
-              })}
-            </button>
-          )}
-        </EuiCopy>
-      </div>
-
-      <div style={{ height: 1, background: euiTheme.border.color }} />
-      <div style={{ display: 'flex', gap: 12, padding: '12px 14px 14px', alignItems: 'center' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
+          <button
+            type="button"
             style={{
-              fontSize: 12,
-              fontWeight: 400,
-              color: tooltipSubduedColor,
+              ...actionButtonStyle,
+              cursor: onOpenEntity ? 'pointer' : 'not-allowed',
+              opacity: onOpenEntity ? 1 : 0.5,
             }}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (onOpenEntity) handleOpenContextEntity(entity.name);
+            }}
+            disabled={!onOpenEntity}
+            data-test-subj="entityCentricLabHealthTileTooltipOpenFlyout"
           >
-            {metricTitle}
-          </div>
-          <div
+            <EuiIcon type="maximize" size="m" color="text" aria-hidden />
+            {i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.openFlyout', {
+              defaultMessage: 'See details',
+            })}
+          </button>
+          <div style={{ background: euiTheme.border.color }} />
+          <button
+            type="button"
             style={{
-              display: 'flex',
-              alignItems: 'baseline',
-              gap: 6,
-              marginTop: 4,
-              flexWrap: 'wrap',
+              ...actionButtonStyle,
+              cursor: onFilterFor ? 'pointer' : 'not-allowed',
+              opacity: onFilterFor ? 1 : 0.5,
             }}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (onFilterFor) handleFilterFor();
+            }}
+            disabled={!onFilterFor}
+            data-test-subj="entityCentricLabHealthTileTooltipFilterFor"
           >
-            <span
-              aria-hidden
-              style={{
-                width: 8,
-                height: 8,
-                borderRadius: 2,
-                background: fillColor ?? toneColor(reading.tone, euiTheme),
-                display: 'inline-block',
-                flexShrink: 0,
-              }}
-            />
-            <span
-              style={{
-                fontWeight: 700,
-                fontSize: 18,
-                lineHeight: 1.2,
-                color: tooltipTextColor,
-              }}
-            >
-              {reading.displayValue}
-            </span>
-          </div>
+            <EuiIcon type="plusCircle" size="m" color="text" aria-hidden />
+            {i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.filterFor', {
+              defaultMessage: 'Filter for',
+            })}
+          </button>
+          <div style={{ background: euiTheme.border.color }} />
+          <EuiCopy textToCopy={copyValue}>
+            {(copy) => (
+              <button
+                type="button"
+                style={{ ...actionButtonStyle, cursor: 'pointer' }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  copy();
+                }}
+                data-test-subj="entityCentricLabHealthTileTooltipCopy"
+              >
+                <EuiIcon type="copy" size="m" color="text" aria-hidden />
+                {i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.copyValue', {
+                  defaultMessage: 'Copy value',
+                })}
+              </button>
+            )}
+          </EuiCopy>
         </div>
-        {sparkline ? (
-          <div style={{ width: 112, flexShrink: 0 }}>
-            <TileSparkline values={sparkline} color={lineColor} width={112} height={44} />
-          </div>
-        ) : null}
       </div>
 
-      {showK8sContext && onOpenEntity ? (
-        <>
+      <div style={chartsSection(2)}>
+        <div style={{ height: 1, background: euiTheme.border.color }} />
+        <div style={{ display: 'flex', gap: 12, padding: '12px 14px 14px', alignItems: 'center' }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 400,
+                color: tooltipSubduedColor,
+              }}
+            >
+              {metricTitle}
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'baseline',
+                gap: 6,
+                marginTop: 4,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span
+                aria-hidden
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: 2,
+                  background: fillColor ?? toneColor(reading.tone, euiTheme),
+                  display: 'inline-block',
+                  flexShrink: 0,
+                }}
+              />
+              <span
+                style={{
+                  fontWeight: 700,
+                  fontSize: 18,
+                  lineHeight: 1.2,
+                  color: tooltipTextColor,
+                }}
+              >
+                {reading.displayValue}
+              </span>
+            </div>
+          </div>
+          {sparkline ? (
+            <div style={{ width: 112, flexShrink: 0 }}>
+              <TileSparkline values={sparkline} color={lineColor} width={112} height={44} />
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {showK8sContext && onOpenEntity && !chartsSummary ? (
+        <div style={chartsSection(4)}>
           <div style={{ height: 1, background: euiTheme.border.color }} />
           <HexTileK8sContextActions
             entity={entity}
@@ -1119,11 +1206,11 @@ const MetricTileTooltip = ({
             borderColor={euiTheme.border.color}
             borderWidth={euiTheme.border.width.thin}
           />
-        </>
+        </div>
       ) : null}
 
-      {onRelatedFilter && relatedFilterActions.length > 0 ? (
-        <>
+      {onRelatedFilter && relatedFilterActions.length > 0 && !chartsSummary ? (
+        <div style={chartsSection(5)}>
           <div style={{ height: 1, background: euiTheme.border.color }} />
           <div data-test-subj="entityCentricLabHealthTileTooltipRelated">
             {relatedFilterActions.map((action, index) => (
@@ -1176,7 +1263,24 @@ const MetricTileTooltip = ({
               </button>
             ))}
           </div>
-        </>
+        </div>
+      ) : null}
+      {chartsSummary ? (
+        <div
+          style={{
+            ...chartsSection(6),
+            borderTop: `${euiTheme.border.width.thin} solid ${euiTheme.border.color}`,
+            color: euiTheme.colors.darkShade,
+            fontSize: 12,
+            lineHeight: '26px',
+            padding: '0 8px',
+          }}
+          data-test-subj="entityCentricLabHealthTileTooltipRightClickPrompt"
+        >
+          {i18n.translate('xpack.streams.entityCentricLab.entities.tileTooltip.rightClickPrompt', {
+            defaultMessage: 'Right-click for more actions',
+          })}
+        </div>
       ) : null}
     </div>
   );
@@ -1186,24 +1290,25 @@ const MetricTileTooltip = ({
   }
   // One hex wide, only after the rest, so the pointer can drop onto the
   // actions without the card covering the rest of the row.
-  const bridge = actionsOpen ? (
-    <div
-      aria-hidden
-      data-test-subj="entityCentricLabHealthTileTooltipBridge"
-      onMouseEnter={onPointerEnter}
-      onMouseLeave={onPointerLeave}
-      onWheel={forwardTooltipWheel}
-      style={{
-        position: 'fixed',
-        left: tileCenterX - HEX_W / 2,
-        top: bridgeTop,
-        width: HEX_W,
-        height: bridgeHeight,
-        pointerEvents: 'auto',
-        zIndex: tooltipLayerZ,
-      }}
-    />
-  ) : null;
+  const bridge =
+    actionsOpen && presentation === 'card' ? (
+      <div
+        aria-hidden
+        data-test-subj="entityCentricLabHealthTileTooltipBridge"
+        onMouseEnter={onPointerEnter}
+        onMouseLeave={onPointerLeave}
+        onWheel={forwardTooltipWheel}
+        style={{
+          position: 'fixed',
+          left: tileCenterX - HEX_W / 2,
+          top: bridgeTop,
+          width: HEX_W,
+          height: bridgeHeight,
+          pointerEvents: 'auto',
+          zIndex: tooltipLayerZ,
+        }}
+      />
+    ) : null;
   return createPortal(
     <>
       {bridge}
@@ -1249,6 +1354,7 @@ const BucketTileRow = ({
   sortReverse = false,
 }: BucketTileRowProps) => {
   const { euiTheme } = useEuiTheme();
+  const chartsTooltip = useVariation('hexTooltip') === 'charts';
   const hideHoverTimerRef = useRef<number | null>(null);
   const k8sRelatedInventory = useContext(HexTileRelatedInventoryContext);
   // Auto-refresh cache-buster: listed in the `ordered` memo deps so tiles
@@ -1363,6 +1469,13 @@ const BucketTileRow = ({
   `;
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const hoverTileRef = useRef<HTMLButtonElement | null>(null);
+  const suppressTileFocusRef = useRef(false);
+  const pointerFocusRef = useRef(false);
+  const keyboardCardRef = useRef(false);
+  const pinnedRef = useRef(false);
+  const tooltipId = useGeneratedHtmlId({ prefix: 'entityCentricLabHealthTileTooltip' });
   const [hover, setHover] = useState<TileHover | null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
   const actionsOpenRef = useRef(false);
@@ -1403,14 +1516,14 @@ const BucketTileRow = ({
   }, [ordered, tilesPerRow]);
 
   const anchorHoverFromTile = useCallback(
-    (entity: Entity, reading: MetricReading, tileEl: HTMLElement): void => {
+    (entity: Entity, reading: MetricReading, tileEl: HTMLElement, compact: boolean): void => {
       const tileRect = tileEl.getBoundingClientRect();
       const scrollEl = document.getElementById(APP_MAIN_SCROLL_CONTAINER_ID);
       const scrollRect = scrollEl?.getBoundingClientRect();
       const usableLeft = scrollRect?.left ?? 0;
       const pushInset = measureInventoryPushInsetPx();
       const usableRight = scrollRect ? scrollRect.right - pushInset : window.innerWidth;
-      const halfCard = HEX_TILE_TOOLTIP_WIDTH / 2;
+      const halfCard = (compact ? HEX_CHARTS_TOOLTIP_WIDTH : HEX_TILE_TOOLTIP_WIDTH) / 2;
       const edgePad = 8;
       const centerX = tileRect.left + tileRect.width / 2;
       const minCenter = usableLeft + halfCard + edgePad;
@@ -1420,7 +1533,9 @@ const BucketTileRow = ({
       const viewportBottom = scrollRect?.bottom ?? window.innerHeight;
       const spaceBelow = viewportBottom - tileRect.bottom;
       const spaceAbove = tileRect.top - (scrollRect?.top ?? 0);
-      const tooltipHeightEst = estimateHexTileTooltipHeight(entity, k8sRelatedInventory);
+      const tooltipHeightEst = compact
+        ? HEX_CHARTS_TOOLTIP_HEIGHT
+        : estimateHexTileTooltipHeight(entity, k8sRelatedInventory);
       const placeAbove =
         spaceBelow < tooltipHeightEst + HEX_TILE_TOOLTIP_GAP_PX && spaceAbove > spaceBelow;
 
@@ -1465,6 +1580,8 @@ const BucketTileRow = ({
   }, []);
 
   const hideHover = useCallback(() => {
+    pinnedRef.current = false;
+    keyboardCardRef.current = false;
     cancelHoverFrame();
     clearDwell();
     clearHideHoverTimer();
@@ -1473,16 +1590,48 @@ const BucketTileRow = ({
   }, [cancelHoverFrame, clearDwell, clearHideHoverTimer, closeActions]);
 
   const commitHoverFromTile = useCallback(
-    (entity: Entity, reading: MetricReading, tileEl: HTMLElement) => {
+    (
+      entity: Entity,
+      reading: MetricReading,
+      tileEl: HTMLElement,
+      source: 'pointer' | 'keyboard' | 'context'
+    ) => {
+      // A right-click menu stays on its hex while the pointer moves across the map.
+      if (source === 'pointer' && chartsTooltip && pinnedRef.current) return;
+      hoverTileRef.current = tileEl instanceof HTMLButtonElement ? tileEl : null;
       clearHideHoverTimer();
       cancelHoverFrame();
       clearDwell();
+      const compact = chartsTooltip && source !== 'context';
+      if (source === 'context') {
+        pinnedRef.current = true;
+        closeActions();
+        anchorHoverFromTile(entity, reading, tileEl, false);
+        actionsOpenRef.current = true;
+        setActionsOpen(true);
+        return;
+      }
+      pinnedRef.current = false;
       closeActions();
+      // Keyboard focus opens the card actions immediately so Tab can enter them.
+      // The charts variant stays a summary until right-click. Pointer movement
+      // still waits, so a sweep does not turn the card into a hit target.
+      if (source === 'keyboard') {
+        keyboardCardRef.current = true;
+        anchorHoverFromTile(entity, reading, tileEl, compact);
+        if (!chartsTooltip) {
+          actionsOpenRef.current = true;
+          setActionsOpen(true);
+        }
+        return;
+      }
+      keyboardCardRef.current = false;
       // One paint per frame, using the latest hex, so a fast sweep does not
       // queue a tooltip update for every tile the pointer crosses.
       hoverFrameRef.current = window.requestAnimationFrame(() => {
         hoverFrameRef.current = null;
-        anchorHoverFromTile(entity, reading, tileEl);
+        anchorHoverFromTile(entity, reading, tileEl, compact);
+        if (chartsTooltip) return;
         dwellTimerRef.current = window.setTimeout(() => {
           dwellTimerRef.current = null;
           actionsOpenRef.current = true;
@@ -1490,10 +1639,58 @@ const BucketTileRow = ({
         }, TILE_TOOLTIP_ACTIONS_DELAY_MS);
       });
     },
-    [anchorHoverFromTile, cancelHoverFrame, clearDwell, clearHideHoverTimer, closeActions]
+    [
+      anchorHoverFromTile,
+      cancelHoverFrame,
+      chartsTooltip,
+      clearDwell,
+      clearHideHoverTimer,
+      closeActions,
+    ]
   );
 
+  const focusTooltipEdge = (edge: 'first' | 'last'): boolean => {
+    const root = tooltipRef.current;
+    if (!root || !actionsOpenRef.current) return false;
+    const items = listTooltipFocusables(root);
+    const target = edge === 'first' ? items[0] : items[items.length - 1];
+    if (!target) return false;
+    target.focus();
+    return document.activeElement === target;
+  };
+
+  const focusAfterTooltip = () => {
+    const tile = hoverTileRef.current;
+    const tooltip = tooltipRef.current;
+    if (!tile) return;
+    const rowButtons = wrapperRef.current
+      ? [...wrapperRef.current.querySelectorAll<HTMLButtonElement>('button')]
+      : [];
+    const rowIndex = rowButtons.indexOf(tile);
+    const nextInRow = rowIndex >= 0 ? rowButtons[rowIndex + 1] : undefined;
+    if (nextInRow) {
+      nextInRow.focus();
+      return;
+    }
+    const focusable = [
+      ...document.querySelectorAll<HTMLElement>(TILE_TOOLTIP_FOCUSABLE_SELECTOR),
+    ].filter((el) => !tooltip?.contains(el));
+    const index = focusable.indexOf(tile);
+    focusable[index + 1]?.focus();
+  };
+
   const scheduleHideHover = useCallback(() => {
+    if (pinnedRef.current) return;
+    const active = document.activeElement;
+    // A keyboard-opened card stays up when the pointer leaves the hex.
+    // Pointer hover still dismisses on leave.
+    if (
+      keyboardCardRef.current &&
+      active instanceof Node &&
+      (active === hoverTileRef.current || tooltipRef.current?.contains(active))
+    ) {
+      return;
+    }
     cancelHoverFrame();
     clearDwell();
     clearHideHoverTimer();
@@ -1502,6 +1699,8 @@ const BucketTileRow = ({
       : TILE_TOOLTIP_HIDE_DELAY_MS;
     hideHoverTimerRef.current = window.setTimeout(() => {
       hideHoverTimerRef.current = null;
+      pinnedRef.current = false;
+      keyboardCardRef.current = false;
       closeActions();
       setHover(null);
     }, delay);
@@ -1521,11 +1720,96 @@ const BucketTileRow = ({
   );
 
   const showFromEvent: TileHoverHandler = (entity, reading, event) => {
-    commitHoverFromTile(entity, reading, event.currentTarget);
+    commitHoverFromTile(entity, reading, event.currentTarget, 'pointer');
   };
 
   const showFromFocus: TileFocusHandler = (entity, reading, event) => {
-    commitHoverFromTile(entity, reading, event.currentTarget);
+    const fromPointer = pointerFocusRef.current;
+    pointerFocusRef.current = false;
+    if (suppressTileFocusRef.current) {
+      suppressTileFocusRef.current = false;
+      hoverTileRef.current = event.currentTarget;
+      return;
+    }
+    commitHoverFromTile(entity, reading, event.currentTarget, fromPointer ? 'pointer' : 'keyboard');
+  };
+
+  const onTileContextMenu = (
+    entity: Entity,
+    reading: MetricReading,
+    event: React.MouseEvent<HTMLButtonElement>
+  ) => {
+    if (!chartsTooltip) return;
+    event.preventDefault();
+    commitHoverFromTile(entity, reading, event.currentTarget, 'context');
+    // Keyboard context menu (button is not the right mouse button) moves into the actions.
+    if (event.button !== 2) {
+      window.setTimeout(() => focusTooltipEdge('first'), 0);
+    }
+  };
+
+  useEffect(() => {
+    if (!chartsTooltip || !actionsOpen) return undefined;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (tooltipRef.current?.contains(target)) return;
+      if (hoverTileRef.current?.contains(target)) return;
+      hideHover();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [actionsOpen, chartsTooltip, hideHover]);
+
+  const onTileKeyDown = (entity: Entity, event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (hover?.entity.name !== entity.name) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      hideHover();
+      return;
+    }
+    if (event.key === 'Tab' && !event.shiftKey && focusTooltipEdge('first')) {
+      event.preventDefault();
+    }
+  };
+
+  const onTileBlur = (event: React.FocusEvent<HTMLButtonElement>) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && tooltipRef.current?.contains(next)) return;
+    scheduleHideHover();
+  };
+
+  const onTooltipKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      const tile = hoverTileRef.current;
+      suppressTileFocusRef.current = true;
+      hideHover();
+      tile?.focus();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const root = tooltipRef.current;
+    if (!root) return;
+    const items = listTooltipFocusables(root);
+    if (items.length === 0) return;
+    const active = document.activeElement;
+    if (event.shiftKey && active === items[0]) {
+      event.preventDefault();
+      hoverTileRef.current?.focus();
+      return;
+    }
+    if (!event.shiftKey && active === items[items.length - 1]) {
+      event.preventDefault();
+      focusAfterTooltip();
+    }
+  };
+
+  const onTooltipBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget;
+    if (next instanceof Node && event.currentTarget.contains(next)) return;
+    if (next === hoverTileRef.current) return;
+    scheduleHideHover();
   };
 
   return (
@@ -1557,6 +1841,15 @@ const BucketTileRow = ({
               onHover={showFromEvent}
               onFocusHover={showFromFocus}
               onHoverEnd={scheduleHideHover}
+              onTileBlur={onTileBlur}
+              onTileKeyDown={(event) => onTileKeyDown(entity, event)}
+              onTilePointerDown={() => {
+                pointerFocusRef.current = true;
+              }}
+              onTileContextMenu={(event) => onTileContextMenu(entity, reading, event)}
+              onTileActivate={hideHover}
+              describeTooltip={chartsTooltip && !actionsOpen && hover?.entity.name === entity.name}
+              tooltipId={tooltipId}
             />
           ))}
         </div>
@@ -1570,9 +1863,15 @@ const BucketTileRow = ({
           fillColor={fillFor(hover.reading)}
           bucketKey={bucketKey}
           actionsOpen={actionsOpen}
+          presentation={chartsTooltip ? 'charts' : 'card'}
+          tooltipId={tooltipId}
+          tooltipRef={tooltipRef}
           onDismiss={hideHover}
           onPointerEnter={keepTooltipHover}
           onPointerLeave={scheduleHideHover}
+          onTooltipKeyDown={onTooltipKeyDown}
+          onTooltipFocus={keepTooltipHover}
+          onTooltipBlur={onTooltipBlur}
         />
       ) : null}
     </div>
@@ -2090,7 +2389,9 @@ const ColorByPopover = ({
   onCustomMetricsChange?: () => void;
 }) => {
   const { euiTheme } = useEuiTheme();
-  const [isOpen, setIsOpen] = useState(false);
+  const popoverOpen = useContext(ColorByPopoverOpenContext);
+  const [localOpen, setLocalOpen] = useState(false);
+  const isOpen = popoverOpen ? popoverOpen.openBucketKey === bucketKey : localOpen;
   const [mode, setMode] = useState<ColorByPopoverMode>('select');
 
   const tourConfig = useContext(ColorByTourContext);
@@ -2126,10 +2427,14 @@ const ColorByPopover = ({
   }, []);
 
   const closePopover = useCallback(() => {
-    setIsOpen(false);
+    if (popoverOpen) {
+      popoverOpen.setOpenBucketKey((current) => (current === bucketKey ? null : current));
+    } else {
+      setLocalOpen(false);
+    }
     setMode('select');
     resetDraft();
-  }, [resetDraft]);
+  }, [bucketKey, popoverOpen, resetDraft]);
 
   const handleSelect = useCallback(
     (metricId: string) => {
@@ -2202,7 +2507,11 @@ const ColorByPopover = ({
       onChange={() => {}}
       onMouseDown={(e) => {
         e.preventDefault();
-        setIsOpen(!isOpen);
+        if (popoverOpen) {
+          popoverOpen.setOpenBucketKey((current) => (current === bucketKey ? null : bucketKey));
+        } else {
+          setLocalOpen((open) => !open);
+        }
       }}
       aria-label={i18n.translate(
         'xpack.streams.entityCentricLab.entities.bucket.controls.colorByAriaLabel',
@@ -5075,6 +5384,11 @@ export const GroupedGridView = ({
   k8sRelatedInventory = [],
 }: Props) => {
   const tourClaimedRef = useRef(false);
+  const [openColorByKey, setOpenColorByKey] = useState<BucketKey | null>(null);
+  const colorByPopoverOpen = useMemo(
+    () => ({ openBucketKey: openColorByKey, setOpenBucketKey: setOpenColorByKey }),
+    [openColorByKey]
+  );
   // Reset the claim flag when the tour step changes so it re-anchors
   // to the first Color By on each render cycle.
   useEffect(() => {
@@ -5180,35 +5494,37 @@ export const GroupedGridView = ({
                     <InventoryDensityContext.Provider value={density}>
                       <ColorByTourContext.Provider value={colorByTourStep}>
                         <ColorByTourClaimedContext.Provider value={tourClaimedRef}>
-                          <EuiFlexGroup direction="column" gutterSize="s">
-                            {useCustomGrouping
-                              ? customGroups.map((node) => (
-                                  <EuiFlexItem key={node.key} grow={false}>
-                                    <CustomGroupCard
-                                      node={node}
-                                      hasSubLevel={hasCustomSubLevel}
-                                      onSelectEntity={onSelectEntity}
-                                    />
-                                  </EuiFlexItem>
-                                ))
-                              : grouped.map((section) =>
-                                  section.category === 'cloud' && groupCloudByProvider ? (
-                                    <CloudGroupedCards
-                                      key={section.category}
-                                      entities={section.rows}
-                                      onSelectEntity={onSelectEntity}
-                                    />
-                                  ) : (
-                                    <EuiFlexItem key={section.category} grow={false}>
-                                      <CategoryCard
-                                        category={section.category}
-                                        entities={section.rows}
+                          <ColorByPopoverOpenContext.Provider value={colorByPopoverOpen}>
+                            <EuiFlexGroup direction="column" gutterSize="s">
+                              {useCustomGrouping
+                                ? customGroups.map((node) => (
+                                    <EuiFlexItem key={node.key} grow={false}>
+                                      <CustomGroupCard
+                                        node={node}
+                                        hasSubLevel={hasCustomSubLevel}
                                         onSelectEntity={onSelectEntity}
                                       />
                                     </EuiFlexItem>
-                                  )
-                                )}
-                          </EuiFlexGroup>
+                                  ))
+                                : grouped.map((section) =>
+                                    section.category === 'cloud' && groupCloudByProvider ? (
+                                      <CloudGroupedCards
+                                        key={section.category}
+                                        entities={section.rows}
+                                        onSelectEntity={onSelectEntity}
+                                      />
+                                    ) : (
+                                      <EuiFlexItem key={section.category} grow={false}>
+                                        <CategoryCard
+                                          category={section.category}
+                                          entities={section.rows}
+                                          onSelectEntity={onSelectEntity}
+                                        />
+                                      </EuiFlexItem>
+                                    )
+                                  )}
+                            </EuiFlexGroup>
+                          </ColorByPopoverOpenContext.Provider>
                         </ColorByTourClaimedContext.Provider>
                       </ColorByTourContext.Provider>
                     </InventoryDensityContext.Provider>

@@ -36,7 +36,7 @@ import type { VariationDimension } from './variation_registry';
  * Lab prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.40';
+export const PROTOTYPE_VERSION = '1.41';
 
 /**
  * Newest-first change log for the About tab. Update on each prototype push
@@ -48,6 +48,12 @@ const PROTOTYPE_CHANGELOG: readonly {
   readonly summary: string;
   readonly details?: string;
 }[] = [
+  {
+    date: '2026-12-16',
+    summary: 'Hex tooltips use the charts pattern, and only one Color by menu stays open.',
+    details:
+      'Hover shows the icon, type, name, and metric, with a sparkline when the metric has one, plus Right-click for more actions. Right-click opens See details, Filter for, Copy value, and the related links. A click still opens the flyout. Tab from a focused hex reaches those actions, and Escape closes the card. The previous full card remains as the Card variant. Opening a Color by menu closes any other one. Bump to v1.41.',
+  },
   {
     date: '2026-12-15',
     summary: 'Flyout type follows the font-size variant, and the collapsed color bar is optional.',
