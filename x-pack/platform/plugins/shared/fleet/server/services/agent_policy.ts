@@ -376,7 +376,6 @@ class AgentPolicyService {
     // a variant policy that is never updated again and get stuck reporting an outdated policy.
     // See https://github.com/elastic/kibana/issues/276294
     if (
-      appContextService.getExperimentalFeatures().enableVersionSpecificPolicies &&
       existingAgentPolicy.has_agent_version_conditions &&
       agentVersionData?.has_agent_version_conditions === false
     ) {
@@ -2034,15 +2033,12 @@ class AgentPolicyService {
         const fleetServerPolicies: FleetServerPolicy[] = [];
 
         // Hoist the agent-version resolution above the loop so we make one aggregation across all
-        // policies rather than one per policy. This runs only when version-specific policies are
-        // enabled and we are on the create/update path (not the task path that supplies
-        // `options.agentVersions` explicitly).
-        const enableVersionSpecificPolicies =
-          appContextService.getExperimentalFeatures().enableVersionSpecificPolicies;
+        // policies rather than one per policy. This runs only on the create/update path (not the
+        // task path that supplies `options.agentVersions` explicitly).
         const enableSentinelPolicyVersion = await isSentinelPolicyVersionEnabled();
         let versionSpecificBoundedSet: string[] = [];
         let agentVersionsByPolicy = new Map<string, Set<string>>();
-        if (enableVersionSpecificPolicies && !options?.agentVersions) {
+        if (!options?.agentVersions) {
           const versionConditionPolicyIds = agentPolicyIds.filter(
             (id) => policiesMap[id]?.has_agent_version_conditions
           );
@@ -2089,7 +2085,7 @@ class AgentPolicyService {
               });
             }
           }
-          if (enableVersionSpecificPolicies && policy.has_agent_version_conditions) {
+          if (policy.has_agent_version_conditions) {
             // Task path: caller supplies exact versions to deploy (suppresses base doc write above).
             // Create/update path: use the bounded set plus any version with an enrolled agent, so
             // a policy update always refreshes every variant that serves a real agent — not just
@@ -2277,15 +2273,13 @@ class AgentPolicyService {
           ),
         ];
 
-        if (appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-          const versionSpecificAgentPolicyIds = writtenPolicyIds.filter((id) =>
-            hasAgentVersionSuffix(id)
-          );
-          await scheduleReassignAgentsToVersionSpecificPoliciesTask(
-            appContextService.getTaskManagerStart()!,
-            versionSpecificAgentPolicyIds
-          );
-        }
+        const versionSpecificAgentPolicyIds = writtenPolicyIds.filter((id) =>
+          hasAgentVersionSuffix(id)
+        );
+        await scheduleReassignAgentsToVersionSpecificPoliciesTask(
+          appContextService.getTaskManagerStart()!,
+          versionSpecificAgentPolicyIds
+        );
 
         return writtenPolicyIds;
       }

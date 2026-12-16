@@ -432,7 +432,6 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
   // agents would stop collecting the integration's data
   const isAgentVersionAcknowledgementMissing =
     incompatibleAgentVersion.status !== 'NONE' &&
-    incompatibleAgentVersion.requiresAcknowledgement &&
     !isAgentlessSelected &&
     !acknowledgeAgentVersionIncompatibility;
 
@@ -951,11 +950,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
           minVersion={incompatibleAgentVersion.minVersion}
           agentPolicyCount={incompatibleAgentVersion.agentPolicyCount}
           acknowledged={acknowledgeAgentVersionIncompatibility}
-          onAcknowledgeChange={
-            incompatibleAgentVersion.requiresAcknowledgement
-              ? setAcknowledgeAgentVersionIncompatibility
-              : undefined
-          }
+          onAcknowledgeChange={setAcknowledgeAgentVersionIncompatibility}
         />
       )}
 
