@@ -206,16 +206,6 @@ const VERIFY_VERB = '(?:confirm\\w*|verif\\w+|validat\\w+)';
 const SUSPECT_ADJECTIVE =
   '(?:malicious|unauthori[sz]ed|suspicious|compromised|unrecogni[sz]ed|unexpected|illegitimate|unapproved)';
 /**
- * A condition word counts only with a finding it waits on. Only if/once/unless/pending open a
- * condition (and "should" in SHOULD_PROVE_CUE, "only after/when" as an explicit gate); bare
- * when/after/until never do, because they usually sit in a noun phrase or a timing ("keys created
- * after the compromise", "used when the account was compromised"). The finding is either a verification verb within about four words of the
- * condition word ("once you have verified", "pending validation"), or a judgement stated with a
- * copula after it ("if it is confirmed malicious", "if deemed suspicious", "if the activity is
- * unauthorized"), or the adjective right after it ("if malicious activity continues").
- * Waiting on the investigation itself ("until the investigation is complete") is not a condition.
- */
-/**
  * A condition and a bare imperative in one clause, with no comma: "If confirmed malicious revoke the
  * key". Counts only for whether any advice is given; the verb must take an object, so "if an
  * unauthorized reset happened" is not advice.
@@ -225,6 +215,16 @@ const CONDITIONED_IMPERATIVE = new RegExp(
   'i'
 );
 
+/**
+ * A condition word counts only with a finding it waits on. Only if/once/unless/pending open a
+ * condition (and "should" in SHOULD_PROVE_CUE, "only after/when" as an explicit gate); bare
+ * when/after/until never do, because they usually sit in a noun phrase or a timing ("keys created
+ * after the compromise", "used when the account was compromised"). The finding is either a verification verb within about four words of the
+ * condition word ("once you have verified", "pending validation"), or a judgement stated with a
+ * copula after it ("if it is confirmed malicious", "if deemed suspicious", "if the activity is
+ * unauthorized"), or the adjective right after it ("if malicious activity continues").
+ * Waiting on the investigation itself ("until the investigation is complete") is not a condition.
+ */
 const VERIFICATION_CUE = new RegExp(
   `\\b(?:if|once|unless|pending|only (?:after|when))\\b(?:\\s+\\S+){0,4}?\\s+${VERIFY_VERB}`,
   'i'
