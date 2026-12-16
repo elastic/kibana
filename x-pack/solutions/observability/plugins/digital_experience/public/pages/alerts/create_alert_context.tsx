@@ -14,9 +14,19 @@ import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { getSpaceIdFromPath } from '@kbn/core-spaces-common';
 import { i18n } from '@kbn/i18n';
 import { buildAlertRuleData, isMobileAlertTemplate } from '../../../common/alert_templates';
+import type { OverviewFilters } from '../../../common/overview_filters';
 import type { CreateAlertRuleInput } from '../../../common/types/alerts';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
+
+/** What a web view narrows its data by, which the alerts its cards start apply. */
+export interface OverviewAlertContext {
+  serviceName: string;
+  environment?: string;
+  filters?: OverviewFilters;
+  /** The view's KQL query, which a web rule applies too. */
+  kuery?: string;
+}
 
 export type CreateAlertPrefill = CreateAlertRuleInput & {
   enabled?: never;
