@@ -700,6 +700,28 @@ describe('check metadata transforms task', () => {
         ]);
       });
 
+      it('should start the restart attempts over once a drift reinstall recreated the transforms', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+        esClient.transform.getTransformStats.mockResponse(buildHealthyStatsResponse().body);
+
+        const taskResponse = (await runTask({
+          ...MOCK_TASK_INSTANCE,
+          state: {
+            reinstallAttempts: 0,
+            driftReinstallAttempts: 0,
+            // exhausted restart attempts of the transforms the reinstall replaces
+            restartAttempts: { [goodTransformId]: 6, [failedTransformId]: 6 },
+          },
+        })) as RunResult;
+
+        expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+        expect(taskResponse?.state.restartAttempts).toEqual({});
+      });
+
       it('should reinstall a drift when the missing transforms reinstall attempts are exhausted', async () => {
         esClient.transform.getTransform.mockResponse(
           buildUnitedTransformResponse({

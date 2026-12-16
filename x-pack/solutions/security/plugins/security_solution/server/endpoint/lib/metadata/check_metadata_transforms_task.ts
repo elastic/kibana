@@ -239,7 +239,7 @@ export class CheckMetadataTransformsTask {
 
     let didAttemptRestart: boolean = false;
     let highestAttempt: number = 0;
-    const restartAttempts: LatestTaskStateSchema['restartAttempts'] = {
+    let restartAttempts: LatestTaskStateSchema['restartAttempts'] = {
       ...taskInstance.state.restartAttempts,
     };
 
@@ -263,13 +263,12 @@ export class CheckMetadataTransformsTask {
 
     // the drift is reinstalled after the restarts, so neither its failure nor its backoff holds
     // back the health checks of the other transforms
-    ({ driftReinstallAttempts, driftReinstallRunAt } =
-      await this.reinstallDriftedTransformsIfNeeded(
-        unitedTransformDrift,
-        installation.version,
+    ({ driftReinstallAttempts, driftReinstallRunAt, restartAttempts } =
+      await this.reinstallDriftedTransformsIfNeeded(unitedTransformDrift, installation.version, {
         driftReinstallAttempts,
-        driftReinstallRunAt
-      ));
+        driftReinstallRunAt,
+        restartAttempts,
+      }));
 
     // a pending drift reinstall can only bring the next run forward, never hold it back; a time
     // already passed (kept when the source could not be checked) would make the task run in a loop
@@ -435,26 +434,34 @@ export class CheckMetadataTransformsTask {
 
   /**
    * Reinstalls the transforms when the united transform source drifted, once its backoff has passed.
-   * Returns the drift reinstall state of the next run.
+   * Returns the state of the next run.
    */
   private reinstallDriftedTransformsIfNeeded = async (
     unitedTransformDrift: string | undefined | null,
     pkgVersion: string,
-    driftReinstallAttempts: number,
-    driftReinstallRunAt: string | undefined
-  ): Promise<Pick<LatestTaskStateSchema, 'driftReinstallAttempts' | 'driftReinstallRunAt'>> => {
+    state: Pick<
+      LatestTaskStateSchema,
+      'driftReinstallAttempts' | 'driftReinstallRunAt' | 'restartAttempts'
+    >
+  ): Promise<
+    Pick<
+      LatestTaskStateSchema,
+      'driftReinstallAttempts' | 'driftReinstallRunAt' | 'restartAttempts'
+    >
+  > => {
+    const { driftReinstallAttempts, driftReinstallRunAt, restartAttempts } = state;
     if (!unitedTransformDrift) {
-      return { driftReinstallAttempts, driftReinstallRunAt };
+      return state;
     }
 
     if (driftReinstallRunAt && new Date(driftReinstallRunAt) > new Date()) {
       this.logger.debug(
         `${unitedTransformDrift}, next reinstall attempt at [${driftReinstallRunAt}]`
       );
-      return { driftReinstallAttempts, driftReinstallRunAt };
+      return state;
     }
 
-    const { attempts, didReinstallFail } = await this.reinstallTransforms(
+    const { attempts, didReinstall, didReinstallFail } = await this.reinstallTransforms(
       pkgVersion,
       unitedTransformDrift,
       driftReinstallAttempts
@@ -464,6 +471,8 @@ export class CheckMetadataTransformsTask {
       driftReinstallAttempts: attempts,
       // a failed reinstall backs off without holding back the rest of the task
       driftReinstallRunAt: didReinstallFail ? this.getNextRunAt(attempts).toISOString() : undefined,
+      // the reinstall recreated the transforms, so their restarts start over
+      restartAttempts: didReinstall ? {} : restartAttempts,
     };
   };
 
@@ -478,7 +487,7 @@ export class CheckMetadataTransformsTask {
 
     // endpoint not being used, no need to reinstall transforms
     if (!endpointPolicies.length) {
-      return { attempts: currentAttempts, didReinstallFail: false };
+      return { attempts: currentAttempts, didReinstall: false, didReinstallFail: false };
     }
 
     return this.reinstallTransforms(
@@ -496,12 +505,12 @@ export class CheckMetadataTransformsTask {
     pkgVersion: string,
     reason: string,
     currentAttempts = 0
-  ): Promise<{ attempts: number; didReinstallFail: boolean }> => {
+  ): Promise<{ attempts: number; didReinstall: boolean; didReinstallFail: boolean }> => {
     if (currentAttempts > MAX_ATTEMPTS) {
       this.logger.warn(
         `${reason}, but endpoint transforms have failed to reinstall ${currentAttempts} times, stopping auto reinstall attempts`
       );
-      return { attempts: currentAttempts, didReinstallFail: false };
+      return { attempts: currentAttempts, didReinstall: false, didReinstallFail: false };
     }
 
     try {
@@ -525,14 +534,14 @@ export class CheckMetadataTransformsTask {
       }
 
       // reset attempts on successful reinstall
-      return { attempts: 0, didReinstallFail: false };
+      return { attempts: 0, didReinstall: true, didReinstallFail: false };
     } catch (e) {
       const err = wrapErrorIfNeeded(e);
       const errMessage = `failed to reinstall endpoint transforms with error: ${err}`;
       this.logger.error(errMessage);
 
       // reinstall failed, increment attempt count
-      return { attempts: currentAttempts + 1, didReinstallFail: true };
+      return { attempts: currentAttempts + 1, didReinstall: false, didReinstallFail: true };
     }
   };
 
