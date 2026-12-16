@@ -89,6 +89,7 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
           './apis/fixtures/package_verification/signatures/fleet_test_key_public.asc'
         )}`,
         `--xpack.securitySolution.enableExperimental=${JSON.stringify(['endpointRbacEnabled'])}`,
+        `--xpack.fleet.installIntegrationsKnowledge=false`,
         `--xpack.fleet.experimentalFeatures=${JSON.stringify({
           enablePackageRollback: true,
           enableAgentPrivilegeLevelChange: true,
@@ -97,7 +98,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
           enableSloTemplates: true,
           enableVersionSpecificPolicies: true,
           enableOpAMP: true,
-          installIntegrationsKnowledge: false,
           // Keep the legacy agentless APIs enabled here so the base suite exercises legacy behavior;
           // config.agentless_legacy_disabled.ts overrides this to true for the rejection tests.
           disableAgentlessLegacyAPI: false,
