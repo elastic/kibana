@@ -100,7 +100,7 @@ apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_TAG },
   );
 
   apiTest(
-    'should return 400 when the kind differs from the stored one',
+    'should return 409 when the kind differs from the stored one',
     async ({ apiClient, apiServices }) => {
       await apiServices.alertingV2.externalSources.create(
         buildCreateExternalSourceData({ id: 'scout-external-source-upsert', kind: 'alert' })
@@ -111,8 +111,9 @@ apiTest.describe('Upsert external source API', { tag: testData.API_ENGINE_TAG },
         body: { ...buildPutData(), kind: 'signal', metadata: { name: 'Different kind' } },
       });
 
-      expect(response).toHaveStatusCode(400);
-      expect(response.body.code).toBe('INVALID_EXTERNAL_SOURCE_DATA');
+      expect(response).toHaveStatusCode(409);
+      expect(response.body.code).toBe('IMMUTABLE_FIELDS_CHANGED');
+      expect(response.body.details).toStrictEqual({ fields: ['kind'] });
     }
   );
 

@@ -28,8 +28,7 @@ import { buildSoSearch } from '../build_so_search';
 import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../errors/error_codes';
 import {
   getExternalSourceAlreadyExistsMessage,
-  getExternalSourceKindChangeMessage,
-  getExternalSourceTypeChangeMessage,
+  getExternalSourceImmutableFieldsChangedMessage,
   getExternalSourceNotFoundMessage,
   getExternalSourceVersionConflictMessage,
   getInvalidExternalSourceDataMessage,
@@ -69,6 +68,8 @@ import {
 } from './utils';
 
 const withApm = withApmDecorator('ExternalSourceClient');
+
+const IMMUTABLE_EXTERNAL_SOURCE_FIELDS = ['kind', 'type'] as const;
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_PER_PAGE = 20;
@@ -199,24 +200,16 @@ export class ExternalSourceClient {
       return { externalSource, created: true };
     }
 
-    // The kind, the type and the connector are fixed when the external source is created.
-    if (data.kind !== existing.attributes.kind) {
-      throw Boom.badRequest(
-        getExternalSourceKindChangeMessage(params.id, existing.attributes.kind),
-        {
-          code: ALERTING_ERROR_CODES.INVALID_EXTERNAL_SOURCE_DATA,
-          details: { context: 'upsert', external_source_id: params.id },
-        }
-      );
-    }
-    if (data.type !== existing.attributes.type) {
-      throw Boom.badRequest(
-        getExternalSourceTypeChangeMessage(params.id, existing.attributes.type),
-        {
-          code: ALERTING_ERROR_CODES.INVALID_EXTERNAL_SOURCE_DATA,
-          details: { context: 'upsert', external_source_id: params.id },
-        }
-      );
+    // The kind, the type and the connector are fixed when the external source is created. The
+    // error names the fields but not the stored values, so an unsupported stored type is not echoed.
+    const changedFields = IMMUTABLE_EXTERNAL_SOURCE_FIELDS.filter(
+      (field) => data[field] !== existing.attributes[field]
+    );
+    if (changedFields.length > 0) {
+      throw Boom.conflict(getExternalSourceImmutableFieldsChangedMessage(changedFields), {
+        code: ALERTING_ERROR_CODES.IMMUTABLE_FIELDS_CHANGED,
+        details: { fields: changedFields },
+      });
     }
 
     const actor = await this.userService.getCurrentActor();

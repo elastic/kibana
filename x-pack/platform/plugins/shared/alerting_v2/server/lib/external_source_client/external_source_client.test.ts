@@ -651,20 +651,17 @@ describe('ExternalSourceClient', () => {
         })
         .catch((e) => e);
 
-      expect(error.output.statusCode).toBe(400);
+      expect(error.output.statusCode).toBe(409);
       expect(getBoomData(error)).toEqual(
         expect.objectContaining({
-          code: ALERTING_ERROR_CODES.INVALID_EXTERNAL_SOURCE_DATA,
-          details: { context: 'upsert', external_source_id: 'external-source-1' },
+          code: ALERTING_ERROR_CODES.IMMUTABLE_FIELDS_CHANGED,
+          details: { fields: ['kind'] },
         })
-      );
-      expect(error.message).toBe(
-        'External source with ID "external-source-1" has kind "alert", which cannot be changed'
       );
       expect(savedObjectService.update).not.toHaveBeenCalled();
     });
 
-    it('rejects a type that differs from the stored one', async () => {
+    it('rejects a type that differs from the stored one without echoing the stored type', async () => {
       savedObjectService.get.mockResolvedValue(
         storedDoc({ attributes: storedAttributes({ type: 'another-source' as never }) })
       );
@@ -673,16 +670,35 @@ describe('ExternalSourceClient', () => {
         .upsertExternalSource({ id: 'external-source-1', data: createData() })
         .catch((e) => e);
 
+      expect(error.output.statusCode).toBe(409);
       expect(getBoomData(error)).toEqual(
         expect.objectContaining({
-          code: ALERTING_ERROR_CODES.INVALID_EXTERNAL_SOURCE_DATA,
-          details: { context: 'upsert', external_source_id: 'external-source-1' },
+          code: ALERTING_ERROR_CODES.IMMUTABLE_FIELDS_CHANGED,
+          details: { fields: ['type'] },
         })
       );
-      expect(error.message).toBe(
-        'External source with ID "external-source-1" has type "another-source", which cannot be changed'
-      );
+      expect(error.message).not.toContain('another-source');
       expect(savedObjectService.update).not.toHaveBeenCalled();
+    });
+
+    it('reports every immutable field that differs from the stored one', async () => {
+      savedObjectService.get.mockResolvedValue(
+        storedDoc({ attributes: storedAttributes({ type: 'another-source' as never }) })
+      );
+
+      const error = await client
+        .upsertExternalSource({
+          id: 'external-source-1',
+          data: createData({ kind: 'signal', metadata: { name: 'Signals only' } }),
+        })
+        .catch((e) => e);
+
+      expect(getBoomData(error)).toEqual(
+        expect.objectContaining({
+          code: ALERTING_ERROR_CODES.IMMUTABLE_FIELDS_CHANGED,
+          details: { fields: ['kind', 'type'] },
+        })
+      );
     });
 
     it('throws INVALID_EXTERNAL_SOURCE_DATA before reading when the data fails validation', async () => {
