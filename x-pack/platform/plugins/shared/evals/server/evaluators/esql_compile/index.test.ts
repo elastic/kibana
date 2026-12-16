@@ -343,4 +343,51 @@ describe('esql-compile', () => {
     });
     expect(requestMock).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    'FROM logs-*, (FROM .kibana | LIMIT 1)',
+    'FROM logs-* | WHERE x IN (FROM .kibana)',
+    'FROM logs-* | FORK (WHERE a == 1) (LOOKUP JOIN .secret ON x)',
+    'FROM logs-* /* " */ | LOOKUP JOIN .secret ON x | EVAL c = "y" /* " */',
+    'FROM logs-* | WHERE | LOOKUP JOIN .secret ON',
+  ])('skips %j (hidden source the parser or fallback finds)', async (query) => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\n' + query + '\n```'),
+      log,
+    });
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
+  it('sends a quoted source name and a query the parser rejects when no dot-name appears', async () => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\nFROM "logs-*" | LIMIT 1\n```\n```esql\nFROM logs-* | WHERE\n```'),
+      log,
+    });
+    expect(requestMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips queries over the length cap', async () => {
+    const { esClient, requestMock } = createEsClient();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\nFROM logs-* | WHERE x == "' + 'a'.repeat(10_000) + '"\n```'),
+      log,
+    });
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
+  it('handles a pathological quote/backslash input quickly', async () => {
+    const { esClient } = createEsClient();
+    const start = Date.now();
+    await esqlCompileEvaluator.evaluate({
+      trace: { traceId, esClient },
+      round: round('```esql\nFROM logs-* | WHERE x == ' + '"\\'.repeat(100000) + '\n```'),
+      log,
+    });
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
 });

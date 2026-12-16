@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Parser, Walker } from '@elastic/esql';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { EvaluatorDefinition } from '../types';
 import { collectRoundText } from '../round_text';
@@ -20,32 +21,24 @@ const INLINE_ESQL_PATTERN =
 // Only spans that open with a source command are queries; other spans (`host.name`) are
 // field names and must stay part of the surrounding query text.
 const INLINE_QUERY_SPAN_PATTERN = /`((?:FROM|TS|METRICS)\b[^`\n]*)`/g;
-const STRING_LITERAL_PATTERN = /"""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*"/g;
-const SOURCE_COMMAND_PATTERN =
-  /(?:^|\|)\s*(?:(?:FROM|TS|METRICS)|LOOKUP\s+JOIN)\s+([^\s|(),]+(?:\s*,\s*[^\s|(),]+)*)/gi;
-const SAFE_SOURCE_NAME = /^[\w.*-]+$/;
+const MAX_QUERY_LENGTH = 10_000;
+// A dot that starts a name (not `host.name` or `1.5`): used when the parser cannot read the query.
+const DOT_NAME_PATTERN = /(?:^|[^\w])\.[A-Za-z_*-]/;
 
-// The client may be the internal user, so queries that read system/hidden indices (or whose
-// sources cannot be parsed confidently, e.g. date math) are not run, as index-resolves does.
+// The client may be the internal user, so queries that read system/hidden indices are not
+// run, as index-resolves does. Sources come from the ES|QL parser (subqueries, FORK and
+// LOOKUP JOIN included); a query it cannot parse is still sent, unless it mentions any
+// dot-prefixed name, so a source can never hide behind a syntax error.
 const needsSkipForSources = (query: string): boolean => {
-  // Literals are blanked first so `//` or `/*` inside a string cannot hide a source; this is
-  // for parsing only, the query sent to Elasticsearch is unchanged.
-  const sansComments = query
-    .replace(STRING_LITERAL_PATTERN, '""')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/\/\/[^\n]*/g, '');
-  if (!/^\s*(?:FROM|TS|METRICS|ROW|SHOW)\b/i.test(sansComments)) return true;
-  for (const match of sansComments.matchAll(SOURCE_COMMAND_PATTERN)) {
-    for (const piece of match[1].split(',')) {
-      const name = piece.trim().replace(/^"|"$/g, '');
-      // `cluster:index` remote prefix; `::selector` suffixes are not parsed confidently.
-      const parts = name.split(':');
-      if (parts.length > 2) return true;
-      const source = parts[parts.length - 1];
-      if (!SAFE_SOURCE_NAME.test(source) || source.startsWith('.')) return true;
-    }
-  }
-  return false;
+  if (query.length > MAX_QUERY_LENGTH) return true;
+  const { root, errors } = Parser.parse(query);
+  if (errors.length > 0) return DOT_NAME_PATTERN.test(query);
+  const sources: string[] = [];
+  Walker.walk(root, { visitSource: (node) => sources.push(node.name) });
+  return sources.some((name) => {
+    const source = name.replace(/::.*$/, '').replace(/^[^:]*:/, '');
+    return source.startsWith('.') || source.startsWith('<');
+  });
 };
 
 const extractEsqlQueries = (content: string): string[] => {
