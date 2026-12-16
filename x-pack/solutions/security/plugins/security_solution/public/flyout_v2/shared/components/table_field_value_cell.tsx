@@ -21,6 +21,7 @@ import { MESSAGE_FIELD_NAME } from '../../../timelines/components/timeline/body/
 import { isFlyoutLink } from '../utils/link_utils';
 import type { OpenFlyoutLinkRenderer } from './open_flyout_link';
 import { FlyoutFormattedValue } from './flyout_formatted_value';
+import type { FlyoutType } from '../../../common/lib/telemetry';
 
 export interface FieldValueCellProps {
   /**
@@ -64,6 +65,10 @@ export interface FieldValueCellProps {
    * Data view holding the field formatters to apply to the values
    */
   formatDataView?: DataView;
+  /**
+   * Type of the flyout
+   */
+  flyoutType: FlyoutType;
 }
 
 /**
@@ -81,6 +86,7 @@ export const TableFieldValueCell = memo(
     hit,
     renderFlyoutLink: RenderFlyoutLink,
     formatDataView,
+    flyoutType,
   }: FieldValueCellProps) => {
     if (values == null) {
       return null;
@@ -140,6 +146,7 @@ export const TableFieldValueCell = memo(
                 dataView={formatDataView}
                 tabId={FLYOUT_TAB_ID.TABLE}
                 fallback={defaultContent}
+                flyoutType={flyoutType}
               />
             ) : (
               defaultContent

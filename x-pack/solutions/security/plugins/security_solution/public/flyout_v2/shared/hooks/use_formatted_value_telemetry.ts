@@ -12,10 +12,10 @@ import { FIELD_FORMAT_IDS } from '@kbn/field-formats-plugin/common';
 import { useKibana } from '../../../common/lib/kibana';
 import {
   FLYOUT_FORMATTED_FIELD_FALLBACK_REASON,
-  FLYOUT_TYPE,
   FlyoutV2EventTypes,
   type FlyoutFormattedFieldFallbackReason,
   type FlyoutTabId,
+  type FlyoutType,
 } from '../../../common/lib/telemetry';
 import type { FlyoutFieldFormat } from '../utils/get_flyout_field_format';
 import { getTelemetryFieldName } from '../utils/get_telemetry_field_name';
@@ -69,6 +69,10 @@ export interface UseFormattedValueTelemetryParams {
    * Why the value can't be rendered with the format, undefined when it can
    */
   invalidReason: FlyoutFormattedFieldFallbackReason | undefined;
+  /**
+   * Type of the flyout
+   */
+  flyoutType: FlyoutType;
 }
 
 export interface FormattedValueTelemetry {
@@ -87,6 +91,7 @@ export const useFormattedValueTelemetry = ({
   hit,
   tabId,
   invalidReason,
+  flyoutType,
 }: UseFormattedValueTelemetryParams): FormattedValueTelemetry => {
   const { telemetry } = useKibana().services;
   const formatId = getFormatId(format);
@@ -103,14 +108,14 @@ export const useFormattedValueTelemetry = ({
     (reason: FlyoutFormattedFieldFallbackReason) =>
       reportOnce(reason, () =>
         telemetry?.reportEvent(FlyoutV2EventTypes.FormattedFieldFallback, {
-          flyoutType: FLYOUT_TYPE.DOCUMENT,
+          flyoutType,
           tabId,
           fieldName: telemetryFieldName,
           formatId,
           reason,
         })
       ),
-    [formatId, reportOnce, tabId, telemetry, telemetryFieldName]
+    [flyoutType, formatId, reportOnce, tabId, telemetry, telemetryFieldName]
   );
 
   useEffect(() => {
@@ -123,13 +128,13 @@ export const useFormattedValueTelemetry = ({
     () =>
       reportOnce('rendered', () =>
         telemetry?.reportEvent(FlyoutV2EventTypes.FormattedFieldRendered, {
-          flyoutType: FLYOUT_TYPE.DOCUMENT,
+          flyoutType,
           tabId,
           fieldName: telemetryFieldName,
           formatId,
         })
       ),
-    [formatId, reportOnce, tabId, telemetry, telemetryFieldName]
+    [flyoutType, formatId, reportOnce, tabId, telemetry, telemetryFieldName]
   );
 
   const onRenderError = useCallback(
@@ -154,7 +159,7 @@ export const useFormattedValueTelemetry = ({
       const link = event.target instanceof Element ? event.target.closest('a') : null;
       if (link && container.contains(link)) {
         telemetry?.reportEvent(FlyoutV2EventTypes.FormattedLinkClicked, {
-          flyoutType: FLYOUT_TYPE.DOCUMENT,
+          flyoutType,
           tabId,
           fieldName: telemetryFieldName,
         });
@@ -162,7 +167,7 @@ export const useFormattedValueTelemetry = ({
     };
     container.addEventListener('click', onClick);
     return () => container.removeEventListener('click', onClick);
-  }, [invalidReason, tabId, telemetry, telemetryFieldName]);
+  }, [flyoutType, invalidReason, tabId, telemetry, telemetryFieldName]);
 
   return { onRendered, onRenderError, onImageLoadError, linkContainerRef };
 };

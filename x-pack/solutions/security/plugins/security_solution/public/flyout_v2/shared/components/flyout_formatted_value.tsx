@@ -15,6 +15,7 @@ import {
   FLYOUT_FORMATTED_FIELD_FALLBACK_REASON,
   type FlyoutFormattedFieldFallbackReason,
   type FlyoutTabId,
+  type FlyoutType,
 } from '../../../common/lib/telemetry';
 import { isUrlInvalid } from '../../../common/utils/validators';
 import type { FlyoutFieldFormat } from '../utils/get_flyout_field_format';
@@ -71,6 +72,10 @@ export interface FlyoutFormattedValueProps {
    * Rendered when the value cannot be formatted
    */
   fallback: ReactNode;
+  /**
+   * Type of the flyout
+   */
+  flyoutType: FlyoutType;
 }
 
 const getImageInvalidReason = (value: unknown): FlyoutFormattedFieldFallbackReason | undefined => {
@@ -163,7 +168,7 @@ const FlyoutImage = ({ src, alt, fallback, onLoad, onLoadError }: FlyoutImagePro
   );
 };
 
-interface FormattedContentProps extends Omit<FlyoutFormattedValueProps, 'tabId'> {
+interface FormattedContentProps extends Omit<FlyoutFormattedValueProps, 'tabId' | 'flyoutType'> {
   onRendered: () => void;
   onImageLoadError: () => void;
 }
@@ -233,10 +238,19 @@ const FormattedContent = ({
  * Renders the fallback whenever the formatter is blocked or the value cannot be rendered safely.
  */
 export const FlyoutFormattedValue = memo(
-  ({ fieldName, format, value, hit, dataView, tabId, fallback }: FlyoutFormattedValueProps) => {
+  ({
+    fieldName,
+    format,
+    value,
+    hit,
+    dataView,
+    tabId,
+    fallback,
+    flyoutType,
+  }: FlyoutFormattedValueProps) => {
     const invalidReason = getInvalidReason(format, value);
     const { onRendered, onRenderError, onImageLoadError, linkContainerRef } =
-      useFormattedValueTelemetry({ fieldName, format, hit, tabId, invalidReason });
+      useFormattedValueTelemetry({ fieldName, format, hit, tabId, invalidReason, flyoutType });
 
     if (invalidReason) {
       return <>{fallback}</>;

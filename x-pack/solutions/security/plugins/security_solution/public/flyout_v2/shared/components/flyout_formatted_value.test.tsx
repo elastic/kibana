@@ -12,7 +12,12 @@ import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 import { UrlFormat } from '@kbn/field-formats-plugin/common';
 import { TestProviders } from '../../../common/mock';
 import { createTelemetryServiceMock } from '../../../common/lib/telemetry/telemetry_service.mock';
-import { FlyoutV2EventTypes, type FlyoutTabId } from '../../../common/lib/telemetry';
+import {
+  FLYOUT_TYPE,
+  FlyoutV2EventTypes,
+  type FlyoutTabId,
+  type FlyoutType,
+} from '../../../common/lib/telemetry';
 import {
   FLYOUT_FORMATTED_IMAGE_TEST_ID,
   FLYOUT_FORMATTED_LINK_TEST_ID,
@@ -21,7 +26,6 @@ import {
   MAX_IMAGE_BASE64_LENGTH,
 } from './flyout_formatted_value';
 import type { FlyoutFieldFormat } from '../utils/get_flyout_field_format';
-
 const mockedTelemetry = createTelemetryServiceMock();
 jest.mock('../../../common/lib/kibana', () => {
   const actual = jest.requireActual('../../../common/lib/kibana');
@@ -50,7 +54,8 @@ const renderValue = (
   value: unknown,
   fieldName = 'custom.field',
   hit = createHit(),
-  tabId: FlyoutTabId = 'table'
+  tabId: FlyoutTabId = 'table',
+  flyoutType: FlyoutType = FLYOUT_TYPE.DOCUMENT
 ) =>
   render(
     <TestProviders>
@@ -61,6 +66,7 @@ const renderValue = (
         hit={hit}
         tabId={tabId}
         fallback={fallback}
+        flyoutType={flyoutType}
       />
     </TestProviders>
   );
@@ -90,6 +96,22 @@ describe('FlyoutFormattedValue', () => {
       expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
         FlyoutV2EventTypes.FormattedFieldRendered,
         { ...eventBase, formatId: 'bytes' }
+      );
+    });
+
+    it('should report the flyout type it is rendered in', () => {
+      renderValue(
+        createTextFormat(jest.fn().mockReturnValue('1.2KB')),
+        1234,
+        'custom.field',
+        createHit(),
+        'table',
+        FLYOUT_TYPE.USER
+      );
+
+      expect(mockedTelemetry.reportEvent).toHaveBeenCalledWith(
+        FlyoutV2EventTypes.FormattedFieldRendered,
+        { ...eventBase, flyoutType: 'user', formatId: 'bytes' }
       );
     });
 
