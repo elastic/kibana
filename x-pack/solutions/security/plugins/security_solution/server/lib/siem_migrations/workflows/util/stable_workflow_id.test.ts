@@ -15,7 +15,11 @@ describe('getStableWorkflowId', () => {
   });
 
   it('should return the same id for the same story every time', () => {
-    const params = { vendor: 'tines', spaceId: 'default', storyName: 'Analyze IP Address' } as const;
+    const params = {
+      vendor: 'tines',
+      spaceId: 'default',
+      storyName: 'Analyze IP Address',
+    } as const;
     expect(getStableWorkflowId(params)).toBe(getStableWorkflowId(params));
   });
 
@@ -39,13 +43,19 @@ describe('getStableWorkflowId', () => {
 
   it('should fall back to the guid when the story name has no slug characters', () => {
     expect(
-      getStableWorkflowId({ vendor: 'tines', spaceId: 'default', storyName: '分析', guid: 'abc123' })
+      getStableWorkflowId({
+        vendor: 'tines',
+        spaceId: 'default',
+        storyName: '分析',
+        guid: 'abc123',
+      })
     ).toBe('tines-default-abc123');
   });
 
   it('should stay within the workflow id length limit', () => {
     expect(
-      getStableWorkflowId({ vendor: 'tines', spaceId: 'default', storyName: 'a'.repeat(600) }).length
+      getStableWorkflowId({ vendor: 'tines', spaceId: 'default', storyName: 'a'.repeat(600) })
+        .length
     ).toBeLessThanOrEqual(255);
   });
 });

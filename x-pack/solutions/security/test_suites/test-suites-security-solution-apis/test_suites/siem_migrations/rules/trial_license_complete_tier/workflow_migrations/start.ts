@@ -101,8 +101,7 @@ export default ({ getService }: FtrProviderContext) => {
         throw new Error('expected the story to be stored as a workflow');
       }
       await markWorkflowTranslated({ es, migrationId, workflowId, title: tinesStoryExport.name });
-      const translated = (await workflowMigrationRoutes.getWorkflows({ migrationId })).body
-        .data[0];
+      const translated = (await workflowMigrationRoutes.getWorkflows({ migrationId })).body.data[0];
 
       const response = await workflowMigrationRoutes.start({
         migrationId,

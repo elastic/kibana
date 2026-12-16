@@ -66,7 +66,9 @@ describe('prepareTranslation', () => {
     const { translation_context: translationContext } = await prepare({
       original_workflow: stored({ ...parent, ...extra }),
     });
-    expect(translationContext?.additional_instructions.includes('# Pages and forms')).toBe(expected);
+    expect(translationContext?.additional_instructions.includes('# Pages and forms')).toBe(
+      expected
+    );
   });
 
   it('should not send embedded sub-stories to the generator, since each is translated as its own workflow', async () => {
@@ -103,7 +105,10 @@ describe('prepareTranslation', () => {
         agents: [webhook, { type: 'Agents::RunScriptAgent', name: 'Script', guid: 'x' }],
       }),
     });
-    expect([output.unsupported_reasons.length, 'translation_context' in output]).toEqual([1, false]);
+    expect([output.unsupported_reasons.length, 'translation_context' in output]).toEqual([
+      1,
+      false,
+    ]);
   });
 
   it('should reject data that is not a Tines story export', async () => {

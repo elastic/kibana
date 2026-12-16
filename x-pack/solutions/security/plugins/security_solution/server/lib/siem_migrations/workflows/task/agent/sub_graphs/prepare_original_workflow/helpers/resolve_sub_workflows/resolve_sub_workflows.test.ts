@@ -121,7 +121,11 @@ describe('resolveSubWorkflows', () => {
 
 describe('formatSubWorkflows', () => {
   it('should list each called story once with its workflow id', () => {
-    const misp = { action: 'Query MISP', name: 'MISP query', workflow_id: 'tines-default-misp-query' };
+    const misp = {
+      action: 'Query MISP',
+      name: 'MISP query',
+      workflow_id: 'tines-default-misp-query',
+    };
     expect(formatSubWorkflows([misp, { ...misp, action: 'Query MISP again' }])).toBe(
       '## Sub-stories\n- "MISP query" → workflow.execute with workflow-id: tines-default-misp-query'
     );

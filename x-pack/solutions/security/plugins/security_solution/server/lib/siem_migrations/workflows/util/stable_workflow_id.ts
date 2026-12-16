@@ -47,6 +47,13 @@ export const getStableWorkflowId = ({
   if (!storySlug) {
     throw new Error(`Cannot build a stable workflow id for story "${storyName}" without a guid`);
   }
-  const parts = [slug(vendor), slug(spaceId), storySlug, ...(withGuid && guidSlug ? [guidSlug] : [])];
-  return generateWorkflowId(parts.join('-').slice(0, HUMAN_READABLE_ID_MAX_LENGTH).replace(/-+$/, ''));
+  const parts = [
+    slug(vendor),
+    slug(spaceId),
+    storySlug,
+    ...(withGuid && guidSlug ? [guidSlug] : []),
+  ];
+  return generateWorkflowId(
+    parts.join('-').slice(0, HUMAN_READABLE_ID_MAX_LENGTH).replace(/-+$/, '')
+  );
 };

@@ -20,7 +20,7 @@ const construct = {
 };
 // The prompt is piped into the structured model, and LangChain turns a function into a runnable
 const modelReturning = (value: unknown) =>
-  ({ withStructuredOutput: () => async () => value } as never);
+  ({ withStructuredOutput: () => async () => value }) as never;
 const input = {
   sanitizedOriginalWorkflow: '{"name":"Alert testing"}',
   generatedWorkflow: { yaml: 'steps: []', valid: true, errors: [] },

@@ -95,8 +95,7 @@ export const getPrepareTranslation: NodeHelperCreator<
         unsupported_reasons: unsupportedReasons,
       };
     }
-    const isCallee =
-      (story as { send_to_story_enabled?: unknown }).send_to_story_enabled === true;
+    const isCallee = (story as { send_to_story_enabled?: unknown }).send_to_story_enabled === true;
     const hasPageFields = collectPages([story]).pages.some((page) => page.fields.length > 0);
     return {
       sanitized_original_workflow: sanitizedOriginalWorkflow,
