@@ -7,8 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isUiamBearerCredential, isUiamCredential } from './utils';
+import type { FakeRequest } from '@kbn/core-elasticsearch-server';
+
+import { hasUiamCredential, isUiamBearerCredential, isUiamCredential } from './utils';
 import { HTTPAuthorizationHeader } from '../authentication';
+
+const createFakeRequest = (headers: Record<string, string | string[]> = {}): FakeRequest => ({
+  headers,
+});
 
 describe('#isUiamCredential()', () => {
   it('returns `true` when credential is a valid UIAM credential', () => {
@@ -48,6 +54,27 @@ describe('#isUiamBearerCredential()', () => {
 
   it('returns `false` for a non-UIAM credential with the `Bearer` scheme', () => {
     expect(isUiamBearerCredential(new HTTPAuthorizationHeader('Bearer', 'regular_token'))).toBe(
+      false
+    );
+  });
+});
+
+describe('#hasUiamCredential()', () => {
+  it('returns `true` when the request carries UIAM credentials', () => {
+    expect(hasUiamCredential(createFakeRequest({ authorization: 'Bearer essu_token_123' }))).toBe(
+      true
+    );
+    expect(hasUiamCredential(createFakeRequest({ authorization: 'ApiKey essu_key_123' }))).toBe(
+      true
+    );
+  });
+
+  it('returns `false` when the request has no authorization header or a non-UIAM credential', () => {
+    expect(hasUiamCredential(createFakeRequest())).toBe(false);
+    expect(hasUiamCredential(createFakeRequest({ authorization: 'Basic dXNlcjpwYXNz' }))).toBe(
+      false
+    );
+    expect(hasUiamCredential(createFakeRequest({ authorization: 'Bearer regular_token' }))).toBe(
       false
     );
   });
