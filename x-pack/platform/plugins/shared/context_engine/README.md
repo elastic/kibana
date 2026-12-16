@@ -610,7 +610,8 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
 
 - A run reads the cursor with `context-engine.getDreamingCursor`. With no cursor (before the first
   save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
-  window. A cursor older than `max_hours` (720) moves forward to that age.
+  window, and on a first run to `first_run_since` (see "Dreaming first run"). A cursor older than
+  `max_hours` (720) moves forward to that age.
 - Each pass of the loop saves the cursor with `context-engine.setDreamingCursor` in its
   `checkpoint` step, once the page is written. Memory dreaming saves the page's last memory and
   its id, except that when the read was not capped, or the page's last memory is later than the
@@ -641,7 +642,23 @@ last page stopped is the cursor, kept on the AI index document (`dreaming_cursor
   another read is not detected and can skip events saved at `since`.
 - History (`workflow.getLastRun` and the last output) is read only when there is neither a `since`
   nor a saved cursor.
-- Relationships and maintenance runs still start from the last successful run.
+- Relationships and maintenance runs still start from the last successful run, or from
+  `first_run_since` on a first run.
+
+## Dreaming first run
+
+A dreaming workflow with no successful run and no saved cursor reads all the history, so an AI
+index with an older backlog is dreamed in full. The start is the `first_run_since` const of the
+workflow definition (`dreaming`, `dreaming_transcripts`, `relationships` and `maintenance`),
+`1970-01-01T00:00:00.000Z` by default. It is not part of the dreaming config and the UI does not
+show it. A first run stops at the workflow's read limit like any other run. Dreaming and
+transcript dreaming queue the next run from the cursor they saved, and relationships and
+maintenance continue from where the last run stopped, so a large backlog takes several runs.
+
+Only a first run starts there. Later runs resume from the last run or the saved cursor, never more
+than 30 days back (`max_hours: 720`) when the schedule was paused for longer. A manual run with
+the optional `since` input (ISO 8601) replaces all of these: it is not clamped, and it ignores the
+saved cursor and the last run's resume point.
 
 A failed branch of a `parallel` step fails the whole step by default (`mode: fail-fast`): branches
 that have not started are skipped, branches in flight finish, and the step, and with it the run,

@@ -26,6 +26,7 @@ consts:
   drain_budget_seconds: 1440
   batch_size: 100
   checkpoint_delay_seconds: 30
+  first_run_since: '1970-01-01T00:00:00.000Z'
 outputs:
   - name: memories
     type: number
@@ -95,7 +96,6 @@ steps:
       - name: last_run
         type: workflow.getLastRun
         with:
-          default_hours: 168
           max_hours: 720
 
       - name: resume
@@ -114,7 +114,7 @@ steps:
   - name: init
     type: data.set
     with:
-      resume_from: '{{ inputs.since | default: steps.saved_cursor.output.from | default: steps.last_output.output.context.output.resume_from | default: steps.last_run.output.since }}'
+      resume_from: '{% assign carried = inputs.since | default: steps.saved_cursor.output.from | default: steps.last_output.output.context.output.resume_from %}{% if carried != blank %}{{ carried }}{% elsif steps.last_run.output.first_run %}{{ consts.first_run_since }}{% else %}{{ steps.last_run.output.since }}{% endif %}'
       resume_after_id: '{% if inputs.since != blank %}{{ inputs.after }}{% else %}{% if steps.saved_cursor.output.found %}{{ steps.saved_cursor.output.after }}{% else %}{{ steps.last_output.output.context.output.resume_after_id }}{% endif %}{% endif %}'
       started_at: '${{ execution.startedAt | date: "%s" }}'
       elapsed_s: 0
