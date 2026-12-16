@@ -27,7 +27,7 @@ import {
   ADD_CANVAS_ELEMENT_TRIGGER,
   ADD_PANEL_TRIGGER,
 } from '@kbn/ui-actions-plugin/common/trigger_ids';
-import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
+import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
 import {
   setNotifications,
   setData,
@@ -115,7 +115,7 @@ export class VegaPlugin implements Plugin<void, void> {
       await openVegaLibraryEditor({ core: coreStart, deps: startDeps, id });
     };
 
-    visualizations.createBaseVisualizationAsync('vega', async () => {
+    visualizations.createBaseVisualizationAsync(VEGA_VIS_NAME, async () => {
       const [[, startPlugins], { vegaVisType, createVegaFn, getVegaVisRenderer }] =
         await Promise.all([core.getStartServices(), import('./async_module')]);
       if (!startPlugins.expressions.getFunction('vega')) {

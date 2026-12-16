@@ -129,15 +129,42 @@ describe('ProjectDefaultFlyout', () => {
     expect(screen.queryByTestId('searchBoostProjectDefaultBadge')).not.toBeInTheDocument();
   });
 
-  it('shows the name without a description for a built-in profile with no managed text', () => {
+  it('hides a built-in profile that has no title and description', () => {
     renderFlyout({
-      profiles: [indicesProfile('_converted_indices')],
+      profiles: [indicesProfile('default_indices'), indicesProfile('unlabeled_builtin')],
+      selectedProfileName: 'default_indices',
+    });
+
+    expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('value'))).toEqual([
+      'default_indices',
+      'custom',
+    ]);
+    expect(screen.queryByRole('radio', { name: 'unlabeled_builtin' })).not.toBeInTheDocument();
+  });
+
+  it('offers converted profiles in the custom dropdown, including built-in ones', async () => {
+    renderFlyout({
+      profiles: [
+        indicesProfile('default_indices'),
+        indicesProfile('_converted_indices'),
+        indicesProfile('_converted_custom', false),
+        indicesProfile('catalog-fast', false),
+      ],
       selectedProfileName: '_converted_indices',
     });
 
-    const radio = screen.getByRole('radio', { name: '_converted_indices' });
-    expect(radio).toBeChecked();
-    expect(radio).toHaveAccessibleDescription('');
+    expect(screen.queryByRole('radio', { name: '_converted_indices' })).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Custom boost profile' })).toBeChecked();
+    expect(screen.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
+      '_converted_indices'
+    );
+
+    await userEvent.click(screen.getByTestId('searchBoostProjectDefaultCustomSelect'));
+
+    expect(screen.getByRole('option', { name: '_converted_indices' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '_converted_custom' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'catalog-fast' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'default_indices' })).not.toBeInTheDocument();
   });
 
   it('reads the description of a managed profile with its name', () => {
@@ -267,6 +294,31 @@ describe('ProjectDefaultFlyout', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('selects the profile it creates and returns focus to "Create profile"', async () => {
+    let resolveCreation: (profileName: string) => void = () => {};
+    const onCreateProfile = jest.fn(
+      () => new Promise<string | undefined>((resolve) => (resolveCreation = resolve))
+    );
+    const props = { ...defaultProps, onCreateProfile };
+    const { rerender } = render(<ProjectDefaultFlyout {...props} />);
+
+    await userEvent.click(screen.getByTestId('searchBoostProjectDefaultCreateProfile'));
+    // The new profile is listed by the time the profile form closes.
+    rerender(
+      <ProjectDefaultFlyout
+        {...props}
+        profiles={[...profiles, indicesProfile('catalog-slow', false)]}
+      />
+    );
+    await act(async () => resolveCreation('catalog-slow'));
+
+    expect(screen.getByRole('radio', { name: 'Custom boost profile' })).toBeChecked();
+    expect(screen.getByTestId('searchBoostProjectDefaultCustomSelect')).toHaveTextContent(
+      'catalog-slow'
+    );
+    expect(screen.getByTestId('searchBoostProjectDefaultCreateProfile')).toHaveFocus();
+  });
+
   it('hides the applies to footer without its data', () => {
     renderFlyout();
 
@@ -304,5 +356,18 @@ describe('ProjectDefaultFlyout', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Last 1 day/ }));
 
     expect(screen.queryByTestId('searchBoostTimeline-period-standard')).not.toBeInTheDocument();
+  });
+
+  it('keeps the timeline of the last profile that could be saved while no custom profile is selected', async () => {
+    renderFlyout({
+      ...dataStreamsProps,
+      matches: matches('logs-nginx', 'metrics-system'),
+      storageSizeInBytes: GIB,
+    });
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Custom boost profile' }));
+
+    expect(screen.getByTestId('searchBoostProjectDefaultSave')).toBeDisabled();
+    expect(screen.getByTestId('searchBoostTimeline-period-standard')).toBeInTheDocument();
   });
 });

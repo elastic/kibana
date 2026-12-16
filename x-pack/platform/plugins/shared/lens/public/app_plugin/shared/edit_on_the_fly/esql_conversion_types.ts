@@ -47,9 +47,6 @@ export interface ConvertibleLayer {
   failureReason?: EsqlConversionFailureReason;
 }
 
-/** Type alias for ES|QL query strings. */
-export type EsqlConversionString = string;
-
 /**
  * Intermediate structure holding a layer's conversion result during
  * the ES|QL transformation process.

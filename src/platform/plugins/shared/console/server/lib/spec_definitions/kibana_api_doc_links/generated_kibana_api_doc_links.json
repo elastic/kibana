@@ -498,6 +498,9 @@
   "/api/chat/message": {
     "post": "post-chat-message"
   },
+  "/api/context_engine/_recall": {
+    "post": "post-context-engine-recall"
+  },
   "/api/context_engine/ai_index": {
     "get": "get-context-engine-ai-index",
     "post": "post-context-engine-ai-index"
@@ -512,6 +515,9 @@
   },
   "/api/context_engine/ai_index/{aiIndexId}/_describe": {
     "get": "get-context-engine-ai-index-aiindexid-describe"
+  },
+  "/api/context_engine/memory": {
+    "get": "get-context-engine-memory"
   },
   "/api/context_engine/memory/_forget": {
     "post": "post-context-engine-memory-forget"
@@ -782,12 +788,6 @@
   },
   "/api/entity_analytics/monitoring/users/list": {
     "get": "ListPrivMonUsers"
-  },
-  "/api/entity_analytics/privileged_user_monitoring/pad/install": {
-    "post": "InstallPrivilegedAccessDetectionPackage"
-  },
-  "/api/entity_analytics/privileged_user_monitoring/pad/status": {
-    "get": "GetPrivilegedAccessDetectionPackageStatus"
   },
   "/api/entity_analytics/watchlists": {
     "post": "CreateWatchlist"
@@ -1341,6 +1341,13 @@
   "/api/ml/saved_objects/update_trained_models_spaces": {
     "post": "mlUpdateTrainedModelsSpaces"
   },
+  "/api/model_management/feature_settings": {
+    "get": "get-model-management-feature-settings",
+    "put": "put-model-management-feature-settings"
+  },
+  "/api/model_management/feature_settings/{feature_id}": {
+    "put": "put-model-management-feature-settings-feature-id"
+  },
   "/api/note": {
     "get": "GetNotes",
     "delete": "DeleteNote",
@@ -1348,6 +1355,10 @@
   },
   "/api/observability_ai_assistant/chat/complete": {
     "post": "observability-ai-assistant-chat-complete"
+  },
+  "/api/observability/slo_settings/global": {
+    "get": "getSloGlobalSettingsOp",
+    "put": "updateSloGlobalSettingsOp"
   },
   "/api/observability/slos": {
     "get": "findSlosOp",

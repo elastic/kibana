@@ -7,51 +7,51 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const prefixInternalPath = '/internal/reporting';
+const INTERNAL_PATH_PREFIX = '/internal/reporting';
 export const INTERNAL_ROUTES = {
   MIGRATE: {
-    MIGRATE_ILM_POLICY: prefixInternalPath + '/deprecations/migrate_ilm_policy',
-    GET_ILM_POLICY_STATUS: prefixInternalPath + '/ilm_policy_status',
+    MIGRATE_ILM_POLICY: INTERNAL_PATH_PREFIX + '/deprecations/migrate_ilm_policy',
+    GET_ILM_POLICY_STATUS: INTERNAL_PATH_PREFIX + '/ilm_policy_status',
   },
   DIAGNOSE: {
-    BROWSER: prefixInternalPath + '/diagnose/browser',
-    SCREENSHOT: prefixInternalPath + '/diagnose/screenshot',
+    BROWSER: INTERNAL_PATH_PREFIX + '/diagnose/browser',
+    SCREENSHOT: INTERNAL_PATH_PREFIX + '/diagnose/screenshot',
   },
   JOBS: {
-    COUNT: prefixInternalPath + '/jobs/count',
-    LIST: prefixInternalPath + '/jobs/list',
-    INFO_PREFIX: prefixInternalPath + '/jobs/info', // docId is added to the final path
-    DELETE_PREFIX: prefixInternalPath + '/jobs/delete', // docId is added to the final path
-    DOWNLOAD_PREFIX: prefixInternalPath + '/jobs/download', // docId is added to the final path
+    COUNT: INTERNAL_PATH_PREFIX + '/jobs/count',
+    LIST: INTERNAL_PATH_PREFIX + '/jobs/list',
+    INFO_PREFIX: INTERNAL_PATH_PREFIX + '/jobs/info', // docId is added to the final path
+    DELETE_PREFIX: INTERNAL_PATH_PREFIX + '/jobs/delete', // docId is added to the final path
+    DOWNLOAD_PREFIX: INTERNAL_PATH_PREFIX + '/jobs/download', // docId is added to the final path
   },
   SCHEDULED: {
-    LIST: prefixInternalPath + '/scheduled/list',
-    BULK_DISABLE: prefixInternalPath + '/scheduled/bulk_disable',
-    BULK_DELETE: prefixInternalPath + '/scheduled/bulk_delete',
-    BULK_ENABLE: prefixInternalPath + '/scheduled/bulk_enable',
+    LIST: INTERNAL_PATH_PREFIX + '/scheduled/list',
+    BULK_DISABLE: INTERNAL_PATH_PREFIX + '/scheduled/bulk_disable',
+    BULK_DELETE: INTERNAL_PATH_PREFIX + '/scheduled/bulk_delete',
+    BULK_ENABLE: INTERNAL_PATH_PREFIX + '/scheduled/bulk_enable',
   },
-  HEALTH: prefixInternalPath + '/_health',
-  GENERATE_PREFIX: prefixInternalPath + '/generate', // exportTypeId is added to the final path
-  SCHEDULE_PREFIX: prefixInternalPath + '/schedule', // exportTypeId is added to the final path
+  HEALTH: INTERNAL_PATH_PREFIX + '/_health',
+  GENERATE_PREFIX: INTERNAL_PATH_PREFIX + '/generate', // exportTypeId is added to the final path
+  SCHEDULE_PREFIX: INTERNAL_PATH_PREFIX + '/schedule', // exportTypeId is added to the final path
 };
 
-const prefixPublicPath = '/api/reporting';
+const PUBLIC_PATH_PREFIX = '/api/reporting';
 export const PUBLIC_ROUTES = {
   /**
    * Public endpoint for POST URL strings and automated report generation
    * exportTypeId is added to the final path
    */
-  GENERATE_PREFIX: prefixPublicPath + `/generate`,
+  GENERATE_PREFIX: PUBLIC_PATH_PREFIX + `/generate`,
   JOBS: {
     /**
      * Public endpoint used by Watcher and automated report downloads
      * jobId is added to the final path
      */
-    DOWNLOAD_PREFIX: prefixPublicPath + `/jobs/download`,
+    DOWNLOAD_PREFIX: PUBLIC_PATH_PREFIX + `/jobs/download`,
     /**
      * Public endpoint potentially used to delete a report after download in automation
      * jobId is added to the final path
      */
-    DELETE_PREFIX: prefixPublicPath + `/jobs/delete`,
+    DELETE_PREFIX: PUBLIC_PATH_PREFIX + `/jobs/delete`,
   },
 };

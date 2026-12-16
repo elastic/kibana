@@ -40,6 +40,13 @@ interface AttributeValuesPlan {
   queries: GeneratedQuery[];
   /** One entry per source whose probe failed. */
   probeErrors: AttributeValuesSourceError[];
+  /** How long the probes of this type took. */
+  probesMs: number;
+}
+
+interface AttributeValuesPlanning {
+  typePlans: AttributeValuesPlan[];
+  definitionMs: number;
 }
 
 const uniqueErrors = (errors: AttributeValuesSourceError[]): AttributeValuesSourceError[] => [
@@ -55,8 +62,9 @@ const uniqueErrors = (errors: AttributeValuesSourceError[]): AttributeValuesSour
  */
 const planAttributeValues = async (
   { getDynamicDefinition, esClient, logger }: AttributeValuesDependencies,
-  { attribute, types, selections, window, limit, signal }: ListAttributeValuesRequest
-): Promise<AttributeValuesPlan[]> => {
+  { attribute, types, selections, window, limit, search, signal }: ListAttributeValuesRequest
+): Promise<AttributeValuesPlanning> => {
+  const startedAtMs = performance.now();
   const definitions = await Promise.all(
     [...new Set(types)].map((type) => getDynamicDefinition(type))
   );
@@ -69,12 +77,14 @@ const planAttributeValues = async (
     );
   }
 
-  return Promise.all(
+  const definedAtMs = performance.now();
+  const typePlans = await Promise.all(
     suggesting.map(async (definition): Promise<AttributeValuesPlan> => {
       try {
         const { sources } = getDynamicBlock(definition);
         // Only a source that declares the attribute can give values, so no other source is probed.
         const identityFields = new Set(resolveIdentityPlan(definition).groupingFields);
+        const probesStartedAtMs = performance.now();
         const probes = await probeSources(
           esClient,
           sources
@@ -85,6 +95,7 @@ const planAttributeValues = async (
             .map(({ indexPattern }) => indexPattern),
           { signal }
         );
+        const probesMs = performance.now() - probesStartedAtMs;
         const probeErrors: AttributeValuesSourceError[] = [];
         probes.forEach((probe, indexPattern) => {
           if (probe.failed) {
@@ -110,6 +121,7 @@ const planAttributeValues = async (
           selections,
           window,
           limit,
+          search,
         });
         const runnable = allPlans.flatMap((plan, position) => {
           const query = allQueries[position];
@@ -122,6 +134,7 @@ const planAttributeValues = async (
           plans: runnable.map(({ plan }) => plan),
           queries: runnable.map(({ query }) => query),
           probeErrors,
+          probesMs,
         };
       } catch (error) {
         if (error.name !== 'InventoryDefinitionError') {
@@ -133,6 +146,7 @@ const planAttributeValues = async (
       }
     })
   );
+  return { typePlans, definitionMs: definedAtMs - startedAtMs };
 };
 
 /**
@@ -147,11 +161,13 @@ export const listAttributeValues = async (
   dependencies: AttributeValuesDependencies,
   request: ListAttributeValuesRequest
 ): Promise<AttributeValuesResponse> => {
-  const { selected, limit, signal } = request;
-  const typePlans = await planAttributeValues(dependencies, {
+  const { selected, limit, search, signal } = request;
+  const startedAtMs = performance.now();
+  const { typePlans, definitionMs } = await planAttributeValues(dependencies, {
     ...request,
     limit: planRowLimit(limit),
   });
+  const plannedAtMs = performance.now();
 
   // Types that share a source and a filter send the same query, so it runs once.
   const runs = new Map<string, Promise<EsqlQueryResult>>();
@@ -171,6 +187,7 @@ export const listAttributeValues = async (
   );
   // Settled, not raced: one failing source must not hide the values of the others.
   const outcomes = await Promise.allSettled(runnable.map(({ query }) => run(query)));
+  const queriedAtMs = performance.now();
 
   const errors: AttributeValuesSourceError[] = typePlans.flatMap(({ probeErrors }) => probeErrors);
   const offered = new Set<string>();
@@ -216,10 +233,19 @@ export const listAttributeValues = async (
   const sorted = [...offered].sort();
   const values = sorted.slice(0, limit);
   const returned = new Set(values);
+  const processedAtMs = performance.now();
   return {
     values,
-    invalidSelections: selected.filter((value) => !returned.has(value)),
+    invalidSelections: search ? [] : selected.filter((value) => !returned.has(value)),
     truncated: sorted.length > limit,
     errors: uniqueErrors(errors),
+    timings: {
+      definitionMs,
+      planningMs: plannedAtMs - startedAtMs - definitionMs,
+      probesMs: Math.max(0, ...typePlans.map(({ probesMs }) => probesMs)),
+      queriesMs: queriedAtMs - plannedAtMs,
+      processingMs: processedAtMs - queriedAtMs,
+      totalMs: processedAtMs - startedAtMs,
+    },
   };
 };

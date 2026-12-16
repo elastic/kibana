@@ -13,6 +13,7 @@ import type {
 import type { HuntModelTier } from '../types';
 import type { ValidatedBehavior } from '../tier2/types';
 import { isRetryableIncompleteReason } from './completeness';
+import { tier1SearchedEnvironment } from './searched_environment';
 import { TIER2_MODEL_TIERS, describeModelTiers } from './hunt_model_tiers';
 import { MAX_LISTED, code, codeList, listOf, plural } from './text_lists';
 import type { Tier2TargetSource } from './resolve_tier2_targets';
@@ -187,9 +188,27 @@ const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {
   return lines;
 };
 
+const describeTier1Heading = (tier1: HuntForThreatResult): string =>
+  (tier1.searched_ioc_count ?? 0) === 0 && tier1.resolved_techniques.length > 0
+    ? '**IOC Hunt: technique lookup on alerts**'
+    : '**IOC Hunt: indicator search**';
+
 const describeTier1 = (tier1: HuntForThreatResult, excludedIocCount = 0): string[] => {
-  const lines: string[] = ['**IOC Hunt: indicator and technique search**'];
-  if (tier1.status === 'no_searchable_terms') {
+  const lines: string[] = [describeTier1Heading(tier1)];
+  if (!tier1SearchedEnvironment(tier1)) {
+    if (tier1.resolved_techniques.length > 0) {
+      lines.push(
+        "IOC Hunt had no indicator to search. It looked up the report's ATT&CK techniques on alert fields, which is not an indicator search."
+      );
+      if (excludedIocCount > 0) {
+        lines.push(
+          `${plural(excludedIocCount, 'indicator')} ${
+            excludedIocCount === 1 ? 'was' : 'were'
+          } excluded by adjudication.`
+        );
+      }
+      return lines;
+    }
     lines.push(
       excludedIocCount > 0
         ? `IOC Hunt had nothing to search: no eligible indicators remained (${plural(
@@ -201,9 +220,7 @@ const describeTier1 = (tier1: HuntForThreatResult, excludedIocCount = 0): string
     return lines;
   }
   if (tier1.counts.total_hits === 0) {
-    lines.push(
-      'IOC Hunt found no documents matching those indicators or techniques in the window.'
-    );
+    lines.push('IOC Hunt found no documents matching those indicators in the window.');
     return lines;
   }
 
@@ -285,7 +302,9 @@ const describeSearch = (result: HuntCoordinatorCoreResult): string[] => {
   const techniques = tier1.resolved_techniques;
   lines.push(
     techniques.length > 0
-      ? `- **ATT&CK techniques (${techniques.length}):** ${codeList(techniques)}`
+      ? `- **ATT&CK techniques on the report (${
+          techniques.length
+        }, looked up on alert fields only):** ${codeList(techniques)}`
       : '- **ATT&CK techniques:** none'
   );
   return lines;
@@ -349,6 +368,41 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
 const tier2Confirmed = (result: HuntCoordinatorCoreResult): ValidatedBehavior[] =>
   (result.tier2?.behaviors ?? []).filter((b) => b.execution?.hit === true);
 
+/** Outcome wording for IOC Hunt that matches the headline, not the wire status enum. */
+const describeTier1Outcome = (tier1: HuntForThreatResult): string => {
+  if (!tier1SearchedEnvironment(tier1)) {
+    return 'IOC Hunt had no indicator to search';
+  }
+  if (tier1.counts.total_hits === 0) {
+    return 'IOC Hunt found no matches';
+  }
+  return `IOC Hunt matched ${plural(tier1.counts.total_hits, 'document')}`;
+};
+
+/** Outcome wording for Behavior Hunt that matches the headline, not the wire status enum. */
+const describeTier2Outcome = (result: HuntCoordinatorCoreResult): string => {
+  const { tier2 } = result;
+  if (tier2) {
+    const confirmed = tier2Confirmed(result).length;
+    return tier2.behaviors.length === 0
+      ? 'Behavior Hunt derived no behaviors'
+      : `Behavior Hunt confirmed ${confirmed} of ${plural(tier2.behaviors.length, 'behavior')}`;
+  }
+  if (result.tier2_skipped_reason === 'tier2_failed') {
+    return 'Behavior Hunt failed';
+  }
+  return 'Behavior Hunt skipped';
+};
+
+/**
+ * IOC Hunt hit line: `per_ioc` only holds indicators that matched, so a report with both
+ * indicators and techniques only claims an indicator match when one actually hit.
+ */
+const describeTier1HitMatch = (tier1: HuntForThreatResult): string =>
+  (tier1.per_ioc?.length ?? 0) > 0 || tier1.resolved_techniques.length === 0
+    ? "IOC Hunt matched the report's indicators in the environment"
+    : "IOC Hunt matched alerts tagged with the report's ATT&CK techniques";
+
 const describeOutcome = (
   result: HuntCoordinatorCoreResult,
   ctx: HuntNarrativeContext
@@ -381,13 +435,17 @@ const describeOutcome = (
   if (!result.completed_successfully && !result.has_confirmed_hit) {
     return {
       heading: 'Hunt Watch did not complete the hunt',
-      summary: `Hunt Watch did not complete the hunt for ${report}: ${result.message}`,
+      summary: `Hunt Watch did not complete the hunt for ${report}: ${describeTier1Outcome(
+        result.tier1
+      )}; ${describeTier2Outcome(result)}.`,
     };
   }
   if (tier1Hit && tier2Hit) {
     return {
       heading: 'Hunt Watch confirmed a hit',
-      summary: `Hunt Watch confirmed a hit for ${report}: IOC Hunt matched the report's indicators in the environment and Behavior Hunt confirmed ${plural(
+      summary: `Hunt Watch confirmed a hit for ${report}: ${describeTier1HitMatch(
+        result.tier1
+      )} and Behavior Hunt confirmed ${plural(
         confirmedBehaviors.length,
         'behavior'
       )} derived from the report text.`,
@@ -407,14 +465,18 @@ const describeOutcome = (
         : '';
     return {
       heading: 'Hunt Watch confirmed a hit',
-      summary:
-        `Hunt Watch confirmed a hit for ${report}: IOC Hunt matched the report's indicators in the environment. ${tier2Note}`.trim(),
+      summary: `Hunt Watch confirmed a hit for ${report}: ${describeTier1HitMatch(
+        result.tier1
+      )}. ${tier2Note}`.trim(),
     };
   }
   if (tier2Hit) {
+    const tier1Miss = !tier1SearchedEnvironment(result.tier1)
+      ? 'IOC Hunt had no indicator to search'
+      : 'IOC Hunt found no indicator matches';
     return {
       heading: 'Hunt Watch confirmed a hit',
-      summary: `Hunt Watch confirmed a hit for ${report}: IOC Hunt found no indicator matches, but Behavior Hunt confirmed ${plural(
+      summary: `Hunt Watch confirmed a hit for ${report}: ${tier1Miss}, but Behavior Hunt confirmed ${plural(
         confirmedBehaviors.length,
         'behavior'
       )} derived from the report text.`,
@@ -436,11 +498,23 @@ const hasNothingSearchedGap = (result: HuntCoordinatorCoreResult): boolean =>
 
 const describeNothingSearchedIocs = (result: HuntCoordinatorCoreResult): string => {
   const excluded = result.excluded_report_iocs?.count ?? 0;
-  return excluded > 0
-    ? `IOC Hunt had nothing left to search after ${plural(excluded, 'indicator')} ${
-        excluded === 1 ? 'was' : 'were'
-      } excluded as not worth searching`
-    : 'The report has nothing IOC Hunt could search';
+  const lookedUpTechniques = result.tier1.resolved_techniques.length > 0;
+  // Techniques-only: Tier 1 looked ATT&CK ids up on alert fields, which is not an indicator
+  // search. Say so here, because this short narrative skips `describeTier1`.
+  const techniqueClause = lookedUpTechniques
+    ? "it looked up the report's ATT&CK techniques on alert fields, which is not an indicator search"
+    : undefined;
+  if (excluded > 0) {
+    const excludedClause = `IOC Hunt had nothing left to search after ${plural(
+      excluded,
+      'indicator'
+    )} ${excluded === 1 ? 'was' : 'were'} excluded as not worth searching`;
+    return techniqueClause ? `${excludedClause}; ${techniqueClause}` : excludedClause;
+  }
+  if (techniqueClause) {
+    return `IOC Hunt had no indicator to search (${techniqueClause})`;
+  }
+  return 'The report has no indicator IOC Hunt could search';
 };
 
 const describeNothingSearchedBehaviors = (result: HuntCoordinatorCoreResult): string => {
@@ -524,29 +598,27 @@ export const buildHuntHeadline = (
   if (result.tier2_skipped_reason === 'extraction_pending') {
     return 'hunt skipped, the report has not been enriched yet';
   }
-  const { tier1, tier2 } = result;
-  const tier1Part =
-    tier1.status === 'no_searchable_terms'
-      ? 'IOC Hunt had nothing to search'
-      : tier1.counts.total_hits === 0
-        ? 'IOC Hunt found no matches'
-        : `IOC Hunt matched ${plural(tier1.counts.total_hits, 'document')}`;
-  let tier2Part: string;
-  if (tier2) {
-    const confirmed = tier2Confirmed(result).length;
-    tier2Part =
-      tier2.behaviors.length === 0
-        ? 'Behavior Hunt derived no behaviors'
-        : `Behavior Hunt confirmed ${confirmed} of ${plural(tier2.behaviors.length, 'behavior')}`;
-  } else if (result.tier2_skipped_reason === 'tier2_failed') {
-    tier2Part = 'Behavior Hunt failed';
-  } else {
-    tier2Part = 'Behavior Hunt skipped';
-  }
   const outcome = result.has_confirmed_hit ? 'confirmed hit' : 'no confirmed hits';
   const coverage = result.completeness === 'complete' ? '' : '; coverage incomplete';
-  return `${outcome}: ${tier1Part}; ${tier2Part}${coverage}`;
+  return `${outcome}: ${describeTier1Outcome(result.tier1)}; ${describeTier2Outcome(
+    result
+  )}${coverage}`;
 };
+
+const isTerminalResult = (result: HuntCoordinatorCoreResult): boolean =>
+  result.status === 'blocked' ||
+  result.tier2_skipped_reason === 'report_not_found' ||
+  result.tier2_skipped_reason === 'extraction_pending';
+
+/** Short "searched nothing" narrative: no environment query ran and there is no hit to report. */
+const hasNoQueryExecuted = (
+  result: HuntCoordinatorCoreResult,
+  ctx: HuntNarrativeContext = {}
+): boolean =>
+  !isTerminalResult(result) &&
+  Boolean(result.report_id) &&
+  !result.has_confirmed_hit &&
+  (hasNothingSearchedGap(result) || ctx.scopeResolutionFailed === true);
 
 /**
  * The deterministic hunt results narrative the hunt child writes to the
@@ -560,16 +632,8 @@ export const buildHuntNarrative = (
   result: HuntCoordinatorCoreResult,
   ctx: HuntNarrativeContext = {}
 ): string => {
-  const terminal =
-    result.status === 'blocked' ||
-    result.tier2_skipped_reason === 'report_not_found' ||
-    result.tier2_skipped_reason === 'extraction_pending';
-  if (
-    !terminal &&
-    result.report_id &&
-    !result.has_confirmed_hit &&
-    (hasNothingSearchedGap(result) || ctx.scopeResolutionFailed === true)
-  ) {
+  const terminal = isTerminalResult(result);
+  if (hasNoQueryExecuted(result, ctx)) {
     return buildNothingSearchedNarrative(result, ctx);
   }
   const { heading, summary } = describeOutcome(result, ctx);

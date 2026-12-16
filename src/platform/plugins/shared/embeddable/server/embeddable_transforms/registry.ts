@@ -54,7 +54,8 @@ export function getEmbeddableServerRegistry(
       return schemas;
     },
     getEmbeddableTransforms: (type: string) => {
-      const { getTransforms, getPinnedSchema, throwOnUnmappedPanel } = registry[type] ?? {};
+      const { getTransforms, getPinnedSchema, throwOnUnmappedPanel, getReplacementPanel } =
+        registry[type] ?? {};
       const schema = getCachedSchema(type);
       const pinnedSchema = getPinnedSchema?.(drilldownRegistry.getSchema);
       return {
@@ -62,6 +63,7 @@ export function getEmbeddableServerRegistry(
         ...(schema ? { schema } : {}),
         ...(pinnedSchema ? { pinnedSchema } : {}),
         ...(typeof throwOnUnmappedPanel === 'boolean' ? { throwOnUnmappedPanel } : {}),
+        ...(getReplacementPanel ? { getReplacementPanel } : {}),
       };
     },
     getComparators: async (

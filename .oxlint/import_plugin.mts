@@ -103,7 +103,6 @@ export const importPluginOverrides: OxlintOverride[] = [
       '**/playwright.v2.config.ts',
       '**/*.playwright.config.ts',
       '**/parallel.playwright.config.ts',
-      'x-pack/platform/packages/shared/isomer/isomer-components/isomer_studio.config.ts',
       'x-pack/platform/packages/shared/isomer/isomer-components/isomer_studio_fonts.ts',
     ],
     rules: {
@@ -336,6 +335,7 @@ export const importPluginOverrides: OxlintOverride[] = [
         'kbn-evals-suite-alerts-rag',
         'kbn-evals-suite-attack-discovery-fp-tp',
         'kbn-evals-suite-attack-discovery',
+        'kbn-evals-suite-attack-discovery-worker',
         'kbn-evals-suite-hunt-watch',
         'kbn-evals-suite-lead-generation',
         'kbn-evals-suite-security-alert-triage',

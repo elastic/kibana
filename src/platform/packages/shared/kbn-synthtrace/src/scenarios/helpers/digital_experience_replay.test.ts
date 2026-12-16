@@ -37,6 +37,7 @@ const generate = (
     environments: false,
     geo: false,
     edgeCases: false,
+    backendSpans: false,
     replayRate: 0,
     errorReplayRate: 0,
     replaySize: 'light' as ReplaySize,
