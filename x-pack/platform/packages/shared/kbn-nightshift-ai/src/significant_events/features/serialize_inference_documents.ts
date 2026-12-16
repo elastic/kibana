@@ -38,7 +38,7 @@ const dropParentDuplicates = (fields: Fields): Fields =>
         return true;
       }
       const parent = key.slice(0, separator);
-      return !(parent in fields && isEqual(fields[parent], value));
+      return !(Object.hasOwn(fields, parent) && isEqual(fields[parent], value));
     })
   );
 
@@ -51,7 +51,9 @@ const extractSharedFields = (
   }
   const shared = Object.fromEntries(
     Object.entries(first.fields).filter(([key, value]) =>
-      others.every((document) => key in document.fields && isEqual(document.fields[key], value))
+      others.every(
+        (document) => Object.hasOwn(document.fields, key) && isEqual(document.fields[key], value)
+      )
     )
   );
   return {
@@ -59,7 +61,7 @@ const extractSharedFields = (
     documents: documents.map((document) => ({
       ...document,
       fields: Object.fromEntries(
-        Object.entries(document.fields).filter(([key]) => !(key in shared))
+        Object.entries(document.fields).filter(([key]) => !Object.hasOwn(shared, key))
       ),
     })),
   };
@@ -68,7 +70,9 @@ const extractSharedFields = (
 const partitionByField = (documents: InferenceDocument[], field: string): InferenceDocument[][] => {
   const partitions = new Map<string | typeof MISSING, InferenceDocument[]>();
   for (const document of documents) {
-    const key = field in document.fields ? JSON.stringify(document.fields[field]) : MISSING;
+    const key = Object.hasOwn(document.fields, field)
+      ? JSON.stringify(document.fields[field])
+      : MISSING;
     partitions.set(key, [...(partitions.get(key) ?? []), document]);
   }
   return [...partitions.values()];

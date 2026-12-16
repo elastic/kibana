@@ -65,4 +65,16 @@ describe('serializeInferenceDocuments', () => {
       ]).groups[0].documents[0].fields
     ).toEqual({ 'host.name': 'h', 'host.name.length': 1 });
   });
+
+  it('keeps fields named after Object.prototype members', () => {
+    expect(
+      serialize([
+        { _id: 'a', fields: { constructor: 'Foo' } },
+        { _id: 'b', fields: { constructor: 'Bar' } },
+      ]).groups[0].documents
+    ).toEqual([
+      { _id: 'a', fields: { constructor: 'Foo' } },
+      { _id: 'b', fields: { constructor: 'Bar' } },
+    ]);
+  });
 });
