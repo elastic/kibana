@@ -10,6 +10,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { css } from '@emotion/react';
 import { EuiButtonEmpty, useEuiTheme } from '@elastic/eui';
 import type { DataTableRecord } from '@kbn/discover-utils';
+import type { DataView } from '@kbn/data-views-plugin/public';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { getAgentTypeForAgentIdField } from '../../../../common/lib/endpoint/utils/get_agent_type_for_agent_id_field';
 import type { ResponseActionAgentType } from '../../../../../common/endpoint/service/response_actions/constants';
@@ -21,6 +22,11 @@ import {
   HIGHLIGHTED_FIELDS_CELL_TEST_ID,
 } from './test_ids';
 import type { OpenFlyoutLinkProps } from '../../../shared/components/open_flyout_link';
+import { FlyoutFormattedValue } from '../../../shared/components/flyout_formatted_value';
+import {
+  getFlyoutFieldFormat,
+  getRawFieldValue,
+} from '../../../shared/utils/get_flyout_field_format';
 
 const EMPTY_ARRAY: string[] = [];
 
@@ -54,6 +60,10 @@ export interface HighlightedFieldsCellProps {
    * (e.g. IP), it renders its own link; otherwise it passes through children.
    */
   renderFlyoutLink?: OpenFlyoutLinkRenderer;
+  /**
+   * Data view holding the field formatters to apply to the values
+   */
+  formatDataView?: DataView;
 }
 
 /**
@@ -66,6 +76,7 @@ export const HighlightedFieldsCell: FC<HighlightedFieldsCellProps> = ({
   displayValuesLimit = 2,
   hit,
   renderFlyoutLink: RenderFlyoutLink,
+  formatDataView,
 }) => {
   const agentType: ResponseActionAgentType = useMemo(() => {
     return getAgentTypeForAgentIdField(originalField);
@@ -114,8 +125,19 @@ export const HighlightedFieldsCell: FC<HighlightedFieldsCellProps> = ({
     [displayValuesLimit, values]
   );
 
+  const format = useMemo(
+    () =>
+      hit && field !== AGENT_STATUS_FIELD_NAME
+        ? getFlyoutFieldFormat(formatDataView, field)
+        : undefined,
+    [field, formatDataView, hit]
+  );
+
   const renderValue = useCallback(
     (value: string, i: number) => {
+      const basicContent = (
+        <span data-test-subj={HIGHLIGHTED_FIELDS_BASIC_CELL_TEST_ID}>{value}</span>
+      );
       const content =
         field === AGENT_STATUS_FIELD_NAME ? (
           <AgentStatus
@@ -123,8 +145,17 @@ export const HighlightedFieldsCell: FC<HighlightedFieldsCellProps> = ({
             agentType={agentType}
             data-test-subj={HIGHLIGHTED_FIELDS_AGENT_STATUS_CELL_TEST_ID}
           />
+        ) : format && hit && values ? (
+          <FlyoutFormattedValue
+            fieldName={field}
+            format={format}
+            value={getRawFieldValue(hit.flattened, field, i, values)}
+            hit={hit}
+            dataView={formatDataView}
+            fallback={basicContent}
+          />
         ) : (
-          <span data-test-subj={HIGHLIGHTED_FIELDS_BASIC_CELL_TEST_ID}>{value}</span>
+          basicContent
         );
 
       return (
@@ -139,7 +170,7 @@ export const HighlightedFieldsCell: FC<HighlightedFieldsCellProps> = ({
         </div>
       );
     },
-    [agentType, field, hit, RenderFlyoutLink]
+    [agentType, field, format, formatDataView, values, hit, RenderFlyoutLink]
   );
 
   if (values === null) return null;
@@ -157,7 +188,8 @@ export const HighlightedFieldsCell: FC<HighlightedFieldsCellProps> = ({
       `}
     >
       {visibleValues != null && visibleValues.map((value, i) => renderValue(value, i))}
-      {isContentExpanded && overflownValues?.map(renderValue)}
+      {isContentExpanded &&
+        overflownValues?.map((value, i) => renderValue(value, i + (visibleValues?.length ?? 0)))}
       {isContentTooLarge && (
         <EuiButtonEmpty
           size="xs"

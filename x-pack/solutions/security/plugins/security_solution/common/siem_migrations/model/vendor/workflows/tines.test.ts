@@ -31,5 +31,42 @@ describe('Tines story schemas', () => {
 
   it('rejects a story without agents', () => {
     expect(TinesStoryExport.safeParse({ name: 'Empty', agents: [] }).success).toBe(false);
+    expect(TinesStoryExport.safeParse({ name: 'Broken' }).success).toBe(false);
+  });
+
+  it('rejects an embedded sub-story without agents', () => {
+    expect(
+      TinesStoryExport.safeParse({
+        name: 'Parent',
+        agents: [agent],
+        send_to_stories: [{ name: 'Broken child' }],
+      }).success
+    ).toBe(false);
+  });
+
+  it('accepts embedded sub-stories, a form, and pages', () => {
+    const parsed = TinesStoryExport.safeParse({
+      name: 'Parent',
+      agents: [agent],
+      send_to_stories: [{ name: 'Child', agents: [agent] }],
+      form: {
+        name: 'Intake',
+        fields: [{ name: 'email', type: 'EMAIL' }],
+      },
+      pages: [
+        {
+          name: 'Page',
+          fields: [{ name: 'note', type: 'LONG_TEXT', required: false }],
+        },
+      ],
+    });
+
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) {
+      return;
+    }
+    expect(parsed.data.send_to_stories?.[0]?.name).toBe('Child');
+    expect(parsed.data.form?.name).toBe('Intake');
+    expect(parsed.data.pages?.[0]?.name).toBe('Page');
   });
 });

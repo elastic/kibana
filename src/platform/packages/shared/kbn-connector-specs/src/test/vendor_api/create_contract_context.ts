@@ -131,15 +131,14 @@ const silentLogger: Logger = {
   get: () => silentLogger,
 };
 
-const createAuthContext = (mockFetch: typeof fetch): AuthContext => ({
+const AUTH_CONTEXT: AuthContext = {
   getCustomHostSettings: () => undefined,
   // A token the mock issued for the requested scopes, so it can check them. Like the actions
   // plugin's getToken, it includes the token type, as auth types use it as the header value.
   getToken: async (opts) => `Bearer ${issueAccessToken('scope' in opts ? opts.scope : undefined)}`,
   logger: silentLogger,
   sslSettings: {},
-  fetchTestOnly: mockFetch,
-});
+};
 
 // Auth types sign with Web Crypto, which jest environments leave out.
 const ensureWebCrypto = () => {
@@ -240,6 +239,16 @@ export const createContractContext = async ({
   // ties a response to its own operation even when several requests are in flight at once, which
   // their order in `mock.calls` would not.
   const matchedOf = new WeakMap<Request, OperationRef | NamedOperationRef>();
+  // The field uses responses were tracked into, so a result can be checked against what was copied.
+  const trackedUses = new Set<FieldUse>();
+  const useFor = (
+    track: NonNullable<ContractContextOptions['trackFields']>,
+    operation: Parameters<NonNullable<ContractContextOptions['trackFields']>>[0]
+  ): FieldUse => {
+    const use = track(operation);
+    trackedUses.add(use);
+    return use;
+  };
   const mock = createEmulatorFetch({
     ...mockOptions,
     onCall: (call, request) => {
@@ -306,11 +315,11 @@ export const createContractContext = async ({
       return {
         ...response,
         data: trackGraphQLFieldUse(response.data, request, (field) =>
-          trackFields({ ...field, source: matched.source })
+          useFor(trackFields, { ...field, source: matched.source })
         ),
       };
     }
-    const use = trackFields(matched);
+    const use = useFor(trackFields, matched);
     recordSentFields(parseJsonBody(response.config.data), use);
     // Query parameters, from `params` or the URL, recorded as `?name`.
     const url = new URL(client.getUri(response.config));
@@ -323,9 +332,7 @@ export const createContractContext = async ({
     client.defaults.headers.common[name] = value;
   }
   ensureWebCrypto();
-  await withoutGlobalFetch(() =>
-    findAuthType(id).configure(createAuthContext(mock.fetch), client, authSecrets)
-  );
+  await withoutGlobalFetch(() => findAuthType(id).configure(AUTH_CONTEXT, client, authSecrets));
 
   const ctx: ActionContext = {
     client,
@@ -335,7 +342,6 @@ export const createContractContext = async ({
     getClient: async (clientType) => {
       throw new Error(`Client ${String(clientType)} is not available in contract tests`);
     },
-    fetchTestOnly: mock.fetch,
   };
 
   const runAction = async (name: string, input: unknown): Promise<unknown> => {
@@ -346,7 +352,7 @@ export const createContractContext = async ({
     const parsed = await action.input.parseAsync(input);
     const result = await withoutGlobalFetch(() => action.handler(ctx, parsed));
     if (trackFields) {
-      markReturned(result);
+      markReturned(result, trackedUses);
     }
     return result;
   };

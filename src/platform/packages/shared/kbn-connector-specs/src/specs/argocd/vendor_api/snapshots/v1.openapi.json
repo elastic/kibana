@@ -2293,6 +2293,12 @@
             "title": "Repo contains the URL to the remote repository",
             "type": "string"
           },
+          "sparsePaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "sshPrivateKey": {
             "type": "string"
           },
@@ -2610,8 +2616,12 @@
         "properties": {
           "git": {
             "$ref": "#/components/schemas/v1alpha1SourceIntegrityGit"
+          },
+          "helm": {
+            "$ref": "#/components/schemas/v1alpha1SourceIntegrityHelm"
           }
         },
+        "title": "+kubebuilder:validation:XValidation:rule=\"has(self.git) || has(self.helm)\",message=\"sourceIntegrity must specify at least one of git or helm\"",
         "type": "object"
       },
       "v1alpha1SourceIntegrityGit": {
@@ -2655,6 +2665,50 @@
         "type": "object"
       },
       "v1alpha1SourceIntegrityGitPolicyRepo": {
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1alpha1SourceIntegrityHelm": {
+        "properties": {
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/v1alpha1SourceIntegrityHelmPolicy"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "v1alpha1SourceIntegrityHelmPolicy": {
+        "properties": {
+          "provenance": {
+            "$ref": "#/components/schemas/v1alpha1SourceIntegrityHelmPolicyProvenance"
+          },
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/v1alpha1SourceIntegrityHelmPolicyRepo"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "v1alpha1SourceIntegrityHelmPolicyProvenance": {
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "v1alpha1SourceIntegrityHelmPolicyRepo": {
         "properties": {
           "url": {
             "type": "string"
@@ -3048,6 +3102,13 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3238,6 +3299,13 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
