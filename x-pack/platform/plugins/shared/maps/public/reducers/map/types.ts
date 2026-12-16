@@ -52,7 +52,7 @@ export type MapContext = Partial<MapViewContext> & {
   projectRouting?: ProjectRouting;
 };
 
-export type MapState = {
+export type MapReducerState = {
   executionContext: KibanaExecutionContext;
   mapInitError?: string | null;
   openTooltips: TooltipState[];

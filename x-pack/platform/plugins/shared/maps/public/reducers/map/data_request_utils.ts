@@ -8,15 +8,15 @@
 import { SOURCE_DATA_REQUEST_ID } from '../../../common/constants';
 import { findLayerById, setLayer } from './layer_utils';
 import type { DataRequestMeta, DataRequestDescriptor } from '../../../common/descriptor_types';
-import type { MapState } from './types';
+import type { MapReducerState } from './types';
 
 export function startDataRequest(
-  state: MapState,
+  state: MapReducerState,
   layerId: string,
   dataRequestId: string,
   requestToken: symbol,
   requestMeta: DataRequestMeta
-): MapState {
+): MapReducerState {
   const layerDescriptor = findLayerById(state, layerId);
   if (!layerDescriptor) {
     return state;
@@ -36,23 +36,23 @@ export function startDataRequest(
 }
 
 export function updateSourceDataRequest(
-  state: MapState,
+  state: MapReducerState,
   layerId: string,
   newData: object
-): MapState {
+): MapReducerState {
   const dataRequest = getDataRequest(state, layerId, SOURCE_DATA_REQUEST_ID);
   return dataRequest ? setDataRequest(state, layerId, { ...dataRequest, data: newData }) : state;
 }
 
 export function stopDataRequest(
-  state: MapState,
+  state: MapReducerState,
   layerId: string,
   dataRequestId: string,
   requestToken: symbol,
   responseMeta?: DataRequestMeta,
   data?: object,
   error?: Error
-): MapState {
+): MapReducerState {
   const dataRequest = getDataRequest(state, layerId, dataRequestId, requestToken);
   return dataRequest
     ? setDataRequest(state, layerId, {
@@ -71,10 +71,10 @@ export function stopDataRequest(
 }
 
 export function setDataRequest(
-  state: MapState,
+  state: MapReducerState,
   layerId: string,
   dataRequest: DataRequestDescriptor
-): MapState {
+): MapReducerState {
   const layerDescriptor = findLayerById(state, layerId);
   if (!layerDescriptor) {
     return state;
@@ -100,7 +100,7 @@ export function setDataRequest(
 }
 
 export function getDataRequest(
-  state: MapState,
+  state: MapReducerState,
   layerId: string,
   dataRequestId: string,
   requestToken?: symbol

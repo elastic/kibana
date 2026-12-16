@@ -15,7 +15,7 @@ import {
   stopDataRequest,
   updateSourceDataRequest,
 } from './data_request_utils';
-import type { MapState } from './types';
+import type { MapReducerState } from './types';
 import _ from 'lodash';
 
 describe('getDataRequest', () => {
@@ -27,7 +27,7 @@ describe('getDataRequest', () => {
   test('Should return undefined if layer not found', () => {
     const state = {
       layerList: [],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
 
     expect(getDataRequest(state, 'layer1', 'source')).toBeUndefined();
   });
@@ -35,7 +35,7 @@ describe('getDataRequest', () => {
   test('Should return undefined if __dataRequests not provided for layer', () => {
     const state = {
       layerList: [{ id: 'layer1' }],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
 
     expect(getDataRequest(state, 'layer1', 'source')).toBeUndefined();
   });
@@ -48,7 +48,7 @@ describe('getDataRequest', () => {
           __dataRequests: [SOURCE_DATA_REQUEST_DESCRIPTOR],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
 
     expect(getDataRequest(state, 'layer1', 'join')).toBeUndefined();
   });
@@ -61,7 +61,7 @@ describe('getDataRequest', () => {
           __dataRequests: [SOURCE_DATA_REQUEST_DESCRIPTOR],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
 
     expect(getDataRequest(state, 'layer1', 'source')).toEqual(SOURCE_DATA_REQUEST_DESCRIPTOR);
   });
@@ -74,7 +74,7 @@ describe('getDataRequest', () => {
           __dataRequests: [SOURCE_DATA_REQUEST_DESCRIPTOR],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
 
     expect(getDataRequest(state, 'layer1', 'source', Symbol('another_request'))).toBeUndefined();
   });
@@ -87,7 +87,7 @@ describe('getDataRequest', () => {
           __dataRequests: [SOURCE_DATA_REQUEST_DESCRIPTOR],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
 
     expect(getDataRequest(state, 'layer1', 'source', REQUEST_TOKEN)).toEqual(
       SOURCE_DATA_REQUEST_DESCRIPTOR
@@ -104,7 +104,7 @@ describe('setDataRequest', () => {
   test('Should return unmodified state if layer not found', () => {
     const state = {
       layerList: [],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(setDataRequest(state, 'layer1', UPDATED_DATA_REQUEST_DESCRIPTOR)).toEqual(state);
     expect(state).toEqual(stateClone);
@@ -118,7 +118,7 @@ describe('setDataRequest', () => {
           __dataRequests: [],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(setDataRequest(state, 'layer1', UPDATED_DATA_REQUEST_DESCRIPTOR)).toEqual({
       layerList: [
@@ -139,7 +139,7 @@ describe('setDataRequest', () => {
           __dataRequests: [{ dataId: 'source' }],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(setDataRequest(state, 'layer1', UPDATED_DATA_REQUEST_DESCRIPTOR)).toEqual({
       layerList: [
@@ -162,7 +162,7 @@ describe('startDataRequest', () => {
   test('Should return unmodified state if layer not found', () => {
     const state = {
       layerList: [],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(startDataRequest(state, 'layer1', 'source', REQUEST_TOKEN, DATA_META_AT_START)).toEqual(
       state
@@ -177,7 +177,7 @@ describe('startDataRequest', () => {
           id: 'layer1',
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(startDataRequest(state, 'layer1', 'source', REQUEST_TOKEN, DATA_META_AT_START)).toEqual({
       layerList: [
@@ -210,7 +210,7 @@ describe('startDataRequest', () => {
           ],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(startDataRequest(state, 'layer1', 'source', REQUEST_TOKEN, DATA_META_AT_START)).toEqual({
       layerList: [
@@ -236,7 +236,7 @@ describe('stopDataRequest', () => {
   test('Should return unmodified state if layer not found', () => {
     const state = {
       layerList: [],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(stopDataRequest(state, 'layer1', 'source', REQUEST_TOKEN)).toEqual(state);
     expect(state).toEqual(stateClone);
@@ -255,7 +255,7 @@ describe('stopDataRequest', () => {
           ],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(stopDataRequest(state, 'layer1', 'source', REQUEST_TOKEN)).toEqual(state);
     expect(state).toEqual(stateClone);
@@ -276,7 +276,7 @@ describe('stopDataRequest', () => {
           ],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     const reponseMeta = { responseProp1: 'response' } as DataRequestMeta;
     const data = { prop1: 'new data' };
@@ -311,7 +311,7 @@ describe('updateSourceDataRequest', () => {
   test('Should return unmodified state if layer not found', () => {
     const state = {
       layerList: [],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(updateSourceDataRequest(state, 'layer1', NEW_DATA)).toEqual(state);
     expect(state).toEqual(stateClone);
@@ -325,7 +325,7 @@ describe('updateSourceDataRequest', () => {
           __dataRequests: [],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(updateSourceDataRequest(state, 'layer1', NEW_DATA)).toEqual(state);
     expect(state).toEqual(stateClone);
@@ -344,7 +344,7 @@ describe('updateSourceDataRequest', () => {
           ],
         },
       ],
-    } as unknown as MapState;
+    } as unknown as MapReducerState;
     const stateClone = _.cloneDeep(state);
     expect(updateSourceDataRequest(state, 'layer1', NEW_DATA)).toEqual({
       layerList: [
