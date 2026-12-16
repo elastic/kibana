@@ -1190,6 +1190,16 @@ describe('DateRangePickerControl', () => {
       expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
     });
 
+    it('resolves the bounds against `now` until it is cleared', () => {
+      advanceClockBy(5);
+      const { rerenderPicker } = renderPicker({ now: initialNow.getTime() });
+      expect(hoverTooltipText()).toContain(INITIAL_BOUNDS);
+
+      rerenderPicker();
+
+      expect(hoverTooltipText()).toContain(BOUNDS_AFTER_5M);
+    });
+
     it('re-resolves the bounds on the first `refreshEpoch` after mounting without one', () => {
       // Hosts such as the unified search bar leave `refreshEpoch` undefined until the first
       // timefilter refresh, so `undefined → 1` must count as a change.
