@@ -35,9 +35,9 @@ export class UpsertExternalSourceRoute extends BaseAlertingRoute {
   };
   static routeOptions = {
     access: 'internal' as const,
-    summary: 'Create or replace an import',
+    summary: 'Create or replace an external source',
     description:
-      'Creates an import with the given ID, or replaces it if one already exists. Replacing an import cannot change its connector.',
+      'Creates an external source with the given ID, or replaces it if one already exists. Replacing an external source cannot change its connector.',
   } as const;
   static schemas = {
     request: {
@@ -47,11 +47,11 @@ export class UpsertExternalSourceRoute extends BaseAlertingRoute {
     response: {
       200: {
         body: () => externalSourceResponseSchema,
-        description: 'Returns the replaced import.',
+        description: 'Returns the replaced external source.',
       },
       201: {
         body: () => externalSourceResponseSchema,
-        description: 'Returns the newly created import.',
+        description: 'Returns the newly created external source.',
       },
       400: {
         body: () => errorResponseSchema,

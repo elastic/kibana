@@ -185,6 +185,30 @@ describe('ExternalSourceClient', () => {
       });
     });
 
+    it('throws EXTERNAL_SOURCE_ALREADY_EXISTS before creating a connector when the id is taken', async () => {
+      savedObjectService.get.mockResolvedValue(storedDoc());
+
+      const error = await client
+        .createExternalSource({ data: createData({ id: 'import-1' }) })
+        .catch((e) => e);
+
+      expect(error.output.statusCode).toBe(409);
+      expect(getBoomData(error)).toEqual({
+        code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_ALREADY_EXISTS,
+        details: { external_source_id: 'import-1' },
+      });
+      expect(connectorService.create).not.toHaveBeenCalled();
+      expect(savedObjectService.create).not.toHaveBeenCalled();
+    });
+
+    it('does not check for an existing external source when no id is supplied', async () => {
+      savedObjectService.create.mockResolvedValue({ id: 'generated-id' });
+
+      await client.createExternalSource({ data: createData() });
+
+      expect(savedObjectService.get).not.toHaveBeenCalled();
+    });
+
     it('throws INVALID_EXTERNAL_SOURCE_DATA when the data fails validation', async () => {
       const error = await client
         .createExternalSource({
@@ -217,13 +241,33 @@ describe('ExternalSourceClient', () => {
       connectorService.delete.mockRejectedValue(new Error('connector delete failed'));
 
       await expect(client.createExternalSource({ data: createData() })).rejects.toBe(failure);
-      expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect(mockLogger.error).toHaveBeenCalledWith(
         expect.any(String),
         expect.objectContaining({
           labels: expect.objectContaining({
             code: ALERTING_LOG_CODES.EXTERNAL_SOURCE_CONNECTOR_DELETE_FAILED,
             connector_id: 'connector-1',
           }),
+        })
+      );
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          labels: expect.not.objectContaining({ external_source_id: expect.anything() }),
+        })
+      );
+    });
+
+    it('labels the logged connector failure with the external source id when it is supplied', async () => {
+      savedObjectService.create.mockRejectedValue(new Error('cluster unavailable'));
+      connectorService.delete.mockRejectedValue(new Error('connector delete failed'));
+
+      await client.createExternalSource({ data: createData({ id: 'import-1' }) }).catch((e) => e);
+
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          labels: expect.objectContaining({ external_source_id: 'import-1' }),
         })
       );
     });

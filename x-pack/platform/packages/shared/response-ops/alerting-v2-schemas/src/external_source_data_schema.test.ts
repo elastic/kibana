@@ -42,6 +42,7 @@ describe('createExternalSourceDataSchema', () => {
     ['a missing type', { ...validCreateData, type: undefined }],
     ['an unknown type', { ...validCreateData, type: 'pagerduty' }],
     ['an empty name', { ...validCreateData, metadata: { name: '' } }],
+    ['a whitespace-only name', { ...validCreateData, metadata: { name: '   ' } }],
     [
       'an empty tags array',
       { ...validCreateData, metadata: { name: 'External source', tags: [] } },

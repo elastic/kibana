@@ -38,9 +38,9 @@ export class UpdateExternalSourceRoute extends BaseAlertingRoute {
   };
   static routeOptions = {
     access: 'internal' as const,
-    summary: 'Partially update an import',
+    summary: 'Partially update an external source',
     description:
-      'Updates only the fields you send and keeps the rest. Send `null` to clear an optional field. The connector of an import cannot be changed.',
+      'Updates only the fields you send and keeps the rest. Send `null` to clear an optional field. The connector of an external source cannot be changed.',
   } as const;
   static schemas = {
     request: {
@@ -50,7 +50,7 @@ export class UpdateExternalSourceRoute extends BaseAlertingRoute {
     response: {
       200: {
         body: () => externalSourceResponseSchema,
-        description: 'Returns the updated import.',
+        description: 'Returns the updated external source.',
       },
       400: {
         body: () => errorResponseSchema,

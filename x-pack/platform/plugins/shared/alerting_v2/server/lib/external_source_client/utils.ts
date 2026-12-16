@@ -95,8 +95,9 @@ export const buildUpdateExternalSourceAttributes = ({
 });
 
 /**
- * The stored fields a PATCH merges into, in the shape of the create data. `type` is the stored
- * string: the merged result is re-validated against the create schema before it is written.
+ * The stored fields a PATCH merges into, in the shape of `ExternalSourceData`. `type` is the stored
+ * string: the merged result is re-validated against `externalSourceDataSchema` before it is
+ * written.
  */
 export const toExternalSourceData = (
   attributes: ExternalSourceSavedObjectAttributes
