@@ -212,6 +212,28 @@ describe('summarizeEstimatedCost', () => {
     expect(explanation).toContain('(at $10 input, $1 cached, $20 output per 1M tokens');
   });
 
+  it('caps the explanation at the route limit and points at the metadata', () => {
+    const usages = parseEstimatedCostUsage(
+      {
+        columns,
+        values: Array.from({ length: 100 }, (_, index) => [
+          1_000,
+          0,
+          100,
+          TRACE_ID,
+          `acme-unreleased-model-with-a-long-name-${index}`,
+          0,
+        ]),
+      },
+      PRICES
+    );
+
+    const { explanation } = summarizeEstimatedCost(usages);
+
+    expect(explanation).toHaveLength(8_192);
+    expect(explanation).toMatch(/metadata\.models has the full breakdown\)$/);
+  });
+
   it('leaves the total unpriced when any model is', () => {
     const usages = parseEstimatedCostUsage(
       {

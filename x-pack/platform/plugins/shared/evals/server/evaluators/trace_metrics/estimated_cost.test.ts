@@ -66,12 +66,14 @@ describe('estimated_cost_usd', () => {
       indices: [],
       fields: Object.fromEntries(mappedFields.map((field) => [field, {}])),
     });
+    const searchMock = jest.fn().mockResolvedValue({ hits: { hits: [] } });
     const esClient = {
       esql: { query: queryMock },
       fieldCaps: fieldCapsMock,
+      search: searchMock,
     } as unknown as ElasticsearchClient;
 
-    return { esClient, queryMock };
+    return { esClient, queryMock, searchMock };
   };
 
   it('prices the token usage of the trace and records the price source', async () => {
@@ -222,8 +224,10 @@ describe('estimated_cost_usd', () => {
     ).rejects.toThrow('verification_exception: Unknown column');
   });
 
-  it('returns unavailable without querying when the trace was not complete', async () => {
-    const { esClient, queryMock } = createEsqlClient([[1_000_000, 0, 0, traceId, SOL, 0]]);
+  it('returns unavailable without querying when the trace has no root span yet', async () => {
+    const { esClient, queryMock, searchMock } = createEsqlClient([
+      [1_000_000, 0, 0, traceId, SOL, 0],
+    ]);
 
     await expect(
       estimatedCostEvaluatorDef.evaluate({
@@ -241,7 +245,46 @@ describe('estimated_cost_usd', () => {
         },
       ],
     });
+    expect(searchMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          bool: expect.objectContaining({
+            must_not: [{ exists: { field: 'parent_span_id' } }],
+          }),
+        },
+      })
+    );
     expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it('prices a best-effort trace that has its root span, such as one with no response text', async () => {
+    const { esClient, searchMock } = createEsqlClient([[1_000_000, 0, 0, traceId, SOL, 0]]);
+    searchMock.mockResolvedValue({
+      hits: { hits: [{ _id: 'root', _index: 'traces', _source: { '@timestamp': 'now' } }] },
+    });
+
+    const { scores } = await estimatedCostEvaluatorDef.evaluate({
+      trace: { traceId, esClient },
+      traceReadiness: 'best_effort',
+      round,
+      log,
+    });
+
+    expect(scores[0].label).toBeUndefined();
+    expect(scores[0].score).toBeGreaterThan(0);
+  });
+
+  it('does not look for the root span when the trace is complete', async () => {
+    const { esClient, searchMock } = createEsqlClient([[1_000_000, 0, 0, traceId, SOL, 0]]);
+
+    await estimatedCostEvaluatorDef.evaluate({
+      trace: { traceId, esClient },
+      traceReadiness: 'complete',
+      round,
+      log,
+    });
+
+    expect(searchMock).not.toHaveBeenCalled();
   });
 
   it('prices with the live catalog when the loader returns it', async () => {

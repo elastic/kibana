@@ -289,7 +289,18 @@ const describeModelUsage = ({
   }`;
 };
 
-/** Totals the priced usage and explains it per model. */
+// The `_evaluate` route's limit on a score's explanation (`EvaluateResultScore`).
+const MAX_EXPLANATION_LENGTH = 8_192;
+const TRUNCATION_NOTE = '… (truncated; metadata.models has the full breakdown)';
+
+const capExplanation = (explanation: string): string =>
+  explanation.length <= MAX_EXPLANATION_LENGTH
+    ? explanation
+    : `${explanation.slice(0, MAX_EXPLANATION_LENGTH - TRUNCATION_NOTE.length)}${TRUNCATION_NOTE}`;
+
+/**
+ * Totals the priced usage and explains it per model, capped at the route's explanation limit.
+ */
 export const summarizeEstimatedCost = (
   usages: readonly EstimatedCostModelUsage[]
 ): EstimatedCostSummary => {
@@ -301,8 +312,9 @@ export const summarizeEstimatedCost = (
   return {
     costUsd:
       unpriced.length > 0 ? null : usages.reduce((total, { costUsd }) => total + (costUsd ?? 0), 0),
-    explanation:
-      unpriced.length > 0 ? `Could not price ${unpriced.join(', ')}. ${breakdown}` : breakdown,
+    explanation: capExplanation(
+      unpriced.length > 0 ? `Could not price ${unpriced.join(', ')}. ${breakdown}` : breakdown
+    ),
   };
 };
 
