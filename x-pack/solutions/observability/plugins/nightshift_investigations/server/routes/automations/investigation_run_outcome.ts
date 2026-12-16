@@ -10,14 +10,24 @@ import { ExecutionStatus } from '@kbn/workflows';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { UNSUCCESSFUL_EXECUTION_STATUSES } from '../../client/investigations_client';
 import { getBoundInvestigationWorkflowId } from '../../lib/service_account/constants';
+import {
+  getInvestigationCancelledMessage,
+  getInvestigationTimedOutMessage,
+} from '../error_messages';
 
 type WorkflowsManagement = WorkflowsServerPluginSetup['management'];
 
 export const EXECUTION_ID_CHUNK_SIZE = 1000;
 
-const FALLBACK_REASONS: Partial<Record<ExecutionStatus, string>> = {
-  [ExecutionStatus.TIMED_OUT]: 'The investigation timed out.',
-  [ExecutionStatus.CANCELLED]: 'The investigation was cancelled.',
+const getFallbackReason = (status: ExecutionStatus): string | undefined => {
+  switch (status) {
+    case ExecutionStatus.TIMED_OUT:
+      return getInvestigationTimedOutMessage();
+    case ExecutionStatus.CANCELLED:
+      return getInvestigationCancelledMessage();
+    default:
+      return undefined;
+  }
 };
 
 /**
@@ -82,5 +92,5 @@ export const readInvestigationFailureReason = async ({
   } catch {
     // The status already says it failed; a missing reason must not fail the listing.
   }
-  return FALLBACK_REASONS[status];
+  return getFallbackReason(status);
 };
