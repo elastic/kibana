@@ -37382,6 +37382,7 @@ paths:
       summary: Rotate a key for encrypted saved objects
       tags:
         - saved objects
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -95284,6 +95285,7 @@ paths:
       summary: Get all roles
       tags:
         - roles
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -95349,6 +95351,7 @@ paths:
           description: Indicates a successful call.
       summary: Query roles
       tags: []
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -95377,6 +95380,7 @@ paths:
       summary: Delete a role
       tags:
         - roles
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -95433,6 +95437,7 @@ paths:
       summary: Get a role
       tags:
         - roles
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -95499,6 +95504,7 @@ paths:
       summary: Create or update a role
       tags:
         - roles
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -95555,6 +95561,7 @@ paths:
       summary: Create or update roles
       tags:
         - roles
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -95664,6 +95671,7 @@ paths:
       summary: Invalidate user sessions
       tags:
         - user session
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -95978,6 +95986,7 @@ paths:
       summary: Disable legacy URL aliases
       tags:
         - spaces
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -96231,6 +96240,7 @@ paths:
       summary: Get all spaces
       tags:
         - spaces
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -96354,6 +96364,7 @@ paths:
       summary: Create a space
       tags:
         - spaces
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -96383,6 +96394,7 @@ paths:
       summary: Delete a space
       tags:
         - spaces
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -96463,6 +96475,7 @@ paths:
       summary: Get a space
       tags:
         - spaces
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
@@ -96602,6 +96615,7 @@ paths:
       summary: Update a space
       tags:
         - spaces
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana
           name: product_name
