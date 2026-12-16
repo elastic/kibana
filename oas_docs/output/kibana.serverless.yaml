@@ -892,6 +892,7 @@ paths:
       summary: Get connector types
       tags:
         - connectors
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -947,6 +948,7 @@ paths:
       summary: Handle OAuth callback
       tags:
         - connectors
+      x-space-isolated: false
       x-state: ''
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -969,6 +971,7 @@ paths:
       summary: Get OAuth callback script
       tags:
         - connectors
+      x-space-isolated: false
       x-state: ''
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -37726,6 +37729,7 @@ paths:
       summary: Get actions state
       tags:
         - Security Endpoint Management API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -38751,6 +38755,7 @@ paths:
       summary: Initialize the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -38817,6 +38822,7 @@ paths:
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -70750,6 +70756,7 @@ paths:
       summary: Sync saved objects in the default space
       tags:
         - ml
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -92008,6 +92015,7 @@ paths:
       summary: Get Kibana's current status
       tags:
         - system
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
@@ -145705,6 +145713,7 @@ paths:
       summary: Get the task manager health
       tags:
         - task manager
+      x-space-isolated: false
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
