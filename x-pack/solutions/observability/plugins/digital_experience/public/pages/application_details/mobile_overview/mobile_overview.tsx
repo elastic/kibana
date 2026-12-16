@@ -423,36 +423,36 @@ export function MobileOverview({
           <>
             {/* Without full access, the data may be in the indices the user can't read. */}
             {currentKpis?.isPartial ? (
-            <MobileUnreadableDataPrompt
-              data-test-subj="digitalExperienceMobileUnreadableData"
-              title={UNREADABLE_DATA_TITLE}
-              isFiltered={isFiltered}
-              actions={clearFiltersButton}
-            />
-          ) : // With full access, nothing matching the filters isn't a reason to instrument the app.
-          isFiltered ? (
-            <EuiEmptyPrompt
-              data-test-subj="digitalExperienceMobileNoMatches"
-              iconType="magnify"
-              titleSize="s"
-              title={<h2>{NO_MATCHES_TITLE}</h2>}
-              body={<p>{NO_MATCHES_BODY}</p>}
-              actions={clearFiltersButton}
-            />
-          ) : // Not built yet: the callout above says so, rather than to instrument the app.
-          !areSummariesReady ? (
-            <EuiEmptyPrompt
-              data-test-subj="digitalExperienceMobileSummariesNotReady"
-              iconType="clock"
-              titleSize="s"
-              body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
-            />
-          ) : (
-            <MobileOnboardingPrompt
-              data-test-subj="digitalExperienceMobileEmpty"
-              title={NO_DATA_TITLE}
-              body={NO_DATA_BODY}
-            />
+              <MobileUnreadableDataPrompt
+                data-test-subj="digitalExperienceMobileUnreadableData"
+                title={UNREADABLE_DATA_TITLE}
+                isFiltered={isFiltered}
+                actions={clearFiltersButton}
+              />
+            ) : // With full access, nothing matching the filters isn't a reason to instrument the app.
+            isFiltered ? (
+              <EuiEmptyPrompt
+                data-test-subj="digitalExperienceMobileNoMatches"
+                iconType="magnify"
+                titleSize="s"
+                title={<h2>{NO_MATCHES_TITLE}</h2>}
+                body={<p>{NO_MATCHES_BODY}</p>}
+                actions={clearFiltersButton}
+              />
+            ) : // Not built yet: the callout above says so, rather than to instrument the app.
+            !areSummariesReady ? (
+              <EuiEmptyPrompt
+                data-test-subj="digitalExperienceMobileSummariesNotReady"
+                iconType="clock"
+                titleSize="s"
+                body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
+              />
+            ) : (
+              <MobileOnboardingPrompt
+                data-test-subj="digitalExperienceMobileEmpty"
+                title={NO_DATA_TITLE}
+                body={NO_DATA_BODY}
+              />
             )}
             {/* No sessions match, but events may: the panels on them show their own states. */}
             {showsEventPanels && (
