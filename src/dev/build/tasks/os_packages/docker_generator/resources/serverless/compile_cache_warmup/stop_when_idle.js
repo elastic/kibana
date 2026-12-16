@@ -22,7 +22,6 @@ let lastCount = 0;
 let lastChangeAt = startedAt;
 
 const stop = (reason) => {
-  clearInterval(timer);
   flushCompileCache();
   process.stdout.write(
     `compile cache warm-up: stopping Kibana (${reason}) with ${lastCount} modules loaded\n`
@@ -39,8 +38,10 @@ const timer = setInterval(() => {
     lastChangeAt = now;
   }
   if (now - startedAt > DEADLINE_MS) {
+    clearInterval(timer);
     stop('deadline reached');
   } else if (now - lastChangeAt > IDLE_MS) {
+    clearInterval(timer);
     stop(`no new modules for ${IDLE_MS / 1000}s`);
   }
 }, POLL_MS);
