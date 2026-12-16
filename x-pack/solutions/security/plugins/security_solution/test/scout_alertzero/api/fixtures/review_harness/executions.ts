@@ -89,6 +89,14 @@ export const waitForInvestigation = ({
       if (!execution) {
         return undefined;
       }
+      // A review that proposes nothing can end before the first poll, with its investigation open.
+      const conversationId = findStepOutputObject(
+        execution,
+        'find_or_create_investigation'
+      )?.investigationConversationId;
+      if (typeof conversationId === 'string') {
+        return conversationId;
+      }
       if (isTerminalStatus(execution.status)) {
         throw new Error(
           `Review ${executionId} ended ${
@@ -96,11 +104,7 @@ export const waitForInvestigation = ({
           } before it opened an investigation: ${JSON.stringify(execution.error)}`
         );
       }
-      const conversationId = findStepOutputObject(
-        execution,
-        'find_or_create_investigation'
-      )?.investigationConversationId;
-      return typeof conversationId === 'string' ? conversationId : undefined;
+      return undefined;
     },
     { timeoutMs, onPoll }
   );
