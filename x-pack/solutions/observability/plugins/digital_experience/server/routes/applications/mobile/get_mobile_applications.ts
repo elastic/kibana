@@ -12,6 +12,7 @@ import { termsQuery } from '@kbn/es-query';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { crashFreeShareOf } from '../../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
+import { shareOf } from '../../../../common/mobile/series';
 import { runEsql } from '../../../lib/esql';
 import {
   mobileSummariesScopeQuery,
@@ -42,6 +43,7 @@ interface PreviousCrashRow {
   [MOBILE_FIELDS.serviceName]: string;
   [RESULT_COLUMNS.sessions]?: number;
   [RESULT_COLUMNS.crashedSessions]?: number;
+  [RESULT_COLUMNS.frustratedSessions]?: number;
 }
 
 export interface GetMobileApplicationsParams {
@@ -127,13 +129,21 @@ const searchMobileApplications = async ({
     ])
   );
 
+  const previousFrustratedByApplication = new Map(
+    previousRows.map((row) => [
+      row[MOBILE_FIELDS.serviceName],
+      shareOf(row[RESULT_COLUMNS.sessions] ?? 0, row[RESULT_COLUMNS.frustratedSessions] ?? 0),
+    ])
+  );
+
   return {
     applications: applicationRows.map((row) => {
       const serviceName = row[MOBILE_FIELDS.serviceName];
       return toApplication(
         row,
         latestByApplication.get(serviceName) ?? null,
-        previousCrashFreeByApplication.get(serviceName) ?? null
+        previousCrashFreeByApplication.get(serviceName) ?? null,
+        previousFrustratedByApplication.get(serviceName) ?? null
       );
     }),
     environments: toEnvironments(environmentRows),

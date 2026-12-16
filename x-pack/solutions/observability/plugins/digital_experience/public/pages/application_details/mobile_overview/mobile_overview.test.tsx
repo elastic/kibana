@@ -87,6 +87,7 @@ const KPIS: MobileKpisResponse = {
   crashRate: { value: 0.005, previous: 0.015, delta: -0.01 },
   crashFreeSessions: { value: 0.995, previous: 0.985, delta: 0.01 },
   crashFreeUsers: { value: 0.975, previous: 0.99, delta: -0.015 },
+  frustratedSessions: { value: 0.08, previous: 0.1, delta: -0.02 },
   errorRate: { value: 0.5, previous: 0.25, delta: 0.25 },
   failedHttpRequests: { value: 0.04, previous: 0.02, delta: 0.02 },
   requestLatency: { value: 350, previous: 500, delta: -150 },
@@ -293,6 +294,9 @@ describe('MobileOverview', () => {
     expect(screen.getByTestId('digitalExperienceMobileKpiCrashFreeUsersValue')).toHaveTextContent(
       '97.50%'
     );
+    expect(
+      screen.getByTestId('digitalExperienceMobileKpiFrustratedSessionsValue')
+    ).toHaveTextContent('8.00%');
     expect(screen.getByTestId('digitalExperienceMobileKpiErrorRateValue')).toHaveTextContent(
       '0.50'
     );
@@ -314,6 +318,7 @@ describe('MobileOverview', () => {
       'digitalExperienceMobileKpiUsersValue',
       'digitalExperienceMobileKpiCrashRateValue',
       'digitalExperienceMobileKpiCrashFreeSessionsValue',
+      'digitalExperienceMobileKpiFrustratedSessionsValue',
       'digitalExperienceMobileKpiCrashFreeUsersValue',
       'digitalExperienceMobileKpiErrorRateValue',
       'digitalExperienceMobileKpiFailedHttpRequestsValue',
@@ -321,6 +326,17 @@ describe('MobileOverview', () => {
       'digitalExperienceMobileKpiColdStartValue',
       'digitalExperienceMobileKpiWarmStartValue',
     ]);
+  });
+
+  it('explains the mobile rating rule with the 5 s cold start limit in the frustrated sessions info', async () => {
+    renderPage();
+    await screen.findByTestId('digitalExperienceMobileKpis');
+
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileRatingInfo'));
+
+    expect(await screen.findByTestId('digitalExperienceMobileRatingInfoContent')).toHaveTextContent(
+      /average cold start above 5 s/
+    );
   });
 
   it('explains what counts as a crash and how users are counted in the crash KPI tooltips', async () => {

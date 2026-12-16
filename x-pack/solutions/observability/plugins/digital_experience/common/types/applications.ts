@@ -166,6 +166,8 @@ export interface MobileApplicationSummary {
   users: { count: number };
   /** Share of sessions without a crash, 0 to 1; `null` without sessions. */
   crashFreeSessions: ComparedValue;
+  /** Share of sessions rated frustrated, 0 to 1; `null` without sessions. */
+  frustratedSessions: ComparedValue;
   /** Exceptions per session, `null` without sessions. */
   errorRate: number | null;
   lastSeen: string | null;

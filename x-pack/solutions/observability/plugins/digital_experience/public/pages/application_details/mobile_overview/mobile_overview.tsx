@@ -6,6 +6,7 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { orderBy } from 'lodash';
 import {
   EuiEmptyPrompt,
@@ -42,6 +43,7 @@ import {
   MOBILE_USERS_DESCRIPTION,
 } from '../../../labels';
 import { ComparedKpiPanel } from '../../../components/compared_kpi_panel';
+import { MobileRatingInfo } from '../../../components/experience_info';
 import { ApplicationSloChips } from '../../slos/application_slo_chips';
 import { useApplicationSlos } from '../../slos/use_application_slos';
 import type { ComparedKpiPanelProps } from '../../../components/compared_kpi_panel';
@@ -87,6 +89,7 @@ type MobileKpi =
   | 'crashRate'
   | 'crashFreeSessions'
   | 'crashFreeUsers'
+  | 'frustratedSessions'
   | 'errorRate'
   | 'failedHttpRequests'
   | 'requestLatency'
@@ -101,6 +104,8 @@ const MOBILE_KPIS: ReadonlyArray<
     kpi: MobileKpi;
     /** How the value is calculated, or a function of the response, e.g. to name the samples. */
     tooltip: string | ((kpis: MobileKpisResponse | undefined, isComparing: boolean) => string);
+    /** A richer explanation, e.g. a popover, beside the tooltip. */
+    infoAction?: ReactNode;
     /** The user's number format unless set. */
     formatValue?: (formatters: Formatters) => (value: number) => string;
   }
@@ -145,6 +150,21 @@ const MOBILE_KPIS: ReadonlyArray<
     tooltip: MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
     changeUnit: 'percentagePoints',
     higherIsBetter: true,
+    formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
+  },
+  {
+    kpi: 'frustratedSessions',
+    'data-test-subj': 'digitalExperienceMobileKpiFrustratedSessions',
+    title: i18n.translate('xpack.digitalExperience.mobile.kpi.frustratedSessionsLabel', {
+      defaultMessage: 'Frustrated sessions',
+    }),
+    tooltip: i18n.translate('xpack.digitalExperience.mobile.kpi.frustratedSessionsTooltip', {
+      defaultMessage:
+        'The share of sessions in the time range with a crash, a perceived ANR or a hang.',
+    }),
+    infoAction: <MobileRatingInfo />,
+    changeUnit: 'percentagePoints',
+    higherIsBetter: false,
     formatValue: ({ formatPrecisePercent }) => formatPrecisePercent,
   },
   {

@@ -112,6 +112,7 @@ describe('GET /internal/digital_experience/applications', () => {
           sessions: { count: 3 },
           users: { count: 2 },
           crashFreeSessions: { value: null, previous: null, delta: null },
+          frustratedSessions: { value: null, previous: null, delta: null },
           errorRate: 0.5,
           lastSeen: null,
         },

@@ -340,6 +340,7 @@ const mobileApp = (
   sessions: { count: 7 },
   users: { count: 3 },
   crashFreeSessions: { value: null, previous: null, delta: null },
+  frustratedSessions: { value: null, previous: null, delta: null },
   errorRate: 0.25,
   lastSeen: '2021-01-18T12:25:00.000Z',
 });
@@ -666,6 +667,38 @@ describe('ApplicationsListPage mobile applications', () => {
         .getAllByTestId('digitalExperienceMobileApplicationLink')
         .map((link) => link.textContent)
     ).toEqual(['shop-mobile', 'news-mobile']);
+  });
+
+  it('shows the frustrated share as 8%, explains the mobile rule and sorts by it', async () => {
+    respondWith([
+      mobileApp('quiet-mobile'),
+      {
+        ...mobileApp('shop-android'),
+        frustratedSessions: { value: 0.08, previous: null, delta: null },
+      },
+      {
+        ...mobileApp('news-mobile'),
+        frustratedSessions: { value: 0.01, previous: null, delta: null },
+      },
+    ]);
+    renderPage();
+
+    await screen.findByTestId('digitalExperienceMobileApplicationsTable');
+    const cells = screen.getAllByTestId('digitalExperienceMobileFrustrated');
+    expect(cells.map((cell) => cell.textContent)).toEqual(['Not enough data', '8.00%', '1.00%']);
+
+    const header = screen.getByRole('columnheader', { name: /Frustrated sessions/ });
+    fireEvent.click(within(header).getByTestId('digitalExperienceMobileRatingInfo'));
+    expect(await screen.findByTestId('digitalExperienceMobileRatingInfoContent')).toHaveTextContent(
+      /average cold start above 5 s/
+    );
+
+    fireEvent.click(within(header).getByTestId('tableHeaderSortButton'));
+    expect(
+      screen
+        .getAllByTestId('digitalExperienceMobileApplicationLink')
+        .map((link) => link.textContent)
+    ).toEqual(['news-mobile', 'shop-android', 'quiet-mobile']);
   });
 
   it('sorts the apps without enough data for a crash-free share last, in both directions', async () => {

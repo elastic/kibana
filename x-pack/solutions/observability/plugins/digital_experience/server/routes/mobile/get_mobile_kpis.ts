@@ -10,6 +10,7 @@ import { toAppStart, type StartType } from '../../../common/mobile/app_starts';
 import { crashFreeShareOf, crashRateOf } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
+import { shareOf } from '../../../common/mobile/series';
 import { toComparedValue } from '../../../common/compared_value';
 import type { KpiRow } from '../../../common/mobile/kpis';
 import type { ComparedAppStart, MobileKpisResponse } from '../../../common/types/mobile';
@@ -57,6 +58,12 @@ const rowCrashFreeSessionsOf = (row: KpiRow | undefined): number | null =>
   crashFreeShareOf(
     kpiOf(row, RESULT_COLUMNS.sessions) ?? 0,
     kpiOf(row, RESULT_COLUMNS.crashedSessions) ?? 0
+  );
+
+const rowFrustratedSessionsOf = (row: KpiRow | undefined): number | null =>
+  shareOf(
+    kpiOf(row, RESULT_COLUMNS.sessions) ?? 0,
+    kpiOf(row, RESULT_COLUMNS.frustratedSessions) ?? 0
   );
 
 const rowCrashFreeUsersOf = (row: KpiRow | undefined): number | null =>
@@ -138,6 +145,10 @@ export const getMobileKpis = async ({
       rowCrashFreeSessionsOf(before)
     ),
     crashFreeUsers: toComparedValue(rowCrashFreeUsersOf(current), rowCrashFreeUsersOf(before)),
+    frustratedSessions: toComparedValue(
+      rowFrustratedSessionsOf(current),
+      rowFrustratedSessionsOf(before)
+    ),
     errorRate: toComparedValue(errorRateOf(current), errorRateOf(before)),
     failedHttpRequests: toComparedValue(
       kpiOf(current, RESULT_COLUMNS.failedHttpRequests),

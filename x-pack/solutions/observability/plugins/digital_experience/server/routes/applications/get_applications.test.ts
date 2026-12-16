@@ -277,6 +277,7 @@ describe('getApplications', () => {
       sessions: { count: sessions },
       users: { count: 1 },
       crashFreeSessions: { value: null, previous: null, delta: null },
+      frustratedSessions: { value: null, previous: null, delta: null },
       errorRate: null,
       lastSeen: null,
     });

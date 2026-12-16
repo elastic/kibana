@@ -11,6 +11,10 @@ import {
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { MOBILE_SESSIONS_READ_PATTERN } from '../../../../common/sessions';
 import { mobileSummariesScopeQuery } from '../../../lib/mobile/summary_queries';
+import {
+  MOBILE_FRUSTRATED_CONDITION,
+  MOBILE_TOLERATING_CONDITION,
+} from '../../../lib/helpers/experience_rating';
 import { getMobileApplications } from './get_mobile_applications';
 import {
   applicationsQuery,
@@ -37,6 +41,15 @@ describe('applicationsQuery', () => {
     expect(query).toContain('users = COUNT_DISTINCT(app.installation_id)');
     expect(query).toContain('exceptions = SUM(exception_count)');
     expect(query).toContain('crashed_sessions = COUNT(*) WHERE native_crash_count > 0');
+    // The printer drops the conditions' redundant outer parentheses.
+    const frustrated = 'native_crash_count > 0 OR perceived_anr_count > 0 OR hang_count > 0';
+    expect(MOBILE_FRUSTRATED_CONDITION).toContain(frustrated);
+    expect(query).toContain(`frustrated_sessions = COUNT(*) WHERE ${frustrated}`);
+    expect(query).toContain(
+      'tolerating_sessions = COUNT(*) WHERE (exception_count > native_crash_count OR http_failed_request_count > 0 OR app_start.cold.count > 0 AND app_start.cold.sum_ms / app_start.cold.count > 5000)'
+    );
+    expect(query).toContain(`AND NOT (${frustrated})`);
+    expect(MOBILE_TOLERATING_CONDITION).toContain('app_start.cold.count > 0 AND');
     expect(query).toContain('last_seen = MAX(end_time)');
     expect(query).toContain('platforms = VALUES(platform)');
     expect(query).toContain('environments = VALUES(environment)');
@@ -82,6 +95,7 @@ describe('toApplication', () => {
     users: 4,
     exceptions: 5,
     crashed_sessions: 1,
+    frustrated_sessions: 1,
     platforms: ['ios', 'android'],
     last_seen: '2021-01-18T12:00:00.000Z',
   };
@@ -97,9 +111,19 @@ describe('toApplication', () => {
       sessions: { count: 10 },
       users: { count: 4 },
       crashFreeSessions: { value: 0.9, previous: 0.8, delta: expect.closeTo(0.1) },
+      frustratedSessions: { value: 0.1, previous: null, delta: null },
       errorRate: 0.5,
       lastSeen: '2021-01-18T12:00:00.000Z',
     });
+  });
+
+  it('maps 1,000 sessions with 80 frustrated to 8%', () => {
+    const application = toApplication(
+      { ...row, sessions: 1000, crashed_sessions: 50, frustrated_sessions: 80 },
+      null
+    );
+
+    expect(application.frustratedSessions.value).toBeCloseTo(0.08);
   });
 
   it('has no latest release longer than the KPI route accepts, so its link never fails', () => {

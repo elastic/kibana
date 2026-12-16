@@ -282,6 +282,8 @@ export interface MobileKpisResponse {
   crashFreeSessions: ComparedValue;
   /** Share of installations without a crash, 0 to 1; `null` without installations. */
   crashFreeUsers: ComparedValue;
+  /** Share of sessions rated frustrated, 0 to 1; `null` without sessions. */
+  frustratedSessions: ComparedValue;
   /** Exceptions per session. */
   errorRate: ComparedValue;
   /** Share of HTTP requests with a known outcome that failed, 0 to 1; `null` without requests. */

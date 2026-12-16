@@ -93,6 +93,7 @@ const KPIS_STATE: MobileKpisState = {
     crashRate: { value: 0, previous: 0, delta: 0 },
     crashFreeSessions: { value: 1, previous: 1, delta: 0 },
     crashFreeUsers: { value: 1, previous: 1, delta: 0 },
+    frustratedSessions: { value: 0, previous: 0, delta: 0 },
     errorRate: { value: 0.25, previous: null, delta: null },
     failedHttpRequests: { value: null, previous: null, delta: null },
     requestLatency: { value: null, previous: null, delta: null },
