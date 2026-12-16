@@ -125,6 +125,7 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
         `--xpack.task_manager.unsafe.exclude_task_types=${JSON.stringify([
           'fleet:agent-status-change-task',
           'fleet:version-specific-policy-assignment-task',
+          'fleet:policy-revisions-cleanup-task',
         ])} `,
       ],
     },
