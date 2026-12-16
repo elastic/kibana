@@ -33,17 +33,27 @@ interface InstallableTransform {
   };
 }
 
-const shouldKeepRemoteSources = async (
+/**
+ * Returns why the cross-cluster source indices are removed, or `undefined` when they are kept.
+ */
+const getRemoteSourceRemovalReason = async (
   transform: InstallableTransform,
   logger: Logger
-): Promise<boolean> => {
+): Promise<string | undefined> => {
+  if (appContextService.getCloud()?.isServerlessEnabled) {
+    return 'cross-cluster search is not supported on Serverless';
+  }
   try {
-    return await agentPolicyService.isPackageUsingRemoteElasticsearchOutput(FLEET_ENDPOINT_PACKAGE);
+    return (await agentPolicyService.isPackageUsingRemoteElasticsearchOutput(
+      FLEET_ENDPOINT_PACKAGE
+    ))
+      ? undefined
+      : 'no Elastic Defend policy uses a remote Elasticsearch output';
   } catch (error) {
     logger.warn(
-      `Failed to check whether an Elastic Defend policy uses a remote Elasticsearch output; removing cross-cluster source indices from transform [${transform.installationName}]: ${error}`
+      `Failed to check whether an Elastic Defend policy uses a remote Elasticsearch output for transform [${transform.installationName}]: ${error}`
     );
-    return false;
+    return 'the check for an Elastic Defend policy using a remote Elasticsearch output failed';
   }
 };
 
@@ -83,14 +93,11 @@ export const removeUnusedRemoteClusterSourceIndices = async (
     return;
   }
 
-  const isServerless = Boolean(appContextService.getCloud()?.isServerlessEnabled);
-  if (!isServerless && (await shouldKeepRemoteSources(transform, logger))) {
+  const reason = await getRemoteSourceRemovalReason(transform, logger);
+  if (!reason) {
     return;
   }
 
-  const reason = isServerless
-    ? 'cross-cluster search is not supported on Serverless'
-    : 'no Elastic Defend policy uses a remote Elasticsearch output';
   logger.info(
     `Removed cross-cluster source indices [${remoteIndices.join(', ')}] from transform [${
       transform.installationName

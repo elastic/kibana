@@ -120,13 +120,22 @@ describe('removeUnusedRemoteClusterSourceIndices', () => {
       expect(logger.info).not.toHaveBeenCalled();
     });
 
-    it('strips remote entries and warns when the output check throws', async () => {
+    it('strips remote entries and logs the failed check as the reason when the output check throws', async () => {
       isPackageUsingRemoteElasticsearchOutputMock.mockRejectedValue(new Error('boom'));
       const transform = buildTransform([...sourceWithRemote]);
 
       await removeUnusedRemoteClusterSourceIndices(transform, logger);
 
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
+      expect(logger.info).toHaveBeenCalledTimes(1);
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'the check for an Elastic Defend policy using a remote Elasticsearch output failed'
+        )
+      );
+      expect(logger.info).not.toHaveBeenCalledWith(
+        expect.stringContaining('no Elastic Defend policy uses a remote Elasticsearch output')
+      );
       expect(transform.content.source?.index).toEqual([localIndex, '.fleet-agents*']);
       expect(transform.content._meta).toEqual({
         ...fleetMeta,
