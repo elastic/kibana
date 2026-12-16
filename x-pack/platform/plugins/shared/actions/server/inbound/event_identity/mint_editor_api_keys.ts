@@ -37,7 +37,8 @@ const isAuthenticationTypeAPIKey = (
 };
 
 /**
- * Grants a UIAM API key from the request's credential. Failures are logged and swallowed unless
+ * Copies the request's credential into a UIAM API key: a UIAM API key is cloned, so the copy keeps
+ * its creator, and any other credential is granted from. Failures are logged and swallowed unless
  * `required` is set, for callers whose only credential is this key.
  */
 const grantUiamApiKey = async ({
@@ -73,7 +74,7 @@ const grantUiamApiKey = async ({
   }
 
   try {
-    const result = await securityService.authc.apiKeys.uiam?.grant(request, {
+    const result = await securityService.authc.apiKeys.uiam?.grantOrClone(request, {
       name: `uiam-${name}`,
     });
     if (!result) {
@@ -185,13 +186,13 @@ const cloneFromRequest = async ({
 }): Promise<ConnectorEventIdentity> => {
   const authorizationHeader = HTTPAuthorizationHeader.parseFromRequest(request);
   if (authorizationHeader && isUiamCredential(authorizationHeader)) {
-    if (!shouldGrantUiam(securityService)) {
-      throw createEventIdentityUiamUnsupportedError();
-    }
-    const uiamResult = await grantUiamApiKey({ request, securityService, logger, name });
-    if (!uiamResult) {
-      throw createEventIdentityUiamUnsupportedError();
-    }
+    const uiamResult = await grantUiamApiKey({
+      request,
+      securityService,
+      logger,
+      name,
+      required: true,
+    });
     return identityFromGrantResults({ uiamResult });
   }
 

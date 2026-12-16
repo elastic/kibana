@@ -7,7 +7,7 @@
 
 import { PDFDocument } from 'pdf-lib';
 import type { ScorecardMeasure, ScorecardReport } from '../../../common/types/scorecard';
-import { asDrawn, contentOfPage } from './pdf/pdf_test_helpers';
+import { asDrawn, contentOfPage, linkActionKeysOfPage, linksOfPage } from './pdf/pdf_test_helpers';
 import { formatChange, renderScorecardPdf } from './scorecard_pdf';
 
 const measure = (overrides: Partial<ScorecardMeasure> = {}): ScorecardMeasure => ({
@@ -224,5 +224,98 @@ describe('formatChange', () => {
     expect(formatChange(measure({ value: 0, previous: 0 }))).toBe('0.0%');
     expect(formatChange(measure({ value: 4, previous: 0 }))).toBe('new');
     expect(formatChange(measure({ value: null }))).toBe('-');
+  });
+
+  describe('baselines, samples and links', () => {
+    const withData = (): ScorecardReport => {
+      const base = report('shop');
+      return {
+        ...base,
+        worstPages: [
+          {
+            page: '/products/{slug}',
+            pageLoads: 40,
+            lcpP75Ms: 4200,
+            inpP75Ms: null,
+            clsP75: 0.02,
+            failing: ['lcp'],
+            jsErrors: null,
+          },
+        ],
+        sections: [
+          {
+            id: 'traffic',
+            title: 'Traffic',
+            measures: [
+              measure({
+                id: 'loadTime',
+                label: 'Page load time (p75)',
+                unit: 'ms',
+                value: 1800,
+                previous: 1700,
+                baseline: 1650,
+                sampleCount: 98765,
+              }),
+              measure({ id: 'sessions', label: 'Sessions', baseline: 4321, sampleCount: null }),
+            ],
+          },
+        ],
+      };
+    };
+    const links = {
+      report: 'https://kibana.example.com/app/digital_experience?tab=reports',
+      pages: { '/products/{slug}': 'https://kibana.example.com/app/digital_experience?page=1' },
+    };
+
+    it('shows the baseline of the last 4 periods and the sample count of each measure', async () => {
+      const text = await contentOfPage(await renderScorecardPdf(withData()), 0);
+
+      expect(text).toContain(asDrawn('Last 4 periods'));
+      expect(text).toContain(asDrawn('Samples'));
+      expect(text).toContain(asDrawn('1.65 s'));
+      expect(text).toContain(asDrawn('98,765'));
+      expect(text).toContain(asDrawn('4,321'));
+    });
+
+    it('links the report and each worst page back to Kibana', async () => {
+      const bytes = await renderScorecardPdf(withData(), { links });
+
+      expect(await linksOfPage(bytes, 0)).toEqual([links.report, links.pages['/products/{slug}']]);
+      expect(await contentOfPage(bytes, 0)).toContain(asDrawn('View in Kibana'));
+      expect(await contentOfPage(bytes, 0)).toContain('0 0.38 0.8 rg');
+    });
+
+    it('keeps a URL with parentheses and backslashes as one URL, whatever it holds', async () => {
+      const hostile = 'https://kibana.example.com/app?q=x)>>/S/Launch/F(calc\\)(';
+
+      const bytes = await renderScorecardPdf(withData(), { links: { report: hostile } });
+
+      expect(await linksOfPage(bytes, 0)).toEqual([hostile]);
+      expect(await linkActionKeysOfPage(bytes, 0)).toEqual([['/S', '/Type', '/URI']]);
+    });
+
+    it('leaves out a link that is not an http(s) URL', async () => {
+      const bytes = await renderScorecardPdf(withData(), {
+        links: {
+          report: 'data:text/html,<b>x</b>',
+          pages: { '/products/{slug}': 'file:///etc/hosts' },
+        },
+      });
+
+      expect(await linksOfPage(bytes, 0)).toEqual([]);
+      // Nor does it look like a link: no link blue, which the headings and verdicts do not use.
+      expect(await contentOfPage(bytes, 0)).not.toContain('0 0.38 0.8 rg');
+    });
+
+    it('is smaller as a compact PDF: no worst pages, baselines, samples or rating bars', async () => {
+      const full = await renderScorecardPdf(withData(), { links });
+      const compact = await renderScorecardPdf(withData(), { links, compact: true });
+
+      expect(compact.byteLength).toBeLessThan(full.byteLength);
+      const text = await contentOfPage(compact, 0);
+      expect(text).not.toContain(asDrawn('Last 4 periods'));
+      expect(text).not.toContain(asDrawn('Pages failing Core Web Vitals'));
+      expect(await linksOfPage(compact, 0)).toEqual([links.report]);
+    });
   });
 });

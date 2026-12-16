@@ -29,6 +29,8 @@ const RSPACK_ONLY_EXTERNALS = [
   'mysql2/promise',
   'oracledb',
   'ioredis',
+  'ldapts',
+  'pg',
 ];
 
 describe('externals configuration', () => {

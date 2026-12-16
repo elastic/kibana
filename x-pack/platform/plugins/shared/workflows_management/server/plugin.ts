@@ -29,7 +29,6 @@ import {
 } from './connectors/workflows';
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
-import { createWorkflowsInboxProvider } from './inbox/workflows_inbox_provider';
 import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
 import { WorkflowPagesService } from './pages/workflow_pages_service';
 import { registerConnectorEventTriggers } from './triggers/register_connector_event_triggers';
@@ -138,8 +137,6 @@ export class WorkflowsPlugin implements Plugin<
       createManagedWorkflowsSystemApiProvider(workflowsService, this.config, this.logger)
     );
 
-    const spaces = plugins.spaces.spacesService;
-
     const router = core.http.createRouter<WorkflowsRequestHandlerContext>();
     const audit = new WorkflowManagementAuditLog({ service: workflowsService });
     this.audit = audit;
@@ -147,10 +144,10 @@ export class WorkflowsPlugin implements Plugin<
 
     defineRoutes({
       router,
+      httpResources: core.http.resources,
       config: this.config,
       logger: this.logger,
       api,
-      spaces,
       workflowsService,
       audit,
       analytics: core.analytics,
@@ -179,7 +176,7 @@ export class WorkflowsPlugin implements Plugin<
           );
         }
 
-        const spaceId = spaces.getSpaceId(request);
+        const spaceId = request.spaceId;
         const savedObjectsClient = coreStart.savedObjects
           .getUnsafeInternalClient()
           .asScopedToNamespace(spaceId);
@@ -191,13 +188,6 @@ export class WorkflowsPlugin implements Plugin<
         );
       }
     );
-
-    if (plugins.inbox) {
-      this.logger.debug('Workflows Management: registering inbox provider');
-      plugins.inbox.registerActionProvider(
-        createWorkflowsInboxProvider({ api, logger: this.logger })
-      );
-    }
 
     return {
       management: api,

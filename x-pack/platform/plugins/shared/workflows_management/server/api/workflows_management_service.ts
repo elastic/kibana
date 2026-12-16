@@ -104,7 +104,7 @@ import {
   waitForManagedWorkflowInstallReadiness,
 } from '../lib/wait_for_managed_workflow_install_readiness';
 import { WorkflowsElasticsearchUnavailableError } from '../lib/workflows_elasticsearch_unavailable_error';
-import type { WorkflowPageRef } from '../pages/page_secret';
+import type { WorkflowPageObjectRef } from '../pages/page_secret';
 import type { WorkflowPageDto } from '../pages/types';
 import type { WorkflowPagesClient } from '../pages/workflow_pages_client';
 import type {
@@ -121,9 +121,7 @@ import {
   WorkflowCrudService,
 } from '../services/workflow_crud_service';
 import type {
-  ProcessedWaitForInputFacets,
-  ProcessedWaitForInputFilters,
-  WaitForInputListResult,
+  DescendantExecutionStatusCountsParams,
   WorkflowExecutionStatusCounts,
   WorkflowExecutionStatusCountsParams,
   WorkflowExecutionStatusItem,
@@ -186,6 +184,8 @@ export interface SearchWorkflowExecutionsParams {
   startedBefore?: string;
   /** Opaque `search_after` sort values from a prior page. */
   searchAfter?: estypes.FieldValue[];
+  /** Leaves out managed executions, for callers without the managed execution read privilege. */
+  excludeManagedExecutions?: boolean;
 }
 
 export class WorkflowsService {
@@ -309,7 +309,7 @@ export class WorkflowsService {
       pagesEnabled: this.pagesService !== undefined,
     });
 
-    const { workflowExecutionsDataClient, stepExecutionsDataClient } =
+    const { workflowExecutionsDataClient, stepExecutionsDataClient, executionsIoDataClient } =
       this.workflowsExecutionEngine.__internalStorage;
     this.workflowExecutionsDataClient = workflowExecutionsDataClient;
 
@@ -318,6 +318,7 @@ export class WorkflowsService {
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
+      executionsIoDataClient,
       workflowEventLoggerService: this.workflowsExecutionEngine.workflowEventLoggerService,
     });
 
@@ -326,6 +327,7 @@ export class WorkflowsService {
       workflowStorage: this.workflowStorage,
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
+      userProfile: coreStart.userProfile,
     });
 
     await this.initializeChangeHistoryService(coreStart);
@@ -334,7 +336,7 @@ export class WorkflowsService {
       core: coreStart,
       encryptedSavedObjects: pluginsStart.encryptedSavedObjects,
       authz: pluginsStart.security?.authz,
-      getSpaceId: (request) => this.plugins.spaces.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       assertWorkflowAccess: async ({ workflowId, spaceId }, operation, request) => {
         const workflow = await this.getWorkflow(workflowId, spaceId);
         if (!workflow) throw new WorkflowNotFoundError(workflowId);
@@ -346,7 +348,7 @@ export class WorkflowsService {
 
     this.crudService = new WorkflowCrudService({
       authz: this.pluginsStart.security?.authz,
-      getSpaceId: (request) => this.plugins.spaces.spacesService.getSpaceId(request),
+      getSpaceId: (request) => request.spaceId,
       getServiceAccountBindings: () => this.workflowsExecutionEngine.serviceAccountBindings,
       logger: this.logger,
       workflowStorage: this.workflowStorage,
@@ -400,19 +402,19 @@ export class WorkflowsService {
 
   /** Returns the workflow behind a page URL, or why the page must not run. */
   public async resolveWorkflowPage(
-    ref: WorkflowPageRef,
+    page: WorkflowPageObjectRef,
     secret: string
   ): Promise<ResolveWorkflowPageResult> {
     await this.ensureInitialized();
     if (!this.pages) throw new Error('Workflow pages are not set up');
     return resolveWorkflowPage(
       {
-        getWorkflowSource: (id, spaceId) =>
-          this.crudService.getWorkflowDocumentSource(id, spaceId, { includeGlobal: false }),
+        getWorkflowSource: (id, workflowSpaceId) =>
+          this.crudService.getWorkflowDocumentSource(id, workflowSpaceId, { includeGlobal: false }),
         pagesSystemClient: this.pages.getSystemClient(),
         serviceAccountBindings: this.workflowsExecutionEngine.serviceAccountBindings,
       },
-      { ref, secret }
+      { page, secret }
     );
   }
 
@@ -711,6 +713,14 @@ export class WorkflowsService {
     return this.executionQueryService.getWorkflowExecutionStatuses(executionIds, spaceId);
   }
 
+  public async getDescendantExecutionStatusCounts(
+    params: DescendantExecutionStatusCountsParams,
+    spaceId: string
+  ): Promise<WorkflowExecutionStatusCounts> {
+    await this.ensureInitialized();
+    return this.executionQueryService.getDescendantExecutionStatusCounts(params, spaceId);
+  }
+
   public async getChildWorkflowExecutions(
     parentExecutionId: string,
     spaceId: string
@@ -749,47 +759,6 @@ export class WorkflowsService {
   ): Promise<WorkflowExecutionListDto> {
     await this.ensureInitialized();
     return this.executionQueryService.searchExecutionsView(params, spaceId);
-  }
-
-  public async listWaitingForInputSteps(
-    spaceId: string,
-    pagination: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } = {}
-  ): Promise<WaitForInputListResult> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listWaitingForInputSteps(spaceId, pagination);
-  }
-
-  public async listProcessedWaitForInputSteps(
-    spaceId: string,
-    options: {
-      page?: number;
-      perPage?: number;
-      includeReasoning?: boolean;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } & ProcessedWaitForInputFilters = {}
-  ): Promise<WaitForInputListResult> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listProcessedWaitForInputSteps(spaceId, options);
-  }
-
-  /** Facet buckets for processed wait-for-input rows. */
-  public async listProcessedWaitForInputFacets(
-    spaceId: string,
-    options: {
-      maxBuckets?: number;
-      request?: KibanaRequest;
-      accessControlFilter?: estypes.QueryDslQueryContainer;
-    } = {}
-  ): Promise<ProcessedWaitForInputFacets> {
-    await this.ensureInitialized();
-    return this.executionQueryService.listProcessedWaitForInputFacets(spaceId, options);
   }
 
   public async markStepAsResponded(

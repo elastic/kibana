@@ -41,17 +41,20 @@ dependsOn:
   - '@kbn/app-header'
   - '@kbn/ui-callout'
   - '@kbn/kibana-utils-common'
+  - '@kbn/scout-search'
 tags:
   - plugin
   - prod
   - group-search
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - __mocks__/**/*
     - common/**/*
     - public/**/*
     - server/**/*
+    - test/scout/**/*
     - '!target/**/*'
 tasks: {}

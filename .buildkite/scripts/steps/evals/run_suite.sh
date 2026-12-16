@@ -144,9 +144,26 @@ on_exit() {
 
 trap on_exit EXIT
 
-# Generate OpenRouter connectors (or skip when only EIS models are requested).
+# A run that names no models uses the suite's defaultModelGroups. Resolve them once here so connector
+# generation and the fanout matrix see the same explicit list. Fanout child steps inherit it.
+if [[ -z "${EVAL_MODEL_GROUPS:-}" && -z "${EVAL_PROJECT:-}" ]]; then
+  EVAL_MODEL_GROUPS="$(printf '%s' "${EVAL_SUITE_INFO}" | jq -r '(.defaultModelGroups // []) | join(",")' 2>/dev/null || true)"
+  export EVAL_MODEL_GROUPS
+fi
+# `EVAL_MODEL_GROUPS=all` asks for every model. The connector generators read that as a model name,
+# so they get an empty list (every model) and the fanout matrix gets `all` back afterwards.
+EVAL_MODEL_GROUPS_ALL=""
+if [[ "${EVAL_MODEL_GROUPS:-}" == "all" ]]; then
+  EVAL_MODEL_GROUPS_ALL="true"
+  EVAL_MODEL_GROUPS=""
+fi
+
+# Generate LLM Gateway connectors (or skip when only EIS models are requested).
 # This must run after bootstrap so Node is available for the generator script.
 source .buildkite/scripts/steps/evals/setup_connectors.sh
+if [[ "${EVAL_MODEL_GROUPS_ALL}" == "true" ]]; then
+  EVAL_MODEL_GROUPS="all"
+fi
 
 # Fan out into one Buildkite step per connector project when requested.
 # This is the only practical way to run all connector projects within the 1h job timeout.
@@ -161,11 +178,14 @@ if [[ "${FTR_EIS_CCM:-}" =~ ^(1|true)$ ]]; then
   if [[ "${EVAL_INCLUDE_EIS_MODELS:-}" =~ ^(1|true)$ ]]; then
     NEED_EIS_CONNECTORS="true"
   fi
+  if [[ "${EVAL_MODEL_GROUPS:-}" == *"eis/"* ]]; then
+    NEED_EIS_CONNECTORS="true"
+  fi
   # Fanout child steps only need EIS connectors when running an EIS project.
   if [[ -n "${EVAL_PROJECT:-}" ]] && [[ "${EVAL_PROJECT}" == eis-* ]]; then
     NEED_EIS_CONNECTORS="true"
   fi
-  # If the judge connector is EIS-backed, we still need EIS connectors even when running an OpenRouter project.
+  # If the judge connector is EIS-backed, we still need EIS connectors even when running an LLM Gateway project.
   if [[ -n "${EVAL_CONNECTOR_ID:-}" ]] && [[ "${EVAL_CONNECTOR_ID}" == eis-* ]]; then
     NEED_EIS_CONNECTORS="true"
   fi
@@ -186,7 +206,7 @@ if [[ "${FTR_EIS_CCM:-}" =~ ^(1|true)$ ]]; then
 
     export EIS_CONNECTORS_B64
 
-    echo "--- Merging OpenRouter + EIS connectors"
+    echo "--- Merging LLM Gateway + EIS connectors"
     export KIBANA_TESTING_INFERENCE_ENDPOINTS="$(
       node x-pack/platform/packages/shared/kbn-evals/scripts/ci/merge_ai_connectors.js
     )"

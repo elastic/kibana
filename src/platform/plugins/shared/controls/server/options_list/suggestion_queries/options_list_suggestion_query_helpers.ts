@@ -19,9 +19,6 @@ export const getSortType = (sort?: OptionsListSortingType) => {
     : { [DEFAULT_DSL_OPTIONS_LIST_STATE.sort.by]: DEFAULT_DSL_OPTIONS_LIST_STATE.sort.direction };
 };
 
-export const getEscapedRegexQuery = (q: string = '') =>
-  q.replace(/[.?+*|{}[\]()"\\#@&<>~]/g, (match) => `\\${match}`);
-
 export const getEscapedWildcardQuery = (q: string = '') =>
   q.replace(/[?*]/g, (match) => `\\${match}`);
 

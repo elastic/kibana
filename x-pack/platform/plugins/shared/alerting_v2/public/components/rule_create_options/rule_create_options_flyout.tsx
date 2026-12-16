@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   EuiBadge,
   EuiButtonIcon,
@@ -18,6 +18,7 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import type { EuiFlyoutProps } from '@elastic/eui';
+import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 import {
   STACKED_FLYOUT_MIN_WIDTH,
   STACKED_FLYOUT_SIZE,
@@ -45,8 +46,9 @@ export interface RuleCreateOptionsFlyoutProps {
   onClose: () => void;
   onCreateEsqlRule: () => void;
   onCreateWithAgent: () => void;
-  onCreateThresholdRule?: () => void;
+  onCreateBuilderRule?: (type: string) => void;
   onBuildSequence?: () => void;
+  onSelectTemplate?: (template: RuleTemplateResponse) => void;
   legacyRuleTypes?: LegacyRuleTypeItem[];
   /**
    * Shared EUI flyout history key. When set, this flyout is the first entry of a stacked
@@ -70,8 +72,9 @@ export const RuleCreateOptionsFlyout = ({
   onClose,
   onCreateEsqlRule,
   onCreateWithAgent,
-  onCreateThresholdRule,
+  onCreateBuilderRule,
   onBuildSequence,
+  onSelectTemplate,
   legacyRuleTypes,
   historyKey,
   retainOnCascade = false,
@@ -79,6 +82,11 @@ export const RuleCreateOptionsFlyout = ({
 }: RuleCreateOptionsFlyoutProps) => {
   const isStacked = historyKey !== undefined;
   const { flyoutKey, reregister } = useEuiFlyoutReregister();
+
+  const onCreateThresholdRule = useMemo(
+    () => (onCreateBuilderRule ? () => onCreateBuilderRule('threshold') : undefined),
+    [onCreateBuilderRule]
+  );
 
   const handleFlyoutClose: EuiFlyoutProps['onClose'] = useCallback(
     (_event, meta) => {
@@ -164,13 +172,14 @@ export const RuleCreateOptionsFlyout = ({
             onCreateEsqlRule={onCreateEsqlRule}
             onCreateThresholdRule={onCreateThresholdRule}
             onBuildSequence={onBuildSequence}
+            onSelectTemplate={onSelectTemplate}
           />
         ) : null}
         <RuleCreateOptionsPanel
           layout="vertical"
           onCreateEsqlRule={onCreateEsqlRule}
           onCreateWithAgent={onCreateWithAgent}
-          onCreateThresholdRule={onCreateThresholdRule}
+          onCreateBuilderRule={onCreateBuilderRule}
           onBuildSequence={onBuildSequence}
           legacyRuleTypes={legacyRuleTypes}
         />

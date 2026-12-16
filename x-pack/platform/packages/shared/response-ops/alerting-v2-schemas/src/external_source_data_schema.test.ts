@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import { FIND_MAX_RESULT_WINDOW, MAX_PER_PAGE, MAX_SEARCH_LENGTH } from './constants';
 import {
   createExternalSourceDataSchema,
   externalSourceResponseSchema,
+  findExternalSourcesRequestSchema,
   updateExternalSourceDataSchema,
 } from './external_source_data_schema';
 
@@ -15,7 +17,6 @@ const validCreateData = {
   type: 'datadog',
   kind: 'alert',
   metadata: { name: 'Datadog production', routing_tags: ['team-a'] },
-  connector_id: 'connector-1',
 };
 
 describe('createExternalSourceDataSchema', () => {
@@ -33,13 +34,23 @@ describe('createExternalSourceDataSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('trims the name', () => {
+    const result = createExternalSourceDataSchema.safeParse({
+      ...validCreateData,
+      metadata: { name: '  Datadog production  ' },
+    });
+
+    expect(result.success && result.data.metadata.name).toBe('Datadog production');
+  });
+
   it.each([
     ['routing tags on a signal external source', { ...validCreateData, kind: 'signal' }],
     ['an unknown kind', { ...validCreateData, kind: 'rule' }],
+    ['a connector id', { ...validCreateData, connector_id: 'connector-1' }],
     ['a missing type', { ...validCreateData, type: undefined }],
     ['an unknown type', { ...validCreateData, type: 'pagerduty' }],
-    ['a missing connector id', { kind: 'alert', metadata: { name: 'External source' } }],
     ['an empty name', { ...validCreateData, metadata: { name: '' } }],
+    ['a whitespace-only name', { ...validCreateData, metadata: { name: '   ' } }],
     [
       'an empty tags array',
       { ...validCreateData, metadata: { name: 'External source', tags: [] } },
@@ -58,6 +69,12 @@ describe('updateExternalSourceDataSchema', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  it('does not accept a whitespace-only name', () => {
+    expect(updateExternalSourceDataSchema.safeParse({ metadata: { name: '   ' } }).success).toBe(
+      false
+    );
   });
 
   it('does not accept a connector id', () => {
@@ -79,6 +96,7 @@ describe('externalSourceResponseSchema', () => {
   const validResponse = {
     ...validCreateData,
     id: 'external-source-1',
+    connector_id: 'connector-1',
     version: 1,
     created_by: null,
     created_at: '2026-01-01T00:00:00.000Z',
@@ -93,6 +111,73 @@ describe('externalSourceResponseSchema', () => {
   it('rejects an unsupported type', () => {
     expect(
       externalSourceResponseSchema.safeParse({ ...validResponse, type: 'pagerduty' }).success
+    ).toBe(false);
+  });
+});
+
+describe('findExternalSourcesRequestSchema', () => {
+  it('accepts an empty query', () => {
+    expect(findExternalSourcesRequestSchema.parse({})).toEqual({});
+  });
+
+  it('accepts every filter and coerces the paging query strings to numbers', () => {
+    expect(
+      findExternalSourcesRequestSchema.parse({
+        page: '3',
+        per_page: '10',
+        search: 'production',
+        sort_field: 'kind',
+        sort_order: 'desc',
+        connector_id: 'connector-1',
+        type: 'datadog',
+      })
+    ).toEqual({
+      page: 3,
+      per_page: 10,
+      search: 'production',
+      sort_field: 'kind',
+      sort_order: 'desc',
+      connector_id: 'connector-1',
+      type: 'datadog',
+    });
+  });
+
+  it('rejects unknown fields', () => {
+    expect(findExternalSourcesRequestSchema.safeParse({ unknown_field: 'x' }).success).toBe(false);
+  });
+
+  it('rejects an unsupported type and sort field', () => {
+    expect(findExternalSourcesRequestSchema.safeParse({ type: 'pagerduty' }).success).toBe(false);
+    expect(findExternalSourcesRequestSchema.safeParse({ sort_field: 'created_at' }).success).toBe(
+      false
+    );
+  });
+
+  it('bounds per_page and search', () => {
+    expect(findExternalSourcesRequestSchema.safeParse({ per_page: MAX_PER_PAGE }).success).toBe(
+      true
+    );
+    expect(findExternalSourcesRequestSchema.safeParse({ per_page: MAX_PER_PAGE + 1 }).success).toBe(
+      false
+    );
+    expect(
+      findExternalSourcesRequestSchema.safeParse({ search: 'a'.repeat(MAX_SEARCH_LENGTH + 1) })
+        .success
+    ).toBe(false);
+  });
+
+  it('rejects a page past the result window', () => {
+    expect(
+      findExternalSourcesRequestSchema.safeParse({
+        page: FIND_MAX_RESULT_WINDOW / 100,
+        per_page: 100,
+      }).success
+    ).toBe(true);
+    expect(
+      findExternalSourcesRequestSchema.safeParse({
+        page: FIND_MAX_RESULT_WINDOW / 100 + 1,
+        per_page: 100,
+      }).success
     ).toBe(false);
   });
 });

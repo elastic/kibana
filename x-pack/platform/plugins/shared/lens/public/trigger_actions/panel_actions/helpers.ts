@@ -11,7 +11,7 @@ import type { LensSerializedState } from '@kbn/lens-common';
 import type { LensApi } from '@kbn/lens-common-2';
 
 /** The panel time range, falling back to the one of the renderer hosting the embeddable. */
-export const getEffectiveTimeRange = (embeddable: unknown): TimeRange | undefined => {
+const getEffectiveTimeRange = (embeddable: unknown): TimeRange | undefined => {
   if (apiPublishesTimeRange(embeddable)) {
     const panelTimeRange = embeddable.timeRange$.getValue();
     if (panelTimeRange) return panelTimeRange;

@@ -1,5 +1,5 @@
 {
-  "sha1": "0c3867a23e0720e9ba455f05cf1f9ceda6f23289",
+  "sha1": "8ccd2af5ddf2ab89b56537149f05a7ca318ca311",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -408,8 +408,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_editor_event_autocomplete.spec.ts",
-        "line": 38,
-        "column": 29
+        "line": 39,
+        "column": 20
       }
     },
     {
@@ -739,6 +739,168 @@
       }
     },
     {
+      "id": "1a9913ff9d7ad32-27113666693670d",
+      "title": "Workflow execution - Debugger UI runs workflow in debug mode with mocked step output, pauses at breakpoint, and continues to completion",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_execution/workflow_debugger.spec.ts",
+        "line": 40,
+        "column": 66
+      }
+    },
+    {
+      "id": "8c2bd5421abc429-2e09dc30131e606",
+      "title": "Workflow graph authoring — build a workflow from scratch on the canvas builds an index/search/loop workflow via the graph canvas",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/national_parks_authoring.spec.ts",
+        "line": 46,
+        "column": 5
+      }
+    },
+    {
+      "id": "a57298de4bff22a-fd074e3653711c1",
+      "title": "Workflow graph — the add-step menu hovering the categories the first time does not hide the modal or play its entry animation again",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_actions_menu.spec.ts",
+        "line": 39,
+        "column": 69
+      }
+    },
+    {
+      "id": "1c883dd3c2a26d7-4b80ac326dba057",
+      "title": "Workflow editor with the experimental features off opens on the YAML editor with the floating bottom bar and its Run button",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_flag_off.spec.ts",
+        "line": 40,
+        "column": 7
+      }
+    },
+    {
+      "id": "1c883dd3c2a26d7-a52946880be1c0b",
+      "title": "Workflow editor with the experimental features off shows the graph read only: no insertion controls, and no way to remove or reset a node",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_flag_off.spec.ts",
+        "line": 47,
+        "column": 10
+      }
+    },
+    {
+      "id": "04137e8ddbbc6bd-da602edc0a26d5b",
+      "title": "Workflow graph read-only mode a viewer gets a canvas without insertion controls, and clicking a node never opens the step form",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_read_only.spec.ts",
+        "line": 56,
+        "column": 16
+      }
+    },
+    {
+      "id": "04137e8ddbbc6bd-3f9f966e322fce5",
+      "title": "Workflow graph read-only mode an editor (positive control) gets insertion controls and the step config panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_read_only.spec.ts",
+        "line": 144,
+        "column": 11
+      }
+    },
+    {
+      "id": "04137e8ddbbc6bd-b28113f6ee900d4",
+      "title": "Workflow graph read-only mode the executions tab shows a run snapshot on a read-only canvas",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_read_only.spec.ts",
+        "line": 174,
+        "column": 5
+      }
+    },
+    {
+      "id": "04137e8ddbbc6bd-acc3266bde992b9",
+      "title": "Workflow graph read-only mode settings flyout is read-only for a viewer, even with the visual editor on",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_read_only.spec.ts",
+        "line": 201,
+        "column": 12
+      }
+    },
+    {
+      "id": "04137e8ddbbc6bd-1e277d7a13810b2",
+      "title": "Workflow graph read-only mode settings flyout is reachable but read-only for an editor when the visual editor is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_read_only.spec.ts",
+        "line": 220,
+        "column": 11
+      }
+    },
+    {
+      "id": "04137e8ddbbc6bd-f7caa444fb32c9c",
+      "title": "Workflow graph read-only mode settings flyout is editable for an editor with the visual editor on (positive control)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_read_only.spec.ts",
+        "line": 244,
+        "column": 25
+      }
+    },
+    {
       "id": "41467e316214526-c5780f797880878",
       "title": "Workflow graph view recovery after YAML syntax error restores all graph nodes after fixing a YAML syntax error",
       "expectedStatus": "passed",
@@ -754,6 +916,298 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_recovery.spec.ts",
         "line": 41,
         "column": 24
+      }
+    },
+    {
+      "id": "b71976d54d51e73-332bdf262323769",
+      "title": "Workflow graph trigger panel — edits apply as they are made a new trigger is on the canvas at once, and Remove trigger takes it out again",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_trigger_panel.spec.ts",
+        "line": 33,
+        "column": 7
+      }
+    },
+    {
+      "id": "b71976d54d51e73-a7d14a423a2f265",
+      "title": "Workflow graph trigger panel — edits apply as they are made Reset trigger puts an existing trigger back as it was and closes the panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_trigger_panel.spec.ts",
+        "line": 43,
+        "column": 64
+      }
+    },
+    {
+      "id": "b71976d54d51e73-6f48b2a7b2c9afa",
+      "title": "Workflow graph trigger panel — edits apply as they are made keeps what was edited when the panel is closed or the canvas is clicked",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_trigger_panel.spec.ts",
+        "line": 64,
+        "column": 26
+      }
+    },
+    {
+      "id": "b71976d54d51e73-4f2951ead3fa175",
+      "title": "Workflow graph trigger panel — edits apply as they are made scheduled trigger: the Interval field gives examples, and explains an interval that is too short",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_trigger_panel.spec.ts",
+        "line": 88,
+        "column": 37
+      }
+    },
+    {
+      "id": "b71976d54d51e73-0af624ec2e836c5",
+      "title": "Workflow graph trigger panel — edits apply as they are made scheduled trigger: a Date & time schedule applies as it is made, and is read back when the panel is opened again",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_trigger_panel.spec.ts",
+        "line": 100,
+        "column": 88
+      }
+    },
+    {
+      "id": "b71976d54d51e73-a4c87abf1958b23",
+      "title": "Workflow graph trigger panel — edits apply as they are made scheduled trigger: weekly days are picked on chips, and a repeat keeps its own days when switching",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_trigger_panel.spec.ts",
+        "line": 132,
+        "column": 7
+      }
+    },
+    {
+      "id": "b71976d54d51e73-ce1e997ebfc810c",
+      "title": "Workflow graph trigger panel — edits apply as they are made scheduled trigger: the summary sits above the fields, and asks for a day when none is left",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_trigger_panel.spec.ts",
+        "line": 156,
+        "column": 20
+      }
+    },
+    {
+      "id": "ca908a9dda2e80f-2be9a1c82e13092",
+      "title": "Workflow graph — several triggers and no step yet one trigger has its own stub and +, and a second joins into one + shared by both",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_triggers.spec.ts",
+        "line": 33,
+        "column": 7
+      }
+    },
+    {
+      "id": "ca908a9dda2e80f-55b07d8bc796202",
+      "title": "Workflow graph — several triggers and no step yet the first step added from the joined + is wired to every trigger",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_triggers.spec.ts",
+        "line": 59,
+        "column": 22
+      }
+    },
+    {
+      "id": "e45da678afabf40-2013667ac070862",
+      "title": "Workflow editor view toggle across workflows switches to the graph in a new workflow after another one was left in YAML mode",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph/workflow_graph_view_switch.spec.ts",
+        "line": 39,
+        "column": 24
+      }
+    },
+    {
+      "id": "55a3438ae918ef8-1e7990c48267369",
+      "title": "Workflow graph rebuild — connectors rebuilds the workflow through the graph, matching the input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph_rebuild/connectors.spec.ts",
+        "line": 23,
+        "column": 38
+      }
+    },
+    {
+      "id": "850a12d1e9c47a6-2cf71e85e6e1408",
+      "title": "Workflow graph rebuild — data transforms rebuilds the workflow through the graph, matching the input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph_rebuild/data_transforms.spec.ts",
+        "line": 26,
+        "column": 40
+      }
+    },
+    {
+      "id": "ed2bd337af8553b-62a26ab1d73b87f",
+      "title": "Workflow graph rebuild — error handling rebuilds the workflow through the graph, matching the input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph_rebuild/error_handling.spec.ts",
+        "line": 26,
+        "column": 40
+      }
+    },
+    {
+      "id": "38eaf375488b92b-94415bd9663ac0f",
+      "title": "Workflow graph rebuild — flow control rebuilds the workflow through the graph, matching the input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph_rebuild/flow_control.spec.ts",
+        "line": 23,
+        "column": 38
+      }
+    },
+    {
+      "id": "72edf422fea8d48-f1fbe269d33bc9f",
+      "title": "Workflow graph rebuild — long workflow rebuilds the workflow through the graph, matching the input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph_rebuild/long_workflow.spec.ts",
+        "line": 23,
+        "column": 38
+      }
+    },
+    {
+      "id": "875d898ee98b42d-3325326a00abbd5",
+      "title": "Workflow graph rebuild — references editors rebuilds the workflow through the graph, matching the input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph_rebuild/references_editors.spec.ts",
+        "line": 26,
+        "column": 40
+      }
+    },
+    {
+      "id": "c936ca4e37dbce4-9e1b1fb9596801e",
+      "title": "Workflow graph rebuild — scheduled triggers rebuilds the workflow through the graph, matching the input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph_rebuild/scheduled_triggers.spec.ts",
+        "line": 26,
+        "column": 40
+      }
+    },
+    {
+      "id": "2d845983c5420d3-768c4b835a4663d",
+      "title": "Workflow graph rebuild — settings triggers rebuilds the workflow through the graph, matching the input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_graph_rebuild/settings_triggers.spec.ts",
+        "line": 26,
+        "column": 40
       }
     },
     {

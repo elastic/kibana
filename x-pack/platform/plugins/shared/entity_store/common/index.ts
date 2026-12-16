@@ -146,6 +146,7 @@ export {
 export type { EntityDefinitionManagedBy } from './domain/definitions/entity_schema';
 export type {
   DynamicAttribute,
+  DefinitionCategory,
   DynamicDisplayLabel,
   DynamicMetric,
   DynamicMetricAgg,
@@ -153,6 +154,7 @@ export type {
   DynamicSource,
 } from './domain/definitions/dynamic';
 export {
+  DEFINITION_CATEGORIES,
   MAX_FIELD_PATH_LENGTH,
   METRIC_AGGS,
   METRIC_UNITS,
@@ -197,6 +199,8 @@ export interface IdentitySourceFields {
   requiresOneOf: string[];
   /** All field names used in EUID composition, deduplicated. */
   identitySourceFields: string[];
+  /** Other document fields the EUID evaluation reads; disjoint from `identitySourceFields`. */
+  evaluationSourceFields: string[];
 }
 
 export type { NonEcsTimelineDataRow } from './domain/euid/non_ecs_timeline_data';
