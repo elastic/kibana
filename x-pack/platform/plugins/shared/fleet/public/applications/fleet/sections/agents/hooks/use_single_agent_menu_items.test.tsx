@@ -243,7 +243,6 @@ describe('useSingleAgentMenuItems', () => {
     it('should disable rollback when agent is upgrading', () => {
       mockedExperimentalFeaturesService.get.mockReturnValue({
         enableAgentPrivilegeLevelChange: true,
-        enableAgentRollback: true,
       } as any);
 
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
@@ -274,7 +273,6 @@ describe('useSingleAgentMenuItems', () => {
     it('should enable rollback when agent is in upgrade watching state', () => {
       mockedExperimentalFeaturesService.get.mockReturnValue({
         enableAgentPrivilegeLevelChange: true,
-        enableAgentRollback: true,
       } as any);
 
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
@@ -305,7 +303,6 @@ describe('useSingleAgentMenuItems', () => {
     it('should enable rollback when agent is not upgrading and has valid rollback', () => {
       mockedExperimentalFeaturesService.get.mockReturnValue({
         enableAgentPrivilegeLevelChange: true,
-        enableAgentRollback: true,
       } as any);
 
       const validUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();

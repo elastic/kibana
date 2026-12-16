@@ -82,7 +82,6 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
   const doesLicenseAllowRollback = licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK);
   const agentPrivilegeLevelChangeEnabled =
     ExperimentalFeaturesService.get().enableAgentPrivilegeLevelChange;
-  const agentRollbackEnabled = ExperimentalFeaturesService.get().enableAgentRollback;
 
   // Bulk actions menu states
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
@@ -351,26 +350,22 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
             },
             'data-test-subj': 'agentBulkActionsRestartUpgrade',
           },
-          ...(agentRollbackEnabled
-            ? [
-                {
-                  id: 'rollback-upgrade',
-                  name: (
-                    <FormattedMessage
-                      id="xpack.fleet.agentBulkActions.rollbackUpgradeAgents"
-                      defaultMessage="Roll back upgrade for {agentCount, plural, one {# agent} other {# agents}}"
-                      values={{ agentCount }}
-                    />
-                  ),
-                  icon: 'clockCounter',
-                  disabled: !authz.fleet.allAgents || !doesLicenseAllowRollback,
-                  onClick: () => {
-                    setIsRollbackModalOpen(true);
-                  },
-                  'data-test-subj': 'agentBulkActionsRollbackUpgrade',
-                },
-              ]
-            : []),
+          {
+            id: 'rollback-upgrade',
+            name: (
+              <FormattedMessage
+                id="xpack.fleet.agentBulkActions.rollbackUpgradeAgents"
+                defaultMessage="Roll back upgrade for {agentCount, plural, one {# agent} other {# agents}}"
+                values={{ agentCount }}
+              />
+            ),
+            icon: 'clockCounter',
+            disabled: !authz.fleet.allAgents || !doesLicenseAllowRollback,
+            onClick: () => {
+              setIsRollbackModalOpen(true);
+            },
+            'data-test-subj': 'agentBulkActionsRollbackUpgrade',
+          },
         ],
       },
       // Maintenance and diagnostics submenu
@@ -459,7 +454,6 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
     authz.fleet.allAgents,
     agentCount,
     isLicenceAllowingScheduleUpgrade,
-    agentRollbackEnabled,
     doesLicenseAllowRollback,
     maintainanceItems,
     agentPrivilegeLevelChangeEnabled,

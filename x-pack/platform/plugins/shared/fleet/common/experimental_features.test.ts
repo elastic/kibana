@@ -122,7 +122,6 @@ describe('allowedExperimentalValues', () => {
     'installIntegrationsKnowledge',
     'enableFleetPolicyRevisionsCleanupTask',
     'enableFleetOrphanedPolicySweep',
-    'enableAgentRollback',
     'disableAgentlessLegacyAPI',
     'enableAgentlessPoliciesUI',
     'enableEsqlViewInstall',
