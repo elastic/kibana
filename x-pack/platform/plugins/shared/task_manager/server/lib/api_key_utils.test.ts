@@ -13,6 +13,7 @@ import {
   getApiKeyFromRequest,
   getUiamApiKeyId,
   getUiamApiKeySecret,
+  isUsableUiamApiKey,
   createApiKey,
   getApiKeyAndUserScope,
 } from './api_key_utils';
@@ -61,6 +62,26 @@ describe('api_key_utils', () => {
 
     test('returns the stored value untouched when it is neither raw nor base64 encoded', () => {
       expect(getUiamApiKeySecret('!!!not-base64!!!')).toBe('!!!not-base64!!!');
+    });
+  });
+
+  describe('isUsableUiamApiKey', () => {
+    test('accepts a raw UIAM credential (grant path format)', () => {
+      expect(isUsableUiamApiKey('essu_raw_secret')).toBe(true);
+    });
+
+    test('accepts the `base64(id:secret)` format (UIAM provisioning path)', () => {
+      expect(isUsableUiamApiKey(Buffer.from('key-id:essu_secret').toString('base64'))).toBe(true);
+    });
+
+    test('rejects a value that decodes to a non-UIAM credential', () => {
+      expect(isUsableUiamApiKey(Buffer.from('key-id:not-a-uiam-secret').toString('base64'))).toBe(
+        false
+      );
+    });
+
+    test('rejects a value that was not decrypted', () => {
+      expect(isUsableUiamApiKey('ZW5jcnlwdGVkLXVpYW0ta2V5')).toBe(false);
     });
   });
 

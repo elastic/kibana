@@ -114,15 +114,16 @@ on serverless and stateful.
 - **Source and type:** `source` is the data model, `otel` or `classic`. Mobile applications
   are OpenTelemetry only, so they are `otel`; what sets them apart is their `applicationType`,
   `mobile` (`web` for EDOT Browser and Classic RUM), and their `platforms` (`android`, `ios`).
-- **Identity:** a mobile `telemetry.sdk.name` (`android`, `iOS`), or, once the SDKs send the
-  upstream values (elastic/rum-dev#106), the Elastic distribution
-  (`resource.attributes.telemetry.distro.name: elastic`) on a mobile resource `os.name`: `Android`,
-  `iOS` or `iPadOS`, over `traces-*.otel-*,logs-*.otel-*`. The same rule as the mobile session
-  summaries. Not `os.type`, which can't tell the platforms apart (Android sends `linux`, iOS
+- **Identity:** the Elastic distribution (`resource.attributes.telemetry.distro.name: elastic`) on a
+  mobile resource `os.name`: `Android`, `iOS` or `iPadOS`, over `traces-*.otel-*,logs-*.otel-*`. The
+  same rule, `mobileSelector` in `common/mobile/selector.ts`, as the mobile session summaries, the
+  alert rules and the backend spans. Not `telemetry.sdk.name`, which is the upstream one now
+  (elastic/rum-dev#106, #117), so an SDK that sends the old name without the distribution is not
+  read. Not `os.type`, which can't tell the platforms apart (Android sends `linux`, iOS
   `darwin`), nor `telemetry.sdk.language`, which is `java` for EDOT Android and backend Java alike.
   EDOT Browser is the Elastic distribution too and reports the device's OS, e.g. `iOS` on an
   iPhone, so its documents (`telemetry.sdk.language: webjs`) are left out.
-- **Platform:** `android` for `os.name: Android` or `telemetry.sdk.name: android`, `ios` otherwise.
+- **Platform:** `android` for `os.name: Android`, `ios` otherwise.
 - **Key:** one application per `service.name`, as obs-execution#645 has it: a React Native app is
   one row, with the platforms it reported on (`VALUES(platform)`).
 - **Framework:** React Native will be marked by `elastic.app.framework.name`, pending the SDK team's
@@ -194,16 +195,19 @@ on serverless and stateful.
   sessions on Overview and the selected event type on Crashes.
   In push mode, Environment and Views move into the panel, which stays open across tabs and reloads.
 - **Mobile KQL:** the bar (the web Overview's `OverviewSearchBar`, with a `KuerySource`) queries the
-  summaries the tab reads: the session summaries on the Overview, the crash and freeze group
-  summaries on the Crashes tab, and suggests their fields through an ad hoc data view. As the two
-  summaries have different fields, each tab keeps its own query (`use_mobile_kuery.ts`): the
-  Overview the same `kuery` URL param as the web Overview's, the Crashes tab `crashesKuery`, so
-  neither reaches the other. Both are validated and translated the same way (`kueryToQuery`, a 400
-  for a query that does not parse), and the summary scopes (`mobileSummariesScopeQuery`,
-  `mobileCrashGroupsScopeQuery`) apply them as they do the filters: not to an application's
-  environments, platforms or crash history. Neither Open in Discover, which reads the events
-  rather than the summaries, nor Create alert applies the query: Discover's tooltip says so, and
-  the alert flyout warns about the tab's own query, which `toMobileAlertScope` passes to it.
+  data the tab reads: the session summaries on the Overview, the crash and freeze group summaries
+  on the Crashes tab, the request spans on the Network tab, and suggests their fields through an
+  ad hoc data view. As they have different fields, each tab keeps its own query
+  (`use_mobile_kuery.ts`): the Overview the same `kuery` URL param as the web Overview's, the
+  Crashes tab `crashesKuery`, the Network tab `networkKuery`, so none reaches another; the locator
+  and the tabs' links keep them all. They are validated and translated the same way
+  (`kueryToQuery`, a 400 for a query that does not parse), and the summary scopes
+  (`mobileSummariesScopeQuery`, `mobileCrashGroupsScopeQuery`) apply them as they do the filters:
+  not to an application's environments, platforms or crash history; the Network tab's reads apply
+  it with the time range. Every Network read (tables, filters, Lens trends and Open in Discover)
+  runs it as ES|QL `KQL()` right after `FROM`, on the same span fields; the Overview's and Crashes tab's Open in
+  Discover, which read the events rather than the summaries, don't, and their tooltip says so. Create
+  alert applies no tab's query: the Alerts menu warns about it, as `toMobileAlertScope` passes it.
 - **Mobile filters:** quick filters apply inclusions and exclusions immediately. The panel offers
   search, sorting and selected-only mode. Push mode supports auto-apply; overlay requires Apply.
   Country explains the GeoIP requirement when no session has a country. Remove individual
@@ -357,13 +361,30 @@ on serverless and stateful.
   (`classifyMobileHttpRequests`: the host and path are the SDK's `server.address` and `url.path`,
   else ES|QL `URI_PARTS` of `url.full`, with identifier segments as `/{id}` unless the SDK sends
   `url.template`) and deduped by trace and span id, so retried exports count once; spans without a
-  span id are skipped. The percentiles are ES|QL's `PERCENTILE`, over the deduped requests. Every
-  page filter applies, and the tab's own KQL query (`networkKuery`) runs on the span fields, as the
-  ES|QL reads' `filter` and Lens's.
-  Reading the spans is interim: once requests are pre-aggregated at ingestion time the
-  queries in `network.ts` change and the response shape doesn't. A remote cluster's sample is
-  enriched there; a miss counts as no backend spans only when every shard and cluster answered, and
-  remote traces open in Discover on their cluster, never in APM.
+  span id are skipped. Only the endpoints parse each request's URL (`URI_PARTS` and the id pattern),
+  the costliest step: the connections and trends skip it. The percentiles are ES|QL's `PERCENTILE`,
+  over the deduped requests. Every page filter applies, and the tab's own KQL query (`networkKuery`)
+  runs on the span fields as ES|QL `KQL()` in every read: the routes send the user's time zone
+  (`dateFormat:tz`), which Lens and Discover also run it in, so a date without an offset means the
+  same everywhere. Lens's and Discover's own time filters include the range's end, where the routes'
+  don't: the trends leave out a span at the very end before grouping it per request, as the tables
+  do, while Discover's link can list it. The filters list each value with its requests (`GET
+  .../network/filter_options`, `mobileRequestFilterSource`): a request's own network and country,
+  not its session's last ones. They read the request spans unclassified and count each value's
+  distinct span ids (`COUNT_DISTINCT`, approximate past a few thousand) instead of grouping per
+  trace and span id, which made them several times slower than the tables. The environment picker
+  lists the environments of the range's request spans, whatever the filters and KQL query, as on the
+  other tabs, from its own route (`GET .../network/environments`), so a filter or KQL change doesn't
+  read them again. Long ranges read many spans, so once a request has loaded for 3 seconds
+  (`SLOW_LOAD_DELAY_MS`) the tab says a slow load is expected; each new request starts it over. The
+  header's Discover link reads the URL's range, every filter and the KQL query; it lists spans, so a
+  span exported twice is listed twice, and leaves out those without a span id. A request whose trace
+  has no backend spans still links to its own span in Discover. Under cross-project search, trace
+  links carry the space's `project_routing`. Reading the spans is interim: once requests are
+  pre-aggregated at ingestion time the queries in `network.ts` change and the response shape
+  doesn't. A remote cluster's sample is enriched there; a miss counts as no backend spans only when
+  every shard and cluster answered, and remote traces open in Discover on their cluster, never in
+  APM.
 - **Stability** (`common/mobile/freezes.ts`, `mobile_overview/stability/`), below the release
   health. Our definition of a **freeze**: a log whose `attributes.elastic.error.kind` is `anr` (an
   ANR, which EDOT Android reports when the main thread doesn't respond within the system's
@@ -540,6 +561,22 @@ read there), and the connected ones with no session summaries. Without the callo
 probe fails), nothing is shown. The status is read only while remote clusters are searched.
 
 ## Pages
+
+### Creating alert rules
+
+On EDOT Browser and mobile applications, choose a template from the **Alerts** header menu
+or use a card's bell to open the Universal Alerting ES|QL form directly. The template supplies
+the application, supported filters, condition, recovery, schedule, tags and routing tags.
+Review the query before saving. A web rule applies the Overview's KQL search on the Overview
+and the Errors tab, as `WHERE KQL(...)` right after the application's conditions, and its
+notification links open the view with the same search. The other tabs don't apply it, so a rule
+from them doesn't either. A mobile search reads the session summaries' fields, which the rule's
+events don't have, so a mobile rule can't apply it. Some filters cannot be applied either, and
+the form warns about them.
+
+**Manage rules** opens the full Universal Alerting Rules list. The application's **Alerts**
+tab shows its own rules and active alerts. Read-only users can follow the link but cannot
+create rules.
 
 ### Applications (`/`)
 
@@ -950,13 +987,17 @@ Overview's Frustration panel with **View dashboard**; it has no tab. Its breadcr
     the count), frustrated sessions (share of all sessions, with their count); signals over time,
     stacked by type, and the frustrated sessions by their number of signals (`10+` caps it); the
     top actions, by type, element (CSS selector) and page, with signals, sessions and signals per
-    page view (2 decimals; above 1 when a view has several).
+    click on the element (2 decimals; above 1 when a click has several), counted over the route of
+    the page (`url.template`, else its path), as a click may carry only that. A row's actions menu has a
+    URL drilldown to the application's Sessions with frustration on the row's element and page, in
+    the dashboard's time range, as the Overview's rows open them; the type tables have it too.
   - **Rage clicks**, **Dead clicks**, **Error clicks:** the average per page view, with the count,
     the share of sessions with the type (with their count), and the type's top actions by page and
     element; error clicks add the clicks by exception.
   - **Breakdowns** (collapsed): signals per session by app version, browser and device, stacked by
     type, so a release or browser with less traffic but more signals per session stands out; the
-    busiest values without signals stay as a baseline.
+    busiest values without signals stay as a baseline. The versions are the 10 busiest and the 3
+    first seen last, so a canary release with little traffic shows.
 
   Once sessions are set up and built (`/sessions/status`: installed, not rebuilding, healthy, so
   not lagging, degraded or turned off),
@@ -1446,14 +1487,14 @@ task's checkpoint and lag threshold from `getSummariesReach`):
 
 - The range must be at least 6 hours long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. Shorter
   ones almost always fail the bound below, and their events are cheap to read.
-- It must start at or after where the summaries start (`from`): the 30-day lookback, or the start
-  of the oldest week still kept once retention has dropped the ones before it. The task records
-  that week as it runs, so readers follow the weeks that are there rather than the period that
-  should have left them: raising the period, or turning retention off, reaches no further than the
-  weeks already dropped, and grows back a day at a time as new ones are written. The KPIs compare
-  the range with the period before (`summariesCover`), which must start within them too, so with
-  the lookback the last 15 days is the longest range they answer; the panels below have no previous
-  period (`summariesCoverPeriod`), so up to the last 30 days.
+- The KPIs, breakdowns, segments, country map and wide-bucket trends use the history the task has
+  built and still retains (`summarizedFrom`). The 30-day rebuild lookback is not a retention limit.
+  Older task state without a recorded start uses the lookback or the oldest retained coverage,
+  whichever is later (`from`). Increasing retention does not restore weeks already dropped.
+- The KPI row compares both periods from the same source. If summaries cover only the selection,
+  a one-hit search checks for browser logs for the application and environment at or before the
+  previous start. If found, both periods use events. Otherwise the current summaries remain visible
+  with null previous values and deltas.
 - A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
   least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
   and only while they reach within that 1% of its end, so that refreshing it doesn't switch it
@@ -1469,18 +1510,31 @@ task's checkpoint and lag threshold from `getSummariesReach`):
   sessions last decides which ranges pass, so the gate holds for any application without a range
   length tuned on test data.
 
-Summaries being rebuilt for another version, a page filter or a KQL query read the events too. The
-scorecard always reads the events: its baseline reaches back further than the summaries are kept,
-and its periods compare only on the same source.
+Summaries being rebuilt for another version, a page filter or a KQL query read the events too.
+The scorecard makes the same check for the previous period and four-period baseline. It uses events
+when they reach further back and restore a comparison. Empty periods within a covered baseline
+are skipped in the average; missing coverage is not a measured zero. Missing history alone never
+triggers a regression report. Worst pages still require events.
 
-Read from the summaries by those rules, of the sessions that overlap the range, each with one ES|QL
-query whose `filter` is the scope of the summaries (`summariesScopeQuery`):
+When a page filter or a KQL query makes a request read events although the summaries reach its
+range, the KPI route looks for the application's first event in the logs and the traces, which the
+KPIs count. It searches without the query, as the first event says how far the events reach, and
+up to now, so a past range sees where they start. If that is later than the start of the range, the
+response has `eventsCoverage.from`, the Overview says that the values leave out the time before it,
+and no KPI has a previous value or a delta: the period before holds no events, which is not zero.
+Without any event, or when the first one is no earlier than the end of the range, the sessions, page
+loads and JS errors are `null` too, not zero. Events reaching back to the start of the range, or
+summaries that don't reach it, add no field and no search. Only the KPI row carries this, and the
+notice covers the whole page.
+
+These panels read summaries of sessions that overlap the range (`summariesScopeQuery`):
 
 - The KPI row (`sessions_kpis.ts`): each summary counts as the `1 / session.sampling_rate` sessions
   it stands for, summed in the query.
-- The Core Web Vitals panel: the p75 of each vital merges the sessions' `web_vital_histograms`, and
-  the ratings add up their `web_vital_samples`. The logs search then leaves the vitals out
-  (`withWebVitals`).
+- The Core Web Vitals panel (`sessions_web_vitals.ts`) uses a single Query DSL search. Native
+  `percentiles` merge the five `web_vital_histograms` without a per-session `tdigest` cast.
+  Ratings sum `web_vital_samples`; a filter counts samples from sessions crossing either edge.
+  The logs search leaves the vitals out when the summaries pass the check (`withWebVitals`).
 - The breakdowns and their segments (`sessions_breakdowns.ts`): the page loads, LCP and INP p75 and
   JS errors of each browser, system, device and country, a `FORK` branch each and one for the
   totals. Every country is read and bounded, as the map shades each one, and the list shows the
@@ -1516,13 +1570,39 @@ was at most 2% (the KPI row of one app over 24 hours). The country map's p75 fro
 within 0.5% of the events at the median. The bound added no measurable time: the breakdowns search
 took 9 to 39 ms with and without it, the KPI search 2 to 7 ms.
 
-The sessions trend stays on the events. It counts a session in each bucket it has an event in, and
-the summaries know only when a session starts and ends: counting the sessions that overlap each
-bucket matched the events exactly with buckets of 30 minutes or more, but was 4% to 70% higher at
-the median with shorter ones, where a session's idle gaps cover whole buckets. Lens can't count
-overlaps either, as neither ES|QL nor a data view can spread a session over the buckets it spans.
-The page loads, load time and vitals trends, the top pages, clicks and frustration, and the JS
-errors need single events.
+For buckets of at least 12 hours the Overview can show recorded click, frustration and JS error
+totals from sessions. Narrower buckets keep the event panels. The
+breakdowns query checks field coverage and the share crossing the range for each total. These
+counts are separate from the event-only tables: the summary's click count includes more event
+types than the list of clicked elements. Element and page rankings, individual error groups and
+Top pages describe only available events. A capped journey cannot tell how often a page loaded.
+
+**Historical trends.** With Overview buckets of at least 12 hours and retained summaries covering
+the range, page loads, load time and the selected Web Vital can use session start times. The charts
+label these estimates. Browser, OS, device, country and app version filters work on summaries;
+page filters, KQL and searches across clusters or projects use events. The Web Vital chart merges
+only the selected vital's histograms in Lens. Its time picker selects session starts. Both Lens
+charts share a separate source check so they can load independently of the Overview. The Overview
+starts its summary reads for vitals, page-load trends and filter options in parallel.
+
+The estimated sessions chart counts a session once in each bucket containing its first or last
+event, weighted by its sampling rate. This avoids assuming activity throughout idle gaps, but
+can miss activity in a bucket between those endpoints. Narrow ranges use the events themselves.
+
+For each page-load bucket, the weight of sessions still open at either edge bounds the loads that
+could move in or out. When that could change the count by more than 2%, the bucket is empty or it
+extends past the checkpoint, the chart requests events for that bucket. It keeps the estimate if
+no events remain or their count falls below the lower bound. The bound applies to counts, not
+percentiles. The whole-range load time merges session histograms, not bucket percentiles.
+
+On a local replay of 3.66 million synthetic sessions, the unfiltered page-load trend search took
+154 ms at 90 days (median of 3 runs) and 253 ms at 180 days (median of 5). This measures the full
+Query DSL search including Painless weighting, not the script alone or the entire Overview.
+
+For wide buckets the environment picker reads all sessions of the application in the range.
+Browser, OS, device, country and app version options rank by recorded page loads, applying
+the environment and all other selected filters. Page URL options still read events. No additional
+task or index is needed.
 
 **Sampling.** A summary keeps the share of sessions EDOT Browser records (`session.sampling_rate`,
 1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no
@@ -1570,9 +1650,10 @@ FROM traces-*.otel-*, logs-*.otel-*
         pages = TOP(first_view, 30, "asc", page_url) WHERE page_url IS NOT NULL,
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
-| EVAL attribute_<name> = COALESCE(<cleaned raw_<field>>, ...)
+| EVAL c_raw_<field> = <cleaned raw_<field>>, ...
+| EVAL attribute_<name> = COALESCE(c_raw_<field>, ...)
 | EVAL <vital and load time count> = COALESCE(<count>, 0), ...
-| DROP raw_*
+| DROP raw_*, c_raw_*
 ```
 
 - **The journey is its own branch.** Grouping every aggregation by page URL as well was the main
@@ -1588,16 +1669,23 @@ FROM traces-*.otel-*, logs-*.otel-*
   compare a number instead of the vital's name.
 - **Attributes are cleaned once per session.** The query keeps the raw fields of each group's
   latest event and cleans them (trimmed, `""` and `"null"` as missing) after the last stage:
-  cleaning every event's fields first took about 40% of the query. Coalescing a group's fields per
-  event, before the aggregation, would save another 5% to 9% but isn't equivalent: a blank value
-  in a higher-priority field would win over a real value in a lower one, and then be cleaned to
-  null.
+  cleaning every event's fields first took about 40% of the query. Each raw field is cleaned into
+  its own `c_raw_*` column before `COALESCE` so `COALESCE` sees only plain columns and runs
+  ES|QL's eager evaluator on the final coordinator driver. Coalescing a group's fields per event,
+  before the aggregation, would save another 5% to 9% but isn't equivalent: a blank value in a
+  higher-priority field would win over a real value in a lower one, and then be cleaned to null.
 - `FORK` needs Elasticsearch 9.4 or later, where its branches have no implicit `LIMIT 1000`.
 
 On 5,000 sessions of synthtrace data, the `FORK` version takes 10% to 27% less time and 5% to 15%
 less data-node CPU than aggregating per page URL first, depending on the segment layout, with
 identical rows ([#306059](https://github.com/elastic/kibana/issues/306059)), and the vitals branch
-another 19% to 32%. The measurements behind the task's design, where the time goes, and what was
+another 19% to 32%. Cleaning raw attribute columns before `COALESCE` saved another 18% to 22% wall
+time on the 3.4M-event synthtrace dataset (final coordinator driver CPU from 150 to 56 ms at
+3,170 ids and 238 to 91 ms at 5,000 ids). On synthetic datasets with other attribute mixes it
+ranged from no change to 80% faster and was never slower: the gain follows how many attributes
+are only partly populated across the sessions of a batch, and is nil when every session has its
+value on the same candidate or every earlier candidate is blank. It hasn't been measured on
+production data. The measurements behind the task's design, where the time goes, and what was
 tried and dropped are in
 [`server/services/sessions/query_performance.md`](server/services/sessions/query_performance.md),
 with how to check a change: run the old and new query on the same session ids and compare every
@@ -1608,14 +1696,13 @@ column of every row.
 A second task (`digital_experience:mobile-sessions-summaries`) summarizes EDOT Android and EDOT iOS
 sessions into `digital-experience-sessions-mobile-<version>`, with the same loop, settings and
 checkpoints as the browser one, and its own `MOBILE_SESSIONS_VERSION`, template and state. No page
-reads them yet. It reads events by `telemetry.sdk.name` (`android`, `iOS`) rather than the SDK
-language, as EDOT Android's is `java`, like any Java backend. Both SDKs are moving to the upstream
-`telemetry.sdk.*` values, so it also reads events with `telemetry.distro.name: elastic` and an
-`os.name` of `Android`, `iOS` or `iPadOS`, but EDOT Browser's (`webjs`). A summary has start/end time and duration, events,
+reads them yet. It reads events with `telemetry.distro.name: elastic` and an `os.name` of
+`Android`, `iOS` or `iPadOS`, but EDOT Browser's (`webjs`), rather than by the SDK language, as EDOT
+Android's is `java`, like any Java backend, or by `telemetry.sdk.name`, which is the upstream one.
+A summary has start/end time and duration, events,
 crashes (`app.crash`, or `crash` from older EDOT iOS), screen views (EDOT iOS `UIViewController`
 spans), taps (`app.widget.click`), HTTP requests (once per span id, as both SDKs may send a span
-twice) and failed requests, the platform (`android` or `ios`, from the OS name, or from
-`telemetry.sdk.name` for an older EDOT Android that sends no OS), and the
+twice) and failed requests, the platform (`android` or `ios`, from the OS name), and the
 environment, user, app version, build and installation id, device model identifier, OS,
 connection type and geo attributes of its latest events (`MOBILE_SESSION_ATTRIBUTE_FIELDS`). An
 EDOT iOS crash report's app and OS version come from its `Version:` and `OS Version:` lines
@@ -1740,19 +1827,20 @@ before the crash, each read for one session located through the summaries.
   the OS and its major, e.g. `iOS 18`: a term on `os.name` and the major or a `major.` prefix on
   `os.version`. A session's network and country are its last ones, so a session that changed
   connection counts on its last one; Discover, over the raw events, filters each event by its own
-  (`MOBILE_FILTER_VALUES`), which **Open in Discover**'s tooltip says. Alert rules apply a single included OS and release
+  (`MOBILE_FILTER_VALUES`), which **Open in Discover**'s tooltip says, and so does the Network tab. Alert rules apply a single included OS and release
   (`toMobileAlertScope`); the Create alert flyout says when the view has other filters. Their view
   links carry them back as `mobileFilters`, and a rule grouped by release adds the group's release
   there from its ES|QL, as a quoted rison string.
 - **Filter options:** `GET .../mobile_applications/{serviceName}/filter_options` lists each
-  filter's values with their sessions over the session summaries, one query per filter
+  filter's values with their sessions over the session summaries (the Network tab's, with their
+  requests over the request spans: `.../network/filter_options`), one query per filter
   (`getMobileFilterOptions`), each narrowed by the other filters and the environment but not by its
   own, so its other values stay selectable. The most used releases are listed newest first, sorted
   in the query as the `version` type orders them (`VERSION_PATTERN`: SemVer with at most 32
   dot-separated identifiers, so `1.10` is before `1.9` and `2.0.0` before `2.0.0-rc.1`), then the values that aren't
   versions (`v2.1.0`, `debug`), highest as text first; OS versions without a
   numeric major and values longer than their filter takes are dropped. Without a session that has a
-  country, as it needs GeoIP at ingest, the Country filter's list says so. When the route fails, the Overview says so in a
+  country, as it needs GeoIP at ingest, the Country filter's list says so. When the route fails, the Overview and Network tab say so in a
   callout with a retry that reloads the options only, and the pickers keep no options of other
   filters. The KPI route no longer lists options; it keeps the application's platforms and
   environments.

@@ -161,7 +161,7 @@ export const NO_BASELINE_KPIS: BaselineKpis = {
 
 export interface BuildScorecardParams {
   /** The KPIs of the period against the previous one. */
-  kpis: ApplicationOverviewKpisResponse;
+  kpis: Omit<ApplicationOverviewKpisResponse, 'discover'>;
   serviceName: string;
   /** The web vitals of the period and of the previous one. */
   webVitals: WebVitals;
