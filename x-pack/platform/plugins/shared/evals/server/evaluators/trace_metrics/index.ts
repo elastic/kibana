@@ -255,8 +255,15 @@ export const estimatedCostEvaluatorDef: EvaluatorDefinition = {
   direction: 'minimize',
   description:
     'Returns the estimated USD cost of the LLM calls in the trace, at Elastic Inference Service list prices.',
-  async evaluate({ trace }) {
+  async evaluate({ trace, traceReadiness }) {
     const { traceId, esClient } = requireTrace(trace, ESTIMATED_COST_EVALUATOR_NAME);
+    // Spans still arriving would leave their cost out of the sum.
+    if (traceReadiness === 'best_effort') {
+      return costUnavailable(
+        `Trace ${traceId} did not finish indexing in time, so its cost may be incomplete`
+      );
+    }
+
     const columns = await getEstimatedCostColumns(esClient);
     if (columns.unmappedUsageFields.length > 0) {
       return costUnavailable(

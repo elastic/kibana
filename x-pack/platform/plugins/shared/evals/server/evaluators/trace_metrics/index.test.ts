@@ -332,6 +332,28 @@ describe('trace metrics evaluators', () => {
       ).rejects.toThrow('verification_exception: Unknown column');
     });
 
+    it('returns unavailable without querying when the trace was not complete', async () => {
+      const { esClient, queryMock } = createEsqlClient([[1_000_000, 0, 0, traceId, SOL, 0]]);
+
+      await expect(
+        estimatedCostEvaluatorDef.evaluate({
+          trace: { traceId, esClient },
+          traceReadiness: 'best_effort',
+          round,
+          log,
+        })
+      ).resolves.toEqual({
+        scores: [
+          {
+            name: 'estimated_cost_usd',
+            label: 'unavailable',
+            explanation: `Trace ${traceId} did not finish indexing in time, so its cost may be incomplete`,
+          },
+        ],
+      });
+      expect(queryMock).not.toHaveBeenCalled();
+    });
+
     it('refuses in-memory evidence, which has no trace to price', async () => {
       await expect(estimatedCostEvaluatorDef.evaluate({ round, log })).rejects.toThrow(
         'reads its metric from the trace'
