@@ -118,7 +118,6 @@ describe('allowedExperimentalValues', () => {
     'enabledUpgradeAgentlessDeploymentsTask',
     'enablePackageRollback',
     'enableAutoInstallContentPackages',
-    'enableOtelIntegrations',
     'enableAgentStatusAlerting',
     'enableAgentPrivilegeLevelChange',
     'installIntegrationsKnowledge',
