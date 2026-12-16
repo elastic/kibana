@@ -30,15 +30,15 @@ import { INITIAL_VIEWPORT, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP_DURATION_MS } from '../
 import type { DiscoveryFocus, RenderedNode } from '../../types';
 import { LEVELS } from '../levels';
 import { DiscoveryGraphFrame } from './discovery_graph_frame';
-import { CircleNode } from './shapes/circle_node';
-import { DiamondNode } from './shapes/diamond_node';
+import { DiscoveryGraphLegend } from './discovery_graph_legend';
 import { DotNode } from './shapes/dot_node';
+import { ShapeNode } from './shapes/shape_node';
 import { toFlowNode, type DiscoveryFlowNode } from './to_flow_node';
 import { useCanvasColors } from './use_canvas_colors';
 import { useIsAtHome } from './use_is_at_home';
 import { useZoomCssVariable } from './use_zoom_css_variable';
 
-const NODE_TYPES = { circle: CircleNode, diamond: DiamondNode, dot: DotNode };
+const NODE_TYPES = { circle: ShapeNode, diamond: ShapeNode, dot: DotNode };
 const GRID_GAP_PX = 20;
 const NO_EDGES: Edge[] = [];
 const ZOOM_OPTIONS = { duration: ZOOM_STEP_DURATION_MS };
@@ -184,6 +184,9 @@ export const DiscoveryGraphCanvas = ({
         }}
       >
         <Panel position="top-center">{notices}</Panel>
+        <Panel position="top-right">
+          <DiscoveryGraphLegend />
+        </Panel>
         <Panel position="bottom-right">
           <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
             <ControlButton
