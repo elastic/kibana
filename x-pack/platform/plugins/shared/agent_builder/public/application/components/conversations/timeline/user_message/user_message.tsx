@@ -170,9 +170,10 @@ export const UserMessage = ({
           >
             <EuiFlexGroup direction="column" gutterSize="none">
               <UserMessageAttachmentTiles
-                    thumbnails={thumbnails}
-                    files={files}
-                    hoveredAttachmentName={hoveredAttachmentName} />
+                thumbnails={thumbnails}
+                files={files}
+                hoveredAttachmentName={hoveredAttachmentName}
+              />
               <EuiFlexItem grow={false}>
                 <EuiText size="s">
                   <UserMessageText text={input} onHoverAttachment={setHoveredAttachmentName} />
