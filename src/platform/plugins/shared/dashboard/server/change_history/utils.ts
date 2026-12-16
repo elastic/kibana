@@ -23,7 +23,11 @@ import type {
 } from '@kbn/core/server';
 
 import type { SavedObject, SavedObjectReference } from '@kbn/core-saved-objects-api-server';
-import type { DashboardPanel, DashboardState } from '@kbn/as-code-dashboard-schema';
+import type {
+  DashboardPanel,
+  DashboardSection,
+  DashboardState,
+} from '@kbn/as-code-dashboard-schema';
 import type { DashboardSavedObjectAttributes } from '../dashboard_saved_object';
 import type { getDashboardStateSchema } from '../api/dashboard_state_schemas';
 import { transformDashboardOut } from '../api/transforms';
@@ -120,32 +124,30 @@ export const replaceHistoryPanels = async (
 ): Promise<DashboardState> => {
   if (!state.panels) return state;
 
-  const replaceOrDrop = (panels: DashboardPanel[]): Promise<DashboardPanel[]> =>
-    Promise.all(
-      panels.map(async (panel): Promise<DashboardPanel[]> => {
-        try {
-          const replacement = await getReplacementDashboardPanel(panel, {
-            isDashboardAppRequest: true,
-            savedObjectsClient,
-          });
-          return [replacement ?? panel];
-        } catch (err) {
-          logger.warn(
-            `Unable to replace a panel of change history version ${changeId} of dashboard ${dashboardId}: ${getErrorMessage(err)}`
-          );
-          return [];
-        }
-      })
-    ).then((results) => results.flat());
+  const replaceOrDrop = async (panel: DashboardPanel): Promise<DashboardPanel[]> => {
+    try {
+      const replacement = await getReplacementDashboardPanel(panel, {
+        isDashboardAppRequest: true,
+        savedObjectsClient,
+      });
+      return [replacement ?? panel];
+    } catch (err) {
+      logger.warn(
+        `Unable to replace a panel of change history version ${changeId} of dashboard ${dashboardId}: ${getErrorMessage(err)}`
+      );
+      return [];
+    }
+  };
 
-  const panels = await Promise.all(
-    state.panels.map(async (item) =>
-      isDashboardSection(item)
-        ? [{ ...item, panels: await replaceOrDrop(item.panels) }]
-        : replaceOrDrop([item])
-    )
-  );
-  return { ...state, panels: panels.flat() };
+  const replaceItem = async (
+    item: DashboardPanel | DashboardSection
+  ): Promise<Array<DashboardPanel | DashboardSection>> =>
+    isDashboardSection(item)
+      ? [{ ...item, panels: (await Promise.all(item.panels.map(replaceOrDrop))).flat() }]
+      : replaceOrDrop(item);
+
+  const panels = (await Promise.all(state.panels.map(replaceItem))).flat();
+  return { ...state, panels };
 };
 
 /**
