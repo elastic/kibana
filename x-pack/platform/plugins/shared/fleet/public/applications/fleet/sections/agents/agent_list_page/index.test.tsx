@@ -550,7 +550,7 @@ describe('agent_list_page', () => {
       });
 
       const renderer = createFleetTestRendererMock();
-      let renderResult: RenderResult;
+      let renderResult!: RenderResult;
       await act(async () => {
         renderResult = renderer.render(<AgentListPage />);
       });
