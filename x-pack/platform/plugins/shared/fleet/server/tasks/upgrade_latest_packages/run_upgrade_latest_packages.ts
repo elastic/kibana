@@ -82,7 +82,9 @@ export async function runUpgradeLatestPackages({
   const soClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
   const esClient = appContextService.getInternalUserESClient();
 
-  // Take the setup lock so this never runs alongside Fleet setup on another Kibana instance
+  // The setup lock keeps this from running alongside startup setup or another run of this task.
+  // POST /api/fleet/setup and reset_agent_policies don't take it, so a concurrent install is still possible; package
+  // installs guard against that themselves
   const rejectedPackages = await runWithSetupLock(async () => {
     throwIfAborted(signal);
     const rejected = await upgradeLatestPackages({ soClient, esClient, logger, signal });

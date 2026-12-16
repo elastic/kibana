@@ -112,8 +112,9 @@ export const GetAgentsSetupResponseSchema = schema.object(
         },
         {
           meta: {
+            availability: { stability: 'stable', since: '9.7.0' },
             description:
-              'The result of the last Fleet setup run that finished on the Kibana instance that served the request. `in_progress` means no run has finished yet. `non_fatal_errors` lists the non-blocking issues that run encountered.',
+              "The result of the last Fleet setup run that finished on the Kibana instance that served the request. Each Kibana instance keeps its own result. `in_progress` means that no setup run has finished since Kibana started. A `completed` run can still have errors that didn't stop it, listed in `non_fatal_errors`.",
           },
         }
       )

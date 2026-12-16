@@ -72,6 +72,30 @@ export async function ensurePreconfiguredPackages(
 }> {
   const logger = appContextService.getLogger();
 
+  // Reject duplicate names: bulkInstallPackages installs each name once, so its results would no
+  // longer line up with the packages, and the config would be ambiguous
+  const packageNames = groupBy(packages, (pkg) => pkg.name);
+  const duplicatePackages = Object.entries(packageNames).filter(
+    ([, versions]) => versions.length > 1
+  );
+  if (duplicatePackages.length) {
+    // List duplicate packages as a comma-separated list of <package-name>:<semver>
+    // If there are multiple packages with duplicate versions, separate them with semicolons, e.g
+    // package-a:1.0.0, package-a:2.0.0; package-b:1.0.0, package-b:2.0.0
+    const duplicateList = duplicatePackages
+      .map(([, versions]) => versions.map((v) => pkgToPkgKey(v)).join(', '))
+      .join('; ');
+
+    throw new FleetError(
+      i18n.translate('xpack.fleet.preconfiguration.duplicatePackageError', {
+        defaultMessage: 'Duplicate packages specified in configuration: {duplicateList}',
+        values: {
+          duplicateList,
+        },
+      })
+    );
+  }
+
   const packagesNotRolledBack: PreconfiguredPackage[] = [];
 
   for (const pkg of packages) {
@@ -135,29 +159,6 @@ export async function ensurePreconfiguredPackagesAndPolicies(
   spaceId: string
 ): Promise<PreconfigurationResult> {
   const logger = appContextService.getLogger();
-
-  // Validate configured packages to ensure there are no version conflicts
-  const packageNames = groupBy(packages, (pkg) => pkg.name);
-  const duplicatePackages = Object.entries(packageNames).filter(
-    ([, versions]) => versions.length > 1
-  );
-  if (duplicatePackages.length) {
-    // List duplicate packages as a comma-separated list of <package-name>:<semver>
-    // If there are multiple packages with duplicate versions, separate them with semicolons, e.g
-    // package-a:1.0.0, package-a:2.0.0; package-b:1.0.0, package-b:2.0.0
-    const duplicateList = duplicatePackages
-      .map(([, versions]) => versions.map((v) => pkgToPkgKey(v)).join(', '))
-      .join('; ');
-
-    throw new FleetError(
-      i18n.translate('xpack.fleet.preconfiguration.duplicatePackageError', {
-        defaultMessage: 'Duplicate packages specified in configuration: {duplicateList}',
-        values: {
-          duplicateList,
-        },
-      })
-    );
-  }
 
   // Preinstall packages specified in Kibana config
   const { fulfilledPackages, rejectedPackages } = await ensurePreconfiguredPackages(

@@ -22,7 +22,8 @@ export const scheduleUpgradeLatestPackagesTask = async (
     scope: ['fleet'],
     taskType: UPGRADE_LATEST_PACKAGES_TASK_TYPE,
     schedule: { interval: `${UPGRADE_LATEST_PACKAGES_INTERVAL_MINUTES}m` },
-    // Startup setup has just installed the latest versions, so the first run waits a full interval
+    // Startup setup has just installed the latest versions, so the first run waits a full interval.
+    // runAt only applies when the task is created; later restarts keep the existing schedule
     runAt: new Date(Date.now() + UPGRADE_LATEST_PACKAGES_INTERVAL_MINUTES * 60 * 1000),
     params: {},
     state: {},
