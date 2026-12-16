@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ClipboardEvent, FocusEvent, KeyboardEvent, RefObject } from 'react';
+import type { FocusEvent, KeyboardEvent, RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { SerializedStyles } from '@emotion/react';
 import { keys, tabularCopyMarkers } from '@elastic/eui';
@@ -23,7 +23,6 @@ import {
   NO_CELL_ACTIONS,
   getDataGridCellActions,
   getDataGridCellActivation,
-  getDataGridCellTextValue,
   hasDataGridCellDetails,
   isDataGridControlColumn,
   isDataGridRowHeaderColumn,
@@ -57,9 +56,6 @@ interface DataGridCellProps<TRow extends object> {
   /** The grid's scroll container, which holds the details' boundary. */
   readonly detailsContainerRef: RefObject<HTMLDivElement>;
   readonly announce: (message: string) => void;
-  readonly announceCopySuccess: () => void;
-  readonly announceCopyFailure: () => void;
-  readonly announceCopyNoValue: () => void;
   readonly announceCellContentEntered: () => void;
   readonly contentEntryHintId: string;
   readonly detailsEntryHintId: string;
@@ -68,11 +64,6 @@ interface DataGridCellProps<TRow extends object> {
 
 /** Where focus is, relative to the cell: elsewhere, on the gridcell, or inside its content. */
 type CellFocus = 'outside' | 'cell' | 'content';
-
-const hasExplicitTextSelection = (): boolean => {
-  const selection = window.getSelection();
-  return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
-};
 
 // Returns the tab stop after (or before) the one holding the target, wrapping around the cell.
 const getWrappedTabStop = (
@@ -107,9 +98,6 @@ export const DataGridCell = <TRow extends object>({
   getDetailsBoundary,
   detailsContainerRef,
   announce,
-  announceCopySuccess,
-  announceCopyFailure,
-  announceCopyNoValue,
   announceCellContentEntered,
   contentEntryHintId,
   detailsEntryHintId,
@@ -216,28 +204,6 @@ export const DataGridCell = <TRow extends object>({
     }
   }, [isDetailsOpen, returnFocusToCell]);
 
-  const onCopy = useCallback(
-    (event: ClipboardEvent<HTMLDivElement>) => {
-      if (event.target !== event.currentTarget || hasExplicitTextSelection()) {
-        return;
-      }
-
-      try {
-        const textValue = getDataGridCellTextValue(column, cellContext, value);
-        // A control cell has no value.
-        if (textValue === undefined) {
-          announceCopyNoValue();
-          return;
-        }
-        event.clipboardData.setData('text/plain', textValue);
-        event.preventDefault();
-        announceCopySuccess();
-      } catch {
-        announceCopyFailure();
-      }
-    },
-    [announceCopyFailure, announceCopyNoValue, announceCopySuccess, cellContext, column, value]
-  );
   // Inside the content, Escape and F2 return to the cell and Tab wraps among the cell's tab stops.
   // Unhandled keys, and Tab in content without tab stops, are left to the grid and browser.
   const onContentKeyDown = useCallback(
@@ -363,7 +329,6 @@ export const DataGridCell = <TRow extends object>({
       css={cellStyles}
       onFocus={onFocus}
       onBlur={onBlur}
-      onCopy={onCopy}
       onKeyDown={onKeyDown}
       onMouseEnter={mayShowActions ? onMouseEnter : undefined}
       onMouseLeave={mayShowActions ? onMouseLeave : undefined}

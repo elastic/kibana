@@ -7,7 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   EuiScreenReaderOnly,
   keys,
@@ -27,6 +34,7 @@ import type { DataGridDetailsBoundary } from './data_grid_cell_details';
 import type { DataGridColumn, DataGridControlColumn } from './data_grid_column';
 import {
   createDataGridControlColumn,
+  getDataGridCellTextValue,
   getDataGridColumnValue,
   isDataGridControlColumn,
 } from './data_grid_column';
@@ -103,6 +111,11 @@ export interface DataGridProps<TRow extends object> {
   className?: string;
   'data-test-subj'?: string;
 }
+
+const hasExplicitTextSelection = (): boolean => {
+  const selection = window.getSelection();
+  return Boolean(selection && !selection.isCollapsed && selection.toString().length > 0);
+};
 
 const assertUniqueIds = (ids: readonly string[], subject: string): void => {
   const seenIds = new Set<string>();
@@ -424,6 +437,56 @@ export const DataGrid = <TRow extends object>({
     guard?.focus({ preventScroll: true });
   }, []);
 
+  // Copies the cell that has focus itself. The copy event may not reach the cell: Firefox sends it to
+  // the page body when nothing is selected, and Firefox and Chromium send it to the caret that a click
+  // leaves in the cell's text. So the grid listens on the document, and checks where focus is. Text
+  // selected anywhere is left to the browser and to EUI's tabular copy.
+  const { getFocusedCell } = focus;
+  useEffect(() => {
+    const copyFocusedCell = (event: ClipboardEvent) => {
+      const { clipboardData } = event;
+      const address = getFocusedCell();
+      const column = address && columnsById.get(address.columnId);
+      if (!clipboardData || !address || !column || hasExplicitTextSelection()) {
+        return;
+      }
+
+      try {
+        const row = table.getRow(address.rowId);
+        const textValue = getDataGridCellTextValue(
+          column,
+          {
+            row: row.original,
+            rowId: row.id,
+            columnId: column.id,
+            displayIndex: row.getDisplayIndex(),
+          },
+          row.getValue(column.id)
+        );
+        // A control cell has no value.
+        if (textValue === undefined) {
+          announceCopyNoValue();
+          return;
+        }
+        clipboardData.setData('text/plain', textValue);
+        event.preventDefault();
+        announceCopySuccess();
+      } catch {
+        announceCopyFailure();
+      }
+    };
+
+    document.addEventListener('copy', copyFocusedCell);
+    return () => document.removeEventListener('copy', copyFocusedCell);
+  }, [
+    announceCopyFailure,
+    announceCopyNoValue,
+    announceCopySuccess,
+    columnsById,
+    getFocusedCell,
+    table,
+  ]);
+
   return (
     <>
       <OverrideCopiedTabularContent>
@@ -565,9 +628,6 @@ export const DataGrid = <TRow extends object>({
                         getDetailsBoundary={getDetailsBoundary}
                         detailsContainerRef={scrollContainerRef}
                         announce={announce}
-                        announceCopySuccess={announceCopySuccess}
-                        announceCopyFailure={announceCopyFailure}
-                        announceCopyNoValue={announceCopyNoValue}
                         announceCellContentEntered={announceCellContentEntered}
                         contentEntryHintId={contentEntryHintId}
                         detailsEntryHintId={detailsEntryHintId}
