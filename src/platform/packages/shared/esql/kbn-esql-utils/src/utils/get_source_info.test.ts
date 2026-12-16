@@ -383,5 +383,20 @@ describe('getESQLSourceInfo', () => {
       expect(await getESQLSourceInfo({ query: 'FROM d', http })).toEqual(info);
       expect(http.post).toHaveBeenCalledTimes(1);
     });
+
+    it('keeps the dataset a query is resolving when a caller waiting for that dataset aborts', async () => {
+      const { http, requests } = createPendingHttp();
+      const controller = new AbortController();
+
+      const query = getESQLSourceInfo({ query: 'FROM e | LIMIT 10', http, includeDataset: true });
+      const aborted = getESQLSourceInfo({ query: 'FROM e', http, signal: controller.signal });
+      controller.abort();
+      requests[0].resolve({ columns: [], datasetColumns: info.columns });
+
+      await expect(aborted).rejects.toThrow('aborted');
+      await query;
+      expect(await getESQLSourceInfo({ query: 'FROM e', http })).toEqual(info);
+      expect(http.post).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -210,11 +210,13 @@ const shareDatasetRequest = ({
       controller.signal
     ).then(failOnQueryError);
   return (answer) => {
-    cacheRequest(
+    const request = cacheRequest(
       cacheKey,
       answer.then((columns) => (columns ? { columns } : askTheApi()), askTheApi),
       controller
     );
+    // The query's request waits for it too, so a caller that aborts does not drop the answer.
+    request.waiters++;
   };
 };
 
