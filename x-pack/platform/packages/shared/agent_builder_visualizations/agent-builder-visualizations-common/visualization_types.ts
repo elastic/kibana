@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import type { AsCodeFilter } from '@kbn/as-code-filters-schema';
+import type { AsCodeQuery } from '@kbn/as-code-shared-schemas';
+import type { ESQLControlVariable } from '@kbn/esql-types';
+
 /**
  * Which engine renders a generated visualization. Lens is the default for
  * standard charts; Vega is used for requests Lens cannot express; custom content
@@ -15,17 +19,14 @@ export type VisualizationRenderer = 'lens' | 'vega' | 'custom_content' | 'embedd
 
 /** The page settings a copied panel was shown with, and the dashboard panel it was copied from. */
 export interface VisualizationContext {
-  query?: { expression: string | Record<string, unknown>; language: string };
-  filters?: Array<Record<string, unknown>>;
+  query?: AsCodeQuery;
+  filters?: AsCodeFilter[];
   /** The dashboard attachment holding the panel the copy was made from. */
   dashboard_attachment_id?: string;
   panel_id?: string;
+  /** Pinned controls; their type is in the dashboards common package, which depends on this one. */
   controls?: Array<Record<string, unknown>>;
-  esql_variables?: Array<{
-    key: string;
-    value: string | number | Array<string | number>;
-    type?: string;
-  }>;
+  esql_variables?: Array<Pick<ESQLControlVariable, 'key' | 'value' | 'type'>>;
 }
 
 interface VisualizationAttachmentDataBase {

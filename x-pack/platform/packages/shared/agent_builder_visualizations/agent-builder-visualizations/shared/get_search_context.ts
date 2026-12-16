@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-import type { AsCodeFilter } from '@kbn/as-code-filters-schema';
 import { toStoredFilters } from '@kbn/as-code-filters-transforms';
-import type { AsCodeQuery } from '@kbn/as-code-shared-schemas';
 import { toStoredQuery } from '@kbn/as-code-shared-transforms';
 import type { VisualizationContext } from '@kbn/agent-builder-visualizations-common';
 import type { Filter, Query } from '@kbn/es-query';
@@ -21,15 +19,15 @@ export interface SearchContext {
 
 /** The dashboard query, filters and ES|QL variables a copied panel was shown with, in their stored shape. */
 export const getSearchContext = (context: VisualizationContext | undefined): SearchContext => {
-  const query = toStoredQuery(context?.query as AsCodeQuery | undefined);
-  const filters = toStoredFilters(context?.filters as AsCodeFilter[] | undefined) as
+  const query = toStoredQuery(context?.query);
+  const filters = toStoredFilters(context?.filters) as
     | Filter[]
     | undefined;
   return {
     ...(query && { query }),
     ...(filters?.length && { filters }),
     ...(context?.esql_variables?.length && {
-      esqlVariables: context.esql_variables as ESQLControlVariable[],
+      esqlVariables: context.esql_variables,
     }),
   };
 };
