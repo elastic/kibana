@@ -15,7 +15,9 @@ import {
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 import { useCreateAutomation } from '../../../../data/automations/use_automations';
 import { useRuleCatalog } from '../../../../data/rules/use_rule_catalog';
 import {
@@ -155,6 +157,14 @@ export const CreateAutomationFlyout = ({
           confirmButtonText={labels.discard}
           buttonColor="danger"
           data-test-subj="automationDiscardModal"
+          cancelButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.KEEP_EDITING_AUTOMATION_DRAFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+          })}
+          confirmButtonProps={getEbtProps({
+            action: NIGHTSHIFT_EBT_ACTIONS.DISCARD_AUTOMATION_DRAFT,
+            element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_CREATE_FLYOUT,
+          })}
         >
           <p>{getDiscardBody(values.name || labels.untitled)}</p>
         </EuiConfirmModal>

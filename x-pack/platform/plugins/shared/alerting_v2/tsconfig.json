@@ -12,10 +12,13 @@
     "server/**/*.json",
     "public/**/*",
     "test/scout/**/*",
-    "test/scout_alerting_v2_custom_config/**/*"
+    "test/scout_alerting_v2_custom_config/**/*",
+    "test/scout_ebt_helpers/**/*"
   ],
   "kbn_references": [
+    "@kbn/actions-plugin",
     "@kbn/agent-builder-elastic-ai-index-ki-types",
+    "@kbn/connector-specs",
     "@kbn/core",
     "@kbn/task-manager-plugin",
     "@kbn/features-plugin",
@@ -30,7 +33,6 @@
     "@kbn/logging",
     "@kbn/core-di",
     "@kbn/core-di-browser",
-    "@kbn/connector-specs",
     "@kbn/core-di-server",
     "@kbn/esql",
     "@kbn/esql-utils",
@@ -55,7 +57,7 @@
     "@kbn/ui-callout",
     "@kbn/zod-helpers",
     "@kbn/core-saved-objects-api-server-mocks",
-    "@kbn/apm-utils",
+    "@kbn/tracing-utils",
     "@kbn/default-tracer",
     "@kbn/core-user-profile-common",
     "@kbn/core-user-profile-server-mocks",
@@ -92,7 +94,6 @@
     "@kbn/response-ops-alert-snooze",
     "@kbn/rule-data-utils",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/expressions-plugin",
     "@kbn/ui-actions-plugin",
     "@kbn/field-formats-plugin",
@@ -166,7 +167,9 @@
     "@kbn/announcement-banner",
     "@kbn/ftr-llm-proxy",
     "@kbn/code-editor",
-    "@kbn/code-editor-mock"
+    "@kbn/code-editor-mock",
+    "@kbn/kibana-utils-browser",
+    "@kbn/user-profile-components"
   ],
   "exclude": ["target/**/*", ".storybook/**/*.js"]
 }

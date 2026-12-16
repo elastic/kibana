@@ -12,7 +12,6 @@ import { createMemoryHistory } from 'history';
 import { EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { CellActionsProvider } from '@kbn/cell-actions';
-import { ExpandableFlyoutProvider } from '@kbn/expandable-flyout';
 import { Router } from '@kbn/shared-ux-router';
 import { NavigationProvider } from '@kbn/security-solution-navigation';
 import type { SecurityAppStore } from '../../common/store/types';
@@ -57,8 +56,6 @@ const EmbeddedRouter: React.FC<{ children: React.ReactNode }> = ({ children }) =
  * Security `KibanaContextProvider` shape (flattened `StartServices` including `data`).
  * Also supplies {@link NavigationProvider} so `@kbn/security-solution-navigation` link helpers
  * (`WithLink`, `useGetAppUrl`, …) work the same as inside the Security app shell.
- * {@link ExpandableFlyoutProvider} (without `urlKey`, in-memory mode) is required for components
- * that call `useExpandableFlyoutApi`, e.g. `PreviewLink` in entity flyout panels.
  * {@link CaseProvider} supplies Cases UI context for Lens embeddables and other features that use
  * "add to case" actions (`useCasesContext`).
  * {@link UpsellingProvider} is required for components that call `useUpsellingService` (e.g. graph
@@ -114,9 +111,7 @@ export const SecurityReduxEmbeddedProvider: React.FC<SecurityReduxEmbeddedProvid
           <NavigationProvider core={bundle.kibanaServices}>
             <Provider store={bundle.store}>
               <UpsellingProvider upsellingService={bundle.kibanaServices.upselling}>
-                <CaseProvider>
-                  <ExpandableFlyoutProvider>{children}</ExpandableFlyoutProvider>
-                </CaseProvider>
+                <CaseProvider>{children}</CaseProvider>
               </UpsellingProvider>
             </Provider>
           </NavigationProvider>

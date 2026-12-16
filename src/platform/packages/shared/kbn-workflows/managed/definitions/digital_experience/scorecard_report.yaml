@@ -7,6 +7,8 @@ tags:
 consts:
   service_name: __SERVICE_NAME__
   environment: __ENVIRONMENT__
+  filters: __FILTERS__
+  kuery: __KUERY__
   email_subject: __EMAIL_SUBJECT__
 triggers:
   - type: scheduled
@@ -19,12 +21,8 @@ steps:
     with:
       service_name: '{{ consts.service_name }}'
       environment: '{{ consts.environment }}'
+      filters: '{{ consts.filters }}'
+      kuery: '{{ consts.kuery }}'
       lookback_days: __LOOKBACK_DAYS__
+      only_on_regression: __ONLY_ON_REGRESSION__
       time_zone: __TIME_ZONE__
-  - name: send_email
-    type: email
-    connector-id: __CONNECTOR_ID__
-    with:
-      to: __RECIPIENTS__
-      subject: '{{ consts.email_subject }}'
-      message: '{{ steps.scorecard.output.summary }}'

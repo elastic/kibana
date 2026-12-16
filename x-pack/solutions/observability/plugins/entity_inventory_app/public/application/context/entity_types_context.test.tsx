@@ -19,6 +19,7 @@ const createClientMock = (
   getTypes: jest.fn(client.getTypes),
   getEntities: jest.fn(client.getEntities),
   getFilterValues: jest.fn(client.getFilterValues),
+  getEntityDetails: jest.fn(),
 });
 
 const createWrapper =

@@ -7,6 +7,7 @@
 
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { AnyIDataStreamClient, ClientSearchRequest } from '@kbn/data-streams';
 import type { EvaluationScoreDocument, IngestScoresRequestBody } from '@kbn/evals-common';
 import { EvaluationIndices } from '@kbn/evals-common';
@@ -92,6 +93,53 @@ const createDataStreamsMock = () => {
 };
 
 describe('EvaluationScoreService', () => {
+  const esClient = elasticsearchServiceMock.createElasticsearchClient();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('refresh refreshes the scores data stream, tolerating one that does not exist yet', async () => {
+    const { coreDataStreams } = createDataStreamsMock();
+    esClient.indices.refresh.mockResolvedValueOnce({
+      _shards: { total: 2, successful: 2, failed: 0 },
+    });
+    const service = new EvaluationScoreService(
+      loggingSystemMock.createLogger(),
+      coreDataStreams,
+      esClient
+    );
+
+    await service.refresh();
+
+    expect(esClient.indices.refresh).toHaveBeenCalledWith({
+      index: EvaluationIndices.SCORES,
+      ignore_unavailable: true,
+      allow_no_indices: true,
+    });
+  });
+
+  it('refresh throws when some shards fail to refresh', async () => {
+    const { coreDataStreams } = createDataStreamsMock();
+    esClient.indices.refresh.mockResolvedValueOnce({
+      _shards: {
+        total: 2,
+        successful: 1,
+        failed: 1,
+        failures: [{ reason: { type: 'shard_not_found_exception', reason: 'no such shard' } }],
+      },
+    });
+    const service = new EvaluationScoreService(
+      loggingSystemMock.createLogger(),
+      coreDataStreams,
+      esClient
+    );
+
+    await expect(service.refresh()).rejects.toThrow(
+      'Refreshing evaluation scores failed on 1 of 2 shards: no such shard'
+    );
+  });
+
   it('write maps request fields and preserves deterministic ids', async () => {
     const logger = loggingSystemMock.createLogger();
     const request = getBaseRequest();
@@ -106,7 +154,7 @@ describe('EvaluationScoreService', () => {
       };
     });
 
-    const service = new EvaluationScoreService(logger, coreDataStreams);
+    const service = new EvaluationScoreService(logger, coreDataStreams, esClient);
     const result = await service.write(request, ['default']);
 
     expect(result).toEqual<WriteResult>({ ingested: 1, conflicted: 0, failed: [] });
@@ -165,7 +213,7 @@ describe('EvaluationScoreService', () => {
       };
     });
 
-    const service = new EvaluationScoreService(logger, coreDataStreams);
+    const service = new EvaluationScoreService(logger, coreDataStreams, esClient);
     await service.write(request, ['default']);
 
     expect(capturedDocuments[0].evaluator.direction).toBeUndefined();
@@ -190,7 +238,7 @@ describe('EvaluationScoreService', () => {
       };
     });
 
-    const service = new EvaluationScoreService(logger, coreDataStreams);
+    const service = new EvaluationScoreService(logger, coreDataStreams, esClient);
     await service.write(request, ['default']);
 
     expect(capturedDocuments[0].evaluator.direction).toBe('minimize');
@@ -208,7 +256,11 @@ describe('EvaluationScoreService', () => {
         };
       });
 
-      const service = new EvaluationScoreService(loggingSystemMock.createLogger(), coreDataStreams);
+      const service = new EvaluationScoreService(
+        loggingSystemMock.createLogger(),
+        coreDataStreams,
+        esClient
+      );
       await service.write(request, ['default']);
 
       return captured;
@@ -309,10 +361,24 @@ describe('EvaluationScoreService', () => {
       items: [{ create: { _id: 'doc-1', status: 409 } }],
     });
 
-    const service = new EvaluationScoreService(logger, coreDataStreams);
+    const service = new EvaluationScoreService(logger, coreDataStreams, esClient);
     const result = await service.write(request, ['default']);
 
     expect(result).toEqual({ ingested: 0, conflicted: 1, failed: [] });
+  });
+
+  it('skips the refresh wait when waitForRefresh is false', async () => {
+    const logger = loggingSystemMock.createLogger();
+    const { coreDataStreams, create } = createDataStreamsMock();
+    create.mockResolvedValue({
+      errors: false,
+      items: [{ create: { _id: 'doc-1', status: 201 } }],
+    });
+
+    const service = new EvaluationScoreService(logger, coreDataStreams, esClient);
+    await service.write(getBaseRequest(), ['default'], { waitForRefresh: false });
+
+    expect(create).toHaveBeenCalledWith({ documents: expect.any(Array), refresh: false });
   });
 
   it('stamps every document with the provided space ids', async () => {
@@ -329,7 +395,7 @@ describe('EvaluationScoreService', () => {
       };
     });
 
-    const service = new EvaluationScoreService(logger, coreDataStreams);
+    const service = new EvaluationScoreService(logger, coreDataStreams, esClient);
     await service.write(request, ['marketing', 'sales']);
 
     expect(capturedDocuments[0].space_ids).toEqual(['marketing', 'sales']);
@@ -369,7 +435,7 @@ describe('EvaluationScoreService', () => {
       ],
     });
 
-    const service = new EvaluationScoreService(logger, coreDataStreams);
+    const service = new EvaluationScoreService(logger, coreDataStreams, esClient);
 
     await expect(service.write(request, ['default'])).resolves.toEqual({
       ingested: 0,
@@ -407,7 +473,7 @@ describe('EvaluationScoreService', () => {
     } as Awaited<ReturnType<AnyIDataStreamClient['search']>>;
     search.mockResolvedValue(response);
 
-    const service = new EvaluationScoreService(logger, coreDataStreams);
+    const service = new EvaluationScoreService(logger, coreDataStreams, esClient);
     await expect(service.search(request)).resolves.toBe(response);
     expect(initializeClient).toHaveBeenCalledWith(EvaluationIndices.SCORES);
     expect(search).toHaveBeenCalledWith(request);

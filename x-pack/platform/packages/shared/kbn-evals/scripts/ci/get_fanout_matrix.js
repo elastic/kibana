@@ -20,6 +20,9 @@
 //
 // Otherwise (PR, on-demand, grep, or no `specModelGroups` overrides): every requested connector runs
 // every spec, batched by `shards` when present, else the whole suite.
+//
+// An empty EVAL_MODEL_GROUPS (an on-demand run that named no models) falls back to the suite's
+// `defaultModelGroups`, the same models a label-only PR run gets from `eval_pipeline.ts`.
 
 const { parseMaybeBase64Json } = require('./ai_connectors');
 const {
@@ -143,8 +146,8 @@ function buildConnectorShardMatrix({
  *
  * @param {object} params
  * @param {object} params.connectors           parsed KIBANA_TESTING_INFERENCE_ENDPOINTS map
- * @param {object} params.suiteInfo            get_suite_info.js output (shards, specModelGroups, weeklyEisModelGroups)
- * @param {string[]} params.requestedModelGroups  EVAL_MODEL_GROUPS (the provisioned universe)
+ * @param {object} params.suiteInfo            get_suite_info.js output (shards, specModelGroups, weeklyEisModelGroups, defaultModelGroups)
+ * @param {string[]} params.requestedModelGroups  EVAL_MODEL_GROUPS (the provisioned universe); empty falls back to defaultModelGroups
  * @param {boolean} params.perSpec            weekly run (`KBN_EVALS_WEEKLY`); apply `specModelGroups` overrides
  * @param {boolean} params.grepOverride       whether EVAL_GREP / EVAL_GREP_INVERT is set
  * @returns {Array<{connectorId: string, shardId: string, specFiles: string[], judge?: string, concurrencyGroup?: string}>}
@@ -152,10 +155,15 @@ function buildConnectorShardMatrix({
 function buildFanoutMatrix({
   connectors,
   suiteInfo,
-  requestedModelGroups,
+  requestedModelGroups: operatorModelGroups,
   perSpec: perSpecFlag,
   grepOverride,
 }) {
+  const suiteDefaultModelGroups = Array.isArray(suiteInfo.defaultModelGroups)
+    ? suiteInfo.defaultModelGroups
+    : [];
+  const requestedModelGroups =
+    operatorModelGroups.length > 0 ? operatorModelGroups : suiteDefaultModelGroups;
   const specModelGroups = Array.isArray(suiteInfo.specModelGroups) ? suiteInfo.specModelGroups : [];
   const suiteWeeklyModelGroups = Array.isArray(suiteInfo.weeklyEisModelGroups)
     ? suiteInfo.weeklyEisModelGroups

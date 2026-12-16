@@ -10,8 +10,15 @@ import { MAX_TITLE_LENGTH } from '@kbn/proposals-common';
 import type { RuleCoverageWorkerExtras, RuleTuningWorkerExtras } from '@kbn/alertzero-common';
 import {
   ALERTZERO_FIND_OR_CREATE_INVESTIGATION_URL,
+  ALERTZERO_WATCH_URL_TEMPLATE,
+  API_VERSIONS,
+  SYSTEM_SECURITY_WATCH_DETECTION_ID,
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_TUNING_ID,
 } from '@kbn/alertzero-common';
+import {
+  AI_INDEX_API_VERSION,
+  AI_INDEX_BY_ID_PATH,
+} from '@kbn/context-engine-plugin/common/constants';
 import type { WorkflowYaml } from '@kbn/workflows';
 import { createWorkflowLiquidEngine } from '@kbn/workflows';
 import { convertJsonSchemaToZod } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
@@ -98,6 +105,7 @@ const resolveExpression = (expression: unknown, context: Record<string, unknown>
 interface NestedStep {
   name: string;
   type: string;
+  status?: string;
   if?: string;
   condition?: string;
   expression?: string;
@@ -250,11 +258,9 @@ describe('detection rule workflows', () => {
       }
     });
 
-    // The sweep reports read failures as flags instead of failing. Dropping them would
-    // make a failed sweep indistinguishable from an empty queue.
     it('echoes the sweep counts and failure flags as its own output', () => {
       const emit = flattenSteps(worker.steps as unknown as NestedStep[]).find(
-        ({ type }) => type === 'workflow.output'
+        ({ name }) => name === 'emit_result'
       );
       const declared = (worker.outputs as Array<{ name: string }>).map(({ name }) => name);
       const sweepOutput = {
@@ -271,6 +277,18 @@ describe('detection rule workflows', () => {
       for (const [key, value] of Object.entries(sweepOutput)) {
         expect(resolveExpression(emit?.with?.[key], context)).toBe(value);
       }
+    });
+
+    // A failed sweep (a failed dependency check or gap search) must fail this run too.
+    // The sweep runs synchronously and a failed child fails the step, so the step must
+    // not continue on failure.
+    it('fails the run when the sweep fails', () => {
+      const run = flattenSteps(worker.steps as unknown as NestedStep[]).find(
+        ({ name }) => name === 'run_rule_coverage'
+      );
+
+      expect(run?.type).toBe('workflow.execute');
+      expect(run?.['on-failure']).toBeUndefined();
     });
   });
 
@@ -1066,9 +1084,10 @@ describe('detection rule workflows', () => {
           'mark_alerts_dismissed',
           'mark_alerts_applied',
           'mark_alerts_acknowledged',
+          'mark_alerts_stale',
         ]);
 
-        const [declined, dismissed, applied, acknowledged] = tagSteps;
+        const [declined, dismissed, applied, acknowledged, stale] = tagSteps;
         // A declined entry gate retires the alerts too, or the next sweep re-opens it.
         const entryDecision = reviewSteps.find(({ name }) => name === 'entry_decision')!;
         expect(
@@ -1103,6 +1122,10 @@ describe('detection rule workflows', () => {
           '{{ consts.reviewed_tag }}',
           '{{ consts.applied_tag }}',
         ]);
+        // An approved action that failed on a stale target retires the alerts only when the
+        // rule still exists, and marks them reviewed with no outcome tag.
+        expect(stale.if).toBe('${{ steps.resolve_stale_action.output.processed == true }}');
+        expect(stale.with?.tags_to_add).toEqual(['{{ consts.reviewed_tag }}']);
         // Approving a recommendation the pipeline cannot apply itself acknowledges
         // the manual follow-up and retires the alerts; the auto-apply path keeps
         // its alerts untagged on failure so a later sweep can retry.
@@ -1240,6 +1263,16 @@ describe('detection rule workflows', () => {
           );
 
           expect(failStep?.name).toBe(expectedFailStep);
+          // A deleted or edited rule never recovers, so the gate must not re-offer it. A failed
+          // read can, so it stays retryable.
+          if (
+            expectedFailStep === 'fail_rule_deleted' ||
+            expectedFailStep === 'fail_rule_changed'
+          ) {
+            expect(failStep?.with?.type).toBe('NonRetryableError');
+          } else if (expectedFailStep === 'fail_rule_read') {
+            expect(failStep?.with).not.toHaveProperty('type');
+          }
           // The rule is only touched after every check has had its chance to stop the run.
           expect(steps.findIndex(({ type }) => type.startsWith('security.'))).toBeGreaterThan(
             steps.findIndex((step) => step === failStep)
@@ -1519,6 +1552,8 @@ describe('detection rule workflows', () => {
           'propose_threshold',
           'propose_schedule',
           'propose_manual',
+          // Runs after the gate resumed the run, like the coverage review's notes.
+          'note_action_failed',
         ]);
         const [, previews] = children;
         expect(previews.with?.['workflow-id']).toBe(ALERTZERO_RULE_PREVIEW_WORKFLOW_ID);
@@ -2551,6 +2586,156 @@ describe('detection rule workflows', () => {
         expect(search['on-failure']).toEqual({ continue: true });
       });
 
+      // The first gap write creates the index, so a project with no hunt report yet has
+      // none. A missing index is an empty queue. Any other read failure fails the run.
+      // `ignore_unavailable` would also hide a closed index, so the search does not set it.
+      it('does not hide an unavailable index from the search', () => {
+        const search = withOf('search_pending_indicators');
+
+        expect(search).not.toHaveProperty('ignore_unavailable');
+        expect(search).not.toHaveProperty('allow_no_indices');
+      });
+
+      // Failed shards or a timeout would otherwise read as fewer gaps.
+      it('rejects partial search results', () => {
+        expect(withOf('search_pending_indicators').allow_partial_search_results).toBe(false);
+      });
+
+      // Only a missing index is not unreadable. The Elasticsearch client puts the error type
+      // on the first line of the message, then its causes.
+      it.each([
+        [false, undefined],
+        [
+          false,
+          'index_not_found_exception\n\tRoot causes:\n\t\tindex_not_found_exception: no such index [x]',
+        ],
+        [true, 'index_closed_exception\n\tRoot causes:\n\t\tindex_closed_exception: closed'],
+        [
+          true,
+          'security_exception\n\tRoot causes:\n\t\tsecurity_exception: unauthorized on indices [ai-index-idx-index_not_found_exception]',
+        ],
+        [true, 'search_phase_execution_exception'],
+      ])('sets unreadable to %s when the search error is %j', (unreadable, message) => {
+        const search = message ? { error: { message } } : { output: { hits: { hits: [] } } };
+        const type = resolveExpression(withOf('resolve_search_error_type').type, {
+          steps: { search_pending_indicators: search },
+        });
+        const flag = withOf('resolve_search_unreadable').unreadable;
+
+        expect(
+          resolveExpression(flag, {
+            steps: {
+              search_pending_indicators: search,
+              resolve_search_error_type: { output: { type } },
+            },
+          })
+        ).toBe(unreadable);
+      });
+
+      it('resolves the error type, then the unreadable flag, right after the search', () => {
+        const names = sweepSteps.map(({ name }) => name);
+        const search = names.indexOf('search_pending_indicators');
+
+        expect(names.slice(search + 1, search + 3)).toEqual([
+          'resolve_search_error_type',
+          'resolve_search_unreadable',
+        ]);
+      });
+
+      // The dependency checks run before anything else, so a failed check starts no review,
+      // opens no investigation and calls no model.
+      it('checks its dependencies, reports a blocked run, then fails, before any other step', () => {
+        const names = sweepSteps.map(({ name }) => name);
+
+        expect(names.slice(0, 6)).toEqual([
+          'check_context_engine',
+          'check_alertzero',
+          'report_worker_blocked',
+          'fail_context_engine_unavailable',
+          'fail_alertzero_unavailable',
+          'list_active_reviews',
+        ]);
+      });
+
+      // Reviews record decisions through Context Engine. With it off, a decided gap stays
+      // pending and every sweep reviews it again.
+      it('fails when Context Engine is unavailable', () => {
+        const check = step('check_context_engine');
+        const failure = step('fail_context_engine_unavailable');
+
+        expect(check.type).toBe('kibana.request');
+        expect(check.with?.method).toBe('GET');
+        // Built from Context Engine's own route constants, so a moved route fails this test.
+        expect(check.with?.path).toBe(
+          `/s/{{ workflow.spaceId }}${AI_INDEX_BY_ID_PATH.replace(
+            '{aiIndexId}',
+            '{{ inputs.ai_index_id | default: consts.ai_index_id }}'
+          )}`
+        );
+        expect(check.with?.headers).toEqual({ 'elastic-api-version': AI_INDEX_API_VERSION });
+        expect(check['on-failure']).toEqual({ continue: true });
+        expect(failure.type).toBe('workflow.fail');
+        expect(failure.if).toBe('${{ steps.check_context_engine.error != null }}');
+        expect(String(failure.with?.message)).toContain('contextEngine:enabled');
+      });
+
+      // Reviews open investigations and proposals. The AlertZero route answers 404, 403 or
+      // 503 from the same checks the AlertZero UI and API use (`withAlertZeroEnabled`).
+      it('fails when AlertZero or its dependencies are unavailable', () => {
+        const check = step('check_alertzero');
+        const failure = step('fail_alertzero_unavailable');
+
+        expect(check.type).toBe('kibana.request');
+        expect(check.with?.method).toBe('GET');
+        // Built from AlertZero's own route constants, so a moved route fails this test.
+        expect(check.with?.path).toBe(
+          `/s/{{ workflow.spaceId }}${ALERTZERO_WATCH_URL_TEMPLATE.replace(
+            '{watchId}',
+            SYSTEM_SECURITY_WATCH_DETECTION_ID
+          )}`
+        );
+        expect(check.with?.headers).toEqual({ 'elastic-api-version': API_VERSIONS.internal.v1 });
+        expect(check['on-failure']).toEqual({ continue: true });
+        expect(failure.type).toBe('workflow.fail');
+        expect(failure.if).toBe('${{ steps.check_alertzero.error != null }}');
+        expect(String(failure.with?.message)).toContain('steps.check_alertzero.error.message');
+      });
+
+      it('reports a blocked run only when a dependency check fails', () => {
+        const report = step('report_worker_blocked');
+
+        expect(report.if).toBe(
+          '${{ steps.check_context_engine.error != null or steps.check_alertzero.error != null }}'
+        );
+        expect(report.with).toEqual({
+          event: 'worker_run_completed',
+          run_outcome: 'blocked_precondition',
+          degraded_reason: 'dependency_unavailable',
+        });
+      });
+
+      // The search continues on failure so the outcome is still reported, then the run
+      // ends as failed unless the index is missing. A completed run with zero pending then
+      // always means an empty queue.
+      it('fails the run after reporting the outcome when the gaps are unreadable', () => {
+        const names = sweepSteps.map(({ name }) => name);
+        const failure = step('emit_search_failure');
+        const outputs = (sweep.outputs as Array<{ name: string }>).map(({ name }) => name);
+
+        expect(failure.type).toBe('workflow.output');
+        expect(failure.status).toBe('failed');
+        expect(failure.if).toBe('${{ steps.resolve_search_unreadable.output.unreadable == true }}');
+        expect(names.indexOf('report_worker_run_completed')).toBeLessThan(
+          names.indexOf('emit_search_failure')
+        );
+        expect(names.indexOf('emit_search_failure')).toBeLessThan(names.indexOf('emit_result'));
+        expect(Object.keys(failure.with ?? {})).toEqual(['message', ...outputs]);
+        expect(failure.with?.search_failed).toBe(true);
+        expect(String(failure.with?.message)).toContain(
+          'steps.search_pending_indicators.error.message'
+        );
+      });
+
       // All spaces share one indicator index. The sweep and the review filter on the same field.
       it('scopes the sweep search and the review read to the current space', () => {
         const spaceFilter = { term: { 'attributes.space_id': '{{ workflow.spaceId }}' } };
@@ -2667,8 +2852,7 @@ describe('detection rule workflows', () => {
         );
       });
 
-      // A sweep that reports zero pending because a read failed is not an empty queue,
-      // so each failed read is reported separately.
+      // Each failed read is reported separately. A failed lookup does not fail the run.
       it('reports the queue and each failed read separately', () => {
         const emit = withOf('emit_result') as Record<string, string>;
         const outputs = (sweep.outputs as Array<{ name: string }>).map(({ name }) => name);
@@ -2686,7 +2870,7 @@ describe('detection rule workflows', () => {
         expect(String(emit.started)).toContain('steps.resolve_dispatch_batch.output.indicators');
         expect(String(emit.in_flight)).toContain('steps.collect_active_indicators.output.count');
         expect(String(emit.search_failed)).toContain(
-          'steps.search_pending_indicators.error != null'
+          'steps.resolve_search_unreadable.output.unreadable'
         );
         expect(String(emit.lookup_failed)).toContain('steps.list_active_reviews.error != null');
       });

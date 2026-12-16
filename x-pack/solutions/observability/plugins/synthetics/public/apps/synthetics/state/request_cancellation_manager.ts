@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 
 /** Coordinates the lifetime of requests started for an embeddable load. */
 export class RequestCancellationManager {

@@ -6,12 +6,12 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import type {
   BasicVisualizationClient,
   VisualizationStage,
 } from '@kbn/visualizations-plugin/public';
-import type { MapItem } from '../common/content_management';
+import type { VisualizationSavedObject } from '@kbn/visualizations-plugin/common';
+import type { StoredMapAttributes } from '../server/saved_objects/types';
 import {
   APP_ID,
   APP_NAME,
@@ -37,23 +37,22 @@ export const mapsVisTypeAlias = {
     visualizations: {
       docTypes: [MAP_SAVED_OBJECT_TYPE],
       searchFields: ['title^3'],
-      client: (contentManagement: ContentManagementPublicStart) =>
+      client: () =>
         ({
           get: async (id: string) => {
             const { mapsVisualizationClient } = await import('./library/maps_visualization_client');
             return mapsVisualizationClient.get(id);
           },
-          // TODO convert update and delete to mapsVisualizationClient when library routes exist
-          update: async (request) => {
-            const { getMapClient } = await import('./content_management');
-            return getMapClient(contentManagement).update(request);
-          },
           delete: async (id: string) => {
-            const { getMapClient } = await import('./content_management');
-            return getMapClient(contentManagement).delete(id);
+            const { mapsVisualizationClient } = await import('./library/maps_visualization_client');
+            return mapsVisualizationClient.delete(id);
+          },
+          update: async (request) => {
+            const { mapsVisualizationClient } = await import('./library/maps_visualization_client');
+            return mapsVisualizationClient.update(request);
           },
         }) as BasicVisualizationClient,
-      toListItem(mapItem: MapItem) {
+      toListItem(mapItem: VisualizationSavedObject<StoredMapAttributes>) {
         const { id, type, updatedAt, attributes, managed } = mapItem;
         const { title, description } = attributes;
 

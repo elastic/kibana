@@ -149,8 +149,8 @@ Link issues (`linkIssues`) {applies_to}`serverless: preview` {applies_to}`stack:
     - `linkType` (required): Link type name as configured in your Jira instance. The value is case-sensitive and must match exactly (for example, `"Relates"` not `"relates to"`).
     - `comment` (optional): A plain-text comment to add to the link.
 
-Delete issue (`deleteIssue`) {applies_to}`serverless: preview` {applies_to}`stack: ga 9.6+`
-:   Permanently delete an issue. This action is irreversible and is not available as an agent tool.
+Delete issue (`deleteIssue`) {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+`
+:   Permanently delete an issue. This action is irreversible. AI agents and workflows can both call it, unless the connector's **Actions** setting limits it. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
     - `issueId` (required): The issue key or numeric ID.
     - `deleteSubtasks` (optional): Set to `true` to also delete subtasks. Required if the issue has subtasks.
 

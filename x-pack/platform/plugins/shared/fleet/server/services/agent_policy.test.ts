@@ -40,6 +40,7 @@ import type {
 import {
   AGENT_POLICY_SAVED_OBJECT_TYPE,
   LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+  PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
 } from '../constants';
 
 import { AGENT_POLICY_INDEX, SO_SEARCH_LIMIT } from '../../common';
@@ -1444,6 +1445,57 @@ describe('Agent policy', () => {
         deleteAgentlessAgentSpy.mockRestore();
       }
     });
+
+    it('writes the preconfiguration deletion record with the internal client, scoped to the caller space', async () => {
+      const preconfiguredSoClient = getSavedObjectMock({
+        revision: 1,
+        name: 'Test',
+        is_preconfigured: true,
+      });
+      // The caller operates in a non-default space; the marker must be written there, not in the
+      // default space.
+      preconfiguredSoClient.getCurrentNamespace.mockReturnValue('space-a');
+      const internalSoClient = createSavedObjectClientMock();
+      mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(internalSoClient);
+
+      await agentPolicyService.delete(preconfiguredSoClient, esClient, 'preconf-policy');
+
+      // The internal client is scoped to the caller's space...
+      expect(mockedAppContextService.getInternalUserSOClientForSpaceId).toHaveBeenCalledWith(
+        'space-a'
+      );
+      // ...the record is created on it...
+      expect(internalSoClient.create).toHaveBeenCalledWith(
+        PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+        { id: 'preconf-policy' }
+      );
+      // ...and not on the caller's request-scoped client.
+      const recordWrittenOnRequestClient = preconfiguredSoClient.create.mock.calls.some(
+        ([type]) => type === PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE
+      );
+      expect(recordWrittenOnRequestClient).toBe(false);
+
+      // The internal client bypasses the security extension, so the create must be audited
+      // explicitly (keyed on the policy id so it correlates with the reset-time delete event).
+      expect(mockedAuditLoggingService.writeCustomSoAuditLog).toHaveBeenCalledWith({
+        action: 'create',
+        id: 'preconf-policy',
+        savedObjectType: PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+      });
+    });
+
+    it('does not write a deletion record for a non-preconfigured policy', async () => {
+      const internalSoClient = createSavedObjectClientMock();
+      mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(internalSoClient);
+
+      // Default mock policy has no is_preconfigured flag.
+      await agentPolicyService.delete(soClient, esClient, 'mocked');
+
+      expect(internalSoClient.create).not.toHaveBeenCalledWith(
+        PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,
+        expect.anything()
+      );
+    });
   });
 
   describe('bumpRevision', () => {
@@ -2096,6 +2148,28 @@ describe('Agent policy', () => {
     afterEach(() => {
       mockedAgentPolicyServiceUpdate.mockRestore();
     });
+    it('validates without updating any policy when validateOnly is set', async () => {
+      const soClient = createSavedObjectClientMock();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      soClient.find.mockResolvedValue({
+        saved_objects: [{ id: 'test1', attributes: { data_output_id: 'output-id-123' } }],
+      } as any);
+      soClient.bulkGet.mockResolvedValue({
+        saved_objects: [{ id: 'test1', attributes: { data_output_id: 'output-id-123' } }],
+      } as any);
+      mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+        soClient
+      );
+      mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(soClient);
+
+      await agentPolicyService.removeOutputFromAll(esClient, 'output-id-123', {
+        validateOnly: true,
+      });
+
+      expect(soClient.bulkGet).toHaveBeenCalled();
+      expect(mockedAgentPolicyServiceUpdate).not.toHaveBeenCalled();
+    });
+
     it('should update policies using deleted output', async () => {
       const soClient = createSavedObjectClientMock();
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
@@ -2395,6 +2469,31 @@ describe('Agent policy', () => {
       expect(findCall.filter).toContain('fleet_server_host_id:"fsh-id-123"');
       expect(findCall.filter).not.toContain('NOT');
       expect(findCall.namespaces).toEqual(['*']);
+    });
+  });
+
+  describe('getSpacesForPoliciesUsingOutput', () => {
+    it('collects the concrete namespaces of space-aware policies', async () => {
+      const soClient = createSavedObjectClientMock();
+
+      soClient.find.mockResolvedValueOnce({
+        saved_objects: [
+          { id: 'p1', namespaces: ['default'] },
+          { id: 'p2', namespaces: ['space-a'] },
+        ],
+        total: 2,
+        per_page: 10000,
+        page: 1,
+      } as any);
+
+      mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(
+        soClient
+      );
+
+      const { spaceIds } =
+        await agentPolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
+
+      expect(spaceIds).toEqual(new Set(['default', 'space-a']));
     });
   });
 
@@ -2986,6 +3085,120 @@ describe('Agent policy', () => {
         getSpy.mockRestore();
         createSpy.mockRestore();
         deploySpy.mockRestore();
+      }
+    });
+
+    it('should copy advanced settings', async () => {
+      const basePolicy = {
+        id: 'source-policy',
+        name: 'source',
+        namespace: 'default',
+        is_managed: false,
+        advanced_settings: { agent_logging_level: 'error' },
+      } as unknown as AgentPolicy;
+      const getSpy = jest
+        .spyOn(agentPolicyService, 'get')
+        .mockResolvedValueOnce(basePolicy)
+        .mockResolvedValueOnce({ ...basePolicy, id: 'copied-policy' });
+      const createSpy = jest
+        .spyOn(agentPolicyService, 'create')
+        .mockResolvedValue({ ...basePolicy, id: 'copied-policy' });
+      const deploySpy = jest.spyOn(agentPolicyService, 'deployPolicy').mockResolvedValue();
+
+      try {
+        await agentPolicyService.copy(soClient, esClient, 'source-policy', { name: 'copy' });
+
+        expect(createSpy).toHaveBeenCalledWith(
+          soClient,
+          esClient,
+          expect.objectContaining({
+            name: 'copy',
+            advanced_settings: { agent_logging_level: 'error' },
+          }),
+          undefined
+        );
+      } finally {
+        getSpy.mockRestore();
+        createSpy.mockRestore();
+        deploySpy.mockRestore();
+      }
+    });
+
+    it('should copy keep_monitoring_alive and required_versions', async () => {
+      const isEnterpriseSpy = jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
+      const basePolicy = {
+        id: 'source-policy',
+        name: 'source',
+        namespace: 'default',
+        is_managed: false,
+        keep_monitoring_alive: true,
+        required_versions: [{ version: '9.3.0', percentage: 100 }],
+      } as unknown as AgentPolicy;
+      const getSpy = jest
+        .spyOn(agentPolicyService, 'get')
+        .mockResolvedValueOnce(basePolicy)
+        .mockResolvedValueOnce({ ...basePolicy, id: 'copied-policy' });
+      const createSpy = jest
+        .spyOn(agentPolicyService, 'create')
+        .mockResolvedValue({ ...basePolicy, id: 'copied-policy' });
+      const deploySpy = jest.spyOn(agentPolicyService, 'deployPolicy').mockResolvedValue();
+
+      try {
+        await agentPolicyService.copy(soClient, esClient, 'source-policy', { name: 'copy' });
+
+        expect(createSpy).toHaveBeenCalledWith(
+          soClient,
+          esClient,
+          expect.objectContaining({
+            name: 'copy',
+            keep_monitoring_alive: true,
+            required_versions: [{ version: '9.3.0', percentage: 100 }],
+          }),
+          undefined
+        );
+      } finally {
+        getSpy.mockRestore();
+        createSpy.mockRestore();
+        deploySpy.mockRestore();
+        isEnterpriseSpy.mockRestore();
+      }
+    });
+
+    it('should drop required_versions instead of failing when the license is below Enterprise', async () => {
+      const isEnterpriseSpy = jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(false);
+      const basePolicy = {
+        id: 'source-policy',
+        name: 'source',
+        namespace: 'default',
+        is_managed: false,
+        keep_monitoring_alive: true,
+        required_versions: [{ version: '9.3.0', percentage: 100 }],
+      } as unknown as AgentPolicy;
+      const getSpy = jest
+        .spyOn(agentPolicyService, 'get')
+        .mockResolvedValueOnce(basePolicy)
+        .mockResolvedValueOnce({ ...basePolicy, id: 'copied-policy' });
+      const createSpy = jest
+        .spyOn(agentPolicyService, 'create')
+        .mockResolvedValue({ ...basePolicy, id: 'copied-policy' });
+      const deploySpy = jest.spyOn(agentPolicyService, 'deployPolicy').mockResolvedValue();
+
+      try {
+        await agentPolicyService.copy(soClient, esClient, 'source-policy', { name: 'copy' });
+
+        const createdAttributes = createSpy.mock.calls[0][2];
+        expect(createdAttributes).toEqual(
+          expect.objectContaining({ name: 'copy', keep_monitoring_alive: true })
+        );
+        expect(createdAttributes).not.toHaveProperty('required_versions');
+        expect(mockedLogger.warn).toHaveBeenCalledWith(
+          'Not copying required_versions of agent policy [source-policy]: automatic agent upgrades are not available'
+        );
+      } finally {
+        getSpy.mockRestore();
+        createSpy.mockRestore();
+        deploySpy.mockRestore();
+        isEnterpriseSpy.mockRestore();
       }
     });
 

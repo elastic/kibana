@@ -23,7 +23,7 @@ import type { EventAnnotationServiceType } from '@kbn/event-annotation-plugin/pu
 import { getAnnotationAccessor } from '@kbn/event-annotation-components';
 import { VIS_EVENT_TO_TRIGGER } from '@kbn/visualizations-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type { SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-plugin/public';
@@ -1405,7 +1405,7 @@ function applySeriesDefaultsIfNeeded(
 /**
  * Applies chart-type-specific defaults after a type switch.
  */
-export const applyChartDefaultsIfNeeded = (
+const applyChartDefaultsIfNeeded = (
   state: XYVisualizationState,
   toSeriesType: SeriesType
 ): XYVisualizationState => {
@@ -1631,7 +1631,7 @@ function getNotifiableFeatures(
 
 const defaultSeriesTypesByIndex = ['bar', 'area', 'bar_horizontal'];
 
-export const stackingTypes = [
+const stackingTypes = [
   {
     type: 'stacked',
     label: i18n.translate('xpack.lens.shared.barLayerStacking.stacked', {

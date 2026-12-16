@@ -31,7 +31,6 @@
       "spaces"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "kibanaReact",
       "savedObjects"
     ]

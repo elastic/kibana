@@ -22,6 +22,10 @@ export interface DeclineReasonFormProps {
 
 const RADIO_OPTIONS = DISMISS_REASON_OPTIONS.map(({ id, label }) => ({ id, label }));
 
+const DECLINE_REASON_LABEL = i18n.translate('xpack.proposals.declineReasonForm.reasonGroupLabel', {
+  defaultMessage: 'Decline reason',
+});
+
 /**
  * Shown in place of the approval modal's body once the analyst clicks Decline. A reason is
  * always selected (`no_reason` by default), so the free-text field is optional for every reason
@@ -39,6 +43,14 @@ export const DeclineReasonForm = memo<DeclineReasonFormProps>(
     const rationaleRequired = dismissReason === 'other';
     const showRationaleError = rationaleRequired && rationale.trim() === '';
 
+    // Only the checked radio is a tab stop, so focusing it when the form mounts (`autoFocus` acts
+    // on mount only, not when the selection changes) puts the keyboard straight on the reasons:
+    // arrows change the reason, Tab moves on to the detail field.
+    const radioOptions = RADIO_OPTIONS.map((option) => ({
+      ...option,
+      autoFocus: option.id === dismissReason,
+    }));
+
     return (
       <EuiForm
         component="form"
@@ -47,7 +59,9 @@ export const DeclineReasonForm = memo<DeclineReasonFormProps>(
       >
         <EuiRadioGroup
           name="declineReason"
-          options={RADIO_OPTIONS}
+          options={radioOptions}
+          role="radiogroup"
+          aria-label={DECLINE_REASON_LABEL}
           idSelected={dismissReason}
           onChange={(id) => onDismissReasonChange(id as DismissReason)}
           data-test-subj={dataTestSubj ? `${dataTestSubj}-reason` : undefined}

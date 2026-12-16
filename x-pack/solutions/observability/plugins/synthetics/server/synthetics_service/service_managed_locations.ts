@@ -61,6 +61,7 @@ import {
   formatMonitorsToDelete,
   formatSavedMonitors,
 } from './formatters/public_formatters/format_configs';
+import { INSPECT_SECRET_REDACTED_VALUE } from './utils/redact_inspected_secrets';
 
 // Monitors are sent in full in pages this size, which keeps each payload below the service limit.
 const FULL_SYNC_PAGE_SIZE = 250;
@@ -312,7 +313,7 @@ export class ServiceManagedLocations {
     return this.server.coreStart?.elasticsearch.client.asInternalUser;
   }
 
-  async getOutput({ inspect }: { inspect: boolean } = { inspect: false }): Promise<{
+  async getOutput(): Promise<{
     output: ServiceData['output'] | null;
     invalidDetails?: {
       reason: ApiKeyInvalidReason;
@@ -322,8 +323,7 @@ export class ServiceManagedLocations {
     const { apiKey, isValid, reason, missingPrivileges } = await getAPIKeyForSyntheticsService({
       server: this.server,
     });
-    // do not check for api key validity if inspecting
-    if (!isValid && !inspect) {
+    if (!isValid) {
       this.server.logger.debug(
         'API key is not valid. Cannot push monitor configuration to synthetics public testing locations'
       );
@@ -356,15 +356,15 @@ export class ServiceManagedLocations {
     });
     const license = await this.getLicense();
 
-    const { output } = await this.getOutput({ inspect: true });
-    if (output) {
-      return await this.httpClient.inspectMonitors({
-        monitors,
-        output,
-        license,
-      });
-    }
-    return null;
+    // Never read or emit the live Synthetics service API key on the inspect path.
+    return await this.httpClient.inspectMonitors({
+      monitors,
+      output: {
+        hosts: this.esHosts,
+        api_key: INSPECT_SECRET_REDACTED_VALUE,
+      },
+      license,
+    });
   }
 
   async addMonitors(configs: ConfigData[], mws: MaintenanceWindow[]) {

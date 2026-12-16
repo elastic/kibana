@@ -16,6 +16,7 @@ import {
   VISUALIZATION_ATTACHMENT_TYPE,
   getEffectiveRenderer,
   isCustomContentVisualization,
+  isAgentEditableVisualization,
   readAttachmentQueries,
   type VisualizationAttachmentData,
   type VisualizationRenderer,
@@ -334,6 +335,11 @@ Ground first: make sure the target index exists and every field you reference is
           }
 
           existingData = latestVersion.data as VisualizationAttachmentData;
+          if (!isAgentEditableVisualization(existingData)) {
+            throw new Error(
+              `Visualization attachment "${attachmentId}" is not backed by ES|QL, so it cannot be edited. Ask the user before recreating it as a new ES|QL visualization with the change applied.`
+            );
+          }
           logger.debug(`Loaded existing visualization from attachment ${attachmentId}`);
         }
 
@@ -390,7 +396,7 @@ Ground first: make sure the target index exists and every field you reference is
               esqlQueries: readAttachmentQueries(existingData),
               template: existingTemplate,
             },
-            timeRange: requestedTimeRange,
+            timeRange: requestedTimeRange ?? existingData?.time_range,
             modelProvider,
             logger,
             events,
@@ -445,6 +451,8 @@ Ground first: make sure the target index exists and every field you reference is
             visualization: validatedConfig,
             chart_type: selectedChartType,
             esql: esqlQuery,
+            ...(existingData &&
+              'panel_settings' in existingData && { panel_settings: existingData.panel_settings }),
           };
           selectedChartTypeForResult = selectedChartType;
         }
@@ -462,6 +470,10 @@ Ground first: make sure the target index exists and every field you reference is
           if (timeRange) {
             visualizationData.time_range = { from: timeRange.from, to: timeRange.to };
           }
+        }
+
+        if (existingData?.context) {
+          visualizationData.context = existingData.context;
         }
 
         // Step 4: Persist as an attachment so the agent can render it inline
@@ -534,7 +546,7 @@ Ground first: make sure the target index exists and every field you reference is
           : {
               renderer: visualizationData.renderer,
               visualization: visualizationData.visualization,
-              esql: visualizationData.esql,
+              esql: visualizationData.esql ?? '',
               ...(selectedChartTypeForResult && { chart_type: selectedChartTypeForResult }),
               ...(visualizationData.time_range && { time_range: visualizationData.time_range }),
               ...attachmentRef,

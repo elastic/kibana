@@ -13,10 +13,13 @@
  * traversal normalization, and query/hash preservation. The pure input→output
  * logic is also covered by the route's unit test
  * (`server/routes/views/index.test.ts`); this API test verifies parity against
- * a running server with real space-scoped `defaultRoute` settings.
+ * a running server with real space-scoped `defaultRoute` settings. Default routes
+ * with a query string and hash are covered by
+ * `enter_space_routing_custom_default_route.spec.ts`, which only runs where
+ * `defaultRoute` can be customized.
  */
 
-import type { ApiClientFixture, KbnClient } from '@kbn/scout';
+import type { ApiClientFixture } from '@kbn/scout';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
@@ -30,17 +33,10 @@ const CANVAS_ROUTE = '/app/canvas';
 // causes the write to fail with a 400 whose body contains this fragment.
 const OVERRIDDEN_SETTING_ERROR = 'because it is overridden';
 
-const setDefaultRoute = (kbnClient: KbnClient, defaultRoute: string, retries?: number) =>
-  kbnClient.uiSettings.replace(
-    { defaultRoute, buildNum: 8467, 'dateFormat:tz': 'UTC' },
-    { space: SPACE_ID, retries }
-  );
-
 apiTest.describe('Enter space redirect routing', { tag: tags.deploymentAgnostic }, () => {
   let cookieHeader: Record<string, string>;
   // When `defaultRoute` is overridden by config we cannot seed a custom value, so tests must
   // assert against the route the deployment enforces instead of `CANVAS_ROUTE`.
-  let isDefaultRouteWritable: boolean;
   let spaceDefaultRoute: string;
 
   const enterSpace = async (apiClient: ApiClientFixture, next?: string) => {
@@ -57,14 +53,15 @@ apiTest.describe('Enter space redirect routing', { tag: tags.deploymentAgnostic 
     await apiServices.spaces.create({ id: SPACE_ID, name: 'Enter Routing Space' });
 
     try {
-      await setDefaultRoute(kbnClient, CANVAS_ROUTE, 0);
-      isDefaultRouteWritable = true;
+      await kbnClient.uiSettings.replace(
+        { defaultRoute: CANVAS_ROUTE, buildNum: 8467, 'dateFormat:tz': 'UTC' },
+        { space: SPACE_ID, retries: 0 }
+      );
       spaceDefaultRoute = CANVAS_ROUTE;
     } catch (error) {
       if (!String(error).includes(OVERRIDDEN_SETTING_ERROR)) {
         throw error;
       }
-      isDefaultRouteWritable = false;
       spaceDefaultRoute = String(
         await kbnClient.uiSettings.get('defaultRoute', { space: SPACE_ID })
       );
@@ -77,10 +74,7 @@ apiTest.describe('Enter space redirect routing', { tag: tags.deploymentAgnostic 
 
   apiTest(
     'redirects to the space default route when no next route is provided',
-    async ({ apiClient, kbnClient }) => {
-      if (isDefaultRouteWritable) {
-        await setDefaultRoute(kbnClient, CANVAS_ROUTE);
-      }
+    async ({ apiClient }) => {
       const location = await enterSpace(apiClient);
       expect(location).toContain(`/s/${SPACE_ID}${spaceDefaultRoute}`);
     }
@@ -97,17 +91,11 @@ apiTest.describe('Enter space redirect routing', { tag: tags.deploymentAgnostic 
     expect(location).not.toContain('..');
   });
 
-  apiTest(
-    'falls back to the default route when next is an external URL',
-    async ({ apiClient, kbnClient }) => {
-      if (isDefaultRouteWritable) {
-        await setDefaultRoute(kbnClient, CANVAS_ROUTE);
-      }
-      const location = await enterSpace(apiClient, 'http://example.com/evil');
-      expect(location).toContain(`/s/${SPACE_ID}${spaceDefaultRoute}`);
-      expect(location).not.toContain('example.com');
-    }
-  );
+  apiTest('falls back to the default route when next is an external URL', async ({ apiClient }) => {
+    const location = await enterSpace(apiClient, 'http://example.com/evil');
+    expect(location).toContain(`/s/${SPACE_ID}${spaceDefaultRoute}`);
+    expect(location).not.toContain('example.com');
+  });
 
   apiTest(
     'preserves the query string and hash of the provided next route',
@@ -119,25 +107,6 @@ apiTest.describe('Enter space redirect routing', { tag: tags.deploymentAgnostic 
       expect(location).toContain(`/s/${SPACE_ID}/app/management/kibana/objects`);
       expect(location).toContain('initialQuery=type:(visualization)');
       expect(location).toContain('#/view/uuid');
-    }
-  );
-
-  apiTest(
-    'preserves the query string and hash of the default route',
-    async ({ apiClient, kbnClient }) => {
-      apiTest.skip(
-        !isDefaultRouteWritable,
-        'defaultRoute is overridden by config and cannot be customized in this deployment'
-      );
-      await setDefaultRoute(
-        kbnClient,
-        '/app/management/kibana/objects?initialQuery=type:(visualization)#/view'
-      );
-      await kbnClient.uiSettings.waitForEventualCacheRefresh();
-      const location = await enterSpace(apiClient);
-      expect(location).toContain(`/s/${SPACE_ID}/app/management/kibana/objects`);
-      expect(location).toContain('initialQuery=type:(visualization)');
-      expect(location).toContain('#/view');
     }
   );
 });

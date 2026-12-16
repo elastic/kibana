@@ -10,22 +10,30 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { PACKAGES_SAVED_OBJECT_TYPE } from '../../../../../constants';
 
 import { auditLoggingService } from '../../../../audit_logging';
+import { ConcurrentInstallOperationError } from '../../../../../errors';
 
 import type { InstallContext } from '../_state_machine_package_install';
 import { withPackageSpan } from '../../utils';
 
 // Function invoked after each transition
 export const updateLatestExecutedState = async (context: InstallContext) => {
-  const { logger, savedObjectsClient, packageInstallContext, latestExecutedState } = context;
+  const {
+    logger,
+    savedObjectsClient,
+    packageInstallContext,
+    latestExecutedState,
+    latestExecutionError,
+  } = context;
   const { packageInfo } = packageInstallContext;
   const { name: pkgName } = packageInfo;
 
   try {
     // if there is no error avoid updating the SO as the call adds ~1s to install time
-    // also don't save it if the error is of type ConcurrentInstallationError
+    // also don't save it if the error is of type ConcurrentInstallOperationError: another
+    // installation owns the saved object
     if (
       !latestExecutedState?.error ||
-      latestExecutedState?.error?.includes('Concurrent installation or upgrade')
+      latestExecutionError instanceof ConcurrentInstallOperationError
     )
       return;
 
