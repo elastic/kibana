@@ -267,23 +267,6 @@
     "isolateEndpoint": [
       {
         "method": "post",
-        "pagination": {
-          "defaultSize": 100,
-          "request": {
-            "in": "body",
-            "offsetParam": "request_data.search_from"
-          },
-          "response": {
-            "itemsPath": "reply.endpoints",
-            "totalPath": "reply.total_count"
-          },
-          "style": "offset"
-        },
-        "path": "/public_api/v1/endpoints/get_endpoint",
-        "source": "platform"
-      },
-      {
-        "method": "post",
         "path": "/public_api/v1/endpoints/isolate",
         "source": "platform"
       }
@@ -338,23 +321,6 @@
       }
     ],
     "unisolateEndpoint": [
-      {
-        "method": "post",
-        "pagination": {
-          "defaultSize": 100,
-          "request": {
-            "in": "body",
-            "offsetParam": "request_data.search_from"
-          },
-          "response": {
-            "itemsPath": "reply.endpoints",
-            "totalPath": "reply.total_count"
-          },
-          "style": "offset"
-        },
-        "path": "/public_api/v1/endpoints/get_endpoint",
-        "source": "platform"
-      },
       {
         "method": "post",
         "path": "/public_api/v1/endpoints/unisolate",

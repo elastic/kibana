@@ -37,52 +37,30 @@ export const vendorErrorText = (data: unknown): string => {
   return [describeDetail(reply.err_msg), describeDetail(reply.err_extra)].filter(Boolean).join(' ');
 };
 
-/** Marks a request that changes state in Cortex XDR. */
-export interface StateChange {
-  /** The action the caller used, named in the error text. */
-  readonly action: string;
-  /** What to read before sending the request again, e.g. 'getActionStatus'. */
-  readonly check: string;
-}
-
 /**
  * A failed request is thrown with the vendor's error text. The HTTP status, the response headers
  * and the vendor body stay on error.response, where the Kibana action executor and callers read
  * them; the request config, which holds the signed key headers, is not kept. A request that gets
  * no answer is thrown as a new error with the error code only. A response over the Kibana size
  * limit keeps the client's "maxContentLength size of <n> exceeded" text, which Workflows reads.
- * A state-changing request that answers 5xx, gets no answer or gets a reply over the size limit
- * may already have been applied, and the message says so.
  */
-const toRequestError = (path: string, error: unknown, change?: StateChange): unknown => {
+const toRequestError = (path: string, error: unknown): unknown => {
   if (!isAxiosError(error)) return error;
   if (!error.response) {
     const sizeLimit = /maxContentLength size of \d+ exceeded/.exec(error.message)?.[0];
-    const base = sizeLimit
+    const message = sizeLimit
       ? `Cortex XDR response to ${path} is too large: ${sizeLimit}. Ask for fewer rows (a lower maxResults or limit, or a narrower filter).`
       : `Cortex XDR request to ${path} got no answer (${error.code ?? error.message})`;
-    let message = base;
-    if (change) {
-      message = sizeLimit
-        ? `${base} ${change.action} may already have been dispatched: check ${change.check} before sending it again.`
-        : `${change.action} may already have been dispatched: Cortex XDR did not answer (${
-            error.code ?? error.message
-          }). Check ${change.check} before sending it again.`;
-    }
     return Object.assign(new Error(message), { code: error.code });
   }
   const { status, headers, data } = error.response;
   // A body without reply.err_msg or err_extra (seen on a live HTTP 400) is shown as it is, shortened.
   const body = describeDetail(data);
   const detail = vendorErrorText(data) || (body === '{}' ? '' : body);
-  const dispatched =
-    change && status >= 500
-      ? `. The request may already have been dispatched: check ${change.check} before sending it again.`
-      : '';
   const message =
     status === 429
       ? 'Cortex XDR rate limit reached (HTTP 429): the tenant allows 10 API requests per second, shared by all API keys, and Cortex XDR sends no Retry-After header. Call the action again later.'
-      : `Cortex XDR request to ${path} failed (HTTP ${status})${detail ? `: ${detail}` : ''}${dispatched}`;
+      : `Cortex XDR request to ${path} failed (HTTP ${status})${detail ? `: ${detail}` : ''}`;
   return Object.assign(new Error(message), {
     status,
     response: { status, headers: { ...headers }, data },
@@ -94,14 +72,12 @@ export interface XdrRequest {
   readonly path: string;
   readonly method?: 'POST' | 'GET';
   readonly body?: unknown;
-  /** Set on every request that changes state (see toRequestError). */
-  readonly stateChanging?: StateChange;
 }
 
 /** Sends one request to the tenant and returns the response body. The auth type signs it. */
 export const xdrRequest = async <T = unknown>(
   ctx: ActionContext,
-  { path, method = 'POST', body, stateChanging }: XdrRequest
+  { path, method = 'POST', body }: XdrRequest
 ): Promise<T> => {
   try {
     const response = await ctx.client.request<T>({
@@ -111,7 +87,7 @@ export const xdrRequest = async <T = unknown>(
     });
     return response.data;
   } catch (error) {
-    throw toRequestError(path, error, stateChanging);
+    throw toRequestError(path, error);
   }
 };
 
@@ -119,9 +95,8 @@ export const xdrRequest = async <T = unknown>(
 export const xdrPost = async <T = unknown>(
   ctx: ActionContext,
   path: string,
-  requestData: unknown,
-  stateChanging?: StateChange
-): Promise<T> => xdrRequest<T>(ctx, { path, body: { request_data: requestData }, stateChanging });
+  requestData: unknown
+): Promise<T> => xdrRequest<T>(ctx, { path, body: { request_data: requestData } });
 
 /**
  * The tag and hash list APIs answer a bare boolean. Anything but true (false, or an err_code

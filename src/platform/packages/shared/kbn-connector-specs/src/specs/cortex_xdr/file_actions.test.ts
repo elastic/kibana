@@ -75,7 +75,7 @@ describe('Cortex XDR file actions', () => {
       ).toThrow('>=1 items');
     });
 
-    it('says a 5xx answer may already have been dispatched and names what to check', async () => {
+    it('throws a 5xx answer with the status and the vendor message', async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValueOnce(
         httpError(500, { reply: { err_msg: 'No suitable agent found' } })
@@ -86,7 +86,7 @@ describe('Cortex XDR file actions', () => {
         fileHash: HASH,
       }).catch((e) => e);
       expect(error.message).toBe(
-        'Cortex XDR request to /endpoints/quarantine failed (HTTP 500): No suitable agent found. The request may already have been dispatched: check getQuarantineStatus or getActionStatus before sending it again.'
+        'Cortex XDR request to /endpoints/quarantine failed (HTTP 500): No suitable agent found'
       );
       expect(error.response.status).toBe(500);
       expect(request).toHaveBeenCalledTimes(1);

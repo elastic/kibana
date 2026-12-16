@@ -214,21 +214,21 @@ describe('Cortex XDR case actions', () => {
       expect(() => parse({ caseId: 42, notes: 'x', extra: 1 })).toThrow('extra');
     });
 
-    it('says a 5xx answer may already have been applied', async () => {
+    it('throws a 5xx answer with the status', async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValueOnce(httpError(502));
-      await expect(runAction(ctx, 'updateCase', { caseId: 42, notes: 'x' })).rejects.toThrow(
-        'Cortex XDR request to /case/update/42 failed (HTTP 502). The request may already have been dispatched: check getCases before sending it again.'
-      );
+      const error = await runAction(ctx, 'updateCase', { caseId: 42, notes: 'x' }).catch((e) => e);
+      expect(error.message).toBe('Cortex XDR request to /case/update/42 failed (HTTP 502)');
+      expect(error.response.status).toBe(502);
     });
   });
 
   describe('updateIssue', () => {
-    it('sends one request per id and returns the ids it updated', async () => {
+    it('sends one request for the issue and returns the fields sent', async () => {
       const { ctx, request } = createContext();
-      request.mockResolvedValue({ status: 204, data: '' });
+      request.mockResolvedValueOnce({ status: 204, data: '' });
       const result = await runAction(ctx, 'updateIssue', {
-        issueIds: [11, 12],
+        issueId: 11,
         status: 'In Progress',
         severity: 'HIGH',
       });
@@ -237,94 +237,20 @@ describe('Cortex XDR case actions', () => {
           url: `${BASE}/issue/11`,
           body: { update_data: { status: 'In Progress', severity: 'HIGH' } },
         },
-        {
-          url: `${BASE}/issue/12`,
-          body: { update_data: { status: 'In Progress', severity: 'HIGH' } },
-        },
       ]);
-      expect(result).toMatchObject({ succeeded: [11, 12], failed: [], notAttempted: [] });
-    });
-
-    it('stops at the first failure and returns what it did', async () => {
-      const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce({ status: 204, data: '' })
-        .mockRejectedValueOnce(httpError(403, { reply: { err_msg: 'Insufficient permissions' } }));
-      const result = await runAction(ctx, 'updateIssue', {
-        issueIds: [11, 12, 13],
-        severity: 'LOW',
-      });
-      expect(request).toHaveBeenCalledTimes(2);
       expect(result).toEqual({
-        results: [
-          { issueId: 11, outcome: 'updated' },
-          {
-            issueId: 12,
-            outcome: 'failed',
-            status: 403,
-            error: 'Cortex XDR request to /issue/12 failed (HTTP 403): Insufficient permissions',
-          },
-          { issueId: 13, outcome: 'notAttempted' },
-        ],
-        succeeded: [11],
-        failed: [12],
-        uncertain: [],
-        notAttempted: [13],
+        success: true,
+        issueId: 11,
+        updatedFields: ['status', 'severity'],
       });
     });
 
-    it.each([
-      [
-        'an HTTP 500',
-        httpError(500, { reply: { err_msg: 'boom' } }),
-        {
-          status: 500,
-          error:
-            'Cortex XDR request to /issue/12 failed (HTTP 500): boom. The request may already have been dispatched: check getIssues before sending it again.',
-        },
-      ],
-      [
-        'no answer',
-        Object.assign(new Error('timeout of 1000ms exceeded'), {
-          isAxiosError: true,
-          code: 'ECONNABORTED',
-        }),
-        {
-          error:
-            'updateIssue may already have been dispatched: Cortex XDR did not answer (ECONNABORTED). Check getIssues before sending it again.',
-        },
-      ],
-    ])(
-      'returns a later id that gets %s as uncertain, not failed',
-      async (_label, failure, detail) => {
-        const { ctx, request } = createContext();
-        request.mockResolvedValueOnce({ status: 204, data: '' }).mockRejectedValueOnce(failure);
-        const result = await runAction(ctx, 'updateIssue', {
-          issueIds: [11, 12, 13],
-          status: 'New',
-        });
-        expect(request).toHaveBeenCalledTimes(2);
-        expect(result).toEqual({
-          results: [
-            { issueId: 11, outcome: 'updated' },
-            { issueId: 12, outcome: 'uncertain', ...detail },
-            { issueId: 13, outcome: 'notAttempted' },
-          ],
-          succeeded: [11],
-          failed: [],
-          uncertain: [12],
-          notAttempted: [13],
-        });
-      }
-    );
-
-    it('throws when the first update fails, so nothing changed', async () => {
+    it('throws the vendor error with its status', async () => {
       const { ctx, request } = createContext();
       request.mockRejectedValueOnce(httpError(404, { reply: { err_msg: 'Issue not found' } }));
-      const error = await runAction(ctx, 'updateIssue', {
-        issueIds: [99, 12],
-        status: 'New',
-      }).catch((e) => e);
+      const error = await runAction(ctx, 'updateIssue', { issueId: 99, status: 'New' }).catch(
+        (e) => e
+      );
       expect(error.message).toBe(
         'Cortex XDR request to /issue/99 failed (HTTP 404): Issue not found'
       );
@@ -332,12 +258,12 @@ describe('Cortex XDR case actions', () => {
       expect(request).toHaveBeenCalledTimes(1);
     });
 
-    it('refuses a call without a change and more than 50 ids', () => {
+    it('refuses a call without a change, without an issue id, or with a list of ids', () => {
       const parse = (input: unknown) => CortexXdr.actions.updateIssue.input.parse(input);
-      expect(() => parse({ issueIds: [1] })).toThrow('Give at least one of status, severity');
-      expect(() =>
-        parse({ issueIds: Array.from({ length: 51 }, (_, i) => i + 1), status: 'New' })
-      ).toThrow('<=50 items');
+      expect(() => parse({ issueId: 1 })).toThrow('Give at least one of status, severity');
+      expect(() => parse({ status: 'New' })).toThrow('issueId');
+      expect(() => parse({ issueId: 0, status: 'New' })).toThrow('>=1');
+      expect(() => parse({ issueIds: [1], status: 'New' })).toThrow('issueIds');
     });
   });
 });

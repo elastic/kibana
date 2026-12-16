@@ -24,22 +24,13 @@ import type {
   RetrieveFileInput,
 } from './types';
 
-const QUARANTINE_CHECK = 'getQuarantineStatus or getActionStatus';
-const HASH_LIST_CHECK =
-  'the hash list in the Cortex XDR console or the management audit log (getAuditLogs)';
-
 const changeHashList =
   (action: string, path: string) => async (ctx: ActionContext, input: HashListInput) => {
-    const body = await xdrPost(
-      ctx,
-      path,
-      {
-        hash_list: input.hashList,
-        ...(input.comment !== undefined ? { comment: input.comment } : {}),
-        ...(input.caseId !== undefined ? { incident_id: input.caseId } : {}),
-      },
-      { action, check: HASH_LIST_CHECK }
-    );
+    const body = await xdrPost(ctx, path, {
+      hash_list: input.hashList,
+      ...(input.comment !== undefined ? { comment: input.comment } : {}),
+      ...(input.caseId !== undefined ? { incident_id: input.caseId } : {}),
+    });
     expectTrue(body, action);
     return { success: true, hashCount: input.hashList.length };
   };
@@ -52,16 +43,11 @@ export const fileActions: ConnectorSpec['actions'] = {
       'Quarantine a file (full path and SHA256) on 1 to 1000 endpoints. Returns reply.action_id for getActionStatus; confirm with getQuarantineStatus. Undo with restoreFile.',
     input: QuarantineFileInputSchema,
     handler: async (ctx, input: QuarantineFileInput) =>
-      xdrPost(
-        ctx,
-        '/endpoints/quarantine',
-        {
-          filters: endpointIdFilter(input.endpointIds),
-          file_path: input.filePath,
-          file_hash: input.fileHash,
-        },
-        { action: 'quarantineFile', check: QUARANTINE_CHECK }
-      ),
+      xdrPost(ctx, '/endpoints/quarantine', {
+        filters: endpointIdFilter(input.endpointIds),
+        file_path: input.filePath,
+        file_hash: input.fileHash,
+      }),
   },
   restoreFile: {
     isTool: false,
@@ -70,16 +56,11 @@ export const fileActions: ConnectorSpec['actions'] = {
       'Restore a quarantined file by SHA256 on one endpoint (endpointId is required). Returns reply.action_id for getActionStatus; confirm with getQuarantineStatus.',
     input: RestoreFileInputSchema,
     handler: async (ctx, input: RestoreFileInput) =>
-      xdrPost(
-        ctx,
-        '/endpoints/restore',
-        {
-          file_hash: input.fileHash,
-          endpoint_id: input.endpointId,
-          ...(input.caseId !== undefined ? { incident_id: input.caseId } : {}),
-        },
-        { action: 'restoreFile', check: QUARANTINE_CHECK }
-      ),
+      xdrPost(ctx, '/endpoints/restore', {
+        file_hash: input.fileHash,
+        endpoint_id: input.endpointId,
+        ...(input.caseId !== undefined ? { incident_id: input.caseId } : {}),
+      }),
   },
   blocklistFiles: {
     isTool: false,
@@ -113,16 +94,11 @@ export const fileActions: ConnectorSpec['actions'] = {
           ] as const
         ).filter(([, paths]) => paths && paths.length > 0)
       );
-      return xdrPost(
-        ctx,
-        '/endpoints/file_retrieval',
-        {
-          filters: endpointIdFilter(input.endpointIds),
-          files,
-          ...(input.caseId ? { incident_id: input.caseId } : {}),
-        },
-        { action: 'retrieveFile', check: 'getActionStatus' }
-      );
+      return xdrPost(ctx, '/endpoints/file_retrieval', {
+        filters: endpointIdFilter(input.endpointIds),
+        files,
+        ...(input.caseId ? { incident_id: input.caseId } : {}),
+      });
     },
   },
   getRetrievedFileDetails: {

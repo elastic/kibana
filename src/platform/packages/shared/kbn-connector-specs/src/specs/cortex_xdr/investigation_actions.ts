@@ -224,19 +224,14 @@ export const investigationActions: ConnectorSpec['actions'] = {
       'Run a library script (script_uid from getScripts) on 1 to 1000 endpoints, with optional parameters and timeout. Cannot be undone; check is_high_risk in getScripts first. Returns actionId for getActionStatus and getScriptResults.',
     input: RunScriptInputSchema,
     handler: async (ctx, input: RunScriptInput) => {
-      const body = await xdrPost<{ reply?: { action_id?: unknown } }>(
-        ctx,
-        '/scripts/run_script',
-        {
-          script_uid: input.scriptUid,
-          filters: endpointIdFilter(input.endpointIds),
-          // The tenant refuses a run without parameters_values (HTTP 500), so it is always sent.
-          parameters_values: input.parameters ?? {},
-          timeout: input.timeout,
-          ...(input.caseId ? { incident_id: input.caseId } : {}),
-        },
-        { action: 'runScript', check: 'getScriptResults or getActionStatus' }
-      );
+      const body = await xdrPost<{ reply?: { action_id?: unknown } }>(ctx, '/scripts/run_script', {
+        script_uid: input.scriptUid,
+        filters: endpointIdFilter(input.endpointIds),
+        // The tenant refuses a run without parameters_values (HTTP 500), so it is always sent.
+        parameters_values: input.parameters ?? {},
+        timeout: input.timeout,
+        ...(input.caseId ? { incident_id: input.caseId } : {}),
+      });
       const actionId = body?.reply?.action_id;
       return {
         reply: body?.reply ?? null,
@@ -266,7 +261,6 @@ export const investigationActions: ConnectorSpec['actions'] = {
       const body = await xdrRequest<InsertBody>(ctx, {
         path: '/indicators/insert_jsons',
         body: { request_data: input.indicators.map(toVendorIndicator), validate: true },
-        stateChanging: { action: 'insertIndicators', check: 'getIndicators' },
       });
       const reply = body?.reply;
       if (reply?.success !== true) {

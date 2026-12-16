@@ -84,72 +84,22 @@ const updateCase = async (ctx: ActionContext, input: UpdateCaseInput) => {
   await xdrRequest(ctx, {
     path: `/case/update/${input.caseId}`,
     body: { request_data: { update_data: updateData } },
-    stateChanging: { action: 'updateCase', check: 'getCases' },
   });
   return { success: true, caseId: input.caseId, updatedFields: Object.keys(updateData) };
 };
 
-interface IssueResult {
-  issueId: number;
-  outcome: 'updated' | 'failed' | 'uncertain' | 'notAttempted';
-  status?: number;
-  error?: string;
-}
-
-/** An HTTP 5xx or a request without an answer may already have been applied; a 4xx was refused. */
-const mayHaveApplied = (error: unknown): boolean => {
-  const status = (error as { response?: { status?: number } }).response?.status;
-  return status === undefined || status >= 500;
-};
-
-/**
- * One request per issue id, one after another (the API has no bulk route). The first failure
- * stops the loop and the results so far are returned: an HTTP 4xx is failed (not changed), an
- * HTTP 5xx or no answer is uncertain (it may have been applied). When the first request fails its
- * error is thrown: after a 4xx nothing was changed; after a 5xx or no answer the update may have
- * been applied, and the message says so.
- */
-const updateIssues = async (ctx: ActionContext, input: UpdateIssueInput) => {
+const updateIssue = async (ctx: ActionContext, input: UpdateIssueInput) => {
   const updateData = definedFields({
     status: input.status,
     severity: input.severity,
     status_resolution_reason: input.resolutionReason,
     status_resolution_comment: input.resolutionComment,
   });
-  const ids = [...new Set(input.issueIds)];
-  const results: IssueResult[] = [];
-  for (const issueId of ids) {
-    if (results.some((result) => result.outcome === 'failed' || result.outcome === 'uncertain')) {
-      results.push({ issueId, outcome: 'notAttempted' });
-      continue;
-    }
-    try {
-      await xdrRequest(ctx, {
-        path: `/issue/${issueId}`,
-        body: { request_data: { update_data: updateData } },
-        stateChanging: { action: 'updateIssue', check: 'getIssues' },
-      });
-      results.push({ issueId, outcome: 'updated' });
-    } catch (error) {
-      if (results.length === 0) throw error;
-      const status = (error as { response?: { status?: number } }).response?.status;
-      results.push({
-        issueId,
-        outcome: mayHaveApplied(error) ? 'uncertain' : 'failed',
-        ...(status !== undefined ? { status } : {}),
-        error: (error as Error).message,
-      });
-    }
-  }
-  const idsWith = (outcome: IssueResult['outcome']) =>
-    results.filter((result) => result.outcome === outcome).map((result) => result.issueId);
-  return {
-    results,
-    succeeded: idsWith('updated'),
-    failed: idsWith('failed'),
-    uncertain: idsWith('uncertain'),
-    notAttempted: idsWith('notAttempted'),
-  };
+  await xdrRequest(ctx, {
+    path: `/issue/${input.issueId}`,
+    body: { request_data: { update_data: updateData } },
+  });
+  return { success: true, issueId: input.issueId, updatedFields: Object.keys(updateData) };
 };
 
 export const caseActions: ConnectorSpec['actions'] = {
@@ -234,8 +184,8 @@ export const caseActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'destroy',
     description:
-      'Update the status, severity or resolution of 1 to 50 issues, one request per id in order. Stops at the first failure and returns succeeded, failed (HTTP 4xx, not changed), uncertain (HTTP 5xx or no answer, may have been applied: check getIssues before sending it again) and notAttempted ids; throws when the first update fails.',
+      'Update the status, severity or resolution of one issue by issue id (from getIssues). Returns success with the fields sent.',
     input: UpdateIssueInputSchema,
-    handler: async (ctx, input: UpdateIssueInput) => updateIssues(ctx, input),
+    handler: async (ctx, input: UpdateIssueInput) => updateIssue(ctx, input),
   },
 };

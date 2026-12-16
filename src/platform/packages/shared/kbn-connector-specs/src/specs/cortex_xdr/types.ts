@@ -8,7 +8,6 @@
  */
 import { z, lazySchema } from '@kbn/zod/v4';
 import {
-  MAX_ISOLATE_ENDPOINTS,
   MAX_RESPONSE_ENDPOINTS,
   MAX_RETRIEVE_ENDPOINTS,
   MAX_RETRIEVE_PATHS,
@@ -226,7 +225,7 @@ export type GetScriptResultsInput = z.infer<typeof GetScriptResultsInputSchema>;
 
 export const IsolationInputSchema = lazySchema(() =>
   z.strictObject({
-    endpointIds: requiredEndpointIds(MAX_ISOLATE_ENDPOINTS),
+    endpointIds: requiredEndpointIds(MAX_RESPONSE_ENDPOINTS),
     caseId: IncidentIdSchema,
   })
 );

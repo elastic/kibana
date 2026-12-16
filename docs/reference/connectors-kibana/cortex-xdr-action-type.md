@@ -9,11 +9,11 @@ applies_to:
 
 # Cortex XDR connector [cortex-xdr-action-type]
 
-The Cortex XDR connector uses the [Cortex XDR public API](https://cortex-docs.paloaltonetworks.com/xdr-api/readme.md) to investigate and respond in Cortex XDR from agents and workflows. It finds endpoints, checks their prevention policy, quarantined files, and device control violations, and reads cases, issues, indicators of compromise (IOCs), scripts in the script library, audit logs, risky users, and Cortex Query Language (XQL) query results. It also runs response actions. You can isolate, scan, and tag endpoints, quarantine, restore, and collect files, add hashes to the block and allow lists, run scripts, update cases and issues, and insert IOCs.
+The Cortex XDR connector uses the [Cortex XDR public API](https://cortex-docs.paloaltonetworks.com/xdr-api/readme.md) to investigate and respond in Cortex XDR from agents and workflows. It finds endpoints, checks their prevention policy, quarantined files, and device control violations, and reads cases, issues, indicators of compromise (IOCs), scripts in the script library, audit logs, risky users, and Cortex Query Language (XQL) query results. It also runs response actions. You can isolate, scan, and tag endpoints. You can also quarantine, restore, and collect files, add hashes to the block and allow lists, run scripts, update cases and issues, and insert IOCs.
 
 You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
-Agents can read data, start and cancel scans, add and remove endpoint tags, and update cases and issues. The actions marked _(Not exposed to agents)_ isolate hosts, remove or collect files, run scripts, or change tenant-wide lists and indicators.
+Agents can read data, start and cancel scans, add and remove endpoint tags, and update cases and issues. The actions marked _(Not exposed to agents)_ isolate or release endpoints, manage files on endpoints, run scripts, or change tenant-wide lists and indicators.
 
 ## Prerequisites [cortex-xdr-prerequisites]
 
@@ -44,7 +44,7 @@ Cortex XDR controls API access with the role assigned to the API key. The follow
 | Cases and Issues: Edit | `updateCase`, `updateIssue` |
 | Rules: Edit | `insertIndicators` |
 
-Cortex XDR doesn't name the role permission of each API. The permissions of the response actions and of `getActionStatus`, `getRetrievedFileDetails`, and `getScriptResults` are not confirmed against a tenant.
+Cortex XDR doesn't document the role permission of each API. For the response actions, `getActionStatus`, `getRetrievedFileDetails`, and `getScriptResults`, the table lists the closest matching permission. If one of these actions returns HTTP 403, check the permissions of your role.
 
 With an API key that has the **Viewer** role, the connection test and these actions work: `getEndpoints`, `getScripts`, `getCases`, `getCaseDetails`, `getCaseArtifacts`, `getIssues`, `getDeviceControlViolations`, `getAuditLogs`, `runXqlQuery`, and `getXqlResults`. `getIndicators` and `getQuarantineStatus` return HTTP 403 with the **Viewer** role and work with the **Instance Administrator** role.
 
@@ -108,10 +108,10 @@ List actions return one page of up to `maxResults` rows (1 to 100, default 100).
 :   List device control violations, such as blocked USB drives. Parameters: `endpointIds`, `hostnames`, `types`, `timestampFrom`, `timestampTo`, `searchFrom`, `maxResults`.
 
 `isolateEndpoint` _(Not exposed to agents)_
-:   Isolate endpoints from the network. The action sends only the endpoints that need isolating. It lists endpoints that are already isolated or being isolated in `skipped`, and unknown IDs in `notFound`. When none of the IDs is known, the action fails. Returns the action ID for `getActionStatus`. Parameters: `endpointIds` (required, 1 to 100), `caseId`.
+:   Isolate endpoints from the network. Returns the action ID for `getActionStatus`. Parameters: `endpointIds` (required, 1 to 1,000), `caseId`.
 
 `unisolateEndpoint` _(Not exposed to agents)_
-:   Release endpoints from network isolation. Works like `isolateEndpoint`, and lists endpoints that are already released or being released in `skipped`. Parameters: `endpointIds` (required, 1 to 100), `caseId`.
+:   Release endpoints from network isolation. Returns the action ID for `getActionStatus`. Parameters: `endpointIds` (required, 1 to 1,000), `caseId`.
 
 `getActionStatus`
 :   Get the state of a response action on each endpoint, such as `PENDING`, `COMPLETED_SUCCESSFULLY`, or `FAILED`. Parameters: `actionId` (required, up to 9007199254740991).
@@ -177,7 +177,7 @@ List actions return one page of up to `maxResults` rows (1 to 100, default 100).
 :   Update the status, severity, assignee, or notes of one case. To resolve a case, set `status` to `Resolved` and give `resolveReason`. An empty `userSeverity` clears the manual severity. Parameters: `caseId` (required), `status`, `resolveReason`, `resolveComment`, `userSeverity`, `assignedUser`, `notes` (at least one).
 
 `updateIssue`
-:   Update the status, severity, or resolution of issues. The action updates the issues in the order given. At the first failed update, it stops and returns the IDs in `succeeded`, `failed`, `uncertain`, and `notAttempted`. An ID in `failed` got an HTTP 4xx answer and didn't change. An ID in `uncertain` got an HTTP 5xx answer or no answer, so the update might have been applied: check it with `getIssues` before you send it again. When the first update fails, the action fails. After an HTTP 4xx answer, nothing changed. After an HTTP 5xx answer or no answer, the update might have been applied, and the error message says so. To resolve issues, set `status` to `Resolved` and give `resolutionReason`. Parameters: `issueIds` (required, 1 to 50), `status`, `severity`, `resolutionReason`, `resolutionComment` (at least one).
+:   Update the status, severity, or resolution of one issue. To resolve an issue, set `status` to `Resolved` and give `resolutionReason`. Parameters: `issueId` (required), `status`, `severity`, `resolutionReason`, `resolutionComment` (at least one).
 
 ### XQL, indicators, audit logs, and users [cortex-xdr-investigation-actions]
 
@@ -205,4 +205,4 @@ List actions return one page of up to `maxResults` rows (1 to 100, default 100).
 * When Cortex XDR answers a request with an error, the connector returns the error with the HTTP status and the response body from Cortex XDR. When a request gets no answer, the error names the route and the network error code.
 * The connector doesn't return more than 1,000 XQL rows. Narrow the query or add a `limit`.
 * `isolateEndpoint`, `unisolateEndpoint`, `scanEndpoint`, `cancelScan`, `quarantineFile`, `restoreFile`, `retrieveFile`, and `runScript` run asynchronously. A successful call means that Cortex XDR accepted the request. To follow the action, call `getActionStatus` with the returned action ID until each endpoint shows a final state.
-* Actions on endpoints need explicit endpoint IDs. No action targets all endpoints.
+* Actions that run on endpoints need explicit endpoint IDs. You can't target all endpoints at once.

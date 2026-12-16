@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { z, lazySchema } from '@kbn/zod/v4';
-import { MAX_ISSUE_UPDATES } from './constants';
 import {
   CaseIdNumberSchema,
   epochMs,
@@ -309,11 +308,12 @@ export type UpdateCaseInput = z.infer<typeof UpdateCaseInputSchema>;
 export const UpdateIssueInputSchema = lazySchema(() =>
   z
     .strictObject({
-      issueIds: z
-        .array(z.number().int().min(1).max(Number.MAX_SAFE_INTEGER))
+      issueId: z
+        .number()
+        .int()
         .min(1)
-        .max(MAX_ISSUE_UPDATES)
-        .describe(`Issue ids from getIssues, 1 to ${MAX_ISSUE_UPDATES}, updated in this order`),
+        .max(Number.MAX_SAFE_INTEGER)
+        .describe('Issue id from getIssues'),
       status: z.enum(['New', 'In Progress', 'Resolved']).optional().describe('New status'),
       severity: z
         .enum(['INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'])

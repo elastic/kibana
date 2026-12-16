@@ -175,94 +175,46 @@ describe('Cortex XDR endpoint actions', () => {
     });
   });
   describe.each([
-    ['isolateEndpoint', '/endpoints/isolate', 'AGENT_ISOLATED', 'AGENT_UNISOLATED'],
-    ['unisolateEndpoint', '/endpoints/unisolate', 'AGENT_UNISOLATED', 'AGENT_ISOLATED'],
-  ])('%s', (action, path, targetState, otherState) => {
-    const lookup = (endpoints: unknown[]) => ({
-      data: { reply: { total_count: endpoints.length, endpoints } },
-    });
-
-    it('reads the ids in one page, skips those in the target state and lists unknown ids', async () => {
+    ['isolateEndpoint', '/endpoints/isolate'],
+    ['unisolateEndpoint', '/endpoints/unisolate'],
+  ])('%s', (action, path) => {
+    it('posts the ids with one request and returns the vendor answer', async () => {
       const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce(
-          lookup([
-            { endpoint_id: 'e1', is_isolated: otherState },
-            { endpoint_id: 'e2', is_isolated: targetState },
-          ])
-        )
-        .mockResolvedValueOnce({
-          data: { reply: { action_id: '1234567890123456', endpoints_count: 1 } },
-        });
-      const result = await runAction(ctx, action, { endpointIds: ['e1', 'e2', 'e3'], caseId: '7' });
+      const reply = { action_id: '1234567890123456', endpoints_count: 2 };
+      request.mockResolvedValueOnce({ data: { reply } });
+      const result = await runAction(ctx, action, { endpointIds: ['e1', 'e2'], caseId: '7' });
       expect(sent(request)).toEqual([
-        {
-          url: `${BASE}/endpoints/get_endpoint`,
-          body: {
-            filters: [{ field: 'endpoint_id_list', operator: 'in', value: ['e1', 'e2', 'e3'] }],
-            search_from: 0,
-            search_to: 100,
-          },
-        },
         {
           url: `${BASE}${path}`,
           body: {
-            filters: [{ field: 'endpoint_id_list', operator: 'in', value: ['e1'] }],
+            filters: [{ field: 'endpoint_id_list', operator: 'in', value: ['e1', 'e2'] }],
             incident_id: '7',
           },
         },
       ]);
-      expect(result).toEqual({
-        reply: { action_id: '1234567890123456', endpoints_count: 1 },
-        requested: ['e1'],
-        skipped: ['e2'],
-        notFound: ['e3'],
-      });
+      expect(result).toEqual({ reply });
     });
 
-    it('sends nothing when every known id is already in the target state', async () => {
-      const { ctx, request } = createContext();
-      request.mockResolvedValueOnce(lookup([{ endpoint_id: 'e1', is_isolated: targetState }]));
-      await expect(runAction(ctx, action, { endpointIds: ['e1', 'e9'] })).resolves.toEqual({
-        reply: null,
-        requested: [],
-        skipped: ['e1'],
-        notFound: ['e9'],
-      });
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('fails when none of the ids is known', async () => {
-      const { ctx, request } = createContext();
-      request.mockResolvedValueOnce(lookup([]));
-      await expect(runAction(ctx, action, { endpointIds: ['e8', 'e9'] })).rejects.toThrow(
-        `${action} found none of the endpoint ids: e8, e9`
-      );
-      expect(request).toHaveBeenCalledTimes(1);
-    });
-
-    it('takes at most one lookup page of ids', () => {
+    it('takes 1 to 1000 endpoint ids', () => {
       const parse = (endpointIds: string[]) =>
         CortexXdr.actions[action].input.parse({ endpointIds });
-      expect(() => parse(Array.from({ length: 100 }, (_, i) => `e${i}`))).not.toThrow();
-      expect(() => parse(Array.from({ length: 101 }, (_, i) => `e${i}`))).toThrow('<=100 items');
+      expect(() => parse(Array.from({ length: 1000 }, (_, i) => `e${i}`))).not.toThrow();
+      expect(() => parse(Array.from({ length: 1001 }, (_, i) => `e${i}`))).toThrow('<=1000 items');
       expect(() => parse([])).toThrow('>=1 items');
     });
 
-    it('says a request without an answer may already have been dispatched', async () => {
+    it('throws a request without an answer with the error code only', async () => {
       const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce(lookup([{ endpoint_id: 'e1', is_isolated: otherState }]))
-        .mockRejectedValueOnce(
-          Object.assign(new Error('timeout of 60000ms exceeded'), {
-            isAxiosError: true,
-            code: 'ECONNABORTED',
-          })
-        );
-      await expect(runAction(ctx, action, { endpointIds: ['e1'] })).rejects.toThrow(
-        `${action} may already have been dispatched: Cortex XDR did not answer (ECONNABORTED). Check getEndpoints (is_isolated) or getActionStatus before sending it again.`
+      request.mockRejectedValueOnce(
+        Object.assign(new Error('timeout of 60000ms exceeded'), {
+          isAxiosError: true,
+          code: 'ECONNABORTED',
+        })
       );
-      expect(request).toHaveBeenCalledTimes(2);
+      const error = await runAction(ctx, action, { endpointIds: ['e1'] }).catch((e) => e);
+      expect(error.message).toBe(`Cortex XDR request to ${path} got no answer (ECONNABORTED)`);
+      expect(Object.getOwnPropertyNames(error).sort()).toEqual(['code', 'message', 'stack']);
+      expect(request).toHaveBeenCalledTimes(1);
     });
   });
 

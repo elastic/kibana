@@ -312,24 +312,6 @@
       {
         "source": "platform",
         "method": "POST",
-        "path": "/public_api/v1/endpoints/get_endpoint",
-        "status": 200,
-        "body": {
-          "reply": {
-            "total_count": 1,
-            "result_count": 1,
-            "endpoints": [
-              {
-                "endpoint_id": "aeec6a2cc92e46fab3b6f621722e9916",
-                "is_isolated": "AGENT_UNISOLATED"
-              }
-            ]
-          }
-        }
-      },
-      {
-        "source": "platform",
-        "method": "POST",
         "path": "/public_api/v1/endpoints/isolate",
         "status": 200,
         "body": {
@@ -440,24 +422,6 @@
       ]
     },
     "responses": [
-      {
-        "source": "platform",
-        "method": "POST",
-        "path": "/public_api/v1/endpoints/get_endpoint",
-        "status": 200,
-        "body": {
-          "reply": {
-            "total_count": 1,
-            "result_count": 1,
-            "endpoints": [
-              {
-                "endpoint_id": "aeec6a2cc92e46fab3b6f621722e9916",
-                "is_isolated": "AGENT_ISOLATED"
-              }
-            ]
-          }
-        }
-      },
       {
         "source": "platform",
         "method": "POST",
