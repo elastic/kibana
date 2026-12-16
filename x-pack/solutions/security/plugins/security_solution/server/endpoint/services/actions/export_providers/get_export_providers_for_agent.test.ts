@@ -185,14 +185,54 @@ describe('getExportProvidersForAgent()', () => {
   });
 
   it.each([
-    ['no inputs', (policy: PolicyData) => policy.inputs.splice(0)],
+    [
+      'no inputs',
+      (policy: PolicyData) => policy.inputs.splice(0),
+      'the policy must have exactly one input, it has 0',
+    ],
+    [
+      'two inputs',
+      (policy: PolicyData) => policy.inputs.push({ ...policy.inputs[0] }),
+      'the policy must have exactly one input, it has 2',
+    ],
+    [
+      'a disabled input followed by an enabled one',
+      (policy: PolicyData) => policy.inputs.unshift({ ...policy.inputs[0], enabled: false }),
+      'the policy must have exactly one input, it has 2',
+    ],
+    [
+      'an input of another type',
+      (policy: PolicyData) => Object.assign(policy.inputs[0], { type: 'osquery' }),
+      'the policy input must be of type endpoint',
+    ],
+    [
+      'a disabled input',
+      (policy: PolicyData) => (policy.inputs[0].enabled = false),
+      'the policy input is disabled',
+    ],
+    [
+      'an input with a compiled_input',
+      (policy: PolicyData) => Object.assign(policy.inputs[0], { compiled_input: { policy: {} } }),
+      'the policy input has a compiled_input',
+    ],
+    [
+      'overrides setting response_actions',
+      (policy: PolicyData) =>
+        (policy.overrides = {
+          inputs: {
+            endpoint: { policy: { mac: { response_actions: { export_providers: [] } } } },
+          },
+        }),
+      "Package policy overrides can't set response_actions",
+    ],
     [
       'no policy configuration in the input',
       (policy: PolicyData) => (policy.inputs[0].config = {} as PolicyData['inputs'][0]['config']),
+      'the policy configuration is missing',
     ],
   ])(
     'rejects with a 400 and the exact message when the Elastic Defend policy has %s',
-    async (_, breakPolicy) => {
+    async (_, breakPolicy, reason) => {
       const packagePolicy = new FleetPackagePolicyGenerator('seed').generateEndpointPackagePolicy({
         policy_ids: [AGENT_POLICY_ID],
       });
@@ -209,7 +249,7 @@ describe('getExportProvidersForAgent()', () => {
       expect(error).toBeInstanceOf(EndpointHttpError);
       expect(error).toMatchObject({
         statusCode: 400,
-        message: `Export providers in the Elastic Defend policy of agent [${AGENT_ID}] aren't valid (the policy configuration is missing). Save them again on the Storage providers tab of the Elastic Defend policy`,
+        message: `Export providers in the Elastic Defend policy of agent [${AGENT_ID}] aren't valid (${reason}). Save them again on the Storage providers tab of the Elastic Defend policy`,
       });
     }
   );
