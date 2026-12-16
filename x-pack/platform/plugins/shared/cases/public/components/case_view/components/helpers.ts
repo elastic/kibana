@@ -22,6 +22,7 @@ import { isSavedObjectAttachment } from '../../attachments/common/saved_object/h
 import {
   LENS_ATTACHMENT_TYPE,
   SECURITY_ENTITY_ATTACHMENT_TYPE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
 } from '../../../../common/constants/attachments';
 import { FILE_ATTACHMENT_TYPE } from '../../../../common/constants';
 import { resolveUnifiedAttachmentType } from '../../../../common/utils/attachments/migration_utils';
@@ -58,6 +59,39 @@ export const getAttachmentItemCount = (comment: AttachmentUIV2): number => {
     return Array.isArray(comment.attachmentId) ? comment.attachmentId.length : 1;
   }
   return 1;
+};
+
+// The Timelines tab lists each timeline once, so attaching the same timeline twice counts once.
+const TYPES_COUNTED_BY_UNIQUE_ID = new Set<string>([SECURITY_TIMELINE_ATTACHMENT_TYPE]);
+
+/**
+ * Counts attachments per unified type, matching what each type's attachments tab lists.
+ */
+export const countAttachmentsByType = (
+  comments: CaseUI['comments'],
+  owner: string
+): Map<string, number> => {
+  const counts = new Map<string, number>();
+  const seenIdsByType = new Map<string, Set<string>>();
+
+  for (const comment of comments) {
+    const type = resolveUnifiedAttachmentType(comment, owner);
+
+    if (TYPES_COUNTED_BY_UNIQUE_ID.has(type) && isUnifiedReferenceAttachmentRequest(comment)) {
+      const seenIds = seenIdsByType.get(type) ?? new Set<string>();
+      seenIdsByType.set(type, seenIds);
+      const ids = Array.isArray(comment.attachmentId)
+        ? comment.attachmentId
+        : [comment.attachmentId];
+      const newIds = ids.filter((id) => !seenIds.has(id));
+      newIds.forEach((id) => seenIds.add(id));
+      counts.set(type, (counts.get(type) ?? 0) + newIds.length);
+    } else {
+      counts.set(type, (counts.get(type) ?? 0) + getAttachmentItemCount(comment));
+    }
+  }
+
+  return counts;
 };
 
 const isAlertAttachment = (comment: AttachmentUIV2): comment is AlertAttachmentUI => {

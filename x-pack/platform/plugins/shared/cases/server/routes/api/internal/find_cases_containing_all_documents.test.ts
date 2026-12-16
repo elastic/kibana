@@ -13,13 +13,25 @@ describe('findCasesContainingAllDocuments', () => {
     const buildCasesClient = (
       overrides: {
         documents?: Array<{ id: string }>;
+        timelineIds?: string[];
       } = {}
-    ) =>
-      ({
+    ) => {
+      const timelineIds = overrides.timelineIds ?? [];
+      return {
         attachments: {
           getAllDocumentsAttachedToCase: jest.fn().mockResolvedValue(overrides.documents ?? []),
+          find: jest.fn().mockResolvedValue({
+            data: timelineIds.map((attachmentId) => ({
+              type: 'security.timeline',
+              attachmentId,
+            })),
+            page: 1,
+            per_page: 100,
+            total: timelineIds.length,
+          }),
         },
-      }) as unknown as CasesClient;
+      } as unknown as CasesClient;
+    };
 
     it('returns null when required alert not found', async () => {
       const casesClient = buildCasesClient();
@@ -88,6 +100,58 @@ describe('findCasesContainingAllDocuments', () => {
 
       const result = await processCase(casesClient, 'case-id', new Set([entityId]));
       expect(result).toBe('case-id');
+    });
+
+    it('does not look up timelines when every id is already found', async () => {
+      const casesClient = buildCasesClient({ documents: [{ id: 'alert-id' }] });
+
+      await processCase(casesClient, 'case-id', new Set(['alert-id']));
+      expect(casesClient.attachments.find).not.toHaveBeenCalled();
+    });
+
+    it('returns case id when a timeline attachment id is present', async () => {
+      const casesClient = buildCasesClient({ timelineIds: ['timeline-id'] });
+
+      const result = await processCase(casesClient, 'case-id', new Set(['timeline-id']));
+      expect(result).toBe('case-id');
+      expect(casesClient.attachments.find).toHaveBeenCalledWith({
+        caseID: 'case-id',
+        findQueryParams: { type: 'security.timeline', page: 1, perPage: 100 },
+      });
+    });
+
+    it('returns null when the timeline is not attached to the case', async () => {
+      const casesClient = buildCasesClient({ timelineIds: ['other-timeline-id'] });
+
+      const result = await processCase(casesClient, 'case-id', new Set(['timeline-id']));
+      expect(result).toBeNull();
+    });
+
+    it('reads every page of timeline attachments', async () => {
+      const casesClient = buildCasesClient();
+      jest
+        .mocked(casesClient.attachments.find)
+        .mockResolvedValueOnce({
+          data: [],
+          page: 1,
+          per_page: 100,
+          total: 101,
+        })
+        .mockResolvedValueOnce({
+          data: [
+            {
+              type: 'security.timeline',
+              attachmentId: 'timeline-id',
+            } as unknown as Awaited<ReturnType<CasesClient['attachments']['find']>>['data'][number],
+          ],
+          page: 2,
+          per_page: 100,
+          total: 101,
+        });
+
+      const result = await processCase(casesClient, 'case-id', new Set(['timeline-id']));
+      expect(result).toBe('case-id');
+      expect(casesClient.attachments.find).toHaveBeenCalledTimes(2);
     });
   });
 });

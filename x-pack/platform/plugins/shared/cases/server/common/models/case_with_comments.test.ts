@@ -24,6 +24,7 @@ import {
   SECURITY_ALERT_ATTACHMENT_TYPE,
   SECURITY_ATTACK_ATTACHMENT_TYPE,
   SECURITY_EVENT_ATTACHMENT_TYPE,
+  SECURITY_TIMELINE_ATTACHMENT_TYPE,
 } from '../../../common/constants/attachments';
 
 // Unified request fixtures. `CaseCommentModel` only ever receives already-unified
@@ -69,6 +70,13 @@ const unifiedAttackComment = {
     title: 'Credential harvesting',
     alertCount: 2,
   },
+};
+
+const unifiedTimelineComment = {
+  type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+  owner: SECURITY_SOLUTION_OWNER,
+  attachmentId: 'timeline-id-1',
+  metadata: { title: 'Investigation' },
 };
 
 const unifiedMultipleAlert = {
@@ -1619,6 +1627,55 @@ describe('CaseCommentModel', () => {
 
       expect(
         clientArgs.services.attachmentService.getter.getAttachedAttackIds
+      ).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('timeline deduplication', () => {
+    it('drops a timeline that is already attached to the case', async () => {
+      clientArgs.services.attachmentService.getter.getAttachedIdsOfType.mockResolvedValueOnce(
+        new Set(['timeline-id-1'])
+      );
+
+      const { attachments } = await model.bulkCreate({
+        attachments: [{ id: 'comment-1', ...unifiedTimelineComment }],
+      });
+
+      expect(clientArgs.services.attachmentService.bulkCreate).not.toHaveBeenCalled();
+      expect(attachments).toEqual([]);
+      expect(
+        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
+      ).toHaveBeenCalledWith({
+        caseId: theCase.id,
+        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+        attachmentIds: ['timeline-id-1'],
+      });
+    });
+
+    it('dedupes the same timeline repeated within one batch and keeps attachmentId a scalar', async () => {
+      await model.bulkCreate({
+        attachments: [
+          { id: 'comment-1', ...unifiedTimelineComment },
+          { id: 'comment-2', ...unifiedTimelineComment },
+          { id: 'comment-3', ...unifiedTimelineComment, attachmentId: 'timeline-id-2' },
+        ],
+      });
+
+      const attachments =
+        clientArgs.services.attachmentService.bulkCreate.mock.calls[0][0].attachments;
+
+      expect(attachments).toHaveLength(2);
+      expect(asUnifiedAttachmentSO(attachments[0]).attributes.attachmentId).toBe('timeline-id-1');
+      expect(asUnifiedAttachmentSO(attachments[1]).attributes.attachmentId).toBe('timeline-id-2');
+    });
+
+    it('does not look up attached timelines when the request carries none', async () => {
+      await model.bulkCreate({
+        attachments: [{ id: 'comment-1', ...unifiedAlertComment }],
+      });
+
+      expect(
+        clientArgs.services.attachmentService.getter.getAttachedIdsOfType
       ).not.toHaveBeenCalled();
     });
   });

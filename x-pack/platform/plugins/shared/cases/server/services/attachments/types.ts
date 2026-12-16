@@ -119,8 +119,8 @@ export interface AlertIdsAggsResult {
   };
 }
 
-export interface AttackIdsAggsResult {
-  attackIds: {
+export interface AttachmentIdsAggsResult {
+  attachmentIds: {
     buckets: Array<{
       key: string;
     }>;
