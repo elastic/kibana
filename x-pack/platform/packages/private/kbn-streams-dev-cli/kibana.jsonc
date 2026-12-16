@@ -1,0 +1,8 @@
+{
+  "type": "shared-server",
+  "id": "@kbn/streams-dev-cli",
+  "owner": "@elastic/streams-ui",
+  "group": "platform",
+  "visibility": "private",
+  "devOnly": true
+}

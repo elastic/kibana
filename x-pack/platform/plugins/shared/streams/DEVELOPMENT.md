@@ -34,7 +34,7 @@ uiSettings.overrides:
   observability:streamsEnableCanvas: true
 ```
 
-To run the distributor and the rest of the backend locally, follow [dev/full_dev_flow/README.md](./dev/full_dev_flow/README.md).
+To run the distributor and the rest of the backend locally, use the [`@kbn/streams-dev-cli`](../../../packages/private/kbn-streams-dev-cli/README.md) package.
 
 `xpack.streams.canvas.enabled` and `observability:streamsEnableCanvas` are **not** interchangeable:
 
@@ -608,12 +608,11 @@ There is no Logstash tab. The ingress has no `GET` routes, and the Logstash Elas
 
 ## End-to-end testing
 
-The full UI-engineer runbook (kind, two Tilts, serverless ES, Kibana, then one script) is [dev/full_dev_flow/README.md](./dev/full_dev_flow/README.md). Short version once the four long-lived processes are up:
+The full UI-engineer runbook (kind, two Tilts, serverless ES, Kibana, then one CLI) is the [`@kbn/streams-dev-cli` README](../../../packages/private/kbn-streams-dev-cli/README.md). Short version once the four long-lived processes are up:
 
 ```sh
-./x-pack/platform/plugins/shared/streams/dev/full_dev_flow/streams_full_dev.sh status
-./x-pack/platform/plugins/shared/streams/dev/full_dev_flow/streams_full_dev.sh setup
-./x-pack/platform/plugins/shared/streams/dev/full_dev_flow/streams_full_dev.sh seed
+node x-pack/scripts/streams_dev status   # what is running, what is missing, how to fix it
+node x-pack/scripts/streams_dev up       # set up the cluster, publish a unit, keep traffic flowing
 ```
 
 Login is `elastic_serverless` / `changeme`.
