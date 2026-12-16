@@ -206,6 +206,125 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
     });
   });
 
+  describe('aes_gcm filters', () => {
+    const randomKey = (size: number) =>
+      Buffer.from(globalThis.crypto.getRandomValues(new Uint8Array(size))).toString('base64');
+    const key = randomKey(32);
+    const plaintext = 'Polyjuice ✓ 🧪';
+    // Node crypto: aes-256-gcm of "hello" with key 0x07 * 32 and IV 0x01 * 12, as IV ‖ ciphertext ‖ tag.
+    const referenceKey = Buffer.alloc(32, 7).toString('base64');
+    const reference = 'AQEBAQEBAQEBAQEBHoTl2/82QKeGu1+KTgTP8O1Ls0T5';
+
+    const evalError = (expression: string, context: Record<string, unknown>): string => {
+      try {
+        createWorkflowLiquidEngine({ strictFilters: true }).evalValueSync(expression, context);
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      throw new Error('Expected the expression to throw');
+    };
+
+    it.each([16, 24, 32])('round-trips UTF-8 text with a %i-byte key', (size) => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const context = { value: plaintext, key: randomKey(size) };
+      expect(
+        engine.evalValueSync('value | aes_gcm_encrypt: key | aes_gcm_decrypt: key', context)
+      ).toBe(plaintext);
+    });
+
+    it('matches the Node crypto reference in both directions', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const getRandomValues = jest
+        .spyOn(globalThis.crypto, 'getRandomValues')
+        .mockImplementation((array) => {
+          new Uint8Array(array.buffer, array.byteOffset, array.byteLength).fill(1);
+          return array;
+        });
+      try {
+        expect(engine.evalValueSync('"hello" | aes_gcm_encrypt: key', { key: referenceKey })).toBe(
+          reference
+        );
+      } finally {
+        getRandomValues.mockRestore();
+      }
+      expect(
+        engine.evalValueSync('value | aes_gcm_decrypt: key', {
+          value: reference,
+          key: referenceKey,
+        })
+      ).toBe('hello');
+    });
+
+    it('uses a fresh IV for every encryption', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      const context = { value: plaintext, key };
+      expect(engine.evalValueSync('value | aes_gcm_encrypt: key', context)).not.toBe(
+        engine.evalValueSync('value | aes_gcm_encrypt: key', context)
+      );
+    });
+
+    it('encrypts empty strings and scalars', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(
+        engine.evalValueSync('"" | aes_gcm_encrypt: key | aes_gcm_decrypt: key', { key })
+      ).toBe('');
+      expect(
+        engine.evalValueSync('42 | aes_gcm_encrypt: key | aes_gcm_decrypt: key', { key })
+      ).toBe('42');
+    });
+
+    it('rejects a wrong key or modified ciphertext without leaking the key or plaintext', () => {
+      const bytes = Buffer.from(reference, 'base64');
+      bytes[14] = (bytes[14] + 1) % 256;
+      for (const [value, decryptKey] of [
+        [reference, key],
+        [bytes.toString('base64'), referenceKey],
+      ]) {
+        const message = evalError('value | aes_gcm_decrypt: key', { value, key: decryptKey });
+        expect(message).toContain('aes_gcm_decrypt failed: wrong key or modified ciphertext');
+        expect(message).not.toContain(decryptKey);
+        expect(message).not.toContain('hello');
+      }
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['empty', ''],
+      ['not base64', 'not a key!'],
+      ['the wrong size', randomKey(20)],
+      ['a non-string', 42],
+    ])('rejects a key that is %s without leaking it', (_label, badKey) => {
+      for (const filter of ['aes_gcm_encrypt', 'aes_gcm_decrypt']) {
+        const message = evalError(`value | ${filter}: key`, { value: reference, key: badKey });
+        expect(message).toContain(`${filter} requires a base64-encoded 16, 24, or 32-byte key`);
+        if (typeof badKey === 'string' && badKey.length > 0) {
+          expect(message).not.toContain(badKey);
+        }
+      }
+    });
+
+    it('rejects malformed ciphertext and non-string values', () => {
+      for (const value of ['not base64!', Buffer.alloc(27).toString('base64')]) {
+        expect(evalError('value | aes_gcm_decrypt: key', { value, key })).toContain(
+          'aes_gcm_decrypt requires base64-encoded AES-GCM ciphertext'
+        );
+      }
+      expect(evalError('value | aes_gcm_encrypt: key', { value: { a: 1 }, key })).toContain(
+        'aes_gcm_encrypt requires a string value'
+      );
+    });
+
+    it('counts the input against the memory limit', () => {
+      const engine = createWorkflowLiquidEngine({ memoryLimit: 100 });
+      expect(() =>
+        engine.evalValueSync('value | aes_gcm_encrypt: key', { value: 'x'.repeat(50), key })
+      ).not.toThrow();
+      expect(() =>
+        engine.evalValueSync('value | aes_gcm_encrypt: key', { value: 'x'.repeat(200), key })
+      ).toThrow('memory alloc limit exceeded');
+    });
+  });
+
   describe('digest filters', () => {
     const longMessage = 'a'.repeat(120);
     const vectors = {
