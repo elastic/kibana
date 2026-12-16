@@ -9,17 +9,19 @@ applies_to:
 
 # Mimecast connector [mimecast-action-type]
 
-Use the Mimecast connector to investigate email threats in Mimecast Email Security (Cloud Gateway). You can trace messages and read their delivery detail, review the hold queue, decode Mimecast rewritten links, and read threat remediation incidents, the threat intelligence malware feed, managed URLs, blocked-sender policies, and groups. Actions that change data can release or reject held messages, remove delivered mail with a remediation incident, block or permit URLs and senders, and change the members of a group created in Mimecast. The connector calls Mimecast API 2.0 through the gateway of the region you choose. Tested with Mimecast API 2.0 (Cloud Gateway), global region. The uk, us, and de regions weren't tested.
+Use the Mimecast connector to investigate email threats in Mimecast Email Security (Cloud Gateway). You can trace messages and read their delivery detail, review the hold queue, decode Mimecast rewritten links, and read threat remediation incidents, the threat intelligence malware feed, managed URLs, blocked-sender policies, and groups. Actions that change data can release or reject held messages, remove delivered mail with a remediation incident, block or permit URLs and senders, and change the members of a group created in Mimecast. The connector calls Mimecast API 2.0 through the gateway of the region you choose.
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change data in Mimecast aren't offered to agents: run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
-This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the API application's role allows them. A workflow can also run them, including a workflow that an agent starts. To keep these actions from running, enable only the read actions on the connector, and for a connector that only agents should use, give its API application a role with read permissions only.
+This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action of the connector, including the actions that change data, if the API application's role allows them. A workflow can also run them, including a workflow that an agent starts.
+
+To keep these actions from running, give the API application of the connector a role with read permissions only.
 ::::
 
 ## Prerequisites [mimecast-prerequisites]
 
-* A Mimecast Email Security account on Cloud Gateway (MX-based) with access to Mimecast API 2.0. `getThreatFeed` also needs the Threat Intel feature on the account.
+* Requires Mimecast API 2.0 on a Mimecast Email Security account on Cloud Gateway (MX-based). `getThreatFeed` also needs the Threat Intel feature on the account.
 * An administrator who can create an API 2.0 application and its role. [Get API credentials](#mimecast-api-credentials) describes the steps and [Required permissions](#mimecast-permissions) lists the permission of each action.
 * {{kib}} must reach the Mimecast gateway of the selected region over HTTPS.
 
@@ -27,13 +29,40 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
+### Required permissions [mimecast-permissions]
+
+Each action needs the permission in the following table in the role of the API application.
+
+| Action | Permission |
+| --- | --- |
+| Connection test | **Gateway** \| **Policies** \| **Read** |
+| `searchMessages` | **Gateway** \| **Tracking** \| **Read** |
+| `getMessageInfo` | **Gateway** \| **Tracking** \| **Read** |
+| `decodeUrl` | **Account** \| **Dashboard** \| **Read** |
+| `listHeldMessages` | **Account** \| **Monitoring** \| **Held** \| **Read** |
+| `releaseHeldMessage` | **Account** \| **Monitoring** \| **Held** \| **Edit** |
+| `rejectHeldMessage` | **Account** \| **Monitoring** \| **Held** \| **Edit** |
+| `createRemediationIncident` | **Services** \| **Threat Remediation** \| **Edit** |
+| `getRemediationIncident` | **Services** \| **Threat Remediation** \| **Read** |
+| `findRemediationIncidents` | **Services** \| **Threat Remediation** \| **Read** |
+| `getThreatFeed` | **Services** \| **Gateway** \| **Tracking** \| **Read** |
+| `createManagedUrl` | **URL Protection** \| **Edit** |
+| `listManagedUrls` | **URL Protection** \| **Read** |
+| `deleteManagedUrl` | **URL Protection** \| **Edit** |
+| `permitOrBlockSender` | **Gateway** \| **Managed Senders** \| **Edit** |
+| `listManagedSenders` | **Gateway** \| **Policies** \| **Read** |
+| `findGroups` | **Directories** \| **Groups** \| **Read** |
+| `listGroupMembers` | **Directories** \| **Groups** \| **Read** |
+| `addGroupMember` | **Directories** \| **Groups** \| **Edit** (Mimecast documents **Read** for this endpoint, which changes data, so give the role **Edit**) |
+| `removeGroupMember` | **Services** \| **Directory Sync** \| **Edit** |
+
 ### Get API credentials [mimecast-api-credentials]
 
 The connector signs in as a Mimecast API 2.0 application with the OAuth 2.0 client credentials grant.
 
 1. Sign in to the Mimecast Administration Console with an administrator whose role can manage application roles.
 2. Create an administration role for the application that holds the permissions of the actions you plan to use. [Required permissions](#mimecast-permissions) lists the permission of each action.
-3. Go to **Administration** → **Services** → **API and Platform Integrations** → **Available Integrations**, locate the **Mimecast API 2.0** tile, and click **Generate Keys**.
+3. Go to **Administration** → **Services** → **API and Platform Integrations** → **Available Integrations**, locate the **Mimecast API 2.0** tile, and select **Generate Keys**.
 4. Assign the role from step 2 to the application. In the same wizard, select the products that the actions you plan to use belong to, such as **Gateway**, **Threat Management**, **Policy Management**, and **User and Group Management**, and then complete the registration wizard.
 5. Copy the **Client ID** and the **Client secret** into the connector.
 
@@ -44,7 +73,7 @@ The role and the products work together. A 403 response with `app_forbidden` mea
 Mimecast connectors have the following configuration properties:
 
 Region
-:   The Mimecast API 2.0 gateway the connector calls. The default is **global**. See the [API Overview](https://developer.services.mimecast.com/api-overview) page of the Mimecast developer portal for the gateways. The regions map to the gateways in the table that follows this list.
+:   The Mimecast API 2.0 gateway the connector calls. The default is **global**. See the [API Overview](https://developer.services.mimecast.com/api-overview) page of the Mimecast developer portal for the gateways.
 
 Token URL
 :   The token endpoint of the same gateway as the region: `https://api.services.mimecast.com/oauth/token` (default), or `/oauth/token` on the `uk-api`, `us-api`, or `de-api` host. The connector accepts only these four token URLs. When the token URL and the region belong to different gateways, every action fails without calling the Mimecast API.
@@ -70,7 +99,7 @@ Use the [Action configuration settings](/reference/configuration-reference/alert
 
 ### Test connectors [mimecast-connector-test]
 
-You can test connectors when you create or edit the connector in {{kib}}. The test gets an access token and reads one blocked-sender policy. It confirms the client credentials and the **Gateway** | **Policies** | **Read** permission. A 403 means the application's role is missing that permission.
+You can test connectors when you create or edit the connector in {{kib}}. The test gets an access token and reads one blocked-sender policy. It confirms the client credentials and the **Gateway** | **Policies** | **Read** permission. A 403 response can mean that the role is missing that permission or that the application doesn't have the product that the route belongs to. [Get API credentials](#mimecast-api-credentials) explains how to tell them apart.
 
 ## Connector actions [mimecast-connector-actions]
 
@@ -154,37 +183,10 @@ The Mimecast connector exposes the following actions:
 `removeGroupMember`
 :   Removes one email address or domain in `value` from a group created in Mimecast. A `value` that contains `@` is removed as an email address, and any other value as a domain. Returns `results` with `member` and `success`. When Mimecast reports `success` as `false`, the action fails.
 
-## Required permissions [mimecast-permissions]
-
-Each action needs the permission in the following table in the role of the API application.
-
-| Action | Permission |
-| --- | --- |
-| Connection test | **Gateway** \| **Policies** \| **Read** |
-| `searchMessages` | **Gateway** \| **Tracking** \| **Read** |
-| `getMessageInfo` | **Gateway** \| **Tracking** \| **Read** |
-| `decodeUrl` | **Account** \| **Dashboard** \| **Read** |
-| `listHeldMessages` | **Account** \| **Monitoring** \| **Held** \| **Read** |
-| `releaseHeldMessage` | **Account** \| **Monitoring** \| **Held** \| **Edit** |
-| `rejectHeldMessage` | **Account** \| **Monitoring** \| **Held** \| **Edit** |
-| `createRemediationIncident` | **Services** \| **Threat Remediation** \| **Edit** |
-| `getRemediationIncident` | **Services** \| **Threat Remediation** \| **Read** |
-| `findRemediationIncidents` | **Services** \| **Threat Remediation** \| **Read** |
-| `getThreatFeed` | **Services** \| **Gateway** \| **Tracking** \| **Read** |
-| `createManagedUrl` | **URL Protection** \| **Edit** |
-| `listManagedUrls` | **URL Protection** \| **Read** |
-| `deleteManagedUrl` | **URL Protection** \| **Edit** |
-| `permitOrBlockSender` | **Gateway** \| **Managed Senders** \| **Edit** |
-| `listManagedSenders` | **Gateway** \| **Policies** \| **Read** |
-| `findGroups` | **Directories** \| **Groups** \| **Read** |
-| `listGroupMembers` | **Directories** \| **Groups** \| **Read** |
-| `addGroupMember` | **Directories** \| **Groups** \| **Edit** (Mimecast documents **Read** for this endpoint, which changes data, so give the role **Edit**) |
-| `removeGroupMember` | **Services** \| **Directory Sync** \| **Edit** |
-
 ## Usage notes [mimecast-usage-notes]
 
 * **Pagination.** `listHeldMessages` and `findRemediationIncidents` return the next-page token in `meta.pagination.next`, and `listManagedSenders`, `findGroups`, and `listGroupMembers` return it in `nextPage`. Pass it back as `pageToken`. `searchMessages` and `listManagedUrls` return the first page, because Mimecast offers no page input for them.
 * **Date-times.** `start` and `end` take an ISO 8601 date-time with a time zone, for example `2026-12-01T00:00:00Z`. The connector converts them to UTC in the form Mimecast reads, `2026-12-01T00:00:00+0000`, without fractions of a second.
-* **Input limits.** Where Mimecast sets no limit, the connector caps each input at a large size to reject unreasonable values. These caps aren't Mimecast limits. The connector also sets a default `pageSize` of 25 (100 for `findGroups` and `listGroupMembers`), caps the `pageSize` of `listHeldMessages` and `findRemediationIncidents` at 100, and returns at most 20,000 characters of feed text by default, so that one result stays small. Mimecast's own limits are up to 1,000 `messageIds`, a `pageSize` of 1 to 100 for `listManagedSenders`, `findGroups`, and `listGroupMembers`, and a group member `note` of at most 100 characters.
+* **Input limits.** The connector sets a default `pageSize` of 25 (100 for `findGroups` and `listGroupMembers`) and caps the `pageSize` of `listHeldMessages` and `findRemediationIncidents` at 100. It returns at most 20,000 characters of feed text by default, and you can change this with `maxLength`. Where Mimecast sets no limit, the connector also caps each input at a large size. These caps aren't Mimecast limits. Mimecast limits a remediation incident to 1,000 `messageIds`, the `pageSize` of `listManagedSenders`, `findGroups`, and `listGroupMembers` to 1 to 100, and a group member `note` to 100 characters.
 * **Errors.** A failed action returns Mimecast's error code and message, also when Mimecast reports the error in an HTTP 200 response. When Mimecast responds with an HTTP error, its status is in `error_meta.statusCode`.
 * **Untrusted data.** Message subjects, senders, URLs, and feed content come from email and are untrusted data.
