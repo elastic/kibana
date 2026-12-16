@@ -1489,6 +1489,13 @@ packages/kbn-rspack-optimizer/limits.yml
 
 packages/kbn-generate/src/commands/user_activity_actions_docs_command.ts @elastic/kibana-core
 
+# User activity log field emission (action registry and feature producers).
+# Domain teams remain owners; stack-monitoring is notified on field-emission changes.
+src/core/packages/user-activity/server/src/user_activity_actions.ts @elastic/kibana-core @elastic/stack-monitoring
+src/platform/plugins/shared/dashboard/server/user_activity/ @elastic/kibana-presentation @elastic/stack-monitoring
+src/platform/plugins/shared/dashboard/public/services/user_activity_service.ts @elastic/kibana-presentation @elastic/stack-monitoring
+src/platform/plugins/shared/discover/server/api/user_activity.ts @elastic/kibana-data-discovery @elastic/stack-monitoring
+
 src/platform/packages/private/kbn-code-owners/teams.jsonc @elastic/kibana-operations @elastic/kibana-security
 
 src/platform/plugins/private/ftr_apis/server/routes/task_manager @elastic/response-ops
