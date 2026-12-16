@@ -1005,9 +1005,14 @@ apiTest.describe(
           cookieHeader,
           mobileRenderingPath(SUMMARIES_VIEWS_APP, query)
         );
-        // Three visits of 600 frames, 30 of them slow each, and one visit with a frozen frame
+        // Three visits of 600 frames, 30 of them slow each, and one visit with 2 frozen frames, which
+        // are over 16 ms too
         expect(points.filter(({ visits }) => visits > 0)).toStrictEqual([
-          expect.objectContaining({ visits: 3, frozenVisitRate: 1 / 3, slowFrameRate: 0.05 }),
+          expect.objectContaining({
+            visits: 3,
+            frozenVisitRate: 1 / 3,
+            slowFrameRate: (3 * 30 + 2) / (3 * 600),
+          }),
         ]);
         expect(isPartial).toBe(false);
       }
