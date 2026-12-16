@@ -71,11 +71,19 @@ const MAX_BOOST_BELOW_MIN = i18n.translate('xpack.searchBoost.validation.maxBoos
   defaultMessage: 'Maximum boost must be at least the minimum boost.',
 });
 
-const getBoostOutOfRangeMessage = ({ minBoost, maxBoost }: BoostLimits): string =>
-  i18n.translate('xpack.searchBoost.validation.boostOutOfRange', {
-    defaultMessage: 'Enter a value from {min, number} to {max, number}.',
-    values: { min: minBoost, max: maxBoost },
-  });
+/** Whether the limits allow a single boost value. */
+export const isBoostFixed = ({ minBoost, maxBoost }: BoostLimits): boolean => minBoost === maxBoost;
+
+const getBoostOutOfRangeMessage = (limits: BoostLimits): string =>
+  isBoostFixed(limits)
+    ? i18n.translate('xpack.searchBoost.validation.boostNotFixedValue', {
+        defaultMessage: 'Boost must be {boost, number}.',
+        values: { boost: limits.minBoost },
+      })
+    : i18n.translate('xpack.searchBoost.validation.boostOutOfRange', {
+        defaultMessage: 'Enter a value from {min, number} to {max, number}.',
+        values: { min: limits.minBoost, max: limits.maxBoost },
+      });
 
 const getMaxBoostAboveRatioMessage = (maxRatio: number): string =>
   i18n.translate('xpack.searchBoost.validation.maxBoostAboveRatio', {

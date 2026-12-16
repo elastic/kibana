@@ -20,6 +20,7 @@ import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { ContextEnginePluginSetup } from '@kbn/context-engine-plugin/server';
 import type { IsomerPluginStart } from '@kbn/isomer-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import type {
   WorkflowsExtensionsServerPluginSetup,
   WorkflowsExtensionsServerPluginStart,
@@ -127,6 +128,8 @@ export interface NightshiftInvestigationsStartDeps {
   /** Scores investigations online. Without it no round is scored. */
   evals?: EvalsPluginStart;
   inference?: InferenceServerStart;
+  /** Resolves the models configured for the Nightshift steps on the Feature settings page. */
+  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart;
   ruleRegistry?: RuleRegistryPluginStartContract;
   sandbox?: SandboxPluginStart;
   security?: SecurityPluginStart;

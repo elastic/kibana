@@ -23,14 +23,16 @@ interface UseAttackDiscoveryTimerange {
 
 const DEFAULT_HISTORY_END = 'now';
 const DEFAULT_HISTORY_START = 'now-24h';
-export const useAttackDiscoveryHistoryTimerange = (): UseAttackDiscoveryTimerange => {
+export const useAttackDiscoveryHistoryTimerange = (
+  spaceId: string
+): UseAttackDiscoveryTimerange => {
   // history time selection:
   const [historyStart, setHistoryStart] = useLocalStorage<string>(
-    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${HISTORY_START_LOCAL_STORAGE_KEY}`,
+    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${HISTORY_START_LOCAL_STORAGE_KEY}.${spaceId}`,
     DEFAULT_HISTORY_START
   );
   const [historyEnd, setHistoryEnd] = useLocalStorage<string>(
-    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${HISTORY_END_LOCAL_STORAGE_KEY}`,
+    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${HISTORY_END_LOCAL_STORAGE_KEY}.${spaceId}`,
     DEFAULT_HISTORY_END
   );
 

@@ -12,7 +12,9 @@ import { useGetSettings } from '../../../hooks';
 
 import { splitPkgKey } from '../../../../../../common/services';
 
-import type { AddToPolicyParams, EditPackagePolicyFrom } from './types';
+import type { PackagePolicyReturnTarget } from '../../../../../services/package_policy_return_target';
+
+import type { AddToPolicyParams } from './types';
 
 import { CreatePackagePolicySinglePage } from './single_page_layout';
 
@@ -44,18 +46,19 @@ export const CreatePackagePolicyPage: React.FC<{}> = () => {
    * Please note: policyId can come from one of two sources. The URL param (in the URL path) or
    * in the query params (?policyId=foo).
    *
-   * Either way, we take this as an indication that a user is "coming from" the fleet policy UI
+   * Either way, we take this as an indication that a user is "coming from" the fleet policy UI,
+   * so Cancel returns there
    * since we link them out to packages (a.k.a. integrations) UI when choosing a new package. It is
    * no longer possible to choose a package directly in the create package form.
    *
    * We may want to deprecate the ability to pass in policyId from URL params since there is no package
    * creation possible if a user has not chosen one from the packages UI.
    */
-  const from: EditPackagePolicyFrom =
-    'policyId' in params || queryParamsPolicyId ? 'policy' : 'package';
+  const returnTarget: PackagePolicyReturnTarget =
+    'policyId' in params || queryParamsPolicyId ? 'agent-policy' : 'integration-overview';
 
   const pageParams = {
-    from,
+    returnTarget,
     queryParamsPolicyId,
     prerelease,
     pkgName,

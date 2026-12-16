@@ -51,7 +51,7 @@ jest.mock('../context/streaming/streaming_context', () => ({
 }));
 
 const stagedAttachment: ConversationAttachment = { id: 'attachment-1', type: 'note' };
-const resetAttachments = jest.fn();
+const removeAttachments = jest.fn();
 
 const conversationActions: ConversationActions = {
   invalidateConversation: jest.fn(),
@@ -78,7 +78,7 @@ describe('useConversationStream', () => {
       isEmbeddedContext: false,
       conversationActions,
       attachments: [stagedAttachment],
-      resetAttachments,
+      removeAttachments,
     });
   });
 
@@ -92,7 +92,7 @@ describe('useConversationStream', () => {
         message: 'hello',
         conversationId: 'conv-2',
         attachments: [stagedAttachment],
-        resetAttachments,
+        removeAttachments,
       })
     );
   });

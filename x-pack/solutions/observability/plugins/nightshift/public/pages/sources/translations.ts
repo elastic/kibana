@@ -53,6 +53,18 @@ export const getOnboardingCancellationLabel = (code?: string): string => {
       return i18n.translate('xpack.nightshift.sources.onboardingCancellation.invalidTimestamp', {
         defaultMessage: 'Invalid timestamp',
       });
+    case 'index_not_found':
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.indexNotFound', {
+        defaultMessage: 'Index not found',
+      });
+    case 'no_documents':
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.noDocuments', {
+        defaultMessage: 'No data yet',
+      });
+    case 'no_recent_documents':
+      return i18n.translate('xpack.nightshift.sources.onboardingCancellation.noRecentDocuments', {
+        defaultMessage: 'No recent data',
+      });
     default:
       return i18n.translate('xpack.nightshift.sources.onboardingCancellation.genericLabel', {
         defaultMessage: 'Canceled',

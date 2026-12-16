@@ -40,9 +40,10 @@ import { useFormatters } from '../../../hooks/use_formatters';
 import { useVisibleColumns } from '../../../hooks/use_visible_columns';
 import { APPLICATIONS_LABEL, LAST_SEEN_LABEL, SOURCE_LABELS } from '../../../labels';
 import type { ApplicationRow } from '../utils/filter_applications';
+import { ApplicationAlerts } from '../components/application_alerts';
 import type { IngestColumnState } from '../components/ingest_column';
 import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
-import { renderLastSeen } from '../components/render_last_seen';
+import { renderLastSeen } from '../../../utils/render_last_seen';
 import {
   applicationColumnPreset,
   metricColumnPreset,
@@ -224,6 +225,7 @@ export function WebApplicationsTable({
   visibleColumns,
   onShowClassicData,
   ingest,
+  activeAlertCounts,
 }: {
   items: ApplicationRow[];
   searchTerm: string;
@@ -235,6 +237,8 @@ export function WebApplicationsTable({
   visibleColumns: ReadonlySet<OptionalColumnId>;
   /** Shows the Classic RUM rows, from the badge of an application that has them too. */
   onShowClassicData: () => void;
+  /** Active Universal Alerting episode counts keyed by application `serviceName`. */
+  activeAlertCounts?: Readonly<Record<string, number>>;
 }) {
   const { application } = useKibanaServices();
   const router = useDigitalExperienceRouter();
@@ -293,6 +297,13 @@ export function WebApplicationsTable({
                 </EuiBadge>
               </EuiToolTip>
             </EuiFlexItem>
+          )}
+          {source === 'otel' && (
+            <ApplicationAlerts
+              serviceName={serviceName}
+              listQuery={listQuery}
+              activeAlertCount={activeAlertCounts?.[serviceName]}
+            />
           )}
         </EuiFlexGroup>
       ),
@@ -392,6 +403,7 @@ export function WebApplicationsTable({
     searchTerm,
     formatters,
     ingest,
+    activeAlertCounts,
   ]);
 
   return (

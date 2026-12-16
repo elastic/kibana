@@ -15,6 +15,7 @@ import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import type { StartInvestigationResponse } from '@kbn/nightshift-investigations-plugin/common';
 import type { Investigation } from '@kbn/agentic-investigations-plugin/common';
 import { extractAccessedDecisionTrees } from './decision_tree_evidence';
+import { releaseEvalSandbox } from './release_sandbox';
 import { extractFinalResponse, extractToolCallTrajectory } from './tool_call_trajectory';
 import { countSandboxEgressDenials, countToolCalls, extractUsage } from './usage';
 import type {
@@ -193,6 +194,19 @@ const readFinishedConversation = async (
   return conversation;
 };
 
+/** Reads the investigation again; a transient failure or a 404 keeps the snapshot already read. */
+const rereadInvestigation = async (
+  fetch: HttpHandler,
+  current: Investigation
+): Promise<Investigation> => {
+  try {
+    return (await readInvestigation(fetch, current.id)) ?? current;
+  } catch (error) {
+    if (isTransientReadError(error)) return current;
+    throw error;
+  }
+};
+
 /** What the investigation recorded, in the shape the judges read. */
 export const toInvestigationReport = ({
   metadata,
@@ -240,7 +254,10 @@ export const runInvestigation = async (
   fetch: HttpHandler,
   example: InvestigationExample,
   connector: Pick<EvalConnector, 'id'>,
-  { timeoutMs = INVESTIGATION_TIMEOUT_MS }: { timeoutMs?: number } = {}
+  {
+    timeoutMs = INVESTIGATION_TIMEOUT_MS,
+    releaseSandbox = true,
+  }: { timeoutMs?: number; releaseSandbox?: boolean } = {}
 ): Promise<InvestigationTaskOutput> => {
   const started = Date.now();
   const output: InvestigationTaskOutput = {
@@ -329,7 +346,12 @@ export const runInvestigation = async (
   } catch (error) {
     output.execution_error = errorMessage(error);
   }
-  if (!investigation || !output.investigation_id) return boundOutput(output);
+  if (!investigation || !output.investigation_id) {
+    if (releaseSandbox) {
+      await releaseEvalSandbox(fetch, output.conversation_id);
+    }
+    return boundOutput(output);
+  }
 
   // A timeout or failed poll must not discard the conversation accumulated before the failure.
   try {
@@ -344,9 +366,21 @@ export const runInvestigation = async (
     }
     if (!conversation) throw new Error('Investigation conversation has no persisted rounds');
     // The timeout's missing-conversation error stood only until a round could be read: the rounds
-    // now say whether the agent failed, ended without a conclusion, or finished.
+    // now say whether the agent failed, ended without a conclusion, or finished. The snapshot that
+    // error came from predates the deadline, so recovery re-reads it. Nightshift investigations stay
+    // in progress while their workflow runs (#308851), and with findings_recorder off the conclusion
+    // comes from the round's final reply that recovery already read. The useful catch is when
+    // InProgressResolver swallows a failed workflow lookup and reports finished while the run is
+    // still going: seeing in_progress again keeps the run a timeout past its deadline.
     if (output.execution_error?.startsWith(MISSING_CONVERSATION_ERROR_PREFIX)) {
-      delete output.execution_error;
+      investigation = await rereadInvestigation(fetch, investigation);
+      output.structured_report = toInvestigationReport(investigation);
+      if (investigation.in_progress) {
+        output.workflow_status = 'running';
+        output.execution_error = `${STILL_IN_PROGRESS_ERROR_PREFIX}${timeoutMs / 60_000} minutes`;
+      } else {
+        delete output.execution_error;
+      }
     }
     if (!investigation.in_progress && !isPersisted(conversation)) {
       output.execution_error = UNPERSISTED_CONVERSATION_ERROR;
@@ -374,12 +408,15 @@ export const runInvestigation = async (
     output.usage = extractUsage(conversation.rounds);
     output.tool_call_count = countToolCalls(conversation.rounds);
     output.sandbox_egress_denied_count = countSandboxEgressDenials(conversation.rounds);
-    output.traceIds = conversation.rounds
-      .flatMap(({ trace_id: traceId }) =>
-        typeof traceId === 'string' ? [traceId] : (traceId ?? [])
-      )
-      .filter(Boolean);
+    const roundTraceIds = conversation.rounds.map(({ trace_id: traceId }) =>
+      (typeof traceId === 'string' ? [traceId] : (traceId ?? [])).filter(Boolean)
+    );
+    output.traceIds = roundTraceIds.flat();
     output.traceId = output.traceIds.at(-1);
+    output.missingTraceRounds = roundTraceIds.filter((ids) => ids.length === 0).length;
+    // A run still in progress (a timeout), or a conversation whose last round is not saved yet,
+    // may be missing calls from `traceIds`.
+    output.tracesIncomplete = output.workflow_status === 'running' || !isPersisted(conversation);
     const accessedTrees = extractAccessedDecisionTrees(conversation.rounds);
     if (accessedTrees.length > 0) {
       output.decision_trees_accessed = accessedTrees.map(({ tree_id: treeId, content }) => ({
@@ -396,6 +433,9 @@ export const runInvestigation = async (
     }
   } catch (error) {
     output.execution_error ??= error instanceof Error ? error.message : String(error);
+  }
+  if (releaseSandbox) {
+    await releaseEvalSandbox(fetch, output.conversation_id);
   }
   return boundOutput(output);
 };

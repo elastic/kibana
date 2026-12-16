@@ -18,6 +18,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 
 import { AlertIds } from '../../model/alert.gen';
+import { RuntimeFieldMapping } from '../signals/set_signal_status/set_signals_status_route.gen';
 
 export const AlertAssignees = lazySchema(() =>
   z.object({
@@ -27,7 +28,7 @@ export const AlertAssignees = lazySchema(() =>
 );
 export type AlertAssignees = z.infer<typeof AlertAssignees>;
 
-export const SetAlertAssigneesBody = lazySchema(() =>
+export const SetAlertAssigneesByIds = lazySchema(() =>
   z.object({
     /**
      * Details about the assignees to assign and unassign.
@@ -35,5 +36,57 @@ export const SetAlertAssigneesBody = lazySchema(() =>
     assignees: AlertAssignees.describe('Details about the assignees to assign and unassign.'),
     ids: AlertIds,
   })
+);
+export type SetAlertAssigneesByIds = z.infer<typeof SetAlertAssigneesByIds>;
+
+export const SetAlertAssigneesByQuery = lazySchema(() =>
+  z.object({
+    /**
+     * Details about the assignees to assign and unassign. A request can add or remove at most 100 assignees.
+     */
+    assignees: AlertAssignees.describe(
+      'Details about the assignees to assign and unassign. A request can add or remove at most 100 assignees.'
+    ),
+    /**
+     * An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.
+     */
+    query: z
+      .object({})
+      .catchall(z.unknown())
+      .describe(
+        'An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.'
+      ),
+    /**
+      * Use this when the query references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script.
+Kibana sends `type`, `script.source`, and `format` to Elasticsearch as `runtime_mappings` on the update query. Elasticsearch runs the script at query time.
+When a script is present, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert and the update continues.
+A request can include at most 100 entries. Larger maps are rejected with a 400.
+      */
+    runtime_mappings: z
+      .object({})
+      .catchall(RuntimeFieldMapping)
+      .optional()
+      .describe(
+        'Use this when the query references fields that are not in the alerts index mapping, for example data view runtime fields with a Painless script.\nKibana sends `type`, `script.source`, and `format` to Elasticsearch as `runtime_mappings` on the update query. Elasticsearch runs the script at query time.\nWhen a script is present, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert and the update continues.\nA request can include at most 100 entries. Larger maps are rejected with a 400.'
+      ),
+    /**
+     * How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. Unlike `POST /api/detection_engine/signals/status`, which defaults to `abort`, this endpoint defaults to `proceed`.
+     */
+    conflicts: z
+      .enum(['abort', 'proceed'])
+      .optional()
+      .default('proceed')
+      .describe(
+        'How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues. Unlike `POST /api/detection_engine/signals/status`, which defaults to `abort`, this endpoint defaults to `proceed`.'
+      ),
+  })
+);
+export type SetAlertAssigneesByQuery = z.infer<typeof SetAlertAssigneesByQuery>;
+
+/**
+ * Select the alerts either by explicit `ids` or by a `query`. A request must contain exactly one of the two.
+ */
+export const SetAlertAssigneesBody = lazySchema(() =>
+  z.union([SetAlertAssigneesByIds, SetAlertAssigneesByQuery])
 );
 export type SetAlertAssigneesBody = z.infer<typeof SetAlertAssigneesBody>;

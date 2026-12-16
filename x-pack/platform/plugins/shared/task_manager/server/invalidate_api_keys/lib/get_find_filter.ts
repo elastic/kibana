@@ -9,20 +9,10 @@ import { timePeriodBeforeDate } from '../../lib/intervals';
 
 interface GetFindFilterOpts {
   removalDelay: string;
-  excludedSOIds?: string[];
   savedObjectType: string;
 }
 export function getFindFilter(opts: GetFindFilterOpts): string {
-  const { removalDelay, excludedSOIds = [], savedObjectType } = opts;
+  const { removalDelay, savedObjectType } = opts;
   const delay: string = timePeriodBeforeDate(new Date(), removalDelay).toISOString();
-  let filter = `${savedObjectType}.attributes.createdAt <= "${delay}"`;
-
-  if (excludedSOIds.length > 0) {
-    const excluded = [...new Set(excludedSOIds)];
-    const excludedSOIdFilter = (excluded ?? []).map(
-      (id: string) => `NOT ${savedObjectType}.id: "${savedObjectType}:${id}"`
-    );
-    filter += ` AND ${excludedSOIdFilter.join(' AND ')}`;
-  }
-  return filter;
+  return `${savedObjectType}.attributes.createdAt <= "${delay}"`;
 }
