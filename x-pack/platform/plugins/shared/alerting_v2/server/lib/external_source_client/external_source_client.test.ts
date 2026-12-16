@@ -593,6 +593,7 @@ describe('ExternalSourceClient', () => {
       });
 
       expect(created).toBe(true);
+      expect(savedObjectService.get).toHaveBeenCalledTimes(1);
       expect(connectorService.create).toHaveBeenCalledWith({
         type: 'datadog',
         name: 'Datadog production',

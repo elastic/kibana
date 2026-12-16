@@ -111,11 +111,24 @@ export class ExternalSourceClient {
       params.data,
       'create'
     );
-    const actor = await this.userService.getCurrentActor();
     if (id !== undefined) {
       await this.assertExternalSourceIdAvailable(id);
     }
+    return this.createValidatedExternalSource({ id, data });
+  }
 
+  /**
+   * Creates the connector and the external source from validated data. The caller has already
+   * checked that a supplied `id` is available.
+   */
+  private async createValidatedExternalSource({
+    id,
+    data,
+  }: {
+    id?: string;
+    data: ExternalSourceData;
+  }): Promise<ExternalSourceResponse> {
+    const actor = await this.userService.getCurrentActor();
     const connectorId = await this.connectorService.create({
       type: data.type,
       name: data.metadata.name,
@@ -196,7 +209,7 @@ export class ExternalSourceClient {
     const existing = await this.findExternalSource(params.id);
 
     if (!existing) {
-      const externalSource = await this.createExternalSource({ data: { ...data, id: params.id } });
+      const externalSource = await this.createValidatedExternalSource({ id: params.id, data });
       return { externalSource, created: true };
     }
 
