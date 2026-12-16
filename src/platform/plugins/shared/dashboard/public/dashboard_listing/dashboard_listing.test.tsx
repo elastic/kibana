@@ -130,7 +130,7 @@ test('switching tabs keeps `_g` in the URL and drops tab specific params', () =>
     getTableList: jest.fn(),
   };
   const globalState = '_g=(time:(from:now-3h,to:now))';
-  let location: Location | undefined;
+  let location: { pathname: string; search: string } | undefined;
 
   render(
     <I18nProvider>
