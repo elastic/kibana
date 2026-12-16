@@ -28,6 +28,7 @@ import { trimToBudget } from './trim_to_budget';
 const {
   max_candidates: MAX_CANDIDATES,
   members_per_event: MEMBERS_PER_EVENT,
+  unread_member_titles_per_event: UNREAD_MEMBER_TITLES_PER_EVENT,
   max_reasons: MAX_REASONS,
   text_max_length: TEXT_MAX_LENGTH,
 } = JUDGE_CASE_SETTINGS;
@@ -96,12 +97,18 @@ const planEvent = ({
     ...(member.ki_id === undefined ? {} : { ki_id: member.ki_id }),
     query: member.evidence_esql,
   }));
-  const { members: _members, ...eventFields } = event;
+  const { members: _members, symptom_hypothesis: hypothesis, ...eventFields } = event;
+  const unreadTitles = others
+    .filter((member) => !kept.includes(member))
+    .slice(0, UNREAD_MEMBER_TITLES_PER_EVENT)
+    .map(({ title }) => cutFreeText(title));
   return {
     summary: {
       ...eventFields,
       title: cutFreeText(event.title),
       summary: cutFreeText(event.summary),
+      ...(hypothesis === undefined ? {} : { symptom_hypothesis: cutFreeText(hypothesis) }),
+      ...(unreadTitles.length === 0 ? {} : { unread_member_titles: unreadTitles }),
       members: kept.map(({ evidence_esql: _query, ki_id: _kiId, ...member }, index) => ({
         ...member,
         title: cutFreeText(member.title),

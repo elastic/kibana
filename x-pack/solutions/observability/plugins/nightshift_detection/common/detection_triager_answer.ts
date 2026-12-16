@@ -6,11 +6,20 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import {
+  ASSESSMENT_NOTE_ROLE_RULE,
+  NO_RAW_SENSITIVE_VALUES_RULE,
+  SUMMARY_ROLE_RULE,
+  SYMPTOM_HYPOTHESIS_ROLE_RULE,
+} from '@kbn/significant-events-schema';
 
 /** The most each bounded part of the triager's answer may hold; the schema rejects more. */
 export const TRIAGER_ANSWER_LIMITS = {
   title_max_length: 80,
   text_max_length: 1_000,
+  /** The narrative fields follow Discovery's contracts, whose summary runs to three short paragraphs. */
+  narrative_max_length: 2_000,
+  summary_max_length: 4_000,
   max_verdicts: 50,
   max_affected: 20,
   max_gaps: 20,
@@ -53,11 +62,31 @@ const evidenceIdsSchema = lazySchema(() =>
 
 const textSchema = lazySchema(() => z.string().max(TRIAGER_ANSWER_LIMITS.text_max_length));
 
+const narrativeSchema = lazySchema(() =>
+  z.string().max(TRIAGER_ANSWER_LIMITS.narrative_max_length)
+);
+
+/** How a verdict note reads, after Discovery's signal description contract, so both agents are graded alike. */
+const VERDICT_NOTE_RULE = `The observed row signature and its measured size and reach, as observations only: the outcome the rows report, the level or status the lines carry, the reporting service and the component the lines are about (named separately when they differ), how many rows were read and their time span. Infer no cause or impact, do not repeat the verdict label, and do not describe how the rows were obtained. A figure that was not measured is said in a few words. For \`inconclusive\`, why the rows could not settle it (empty, error or ambiguous).`;
+
+/**
+ * The narrative field contracts, appended once to the triager's instructions. They are Discovery's
+ * own (its write tool carries the same text), so the evals grade both agents against one contract.
+ */
+export const TRIAGER_FIELD_CONTRACTS = [
+  '## Field contracts',
+  `### summary\n\n${SUMMARY_ROLE_RULE}`,
+  `### symptom_hypothesis\n\n${SYMPTOM_HYPOTHESIS_ROLE_RULE}`,
+  `### assessment_note\n\n${ASSESSMENT_NOTE_ROLE_RULE}`,
+  `### verdict notes\n\n${VERDICT_NOTE_RULE}`,
+  `### Every text field\n\n${NO_RAW_SENSITIVE_VALUES_RULE}`,
+].join('\n\n');
+
 const triagerVerdictSchema = lazySchema(() =>
   z.object({
     evidence_id: evidenceIdSchema,
     verdict: z.enum(TRIAGER_VERDICTS),
-    note: textSchema,
+    note: textSchema.describe('Follows the verdict note contract in the instructions.'),
     /** The rows the verdict rests on. A `refutes` must cite at least one. */
     row_refs: rowRefsSchema.optional(),
   })
@@ -109,9 +138,17 @@ export const triagerAnswerSchema = lazySchema(() =>
     /** The rows behind a severity below the floor or `critical`, as `read_evidence` returned them. */
     severity_row_refs: rowRefsSchema.optional(),
     title: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.title_max_length),
-    summary: textSchema,
-    symptom_hypothesis: textSchema.optional(),
-    assessment_note: textSchema.optional(),
+    // The contracts live once in the instructions (FIELD_CONTRACTS), not here: the schema is sent on every turn.
+    summary: z
+      .string()
+      .max(TRIAGER_ANSWER_LIMITS.summary_max_length)
+      .describe('Follows the summary contract in the instructions.'),
+    symptom_hypothesis: narrativeSchema
+      .describe('Follows the symptom_hypothesis contract in the instructions.')
+      .optional(),
+    assessment_note: narrativeSchema
+      .describe('Follows the assessment_note contract in the instructions.')
+      .optional(),
     confidence: z.number().min(0).max(1).optional(),
     impact: triagerImpactSchema.optional(),
   })

@@ -27,8 +27,11 @@ import {
 } from '.';
 import { validateAnswer } from './validate_answer';
 
-/** How long one case may run before it is `failed`. A starting point, not measured. */
-export const DETECTION_TRIAGER_TIMEOUT_MS = 60_000;
+/**
+ * How long one case may run before it is `failed`. Join cases late in a cascade took over 60 seconds
+ * in the bank-of-anthos replay, so 60 seconds split incidents; 120 seconds leaves room above that.
+ */
+export const DETECTION_TRIAGER_TIMEOUT_MS = 120_000;
 
 /**
  * What one run of the triager on one case ends in. There is no re-prompt and never a guess:
