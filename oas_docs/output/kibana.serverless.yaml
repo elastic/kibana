@@ -51222,6 +51222,9 @@ paths:
                     missing_optional_features: []
                     missing_requirements: []
                     package_verification_key_id: D88DB4CC
+                    setup:
+                      non_fatal_errors: []
+                      status: completed
               schema:
                 additionalProperties: false
                 description: A summary of the agent setup status. `isReady` indicates whether the setup is ready. If the setup is not ready, `missing_requirements` lists which requirements are missing.
@@ -51259,6 +51262,34 @@ paths:
                     type: array
                   package_verification_key_id:
                     type: string
+                  setup:
+                    additionalProperties: false
+                    description: The result of the last Fleet setup run that finished on the Kibana instance that served the request. `in_progress` means no run has finished yet. `non_fatal_errors` lists the non-blocking issues that run encountered.
+                    type: object
+                    properties:
+                      non_fatal_errors:
+                        items:
+                          additionalProperties: false
+                          type: object
+                          properties:
+                            message:
+                              type: string
+                            name:
+                              type: string
+                          required:
+                            - name
+                            - message
+                        maxItems: 10000
+                        type: array
+                      status:
+                        enum:
+                          - in_progress
+                          - completed
+                          - failed
+                        type: string
+                    required:
+                      - status
+                      - non_fatal_errors
                 required:
                   - isReady
                   - missing_requirements
