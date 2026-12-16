@@ -6,38 +6,43 @@
  */
 
 import { isBoom } from '@hapi/boom';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { SavedObjectError } from '@kbn/core-saved-objects-common';
+import type { Logger } from '@kbn/logging';
 
 import { FleetErrorWithStatusCode, isESClientError } from '../errors';
 
-function getRequestStatusCode(error: Error): number | undefined {
-  const esStatusCode = isESClientError(error) ? error.meta.statusCode : undefined;
-  const boomStatusCode = isBoom(error) ? error.output.statusCode : undefined;
+export function createPolicyLookupItemError(
+  kind: 'agent' | 'package',
+  id: string,
+  error: SavedObjectError,
+  logger: Logger
+): FleetErrorWithStatusCode<SavedObjectError> {
+  const { statusCode } = error;
+  logger.error(`Failed to retrieve ${kind} policy [${id}]: ${statusCode} ${error.message}`);
+  const responseStatusCode =
+    Number.isInteger(statusCode) && statusCode >= 400 && statusCode < 600 && statusCode !== 401
+      ? statusCode
+      : 500;
 
-  // Saved Objects distinguishes a missing object from Elasticsearch/index unavailability.
-  return esStatusCode === 404 ? (boomStatusCode ?? esStatusCode) : (esStatusCode ?? boomStatusCode);
+  return new FleetErrorWithStatusCode(error.message, responseStatusCode, error);
 }
 
-export function rethrowPolicyLookupError(
-  kind: 'agent' | 'package'
-): (error: Error | SavedObjectError) => never {
-  return (error) => {
-    if (error instanceof Error && SavedObjectsErrorHelpers.isNotFoundError(error)) {
-      throw error;
-    }
+export function preservePolicyLookupError(
+  kind: 'agent' | 'package',
+  id: string,
+  error: Error,
+  logger: Logger
+): Error {
+  const statusCode = isESClientError(error)
+    ? error.meta.statusCode
+    : isBoom(error)
+      ? error.output.statusCode
+      : undefined;
 
-    const statusCode = error instanceof Error ? getRequestStatusCode(error) : error.statusCode;
-    // A backend authentication failure must not trigger a Kibana client logout.
-    const responseStatusCode =
-      typeof statusCode === 'number' &&
-      Number.isInteger(statusCode) &&
-      statusCode >= 400 &&
-      statusCode < 600 &&
-      statusCode !== 401
-        ? statusCode
-        : 500;
-
-    throw new FleetErrorWithStatusCode(`Failed to retrieve ${kind} policy`, responseStatusCode);
-  };
+  // A backend authentication failure must not trigger a Kibana client logout.
+  if (statusCode === 401) {
+    logger.error(`Failed to retrieve ${kind} policy [${id}]: ${error.message}`);
+    return new FleetErrorWithStatusCode(`Failed to retrieve ${kind} policy`, 500, error);
+  }
+  return error;
 }

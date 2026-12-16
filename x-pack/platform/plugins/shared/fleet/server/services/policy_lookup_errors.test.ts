@@ -12,6 +12,8 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import {
   AgentPolicyNotFoundError,
   defaultFleetErrorHandler,
+  FleetErrorWithStatusCode,
+  FleetNotFoundError,
   PackagePolicyNotFoundError,
 } from '../errors';
 import { createAppContextStartContractMock, createSavedObjectClientMock } from '../mocks';
@@ -52,12 +54,12 @@ const decorateErrors = [
   [503, SavedObjectsErrorHelpers.decorateEsUnavailableError],
 ] as const;
 
-async function expectErrorResponse(lookup: Promise<unknown>, statusCode: number, kind: string) {
+async function expectErrorResponse(lookup: Promise<unknown>, statusCode: number, message: string) {
   const response = httpServerMock.createResponseFactory();
   await lookup.catch(async (error) => defaultFleetErrorHandler({ error, response }));
   expect(response.customError).toHaveBeenCalledWith({
     statusCode,
-    body: { message: `Failed to retrieve ${kind} policy` },
+    body: { message },
   });
 }
 
@@ -91,24 +93,33 @@ describe.each(policies)(
         lookupType === 'single' ? get(client) : bulkGet(client, true);
 
       it.each([429, 500, 503])(
-        'maps per-item HTTP %i without exposing details',
+        'preserves per-item HTTP %i and the upstream message',
         async (statusCode) => {
           mockItemError(soClient, statusCode);
 
-          await expectErrorResponse(lookup(soClient), statusCode, kind);
+          await expectErrorResponse(lookup(soClient), statusCode, internalMessage);
         }
       );
+
+      it('does not turn a backend item failure into a Kibana login challenge', async () => {
+        mockItemError(soClient, 401);
+
+        await expectErrorResponse(lookup(soClient), 500, internalMessage);
+      });
 
       it.each(decorateErrors)(
-        'maps a Saved Objects rejection to HTTP %i without exposing details',
+        'preserves a Saved Objects rejection with HTTP %i and its stack',
         async (statusCode, decorate) => {
-          soClient.bulkGet.mockRejectedValue(decorate(new Error(internalMessage)));
+          const error = decorate(new Error(internalMessage));
+          soClient.bulkGet.mockRejectedValue(error);
 
-          await expectErrorResponse(lookup(soClient), statusCode, kind);
+          await expect(lookup(soClient)).rejects.toBe(error);
+          expect(error.stack).toContain('ORIGINAL STACK TRACE');
+          await expectErrorResponse(lookup(soClient), statusCode, error.output.payload.message);
         }
       );
 
-      it('preserves the status of a rejected Elasticsearch response without exposing details', async () => {
+      it('preserves the status and identity of a rejected Elasticsearch response', async () => {
         const error = new errors.ResponseError({
           statusCode: 502,
           body: {
@@ -118,8 +129,31 @@ describe.each(policies)(
         } as ConstructorParameters<typeof errors.ResponseError>[0]);
         soClient.bulkGet.mockRejectedValue(SavedObjectsErrorHelpers.decorateGeneralError(error));
 
-        await expectErrorResponse(lookup(soClient), 502, kind);
+        await expect(lookup(soClient)).rejects.toBe(error);
+        await expectErrorResponse(lookup(soClient), 502, error.message);
       });
+    });
+
+    it('logs the backend detail and preserves it as metadata for a failed item', async () => {
+      const { error: logError } = appContextService.getLogger();
+      mockItemError(soClient, 503);
+
+      await expect(get(soClient)).rejects.toMatchObject({
+        statusCode: 503,
+        meta: { message: internalMessage },
+      });
+      expect(logError).toHaveBeenCalledWith(
+        expect.stringContaining(`[${policyId}]: 503 ${internalMessage}`)
+      );
+    });
+
+    it('avoids returning backend HTTP 401 to the single-lookup client', async () => {
+      const error = new errors.ResponseError({
+        statusCode: 401,
+      } as ConstructorParameters<typeof errors.ResponseError>[0]);
+      soClient.bulkGet.mockRejectedValue(error);
+
+      await expectErrorResponse(get(soClient), 500, `Failed to retrieve ${kind} policy`);
     });
 
     it('keeps the Saved Objects not-found error for single lookups', async () => {
@@ -159,12 +193,47 @@ describe('policy lookup enrichment errors', () => {
         },
       ],
     });
-    soClient.find.mockRejectedValue(
-      SavedObjectsErrorHelpers.decorateEsUnavailableError(new Error(internalMessage))
+    const error = SavedObjectsErrorHelpers.decorateEsUnavailableError(new Error(internalMessage));
+    soClient.find.mockRejectedValue(error);
+    await expectErrorResponse(
+      agentPolicyService.get(soClient, policyId),
+      503,
+      error.output.payload.message
     );
-
-    await expectErrorResponse(agentPolicyService.get(soClient, policyId), 503, 'agent');
   });
+
+  it.each([
+    [409, new FleetErrorWithStatusCode('nested policy conflict', 409)],
+    [404, new FleetNotFoundError('nested policy not found')],
+  ] as const)(
+    'preserves nested Fleet HTTP %i and the original error',
+    async (statusCode, error) => {
+      const soClient = createSavedObjectClientMock();
+      soClient.bulkGet.mockResolvedValue({
+        saved_objects: [
+          {
+            id: policyId,
+            type: LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+            attributes: { name: 'Agent policy' },
+            references: [],
+          },
+        ],
+      });
+      const nestedLookup = jest
+        .spyOn(packagePolicyService, 'findAllForAgentPolicy')
+        .mockRejectedValue(error);
+      try {
+        await expect(agentPolicyService.get(soClient, policyId)).rejects.toBe(error);
+        await expectErrorResponse(
+          agentPolicyService.get(soClient, policyId),
+          statusCode,
+          error.message
+        );
+      } finally {
+        nestedLookup.mockRestore();
+      }
+    }
+  );
 
   it('preserves HTTP 429 while loading the installation for a package policy', async () => {
     const soClient = createSavedObjectClientMock();
@@ -178,10 +247,15 @@ describe('policy lookup enrichment errors', () => {
         },
       ],
     });
-    soClient.get.mockRejectedValue(
-      SavedObjectsErrorHelpers.decorateTooManyRequestsError(new Error(internalMessage))
-    );
+    const error = SavedObjectsErrorHelpers.decorateTooManyRequestsError(new Error(internalMessage));
+    soClient.get.mockRejectedValue(error);
 
-    await expectErrorResponse(packagePolicyService.get(soClient, policyId), 429, 'package');
+    await expect(packagePolicyService.get(soClient, policyId)).rejects.toBe(error);
+    expect(error.stack).toContain('Failed to get package [test-package]');
+    await expectErrorResponse(
+      packagePolicyService.get(soClient, policyId),
+      429,
+      error.output.payload.message
+    );
   });
 });

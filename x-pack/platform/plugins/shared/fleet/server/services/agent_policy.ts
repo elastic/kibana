@@ -116,7 +116,6 @@ import {
   PackagePolicyRestrictionRelatedError,
   AgentlessPolicyExistsRequestError,
   OutputNotFoundError,
-  FleetNotFoundError,
 } from '../errors';
 
 import type { FullAgentConfigMap } from '../../common/types/models/agent_cm';
@@ -147,7 +146,7 @@ import type { CloudConnectorSOAttributes } from '../types/so_attributes';
 import { appContextService } from '.';
 
 import { mapAgentPolicySavedObjectToAgentPolicy } from './agent_policies/utils';
-import { rethrowPolicyLookupError } from './policy_lookup_error';
+import { createPolicyLookupItemError, preservePolicyLookupError } from './policy_lookup_error';
 
 import {
   elasticAgentManagedManifest,
@@ -224,8 +223,6 @@ export async function getAgentPolicySavedObjectType() {
 // background Task Manager task instead of blocking the request thread with the bulk Saved Objects updates.
 // used to log the warning about the limit of agent policies with an inactivity timeout only once
 let inactivityTimeoutsLimitWarningLogged = false;
-
-const rethrowAgentPolicyLookupError = rethrowPolicyLookupError('agent');
 
 class AgentPolicyService {
   protected getLogger(...childContextPaths: string[]): Logger {
@@ -824,14 +821,14 @@ class AgentPolicyService {
       withPackagePolicies,
     }).catch(async (err) => {
       // Emulate prior implementation that threw a Saved Objects error so that backwards compatibility is maintained
-      if (err instanceof FleetNotFoundError) {
+      if (err instanceof AgentPolicyNotFoundError) {
         throw SavedObjectsErrorHelpers.createGenericNotFoundError(
-          await getAgentPolicySavedObjectType().catch(rethrowAgentPolicyLookupError),
+          await getAgentPolicySavedObjectType(),
           id
         );
       }
 
-      throw err;
+      throw preservePolicyLookupError('agent', id, err, logger);
     });
 
     return agentPolicy;
@@ -869,10 +866,8 @@ class AgentPolicyService {
         )}]`
     );
 
-    const savedObjectType = await getAgentPolicySavedObjectType().catch(
-      rethrowAgentPolicyLookupError
-    );
-    const isSpacesEnabled = await isSpaceAwarenessEnabled().catch(rethrowAgentPolicyLookupError);
+    const savedObjectType = await getAgentPolicySavedObjectType();
+    const isSpacesEnabled = await isSpaceAwarenessEnabled();
 
     const objects = ids.map((id) => {
       if (typeof id === 'string') {
@@ -899,7 +894,7 @@ class AgentPolicyService {
 
     const bulkGetResponse = await soClient
       .bulkGet<AgentPolicySOAttributes>(objects)
-      .catch(rethrowAgentPolicyLookupError);
+      .catch(catchAndSetErrorStackTrace.withMessage(`Failed to get agent policy by IDs`));
 
     const agentPolicies = await pMap(
       bulkGetResponse.saved_objects,
@@ -917,10 +912,12 @@ class AgentPolicyService {
               agentPolicySO.error
             );
           } else {
-            logger.debug(
-              `Error encountered while bulkGet agent policy [${agentPolicySO.id}]: ${agentPolicySO.error.message}`
+            throw createPolicyLookupItemError(
+              'agent',
+              agentPolicySO.id,
+              agentPolicySO.error,
+              logger
             );
-            return rethrowAgentPolicyLookupError(agentPolicySO.error);
           }
         }
 
@@ -934,9 +931,11 @@ class AgentPolicyService {
           // https://github.com/elastic/kibana/issues/307864
           const { namespaces: spaceIds } = objects[index];
           agentPolicy.package_policies =
-            (await packagePolicyService
-              .findAllForAgentPolicy(soClient, agentPolicySO.id, spaceIds ? { spaceIds } : {})
-              .catch(rethrowAgentPolicyLookupError)) || [];
+            (await packagePolicyService.findAllForAgentPolicy(
+              soClient,
+              agentPolicySO.id,
+              spaceIds ? { spaceIds } : {}
+            )) || [];
         }
 
         return agentPolicy;
