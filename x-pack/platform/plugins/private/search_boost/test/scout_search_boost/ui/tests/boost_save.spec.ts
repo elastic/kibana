@@ -6,6 +6,7 @@
  */
 
 import { expect } from '@kbn/scout/ui';
+import { isBoostFixed } from '../../../../common/profile_validation';
 import { deleteBoostItems, getBoostItem, getBoostTestData } from '../../common/boost_test_data';
 import type { ValidBoosts } from '../../common/elasticsearch';
 import { getEsBoostLimits, getValidBoosts } from '../../common/elasticsearch';
@@ -32,17 +33,19 @@ const profileSavedToast = (name: string) => `Saved boost profile "${name}"`;
 
 test.describe('Search boost create and edit', { tag: ['@local-serverless-vectordb'] }, () => {
   let indicesBoosts: ValidBoosts;
+  let isIndicesBoostFixed: boolean;
 
-  const getIndicesProfileForm = (name: string) => ({
-    name,
-    minBoost: indicesBoosts.minBoost,
-    maxBoost: indicesBoosts.maxBoost,
-  });
+  // A fixed boost opens read-only on its value, so the test leaves it.
+  const getIndicesProfileForm = (name: string) =>
+    isIndicesBoostFixed
+      ? { name }
+      : { name, minBoost: indicesBoosts.minBoost, maxBoost: indicesBoosts.maxBoost };
 
   test.beforeAll(async ({ esClient }) => {
     await testData.setUp(esClient);
     const limits = await getEsBoostLimits(esClient);
     indicesBoosts = getValidBoosts(limits.indices);
+    isIndicesBoostFixed = isBoostFixed(limits.indices);
   });
 
   test.beforeEach(async ({ browserAuth }) => {

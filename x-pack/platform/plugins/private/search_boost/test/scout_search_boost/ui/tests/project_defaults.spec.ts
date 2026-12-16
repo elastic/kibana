@@ -7,10 +7,10 @@
 
 import type { EsClient } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
-import { isDefaultRule } from '../../../../common/rules';
 import type { BoostProfile, BoostProfileType, BoostRule } from '../../../../common/types';
 import { getLabeledProfileMessage } from '../../../../public/translations';
 import { deleteBoostItems, getBoostTestData } from '../../common/boost_test_data';
+import { getDefaultRule } from '../../common/elasticsearch';
 import { SEARCH_BOOST_MANAGE_ROLE, SEARCH_BOOST_READ_ROLE } from '../../common/roles';
 import { test } from '../fixtures';
 
@@ -37,24 +37,11 @@ type ExplainBoostResponse = Record<string, { matches: Array<{ name: string }> }>
 const getDefaultRules = async (
   esClient: EsClient
 ): Promise<Record<BoostProfileType, BoostRule>> => {
-  // Both responses key each profile or rule by its name.
-  const [profiles, rules] = await Promise.all([
-    esClient.transport.request<Record<string, Pick<BoostProfile, 'type'>>>({
-      method: 'GET',
-      path: '/_boost/profile',
-    }),
-    esClient.transport.request<Record<string, BoostRule>>({ method: 'GET', path: '/_boost/rule' }),
+  const [indices, dataStreams] = await Promise.all([
+    getDefaultRule(esClient, 'indices'),
+    getDefaultRule(esClient, 'data_streams'),
   ]);
-  const getDefaultRule = (type: BoostProfileType) => {
-    const defaultRule = Object.values(rules).find(
-      (rule) => isDefaultRule(rule) && profiles[rule.boost_profile]?.type === type
-    );
-    if (!defaultRule) {
-      throw new Error(`Elasticsearch returned no default rule for ${type}`);
-    }
-    return defaultRule;
-  };
-  return { indices: getDefaultRule('indices'), data_streams: getDefaultRule('data_streams') };
+  return { indices, data_streams: dataStreams };
 };
 
 /**

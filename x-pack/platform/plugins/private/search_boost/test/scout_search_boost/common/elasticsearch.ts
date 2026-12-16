@@ -8,7 +8,10 @@
 import { errors } from '@elastic/elasticsearch';
 import type { EsClient } from '@kbn/scout';
 import type { BoostLimits } from '../../../common/profile_validation';
-import { getHighestAcceptableMaxBoost } from '../../../common/profile_validation';
+import {
+  getBoostInputBounds,
+  getHighestAcceptableMaxBoost,
+} from '../../../common/profile_validation';
 import { isDefaultRule } from '../../../common/rules';
 import type {
   BoostLimitsByType,
@@ -31,11 +34,15 @@ export interface ValidBoosts {
 
 /** Boosts the limits accept. */
 export const getValidBoosts = (limits: BoostLimits): ValidBoosts => {
-  const round = (boost: number, toWhole: (value: number) => number) =>
-    limits.integersOnly ? toWhole(boost) : boost;
+  const integersOnly = limits.integersOnly ?? false;
   // At least 1 when the limits allow it, since a max boost must be above 0 and within the ratio.
-  const minBoost = round(Math.min(Math.max(limits.minBoost, 1), limits.maxBoost), Math.ceil);
-  const maxBoost = round(getHighestAcceptableMaxBoost(minBoost, limits), Math.floor);
+  const lowest = Math.min(Math.max(limits.minBoost, 1), limits.maxBoost);
+  const { min: minBoost } = getBoostInputBounds(integersOnly, lowest, limits.maxBoost);
+  const { max: maxBoost } = getBoostInputBounds(
+    integersOnly,
+    minBoost,
+    getHighestAcceptableMaxBoost(minBoost, limits)
+  );
   return { minBoost, maxBoost, otherMaxBoost: minBoost };
 };
 
@@ -46,14 +53,15 @@ export const getValidBoosts = (limits: BoostLimits): ValidBoosts => {
 export const getEsRejectionReason = async (
   esClient: EsClient,
   request: { method: 'PUT' | 'POST'; path: string; body: object }
-): Promise<string | undefined> => {
+): Promise<string> => {
   try {
     await esClient.transport.request(request);
   } catch (error) {
     if (!(error instanceof errors.ResponseError)) {
       throw error;
     }
-    return error.body?.error?.reason;
+    const { error: esError } = error.body ?? {};
+    return esError?.reason || esError?.caused_by?.reason || error.message;
   }
   throw new Error(`Elasticsearch accepted ${request.method} ${request.path}`);
 };
