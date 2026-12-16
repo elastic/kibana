@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import type { ServiceGroupingSource } from '@kbn/apm-types';
-import { ATTRIBUTE_MARGIN, AUTOMATIC_PREFERENCE_ORDER } from './constants';
+import type { AttributeGroupingSource, ServiceGroupingSource } from '@kbn/apm-types';
+import { ATTRIBUTE_MARGIN, ATTRIBUTE_TIE_RANK } from './constants';
 
 /** What choosing the automatic strategy needs to know of each one. */
 interface ScoredStrategy {
@@ -14,6 +14,9 @@ interface ScoredStrategy {
   passes: boolean;
   score: number;
 }
+
+const isAttributeSource = (source: ServiceGroupingSource): source is AttributeGroupingSource =>
+  source in ATTRIBUTE_TIE_RANK;
 
 /**
  * The strategy the map shows automatically. Not simply the best score: the groups people made or
@@ -24,9 +27,8 @@ interface ScoredStrategy {
  *   `ATTRIBUTE_MARGIN`. When grouping by calls fails, any attribute that passes qualifies.
  * - Otherwise grouping by calls, even when it fails: it's always there, and shows the calls.
  *
- * Attributes with exactly the same score go by `AUTOMATIC_PREFERENCE_ORDER`, not by the order
- * `strategies` lists them in. Throws when grouping by calls is missing, since it should always be
- * included.
+ * Attributes with exactly the same score go by `ATTRIBUTE_TIE_RANK`, not by the order `strategies`
+ * lists them in. Throws when grouping by calls is missing, since it should always be included.
  */
 export function chooseAutomaticGroupingStrategy({
   strategies,
@@ -45,14 +47,11 @@ export function chooseAutomaticGroupingStrategy({
 
   const minScore = calls.passes ? calls.score - ATTRIBUTE_MARGIN : -Infinity;
   const [best] = strategies
-    .filter(
-      ({ source, passes, score }) =>
-        source !== 'savedGroups' && source !== 'calls' && passes && score >= minScore
+    .flatMap(({ source, passes, score }) =>
+      isAttributeSource(source) && passes && score >= minScore ? [{ source, score }] : []
     )
     .sort(
-      (a, b) =>
-        b.score - a.score ||
-        AUTOMATIC_PREFERENCE_ORDER.indexOf(a.source) - AUTOMATIC_PREFERENCE_ORDER.indexOf(b.source)
+      (a, b) => b.score - a.score || ATTRIBUTE_TIE_RANK[a.source] - ATTRIBUTE_TIE_RANK[b.source]
     );
   return best?.source ?? 'calls';
 }

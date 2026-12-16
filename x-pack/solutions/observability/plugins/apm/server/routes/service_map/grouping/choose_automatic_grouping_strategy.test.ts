@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import type { ServiceGroupingSource } from '@kbn/apm-types';
+import type { AttributeGroupingSource, ServiceGroupingSource } from '@kbn/apm-types';
 import { chooseAutomaticGroupingStrategy } from './choose_automatic_grouping_strategy';
-import { ATTRIBUTE_MARGIN, AUTOMATIC_PREFERENCE_ORDER } from './constants';
+import { ATTRIBUTE_MARGIN, ATTRIBUTE_TIE_RANK } from './constants';
 
 const strategy = (source: ServiceGroupingSource, passes: boolean, score: number) => ({
   source,
@@ -103,8 +103,9 @@ describe('chooseAutomaticGroupingStrategy', () => {
   });
 
   it('breaks an exact tie between attributes by preference, not by the order listed', () => {
-    const attributes = AUTOMATIC_PREFERENCE_ORDER.filter(
-      (source) => source !== 'savedGroups' && source !== 'calls'
+    // every attribute, by rank
+    const attributes = (Object.keys(ATTRIBUTE_TIE_RANK) as AttributeGroupingSource[]).sort(
+      (a, b) => ATTRIBUTE_TIE_RANK[a] - ATTRIBUTE_TIE_RANK[b]
     );
 
     // each attribute in turn tied with the ones after it, listed least preferred first
