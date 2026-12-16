@@ -60,12 +60,6 @@ export type DetectionTriagerRunner = (params: {
   signal?: AbortSignal;
 }) => Promise<TriagerOutcome>;
 
-/** A runner that answers every case `failed`, until the real one is wired. */
-export const stubDetectionTriagerRunner: DetectionTriagerRunner = async () => ({
-  status: 'failed',
-  reason: 'stub runner: the detection triager is not wired',
-});
-
 export interface DetectionTriagerRunnerDeps {
   execution: AgentBuilderPluginStart['execution'];
   request: KibanaRequest;
