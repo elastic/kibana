@@ -254,6 +254,7 @@ export const ConnectorIconsMap: Map<
     '.outlook',
     lazy(() => import(/* webpackChunkName: "connectorIconOutlook" */ './specs/outlook/icon')),
   ],
+  ['.google_cloud', lazy(() => import('./specs/google_cloud_storage/icon'))],
   [
     '.google_cloud_storage',
     lazy(

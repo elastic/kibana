@@ -24,6 +24,11 @@
     "apiType": "self_hosted",
     "reason": "Talks to self-hosted (on-premises) Active Directory domain controllers over the LDAP protocol (RFC 4511) through the ldapts client, not an HTTP API. Microsoft publishes no public OpenAPI or Swagger description to record against: the LDAP surface is documented only in prose (MS-ADTS)."
   },
+  ".google_cloud": {
+    "category": "permanent",
+    "apiType": "generic",
+    "reason": "The workflow selects a Google Cloud service and resource path per request. No single vendor specification covers the supported APIs."
+  },
   ".aws": {
     "category": "permanent",
     "apiType": "generic",

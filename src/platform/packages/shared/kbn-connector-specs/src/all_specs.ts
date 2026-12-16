@@ -48,6 +48,7 @@ export * from './specs/amazon_s3/amazon_s3';
 export * from './specs/amazon_dynamodb/amazon_dynamodb';
 export * from './specs/hubspot/hubspot';
 export * from './specs/inbound_webhook/inbound_webhook';
+export * from './specs/google_cloud/google_cloud';
 export * from './specs/google_cloud_storage/google_cloud_storage';
 export * from './specs/sharepoint_server/sharepoint_server';
 export * from './specs/mattermost/mattermost';

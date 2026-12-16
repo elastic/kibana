@@ -132,6 +132,7 @@ toc:
           - file: connectors-kibana/gmail-action-type.md
           - file: connectors-kibana/google-calendar-action-type.md
           - file: connectors-kibana/google-cloud-monitoring-action-type.md
+          - file: connectors-kibana/google-cloud-action-type.md
           - file: connectors-kibana/google-cloud-storage-action-type.md
           - file: connectors-kibana/google-docs-action-type.md
           - file: connectors-kibana/google-drive-action-type.md
