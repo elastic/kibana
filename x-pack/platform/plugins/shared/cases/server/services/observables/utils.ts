@@ -270,7 +270,7 @@ export const compareSortValues = (
 };
 
 /** Matches the observables that reference any of the cases. */
-export const caseReferencesQuery = (caseIds: string[]): estypes.QueryDslQueryContainer => ({
+const caseReferencesQuery = (caseIds: string[]): estypes.QueryDslQueryContainer => ({
   nested: {
     path: 'references',
     query: {
@@ -333,10 +333,6 @@ export const buildCaseIdsAggregations = (
   },
 });
 
-/** The key of an observable, which no other type key and value pair shares. */
-export const observableKey = ({ typeKey, value }: ObservableKey): string =>
-  JSON.stringify([typeKey, value]);
-
 /** The values of the keys grouped by type key, without repeats. */
 export const groupValuesByTypeKey = (keys: ObservableKey[]): Map<string, string[]> => {
   const valuesByTypeKey = new Map<string, Set<string>>();
@@ -348,7 +344,7 @@ export const groupValuesByTypeKey = (keys: ObservableKey[]): Map<string, string[
 };
 
 /** The fields an observable's type key and value are stored in, as Elasticsearch sees them. */
-export interface ObservableKeyFields {
+interface ObservableKeyFields {
   typeKey: string;
   value: string;
 }
@@ -359,7 +355,7 @@ export const OBSERVABLE_KEY_FIELDS: Readonly<ObservableKeyFields> = {
 };
 
 /** The case's nested `observables` field. */
-export const CASE_FIELD_OBSERVABLES = `${CASE_SAVED_OBJECT}.observables`;
+const CASE_FIELD_OBSERVABLES = `${CASE_SAVED_OBJECT}.observables`;
 
 export const CASE_FIELD_KEY_FIELDS: Readonly<ObservableKeyFields> = {
   typeKey: `${CASE_FIELD_OBSERVABLES}.typeKey`,

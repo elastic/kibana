@@ -56,9 +56,9 @@ export interface GetObservablesPreviewsOptions {
 }
 
 export interface ObservablesPreview {
-  /** How many `cases-observables` objects the case holds. */
+  /** How many of the case's `cases-observables` objects matched: all of them for a preview. */
   count: number;
-  /** The case's oldest objects, oldest first. */
+  /** The oldest of them, oldest first. */
   oldest: Observable[];
 }
 
@@ -91,21 +91,8 @@ export interface FindCasesByKeysArgs {
   size: number;
 }
 
-export interface CaseHoldingKeys {
-  caseId: string;
-  /** How many objects of the case hold any of the keys. */
-  sharedCount: number;
-}
-
 export interface CasesHoldingKeys {
-  cases: CaseHoldingKeys[];
+  caseIds: string[];
   /** More cases hold the keys than were kept. */
   capped: boolean;
-}
-
-export interface ObservableMatches {
-  /** How many objects of the case hold any of the keys. */
-  total: number;
-  /** The oldest of them, oldest first. */
-  observables: Observable[];
 }

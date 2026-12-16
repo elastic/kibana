@@ -24,7 +24,6 @@ import type {
   FindObservablesPageArgs,
   GetObservablesPreviewsOptions,
   ObservableKey,
-  ObservableMatches,
   ObservableServiceContext,
   ObservableSortField,
   ObservableSortValues,
@@ -366,9 +365,9 @@ export class ObservableGetter {
   }
 
   /**
-   * The cases other than the excluded case holding any of the keys as objects, with how many of
-   * their objects hold one. Keeps up to `size` cases: those holding the most, then those whose
-   * newest match is newest, so that with one key the cut keeps the latest cases, not the lowest ids.
+   * The cases other than the excluded case holding any of the keys as objects. Keeps up to `size`
+   * cases: those holding the most, then those whose newest match is newest, so that with one key the
+   * cut keeps the latest cases, not the lowest ids.
    */
   public async findCasesByKeys({
     keys,
@@ -377,7 +376,7 @@ export class ObservableGetter {
     size,
   }: FindCasesByKeysArgs): Promise<CasesHoldingKeys> {
     if (keys.length === 0 || owners?.length === 0) {
-      return { cases: [], capped: false };
+      return { caseIds: [], capped: false };
     }
 
     return logged(
@@ -398,14 +397,11 @@ export class ObservableGetter {
           ),
         });
 
-        const caseIds = response.aggregations?.refs.cases.caseIds;
+        const buckets = response.aggregations?.refs.cases.caseIds;
 
         return {
-          cases: (caseIds?.buckets ?? []).map(({ key, doc_count: sharedCount }: CaseIdsBucket) => ({
-            caseId: key,
-            sharedCount,
-          })),
-          capped: (caseIds?.sum_other_doc_count ?? 0) > 0,
+          caseIds: (buckets?.buckets ?? []).map(({ key }: CaseIdsBucket) => key),
+          capped: (buckets?.sum_other_doc_count ?? 0) > 0,
         };
       }
     );
@@ -424,35 +420,17 @@ export class ObservableGetter {
     caseIds: string[];
     keys: ObservableKey[];
     size: number;
-  }): Promise<Map<string, ObservableMatches>> {
-    const matches = new Map<string, ObservableMatches>();
+  }): Promise<Map<string, ObservablesPreview>> {
     const uniqueCaseIds = [...new Set(caseIds)];
 
     if (uniqueCaseIds.length === 0 || keys.length === 0) {
-      return matches;
+      return new Map();
     }
 
     return logged(
       this.context.log,
       `get the observables of ${uniqueCaseIds.length} cases matching ${keys.length} observables`,
-      async () => {
-        const response = await this.search<PreviewAggregations>({
-          size: 0,
-          query: caseObservablesQuery(uniqueCaseIds, [keysQuery(keys)]),
-          aggs: buildPreviewAggregations(uniqueCaseIds, size),
-        });
-
-        for (const { key, reverse } of response.aggregations?.refs.cases.caseIds.buckets ?? []) {
-          matches.set(key, {
-            total: reverse.doc_count,
-            observables: (reverse.oldest?.hits.hits ?? []).map((hit) =>
-              this.toObservableFromRaw(hit)
-            ),
-          });
-        }
-
-        return matches;
-      }
+      () => this.searchPreviews(uniqueCaseIds, size, [keysQuery(keys)])
     );
   }
 
@@ -466,37 +444,48 @@ export class ObservableGetter {
     cases: CaseWithFieldObservables[],
     { ignoreErrors = false }: GetObservablesPreviewsOptions = {}
   ): Promise<Map<string, ObservablesPreview>> {
-    const previews = new Map<string, ObservablesPreview>();
     const uniqueCaseIds = [...new Set(cases.map(({ id }) => id))];
 
     if (uniqueCaseIds.length === 0) {
-      return previews;
+      return new Map();
     }
-
-    const previewSize = getPreviewSize(cases);
 
     const search = logged(
       this.context.log,
       `get the observables previews of ${uniqueCaseIds.length} cases`,
-      async () => {
-        const response = await this.search<PreviewAggregations>({
-          size: 0,
-          query: caseObservablesQuery(uniqueCaseIds),
-          aggs: buildPreviewAggregations(uniqueCaseIds, previewSize),
-        });
-
-        for (const { key, reverse } of response.aggregations?.refs.cases.caseIds.buckets ?? []) {
-          previews.set(key, {
-            count: reverse.doc_count,
-            oldest: (reverse.oldest?.hits.hits ?? []).map((hit) => this.toObservableFromRaw(hit)),
-          });
-        }
-
-        return previews;
-      }
+      () => this.searchPreviews(uniqueCaseIds, getPreviewSize(cases))
     );
 
     return ignoreErrors ? search.catch(() => new Map<string, ObservablesPreview>()) : search;
+  }
+
+  /**
+   * For each of the cases holding objects that match every one of `filters`, how many do and the
+   * oldest `size` of them, in one search. `size` must not exceed the index's
+   * `max_inner_result_window` (100 by default).
+   */
+  private async searchPreviews(
+    caseIds: string[],
+    size: number,
+    filters: estypes.QueryDslQueryContainer[] = []
+  ): Promise<Map<string, ObservablesPreview>> {
+    const response = await this.search<PreviewAggregations>({
+      size: 0,
+      query: caseObservablesQuery(caseIds, filters),
+      aggs: buildPreviewAggregations(caseIds, size),
+    });
+
+    return new Map(
+      (response.aggregations?.refs.cases.caseIds.buckets ?? []).map(
+        ({ key, reverse }): [string, ObservablesPreview] => [
+          key,
+          {
+            count: reverse.doc_count,
+            oldest: (reverse.oldest?.hits.hits ?? []).map((hit) => this.toObservableFromRaw(hit)),
+          },
+        ]
+      )
+    );
   }
 
   /** Searches `cases-observables` objects in the request's space. */

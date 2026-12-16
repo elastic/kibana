@@ -152,12 +152,12 @@ describe('ObservableGetter', () => {
     [
       'findCasesByKeys without keys',
       () => getter.findCasesByKeys({ keys: [], size: 10 }),
-      { cases: [], capped: false },
+      { caseIds: [], capped: false },
     ],
     [
       'findCasesByKeys without an owner',
       () => getter.findCasesByKeys({ keys: [IPV4_KEY], owners: [], size: 10 }),
-      { cases: [], capped: false },
+      { caseIds: [], capped: false },
     ],
     [
       'getMatchesForCases without cases',
@@ -763,13 +763,7 @@ describe('ObservableGetter', () => {
           excludeCaseId: CASE_ID,
           size: 2,
         })
-      ).resolves.toEqual({
-        cases: [
-          { caseId: 'case-2', sharedCount: 2 },
-          { caseId: 'case-3', sharedCount: 1 },
-        ],
-        capped: true,
-      });
+      ).resolves.toEqual({ caseIds: ['case-2', 'case-3'], capped: true });
       expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
         type: CASE_OBSERVABLE_SAVED_OBJECT,
         namespaces: [NAMESPACE],
@@ -833,7 +827,7 @@ describe('ObservableGetter', () => {
       );
 
       await expect(getter.findCasesByKeys({ keys: [IPV4_KEY], size: 10 })).resolves.toEqual({
-        cases: [{ caseId: 'case-2', sharedCount: 1 }],
+        caseIds: ['case-2'],
         capped: false,
       });
       expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith(
@@ -887,8 +881,8 @@ describe('ObservableGetter', () => {
       });
 
       expect(matches.get('case-2')).toEqual({
-        total: 3,
-        observables: [
+        count: 3,
+        oldest: [
           expect.objectContaining({ id: 'obs-1', value: '10.0.0.8' }),
           expect.objectContaining({ id: 'obs-2', value: '10.0.0.8' }),
         ],

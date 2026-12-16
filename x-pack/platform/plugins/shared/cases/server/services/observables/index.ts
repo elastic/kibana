@@ -22,10 +22,7 @@ import type { ObservableServiceContext, ObservableToCreate } from './types';
 import { logged, ObservableBulkDeleteError, throwOnErrors } from './utils';
 
 export type {
-  CaseHoldingKeys,
-  CasesHoldingKeys,
   CaseWithFieldObservables,
-  FindCasesByKeysArgs,
   FindObservablesPageArgs,
   GetObservablesPreviewsOptions,
   ObservableKey,
@@ -34,9 +31,8 @@ export type {
   ObservablesPageItem,
   ObservablesPreview,
   ObservableToCreate,
-  ObservableMatches,
 } from './types';
-export { caseFieldKeysQuery, observableKey } from './utils';
+export { caseFieldKeysQuery } from './utils';
 
 /** Objects one bulk create request to Elasticsearch writes. */
 const BULK_CREATE_CHUNK_SIZE = 1_000;

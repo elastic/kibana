@@ -14,6 +14,7 @@
  */
 
 import { omit, unset } from 'lodash';
+import { fromKueryExpression, toElasticsearchQuery } from '@kbn/es-query';
 import type { CaseAttributes, ExternalService, CaseConnector } from '../../../common/types/domain';
 import { CaseSeverity, CaseStatuses } from '../../../common/types/domain';
 import {
@@ -4470,28 +4471,54 @@ describe('CasesService', () => {
     });
   });
 
-  describe('searchCasesPage', () => {
-    const query = { term: { 'cases.owner': 'securitySolution' } };
+  describe('searchCasesByObservableKeys', () => {
+    const keys = [{ typeKey: 'observable-type-ipv4', value: '10.0.0.8' }];
+    const fieldKeysQuery = {
+      nested: {
+        path: 'cases.observables',
+        query: {
+          bool: {
+            should: [
+              {
+                bool: {
+                  filter: [
+                    { term: { 'cases.observables.typeKey': 'observable-type-ipv4' } },
+                    { terms: { 'cases.observables.value': ['10.0.0.8'] } },
+                  ],
+                },
+              },
+            ],
+            minimum_should_match: 1,
+          },
+        },
+      },
+    };
+
+    const mockSearch = (
+      hits: unknown[],
+      total: unknown = { value: hits.length, relation: 'eq' }
+    ) => {
+      const searchMock = jest.fn().mockResolvedValue({ hits: { hits, total } });
+      Object.assign(unsecuredSavedObjectsClient, { search: searchMock });
+      return searchMock;
+    };
 
     it('pages and sorts like a find, with the exact total, and keeps only case hits', async () => {
-      const searchMock = jest.fn().mockResolvedValue({
-        hits: {
-          hits: [
-            {
-              _id: `${CASE_SAVED_OBJECT}:1`,
-              _source: { cases: basicESCaseFields, references: [] },
-            },
-            { _id: 'cases-comments:2', _source: { 'cases-comments': {}, references: [] } },
-          ],
-          total: { value: 7, relation: 'eq' },
-        },
-      });
-      Object.assign(unsecuredSavedObjectsClient, { search: searchMock });
+      const searchMock = mockSearch(
+        [
+          { _id: `${CASE_SAVED_OBJECT}:1`, _source: { cases: basicESCaseFields, references: [] } },
+          { _id: 'cases-comments:2', _source: { 'cases-comments': {}, references: [] } },
+        ],
+        { value: 7, relation: 'eq' }
+      );
+      const filter = fromKueryExpression('cases.owner: securitySolution');
 
-      const { cases, total } = await service.searchCasesPage({
+      const { cases, total } = await service.searchCasesByObservableKeys({
         namespaces: ['space-1'],
-        query,
-        caseOptions: { page: 2, perPage: 5, sortField: 'created_at', sortOrder: 'desc' },
+        keys,
+        candidateCaseIds: ['case-2', 'case-3'],
+        excludeCaseId: 'source-case',
+        caseOptions: { filter, page: 2, perPage: 5, sortField: 'created_at', sortOrder: 'desc' },
       });
 
       expect(cases.map(({ id }) => id)).toEqual(['1']);
@@ -4500,13 +4527,52 @@ describe('CasesService', () => {
         expect.objectContaining({
           type: [CASE_SAVED_OBJECT],
           namespaces: ['space-1'],
-          query,
+          query: {
+            bool: {
+              filter: [toElasticsearchQuery(filter)],
+              must_not: [{ term: { _id: 'cases:source-case' } }],
+              should: [fieldKeysQuery, { terms: { _id: ['cases:case-2', 'cases:case-3'] } }],
+              minimum_should_match: 1,
+            },
+          },
           track_total_hits: true,
           from: 5,
           size: 5,
           sort: { 'cases.created_at': { order: 'desc' } },
         })
       );
+    });
+
+    it('matches only through the field without candidates, filter or excluded case', async () => {
+      const searchMock = mockSearch([]);
+
+      await service.searchCasesByObservableKeys({
+        namespaces: ['default'],
+        keys,
+        candidateCaseIds: [],
+        caseOptions: { page: 1, perPage: 10 },
+      });
+
+      expect(searchMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: { bool: { filter: [], should: [fieldKeysQuery], minimum_should_match: 1 } },
+        })
+      );
+    });
+
+    it('keeps the whole id of a case whose id holds a colon', async () => {
+      mockSearch([
+        { _id: `${CASE_SAVED_OBJECT}:a:b`, _source: { cases: basicESCaseFields, references: [] } },
+      ]);
+
+      const { cases } = await service.searchCasesByObservableKeys({
+        namespaces: ['default'],
+        keys,
+        candidateCaseIds: [],
+        caseOptions: {},
+      });
+
+      expect(cases.map(({ id }) => id)).toEqual(['a:b']);
     });
   });
 });

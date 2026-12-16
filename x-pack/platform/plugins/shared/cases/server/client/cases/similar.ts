@@ -22,16 +22,18 @@ import { mergeObservablesPreview } from '../../common/utils';
 import { convertSortField } from '../utils';
 import { Operations } from '../../authorization';
 import { getAvailableObservableTypesMap } from '../observable_types';
+import { getObservableDedupeKey } from '../../../common/observables/get_observable_dedupe_key';
 import type { ObservableKey } from '../../services/observables';
-import { observableKey } from '../../services/observables';
 import { DEFAULT_PER_PAGE } from '../../routes/api';
 import { searchCasesByObservableKeys } from './search_cases_by_observables';
+
+const toKey = ({ typeKey, value }: ObservableKey): string => getObservableDedupeKey(typeKey, value);
 
 /** The keys, once each, in first-seen order. */
 const uniqueKeys = (observables: ObservableKey[]): ObservableKey[] => {
   const unique = new Map<string, ObservableKey>();
   for (const { typeKey, value } of observables) {
-    unique.set(observableKey({ typeKey, value }), { typeKey, value });
+    unique.set(toKey({ typeKey, value }), { typeKey, value });
   }
 
   return [...unique.values()];
@@ -46,7 +48,7 @@ const toSimilarities = (
   sourceOrder: Map<string, number>,
   availableObservableTypes: Map<string, ObservableType>
 ): Similarity[] => {
-  const position = (key: ObservableKey) => sourceOrder.get(observableKey(key)) ?? sourceOrder.size;
+  const position = (key: ObservableKey) => sourceOrder.get(toKey(key)) ?? sourceOrder.size;
 
   return uniqueKeys(observables)
     .sort((a, b) => position(a) - position(b))
@@ -97,12 +99,10 @@ export const similar = async (
     ]);
 
     // NOTE: skip non-existent observable types
-    const sourceKeys = uniqueKeys([
-      ...(retrievedCase.attributes.observables ?? []),
-      ...typeKeys,
-    ]).filter(({ typeKey }) => availableObservableTypesMap.has(typeKey));
+    const sourceKeys = uniqueKeys([...retrievedCase.attributes.observables, ...typeKeys]).filter(
+      ({ typeKey }) => availableObservableTypesMap.has(typeKey)
+    );
 
-    // NOTE: a case without observables has no similar cases.
     if (sourceKeys.length === 0) {
       return {
         cases: [],
@@ -131,7 +131,7 @@ export const similar = async (
     );
 
     const caseIds = cases.map(({ id }) => id);
-    const sourceOrder = new Map(sourceKeys.map((key, index) => [observableKey(key), index]));
+    const sourceOrder = new Map(sourceKeys.map((key, index) => [toKey(key), index]));
 
     const [commentTotals, typeMatches, observablesPreviews] = await Promise.all([
       attachmentService.getter.getCaseAttatchmentStats({ caseIds }),
@@ -151,14 +151,13 @@ export const similar = async (
           events: 0,
         };
         const fieldMatches = uniqueKeys(theCase.observables).filter((observable) =>
-          sourceOrder.has(observableKey(observable))
+          sourceOrder.has(toKey(observable))
         );
         const typeMatch = typeMatches.get(theCase.id);
-        const similarities = toSimilarities(
-          [...fieldMatches, ...(typeMatch?.observables ?? [])],
-          sourceOrder,
-          availableObservableTypesMap
-        );
+        const typeMatchesRead = typeMatch?.oldest ?? [];
+        const typeMatchCount = typeMatch?.count ?? 0;
+        const matches = [...fieldMatches, ...typeMatchesRead];
+        const similarities = toSimilarities(matches, sourceOrder, availableObservableTypesMap);
 
         return {
           ...mergeObservablesPreview(theCase, observablesPreviews.get(theCase.id)),
@@ -167,9 +166,13 @@ export const similar = async (
           totalEvents: events,
           similarities: {
             observables: similarities.slice(0, MAX_OBSERVABLES_PER_CASE),
-            // A key is in one store of a case, so the two add up; only the type's count goes
-            // past the matches it returned.
-            total_observables: fieldMatches.length + (typeMatch?.total ?? 0),
+            // A key can repeat within the type or across both stores, so when every match was read
+            // the keys are counted once each. Past the matches read, the type's count is of
+            // objects, so it can count a repeated key more than once.
+            total_observables:
+              typeMatchesRead.length >= typeMatchCount
+                ? uniqueKeys(matches).length
+                : fieldMatches.length + typeMatchCount,
           },
         };
       }),

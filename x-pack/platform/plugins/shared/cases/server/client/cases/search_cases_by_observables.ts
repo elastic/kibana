@@ -5,39 +5,24 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
-import { toElasticsearchQuery } from '@kbn/es-query';
-import type { KueryNode } from '@kbn/es-query';
 import { spaceIdToNamespace } from '@kbn/spaces-plugin/server/lib/utils/namespace';
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
 import type { Case } from '../../../common/types/domain';
 import type { CasesTotalRelation } from '../../../common/types/api';
-import {
-  CASE_SAVED_OBJECT,
-  MAX_CASES_BY_OBSERVABLES_CANDIDATES,
-  OWNER_FIELD,
-} from '../../../common/constants';
+import { MAX_CASES_BY_OBSERVABLES_CANDIDATES } from '../../../common/constants';
 import type { SavedObjectFindOptionsKueryNode } from '../../common/types';
 import type { CasesClientArgs } from '../types';
-import { buildFilter, getObservableValueOwners, removeAttributesFromFilter } from '../utils';
-import { Operations } from '../../authorization';
+import { constructQueryOptions, getObservableValueOwners } from '../utils';
 import type { AuthFilterHelpers } from '../../authorization/types';
-import { combineFilterWithAuthorizationFilter } from '../../authorization/utils';
 import type { ObservableKey } from '../../services/observables';
-import { caseFieldKeysQuery } from '../../services/observables';
 
-interface CasesByObservableKeysScope {
+export interface SearchCasesByObservableKeysArgs {
   keys: ObservableKey[];
   owner: string;
   /** A case left out, such as the case the search starts from. */
   excludeCaseId?: string;
-  /** The `findCases` authorization, when the caller runs several searches with one. */
-  authorizationFilter?: AuthFilterHelpers;
-}
-
-export interface SearchCasesByObservableKeysArgs extends CasesByObservableKeysScope {
-  /** Most cases kept from `cases-observables` objects; defaults to the shared cap. */
-  candidateCap?: number;
+  /** The `findCases` authorization, checked by the caller before any search. */
+  authorizationFilter: AuthFilterHelpers;
   caseOptions: Pick<
     SavedObjectFindOptionsKueryNode,
     'sortField' | 'sortOrder' | 'page' | 'perPage'
@@ -55,34 +40,6 @@ const requestNamespaces = (spaceId: string): string[] => [
   spaceIdToNamespace(spaceId) ?? DEFAULT_NAMESPACE_STRING,
 ];
 
-/** The owner, authorization and excluded-case part of a raw query over cases. */
-const casesScopeQuery = (
-  owner: string,
-  authorizationFilter: KueryNode | undefined,
-  excludeCaseId: string | undefined
-): estypes.QueryDslQueryContainer => {
-  const casesFilter = combineFilterWithAuthorizationFilter(
-    buildFilter({ filters: owner, field: OWNER_FIELD, operator: 'or' }),
-    authorizationFilter
-  );
-
-  return {
-    bool: {
-      // A raw search reads `cases.<field>`, not the find-style `cases.attributes.<field>`.
-      filter: casesFilter ? [toElasticsearchQuery(removeAttributesFromFilter(casesFilter))] : [],
-      ...(excludeCaseId != null && {
-        must_not: [{ term: { _id: `${CASE_SAVED_OBJECT}:${excludeCaseId}` } }],
-      }),
-    },
-  };
-};
-
-const getAuthorizationFilter = async (
-  givenAuthorizationFilter: AuthFilterHelpers | undefined,
-  { authorization }: CasesClientArgs
-): Promise<AuthFilterHelpers> =>
-  givenAuthorizationFilter ?? authorization.getAuthorizationFilter(Operations.findCases);
-
 /**
  * One sorted page of the cases of an owner, in the request's space and readable by the user, that
  * hold any of the observable keys in either store.
@@ -93,14 +50,7 @@ const getAuthorizationFilter = async (
  * cap cut cases off, `totalRelation` is `gte`.
  */
 export const searchCasesByObservableKeys = async (
-  {
-    keys,
-    owner,
-    excludeCaseId,
-    candidateCap = MAX_CASES_BY_OBSERVABLES_CANDIDATES,
-    caseOptions,
-    authorizationFilter: givenAuthorizationFilter,
-  }: SearchCasesByObservableKeysArgs,
+  { keys, owner, excludeCaseId, authorizationFilter, caseOptions }: SearchCasesByObservableKeysArgs,
   clientArgs: CasesClientArgs
 ): Promise<CasesByObservableKeysPage> => {
   const {
@@ -108,34 +58,25 @@ export const searchCasesByObservableKeys = async (
     spaceId,
   } = clientArgs;
 
-  if (keys.length === 0) {
-    return { cases: [], total: 0, totalRelation: 'eq' };
-  }
-
-  const authorizationFilter = await getAuthorizationFilter(givenAuthorizationFilter, clientArgs);
-
-  const { cases: candidates, capped } = await observableService.getter.findCasesByKeys({
+  const { caseIds: candidateCaseIds, capped } = await observableService.getter.findCasesByKeys({
     keys,
     owners: getObservableValueOwners([owner], authorizationFilter.authorizedOwners),
     excludeCaseId,
-    size: candidateCap,
+    size: MAX_CASES_BY_OBSERVABLES_CANDIDATES,
   });
 
-  const { cases, total } = await caseService.searchCasesPage({
+  const { filter } = constructQueryOptions({
+    owner,
+    authorizationFilter: authorizationFilter.filter,
+    searchType: 'search',
+  });
+
+  const { cases, total } = await caseService.searchCasesByObservableKeys({
     namespaces: requestNamespaces(spaceId),
-    query: {
-      bool: {
-        filter: [casesScopeQuery(owner, authorizationFilter.filter, excludeCaseId)],
-        should: [
-          caseFieldKeysQuery(keys),
-          ...(candidates.length > 0
-            ? [{ terms: { _id: candidates.map(({ caseId }) => `${CASE_SAVED_OBJECT}:${caseId}`) } }]
-            : []),
-        ],
-        minimum_should_match: 1,
-      },
-    },
-    caseOptions,
+    keys,
+    candidateCaseIds,
+    excludeCaseId,
+    caseOptions: { ...caseOptions, filter },
   });
 
   authorizationFilter.ensureSavedObjectsAreAuthorized(

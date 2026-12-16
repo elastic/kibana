@@ -5,11 +5,14 @@
  * 2.0.
  */
 
+import type { KueryNode } from '@kbn/es-query';
 import { fromKueryExpression } from '@kbn/es-query';
 import type { Case } from '../../../common/types/domain';
 import { mockCases } from '../../mocks';
 import { flattenCaseSavedObject } from '../../common/utils';
+import type { AuthFilterHelpers } from '../../authorization/types';
 import { createCasesClientMockArgs } from '../mocks';
+import { constructQueryOptions } from '../utils';
 import { searchCasesByObservableKeys } from './search_cases_by_observables';
 
 const IPV4 = 'observable-type-ipv4';
@@ -18,35 +21,26 @@ const keys = [
   { typeKey: IPV4, value: '10.0.0.9' },
 ];
 
-const ownerScope = {
-  bool: {
-    filter: [
-      {
-        bool: {
-          should: [{ match: { 'cases.owner': 'securitySolution' } }],
-          minimum_should_match: 1,
-        },
-      },
-    ],
-    must_not: [{ term: { _id: 'cases:source-case' } }],
-  },
-};
+const ownerFilter = (filter: KueryNode | undefined): KueryNode | undefined =>
+  constructQueryOptions({
+    owner: 'securitySolution',
+    authorizationFilter: filter,
+    searchType: 'search',
+  }).filter;
 
 describe('cases by observable keys', () => {
   const clientArgs = createCasesClientMockArgs();
   const { caseService, observableService } = clientArgs.services;
   const ensureSavedObjectsAreAuthorized = jest.fn();
 
-  const authorize = (authorizedOwners?: string[]) =>
-    clientArgs.authorization.getAuthorizationFilter.mockResolvedValue({
-      filter: undefined,
-      ensureSavedObjectsAreAuthorized,
-      authorizedOwners,
-    });
+  const authorization = (authorizedOwners?: string[], filter?: KueryNode): AuthFilterHelpers => ({
+    filter,
+    ensureSavedObjectsAreAuthorized,
+    authorizedOwners,
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
-    authorize(['securitySolution']);
   });
 
   describe('searchCasesByObservableKeys', () => {
@@ -59,22 +53,25 @@ describe('cases by observable keys', () => {
     };
 
     beforeEach(() => {
-      caseService.searchCasesPage.mockResolvedValue({ cases: [theCase], total: 1 });
-      observableService.getter.findCasesByKeys.mockResolvedValue({ cases: [], capped: false });
+      caseService.searchCasesByObservableKeys.mockResolvedValue({ cases: [theCase], total: 1 });
+      observableService.getter.findCasesByKeys.mockResolvedValue({ caseIds: [], capped: false });
     });
 
     it('pages the cases matching through their field or their objects in one case search', async () => {
       observableService.getter.findCasesByKeys.mockResolvedValue({
-        cases: [
-          { caseId: 'case-2', sharedCount: 2 },
-          { caseId: 'case-3', sharedCount: 1 },
-        ],
+        caseIds: ['case-2', 'case-3'],
         capped: false,
       });
 
       await expect(
         searchCasesByObservableKeys(
-          { keys, owner: 'securitySolution', excludeCaseId: 'source-case', caseOptions },
+          {
+            keys,
+            owner: 'securitySolution',
+            excludeCaseId: 'source-case',
+            authorizationFilter: authorization(['securitySolution']),
+            caseOptions,
+          },
           clientArgs
         )
       ).resolves.toEqual({ cases: [theCase], total: 1, totalRelation: 'eq' });
@@ -85,83 +82,45 @@ describe('cases by observable keys', () => {
         excludeCaseId: 'source-case',
         size: 10_000,
       });
-      expect(caseService.searchCasesPage).toHaveBeenCalledWith({
+      expect(caseService.searchCasesByObservableKeys).toHaveBeenCalledWith({
         namespaces: ['default'],
-        query: {
-          bool: {
-            filter: [ownerScope],
-            should: [
-              {
-                nested: {
-                  path: 'cases.observables',
-                  query: {
-                    bool: {
-                      should: [
-                        {
-                          bool: {
-                            filter: [
-                              { term: { 'cases.observables.typeKey': IPV4 } },
-                              { terms: { 'cases.observables.value': ['10.0.0.8', '10.0.0.9'] } },
-                            ],
-                          },
-                        },
-                      ],
-                      minimum_should_match: 1,
-                    },
-                  },
-                },
-              },
-              { terms: { _id: ['cases:case-2', 'cases:case-3'] } },
-            ],
-            minimum_should_match: 1,
-          },
-        },
-        caseOptions,
+        keys,
+        candidateCaseIds: ['case-2', 'case-3'],
+        excludeCaseId: 'source-case',
+        caseOptions: { ...caseOptions, filter: ownerFilter(undefined) },
       });
       expect(ensureSavedObjectsAreAuthorized).toHaveBeenCalledWith([
         { id: theCase.id, owner: theCase.owner },
       ]);
     });
 
-    it('matches only through the field when no object holds a key', async () => {
-      await searchCasesByObservableKeys(
-        { keys, owner: 'securitySolution', caseOptions },
-        clientArgs
-      );
-
-      expect(caseService.searchCasesPage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          query: {
-            bool: expect.objectContaining({
-              should: [expect.objectContaining({ nested: expect.anything() })],
-            }),
-          },
-        })
-      );
-    });
-
     it('marks the total as a minimum when the cap cut cases off', async () => {
       observableService.getter.findCasesByKeys.mockResolvedValue({
-        cases: [{ caseId: 'case-2', sharedCount: 1 }],
+        caseIds: ['case-2'],
         capped: true,
       });
 
       await expect(
         searchCasesByObservableKeys(
-          { keys, owner: 'securitySolution', candidateCap: 1, caseOptions },
+          {
+            keys,
+            owner: 'securitySolution',
+            authorizationFilter: authorization(['securitySolution']),
+            caseOptions,
+          },
           clientArgs
         )
       ).resolves.toMatchObject({ totalRelation: 'gte' });
-      expect(observableService.getter.findCasesByKeys).toHaveBeenCalledWith(
-        expect.objectContaining({ size: 1 })
-      );
     });
 
     it('reads no cases-observables objects when the user cannot find the owner', async () => {
-      authorize(['observability']);
-
       await searchCasesByObservableKeys(
-        { keys, owner: 'securitySolution', caseOptions },
+        {
+          keys,
+          owner: 'securitySolution',
+          authorizationFilter: authorization(['observability']),
+          caseOptions,
+        },
         clientArgs
       );
 
@@ -170,49 +129,24 @@ describe('cases by observable keys', () => {
       );
     });
 
-    it('applies the authorization filter to the case search, as a raw query', async () => {
-      clientArgs.authorization.getAuthorizationFilter.mockResolvedValueOnce({
-        filter: fromKueryExpression('cases.attributes.owner: securitySolution'),
-        ensureSavedObjectsAreAuthorized,
-        authorizedOwners: ['securitySolution'],
-      });
+    it('applies the authorization filter to the case search, search-style', async () => {
+      const authorizationFilter = fromKueryExpression('cases.attributes.owner: securitySolution');
 
-      await searchCasesByObservableKeys(
-        { keys, owner: 'securitySolution', caseOptions },
-        clientArgs
-      );
-
-      const [{ query }] = caseService.searchCasesPage.mock.calls[0];
-      expect(JSON.stringify(query)).toContain('"cases.owner"');
-      expect(JSON.stringify(query)).not.toContain('cases.attributes.owner');
-    });
-
-    it('uses the authorization the caller passes', async () => {
       await searchCasesByObservableKeys(
         {
           keys,
           owner: 'securitySolution',
+          authorizationFilter: authorization(['securitySolution'], authorizationFilter),
           caseOptions,
-          authorizationFilter: {
-            filter: undefined,
-            ensureSavedObjectsAreAuthorized,
-            authorizedOwners: ['securitySolution'],
-          },
         },
         clientArgs
       );
 
-      expect(clientArgs.authorization.getAuthorizationFilter).not.toHaveBeenCalled();
-    });
-
-    it('returns nothing without keys', async () => {
-      await expect(
-        searchCasesByObservableKeys(
-          { keys: [], owner: 'securitySolution', caseOptions },
-          clientArgs
-        )
-      ).resolves.toEqual({ cases: [], total: 0, totalRelation: 'eq' });
-      expect(caseService.searchCasesPage).not.toHaveBeenCalled();
+      const [{ caseOptions: searchOptions }] =
+        caseService.searchCasesByObservableKeys.mock.calls[0];
+      expect(searchOptions.filter).toEqual(ownerFilter(authorizationFilter));
+      expect(JSON.stringify(searchOptions.filter)).toContain('"cases.owner"');
+      expect(JSON.stringify(searchOptions.filter)).not.toContain('cases.attributes.owner');
     });
   });
 });

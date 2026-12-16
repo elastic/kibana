@@ -200,7 +200,10 @@ export const SimilarCaseSchema = lazySchema(() =>
     similarities: z.object({
       /** Up to 50 of the source case's observables the case shares. */
       observables: z.array(SimilaritySchema),
-      /** How many of the source case's observables the case shares, in both stores. */
+      /**
+       * How many of the source case's observables the case shares, in both stores. Past 50
+       * matching `cases-observables` objects it counts objects, so a repeated key counts twice.
+       */
       total_observables: z.number().optional(),
     }),
   })

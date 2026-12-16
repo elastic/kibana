@@ -17,6 +17,7 @@ import { useCasesFeatures } from '../../common/use_cases_features';
 import { resolveUnifiedAttachmentType } from '../../../common/utils/attachments/migration_utils';
 import { FILE_ATTACHMENT_TYPE } from '../../../common/constants';
 import { getAttachmentItemCount } from './components/helpers';
+import * as i18n from './translations';
 
 /**
  * Tab ids that resolve to the consolidated attachments view. Includes the
@@ -51,8 +52,7 @@ export const SimilarCasesBadge = ({
     data-test-subj="case-view-similar-cases-badge"
     color={activeTab === CASE_VIEW_PAGE_TABS.SIMILAR_CASES ? 'accent' : 'subdued'}
   >
-    {count ?? 0}
-    {isMinimum ? '+' : null}
+    {isMinimum ? i18n.SIMILAR_CASES_MINIMUM_COUNT(count ?? 0) : (count ?? 0)}
   </EuiNotificationBadge>
 );
 SimilarCasesBadge.displayName = 'SimilarCasesBadge';

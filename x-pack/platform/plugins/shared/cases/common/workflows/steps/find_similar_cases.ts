@@ -11,6 +11,7 @@ import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { CaseResponseProperties as CaseResponsePropertiesSchema } from '../../bundled-types.gen';
 import * as i18n from '../translations';
 import { MAX_CASES_PER_PAGE } from '../../constants';
+import { CasesTotalRelationSchema } from '../../types/api';
 
 export const FindSimilarCasesStepTypeId = 'cases.findSimilarCases';
 
@@ -42,7 +43,7 @@ const OutputSchema = lazySchema(() =>
     per_page: z.number().int(),
     total: z.number().int(),
     /** `gte` when more cases are similar than the search kept, so `total` is a minimum. */
-    total_relation: z.enum(['eq', 'gte']).optional(),
+    total_relation: CasesTotalRelationSchema.optional(),
   })
 );
 

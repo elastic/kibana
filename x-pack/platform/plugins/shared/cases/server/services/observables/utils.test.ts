@@ -15,7 +15,6 @@ import {
   getTotal,
   groupValuesByTypeKey,
   isSortValues,
-  observableKey,
   startsWithIgnoringCase,
   toObservable,
 } from './utils';
@@ -171,17 +170,6 @@ describe('startsWithIgnoringCase', () => {
     ['straße', 'STRAß', true],
   ])('%j starts with %j: %s', (value, prefix, expected) => {
     expect(startsWithIgnoringCase(value, prefix)).toBe(expected);
-  });
-});
-
-describe('observableKey', () => {
-  it('keeps type keys and values apart however they are written', () => {
-    expect(observableKey({ typeKey: 'a-b', value: 'c' })).not.toBe(
-      observableKey({ typeKey: 'a', value: 'b-c' })
-    );
-    expect(observableKey({ typeKey: 'a,b', value: 'c' })).not.toBe(
-      observableKey({ typeKey: 'a', value: 'b,c' })
-    );
   });
 });
 

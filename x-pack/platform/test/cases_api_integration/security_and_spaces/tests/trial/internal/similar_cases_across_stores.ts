@@ -7,8 +7,15 @@
 
 import expect from '@kbn/expect';
 
-import { OBSERVABLE_TYPE_HOSTNAME, OBSERVABLE_TYPE_IPV4 } from '@kbn/cases-plugin/common/constants';
-import type { CasesSimilarResponse } from '@kbn/cases-plugin/common/types/api';
+import {
+  MAX_CASES_BY_OBSERVABLES_CANDIDATES,
+  OBSERVABLE_TYPE_HOSTNAME,
+  OBSERVABLE_TYPE_IPV4,
+} from '@kbn/cases-plugin/common/constants';
+import type {
+  CasesSimilarResponse,
+  SimilarCasesSearchRequest,
+} from '@kbn/cases-plugin/common/types/api';
 import type { Case } from '@kbn/cases-plugin/common/types/domain';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import type { User } from '../../../../common/lib/authentication/types';
@@ -30,6 +37,7 @@ interface Key {
 const ip = (value: string): Key => ({ typeKey: OBSERVABLE_TYPE_IPV4.key, value });
 const host = (value: string): Key => ({ typeKey: OBSERVABLE_TYPE_HOSTNAME.key, value });
 const CREATED_AT = '2020-01-01T00:00:00.000Z';
+const NEWER_CREATED_AT = '2020-01-02T00:00:00.000Z';
 // The RBAC users hold their privileges in this space.
 const SPACE = 'space1';
 const OTHER_SPACE = 'space2';
@@ -45,14 +53,24 @@ export default ({ getService }: FtrProviderContext): void => {
     inType = [],
     owner = 'securitySolutionFixture',
     space = SPACE,
+    title,
+    createdAt = CREATED_AT,
   }: {
     inField?: Key[];
     inType?: Key[];
     owner?: string;
     space?: string;
+    title?: string;
+    /** When the objects were created. */
+    createdAt?: string;
   }): Promise<Case> => {
     const superUserAuth = { user: superUser, space };
-    const theCase = await createCase(supertest, getPostCaseRequest({ owner }), 200, superUserAuth);
+    const theCase = await createCase(
+      supertest,
+      getPostCaseRequest({ owner, ...(title != null && { title }) }),
+      200,
+      superUserAuth
+    );
 
     for (const { typeKey, value } of inField) {
       await addObservable({
@@ -70,7 +88,7 @@ export default ({ getService }: FtrProviderContext): void => {
         observables: inType.map((key, index) => ({
           id: `${theCase.id}-${index}`,
           ...key,
-          createdAt: CREATED_AT,
+          createdAt,
         })),
         owner,
         space,
@@ -104,7 +122,7 @@ export default ({ getService }: FtrProviderContext): void => {
     {
       user = superUser,
       body = { page: 1, perPage: 10 },
-    }: { user?: User; body?: { page: number; perPage: number } } = {}
+    }: { user?: User; body?: SimilarCasesSearchRequest } = {}
   ): Promise<CasesSimilarResponse> =>
     similarCases({
       supertest: user === superUser ? supertest : supertestWithoutAuth,
@@ -179,6 +197,39 @@ export default ({ getService }: FtrProviderContext): void => {
 
       expect(res.cases.map(({ id }) => id).sort()).to.eql([inField.id, inType.id].sort());
       expect(res.total).to.be(2);
+      expect(res.total_relation).to.be('eq');
+    });
+
+    it('marks the total as a minimum when more cases hold an object than the cap keeps', async () => {
+      const common = ip('8.8.8.8');
+      const source = await createCaseWithObservables({ inField: [common] });
+      const inField = await createCaseWithObservables({ inField: [common] });
+      // Ties on the count break by the newest match, so the cap keeps this case over the holders.
+      const inType = await createCaseWithObservables({
+        inType: [common],
+        createdAt: NEWER_CREATED_AT,
+      });
+      await seedHolders(common, MAX_CASES_BY_OBSERVABLES_CANDIDATES + 1);
+
+      const res = await findSimilar(source.id);
+
+      expect(res.cases.map(({ id }) => id).sort()).to.eql([inField.id, inType.id].sort());
+      expect(res.total).to.be(2);
+      expect(res.total_relation).to.be('gte');
+    });
+
+    it('sorts and pages the cases matching through either store together', async () => {
+      const source = await createCaseWithObservables({ inField: [ip('10.0.0.8')] });
+      await createCaseWithObservables({ inField: [ip('10.0.0.8')], title: 'A' });
+      const objectMatch = await createCaseWithObservables({ inType: [ip('10.0.0.8')], title: 'B' });
+      await createCaseWithObservables({ inField: [ip('10.0.0.8')], title: 'C' });
+
+      const res = await findSimilar(source.id, {
+        body: { page: 2, perPage: 1, sortField: 'title', sortOrder: 'asc' },
+      });
+
+      expect(res.cases.map(({ id }) => id)).to.eql([objectMatch.id]);
+      expect(res.total).to.be(3);
       expect(res.total_relation).to.be('eq');
     });
 
