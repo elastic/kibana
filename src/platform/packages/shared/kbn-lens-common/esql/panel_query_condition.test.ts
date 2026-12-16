@@ -88,6 +88,31 @@ describe('getPanelQueryCondition', () => {
     ).toEqual({ success: true, condition: expect.stringContaining('KQL(') });
   });
 
+  it.each<[string, string]>([
+    ['match-all', '*:*'],
+    ['negated match-all', 'not *:*'],
+    ['match-all next to a regular field', 'extension : "css" or *:*'],
+  ])(
+    'accepts a KQL panel query with %s even when the data view has a runtime field',
+    (_, query) => {
+      expect(
+        getPanelQueryCondition({
+          panelQuery: { query, language: 'kuery' },
+          indexPattern: createIndexPattern({ fields: [runtimeField] }),
+        })
+      ).toEqual({ success: true, condition: expect.stringContaining('KQL(') });
+    }
+  );
+
+  it('rejects a data view only field combined with match-all', () => {
+    expect(
+      getPanelQueryCondition({
+        panelQuery: { query: '*:* and runtime_host : "web-1"', language: 'kuery' },
+        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+      })
+    ).toEqual({ success: false, reason: 'panel_query_data_view_only_field_not_supported' });
+  });
+
   it.each<[string, Query, IndexPatternField]>([
     ['KQL', { query: 'runtime_host : "web-1"', language: 'kuery' }, runtimeField],
     ['Lucene', { query: 'scripted_host:web-1', language: 'lucene' }, scriptedField],
