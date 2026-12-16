@@ -33,6 +33,9 @@ import {
   lookbackStart,
   maxSessionsPerWindow,
   summarizeSessions,
+  joinSessionColumns,
+  sessionKeysOf,
+  supplementSessionIdsOf,
   syncWatermark,
   windowTooLargeMessage,
 } from './summarize_sessions';
@@ -61,8 +64,24 @@ const summaryRow = (session: string) => [
   '2026-11-11T11:50:00.000Z',
   '2026-11-11T11:55:00.000Z',
   3,
+  'wifi',
 ];
-const SUMMARY_COLUMNS = ['service', 'session', 'start_time', 'end_time', 'page_view_count'];
+const SUMMARY_COLUMNS = [
+  'service',
+  'session',
+  'start_time',
+  'end_time',
+  'page_view_count',
+  'attribute_network_connection_type',
+];
+/** Picks out the mobile request duration query, whose columns join the summary rows. */
+const REQUEST_DURATION_QUERY = 'http_request_duration_sum_ms = SUM';
+const REQUEST_DURATION_COLUMNS = [
+  'http_request_duration_sum_ms',
+  'http_request_duration_count',
+  'service',
+  'session',
+];
 
 const crashGroupRow = (session: string, fingerprint: string) => [
   'app',
@@ -173,6 +192,12 @@ const setUp = ({
     await beforeSummary();
     if (query.includes('first_time = MIN')) {
       return result(CRASH_GROUP_COLUMNS, crashGroupRows(query));
+    }
+    if (query.includes(REQUEST_DURATION_QUERY)) {
+      return result(
+        REQUEST_DURATION_COLUMNS,
+        summaryRows(query).map(([service, session]) => [1010, 2, service, session])
+      );
     }
     return result(SUMMARY_COLUMNS, summaryRows(query));
   }) as typeof esClient.esql.query);
@@ -1087,9 +1112,22 @@ describe('summarizeSessions', () => {
     await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
 
     const queries = esClient.esql.query.mock.calls.map(([{ query }]) => query);
-    expect(queries).toHaveLength(4);
+    // Count, ids, then the batch's summary and crash group queries, then the request durations of
+    // the sessions the summary returned.
+    expect(queries).toHaveLength(5);
     queries.forEach((query) => expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")'));
     expect(queries[2]).toContain('crash_count = COUNT(*) WHERE is_crash');
+    expect(queries[4]).toContain(REQUEST_DURATION_QUERY);
+    const [, , [summaryRequest], , [durationRequest]] = esClient.esql.query.mock.calls;
+    expect(summaryRequest).not.toHaveProperty('filter');
+    expect(durationRequest.filter).toEqual({
+      bool: {
+        filter: [
+          { terms: { 'attributes.session.id': ['a', 'A', 'b', 'B'] } },
+          { terms: { 'resource.attributes.service.name': ['app'] } },
+        ],
+      },
+    });
     const [lines] = bulksOf(esClient);
     expect(lines[0]).toEqual({
       index: {
@@ -1098,6 +1136,53 @@ describe('summarizeSessions', () => {
       },
     });
     expect(lines[1]).toMatchObject({ session: { id: 'a' }, crash_count: 0 });
+  });
+
+  it('joins each request once into the mobile summaries, from the request duration query', async () => {
+    const esClient = setUp();
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    const [lines] = bulksOf(esClient);
+    // 10 ms once and 1,000 ms retried: 505 ms on average.
+    expect(lines[1]).toMatchObject({ http_request_duration: { sum_ms: 1010, count: 2 } });
+  });
+
+  it('reads the request durations of the sessions a capped summary returned, so none joins another', async () => {
+    // One session id that two services use: the summary, cut at one row, returns one of them. No
+    // crash groups: at one row a page they would be paged, and the mock ignores the page cursor.
+    const esClient = setUp({
+      ids: () => ['a'],
+      summaryRows: () => [summaryRow('a')],
+      crashGroupRows: () => [],
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM, maxRows: 1 });
+
+    const durationRequests = esClient.esql.query.mock.calls
+      .map(([request]) => request)
+      .filter(({ query }) => query.includes(REQUEST_DURATION_QUERY));
+    expect(durationRequests).toHaveLength(1);
+    expect(durationRequests[0].filter).toEqual({
+      bool: {
+        filter: [
+          { terms: { 'attributes.session.id': ['a', 'A'] } },
+          { terms: { 'resource.attributes.service.name': ['app'] } },
+        ],
+      },
+    });
+    const [lines] = bulksOf(esClient);
+    expect(lines[1]).toMatchObject({ http_request_duration: { sum_ms: 1010, count: 2 } });
+  });
+
+  it('reads no request durations when the summary returned no session', async () => {
+    const esClient = setUp({ summaryRows: () => [] });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    expect(
+      esClient.esql.query.mock.calls.some(([{ query }]) => query.includes(REQUEST_DURATION_QUERY))
+    ).toBe(false);
   });
 
   it('writes the crash group summaries of a mobile batch to the week of their first crash', async () => {
@@ -1111,6 +1196,21 @@ describe('summarizeSessions', () => {
       expect.objectContaining({ session: { id: 'a' }, fingerprint: 'one', count: 2 }),
       { index: { _index: CRASH_GROUPS_WEEK, _id: crashGroupIdOf('a', 'two') } },
       expect.objectContaining({ session: { id: 'a' }, fingerprint: 'two', count: 2 }),
+    ]);
+  });
+
+  it("gives the crash groups their session's network, from the batch's session rows", async () => {
+    const esClient = setUp({
+      summaryRows: () => [summaryRow('a'), [...summaryRow('b').slice(0, 5), 'cell']],
+      crashGroupRows: () => [crashGroupRow('a', 'one'), crashGroupRow('b', 'one')],
+    });
+
+    await run(esClient, { platform: MOBILE_SESSIONS_PLATFORM });
+
+    const [, groups] = bulksOf(esClient);
+    expect(groups.filter((line) => 'session' in line)).toEqual([
+      expect.objectContaining({ session: { id: 'a' }, network: { connection_type: 'wifi' } }),
+      expect.objectContaining({ session: { id: 'b' }, network: { connection_type: 'cell' } }),
     ]);
   });
 
@@ -1321,5 +1421,67 @@ describe('syncWatermark', () => {
 
   it('waits no more than 3 minutes when no event that recent has landed', async () => {
     expect(await watermark([], null).until).toBe(NOW - 3 * MINUTE);
+  });
+});
+
+describe('sessionKeysOf', () => {
+  it('keys each summary row by its service and session, skipping rows without them', () => {
+    expect(
+      sessionKeysOf(result(SUMMARY_COLUMNS, [summaryRow('a'), [null, 'b'], ['app', null]]))
+    ).toEqual([{ service: 'app', session: 'a' }]);
+  });
+
+  it('has no keys without the key columns', () => {
+    expect(sessionKeysOf(result(['other'], [['x']]))).toEqual([]);
+  });
+});
+
+describe('supplementSessionIdsOf', () => {
+  const keyOf = (session: string) => ({ service: 'app', session });
+
+  it('keeps the batch ids of the keys’ sessions alone, as sent', () => {
+    expect(supplementSessionIdsOf(['A', 'b', 'c'], [keyOf('a'), keyOf('c')])).toEqual(['A', 'c']);
+  });
+
+  it('keeps an id once for a session that several services use', () => {
+    expect(supplementSessionIdsOf(['a'], [keyOf('a'), { service: 'other', session: 'a' }])).toEqual(
+      ['a']
+    );
+  });
+
+  it('has no ids without keys', () => {
+    expect(supplementSessionIdsOf(['a'], [])).toEqual([]);
+  });
+});
+
+describe('joinSessionColumns', () => {
+  it('appends each supplement’s columns to the summary row of the same service and session', () => {
+    const joined = joinSessionColumns(
+      result(
+        ['service', 'session', 'event_count'],
+        [
+          ['app', 'a', 3],
+          ['app', 'b', 4],
+        ]
+      ),
+      [result(REQUEST_DURATION_COLUMNS, [[1010, 2, 'app', 'a']])]
+    );
+
+    expect(joined.columns.map(({ name }) => name)).toEqual([
+      'service',
+      'session',
+      'event_count',
+      'http_request_duration_sum_ms',
+      'http_request_duration_count',
+    ]);
+    expect(joined.values).toEqual([
+      ['app', 'a', 3, 1010, 2],
+      ['app', 'b', 4, null, null],
+    ]);
+  });
+
+  it('returns the summary rows as they are without supplements', () => {
+    const response = result(['service', 'session'], [['app', 'a']]);
+    expect(joinSessionColumns(response, [])).toBe(response);
   });
 });

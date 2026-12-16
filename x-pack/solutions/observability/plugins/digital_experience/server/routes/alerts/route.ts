@@ -18,8 +18,9 @@ import {
   ALERTING_V2_API_PRIVILEGES,
   DIGITAL_EXPERIENCE_API_PRIVILEGES,
 } from '../../../common/feature';
-import { MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
+import { codePointLength, MAX_RELEASE_LENGTH } from '../../../common/filter_lengths';
 import { FILTER_VALUE_CAP } from '../../../common/filter_values';
+import { LOCAL_INDICES } from '../../../common/indices';
 import {
   OVERVIEW_FILTER_MAX_LENGTHS,
   OVERVIEW_FILTER_NAMES,
@@ -30,6 +31,7 @@ import {
   ALERT_GROUP_BY_FIELDS,
   ALERT_RULES_ACTIVE_ENDPOINT,
   ALERT_RULES_CREATE_ENDPOINT,
+  ALERT_RULES_HISTORY_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
   ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
@@ -43,6 +45,7 @@ import {
   durationToMs,
   getAlertTemplateComparison,
   type ActiveAlertsResponse,
+  type AlertHistoryResponse,
   type AlertRulePreviewResponse,
   type AlertRuleSummary,
   type AlertRulesListResponse,
@@ -52,6 +55,7 @@ import {
 import {
   createAlertRule,
   deleteAlertRule,
+  getAlertHistory,
   getAlertRulesStatus,
   listActiveAlerts,
   listAlertRules,
@@ -59,10 +63,12 @@ import {
   setAlertRuleEnabled,
 } from '../../services/alerts/alerts_service';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import { getRequestAbortedSignal } from '../get_request_aborted_signal';
 
 export {
   ALERT_RULES_ACTIVE_ENDPOINT,
   ALERT_RULES_CREATE_ENDPOINT,
+  ALERT_RULES_HISTORY_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
   ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
@@ -149,10 +155,18 @@ const webPreviewShape = () => ({
   filters: overviewFiltersSchema().optional(),
 });
 
+// In code points, as the mobile filters take a release: a code point is one or two UTF-16 units.
+const releaseParam = () =>
+  boundedString({ maxLength: MAX_RELEASE_LENGTH * 2 })
+    .min(1)
+    .refine((value) => codePointLength(value) <= MAX_RELEASE_LENGTH, {
+      message: `Release must be at most ${MAX_RELEASE_LENGTH} characters`,
+    });
+
 const mobilePreviewShape = () => ({
   ...basePreviewShape(),
   osName: boundedString({ maxLength: MAX_OS_NAME_LENGTH }).min(1).optional(),
-  release: boundedString({ maxLength: MAX_RELEASE_LENGTH }).min(1).optional(),
+  release: releaseParam().optional(),
 });
 
 const alertRulePreviewBody = () =>
@@ -211,7 +225,7 @@ const webCreateShape = () => ({
 const mobileCreateShape = () => ({
   ...baseCreateShape(),
   osName: boundedString({ maxLength: MAX_OS_NAME_LENGTH }).min(1).optional(),
-  release: boundedString({ maxLength: MAX_RELEASE_LENGTH }).min(1).optional(),
+  release: releaseParam().optional(),
 });
 
 const createAlertRuleBody = () =>
@@ -349,6 +363,31 @@ export const alertsRouteRepository = {
         globalUiSettings: uiSettings.globalClient,
         logger,
         serviceName: params?.query?.serviceName,
+      });
+    },
+  }),
+
+  ...createDigitalExperienceServerRoute({
+    endpoint: ALERT_RULES_HISTORY_ENDPOINT,
+    options: OPTIONS,
+    security: READ_SECURITY,
+    params: lazySchema(() =>
+      z.object({
+        query: z.object({
+          serviceName: serviceNameParam(),
+          environment: environmentParam().optional(),
+          isMobile: z.union([z.boolean(), z.stringbool()]),
+        }),
+      })
+    ),
+    handler: async ({ params, request, context }): Promise<AlertHistoryResponse> => {
+      const { elasticsearch } = await context.core;
+      return getAlertHistory({
+        ...params.query,
+        esClient: elasticsearch.client.asCurrentUser,
+        signal: getRequestAbortedSignal(request.events.aborted$),
+        // Saved alert templates don't include the space's remote clusters.
+        indices: LOCAL_INDICES,
       });
     },
   }),
