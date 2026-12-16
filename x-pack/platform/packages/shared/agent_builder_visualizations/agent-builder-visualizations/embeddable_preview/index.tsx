@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { omit } from 'lodash';
 import type { TimeRange } from '@kbn/es-query';
 import { EmbeddableRenderer } from '@kbn/embeddable-plugin/public';
+import { BehaviorSubject } from 'rxjs';
 import { useSearchApi } from '@kbn/presentation-publishing';
 import type { ActionButton, InlineRenderCallbacks } from '@kbn/agent-builder-browser/attachments';
 import type { VisualizationServices } from '../services';
@@ -40,12 +41,16 @@ export function EmbeddablePreview({
   const { searchBarProps, effectiveTimeRange } = useVisPreviewUnifiedSearch({ timeRange });
 
   const searchApi = useSearchApi({ ...searchContext, timeRange: effectiveTimeRange });
+  const esqlVariables$ = useMemo(
+    () => new BehaviorSubject(searchContext?.esqlVariables),
+    [searchContext]
+  );
 
   const getParentApi = useCallback(() => {
     // A panel's own time range would override the chat date picker.
     const childState = omit(config, 'time_range');
-    return { ...searchApi, getSerializedStateForChild: () => childState };
-  }, [config, searchApi]);
+    return { ...searchApi, esqlVariables$, getSerializedStateForChild: () => childState };
+  }, [config, searchApi, esqlVariables$]);
 
   return (
     <VisualizationPreviewShell

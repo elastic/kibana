@@ -133,7 +133,10 @@ const meta: Meta<ProjectDefaultFlyoutProps> = {
   ),
   args: {
     ...INDICES_ARGS,
-    onCreateProfile: action('onCreateProfile'),
+    onCreateProfile: async () => {
+      action('onCreateProfile')();
+      return undefined;
+    },
     onSave: action('onSave'),
     onClose: action('onClose'),
   },
