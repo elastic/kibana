@@ -275,6 +275,11 @@ export abstract class BaseAtomicNodeImplementation<
   // Subclasses implement this to execute the step logic
   protected abstract _run(input: Record<string, unknown>): Promise<RunStepResult>;
 
+  /** Whether this step renders secret values, so its recorded input holds masks and cannot be replayed on re-entry. */
+  protected usesSecrets(): boolean {
+    return false;
+  }
+
   private async resolveStepInput(
     resumeInputOverride: Record<string, unknown> | undefined
   ): Promise<Record<string, unknown>> {
@@ -282,7 +287,7 @@ export abstract class BaseAtomicNodeImplementation<
       this.stepExecutionRuntime.setInput(resumeInputOverride);
       return resumeInputOverride;
     }
-    if (this.stepExecutionRuntime.isInputRecorded) {
+    if (this.stepExecutionRuntime.isInputRecorded && !this.usesSecrets()) {
       return this.recordedInput();
     }
     const input = await this.getInput();

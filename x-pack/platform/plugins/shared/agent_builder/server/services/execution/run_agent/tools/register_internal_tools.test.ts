@@ -12,7 +12,6 @@ import { resolveAllowedSubagents } from '../../../agents/utils/resolve_allowed_s
 import { registerInternalTools, type RegisterInternalToolsParams } from './register_internal_tools';
 import { createSubagentTool } from './run_subagent';
 import { createSendMessageTool } from './send_message';
-import { createExecuteDynamicTool } from './execute_dynamic_tool';
 import { createRecallTool } from './recall';
 import { createRememberTool } from './remember';
 import { createForgetTool } from './forget';
@@ -40,9 +39,6 @@ jest.mock('./ask_user_question', () => ({
 jest.mock('./load_skill', () => ({ createLoadSkillTool: () => ({ id: 'load_skill' }) }));
 jest.mock('./search_relevant_skills', () => ({
   createSearchRelevantSkillsTool: () => ({ id: 'search_relevant_skills' }),
-}));
-jest.mock('./execute_dynamic_tool', () => ({
-  createExecuteDynamicTool: jest.fn(() => ({ id: 'execute_dynamic_tool' })),
 }));
 jest.mock('./recall', () => ({
   createRecallTool: jest.fn(() => ({ id: 'recall' })),
@@ -81,7 +77,6 @@ const createContext = (overrides: Record<string, unknown> = {}) => {
       backgroundWake: false,
       bash: false,
       apiDiscovery: false,
-      dynamicTools: false,
     },
     executionMode: AgentExecutionMode.conversation,
     interactivity: { enabled: false },
@@ -244,40 +239,6 @@ describe('registerInternalTools - subagents', () => {
   );
 });
 
-describe('registerInternalTools - execute_dynamic_tool', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    resolveAllowedSubagentsMock.mockResolvedValue([]);
-  });
-
-  it('is not registered when the dynamicTools flag is off', async () => {
-    const { context, toolManager } = createContext();
-
-    await register(context, []);
-
-    expect(addedToolIds(toolManager)).not.toContain('execute_dynamic_tool');
-    expect(createExecuteDynamicTool).not.toHaveBeenCalled();
-  });
-
-  it('is registered with the tool manager when the dynamicTools flag is on', async () => {
-    const { context, toolManager } = createContext({
-      experimentalFeatures: {
-        skills: false,
-        relevantSkills: false,
-        backgroundWake: false,
-        bash: false,
-        apiDiscovery: false,
-        dynamicTools: true,
-      },
-    });
-
-    await register(context, []);
-
-    expect(addedToolIds(toolManager)).toContain('execute_dynamic_tool');
-    expect(createExecuteDynamicTool).toHaveBeenCalledWith({ toolManager });
-  });
-});
-
 describe('registerInternalTools - bash', () => {
   const bashContext = (bash: boolean, hasBashService = true) =>
     createContext({
@@ -287,7 +248,6 @@ describe('registerInternalTools - bash', () => {
         backgroundWake: false,
         bash,
         apiDiscovery: false,
-        dynamicTools: false,
       },
       bashService: hasBashService ? {} : undefined,
     });
@@ -340,7 +300,6 @@ describe('registerInternalTools - skill tools', () => {
         backgroundWake: false,
         bash: false,
         apiDiscovery: false,
-        dynamicTools: false,
       },
     });
 
@@ -429,8 +388,8 @@ describe('registerInternalTools - remember and forget', () => {
     resolveAllowedSubagentsMock.mockResolvedValue([]);
   });
 
-  const ownIndex = { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks', memoryEnabled: true };
-  const managedIndex = { id: 'elastic', esqlTarget: 'sml-main', memoryEnabled: false };
+  const ownIndex = { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks', canWriteMemories: true };
+  const readOnlyIndex = { id: 'elastic', esqlTarget: 'sml-main', canWriteMemories: false };
 
   const registerWith = async (overrides: Record<string, unknown>) => {
     const contextEngine = { isAvailable: jest.fn(), recall: jest.fn() };
@@ -443,9 +402,14 @@ describe('registerInternalTools - remember and forget', () => {
     return { contextEngine, toolManager };
   };
 
-  it('are registered together, with remember limited to the AI indices that take memories', async () => {
+  it('are registered together, with remember limited to the AI indices the caller can write memories to', async () => {
     const { contextEngine, toolManager } = await registerWith({
-      aiIndexCatalog: [ownIndex, managedIndex, { id: 'deleted', memoryEnabled: true }],
+      aiIndexCatalog: [
+        ownIndex,
+        readOnlyIndex,
+        { id: 'unknown', esqlTarget: 'ai-index-idx-unknown' },
+        { id: 'deleted', canWriteMemories: true },
+      ],
     });
 
     expect(addedToolIds(toolManager)).toEqual(expect.arrayContaining(['remember', 'forget']));
@@ -458,8 +422,8 @@ describe('registerInternalTools - remember and forget', () => {
   });
 
   it.each([
-    ['every resolved AI index is managed', { aiIndexCatalog: [managedIndex] }],
-    ['no AI index resolved', { aiIndexCatalog: [{ id: 'deleted', memoryEnabled: true }] }],
+    ['the caller can write memories to no resolved AI index', { aiIndexCatalog: [readOnlyIndex] }],
+    ['no AI index resolved', { aiIndexCatalog: [{ id: 'deleted', canWriteMemories: true }] }],
     ['there is no catalog', { aiIndexCatalog: undefined }],
     [
       'the run has no conversation',
@@ -478,8 +442,8 @@ describe('registerInternalTools - remember and forget', () => {
     expect(createForgetTool).not.toHaveBeenCalled();
   });
 
-  it('leaves recall offered when every resolved AI index is managed', async () => {
-    const { toolManager } = await registerWith({ aiIndexCatalog: [managedIndex] });
+  it('leaves recall offered when the caller can write memories to no resolved AI index', async () => {
+    const { toolManager } = await registerWith({ aiIndexCatalog: [readOnlyIndex] });
 
     expect(addedToolIds(toolManager)).toContain('recall');
   });

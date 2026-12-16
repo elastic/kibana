@@ -37,6 +37,7 @@ import {
   PROPOSAL_ATTACHMENT_TYPE,
   PROPOSALS_INDEX_NAME,
   PROPOSALS_RESUME_CHANNEL,
+  undecidedEndStatus,
 } from '@kbn/proposals-common';
 import type {
   CreateProposalRequest,
@@ -155,6 +156,7 @@ export interface ProposalsServiceDeps {
   analytics: AnalyticsServiceStart;
   getWorkflowsApi: () => WorkflowsManagementApi;
   getAttachmentsClient: (request: KibanaRequest) => Promise<AttachmentPublicClient>;
+  conversationExists: (conversationId: string) => Promise<boolean>;
   /**
    * Who is acting, derived from the request. A gateless decision is written
    * here rather than by the gate workflow, so the attribution the gate used to
@@ -281,8 +283,8 @@ const isOnlyResolveExecutionRecorded = (
  *
  * The decision itself is written by the gate workflow rather than here, because
  * every resume surface funnels through the gate — so a single write behind it
- * covers the API, the workflows resume route, the Inbox and Agent Builder at
- * once. The routes only release the gate.
+ * covers the API, the workflows resume route and Agent Builder at once. The
+ * routes only release the gate.
  */
 const PRIORITY_SORT: SortCombinations[] = [
   { [IMPACT_RANK_FIELD]: { order: 'asc' } },
@@ -1254,7 +1256,7 @@ export class ProposalsService {
      *
      * The second half is what `chartsSummary` needs: it reads `decidedAt` as the
      * "closed" event, and a proposal the workflow terminated early — a
-     * malfunction settling it `expired` while its deadline is still in the
+     * malfunction settling it `aborted` while its deadline is still in the
      * future — would otherwise read as open until that deadline arrived.
      */
     const settledAt =
@@ -1314,6 +1316,8 @@ export class ProposalsService {
    *
    * `workflowExecutionId` is the original's, because the gate execution is
    * still running and parked — approving the clone resumes that same execution.
+   *
+   * Refuses when the conversation was deleted meanwhile.
    */
   async clone(
     { id, executionError }: CloneProposalParams,
@@ -1347,12 +1351,20 @@ export class ProposalsService {
       );
     }
 
-    const cloneId = uuidv4();
     const { id: _id, ...original } = proposal;
 
     // What the predecessor will carry once the supersession write below lands,
     // resolved here so both documents agree on it.
     const failure = executionError ?? original.executionError;
+
+    if (!(await this.deps.conversationExists(proposal.conversationId))) {
+      throw new ProposalConflictError(
+        `Proposal [${id}] was not re-offered: its conversation was deleted. ` +
+          `The action failed: ${failure ?? 'no error recorded'}`
+      );
+    }
+
+    const cloneId = uuidv4();
 
     const document: ProposalDocument = {
       ...original,
@@ -2303,7 +2315,7 @@ export class ProposalsService {
    * to run, so a status check alone would let a second approver through.
    *
    * The `status` catches what the decision cannot: the workflow settles an
-   * undecided proposal as `expired` on attempt exhaustion or a failure before
+   * undecided proposal as `aborted` on attempt exhaustion or a failure before
    * anyone decided, which leaves no decision behind. A deadline that has
    * passed but not yet been settled still reads `pending` here, so
    * `releaseGate` checks `expiresAt` itself.
@@ -2655,7 +2667,8 @@ export class ProposalsService {
       return await this.applyUpdate(stored, {
         id,
         // `executing` is only ever approved, and `pending` only ever undecided.
-        status: proposal.status === 'executing' ? 'failed' : 'expired',
+        status:
+          proposal.status === 'executing' ? 'failed' : undecidedEndStatus(proposal, Date.now()),
         executionError: isGatelessProposal(proposal)
           ? resolveEndedError(status)
           : gateEndedError(status),
@@ -2899,7 +2912,7 @@ const isPastDeadline = ({ status, expiresAt }: Proposal, now: number): boolean =
  * dismissal, or an approval of a proposal that carries nothing to run.
  */
 const VALID_STATUSES: Record<'undecided' | ProposalDecision, readonly ProposalStatus[]> = {
-  undecided: ['pending', 'expired', 'superseded'],
+  undecided: ['pending', 'expired', 'aborted', 'superseded'],
   dismissed: ['no_action'],
   approved: ['no_action', 'executing', 'succeeded', 'failed'],
 };

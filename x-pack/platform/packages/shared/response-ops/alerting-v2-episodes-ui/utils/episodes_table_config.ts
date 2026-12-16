@@ -47,6 +47,7 @@ export const EPISODES_TABLE_COLUMN_IDS = [
   'episode.status',
   'severity',
   'rule.id',
+  'grouping',
   'reason',
   'duration',
   'alerting_source',
