@@ -530,4 +530,19 @@ describe('computeScoreDocumentId', () => {
       computeScoreDocumentId(buildDocument({ experimentId: 'a:b' }))
     );
   });
+
+  it('keeps a literal percent-encoded id distinct from the encoded form of the separator', () => {
+    const withSeparator = computeScoreDocumentId(buildDocument({ exampleId: 'a::b' }));
+    const literallyEncoded = computeScoreDocumentId(buildDocument({ exampleId: 'a%3A%3Ab' }));
+
+    expect(withSeparator).toContain('a%3A%3Ab');
+    expect(literallyEncoded).not.toBe(withSeparator);
+    expect(literallyEncoded).not.toContain('::');
+  });
+
+  it('only encodes the parts that need it', () => {
+    expect(
+      computeScoreDocumentId(buildDocument({ experimentId: 'a::b', exampleId: 'x:y' }))
+    ).toBe('a%3A%3Ab-suite-1-task-model-dataset-1-x:y-correctness-0');
+  });
 });

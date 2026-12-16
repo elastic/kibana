@@ -28,15 +28,19 @@ type DataStreamSearchResponse = Awaited<ReturnType<AnyIDataStreamClient['search'
 
 // `@kbn/data-streams` rejects any `_id` containing this separator.
 const RESERVED_ID_SEPARATOR = '::';
+// What encode emits for `:`
+const ENCODED_COLON = '%3A';
 
 /**
  * Escapes `%` and `:` so the part can no longer contribute a reserved separator.
  */
-const encodeIdPart = (part: string): string => part.replace(/%/g, '%25').replace(/:/g, '%3A');
+const encodeIdPart = (part: string): string => part.replace(/%/g, '%25').replace(/:/g, ENCODED_COLON);
 
 const toIdPart = (part: string | number): string => {
   const value = String(part);
-  return value.includes(RESERVED_ID_SEPARATOR) ? encodeIdPart(value) : value;
+  return value.includes(RESERVED_ID_SEPARATOR) || value.includes(ENCODED_COLON)
+    ? encodeIdPart(value)
+    : value;
 };
 
 export const computeScoreDocumentId = (document: EvaluationScoreDocument): string => {
