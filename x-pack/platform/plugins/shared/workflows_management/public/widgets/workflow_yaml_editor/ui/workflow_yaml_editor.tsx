@@ -275,9 +275,11 @@ export const WorkflowYAMLEditor = ({
   );
 
   const workflowYaml = useSelector(selectEditorYaml) ?? '';
+  // The graph is editable only with the experimental features on; the read-only graph never
+  // outruns the editor, so there it keeps following the store at once.
   const editorValue = useInactiveDebouncedValue(
     workflowYaml,
-    isActive,
+    isActive || !isVisualEditorEnabled,
     HIDDEN_EDITOR_SYNC_DEBOUNCE_MS
   );
   const hasChanges = useSelector(selectHasChanges);

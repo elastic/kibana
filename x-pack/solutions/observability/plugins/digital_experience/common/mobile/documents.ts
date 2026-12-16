@@ -48,17 +48,24 @@ const platformOfDocument = () =>
  * The EDOT Android and iOS documents of the OTel indices, each with its `platform`. Fields no
  * index maps read as `null` instead of failing the query, e.g. `exception.type` where no app ever
  * threw. `indices` narrows them, e.g. to the logs, and `metadataFields`, e.g. `_index`, are read
- * with the documents.
+ * with the documents. A `kuery` on the documents' own fields narrows them before anything else.
  */
 export interface MobileDocumentsOptions {
   indices?: readonly string[];
   metadataFields?: readonly string[];
+  kuery?: string;
 }
 
 export const mobileDocuments = ({
   indices = [OTEL_TRACES_INDEX, OTEL_LOGS_INDEX],
   metadataFields = [],
-}: MobileDocumentsOptions = {}): ComposerQuery =>
-  esql.from([...indices], [...metadataFields]).addSetCommand('unmapped_fields', 'nullify')
-    .pipe`WHERE ${hasMobileSdkName()} OR ${isElasticOnMobileOs()}`.pipe`WHERE ${isNotBrowser()}`
-    .pipe`EVAL ${resultColumn('platform')} = ${platformOfDocument()}`;
+  kuery,
+}: MobileDocumentsOptions = {}): ComposerQuery => {
+  const documents = esql
+    .from([...indices], [...metadataFields])
+    .addSetCommand('unmapped_fields', 'nullify');
+  // KQL reads the indices' fields, so it runs before any command that changes them.
+  const matching = kuery?.trim() ? documents.pipe`WHERE KQL(${kuery})` : documents;
+  return matching.pipe`WHERE ${hasMobileSdkName()} OR ${isElasticOnMobileOs()}`
+    .pipe`WHERE ${isNotBrowser()}`.pipe`EVAL ${resultColumn('platform')} = ${platformOfDocument()}`;
+};
