@@ -11,7 +11,7 @@ import { detectionSchema } from '@kbn/significant-events-schema';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { EvidenceReaderStats } from '../server/lib/judge_case/evidence_reader';
 import { detectionSignalSchema } from './detection_signal';
-import type { IMPACT_ROLES, TriagerSeverity } from './detection_triager_answer';
+import type { IMPACT_ROLES, TriagerModelUsage, TriagerSeverity } from './detection_triager_answer';
 
 /** The most signals one replay takes; each one can cost a model call. */
 export const TRIAGE_REPLAY_MAX_SIGNALS = 200;
@@ -159,6 +159,11 @@ export interface TriageReplay {
   /** One entry per runner call, in replay order. */
   decisions: TriageReplayDecision[];
   counts: TriageReplayCounts;
+  /**
+   * The model usage of every runner call, summed, as Agent Builder reported it. All zeros with the
+   * stub, and short of the real cost when a failed call ended before its usage was reported.
+   */
+  usage: TriagerModelUsage;
   gaps: TriageReplayGaps;
   /** The evidence reader's counts for the whole replay; its query cap is shared by every case. */
   reader: EvidenceReaderStats;

@@ -247,6 +247,36 @@ describe('replayTriage', () => {
     expect(replay.events[0].members[1]).not.toHaveProperty('detection_id');
   });
 
+  it('sums the model usage of every runner call, and reports zeros for the stub', async () => {
+    const callUsage = {
+      llm_calls: 1,
+      input_tokens: 800,
+      output_tokens: 40,
+      cached_input_tokens: 0,
+    };
+    const runner: DetectionTriagerRunner = async (params) => ({
+      ...(await replayStubRunner(params)),
+      usage: callUsage,
+    });
+    const signals = [
+      signalOf({ title: 'Checkout errors', service: 'checkout' }),
+      signalOf({ title: 'Payments errors', service: 'payments' }),
+    ];
+
+    expect((await run({ runner, signals })).usage).toEqual({
+      llm_calls: 2,
+      input_tokens: 1_600,
+      output_tokens: 80,
+      cached_input_tokens: 0,
+    });
+    expect((await run({ signals })).usage).toEqual({
+      llm_calls: 0,
+      input_tokens: 0,
+      output_tokens: 0,
+      cached_input_tokens: 0,
+    });
+  });
+
   it('returns nothing for no signals and skips signals that are not breached', async () => {
     expect((await run({ signals: [] })).counts).toMatchObject({ signals: 0, events: 0 });
 

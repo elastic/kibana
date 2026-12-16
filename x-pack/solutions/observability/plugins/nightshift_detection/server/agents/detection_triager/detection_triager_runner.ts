@@ -9,7 +9,9 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   AgentExecutionMode,
   isMessageCompleteEvent,
+  isRoundCompleteEvent,
   isToolResultEvent,
+  type RoundModelUsageStats,
 } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { KibanaRequest } from '@kbn/core/server';
@@ -19,7 +21,11 @@ import {
   getTriagerOutputSchema,
   triagerAnswerSchema,
 } from '../../../common/detection_triager_answer';
-import type { TriagerAnswer, ValidationCorrection } from '../../../common/detection_triager_answer';
+import type {
+  TriagerAnswer,
+  TriagerModelUsage,
+  ValidationCorrection,
+} from '../../../common/detection_triager_answer';
 import { SIGNAL_EVIDENCE_ID } from '../../lib/judge_case/constants';
 import type { EvidenceReader } from '../../lib/judge_case/evidence_reader';
 import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
@@ -43,10 +49,11 @@ export const DETECTION_TRIAGER_TIMEOUT_MS = 120_000;
  * - `refuted`: the same, and the answer refutes the signal's own evidence (`E1`): no event, no join.
  * - `invalid`: the output did not parse, or cited what the case or the tools never held.
  * - `failed`: the run timed out, errored or hit its cap.
- * Every answer carries the instructions version it was produced with. What the engine does with
- * `invalid` and `failed` (the template path) belongs to #2079.
+ * Every answer carries the instructions version it was produced with, and any outcome carries the
+ * model usage of the run when Agent Builder reported it. What the engine does with `invalid` and
+ * `failed` (the template path) belongs to #2079.
  */
-export type TriagerOutcome =
+export type TriagerOutcome = (
   | {
       status: 'answered' | 'refuted';
       answer: TriagerAnswer;
@@ -54,7 +61,8 @@ export type TriagerOutcome =
       instructions_version: string;
     }
   | { status: 'invalid'; reason: string; instructions_version: string }
-  | { status: 'failed'; reason: string };
+  | { status: 'failed'; reason: string }
+) & { usage?: TriagerModelUsage };
 
 /** Runs the triager on one case. The eval replay depends on this, not on the agent. */
 export type DetectionTriagerRunner = (params: {
@@ -99,6 +107,17 @@ const rejectOnAbort = (signal: AbortSignal): { promise: Promise<never>; dispose:
   return { promise, dispose: () => signal.removeEventListener('abort', onAbort) };
 };
 
+/** Adds one round's usage to the run's; a standalone run has one round, but a sum stays right. */
+const addUsage = (
+  total: TriagerModelUsage | undefined,
+  round: RoundModelUsageStats
+): TriagerModelUsage => ({
+  llm_calls: (total?.llm_calls ?? 0) + round.llm_calls,
+  input_tokens: (total?.input_tokens ?? 0) + round.input_tokens,
+  output_tokens: (total?.output_tokens ?? 0) + round.output_tokens,
+  cached_input_tokens: (total?.cached_input_tokens ?? 0) + (round.cached_input_tokens ?? 0),
+});
+
 /** Creates the runner of one engine run. */
 export const createDetectionTriagerRunner = ({
   execution,
@@ -128,6 +147,10 @@ export const createDetectionTriagerRunner = ({
     // Created before the case is registered, so a delay it refuses leaves nothing registered.
     const timeout = timeoutSignal(timeoutMs);
     const release = registry.register(executionId, state);
+    // Every outcome, a failed one included, reports what the run cost before it ended.
+    let usage: TriagerModelUsage | undefined;
+    const withUsage = (outcome: TriagerOutcome): TriagerOutcome =>
+      usage ? { ...outcome, usage } : outcome;
     try {
       timeout.addEventListener('abort', abortRun, { once: true });
       // An already-aborted signal fires no event: stop before the agent costs anything.
@@ -172,6 +195,9 @@ export const createDetectionTriagerRunner = ({
               // Stop the run: the abort listener below unsubscribes from the stream.
               controller.abort();
             }
+            if (isRoundCompleteEvent(event) && event.data.round.model_usage) {
+              usage = addUsage(usage, event.data.round.model_usage);
+            }
           },
           error: reject,
           complete: () => resolve(structured),
@@ -188,13 +214,13 @@ export const createDetectionTriagerRunner = ({
 
       const parsed = triagerAnswerSchema.safeParse(output);
       if (!parsed.success) {
-        return {
+        return withUsage({
           status: 'invalid',
           reason: output
             ? `The output does not match the answer schema (${parsed.error.issues[0]?.path.join('.') ?? 'root'}).`
             : 'There was no output.',
           instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
-        };
+        });
       }
 
       const validated = validateAnswer({
@@ -204,20 +230,20 @@ export const createDetectionTriagerRunner = ({
         dependencyLookups: state.dependencyLookups,
       });
       if (validated.status === 'invalid') {
-        return {
+        return withUsage({
           status: 'invalid',
           reason: validated.reason,
           instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
-        };
+        });
       }
-      return {
+      return withUsage({
         status: refutesSignal(validated.answer) ? 'refuted' : 'answered',
         answer: validated.answer,
         corrections: validated.corrections,
         instructions_version: DETECTION_TRIAGER_INSTRUCTIONS_VERSION,
-      };
+      });
     } catch (error) {
-      return { status: 'failed', reason: reasonOf(error) };
+      return withUsage({ status: 'failed', reason: reasonOf(error) });
     } finally {
       timeout.dispose();
       signal?.removeEventListener('abort', abortRun);

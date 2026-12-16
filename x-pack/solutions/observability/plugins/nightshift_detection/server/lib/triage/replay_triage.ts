@@ -10,7 +10,11 @@
 import type { Logger } from '@kbn/core/server';
 import type { IDependencyMap } from '../../../common/dependency_map';
 import type { DetectionSignal } from '../../../common/detection_signal';
-import type { TriagerAnswer, TriagerSeverity } from '../../../common/detection_triager_answer';
+import type {
+  TriagerAnswer,
+  TriagerModelUsage,
+  TriagerSeverity,
+} from '../../../common/detection_triager_answer';
 import {
   TRIAGER_SEVERITIES,
   TRIAGER_SEVERITY_FLOOR,
@@ -187,6 +191,12 @@ export const replayTriage = async ({
     unscored: 0,
     events: 0,
   };
+  const usage: TriagerModelUsage = {
+    llm_calls: 0,
+    input_tokens: 0,
+    output_tokens: 0,
+    cached_input_tokens: 0,
+  };
   const gaps: TriageReplayGaps = { joined_without_topology: [], not_in_topology: [] };
   const unscored: TriageReplayUnscored[] = [];
   const decisions: TriageReplayDecision[] = [];
@@ -333,6 +343,12 @@ export const replayTriage = async ({
 
     counts.runner_calls += 1;
     const outcome = await runner({ judgeCase: built.case, sourceId, signal: abortSignal });
+    if (outcome.usage) {
+      usage.llm_calls += outcome.usage.llm_calls;
+      usage.input_tokens += outcome.usage.input_tokens;
+      usage.output_tokens += outcome.usage.output_tokens;
+      usage.cached_input_tokens += outcome.usage.cached_input_tokens;
+    }
     const answered =
       outcome.status === 'answered' || outcome.status === 'refuted' ? outcome.answer : undefined;
     decisions.push({
@@ -405,6 +421,7 @@ export const replayTriage = async ({
     unscored,
     decisions,
     counts,
+    usage,
     gaps,
     reader: reader.stats(),
   };
