@@ -49,6 +49,8 @@ xpack.packageRegistry.registryUrl: https://epr.elastic.co
 xpack.packageRegistry.gpgKeyPath: /path/to/GPG-KEY-elasticsearch
 # The proxy for registry requests is a package registry setting, not an actions one:
 xpack.packageRegistry.proxyUrl: http://proxy.internal:3128
+# A registry mirror with a private CA:
+xpack.packageRegistry.ssl.certificateAuthorities: /path/to/ca.pem
 ```
 
 `xpack.packageRegistry.gpgKeyPath` defaults to Elastic's public key, committed with the package registry plugin; see its README.
