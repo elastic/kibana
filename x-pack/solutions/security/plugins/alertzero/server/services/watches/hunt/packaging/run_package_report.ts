@@ -33,6 +33,7 @@ import {
   gapCountPhrase,
   isHuntUnfinished,
 } from './dedupe_coverage_gaps';
+import { buildCoverageSubject } from './coverage_ki_id';
 import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
 import { deriveCoverageSubjects } from './derive_coverage_subjects';
 import type { EsReportContextClient } from './load_report_hunt_context';
@@ -318,7 +319,21 @@ export const runPackageReport = async ({
         investigationConversationId,
         unsearched,
       });
-      const coverage = await deps.writeCoverageKis(subjects);
+      // A report about a technology this environment holds no data for gives a rule nothing to
+      // query, so the coverage item would only ask Detection Watch for a rule that cannot work.
+      // The subjects are returned as skipped so the output still says what was not written.
+      const hasNoDataForTechnology =
+        unsearched?.gaps.some(({ reason }) => reason === 'no_data_for_technology') ?? false;
+      const coverage: CoverageWriteResult = hasNoDataForTechnology
+        ? {
+            written: [],
+            skipped: subjects.map(({ kiId, reportId: subjectReportId, technique }) => ({
+              kiId,
+              subject: buildCoverageSubject({ reportId: subjectReportId, techniqueId: technique }),
+              reason: 'no_data_for_technology',
+            })),
+          }
+        : await deps.writeCoverageKis(subjects);
       return {
         status: 'packaged',
         coverage,

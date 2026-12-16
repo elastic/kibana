@@ -815,6 +815,121 @@ describe('runPackageReport', () => {
     });
   });
 
+  describe('a run retired because the environment has no data for the technology', () => {
+    const noDataGap = {
+      reason: 'no_data_for_technology',
+      detail: 'Siemens RUGGEDCOM APE1808. Checked: IOC Hunt found no match in any index.',
+    };
+    const otherGap = { reason: 'input_truncated', detail: 'only a prefix was hunted' };
+    const writeCoverageKis = jest.fn(async (subjects: CoverageSubject[]) => ({
+      written: subjects.map((subject) => ({ kiId: subject.kiId, subject: subject.reportId })),
+      skipped: [],
+    }));
+    const run = (
+      coverageGaps: Array<{ reason: string; detail: string }>,
+      overrides: {
+        huntStatus?: 'retired_incomplete' | 'partial';
+        hasOpenProposal?: RunPackageReportDeps['hasOpenProposal'];
+      } = {}
+    ) =>
+      runPackageReport({
+        spaceId: 'default',
+        reportId,
+        investigationConversationId: conversationId,
+        runId,
+        huntStatus: overrides.huntStatus ?? 'retired_incomplete',
+        hasConfirmedHit: false,
+        attachments: [],
+        expectedSseCount: 0,
+        coordinator: { coverageGaps },
+        deps: deps({
+          writeCoverageKis,
+          ...(overrides.hasOpenProposal ? { hasOpenProposal: overrides.hasOpenProposal } : {}),
+        }),
+      });
+
+    beforeEach(() => writeCoverageKis.mockClear());
+
+    it('writes no coverage KI and returns the report-scoped subject as skipped with the reason', async () => {
+      const result = await run([noDataGap]);
+
+      expect(result.status).toBe('packaged');
+      if (result.status !== 'packaged') return;
+      expect(writeCoverageKis).not.toHaveBeenCalled();
+      expect(result.coverage.written).toEqual([]);
+      expect(result.coverage.skipped).toEqual([
+        {
+          kiId: expect.any(String),
+          subject: expect.stringContaining(reportId),
+          reason: 'no_data_for_technology',
+        },
+      ]);
+      expect(result.dismiss).toBe(true);
+      expect(result.dismissHold).toBe('none');
+    });
+
+    it('writes the coverage KI as before for the same run without the gap', async () => {
+      const result = await run([otherGap]);
+
+      expect(result.status).toBe('packaged');
+      if (result.status !== 'packaged') return;
+      expect(writeCoverageKis).toHaveBeenCalledTimes(1);
+      expect(result.coverage.written.length).toBeGreaterThan(0);
+      expect(result.coverage.skipped).toEqual([]);
+    });
+
+    it('writes nothing when other gaps accompany it', async () => {
+      const result = await run([otherGap, noDataGap]);
+
+      expect(result.status).toBe('packaged');
+      expect(writeCoverageKis).not.toHaveBeenCalled();
+    });
+
+    it('still writes nothing beside nothing_searched', async () => {
+      const result = await run([
+        noDataGap,
+        {
+          reason: 'nothing_searched',
+          detail: 'IOC Hunt mapped no searchable term and Behavior Hunt executed no query.',
+        },
+      ]);
+
+      expect(result.status).toBe('packaged');
+      if (result.status !== 'packaged') return;
+      expect(writeCoverageKis).not.toHaveBeenCalled();
+      expect(result.coverage.skipped.map(({ reason }) => reason)).toEqual([
+        'no_data_for_technology',
+      ]);
+    });
+
+    it('is not packaged when the hunt is only partial: the report stays eligible and nothing is written', async () => {
+      const result = await run([noDataGap], { huntStatus: 'partial' });
+
+      expect(result.status).toBe('run_incomplete');
+      expect(writeCoverageKis).not.toHaveBeenCalled();
+    });
+
+    it('still holds the Investigation open for an open Proposal, and writes nothing', async () => {
+      const result = await run([noDataGap], { hasOpenProposal: async () => true });
+
+      expect(result.status).toBe('packaged');
+      if (result.status !== 'packaged') return;
+      expect(writeCoverageKis).not.toHaveBeenCalled();
+      expect(result.dismiss).toBe(false);
+      expect(result.dismissHold).not.toBe('none');
+      expect(result.closureSummary).toContain('Leaving the Investigation open');
+    });
+
+    it('names the gap in the closure summary of the settled run', async () => {
+      const result = await run([noDataGap]);
+
+      expect(result.status).toBe('packaged');
+      if (result.status !== 'packaged') return;
+      expect(result.closureSummary).toContain('no data for this technology in this environment');
+      expect(result.closureSummary).toContain('retired without a full search');
+    });
+  });
+
   it('says a partial run stays eligible for a later sweep, and leaves failed as it was', async () => {
     const base = {
       spaceId: 'default',

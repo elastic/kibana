@@ -163,11 +163,17 @@ const coverageWrittenSchema = z.object({
   subject: z.string(),
 });
 
-const coverageSkippedSchema = z.object({
+const coverageSkippedSchema = lazySchema(() => z.object({
   kiId: z.string(),
   subject: z.string(),
-  reason: z.enum(['disabled', 'denied', 'storage_failure', 'already_processed']),
-});
+  reason: z.enum([
+    'disabled',
+    'denied',
+    'storage_failure',
+    'already_processed',
+    'no_data_for_technology',
+  ]),
+}));
 
 export const packageReportMintPayloadSchema = z.object({
   /**

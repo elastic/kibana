@@ -223,7 +223,12 @@ export type CatalogListResult =
   | { ok: true; actions: ActionCatalogEntry[] }
   | { ok: false; reason: 'catalog_error' };
 
-export type CoverageSkipReason = 'disabled' | 'denied' | 'storage_failure' | 'already_processed';
+export type CoverageSkipReason =
+  | 'disabled'
+  | 'denied'
+  | 'storage_failure'
+  | 'already_processed'
+  | 'no_data_for_technology';
 
 export interface CoverageSubject {
   kiId: string;
