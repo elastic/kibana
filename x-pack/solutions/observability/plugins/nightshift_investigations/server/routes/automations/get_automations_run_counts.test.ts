@@ -7,7 +7,9 @@
 
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { getAutomationsRunCountsRoute } from './get_automations_run_counts';
-import { TRIGGER_STEP_IDS } from './count_skipped_runs';
+import { ExecutionStatus } from '@kbn/workflows';
+import { getBoundInvestigationWorkflowId } from '../../lib/service_account/constants';
+import { TRIGGER_STEP_IDS } from './trigger_run_outcomes';
 
 const { handler } =
   getAutomationsRunCountsRoute['POST /internal/nightshift/automations/run_counts'];
@@ -16,6 +18,7 @@ const mockRequest = httpServerMock.createKibanaRequest();
 const mockBulkGet = jest.fn();
 const mockGetStatusCounts = jest.fn();
 const mockSearchSteps = jest.fn();
+const mockGetExecutionStatuses = jest.fn();
 const getAutomationsSoClient = jest.fn().mockReturnValue({ bulkGet: mockBulkGet });
 const getWorkflowsManagement = jest.fn();
 
@@ -37,10 +40,12 @@ const call = (body: { ids: string[]; startedAfter?: string; startedBefore?: stri
 beforeEach(() => {
   jest.clearAllMocks();
   mockSearchSteps.mockResolvedValue({ results: [], total: 0 });
+  mockGetExecutionStatuses.mockResolvedValue([]);
   getWorkflowsManagement.mockReturnValue({
     management: {
       getWorkflowExecutionStatusCounts: mockGetStatusCounts,
       searchStepExecutions: mockSearchSteps,
+      getWorkflowExecutionStatuses: mockGetExecutionStatuses,
     },
   });
 });
@@ -114,6 +119,73 @@ describe('POST /internal/nightshift/automations/run_counts', () => {
       expect.objectContaining({ startedAfter: 'now-7d', executionIds: expect.any(Array) }),
       'default'
     );
+  });
+
+  it('moves runs whose investigation did not finish from succeeded to failed', async () => {
+    mockBulkGet.mockResolvedValue({
+      saved_objects: [{ id: 'a1', attributes: { workflowId: 'wf-1' } }],
+    });
+    const completedParents = new Set(['r1', 'r2']);
+    mockGetStatusCounts.mockImplementation(async ({ executionIds }) => ({
+      'wf-1': executionIds
+        ? { completed: executionIds.filter((id: string) => completedParents.has(id)).length }
+        : { completed: 10, failed: 1 },
+    }));
+    mockSearchSteps.mockResolvedValue({
+      results: [
+        { workflowRunId: 'r1', output: { execution_id: 'investigation-1' } },
+        { workflowRunId: 'r2', output: { execution_id: 'investigation-2' } },
+        { workflowRunId: 'r3', output: { execution_id: 'investigation-3' } },
+        { workflowRunId: 'r4', output: { skip_reason: 'daily_limit' } },
+      ],
+      total: 4,
+    });
+    const workflowId = getBoundInvestigationWorkflowId('default');
+    mockGetExecutionStatuses.mockResolvedValue([
+      { id: 'investigation-1', workflowId, status: ExecutionStatus.FAILED },
+      { id: 'investigation-2', workflowId, status: ExecutionStatus.TIMED_OUT },
+      { id: 'investigation-3', workflowId, status: ExecutionStatus.COMPLETED },
+    ]);
+
+    const result = await call({ ids: ['a1'], startedAfter: 'now-7d', startedBefore: 'now' });
+
+    expect(result).toEqual({
+      counts: { a1: { succeeded: 8, skipped: 0, running: 0, failed: 3 } },
+    });
+    expect(mockGetStatusCounts).toHaveBeenLastCalledWith(
+      {
+        workflowIds: ['wf-1'],
+        executionIds: ['r1', 'r2'],
+        startedAfter: 'now-7d',
+        startedBefore: 'now',
+        request: mockRequest,
+      },
+      'default'
+    );
+  });
+
+  it('does not count a failed investigation whose dispatch run is outside the range', async () => {
+    mockBulkGet.mockResolvedValue({
+      saved_objects: [{ id: 'a1', attributes: { workflowId: 'wf-1' } }],
+    });
+    mockGetStatusCounts.mockImplementation(async ({ executionIds }) => ({
+      'wf-1': executionIds ? {} : { completed: 5 },
+    }));
+    mockSearchSteps.mockResolvedValue({
+      results: [{ workflowRunId: 'old', output: { execution_id: 'investigation-1' } }],
+      total: 1,
+    });
+    mockGetExecutionStatuses.mockResolvedValue([
+      {
+        id: 'investigation-1',
+        workflowId: getBoundInvestigationWorkflowId('default'),
+        status: ExecutionStatus.FAILED,
+      },
+    ]);
+
+    const result = await call({ ids: ['a1'], startedAfter: 'now-1d' });
+
+    expect(result).toEqual({ counts: { a1: { succeeded: 5, skipped: 0, running: 0, failed: 0 } } });
   });
 
   it('does not subtract skipped steps whose parent execution is outside the range', async () => {
