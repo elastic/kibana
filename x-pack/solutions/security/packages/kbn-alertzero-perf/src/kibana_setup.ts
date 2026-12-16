@@ -63,11 +63,18 @@ export const PERF_WORKER_SCHEDULE_INTERVALS: Readonly<Record<string, string>> = 
 /** Off in a new space; without it every Attack Discovery generation fails while the run completes. */
 const ATTACK_DISCOVERY_WORKFLOWS_SETTING_ID = 'securitySolution:enableAttackDiscoveryWorkflows';
 
+/**
+ * Agent Builder's Fast models feature. Conversation titles and skill selection use it instead of
+ * the model a workflow step binds, and it falls back to a recommended EIS model when unassigned.
+ */
+const AGENT_BUILDER_FAST_FEATURE_ID = 'agent_builder_fast';
+
 const TIER_FEATURE_IDS: readonly string[] = [
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_BALANCED_INFERENCE_FEATURE_ID,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
   ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
+  AGENT_BUILDER_FAST_FEATURE_ID,
 ];
 
 const PUBLIC_API_VERSION = '2023-10-31';
@@ -227,8 +234,9 @@ interface InferenceSettings {
 }
 
 /**
- * Points every AlertZero model tier at one connector. The tiers ignore the global default
- * connector, so they are pinned through the inference settings, as an operator would.
+ * Points every AlertZero model tier, and Agent Builder's Fast models, at one connector. They
+ * ignore the global default connector, so they are pinned through the inference settings, as an
+ * operator would.
  */
 export const pinModelTiers = async ({
   kbn,

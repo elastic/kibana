@@ -18,6 +18,7 @@ import {
   PERF_WORKER_SCHEDULE_INTERVALS,
   enableAlertZeroSettings,
   enableWorkers,
+  pinModelTiers,
 } from './kibana_setup';
 
 const createRequester = (settings: Record<string, object>) => {
@@ -63,6 +64,42 @@ describe('enableAlertZeroSettings', () => {
     await enableAlertZeroSettings(kbn, new ToolingLog());
 
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('pinModelTiers', () => {
+  it("pins the AlertZero tiers and Agent Builder's Fast models, keeping other features", async () => {
+    const request = jest
+      .fn()
+      .mockImplementation(async ({ method, path }: { method: string; path: string }) => {
+        if (method !== 'GET') return { data: {} };
+        if (path.includes('search_inference_endpoints')) {
+          return {
+            data: {
+              data: {
+                features: [
+                  { feature_id: 'agent_builder_fast', endpoints: [{ id: 'eis-flash-lite' }] },
+                  { feature_id: 'observability_ai', endpoints: [{ id: 'eis-sonnet' }] },
+                ],
+              },
+            },
+          };
+        }
+        return { data: { settings: {} } };
+      });
+    const kbn: KibanaRequester = { request: request as KibanaRequester['request'] };
+
+    await pinModelTiers({ kbn, log: new ToolingLog(), connectorId: 'mock' });
+
+    const put = request.mock.calls.find(([{ method }]) => method === 'PUT')?.[0];
+    expect(put.body.features).toEqual([
+      { feature_id: 'observability_ai', endpoints: [{ id: 'eis-sonnet' }] },
+      { feature_id: 'alertzero_efficient', endpoints: [{ id: 'mock' }] },
+      { feature_id: 'alertzero_balanced', endpoints: [{ id: 'mock' }] },
+      { feature_id: 'alertzero_frontier', endpoints: [{ id: 'mock' }] },
+      { feature_id: 'alertzero_template_models', endpoints: [{ id: 'mock' }] },
+      { feature_id: 'agent_builder_fast', endpoints: [{ id: 'mock' }] },
+    ]);
   });
 });
 
