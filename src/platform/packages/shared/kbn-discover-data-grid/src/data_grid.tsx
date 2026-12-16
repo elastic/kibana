@@ -9,6 +9,7 @@
 
 import React, { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
+  EuiScreenReaderOnly,
   keys,
   OverrideCopiedTabularContent,
   tabularCopyMarkers,
@@ -23,8 +24,12 @@ import type { DataGridApi, DataGridCellAddress } from './data_grid_api';
 import { useDataGridAnnouncements } from './data_grid_announcements';
 import { DataGridCell } from './data_grid_cell';
 import type { DataGridDetailsBoundary } from './data_grid_cell_details';
-import type { DataGridColumn } from './data_grid_column';
-import { getDataGridColumnValue } from './data_grid_column';
+import type { DataGridColumn, DataGridControlColumn } from './data_grid_column';
+import {
+  createDataGridControlColumn,
+  getDataGridColumnValue,
+  isDataGridControlColumn,
+} from './data_grid_column';
 import { areDataGridCellAddressesEqual, getDataGridNavigationIntent } from './data_grid_navigation';
 import { DEFAULT_DATA_GRID_ROW_HEIGHT, getDataGridStyles } from './data_grid.styles';
 import { useDataGridColumnLayout } from './use_data_grid_column_layout';
@@ -81,6 +86,7 @@ const DEFAULT_APPEARANCE: DataGridAppearance = {};
 export interface DataGridProps<TRow extends object> {
   ariaLabel: string;
   columns: ReadonlyArray<DataGridColumn<TRow>>;
+  leadingControlColumns?: ReadonlyArray<DataGridControlColumn<TRow>>;
   rows: readonly TRow[];
   getRowId: (row: TRow) => string;
   viewport?: DataGridViewport;
@@ -108,6 +114,7 @@ const assertUniqueIds = (ids: readonly string[], subject: string): void => {
 export const DataGrid = <TRow extends object>({
   ariaLabel,
   columns,
+  leadingControlColumns,
   rows,
   getRowId,
   viewport = FILL_VIEWPORT,
@@ -136,20 +143,25 @@ export const DataGrid = <TRow extends object>({
     overscan: rowOverscan = DEFAULT_OVERSCAN,
   } = virtualization?.rows ?? {};
 
+  // One ordered list of columns, control columns first, for navigation, focus, sizing and rendering.
+  const allColumns = useMemo(() => {
+    const controlColumns = leadingControlColumns?.map(createDataGridControlColumn) ?? [];
+    return [...controlColumns, ...columns];
+  }, [columns, leadingControlColumns]);
   const columnIds = useMemo(() => {
-    const ids = columns.map(({ id }) => id);
+    const ids = allColumns.map(({ id }) => id);
     assertUniqueIds(ids, 'column');
     return ids;
-  }, [columns]);
+  }, [allColumns]);
   const columnsById = useMemo(
-    () => new Map(columns.map((column) => [column.id, column] as const)),
-    [columns]
+    () => new Map(allColumns.map((column) => [column.id, column] as const)),
+    [allColumns]
   );
 
   const tableColumns = useMemo(() => {
     const columnHelper = createColumnHelper<typeof tableFeatureSet, TRow>();
     return columnHelper.columns(
-      columns.map((column) =>
+      allColumns.map((column) =>
         columnHelper.accessor((row) => getDataGridColumnValue(column, row), {
           id: column.id,
           header: () => column.header,
@@ -157,7 +169,7 @@ export const DataGrid = <TRow extends object>({
         })
       )
     );
-  }, [columns]);
+  }, [allColumns]);
 
   const table = useTable({
     features: tableFeatureSet,
@@ -210,8 +222,12 @@ export const DataGrid = <TRow extends object>({
     contentEntryHintId,
     detailsEntryHint,
     detailsEntryHintId,
+    activationHint,
+    activationHintId,
+    announce,
     announceCopySuccess,
     announceCopyFailure,
+    announceCopyNoValue,
     announceCommandFailure,
     announceRowsBecameEmpty,
     announceCellContentEntered,
@@ -278,7 +294,7 @@ export const DataGrid = <TRow extends object>({
   }, [headerHeight]);
 
   const { getResizeHandlers, isColumnResizable } = useDataGridColumnLayout({
-    columns,
+    columns: allColumns,
     gridRef: scrollContainerRef,
   });
   const {
@@ -383,7 +399,7 @@ export const DataGrid = <TRow extends object>({
           role="grid"
           tabIndex={focus.activeCell && activeRowIsMounted ? -1 : 0}
           aria-label={ariaLabel}
-          aria-colcount={columns.length}
+          aria-colcount={allColumns.length}
           aria-rowcount={headerGroups.length + tableRows.length}
           className={className}
           data-test-subj={dataTestSubj}
@@ -413,31 +429,58 @@ export const DataGrid = <TRow extends object>({
                 aria-rowindex={headerGroupIndex + 1}
                 css={headerRowStyles}
               >
-                {headerGroup.headers.map((header, columnIndex) => (
-                  <div
-                    key={header.id}
-                    role="columnheader"
-                    aria-colindex={columnIndex + 1}
-                    aria-label={header.column.columnDef.meta?.ariaLabel}
-                    css={styles.headerCell}
-                  >
-                    {header.isPlaceholder ? null : (
-                      <div css={styles.headerContent}>
-                        <table.FlexRender header={header} />
-                      </div>
-                    )}
-                    {columnIndex === headerGroup.headers.length - 1
-                      ? tabularCopyMarkers.hiddenNewline
-                      : tabularCopyMarkers.hiddenTab}
-                    {!isHeaderHidden && isColumnResizable(columnIndex) && (
+                {headerGroup.headers.map((header, columnIndex) => {
+                  const column = columnsById.get(header.column.id);
+                  if (!column) {
+                    throw new Error(`Cannot resolve data grid column "${header.column.id}".`);
+                  }
+                  
+                  if (isDataGridControlColumn(column)) {
+                    return (
                       <div
-                        css={styles.resizeHandle}
-                        data-resize-handle={header.column.id}
-                        {...getResizeHandlers(header.column.id)}
-                      />
-                    )}
-                  </div>
-                ))}
+                        key={header.id}
+                        role="columnheader"
+                        aria-colindex={columnIndex + 1}
+                        css={styles.headerCell}
+                      >
+                        {tabularCopyMarkers.hiddenNoCopyBoundary}
+                        <EuiScreenReaderOnly>
+                          <span>{column.ariaLabel}</span>
+                        </EuiScreenReaderOnly>
+                        <div css={styles.headerContent} aria-hidden={true}>
+                          {column.header}
+                        </div>
+                        {tabularCopyMarkers.hiddenNoCopyBoundary}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={header.id}
+                      role="columnheader"
+                      aria-colindex={columnIndex + 1}
+                      aria-label={header.column.columnDef.meta?.ariaLabel}
+                      css={styles.headerCell}
+                    >
+                      {header.isPlaceholder ? null : (
+                        <div css={styles.headerContent}>
+                          <table.FlexRender header={header} />
+                        </div>
+                      )}
+                      {columnIndex === headerGroup.headers.length - 1
+                        ? tabularCopyMarkers.hiddenNewline
+                        : tabularCopyMarkers.hiddenTab}
+                      {!isHeaderHidden && isColumnResizable(columnIndex) && (
+                        <div
+                          css={styles.resizeHandle}
+                          data-resize-handle={header.column.id}
+                          {...getResizeHandlers(header.column.id)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ))}
           </div>
@@ -485,11 +528,14 @@ export const DataGrid = <TRow extends object>({
                         setDetailsCell={setDetailsCell}
                         getDetailsBoundary={getDetailsBoundary}
                         detailsContainerRef={scrollContainerRef}
+                        announce={announce}
                         announceCopySuccess={announceCopySuccess}
                         announceCopyFailure={announceCopyFailure}
+                        announceCopyNoValue={announceCopyNoValue}
                         announceCellContentEntered={announceCellContentEntered}
                         contentEntryHintId={contentEntryHintId}
                         detailsEntryHintId={detailsEntryHintId}
+                        activationHintId={activationHintId}
                       />
                     );
                   })}
@@ -503,6 +549,7 @@ export const DataGrid = <TRow extends object>({
       {liveRegion}
       {contentEntryHint}
       {detailsEntryHint}
+      {activationHint}
     </>
   );
 };

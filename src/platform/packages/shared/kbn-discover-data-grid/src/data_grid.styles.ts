@@ -20,6 +20,9 @@ export const DEFAULT_DATA_GRID_ROW_HEIGHT = 34;
 
 export const CELL_PADDING_PROPERTY = '--kbn-data-grid-cell-padding';
 const LINE_HEIGHT_PROPERTY = '--kbn-data-grid-line-height';
+const REVEAL_PROPERTY = '--kbn-data-grid-reveal';
+/** A CSS value that is 1 inside a hovered row or a cell with focus within, and 0 elsewhere. */
+export const DATA_GRID_REVEAL = `var(${REVEAL_PROPERTY})`;
 
 export const getDataGridStyles = (themeContext: UseEuiTheme) => {
   const { euiTheme } = themeContext;
@@ -138,6 +141,10 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       boxSizing: 'border-box',
       inlineSize: '100%',
       backgroundColor: euiTheme.components.dataGridRowBackground,
+      [REVEAL_PROPERTY]: '0',
+      '&:hover': {
+        [REVEAL_PROPERTY]: '1',
+      },
     }),
     // Lines separate rows, so none is drawn above the first row or below the last one.
     rowBorder: css({
@@ -172,6 +179,9 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       overflowWrap: 'break-word',
       whiteSpace: 'pre-wrap',
       outline: 'none',
+      '&:focus-within': {
+        [REVEAL_PROPERTY]: '1',
+      },
       '&:focus::after': {
         content: '""',
         position: 'absolute',

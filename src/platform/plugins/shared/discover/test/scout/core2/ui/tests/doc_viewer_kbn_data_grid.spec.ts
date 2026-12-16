@@ -12,10 +12,10 @@
  * `@kbn/discover-data-grid`, selected through the internal
  * `discover.kbnDataGridEnabled` feature flag.
  *
- * The new renderer is intentionally incomplete (no pin control or scroll
- * restoration yet), so this spec only covers what the foundation owns: grid
- * semantics, bounded virtualization, keyboard navigation to off-screen rows,
- * cell actions and details, and accessibility.
+ * The new renderer is intentionally incomplete (no scroll restoration yet), so
+ * this spec only covers what the foundation owns: grid semantics, bounded
+ * virtualization, keyboard navigation to off-screen rows, pinning with the
+ * keyboard, cell actions and details, and accessibility.
  *
  * These tests will be moved to the parallel datagrid tests when the feature flag is removed.
  */
@@ -35,7 +35,7 @@ const ROW_OVERSCAN = 5;
 const waitForFieldsGrid = async (page: ScoutPage) => {
   const grid = page.testSubj.locator(FIELDS_GRID_TEST_SUBJ);
   await expect(grid).toHaveAttribute('role', 'grid');
-  await expect(grid.getByRole('gridcell', { name: /@timestamp/ })).toBeVisible();
+  await expect(grid.getByRole('rowheader', { name: /@timestamp/ })).toBeVisible();
   return grid;
 };
 
@@ -106,13 +106,40 @@ test.describe(
       const lastCell = grid
         .getByRole('gridcell')
         .filter({ has: page.testSubj.locator('tableDocViewRow-xss-value') });
-      await grid.getByRole('gridcell', { name: /@timestamp/ }).click();
+      await grid.getByRole('rowheader', { name: /@timestamp/ }).click();
       await expect(lastCell).toHaveCount(0);
 
       await page.keyboard.press('Control+End');
 
       await expect(lastCell).toBeFocused();
       await expect(lastCell).toBeInViewport();
+    });
+
+    test('pins a field with the keyboard, which moves it to the first row with focus on its pin cell', async ({
+      page,
+    }) => {
+      const grid = await waitForFieldsGrid(page);
+      // `xss` is the last field, so pinning it moves it from the bottom of the grid to the top.
+      const pinButton = page.testSubj.locator('unifiedDocViewer_pinControlButton_xss');
+      const pinCell = grid.getByRole('gridcell').filter({ has: pinButton });
+      const valueCell = grid
+        .getByRole('gridcell')
+        .filter({ has: page.testSubj.locator('tableDocViewRow-xss-value') });
+      const xssRow = grid.getByRole('row').filter({ has: pinButton });
+      await grid.getByRole('rowheader', { name: /@timestamp/ }).click();
+
+      // Ctrl+End moves to the value of `xss` once its row renders, and Home to its pin cell, where
+      // Enter pins the field.
+      await page.keyboard.press('Control+End');
+      await expect(valueCell).toBeFocused();
+      await page.keyboard.press('Home');
+      await expect(pinCell).toBeFocused();
+      await page.keyboard.press('Enter');
+
+      await expect(pinButton).toHaveAttribute('aria-label', 'Unpin field');
+      await expect(xssRow).toHaveAttribute('aria-rowindex', '2');
+      await expect(pinCell).toBeFocused();
+      await expect(pinCell).toBeInViewport();
     });
 
     test("filters for a value from its cell's details with the keyboard", async ({

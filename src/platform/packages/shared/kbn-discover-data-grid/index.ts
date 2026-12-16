@@ -15,6 +15,7 @@ export {
   type DataGridViewport,
   type DataGridVirtualizationOptions,
 } from './src/data_grid';
+export { DATA_GRID_REVEAL } from './src/data_grid.styles';
 export {
   type DataGridApi,
   type DataGridCellAddress,
@@ -30,4 +31,5 @@ export {
   type DataGridColumnHelper,
   type DataGridColumnOptions,
   type DataGridColumnSizing,
+  type DataGridControlColumn,
 } from './src/data_grid_column';

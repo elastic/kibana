@@ -90,5 +90,20 @@ export const getPinColumnControl = ({
         />
       );
     },
+    onActivate: ({ row, columnId, requestFocus }) => {
+      onTogglePinned(row.name);
+      // The field moves, so focus follows it there.
+      requestFocus({ rowId: row.name, columnId });
+      const fieldName = row.displayNameOverride ?? row.dataViewField?.displayName ?? row.name;
+      return row.isPinned
+        ? i18n.translate('unifiedDocViewer.docViews.table.unpinnedFieldDescription', {
+            defaultMessage: 'Unpinned field {fieldName}.',
+            values: { fieldName },
+          })
+        : i18n.translate('unifiedDocViewer.docViews.table.pinnedFieldDescription', {
+            defaultMessage: 'Pinned field {fieldName}.',
+            values: { fieldName },
+          });
+    },
   };
 };
