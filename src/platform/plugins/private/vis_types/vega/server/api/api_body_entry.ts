@@ -10,7 +10,7 @@
 import type { ApiBodyEntry } from '@kbn/saved-objects-management-plugin/server';
 import { prettifyError } from '@kbn/zod';
 import type { StoredVegaLibraryItemState } from '../vega_saved_object';
-import type { VegaLibraryItemState } from './schema';
+import type { VegaLibraryItemState } from '@kbn/vega-schemas';
 import { parseVegaApiState } from './get_cru_response_body';
 import { transformVegaIn } from './transforms/transform_vega_in';
 import { updateRequestBodySchema } from './update/schemas';
