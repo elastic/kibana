@@ -237,7 +237,7 @@ export const edotSDKSettings: RawSettingDefinition[] = [
     description: i18n.translate('apmCommon.agentConfig.edot.usePathAsEntrySpanNameDescription', {
       defaultMessage:
         'Use the HTTP method and URL path to name HTTP server spans whose name contains only the method and whose route is unavailable. ' +
-        'Please note that this could lead to higher cardinality span names. ' + 
+        'Please note that this could lead to higher cardinality span names. ' +
         'Use entry span name groups to consolidate names for paths that contain identifiers.',
     }),
     includeAgents: ['opentelemetry/python/elastic'],
