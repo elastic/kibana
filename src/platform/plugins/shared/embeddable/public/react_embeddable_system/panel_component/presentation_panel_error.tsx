@@ -22,7 +22,11 @@ import { css } from '@emotion/react';
 import type { ErrorLike } from '@kbn/expressions-plugin/common';
 import { i18n } from '@kbn/i18n';
 import type { EmbeddableApiContext } from '@kbn/presentation-publishing';
-import { useStateFromPublishingSubject } from '@kbn/presentation-publishing';
+import {
+  apiHasPinnedPanels,
+  apiHasParentApi,
+  useStateFromPublishingSubject,
+} from '@kbn/presentation-publishing';
 import { PanelMessage, resolvePanelMessage } from '@kbn/presentation-panel-message';
 import type { PanelMessageProps } from '@kbn/presentation-panel-message';
 import { useErrorTextStyle } from '@kbn/react-hooks';
@@ -156,6 +160,12 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
   });
   const searchErrorDisplay = renderSearchError(error);
 
+  // Pinned controls have no panel border, so the collapsed message draws its own outline.
+  const parentApi = apiHasParentApi(api) ? api.parentApi : undefined;
+  const isPinned = Boolean(
+    api && apiHasPinnedPanels(parentApi) && parentApi.panelIsPinned(api.uuid)
+  );
+
   const actions = searchErrorDisplay?.actions ?? [];
   if (isEditable) {
     actions.push(
@@ -203,7 +213,7 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
       css={[styles.fullWidthAndHeight, styles.outerWrapperStyles]}
     >
       {messageProps ? (
-        <PanelMessage {...messageProps} />
+        <PanelMessage {...messageProps} outlined={isPinned} />
       ) : (
         <EuiFlexGroup direction="column" gutterSize="l" css={styles.innerWrapperStyles}>
           <EuiFlexItem grow={false}>

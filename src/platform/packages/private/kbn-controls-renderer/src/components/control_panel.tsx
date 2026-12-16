@@ -277,9 +277,13 @@ const controlPanelStyles = {
     width: '100%',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
   },
   formControl: ({ euiTheme }: UseEuiTheme) =>
     css({
+      '.controlFrame__dragHandle': {
+        width: '100%',
+      },
       '.euiFormControlLayout__prepend': {
         paddingLeft: 0,
         gap: 0,

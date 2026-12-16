@@ -65,6 +65,8 @@ export interface PanelMessageProps {
   readonly secondaryActions?: readonly PanelMessageAction[];
   /** Adds a "View details" link to the end of the body, used to reveal the raw Elasticsearch error. */
   readonly onViewDetails?: () => void;
+  /** Outlines the collapsed message in its severity color. Set it when the panel draws no border of its own, such as a pinned control. */
+  readonly outlined?: boolean;
   readonly 'data-test-subj'?: string;
 }
 
@@ -132,21 +134,33 @@ const styles = {
   // Label at the start and the icon at the end.
   // Outlines the message in its severity color.
   narrowWrapper:
-    (severity: PanelMessageSeverity) =>
+    (severity: PanelMessageSeverity, outlined: boolean) =>
     ({ euiTheme }: UseEuiTheme) =>
       css({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
+        gap: euiTheme.size.xs,
         width: '100%',
         height: '100%',
         overflow: 'hidden',
         paddingInline: euiTheme.size.m,
-        outline: `${euiTheme.border.width.thin} solid ${euiTheme.colors[NARROW_SEVERITY_STYLES[severity].color]}`,
-        // Inset by two widths, so a border drawn over the edge by a parent, such as a form control, does not cover it.
-        outlineOffset: `calc(${euiTheme.border.width.thin} * -2)`,
-        borderRadius: euiTheme.border.radius.control,
+        ...(outlined && {
+          outline: `${euiTheme.border.width.thin} solid ${euiTheme.colors[NARROW_SEVERITY_STYLES[severity].color]}`,
+          // Inset by two widths, so a border drawn over the edge by a parent, such as a form control, does not cover it.
+          outlineOffset: `calc(${euiTheme.border.width.thin} * -1)`,
+          borderRadius: euiTheme.border.radius.control,
+          zIndex: euiTheme.levels.toast,
+        }),
       }),
+  // Lets the title shrink with the panel and end in an ellipsis, while the icon keeps its size.
+  narrowTitle: css({
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  }),
+  narrowIcon: css({ flexShrink: 0 }),
 };
 
 /**
@@ -162,6 +176,7 @@ export const PanelMessage = ({
   primaryAction,
   secondaryActions = [],
   onViewDetails,
+  outlined = false,
   'data-test-subj': dataTestSubj = 'panelMessage',
 }: PanelMessageProps): JSX.Element => {
   const { euiTheme } = useEuiTheme();
@@ -208,26 +223,20 @@ export const PanelMessage = ({
     body
   );
 
-  const actionButton = primaryAction ? (
-    <EuiButton
-      color="text"
-      size="s"
-      {...getActionLinkProps(primaryAction)}
-      data-test-subj={primaryAction['data-test-subj'] ?? `${dataTestSubj}-primaryAction`}
-    >
-      {primaryAction.label}
-    </EuiButton>
-  ) : undefined;
-
   if (isNarrow) {
     return (
       <div
         ref={setWrapper}
-        css={styles.narrowWrapper(severity)}
+        css={styles.narrowWrapper(severity, outlined)}
         data-test-subj={dataTestSubj}
         data-severity={severity}
       >
-        <EuiText size="s" color={NARROW_SEVERITY_STYLES[severity].color}>
+        <EuiText
+          size="s"
+          color={NARROW_SEVERITY_STYLES[severity].color}
+          css={styles.narrowTitle}
+          title={title}
+        >
           {title}
         </EuiText>
         <EuiIconTip
@@ -237,6 +246,7 @@ export const PanelMessage = ({
           type={NARROW_SEVERITY_STYLES[severity].icon}
           color={NARROW_SEVERITY_STYLES[severity].color}
           size="m"
+          css={styles.narrowIcon}
           iconProps={{ 'data-test-subj': `${dataTestSubj}-narrowIcon` }}
         />
       </div>
