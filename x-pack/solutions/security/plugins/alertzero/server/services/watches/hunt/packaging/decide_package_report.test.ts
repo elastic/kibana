@@ -741,6 +741,32 @@ describe('decidePackageReport', () => {
       expect(keyIn('conv-1')).toEqual(keyIn('conv-1'));
       expect(keyIn('conv-1')).not.toEqual(keyIn('conv-2'));
     });
+
+    it('keeps one analyst recommendation key on an Investigation, whatever a run recommends', () => {
+      const recommendationKey = (
+        state: CurrentRunState,
+        catalog: Parameters<typeof decidePackageReport>[0]['catalog']
+      ) =>
+        decidePackageReport({ conversationId: 'conv-1', state, catalog }).proposals.find(
+          (proposal) => proposal.title === 'Analyst recommendation'
+        )?.subjectKey;
+
+      const keys = [
+        recommendationKey(baseHitState({ hosts: [] }), { ok: true, actions: [isolateHost] }),
+        recommendationKey(
+          baseHitState({
+            runId: 'run-2',
+            techniques: ['T1098.004'],
+            corroboratedTechniques: ['T1098.004'],
+            hosts: [{ name: 'ghost', enrolled: false, capabilities: [] }],
+            users: ['svc-deploy'],
+          }),
+          { ok: false, reason: 'catalog_error' }
+        ),
+      ];
+
+      expect(keys).toEqual([expect.any(String), keys[0]]);
+    });
   });
 
   it('carries subject and hostName on host and process mints', () => {

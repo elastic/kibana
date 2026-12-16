@@ -554,6 +554,37 @@ describe('readCurrentRunState', () => {
     expect(state).toBeUndefined();
   });
 
+  // A confidence above 1 fails the read schema, while the run and report ids still match.
+  it('skips a current-run finding that does not parse, and counts only the ones that do', async () => {
+    const state = await readCurrentRunState({
+      attachments: [
+        sseAttachment({ attachmentId: 'sse-1', title: 'Parsed finding' }),
+        sseAttachment({ attachmentId: 'sse-2', title: 'Unparseable finding', confidence: 2 }),
+      ],
+      reportId,
+      runId,
+      resolveHostEnrollment,
+      rehydrateProcessSelectors,
+    });
+
+    expect({ sseCount: state?.sseCount, titles: state?.titles }).toEqual({
+      sseCount: 1,
+      titles: ['Parsed finding'],
+    });
+  });
+
+  it('returns undefined when the only current-run finding does not parse', async () => {
+    const state = await readCurrentRunState({
+      attachments: [sseAttachment({ confidence: 2 })],
+      reportId,
+      runId,
+      resolveHostEnrollment,
+      rehydrateProcessSelectors,
+    });
+
+    expect(state).toBeUndefined();
+  });
+
   it('extracts and dedupes user.name and service.name entities across current-run SSEs', async () => {
     const state = await readCurrentRunState({
       attachments: [

@@ -433,8 +433,12 @@ describe('runPackageReport', () => {
   // hunts it again — into this same Investigation. Closing it here would mean those findings
   // land in a conversation already closed, so an unfinished run must not dismiss.
   it.each(['partial', 'failed'] as const)(
-    'leaves the Investigation open when a no-hit run was %s',
+    'leaves the Investigation open and writes no coverage when a no-hit run was %s',
     async (huntStatus) => {
+      const writeCoverageKis = jest.fn(async (_subjects: CoverageSubject[]) => ({
+        written: [],
+        skipped: [],
+      }));
       const result = await runPackageReport({
         spaceId: 'default',
         reportId,
@@ -444,13 +448,14 @@ describe('runPackageReport', () => {
         hasConfirmedHit: false,
         attachments: [],
         expectedSseCount: 0,
-        deps: deps(),
+        deps: deps({ writeCoverageKis }),
       });
 
       expect(result).toEqual({
         status: 'run_incomplete',
         reason: expect.stringContaining(huntStatus),
       });
+      expect(writeCoverageKis).not.toHaveBeenCalled();
     }
   );
 
@@ -608,6 +613,71 @@ describe('runPackageReport', () => {
         expect(subjects[0].investigationSummary).toContain('Not searched: input truncated');
         expect(subjects[0].investigationSummary).toContain(
           'Not tied to the report: T1543.002, T1098.004'
+        );
+      });
+
+      it('names no gap list when an open Proposal holds the dismissal, and says the Investigation is left open', async () => {
+        const result = await retiredRun({
+          coverageGaps: unlinked,
+          hasOpenProposal: async () => true,
+        });
+
+        expect(result.status === 'packaged' && result.closureSummary).toBe(
+          `Hunt for report ${reportId} found no confirmed hits, but 2 matches could not be tied to the report. Leaving the Investigation open: it still has a pending or executing Proposal from an earlier run.`
+        );
+      });
+
+      it('writes the dismissed packaging line into the investigation summary of every coverage item', async () => {
+        await runPackageReport({
+          spaceId: 'default',
+          reportId,
+          investigationConversationId: conversationId,
+          runId,
+          huntStatus: 'retired_incomplete',
+          hasConfirmedHit: false,
+          attachments: [],
+          expectedSseCount: 0,
+          coordinator: {
+            coverageGaps: unlinked,
+            behaviors: [
+              {
+                technique_id: 'T1543.002',
+                confidence: 0.8,
+                validated_esql: 'FROM logs-endpoint.events.process-* | LIMIT 25',
+                execution: {
+                  executed: true,
+                  row_count: 2,
+                  hit: false,
+                  inconclusive_reason: 'unlinked_to_report',
+                },
+              },
+              {
+                technique_id: 'T1098.004',
+                confidence: 0.8,
+                validated_esql: 'FROM logs-endpoint.events.file-* | LIMIT 25',
+                execution: {
+                  executed: true,
+                  row_count: 1,
+                  hit: false,
+                  inconclusive_reason: 'unlinked_to_report',
+                },
+              },
+            ],
+          },
+          deps: deps({ writeCoverageKis }),
+        });
+
+        const [subjects] = writeCoverageKis.mock.calls[0];
+        expect(
+          subjects.map(({ technique, investigationSummary }) => ({
+            technique,
+            investigationSummary,
+          }))
+        ).toEqual(
+          [undefined, 'T1543.002', 'T1098.004'].map((technique) => ({
+            technique,
+            investigationSummary: expect.stringContaining('Packaging: dismissed, no proposals'),
+          }))
         );
       });
 
@@ -894,6 +964,46 @@ describe('runPackageReport', () => {
       expect(subjects[0].threatSummary).not.toContain('Not searched');
       expect(subjects[0].investigationSummary).toContain('Nothing in this environment matched');
     });
+
+    it.each([
+      [
+        'no Proposal is open',
+        async () => false,
+        'Closing: nothing in this environment matched the report at the confirming-index bar.',
+      ],
+      [
+        'a Proposal is open',
+        async () => true,
+        'Leaving the Investigation open: it still has a pending or executing Proposal from an earlier run.',
+      ],
+      [
+        'the Proposal lookup fails',
+        async () => {
+          throw new Error('search unavailable');
+        },
+        'Leaving the Investigation open: could not verify whether it has an open Proposal.',
+      ],
+    ])(
+      'names no gap in the closure summary of a successful no-hit run when %s',
+      async (_label, hasOpenProposal, ending) => {
+        const result = await runPackageReport({
+          spaceId: 'default',
+          reportId,
+          investigationConversationId: conversationId,
+          runId,
+          huntStatus: 'success',
+          hasConfirmedHit: false,
+          attachments: [],
+          expectedSseCount: 0,
+          coordinator: { coverageGaps: gaps },
+          deps: deps({ writeCoverageKis, hasOpenProposal }),
+        });
+
+        expect(result.status === 'packaged' && result.closureSummary).toBe(
+          `Hunt for report ${reportId} found no confirmed hits. ${ending}`
+        );
+      }
+    );
   });
 
   it('says a partial run stays eligible for a later sweep, and leaves failed as it was', async () => {
