@@ -140,6 +140,35 @@ describe('registerFeaturePrivileges', () => {
     expect(executionHistoryFeature.privileges?.read.aiIndex).toBeUndefined();
   });
 
+  describe('user profile lookup', () => {
+    /* Features whose pages render people (assignees, acknowledged by, created by, ...)
+     * must grant the platform-owned tag gating POST /internal/security/user_profile/_bulk_get. */
+    it.each([
+      [ALERTING_V2_FEATURES.rules.id, 'all'],
+      [ALERTING_V2_FEATURES.rules.id, 'read'],
+      [ALERTING_V2_FEATURES.alerts.id, 'all'],
+      [ALERTING_V2_FEATURES.alerts.id, 'read'],
+      [ALERTING_V2_FEATURES.actionPolicies.id, 'all'],
+      [ALERTING_V2_FEATURES.actionPolicies.id, 'read'],
+    ] as const)(
+      'grants `bulkGetUserProfiles` on the "%s" feature `%s` privilege',
+      (featureId, level) => {
+        const registered = getRegisteredFeature(featureId);
+
+        expect(registered.privileges?.[level].api).toContain('bulkGetUserProfiles');
+      }
+    );
+
+    it('does not grant `bulkGetUserProfiles` on the execution history feature', () => {
+      const executionHistoryFeature = getRegisteredFeature(
+        ALERTING_V2_FEATURES.executionHistory.id
+      );
+
+      expect(executionHistoryFeature.privileges?.all.api).not.toContain('bulkGetUserProfiles');
+      expect(executionHistoryFeature.privileges?.read.api).not.toContain('bulkGetUserProfiles');
+    });
+  });
+
   describe('management app gating', () => {
     // Regression: without these declarations Kibana Core treats each
     // alerting_v2 management app as unowned/public within Management, which
