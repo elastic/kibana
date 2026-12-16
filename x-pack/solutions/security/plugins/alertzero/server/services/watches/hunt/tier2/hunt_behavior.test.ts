@@ -944,6 +944,46 @@ describe('huntBehavior', () => {
         expect(behavior.unlinked_match?.hosts).toEqual(['build-host', 'web-host']);
       });
 
+      it('keeps a retryable gap beside the unlinked one when the second look fails past the row cap', async () => {
+        executeEsqlMock.mockImplementation(async ({ filter }) => {
+          if (isNarrowed(filter)) throw new Error('second look failed');
+          return matchedRows;
+        });
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          { ...executeParams, ...indicatorHost, row_limit: 2 },
+          esClient
+        );
+        expect(result.behaviors[0].execution).toEqual({
+          executed: true,
+          row_count: 2,
+          hit: false,
+          inconclusive_reason: 'unlinked_to_report',
+          row_limit_reached: true,
+        });
+        expect(result.incomplete?.map(({ reason }) => reason)).toEqual(
+          expect.arrayContaining(['unlinked_to_report', 'execute_failed'])
+        );
+        expect(
+          result.incomplete?.every(({ technique_id: id }) => id === 'T1078.004' || id === undefined)
+        ).toBe(true);
+      });
+
+      it('keeps only the unlinked gap when the second look fails on rows that were not capped', async () => {
+        executeEsqlMock.mockImplementation(async ({ filter }) => {
+          if (isNarrowed(filter)) throw new Error('second look failed');
+          return matchedRows;
+        });
+        const result = await huntBehavior(
+          buildMockModel([t1078Candidate]),
+          logger,
+          { ...executeParams, ...indicatorHost },
+          esClient
+        );
+        expect(result.incomplete?.map(({ reason }) => reason)).not.toContain('execute_failed');
+      });
+
       describe('when the query writes the host column itself', () => {
         const rewritesHost =
           'FROM logs-aws.cloudtrail-*\n| WHERE aws.cloudtrail.event_name == "AssumeRole"\n| EVAL host.name = "db-host"\n| KEEP host.name, user.name\n| LIMIT 100';
@@ -971,6 +1011,21 @@ describe('huntBehavior', () => {
             inconclusive_reason: 'unlinked_to_report',
           });
           expect(result.has_hit).toBe(false);
+        });
+
+        it('does not take the host the query wrote as an affected host after the second look', async () => {
+          answer(rewrittenRows, {
+            columns: onIndicatorHost.columns,
+            values: [['doc-9', 'logs-aws.cloudtrail-default', 'unrelated-host', 'root']],
+          });
+          const [behavior] = (await huntRewritten()).behaviors;
+          expect(behavior.execution).toEqual({ executed: true, row_count: 1, hit: true });
+          expect(behavior.affected_hosts).toBeUndefined();
+          expect(behavior.affected_host_origins).toBeUndefined();
+          expect(behavior.affected_users).toEqual(['root']);
+          expect(behavior.hits).toHaveLength(1);
+          expect(behavior.hits?.[0].host).toBeUndefined();
+          expect(behavior.hits?.[0].fields).not.toHaveProperty('host.name');
         });
 
         it('confirms only what the second look finds on an indicator host', async () => {

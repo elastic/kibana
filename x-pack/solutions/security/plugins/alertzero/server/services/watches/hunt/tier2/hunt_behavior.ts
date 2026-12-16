@@ -226,13 +226,17 @@ const cellAsString = (value: unknown): string | undefined => {
 };
 
 /** Allowlisted evidence columns present on a row. Empty when none kept. */
+const NO_WITHHELD_COLUMNS: ReadonlySet<string> = new Set();
+
 const evidenceFieldsFromRow = (
   row: unknown[],
-  columns: Array<{ name: string }>
+  columns: Array<{ name: string }>,
+  withheld: ReadonlySet<string> = NO_WITHHELD_COLUMNS
 ): Record<string, string> => {
   const fields: Record<string, string> = {};
   for (const key of HUNT_EVIDENCE_FIELD_KEYS) {
     if (Object.keys(fields).length >= HUNT_EVIDENCE_FIELDS_MAX_KEYS) break;
+    if (withheld.has(key)) continue;
     const col = columnIndex(columns, key);
     if (col < 0) continue;
     const str = cellAsString(row[col]);
@@ -419,7 +423,8 @@ const onIndicatorAssetFilter = ({
 const hitRefsOf = (
   rows: unknown[][],
   { columns, idCol, indexCol, tsCol, hostCol, userCol }: RowView,
-  max: number
+  max: number,
+  withheld: ReadonlySet<string> = NO_WITHHELD_COLUMNS
 ): HuntForThreatHit[] => {
   const hits: HuntForThreatHit[] = [];
   if (idCol < 0 || indexCol < 0) return hits;
@@ -432,10 +437,14 @@ const hitRefsOf = (
     const timestamp = tsCol >= 0 ? row[tsCol] : undefined;
     // The wire schema caps both names; a longer computed value would fail the envelope.
     const hostRaw =
-      hostCol >= 0 ? cellAsString(row[hostCol])?.slice(0, HUNT_HIT_NAME_MAX) : undefined;
+      hostCol >= 0 && !withheld.has('host.name')
+        ? cellAsString(row[hostCol])?.slice(0, HUNT_HIT_NAME_MAX)
+        : undefined;
     const userRaw =
-      userCol >= 0 ? cellAsString(row[userCol])?.slice(0, HUNT_HIT_NAME_MAX) : undefined;
-    const fields = evidenceFieldsFromRow(row, columns);
+      userCol >= 0 && !withheld.has('user.name')
+        ? cellAsString(row[userCol])?.slice(0, HUNT_HIT_NAME_MAX)
+        : undefined;
+    const fields = evidenceFieldsFromRow(row, columns, withheld);
     hits.push({
       id,
       index,
@@ -520,6 +529,8 @@ const executeValidatedEsql = async ({
   affected_users_truncated?: boolean;
   hits?: HuntForThreatHit[];
   unlinked_match?: HuntUnlinkedMatch;
+  /** The second look at the rows failed after the query had returned as many rows as it may. */
+  second_look_failed_past_cap?: boolean;
 }> => {
   const matchesRequired = buildMatchesRequired(allowedIndices);
 
@@ -561,17 +572,23 @@ const executeValidatedEsql = async ({
       );
     }
 
+    // A column the query wrote itself (`EVAL host.name = ...`) is not the document's, and a
+    // query this cannot read may have written any of them.
+    const rewritten = rewrittenColumns(prepared);
+    const trusted: TrustedColumns = {
+      host: rewritten !== undefined && !rewritten.has('host.name'),
+      user: rewritten !== undefined && !rewritten.has('user.name'),
+    };
+    // What a confirmed match may report about where it happened, from the document's columns only.
+    const withheld = new Set([
+      ...(trusted.host ? [] : ['host.name']),
+      ...(trusted.user ? [] : ['user.name']),
+    ]);
+    let secondLookFailedPastCap = false;
     let linked = { view: asWritten, rows: asWritten.requiredRows };
     if (!reportLink.queryHuntsIoc) {
       const iocHuntHosts = loweredNames(reportLink.iocHuntHosts);
       const iocHuntUsers = loweredNames(reportLink.iocHuntUsers);
-      // A column the query wrote itself (`EVAL host.name = ...`) is not the document's, and a
-      // query this cannot read may have written any of them.
-      const rewritten = rewrittenColumns(prepared);
-      const trusted: TrustedColumns = {
-        host: rewritten !== undefined && !rewritten.has('host.name'),
-        user: rewritten !== undefined && !rewritten.has('user.name'),
-      };
       linked = {
         view: asWritten,
         rows: asWritten.requiredRows.filter((row) =>
@@ -603,6 +620,7 @@ const executeValidatedEsql = async ({
           });
           linked = { view: narrowed, rows: narrowed.requiredRows };
         } catch (err) {
+          secondLookFailedPastCap = asWritten.values.length >= rowCap;
           logger.warn(
             `[hunt:esql] the second look at ${techniqueId} held to the hosts and users IOC Hunt ` +
               `matched failed, so the match stays not tied to the report. ` +
@@ -628,6 +646,7 @@ const executeValidatedEsql = async ({
           ...(asWritten.values.length >= rowCap ? { row_limit_reached: true } : {}),
         },
         ...(unlinkedMatch ? { unlinked_match: unlinkedMatch } : {}),
+        ...(secondLookFailedPastCap ? { second_look_failed_past_cap: true } : {}),
       };
     }
 
@@ -638,14 +657,14 @@ const executeValidatedEsql = async ({
     const saturated = values.length >= rowCap;
 
     const hosts =
-      hostCol >= 0
+      hostCol >= 0 && trusted.host
         ? uniqueTrimmed(
             linkedRows.map((row) => row[hostCol]),
             MAX_AFFECTED_ENTITIES
           )
         : undefined;
     const users =
-      userCol >= 0
+      userCol >= 0 && trusted.user
         ? uniqueTrimmed(
             linkedRows.map((row) => row[userCol]),
             MAX_AFFECTED_ENTITIES
@@ -660,7 +679,7 @@ const executeValidatedEsql = async ({
     // confirm required-index rows — while losing the ids the refs are built from. The
     // hit stands, since rows really did match; what it cannot do is show its work, so
     // downstream event attachment needs to hear that rather than render nothing.
-    const hits = hitRefsOf(linkedRows, linked.view, MAX_HITS);
+    const hits = hitRefsOf(linkedRows, linked.view, MAX_HITS, withheld);
 
     const refsUnavailable = linkedRows.length > 0 && hits.length === 0;
     if (refsUnavailable) {
@@ -1468,6 +1487,16 @@ export const huntBehavior = async (
             `a host or user where IOC Hunt matched an indicator, so nothing ties them to this ` +
             `report. A review item opens for them if a run that retires the report finds them.`
         );
+        if (executed.second_look_failed_past_cap) {
+          // A match tied to the report may sit past the row cap, so a later run should look again.
+          gap(
+            behavior.technique_id,
+            'execute_failed',
+            `The second look at ${behavior.technique_id} held to the hosts and users IOC Hunt ` +
+              `matched failed after the query reached its row limit, so a match tied to the ` +
+              `report may lie past it.`
+          );
+        }
       } else if (executeReason) {
         gap(
           behavior.technique_id,
