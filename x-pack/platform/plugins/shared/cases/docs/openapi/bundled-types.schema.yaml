@@ -92,8 +92,6 @@ paths:
       operationId: updateCaseDefaultSpace
       description: |
         You must have `all` privileges for the **Cases** feature in the  **Management**, **Observability**, or **Security** section of the Kibana  feature privileges, depending on the owner of the case you're updating.
-
-        The `tags` array replaces all of a case's existing tags. To add a tag, send the current tags with the new one. To remove all tags, send an empty array. To keep the current tags, omit `tags`.
       tags:
         - cases
       parameters:
@@ -4014,7 +4012,13 @@ components:
               status:
                 $ref: '#/components/schemas/case_status'
               tags:
-                $ref: '#/components/schemas/case_tags'
+                description: |
+                  The words and phrases that help categorize the case. The array replaces all of the case's existing tags. To add a tag, send the current tags with the new one. To remove all tags, send an empty array. To keep the current tags, omit this property.
+                type: array
+                maxItems: 200
+                items:
+                  type: string
+                  maxLength: 256
               title:
                 $ref: '#/components/schemas/case_title'
               closeReason:

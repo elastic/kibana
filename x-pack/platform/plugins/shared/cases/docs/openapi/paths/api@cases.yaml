@@ -83,11 +83,6 @@ patch:
     You must have `all` privileges for the **Cases** feature in the 
     **Management**, **Observability**, or **Security** section of the Kibana 
     feature privileges, depending on the owner of the case you're updating.
-
-
-    The `tags` array replaces all of a case's existing tags. To add a tag, send
-    the current tags with the new one. To remove all tags, send an empty array.
-    To keep the current tags, omit `tags`.
   tags:
     - cases
   parameters:
