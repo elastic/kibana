@@ -12,15 +12,14 @@ import { firstValueFrom } from 'rxjs';
 
 import type { CoreSetup, CoreStart, NotificationsSetup } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
-import { type SerializedSearchSourceFields } from '@kbn/data-plugin/public';
 import type { PublishesSavedSearch, HasTimeRange } from '@kbn/discover-plugin/public';
 import {
+  loadCsvExportHelpers,
   loadSharingDataHelpers,
   SEARCH_EMBEDDABLE_TYPE,
   apiPublishesSavedSearch,
 } from '@kbn/discover-plugin/public';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
-import { type DiscoverAppLocatorParams } from '@kbn/discover-plugin/common';
 import type {
   CanAccessViewMode,
   EmbeddableApiContext,
@@ -29,16 +28,12 @@ import type {
 } from '@kbn/presentation-publishing';
 import {
   apiCanAccessViewMode,
-  apiHasParentApi,
   apiHasType,
   apiIsOfType,
   apiPublishesTitle,
   getInheritedViewMode,
   getTitle,
-  type PublishesSavedObjectId,
-  type PublishesUnifiedSearch,
 } from '@kbn/presentation-publishing';
-import { apiPublishesESQLVariables } from '@kbn/esql-types';
 import { toMountPoint } from '@kbn/react-kibana-mount';
 import {
   CSV_JOB_TYPE,
@@ -51,7 +46,10 @@ import { IncompatibleActionError } from '@kbn/ui-actions-plugin/public';
 import type { ClientConfigType } from '@kbn/reporting-public/types';
 import { checkLicense } from '@kbn/reporting-public/license_check';
 import type { CsvSearchModeParams } from '@kbn/reporting-public/share/shared/get_search_csv_job_params';
-import { getSearchCsvJobParams } from '@kbn/reporting-public/share/shared/get_search_csv_job_params';
+import {
+  DEFAULT_USE_CSV_V2,
+  getSearchCsvJobParams,
+} from '@kbn/reporting-public/share/shared/get_search_csv_job_params';
 import type { ReportingAPIClient } from '@kbn/reporting-public/reporting_api_client';
 import type { LocatorParams } from '@kbn/reporting-common/types';
 import { isOfAggregateQueryType } from '@kbn/es-query';
@@ -81,6 +79,8 @@ interface Params {
   csvConfig: ClientConfigType['csv'];
   core: CoreSetup;
   startServices$: Observable<StartServices>;
+  /** Whether Discover panels are exported with csv_v2 (the default) or csv_searchsource. Read on every export. */
+  getUseCsvV2?: () => boolean;
 }
 
 interface ExecutionParams {
@@ -113,8 +113,10 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
   private readonly notifications: NotificationsSetup;
   private readonly apiClient: ReportingAPIClient;
   private readonly startServices$: Observable<StartServices>;
+  private readonly getUseCsvV2: () => boolean;
 
-  constructor({ core, apiClient, startServices$ }: Params) {
+  constructor({ core, apiClient, startServices$, getUseCsvV2 }: Params) {
+    this.getUseCsvV2 = getUseCsvV2 ?? (() => DEFAULT_USE_CSV_V2);
     this.isDownloading = false;
     this.apiClient = apiClient;
     this.notifications = core.notifications;
@@ -194,28 +196,6 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
       });
   };
 
-  private getDiscoverLocatorParamsForEsqlCSV = (
-    api: PublishesSavedSearch & Partial<PublishesSavedObjectId & PublishesUnifiedSearch>,
-    searchSourceFields: SerializedSearchSourceFields,
-    columns: string[]
-  ): DiscoverAppLocatorParams => {
-    const savedObjectId = api.savedObjectId$?.getValue();
-
-    // Read dashboard-level ES|QL variables so the reporting server can bind named params
-    const esqlVariables =
-      apiHasParentApi(api) && apiPublishesESQLVariables(api.parentApi)
-        ? api.parentApi.esqlVariables$.getValue()
-        : undefined;
-
-    return {
-      ...(savedObjectId ? { savedSearchId: savedObjectId } : {}),
-      query: searchSourceFields.query,
-      filters: searchSourceFields.parent?.filter, // time range filter
-      columns,
-      ...(esqlVariables?.length ? { esqlVariables } : {}),
-    };
-  };
-
   public execute = async (context: EmbeddableApiContext) => {
     const { embeddable } = context;
 
@@ -232,30 +212,28 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
     // By-value panels have no saved search the server could derive a title from, so always send one
     const title = getTitle(embeddable) || this.i18nStrings.generate.fallbackDiscoverTitle;
 
+    // ES|QL is only supported by csv_v2
+    if (this.isEsqlMode(savedSearch) || this.getUseCsvV2()) {
+      const { getCsvExportLocatorParams } = await loadCsvExportHelpers();
+      const [{ uiSettings }, { data }] = await firstValueFrom(this.startServices$);
+      const params = await getCsvExportLocatorParams(embeddable, { uiSettings, data });
+
+      return this.executeGenerate({
+        title,
+        searchModeParams: {
+          reportType: CSV_JOB_TYPE_V2,
+          locatorParams: [{ id: DISCOVER_APP_LOCATOR, params } as LocatorParams],
+        },
+      });
+    }
+
+    // csv_searchsource, when csv_v2 is turned off with the `reporting.discoverCsvV2Enabled` feature flag
     const { columns, getSearchSource } = await this.getSharingData(savedSearch);
     const searchSource = getSearchSource({
       addGlobalTimeFilter: !embeddable.hasTimeRange(),
       absoluteTime: true,
     });
 
-    if (this.isEsqlMode(savedSearch)) {
-      return this.executeGenerate({
-        title,
-        searchModeParams: {
-          reportType: CSV_JOB_TYPE_V2,
-          locatorParams: [
-            {
-              id: DISCOVER_APP_LOCATOR,
-              params: this.getDiscoverLocatorParamsForEsqlCSV(embeddable, searchSource, columns),
-            } as LocatorParams,
-          ],
-        },
-      });
-    }
-
-    // Non ES|QL panels still use csv_searchsource, unlike the CSV exports of the Discover UI. Moving them to
-    // csv_v2 needs locator params built from the embeddable, and is tracked in
-    // https://github.com/elastic/kibana/issues/151190
     return this.executeGenerate({
       title,
       searchModeParams: { reportType: CSV_JOB_TYPE, searchSource, columns },

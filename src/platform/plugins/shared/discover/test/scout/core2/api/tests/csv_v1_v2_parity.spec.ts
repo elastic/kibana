@@ -76,6 +76,44 @@ apiTest.describe(
       query: { match_phrase: { service: 'search' } },
     });
 
+    const excludeMessageFilter = (dataViewId: string, message: string) => ({
+      meta: {
+        index: dataViewId,
+        negate: true,
+        key: 'message',
+        params: { query: message },
+        type: 'phrase',
+      },
+      query: { match_phrase: { message } },
+    });
+    // What the dashboard panel sends for the query of the dashboard when the panel has a query of its own: the DSL
+    // of `service:checkout`, as a custom filter, because the locator params only have room for one query
+    const dashboardQueryAsFilter = (dataViewId: string) => ({
+      meta: { index: dataViewId, type: 'custom', disabled: false, negate: false, alias: null },
+      bool: {
+        must: [],
+        filter: [
+          { bool: { should: [{ match: { service: 'checkout' } }], minimum_should_match: 1 } },
+        ],
+        should: [],
+        must_not: [],
+      },
+    });
+
+    // The dashboard panel sends all the filters of the dashboard, so the disabled ones are in the params too
+    const disabledExcludeMessageFilter = (dataViewId: string, message: string) => ({
+      ...excludeMessageFilter(dataViewId, message),
+      meta: { ...excludeMessageFilter(dataViewId, message).meta, disabled: true },
+    });
+    const checkoutServiceCustomFilter = (dataViewId: string) => ({
+      meta: { index: dataViewId, type: 'custom', disabled: false, negate: false, alias: null },
+      query: { bool: { filter: [{ term: { service: 'checkout' } }] } },
+    });
+    const messageExistsFilter = (dataViewId: string) => ({
+      meta: { index: dataViewId, type: 'exists', key: 'message', disabled: false, negate: false },
+      query: { exists: { field: 'message' } },
+    });
+
     apiTest.beforeAll(async ({ esClient, kbnClient, requestAuth }) => {
       credentials = await requestAuth.getApiKeyForPrivilegedUser();
       headers = { ...BASE_HEADERS, ...credentials.apiKeyHeader };
@@ -326,6 +364,114 @@ apiTest.describe(
           ['*', 'recent'],
         ],
       },
+      {
+        // The search source of a dashboard panel has the filters and query of the dashboard, and the time range
+        // of the panel, in its parent. The panel action sends them to csv_v2 as filters, and as a query when the
+        // panel does not have one.
+        name: 'a dashboard panel with a query and filters of its own, and the query and filters of the dashboard',
+        searchSource: {
+          columns: ['@timestamp', 'service', 'message'],
+          searchSource: {
+            index: dataViewSpec,
+            query: { language: 'kuery', query: 'bytes >= 20' },
+            filter: [excludeMessageFilter(AD_HOC_DATA_VIEW_ID, 'e')],
+            sort: [asc('@timestamp')],
+            fields: ['@timestamp', 'service', 'message'].map(field),
+            parent: {
+              query: { language: 'kuery', query: 'service:checkout' },
+              filter: [
+                rangeFilter(AD_HOC_DATA_VIEW_ID, day(1), day(5)),
+                excludeMessageFilter(AD_HOC_DATA_VIEW_ID, 'd'),
+              ],
+            },
+          },
+        },
+        locatorParams: {
+          dataViewSpec,
+          columns: ['service', 'message'],
+          sort: [['@timestamp', 'asc']],
+          query: { language: 'kuery', query: 'bytes >= 20' },
+          filters: [
+            rangeFilter(AD_HOC_DATA_VIEW_ID, day(1), day(5)),
+            excludeMessageFilter(AD_HOC_DATA_VIEW_ID, 'd'),
+            excludeMessageFilter(AD_HOC_DATA_VIEW_ID, 'e'),
+            dashboardQueryAsFilter(AD_HOC_DATA_VIEW_ID),
+          ],
+        },
+        expected: [
+          ['@timestamp', 'service', 'message'],
+          ['Jan 3, 2024 @ 00:00:00.000', 'checkout', 'c'],
+        ],
+      },
+      {
+        name: 'a dashboard panel without a query, which exports the query of the dashboard',
+        searchSource: {
+          columns: ['@timestamp', 'service', 'message'],
+          searchSource: {
+            index: dataViewSpec,
+            query: { language: 'kuery', query: '' },
+            filter: [],
+            sort: [asc('@timestamp')],
+            fields: ['@timestamp', 'service', 'message'].map(field),
+            parent: {
+              query: { language: 'kuery', query: 'service:checkout' },
+              filter: [
+                rangeFilter(AD_HOC_DATA_VIEW_ID, absoluteTimeRange.from, absoluteTimeRange.to),
+              ],
+            },
+          },
+        },
+        locatorParams: {
+          dataViewSpec,
+          columns: ['service', 'message'],
+          sort: [['@timestamp', 'asc']],
+          query: { language: 'kuery', query: 'service:checkout' },
+          filters: [rangeFilter(AD_HOC_DATA_VIEW_ID, absoluteTimeRange.from, absoluteTimeRange.to)],
+        },
+        expected: [
+          ['@timestamp', 'service', 'message'],
+          ['Jan 3, 2024 @ 00:00:00.000', 'checkout', 'c'],
+          ['Jan 4, 2024 @ 00:00:00.000', 'checkout', 'd'],
+        ],
+      },
+      {
+        name: 'filters of a dashboard: a disabled one, a custom one and an exists one',
+        searchSource: {
+          columns: ['@timestamp', 'service', 'message'],
+          searchSource: {
+            index: dataViewSpec,
+            query: { language: 'kuery', query: '' },
+            filter: [],
+            sort: [asc('@timestamp')],
+            fields: ['@timestamp', 'service', 'message'].map(field),
+            parent: {
+              filter: [
+                rangeFilter(AD_HOC_DATA_VIEW_ID, absoluteTimeRange.from, absoluteTimeRange.to),
+                disabledExcludeMessageFilter(AD_HOC_DATA_VIEW_ID, 'c'),
+                checkoutServiceCustomFilter(AD_HOC_DATA_VIEW_ID),
+                messageExistsFilter(AD_HOC_DATA_VIEW_ID),
+              ],
+            },
+          },
+        },
+        locatorParams: {
+          dataViewSpec,
+          columns: ['service', 'message'],
+          sort: [['@timestamp', 'asc']],
+          filters: [
+            rangeFilter(AD_HOC_DATA_VIEW_ID, absoluteTimeRange.from, absoluteTimeRange.to),
+            disabledExcludeMessageFilter(AD_HOC_DATA_VIEW_ID, 'c'),
+            checkoutServiceCustomFilter(AD_HOC_DATA_VIEW_ID),
+            messageExistsFilter(AD_HOC_DATA_VIEW_ID),
+          ],
+        },
+        // the disabled filter does not exclude "c"
+        expected: [
+          ['@timestamp', 'service', 'message'],
+          ['Jan 3, 2024 @ 00:00:00.000', 'checkout', 'c'],
+          ['Jan 4, 2024 @ 00:00:00.000', 'checkout', 'd'],
+        ],
+      },
     ];
 
     for (const { name, searchSource, locatorParams, expected } of cases) {
@@ -437,6 +583,40 @@ apiTest.describe(
           ['Jan 3, 2024 @ 00:00:00.000', 'checkout', 'c'],
           ['Jan 4, 2024 @ 00:00:00.000', 'checkout', 'd'],
           ['Jan 5, 2024 @ 00:00:00.000', 'search', 'e'],
+        ]);
+      }
+    );
+
+    apiTest(
+      'exports an ES|QL dashboard panel with the locator params that its panel action sends',
+      async ({ apiClient }) => {
+        // The panel action sends the query as it is, and the time range of the panel as a filter (the query
+        // binds it with ?_tstart and ?_tend)
+        const csv = await exportCsv(apiClient, 'csv_v2', {
+          locatorParams: [
+            {
+              id: DISCOVER_APP_LOCATOR,
+              version: kibanaVersion,
+              params: {
+                query: {
+                  esql: `FROM ${indexName} | SORT @timestamp ASC | WHERE @timestamp >= ?_tstart AND @timestamp <= ?_tend | KEEP @timestamp, service, message`,
+                },
+                filters: [
+                  rangeFilter(AD_HOC_DATA_VIEW_ID, absoluteTimeRange.from, absoluteTimeRange.to),
+                ],
+                columns: ['@timestamp', 'service', 'message'],
+              },
+            },
+          ],
+        });
+
+        const [header, ...rows] = parse(csv);
+        expect(header).toStrictEqual(['@timestamp', 'service', 'message']);
+        expect(rows.map((row) => row.slice(1))).toStrictEqual([
+          ['search', 'b'],
+          ['checkout', 'c'],
+          ['checkout', 'd'],
+          ['search', 'e'],
         ]);
       }
     );
