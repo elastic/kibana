@@ -54,6 +54,32 @@ describe('DiscoveryBreadcrumbs', () => {
     expect(screen.queryByRole('button', { name: 'query' })).not.toBeInTheDocument();
   });
 
+  it('marks only the last crumb as the current page', () => {
+    renderBreadcrumbs({ focus: factQueryTypeId });
+
+    const currentCrumbs = screen
+      .getByTestId('contextDiscoveryGraphBreadcrumbs')
+      .querySelectorAll('[aria-current="page"]');
+
+    expect(currentCrumbs).toHaveLength(1);
+    expect(currentCrumbs[0]).toHaveTextContent('query');
+  });
+
+  it('does not call onFocusChange when the current crumb is clicked', () => {
+    const onFocusChange = jest.fn();
+    renderBreadcrumbs({ focus: factQueryTypeId, onFocusChange });
+
+    fireEvent.click(screen.getByText('query'));
+
+    expect(onFocusChange).not.toHaveBeenCalled();
+  });
+
+  it('exposes the navigation landmark with its accessible name', () => {
+    renderBreadcrumbs({ focus: undefined });
+
+    expect(screen.getByRole('navigation', { name: 'Discovery graph navigation' })).toBeVisible();
+  });
+
   it('capitalizes the group and type crumbs like the list view', () => {
     renderBreadcrumbs({ focus: factQueryTypeId });
 

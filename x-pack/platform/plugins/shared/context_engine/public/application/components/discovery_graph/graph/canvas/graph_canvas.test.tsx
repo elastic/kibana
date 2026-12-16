@@ -210,6 +210,26 @@ describe('DiscoveryGraphCanvas', () => {
     expect(screen.getByTestId('contextDiscoveryGraphGoUp')).toBeDisabled();
   });
 
+  it('renders breadcrumbs in the canvas when the breadcrumbs prop is passed', () => {
+    renderCanvas({ breadcrumbs: <div data-test-subj="testBreadcrumbs" /> });
+
+    expect(screen.getByTestId('testBreadcrumbs')).toBeInTheDocument();
+  });
+
+  it('renders the canvas when breadcrumbs are omitted', () => {
+    renderCanvas();
+
+    expect(screen.queryByTestId('testBreadcrumbs')).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextDiscoveryGraphCanvas')).toBeInTheDocument();
+    expect(screen.getByTestId('mockDiscoveryReactFlow')).toBeInTheDocument();
+  });
+
+  it('renders the discovery graph controls panel on the canvas', () => {
+    renderCanvas();
+
+    expect(screen.getByTestId('contextDiscoveryGraphControls')).toBeInTheDocument();
+  });
+
   it('calls onFocusChange with undefined when Reset zoom is clicked', async () => {
     const user = userEvent.setup();
     const onFocusChange = jest.fn();

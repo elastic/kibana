@@ -20,7 +20,7 @@ const mockRevealFromViewport = jest.fn();
 const mockUseDiscoveryFocus = jest.fn();
 const mockUseDiscoveryKiNodes = jest.fn();
 const mockDiscoveryGraphCanvas = jest.fn(
-  ({ isLoading, canFocusUp, notices, renderedNodes }: DiscoveryGraphCanvasProps) => (
+  ({ isLoading, canFocusUp, notices, renderedNodes, breadcrumbs }: DiscoveryGraphCanvasProps) => (
     <div
       data-test-subj="mockDiscoveryGraphCanvas"
       data-loading={isLoading ? 'true' : 'false'}
@@ -28,6 +28,7 @@ const mockDiscoveryGraphCanvas = jest.fn(
       data-rendered-count={renderedNodes.length}
     >
       <div data-test-subj="mockCanvasNotices">{notices}</div>
+      <div data-test-subj="mockCanvasBreadcrumbs">{breadcrumbs}</div>
     </div>
   )
 );
@@ -283,5 +284,50 @@ describe('DiscoveryGraphBody', () => {
         onFocusUp: mockFocusUp,
       })
     );
+  });
+
+  it('passes breadcrumbs to the canvas with full layout when focus is undefined', () => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(undefined));
+    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+    renderBody();
+
+    expect(screen.getByTestId('mockCanvasBreadcrumbs')).toContainElement(
+      screen.getByTestId('mockDiscoveryBreadcrumbs')
+    );
+    expect(screen.getByTestId('mockDiscoveryBreadcrumbs')).toHaveAttribute(
+      'data-node-count',
+      String(layout.nodes.length)
+    );
+    expect(screen.getByTestId('mockDiscoveryBreadcrumbs')).toHaveAttribute('data-focus', '');
+    expect(mockDiscoveryBreadcrumbs).toHaveBeenCalledWith({
+      layout,
+      focus: undefined,
+      onFocusChange: mockGoToFocus,
+    });
+  });
+
+  it('passes breadcrumbs to the canvas with full layout when a type is focused', () => {
+    mockUseDiscoveryFocus.mockReturnValue(mockFocusHookResult(typeNode.id));
+    mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+
+    renderBody();
+
+    expect(screen.getByTestId('mockCanvasBreadcrumbs')).toContainElement(
+      screen.getByTestId('mockDiscoveryBreadcrumbs')
+    );
+    expect(screen.getByTestId('mockDiscoveryBreadcrumbs')).toHaveAttribute(
+      'data-node-count',
+      String(layout.nodes.length)
+    );
+    expect(screen.getByTestId('mockDiscoveryBreadcrumbs')).toHaveAttribute(
+      'data-focus',
+      typeNode.id
+    );
+    expect(mockDiscoveryBreadcrumbs).toHaveBeenCalledWith({
+      layout,
+      focus: typeNode.id,
+      onFocusChange: mockGoToFocus,
+    });
   });
 });
