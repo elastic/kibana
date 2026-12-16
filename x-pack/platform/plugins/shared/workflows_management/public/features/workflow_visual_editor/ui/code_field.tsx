@@ -283,7 +283,7 @@ export function CodeField({
                   // The field around the editor inserts a dropped reference itself: Monaco would insert it again.
                   dropIntoEditor: { enabled: false },
                   automaticLayout: true,
-                  fontSize: 12,
+                  fontSize: 14,
                   minimap: { enabled: false },
                   lineNumbers: 'off',
                   lineNumbersMinChars: 0,

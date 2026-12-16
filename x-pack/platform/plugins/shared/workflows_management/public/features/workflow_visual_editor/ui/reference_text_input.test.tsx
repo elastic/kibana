@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useEuiTheme } from '@elastic/eui';
+import { useEuiFontSize, useEuiTheme } from '@elastic/eui';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
@@ -14,6 +14,7 @@ import { ReferenceCapableField } from './reference_capable_field';
 import { ReferenceTextInput, SINGLE_LINE_EDITOR_OPTIONS } from './reference_text_input';
 import { insertIntoActiveDataReferenceTarget } from '../../../shared/lib/active_data_reference_insert_target';
 import type { DataReferenceCatalog } from '../lib/build_data_reference_catalog';
+import { mockCodeEditorState } from '../test_utils/mock_code_editor';
 
 jest.mock('@kbn/workflows-ui', () =>
   jest.requireActual('../test_utils/mock_workflows_ui').createWorkflowsUiModuleMock()
@@ -81,6 +82,21 @@ describe('ReferenceTextInput', () => {
     fireEvent.focusIn(screen.getByTestId('field'));
 
     expect(boxRadius()).toBe(radius);
+  });
+
+  describe('the size of its text', () => {
+    // The Fixed controls next to it (combo boxes, the Data box) set theirs in EUI's `s`, 14px.
+    it('is the same at rest and while it is edited', () => {
+      const { result } = renderHook(() => useEuiFontSize('s'));
+      render(renderInput(jest.fn(), 'abc'));
+      expect(getComputedStyle(screen.getByTestId('field')).fontSize).toBe(result.current.fontSize);
+
+      fireEvent.focusIn(screen.getByTestId('field'));
+
+      const options = mockCodeEditorState.mountedOptions.at(-1);
+      expect(options?.fontSize).toBe(14);
+      expect(options?.lineHeight).toBe(20);
+    });
   });
 
   it('calls the latest onBlur, not the one from when the editor mounted', () => {
