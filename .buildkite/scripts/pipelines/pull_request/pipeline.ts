@@ -199,6 +199,25 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
 
     await runPreBuild();
     pipeline.push(renderSteps(prBaseSteps(), { header: true, env: prBaseEnv }));
+    if (process.env.BUILDKITE_BRANCH?.endsWith('ci-test/arm64-snapshot-verification')) {
+      pipeline.push(
+        renderSteps([
+          {
+            key: 'verify_snapshot_images',
+            label: 'Verify snapshot Docker images (no publishing)',
+            command: 'bash .buildkite/scripts/steps/artifacts/verify_snapshot_images.sh',
+            agents: {
+              image: 'family/kibana-ubuntu-2404',
+              imageProject: 'elastic-images-prod',
+              provider: 'gcp',
+              machineType: 'c2-standard-16',
+              diskSizeGb: 180,
+            },
+            timeout_in_minutes: 120,
+          },
+        ])
+      );
+    }
     pipeline.push(renderSteps(localCheck()));
 
     // Gated together: check_api_contracts depends_on check_oas_snapshot.
