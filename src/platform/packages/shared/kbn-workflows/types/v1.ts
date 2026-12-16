@@ -384,6 +384,8 @@ export const EsWorkflowSchema = z.object({
   billable: z.boolean().nullable().optional(),
   originManagedWorkflowId: z.string().nullable().optional(),
   managedVersion: z.number().nullable().optional(),
+  /** The user-supplied values a managed workflow's yaml was rendered from. */
+  managedTemplateValues: z.record(z.string(), z.unknown()).nullable().optional(),
   tags: z.array(z.string()),
   createdAt: z.date(),
   createdBy: z.string(),
