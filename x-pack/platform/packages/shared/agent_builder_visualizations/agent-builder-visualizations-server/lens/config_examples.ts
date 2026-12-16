@@ -342,13 +342,11 @@ const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[
     },
     {
       label:
-        'A column of HTTP response codes the query computes, next to a plain count: a badge colored by what each code means, any other value gray',
+        'Rows grouped by HTTP response code next to a plain count: a badge on the codes colored by what each code means, any other value gray',
       config: {
         type: 'data_table',
-        title: '<Measure> and <code> by <category>',
-        rows: [{ column: '<category column>' }],
-        metrics: [
-          { column: '<count column>' },
+        title: '<Measure> by <code>',
+        rows: [
           {
             column: '<response code column>',
             apply_color_to: 'badge',
@@ -384,6 +382,7 @@ const lensConfigExamples: Record<SupportedChartType, readonly LensConfigExample[
             },
           },
         ],
+        metrics: [{ column: '<count column>' }],
       } satisfies AuthoredLensConfig<SupportedChartType.Datatable>,
     },
   ],
