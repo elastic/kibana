@@ -1,0 +1,52 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import type { IndexPattern } from '../types';
+import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
+import { generateEsqlQuery } from './generate_esql_query';
+import { mockDateRange, mockIndexPattern, mockLayer } from './__mocks__/esql_query_mocks';
+import { defaultUiSettingsGet } from './__mocks__/ui_settings';
+
+const mockUiSettings = { get: defaultUiSettingsGet } as unknown as Parameters<
+  typeof generateEsqlQuery
+>[3];
+
+const countColumn = {
+  operationType: 'count',
+  sourceField: '___records___',
+  isBucketed: false,
+  label: 'Count',
+  dataType: 'number',
+} as unknown as GenericIndexPatternColumn;
+
+const convertWithTimeField = (timeFieldName: string) =>
+  generateEsqlQuery(
+    [['col1', countColumn]],
+    mockLayer as unknown as FormBasedLayer,
+    { ...mockIndexPattern, timeFieldName } as unknown as IndexPattern,
+    mockUiSettings,
+    mockDateRange,
+    new Date('2021-01-02T00:00:00.000Z')
+  );
+
+describe('generateEsqlQuery time range WHERE clause', () => {
+  it('omits the time range WHERE when the time field is @timestamp', () => {
+    const result = convertWithTimeField('@timestamp');
+
+    expect(result).toMatchObject({ success: true });
+    expect(result.success && result.esql).not.toContain('_tstart');
+  });
+
+  it('keeps the time range WHERE for other time fields', () => {
+    const result = convertWithTimeField('order_date');
+
+    expect(result).toMatchObject({ success: true });
+    expect(result.success && result.esql).toContain('WHERE order_date >= ?_tstart');
+  });
+});

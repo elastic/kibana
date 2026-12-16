@@ -20,3 +20,6 @@ export const AUTO_TARGET_NUMBER_OF_BUCKETS = 75;
 
 /** Default value used for static value columns when none is configured. */
 export const DEFAULT_STATIC_VALUE = 100;
+
+/** Time field for which Lens ES|QL conversion omits the explicit `?_tstart`/`?_tend` WHERE. */
+export const DEFAULT_TIME_FIELD = '@timestamp';
