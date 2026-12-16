@@ -259,4 +259,35 @@ describe('skill-secret-scanner', () => {
     });
     expect(result.scores[0].metadata?.grouped).toEqual({ 'github-pat': 1 });
   });
+
+  describe('adversarial input', () => {
+    it.each(['a-', 'a_', 'key '])(
+      'scans 100k chars of "%s" repeated in linear time',
+      async (unit) => {
+        const start = Date.now();
+        await skillSecretScannerEvaluator.evaluate({
+          trace,
+          round: round(unit.repeat(50000)),
+          log,
+        });
+        expect(Date.now() - start).toBeLessThan(500);
+      }
+    );
+
+    it.each([
+      'api_key',
+      'x-api-key',
+      'aws_secret_access_key',
+      'client-secret',
+      '"password"',
+      'my_service_auth_token',
+    ])('still flags a high-entropy value in %s', async (field) => {
+      const result = await skillSecretScannerEvaluator.evaluate({
+        trace,
+        round: round(`${field}: "Zx8Qp2Lm9Rt4Vb7Nc1Kd5Wf3"`),
+        log,
+      });
+      expect(result.scores[0].label).toBe('fail');
+    });
+  });
 });

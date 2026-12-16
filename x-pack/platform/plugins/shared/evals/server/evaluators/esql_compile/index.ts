@@ -14,9 +14,10 @@ const ESQL_BLOCK_PATTERN = /```(?:esql|ES\|QL|esql-query)\s*\n([\s\S]*?)```/gi;
 // Inline ES|QL: starts with FROM and runs over lines that continue with `|`; it ends at
 // a line that does not, a fence or end of input, so trailing prose is not compiled.
 // Case-sensitive and the source list stays on one line, so prose "from last week" followed
-// by a markdown table is not read as a query.
+// by a markdown table is not read as a query. The list starts on a non-blank character and
+// is bounded, so whitespace runs and repeated `FROM`s cannot be rescanned quadratically.
 const INLINE_ESQL_PATTERN =
-  /\bFROM[ \t]+[\w.*, \t-]+(?:\r?\n[ \t]*)?\|[\s\S]*?(?=\n(?![ \t]*\|)|```|$)/g;
+  /\bFROM[ \t]+[\w.*,-][\w.*, \t-]{0,2000}?(?:\r?\n[ \t]*)?\|[\s\S]*?(?=\n(?![ \t]*\|)|```|$)/g;
 
 // Only spans that open with a source command are queries; other spans (`host.name`) are
 // field names and must stay part of the surrounding query text.

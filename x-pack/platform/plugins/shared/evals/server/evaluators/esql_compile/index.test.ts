@@ -577,4 +577,35 @@ describe('esql-compile', () => {
       }
     });
   });
+
+  describe('inline extraction on adversarial text', () => {
+    it.each([
+      ['whitespace after FROM', 'FROM ' + ' '.repeat(100000)],
+      ['repeated FROM', 'FROM a '.repeat(14000)],
+      ['a long FROM x | pipeline', 'FROM x |' + '\n| WHERE a'.repeat(11000)],
+    ])('finishes %s in linear time', async (_name, text) => {
+      const { esClient } = createEsClient();
+      const start = Date.now();
+      await esqlCompileEvaluator.evaluate({
+        round: round(text),
+        trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
+        log,
+      });
+      expect(Date.now() - start).toBeLessThan(500);
+    });
+
+    it('still extracts an inline query whose sources contain spaces and commas', async () => {
+      const { esClient, requestMock } = createEsClient();
+      await esqlCompileEvaluator.evaluate({
+        round: round('Try FROM logs-*, metrics-*  | LIMIT 5\nthen done'),
+        trace: { traceId, esClient: traceReaderMock, queryClient: esClient },
+        log,
+      });
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: { query: 'FROM logs-*, metrics-*  | LIMIT 5\n| LIMIT 0' },
+        })
+      );
+    });
+  });
 });
