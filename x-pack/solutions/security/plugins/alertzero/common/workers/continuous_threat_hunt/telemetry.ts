@@ -69,7 +69,7 @@ const huntReportCompletedInputSchema = lazySchema(() =>
     proposals_prepared: countInput('Proposals packaging prepared and launched a gate for'),
     tier2_invoked: optionalFlagInput('Whether the hunt ran Behavior Hunt'),
     unlinked_matches: countInput(
-      'Behavior Hunt queries that matched rows nothing ties to the report, one per technique, read from the first 100 coverage gaps'
+      'Behavior Hunt matches that nothing ties to the report. A packaged run counts only the matches packaging flagged for review (zero when a confirmed finding corroborates the technique), and the fallback when packaging fails counts the `unlinked_to_report` coverage gaps, one per technique, read from the first 100 gaps'
     ),
   })
 );

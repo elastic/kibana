@@ -67,7 +67,7 @@ Emitted by Hunt packaging for one threat report, once packaging has run.
 | `mint_suppression` | keyword | yes | Why packaging held back its Proposals: `none`, `existing_proposals` or `check_failed` |
 | `coverage_kis_written` | long | yes | Coverage knowledge items written for Detection Watch |
 | `coverage_kis_skipped` | long | yes | Coverage knowledge items not written |
-| `unlinked_matches` | long | yes | Behavior Hunt queries that matched rows nothing ties to the report, one per technique, read from the first 100 coverage gaps |
+| `unlinked_matches` | long | yes | Behavior Hunt matches that nothing ties to the report. A packaged run counts only the matches packaging flagged for review (zero when a confirmed finding corroborates the technique), and the fallback when packaging fails counts the `unlinked_to_report` coverage gaps, one per technique, read from the first 100 gaps |
 | `investigation_id` | keyword | no | The report's Investigation. It joins to the close and the reopen. Absent only when `package_status` is `run_incomplete`, because the Worker could not find or create the Investigation |
 
 The epic's sweep counts (reports swept, Tier 2 invoked, findings reviewable or clean, coverage written) are sums of these events by `run_id`.

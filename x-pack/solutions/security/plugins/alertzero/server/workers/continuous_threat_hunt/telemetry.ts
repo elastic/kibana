@@ -85,7 +85,7 @@ export const ALERTZERO_HUNT_REPORT_COMPLETED_EVENT: EventTypeOpts<AlertZeroHuntR
         },
       },
       unlinked_matches: countField(
-        'Behavior Hunt queries that matched rows nothing ties to the report, one per technique, read from the first 100 coverage gaps'
+        'Behavior Hunt matches that nothing ties to the report. A packaged run counts only the matches packaging flagged for review (zero when a confirmed finding corroborates the technique), and the fallback when packaging fails counts the `unlinked_to_report` coverage gaps, one per technique, read from the first 100 gaps'
       ),
     },
   };
