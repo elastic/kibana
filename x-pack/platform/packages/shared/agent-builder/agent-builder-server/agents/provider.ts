@@ -478,11 +478,6 @@ export interface AgentParams {
    */
   conversation?: Conversation;
   /**
-   * The parent of a thread, read once for this run. Absent outside threads and when the parent is
-   * gone or no longer accessible.
-   */
-  parentConversation?: Conversation;
-  /**
    * Pre-minted id for the round the agent is about to run.
    */
   roundId?: string;

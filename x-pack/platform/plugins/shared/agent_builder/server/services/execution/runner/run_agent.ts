@@ -25,6 +25,7 @@ import {
   createFilesystemServices,
   resolveDeploymentContext,
   createSubAgentExecutor,
+  getRunConversationClient,
 } from './utils';
 import { createPluginsService } from './utils/plugins';
 import { createConnectorSkillsService } from './utils/connector_skills_service';
@@ -75,15 +76,13 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
   const spaceId = getCurrentSpaceId({ request });
   const toolRegistry = await toolsService.getRegistry({ request });
   const agentRegistry = await manager.deps.agentsService.getRegistry({ request });
-  // Under a bound service account's credential the conversation still belongs to the caller.
-  const { owner, runAs } = manager.deps;
-  const conversationClient = owner
-    ? await manager.deps.conversationService.getScopedClientAsUser({
-        request,
-        user: { ...owner, isAdmin: false },
-        runAs: runAs?.serviceAccountId,
-      })
-    : await manager.deps.conversationService.getScopedClient({ request });
+  const { owner, runAs, conversationService } = manager.deps;
+  const conversationClient = await getRunConversationClient({
+    conversationService,
+    request,
+    owner,
+    runAs,
+  });
   const deployment = await resolveDeploymentContext({
     deploymentInfo,
     request,

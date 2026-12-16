@@ -31,12 +31,20 @@ import {
   createToolRegistryMock,
 } from '../../../test_utils';
 import { createScopedRunner, createRunner } from './runner';
-import { createEmptyConversation } from '../../../test_utils/conversations';
+import {
+  createConversationClientMock,
+  createConversationServiceMock,
+  createEmptyConversation,
+} from '../../../test_utils/conversations';
 import { createAgentHandler } from '../run_agent/create_handler';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { getToolResultId } from '@kbn/agent-builder-server/tools/utils';
-import { HookLifecycle } from '@kbn/agent-builder-common';
-import type { AutoApprovedApi, InteractivityConfig } from '@kbn/agent-builder-common';
+import {
+  ConversationParentRelation,
+  HookLifecycle,
+  createConversationNotFoundError,
+} from '@kbn/agent-builder-common';
+import type { AutoApprovedApi, Conversation, InteractivityConfig } from '@kbn/agent-builder-common';
 import {
   AGENT_BUILDER_BASH_SUPPORT_SETTING_ID,
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
@@ -353,7 +361,15 @@ describe('AgentBuilder runner', () => {
       );
     });
 
-    it("lets a thread read its parent's attachments without holding them", async () => {
+    describe("a thread's parent", () => {
+      const thread = createEmptyConversation({
+        id: 'thread-1',
+        parent_conversation: {
+          id: 'parent-conversation',
+          relation: ConversationParentRelation.thread,
+        },
+      });
+
       const parentConversation = createEmptyConversation({
         id: 'parent-conversation',
         attachments: [
@@ -374,23 +390,56 @@ describe('AgentBuilder runner', () => {
         ],
       });
 
-      const runnerDeps = createRunnerDepsMock();
-      runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
+      const runWith = async (
+        conversation: Conversation,
+        conversationClient = createConversationClientMock()
+      ) => {
+        const runnerDeps = createRunnerDepsMock();
+        runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
 
-      await createRunner(runnerDeps).runAgent({
-        agentId: 'test-tool',
-        agentParams: {
-          nextInput: { message: 'dolly' },
-          conversation: createEmptyConversation({ id: 'thread-1' }),
-          parentConversation,
-        },
-        request: scopedRunnerDeps.request,
+        const conversationService = createConversationServiceMock();
+        conversationService.getScopedClient.mockResolvedValue(conversationClient);
+
+        await createRunner({ ...runnerDeps, conversationService }).runAgent({
+          agentId: 'test-tool',
+          agentParams: { nextInput: { message: 'dolly' }, conversation },
+          request: scopedRunnerDeps.request,
+        });
+
+        const { attachmentStateManager } = agentHandler.mock.calls[0][1] as AgentHandlerContext;
+
+        return { attachmentStateManager, conversationClient };
+      };
+
+      it('is read so the thread reads its attachments without holding them', async () => {
+        const conversationClient = createConversationClientMock();
+        conversationClient.get.mockResolvedValue(parentConversation);
+
+        const { attachmentStateManager } = await runWith(thread, conversationClient);
+
+        expect(conversationClient.get).toHaveBeenCalledWith('parent-conversation');
+        expect(attachmentStateManager.get('parent-1')?.data.data).toBe('parent notes');
+        expect(attachmentStateManager.getAll()).toEqual([]);
       });
 
-      const { attachmentStateManager } = agentHandler.mock.calls[0][1] as AgentHandlerContext;
+      it('does not stop the run when it is gone', async () => {
+        const conversationClient = createConversationClientMock();
+        conversationClient.get.mockRejectedValue(
+          createConversationNotFoundError({ conversationId: 'parent-conversation' })
+        );
 
-      expect(attachmentStateManager.get('parent-1')?.data.data).toBe('parent notes');
-      expect(attachmentStateManager.getAll()).toEqual([]);
+        const { attachmentStateManager } = await runWith(thread, conversationClient);
+
+        expect(attachmentStateManager.get('parent-1')).toBeUndefined();
+      });
+
+      it('is not read for a conversation that is not a thread', async () => {
+        const { conversationClient } = await runWith(
+          createEmptyConversation({ id: 'conversation-1' })
+        );
+
+        expect(conversationClient.get).not.toHaveBeenCalled();
+      });
     });
 
     it.each([

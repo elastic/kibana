@@ -41,7 +41,6 @@ export const executeAgent$ = ({
   outputSchema,
   runAgent,
   conversation,
-  parentConversation,
   nextInput,
   origin,
   author,
@@ -70,7 +69,6 @@ export const executeAgent$ = ({
   outputSchema?: Record<string, unknown>;
   runAgent: RunAgentFn;
   conversation?: Conversation;
-  parentConversation?: Conversation;
   nextInput: ConverseInput;
   origin?: ExecutionConversationOrigin;
   author?: ConversationRoundAuthor;
@@ -116,7 +114,6 @@ export const executeAgent$ = ({
       agentParams: {
         nextInput,
         conversation,
-        parentConversation,
         origin,
         author,
         actor,

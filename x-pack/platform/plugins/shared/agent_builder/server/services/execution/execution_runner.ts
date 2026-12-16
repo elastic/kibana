@@ -40,7 +40,6 @@ import {
   isRoundStartedEvent,
   isRoundInterruptedEvent,
   isAgentBuilderError,
-  isThread,
   AgentExecutionMode,
   createInternalError,
   normalizeInteractive,
@@ -68,7 +67,6 @@ import {
   appendResumeExecution$,
   executionStartedEvents$,
   getConversation,
-  getParentConversation,
   resolveServices,
   convertErrors,
   toClientError,
@@ -261,10 +259,6 @@ const handleConversationExecution = async ({
         });
   const conversationAccess = toConversationAccess({ storeConversation, conversationOperation });
 
-  const parentConversation = isThread(conversation)
-    ? await getParentConversation({ conversation, conversationClient })
-    : undefined;
-
   // Matches the receipt-time write's timestamp, so a rebuilt interruption event lands with the
   // same created_at rather than moving to when this run picked the record up.
   const receivedAt = new Date(receivedAtIso);
@@ -315,7 +309,6 @@ const handleConversationExecution = async ({
       outputSchema,
       abortSignal,
       conversation,
-      parentConversation,
       // Only a bound run swaps credentials; an unbound run's request already is the owner.
       ...(execution.runAs ? { owner, runAs: execution.runAs } : {}),
       defaultModel,

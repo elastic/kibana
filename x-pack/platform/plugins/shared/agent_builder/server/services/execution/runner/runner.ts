@@ -27,6 +27,7 @@ import {
   createInternalError,
   createNonInteractiveConfig,
   isAgentBuilderError,
+  isThread,
   normalizeInteractive,
 } from '@kbn/agent-builder-common';
 import type { InteractivityConfig } from '@kbn/agent-builder-common';
@@ -84,7 +85,9 @@ import {
   createSkillLoadLog,
   createSubAgentExecutor,
   createToolManager,
+  getRunConversationClient,
 } from './utils';
+import { getParentConversation } from '../utils/conversations';
 import { createPromptManager, getAgentPromptStorageState } from './utils/prompts';
 import { runInternalTool, runTool } from './run_tool';
 import { runAgent } from './run_agent';
@@ -305,7 +308,6 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     maxContentLength,
     reasoningLevel,
     conversation,
-    parentConversation,
     nextInput,
     promptState,
     abortSignal,
@@ -326,7 +328,6 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     maxContentLength?: number;
     reasoningLevel?: ChatCompletionReasoningEffort;
     conversation?: Conversation;
-    parentConversation?: Conversation;
     nextInput?: ConverseInput;
     promptState?: PromptStorageState;
     abortSignal?: AbortSignal;
@@ -340,6 +341,18 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
     const resultStore = createResultStore({ conversation });
     const skillsStore = createSkillsStore({ skills: [] });
     const skillLoads = createSkillLoadLog();
+
+    const parentConversation = isThread(conversation)
+      ? await getParentConversation({
+          conversation,
+          conversationClient: await getRunConversationClient({
+            conversationService: runnerDeps.conversationService,
+            request,
+            owner,
+            runAs,
+          }),
+        })
+      : undefined;
 
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
@@ -486,7 +499,7 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         ...otherParams
       } = params;
       const { agentId } = params;
-      const { nextInput, conversation, parentConversation } = params.agentParams;
+      const { nextInput, conversation } = params.agentParams;
       const interactivity = normalizeInteractive(interactive, executionMode);
       const runner = await createScopedRunnerWithDeps({
         request,
@@ -499,7 +512,6 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         maxContentLength,
         reasoningLevel,
         conversation,
-        parentConversation,
         nextInput,
         abortSignal,
         executionMode,
