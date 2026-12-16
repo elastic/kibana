@@ -8,10 +8,9 @@
 import type { DOMWindow } from 'jsdom';
 import { JSDOM, ResourceLoader } from 'jsdom';
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
-import { OIDC_LABEL } from '../fixtures/oidc_helpers';
+import { apiTest, OIDC_LABEL } from '../fixtures';
 
 type PageWindow = DOMWindow & { __isScriptExecuted__: Promise<void> };
 

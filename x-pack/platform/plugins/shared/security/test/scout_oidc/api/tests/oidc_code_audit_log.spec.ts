@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import {
@@ -14,7 +13,7 @@ import {
   createAuditLogReader,
   loginAndLogoutQueries,
 } from '../../../scout/api/fixtures/audit_log';
-import { getCallback, loginWithCode, OIDC_LABEL, OIDC_PROVIDER } from '../fixtures/oidc_helpers';
+import { apiTest, OIDC_LABEL, OIDC_PROVIDER } from '../fixtures';
 
 // The audit events are read from the one log file that the server writes, so these specs run on their own.
 apiTest.describe(
@@ -23,11 +22,11 @@ apiTest.describe(
   () => {
     apiTest(
       'should log a single `user_login` and `user_logout` event per session',
-      async ({ apiClient }) => {
+      async ({ apiClient, oidc }) => {
         const auditLog = createAuditLogReader();
 
         // Signing in should create a `user_login` event.
-        const { cookie: sessionCookie } = await loginWithCode(apiClient);
+        const { cookie: sessionCookie } = await oidc.loginWithCode();
 
         // Accessing Kibana again using the same session should not create another `user_login` event.
         const accountResponse = await apiClient.get('/security/account', {
@@ -47,10 +46,10 @@ apiTest.describe(
       }
     );
 
-    apiTest('should log authentication failure correctly', async ({ apiClient }) => {
+    apiTest('should log authentication failure correctly', async ({ oidc }) => {
       const auditLog = createAuditLogReader();
 
-      const failedResponse = await getCallback(apiClient, {
+      const failedResponse = await oidc.callback({
         code: 'thisisthecode',
         state: 'someothervalue',
         responseType: 'text',

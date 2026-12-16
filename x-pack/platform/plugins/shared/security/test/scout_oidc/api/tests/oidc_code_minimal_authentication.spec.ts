@@ -9,16 +9,9 @@ import { setTimeout as setTimeoutAsync } from 'timers/promises';
 import type { Cookie } from 'tough-cookie';
 
 import type { ApiClientFixture } from '@kbn/scout';
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
-import {
-  getCurrentUser,
-  INTERNAL_ORIGIN_HEADER,
-  loginWithCode,
-  OIDC_LABEL,
-  OIDC_PROVIDER,
-} from '../fixtures/oidc_helpers';
+import { apiTest, INTERNAL_ORIGIN_HEADER, OIDC_LABEL, OIDC_PROVIDER } from '../fixtures';
 
 const getMinimalUser = (
   apiClient: ApiClientFixture,
@@ -34,13 +27,13 @@ apiTest.describe(
   `OpenID Connect authentication (${OIDC_LABEL}): minimal authentication`,
   { tag: ['@local-stateful-classic'] },
   () => {
-    apiTest('should support minimal authentication', async ({ apiClient }) => {
-      const { cookie: sessionCookie } = await loginWithCode(apiClient);
+    apiTest('should support minimal authentication', async ({ apiClient, oidc }) => {
+      const { cookie: sessionCookie } = await oidc.loginWithCode();
 
       // Access the minimal and default auth endpoint with the session cookie.
       const minimalResponse = await getMinimalUser(apiClient, sessionCookie);
       expect(minimalResponse).toHaveStatusCode(200);
-      const defaultResponse = await getCurrentUser(apiClient, sessionCookie);
+      const defaultResponse = await oidc.getCurrentUser(sessionCookie);
       expect(defaultResponse).toHaveStatusCode(200);
 
       expect(minimalResponse.body.principal.username).toBe(defaultResponse.body.username);
@@ -62,8 +55,8 @@ apiTest.describe(
 
     apiTest(
       'should support minimal authentication even when access token is expired',
-      async ({ apiClient }) => {
-        const { cookie: sessionCookie } = await loginWithCode(apiClient);
+      async ({ apiClient, oidc }) => {
+        const { cookie: sessionCookie } = await oidc.loginWithCode();
 
         // Access token expiration is set to 15s for these tests.
         // Let's wait for 20s to make sure token expires.
@@ -85,8 +78,8 @@ apiTest.describe(
 
     apiTest(
       'should support minimal authentication with `kbn-auth-full` header forcing full authentication',
-      async ({ apiClient }) => {
-        const { cookie: sessionCookie } = await loginWithCode(apiClient);
+      async ({ apiClient, oidc }) => {
+        const { cookie: sessionCookie } = await oidc.loginWithCode();
 
         // Access the minimal auth endpoint with the `kbn-auth-full` header set to `true` to force
         // full authentication even on a route that otherwise supports the minimal authentication mode.

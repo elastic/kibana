@@ -8,7 +8,6 @@
 import type { Cookie } from 'tough-cookie';
 
 import type { ApiClientFixture } from '@kbn/scout';
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 import {
@@ -16,7 +15,7 @@ import {
   getStateAndNonce,
 } from '@kbn/security-api-integration-helpers/oidc/oidc_tools';
 
-import { assertOidcSession, INTERNAL_API_HEADERS, OIDC_LABEL } from '../fixtures/oidc_helpers';
+import { apiTest, INTERNAL_API_HEADERS, OIDC_LABEL } from '../fixtures';
 
 // The implicit-flow realm has its own issuer: Elasticsearch finds a realm by issuer for third party
 // initiated login, so it cannot share one with the authorization code realm.
@@ -92,7 +91,7 @@ apiTest.describe(
 
     apiTest(
       'should succeed if both the OpenID Connect response and the cookie are provided',
-      async ({ apiClient }) => {
+      async ({ apiClient, oidc }) => {
         const oidcAuthenticationResponse = await getCallback(apiClient, {
           state: stateAndNonce.state,
           cookie: handshakeCookie,
@@ -104,10 +103,13 @@ apiTest.describe(
           '/abc/xyz/handshake?one=two%20three#/workpad'
         );
 
-        await assertOidcSession(
-          apiClient,
+        await oidc.expectSession(
           findSessionCookie(oidcAuthenticationResponse.headers['set-cookie']),
-          { username: 'user1', realm: 'oidc_implicit', provider: 'oidc_implicit' }
+          {
+            username: 'user1',
+            realm: 'oidc_implicit',
+            provider: 'oidc_implicit',
+          }
         );
       }
     );

@@ -5,21 +5,18 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 import { getStateAndNonce } from '@kbn/security-api-integration-helpers/oidc/oidc_tools';
 
 import {
+  apiTest,
   assertAuthorizeRedirect,
-  assertOidcSession,
   assertSessionCookie,
-  getCallback,
   OIDC_LABEL,
   OIDC_PROVIDER,
   OP_ISSUER,
-  setupMockProvider,
-} from '../fixtures/oidc_helpers';
+} from '../fixtures';
 
 apiTest.describe(
   `OpenID Connect authentication (${OIDC_LABEL}): third party initiated`,
@@ -40,7 +37,7 @@ apiTest.describe(
 
     apiTest(
       'should authenticate a user when a third party initiates the authentication',
-      async ({ apiClient }) => {
+      async ({ apiClient, oidc }) => {
         const handshakeResponse = await apiClient.get(
           `/api/security/oidc/initiate_login?iss=${OP_ISSUER}`
         );
@@ -49,19 +46,22 @@ apiTest.describe(
         const { state, nonce } = getStateAndNonce(handshakeResponse.headers.location as string);
 
         // Set the nonce in our mock OIDC Provider so that it can generate the ID Tokens
-        await setupMockProvider(apiClient, nonce);
+        await oidc.setupMockProvider(nonce);
 
-        const oidcAuthenticationResponse = await getCallback(apiClient, {
+        const oidcAuthenticationResponse = await oidc.callback({
           code: 'code2',
           state,
           cookie: handshakeCookie,
         });
         expect(oidcAuthenticationResponse).toHaveStatusCode(302);
 
-        await assertOidcSession(
-          apiClient,
+        await oidc.expectSession(
           findSessionCookie(oidcAuthenticationResponse.headers['set-cookie']),
-          { username: 'user2', realm: 'oidc1', provider: OIDC_PROVIDER }
+          {
+            username: 'user2',
+            realm: 'oidc1',
+            provider: OIDC_PROVIDER,
+          }
         );
       }
     );

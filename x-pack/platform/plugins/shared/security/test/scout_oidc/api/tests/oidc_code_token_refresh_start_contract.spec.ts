@@ -7,19 +7,13 @@
 
 import type { Cookie } from 'tough-cookie';
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import {
   refreshConcurrently,
   refreshWithSlowRequest,
 } from '../../../scout/api/fixtures/token_refresh';
-import {
-  assertSessionCookie,
-  getCurrentUser,
-  loginWithCode,
-  OIDC_LABEL,
-} from '../fixtures/oidc_helpers';
+import { apiTest, assertSessionCookie, OIDC_LABEL } from '../fixtures';
 
 const CLIENT = 'start-contract';
 
@@ -29,13 +23,13 @@ apiTest.describe(
   () => {
     let sessionCookie: Cookie;
 
-    apiTest.beforeEach(async ({ apiClient }) => {
-      ({ cookie: sessionCookie } = await loginWithCode(apiClient));
+    apiTest.beforeEach(async ({ oidc }) => {
+      ({ cookie: sessionCookie } = await oidc.loginWithCode());
     });
 
     apiTest(
       `expired access token should be automatically refreshed by the ${CLIENT} client`,
-      async ({ apiClient }) => {
+      async ({ apiClient, oidc }) => {
         // Access token expiration is set to 15s for these tests. The test endpoint waits 30s after
         // authentication and then makes a request to Elasticsearch, which triggers token refresh logic.
         const { cookie: newSessionCookie } = await refreshWithSlowRequest(
@@ -47,7 +41,7 @@ apiTest.describe(
         expect(newSessionCookie.value).not.toBe(sessionCookie.value);
 
         // The new cookie with fresh pair of access and refresh tokens should work.
-        expect(await getCurrentUser(apiClient, newSessionCookie)).toHaveStatusCode(200);
+        expect(await oidc.getCurrentUser(newSessionCookie)).toHaveStatusCode(200);
       }
     );
 

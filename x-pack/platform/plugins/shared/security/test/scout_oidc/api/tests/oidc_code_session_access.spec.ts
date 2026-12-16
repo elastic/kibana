@@ -7,16 +7,10 @@
 
 import type { Cookie } from 'tough-cookie';
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import {
-  getCurrentUser,
-  INTERNAL_API_HEADERS,
-  loginWithCode,
-  OIDC_LABEL,
-} from '../fixtures/oidc_helpers';
+import { apiTest, INTERNAL_API_HEADERS, OIDC_LABEL } from '../fixtures';
 
 apiTest.describe(
   `OpenID Connect authentication (${OIDC_LABEL}): API access with active session`,
@@ -24,32 +18,29 @@ apiTest.describe(
   () => {
     let sessionCookie: Cookie;
 
-    apiTest.beforeEach(async ({ apiClient }) => {
-      ({ cookie: sessionCookie } = await loginWithCode(apiClient));
+    apiTest.beforeEach(async ({ oidc }) => {
+      ({ cookie: sessionCookie } = await oidc.loginWithCode());
     });
 
-    apiTest(
-      'should extend cookie on every successful non-system API call',
-      async ({ apiClient }) => {
-        const apiResponseOne = await getCurrentUser(apiClient, sessionCookie);
+    apiTest('should extend cookie on every successful non-system API call', async ({ oidc }) => {
+      const apiResponseOne = await oidc.getCurrentUser(sessionCookie);
 
-        expect(apiResponseOne).toHaveStatusCode(200);
-        expect(apiResponseOne.headers['set-cookie']).toBeDefined();
-        const sessionCookieOne = findSessionCookie(apiResponseOne.headers['set-cookie']);
+      expect(apiResponseOne).toHaveStatusCode(200);
+      expect(apiResponseOne.headers['set-cookie']).toBeDefined();
+      const sessionCookieOne = findSessionCookie(apiResponseOne.headers['set-cookie']);
 
-        expect(sessionCookieOne.value).not.toBe('');
-        expect(sessionCookieOne.value).not.toBe(sessionCookie.value);
+      expect(sessionCookieOne.value).not.toBe('');
+      expect(sessionCookieOne.value).not.toBe(sessionCookie.value);
 
-        const apiResponseTwo = await getCurrentUser(apiClient, sessionCookie);
+      const apiResponseTwo = await oidc.getCurrentUser(sessionCookie);
 
-        expect(apiResponseTwo).toHaveStatusCode(200);
-        expect(apiResponseTwo.headers['set-cookie']).toBeDefined();
-        const sessionCookieTwo = findSessionCookie(apiResponseTwo.headers['set-cookie']);
+      expect(apiResponseTwo).toHaveStatusCode(200);
+      expect(apiResponseTwo.headers['set-cookie']).toBeDefined();
+      const sessionCookieTwo = findSessionCookie(apiResponseTwo.headers['set-cookie']);
 
-        expect(sessionCookieTwo.value).not.toBe('');
-        expect(sessionCookieTwo.value).not.toBe(sessionCookieOne.value);
-      }
-    );
+      expect(sessionCookieTwo.value).not.toBe('');
+      expect(sessionCookieTwo.value).not.toBe(sessionCookieOne.value);
+    });
 
     apiTest('should not extend cookie for system API calls', async ({ apiClient }) => {
       const systemAPIResponse = await apiClient.get('/internal/security/me', {

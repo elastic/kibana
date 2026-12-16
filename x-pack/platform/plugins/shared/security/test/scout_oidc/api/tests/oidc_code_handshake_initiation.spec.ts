@@ -5,20 +5,17 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import {
+  apiTest,
   assertAuthorizeRedirect,
-  assertRunsOverTitledProtocol,
   assertSessionCookie,
-  getCurrentUser,
   HANDSHAKE_URL,
   OIDC_LABEL,
   OIDC_PROVIDER,
   OP_ISSUER,
-  startHandshake,
-} from '../fixtures/oidc_helpers';
+} from '../fixtures';
 
 apiTest.describe(
   `OpenID Connect authentication (${OIDC_LABEL}): initiating handshake`,
@@ -26,9 +23,7 @@ apiTest.describe(
   () => {
     apiTest(
       'should redirect user to a page that would capture URL fragment',
-      async ({ apiClient, config }) => {
-        assertRunsOverTitledProtocol(config);
-
+      async ({ apiClient }) => {
         const handshakeResponse = await apiClient.get(HANDSHAKE_URL);
 
         expect(handshakeResponse).toHaveStatusCode(302);
@@ -41,24 +36,21 @@ apiTest.describe(
 
     apiTest(
       'should properly set cookie, return all parameters and redirect user',
-      async ({ apiClient }) => {
-        const { response, cookie: handshakeCookie } = await startHandshake(apiClient);
+      async ({ oidc }) => {
+        const { response, cookie: handshakeCookie } = await oidc.startHandshake();
 
         assertSessionCookie(handshakeCookie);
         assertAuthorizeRedirect(response.headers.location, OP_ISSUER);
       }
     );
 
-    apiTest(
-      'should not allow access to the API with the handshake cookie',
-      async ({ apiClient }) => {
-        const { cookie: handshakeCookie } = await startHandshake(apiClient);
+    apiTest('should not allow access to the API with the handshake cookie', async ({ oidc }) => {
+      const { cookie: handshakeCookie } = await oidc.startHandshake();
 
-        const response = await getCurrentUser(apiClient, handshakeCookie);
+      const response = await oidc.getCurrentUser(handshakeCookie);
 
-        expect(response).toHaveStatusCode(401);
-      }
-    );
+      expect(response).toHaveStatusCode(401);
+    });
 
     apiTest('AJAX requests should not initiate handshake', async ({ apiClient }) => {
       const ajaxResponse = await apiClient.get(HANDSHAKE_URL, {

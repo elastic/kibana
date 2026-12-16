@@ -5,19 +5,18 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
 import { deleteTokenDocumentsCreatedSince } from '../../../scout/api/fixtures/security_tokens';
 import {
+  apiTest,
   assertAuthorizeRedirect,
   assertSessionCookie,
   HANDSHAKE_URL_WITH_HINT,
-  loginWithCode,
   OIDC_LABEL,
   OP_ISSUER,
-} from '../fixtures/oidc_helpers';
+} from '../fixtures';
 
 // Elasticsearch removes expired token documents after some period of time. This spec deletes them
 // to imitate that, which would log out every other spec that is signed in, so it runs on its own.
@@ -27,9 +26,9 @@ apiTest.describe(
   () => {
     apiTest(
       'should properly set cookie and start new OIDC handshake',
-      async ({ apiClient, config, esClient }) => {
+      async ({ apiClient, config, esClient, oidc }) => {
         const createdSince = Date.now();
-        const { cookie: sessionCookie } = await loginWithCode(apiClient);
+        const { cookie: sessionCookie } = await oidc.loginWithCode();
 
         await deleteTokenDocumentsCreatedSince(esClient, config, createdSince);
 

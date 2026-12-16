@@ -7,11 +7,10 @@
 
 import type { Cookie } from 'tough-cookie';
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import { getCurrentUser, loginWithCode, OIDC_LABEL, OP_ISSUER } from '../fixtures/oidc_helpers';
+import { apiTest, OIDC_LABEL, OP_ISSUER } from '../fixtures';
 
 apiTest.describe(
   `OpenID Connect authentication (${OIDC_LABEL}): logging out`,
@@ -19,8 +18,8 @@ apiTest.describe(
   () => {
     let sessionCookie: Cookie;
 
-    apiTest.beforeEach(async ({ apiClient }) => {
-      ({ cookie: sessionCookie } = await loginWithCode(apiClient));
+    apiTest.beforeEach(async ({ oidc }) => {
+      ({ cookie: sessionCookie } = await oidc.loginWithCode());
     });
 
     apiTest(
@@ -36,7 +35,7 @@ apiTest.describe(
 
     apiTest(
       'should redirect to the OPs endsession endpoint to complete logout',
-      async ({ apiClient }) => {
+      async ({ apiClient, oidc }) => {
         const logoutResponse = await apiClient.get('/api/security/logout', {
           headers: { Cookie: sessionCookie.cookieString() },
         });
@@ -54,7 +53,7 @@ apiTest.describe(
         expect(redirectURL.searchParams.get('id_token_hint')?.length ?? 0).toBeGreaterThan(0);
 
         // Session should be invalidated and old session cookie should not allow API access.
-        const apiResponse = await getCurrentUser(apiClient, sessionCookie);
+        const apiResponse = await oidc.getCurrentUser(sessionCookie);
         expect(apiResponse).toHaveStatusCode(401);
       }
     );

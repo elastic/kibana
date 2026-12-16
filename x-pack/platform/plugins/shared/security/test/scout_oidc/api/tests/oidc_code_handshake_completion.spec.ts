@@ -7,19 +7,10 @@
 
 import type { Cookie } from 'tough-cookie';
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import {
-  assertOidcSession,
-  getCallback,
-  loginWithURLHash,
-  OIDC_LABEL,
-  OIDC_PROVIDER,
-  setupMockProvider,
-  startHandshake,
-} from '../fixtures/oidc_helpers';
+import { apiTest, OIDC_LABEL, OIDC_PROVIDER } from '../fixtures';
 
 apiTest.describe(
   `OpenID Connect authentication (${OIDC_LABEL}): finishing handshake`,
@@ -28,17 +19,17 @@ apiTest.describe(
     let state: string;
     let handshakeCookie: Cookie;
 
-    apiTest.beforeEach(async ({ apiClient }) => {
+    apiTest.beforeEach(async ({ oidc }) => {
       let nonce: string;
-      ({ cookie: handshakeCookie, state, nonce } = await startHandshake(apiClient));
+      ({ cookie: handshakeCookie, state, nonce } = await oidc.startHandshake());
       // Set the nonce in our mock OIDC Provider so that it can generate the ID Tokens
-      await setupMockProvider(apiClient, nonce);
+      await oidc.setupMockProvider(nonce);
     });
 
     apiTest(
       'should fail if OpenID Connect response is not complemented with handshake cookie',
-      async ({ apiClient }) => {
-        const unauthenticatedResponse = await getCallback(apiClient, {
+      async ({ oidc }) => {
+        const unauthenticatedResponse = await oidc.callback({
           code: 'thisisthecode',
           state,
           responseType: 'text',
@@ -50,8 +41,8 @@ apiTest.describe(
       }
     );
 
-    apiTest('should fail if state is not matching', async ({ apiClient }) => {
-      const unauthenticatedResponse = await getCallback(apiClient, {
+    apiTest('should fail if state is not matching', async ({ oidc }) => {
+      const unauthenticatedResponse = await oidc.callback({
         code: 'thisisthecode',
         state: 'someothervalue',
         cookie: handshakeCookie,
@@ -65,8 +56,8 @@ apiTest.describe(
 
     apiTest(
       'should succeed if both the OpenID Connect response and the cookie are provided',
-      async ({ apiClient }) => {
-        const oidcAuthenticationResponse = await getCallback(apiClient, {
+      async ({ oidc }) => {
+        const oidcAuthenticationResponse = await oidc.callback({
           code: 'code1',
           state,
           cookie: handshakeCookie,
@@ -78,28 +69,26 @@ apiTest.describe(
           '/abc/xyz/handshake?one=two+three#/workpad'
         );
 
-        await assertOidcSession(
-          apiClient,
+        await oidc.expectSession(
           findSessionCookie(oidcAuthenticationResponse.headers['set-cookie']),
-          { username: 'user1', realm: 'oidc1', provider: OIDC_PROVIDER }
+          {
+            username: 'user1',
+            realm: 'oidc1',
+            provider: OIDC_PROVIDER,
+          }
         );
       }
     );
 
-    apiTest(
-      'should redirect user to the URL with an empty hash fragment',
-      async ({ apiClient }) => {
-        expect(await loginWithURLHash(apiClient, '')).toBe('/abc/xyz/handshake?one=two+three');
-      }
-    );
+    apiTest('should redirect user to the URL with an empty hash fragment', async ({ oidc }) => {
+      expect(await oidc.loginWithURLHash('')).toBe('/abc/xyz/handshake?one=two+three');
+    });
 
     for (const urlHash of ['some-fragment', '/some-path']) {
       apiTest(
         `should ignore URL hash fragment that does not start with "#" ("${urlHash}")`,
-        async ({ apiClient }) => {
-          expect(await loginWithURLHash(apiClient, urlHash)).toBe(
-            '/abc/xyz/handshake?one=two+three'
-          );
+        async ({ oidc }) => {
+          expect(await oidc.loginWithURLHash(urlHash)).toBe('/abc/xyz/handshake?one=two+three');
         }
       );
     }

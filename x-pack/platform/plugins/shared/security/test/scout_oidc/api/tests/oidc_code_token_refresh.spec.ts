@@ -8,16 +8,10 @@
 import { setTimeout as setTimeoutAsync } from 'timers/promises';
 import type { Cookie } from 'tough-cookie';
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import {
-  assertSessionCookie,
-  getCurrentUser,
-  loginWithCode,
-  OIDC_LABEL,
-} from '../fixtures/oidc_helpers';
+import { apiTest, assertSessionCookie, OIDC_LABEL } from '../fixtures';
 
 // The mock OpenID Connect provider keeps one global nonce, so every spec of this module runs in one
 // worker and logs in one at a time.
@@ -27,18 +21,18 @@ apiTest.describe(
   () => {
     let sessionCookie: Cookie;
 
-    apiTest.beforeEach(async ({ apiClient }) => {
-      ({ cookie: sessionCookie } = await loginWithCode(apiClient));
+    apiTest.beforeEach(async ({ oidc }) => {
+      ({ cookie: sessionCookie } = await oidc.loginWithCode());
     });
 
-    apiTest('expired access token should be automatically refreshed', async ({ apiClient }) => {
+    apiTest('expired access token should be automatically refreshed', async ({ oidc }) => {
       // Access token expiration is set to 15s for these tests.
       // Let's wait for 20s to make sure token expires.
       await setTimeoutAsync(20000);
 
       // This api call should succeed and automatically refresh token. Returned cookie will contain
       // the new access and refresh token pair.
-      const firstResponse = await getCurrentUser(apiClient, sessionCookie);
+      const firstResponse = await oidc.getCurrentUser(sessionCookie);
       expect(firstResponse).toHaveStatusCode(200);
 
       const firstNewCookie = findSessionCookie(firstResponse.headers['set-cookie']);
@@ -47,7 +41,7 @@ apiTest.describe(
 
       // Request with old cookie should reuse the same refresh token if within 60 seconds.
       // Returned cookie will contain the same new access and refresh token pairs as the first request
-      const secondResponse = await getCurrentUser(apiClient, sessionCookie);
+      const secondResponse = await oidc.getCurrentUser(sessionCookie);
       expect(secondResponse).toHaveStatusCode(200);
 
       const secondNewCookie = findSessionCookie(secondResponse.headers['set-cookie']);
@@ -57,10 +51,10 @@ apiTest.describe(
       expect(firstNewCookie.value).not.toBe(secondNewCookie.value);
 
       // The first new cookie with fresh pair of access and refresh tokens should work.
-      expect(await getCurrentUser(apiClient, firstNewCookie)).toHaveStatusCode(200);
+      expect(await oidc.getCurrentUser(firstNewCookie)).toHaveStatusCode(200);
 
       // The second new cookie with fresh pair of access and refresh tokens should work.
-      expect(await getCurrentUser(apiClient, secondNewCookie)).toHaveStatusCode(200);
+      expect(await oidc.getCurrentUser(secondNewCookie)).toHaveStatusCode(200);
     });
   }
 );

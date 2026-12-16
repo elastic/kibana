@@ -5,22 +5,19 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 import { getStateAndNonce } from '@kbn/security-api-integration-helpers/oidc/oidc_tools';
 
 import {
+  apiTest,
   assertAuthorizeRedirect,
-  assertOidcSession,
   assertSessionCookie,
-  getCallback,
   OIDC_LABEL,
   OIDC_PROVIDER,
   OP_2_ISSUER,
   OP_ISSUER,
-  setupMockProvider,
-} from '../fixtures/oidc_helpers';
+} from '../fixtures';
 
 apiTest.describe(
   `OpenID Connect authentication (${OIDC_LABEL}): with multiple OIDC realms configured`,
@@ -33,32 +30,38 @@ apiTest.describe(
     ];
 
     for (const { title, issuer, realm, provider } of realms) {
-      apiTest(`should successfully authenticate to the ${title} realm`, async ({ apiClient }) => {
-        const handshakeResponse = await apiClient.post('/api/security/oidc/initiate_login', {
-          body: { iss: issuer },
-        });
-        expect(handshakeResponse).toHaveStatusCode(302);
+      apiTest(
+        `should successfully authenticate to the ${title} realm`,
+        async ({ apiClient, oidc }) => {
+          const handshakeResponse = await apiClient.post('/api/security/oidc/initiate_login', {
+            body: { iss: issuer },
+          });
+          expect(handshakeResponse).toHaveStatusCode(302);
 
-        const handshakeCookie = findSessionCookie(handshakeResponse.headers['set-cookie']);
-        assertSessionCookie(handshakeCookie);
-        assertAuthorizeRedirect(handshakeResponse.headers.location, issuer);
+          const handshakeCookie = findSessionCookie(handshakeResponse.headers['set-cookie']);
+          assertSessionCookie(handshakeCookie);
+          assertAuthorizeRedirect(handshakeResponse.headers.location, issuer);
 
-        const { state, nonce } = getStateAndNonce(handshakeResponse.headers.location as string);
-        await setupMockProvider(apiClient, nonce);
+          const { state, nonce } = getStateAndNonce(handshakeResponse.headers.location as string);
+          await oidc.setupMockProvider(nonce);
 
-        const oidcAuthenticationResponse = await getCallback(apiClient, {
-          code: 'code2',
-          state,
-          cookie: handshakeCookie,
-        });
-        expect(oidcAuthenticationResponse).toHaveStatusCode(302);
+          const oidcAuthenticationResponse = await oidc.callback({
+            code: 'code2',
+            state,
+            cookie: handshakeCookie,
+          });
+          expect(oidcAuthenticationResponse).toHaveStatusCode(302);
 
-        await assertOidcSession(
-          apiClient,
-          findSessionCookie(oidcAuthenticationResponse.headers['set-cookie']),
-          { username: 'user2', realm, provider }
-        );
-      });
+          await oidc.expectSession(
+            findSessionCookie(oidcAuthenticationResponse.headers['set-cookie']),
+            {
+              username: 'user2',
+              realm,
+              provider,
+            }
+          );
+        }
+      );
     }
   }
 );

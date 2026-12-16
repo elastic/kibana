@@ -5,11 +5,10 @@
  * 2.0.
  */
 
-import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { findSessionCookie } from '@kbn/security-api-integration-helpers';
 
-import { getCurrentUser, INTERNAL_API_HEADERS, OIDC_LABEL } from '../fixtures/oidc_helpers';
+import { apiTest, INTERNAL_API_HEADERS, OIDC_LABEL } from '../fixtures';
 
 apiTest.describe(
   `OpenID Connect authentication (${OIDC_LABEL}): coexistence with basic`,
@@ -29,7 +28,7 @@ apiTest.describe(
       });
     });
 
-    apiTest('does not prevent basic login', async ({ apiClient, config }) => {
+    apiTest('does not prevent basic login', async ({ apiClient, config, oidc }) => {
       const loginResponse = await apiClient.post('/internal/security/login', {
         headers: INTERNAL_API_HEADERS,
         body: {
@@ -41,8 +40,7 @@ apiTest.describe(
       });
       expect(loginResponse).toHaveStatusCode(200);
 
-      const userResponse = await getCurrentUser(
-        apiClient,
+      const userResponse = await oidc.getCurrentUser(
         findSessionCookie(loginResponse.headers['set-cookie'])
       );
       expect(userResponse).toHaveStatusCode(200);
