@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiButtonEmpty } from '@elastic/eui';
+import { EuiButtonEmpty, EuiToolTip } from '@elastic/eui';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux-v7';
 import type { CaseAttachmentsWithoutOwner } from '@kbn/cases-plugin/public';
@@ -103,17 +103,24 @@ export const AttachToCaseButton = React.memo<AttachToCaseButtonProps>(({ timelin
     openCaseModal(true);
   }, [addToExistingCaseModal, attachmentsEnabled, timelineAttachments]);
 
+  // A duplicated timeline is `active` but has no saved object until the user saves it.
+  const isUnsaved = timelineStatus === TimelineStatusEnum.draft || !savedObjectId;
+
   return (
     <>
-      <EuiButtonEmpty
-        disabled={
-          timelineStatus === TimelineStatusEnum.draft || timelineType !== TimelineTypeEnum.default
-        }
-        data-test-subj="timeline-modal-attach-to-case-button"
-        onClick={attachToCase}
+      <EuiToolTip
+        content={isUnsaved ? i18n.ATTACH_TO_CASE_UNSAVED_TOOLTIP : null}
+        position="bottom"
+        data-test-subj="timeline-modal-attach-to-case-tooltip"
       >
-        {i18n.ATTACH_TO_CASE}
-      </EuiButtonEmpty>
+        <EuiButtonEmpty
+          disabled={isUnsaved || timelineType !== TimelineTypeEnum.default}
+          data-test-subj="timeline-modal-attach-to-case-button"
+          onClick={attachToCase}
+        >
+          {i18n.ATTACH_TO_CASE}
+        </EuiButtonEmpty>
+      </EuiToolTip>
       {!attachmentsEnabled &&
         isCaseModalOpen &&
         cases.ui.getAllCasesSelectorModal({

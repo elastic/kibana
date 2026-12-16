@@ -14,6 +14,7 @@ import { useKibana } from '../../../../common/lib/kibana';
 import { mockTimelineModel, TestProviders } from '../../../../common/mock';
 import { AttachToCaseButton } from './attach_to_case_button';
 import { SecurityPageName } from '../../../../../common/constants';
+import { TimelineStatusEnum, TimelineTypeEnum } from '../../../../../common/api/timeline';
 
 jest.mock('../../../../common/components/link_to', () => {
   const original = jest.requireActual('../../../../common/components/link_to');
@@ -25,12 +26,13 @@ jest.mock('../../../../common/components/link_to', () => {
     }),
   };
 });
+const mockSelectTimeline = jest.fn();
 jest.mock('react-redux-v7', () => {
   const original = jest.requireActual('react-redux-v7');
   return {
     ...original,
     useDispatch: () => jest.fn(),
-    useSelector: () => mockTimelineModel,
+    useSelector: () => mockSelectTimeline(),
   };
 });
 jest.mock('../../../../common/lib/kibana');
@@ -49,6 +51,7 @@ describe('AttachToCaseButton', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSelectTimeline.mockReturnValue(mockTimelineModel);
     useKibanaMock().services.application.navigateToApp = navigateToApp;
     useKibanaMock().services.cases.config = {
       ...useKibanaMock().services.cases.config,
@@ -65,6 +68,49 @@ describe('AttachToCaseButton', () => {
     expect(button).toHaveTextContent('Attach to case');
     expect(queryByTestId('timeline-modal-attach-timeline-to-new-case')).toBeNull();
     expect(queryByTestId('timeline-modal-attach-timeline-to-existing-case')).toBeNull();
+  });
+
+  it('is enabled for a saved timeline', () => {
+    const { getByTestId } = renderAttachToCaseButton();
+
+    expect(getByTestId('timeline-modal-attach-to-case-button')).toBeEnabled();
+  });
+
+  it('is disabled for a draft timeline', () => {
+    mockSelectTimeline.mockReturnValue({
+      ...mockTimelineModel,
+      status: TimelineStatusEnum.draft,
+    });
+    const { getByTestId } = renderAttachToCaseButton();
+
+    expect(getByTestId('timeline-modal-attach-to-case-button')).toBeDisabled();
+  });
+
+  it('is disabled for an active timeline that was never saved, such as a duplicate', async () => {
+    mockSelectTimeline.mockReturnValue({
+      ...mockTimelineModel,
+      status: TimelineStatusEnum.active,
+      savedObjectId: null,
+    });
+    const { getByTestId, findByText } = renderAttachToCaseButton();
+
+    const button = getByTestId('timeline-modal-attach-to-case-button');
+    expect(button).toBeDisabled();
+
+    await userEvent.hover(button.parentElement as HTMLElement);
+    expect(
+      await findByText('Save the timeline before you attach it to a case.')
+    ).toBeInTheDocument();
+  });
+
+  it('is disabled for a timeline template', () => {
+    mockSelectTimeline.mockReturnValue({
+      ...mockTimelineModel,
+      timelineType: TimelineTypeEnum.template,
+    });
+    const { getByTestId } = renderAttachToCaseButton();
+
+    expect(getByTestId('timeline-modal-attach-to-case-button')).toBeDisabled();
   });
 
   describe('legacy flow (attachments framework disabled)', () => {
