@@ -408,6 +408,24 @@ describe('template-specific ES|QL queries', () => {
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
   });
 
+  it.each(['mobile_crash_free_sessions', 'mobile_freeze_rate'] as const)(
+    'selects the documents of %s by the Elastic distro on a mobile OS, not by the SDK name',
+    (templateId) => {
+      const { base } = buildAlertRuleData({
+        templateId,
+        serviceName: 'shop-mobile',
+        freezeKind: 'anr',
+        groupBy: ['version'],
+      }).query;
+
+      // The whole condition, so the selector stays ANDed with the service
+      expect(base).toContain(
+        '| WHERE `resource.attributes.telemetry.distro.name` == "elastic" AND (`resource.attributes.os.name` IN ("Android", "iOS", "iPadOS")) AND COALESCE(`telemetry.sdk.language`, "") != "webjs" AND service.name == "shop-mobile"'
+      );
+      expect(base).not.toContain('telemetry.sdk.name');
+    }
+  );
+
   it('scopes mobile rules and their view to the selected release', () => {
     const rule = buildAlertRuleData({
       templateId: 'mobile_crash_free_sessions',

@@ -18,7 +18,7 @@ import {
   type CreateRuleData,
   type RuleResponse,
 } from '@kbn/alerting-v2-schemas';
-import { ENVIRONMENT_ALL_VALUE, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
+import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { encode } from '@kbn/rison';
@@ -41,26 +41,18 @@ import {
   mobileFiltersParam,
   type MobileFilters,
 } from './mobile/mobile_filters';
-import {
-  FREEZE_KINDS,
-  MOBILE_FIELDS,
-  MOBILE_OS_NAMES,
-  OS_NAMES_BY_PLATFORM,
-} from './mobile/fields';
+import { FREEZE_KINDS, MOBILE_FIELDS, OS_NAMES_BY_PLATFORM } from './mobile/fields';
+import { isMobileDocument } from './mobile/selector';
 import {
   JAVASCRIPT_EXCEPTION_SOURCE,
   JAVASCRIPT_EXCEPTION_SUFFIX,
 } from './mobile/crash_fingerprint';
 import {
-  BROWSER_SDK_LANGUAGE,
   CRASH_EVENTS,
-  ELASTIC_DISTRO_NAME,
   ENVIRONMENT_FIELDS,
   EVENT_EXCEPTION,
   EVENT_NAVIGATION,
   EVENT_NAVIGATION_TIMING,
-  MOBILE_SDK_NAMES,
-  MOBILE_SDK_NAME_BY_PLATFORM,
   OTEL_LOGS_INDEX,
   OTEL_TELEMETRY_LOGS_INDEX,
   OTEL_TRACES_INDEX,
@@ -308,17 +300,8 @@ export const mobileDocumentConditions = ({
   osName?: string;
   release?: string;
 }): string[] => {
-  const hasMobileSdk = `${MOBILE_FIELDS.sdkName} IN (${esqlStringList(MOBILE_SDK_NAMES)})`;
-  const isElasticMobile = `(${MOBILE_FIELDS.distroName} == ${escapeStringValue(
-    ELASTIC_DISTRO_NAME
-  )} AND ${MOBILE_FIELDS.osName} IN (${esqlStringList(MOBILE_OS_NAMES)}))`;
-  const isNotBrowser = `COALESCE(${TELEMETRY_SDK_LANGUAGE}, "") != ${escapeStringValue(
-    BROWSER_SDK_LANGUAGE
-  )}`;
-
   const conditions: string[] = [
-    `(${hasMobileSdk} OR ${isElasticMobile})`,
-    isNotBrowser,
+    printed(isMobileDocument()),
     `${MOBILE_FIELDS.serviceName} == ${escapeStringValue(serviceName)}`,
   ];
   const envCondition = esqlEnvironmentCondition(environment, ENVIRONMENT_FIELDS);
@@ -335,9 +318,7 @@ export const mobileDocumentConditions = ({
 };
 
 export const mobileAndroidCondition = (): string =>
-  `(${MOBILE_FIELDS.osName} IN (${esqlStringList(
-    OS_NAMES_BY_PLATFORM.android
-  )}) OR ${MOBILE_FIELDS.sdkName} == ${escapeStringValue(MOBILE_SDK_NAME_BY_PLATFORM.android)})`;
+  `(${MOBILE_FIELDS.osName} IN (${esqlStringList(OS_NAMES_BY_PLATFORM.android)}))`;
 
 export const mobileNormalizedSessionExpr = (): string =>
   `TO_LOWER(CASE(${MOBILE_FIELDS.sessionId} != "", ${MOBILE_FIELDS.sessionId}, null))`;
