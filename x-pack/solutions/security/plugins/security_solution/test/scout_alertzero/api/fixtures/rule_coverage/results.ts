@@ -7,8 +7,9 @@
 
 import type { EsClient } from '@kbn/scout-security';
 import { createDetectionsApi } from '@kbn/security-solution-test-api-clients/scout';
+import type { WorkflowExecutionDto } from '@kbn/workflows';
 import type { FindRulesResponse } from '../../../../../common/api/detection_engine/rule_management/find_rules/find_rules_route.gen';
-import { expectStatus, type SpaceArgs } from '../review_harness';
+import { expectStatus, findStepOutputObject, type SpaceArgs } from '../review_harness';
 import { GAP_INDICATOR_INDEX } from './common';
 
 export type ListedRule = FindRulesResponse['data'][number];
@@ -35,4 +36,15 @@ export const listSpaceRules = async ({
   );
   expectStatus('List the rules of the space', response);
   return response.body.data;
+};
+
+/** Why the review's rule creation proposed nothing: its skip reason, or its error. */
+export const readCreationOutcome = (
+  review: WorkflowExecutionDto
+): { skipReason: string; error: string } => {
+  const output = findStepOutputObject(review, 'emit_result');
+  return {
+    skipReason: String(output?.creation_skip_reason ?? ''),
+    error: String(output?.creation_error ?? ''),
+  };
 };

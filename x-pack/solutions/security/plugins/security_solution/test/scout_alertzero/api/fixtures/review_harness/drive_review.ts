@@ -22,7 +22,7 @@ import {
   type PollHook,
   type SpaceArgs,
 } from './api';
-import { waitForInvestigation, waitForReviewExecution } from './executions';
+import { cancelExecution, waitForInvestigation, waitForReviewExecution } from './executions';
 
 /**
  * A proposal the review stops at for the analyst's decision: `entry_proposal` (manual mode only,
@@ -31,7 +31,8 @@ import { waitForInvestigation, waitForReviewExecution } from './executions';
  */
 export type ReviewGate = 'entry_proposal' | 'tuning_proposal' | 'coverage_proposal';
 
-export type ReviewAction = 'approve' | 'dismiss';
+/** `cancel` is no decision: it cancels the gate's own run, so the gate fails. */
+export type ReviewAction = 'approve' | 'dismiss' | 'cancel';
 
 /** The analyst's decision at one gate. */
 export interface GateDecision {
@@ -46,7 +47,7 @@ export interface GateDecision {
 const isAtGate = (gate: ReviewGate, { title }: Proposal, entryProposalTitle: string): boolean =>
   gate === 'entry_proposal' ? title === entryProposalTitle : title !== entryProposalTitle;
 
-/** Waits for the review to raise its proposal at `gate`, and returns the proposal id. */
+/** Waits for the review to raise its proposal at `gate`, and returns it. */
 const waitForGateProposal = ({
   apiClient,
   headers,
@@ -62,7 +63,7 @@ const waitForGateProposal = ({
   entryProposalTitle: string;
   timeoutMs: number;
   onPoll?: PollHook;
-}): Promise<string> =>
+}): Promise<Proposal> =>
   pollFor(
     `the ${gate} in conversation ${conversationId}`,
     async () => {
@@ -79,8 +80,7 @@ const waitForGateProposal = ({
         return undefined;
       }
       expectStatus('List the pending proposals', listed);
-      return listed.body.proposals.find((proposal) => isAtGate(gate, proposal, entryProposalTitle))
-        ?.id;
+      return listed.body.proposals.find((proposal) => isAtGate(gate, proposal, entryProposalTitle));
     },
     { timeoutMs, onPoll }
   );
@@ -96,7 +96,7 @@ const decideOnceParked = async ({
   onPoll,
 }: SpaceArgs & {
   proposalId: string;
-  action: ReviewAction;
+  action: Exclude<ReviewAction, 'cancel'>;
   timeoutMs: number;
   onPoll?: PollHook;
 }): Promise<void> => {
@@ -196,7 +196,7 @@ export const driveReview = async ({
   for (const { gate, action } of decisions) {
     // Both waits share the decision's budget.
     const deadline = Date.now() + decisionTimeoutMs;
-    const proposalId = await waitForGateProposal({
+    const proposal = await waitForGateProposal({
       ...space,
       headers: decisionHeaders,
       conversationId,
@@ -206,14 +206,22 @@ export const driveReview = async ({
       onPoll,
     });
     await beforeDecision?.(gate);
-    await decideOnceParked({
-      ...space,
-      headers: decisionHeaders,
-      proposalId,
-      action,
-      timeoutMs: deadline - Date.now(),
-      onPoll,
-    });
+    if (action === 'cancel') {
+      if (!proposal.workflowExecutionId) {
+        throw new Error(`The ${gate} has no gate run to cancel`);
+      }
+      // As an admin: the analyst decides proposals but does not manage workflow runs.
+      await cancelExecution({ ...space, executionId: proposal.workflowExecutionId });
+    } else {
+      await decideOnceParked({
+        ...space,
+        headers: decisionHeaders,
+        proposalId: proposal.id,
+        action,
+        timeoutMs: deadline - Date.now(),
+        onPoll,
+      });
+    }
   }
   return waitForExecution(apiClient, headers, executionId, stepTimeoutMs, spaceId);
 };

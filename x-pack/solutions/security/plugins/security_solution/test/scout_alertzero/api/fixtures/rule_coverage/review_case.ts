@@ -7,7 +7,7 @@
 
 import { expect } from '@kbn/scout-security/api';
 import type { LlmProxy } from '@kbn/ftr-llm-proxy';
-import type { WorkflowExecutionDto } from '@kbn/workflows';
+import type { ExecutionStatus, WorkflowExecutionDto } from '@kbn/workflows';
 import {
   ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
@@ -30,6 +30,7 @@ import {
   draftedRule,
   NO_COVERAGE_VERDICT,
   type CoverageAgent,
+  type DraftAnswer,
   type DraftedRule,
 } from './answers';
 import { coverageCleanUpSteps } from './cleanup';
@@ -54,12 +55,23 @@ export interface ScriptedCoverageCaseInput {
   adminHeaders: Record<string, string>;
   scenario: ReviewScenario;
   proxy: LlmProxy;
+  /** The `draft_creation` answer for the drafted rule. Defaults to a complete draft. */
+  answerDraft?: (drafted: DraftedRule) => DraftAnswer;
+  /** The status the review ends with. Defaults to completed. */
+  reviewStatus?: ExecutionStatus;
 }
 
 /** Runs the Rule Coverage worker on one seeded gap, with a scripted model that finds no coverage. */
 export const runScriptedCoverageCase = async (
   fixtures: ReviewCaseFixtures,
-  { name, adminHeaders, scenario, proxy }: ScriptedCoverageCaseInput,
+  {
+    name,
+    adminHeaders,
+    scenario,
+    proxy,
+    answerDraft = draftAnswer,
+    reviewStatus,
+  }: ScriptedCoverageCaseInput,
   check: (result: CoverageCaseResult) => Promise<void>
 ): Promise<void> => {
   const spaceId = `scout-coverage-e2e-${RUN}-${name}`;
@@ -104,7 +116,7 @@ export const runScriptedCoverageCase = async (
           }
           if (schemaProperties.includes(AGENT_ANSWER_FIELD.draft)) {
             askedAgents.add('draft');
-            return draftAnswer(drafted);
+            return answerDraft(drafted);
           }
           return undefined;
         });
@@ -121,6 +133,7 @@ export const runScriptedCoverageCase = async (
         }
       },
       verifyReview: () => scripted.verifyModelCalls(),
+      reviewStatus,
     },
     async ({ review, seeded: { indicatorId, drafted }, space }) => {
       const { decisions } = scenario;

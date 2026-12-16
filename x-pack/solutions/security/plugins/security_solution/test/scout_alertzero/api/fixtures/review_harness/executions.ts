@@ -105,7 +105,7 @@ export const waitForInvestigation = ({
     { timeoutMs, onPoll }
   );
 
-const cancelExecution = async ({
+export const cancelExecution = async ({
   apiClient,
   headers,
   spaceId,
@@ -115,7 +115,7 @@ const cancelExecution = async ({
     spaceUrl(`api/workflows/executions/${executionId}/cancel`, spaceId),
     { headers, responseType: 'json' }
   );
-  expectStatus(`Cancel review ${executionId}`, response);
+  expectStatus(`Cancel execution ${executionId}`, response);
 };
 
 /**

@@ -7,13 +7,17 @@
 
 import { expect } from '@kbn/scout-security/api';
 import type { LlmProxy } from '@kbn/ftr-llm-proxy';
+import { ExecutionStatus } from '@kbn/workflows';
 import {
   apiTest,
   COVERAGE_TEST_TIMEOUT_MS,
   getPlaywrightTagsFor,
+  readCreationOutcome,
   readGapStatus,
+  rejectedDraftAnswer,
   runScriptedCoverageCase,
   startReviewHarness,
+  uncopyableDraftAnswer,
 } from '../fixtures';
 
 // Each test has its own space: the worker reviews every pending gap of its space.
@@ -94,6 +98,102 @@ apiTest.describe(
           async ({ rules, indicatorId }) => {
             expect(rules).toStrictEqual([]);
             expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
+          }
+        );
+      }
+    );
+
+    apiTest(
+      'a gap with no data to detect it creates no rule and is not retried',
+      async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
+        apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
+        const reason = 'No index holds the events this gap needs.';
+        await runScriptedCoverageCase(
+          { apiClient, apiServices, esClient, samlAuth, log },
+          {
+            name: 'assisted-create-no-data',
+            adminHeaders,
+            proxy: startedProxy(),
+            scenario: { autonomy: 'assisted', decisions: [] },
+            answerDraft: (rule) => rejectedDraftAnswer({ rule, rejectionCode: 'NO_DATA', reason }),
+          },
+          async ({ review, rules, indicatorId }) => {
+            expect(rules).toStrictEqual([]);
+            expect(readCreationOutcome(review)).toStrictEqual({ skipReason: reason, error: '' });
+            expect(await readGapStatus(esClient, indicatorId)).toBe('processed');
+          }
+        );
+      }
+    );
+
+    apiTest(
+      'an incomplete draft creates no rule and leaves the gap for the next sweep',
+      async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
+        apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
+        const reason = 'The gap description contradicts its evidence.';
+        await runScriptedCoverageCase(
+          { apiClient, apiServices, esClient, samlAuth, log },
+          {
+            name: 'assisted-create-incomplete',
+            adminHeaders,
+            proxy: startedProxy(),
+            scenario: { autonomy: 'assisted', decisions: [] },
+            answerDraft: (rule) =>
+              rejectedDraftAnswer({ rule, rejectionCode: 'INCOHERENT', reason }),
+          },
+          async ({ review, rules, indicatorId }) => {
+            expect(rules).toStrictEqual([]);
+            expect(readCreationOutcome(review)).toStrictEqual({ skipReason: reason, error: '' });
+            expect(await readGapStatus(esClient, indicatorId)).toBe('pending');
+          }
+        );
+      }
+    );
+
+    apiTest(
+      'a draft that cannot be copied onto the investigation is not proposed',
+      async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
+        apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
+        await runScriptedCoverageCase(
+          { apiClient, apiServices, esClient, samlAuth, log },
+          {
+            name: 'assisted-create-copy-fails',
+            adminHeaders,
+            proxy: startedProxy(),
+            scenario: { autonomy: 'assisted', decisions: [] },
+            answerDraft: uncopyableDraftAnswer,
+          },
+          async ({ review, rules, indicatorId }) => {
+            expect(rules).toStrictEqual([]);
+            expect(readCreationOutcome(review).skipReason).toContain(
+              'The draft could not be attached to the investigation'
+            );
+            expect(await readGapStatus(esClient, indicatorId)).toBe('pending');
+          }
+        );
+      }
+    );
+
+    apiTest(
+      'a failed rule proposal fails the review and leaves the gap for the next sweep',
+      async ({ apiClient, apiServices, esClient, samlAuth, log }) => {
+        apiTest.setTimeout(COVERAGE_TEST_TIMEOUT_MS);
+        await runScriptedCoverageCase(
+          { apiClient, apiServices, esClient, samlAuth, log },
+          {
+            name: 'assisted-create-gate-fails',
+            adminHeaders,
+            proxy: startedProxy(),
+            scenario: {
+              autonomy: 'assisted',
+              decisions: [{ gate: 'coverage_proposal', action: 'cancel' }],
+            },
+            reviewStatus: ExecutionStatus.FAILED,
+          },
+          async ({ review, rules, indicatorId }) => {
+            expect(rules).toStrictEqual([]);
+            expect(review.error?.message).toContain('rule creation failed');
+            expect(await readGapStatus(esClient, indicatorId)).toBe('pending');
           }
         );
       }

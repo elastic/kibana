@@ -73,6 +73,30 @@ export const draftAnswer = (rule: DraftedRule): DraftAnswer => ({
   rejection_code: '',
 });
 
+/** The `draft_creation` answer when the tool rejected the request: no draft, and `rejection_code`. */
+export const rejectedDraftAnswer = ({
+  rule,
+  rejectionCode,
+  reason,
+}: {
+  rule: DraftedRule;
+  rejectionCode: 'NO_DATA' | 'INCOHERENT';
+  reason: string;
+}): DraftAnswer => ({
+  rule: { ...rule, name: '', description: '', query: '', interval: '' },
+  attachment_id: '',
+  attachment_version: 0,
+  reason,
+  rejection_code: rejectionCode,
+});
+
+/**
+ * A complete draft the workflow cannot copy onto the investigation: the rule name is the
+ * attachment's label, which the rule attachment caps at 1,000 characters.
+ */
+export const uncopyableDraftAnswer = (rule: DraftedRule): DraftAnswer =>
+  draftAnswer({ ...rule, name: 'x'.repeat(1_001) });
+
 /** The field only the answer of each coverage agent has, which tells their questions apart. */
 export const AGENT_ANSWER_FIELD = { verdict: 'verdict', draft: 'rejection_code' } as const;
 export type CoverageAgent = keyof typeof AGENT_ANSWER_FIELD;
