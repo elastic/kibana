@@ -64,6 +64,10 @@ export const withinEdgeShare = (counts: readonly EdgeCount[]): boolean =>
  */
 export const MAX_UNSUMMARIZED_SHARE = 0.01;
 
+/** Older task state lacks the actual start of coverage, so keep the rebuild lookback for it. */
+export const retainedSummaries = (summaries: SummariesReach | null): SummariesReach | null =>
+  summaries && { ...summaries, from: summaries.summarizedFrom ?? summaries.from };
+
 /**
  * Whether the summaries can be tried for `start`-`end`: it is at least `MIN_SUMMARIES_RANGE_MS`
  * long and they reach back to its start (`from`, which retention moves forward); their search then

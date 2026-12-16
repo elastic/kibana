@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import type { HttpRequestGroup } from '../../../../common/types/network';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
@@ -65,10 +65,15 @@ const toDiscoverHref = jest.fn((traceId: string | null) =>
   traceId ? `/app/discover#/?trace=${traceId}` : undefined
 );
 
+/** Renders the panel with every row's View trace menu open, so its items can be found. */
 const renderPanel = (requests = REQUESTS, isLoading = false) => {
-  return render(<HttpRequestsPanel requests={requests} isLoading={isLoading} />, {
+  const result = render(<HttpRequestsPanel requests={requests} isLoading={isLoading} />, {
     wrapper: EuiProvider,
   });
+  screen.queryAllByTestId('digitalExperienceNetworkTraceMenuButton').forEach((button) => {
+    fireEvent.click(button);
+  });
+  return result;
 };
 
 beforeEach(() => {
@@ -98,6 +103,14 @@ describe('HttpRequestsPanel', () => {
   it('links the slowest and the slowest failed request of a group to their traces', () => {
     renderPanel();
 
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toHaveAttribute(
+      'target',
+      '_blank'
+    );
+    expect(screen.getByTestId('digitalExperienceNetworkFailedTraceLink')).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('slowest failed request')
+    );
     expect(screen.getByTestId('digitalExperienceNetworkSlowestTraceLink')).toHaveAttribute(
       'href',
       `/app/apm/link-to/trace/${SLOWEST.traceId}`
@@ -144,14 +157,12 @@ describe('HttpRequestsPanel', () => {
       screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
     ).not.toBeInTheDocument();
     expect(screen.queryByTestId('digitalExperienceNetworkFailedTraceLink')).not.toBeInTheDocument();
-    const slowest = screen.getByTestId('digitalExperienceNetworkSlowestNoBackend');
-    expect(slowest).toHaveTextContent('Slowest');
-    expect(slowest).toHaveAttribute(
-      'aria-label',
-      expect.stringContaining('No backend spans in the trace of the slowest request')
+    // EUI's test icon renders its aria-label as text.
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestNoBackend')).toHaveTextContent(
+      'No backend spans in the trace of the slowest request'
     );
     expect(screen.getByTestId('digitalExperienceNetworkFailedNoBackend')).toHaveTextContent(
-      'Failed'
+      'No backend spans in the trace of the slowest failed request'
     );
   });
 
@@ -237,6 +248,56 @@ describe('HttpRequestsPanel', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
+    ).not.toBeInTheDocument();
+  });
+
+  it("links a remote cluster's trace whose spans could not be counted in Discover there, not APM", () => {
+    renderPanel([
+      {
+        ...REQUESTS[0],
+        slowestRequest: {
+          ...SLOWEST,
+          backendSpanCount: null,
+          openableInApm: null,
+          cluster: 'eu-west',
+        },
+        slowestFailedRequest: null,
+      },
+    ]);
+
+    const link = screen.getByTestId('digitalExperienceNetworkSlowestDiscoverLink');
+    expect(link).toHaveAttribute('aria-label', 'View the trace of the slowest request');
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestTraceLink')
+    ).not.toBeInTheDocument();
+    expect(toDiscoverHref).toHaveBeenCalledWith(
+      SLOWEST.traceId,
+      expect.objectContaining({ cluster: 'eu-west' })
+    );
+  });
+
+  it("says a remote cluster's trace is in Discover for its cluster, not for a transaction", () => {
+    renderPanel([
+      {
+        ...REQUESTS[0],
+        // As the server answers for any remote trace, whatever its transactions.
+        slowestRequest: { ...SLOWEST, openableInApm: false, cluster: 'eu-west' },
+        slowestFailedRequest: null,
+      },
+    ]);
+
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestDiscoverLink')).toHaveAttribute(
+      'aria-label',
+      "View the spans of the slowest request in Discover, with 3 backend spans. It was read from a remote cluster, and APM reads this cluster's traces only."
+    );
+  });
+
+  it('keeps the browser marker, not a Discover link, for a trace without backend spans', () => {
+    renderPanel([{ ...REQUESTS[0], slowestRequest: { ...SLOWEST, backendSpanCount: 0 } }]);
+
+    expect(screen.getByTestId('digitalExperienceNetworkSlowestNoBackend')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('digitalExperienceNetworkSlowestDiscoverLink')
     ).not.toBeInTheDocument();
   });
 

@@ -12,24 +12,40 @@ import { useQueryParam } from '../../../hooks/use_query_param';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 
 /**
- * The URL param of each mobile tab's KQL query. The Crashes tab's is its own: it is read against
- * the crash group summaries, whose fields are not the session summaries' the Overview reads.
+ * The URL param of each mobile tab's KQL query. The Crashes and Network tabs have their own: they
+ * are read against the crash group summaries and the request spans, whose fields are not the
+ * session summaries' the Overview reads.
  */
 export const MOBILE_KUERY_PARAMS = {
   overview: 'kuery',
   crashes: 'crashesKuery',
+  network: 'networkKuery',
 } as const;
+
+type OwnKueryTab = Exclude<keyof typeof MOBILE_KUERY_PARAMS, 'overview'>;
+
+const hasOwnKuery = (tab: MobileApplicationTabId): tab is OwnKueryTab =>
+  tab !== 'overview' && tab in MOBILE_KUERY_PARAMS;
 
 /** The KQL query of a mobile tab from its URL param; `undefined` when unset or empty. */
 export const useMobileKuery = (
   tab: MobileApplicationTabId
 ): { kuery: string | undefined; setKuery: (kuery: string) => void } => {
   const overview = useOverviewKuery();
-  const { value: crashesKuery } = useQueryParam('crashesKuery');
+  const { value: crashesKuery } = useQueryParam(MOBILE_KUERY_PARAMS.crashes);
+  const { value: networkKuery } = useQueryParam(MOBILE_KUERY_PARAMS.network);
   const updateUrlQuery = useUpdateUrlQuery();
+  const ownTab = hasOwnKuery(tab) ? tab : undefined;
   const setKuery = useCallback(
-    (next: string) => updateUrlQuery({ [MOBILE_KUERY_PARAMS.crashes]: next.trim() || undefined }),
-    [updateUrlQuery]
+    (next: string) => {
+      if (ownTab) {
+        updateUrlQuery({ [MOBILE_KUERY_PARAMS[ownTab]]: next.trim() || undefined });
+      }
+    },
+    [updateUrlQuery, ownTab]
   );
-  return tab === 'crashes' ? { kuery: crashesKuery, setKuery } : overview;
+  if (!ownTab) {
+    return overview;
+  }
+  return { kuery: ownTab === 'crashes' ? crashesKuery : networkKuery, setKuery };
 };
