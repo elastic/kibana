@@ -409,17 +409,20 @@ describe('AgentBuilder runner', () => {
 
       it('is read so the thread reads its attachments without holding them', async () => {
         const conversationClient = createConversationClientMock();
-        conversationClient.getParentConversation.mockResolvedValue(parentConversation);
+        conversationClient.get.mockResolvedValue(parentConversation);
 
         const { attachmentStateManager } = await runWith(thread, conversationClient);
 
-        expect(conversationClient.getParentConversation).toHaveBeenCalledWith(thread);
+        expect(conversationClient.get).toHaveBeenCalledWith('parent-conversation');
         expect(attachmentStateManager.get('parent-1')?.data.data).toBe('parent notes');
         expect(attachmentStateManager.getAll()).toEqual([]);
       });
 
-      it('does not stop the run when it is gone', async () => {
-        const { attachmentStateManager } = await runWith(thread);
+      it('does not stop the run when it cannot be read', async () => {
+        const conversationClient = createConversationClientMock();
+        conversationClient.get.mockRejectedValue(new Error('shard failure'));
+
+        const { attachmentStateManager } = await runWith(thread, conversationClient);
 
         expect(attachmentStateManager.get('parent-1')).toBeUndefined();
       });
@@ -429,7 +432,7 @@ describe('AgentBuilder runner', () => {
           createEmptyConversation({ id: 'conversation-1' })
         );
 
-        expect(conversationClient.getParentConversation).not.toHaveBeenCalled();
+        expect(conversationClient.get).not.toHaveBeenCalled();
       });
     });
 

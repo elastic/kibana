@@ -349,7 +349,13 @@ export const createRunner = (deps: CreateRunnerDeps): Runner => {
         runAs: runAs?.serviceAccountId,
       });
 
-      parentConversation = await conversationClient.getParentConversation(conversation);
+      try {
+        parentConversation = await conversationClient.get(conversation.parent_conversation.id);
+      } catch (error) {
+        runnerDeps.logger.warn(
+          `Could not read the parent of thread ${conversation.id}: ${error.message}`
+        );
+      }
     }
 
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
