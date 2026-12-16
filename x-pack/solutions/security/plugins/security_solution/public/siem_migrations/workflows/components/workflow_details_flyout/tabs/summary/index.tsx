@@ -33,6 +33,7 @@ export const SummaryTab: React.FC<SummaryTabProps> = React.memo(({ migrationWork
           display: 'table',
           tableLayout: 'fixed',
           width: '100%',
+          // The last cell in each action-to-step mapping row is the Status column.
           '& td:last-child': { paddingInline: '0.25em' },
         },
       }}
