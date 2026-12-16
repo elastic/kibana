@@ -6,7 +6,6 @@
  */
 import type { RulesClientApi } from '@kbn/alerting-plugin/server/types';
 import type {
-  CoreSetup,
   IBasePath,
   IScopedClusterClient,
   KibanaRequest,
@@ -71,7 +70,6 @@ export interface SLORoutesDependencies {
       start: () => Promise<Required<SLOPluginStartDependencies>[key]>;
     };
   };
-  corePlugins: CoreSetup;
   getScopedClients: GetScopedClients;
   resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;
   config: {

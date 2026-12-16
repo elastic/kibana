@@ -5,11 +5,16 @@
  * 2.0.
  */
 
+import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { getSloRouteRepository } from './route';
 
 const DIAGNOSIS_ENDPOINT = 'GET /internal/observability/slos/_diagnosis';
 
 const createResources = () => {
+  const licensing = licensingMock.createStart();
+  licensing.getLicense.mockResolvedValue(
+    licensingMock.createLicense({ license: { type: 'basic' } })
+  );
   const getScopedClients = jest.fn().mockRejectedValue(new Error('license gate not enforced'));
   const ensureInstalled = jest.fn().mockRejectedValue(new Error('license gate not enforced'));
 
@@ -24,15 +29,7 @@ const createResources = () => {
           featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
         }),
       },
-      plugins: {
-        licensing: {
-          start: jest.fn().mockResolvedValue({
-            getLicense: jest.fn().mockResolvedValue({
-              hasAtLeast: jest.fn().mockReturnValue(false),
-            }),
-          }),
-        },
-      },
+      plugins: { licensing: { start: jest.fn().mockResolvedValue(licensing) } },
       resourceInstallState: { ensureInstalled },
       getScopedClients,
     } as never,
@@ -40,8 +37,10 @@ const createResources = () => {
 };
 
 describe.each([false, true])('SLO routes license gate (isServerless: %s)', (isServerless) => {
-  const routes = Object.entries(getSloRouteRepository({ isServerless }));
-  const gatedRoutes = routes.filter(([endpoint]) => endpoint !== DIAGNOSIS_ENDPOINT);
+  const repository = getSloRouteRepository({ isServerless });
+  const gatedRoutes = Object.entries(repository).filter(
+    ([endpoint]) => endpoint !== DIAGNOSIS_ENDPOINT
+  );
 
   it.each(gatedRoutes)(
     '%s responds 403 without a platinum license before using any client',
@@ -57,10 +56,11 @@ describe.each([false, true])('SLO routes license gate (isServerless: %s)', (isSe
   );
 
   it('does not gate the diagnosis route on the license', async () => {
-    const [, diagnosisRoute] = routes.find(([endpoint]) => endpoint === DIAGNOSIS_ENDPOINT) ?? [];
     const { resources, getScopedClients } = createResources();
 
-    await expect(diagnosisRoute?.handler(resources)).rejects.toThrow('license gate not enforced');
+    await expect(repository[DIAGNOSIS_ENDPOINT].handler(resources)).rejects.toThrow(
+      'license gate not enforced'
+    );
     expect(getScopedClients).toHaveBeenCalledTimes(1);
   });
 });

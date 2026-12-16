@@ -232,7 +232,6 @@ export class SLOPlugin implements Plugin<
     registerServerRoutes({
       core,
       dependencies: {
-        corePlugins: core,
         plugins: mappedPlugins,
         resourceInstallState,
         config: {
