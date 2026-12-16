@@ -236,9 +236,8 @@ describe('getOptionInputText', () => {
   });
 
   it('returns a custom label so the input round-trips through the preset match', () => {
-    expect(getOptionInputText({ start: 'now-15m', end: 'now', label: 'My custom preset' })).toBe(
-      'My custom preset'
-    );
+    const preset = { start: 'now-15m', end: 'now', label: 'My custom preset' };
+    expect(getOptionInputText(preset, { presets: [preset] })).toBe('My custom preset');
   });
 
   it('uses the label of a preset with the same bounds when the option has none (recent)', () => {

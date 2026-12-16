@@ -75,6 +75,37 @@ describe('MainPanel', () => {
         'aria-disabled'
       );
     });
+
+    it('validates recent items by their own bounds when they share a preset label', () => {
+      const onChange = jest.fn();
+      const preset = {
+        start: '2025-01-02T00:00:00.000Z',
+        end: '2025-01-04T00:00:00.000Z',
+        label: 'Named range',
+      };
+      const allowedRecent = { ...preset, start: '2025-01-03T00:00:00.000Z' };
+      renderMainPanel({
+        presets: [preset],
+        recent: [{ ...preset, start: '2025-01-01T00:00:00.000Z' }, allowedRecent],
+        minDate: preset.start,
+        onChange,
+      });
+
+      fireEvent.click(screen.getByTestId('dateRangePickerRecentTab'));
+      const [outside, inside] = screen
+        .getAllByTestId('dateRangePickerPresetItem-Named_range')
+        .map((item) => within(item).getByRole('button'));
+      expect(outside).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(outside);
+      expect(onChange).not.toHaveBeenCalled();
+
+      fireEvent.click(inside);
+      const { start, end } = allowedRecent;
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ start, end, startDate: new Date(start), isInvalid: false })
+      );
+      expect(onChange.mock.lastCall?.[0].value).not.toBe(preset.label);
+    });
   });
 
   describe('auto-refresh', () => {

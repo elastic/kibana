@@ -323,9 +323,7 @@ export function getOptionShorthand(option: TimeRangeBoundsOption): string | null
 /**
  * Determines the text to populate the input with when an option is selected.
  *
- * 1. If the option has a real name (see {@link getPresetLabel}), returns it: the
- *    parser matches preset labels first, so the text round-trips to the option's
- *    bounds. Frozen display text (e.g. "Feb 3 → Feb 10") never reaches the input.
+ * 1. If the option has a label that parses to the same bounds, returns it.
  * 2. Otherwise derives re-parseable input text from the bounds: relative offsets
  *    are stripped of the `now` prefix (e.g. "-15m"), and absolute bounds are
  *    formatted as readable dates rather than raw ISO. Absolute bounds use full
@@ -338,14 +336,20 @@ export function getOptionInputText(
   options?: Pick<TimeRangeTransformOptions, 'presets' | 'locale'>
 ): string {
   const label = resolveOptionLabel(option, options);
-  if (label) return label;
+  if (label) {
+    const { start, end } = textToTimeRange(label, {
+      presets: options?.presets,
+      locale: options?.locale,
+    });
+    if (start === option.start && end === option.end) return label;
+  }
 
   const startFragment = boundToInputFragment(option.start);
   const endFragment = boundToInputFragment(option.end);
 
   if (startFragment.isNow && endFragment.isNow) return 'now';
-  if (startFragment.isNow) return endFragment.text;
-  if (endFragment.isNow) return startFragment.text;
+  if (startFragment.isNow && option.end.startsWith('now+')) return endFragment.text;
+  if (endFragment.isNow && option.start.startsWith('now-')) return startFragment.text;
 
   return `${startFragment.text} ${DATE_RANGE_INPUT_DELIMITER} ${endFragment.text}`;
 }
@@ -435,7 +439,7 @@ function boundToRelativeShorthand(bound: string): string | 'now' | null {
  */
 function boundToInputFragment(bound: string): { text: string; isNow: boolean } {
   const shorthand = boundToRelativeShorthand(bound);
-  if (shorthand === 'now') return { text: '', isNow: true };
+  if (shorthand === 'now') return { text: 'now', isNow: true };
   if (shorthand !== null) return { text: shorthand, isNow: false };
 
   const parsed = moment(bound, moment.ISO_8601, true);
