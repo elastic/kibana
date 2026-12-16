@@ -93,7 +93,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
           enablePackageRollback: true,
           enableAgentPrivilegeLevelChange: true,
           enableAgentRollback: true,
-          enableFleetPolicyRevisionsCleanupTask: false,
           enableSloTemplates: true,
           enableVersionSpecificPolicies: true,
           enableOpAMP: true,
