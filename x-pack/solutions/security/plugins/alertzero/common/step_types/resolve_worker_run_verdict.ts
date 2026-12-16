@@ -20,7 +20,11 @@ export const MAX_ITEM_LABEL_LENGTH = 40;
 /** The longest failure message the step returns. */
 export const MAX_VERDICT_MESSAGE_LENGTH = 300;
 
+/** The longest `where_to_look`, which the step puts into the failure message. */
+export const MAX_WHERE_TO_LOOK_LENGTH = 120;
+
 const DEFAULT_ITEM_LABEL = 'items';
+const DEFAULT_WHERE_TO_LOOK = 'the executions this run started';
 
 export const resolveWorkerRunVerdictStepInputSchema = lazySchema(() =>
   z.strictObject({
@@ -48,6 +52,18 @@ export const resolveWorkerRunVerdictStepInputSchema = lazySchema(() =>
       )
       .describe(
         'Lowercase plural noun for the work items, for the failure message (for example "generation batches")'
+      ),
+    where_to_look: z
+      .preprocess(
+        toAbsent,
+        z
+          .string()
+          .regex(/^[A-Za-z0-9_ ,.'-]+$/)
+          .max(MAX_WHERE_TO_LOOK_LENGTH)
+          .default(DEFAULT_WHERE_TO_LOOK)
+      )
+      .describe(
+        'Where the Worker keeps its per-item errors, for the failure message. The failed Worker and runner executions carry only that message, so name the output or execution that holds the cause'
       ),
   })
 );
@@ -119,6 +135,7 @@ export const resolveWorkerRunVerdictStepCommonDefinition: CommonStepDefinition<
     items_failed: "\${{ steps.run_generation.output.batches_failed | default: 0 }}"
     results_produced: "\${{ steps.resolve_fanout.output.attack_count | default: 0 }}"
     item_label: generation batches
+    where_to_look: the batch_errors output of the Attack Discovery Batched Generation execution
 
 # \`status\` must be a literal, so failure and success are two steps.
 - name: emit_failed_result

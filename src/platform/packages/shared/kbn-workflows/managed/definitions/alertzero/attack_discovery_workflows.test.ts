@@ -435,6 +435,12 @@ describe('Attack Discovery worker chain', () => {
       ['items_failed', '${{ steps.run_generation.output.batches_failed | default: 0 }}'],
       ['results_produced', '${{ steps.resolve_fanout.output.attack_count | default: 0 }}'],
       ['item_label', 'generation batches'],
+      // The Worker and runner executions carry only the failure message, and the per-batch errors
+      // are in the batched child's output, so the message has to name it.
+      [
+        'where_to_look',
+        'the batch_errors output of the Attack Discovery Batched Generation execution',
+      ],
     ])('feeds %s to the verdict', (field, expected) => {
       expect(verdict?.with?.[field]).toBe(expected);
     });

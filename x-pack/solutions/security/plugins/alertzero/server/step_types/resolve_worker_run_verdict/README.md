@@ -16,6 +16,7 @@ All counts and flags accept the text a `{{ }}` template renders, like the report
 | `source_read_failed` | The source of the items could not be read, so none could be found. |
 | `fail_on_partial` | Also fail a run where only some items failed. Off by default. |
 | `item_label` | Lowercase plural noun for the failure message, for example `generation batches`. |
+| `where_to_look` | Where the Worker keeps its per-item errors, for the message ("See ... for the cause."). The failed Worker and runner executions carry only that message, so name the output or execution that holds the cause. Defaults to `the executions this run started`. |
 
 ## Output
 
@@ -45,6 +46,7 @@ Resolve the verdict **after** the run has handed on what it produced, since `wor
     items_failed: "${{ steps.run_generation.output.batches_failed | default: 0 }}"
     results_produced: "${{ steps.resolve_fanout.output.attack_count | default: 0 }}"
     item_label: generation batches
+    where_to_look: the batch_errors output of the Attack Discovery Batched Generation execution
 
 - name: report_worker_run_completed
   type: alertzero.reportWorkerOutcome

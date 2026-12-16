@@ -37,6 +37,7 @@ const runVerdictStep = ({
     items_total: batchesTotal,
     results_produced: persisted,
     source_read_failed: false,
+    where_to_look: 'the executions this run started',
   }),
 });
 

@@ -10,8 +10,6 @@ import type {
   ResolveWorkerRunVerdictStepOutput,
 } from '../../../common/step_types/resolve_worker_run_verdict';
 
-const CAUSE_HINT = 'The failed executions of this Worker hold the cause.';
-
 const verdict = (
   run_outcome: ResolveWorkerRunVerdictStepOutput['run_outcome'],
   degraded_reason: ResolveWorkerRunVerdictStepOutput['degraded_reason'],
@@ -33,7 +31,10 @@ export const resolveWorkerRunVerdict = ({
   items_total: total,
   results_produced: produced,
   source_read_failed: sourceReadFailed,
+  where_to_look: whereToLook,
 }: ResolveWorkerRunVerdictStepInput): ResolveWorkerRunVerdictStepOutput => {
+  const causeHint = `See ${whereToLook} for the cause.`;
+
   if (sourceReadFailed) {
     return verdict(
       'failed_source_unavailable',
@@ -50,7 +51,7 @@ export const resolveWorkerRunVerdict = ({
       'failed_all_items',
       'dependency_unavailable',
       true,
-      `All ${total} ${itemLabel} failed, so this run produced nothing. ${CAUSE_HINT}`
+      `All ${total} ${itemLabel} failed, so this run produced nothing. ${causeHint}`
     );
   }
   if (failed > 0) {
@@ -58,7 +59,7 @@ export const resolveWorkerRunVerdict = ({
       'degraded_partial',
       'dependency_unavailable',
       failOnPartial,
-      failOnPartial ? `${failed} of ${total} ${itemLabel} failed. ${CAUSE_HINT}` : ''
+      failOnPartial ? `${failed} of ${total} ${itemLabel} failed. ${causeHint}` : ''
     );
   }
   return produced > 0

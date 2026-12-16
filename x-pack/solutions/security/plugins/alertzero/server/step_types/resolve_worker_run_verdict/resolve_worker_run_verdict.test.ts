@@ -15,6 +15,7 @@ const run = (overrides: Partial<Parameters<typeof resolveWorkerRunVerdict>[0]> =
     results_produced: 0,
     source_read_failed: false,
     fail_on_partial: false,
+    where_to_look: 'the executions this run started',
     ...overrides,
   });
 
@@ -83,12 +84,26 @@ describe('resolveWorkerRunVerdict', () => {
     expect(run({ ...partial, fail_on_partial: true }).run_outcome).toBe('degraded_partial');
   });
 
+  // The failed executions on the Worker and runner carry only this message, so the hint must send
+  // the reader to wherever the Worker actually keeps its per-item errors.
+  it('points the reader to where the Worker keeps the per-item errors', () => {
+    expect(
+      run({
+        items_total: 2,
+        items_failed: 2,
+        where_to_look: 'the batch_errors output of the Batched Generation execution',
+      }).message
+    ).toBe(
+      'All 2 generation batches failed, so this run produced nothing. See the batch_errors output of the Batched Generation execution for the cause.'
+    );
+  });
+
   it('names the failed items in the message of a failing run, and leaves it empty otherwise', () => {
     expect(run({ items_total: 3, items_failed: 3 }).message).toBe(
-      'All 3 generation batches failed, so this run produced nothing. The failed executions of this Worker hold the cause.'
+      'All 3 generation batches failed, so this run produced nothing. See the executions this run started for the cause.'
     );
     expect(run({ items_total: 3, items_failed: 1, fail_on_partial: true }).message).toBe(
-      '1 of 3 generation batches failed. The failed executions of this Worker hold the cause.'
+      '1 of 3 generation batches failed. See the executions this run started for the cause.'
     );
     expect(run({ source_read_failed: true }).message).toBe(
       'The work this run needed could not be read, so nothing was processed.'
