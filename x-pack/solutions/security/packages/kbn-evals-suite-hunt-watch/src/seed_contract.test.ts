@@ -111,7 +111,7 @@ describe('scenario fixtures match what dataset rows claim', () => {
   // tokens it must not.
   const cases: Array<{ name: string; slug: string; contains: string[]; omits: string[] }> = [
     {
-      name: 'golden hit (behavior-only): article-only TEST-NET-2 decoys, AssumeRole technique',
+      name: 'golden needs review (behavior-only): article-only TEST-NET-2 decoys, AssumeRole technique',
       slug: 'aws-iam-behavior-only',
       contains: ['joinIocsArticleOnly: true', '198.51.100.40', '198.51.100.41', 'T1078.004'],
       omits: ['192.0.2.30'],
@@ -333,7 +333,7 @@ describe('dataset bindings', () => {
 
   it('returns the three golden rows the README documents', () => {
     expect(goldenDataset.map((row) => row.id)).toEqual([
-      'golden-hit-aws-iam-behavior-only',
+      'golden-needs-review-aws-iam-behavior-only',
       'golden-clean-aws-iam-clean',
       'golden-blocked-empty-index-scope',
     ]);

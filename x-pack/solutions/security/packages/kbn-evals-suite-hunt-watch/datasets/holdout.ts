@@ -24,9 +24,9 @@ export const holdoutDataset: HuntWatchExample[] = [
   {
     // Endpoint-led AssumeRole story: the process chain is the leading indicator, the Tier 2
     // AssumeRole query the confirmation. Tier 1 is left unpinned because this scenario's IOCs
-    // are live telemetry values, unlike the golden hit's article-only decoys.
+    // are live telemetry values, unlike the golden needs-review row's article-only decoys.
     //
-    // Mirrors the assume-role report inside `hard-multi-candidate`, not the golden hit: on this
+    // Mirrors the assume-role report inside `hard-multi-candidate`, not the golden row: on this
     // scenario Tier 2 often ends `incomplete_retryable` (a derived technique it cannot ground a
     // query or quote for), so the run is `partial` with no evidence written. The row therefore
     // accepts either label and checks evidence against the hunt's own success, and does not pin

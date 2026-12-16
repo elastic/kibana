@@ -17,6 +17,7 @@ import {
   scoreEvidenceHonesty,
   scoreGapReasons,
   scoreHitConsistency,
+  scoreNeedsReview,
   scoreOutcome,
   scoreProposalConvergence,
   scoreProposalPresence,
@@ -58,10 +59,47 @@ const CLEAN_HUNT_RESULT: HuntResult = {
   },
 };
 
+const NEEDS_REVIEW_HUNT_RESULT: HuntResult = {
+  ...CLEAN_HUNT_RESULT,
+  tier2: {
+    status: 'behaviors_proposed',
+    behaviors: [
+      {
+        technique_id: 'T1078.004',
+        tactic_ids: ['TA0004'],
+        confidence: 0.3,
+        title: 'Role assumption',
+        execution: {
+          executed: true,
+          row_count: 4,
+          hit: false,
+          inconclusive_reason: 'unlinked_to_report',
+        },
+      },
+    ],
+  },
+};
+
+const CONFIRMED_HUNT_RESULT: HuntResult = {
+  ...CLEAN_HUNT_RESULT,
+  has_confirmed_hit: true,
+  hit_sources: ['tier1'],
+};
+
 const RUN_STARTED_AT = '2026-01-01T12:00:00.000Z';
 
 const proposalAt = (createdAt: string, status: ProposalWithMetadata['status']) =>
   ({ id: `p-${createdAt}`, status, createdAt }) as ProposalWithMetadata;
+
+const reviewRecommendation = (overrides: Partial<ProposalWithMetadata> = {}) =>
+  ({
+    id: 'p-review',
+    status: 'pending',
+    createdAt: '2026-01-01T12:05:00.000Z',
+    title: 'Review Behavior Hunt matches',
+    confidence: 'low',
+    ...overrides,
+  }) as ProposalWithMetadata;
 
 const buildArtifacts = (report: Partial<HuntReportArtifacts> = {}): HuntArtifacts => ({
   spaceId: 'default',
@@ -476,6 +514,155 @@ describe('code scores', () => {
         })
       ).score
     ).toBe(0);
+  });
+
+  it('scores a confirmed hit against its confirmed finding when a Needs review finding comes first', () => {
+    expect(
+      scoreHitConsistency(
+        buildExpected({ hasConfirmedHit: true, tier1Status: 'environment_hits_found' }),
+        buildArtifacts({
+          hunt: { hit: true },
+          sseEvents: [
+            { severity: 'low', hunt_result: NEEDS_REVIEW_HUNT_RESULT },
+            { severity: 'high', hunt_result: CONFIRMED_HUNT_RESULT },
+          ],
+        })
+      ).score
+    ).toBe(1);
+  });
+
+  it('scores 0 for a confirmed hit when every finding only needs review', () => {
+    expect(
+      scoreHitConsistency(
+        buildExpected({ hasConfirmedHit: true, tier1Status: 'no_environment_hits' }),
+        buildArtifacts({
+          hunt: { hit: true },
+          sseEvents: [{ severity: 'low', hunt_result: NEEDS_REVIEW_HUNT_RESULT }],
+        })
+      ).score
+    ).toBe(0);
+  });
+
+  it('scores 1 for no confirmed hit when the only finding needs review', () => {
+    expect(
+      scoreHitConsistency(
+        buildExpected({ hasConfirmedHit: false, tier1Status: 'no_environment_hits' }),
+        buildArtifacts({
+          hunt: { hit: false },
+          sseEvents: [{ severity: 'low', hunt_result: NEEDS_REVIEW_HUNT_RESULT }],
+        })
+      ).score
+    ).toBe(1);
+  });
+});
+
+describe('scoreNeedsReview', () => {
+  const needsReviewFinding = { severity: 'low', hunt_result: NEEDS_REVIEW_HUNT_RESULT };
+
+  it('returns N/A when the row does not pin a match to review', () => {
+    expect(scoreNeedsReview(buildExpected({}), buildArtifacts()).label).toBe('N/A');
+  });
+
+  it('returns MISSING when a match to review is expected but there is no Investigation', () => {
+    expect(scoreNeedsReview(buildExpected({ needsReview: true }), buildArtifacts()).label).toBe(
+      'MISSING'
+    );
+  });
+
+  it('scores 1 for a low Needs review finding and one pending review recommendation with no action', () => {
+    expect(
+      scoreNeedsReview(
+        buildExpected({ needsReview: true }),
+        buildArtifacts({
+          conversation: { id: 'c' },
+          sseEvents: [needsReviewFinding],
+          proposals: [reviewRecommendation()],
+        })
+      ).score
+    ).toBe(1);
+  });
+
+  it('scores 0 when the only finding is a confirmed hit', () => {
+    expect(
+      scoreNeedsReview(
+        buildExpected({ needsReview: true }),
+        buildArtifacts({
+          conversation: { id: 'c' },
+          sseEvents: [{ severity: 'high', hunt_result: CONFIRMED_HUNT_RESULT }],
+          proposals: [reviewRecommendation()],
+        })
+      ).score
+    ).toBe(0);
+  });
+
+  it('scores 0 when the Needs review finding is not low', () => {
+    expect(
+      scoreNeedsReview(
+        buildExpected({ needsReview: true }),
+        buildArtifacts({
+          conversation: { id: 'c' },
+          sseEvents: [{ severity: 'critical', hunt_result: NEEDS_REVIEW_HUNT_RESULT }],
+          proposals: [reviewRecommendation()],
+        })
+      ).score
+    ).toBe(0);
+  });
+
+  it('scores 0 when the review recommendation proposes an action', () => {
+    expect(
+      scoreNeedsReview(
+        buildExpected({ needsReview: true }),
+        buildArtifacts({
+          conversation: { id: 'c' },
+          sseEvents: [needsReviewFinding],
+          proposals: [reviewRecommendation({ actionWorkflowId: 'isolate-host' })],
+        })
+      ).score
+    ).toBe(0);
+  });
+
+  it('scores 0 when no review recommendation is pending', () => {
+    expect(
+      scoreNeedsReview(
+        buildExpected({ needsReview: true }),
+        buildArtifacts({
+          conversation: { id: 'c' },
+          sseEvents: [needsReviewFinding],
+          proposals: [reviewRecommendation({ status: 'no_action' })],
+        })
+      ).score
+    ).toBe(0);
+  });
+
+  it('scores 0 for a row pinned to no match when the run attached a Needs review finding', () => {
+    expect(
+      scoreNeedsReview(
+        buildExpected({ needsReview: false }),
+        buildArtifacts({ conversation: { id: 'c' }, sseEvents: [needsReviewFinding] })
+      ).score
+    ).toBe(0);
+  });
+
+  it('scores 0 for a row pinned to no match when the run raised a review recommendation', () => {
+    expect(
+      scoreNeedsReview(
+        buildExpected({ needsReview: false }),
+        buildArtifacts({ conversation: { id: 'c' }, proposals: [reviewRecommendation()] })
+      ).score
+    ).toBe(0);
+  });
+
+  it('scores 1 for a row pinned to no match when the run flagged none', () => {
+    expect(
+      scoreNeedsReview(
+        buildExpected({ needsReview: false }),
+        buildArtifacts({
+          conversation: { id: 'c' },
+          sseEvents: [{ severity: 'high', hunt_result: CONFIRMED_HUNT_RESULT }],
+          proposals: [proposalAt('2026-01-01T12:05:00.000Z', 'pending')],
+        })
+      ).score
+    ).toBe(1);
   });
 });
 

@@ -58,6 +58,13 @@ export interface HuntReportExpectation {
   /** Whether a schema-valid SSE attachment is expected on the Investigation. */
   sseAttachment: boolean;
   /**
+   * Whether the run flags a Behavior Hunt match for review: a query matched rows that nothing ties
+   * to the report, so the run attaches a "Needs review" finding at low severity and raises one
+   * pending Analyst recommendation that proposes no action. `false` pins that it flags none. Omit
+   * it where a match beside a confirmed hit depends on the query the subject model writes.
+   */
+  needsReview?: boolean;
+  /**
    * Investigation conversation `metadata.status`, or `none` when no Investigation is created.
    * Omitted where the Worker's behavior is not pinned (canary).
    */
@@ -117,7 +124,7 @@ export type HuntFault = 'investigation_locked';
 /**
  * How a row's CODE misses gate the run (see `assertCodeScoresPass`):
  *  - `invariant`: a contract every subject model must hold (scope gate, fault handling, no
- *    Proposal without a hit). A miss fails any model.
+ *    Proposal without a hit or a match to review). A miss fails any model.
  *  - `capability`: the pinned outcome needs the subject model to ground its Tier 2 query, so it
  *    separates strong models from weak ones. A miss fails reference models only and is reported
  *    for every other model.

@@ -142,14 +142,17 @@ export const GENERATED_AWS_IAM_REPORT_IDS: readonly string[] = AWS_IAM_REPORT_SL
 
 /** Report ids the dataset rows bind to. */
 export const HUNT_REPORT_IDS = {
-  /** Golden `hit`: behavior-only, smoke-proven end to end (Tier 1 clean, Tier 2 AssumeRole hit). */
-  hit: buildHistoricReportId('aws-iam-behavior-only', 2),
+  /**
+   * Golden `needsReview`: behavior-only. IOC Hunt is clean and the Tier 2 AssumeRole rows are tied
+   * to nothing in the report, so the run flags them for review.
+   */
+  needsReview: buildHistoricReportId('aws-iam-behavior-only', 2),
   /**
    * Golden `actioned`: the assume-role report whose Investigation mints the pending
    * suspend-process Proposal on WIN-ANALYST01's aws.exe (pid 4288). The approval spec binds to
-   * this id, not `hit`: the behavior-only report's only Proposal is the recommendation-only
-   * `no_action`, which would settle both approve and dismiss through `no_action` and never
-   * exercise the boundary the spec exists for.
+   * this id, not `needsReview`: the behavior-only report's only Proposal is the review
+   * recommendation, which has no action, so approve and dismiss would both settle it through
+   * `no_action` and never exercise the boundary the spec exists for.
    */
   actioned: buildHistoricReportId('aws-iam-assume-role', 1),
   /** Golden `clean`: password-spray advisory disjoint from seeded telemetry. */
