@@ -16,7 +16,7 @@ import { REQUEST_RETRY_OPTIONS } from '../utils/retry';
 import { TransformManager } from './transform_manager';
 import type { ITransformParamsGenerator, TransformManagerOptions } from './transform_manager';
 import { generateRollupTransform } from './transform_generators';
-import { SummaryTransformGenerator } from './summary_transform_generator/summary_transform_generator';
+import { generateSummaryTransform } from './summary_transform_generator/summary_transform_generator';
 import { getSLOSummaryTransformId } from '../../common/constants';
 import {
   createAPMTransactionDurationIndicator,
@@ -312,7 +312,10 @@ describe('TransformManager', () => {
   describe('Summary transform', () => {
     const createSummaryManager = () =>
       new TransformManager(
-        new SummaryTransformGenerator(false),
+        {
+          generate: (slo) =>
+            generateSummaryTransform(slo, { isServerless: false, isCpsAvailable: false }),
+        },
         scopedClusterClientMock,
         loggerMock,
         { transformType: 'summary' }

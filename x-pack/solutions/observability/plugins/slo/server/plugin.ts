@@ -53,7 +53,7 @@ import { DefaultCompositeSLORepository } from './services/composites/composite_s
 import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
 import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
-import { SummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
+import { generateSummaryTransform } from './services/summary_transform_generator/summary_transform_generator';
 import { BulkDeleteTask } from './services/tasks/bulk_delete/bulk_delete_task';
 import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_task/composite_slo_summary_task';
 import { HealthScanTask } from './services/tasks/health_scan_task/health_scan_task';
@@ -273,8 +273,8 @@ export class SLOPlugin implements Plugin<
 
           const transformManager = new TransformManager(
             {
-              generate: (slo) =>
-                generateRollupTransform(slo, {
+              generate: (sloDefinition) =>
+                generateRollupTransform(sloDefinition, {
                   spaceId,
                   dataViewsService,
                   isServerless: this.isServerless,
@@ -286,7 +286,13 @@ export class SLOPlugin implements Plugin<
             { transformType: 'rollup', retryOptions: REQUEST_RETRY_OPTIONS }
           );
           const summaryTransformManager = new TransformManager(
-            new SummaryTransformGenerator(this.isServerless, isCpsAvailable),
+            {
+              generate: (sloDefinition) =>
+                generateSummaryTransform(sloDefinition, {
+                  isServerless: this.isServerless,
+                  isCpsAvailable,
+                }),
+            },
             scopedClusterClient,
             logger,
             { transformType: 'summary', retryOptions: REQUEST_RETRY_OPTIONS }
