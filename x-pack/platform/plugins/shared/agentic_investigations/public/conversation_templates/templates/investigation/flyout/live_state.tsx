@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiText, EuiTextColor } from '@elastic/eui';
 import type { LiveStateSlotRenderProps } from '@kbn/agentic-investigations-common';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { GradientLabel } from '../gradient_label';
@@ -43,27 +43,18 @@ export const InvestigationLiveState: React.FC<LiveStateSlotRenderProps> = ({ con
       )}
       {failure && (
         <EuiFlexItem grow={false}>
-          <EuiFlexGroup
-            gutterSize="s"
-            alignItems="center"
-            responsive={false}
+          <EuiText
+            size="relative"
+            component="span"
             data-test-subj={`investigationFailureState-${failure}`}
           >
-            <EuiFlexItem grow={false}>
-              <EuiText size="relative" color="subdued" component="span" aria-hidden>
-                •
-              </EuiText>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiText
-                size="relative"
-                color={failure === 'failed' ? 'danger' : 'warning'}
-                component="span"
-              >
-                {failure === 'failed' ? FAILED_LABEL : INCOMPLETE_LABEL}
-              </EuiText>
-            </EuiFlexItem>
-          </EuiFlexGroup>
+            <EuiTextColor color="subdued" aria-hidden>
+              •
+            </EuiTextColor>{' '}
+            <EuiTextColor color={failure === 'failed' ? 'danger' : 'warning'}>
+              {failure === 'failed' ? FAILED_LABEL : INCOMPLETE_LABEL}
+            </EuiTextColor>
+          </EuiText>
         </EuiFlexItem>
       )}
     </EuiFlexGroup>

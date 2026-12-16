@@ -14,6 +14,7 @@ import {
   EuiIcon,
   EuiScreenReaderOnly,
   EuiText,
+  EuiTextColor,
   EuiTextBlockTruncate,
   useEuiTheme,
   useResizeObserver,
@@ -170,23 +171,23 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
     : renderBaseAge;
 
   const failure = getInvestigationFailure(investigation);
+  // One inline text run, like the age beside it, so both share a baseline and centre together.
   const failureStatus = failure ? (
-    <span
+    <EuiText
+      size="xs"
+      component="span"
       data-test-subj={`investigationCardFailure-${failure}`}
       css={css`
-        display: inline-flex;
-        align-items: center;
-        gap: ${euiTheme.size.xs};
         margin-inline-start: calc(${euiTheme.size.xs} - ${euiTheme.size.s});
       `}
     >
-      <EuiText size="xs" color="subdued" component="span" aria-hidden>
+      <EuiTextColor color="subdued" aria-hidden>
         •
-      </EuiText>
-      <EuiText size="xs" color={failure === 'failed' ? 'danger' : 'warning'} component="span">
+      </EuiTextColor>{' '}
+      <EuiTextColor color={failure === 'failed' ? 'danger' : 'warning'}>
         {failure === 'failed' ? FAILED_LABEL : INCOMPLETE_LABEL}
-      </EuiText>
-    </span>
+      </EuiTextColor>
+    </EuiText>
   ) : undefined;
 
   const hasActions = actions != null;
