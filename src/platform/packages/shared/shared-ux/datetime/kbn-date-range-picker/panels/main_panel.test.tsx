@@ -15,9 +15,12 @@ import type { DateRangePickerProps } from '../date_range_picker';
 import type { AutoRefreshSettings } from '../types';
 import { DateRangePickerProvider } from '../date_range_picker_context';
 import { DateRangePickerPanelNavigationProvider } from '../date_range_picker_panel_navigation';
-import { MainPanel } from './main_panel';
+import { MainPanel, type PresetsRecentTabId } from './main_panel';
 
-const renderMainPanel = (props: Partial<DateRangePickerProps> = {}) =>
+const renderMainPanel = (
+  props: Partial<DateRangePickerProps> = {},
+  selectedTabId: PresetsRecentTabId = 'presets'
+) =>
   renderWithEuiTheme(
     <DateRangePickerProvider
       defaultValue="-15m"
@@ -27,7 +30,7 @@ const renderMainPanel = (props: Partial<DateRangePickerProps> = {}) =>
       {...props}
     >
       <DateRangePickerPanelNavigationProvider defaultPanelId="main" panelDescriptors={[]}>
-        <MainPanel selectedTabId="presets" onSelectedTabChange={() => {}} />
+        <MainPanel selectedTabId={selectedTabId} onSelectedTabChange={() => {}} />
       </DateRangePickerPanelNavigationProvider>
     </DateRangePickerProvider>
   );
@@ -84,14 +87,16 @@ describe('MainPanel', () => {
         label: 'Named range',
       };
       const allowedRecent = { ...preset, start: '2025-01-03T00:00:00.000Z' };
-      renderMainPanel({
-        presets: [preset],
-        recent: [{ ...preset, start: '2025-01-01T00:00:00.000Z' }, allowedRecent],
-        minDate: preset.start,
-        onChange,
-      });
+      renderMainPanel(
+        {
+          presets: [preset],
+          recent: [{ ...preset, start: '2025-01-01T00:00:00.000Z' }, allowedRecent],
+          minDate: preset.start,
+          onChange,
+        },
+        'recent'
+      );
 
-      fireEvent.click(screen.getByTestId('dateRangePickerRecentTab'));
       const [outside, inside] = screen
         .getAllByTestId('dateRangePickerPresetItem-Named_range')
         .map((item) => within(item).getByRole('button'));
