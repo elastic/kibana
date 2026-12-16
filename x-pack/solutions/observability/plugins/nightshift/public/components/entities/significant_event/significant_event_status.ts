@@ -101,6 +101,9 @@ export const SIGNIFICANT_EVENT_INVESTIGATION_STATE_LABELS: Record<EventInvestiga
     in_progress: i18n.translate('xpack.nightshift.significantEvent.investigationState.inProgress', {
       defaultMessage: 'In progress',
     }),
+    failed: i18n.translate('xpack.nightshift.significantEvent.investigationState.failed', {
+      defaultMessage: 'Failed',
+    }),
     completed: i18n.translate('xpack.nightshift.significantEvent.investigationState.completed', {
       defaultMessage: 'Completed',
     }),

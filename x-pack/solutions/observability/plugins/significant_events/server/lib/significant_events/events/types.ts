@@ -32,6 +32,7 @@ export interface EventsFilterOptions {
 /** Episode ids (`alert.id`) by investigation state; any other episode is `not_started`. */
 export interface InvestigationEpisodes {
   inProgress: string[];
+  failed: string[];
   completed: string[];
 }
 
