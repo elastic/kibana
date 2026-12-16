@@ -26,7 +26,7 @@ export interface MobileRenderingRow {
 
 /**
  * Per bucket of `interval`, the screen visits that sent frame data, those with a frozen frame, and
- * the slow and all frames of those visits. A rendering event without a frame count is left out, so
+ * the frames over 16 ms (slow and frozen, which the SDKs count apart) and all frames of those visits. A rendering event without a frame count is left out, so
  * the rates only cover visits with frame data.
  */
 export const mobileRenderingQuery = (
@@ -46,7 +46,7 @@ export const mobileRenderingQuery = (
     .pipe`WHERE ${total} > 0`.pipe`STATS
       ${resultColumn('visits')} = COUNT(*),
       ${resultColumn('frozenVisits')} = COUNT(*) WHERE ${frozen} > 0,
-      ${resultColumn('slowFrames')} = SUM(${slow}),
+      ${resultColumn('slowFrames')} = SUM(${slow} + ${frozen}),
       ${resultColumn('totalFrames')} = SUM(${total})
       BY ${bucket} = TBUCKET(${toEsqlDuration(interval)})`.pipe`SORT ${bucket}`
     .pipe`LIMIT ${MAX_SERIES_ROWS}`;

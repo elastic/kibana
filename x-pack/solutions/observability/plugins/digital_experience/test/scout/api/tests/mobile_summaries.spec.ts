@@ -997,6 +997,7 @@ apiTest.describe(
           ],
           crashes: [{ screen: SUMMARIES_VIEWS_SCREEN, crashes: 1 }],
           isPartial: false,
+          failedTables: [],
         });
 
         const { points, isPartial } = await getViewsResponse<MobileRenderingResponse>(

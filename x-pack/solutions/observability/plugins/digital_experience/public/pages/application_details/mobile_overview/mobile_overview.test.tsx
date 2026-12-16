@@ -210,7 +210,14 @@ beforeEach(() => {
     refresh: jest.fn(),
   });
   jest.mocked(useMobileViews).mockReturnValue({
-    views: { byUsage: [], byErrors: [], slowest: [], crashes: [], isPartial: false },
+    views: {
+      byUsage: [],
+      byErrors: [],
+      slowest: [],
+      crashes: [],
+      isPartial: false,
+      failedTables: [],
+    },
     isLoading: false,
     error: undefined,
     refresh: jest.fn(),
@@ -915,6 +922,7 @@ describe('MobileOverview', () => {
         slowest: [],
         crashes: [],
         isPartial: false,
+        failedTables: [],
       },
       isLoading: false,
       error: undefined,

@@ -29,6 +29,8 @@ describe('mobileRenderingQuery', () => {
     expect(query).toContain('deployment.environment');
     expect(query).toContain('WHERE frame_total > 0');
     expect(query).toContain('frozen_visits = COUNT(*) WHERE frame_frozen > 0');
+    // Frozen frames are over 16 ms too, though the SDKs count them apart from the slow ones
+    expect(query).toContain('slow_frames = SUM(frame_slow + frame_frozen)');
     expect(query).toContain('total_frames = SUM(frame_total)');
     expect(query).toContain('BY bucket = TBUCKET(1 day)');
   });

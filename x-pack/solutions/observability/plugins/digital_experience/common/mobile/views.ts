@@ -6,7 +6,8 @@
  */
 
 import { esql, type ComposerQuery } from '@elastic/esql';
-import { CRASH_EVENTS, EVENT_EXCEPTION, SCREEN_LOAD_SPAN } from '../otel_data';
+import type { ESQLAstExpression } from '@elastic/esql/types';
+import { EVENT_EXCEPTION, SCREEN_LOAD_SPAN } from '../otel_data';
 import { TOP_ROWS } from '../top_rows';
 import type {
   MobileViewCrashes,
@@ -14,10 +15,13 @@ import type {
   MobileViewLoadTime,
   MobileViewUsage,
 } from '../types/mobile';
-import { mobilePanelCrashedQuery } from './crash_rate';
+import { isCrashEvent, mobilePanelCrashedQuery } from './crash_rate';
 import { mobileDocuments } from './documents';
-import { RESULT_COLUMNS, inValues, mobileColumn, resultColumn } from './fields';
+import { RESULT_COLUMNS, mobileColumn, resultColumn } from './fields';
 import { mobilePanelQuery, withEnvironment, type MobilePanelFilters } from './filters';
+
+/** The highest `COUNT_DISTINCT` precision, under which its count is exact. */
+const MAX_COUNT_DISTINCT_PRECISION = 40000;
 
 /** Loads a screen needs before it is ranked among the slowest, so a few loads can't rank it. */
 export const MOBILE_VIEWS_MIN_LOADS = 20;
@@ -58,19 +62,24 @@ const screenLoads = (filters: MobilePanelFilters, { environment, traces }: Mobil
 const topScreens = (query: ComposerQuery, rank: keyof typeof RESULT_COLUMNS): ComposerQuery =>
   query.pipe`SORT ${resultColumn(rank)} DESC, ${screen}`.pipe`LIMIT ${TOP_ROWS}`;
 
+/**
+ * A screen's loads, each once though a retried export can store its span twice: exact up to the
+ * highest precision ES|QL takes, and the same estimate past it in every table, which count the same
+ * spans. In one pass, rather than one group per load, as the Overview reads it on every change.
+ */
+const loadCount = (): ESQLAstExpression =>
+  esql.exp`COUNT_DISTINCT(${mobileColumn('spanId')}, ${MAX_COUNT_DISTINCT_PRECISION})`;
+
 /** Screen loads and the users who saw the screen, most loaded first. */
 export const mobileViewsByUsageQuery = (
   filters: MobilePanelFilters,
   options: MobileViewsOptions
 ): ComposerQuery =>
   topScreens(
-    // One row per load first, so each counts once, exactly: retried exports can store a span twice
-    screenLoads(filters, options).pipe`STATS BY ${mobileColumn('spanId')},
-      ${screen} = ${mobileColumn('screenName')},
-      ${resultColumn('installation')} = ${mobileColumn('installationId')}`.pipe`STATS
-      ${loads} = COUNT(*),
-      ${resultColumn('users')} = COUNT_DISTINCT(${resultColumn('installation')})
-      BY ${screen}`,
+    screenLoads(filters, options).pipe`STATS
+      ${loads} = ${loadCount()},
+      ${resultColumn('users')} = COUNT_DISTINCT(${mobileColumn('installationId')})
+      BY ${screen} = ${mobileColumn('screenName')}`,
     'loads'
   );
 
@@ -82,44 +91,40 @@ export const mobileViewsByErrorsQuery = (
   const errors = resultColumn('errors');
   const isError = esql.exp`${mobileColumn('eventName')} == ${EVENT_EXCEPTION}`;
   const isLoad = esql.exp`${mobileColumn('spanName')} == ${SCREEN_LOAD_SPAN}`;
-  const loadSpan = resultColumn('loadSpan');
   // Only the errors and loads, on indexed fields that Lucene filters, not every event on a screen.
-  // Each load is one row of the first STATS, so it counts once, as in the usage table.
   return topScreens(
     onScreens(panelDocuments(filters, [...traces, ...logs]), environment)
-      .pipe`WHERE ${isError} OR ${isLoad}`
-      .pipe`EVAL ${loadSpan} = CASE(${isLoad}, ${mobileColumn('spanId')}, NULL)`.pipe`STATS
-      ${errors} = COUNT(*) WHERE ${isError}
-      BY ${screen} = ${mobileColumn('screenName')}, ${loadSpan}`.pipe`STATS
-      ${errors} = SUM(${errors}),
-      ${loads} = COUNT(${loadSpan})
-      BY ${screen}`.pipe`WHERE ${errors} > 0`,
+      .pipe`WHERE ${isError} OR ${isLoad}`.pipe`STATS
+      ${errors} = COUNT(*) WHERE ${isError},
+      ${loads} = ${loadCount()} WHERE ${isLoad}
+      BY ${screen} = ${mobileColumn('screenName')}`.pipe`WHERE ${errors} > 0`,
     'errors'
   );
 };
 
-/** The average load time per screen with at least `MOBILE_VIEWS_MIN_LOADS` loads, slowest first. */
+/**
+ * The average load time per screen with at least `MOBILE_VIEWS_MIN_LOADS` loads, slowest first. A
+ * load stored twice weighs twice in the average, which spares grouping by load for a rare retry.
+ */
 export const mobileSlowestViewsQuery = (
   filters: MobilePanelFilters,
   options: MobileViewsOptions
 ): ComposerQuery => {
   const duration = mobileColumn('spanDuration');
-  const loadDuration = resultColumn('loadDuration');
   return topScreens(
-    // One duration per load first, so a retried export doesn't weigh in the average twice
     screenLoads(filters, options).pipe`WHERE ${duration} >= 0`.pipe`STATS
-      ${loadDuration} = MAX(${duration})
-      BY ${mobileColumn('spanId')}, ${screen} = ${mobileColumn('screenName')}`.pipe`STATS
-      ${loads} = COUNT(*),
-      ${resultColumn('averageLoadMs')} = AVG(${loadDuration}) / 1000000.0
-      BY ${screen}`.pipe`WHERE ${loads} >= ${MOBILE_VIEWS_MIN_LOADS}`,
+      ${loads} = ${loadCount()},
+      ${resultColumn('averageLoadMs')} = AVG(${duration}) / 1000000.0
+      BY ${screen} = ${mobileColumn('screenName')}`
+      .pipe`WHERE ${loads} >= ${MOBILE_VIEWS_MIN_LOADS}`,
     'averageLoadMs'
   );
 };
 
 /**
  * Crashes per screen, from the crash-time screen the crash records carry, most crashes first. The
- * release and OS version filters match what crashed, as on the Crashes tab.
+ * release and OS version filters match what crashed, as on the Crashes tab, which also leaves out the
+ * EDOT iOS crashes sent too late.
  */
 export const mobileCrashesByViewQuery = (
   filters: MobilePanelFilters,
@@ -128,7 +133,7 @@ export const mobileCrashesByViewQuery = (
   const crashes = onScreens(
     mobilePanelCrashedQuery(filters, mobileDocuments({ indices: logs })),
     environment
-  ).pipe`WHERE ${inValues('eventName', CRASH_EVENTS)}`.pipe`STATS
+  ).pipe`WHERE ${isCrashEvent()}`.pipe`STATS
       ${resultColumn('crashes')} = COUNT(*)
       BY ${screen} = ${mobileColumn('screenName')}`;
   return topScreens(crashes, 'crashes');

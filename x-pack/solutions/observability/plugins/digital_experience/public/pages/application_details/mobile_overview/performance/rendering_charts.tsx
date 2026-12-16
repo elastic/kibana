@@ -47,7 +47,7 @@ const SLOW_TITLE = i18n.translate('xpack.digitalExperience.mobile.rendering.slow
 
 const SLOW_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.rendering.slowTooltip', {
   defaultMessage:
-    'Frames that took over 16 ms, out of all the frames of the visits that sent frame data. The first frame of a visit is left out.',
+    'Frames that took over 16 ms, frozen ones included, out of all the frames of the visits that sent frame data. The first frame of a visit is left out.',
 });
 
 const RATE_CHARTS = [

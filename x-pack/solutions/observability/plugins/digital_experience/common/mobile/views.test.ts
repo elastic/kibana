@@ -52,27 +52,28 @@ describe('mobile views queries', () => {
     expect(query).toMatch(new RegExp(`LIMIT ${TOP_ROWS}$`));
   });
 
-  it('counts the loads of a screen exactly once per span, and its users by installation', () => {
+  it('counts the loads of a screen once per span, and its users by installation, in one pass', () => {
     const query = textOf(mobileViewsByUsageQuery(filters, options));
 
-    // Exact, as the slowest table counts them, not a COUNT_DISTINCT estimate
+    // Exact up to the precision, and not one group per load
     expect(query).toContain(
-      'STATS BY span_id, screen = attributes.app.screen.name, installation = resource.attributes.app.installation.id | STATS loads = COUNT(*), users = COUNT_DISTINCT(installation) BY screen'
+      'STATS loads = COUNT_DISTINCT(span_id, 40000), users = COUNT_DISTINCT(resource.attributes.app.installation.id) BY screen = attributes.app.screen.name'
     );
+    expect(query).not.toContain('BY span_id');
     expect(query).toContain('SORT loads DESC, screen');
   });
 
-  it('counts the errors with the loads of their screen', () => {
+  it('counts the errors with the loads of their screen, as the usage table counts them', () => {
     const query = textOf(mobileViewsByErrorsQuery(filters, options));
 
     // Only the errors and the loads are read, not every event on a screen
     expect(query).toMatch(
-      /WHERE event_name == "exception" OR \S+ == "elastic\.app\.screen\.load" \| EVAL/
+      /WHERE event_name == "exception" OR \S+ == "elastic\.app\.screen\.load" \| STATS/
     );
-    expect(query).toContain(
-      'STATS errors = COUNT(*) WHERE event_name == "exception" BY screen = attributes.app.screen.name, load_span | STATS errors = SUM(errors), loads = COUNT(load_span) BY screen'
+    expect(query).toMatch(
+      /STATS errors = COUNT\(\*\) WHERE event_name == "exception", loads = COUNT_DISTINCT\(span_id, 40000\) WHERE \S+ == "elastic\.app\.screen\.load" BY screen = attributes\.app\.screen\.name/
     );
-    expect(query).not.toContain('COUNT_DISTINCT');
+    expect(query).not.toContain('BY span_id');
     expect(query).toContain('WHERE errors > 0');
     expect(query).toContain('SORT errors DESC, screen');
   });
@@ -80,9 +81,8 @@ describe('mobile views queries', () => {
   it('ranks the slowest screens by the average load time, from the minimum of loads', () => {
     const query = textOf(mobileSlowestViewsQuery(filters, options));
 
-    // Each load's duration once, then averaged per screen
     expect(query).toContain(
-      'STATS load_duration = MAX(duration) BY span_id, screen = attributes.app.screen.name | STATS loads = COUNT(*), average_load_ms = AVG(load_duration) / 1000000.0 BY screen'
+      'STATS loads = COUNT_DISTINCT(span_id, 40000), average_load_ms = AVG(duration) / 1000000.0 BY screen = attributes.app.screen.name'
     );
     expect(query).toContain(`WHERE loads >= ${MOBILE_VIEWS_MIN_LOADS}`);
     expect(query).toContain('SORT average_load_ms DESC, screen');
@@ -96,6 +96,8 @@ describe('mobile views queries', () => {
     expect(query).toContain('BY screen = attributes.app.screen.name');
     // An EDOT iOS report is sent by the next launch, so the release is the one that crashed
     expect(query).toMatch(/WHERE crash_release IN \("2\.0\.0"\)/);
+    // An EDOT iOS crash sent too late is left out, as from every other crash count
+    expect(query).toContain('AND NOT COALESCE(');
   });
 });
 

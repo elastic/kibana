@@ -24,6 +24,9 @@ const fetchRendering: MobilePanelRequest<MobileRenderingResponse> = (apiClient, 
 
 /** The rendering quality of a mobile application's screen visits over time. */
 export const useMobileRendering = (serviceName: string): MobileRenderingState => {
-  const { response, ...state } = useMobilePanelData(fetchRendering, serviceName);
+  const { response, ...state } = useMobilePanelData(fetchRendering, serviceName, {
+    // The raw events have none of the summaries' fields the KQL query is on
+    appliesKuery: false,
+  });
   return { rendering: response, ...state };
 };

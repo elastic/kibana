@@ -42,6 +42,10 @@ const LOAD_ERROR_TITLE = i18n.translate('xpack.digitalExperience.mobile.views.lo
   defaultMessage: 'Could not load the views',
 });
 
+const TABLE_LOAD_ERROR = i18n.translate('xpack.digitalExperience.mobile.views.tableLoadError', {
+  defaultMessage: 'This table could not be loaded. Refresh to try again.',
+});
+
 const LOADING_LABEL = i18n.translate('xpack.digitalExperience.mobile.views.loading', {
   defaultMessage: 'Loading the views',
 });
@@ -144,6 +148,7 @@ function ViewsTable<TRow extends ViewRow>({
   title,
   tooltip,
   items,
+  hasFailed,
   columns,
   sortField,
   'data-test-subj': dataTestSubj,
@@ -151,6 +156,8 @@ function ViewsTable<TRow extends ViewRow>({
   title: string;
   tooltip: string;
   items: TRow[];
+  /** Whether its query failed, while the other tables' didn't. */
+  hasFailed: boolean;
   columns: Array<EuiBasicTableColumn<TRow>>;
   /** The column the table ranks by, as the server does. */
   sortField: keyof TRow & string;
@@ -163,6 +170,7 @@ function ViewsTable<TRow extends ViewRow>({
         tableCaption={title}
         tableLayout="auto"
         items={items}
+        error={hasFailed ? TABLE_LOAD_ERROR : undefined}
         itemId="screen"
         rowHeader="screen"
         columns={columns}
@@ -175,14 +183,15 @@ function ViewsTable<TRow extends ViewRow>({
   );
 }
 
-/** Whether no table of the Views section has a row. */
+/** Whether no table of the Views section has a row, nor failed, so may have some. */
 export const isEmptyViews = ({
   byUsage,
   byErrors,
   slowest,
   crashes,
+  failedTables,
 }: MobileViewsResponse): boolean =>
-  byUsage.length + byErrors.length + slowest.length + crashes.length === 0;
+  byUsage.length + byErrors.length + slowest.length + crashes.length + failedTables.length === 0;
 
 /** The tables of the Views section; each row's screen filters the page to it. */
 export function ViewsTables({ views }: { views: MobileViewsResponse }) {
@@ -253,6 +262,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           })}
           tooltip={USAGE_TOOLTIP}
           items={views.byUsage}
+          hasFailed={views.failedTables.includes('byUsage')}
           columns={usageColumns}
           sortField="loads"
           data-test-subj="digitalExperienceMobileViewsByUsage"
@@ -265,6 +275,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           })}
           tooltip={ERRORS_TOOLTIP}
           items={views.byErrors}
+          hasFailed={views.failedTables.includes('byErrors')}
           columns={errorColumns}
           sortField="errors"
           data-test-subj="digitalExperienceMobileViewsByErrors"
@@ -277,6 +288,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           })}
           tooltip={LOAD_TIME_TOOLTIP}
           items={views.slowest}
+          hasFailed={views.failedTables.includes('slowest')}
           columns={slowestColumns}
           sortField="averageLoadTimeMs"
           data-test-subj="digitalExperienceMobileViewsSlowest"
@@ -289,6 +301,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           })}
           tooltip={CRASHES_TOOLTIP}
           items={views.crashes}
+          hasFailed={views.failedTables.includes('crashes')}
           columns={crashColumns}
           sortField="crashes"
           data-test-subj="digitalExperienceMobileViewsCrashes"

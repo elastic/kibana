@@ -140,11 +140,16 @@ export interface MobileViewCrashes {
 }
 
 /** The tables of the Views section, each its top screens. */
+/** A table of the Views section, by its key in `MobileViewsResponse`. */
+export type MobileViewsTable = 'byUsage' | 'byErrors' | 'slowest' | 'crashes';
+
 export interface MobileViewsResponse {
   byUsage: MobileViewUsage[];
   byErrors: MobileViewErrors[];
   slowest: MobileViewLoadTime[];
   crashes: MobileViewCrashes[];
+  /** The tables whose query failed, empty above; the section fails only when all four do. */
+  failedTables: MobileViewsTable[];
   /** Whether the user can read only some of the OTel logs and traces indices the tables read. */
   isPartial: boolean;
 }

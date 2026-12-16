@@ -24,6 +24,9 @@ const fetchViews: MobilePanelRequest<MobileViewsResponse> = (apiClient, options)
 
 /** A mobile application's top screens, over the URL's filters and range. */
 export const useMobileViews = (serviceName: string): MobileViewsState => {
-  const { response, ...state } = useMobilePanelData(fetchViews, serviceName);
+  const { response, ...state } = useMobilePanelData(fetchViews, serviceName, {
+    // The raw events have none of the summaries' fields the KQL query is on
+    appliesKuery: false,
+  });
   return { views: response, ...state };
 };

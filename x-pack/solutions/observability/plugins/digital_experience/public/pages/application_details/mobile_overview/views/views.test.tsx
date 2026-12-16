@@ -37,6 +37,7 @@ const VIEWS: MobileViewsResponse = {
   slowest: [{ screen: 'Cart', loads: 80, averageLoadTimeMs: 1800 }],
   crashes: [{ screen: 'Checkout', crashes: 4 }],
   isPartial: false,
+  failedTables: [],
 };
 
 const mockFilters = (filters: MobileFilters) =>
@@ -143,7 +144,14 @@ describe('Views', () => {
 
   it('warns about partial access above the empty state, which may come from it', () => {
     renderViews({
-      views: { byUsage: [], byErrors: [], slowest: [], crashes: [], isPartial: true },
+      views: {
+        byUsage: [],
+        byErrors: [],
+        slowest: [],
+        crashes: [],
+        isPartial: true,
+        failedTables: [],
+      },
     });
 
     expect(screen.getByTestId('digitalExperienceMobileViewsPartialAccess')).toBeInTheDocument();
@@ -152,12 +160,29 @@ describe('Views', () => {
 
   it('explains how screens are reported when the app sends none', () => {
     renderViews({
-      views: { byUsage: [], byErrors: [], slowest: [], crashes: [], isPartial: false },
+      views: {
+        byUsage: [],
+        byErrors: [],
+        slowest: [],
+        crashes: [],
+        isPartial: false,
+        failedTables: [],
+      },
     });
 
     expect(screen.getByTestId('digitalExperienceMobileViewsEmpty')).toHaveTextContent(
       'app.screen.name'
     );
+  });
+
+  it('shows the tables that loaded, with an error in the one that failed', () => {
+    renderViews({ views: { ...VIEWS, byErrors: [], failedTables: ['byErrors'] } });
+
+    expect(screen.getByTestId('digitalExperienceMobileViewsByErrors')).toHaveTextContent(
+      'This table could not be loaded'
+    );
+    expect(screen.getByTestId('digitalExperienceMobileViewsByUsage')).toHaveTextContent('Checkout');
+    expect(screen.queryByTestId('digitalExperienceMobileViewsEmpty')).toBeNull();
   });
 
   it('shows its loading state, and its error with a retry', () => {
