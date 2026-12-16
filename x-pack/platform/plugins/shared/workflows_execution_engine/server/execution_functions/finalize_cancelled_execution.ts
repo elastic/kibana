@@ -6,8 +6,13 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { EsWorkflowExecution } from '@kbn/workflows';
-import { ExecutionStatus, isTerminalStatus, WORKFLOW_EXECUTE_STEP_TYPE } from '@kbn/workflows';
+import type { EsWorkflowExecution, EsWorkflowStepExecution } from '@kbn/workflows';
+import {
+  ExecutionStatus,
+  isTerminalStatus,
+  isTopLevelWorkflowExecution,
+  WORKFLOW_EXECUTE_STEP_TYPE,
+} from '@kbn/workflows';
 import { WorkflowExecutionNotFoundError } from '@kbn/workflows/common/errors';
 import { cancelWorkflow } from './cancel_workflow';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
@@ -16,8 +21,82 @@ import type { StepExecutionRepository } from '../repositories/step_execution_rep
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { InternalResumeWorkflowExecution } from '../types';
+import { hasExecutionChain } from '../utils';
 import type { ContextDependencies } from '../workflow_context_manager/types';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
+
+export interface CancelActiveSyncChildExecutionsParams {
+  execution: EsWorkflowExecution;
+  spaceId: string;
+  logger: Logger;
+  workflowExecutionRepository: WorkflowExecutionRepository;
+  workflowTaskManager: WorkflowTaskManager;
+  nonTerminalSteps?: EsWorkflowStepExecution[];
+  cancelChildExecution?: (childExecutionId: string) => Promise<void>;
+}
+
+/**
+ * Discovers and durably cancels all active direct synchronous child workflow executions of
+ * `execution`, checking both persisted `workflow.execute` step state and child lineage records.
+ * Propagates transient storage/cancellation errors so Task Manager retries before the parent closes.
+ */
+export const cancelActiveSyncChildExecutions = async ({
+  execution,
+  spaceId,
+  logger,
+  workflowExecutionRepository,
+  workflowTaskManager,
+  nonTerminalSteps = [],
+  cancelChildExecution,
+}: CancelActiveSyncChildExecutionsParams): Promise<void> => {
+  const childExecutionIds = new Set<string>();
+  for (const step of nonTerminalSteps) {
+    if (
+      step.stepType === WORKFLOW_EXECUTE_STEP_TYPE &&
+      typeof step.state?.executionId === 'string' &&
+      step.state.executionId.length > 0
+    ) {
+      childExecutionIds.add(step.state.executionId);
+    }
+  }
+
+  if (typeof workflowExecutionRepository.getActiveSyncChildExecutionIdsByParent === 'function') {
+    const legacyWithoutExecutionChain =
+      !isTopLevelWorkflowExecution({ triggeredBy: execution.triggeredBy }) &&
+      !hasExecutionChain(execution.context);
+    const persistedChildIds =
+      await workflowExecutionRepository.getActiveSyncChildExecutionIdsByParent(
+        execution.id,
+        spaceId,
+        legacyWithoutExecutionChain ? { legacyWithoutExecutionChain: true } : undefined
+      );
+    for (const childId of persistedChildIds) {
+      childExecutionIds.add(childId);
+    }
+  }
+
+  // Persist child cancellation before closing parent steps or publishing parent CANCELLED.
+  // Propagate transient failures so Task Manager retries while the parent & step remain open.
+  for (const childExecutionId of childExecutionIds) {
+    try {
+      if (cancelChildExecution) {
+        await cancelChildExecution(childExecutionId);
+      } else {
+        await cancelWorkflow({
+          workflowExecutionId: childExecutionId,
+          spaceId,
+          workflowExecutionRepository,
+          workflowTaskManager,
+          logger,
+        });
+      }
+    } catch (error) {
+      if (!(error instanceof WorkflowExecutionNotFoundError)) {
+        throw error;
+      }
+    }
+  }
+};
 
 export interface FinalizeCancelledWorkflowExecutionParams {
   execution: EsWorkflowExecution;
@@ -66,52 +145,15 @@ export const finalizeCancelledWorkflowExecution = async ({
           )
         ).filter((step) => !isTerminalStatus(step.status));
 
-  // Discover synchronous child workflows both from persisted `workflow.execute` step state
-  // and from child executions whose lineage points back to this parent (covers a crash between
-  // creating the child execution and flushing `step.state.executionId` on the parent step).
-  const childExecutionIds = new Set<string>();
-  for (const step of nonTerminalSteps) {
-    if (
-      step.stepType === WORKFLOW_EXECUTE_STEP_TYPE &&
-      typeof step.state?.executionId === 'string' &&
-      step.state.executionId.length > 0
-    ) {
-      childExecutionIds.add(step.state.executionId);
-    }
-  }
-
-  if (typeof workflowExecutionRepository.getActiveSyncChildExecutionIdsByParent === 'function') {
-    const persistedChildIds =
-      await workflowExecutionRepository.getActiveSyncChildExecutionIdsByParent(
-        execution.id,
-        spaceId
-      );
-    for (const childId of persistedChildIds) {
-      childExecutionIds.add(childId);
-    }
-  }
-
-  // Persist child cancellation before closing parent steps or publishing parent CANCELLED.
-  // Propagate transient failures so Task Manager retries while the parent & step remain open.
-  for (const childExecutionId of childExecutionIds) {
-    try {
-      if (cancelChildExecution) {
-        await cancelChildExecution(childExecutionId);
-      } else {
-        await cancelWorkflow({
-          workflowExecutionId: childExecutionId,
-          spaceId,
-          workflowExecutionRepository,
-          workflowTaskManager,
-          logger,
-        });
-      }
-    } catch (error) {
-      if (!(error instanceof WorkflowExecutionNotFoundError)) {
-        throw error;
-      }
-    }
-  }
+  await cancelActiveSyncChildExecutions({
+    execution,
+    spaceId,
+    logger,
+    workflowExecutionRepository,
+    workflowTaskManager,
+    nonTerminalSteps,
+    cancelChildExecution,
+  });
 
   const finishedAt = new Date().toISOString();
   if (nonTerminalSteps.length > 0) {

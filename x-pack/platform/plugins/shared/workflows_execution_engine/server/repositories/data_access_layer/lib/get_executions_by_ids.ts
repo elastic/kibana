@@ -55,10 +55,23 @@ export const getExecutionsByIds = async <TExecution extends { id: string }>({
   const response = await esClient.mget<TExecution>({ docs });
 
   const items: GetExecutionByIdsItem<TExecution>[] = [];
-  const itemDocIds = new Set<string>();
+  const missing: string[] = [];
 
   for (const doc of response.docs) {
-    if ('found' in doc && doc.found && doc._source && doc._id) {
+    if ('error' in doc && doc.error) {
+      const errorCause = typeof doc.error === 'object' ? doc.error : undefined;
+      // Treat missing index as not-found so multi-index readers can check fallback indexes;
+      // propagate all other per-document storage errors (e.g. unavailable_shards_exception).
+      if (errorCause?.type === 'index_not_found_exception') {
+        missing.push(doc._id);
+      } else {
+        throw new Error(
+          `Failed to read execution ${doc._id} from ${doc._index}: ${
+            errorCause?.reason ?? errorCause?.type ?? String(doc.error)
+          }`
+        );
+      }
+    } else if ('found' in doc && doc.found && doc._source && doc._id) {
       // `_source.includes` can omit `id`; callers key the result by document.id.
       const source = {
         ...doc._source,
@@ -71,12 +84,13 @@ export const getExecutionsByIds = async <TExecution extends { id: string }>({
         seqNo: doc._seq_no,
         primaryTerm: doc._primary_term,
       });
-      itemDocIds.add(doc._id);
+    } else {
+      missing.push(doc._id);
     }
   }
 
   return {
     items,
-    missing: response.docs.filter((doc) => !itemDocIds.has(doc._id)).map((doc) => doc._id),
+    missing,
   };
 };

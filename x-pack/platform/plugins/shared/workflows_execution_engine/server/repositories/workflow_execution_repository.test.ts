@@ -1976,5 +1976,61 @@ describe('WorkflowExecutionRepository', () => {
       expect(childIds).not.toContain('grandchild-1');
       expect(childIds).not.toContain('async-child-1');
     });
+
+    it('scans triggeredBy workflow-step without executionChain filter when legacyWithoutExecutionChain is true', async () => {
+      workflowExecutionsDataClient.search.mockResolvedValueOnce(
+        asSearchResponse({
+          hits: {
+            hits: [
+              {
+                _id: 'legacy-sync-child',
+                _source: {
+                  id: 'legacy-sync-child',
+                  context: {
+                    parentWorkflowExecutionId: 'legacy-nested-parent',
+                    parentWorkflowInvocation: 'sync',
+                  },
+                },
+                sort: ['legacy-sync-child'],
+              },
+              {
+                _id: 'other-parent-child',
+                _source: {
+                  id: 'other-parent-child',
+                  context: {
+                    parentWorkflowExecutionId: 'some-other-parent',
+                    parentWorkflowInvocation: 'sync',
+                  },
+                },
+                sort: ['other-parent-child'],
+              },
+            ],
+            total: { value: 2, relation: 'eq' },
+          },
+        })
+      );
+
+      const childIds = await repository.getActiveSyncChildExecutionIdsByParent(
+        'legacy-nested-parent',
+        'default',
+        { legacyWithoutExecutionChain: true }
+      );
+
+      expect(workflowExecutionsDataClient.search).toHaveBeenCalledWith({
+        query: {
+          bool: {
+            filter: [
+              { term: { spaceId: 'default' } },
+              { terms: { status: NonTerminalExecutionStatuses } },
+              { term: { triggeredBy: 'workflow-step' } },
+            ],
+          },
+        },
+        _source: ['id', 'context.parentWorkflowExecutionId', 'context.parentWorkflowInvocation'],
+        sort: [{ id: { order: 'asc' } }],
+        size: 1_000,
+      });
+      expect(childIds).toEqual(['legacy-sync-child']);
+    });
   });
 });

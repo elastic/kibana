@@ -141,9 +141,20 @@ export class DataStreamDataClient<
 
     const items: Array<GetExecutionByIdsItem<TExecution>> = [];
     const foundIds = new Set<string>();
+    const mgetErrorsById = new Map<string, string>();
 
     for (const doc of mgetResponse.docs) {
-      if ('found' in doc && doc.found && doc._source && doc._id) {
+      if ('error' in doc && doc.error) {
+        const errorCause = typeof doc.error === 'object' ? doc.error : undefined;
+        if (errorCause?.type !== 'index_not_found_exception' && doc._id) {
+          mgetErrorsById.set(
+            doc._id,
+            `Failed to read execution ${doc._id} from ${doc._index}: ${
+              errorCause?.reason ?? errorCause?.type ?? String(doc.error)
+            }`
+          );
+        }
+      } else if ('found' in doc && doc.found && doc._source && doc._id) {
         const docId = doc._id;
         // Soft-deleted documents are treated as missing.
         if (!isSoftDeleted(doc._source) && !foundIds.has(docId)) {
@@ -189,7 +200,15 @@ export class DataStreamDataClient<
       }
     }
 
-    return { items, missing: ids.filter((id) => !foundIds.has(id)) };
+    const missing = ids.filter((id) => !foundIds.has(id));
+    for (const missingId of missing) {
+      const mgetError = mgetErrorsById.get(missingId);
+      if (mgetError) {
+        throw new Error(mgetError);
+      }
+    }
+
+    return { items, missing };
   }
 
   public async bulk(request: BulkRequestOptions<TExecution>): Promise<BulkResponse> {

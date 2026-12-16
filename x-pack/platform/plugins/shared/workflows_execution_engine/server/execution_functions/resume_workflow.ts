@@ -8,7 +8,10 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import { completeStartFailureCleanup } from './complete_start_failure_cleanup';
-import { finalizeCancelledWorkflowExecution } from './finalize_cancelled_execution';
+import {
+  cancelActiveSyncChildExecutions,
+  finalizeCancelledWorkflowExecution,
+} from './finalize_cancelled_execution';
 import { finalizeWorkflowStartFailure } from './finalize_workflow_start_failure';
 import { handlePostExecutionLoop } from './handle_post_execution_loop';
 import { setupDependencies } from './setup_dependencies';
@@ -172,6 +175,8 @@ async function resumeWorkflowWithRequest({
   // cancellation was requested, finalize CANCELLED directly without touching currentNodeId so
   // the resume task does not throw and turn into FAILED (TaskRecoveryError) on the next attempt.
   if (loadedExecution.cancelRequested) {
+    const cancelChildExecution = (childExecutionId: string) =>
+      workflowsExecutionEngine.cancelWorkflowExecution(childExecutionId, spaceId, fakeRequest);
     const hasCompleteCheckpoint =
       typeof loadedExecution.currentNodeId === 'string' &&
       loadedExecution.currentNodeId.length > 0 &&
@@ -189,12 +194,23 @@ async function resumeWorkflowWithRequest({
         internalResumeWorkflowExecution,
         meteringService,
         cloudSetup: dependencies.cloudSetup,
-        cancelChildExecution: (childExecutionId) =>
-          workflowsExecutionEngine.cancelWorkflowExecution(childExecutionId, spaceId, fakeRequest),
+        cancelChildExecution,
         flushEvents: () => eventQueue.flush({ signal }),
       });
       return {};
     }
+
+    // Even with a valid checkpoint, a crash can occur after starting a synchronous child and
+    // before flushing `step.state.executionId` on the parent step. Discover and durably cancel
+    // any active sync children before resuming into step cancellation & terminalization.
+    await cancelActiveSyncChildExecutions({
+      execution: loadedExecution,
+      spaceId,
+      logger,
+      workflowExecutionRepository,
+      workflowTaskManager,
+      cancelChildExecution,
+    });
   }
 
   // If the run cannot use its secrets, `loadSecrets` has already ended the execution (failed,

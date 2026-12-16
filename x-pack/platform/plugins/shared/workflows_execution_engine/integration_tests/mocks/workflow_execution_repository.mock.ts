@@ -457,7 +457,8 @@ export class WorkflowExecutionRepositoryMock implements Required<WorkflowExecuti
 
   public async getActiveSyncChildExecutionIdsByParent(
     parentWorkflowExecutionId: string,
-    spaceId: string
+    spaceId: string,
+    _options?: { legacyWithoutExecutionChain?: boolean }
   ): Promise<string[]> {
     return Array.from(this.workflowExecutions.values())
       .filter(

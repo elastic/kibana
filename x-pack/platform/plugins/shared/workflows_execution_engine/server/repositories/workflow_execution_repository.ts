@@ -11,6 +11,7 @@ import {
   ConcurrencySlotOccupyingExecutionStatuses,
   ExecutionStatus,
   NonTerminalExecutionStatuses,
+  WORKFLOW_STEP_TRIGGER_SOURCE,
 } from '@kbn/workflows';
 import type {
   WorkflowExecutionsDataClient,
@@ -802,25 +803,36 @@ export class WorkflowExecutionRepository {
   /**
    * Returns IDs of non-terminal direct synchronous child workflow executions of
    * `parentWorkflowExecutionId` in `spaceId`, paginated via `search_after`.
+   *
+   * When `legacyWithoutExecutionChain` is true (a nested parent started before `executionChain`
+   * existed, whose children omit `executionChain`), scans non-terminal sub-workflow runs in the
+   * space (`triggeredBy: 'workflow-step'`) and matches `context.parentWorkflowExecutionId`.
    */
   public async getActiveSyncChildExecutionIdsByParent(
     parentWorkflowExecutionId: string,
-    spaceId: string
+    spaceId: string,
+    { legacyWithoutExecutionChain = false }: { legacyWithoutExecutionChain?: boolean } = {}
   ): Promise<string[]> {
     const pageSize = 1_000;
     const childIds: string[] = [];
     let searchAfter: estypes.SortResults | undefined;
 
+    const filter: estypes.QueryDslQueryContainer[] = [
+      { term: { spaceId } },
+      { terms: { status: [...NonTerminalExecutionStatuses] } },
+      ...(legacyWithoutExecutionChain
+        ? [{ term: { triggeredBy: WORKFLOW_STEP_TRIGGER_SOURCE } }]
+        : [
+            { term: { 'executionChain.executionId': parentWorkflowExecutionId } },
+            { term: { 'executionChain.invocation': 'sync' } },
+          ]),
+    ];
+
     while (true) {
       const response = await this.workflowExecutionsDataClient.search({
         query: {
           bool: {
-            filter: [
-              { term: { spaceId } },
-              { terms: { status: [...NonTerminalExecutionStatuses] } },
-              { term: { 'executionChain.executionId': parentWorkflowExecutionId } },
-              { term: { 'executionChain.invocation': 'sync' } },
-            ],
+            filter,
           },
         },
         _source: ['id', 'context.parentWorkflowExecutionId', 'context.parentWorkflowInvocation'],

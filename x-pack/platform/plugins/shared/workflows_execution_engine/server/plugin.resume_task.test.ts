@@ -1468,4 +1468,139 @@ describe('workflow:resume task runner event fields', () => {
     expect(mockFinalizeCancelledWorkflowExecution).not.toHaveBeenCalled();
     expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
   });
+
+  it('keeps a credential-free wake task limited to waking the immediate runner without double-finalizing', async () => {
+    setupPlugin();
+    mockFinalizeCancelledWorkflowExecution.mockClear();
+    const workflowRunId = 'exec-cancel-no-identity-wake';
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId: 'wf-1',
+      spaceId: 'default',
+      triggeredBy: 'manual',
+      status: 'running',
+      cancelRequested: true,
+      cancelledAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    taskManagerStart.runSoon.mockResolvedValue({
+      id: getWorkflowImmediateResumeTaskId(workflowRunId),
+      forced: false,
+    });
+
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowWakeTaskId(workflowRunId),
+          params: { workflowRunId, spaceId: 'default' },
+          attempts: 1,
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+      })
+    );
+
+    const result = await runner.run();
+
+    expect(result).toEqual({ runAt: expect.any(Date), state: {} });
+    expect(taskManagerStart.runSoon).toHaveBeenCalledWith(
+      getWorkflowImmediateResumeTaskId(workflowRunId)
+    );
+    expect(mockFinalizeCancelledWorkflowExecution).not.toHaveBeenCalled();
+    expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
+  });
+
+  it('runs cleanup and stamps cancelled (not failed) when a credential-free retry sees an already-cancelled execution', async () => {
+    setupPlugin();
+    mockFinalizeCancelledWorkflowExecution.mockClear();
+    mockHandlePostExecutionLoop.mockClear();
+    const workflowRunId = 'exec-cancel-no-identity-already-done';
+    const workflowId = 'wf-already-done';
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId,
+      spaceId: 'default',
+      status: 'cancelled',
+      cancelRequested: true,
+    });
+
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          params: { workflowRunId, spaceId: 'default' },
+          attempts: 2,
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await runner.run();
+
+    expect(mockHandlePostExecutionLoop).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowRunId, spaceId: 'default' })
+    );
+    expect(mockFinalizeCancelledWorkflowExecution).not.toHaveBeenCalled();
+    expect(mockFailExecutionMissingIdentity).not.toHaveBeenCalled();
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: workflowRunId,
+      workflow_id: workflowId,
+      space_id: 'default',
+      outcome: 'cancelled',
+    });
+  });
+
+  it('invokes resolveExhaustedWorkflowRunTask and cleanup when credential-free cancellation exhausts retries', async () => {
+    setupPlugin();
+    mockFinalizeCancelledWorkflowExecution.mockRejectedValueOnce(new Error('persistent ES error'));
+    mockResolveExhaustedWorkflowRunTask.mockClear();
+    mockHandlePostExecutionLoop.mockClear();
+    const workflowRunId = 'exec-cancel-no-identity-exhausted';
+    const workflowId = 'wf-exhausted';
+    mockGetWorkflowExecutionById.mockResolvedValue({
+      id: workflowRunId,
+      workflowId,
+      spaceId: 'default',
+      triggeredBy: 'manual',
+      status: 'running',
+      cancelRequested: true,
+      cancelledAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    taskManagerStart.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError());
+
+    const setCustomTaskRunEventFields = jest.fn();
+    const runner = taskDefinitions[WORKFLOW_RESUME_TASK_TYPE]!.createTaskRunner(
+      taskManagerMock.createRunContext({
+        taskInstance: {
+          ...taskManagerMock.createTask(),
+          id: getWorkflowImmediateResumeTaskId(workflowRunId),
+          params: { workflowRunId, spaceId: 'default' },
+          attempts: 3,
+        } as ConcreteTaskInstance,
+        fakeRequest: undefined,
+        setCustomTaskRunEventFields,
+      })
+    );
+
+    await expect(runner.run()).rejects.toThrow('persistent ES error');
+
+    expect(mockResolveExhaustedWorkflowRunTask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workflowRunId,
+        spaceId: 'default',
+        taskAttempts: 3,
+      })
+    );
+    expect(mockHandlePostExecutionLoop).toHaveBeenCalledWith(
+      expect.objectContaining({ workflowRunId, spaceId: 'default' })
+    );
+    expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+      workflow_execution_id: workflowRunId,
+      workflow_id: workflowId,
+      space_id: 'default',
+      outcome: 'failed',
+    });
+  });
 });

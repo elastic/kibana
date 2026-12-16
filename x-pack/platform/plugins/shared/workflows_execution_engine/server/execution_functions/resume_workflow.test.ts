@@ -600,7 +600,11 @@ describe('resumeWorkflow', () => {
         } as any,
       });
 
-      expect(getActiveSyncChildExecutionIdsByParent).toHaveBeenCalledWith(workflowRunId, spaceId);
+      expect(getActiveSyncChildExecutionIdsByParent).toHaveBeenCalledWith(
+        workflowRunId,
+        spaceId,
+        undefined
+      );
       expect(cancelWorkflowExecution).toHaveBeenCalledWith(
         'child-from-lineage-1',
         spaceId,
@@ -611,6 +615,154 @@ describe('resumeWorkflow', () => {
         expect.objectContaining({ id: workflowRunId, status: ExecutionStatus.CANCELLED }),
         {}
       );
+    });
+
+    it('cancels persisted sync children even when the parent checkpoint is complete and step state lacks the child ID', async () => {
+      const execution = {
+        id: workflowRunId,
+        workflowId: 'wf-1',
+        spaceId,
+        triggeredBy: 'manual',
+        status: ExecutionStatus.RUNNING,
+        cancelRequested: true,
+        currentNodeId: 'step_1',
+        stepExecutionIds: ['step-exec-1'],
+      };
+      const callOrder: string[] = [];
+      const cancelWorkflowExecution = jest.fn().mockImplementation(async () => {
+        callOrder.push('cancelChild');
+      });
+      const resume = jest.fn().mockImplementation(async () => {
+        callOrder.push('resume');
+      });
+      const getActiveSyncChildExecutionIdsByParent = jest
+        .fn()
+        .mockResolvedValue(['child-unflushed-valid-cp']);
+
+      mockSetupDependencies.mockResolvedValue({
+        workflowRuntime: {
+          ...nonFailedRuntimeMethods(),
+          resume,
+          getCurrentNode: () => ({ id: 'step_1' }),
+          getWorkflowExecution: () => execution,
+        },
+        workflowExecutionCursor: { stop: jest.fn() },
+        stepExecutionRuntimeFactory: {},
+        workflowExecutionState: { getWorkflowExecution: () => execution },
+        eventQueue: { flush: jest.fn().mockResolvedValue(undefined) },
+        workflowLogger: {},
+        nodesFactory: {},
+        workflowExecutionGraph: {
+          getNode: (id: string) => (id === 'step_1' ? { id: 'step_1' } : undefined),
+        },
+        esClient: {},
+        workflowTaskManager: {
+          removeTasksForExecution: jest.fn().mockResolvedValue(undefined),
+        },
+        workflowExecutionRepository: {},
+        loadSecrets: jest.fn().mockResolvedValue(true),
+      } as never);
+
+      await resumeWorkflow({
+        workflowRunId,
+        spaceId,
+        signal: new AbortController().signal,
+        dependencies,
+        logger: logger as Logger,
+        config: { logging: { console: false } } as never,
+        fakeRequest,
+        workflowsExecutionEngine: {
+          ...mockWorkflowExecutionEngine,
+          cancelWorkflowExecution,
+        } as any,
+        workflowExecutionRepository: {
+          ...mockWorkflowExecutionRepositoryForResume,
+          getActiveSyncChildExecutionIdsByParent,
+        } as any,
+        stepExecutionRepository: mockStepExecutionRepositoryForResume,
+      });
+
+      expect(getActiveSyncChildExecutionIdsByParent).toHaveBeenCalledWith(
+        workflowRunId,
+        spaceId,
+        undefined
+      );
+      expect(cancelWorkflowExecution).toHaveBeenCalledWith(
+        'child-unflushed-valid-cp',
+        spaceId,
+        fakeRequest
+      );
+      expect(callOrder).toEqual(['cancelChild', 'resume']);
+    });
+
+    it('uses legacyWithoutExecutionChain lookup for a nested parent created before executionChain existed', async () => {
+      const execution = {
+        id: workflowRunId,
+        workflowId: 'wf-nested',
+        spaceId,
+        triggeredBy: 'workflow-step',
+        status: ExecutionStatus.RUNNING,
+        cancelRequested: true,
+        context: { parentWorkflowExecutionId: 'grandparent-1' },
+        currentNodeId: undefined,
+        stepExecutionIds: [],
+      };
+      const cancelWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+      const getActiveSyncChildExecutionIdsByParent = jest
+        .fn()
+        .mockResolvedValue(['legacy-child-1']);
+
+      mockSetupDependencies.mockResolvedValue({
+        workflowRuntime: {
+          ...nonFailedRuntimeMethods(),
+          resume: jest.fn(),
+          saveState: jest.fn(),
+          getCurrentNode: () => null,
+          getWorkflowExecution: () => execution,
+        },
+        workflowExecutionCursor: { stop: jest.fn() },
+        stepExecutionRuntimeFactory: {},
+        workflowExecutionState: { getWorkflowExecution: () => execution },
+        eventQueue: { flush: jest.fn().mockResolvedValue(undefined) },
+        workflowLogger: {},
+        nodesFactory: {},
+        workflowExecutionGraph: { getNode: () => undefined },
+        esClient: {},
+        workflowTaskManager: {
+          removeTasksForExecution: jest.fn().mockResolvedValue(undefined),
+        },
+        workflowExecutionRepository: {},
+        loadSecrets: jest.fn().mockResolvedValue(true),
+      } as never);
+
+      await resumeWorkflow({
+        workflowRunId,
+        spaceId,
+        signal: new AbortController().signal,
+        dependencies,
+        logger: logger as Logger,
+        config: { logging: { console: false } } as never,
+        fakeRequest,
+        workflowsExecutionEngine: {
+          ...mockWorkflowExecutionEngine,
+          cancelWorkflowExecution,
+        } as any,
+        workflowExecutionRepository: {
+          ...mockWorkflowExecutionRepositoryForResume,
+          getActiveSyncChildExecutionIdsByParent,
+          updateWorkflowExecution: jest.fn().mockResolvedValue(undefined),
+        } as any,
+        stepExecutionRepository: {
+          ...mockStepExecutionRepositoryForResume,
+          getNonTerminalStepExecutionsByWorkflowExecution: jest.fn().mockResolvedValue([]),
+          bulkUpsert: jest.fn().mockResolvedValue(undefined),
+        } as any,
+      });
+
+      expect(getActiveSyncChildExecutionIdsByParent).toHaveBeenCalledWith(workflowRunId, spaceId, {
+        legacyWithoutExecutionChain: true,
+      });
+      expect(cancelWorkflowExecution).toHaveBeenCalledWith('legacy-child-1', spaceId, fakeRequest);
     });
 
     it.each([undefined, '10s'])(

@@ -312,12 +312,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
   private createMissingIdentityResumeTaskRunner({
     core,
     cloudSetup,
+    taskInstance,
     workflowRunId,
     spaceId,
     setCustomTaskRunEventFields,
   }: {
     core: CoreSetup<WorkflowsExecutionEnginePluginStartDeps, WorkflowsExecutionEnginePluginStart>;
     cloudSetup: ContextDependencies['cloudSetup'];
+    taskInstance: { id: string; attempts: number };
     workflowRunId: string;
     spaceId: string;
     setCustomTaskRunEventFields: (fields: Record<string, unknown>) => void;
@@ -335,25 +337,93 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           workflowRunId,
           spaceId
         );
-        if (
-          currentExecution &&
-          !isTerminalStatus(currentExecution.status) &&
-          currentExecution.cancelRequested
-        ) {
-          const [, pluginsStart] = await core.getStartServices();
-          if (
-            currentExecution.status === ExecutionStatus.RUNNING &&
-            (await shouldDeferResumeWhileRunning(currentExecution, pluginsStart.taskManager))
-          ) {
-            return { runAt: new Date(Date.now() + 1000), state: {} };
+        if (!currentExecution?.cancelRequested) {
+          return fallbackRunner.run();
+        }
+
+        const [, pluginsStart] = await core.getStartServices();
+        const workflowTaskManager = new WorkflowTaskManager(pluginsStart.taskManager);
+
+        // Keep wake tasks limited to waking the immediate resume runner so the wake task
+        // and immediate runner can never finalize the same execution concurrently.
+        if (taskInstance.id !== getWorkflowImmediateResumeTaskId(workflowRunId)) {
+          const retainedWake = taskInstance.id === getWorkflowWakeTaskId(workflowRunId);
+          if (isTerminalStatus(currentExecution.status)) {
+            await workflowTaskManager.removeTasksForExecution(workflowRunId, {
+              exceptTaskId: taskInstance.id,
+            });
+            const outcome = mapExecutionStatusToOutcome(currentExecution.status);
+            if (outcome) {
+              stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                workflow_execution_id: workflowRunId,
+                workflow_id: currentExecution.workflowId,
+                space_id: spaceId,
+                outcome,
+              });
+            }
+            return;
           }
+          const runAs = getExecutionTaskRunAs(currentExecution);
+          const accepted = await workflowTaskManager.tryRunImmediateResume({
+            executionId: workflowRunId,
+            spaceId,
+            runAs,
+          });
+          if (retainedWake) {
+            return {
+              runAt: new Date(Date.now() + (accepted ? WORKFLOW_WAKE_POLL_INTERVAL_MS : 1000)),
+              state: {},
+            };
+          }
+          if (!accepted) {
+            await workflowTaskManager.handOffToWakeTask({
+              executionId: workflowRunId,
+              spaceId,
+              runAs,
+            });
+          }
+          return;
+        }
+
+        if (isTerminalStatus(currentExecution.status)) {
+          await handlePostExecutionLoop({
+            workflowRunId,
+            spaceId,
+            workflowExecutionRepository,
+            stepExecutionRepository,
+            internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+            workflowTaskManager,
+            meteringService: this.meteringService,
+            cloudSetup,
+            logger: this.logger,
+          });
+          const outcome = mapExecutionStatusToOutcome(currentExecution.status);
+          if (outcome) {
+            stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+              workflow_execution_id: workflowRunId,
+              workflow_id: currentExecution.workflowId,
+              space_id: spaceId,
+              outcome,
+            });
+          }
+          return;
+        }
+
+        if (
+          currentExecution.status === ExecutionStatus.RUNNING &&
+          (await shouldDeferResumeWhileRunning(currentExecution, pluginsStart.taskManager))
+        ) {
+          return { runAt: new Date(Date.now() + 1000), state: {} };
+        }
+
+        try {
           await finalizeCancelledWorkflowExecution({
             execution: currentExecution,
             spaceId,
             logger: this.logger,
             workflowExecutionRepository,
             stepExecutionRepository,
-            workflowTaskManager: new WorkflowTaskManager(pluginsStart.taskManager),
+            workflowTaskManager,
             internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
             meteringService: this.meteringService,
             cloudSetup,
@@ -364,9 +434,47 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             space_id: spaceId,
             outcome: 'cancelled',
           });
-          return;
+        } catch (error) {
+          logWorkflowTaskFailure(this.logger, error, {
+            taskType: WORKFLOW_RESUME_TASK_TYPE,
+            workflowRunId,
+            spaceId,
+            taskId: taskInstance.id,
+            attempt: taskInstance.attempts,
+            maxAttempts: WORKFLOW_RESUME_TASK_MAX_ATTEMPTS,
+            aborted: false,
+          });
+          await resolveExhaustedWorkflowRunTask({
+            workflowExecutionRepository,
+            stepExecutionRepository,
+            workflowRunId,
+            spaceId,
+            taskAttempts: taskInstance.attempts,
+            maxAttempts: WORKFLOW_RESUME_TASK_MAX_ATTEMPTS,
+            error,
+            logger: this.logger,
+          });
+          if (taskInstance.attempts >= WORKFLOW_RESUME_TASK_MAX_ATTEMPTS) {
+            await handlePostExecutionLoop({
+              workflowRunId,
+              spaceId,
+              workflowExecutionRepository,
+              stepExecutionRepository,
+              internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
+              workflowTaskManager,
+              meteringService: this.meteringService,
+              cloudSetup,
+              logger: this.logger,
+            });
+          }
+          stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+            workflow_execution_id: workflowRunId,
+            workflow_id: currentExecution.workflowId,
+            space_id: spaceId,
+            outcome: 'failed',
+          });
+          throw error;
         }
-        return fallbackRunner.run();
       },
       cancel: fallbackRunner.cancel,
     };
@@ -823,6 +931,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
             return this.createMissingIdentityResumeTaskRunner({
               core,
               cloudSetup: setupDependencies.cloudSetup,
+              taskInstance,
               workflowRunId,
               spaceId,
               setCustomTaskRunEventFields,

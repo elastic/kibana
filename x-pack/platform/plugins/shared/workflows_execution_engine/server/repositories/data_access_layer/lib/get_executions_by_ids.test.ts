@@ -173,4 +173,55 @@ describe('getExecutionsByIds', () => {
     ]);
     expect(result.missing).toEqual([]);
   });
+
+  it('throws on per-document mget errors like unavailable_shards_exception instead of treating them as missing', async () => {
+    const { esClient, logger } = createSetup();
+    esClient.mget.mockResolvedValue({
+      docs: [
+        {
+          _id: 'child-1',
+          _index: DEFAULT_INDEX,
+          error: {
+            type: 'unavailable_shards_exception',
+            reason: '[.workflows-executions][0] primary shard is not active',
+          },
+        },
+      ],
+    } as never);
+
+    await expect(
+      getExecutionsByIds({
+        esClient,
+        ids: ['child-1'],
+        defaultIndex: DEFAULT_INDEX,
+        logger,
+      })
+    ).rejects.toThrow('Failed to read execution child-1');
+  });
+
+  it('treats index_not_found_exception per-document errors as missing', async () => {
+    const { esClient, logger } = createSetup();
+    esClient.mget.mockResolvedValue({
+      docs: [
+        {
+          _id: 'exec-missing-index',
+          _index: DEFAULT_INDEX,
+          error: {
+            type: 'index_not_found_exception',
+            reason: 'no such index [.workflows-executions]',
+          },
+        },
+      ],
+    } as never);
+
+    const result = await getExecutionsByIds({
+      esClient,
+      ids: ['exec-missing-index'],
+      defaultIndex: DEFAULT_INDEX,
+      logger,
+    });
+
+    expect(result.items).toEqual([]);
+    expect(result.missing).toEqual(['exec-missing-index']);
+  });
 });
