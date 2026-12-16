@@ -172,7 +172,9 @@ export const ensureLocalElasticsearchConnector = async ({
         `Could not invalidate API key "${apiKey.id}": ${(invalidateError as Error).message}`
       );
     }
-    if (isBoom(error, 409)) return { connectorId, created: false };
+    if (isBoom(error, 409) && (await findConnector(actionsClient, connectorId))) {
+      return { connectorId, created: false };
+    }
     throw error;
   }
 };

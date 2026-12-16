@@ -165,6 +165,9 @@ describe('ensureLocalElasticsearchConnector', () => {
     const { esClient, invalidateApiKey } = createEsClient();
     const actionsClient = createActionsClient();
     actionsClient.create.mockRejectedValue(conflict('already in use'));
+    actionsClient.get
+      .mockRejectedValueOnce(notFound('Connector not found'))
+      .mockResolvedValue({ id: CONNECTOR_ID } as never);
 
     expect(
       await ensureLocalElasticsearchConnector({
@@ -175,6 +178,23 @@ describe('ensureLocalElasticsearchConnector', () => {
         logger,
       })
     ).toEqual({ connectorId: CONNECTOR_ID, created: false });
+    expect(invalidateApiKey).toHaveBeenCalledWith({ ids: ['key-1'] });
+  });
+
+  it('fails when the connector id is held by a connector this space cannot see', async () => {
+    const { esClient, invalidateApiKey } = createEsClient();
+    const actionsClient = createActionsClient();
+    actionsClient.create.mockRejectedValue(conflict('already in use'));
+
+    await expect(
+      ensureLocalElasticsearchConnector({
+        esClient,
+        actionsClient,
+        spaceId: 'space-1',
+        url: URL,
+        logger,
+      })
+    ).rejects.toMatchObject({ output: { statusCode: 409 } });
     expect(invalidateApiKey).toHaveBeenCalledWith({ ids: ['key-1'] });
   });
 
