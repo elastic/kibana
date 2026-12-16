@@ -329,6 +329,199 @@ describe('the hunt child after its poll', () => {
     });
   });
 
+  describe('the "Needs review" findings', () => {
+    const attachUnconfirmed = stepNamed(huntSteps, 'attach_unconfirmed_sse') as YamlStep & {
+      foreach?: string;
+    };
+    const addUnconfirmed = stepNamed(everyHuntStep, 'add_unconfirmed_sse_attachment');
+    const [rewriteUnconfirmed] = addUnconfirmed['on-failure']?.fallback ?? [];
+    const graph = WorkflowGraph.fromWorkflowDefinition(
+      parse(ALERTZERO_HUNT_WORKFLOW.yaml) as WorkflowYaml
+    );
+    const nodesOf = (stepId: string) =>
+      graph.getAllNodes().filter((node) => node.stepId === stepId);
+    const runsBefore = (earlier: string, later: string): boolean =>
+      nodesOf(later).every((laterNode) => {
+        const upstream = new Set(graph.getAllPredecessors(laterNode.id).map(({ id }) => id));
+        return nodesOf(earlier).every(({ id }) => upstream.has(id));
+      });
+
+    const SAME_ID = 'sse-unconfirmed-stable-id';
+    const unconfirmedItem = {
+      attachment_id: SAME_ID,
+      data: { run_id: 'run-2', unconfirmed_technique_id: 'T1543.002', severity: 'low' },
+    };
+    const confirmedItem = {
+      attachment_id: 'sse-confirmed-id',
+      data: { run_id: 'run-2', corroborated_technique_id: 'T1078.004', severity: 'high' },
+    };
+    const final = { completeness: 'incomplete_final', message: 'gap' };
+    const retryable = { completeness: 'incomplete_retryable', message: 'gap' };
+
+    /** Whether the loop runs, judged with the status `resolve_result_status` set for the run. */
+    const attachesOn = (run: HuntRun): unknown => {
+      const { steps, variables } = runContext(run);
+      return evalGuard(attachUnconfirmed, { ...BASE_CONTEXT, steps, variables });
+    };
+
+    it.each([
+      ['a final run that recorded its evidence', final, written({ settledByCap: false })],
+      [
+        'a retryable run with no hit that the ledger cap settled',
+        retryable,
+        written({ settledByCap: true }),
+      ],
+    ])('runs on %s, which retires the report', (_name, result, writeEvidence) => {
+      const run = {
+        read: completed({ ...result, unconfirmed_sse: [unconfirmedItem] }),
+        writeEvidence,
+      };
+
+      expect({
+        status: huntOutputs(run).status,
+        attaches: attachesOn(run),
+      }).toEqual({ status: 'retired_incomplete', attaches: true });
+    });
+
+    it.each([
+      ['a retryable run that left coverage pending', retryable, written({ settledByCap: false })],
+      ['a final run whose evidence write failed', final, { error: { message: 'HTTP 503' } }],
+      [
+        'a retryable run with a confirmed hit',
+        { ...retryable, has_confirmed_hit: true },
+        written({ settledByCap: true }),
+      ],
+    ])('does not run on %s, which is partial', (_name, result, writeEvidence) => {
+      const run = {
+        read: completed({ ...result, unconfirmed_sse: [unconfirmedItem] }),
+        writeEvidence,
+      };
+
+      expect({
+        status: huntOutputs(run).status,
+        attaches: attachesOn(run),
+      }).toEqual({ status: 'partial', attaches: false });
+    });
+
+    it('does not run on a retired run that prepared no "Needs review" finding', () => {
+      expect(attachesOn({ read: completed(final), writeEvidence: written({}) })).toBe(false);
+    });
+
+    it.each([
+      [
+        'a give-up that retires the report',
+        { read: STILL_RUNNING, gaveUpWrite: written({ settledByCap: true }) },
+        'retired_incomplete',
+      ],
+      ['a poll whose every read failed', {}, 'failed'],
+    ])('is skipped, with no error, on %s', (_name, run: HuntRun, status) => {
+      const { steps, variables } = runContext(run);
+      const context = { ...BASE_CONTEXT, steps, variables };
+
+      expect({
+        status: variables.result_status,
+        attaches: evalGuard(attachUnconfirmed, context),
+        items: renderValue(attachUnconfirmed.foreach, context),
+      }).toEqual({ status, attaches: false, items: undefined });
+    });
+
+    it('loops over the "Needs review" findings, never the confirmed ones', () => {
+      expect(
+        renderValue(attachUnconfirmed.foreach, {
+          steps: {
+            read_hunt_result: {
+              output: completed({ sse: [confirmedItem], unconfirmed_sse: [unconfirmedItem] }),
+            },
+          },
+        })
+      ).toEqual([unconfirmedItem]);
+    });
+
+    it.each([
+      ['resolve_result_status', 'attach_unconfirmed_sse'],
+      ['attach_unconfirmed_sse', 'emit_result'],
+      ['add_unconfirmed_sse_attachment', 'emit_result'],
+      ['update_unconfirmed_sse_attachment', 'emit_result'],
+    ])('runs %s before %s', (earlier, later) => {
+      expect({
+        compiled: nodesOf(earlier).length > 0 && nodesOf(later).length > 0,
+        before: runsBefore(earlier, later),
+      }).toEqual({ compiled: true, before: true });
+    });
+
+    it('adds each finding as a card under the id the coordinator built for it', () => {
+      expect({
+        type: addUnconfirmed.type,
+        with: renderWith(addUnconfirmed, { ...BASE_CONTEXT, foreach: { item: unconfirmedItem } }),
+      }).toEqual({
+        type: 'ai.attachment.add',
+        with: {
+          conversation_id: 'conv-1',
+          id: SAME_ID,
+          type: 'security.significant_security_event',
+          data: unconfirmedItem.data,
+          description: 'Hunt Watch significant security event',
+          render_inline: true,
+        },
+      });
+    });
+
+    it("rewrites the finding under the same id with this run's payload when the add fails", () => {
+      expect({
+        type: rewriteUnconfirmed?.type,
+        with: rewriteUnconfirmed
+          ? renderWith(rewriteUnconfirmed, { ...BASE_CONTEXT, foreach: { item: unconfirmedItem } })
+          : undefined,
+      }).toEqual({
+        type: 'ai.attachment.update',
+        with: {
+          conversation_id: 'conv-1',
+          attachment_id: SAME_ID,
+          data: unconfirmedItem.data,
+          render_inline: true,
+        },
+      });
+    });
+
+    it('compiles the rewrite as the fallback of the add, and neither fails the hunt', () => {
+      const atomicNodeOf = (stepId: string) =>
+        graph.getAllNodes().find((node) => node.stepId === stepId && node.type === 'atomic');
+      const addNode = atomicNodeOf('add_unconfirmed_sse_attachment');
+      const rewriteNode = atomicNodeOf('update_unconfirmed_sse_attachment');
+      const upstream = rewriteNode
+        ? graph.getAllPredecessors(rewriteNode.id).map(({ id }) => id)
+        : [];
+
+      expect({
+        rewriteIsTheFallback: upstream.includes('enterFallbackPath_add_unconfirmed_sse_attachment'),
+        rewriteFollowsASuccessfulAdd: addNode !== undefined && upstream.includes(addNode.id),
+        addContinues: graph.getNode('enterContinue_add_unconfirmed_sse_attachment')?.type,
+        rewriteContinues: graph.getNode('enterContinue_update_unconfirmed_sse_attachment')?.type,
+      }).toEqual({
+        rewriteIsTheFallback: true,
+        rewriteFollowsASuccessfulAdd: false,
+        addContinues: 'enter-continue',
+        rewriteContinues: 'enter-continue',
+      });
+    });
+
+    it.each([
+      ['beside a confirmed finding', [confirmedItem], 1],
+      ['with no confirmed finding', undefined, 0],
+    ])('leaves sse_count the number of confirmed findings %s', (_name, sse, count) => {
+      expect(
+        huntOutputs({
+          read: completed({
+            ...final,
+            ...(sse ? { sse } : {}),
+            unconfirmed_sse: [unconfirmedItem, { ...unconfirmedItem, attachment_id: 'other' }],
+          }),
+          writeEvidence: written({ settledByCap: false }),
+        }).sse_count
+      ).toBe(count);
+    });
+  });
+
   describe('the behaviors handed to packaging', () => {
     const match = {
       technique_id: 'T1078.004',
