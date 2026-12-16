@@ -199,6 +199,31 @@ const buildNoHitClosureSummary = ({
 };
 
 /**
+ * How many matches the review recommendation holds: all of them once it exists (minted now, open
+ * on this Investigation already, or raised by another), none when it could not be settled, so the
+ * Worker never says matches were flagged for a recommendation that is not there.
+ */
+const flaggedMatchCount = ({
+  review,
+  matches,
+  resolved: { proposals, converged, alreadyOpenSubjectKeys, mintSuppression },
+}: {
+  review: UnresolvedMintPayload;
+  matches: UnconfirmedMatch[];
+  resolved: Pick<
+    ResolvedProposals<UnresolvedMintPayload>,
+    'proposals' | 'converged' | 'alreadyOpenSubjectKeys' | 'mintSuppression'
+  >;
+}): number => {
+  if (mintSuppression === 'check_failed') return 0;
+  const exists =
+    proposals.some(({ subjectKey }) => subjectKey === review.subjectKey) ||
+    alreadyOpenSubjectKeys.includes(review.subjectKey) ||
+    converged.some(({ title }) => title === review.title);
+  return exists ? matches.length : 0;
+};
+
+/**
  * A run that retired the report with no confirmed hit and left matches nothing ties to it: one
  * review recommendation keeps the Investigation open, so it is never dismissed and never waits on
  * an earlier Proposal. Its closure summary is the retired no-hit one, written when the
@@ -227,15 +252,16 @@ const packageMatchReview = async ({
         logger: deps.logger,
       })
     : undefined;
+  const review = buildMatchReviewProposal({ conversationId: investigationConversationId, matches });
+  const resolved = await resolveProposals({
+    candidates: [review],
+    investigationConversationId,
+    spaceId,
+    deps,
+  });
   const { proposals, converged, alreadyOpenCount, expectedProposalCount, mintSuppression } =
-    await resolveProposals({
-      candidates: [
-        buildMatchReviewProposal({ conversationId: investigationConversationId, matches }),
-      ],
-      investigationConversationId,
-      spaceId,
-      deps,
-    });
+    resolved;
+  const flaggedMatches = flaggedMatchCount({ review, matches, resolved });
   const unsearched = dedupeCoverageGaps(coordinator.coverageGaps);
   const subjects = deriveCleanCoverageSubjects({
     spaceId,
@@ -261,7 +287,7 @@ const packageMatchReview = async ({
   const coverage = await deps.writeCoverageKis(subjects);
   const { bullets: proposalBullets, omittedCount: omittedProposalCount } =
     buildProposalSummaryBullets(proposals);
-  const flagged = matches.length === 1 ? '1 match was' : `${matches.length} matches were`;
+  const flagged = flaggedMatches === 1 ? '1 match was' : `${flaggedMatches} matches were`;
 
   return {
     status: 'packaged',
@@ -278,10 +304,10 @@ const packageMatchReview = async ({
       dismissHold: 'none',
       retired: true,
       unsearched,
-    })} ${flagged} flagged for review in an Analyst recommendation.`,
+    })}${flaggedMatches > 0 ? ` ${flagged} flagged for review in an Analyst recommendation.` : ''}`,
     expectedProposalCount,
     mintSuppression,
-    unconfirmedMatches: matches.length,
+    unconfirmedMatches: flaggedMatches,
   };
 };
 
@@ -619,6 +645,8 @@ export const runPackageReport = async ({
         : decided.closureSummary,
     expectedProposalCount,
     mintSuppression,
-    unconfirmedMatches: matchReview ? matches.length : 0,
+    unconfirmedMatches: matchReview
+      ? flaggedMatchCount({ review: matchReview, matches, resolved })
+      : 0,
   };
 };

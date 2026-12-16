@@ -1890,6 +1890,21 @@ describe('runPackageReport', () => {
         expect(hasOpenProposal).not.toHaveBeenCalled();
       });
 
+      it('flags no match when the review recommendation could not be settled', async () => {
+        const result = await packaged({
+          result: CONFIRMED_PLUS_MATCH,
+          overrides: {
+            resolveProposalSlot: async () => {
+              throw new Error('proposals index unavailable');
+            },
+          },
+        });
+
+        expect(result.proposals).toEqual([]);
+        expect(result.mintSuppression).toBe('check_failed');
+        expect(result.unconfirmedMatches).toBe(0);
+      });
+
       it('lists no technique a confirmed finding corroborated, even when its behavior has only unlinked rows', async () => {
         const otherMatch = matchBehavior({
           technique_id: 'T1098.004',
@@ -2046,6 +2061,47 @@ describe('runPackageReport', () => {
           proposalBullets: [`- **${REVIEW_TITLE}**: recommendation only`],
         });
         expect(hasOpenProposal).not.toHaveBeenCalled();
+      });
+
+      it('flags no match, and says none were, when it cannot tell what already exists', async () => {
+        const result = await packaged({
+          result: MATCHES_ONLY,
+          overrides: {
+            resolveProposalSlot: async () => {
+              throw new Error('proposals index unavailable');
+            },
+          },
+        });
+
+        expect(result.proposals).toEqual([]);
+        expect({
+          dismiss: result.dismiss,
+          mintSuppression: result.mintSuppression,
+          unconfirmedMatches: result.unconfirmedMatches,
+        }).toEqual({ dismiss: false, mintSuppression: 'check_failed', unconfirmedMatches: 0 });
+        expect(result.closureSummary).not.toContain('flagged for review');
+      });
+
+      it('still counts the matches when the review recommendation is already open on the Investigation', async () => {
+        const first = await packaged({ result: MATCHES_ONLY });
+        const result = await packaged({
+          result: MATCHES_ONLY,
+          overrides: {
+            countExistingProposals: async () => 1,
+            resolveProposalSlot: async ({ subjectKey }) =>
+              subjectKey === first.proposals[0].subjectKey
+                ? { kind: 'converge', live: liveProposal({ conversationId, title: REVIEW_TITLE }) }
+                : {
+                    kind: 'mint',
+                    proposalId: buildProposalId({ spaceId: 'default', subjectKey, generation: 0 }),
+                  },
+            appendAlsoRaisedBy: async () => 'same_investigation',
+          },
+        });
+
+        expect(result.proposals).toEqual([]);
+        expect(result.unconfirmedMatches).toBe(1);
+        expect(result.closureSummary).toBe(CLOSURE);
       });
 
       it('writes the same summary, and never holds for it, when an earlier Proposal is still pending', async () => {
