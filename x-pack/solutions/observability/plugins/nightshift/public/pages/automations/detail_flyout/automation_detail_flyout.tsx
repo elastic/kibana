@@ -552,16 +552,16 @@ export const AutomationDetailFlyout = ({
             ) : null}
             <EuiFlexItem />
             {!historyKey && (
-            <EuiToolTip content={labels.close} disableScreenReaderOutput>
-              <EuiButtonIcon
-                data-test-subj="automationCloseButton"
-                iconType="cross"
-                size="xs"
-                color="text"
-                aria-label={labels.close}
-                onClick={requestClose}
-              />
-            </EuiToolTip>
+              <EuiToolTip content={labels.close} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  data-test-subj="automationCloseButton"
+                  iconType="cross"
+                  size="xs"
+                  color="text"
+                  aria-label={labels.close}
+                  onClick={requestClose}
+                />
+              </EuiToolTip>
             )}
           </div>
           {isRunsTab && selectedRun ? (
