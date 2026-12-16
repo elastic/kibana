@@ -66,6 +66,8 @@ interface YamlStep {
   mode?: string;
   foreach?: string;
   expression?: string;
+  /** The status a `workflow.output` step ends the run with. */
+  status?: string;
   concurrency?: ParallelConcurrencyObject;
   with?: Record<string, unknown>;
   steps?: YamlStep[];
@@ -398,6 +400,85 @@ describe('Attack Discovery worker chain', () => {
 
     it('leaves failure propagation alone so a failed generation fails the run', () => {
       expect(run?.['on-failure']).toBeUndefined();
+    });
+  });
+
+  // The batched child runs `settled`, so a failed batch is a gap and the child still completes.
+  // Without a verdict here, a run where every batch failed ends `completed` with no attacks:
+  // the Worker stays `ok` and the failed-scan callout, which reads failed executions, stays empty.
+  describe('run verdict', () => {
+    const VERDICT_STEP_TYPE = 'alertzero.resolveWorkerRunVerdict';
+    const names = worker.steps.map((step) => step.name);
+    const verdict = stepIn(workerSteps, 'resolve_run_verdict');
+    const failed = stepIn(workerSteps, 'emit_failed_result');
+    const completed = stepIn(workerSteps, 'emit_result');
+
+    it('resolves the verdict with the shared step', () => {
+      expect(verdict?.type).toBe(VERDICT_STEP_TYPE);
+    });
+
+    it('resolves it after every review and attach has dispatched, so a failed run still hands on what it found', () => {
+      expect(names.indexOf('resolve_run_verdict')).toBeGreaterThan(
+        names.indexOf('run_attach_batches')
+      );
+      expect(names.indexOf('resolve_run_verdict')).toBeLessThan(
+        names.indexOf('report_run_completed')
+      );
+    });
+
+    it('never fails the run itself: no verdict means the run ends as it did before', () => {
+      expect(verdict?.['on-failure']).toEqual({ continue: true });
+    });
+
+    it.each([
+      ['items_total', '${{ steps.run_generation.output.batches_total | default: 0 }}'],
+      ['items_failed', '${{ steps.run_generation.output.batches_failed | default: 0 }}'],
+      ['results_produced', '${{ steps.resolve_fanout.output.attack_count | default: 0 }}'],
+      ['item_label', 'generation batches'],
+    ])('feeds %s to the verdict', (field, expected) => {
+      expect(verdict?.with?.[field]).toBe(expected);
+    });
+
+    it('does not fail the run for a partial result', () => {
+      expect(verdict?.with?.fail_on_partial).not.toBe(true);
+    });
+
+    it('ends the run as failed when the verdict says so', () => {
+      expect(failed?.type).toBe('workflow.output');
+      expect(failed?.status).toBe('failed');
+      expect(failed?.if).toBe('${{ steps.resolve_run_verdict.output.should_fail == true }}');
+      expect(asWith(failed).message).toBe('{{ steps.resolve_run_verdict.output.message }}');
+    });
+
+    // The engine evaluates the condition as the Liquid expression between `${{` and `}}`. A verdict
+    // that never resolved leaves no output, which must read as "do not fail" so the run ends as before.
+    it.each([
+      ['should_fail is true', { output: { should_fail: true } }, true],
+      ['should_fail is false', { output: { should_fail: false } }, false],
+      ['the verdict step errored and left no output', { error: { message: 'x' } }, false],
+    ])('runs the failed output only when it should: %s', (_name, step, expected) => {
+      const condition = String(failed?.if)
+        .replace(/^\$\{\{/, '')
+        .replace(/\}\}$/, '')
+        .trim();
+
+      expect(
+        createWorkflowLiquidEngine({ strictFilters: true, strictVariables: false }).evalValueSync(
+          condition,
+          { steps: { resolve_run_verdict: step } }
+        )
+      ).toBe(expected);
+    });
+
+    it('places the failed output immediately before the completed one', () => {
+      expect(names.slice(-2)).toEqual(['emit_failed_result', 'emit_result']);
+    });
+
+    it('keeps the same outputs on a failed run as on a completed one', () => {
+      const { message, ...failedOutputs } = asWith(failed);
+
+      expect(message).toBeDefined();
+      expect(failedOutputs).toEqual(asWith(completed));
     });
   });
 
@@ -2661,11 +2742,20 @@ describe('Attack Discovery worker chain', () => {
   describe('handoff contracts', () => {
     // `workflow.execute` resolves to the child's `context.output`, so a child without an
     // explicit `workflow.output` step hands its parent nothing.
-    it.each([
-      ['worker', workerSteps],
-      ['review', reviewSteps],
-    ])('%s emits an explicit workflow.output', (_name, steps) => {
-      expect(steps.filter((step) => step.type === 'workflow.output')).toHaveLength(1);
+    it('review emits an explicit workflow.output', () => {
+      expect(reviewSteps.filter((step) => step.type === 'workflow.output')).toHaveLength(1);
+    });
+
+    // `status` must be a literal, so the worker ends failed or completed through one step each.
+    it('worker emits an explicit workflow.output, failed or completed', () => {
+      expect(
+        workerSteps
+          .filter((step) => step.type === 'workflow.output')
+          .map((step) => [step.name, step.status])
+      ).toEqual([
+        ['emit_failed_result', 'failed'],
+        ['emit_result', 'completed'],
+      ]);
     });
 
     it.each(['alerts_analyzed', 'attacks_generated', 'reviews_requested'])(
@@ -3345,11 +3435,12 @@ describe('Attack Discovery worker chain', () => {
         );
       });
 
-      // `workflow.output` ends the run, so a report after it would never execute.
-      it('reports immediately before the shared run report and the run output', () => {
+      // `workflow.output` ends the run, so a report after either output would never execute.
+      it('reports immediately before the shared run report and the run outputs', () => {
         expect(names.slice(names.indexOf('report_run_completed'))).toEqual([
           'report_run_completed',
           'report_worker_run_completed',
+          'emit_failed_result',
           'emit_result',
         ]);
       });
@@ -3368,6 +3459,8 @@ describe('Attack Discovery worker chain', () => {
           'run_review_batches',
           'run_unmatched_reviews',
           'run_attach_batches',
+          'resolve_run_verdict',
+          'emit_failed_result',
           'emit_result',
         ]);
       });
@@ -3499,111 +3592,31 @@ describe('Attack Discovery worker chain', () => {
     describe('worker_run_completed', () => {
       const report = stepIn(workerSteps, 'report_worker_run_completed');
 
-      interface RunScenario {
-        batchesFailed: number;
-        batchesTotal: number;
-        generated: number;
-        persisted: number;
-      }
+      // The outcome and its reason come from the run verdict, the same decision that ends the
+      // run failed or completed. The mapping itself is the verdict step's own unit test.
+      it.each(['run_outcome', 'degraded_reason'])('takes %s from the run verdict', (field) => {
+        expect(report?.with?.[field]).toBe(`{{ steps.resolve_run_verdict.output.${field} }}`);
+      });
 
-      const renderWith = ({ batchesFailed, batchesTotal, generated, persisted }: RunScenario) =>
-        Object.fromEntries(
-          Object.keys(report?.with ?? {}).map((field) => [
-            field,
-            renderField(workerSteps, 'report_worker_run_completed', field, {
-              steps: {
-                resolve_fanout: { output: { attack_count: persisted } },
-                run_generation: {
-                  output: {
-                    alerts_analyzed: batchesTotal * 100,
-                    batches_failed: batchesFailed,
-                    batches_total: batchesTotal,
-                    discoveries_generated: generated,
-                  },
-                },
-              },
-            }),
-          ])
+      it('reports after the verdict has been resolved', () => {
+        const names = topLevelNames(worker);
+
+        expect(names.indexOf('report_worker_run_completed')).toBeGreaterThan(
+          names.indexOf('resolve_run_verdict')
         );
-
-      it('is the shared run report step', () => {
-        expect(report?.type).toBe(REPORT_STEP_TYPE);
       });
 
-      // Each Attack Discovery run outcome maps to exactly one shared outcome.
       it.each([
-        [
-          'produced',
-          'produced',
-          { batchesFailed: 0, batchesTotal: 3, generated: 5, persisted: 4 },
-          false,
-        ],
-        [
-          'empty_no_alerts',
-          'empty_nothing_pending',
-          { batchesFailed: 0, batchesTotal: 0, generated: 0, persisted: 0 },
-          false,
-        ],
-        [
-          'empty_no_attacks',
-          'empty_nothing_found',
-          { batchesFailed: 0, batchesTotal: 2, generated: 0, persisted: 0 },
-          false,
-        ],
-        [
-          'empty_all_duplicates',
-          'empty_nothing_found',
-          { batchesFailed: 0, batchesTotal: 2, generated: 3, persisted: 0 },
-          false,
-        ],
-        [
-          'degraded_partial',
-          'degraded_partial',
-          { batchesFailed: 1, batchesTotal: 3, generated: 2, persisted: 2 },
-          true,
-        ],
-        [
-          'failed_all_batches',
-          'failed_all_items',
-          { batchesFailed: 3, batchesTotal: 3, generated: 0, persisted: 0 },
-          true,
-        ],
-      ] as const)('maps %s to %s', (adOutcome, sharedOutcome, scenario, degraded) => {
-        const adRendered = renderField(workerSteps, 'report_run_completed', 'run_outcome', {
-          steps: {
-            resolve_fanout: { output: { attack_count: scenario.persisted } },
-            run_generation: {
-              output: {
-                batches_failed: scenario.batchesFailed,
-                batches_total: scenario.batchesTotal,
-                discoveries_generated: scenario.generated,
-              },
-            },
-          },
-        });
-
-        expect({ adRendered, shared: renderWith(scenario) }).toEqual({
-          adRendered: adOutcome,
-          shared: {
-            candidates_found: scenario.batchesTotal,
-            degraded_reason: degraded ? 'dependency_unavailable' : 'none',
-            event: 'worker_run_completed',
-            items_dispatched: scenario.batchesTotal,
-            items_failed: scenario.batchesFailed,
-            items_in_flight: 0,
-            run_outcome: sharedOutcome,
-          },
-        });
-      });
-
-      it('renders closed values when the generation output is missing entirely', () => {
+        ['candidates_found', 3],
+        ['items_dispatched', 3],
+        ['items_failed', 1],
+        ['items_in_flight', 0],
+      ])('reports %s as the batch count %s', (field, expected) => {
         expect(
-          ['run_outcome', 'degraded_reason'].map((field) =>
-            renderField(workerSteps, 'report_worker_run_completed', field, {
-              steps: { resolve_fanout: { output: {} }, run_generation: { output: {} } },
-            })
-          )
-        ).toEqual(['empty_nothing_pending', 'none']);
+          renderField(workerSteps, 'report_worker_run_completed', field, {
+            steps: { run_generation: { output: { batches_failed: 1, batches_total: 3 } } },
+          })
+        ).toBe(expected);
       });
     });
 
