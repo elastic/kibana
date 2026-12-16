@@ -1,0 +1,122 @@
+openapi: 3.0.0
+info:
+  title: Get Evaluation Experiment Example Transcript API endpoint
+  version: '1'
+paths:
+  /internal/evals/experiments/{experimentId}/datasets/{datasetId}/examples/{exampleId}/repetitions/{repetitionIndex}/transcript:
+    get:
+      x-codegen-enabled: true
+      x-labels: [ess, serverless]
+      operationId: GetEvaluationExperimentExampleTranscript
+      description: >-
+        Get the stored transcript of one multi-turn example repetition and the
+        scores of its individual turns.
+      summary: Get evaluation experiment example transcript
+      tags:
+        - Evals API
+      parameters:
+        - name: experimentId
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 1024
+        - name: datasetId
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 1024
+        - name: exampleId
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 1024
+        - name: repetitionIndex
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 0
+        - name: execution_id
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 1024
+          description: When provided, reads from the matching experiment execution
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationExperimentExampleTranscript'
+components:
+  schemas:
+    EvaluationExperimentExampleTranscript:
+      type: object
+      properties:
+        transcript:
+          $ref: '../multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/Transcript'
+        turn_scores:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvaluationTurnScore'
+      required:
+        - turn_scores
+
+    EvaluationTurnScore:
+      type: object
+      description: >-
+        The score of one turn. `evaluator.name` matches the example score it was
+        combined into, such as `groundedness (per turn)`.
+      properties:
+        conversation_key:
+          type: string
+          maxLength: 256
+        turn_id:
+          type: string
+          maxLength: 256
+        turn_index:
+          type: integer
+        evaluator:
+          type: object
+          properties:
+            name:
+              type: string
+              maxLength: 256
+            score:
+              type: number
+              nullable: true
+            label:
+              type: string
+              maxLength: 256
+              nullable: true
+            explanation:
+              type: string
+              maxLength: 4096
+              nullable: true
+            metadata:
+              type: object
+              additionalProperties: true
+              nullable: true
+            direction:
+              $ref: '../common_attributes.schema.yaml#/components/schemas/Direction'
+            kind:
+              type: string
+              enum:
+                - llm
+                - code
+            trace_id:
+              type: string
+              maxLength: 256
+              nullable: true
+          required:
+            - name
+      required:
+        - conversation_key
+        - turn_id
+        - turn_index
+        - evaluator

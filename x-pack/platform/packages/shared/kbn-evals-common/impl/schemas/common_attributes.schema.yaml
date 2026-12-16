@@ -395,7 +395,89 @@ components:
         - otel-genai-attributes
         - claude-code
 
+    EvaluationInstrumentation:
+      type: object
+      description: >-
+        Optional instrumentation profile selection. When omitted, the
+        elastic-inference profile is used.
+      required:
+        - profile
+      properties:
+        profile:
+          $ref: '#/components/schemas/EvaluationInstrumentationProfile'
+          default: elastic-inference
+
     EvaluationSubject:
+      anyOf:
+        - $ref: '#/components/schemas/SingleTurnEvaluationSubject'
+        - $ref: '#/components/schemas/MultiTurnEvaluationSubject'
+
+    MultiTurnEvaluationSubjectTurn:
+      type: object
+      required:
+        - turn_id
+        - conversation_id
+        - trace_ids
+      properties:
+        turn_id:
+          $ref: './multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/MultiTurnId'
+        conversation_id:
+          $ref: './multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/MultiTurnId'
+        trace_ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/EvaluationTraceId'
+          description: >-
+            The traces Kibana reads for this turn. They decide what is graded;
+            the optional `transcript` only adds turn statuses and context.
+        reference_data:
+          type: object
+          additionalProperties: true
+          description: Reference data for this turn, such as its expected answer.
+
+    MultiTurnEvaluationSubject:
+      type: object
+      description: >-
+        A multi-turn conversation to grade: its turns in order, each with the
+        traces recorded for it. A turn without a trace can't be graded, so
+        clients leave it out. `scope` decides which turns each evaluator
+        grades and applies to every evaluator in the request, so evaluators
+        that need different scopes, such as a per-turn judge and a summed
+        trace metric, go in separate requests; when omitted, each evaluator
+        grades at its default scope. The optional `transcript` adds turn
+        statuses, whether the run failed, and the conversation for judges
+        that read it; `turns[].trace_ids` decide which traces are read.
+      required:
+        - mode
+        - turns
+      properties:
+        mode:
+          type: string
+          enum:
+            - multi-turn
+        turns:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/MultiTurnEvaluationSubjectTurn'
+        reference_data:
+          type: object
+          additionalProperties: true
+          description: >-
+            Reference data for the example as a whole, such as `expected` and
+            `rubrics`. A turn's own `reference_data.expected` takes precedence
+            for the turn it belongs to.
+        scope:
+          $ref: './multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/EvaluatorScopeConfig'
+        transcript:
+          $ref: './multi_turn/multi_turn_attributes.schema.yaml#/components/schemas/Transcript'
+        instrumentation:
+          $ref: '#/components/schemas/EvaluationInstrumentation'
+
+    SingleTurnEvaluationSubject:
       type: object
       required:
         - traces
@@ -404,7 +486,6 @@ components:
           type: string
           enum:
             - single-turn
-            - multi-turn
           default: single-turn
         traces:
           type: array

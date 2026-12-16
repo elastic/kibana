@@ -1,0 +1,219 @@
+{
+  "description": "Score names for an evaluator graded at a scope. `scope` is an EvaluatorScopeConfig override and `default_scope` the evaluator's own (final_turn when absent). `sub_score` is the name of one of several scores the evaluator returns. `expected_error` means composing the name throws because it is longer than the 256 characters the scores stream accepts.",
+  "cases": [
+    {
+      "description": "a judge at its default scope keeps its name",
+      "evaluator_name": "correctness",
+      "expected_name": "correctness"
+    },
+    {
+      "description": "a trace metric summed over turns keeps its name",
+      "evaluator_name": "input_tokens",
+      "default_scope": "summed",
+      "expected_name": "input_tokens"
+    },
+    {
+      "description": "a conversation evaluator at its default scope keeps its name",
+      "evaluator_name": "knowledge_retention",
+      "default_scope": "conversation",
+      "scope": {
+        "scope": "conversation"
+      },
+      "expected_name": "knowledge_retention"
+    },
+    {
+      "description": "an explicit override equal to the default keeps the name",
+      "evaluator_name": "correctness",
+      "scope": {
+        "scope": "final_turn",
+        "combine": "mean"
+      },
+      "expected_name": "correctness"
+    },
+    {
+      "description": "grading each turn",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn"
+      },
+      "expected_name": "groundedness (per turn)"
+    },
+    {
+      "description": "grading each turn, combined by the lowest",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn",
+        "combine": "min"
+      },
+      "expected_name": "groundedness (per turn, lowest)"
+    },
+    {
+      "description": "grading chosen turns",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "q1",
+          "q3"
+        ]
+      },
+      "expected_name": "groundedness (turns q1 q3)"
+    },
+    {
+      "description": "grading chosen turns, combined by the lowest",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "q1",
+          "q3"
+        ],
+        "combine": "min"
+      },
+      "expected_name": "groundedness (turns q1 q3, lowest)"
+    },
+    {
+      "description": "a judge graded over the whole conversation",
+      "evaluator_name": "correctness",
+      "scope": {
+        "scope": "conversation"
+      },
+      "expected_name": "correctness (conversation)"
+    },
+    {
+      "description": "a trace metric on the final turn only",
+      "evaluator_name": "latency",
+      "default_scope": "summed",
+      "scope": {
+        "scope": "final_turn"
+      },
+      "expected_name": "latency (final turn)"
+    },
+    {
+      "description": "a trace metric graded each turn",
+      "evaluator_name": "latency",
+      "default_scope": "summed",
+      "scope": {
+        "scope": "turn"
+      },
+      "expected_name": "latency (per turn)"
+    },
+    {
+      "description": "a judge summed over turns",
+      "evaluator_name": "correctness",
+      "scope": {
+        "scope": "summed"
+      },
+      "expected_name": "correctness (summed)"
+    },
+    {
+      "description": "combine is ignored outside the turn scope",
+      "evaluator_name": "correctness",
+      "scope": {
+        "scope": "final_turn",
+        "combine": "min"
+      },
+      "expected_name": "correctness"
+    },
+    {
+      "description": "turn ids are ignored outside the turn scope",
+      "evaluator_name": "correctness",
+      "scope": {
+        "scope": "conversation",
+        "turn_ids": [
+          "q1"
+        ]
+      },
+      "expected_name": "correctness (conversation)"
+    },
+    {
+      "description": "a sub-score of a changed scope",
+      "evaluator_name": "correctness",
+      "scope": {
+        "scope": "turn"
+      },
+      "sub_score": "factuality",
+      "expected_name": "correctness (per turn).factuality"
+    },
+    {
+      "description": "a sub-score at the default scope",
+      "evaluator_name": "correctness",
+      "sub_score": "factuality",
+      "expected_name": "correctness.factuality"
+    },
+    {
+      "description": "chosen turns are named in sorted order",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "q3",
+          "q1"
+        ]
+      },
+      "expected_name": "groundedness (turns q1 q3)"
+    },
+    {
+      "description": "repeated chosen turns are named once",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "q1",
+          "q3",
+          "q1"
+        ]
+      },
+      "expected_name": "groundedness (turns q1 q3)"
+    },
+    {
+      "description": "a turn id that reads like the combine rule cannot collide with it",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "q1",
+          "lowest"
+        ]
+      },
+      "expected_name": "groundedness (turns lowest q1)"
+    },
+    {
+      "description": "turn ids with separators are hashed",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "q1, q3"
+        ]
+      },
+      "expected_name": "groundedness (1 turn 13055c17)"
+    },
+    {
+      "description": "more than five chosen turns are named by count and hash",
+      "evaluator_name": "groundedness",
+      "scope": {
+        "scope": "turn",
+        "turn_ids": [
+          "checkout-session-turn-01",
+          "checkout-session-turn-02",
+          "checkout-session-turn-03",
+          "checkout-session-turn-04",
+          "checkout-session-turn-05",
+          "checkout-session-turn-06",
+          "checkout-session-turn-07"
+        ],
+        "combine": "min"
+      },
+      "expected_name": "groundedness (7 turns d8032a23, lowest)"
+    },
+    {
+      "description": "a name longer than the scores stream accepts is an error",
+      "evaluator_name": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "scope": {
+        "scope": "turn"
+      },
+      "expected_error": "over the 256 the scores stream accepts"
+    }
+  ]
+}

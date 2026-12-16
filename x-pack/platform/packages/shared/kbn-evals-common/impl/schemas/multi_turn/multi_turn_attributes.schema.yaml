@@ -1,0 +1,345 @@
+openapi: 3.0.0
+info:
+  title: Evals Multi-turn Attributes
+  version: '1'
+paths: {}
+components:
+  schemas:
+    MultiTurnId:
+      type: string
+      minLength: 1
+      maxLength: 256
+      description: >-
+        Stable identifier of a conversation or turn within an example. Turn ids
+        must be unique across every conversation of the example, because scores,
+        expected answers and seeding data are keyed by them.
+
+    MultiTurnDatasetTurn:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/MultiTurnId'
+        message:
+          type: string
+          minLength: 1
+          maxLength: 65536
+          description: The user message sent for this turn.
+        reference_reply:
+          type: string
+          maxLength: 65536
+          description: >-
+            A reference agent reply. In fixed-history mode it is shown to the
+            agent as the history of later turns instead of the agent's own reply.
+            Ignored in live mode.
+      required:
+        - id
+        - message
+
+    MultiTurnDatasetConversation:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/MultiTurnId'
+        turns:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/MultiTurnDatasetTurn'
+      required:
+        - id
+        - turns
+
+    MultiTurnSeedingTurn:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/MultiTurnId'
+        history_ref:
+          type: string
+          maxLength: 2048
+      additionalProperties: true
+      required:
+        - id
+
+    MultiTurnSeedingData:
+      type: object
+      description: >-
+        State to load before the example runs (`history_ref`) and before
+        individual turns (`turns`). The suite's hooks interpret the references.
+      properties:
+        history_ref:
+          type: string
+          maxLength: 2048
+        turns:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/MultiTurnSeedingTurn'
+      additionalProperties: true
+
+    MultiTurnExampleInput:
+      type: object
+      description: >-
+        Input of a multi-turn example. Set either `turns` (one conversation) or
+        `conversations` (several, such as earlier sessions followed by a final
+        question), not both. Every conversation has at least one turn, and an
+        example has at most 200 turns in total.
+      properties:
+        turns:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/MultiTurnDatasetTurn'
+        conversations:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/MultiTurnDatasetConversation'
+        seeding_data:
+          $ref: '#/components/schemas/MultiTurnSeedingData'
+      additionalProperties: true
+
+    ExpectedAnswer:
+      description: An expected answer, usually a string; structured answers are passed to evaluators as they are.
+      anyOf:
+        - type: string
+          maxLength: 65536
+        - type: number
+        - type: boolean
+        - type: array
+          maxItems: 1000
+          items: {}
+        - type: object
+          additionalProperties: true
+
+    MultiTurnExpectedTurn:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/MultiTurnId'
+        expected:
+          $ref: '#/components/schemas/ExpectedAnswer'
+      required:
+        - id
+        - expected
+
+    MultiTurnExampleOutput:
+      type: object
+      description: >-
+        Expected results of a multi-turn example. Final-turn evaluators read the
+        final turn's entry in `turns` and fall back to `expected`; conversation
+        evaluators read `expected`; per-turn evaluators read each turn's entry.
+      properties:
+        expected:
+          $ref: '#/components/schemas/ExpectedAnswer'
+        rubrics:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 2048
+          description: Per-example criteria, read by the criteria judge when it is given none.
+        turns:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/MultiTurnExpectedTurn'
+      additionalProperties: true
+
+    TranscriptTurnStatus:
+      type: string
+      enum:
+        - completed
+        - failed
+        - aborted
+      description: >-
+        `completed` when the agent replied, `failed` when the agent call errored,
+        and `aborted` when the turn ran past its deadline and was stopped.
+
+    TranscriptTurn:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/MultiTurnId'
+        index:
+          type: integer
+          minimum: 0
+          description: Position of the turn across every conversation of the example, starting at 0.
+        conversation_id:
+          $ref: '#/components/schemas/MultiTurnId'
+        message:
+          type: string
+          maxLength: 65536
+        reply:
+          type: string
+          maxLength: 262144
+        steps:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            additionalProperties: true
+          description: Tool calls and other steps the agent took during the turn.
+        trace_ids:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+          description: >-
+            Trace ids recorded for the turn. A turn resumed after a prompt can
+            span several traces. Only 32-character hex OpenTelemetry trace ids
+            can be graded through the evaluation API; a custom target may
+            record others for reference.
+        status:
+          $ref: '#/components/schemas/TranscriptTurnStatus'
+        started_at:
+          type: string
+          maxLength: 64
+        duration_ms:
+          type: number
+          minimum: 0
+        metadata:
+          type: object
+          additionalProperties: true
+        truncated:
+          type: boolean
+          description: Set when large step contents were shortened to fit the transcript size limit.
+      required:
+        - id
+        - index
+        - conversation_id
+        - message
+        - trace_ids
+        - status
+
+    TranscriptConversation:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/MultiTurnId'
+        target_conversation_id:
+          type: string
+          maxLength: 256
+          description: The id the target assigned to the conversation, such as an Agent Builder conversation id.
+        turns:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/TranscriptTurn'
+      required:
+        - id
+        - turns
+
+    TranscriptFailurePhase:
+      type: string
+      enum:
+        - setup
+        - agent_call
+        - next_message
+        - teardown
+      description: >-
+        Where the run failed: in a setup hook, calling the agent, choosing the
+        next user message, or in the after-example hook.
+
+    TranscriptFailure:
+      type: object
+      properties:
+        phase:
+          $ref: '#/components/schemas/TranscriptFailurePhase'
+        message:
+          type: string
+          maxLength: 4096
+        conversation_id:
+          $ref: '#/components/schemas/MultiTurnId'
+        turn_id:
+          $ref: '#/components/schemas/MultiTurnId'
+      required:
+        - phase
+        - message
+
+    Transcript:
+      type: object
+      description: >-
+        The result of running a multi-turn example: every conversation and turn
+        in order, each turn with its own trace ids, plus any failure. The turns
+        completed before a failure are kept. An example runs at most 200 turns
+        in total, the most an evaluation subject accepts.
+      properties:
+        conversations:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/TranscriptConversation'
+        failure:
+          $ref: '#/components/schemas/TranscriptFailure'
+        truncated:
+          type: boolean
+      required:
+        - conversations
+
+    RunKey:
+      type: object
+      description: >-
+        Identifies one run of an example. Suites map it to their own index name
+        or memory scope so concurrent runs don't share state.
+      properties:
+        execution_id:
+          type: string
+          maxLength: 1024
+        model:
+          type: string
+          maxLength: 256
+        example_id:
+          type: string
+          maxLength: 1024
+        repetition:
+          type: integer
+          minimum: 0
+      required:
+        - execution_id
+        - model
+        - example_id
+        - repetition
+
+    EvaluatorScope:
+      type: string
+      enum:
+        - final_turn
+        - summed
+        - conversation
+        - turn
+      description: >-
+        What an evaluator grades. `final_turn` grades the last reply,
+        `summed` grades each turn and adds the values up, `conversation`
+        grades the whole transcript once, and `turn` grades each selected turn
+        separately and combines the results.
+
+    TurnScoreCombine:
+      type: string
+      enum:
+        - mean
+        - min
+      description: How per-turn scores are combined into the example score. Defaults to `mean`.
+
+    EvaluatorScopeConfig:
+      type: object
+      properties:
+        scope:
+          $ref: '#/components/schemas/EvaluatorScope'
+        combine:
+          $ref: '#/components/schemas/TurnScoreCombine'
+        turn_ids:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/MultiTurnId'
+          description: Grade only these turns. Applies to the `turn` scope.
+      required:
+        - scope
