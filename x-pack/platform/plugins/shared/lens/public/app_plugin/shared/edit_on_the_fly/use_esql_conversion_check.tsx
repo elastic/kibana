@@ -23,7 +23,7 @@ import type {
 import { i18n } from '@kbn/i18n';
 import type { CoreStart } from '@kbn/core/public';
 
-import type { Filter, Query } from '@kbn/es-query';
+import type { Query } from '@kbn/es-query';
 import {
   annotationConversionFailureToReason,
   convertQueryAnnotationsToEsql,
@@ -124,17 +124,15 @@ const makeNonConvertibleLayer = (
 interface ChartScopedSearch {
   /** Chart-scoped KQL/Lucene query from the query bar, if any. */
   query: Query | undefined;
-  /** Chart-scoped filter pills saved with the panel. */
-  filters: Filter[];
 }
 
-/** Inlines chart-scoped query/filters into ES|QL; a no-op when both are empty. */
+/** Inlines the chart-scoped query into ES|QL; a no-op when it is empty. */
 const inlineChartScopedSearchIntoEsql = (
   esql: string,
-  { query, filters }: ChartScopedSearch,
+  { query }: ChartScopedSearch,
   indexPattern: IndexPattern
 ): { success: true; esql: string } | { success: false; reason: EsqlConversionFailureReason } => {
-  const injectResult = injectPanelQueryIntoEsql({ esql, panelQuery: query, filters, indexPattern });
+  const injectResult = injectPanelQueryIntoEsql({ esql, panelQuery: query, indexPattern });
   if (!injectResult.success) {
     return {
       success: false,
@@ -212,12 +210,9 @@ export const useEsqlConversionCheck = (
     const panelQuery = hasNonEmptyPanelQuery(editorPanelQuery)
       ? editorPanelQuery
       : attributesPanelQuery;
-    // Panel filter pills are not loaded into Redux during inline editing — read them
-    // from the panel attributes.
-    const chartScopedSearch: ChartScopedSearch = {
-      query: panelQuery,
-      filters: attributes.state.filters ?? [],
-    };
+    // Panel filter pills are not inlined: they stay in `state.filters` and keep
+    // applying as request filters after conversion.
+    const chartScopedSearch: ChartScopedSearch = { query: panelQuery };
 
     const hasNonStaticReferenceLine = layerIds.some((layerId) => {
       const layerType = activeVisualization.getLayerType(layerId, state) ?? layerTypes.DATA;
