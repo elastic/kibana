@@ -141,6 +141,34 @@ export interface GetKiResponse {
   resolved_references: KiReferenceView[];
 }
 
+/** The fact or entity at the other end of a relationship, as it is now. */
+export interface KiConnectionEnd {
+  id: string;
+  /** Left out, with `status`, when the KI is missing or not visible in the current space. */
+  index?: string;
+  status?: KiStatus;
+  title?: string;
+  type?: string;
+}
+
+/** A relationship that links a KI, read from that KI's side. */
+export interface KiConnection {
+  /** The relationship KI, in the backing index that stores its current revision. */
+  relationship: { id: string; index: string; title?: string };
+  /** The relationship type, such as `hosts`, or `about` from a fact to the entity it is about. */
+  relation: string;
+  /** `outgoing` when this KI is the `from` end of the relationship, `incoming` when it is the `to` end. */
+  direction: 'outgoing' | 'incoming';
+  ki: KiConnectionEnd;
+}
+
+export interface ListKiConnectionsResponse {
+  /** Up to `MAX_KI_CONNECTIONS`, most recently updated relationship first. */
+  connections: KiConnection[];
+  /** More relationships link the KI than `connections` holds. */
+  truncated: boolean;
+}
+
 export interface UpdateKiBody {
   ki: {
     content: string;
