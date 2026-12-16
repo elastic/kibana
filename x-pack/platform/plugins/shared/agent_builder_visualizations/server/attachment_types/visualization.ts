@@ -19,7 +19,7 @@ import type {
   AttachmentResolveContext,
   AttachmentTypeDefinition,
 } from '@kbn/agent-builder-server/attachments';
-import { CUSTOM_CONTENT_GENERATE_DASHBOARD_TOOL_ID as GENERATE_DASHBOARD_TOOL_ID } from '@kbn/custom-content-common';
+import { GENERATE_DASHBOARD_TOOL_ID } from '@kbn/agent-builder-dashboards-common';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import {
