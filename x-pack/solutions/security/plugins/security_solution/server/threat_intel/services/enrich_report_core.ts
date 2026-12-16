@@ -135,7 +135,9 @@ const technologySchema = lazySchema(() =>
       .array(z.string())
       .nullish()
       .transform((values) =>
-        [...new Set((values ?? []).map((value) => value.slice(0, 64)).filter(Boolean))].slice(0, 10)
+        [
+          ...new Set((values ?? []).map((value) => value.slice(0, 64).trim()).filter(Boolean)),
+        ].slice(0, 10)
       ),
     evidence_quote: z
       .string()
@@ -225,41 +227,57 @@ const isDeviceKind = (kind: TechnologyKind): boolean =>
 type ReportTechnologies = NonNullable<ReportCoreModelOutput['technologies']>;
 
 /**
- * Only a device entry can make Hunt skip a report. So device entries must be backed by the report:
- * the quote appears in it and names the product as whole words, and the product is more than
- * category words. Repeated vendor and product pairs are kept once, preferring a non-device label.
- * Non-device entries are always kept, even with a blank product, because they can only block a
- * skip. A non-device entry the model leaves out is not caught here:
+ * Only a device entry can make Hunt skip a report, so a device entry must be backed by the report:
+ * the quote appears in it and names the product as whole words, and the product is more than a
+ * vendor name or category words. A device entry that fails is demoted to `host_software`, not
+ * removed: it stays in the list as something that can only block a skip, so a wrong label can
+ * never leave a list of devices behind. Repeated vendor and product pairs are kept once,
+ * preferring a non-device label. A non-device entry the model leaves out is not caught here:
  * a reader that skips on "devices only" has to cover that itself.
  */
-const keepSupportedTechnologies = (
+const checkTechnologies = (
   technologies: ReportTechnologies,
   { title, text }: { title?: string; text: string },
   logger: Logger
 ): ReportTechnologies => {
   const source = comparableText(`${title ?? ''} ${text}`);
-  const isSupported = ({ kind, product, evidence_quote: quote }: ReportTechnologies[number]) => {
-    if (!isDeviceKind(kind)) {
-      return true;
-    }
+  const isSupportedDevice = ({
+    vendor,
+    product,
+    evidence_quote: quote,
+  }: ReportTechnologies[number]) => {
     const productWords = wordsOf(product);
-    if (!productWords) {
-      return false;
-    }
+    const vendorWords = new Set(wordsOf(vendor).split(' '));
+    const ownWords = productWords.split(' ').filter((word) => !vendorWords.has(word));
     const comparableQuote = comparableText(quote);
     return (
+      productWords !== '' &&
+      ownWords.length > 0 &&
+      !isGenericDeviceName(ownWords.join(' ')) &&
+      comparableText(product).length >= MIN_PRODUCT_LENGTH &&
       comparableQuote.length >= MIN_EVIDENCE_QUOTE_LENGTH &&
       source.includes(comparableQuote) &&
-      comparableText(product).length >= MIN_PRODUCT_LENGTH &&
-      !isGenericDeviceName(productWords) &&
       ` ${wordsOf(quote)} `.includes(` ${productWords} `)
     );
   };
-  // Only a supported entry claims its vendor and product pair, and when entries for the same pair
-  // disagree the non-device one wins, because that is the label that can never lead to a skip.
+  let demoted = 0;
+  const checked = technologies.map((technology) => {
+    if (!isDeviceKind(technology.kind) || isSupportedDevice(technology)) {
+      return technology;
+    }
+    demoted += 1;
+    return { ...technology, kind: 'host_software' as const };
+  });
+  if (demoted > 0) {
+    logger.warn(
+      `enrich_report_core demoted ${demoted} device technologies the report does not support to host_software`
+    );
+  }
+  // When entries for the same pair disagree the non-device one wins, because that is the label
+  // that can never lead to a skip.
   const kept: ReportTechnologies = [];
   const positions = new Map<string, number>();
-  for (const technology of technologies.filter(isSupported)) {
+  for (const technology of checked) {
     const pair = `${wordsOf(technology.vendor)}|${wordsOf(technology.product)}`;
     const position = positions.get(pair);
     if (position === undefined) {
@@ -268,11 +286,6 @@ const keepSupportedTechnologies = (
     } else if (isDeviceKind(kept[position].kind) && !isDeviceKind(technology.kind)) {
       kept[position] = technology;
     }
-  }
-  if (kept.length < technologies.length) {
-    logger.warn(
-      `enrich_report_core dropped ${technologies.length - kept.length} technologies that are repeated or device entries the report does not support`
-    );
   }
   return kept;
 };
@@ -665,21 +678,19 @@ export const enrichReportCore = async (
   const parsed = coreCall.result.parsed;
   // `null` means not assessed, and it is written explicitly because the workflow persists with a
   // merge-patch: an absent key would leave an older list on the document. The model read only
-  // part of the article when the context is degraded, so it cannot say "none named", and a list
-  // whose every entry was dropped is no better than not assessed.
-  const supported =
+  // part of the article when the context is degraded, so it cannot say "none named".
+  const checked =
     parsed.technologies && contextMetadata.mode === 'full'
-      ? keepSupportedTechnologies(parsed.technologies, params, logger)
+      ? checkTechnologies(parsed.technologies, params, logger)
       : undefined;
-  const technologies =
-    supported && (supported.length > 0 || parsed.technologies?.length === 0)
-      ? capWithWarning(
-          nonDevicesFirst(supported),
-          ENRICH_REPORT_CORE_MAX_TECHNOLOGIES,
-          'technologies',
-          logger
-        )
-      : null;
+  const technologies = checked
+    ? capWithWarning(
+        nonDevicesFirst(checked),
+        ENRICH_REPORT_CORE_MAX_TECHNOLOGIES,
+        'technologies',
+        logger
+      )
+    : null;
 
   return {
     categories: parsed.categories,

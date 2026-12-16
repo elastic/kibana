@@ -140,7 +140,7 @@ describe('reportCoreModelOutputSchema', () => {
     it('drops empty platform strings', () => {
       const parsed = reportCoreModelOutputSchema.parse({
         ...OUTPUT,
-        technologies: [{ ...technology, platforms: ['', 'windows', 'windows', ''] }],
+        technologies: [{ ...technology, platforms: ['', ' ', 'windows', 'windows ', ''] }],
       });
       expect(parsed.technologies?.[0].platforms).toEqual(['windows']);
     });
@@ -379,40 +379,40 @@ describe('enrichReportCore', () => {
       expect(result.technologies).toHaveLength(1);
     });
 
-    it('drops a device whose quote is not in the title or text', async () => {
+    it('demotes a device whose quote is not in the title or text to host_software', async () => {
       const result = await run([
         entry('Gizmo PLC', 'a product the report never names', 'ot_ics_device'),
       ]);
-      expect(result.technologies).toBeNull();
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
     });
 
-    it('drops a device whose product is not in the report even when the quote is', async () => {
+    it('demotes a device whose product is not in the report even when the quote is to host_software', async () => {
       const result = await run([
         entry('Fortinet FortiGate', 'Widget Server admin console', 'network_appliance'),
       ]);
-      expect(result.technologies).toBeNull();
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
     });
 
-    it('drops a device with a quote too short to be evidence', async () => {
+    it('demotes a device with a quote too short to be evidence to host_software', async () => {
       const result = await run([entry('Gizmo PLC', 'PLC', 'ot_ics_device')]);
-      expect(result.technologies).toBeNull();
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
     });
 
-    it('drops a device whose quote is real but does not name the product', async () => {
+    it('demotes a device whose quote is real but does not name the product to host_software', async () => {
       const result = await run([
         entry('Gizmo PLC', 'Attackers exploited the Widget Server admin console', 'ot_ics_device'),
       ]);
-      expect(result.technologies).toBeNull();
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
     });
 
-    it('drops a device whose product is too short to be evidence', async () => {
+    it('demotes a device whose product is too short to be evidence to host_software', async () => {
       const result = await run([entry('PL', 'the PL controller attacks', 'ot_ics_device')], {
         text: 'The attackers abused the PL controller attacks in the plant.',
       });
-      expect(result.technologies).toBeNull();
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
     });
 
-    it('filters on the normalized kind, and keeps an unknown kind without needing evidence', async () => {
+    it('filters on the normalized kind, and demotes a device without evidence, and keeps an unknown kind', async () => {
       // The real structured-output path parses the raw answer first, which normalizes `kind`.
       const parsed = reportCoreModelOutputSchema.parse({
         ...OUTPUT,
@@ -427,6 +427,7 @@ describe('enrichReportCore', () => {
         iocs,
       });
       expect(result.technologies?.map(({ product, kind }) => [product, kind])).toEqual([
+        ['Gizmo PLC', 'host_software'],
         ['Engineering Studio', 'host_software'],
       ]);
     });
@@ -450,9 +451,9 @@ describe('enrichReportCore', () => {
       ]);
     });
 
-    it('drops a device with a blank product', async () => {
+    it('demotes a device with a blank product to host_software', async () => {
       const result = await run([entry('  ', 'the Gizmo PLC', 'ot_ics_device')]);
-      expect(result.technologies).toBeNull();
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
     });
 
     it('keeps a software entry when an unsupported device entry names the same product first', async () => {
@@ -474,12 +475,12 @@ describe('enrichReportCore', () => {
       expect(softwareFirst.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
     });
 
-    it('drops a device whose product is a bare category word', async () => {
+    it('demotes a device whose product is a bare category word to host_software', async () => {
       const result = await run([entry('PLC', 'the Gizmo PLC', 'ot_ics_device')]);
-      expect(result.technologies).toBeNull();
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
     });
 
-    it('drops a device whose product is made only of category words', async () => {
+    it('demotes a device whose product is made only of category words to host_software', async () => {
       const products = [
         'VPN gateway',
         'firewall appliance',
@@ -490,7 +491,7 @@ describe('enrichReportCore', () => {
         const result = await run([entry(product, `the ${product}`, 'network_appliance')], {
           text: `Attackers abused the ${product} in this campaign.`,
         });
-        expect(result.technologies).toBeNull();
+        expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
       }
     });
 
@@ -507,17 +508,61 @@ describe('enrichReportCore', () => {
       expect(result.technologies_version).toBeNull();
     });
 
-    it('drops a device whose product only matches inside another word of the quote', async () => {
+    it('demotes a device whose product only matches inside another word of the quote to host_software', async () => {
       const result = await run([entry('ASA', 'the casa gateway login', 'network_appliance')], {
         text: 'Operators reached the casa gateway login page.',
       });
-      expect(result.technologies).toBeNull();
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
     });
 
-    it('returns null, not an empty list, when every entry the model named was dropped', async () => {
-      const result = await run([entry('Gizmo PLC', 'never in the report', 'ot_ics_device')]);
-      expect(result.technologies).toBeNull();
-      expect(result.technologies_version).toBeNull();
+    it('never leaves a devices-only list when a mislabeled host product fails the check', async () => {
+      const result = await run(
+        [
+          entry('FortiGate', 'the FortiGate firewall', 'network_appliance'),
+          entry('FortiClient EMS', 'a paraphrase of the report', 'network_appliance'),
+        ],
+        { text: 'Attackers exploited the FortiGate firewall and FortiClient EMS.' }
+      );
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual([
+        'network_appliance',
+        'host_software',
+      ]);
+    });
+
+    it('demotes a device whose product is only the vendor name or the vendor plus a category word', async () => {
+      const cases = [
+        { vendor: 'Cisco', product: 'Cisco' },
+        { vendor: 'Fortinet', product: 'Fortinet firewall' },
+        { vendor: 'Siemens', product: 'Siemens PLC' },
+      ];
+      for (const { vendor, product } of cases) {
+        const result = await run(
+          [{ ...entry(product, `the ${product}`, 'network_appliance'), vendor }],
+          { text: `Attackers abused the ${product} in this campaign.` }
+        );
+        expect(result.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
+      }
+    });
+
+    it('keeps a device whose product has a model name after the vendor and a category word', async () => {
+      const result = await run(
+        [
+          {
+            ...entry('Cisco ASA firewall', 'the Cisco ASA firewall', 'network_appliance'),
+            vendor: 'Cisco',
+          },
+        ],
+        { text: 'Attackers abused the Cisco ASA firewall.' }
+      );
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['network_appliance']);
+    });
+
+    it('keeps a device whose vendor is blank and whose product names a model', async () => {
+      const result = await run(
+        [{ ...entry('Cisco router', 'the Cisco router', 'network_appliance'), vendor: '' }],
+        { text: 'Attackers abused the Cisco router.' }
+      );
+      expect(result.technologies?.map(({ kind }) => kind)).toEqual(['network_appliance']);
     });
 
     it('keeps the first twenty after filtering, never keeping a device ahead of a non-device', async () => {
