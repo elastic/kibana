@@ -940,7 +940,8 @@ describe('esqlHuntsExtractedIoc', () => {
 
   it.each([
     'FROM logs-* | WHERE dns.question.name == "evil-example.org"',
-    'FROM logs-* | WHERE url.full LIKE "*evil-example.org*"',
+    'FROM logs-* | WHERE url.full LIKE "evil-example.org"',
+    'FROM logs-* | WHERE url.full LIKE "*.evil-example.org"',
     'FROM logs-* | WHERE url.full == "https://cdn.evil-example.net/update/setup.exe"',
     'FROM logs-* | WHERE process.name == "schtasks.exe" AND user.email == "admin@evil-corp.example"',
   ])('accepts a filter on a whole indicator: %s', (query) => {
@@ -948,8 +949,8 @@ describe('esqlHuntsExtractedIoc', () => {
   });
 
   it.each([
-    'FROM logs-* | WHERE process.command_line LIKE "*curl https://cdn.evil-example.net/update/setup.exe*"',
-    'FROM logs-* | WHERE process.command_line LIKE "*nslookup evil-example.org*"',
+    'FROM logs-* | WHERE process.command_line LIKE "*curl https://cdn.evil-example.net/update/setup.exe"',
+    'FROM logs-* | WHERE process.command_line LIKE "*nslookup evil-example.org *"',
     'FROM logs-* | WHERE process.command_line == "ping -c 1 evil-example.org"',
   ])('accepts a whole indicator with fixed text around it: %s', (query) => {
     expect(esqlHuntsExtractedIoc(query, { iocValues })).toBe(true);
@@ -960,6 +961,53 @@ describe('esqlHuntsExtractedIoc', () => {
     'FROM logs-* | WHERE dns.question.name LIKE "*evil-example.organic*"',
   ])('does not find an indicator inside a longer word: %s', (query) => {
     expect(esqlHuntsExtractedIoc(query, { iocValues })).toBe(false);
+  });
+
+  it.each([
+    'FROM logs-* | WHERE url.full LIKE "*evil-example.org*"',
+    'FROM logs-* | WHERE url.full LIKE "evil-example.org*"',
+    'FROM logs-* | WHERE url.full LIKE "*evil-example.org"',
+    'FROM logs-* | WHERE url.full LIKE "evil-example.or?"',
+    'FROM logs-* | WHERE url.full LIKE "*curl evil-example.org*"',
+    'FROM logs-* | WHERE url.full LIKE "evil-example.org" OR url.full LIKE "*evil-example.org*"',
+    'FROM logs-* | WHERE url.full RLIKE ".*evil-example\\\\.org.*"',
+    'FROM logs-* | WHERE url.full RLIKE "evil-example\\\\.org.*"',
+    'FROM logs-* | WHERE url.full RLIKE ".*evil-example\\\\.org"',
+    'FROM logs-* | WHERE url.full RLIKE "^evil-example\\\\.org.*"',
+    'FROM logs-* | WHERE url.full RLIKE "evil-example\\\\.org|.*evil-example\\\\.org.*"',
+  ])('does not take a pattern that lets the indicator grow for the indicator: %s', (query) => {
+    expect(esqlHuntsExtractedIoc(query, { iocValues })).toBe(false);
+  });
+
+  it.each([
+    'FROM logs-* | WHERE url.full LIKE "evil-example.org"',
+    'FROM logs-* | WHERE url.full LIKE "*.evil-example.org"',
+    'FROM logs-* | WHERE url.full LIKE "*://evil-example.org/*"',
+    'FROM logs-* | WHERE url.full RLIKE "evil-example\\\\.org"',
+    'FROM logs-* | WHERE url.full RLIKE "^evil-example\\\\.org$"',
+    'FROM logs-* | WHERE url.full RLIKE ".*://evil-example\\\\.org/.*"',
+    'FROM logs-* | WHERE url.full RLIKE "evil-example\\\\.org|^evil-example\\\\.org$"',
+  ])('accepts a pattern that holds the indicator fenced in: %s', (query) => {
+    expect(esqlHuntsExtractedIoc(query, { iocValues })).toBe(true);
+  });
+
+  it('does not take a wildcard after an address for the address', () => {
+    const addresses = ['10.1.1.1'];
+    expect(
+      esqlHuntsExtractedIoc('FROM logs-* | WHERE source.ip LIKE "10.1.1.1*"', {
+        iocValues: addresses,
+      })
+    ).toBe(false);
+    expect(
+      esqlHuntsExtractedIoc('FROM logs-* | WHERE source.ip LIKE "*10.1.1.1"', {
+        iocValues: addresses,
+      })
+    ).toBe(false);
+    expect(
+      esqlHuntsExtractedIoc('FROM logs-* | WHERE source.ip LIKE "10.1.1.1"', {
+        iocValues: addresses,
+      })
+    ).toBe(true);
   });
 
   it.each([

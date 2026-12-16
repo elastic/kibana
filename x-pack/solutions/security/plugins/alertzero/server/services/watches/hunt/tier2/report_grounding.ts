@@ -421,6 +421,67 @@ const groundingRequirements = (operator: string, literal: string): string[][] =>
   return [[literal]];
 };
 
+const LIKE_WILDCARD_CHARACTER = /[*?]/;
+const REGEXP_LEADING_WILDCARD = /^\^?(?:\.[*+?])+/;
+const REGEXP_TRAILING_WILDCARD = /(?:\.[*+?])+\$?$/;
+
+/**
+ * Whether `text` holds `ioc` fenced in by literal characters that are not part of a word, or by
+ * its own start or end. A wildcard beside the indicator lets it grow (`1.2.3.4*` also matches
+ * `1.2.3.40`), so one there, or one the surrounding regex leaves open at an edge, is no fence.
+ */
+const holdsFencedIoc = (
+  text: string,
+  ioc: string,
+  open: { leading: boolean; trailing: boolean }
+): boolean => {
+  for (let at = text.indexOf(ioc); at !== -1; at = text.indexOf(ioc, at + 1)) {
+    const end = at + ioc.length;
+    const before = at === 0 ? undefined : text[at - 1];
+    const after = end === text.length ? undefined : text[end];
+    const fencedBefore =
+      before === undefined
+        ? !open.leading
+        : !WORD_CHARACTER.test(before) && !LIKE_WILDCARD_CHARACTER.test(before);
+    const fencedAfter =
+      after === undefined
+        ? !open.trailing
+        : !WORD_CHARACTER.test(after) && !LIKE_WILDCARD_CHARACTER.test(after);
+    if (fencedBefore && fencedAfter) return true;
+  }
+  return false;
+};
+
+/**
+ * Whether a `LIKE` / `RLIKE` literal hunts a whole indicator. Each regex alternative has to hold
+ * one fenced in, since any alternative alone returns rows. `RLIKE` reads its pattern against the
+ * whole value, so a core with no wildcard around it is an exact match.
+ */
+const patternHoldsWholeIoc = (
+  operator: string,
+  literal: string,
+  iocs: ReadonlySet<string>,
+  excluded: ReadonlySet<string>
+): boolean => {
+  const eligible = [...iocs].filter(
+    (ioc) => ioc.length >= MIN_GROUNDING_LENGTH && !excluded.has(ioc)
+  );
+  if (operator === 'like') {
+    return eligible.some((ioc) =>
+      holdsFencedIoc(literal, ioc, { leading: false, trailing: false })
+    );
+  }
+  return literal.split('|').every((alternative) => {
+    const [core] = requiredRegexpCore(alternative);
+    if (core === undefined) return false;
+    const open = {
+      leading: REGEXP_LEADING_WILDCARD.test(alternative),
+      trailing: REGEXP_TRAILING_WILDCARD.test(alternative),
+    };
+    return eligible.some((ioc) => holdsFencedIoc(core, ioc, open));
+  });
+};
+
 /**
  * A literal as Elasticsearch will receive it. A string literal carries both its source text and
  * its unescaped value, and only the second is what gets matched: the escapes an ES|QL string needs
@@ -707,6 +768,9 @@ export const assertEsqlGroundedInReport = (
     (operator: string, literal: string): boolean => {
       const standalone = !PATTERN_OPERATORS.has(operator);
       const qualifies = qualifiesIn(text, scrubbed);
+      if (wholeIocsOnly && PATTERN_OPERATORS.has(operator)) {
+        return patternHoldsWholeIoc(operator, normalize(literal), groundingIocs, excludedSet);
+      }
       // A phrase's words all have to match, in order, so the words beside a whole indicator only
       // narrow the rows. Read word by word, `curl <url>` would fail on `curl`.
       const requirements =
