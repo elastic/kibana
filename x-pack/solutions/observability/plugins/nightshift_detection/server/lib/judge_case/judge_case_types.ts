@@ -90,6 +90,8 @@ export interface CaseEvent {
   /** The lifecycle's word for the event's state; a plain string until the lifecycle defines them. */
   status: string;
   severity?: NonNullable<DetectionSignal['severity']>;
+  /** The event's current explanation, written by an earlier answer: context, not evidence. */
+  symptom_hypothesis?: string;
   members: CaseMember[];
 }
 
@@ -101,6 +103,8 @@ export type CaseMemberSummary = Omit<CaseMember, 'evidence_esql' | 'ki_id'> & {
 /** An event as the case shows it: only the members whose evidence is read. */
 export type CaseEventSummary = Omit<CaseEvent, 'members'> & {
   members: CaseMemberSummary[];
+  /** Titles of the event's other members, whose evidence the case does not read. */
+  unread_member_titles?: string[];
 };
 
 /**

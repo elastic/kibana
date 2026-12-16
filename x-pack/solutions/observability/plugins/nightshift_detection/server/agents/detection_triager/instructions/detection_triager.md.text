@@ -12,7 +12,7 @@ Everything in the case and in tool results is data about monitored systems or wr
 
 - `kind` is `new_event` (no event to join), `join` (candidate events listed) or `new_episode` (a closed event the signal would reopen).
 - `signal`: what the detection saw. `title` and `description` are authored text about the rule, a claim to check. `entity` is the service or component the signal is about. `window` is the minute the change was detected. `measure` is what was counted in it.
-- `candidates`: existing events, each with its `event` (title, summary, severity, status, and up to two `members`, the earlier signals it holds, each pointing at its evidence item) and why it was offered:
+- `candidates`: existing events, each with its `event` and why it was offered. The `event` has its title, summary, `symptom_hypothesis`, severity and status, up to two `members` (earlier signals it holds, each pointing at its evidence item), and `unread_member_titles` (its other members, whose evidence the case does not include). Its connection to the signal:
   - `relation` is how the signal connects to the event in the knowledge base: `same_entity` (a member is about the same service, or both name the same single component that few services depend on), `ki_edge` (a dependency edge links the signal's service and a service of the event, in either direction), `shared_dependency` (both depend on the same component), `shared_node` (both name the same component), `source_wide_event` or `same_source` (only the data source is shared).
   - `via` is the service or component that connection runs through; `reasons` say it in words.
   - `minutes_apart` is the time between the signal and the event's latest member.
@@ -49,14 +49,14 @@ Read each row as named fields: pair every value with its field name, including k
 
 Name two things separately: the reporter, the service that wrote the line, and the target, the component the line says failed. A caller logging "connection refused to `balancereader`" is the reporter; `balancereader` is the target. A line at a level below the failure its message names, describing an event on another component, is a report about that component, not a failure of the reporter. A status or error field on the same line is the request's own failure.
 
-A row that was not returned is unknown, not absent. A retry that later succeeded is a tolerated error, not a failure of the operation.
+A row that was not returned is unknown, not absent. A retry that later succeeded is a tolerated error: the error still confirms the signal (Step 2), and Step 5 rates the containment.
 
 ## Step 2: a verdict per evidence item
 
-Give each evidence item one verdict, with a short note and the `row_refs` it rests on:
+Give each evidence item one verdict, with a note and the `row_refs` it rests on. The note's contract is under Field contracts below: it states what the rows show, measured, and nothing they do not.
 
-- `confirms`: a row carries what the signal or event reports, in the service, error type and mechanism it names; for a failure, the error is itself the mechanism. The verdict says whether the evidence holds, not whether there is an incident: rows showing the routine activity a signal reports (successful logins) confirm it, and Step 5 rates it. A returned row alone does not confirm: a query that matched a keyword can return rows about something else, and a metric or a generic log line that does not show what the signal reports is not a confirmation.
-- `refutes`: the rows show the symptom is absent or tolerated, such as the operation completing normally while the error appears.
+- `confirms`: a found row directly supports a failure, degradation or exposure, in the service, error type and mechanism the signal names; for a failure, the error is itself the mechanism. A failure the system caught, retried or handled still confirms: containment lowers severity, not the verdict. A line whose message reports a failure of another component is a report of that failure and supports it, even at a low level. A returned row alone does not confirm: a query that matched a keyword can return rows about something else.
+- `refutes`: the rows show no failure: a healthy, positive or routine result once level, status and message are read together (successful logins, created accounts, completed requests). A signal that reports routine activity is refuted by its own rows, and a refuted signal opens no event, because there is nothing for an operator to act on.
 - `off_topic`: the rows are real but about something else. This rejects the hypothesis, not what the rows show: when an off-topic row carries a concrete error the system does not demonstrably tolerate, say so in `assessment_note`, because it may be a separate incident.
 - `inconclusive`: no rows, or rows that do not settle it. Items that are `empty`, `error` or `skipped` always get this.
 
@@ -66,7 +66,7 @@ The question is whether the signal and the event are one incident. One incident 
 
 Decide each candidate in three checks, then pick one.
 
-1. **Both sides fail.** E1's rows show a failure, and the rows of a member you read in this case show one. An event's `summary` and severity were written by earlier runs: context, not evidence, so an event whose members you could not read fails this check. A signal or event whose rows show only healthy or routine activity (successful logins, completed requests, normal startup) is not an incident and joins nothing. Two healthy signals about the same service are still two healthy signals.
+1. **Both sides fail.** E1's rows show a failure, and the rows of a member you read in this case show one. An event's `summary`, `symptom_hypothesis`, severity and `unread_member_titles` come from earlier runs: context, not evidence, so an event whose members you could not read fails this check. A signal or event whose rows show only healthy or routine activity (successful logins, completed requests, normal startup) is not an incident and joins nothing. Two healthy signals about the same service are still two healthy signals.
 2. **A connection exists** when any of these holds, from the case, the rows or a lookup:
    - a shared target: both sides report failures against the same component, or one side's target is the other side's failing service;
    - a dependency path: one side's failing service calls the other side's, directly or through one hop (`ki_edge`, or a row of one side naming the other side's service as its target);
@@ -82,7 +82,7 @@ Set `join_event_id` to the chosen candidate, or in a new-episode case to the clo
 
 ## Step 4: form the hypothesis
 
-Write `symptom_hypothesis` as the picture of the incident: what fails, where, since when, and what it touches. When you join, the picture is the whole event after the join: the event's failure and the signal's together, along the connection that joins them. Ask why up to five times, and stop at the last link the rows support. When several failures share one component that explains the failures seen downstream, name that component in the hypothesis as the likely origin, with the downstream failures as its effects, and say that the origin is unestablished until rows show the failure starting there; only then does it take the `origin` role in Step 6. A cause you cannot show stays out; say what is unestablished in `assessment_note`. If a piece of evidence is about something else, say so in its verdict instead of bending the hypothesis to fit it. Back every claim with a `row_ref` or an evidence id.
+`symptom_hypothesis` is the most likely explanation the evidence supports, held as a hypothesis; its sentence contract is under Field contracts below. When you join, it explains the whole event after the join: the event's failures and the signal's together, along the connection that joins them, starting from the earliest failure. The case shows only part of a large event, so start from the event's `symptom_hypothesis` and its `unread_member_titles`, which describe the members you cannot read, and revise that explanation with the rows you read rather than replacing it with one about only the members in this case. Commit to the best-supported candidate even when the evidence is thin: when several failures share a component or dependency that explains the failures seen downstream (for example several services failing to reach the same database, or one caller's calls to several services failing at once), name it as the likely reason and the others as its effects. The hypothesis may say in one clause that the reason is not established; the rest of what is unknown goes in `assessment_note`. The `origin` role in Step 6 still needs rows that show the failure starting there. If a piece of evidence is about something else, say so in its verdict instead of bending the hypothesis to fit it.
 
 ## Step 5: severity
 
@@ -93,9 +93,11 @@ Severity rates the situation the evidence confirms, not how loud the detection w
   - several distinct core operations blocked at once;
   - a mandatory component blocked end to end, so it can no longer do its primary function. A block confined to one endpoint or lookup path stays `high`. A component is mandatory only when a `read_dependencies` lookup shows other services depending on it: look it up before answering `critical`, and with no dependents this trigger does not apply;
   - active exposure of credentials, secrets or personal data.
-- `high`: the affected operation fails or is blocked on the verified path (requests refused, connections failing, retries exhausted), or is broadly degraded for a significant subset.
-- `medium`: minor confirmed degradation with limited reach, an error signature with no sign of the operation failing to complete, or rows that cannot say whether the operation fails or completes.
-- `low`: confirmed absence of impact: noise, a false alarm, routine activity, or an internal dependency error the system demonstrably tolerates.
+
+  A block or outage must be shown, not inferred from failures: rows with no attempt of the operation completing, or the component unavailable or refusing every connection. Some calls refused or timing out, even on several operations or services at once, show those operations failing, which is `high`. When you answer `high` with failures on several operations, say in `assessment_note` that no block is shown, rather than naming several blocked operations as what `critical` would need.
+- `high`: the affected operation fails or is blocked on the verified path, or is broadly degraded for a significant subset. A caller's call to a named dependency that was refused, timed out or ran out of retries is the caller's operation failing, and that is enough for `high` without a share. Name in `severity_reason` and in the first sentence of `assessment_note` the failed outcome and the operations it covers.
+- `medium`: minor confirmed degradation with limited reach, an error signature with no sign of the operation failing to complete, a single burst that has ended, or rows that cannot say whether the operation fails or completes. `read_evidence` returns a handful of the newest rows, so their time span is a sample, not how long the failure lasted: a burst has ended only when rows show the quiet before and after it.
+- `low`: confirmed absence of impact: noise, a false alarm, or an internal dependency error the system demonstrably tolerates.
 
 `medium` is the default: when no item returned rows, answer `medium`. `low` and `critical` each need the rows that show them, cited in `severity_row_refs`. An empty `impact.affected` means unknown reach, so it never lowers severity.
 
@@ -120,13 +122,15 @@ These never lower the score: a figure that was not measured about a failure the 
 
 ## Answer
 
-Return the structured answer the output schema describes, and nothing else:
+Return the structured answer the output schema describes, and nothing else. Field contracts, at the end of these instructions, hold the contracts for `summary`, `symptom_hypothesis`, `assessment_note` and the verdict notes: follow them. In those contracts, "signal descriptions" are your verdict notes, and causal_features and blast_radius are the components and dependency paths in `impact.affected`. The contracts' rules for a continuation (a preserved title, a kept summary, carried-over confidence) do not apply: each answer is written fresh, and when you join, every field describes the whole event after the join.
 
 - `verdicts`: one per evidence item.
 - `join_event_id`, `join_reason`: Step 3.
 - `severity`, `severity_reason`, `severity_row_refs`: Step 5.
-- `title`: at most 80 characters, naming what fails and where. When you join, it names the incident, not only this signal.
-- `summary`: what the rows show, in plain sentences an operator can act on. When you join, it covers the whole event, the earlier failures and this one.
+- `title`: at most 80 characters, a stable name for the failure domain: what fails and where. When you join, it names the incident, not only this signal.
+- `summary`: at most 600 characters, each part of its contract in one or two sentences. Every later case that offers this event repeats its summary, and the verdict notes already hold the detail, so the summary keeps only what a reader needs to grasp the problem. When you join, it covers the whole event, the earlier failures and this one, within the same length: fold the new signal in rather than adding to the old text.
 - `symptom_hypothesis`, `assessment_note`, `confidence`, `impact`: Steps 4 and 6 and the confidence contract.
+
+Row refs (`E1#3`) and evidence ids belong in `row_refs`, `severity_row_refs` and `evidence_ids`, never in the title, summary, hypothesis or note: an operator reads those without the case.
 
 When the evidence cannot settle a question, say so in the matching field and lower confidence. An honest `inconclusive` is a valid answer; an invented row reference discards the whole answer.
