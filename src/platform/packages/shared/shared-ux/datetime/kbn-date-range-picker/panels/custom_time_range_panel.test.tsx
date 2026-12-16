@@ -344,7 +344,7 @@ describe('CustomTimeRangePanel', () => {
     });
 
     it('explains an end after maxDate', () => {
-      renderCustomTimeRangePanel({ defaultValue: '-15m to now+1d', maxDate: 'now' });
+      renderCustomTimeRangePanel({ defaultValue: '-15m to now+1d', maxDate: 'now+1h' });
       openCustomPanel();
 
       expect(
@@ -357,7 +357,7 @@ describe('CustomTimeRangePanel', () => {
       renderCustomTimeRangePanel({
         defaultValue: '-15d to now+1d',
         minDate: 'now-7d',
-        maxDate: 'now',
+        maxDate: 'now+1h',
       });
       openCustomPanel();
 

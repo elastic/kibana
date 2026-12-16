@@ -140,7 +140,10 @@ describe('TimeWindowButtons', () => {
     });
 
     it('disables the steps that would end after maxDate', () => {
-      renderPicker({ defaultValue: '-15m to now', maxDate: 'now' });
+      renderPicker({
+        defaultValue: '2025-01-01T00:00:00.000Z to 2025-01-02T00:00:00.000Z',
+        maxDate: '2025-01-02T01:00:00.000Z',
+      });
 
       expect(screen.getByTestId('dateRangePickerNextButton')).toBeDisabled();
       expect(screen.getByTestId('dateRangePickerZoomOutButton')).toBeDisabled();

@@ -763,7 +763,7 @@ describe('minDate and maxDate', () => {
   it.each([
     ['last 3 days', { minDate: 'now-3d' }, undefined],
     ['last 7 days', { minDate: 'now-3d' }, 'beforeMinDate'],
-    ['next 3 days', { maxDate: 'now' }, 'afterMaxDate'],
+    ['next 3 days', { maxDate: 'now+1d' }, 'afterMaxDate'],
     ['Jun 1, 2026 to Jun 2, 2026', { minDate: JUNE_1 }, undefined],
     ['May 31, 2026 to Jun 2, 2026', { minDate: JUNE_1 }, 'beforeMinDate'],
     ['-1d to -2d', { minDate: 'now-3d' }, 'startAfterEnd'],
