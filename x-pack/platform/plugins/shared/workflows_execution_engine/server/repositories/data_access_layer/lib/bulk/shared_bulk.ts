@@ -269,9 +269,9 @@ const LEGACY_TEXT_ERROR_REASON_RE = /failed to parse field \[error\] of type \[(
 const isLegacyTextErrorMappingFailure = (error: estypes.ErrorCause | undefined): boolean =>
   Boolean(
     error?.type &&
-      LEGACY_TEXT_ERROR_MAPPING_TYPES.has(error.type) &&
-      error.reason &&
-      LEGACY_TEXT_ERROR_REASON_RE.test(error.reason)
+    LEGACY_TEXT_ERROR_MAPPING_TYPES.has(error.type) &&
+    error.reason &&
+    LEGACY_TEXT_ERROR_REASON_RE.test(error.reason)
   );
 
 const hasObjectError = (document: Record<string, unknown>): boolean =>

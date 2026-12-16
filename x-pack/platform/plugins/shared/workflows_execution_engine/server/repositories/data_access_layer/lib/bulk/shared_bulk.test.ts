@@ -516,7 +516,15 @@ describe('sharedBulk', () => {
         .mockResolvedValueOnce({
           errors: false,
           items: [
-            { update: { _id: 'exec-1', _index: INDEX, result: 'updated', _seq_no: 2, _primary_term: 1 } },
+            {
+              update: {
+                _id: 'exec-1',
+                _index: INDEX,
+                result: 'updated',
+                _seq_no: 2,
+                _primary_term: 1,
+              },
+            },
           ],
         } as never);
 
@@ -596,7 +604,8 @@ describe('sharedBulk', () => {
       const { esClient, logger } = createSetup();
       const otherParseError = {
         type: 'document_parsing_exception',
-        reason: "[1:20] failed to parse field [startedAt] of type [date] in document with id 'exec-1'",
+        reason:
+          "[1:20] failed to parse field [startedAt] of type [date] in document with id 'exec-1'",
       };
 
       esClient.bulk.mockResolvedValueOnce({
@@ -668,7 +677,13 @@ describe('sharedBulk', () => {
       const result = await sharedBulk<{ id: string; error?: unknown }>({
         esClient,
         request: {
-          items: [{ operation: 'update', document: { id: 'exec-1', error: 'already string' }, index: INDEX }],
+          items: [
+            {
+              operation: 'update',
+              document: { id: 'exec-1', error: 'already string' },
+              index: INDEX,
+            },
+          ],
         },
         logger,
         fallbackIndexes: [INDEX],
@@ -699,7 +714,9 @@ describe('sharedBulk', () => {
       const result = await sharedBulk<{ id: string; error?: unknown }>({
         esClient,
         request: {
-          items: [{ operation: 'update', document: { id: 'exec-kw', error: errInstance }, index: INDEX }],
+          items: [
+            { operation: 'update', document: { id: 'exec-kw', error: errInstance }, index: INDEX },
+          ],
         },
         logger,
         fallbackIndexes: [INDEX],
@@ -780,7 +797,17 @@ describe('sharedBulk', () => {
         } as never)
         .mockResolvedValueOnce({
           errors: false,
-          items: [{ update: { _id: 'exec-occ', _index: INDEX, result: 'updated', _seq_no: 3, _primary_term: 1 } }],
+          items: [
+            {
+              update: {
+                _id: 'exec-occ',
+                _index: INDEX,
+                result: 'updated',
+                _seq_no: 3,
+                _primary_term: 1,
+              },
+            },
+          ],
         } as never);
 
       const result = await sharedBulk<{ id: string; status: string; error?: unknown }>({

@@ -14,10 +14,7 @@ import type { DocumentVersionManager } from './document_version_manager';
 
 import type { SharedBulkItem } from '../../lib/bulk/shared_bulk';
 import { sharedBulk } from '../../lib/bulk/shared_bulk';
-import {
-  normalizeStringError,
-  normalizeStringErrorInHits,
-} from '../../lib/normalize_string_error';
+import { normalizeStringError, normalizeStringErrorInHits } from '../../lib/normalize_string_error';
 import { attachExecutionIoIdsToHits, withExecutionIoIds } from '../../lib/with_execution_io_ids';
 import type {
   BulkItemResponse,
