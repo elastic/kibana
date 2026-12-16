@@ -25,10 +25,12 @@ const upgradeLatestPackages = async ({
   soClient,
   esClient,
   logger,
+  signal,
 }: {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
   logger: Logger;
+  signal: AbortSignal;
 }): Promise<PreconfigurationError[]> => {
   if (airGappedUtils().shouldSkipRegistryRequests) {
     // Without a registry, `latest` resolves to the bundled packages, which only change on restart
@@ -43,6 +45,9 @@ const upgradeLatestPackages = async ({
     logger.debug('No packages track the latest version');
     return [];
   }
+
+  // Installs can't be cancelled once started, so check right before starting them
+  throwIfAborted(signal);
 
   const { fulfilledPackages, rejectedPackages } = await ensurePreconfiguredPackages(
     soClient,
@@ -80,7 +85,7 @@ export async function runUpgradeLatestPackages({
   // Take the setup lock so this never runs alongside Fleet setup on another Kibana instance
   const rejectedPackages = await runWithSetupLock(async () => {
     throwIfAborted(signal);
-    const rejected = await upgradeLatestPackages({ soClient, esClient, logger });
+    const rejected = await upgradeLatestPackages({ soClient, esClient, logger, signal });
 
     // Also retries policy upgrades that were deferred or failed, which page loads used to retry
     throwIfAborted(signal);

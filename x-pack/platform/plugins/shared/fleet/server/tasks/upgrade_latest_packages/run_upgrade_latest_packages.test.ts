@@ -172,6 +172,19 @@ describe('runUpgradeLatestPackages', () => {
     expect(mockedSetupUpgradeManagedPackagePolicies).toHaveBeenCalledWith(soClient);
   });
 
+  it('should not start installing packages when the task is aborted during the package lookup', async () => {
+    const abortController = new AbortController();
+    mockedGetPackages.mockImplementation(async () => {
+      abortController.abort();
+      return [{ name: 'endpoint', version: 'latest' }];
+    });
+
+    await expect(run(abortController.signal)).rejects.toThrow('Task was aborted');
+
+    expect(mockedEnsurePreconfiguredPackages).not.toHaveBeenCalled();
+    expect(mockedSetupUpgradeManagedPackagePolicies).not.toHaveBeenCalled();
+  });
+
   it('should stop when the task is aborted', async () => {
     const abortController = new AbortController();
     abortController.abort();
