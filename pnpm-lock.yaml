@@ -4286,9 +4286,9 @@ importers:
       '@kbn/workflows-management-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/workflows_management
-      '@kbn/workflows-pages-plugin':
+      '@kbn/workflows-forms-plugin':
         specifier: workspace:*
-        version: link:x-pack/platform/plugins/shared/workflows_pages
+        version: link:x-pack/platform/plugins/shared/workflows_forms
       '@kbn/workflows-topics':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-workflows-topics
@@ -9790,7 +9790,7 @@ importers:
 
   x-pack/platform/plugins/shared/workflows_management: {}
 
-  x-pack/platform/plugins/shared/workflows_pages: {}
+  x-pack/platform/plugins/shared/workflows_forms: {}
 
   x-pack/platform/test: {}
 
