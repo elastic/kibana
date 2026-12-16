@@ -42,11 +42,10 @@ jobs:
         with:
           github_token: ${{secrets.KIBANAMACHINE_TOKEN}}
 
-  # Separate job: keeps the OIDC token away from KIBANAMACHINE_TOKEN.
   resolve-backport-conflicts:
     name: 'Resolve backport conflicts (${{ matrix.branch }})'
     needs: on-merge
-    # on-merge fails when a backport conflicts
+    # on-merge fails when a backport conflicts, so run unless cancelled
     if: |
       !cancelled() &&
         contains(github.event.pull_request.labels.*.name, 'backport:resolve-conflicts') &&

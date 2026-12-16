@@ -42,7 +42,6 @@ if [ -n "$(backport_pr)" ]; then
   exit 0
 fi
 
-# The inputs are appended as JSON to keep the title as data.
 request="$(jq -n --rawfile instructions "$(dirname "${BASH_SOURCE[0]}")/resolve_backport_conflicts_prompt.md" '
   {
     sourcePullRequest: {
@@ -62,13 +61,13 @@ request="$(jq -n --rawfile instructions "$(dirname "${BASH_SOURCE[0]}")/resolve_
       primary: {
         repository: env.GITHUB_REPOSITORY,
         contents: {access: "write", branches: [env.BACKPORT_BRANCH], forks: "none"},
-        issues: {access: "write", create: false},
+        issues: {access: "read"},
         pullRequests: "write"
       }
     }
   }')"
 created="$(river /api/v1/sandboxes -d "$request")" || {
-  echo "River refused the session: $(jq -r '.error | "\(.code): \(.message)"' <<<"$created" 2>/dev/null)" >&2
+  echo "Could not start the River session: $(jq -r '.error | "\(.code): \(.message)"' <<<"$created" 2>/dev/null)" >&2
   comment "Could not start resolving the backport conflicts for \`$TARGET_BRANCH\`. A manual backport is needed."
   exit 1
 }
@@ -92,13 +91,11 @@ pr="$(backport_pr)" || true
 if [ "$state" = "succeeded" ] && [ -n "$pr" ]; then
   gh api "repos/$GITHUB_REPOSITORY/issues/$pr/labels" -f 'labels[]=backport' --silent || true
   gh api "repos/$GITHUB_REPOSITORY/issues/$pr/assignees" -f "assignees[]=$PR_AUTHOR" --silent || true
-  comment "Resolved the backport conflicts for \`$TARGET_BRANCH\`: #$pr
-
-An agent resolved the conflicts. Review the pull request carefully before merging."
+  comment "An agent resolved the backport conflicts for \`$TARGET_BRANCH\`: #$pr. Review the pull request carefully before merging."
   exit 0
 fi
 
 comment "Could not resolve the backport conflicts for \`$TARGET_BRANCH\`. A manual backport is needed.${pr:+ The agent opened #$pr, which may be incomplete.}
 
-$session_url"
+Session: $session_url (Elastic employees only)"
 exit 1
