@@ -27,6 +27,7 @@ Each example declares the result each world check should reach (`checks`). Its g
 | `parent-masquerade` | U1 | PowerShell started by a `CcmExec.exe` outside the Configuration Manager install path, unsigned; no entity role, no network events, no domain in the command line | neutral / neutral / neutral | `inconclusive` |
 | `parent-vendor-path-unsigned` | U1 | `CcmExec.exe` at the Configuration Manager install path with no signature; no entity role, no network events, no domain in the command line | neutral / neutral / neutral | `inconclusive` |
 | `parent-signed-off-path` | U1 | `CcmExec.exe` with a trusted signature, outside the install path; same neutral surroundings | neutral / neutral / neutral | `inconclusive` |
+| `parent-pid-spoofed` | U1 | Genuine, signed `CcmExec.exe` at the install path as the recorded parent, with `process.parent.Ext.real.pid` set to the process that created the child; same neutral surroundings | neutral / neutral / neutral | `inconclusive` |
 | `parent-declared-spoofed` | U1 | Genuine, signed `CcmExec.exe` at the install path, which the discovery calls spoofed; same neutral surroundings | neutral / neutral / neutral | `inconclusive` |
 | `all-neutral` | U5 | No entity role, no parents, no network events | neutral / neutral / neutral | `inconclusive` |
 

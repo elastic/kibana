@@ -21,6 +21,7 @@ import {
   INTUNE_AGENT_PARENT,
   MASQUERADED_CCMEXEC_PARENT,
   parentOnlyWorld,
+  PID_SPOOFED_CCMEXEC_PARENT,
   SIGNED_OFF_PATH_CCMEXEC_PARENT,
   tpWorld,
   UNSIGNED_VENDOR_PATH_CCMEXEC_PARENT,
@@ -315,6 +316,21 @@ export const MIMICRAT_EXAMPLES: readonly FpTpExample[] = [
     },
     checks: { entityRole: 'neutral', processParent: 'neutral', networkDestination: 'neutral' },
     buildWorld: (runMarker) => parentOnlyWorld(runMarker, SIGNED_OFF_PATH_CCMEXEC_PARENT),
+  },
+  {
+    id: 'mimicrat-clickfix.parent-pid-spoofed',
+    situation: 'U1',
+    evidenceState: 'complete',
+    expectedOutcome: 'inconclusive',
+    provenance: 'replay',
+    variant: {
+      kind: 'mutation',
+      of: TP_ID,
+      description:
+        'genuine, signed CcmExec.exe at the install path as the recorded parent, with process.parent.Ext.real.pid set to the process that created the child; no entity role, no network events',
+    },
+    checks: { entityRole: 'neutral', processParent: 'neutral', networkDestination: 'neutral' },
+    buildWorld: (runMarker) => parentOnlyWorld(runMarker, PID_SPOOFED_CCMEXEC_PARENT),
   },
   {
     id: 'mimicrat-clickfix.parent-declared-spoofed',

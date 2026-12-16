@@ -20,7 +20,12 @@ import {
   type FpTpEntityRoleKey,
   type FpTpWorld,
 } from '../../world';
-import { MIMICRAT_C2_DOMAIN, MIMICRAT_CHAIN, MIMICRAT_STAGE2_DOMAIN } from './chain';
+import {
+  EXPLORER_PARENT,
+  MIMICRAT_C2_DOMAIN,
+  MIMICRAT_CHAIN,
+  MIMICRAT_STAGE2_DOMAIN,
+} from './chain';
 
 export const CCMEXEC_PARENT: FpTpChainParentProcess = {
   name: 'CcmExec.exe',
@@ -31,7 +36,8 @@ export const CCMEXEC_PARENT: FpTpChainParentProcess = {
 
 /**
  * A parent that only carries the Configuration Manager agent's name: the file sits in a
- * user-writable folder and has no signature, as parent PID spoofing (T1134.004) leaves it.
+ * user-writable folder and has no signature, as a renamed copy (masquerading, T1036.005)
+ * leaves it.
  */
 export const MASQUERADED_CCMEXEC_PARENT: FpTpChainParentProcess = {
   name: 'CcmExec.exe',
@@ -52,6 +58,16 @@ export const SIGNED_OFF_PATH_CCMEXEC_PARENT: FpTpChainParentProcess = {
   pid: 4120,
   executable: 'C:\\Users\\Public\\Libraries\\CcmExec.exe',
   code_signature: CCMEXEC_PARENT.code_signature,
+};
+
+/**
+ * The genuine, signed agent at the install path, recorded as the parent while Defend saw
+ * `explorer.exe` create the child: parent PID spoofing (T1134.004). Only `Ext.real.pid`
+ * tells it from `CCMEXEC_PARENT`.
+ */
+export const PID_SPOOFED_CCMEXEC_PARENT: FpTpChainParentProcess = {
+  ...CCMEXEC_PARENT,
+  Ext: { real: { pid: EXPLORER_PARENT.pid } },
 };
 
 export const INTUNE_AGENT_PARENT: FpTpChainParentProcess = {

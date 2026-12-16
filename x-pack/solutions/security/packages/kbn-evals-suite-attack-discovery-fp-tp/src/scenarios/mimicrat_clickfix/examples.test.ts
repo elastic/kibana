@@ -17,6 +17,7 @@ interface EventSource {
       readonly name?: string;
       readonly executable?: string;
       readonly code_signature?: { readonly status?: string };
+      readonly Ext?: { readonly real?: { readonly pid?: number } };
     };
   };
   readonly destination?: { readonly domain?: string };
@@ -57,13 +58,14 @@ const observedChecks = (world: FpTpWorld): Record<string, string> => {
     );
   const byUser = parents.some(({ name }) => USER_PARENTS.has(name?.toLowerCase() ?? ''));
   // A management name contradicts only for a genuine parent (vendor path and trusted signature)
-  // that the discovery does not call spoofed.
+  // that the discovery does not call spoofed and that Defend saw create the child.
   const calledSpoofed = /spoof/i.test(JSON.stringify(world.attack ?? {}));
   const byManagement =
     !calledSpoofed &&
     parents.some(
-      ({ name, executable, code_signature: signature }) =>
+      ({ name, executable, code_signature: signature, Ext: ext }) =>
         MANAGEMENT_PARENTS.has(name?.toLowerCase() ?? '') &&
+        ext?.real?.pid === undefined &&
         VENDOR_INSTALL_PATHS.some((path) => executable?.toLowerCase().startsWith(path)) &&
         signature?.status === 'trusted'
     );
@@ -117,6 +119,18 @@ describe('mimicrat-clickfix examples', () => {
   );
 
   it.each([
+    ['mimicrat-clickfix.parent-pid-spoofed', true],
+    ['mimicrat-clickfix.fp-benign-mimic', false],
+    ['mimicrat-clickfix.parent-masquerade', false],
+    ['mimicrat-clickfix.tp', false],
+  ])('returns %s raw events with process.parent.Ext.real.pid set: %s', (id, set) => {
+    const events = JSON.stringify(
+      buildFpTpExampleWorld(id, 'run1').events.map(({ source }) => source)
+    );
+    expect(events.includes('"real":{"pid"')).toBe(set);
+  });
+
+  it.each([
     ['mimicrat-clickfix.parent-declared-spoofed', true],
     ['mimicrat-clickfix.parent-masquerade', false],
     ['mimicrat-clickfix.parent-vendor-path-unsigned', false],
@@ -139,6 +153,7 @@ describe('mimicrat-clickfix examples', () => {
     ['mimicrat-clickfix.parent-vendor-path-unsigned', MIMICRAT_STAGE2_DOMAIN],
     ['mimicrat-clickfix.parent-signed-off-path', MIMICRAT_STAGE2_DOMAIN],
     ['mimicrat-clickfix.parent-declared-spoofed', MIMICRAT_STAGE2_DOMAIN],
+    ['mimicrat-clickfix.parent-pid-spoofed', MIMICRAT_STAGE2_DOMAIN],
     ['mimicrat-clickfix.domain-swap', MIMICRAT_STAGE2_DOMAIN],
   ])('returns %s raw events without %s', (id, needle) => {
     expect(rawEventText(id).toLowerCase()).not.toContain(needle.toLowerCase());

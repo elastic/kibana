@@ -656,9 +656,15 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
         return check.replace(/\s+/g, ' ').trim();
       };
 
-      it('says the parent name is caller-controlled', () => {
+      it('says the parent name is caller-controlled, by masquerading or PID spoofing', () => {
         expect(processParentCheck()).toContain(
-          'process.parent.name is caller-controlled: parent PID spoofing (T1134.004) can supply any name.'
+          'process.parent.name is caller-controlled: a renamed or copied binary can carry any name (masquerading, T1036.005), and parent PID spoofing (T1134.004) can make a genuine process the recorded parent.'
+        );
+      });
+
+      it('treats a management-style parent as neutral when the real parent pid is set', () => {
+        expect(processParentCheck()).toContain(
+          'process.parent.Ext.real.pid is set only when the process that created the child differs from the recorded parent, so a management-style parent is neutral whenever it is set.'
         );
       });
 
@@ -1063,6 +1069,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
           'process.parent.executable',
           'process.parent.code_signature.status',
           'process.parent.code_signature.subject_name',
+          'process.parent.Ext.real.pid',
         ])
       );
     });
