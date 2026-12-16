@@ -10,7 +10,7 @@ import { isLensDSLConfig, type LensConfigBuilder } from '@kbn/lens-embeddable-ut
 import { getMeta, type AsCodeMeta } from '@kbn/as-code-shared-schemas';
 import { toAsCodeTags, toStoredTags } from '@kbn/as-code-shared-transforms';
 
-import type { LensSavedObject, LensUpdateIn } from '../../../content_management/zod';
+import type { LensSavedObject, LensUpdateIn } from '../../../content_management/zod/latest';
 import type { LensCreateRequestBody, LensResponseItem, LensUpdateRequestBody } from './types';
 
 /**

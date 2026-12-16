@@ -13,8 +13,8 @@ import {
   updateVisualizationState,
   enableAutoApply,
   disableAutoApply,
-  selectAutoApplyEnabled,
 } from '../../../state_management';
+import { selectAutoApplyEnabled } from '../../../state_management/selectors';
 import { setChangesApplied } from '../../../state_management/lens_slice';
 import { act, screen } from '@testing-library/react';
 import { faker } from '@faker-js/faker';

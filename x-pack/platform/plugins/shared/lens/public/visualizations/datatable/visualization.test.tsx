@@ -40,13 +40,14 @@ import type {
 import { CUSTOM_PALETTE, DEFAULT_COLOR_MAPPING_CONFIG } from '@kbn/coloring';
 import type { Datatable } from '@kbn/expressions-plugin/common';
 import { DATATABLE_COLOR_MISMATCH } from '../../user_messages_ids';
-import type { DatatableColumnFn, DatatableExpressionFunction } from '../../../common/expressions';
-import { getPaletteDisplayColors } from '../../shared_components/coloring';
+import type { DatatableColumnFn } from '../../../common/expressions/impl/datatable/datatable_column';
+import type { DatatableExpressionFunction } from '../../../common/expressions/defs/datatable/types';
+import { getPaletteDisplayColors } from '../../shared_components/coloring/utils';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 
-jest.mock('../../shared_components/coloring', () => {
+jest.mock('../../shared_components/coloring/utils', () => {
   return {
-    ...jest.requireActual('../../shared_components/coloring'),
+    ...jest.requireActual('../../shared_components/coloring/utils'),
     getPaletteDisplayColors: jest.fn().mockReturnValue([]),
   };
 });

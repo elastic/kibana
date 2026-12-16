@@ -17,13 +17,12 @@ import {
   updateVisualizationState,
   removeOrClearLayer,
   addLayer,
-  selectApplyChangesCounter,
-  selectChangesApplied,
   removeDimension,
   setLayerDefaultDimension,
   setDimensionAndUpdateDatasource,
   onDropToDimension,
 } from '.';
+import { selectApplyChangesCounter, selectChangesApplied } from './selectors';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import {
   makeLensStore,

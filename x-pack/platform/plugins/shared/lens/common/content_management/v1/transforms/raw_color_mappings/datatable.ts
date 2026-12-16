@@ -7,12 +7,9 @@
 
 import type { ColumnState, GeneralDatasourceStates } from '@kbn/lens-common';
 import type { DatatableVisualizationState } from '../../../../../public';
-import {
-  convertToRawColorMappings,
-  getColumnMetaFn,
-  isDeprecatedColorMapping,
-  type DeprecatedColorMappingConfig,
-} from './common';
+import { convertToRawColorMappings, isDeprecatedColorMapping } from './common/converter';
+import { getColumnMetaFn } from './common/utils';
+import type { DeprecatedColorMappingConfig } from './common/types';
 
 /** @deprecated */
 interface DeprecatedColorMappingColumn extends Omit<ColumnState, 'colorMapping'> {

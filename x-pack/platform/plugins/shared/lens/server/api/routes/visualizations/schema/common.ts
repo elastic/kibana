@@ -24,7 +24,7 @@ import {
 import type { LensApiConfigNoESQL } from '@kbn/lens-embeddable-utils';
 import { asCodeMetaSchema, getAsCodeTagsSchema } from '@kbn/as-code-shared-schemas';
 
-import { lensCommonSavedObjectSchemaV3 } from '../../../../content_management/zod';
+import { lensCommonSavedObjectSchemaV3 } from '../../../../content_management/zod/latest';
 
 /**
  * Shared properties to extend base configs for saved library items.

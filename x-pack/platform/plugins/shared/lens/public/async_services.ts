@@ -42,10 +42,24 @@ export * from './lens_suggestions_api';
 
 export * from './datasources/text_based';
 export * from './datasources/form_based';
-export * from './lens_ui_telemetry';
-export * from './lens_ui_errors';
-export * from './editor_frame_service/editor_frame';
-export * from './editor_frame_service';
+export type { PersistedIndexPatternLayer, FormulaPublicApi } from '@kbn/lens-common';
+export {
+  setUsageCollectionStart,
+  getUsageCollectionStart,
+  trackUiCounterEvents,
+  trackSaveUiCounterEvents,
+  trackCreateUiCounterEvents,
+  getExecutionContextEvents,
+} from './lens_ui_telemetry/track_counter_events';
+export type { LensTelemetrySource } from './lens_ui_telemetry/track_counter_events';
+export { ErrorBoundary } from './lens_ui_errors/error_boundary';
+export {
+  initMemoizedErrorNotification,
+  showMemoizedErrorNotification,
+} from './lens_ui_errors/memoized_error_notification';
+export * from './editor_frame_service/editor_frame/editor_frame';
+export * from './editor_frame_service/editor_frame/state_helpers';
+export * from './editor_frame_service/service';
 export * from './app_plugin/mounter';
 export * from './lens_attribute_service';
 export * from './app_plugin/save_modal_container';

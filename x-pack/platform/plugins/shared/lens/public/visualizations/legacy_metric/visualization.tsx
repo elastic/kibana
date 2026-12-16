@@ -38,7 +38,7 @@ import { DEFAULT_TITLE_POSITION } from './metric_config_panel/title_position_opt
 import { DEFAULT_TITLE_SIZE } from './metric_config_panel/size_options';
 import { DEFAULT_TEXT_ALIGNMENT } from './metric_config_panel/align_options';
 import { FlyoutToolbar } from '../../shared_components/flyout_toolbar';
-import { LegacyMetricTitlesAndTextSettings } from './metric_config_panel';
+import { LegacyMetricTitlesAndTextSettings } from './metric_config_panel/titles_and_text_settings';
 
 interface MetricConfig extends Omit<LegacyMetricState, 'palette' | 'colorMode'> {
   title: string;

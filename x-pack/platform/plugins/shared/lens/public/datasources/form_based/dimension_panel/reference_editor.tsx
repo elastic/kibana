@@ -28,13 +28,14 @@ import type { KqlPluginStart } from '@kbn/kql/public';
 import type { OperationSupportMatrix } from './operation_support';
 import { getSingleValue } from '../pure_utils';
 import type { OperationType } from '../form_based';
-import type { RequiredReference, GenericOperationDefinition } from '../operations';
-import { getOperationDisplay, isOperationAllowedAsReference } from '../operations';
+import type { RequiredReference, GenericOperationDefinition } from '../operations/definitions';
+import { getOperationDisplay } from '../operations/operations';
+import { isOperationAllowedAsReference } from '../operations/layer_helpers';
 import type { FieldChoiceWithOperationType } from './field_select';
 import { FieldSelect } from './field_select';
 import { hasField } from '../pure_utils';
 import type { FormBasedDimensionEditorProps } from './dimension_panel';
-import { FormRow } from '../operations/definitions/shared_components';
+import { FormRow } from '../operations/definitions/shared_components/form_row';
 import { operationsButtonStyles } from './shared_styles';
 
 const operationDisplay = getOperationDisplay();

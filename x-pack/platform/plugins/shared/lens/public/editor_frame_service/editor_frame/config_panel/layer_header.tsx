@@ -12,7 +12,7 @@ import type {
   VisualizationLayerWidgetProps,
   VisualizationMap,
 } from '@kbn/lens-common';
-import { StaticHeader } from '../../../shared_components';
+import { StaticHeader } from '../../../shared_components/static_header';
 import { ChartSwitchPopover } from './chart_switch/chart_switch_popover';
 import { useEditorFrameService } from '../../editor_frame_service_context';
 

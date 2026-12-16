@@ -13,7 +13,7 @@ import { toMountPoint } from '@kbn/react-kibana-mount';
 import { createAction, IncompatibleActionError } from '@kbn/ui-actions-plugin/public';
 import { isLensApi } from '../../react_embeddable/type_guards';
 import type { LensPublicStart } from '../../plugin';
-import type { LensTelemetrySource } from '../../lens_ui_telemetry';
+import type { LensTelemetrySource } from '../../lens_ui_telemetry/track_counter_events';
 import { ACTION_SAVE_TO_DASHBOARD } from './constants';
 import { getChartInput, getContextEmbeddable } from './helpers';
 import type { PanelActionOptions } from './types';

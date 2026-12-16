@@ -10,12 +10,12 @@ import type {
   GeneralDatasourceStates,
   DatatableVisualizationState,
 } from '@kbn/lens-common';
-import type { DeprecatedColorMappingConfig } from '../../../../runtime_state/converters/raw_color_mappings';
+import type { DeprecatedColorMappingConfig } from '../../../../runtime_state/converters/raw_color_mappings/types';
 import {
   convertToRawColorMappings,
-  getColumnMetaFn,
   isDeprecatedColorMapping,
-} from '../../../../runtime_state/converters/raw_color_mappings';
+} from '../../../../runtime_state/converters/raw_color_mappings/converter';
+import { getColumnMetaFn } from '../../../../runtime_state/converters/raw_color_mappings/utils';
 
 /** @deprecated */
 interface DeprecatedColorMappingColumn extends Omit<ColumnState, 'colorMapping'> {

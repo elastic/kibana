@@ -17,7 +17,7 @@ import type {
   LensRuntimeState,
 } from '@kbn/lens-common';
 import type { LensPluginStartDependencies } from '../../../plugin';
-import { generateId } from '../../../id_generator';
+import { generateId } from '../../../id_generator/id_generator';
 import { setupPanelManagement } from '../../../react_embeddable/inline_editing/panel_management';
 import { prepareInlineEditPanel } from '../../../react_embeddable/inline_editing/setup_inline_editing';
 import type { LensChartLoadEvent } from './types';

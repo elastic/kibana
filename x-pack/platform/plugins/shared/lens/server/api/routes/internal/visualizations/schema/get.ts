@@ -7,7 +7,7 @@
 
 import { z } from '@kbn/zod';
 
-import { lensCMGetResultSchema } from '../../../../../content_management/zod';
+import { lensCMGetResultSchema } from '../../../../../content_management/zod/latest';
 import { lensItemMetaSchema, lensResponseItemSchema } from './common';
 
 export const lensGetRequestParamsSchema = z

@@ -22,11 +22,13 @@ import {
   useLensSelector,
   setState,
   applyChanges,
+} from '../../state_management';
+import {
   selectExecutionContext,
   selectActiveDatasourceId,
   selectDatasourceStates,
   selectVisualizationState,
-} from '../../state_management';
+} from '../../state_management/selectors';
 import { initializeSources } from './state_helpers';
 import type { IndexPatternServiceAPI } from '../../data_views_service/service';
 import { changeIndexPattern } from '../../state_management/lens_slice';

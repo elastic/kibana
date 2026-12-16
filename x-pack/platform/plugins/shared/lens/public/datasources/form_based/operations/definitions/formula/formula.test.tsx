@@ -7,7 +7,8 @@
 
 import { tinymathFunctions } from '@kbn/lens-formula-docs';
 import { createMockedIndexPattern } from '../../../mocks';
-import { formulaOperation, type GenericOperationDefinition } from '..';
+import { formulaOperation } from './formula';
+import type { GenericOperationDefinition } from '..';
 import type {
   FormulaIndexPatternColumn,
   GenericIndexPatternColumn,

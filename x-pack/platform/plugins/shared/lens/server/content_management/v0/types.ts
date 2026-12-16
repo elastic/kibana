@@ -7,7 +7,7 @@
 
 import type { TypeOf } from '@kbn/config-schema';
 
-import type { lensItemAttributesSchemaV0 } from './schema';
+import type { lensItemAttributesSchemaV0 } from './schema/common';
 
 /**
  * @deprecated used for bwc

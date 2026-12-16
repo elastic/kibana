@@ -17,8 +17,8 @@ import {
   LENS_API_ACCESS,
   LENS_API_TAG,
 } from '../../../../common/constants';
-import type { LensSavedObject } from '../../../content_management/zod';
-import { lensGetRequestParamsSchema, lensGetResponseBodySchema } from './schema';
+import type { LensSavedObject } from '../../../content_management/zod/latest';
+import { lensGetRequestParamsSchema, lensGetResponseBodySchema } from './schema/get';
 import { getLensResponseItem } from './utils';
 import type { RegisterAPIRouteFn } from '../../types';
 

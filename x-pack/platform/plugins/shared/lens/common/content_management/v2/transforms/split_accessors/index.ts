@@ -6,7 +6,7 @@
  */
 
 import type { XYVisualizationState } from '../../../../../public';
-import type { LensAttributes } from '../../../../../server/content_management/v2';
+import type { LensAttributes } from '../../../../../server/content_management/v2/types';
 import { convertToSplitAccessorsFn, type DeprecatedSplitAccessorState } from './xy';
 
 export function convertToSplitAccessors(attributes: LensAttributes): LensAttributes {

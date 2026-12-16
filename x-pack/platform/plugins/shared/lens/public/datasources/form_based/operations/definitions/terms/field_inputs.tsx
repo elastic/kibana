@@ -18,7 +18,7 @@ import { useDebouncedValue } from '@kbn/visualization-utils';
 import type { IndexPattern, TermsIndexPatternColumn } from '@kbn/lens-common';
 import type { FieldChoiceWithOperationType } from '../../../dimension_panel/field_select';
 import { FieldSelect } from '../../../dimension_panel/field_select';
-import type { OperationSupportMatrix } from '../../../dimension_panel';
+import type { OperationSupportMatrix } from '../../../dimension_panel/operation_support';
 import { supportedTypes } from './constants';
 
 const generateId = htmlIdGenerator();

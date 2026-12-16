@@ -12,7 +12,7 @@ import type { Position } from '@elastic/charts';
 
 import type { VisualizationToolbarProps } from '@kbn/lens-common';
 import type { HeatmapVisualizationState } from '../types';
-import { LegendSettings } from '../../../shared_components';
+import { LegendSettings } from '../../../shared_components/legend/legend_settings';
 import { getDefaultVisualValuesForLayer } from '../../../shared_components/datasource_default_values';
 
 export const HeatmapLegendSettings = ({

@@ -12,7 +12,7 @@ import type {
   DefaultInspectorAdapters,
   ExecutionContext,
 } from '@kbn/expressions-plugin/common';
-import type { DatatableArgs } from '../..';
+import type { DatatableArgs } from '../../defs/datatable/datatable';
 import { datatableFn } from './datatable_fn';
 import { shuffle } from 'lodash';
 

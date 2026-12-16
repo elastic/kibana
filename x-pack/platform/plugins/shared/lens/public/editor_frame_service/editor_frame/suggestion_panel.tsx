@@ -55,10 +55,13 @@ import { showMemoizedErrorNotification } from '../../lens_ui_errors/memoized_err
 import { getMissingIndexPattern } from './state_helpers';
 import {
   rollbackSuggestion,
-  selectExecutionContextSearch,
   submitSuggestion,
   useLensDispatch,
   useLensSelector,
+  applyChanges,
+} from '../../state_management';
+import {
+  selectExecutionContextSearch,
   selectCurrentVisualization,
   selectCurrentDatasourceStates,
   selectIsFullscreenDatasource,
@@ -66,10 +69,9 @@ import {
   selectActiveDatasourceId,
   selectDatasourceStates,
   selectChangesApplied,
-  applyChanges,
   selectStagedActiveData,
   selectFramePublicAPI,
-} from '../../state_management';
+} from '../../state_management/selectors';
 import { filterAndSortUserMessages } from '../../app_plugin/get_application_user_messages';
 import { useEditorFrameService } from '../editor_frame_service_context';
 

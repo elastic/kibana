@@ -41,12 +41,12 @@ import {
   initExisting,
   initEmpty,
   setSelectedLayerId,
-  selectAdHocDataViews,
 } from '../../../state_management';
-import { generateId } from '../../../id_generator';
+import { selectAdHocDataViews } from '../../../state_management/selectors';
+import { generateId } from '../../../id_generator/id_generator';
 import { LensEditConfigurationFlyout } from './lens_configuration_flyout';
 import type { EditConfigPanelProps, LensPanelStateUpdater } from './types';
-import { LensDocumentService } from '../../../persistence';
+import { LensDocumentService } from '../../../persistence/lens_document_service';
 import { EditorFrameServiceProvider } from '../../../editor_frame_service/editor_frame_service_context';
 import { ESQLEditorContext } from '../../../editor_frame_service/editor_frame/config_panel/esql_editor_context';
 

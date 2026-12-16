@@ -10,7 +10,7 @@ import type {
   ExpressionAstExpressionBuilder,
   ExpressionAstFunctionBuilder,
 } from '@kbn/expressions-plugin/common';
-import type { GenericOperationDefinition } from './operations';
+import type { GenericOperationDefinition } from './operations/definitions';
 import { groupByKey } from './operations/definitions/get_group_by_key';
 import type { OriginalColumn } from './to_expression';
 import { extractAggId } from './to_expression';

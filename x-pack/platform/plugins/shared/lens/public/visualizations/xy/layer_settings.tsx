@@ -7,8 +7,8 @@
 
 import React from 'react';
 import type { VisualizationLayerSettingsProps } from '@kbn/lens-common';
-import { trackUiCounterEvents } from '../../lens_ui_telemetry';
-import { IgnoreGlobalFilterRowControl } from '../../shared_components/ignore_global_filter';
+import { trackUiCounterEvents } from '../../lens_ui_telemetry/track_counter_events';
+import { IgnoreGlobalFilterRowControl } from '../../shared_components/ignore_global_filter/settings_control';
 import type { XYVisualizationState } from './types';
 import { isAnnotationsLayer } from './visualization_helpers';
 

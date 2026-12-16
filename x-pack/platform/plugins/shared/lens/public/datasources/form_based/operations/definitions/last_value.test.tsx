@@ -22,7 +22,7 @@ import type {
   FormBasedLayer,
   TermsIndexPatternColumn,
 } from '@kbn/lens-common';
-import { lastValueOperation } from '.';
+import { lastValueOperation } from './last_value';
 import { buildExpression, parseExpression } from '@kbn/expressions-plugin/common';
 import { renderWithProviders } from '../../../../test_utils/test_utils';
 

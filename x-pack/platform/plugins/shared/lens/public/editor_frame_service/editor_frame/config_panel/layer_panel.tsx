@@ -41,15 +41,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BehaviorSubject, EMPTY } from 'rxjs';
 import { LENS_LAYER_TABS_CONTENT_ID } from '../../../app_plugin/shared/edit_on_the_fly/layer_tabs';
 import { FlyoutContainer } from '../../../shared_components/flyout_container';
+import { onActiveDataChange, useLensDispatch, useLensSelector } from '../../../state_management';
 import {
-  onActiveDataChange,
   selectCanEditTextBasedQuery,
   selectDatasourceStates,
   selectIsFullscreenDatasource,
   selectResolvedDateRange,
-  useLensDispatch,
-  useLensSelector,
-} from '../../../state_management';
+} from '../../../state_management/selectors';
 import { getActiveDataFromDatatable } from '../../../state_management/shared_logic';
 import { reconcileQueryColumns } from '../../../datasources/text_based/utils';
 import { isOperation } from '../../../types_guards';

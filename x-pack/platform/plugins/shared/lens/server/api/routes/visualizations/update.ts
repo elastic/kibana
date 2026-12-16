@@ -18,7 +18,7 @@ import {
   LENS_API_ACCESS,
   LENS_API_TAG,
 } from '../../../../common/constants';
-import type { LensUpdateIn, LensSavedObject } from '../../../content_management/zod';
+import type { LensUpdateIn, LensSavedObject } from '../../../content_management/zod/latest';
 
 import type { RegisterAPIRouteFn } from '../../types';
 import type { LensUpdateResponseBody } from './types';
@@ -26,7 +26,7 @@ import {
   lensUpdateRequestBodySchema,
   lensUpdateRequestParamsSchema,
   lensUpdateResponseBodySchema,
-} from './schema';
+} from './schema/update';
 import { getLensRequestConfig, getLensResponseItem } from './utils';
 
 export const registerLensVisualizationsUpdateAPIRoute: RegisterAPIRouteFn = (

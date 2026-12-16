@@ -19,11 +19,12 @@ import type {
   XYVisualizationState,
 } from '@kbn/lens-common';
 import { LENS_XY_HIDE_ENDZONES_DEFAULT } from '@kbn/lens-common';
+import { hasNumericHistogramDimension } from '../../../shared_components/axis/extent/helpers';
+import type { AxesSettingsConfigKeys } from '../../../shared_components/axis/types';
 import {
-  hasNumericHistogramDimension,
-  type AxesSettingsConfigKeys,
-} from '../../../shared_components';
-import { XyAppearanceSettings, getValueLabelDisableReason } from './appearance_settings';
+  XyAppearanceSettings,
+  getValueLabelDisableReason,
+} from './appearance_settings/appearance_settings';
 import { XyTitlesAndTextSettings } from './titles_and_text_settings';
 import { XyAxisSettings, axisConfig } from './axis_settings';
 import type { AxisGroupConfiguration } from '../axes_configuration';

@@ -13,9 +13,9 @@ import {
   LENS_INTERNAL_VIS_API_PATH,
   LENS_INTERNAL_API_VERSION,
 } from '../../../../../common/constants';
-import type { LensSearchIn, LensSavedObject } from '../../../../content_management/zod';
+import type { LensSearchIn, LensSavedObject } from '../../../../content_management/zod/latest';
 import type { RegisterAPIRouteFn } from '../../../types';
-import { lensSearchRequestQuerySchema, lensSearchResponseBodySchema } from './schema';
+import { lensSearchRequestQuerySchema, lensSearchResponseBodySchema } from './schema/search';
 import { getLensInternalResponseItem } from './utils';
 
 export const registerLensInternalVisualizationsSearchAPIRoute: RegisterAPIRouteFn = (

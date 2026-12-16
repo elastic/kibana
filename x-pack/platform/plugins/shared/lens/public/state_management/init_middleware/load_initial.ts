@@ -23,7 +23,7 @@ import type {
 import { setState, initExisting, initEmpty } from '..';
 import { type InitialAppState, disableAutoApply, getPreloadedState } from '../lens_slice';
 import { getInitialDatasourceId, getInitialDataViewsObject } from '../../utils';
-import { initializeSources } from '../../editor_frame_service/editor_frame';
+import { initializeSources } from '../../editor_frame_service/editor_frame/state_helpers';
 import { getEditPath, getFullPath } from '../../../common/constants';
 
 interface PersistedDoc {

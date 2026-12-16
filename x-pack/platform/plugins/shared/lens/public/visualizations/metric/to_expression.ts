@@ -23,7 +23,7 @@ import {
   inferStyleTemplate,
   getEffectiveIconAlign,
 } from '@kbn/lens-common';
-import type { CollapseArgs, CollapseFunction } from '../../../common/expressions';
+import type { CollapseArgs, CollapseFunction } from '../../../common/expressions/defs/collapse';
 import type { CollapseExpressionFunction } from '../../../common/expressions/defs/collapse/types';
 import { showingBar } from './metric_visualization';
 import { DEFAULT_MAX_COLUMNS, getDefaultColor } from './visualization';
@@ -33,7 +33,7 @@ import {
   getSecondaryDynamicTrendBaselineValue,
 } from './helpers';
 import { getDefaultConfigForMode } from './palette_config';
-import { getAccessorType } from '../../shared_components';
+import { getAccessorType } from '../../shared_components/coloring/utils';
 
 // TODO - deduplicate with gauges?
 function computePaletteParams(

@@ -19,7 +19,8 @@ import {
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import classNames from 'classnames';
-import { useLensSelector, selectIsFullscreenDatasource } from '../../state_management';
+import { useLensSelector } from '../../state_management';
+import { selectIsFullscreenDatasource } from '../../state_management/selectors';
 
 export interface FrameLayoutProps {
   dataPanel: React.ReactNode;

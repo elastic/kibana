@@ -49,7 +49,8 @@ import { isTimeSeriesOperation } from './time_series';
 import type { FormBasedPersistedState } from '../..';
 import { HEATMAP_RENDER_ARRAY_VALUES, HEATMAP_X_MISSING_AXIS } from '../../user_messages_ids';
 import { FlyoutToolbar } from '../../shared_components/flyout_toolbar';
-import { HeatmapStyleSettings, HeatmapLegendSettings } from './toolbar_component';
+import { HeatmapStyleSettings } from './toolbar_component/style_settings';
+import { HeatmapLegendSettings } from './toolbar_component/legend_settings';
 import { getScaleType as getXYScaleType } from '../xy/to_expression';
 
 interface HeatmapVisualizationDeps {

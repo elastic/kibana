@@ -7,11 +7,11 @@
 
 import type { GetStateType, LensInternalApi } from '@kbn/lens-common';
 import type { LensApi } from '@kbn/lens-common-2';
-import { trackUiCounterEvents } from '../../lens_ui_telemetry';
+import { trackUiCounterEvents } from '../../lens_ui_telemetry/track_counter_events';
 import type { LensEmbeddableStartServices } from '../types';
 import { prepareOnRender } from './on_render';
 
-jest.mock('../../lens_ui_telemetry', () => ({
+jest.mock('../../lens_ui_telemetry/track_counter_events', () => ({
   getExecutionContextEvents: jest.fn(() => []),
   trackUiCounterEvents: jest.fn(),
 }));

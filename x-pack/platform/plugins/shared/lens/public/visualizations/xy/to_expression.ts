@@ -67,11 +67,9 @@ import {
   isTimeChart,
 } from './visualization_helpers';
 import { getUniqueLabels } from './annotations/helpers';
-import {
-  axisExtentConfigToExpression,
-  hasNumericHistogramDimension,
-} from '../../shared_components';
-import type { CollapseExpressionFunction } from '../../../common/expressions';
+import { axisExtentConfigToExpression } from '../../shared_components/axis/extent/to_expression';
+import { hasNumericHistogramDimension } from '../../shared_components/axis/extent/helpers';
+import type { CollapseExpressionFunction } from '../../../common/expressions/defs/collapse';
 import { hasIcon } from './xy_config_panel/shared/marker_decoration_settings';
 import { getColorMappingDefaults } from '../../utils';
 

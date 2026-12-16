@@ -22,7 +22,7 @@ import {
 } from '../../../state_management/lens_slice';
 import { LayerPanel } from './layer_panel';
 import { getVisibleLayerIds } from './get_visible_layer_ids';
-import { generateId } from '../../../id_generator';
+import { generateId } from '../../../id_generator/id_generator';
 import type { ConfigPanelWrapperProps, LayerPanelProps } from './types';
 import {
   setLayerDefaultDimension,
@@ -35,11 +35,13 @@ import {
   updateVisualizationState,
   setToggleFullscreen,
   useLensSelector,
+  registerLibraryAnnotationGroup,
+} from '../../../state_management';
+import {
   selectVisualization,
   selectSelectedLayerId,
-  registerLibraryAnnotationGroup,
   selectCanEditTextBasedQuery,
-} from '../../../state_management';
+} from '../../../state_management/selectors';
 import { useEditorFrameService } from '../../editor_frame_service_context';
 import { LENS_LAYER_TABS_CONTENT_ID } from '../../../app_plugin/shared/edit_on_the_fly/layer_tabs';
 

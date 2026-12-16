@@ -52,7 +52,8 @@ import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks'
 import type { TinymathAST } from '@kbn/tinymath';
 import { getFormBasedDatasource } from './form_based';
 import { getFieldByNameFactory } from './pure_helpers';
-import { operationDefinitionMap, getErrorMessages } from './operations';
+import { operationDefinitionMap } from './operations/operations';
+import { getErrorMessages } from './operations/layer_helpers';
 import { createMockedFullReference } from './operations/mocks';
 import type { Datatable, DatatableColumn } from '@kbn/expressions-plugin/common';
 import { filterAndSortUserMessages } from '../../app_plugin/get_application_user_messages';
@@ -62,8 +63,9 @@ import type { Query } from '@kbn/es-query';
 import { kqlPluginMock } from '@kbn/kql/public/mocks';
 
 jest.mock('./loader');
-jest.mock('../../id_generator');
-jest.mock('./operations');
+jest.mock('../../id_generator/id_generator');
+jest.mock('./operations/operations');
+jest.mock('./operations/layer_helpers');
 jest.mock('./dimension_panel/reference_editor', () => ({
   ReferenceEditor: () => null,
 }));

@@ -34,7 +34,7 @@ import type { CodeEditorProps } from '@kbn/code-editor';
 import { CodeEditor } from '@kbn/code-editor';
 import { UI_SETTINGS } from '@kbn/data-plugin/public';
 import type { FormulaIndexPatternColumn } from '@kbn/lens-common';
-import { useDebounceWithOptions } from '../../../../../../shared_components';
+import { useDebounceWithOptions } from '../../../../../../shared_components/helpers';
 import type { ParamEditorProps } from '../..';
 import { getManagedColumnsFrom } from '../../../layer_helpers';
 import type { ErrorWrapper } from '../validation';

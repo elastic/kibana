@@ -29,7 +29,7 @@ import type {
   DataViewsState,
   DefaultVisualizationOverrides,
 } from '@kbn/lens-common';
-import { showMemoizedErrorNotification } from '../../lens_ui_errors';
+import { showMemoizedErrorNotification } from '../../lens_ui_errors/memoized_error_notification';
 import type { LensDispatch } from '../../state_management';
 import { switchVisualization, applyChanges } from '../../state_management';
 

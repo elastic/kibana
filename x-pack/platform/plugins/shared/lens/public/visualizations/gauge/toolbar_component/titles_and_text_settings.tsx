@@ -11,7 +11,7 @@ import { EuiFormRow } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { GaugeLabelMajorMode } from '@kbn/expression-gauge-plugin/common';
 import type { VisualizationToolbarProps } from '@kbn/lens-common';
-import { VisLabel } from '../../../shared_components';
+import { VisLabel } from '../../../shared_components/vis_label';
 import type { GaugeVisualizationState } from '../constants';
 
 type Props = VisualizationToolbarProps<GaugeVisualizationState> & {

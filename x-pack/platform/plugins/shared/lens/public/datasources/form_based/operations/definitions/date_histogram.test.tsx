@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { dateHistogramOperation } from '.';
+import { dateHistogramOperation } from './date_histogram';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithProviders } from '../../../../test_utils/test_utils';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';

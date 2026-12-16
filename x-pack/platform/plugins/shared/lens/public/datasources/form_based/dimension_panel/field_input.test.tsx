@@ -9,7 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiComboBoxTestHarness } from '@kbn/test-eui-helpers';
-import type { GenericOperationDefinition } from '../operations';
+import type { GenericOperationDefinition } from '../operations/definitions';
 import type {
   FieldBasedIndexPatternColumn,
   GenericIndexPatternColumn,
@@ -20,17 +20,14 @@ import type {
   VisualizationDimensionGroupConfig,
 } from '@kbn/lens-common';
 import type { FieldInputProps } from '../operations/definitions';
-import {
-  averageOperation,
-  countOperation,
-  derivativeOperation,
-  termsOperation,
-  staticValueOperation,
-  minOperation,
-} from '../operations/definitions';
+import { averageOperation, minOperation } from '../operations/definitions/metrics';
+import { countOperation } from '../operations/definitions/count';
+import { derivativeOperation } from '../operations/definitions/calculations/differences';
+import { termsOperation } from '../operations/definitions/terms';
+import { staticValueOperation } from '../operations/definitions/static_value';
 import { FieldInput, getErrorMessage } from './field_input';
 import { createMockedIndexPattern, createMockedIndexPatternWithAdditionalFields } from '../mocks';
-import { getOperationSupportMatrix } from '.';
+import { getOperationSupportMatrix } from './operation_support';
 import * as fieldSelect from './field_select';
 
 function getStringBasedOperationColumn(field = 'source') {

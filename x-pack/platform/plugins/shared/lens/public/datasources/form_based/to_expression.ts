@@ -43,7 +43,7 @@ import {
   getSamplingValue,
 } from '@kbn/lens-common';
 import { getLensFeatureFlags } from '../../get_feature_flags';
-import { operationDefinitionMap } from './operations';
+import { operationDefinitionMap } from './operations/operations';
 import { dedupeAggs } from './dedupe_aggs';
 
 export type OriginalColumn = { id: string } & GenericIndexPatternColumn;

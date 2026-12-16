@@ -30,7 +30,7 @@ import type {
 } from '@kbn/lens-common';
 import { isColumnOfType } from '@kbn/lens-common';
 import { nonNullable } from '../../../utils';
-import { operationDefinitionMap } from '../operations';
+import { operationDefinitionMap } from '../operations/operations';
 import { MAX_TERMS_OTHER_ENABLED } from '../operations/definitions/terms/constants';
 
 export const formulaOperationName = 'formula';

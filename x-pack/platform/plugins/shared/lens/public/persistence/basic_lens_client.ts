@@ -12,7 +12,7 @@ import type {
   BasicVisualizationClient,
 } from '@kbn/visualizations-plugin/public';
 
-import type { LensAttributes } from '../../server/content_management';
+import type { LensAttributes } from '../../server/content_management/latest';
 import { LensClient } from './lens_client';
 import { getLensSOFromResponse } from './utils';
 

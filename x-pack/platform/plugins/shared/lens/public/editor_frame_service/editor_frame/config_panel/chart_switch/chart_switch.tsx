@@ -20,20 +20,22 @@ import type {
   DatasourceStates,
   Suggestion,
 } from '@kbn/lens-common';
-import { ExperimentalBadge } from '../../../../shared_components';
+import { ExperimentalBadge } from '../../../../shared_components/experimental_badge';
 import { getSuggestions, switchToSuggestion } from '../../suggestion_helpers';
-import { showMemoizedErrorNotification } from '../../../../lens_ui_errors';
+import { showMemoizedErrorNotification } from '../../../../lens_ui_errors/memoized_error_notification';
 import {
   insertLayer,
   removeLayers,
   updateDatasourceState,
   useLensDispatch,
   useLensSelector,
+} from '../../../../state_management';
+import {
   selectActiveDatasourceId,
   selectVisualization,
   selectDatasourceStates,
   selectPersistedDoc,
-} from '../../../../state_management';
+} from '../../../../state_management/selectors';
 import { applyVisualizationTypeDatasourceDefaults } from '../../../../datasources/form_based/visualization_type_defaults';
 import { generateId } from '../../../../id_generator/id_generator';
 import type { SelectableEntry } from './chart_switch_selectable';

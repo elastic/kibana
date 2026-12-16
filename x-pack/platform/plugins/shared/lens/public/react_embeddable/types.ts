@@ -21,7 +21,7 @@ import type {
 import type { ThemeServiceStart } from '@kbn/react-kibana-context-common';
 import type { RecursiveReadonly } from '@kbn/utility-types';
 import type { LensPluginStartDependencies } from '../plugin';
-import type { XYOverlayProviderRegistry } from '../xy_overlay_providers';
+import type { XYOverlayProviderRegistry } from '../xy_overlay_providers/provider_registry';
 
 export type LensEmbeddableStartServices = Simplify<
   LensPluginStartDependencies & {

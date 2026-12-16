@@ -5,4 +5,8 @@
  * 2.0.
  */
 
-export * from './visualizations/schema';
+export * from './visualizations/schema/get';
+export * from './visualizations/schema/create';
+export * from './visualizations/schema/update';
+export * from './visualizations/schema/delete';
+export * from './visualizations/schema/search';

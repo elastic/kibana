@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { i18n } from '@kbn/i18n';
-import { ValueLabelsSettings } from '../../../shared_components';
+import { ValueLabelsSettings } from '../../../shared_components/value_labels_settings';
 import type { XYVisualizationState } from '../types';
 
 export function XyTitlesAndTextSettings({

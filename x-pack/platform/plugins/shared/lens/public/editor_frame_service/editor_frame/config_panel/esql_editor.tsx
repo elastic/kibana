@@ -29,11 +29,8 @@ import { EMPTY } from 'rxjs';
 import { useCurrentAttributes } from '../../../app_plugin/shared/edit_on_the_fly/use_current_attributes';
 import { useESQLEditorContext } from './esql_editor_context';
 import { getActiveDataFromDatatable } from '../../../state_management/shared_logic';
-import {
-  useLensSelector,
-  selectSearchSessionId,
-  selectProjectRouting,
-} from '../../../state_management';
+import { useLensSelector } from '../../../state_management';
+import { selectSearchSessionId, selectProjectRouting } from '../../../state_management/selectors';
 import type { ESQLDataGridAttrs } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
 import { getGridAttrs, getSuggestions } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
 import { addColumnsToCache } from '../../../datasources/text_based/fieldlist_cache';

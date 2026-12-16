@@ -13,8 +13,8 @@ import {
 } from '@kbn/lens-common/content_management/constants';
 
 import { servicesDefinitions } from './services';
-import type { LensGetOut as LensGetOutV2, LensSavedObject as LensSavedObjectV2 } from './v2';
-import type { LensGetOut as LensGetOutV3, LensSavedObject as LensSavedObjectV3 } from './v3';
+import type { LensGetOut as LensGetOutV2, LensSavedObject as LensSavedObjectV2 } from './v2/types';
+import type { LensGetOut as LensGetOutV3, LensSavedObject as LensSavedObjectV3 } from './v3/types';
 
 const getAttributes = <Version extends typeof LENS_ITEM_VERSION_V2 | typeof LENS_ITEM_VERSION_V3>({
   version,

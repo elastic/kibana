@@ -20,7 +20,7 @@ import { QueryStringInput } from '@kbn/kql/public';
 import { QueryInput } from '@kbn/visualization-ui-components';
 import type { Query } from '@kbn/es-query';
 
-jest.mock('.', () => ({}));
+jest.mock('./filters', () => ({}));
 
 jest.mock('@elastic/eui', () => {
   const original = jest.requireActual<typeof import('@elastic/eui')>('@elastic/eui');

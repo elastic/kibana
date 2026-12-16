@@ -15,7 +15,7 @@ import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { fireEvent, screen, render } from '@testing-library/react';
 import { kqlPluginMock } from '@kbn/kql/public/mocks';
 import type { FiltersIndexPatternColumn, FormBasedLayer } from '@kbn/lens-common';
-import { filtersOperation } from '..';
+import { filtersOperation } from './filters';
 import { createMockedIndexPattern } from '../../../mocks';
 import userEvent from '@testing-library/user-event';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';

@@ -19,14 +19,15 @@ import {
   EuiIconAxisTop,
 } from '@kbn/chart-icons';
 import { useDebouncedValue } from '@kbn/visualization-utils';
+import { ToolbarTitleSettings } from '../../../shared_components/axis/title/toolbar_title_settings';
+import { AxisBoundsControl } from '../../../shared_components/axis/extent/axis_extent_settings';
+import { AxisTicksSettings } from '../../../shared_components/axis/ticks/axis_ticks_settings';
 import {
-  ToolbarTitleSettings,
-  AxisBoundsControl,
-  AxisTicksSettings,
   AxisLabelOrientationSelector,
   allowedOrientations,
-} from '../../../shared_components';
-import type { Orientation, AxesSettingsConfigKeys } from '../../../shared_components';
+} from '../../../shared_components/axis/orientation/axis_label_orientation_selector';
+import type { Orientation } from '../../../shared_components/axis/orientation/axis_label_orientation_selector';
+import type { AxesSettingsConfigKeys } from '../../../shared_components/axis/types';
 import type { XYLayerConfig } from '../types';
 
 import { validateExtent } from '../../../shared_components/axis/extent/helpers';

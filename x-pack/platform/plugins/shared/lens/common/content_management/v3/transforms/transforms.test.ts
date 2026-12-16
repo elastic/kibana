@@ -6,7 +6,7 @@
  */
 
 import type { SeriesType, XYVisualizationState } from '@kbn/lens-common';
-import type { LensAttributesV2 } from '../../v2';
+import type { LensAttributesV2 } from '../../v2/transforms/types';
 import { transformToV2LensSavedObjectFromV3, transformToV3LensItemAttributes } from './transforms';
 import type { LensSavedObjectV3 } from './types';
 

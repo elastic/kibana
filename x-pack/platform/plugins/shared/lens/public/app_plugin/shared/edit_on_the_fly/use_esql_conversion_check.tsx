@@ -34,10 +34,11 @@ import {
 import { isQueryAnnotationConfig } from '@kbn/event-annotation-common';
 import type { EventAnnotationConfig } from '@kbn/event-annotation-common';
 import type { ConvertibleLayer } from './esql_conversion_types';
-import { operationDefinitionMap } from '../../../datasources/form_based/operations';
+import { operationDefinitionMap } from '../../../datasources/form_based/operations/operations';
 import type { LensPluginStartDependencies } from '../../../plugin';
 import { layerTypes } from '../../..';
-import { useLensSelector, selectPersistedDoc } from '../../../state_management';
+import { useLensSelector } from '../../../state_management';
+import { selectPersistedDoc } from '../../../state_management/selectors';
 import { convertFormBasedToTextBasedLayer } from './convert_to_text_based_layer';
 
 interface EsqlConversionSettings {

@@ -35,7 +35,7 @@ import type {
 } from '@kbn/lens-common';
 import { getInitialDatasourceId, getResolvedDateRange, getRemoveOperation } from '../utils';
 import { isSaveAndReturn } from '../app_plugin/app_helpers';
-import { generateId } from '../id_generator';
+import { generateId } from '../id_generator/id_generator';
 import { getVisualizeFieldSuggestions } from '../editor_frame_service/editor_frame/suggestion_helpers';
 import { selectDataViews, selectFramePublicAPI } from './selectors';
 import { getUpdatedFrameWithDatasourceState } from './utils';

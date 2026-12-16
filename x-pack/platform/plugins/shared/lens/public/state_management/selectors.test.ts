@@ -12,7 +12,7 @@ import {
   selectChangesApplied,
   selectExecutionContext,
   selectExecutionContextSearch,
-} from '.';
+} from './selectors';
 import { initialState } from './lens_slice';
 
 describe('lens selectors', () => {

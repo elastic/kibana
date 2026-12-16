@@ -63,7 +63,7 @@ import {
   type OnDataCallback,
 } from '../../../react_embeddable/type_guards';
 import { getSuccessfulRequestTimings } from '../../../report_performance_metric_util';
-import { trackUiCounterEvents } from '../../../lens_ui_telemetry';
+import { trackUiCounterEvents } from '../../../lens_ui_telemetry/track_counter_events';
 import { getSearchWarningMessages } from '../../../utils';
 import { switchToSuggestion } from '../suggestion_helpers';
 import { buildExpression } from '../expression_helpers';
@@ -78,6 +78,9 @@ import {
   editVisualizationAction,
   setSaveable,
   useLensSelector,
+  applyChanges,
+} from '../../../state_management';
+import {
   selectIsFullscreenDatasource,
   selectVisualization,
   selectDatasourceStates,
@@ -86,10 +89,9 @@ import {
   selectAutoApplyEnabled,
   selectApplyChangesCounter,
   selectDatasourceLayers,
-  applyChanges,
   selectChangesApplied,
   selectExecutionContextSearch,
-} from '../../../state_management';
+} from '../../../state_management/selectors';
 import {
   inferTimeField,
   DONT_CLOSE_DIMENSION_CONTAINER_ON_CLICK_CLASS,

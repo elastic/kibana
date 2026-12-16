@@ -29,11 +29,11 @@ import type {
   ILensInterpreterRenderHandlers,
   LensCellValueAction,
 } from '@kbn/lens-common';
-import { trackUiCounterEvents } from '../../lens_ui_telemetry';
-import { DatatableComponent } from './components';
+import { trackUiCounterEvents } from '../../lens_ui_telemetry/track_counter_events';
+import { DatatableComponent } from './components/table_basic';
 
 import type { FormatFactory } from '../../../common/types';
-import type { DatatableProps } from '../../../common/expressions';
+import type { DatatableProps } from '../../../common/expressions/defs/datatable/types';
 
 export async function getColumnsFilterable(table: Datatable, handlers: IInterpreterRenderHandlers) {
   if (!table.rows.length) {

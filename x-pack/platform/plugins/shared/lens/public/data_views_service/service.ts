@@ -13,7 +13,7 @@ import { UPDATE_FILTER_REFERENCES_ACTION } from '@kbn/unified-search-plugin/publ
 import type { IndexPattern, IndexPatternMap, DataViewsState } from '@kbn/lens-common';
 import { UPDATE_FILTER_REFERENCES_TRIGGER } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { ensureIndexPattern, loadIndexPatterns } from './loader';
-import { generateId } from '../id_generator';
+import { generateId } from '../id_generator/id_generator';
 
 export interface IndexPatternServiceProps {
   core: Pick<CoreStart, 'http' | 'notifications' | 'uiSettings'>;

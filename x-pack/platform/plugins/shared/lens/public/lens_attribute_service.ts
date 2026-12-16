@@ -12,7 +12,7 @@ import type {
   LensSavedObjectAttributes,
   LensAttributesService,
 } from '@kbn/lens-common';
-import { LensDocumentService } from './persistence';
+import { LensDocumentService } from './persistence/lens_document_service';
 
 export function getLensAttributeService(http: HttpStart): LensAttributesService {
   const lensDocumentService = new LensDocumentService(http);

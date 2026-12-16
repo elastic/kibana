@@ -41,8 +41,8 @@ import {
 } from './definitions';
 import type { DataViewDragDropOperation } from '../types';
 import { getSortScoreByPriorityForField } from './operations';
-import { generateId } from '../../../id_generator';
-import { insertOrReplaceFormulaColumn } from './definitions/formula';
+import { generateId } from '../../../id_generator/id_generator';
+import { insertOrReplaceFormulaColumn } from './definitions/formula/parse';
 import { documentField } from '../document_field';
 import type { DataType, OperationMetadata } from '../../..';
 

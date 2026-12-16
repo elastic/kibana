@@ -27,24 +27,24 @@ import type {
   FormBasedLayer,
 } from '@kbn/lens-common';
 import { getReferencedColumnIds } from '@kbn/lens-common';
-import { generateId } from '../../id_generator';
+import { generateId } from '../../id_generator/id_generator';
 import { columnToOperation } from './form_based';
-import type { OperationType, ColumnAdvancedParams } from './operations';
+import type { OperationType } from './operations/definitions';
+import type { ColumnAdvancedParams } from './operations/layer_helpers';
 import {
   insertNewColumn,
   replaceColumn,
   getMetricOperationTypes,
-  getOperationTypesForField,
-  operationDefinitionMap,
   getExistingColumnGroups,
   isReferenced,
   hasTermsWithManyBuckets,
   updateColumnLabel,
-} from './operations';
+} from './operations/layer_helpers';
+import { getOperationTypesForField, operationDefinitionMap } from './operations/operations';
 import { hasField } from './pure_utils';
 import { documentField } from './document_field';
 import type { OperationDefinition } from './operations/definitions';
-import { insertOrReplaceFormulaColumn } from './operations/definitions/formula';
+import { insertOrReplaceFormulaColumn } from './operations/definitions/formula/parse';
 
 export type IndexPatternSuggestion = DatasourceSuggestion<FormBasedPrivateState>;
 

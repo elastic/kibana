@@ -6,7 +6,7 @@
  */
 
 import type { KibanaExecutionContext } from '@kbn/core/public';
-import { trackUiCounterEvents } from '../../lens_ui_telemetry';
+import { trackUiCounterEvents } from '../../lens_ui_telemetry/track_counter_events';
 
 export function getLogError(getExecutionContext: () => KibanaExecutionContext | undefined) {
   return (type: 'runtime' | 'validation') => {

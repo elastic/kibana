@@ -19,8 +19,6 @@ import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { EditorFrameSetup } from '@kbn/lens-common';
 import type { KqlPluginStart } from '@kbn/kql/public';
 
-export type { PersistedIndexPatternLayer, FormulaPublicApi } from '@kbn/lens-common';
-
 export interface FormBasedDatasourceSetupPlugins {
   expressions: ExpressionsSetup;
   fieldFormats: FieldFormatsSetup;

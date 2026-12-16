@@ -34,7 +34,6 @@ let mockStoreState: { lens: Record<string, unknown> };
 
 jest.mock('../../../state_management', () => ({
   useLensSelector: jest.fn((selector: (state: unknown) => unknown) => selector(mockStoreState)),
-  selectPersistedDoc: (state: { lens: { persistedDoc?: unknown } }) => state.lens.persistedDoc,
 }));
 
 const manualAnnotation: EventAnnotationConfig = {

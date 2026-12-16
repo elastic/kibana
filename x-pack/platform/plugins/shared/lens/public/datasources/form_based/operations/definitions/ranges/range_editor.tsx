@@ -27,7 +27,7 @@ import type { LENS_RANGE_MODES_TYPES } from '@kbn/lens-common';
 import type { RangeColumnParams, UpdateParamsFnType } from './ranges';
 import { AdvancedRangeEditor } from './advanced_editor';
 import { TYPING_DEBOUNCE_TIME, MODES, MIN_HISTOGRAM_BARS } from './constants';
-import { useDebounceWithOptions } from '../../../../../shared_components';
+import { useDebounceWithOptions } from '../../../../../shared_components/helpers';
 import { HelpPopover, HelpPopoverButton } from '../../../help_popover';
 
 const GranularityHelpPopover = () => {

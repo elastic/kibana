@@ -15,7 +15,7 @@ import {
   MOVING_AVERAGE_WINDOW_DEFAULT_VALUE,
 } from '@kbn/lens-formula-docs';
 import type { FormBasedLayer, MovingAverageIndexPatternColumn } from '@kbn/lens-common';
-import { useDebounceWithOptions } from '../../../../../shared_components';
+import { useDebounceWithOptions } from '../../../../../shared_components/helpers';
 import {
   buildLabelFunction,
   checkForDateHistogram,

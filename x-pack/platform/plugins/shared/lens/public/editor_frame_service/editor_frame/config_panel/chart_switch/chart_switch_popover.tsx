@@ -10,7 +10,8 @@ import { EuiPopover } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { ChartSwitchTrigger } from '@kbn/visualization-ui-components';
 import { css } from '@emotion/react';
-import { useLensSelector, selectVisualization } from '../../../../state_management';
+import { useLensSelector } from '../../../../state_management';
+import { selectVisualization } from '../../../../state_management/selectors';
 import type { ChartSwitchProps } from './chart_switch';
 import { ChartSwitch } from './chart_switch';
 

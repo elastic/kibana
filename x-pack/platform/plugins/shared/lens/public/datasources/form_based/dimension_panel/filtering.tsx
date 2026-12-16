@@ -16,7 +16,7 @@ import type {
   IndexPattern,
   LensAppServices,
 } from '@kbn/lens-common';
-import { operationDefinitionMap } from '../operations';
+import { operationDefinitionMap } from '../operations/operations';
 import { LENS_APP_NAME } from '../../../../common/constants';
 
 export function setFilter(columnId: string, layer: FormBasedLayer, query: Query | undefined) {

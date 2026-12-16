@@ -21,10 +21,10 @@ import { faker } from '@faker-js/faker';
 import { makeAttributeService } from '../mocks/services_mock';
 import type { LensDocument } from '@kbn/lens-common';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
-import { trackCreateUiCounterEvents } from '../lens_ui_telemetry';
+import { trackCreateUiCounterEvents } from '../lens_ui_telemetry/track_counter_events';
 
-jest.mock('../lens_ui_telemetry', () => ({
-  ...jest.requireActual('../lens_ui_telemetry'),
+jest.mock('../lens_ui_telemetry/track_counter_events', () => ({
+  ...jest.requireActual('../lens_ui_telemetry/track_counter_events'),
   trackCreateUiCounterEvents: jest.fn(),
 }));
 

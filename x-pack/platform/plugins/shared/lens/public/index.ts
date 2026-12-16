@@ -122,7 +122,7 @@ export type { InlineEditLensEmbeddableContext } from './trigger_actions/open_len
 
 export type { ChartInfo } from './chart_info_api';
 
-export type { LensTelemetrySource } from './lens_ui_telemetry';
+export type { LensTelemetrySource } from './lens_ui_telemetry/track_counter_events';
 
 export { LENS_LAYER_TYPES as layerTypes } from '@kbn/lens-common';
 

@@ -5,9 +5,9 @@
  * 2.0.
  */
 import { createMockExecutionContext } from '@kbn/expressions-plugin/common/mocks';
-import type { DatatableProps } from '../../../common/expressions';
+import type { DatatableProps } from '../../../common/expressions/defs/datatable/types';
 import type { FormatFactory } from '../../../common/types';
-import { getDatatable } from '../../../common/expressions';
+import { getDatatable } from '../../../common/expressions/defs/datatable/datatable';
 import { getColumnCellValueActions, getColumnsFilterable } from './expression';
 import type { Datatable, IInterpreterRenderHandlers } from '@kbn/expressions-plugin/common';
 import type { LensCellValueAction } from '@kbn/lens-common';

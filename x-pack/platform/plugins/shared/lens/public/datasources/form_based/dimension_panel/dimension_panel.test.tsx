@@ -19,7 +19,7 @@ import type { IUiSettingsClient, HttpSetup, CoreStart, NotificationsStart } from
 import { kqlPluginMock } from '@kbn/kql/public/mocks';
 import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { useExistingFieldsReader } from '@kbn/unified-field-list/src/hooks/use_existing_fields';
-import { generateId } from '../../../id_generator';
+import { generateId } from '../../../id_generator/id_generator';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type {
   FormBasedPrivateState,
@@ -29,7 +29,7 @@ import type {
   OperationMetadata,
   DateHistogramIndexPatternColumn,
 } from '@kbn/lens-common';
-import { replaceColumn } from '../operations';
+import { replaceColumn } from '../operations/layer_helpers';
 import { documentField } from '../document_field';
 import { getFieldByNameFactory } from '../pure_helpers';
 import { Filtering, setFilter } from './filtering';
@@ -43,7 +43,8 @@ jest.mock('@kbn/unified-search-plugin/public', () => ({
   QueryStringInput: () => null,
 }));
 
-jest.mock('../operations');
+jest.mock('../operations/operations');
+jest.mock('../operations/layer_helpers');
 
 jest.mock('lodash', () => {
   const original = jest.requireActual('lodash');
@@ -53,7 +54,7 @@ jest.mock('lodash', () => {
     debounce: (fn: unknown) => fn,
   };
 });
-jest.mock('../../../id_generator');
+jest.mock('../../../id_generator/id_generator');
 // Mock the Monaco Editor component
 jest.mock('../operations/definitions/formula/editor/formula_editor', () => {
   return {

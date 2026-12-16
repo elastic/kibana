@@ -15,7 +15,7 @@ import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks'
 import { kqlPluginMock } from '@kbn/kql/public/mocks';
 import { renderWithProviders } from '../../../../../test_utils/test_utils';
 import type { FormBasedLayer, RangeIndexPatternColumn, IndexPattern } from '@kbn/lens-common';
-import { rangeOperation } from '..';
+import { rangeOperation } from './ranges';
 import {
   MODES,
   DEFAULT_INTERVAL,

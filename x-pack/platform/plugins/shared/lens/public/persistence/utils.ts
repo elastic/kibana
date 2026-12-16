@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { LensSavedObject } from '../../server/content_management';
+import type { LensSavedObject } from '../../server/content_management/latest';
 import type { LensItemResponse } from './lens_client';
 
 /**

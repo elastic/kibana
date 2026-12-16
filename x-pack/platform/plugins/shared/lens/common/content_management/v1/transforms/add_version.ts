@@ -6,7 +6,7 @@
  */
 
 import { LENS_ITEM_VERSION_V1 } from '@kbn/lens-common/content_management/constants';
-import type { LensAttributes } from '../../../../server/content_management/v1';
+import type { LensAttributes } from '../../../../server/content_management/v1/types';
 
 export function addVersion(attributes: LensAttributes): LensAttributes {
   return {

@@ -38,14 +38,15 @@ import type { LensEmbeddableStartServices } from './types';
 import { waitFor } from '@testing-library/dom';
 import { XY_OVERLAYS_VARIABLE } from '@kbn/expression-xy-plugin/common';
 import type { LensXYOverlay, LensXYOverlayProvidersConfig } from '@kbn/lens-common';
-import { isXYOverlayProviderMessageId, loadXYOverlays } from '../xy_overlay_providers';
+import { isXYOverlayProviderMessageId } from '../xy_overlay_providers/provider_failure_message';
+import { loadXYOverlays } from '../xy_overlay_providers/load_xy_overlays';
 
 jest.mock('@kbn/interpreter', () => ({
   toExpression: jest.fn().mockReturnValue('expression'),
 }));
 
-jest.mock('../xy_overlay_providers', () => ({
-  ...jest.requireActual('../xy_overlay_providers'),
+jest.mock('../xy_overlay_providers/load_xy_overlays', () => ({
+  ...jest.requireActual('../xy_overlay_providers/load_xy_overlays'),
   loadXYOverlays: jest.fn(),
 }));
 

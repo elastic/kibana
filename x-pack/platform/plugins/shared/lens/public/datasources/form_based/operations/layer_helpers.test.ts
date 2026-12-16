@@ -35,10 +35,10 @@ import type {
   FormBasedPrivateState,
   IndexPattern,
 } from '@kbn/lens-common';
-import { operationDefinitionMap } from '.';
+import { operationDefinitionMap } from './operations';
 import { documentField } from '../document_field';
 import { getFieldByNameFactory } from '../pure_helpers';
-import { generateId } from '../../../id_generator';
+import { generateId } from '../../../id_generator/id_generator';
 import { createMockedFullReference, createMockedManagedReference } from './mocks';
 import type { OperationDefinition } from './definitions';
 import type { TinymathAST } from '@kbn/tinymath';
@@ -50,8 +50,8 @@ dataMock.query.timefilter.timefilter.getAbsoluteTime = jest
   .fn()
   .mockReturnValue({ from: '2022-11-01T00:00:00.000Z', to: '2022-11-03T00:00:00.000Z' });
 
-jest.mock('.');
-jest.mock('../../../id_generator');
+jest.mock('./operations');
+jest.mock('../../../id_generator/id_generator');
 jest.mock('../dimension_panel/reference_editor', () => ({
   ReferenceEditor: () => null,
 }));

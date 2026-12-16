@@ -17,7 +17,10 @@ import {
   createGridHideHandler,
   createTransposeColumnFilterHandler,
 } from './table_actions';
-import type { LensGridDirection, DatatableColumnConfig } from '../../../../common/expressions';
+import type {
+  LensGridDirection,
+  DatatableColumnConfig,
+} from '../../../../common/expressions/impl/datatable/datatable_column';
 
 function getDefaultConfig(): DatatableColumnConfig {
   return {

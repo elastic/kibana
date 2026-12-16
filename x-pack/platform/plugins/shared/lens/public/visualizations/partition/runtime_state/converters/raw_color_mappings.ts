@@ -10,12 +10,12 @@ import type {
   LensPartitionVisualizationState,
   GeneralDatasourceStates,
 } from '@kbn/lens-common';
-import type { DeprecatedColorMappingConfig } from '../../../../runtime_state/converters/raw_color_mappings';
+import type { DeprecatedColorMappingConfig } from '../../../../runtime_state/converters/raw_color_mappings/types';
 import {
   convertToRawColorMappings,
   isDeprecatedColorMapping,
-  getColumnMetaFn,
-} from '../../../../runtime_state/converters/raw_color_mappings';
+} from '../../../../runtime_state/converters/raw_color_mappings/converter';
+import { getColumnMetaFn } from '../../../../runtime_state/converters/raw_color_mappings/utils';
 
 /** @deprecated */
 interface DeprecatedColorMappingLayer extends Omit<LensPartitionLayerState, 'colorMapping'> {

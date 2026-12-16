@@ -20,7 +20,7 @@ import {
   isLensOverlayPointClickEvent,
 } from '../../types_guards';
 import { inferTimeField } from '../../utils';
-import { dispatchOverlayPointClick } from '../../xy_overlay_providers';
+import { dispatchOverlayPointClick } from '../../xy_overlay_providers/run_active_providers';
 
 import { addLog } from '../logger';
 import type { LensEmbeddableStartServices } from '../types';

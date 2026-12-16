@@ -89,7 +89,7 @@ import {
   FEATURED_ADD_PANEL_TRIGGER,
 } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
-import type { EditorFrameService as EditorFrameServiceType } from './editor_frame_service';
+import type { EditorFrameService as EditorFrameServiceType } from './editor_frame_service/service';
 import type {
   FormBasedDatasource as FormBasedDatasourceType,
   FormBasedDatasourceSetupPlugins,
@@ -134,7 +134,7 @@ import { setupExpressions } from './expressions';
 import type { ChartInfoApi } from './chart_info_api';
 import { LensAppLocatorDefinition } from '../common/locator/locator';
 
-import type { LensAttributes } from '../server/content_management';
+import type { LensAttributes } from '../server/content_management/latest';
 import type { EditLensConfigurationProps } from './app_plugin/shared/edit_on_the_fly/get_edit_lens_configuration';
 import { LensRenderer } from './react_embeddable/renderer/lens_custom_renderer_component';
 import {
@@ -158,9 +158,9 @@ import { setLensBuilder } from './lazy_builder';
 import {
   createXYOverlayProviderRegistry,
   type XYOverlayProviderRegistry,
-} from './xy_overlay_providers';
+} from './xy_overlay_providers/provider_registry';
 
-export type { SaveProps } from './app_plugin';
+export type { SaveProps } from './app_plugin/app';
 
 export interface LensPluginSetupDependencies {
   urlForwarding: UrlForwardingSetup;

@@ -59,8 +59,11 @@ import type {
   LensToggleAction,
   LensPagesizeAction,
 } from '@kbn/lens-common';
-import type { LensGridDirection } from '../../../../common/expressions';
-import { findMinMaxByColumnId, shouldColorByTerms } from '../../../shared_components';
+import type { LensGridDirection } from '../../../../common/expressions/impl/datatable/datatable_column';
+import {
+  findMinMaxByColumnId,
+  shouldColorByTerms,
+} from '../../../shared_components/coloring/utils';
 import type { DataContextType, DatatableRenderProps } from './types';
 import { createGridColumns } from './columns';
 import { createRenderDatatableCellPopover } from './datatable_cell_popover';

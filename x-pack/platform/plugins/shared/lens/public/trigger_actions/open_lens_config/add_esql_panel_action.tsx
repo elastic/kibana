@@ -16,7 +16,7 @@ import { ENABLE_ESQL } from '@kbn/esql-utils';
 import type { LensApi } from '@kbn/lens-common-2';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
 import { ACTION_CREATE_ESQL_CHART } from './constants';
-import { generateId } from '../../id_generator';
+import { generateId } from '../../id_generator/id_generator';
 import { mountInlinePanel } from '../../react_embeddable/mount';
 
 export class AddESQLPanelAction implements Action<EmbeddableApiContext> {

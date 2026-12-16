@@ -10,14 +10,14 @@ import React, { useCallback } from 'react';
 import type { VisualizationToolbarProps } from '@kbn/lens-common';
 import { EuiAccordion, EuiHorizontalRule } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { ValueLabelsSettings } from '../../../shared_components/value_labels_settings';
+import { ToolbarTitleSettings } from '../../../shared_components/axis/title/toolbar_title_settings';
+import { AxisTicksSettings } from '../../../shared_components/axis/ticks/axis_ticks_settings';
 import {
-  ValueLabelsSettings,
-  ToolbarTitleSettings,
-  AxisTicksSettings,
   AxisLabelOrientationSelector,
   allowedOrientations,
-} from '../../../shared_components';
-import type { Orientation } from '../../../shared_components';
+} from '../../../shared_components/axis/orientation/axis_label_orientation_selector';
+import type { Orientation } from '../../../shared_components/axis/orientation/axis_label_orientation_selector';
 import type { HeatmapVisualizationState } from '../types';
 import type { AxisSortOrderProps } from './sort_order';
 import { AxisSortOrder } from './sort_order';

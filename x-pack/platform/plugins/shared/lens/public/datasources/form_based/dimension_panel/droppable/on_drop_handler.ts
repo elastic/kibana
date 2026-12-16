@@ -24,10 +24,12 @@ import {
   getColumnOrder,
   reorderByGroups,
   copyColumn,
+  replaceColumn,
+} from '../../operations/layer_helpers';
+import {
   hasOperationSupportForMultipleFields,
   getOperationHelperForMultipleFields,
-  replaceColumn,
-} from '../../operations';
+} from '../../operations/operations';
 import { mergeLayer, mergeLayers } from '../../state_helpers';
 import { getNewOperation, getField } from './get_drop_props';
 import type { DataViewDragDropOperation } from '../../types';

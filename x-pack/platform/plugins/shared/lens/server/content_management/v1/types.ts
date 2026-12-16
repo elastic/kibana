@@ -8,7 +8,7 @@
 import type { TypeOf } from '@kbn/config-schema';
 import type { GetResultSO, SOWithMetadata } from '@kbn/content-management-utils';
 
-import type { lensItemAttributesSchemaV1 } from './schema';
+import type { lensItemAttributesSchemaV1 } from './schema/common';
 
 export type LensAttributes = TypeOf<typeof lensItemAttributesSchemaV1>;
 

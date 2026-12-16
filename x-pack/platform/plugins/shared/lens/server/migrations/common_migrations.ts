@@ -35,7 +35,7 @@ import type {
   LensDocShape860,
 } from './types';
 import { DOCUMENT_FIELD_NAME } from '../../common/constants';
-import { isPartitionShape } from '../../common/visualizations';
+import { isPartitionShape } from '../../common/visualizations/partition/utils';
 import type { LensDocShape } from './saved_object_migrations';
 
 export const commonRenameOperationsForFormula = (

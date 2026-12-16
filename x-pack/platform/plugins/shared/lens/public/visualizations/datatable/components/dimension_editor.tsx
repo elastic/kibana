@@ -25,9 +25,9 @@ import {
   type VisualizationDimensionEditorProps,
   type DatatableVisualizationState,
 } from '@kbn/lens-common';
-import { DatatableInspectorTables } from '../../../../common/expressions';
+import { DatatableInspectorTables } from '../../../../common/expressions/defs/datatable/datatable';
 
-import { getAccessorType } from '../../../shared_components';
+import { getAccessorType } from '../../../shared_components/coloring/utils';
 import { CollapseSetting } from '../../../shared_components/collapse_setting';
 import { ColorMappingByValues } from '../../../shared_components/coloring/color_mapping_by_values';
 import { ColorMappingByTerms } from '../../../shared_components/coloring/color_mapping_by_terms';

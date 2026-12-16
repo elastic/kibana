@@ -16,13 +16,8 @@ import { css } from '@emotion/react';
 import type { UserMessagesGetter } from '@kbn/lens-common';
 import { DONT_CLOSE_DIMENSION_CONTAINER_ON_CLICK_CLASS } from '../../../utils';
 import { MessageList } from './message_list';
-import {
-  useLensDispatch,
-  useLensSelector,
-  selectChangesApplied,
-  applyChanges,
-  selectAutoApplyEnabled,
-} from '../../../state_management';
+import { useLensDispatch, useLensSelector, applyChanges } from '../../../state_management';
+import { selectChangesApplied, selectAutoApplyEnabled } from '../../../state_management/selectors';
 import { WorkspaceTitle } from './title';
 
 export const AUTO_APPLY_DISABLED_STORAGE_KEY = 'autoApplyDisabled';
