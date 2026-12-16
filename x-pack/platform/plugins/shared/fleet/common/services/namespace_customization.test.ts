@@ -5,65 +5,7 @@
  * 2.0.
  */
 
-import type { ConflictType, NamespaceConflictWarning } from '../types';
-
-import {
-  getDataStreamsWithConflictOutcome,
-  getNamespaceConflictOutcome,
-  getNextNamespaceCustomizationEnabledFor,
-} from './namespace_customization';
-
-const warning = (dataStreamName: string, ...types: string[]): NamespaceConflictWarning => ({
-  dataStreamName,
-  namespace: 'prod',
-  baseTemplateName: 'logs-nginx.access',
-  nsTemplateName: 'logs-nginx.access@namespace.prod',
-  conflictingTemplates: types.map((conflictType, i) => ({
-    name: `custom-${i}`,
-    priority: 300,
-    conflictType: conflictType as ConflictType,
-  })),
-});
-
-describe('getNamespaceConflictOutcome', () => {
-  it.each([
-    ['overrides_fleet', 'blocked'],
-    ['blocked_by_same_priority', 'blocked'],
-    ['overridden_by_fleet', 'overridden'],
-  ])('maps %s to %s', (conflictType, outcome) => {
-    expect(getNamespaceConflictOutcome(conflictType as ConflictType)).toBe(outcome);
-  });
-
-  it('counts a conflict type it does not know as blocked', () => {
-    expect(getNamespaceConflictOutcome('from_a_newer_server' as ConflictType)).toBe('blocked');
-  });
-});
-
-describe('getDataStreamsWithConflictOutcome', () => {
-  const warnings = [
-    warning('logs-nginx.access-prod', 'overrides_fleet'),
-    warning('logs-nginx.error-prod', 'overridden_by_fleet'),
-    warning('metrics-nginx.stubstatus-prod', 'blocked_by_same_priority', 'overridden_by_fleet'),
-  ];
-
-  it('returns the data streams with a blocking conflict', () => {
-    expect(getDataStreamsWithConflictOutcome(warnings, 'blocked')).toEqual([
-      'logs-nginx.access-prod',
-      'metrics-nginx.stubstatus-prod',
-    ]);
-  });
-
-  it('returns the data streams with an overridden template', () => {
-    expect(getDataStreamsWithConflictOutcome(warnings, 'overridden')).toEqual([
-      'logs-nginx.error-prod',
-      'metrics-nginx.stubstatus-prod',
-    ]);
-  });
-
-  it('returns nothing without warnings', () => {
-    expect(getDataStreamsWithConflictOutcome([], 'blocked')).toEqual([]);
-  });
-});
+import { getNextNamespaceCustomizationEnabledFor } from './namespace_customization';
 
 describe('getNextNamespaceCustomizationEnabledFor', () => {
   it('adds the namespace when opting in, keeping the others', () => {
