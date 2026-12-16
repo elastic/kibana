@@ -19,7 +19,7 @@ import {
 } from '../utils/request_params';
 import { typeNameSchema } from '../utils/type_name_schema';
 import { createAbortSignal } from '../utils/create_abort_signal';
-import { toSearchBarQueryFilter } from '../utils/search_bar_query_filter';
+import { toDocumentFilterDsl } from '../utils/document_filter_dsl';
 
 // Bounds on the size of a request, not design limits.
 const MAX_TYPES = 32;
@@ -49,10 +49,15 @@ export const filterValuesRoute = createEntityInventoryServerRoute({
           to: instantParam,
           limit: listLimitParam,
           search: z.string().trim().max(MAX_FILTER_VALUE_LENGTH).optional(),
-          query: z
+          documentFilter: z
             .object({
-              language: z.enum(['kuery', 'lucene']),
-              query: z.string().max(MAX_QUERY_LENGTH),
+              query: z
+                .object({
+                  language: z.enum(['kuery', 'lucene']),
+                  query: z.string().max(MAX_QUERY_LENGTH),
+                })
+                .strict()
+                .optional(),
             })
             .strict()
             .optional(),
@@ -65,7 +70,7 @@ export const filterValuesRoute = createEntityInventoryServerRoute({
     access: 'internal',
     summary: 'List the values of a filter',
     description:
-      'Returns the distinct values a dropdown can offer for an attribute that the types in scope suggest as a filter, narrowed by the other filters, with the selected values that are no longer offered. With a search text, only the values that contain it are returned, ignoring the case, and no selected value is reported as no longer offered. With a query, as typed in the search bar, only the values of the documents that match it are returned, and a selected value that no document matches is reported as no longer offered.',
+      'Returns the distinct values a dropdown can offer for an attribute that the types in scope suggest as a filter, narrowed by the other filters, with the selected values that are no longer offered. With a search text, only the values that contain it are returned, ignoring the case, and no selected value is reported as no longer offered. With a document filter, only the values of the documents that match its query are returned, and a selected value that no document matches is reported as no longer offered.',
   },
   security: INTERIM_AUTHZ,
   handler: async ({ request, params, getInventoryService }): Promise<AttributeValuesResponse> => {
@@ -79,7 +84,7 @@ export const filterValuesRoute = createEntityInventoryServerRoute({
       window: { from: body.from, to: body.to },
       limit: body.limit,
       search: body.search,
-      filter: body.query && toSearchBarQueryFilter(body.query),
+      filter: body.documentFilter && toDocumentFilterDsl(body.documentFilter),
       signal: createAbortSignal(request.events.aborted$),
     });
   },

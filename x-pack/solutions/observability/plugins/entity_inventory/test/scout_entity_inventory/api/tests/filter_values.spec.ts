@@ -331,12 +331,16 @@ apiTest.describe(
       const matching = await postValues(apiClient, {
         ...BASE,
         attribute: NAMESPACE,
-        query: { language: 'kuery', query: 'kubernetes.deployment.name: ingress' },
+        documentFilter: {
+          query: { language: 'kuery', query: 'kubernetes.deployment.name: ingress' },
+        },
       });
       const nonMatching = await postValues(apiClient, {
         ...BASE,
         attribute: NAMESPACE,
-        query: { language: 'kuery', query: 'kubernetes.deployment.name: no-such-deployment' },
+        documentFilter: {
+          query: { language: 'kuery', query: 'kubernetes.deployment.name: no-such-deployment' },
+        },
       });
 
       expect(matching).toHaveStatusCode(200);
@@ -351,12 +355,16 @@ apiTest.describe(
       const matching = await postValues(apiClient, {
         ...BASE,
         attribute: NAMESPACE,
-        query: { language: 'lucene', query: 'kubernetes.deployment.name:ingress' },
+        documentFilter: {
+          query: { language: 'lucene', query: 'kubernetes.deployment.name:ingress' },
+        },
       });
       const nonMatching = await postValues(apiClient, {
         ...BASE,
         attribute: NAMESPACE,
-        query: { language: 'lucene', query: 'kubernetes.deployment.name:no-such-deployment' },
+        documentFilter: {
+          query: { language: 'lucene', query: 'kubernetes.deployment.name:no-such-deployment' },
+        },
       });
 
       expect(matching).toHaveStatusCode(200);
@@ -374,7 +382,9 @@ apiTest.describe(
           ...BASE,
           attribute: NAMESPACE,
           selected: ['checkout', 'platform'],
-          query: { language: 'kuery', query: 'kubernetes.deployment.name: ingress' },
+          documentFilter: {
+            query: { language: 'kuery', query: 'kubernetes.deployment.name: ingress' },
+          },
         });
 
         expect(response).toHaveStatusCode(200);
@@ -388,7 +398,9 @@ apiTest.describe(
       const response = await postValues(apiClient, {
         ...BASE,
         attribute: NAMESPACE,
-        query: { language: 'kuery', query: 'kubernetes.deployment.name: (' },
+        documentFilter: {
+          query: { language: 'kuery', query: 'kubernetes.deployment.name: (' },
+        },
       });
 
       expect(response).toHaveStatusCode(400);

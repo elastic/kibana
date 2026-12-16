@@ -432,7 +432,7 @@ describe('useAttributeValues', () => {
       const { result } = render({ ...params, query });
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-      expect(lastBody().query).toEqual(query);
+      expect(lastBody().documentFilter).toEqual({ query });
     });
 
     it('sends no query when there is none', async () => {
@@ -441,7 +441,7 @@ describe('useAttributeValues', () => {
       const { result } = render({ ...params, query: undefined });
       await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-      expect(lastBody()).not.toHaveProperty('query');
+      expect(lastBody()).not.toHaveProperty('documentFilter');
     });
 
     it('loads the values again when the query changes', async () => {
@@ -452,7 +452,9 @@ describe('useAttributeValues', () => {
       rerender({ ...params, query: { ...kql, query: 'host.name: db*' } });
 
       await waitFor(() => expect(mockGetFilterValues).toHaveBeenCalledTimes(2));
-      expect(lastBody().query).toEqual({ language: 'kuery', query: 'host.name: db*' });
+      expect(lastBody().documentFilter).toEqual({
+        query: { language: 'kuery', query: 'host.name: db*' },
+      });
     });
 
     it('does not load the values again for the same query with other spaces around it', async () => {
@@ -473,7 +475,7 @@ describe('useAttributeValues', () => {
       rerender({ ...params, query: { language: 'kuery', query: '' } });
 
       await waitFor(() => expect(mockGetFilterValues).toHaveBeenCalledTimes(2));
-      expect(lastBody()).not.toHaveProperty('query');
+      expect(lastBody()).not.toHaveProperty('documentFilter');
     });
 
     it('reports a selection that the query leaves out as invalid', async () => {
@@ -493,7 +495,7 @@ describe('useAttributeValues', () => {
       const { result } = render({ ...params, search: 'lin', query: kql });
       await waitFor(() => expect(result.current.values).toEqual(['linux']));
 
-      expect(lastBody()).toMatchObject({ search: 'lin', query: kql });
+      expect(lastBody()).toMatchObject({ search: 'lin', documentFilter: { query: kql } });
     });
   });
 

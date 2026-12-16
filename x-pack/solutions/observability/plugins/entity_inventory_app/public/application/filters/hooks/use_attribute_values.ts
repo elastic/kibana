@@ -55,6 +55,7 @@ export const useAttributeValues = ({
 
   const searchText = search.trim().toLowerCase();
   const searchBarQuery = normalizeSearchBarQuery(query);
+  const documentFilter = searchBarQuery ? { query: searchBarQuery } : undefined;
 
   const valuesQuery = (text: string) => ({
     queryKey: [
@@ -67,7 +68,7 @@ export const useAttributeValues = ({
         ),
         timeRange,
         search: text,
-        query: searchBarQuery ?? null,
+        documentFilter: documentFilter ?? null,
       },
     ],
     queryFn: ({ signal }: QueryFunctionContext) => {
@@ -82,7 +83,7 @@ export const useAttributeValues = ({
           filters,
           selected: [],
           ...(text ? { search: text } : {}),
-          ...(searchBarQuery ? { query: searchBarQuery } : {}),
+          ...(documentFilter ? { documentFilter } : {}),
           ...range,
         },
         { signal }

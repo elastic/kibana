@@ -151,29 +151,34 @@ describe(ENDPOINT, () => {
     });
   });
 
-  describe('query', () => {
+  describe('documentFilter', () => {
     it.each(['kuery', 'lucene'])('accepts a %s query', (language) => {
-      const body = { ...VALID, query: { language, query: 'kubernetes.namespace: default' } };
+      const body = {
+        ...VALID,
+        documentFilter: { query: { language, query: 'kubernetes.namespace: default' } },
+      };
 
       expect(parseRequest(body)).toMatchObject({ success: true, data: { body } });
     });
 
-    it('accepts an empty query, which means no query', () => {
-      expect(parseRequest({ ...VALID, query: { language: 'kuery', query: '' } })?.success).toBe(
-        true
-      );
+    it.each([
+      ['an empty document filter', {}],
+      ['an empty query', { query: { language: 'kuery', query: '' } }],
+    ])('accepts %s, which means no filter', (_label, documentFilter) => {
+      expect(parseRequest({ ...VALID, documentFilter })?.success).toBe(true);
     });
 
     it.each([
-      ['an unknown language', { language: 'sql', query: 'a' }],
-      ['no language', { query: 'a' }],
-      ['no query text', { language: 'kuery' }],
-      ['a query text that is not text', { language: 'kuery', query: 5 }],
-      ['an over-long query text', { language: 'kuery', query: 'a'.repeat(2049) }],
-      ['an unknown key', { language: 'kuery', query: 'a', dsl: {} }],
-      ['a query that is only text', 'kubernetes.namespace: default'],
-    ])('rejects %s', (_label, query) => {
-      expect(parseRequest({ ...VALID, query })?.success).toBe(false);
+      ['an unknown language', { query: { language: 'sql', query: 'a' } }],
+      ['no language', { query: { query: 'a' } }],
+      ['no query text', { query: { language: 'kuery' } }],
+      ['a query text that is not text', { query: { language: 'kuery', query: 5 } }],
+      ['an over-long query text', { query: { language: 'kuery', query: 'a'.repeat(2049) } }],
+      ['an unknown key in the query', { query: { language: 'kuery', query: 'a', dsl: {} } }],
+      ['an unknown key in the document filter', { dsl: {} }],
+      ['a document filter that is only text', 'kubernetes.namespace: default'],
+    ])('rejects %s', (_label, documentFilter) => {
+      expect(parseRequest({ ...VALID, documentFilter })?.success).toBe(false);
     });
   });
 
@@ -192,7 +197,7 @@ describe(ENDPOINT, () => {
     });
   });
 
-  it('rejects an unknown body key such as documentFilter', () => {
-    expect(parseRequest({ ...VALID, documentFilter: { bool: {} } })?.success).toBe(false);
+  it('rejects an unknown body key such as dsl', () => {
+    expect(parseRequest({ ...VALID, dsl: { bool: {} } })?.success).toBe(false);
   });
 });

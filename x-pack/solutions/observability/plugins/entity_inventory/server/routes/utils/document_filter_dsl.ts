@@ -9,20 +9,18 @@ import type { estypes } from '@elastic/elasticsearch';
 import { buildEsQuery, KQLSyntaxError } from '@kbn/es-query';
 import { InventoryRequestError } from '../../inventory/errors/inventory_request_error';
 
-export interface SearchBarQuery {
-  language: 'kuery' | 'lucene';
-  query: string;
+export interface DocumentFilter {
+  query?: { language: 'kuery' | 'lucene'; query: string };
 }
 
-export const toSearchBarQueryFilter = ({
-  language,
+export const toDocumentFilterDsl = ({
   query,
-}: SearchBarQuery): estypes.QueryDslQueryContainer | undefined => {
-  if (query.trim() === '') {
+}: DocumentFilter): estypes.QueryDslQueryContainer | undefined => {
+  if (!query || query.query.trim() === '') {
     return undefined;
   }
   try {
-    return buildEsQuery(undefined, [{ language, query }], [], {
+    return buildEsQuery(undefined, [query], [], {
       allowLeadingWildcards: true,
     }) as estypes.QueryDslQueryContainer;
   } catch (error) {
