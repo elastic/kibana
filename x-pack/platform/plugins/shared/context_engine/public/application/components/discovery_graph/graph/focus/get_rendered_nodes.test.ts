@@ -9,7 +9,7 @@ import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/d
 import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
 import { getNodeId } from '../../helpers';
 import type { DiscoveryNode, RenderedNode } from '../../types';
-import { packKiLayout, packTypeLayout } from '../layout/pack_layout';
+import { getKiNodeKey, packKiLayout, packTypeLayout } from '../layout/pack_layout';
 import { getRenderedNodes } from './get_rendered_nodes';
 
 const layout = packTypeLayout([
@@ -127,5 +127,56 @@ describe('getRenderedNodes', () => {
     });
 
     expect(rendered.some(({ node }) => node.level === 'ki')).toBe(false);
+  });
+
+  describe('selectedKiKey', () => {
+    const selectedKi = activeKi('selected');
+    const otherKi = activeKi('other');
+    const factKis = packKiLayout(factType, [selectedKi, otherKi]);
+    const [selectedKiNode, otherKiNode] = factKis;
+    if (selectedKiNode === undefined || otherKiNode === undefined) {
+      throw new Error('fixture KI layout incomplete');
+    }
+
+    it('selects and labels only the KI node with that key', () => {
+      const rendered = getRenderedNodes({
+        layout,
+        kiNodes: factKis,
+        focus: factTypeId,
+        selectedKiKey: getKiNodeKey(selectedKi),
+      });
+
+      const selected = findRendered(rendered, selectedKiNode.id);
+      const other = findRendered(rendered, otherKiNode.id);
+      expect(selected?.isSelected).toBe(true);
+      expect(selected?.isLabelVisible).toBe(true);
+      expect(selected?.isContainer).toBe(false);
+      expect(other?.isSelected).toBe(false);
+      expect(findRendered(rendered, factTypeId)?.isSelected).toBe(true);
+    });
+
+    it('ignores a key that matches no rendered KI', () => {
+      const rendered = getRenderedNodes({
+        layout,
+        kiNodes: factKis,
+        focus: factTypeId,
+        selectedKiKey: getKiNodeKey({ id: 'missing', index: 'idx' }),
+      });
+
+      expect(rendered.filter(({ node }) => node.level === 'ki').every((r) => !r.isSelected)).toBe(
+        true
+      );
+    });
+
+    it('never selects a group or type by key', () => {
+      const rendered = getRenderedNodes({
+        layout,
+        kiNodes: [],
+        focus: factGroupId,
+        selectedKiKey: factType.key,
+      });
+
+      expect(findRendered(rendered, factTypeId)?.isSelected).toBe(false);
+    });
   });
 });

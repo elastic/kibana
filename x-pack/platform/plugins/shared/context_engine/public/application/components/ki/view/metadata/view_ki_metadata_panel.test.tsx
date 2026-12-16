@@ -40,6 +40,7 @@ beforeEach(() => {
     selectedKi: { kiId: 'ki-1', index: 'idx' },
     selectKi: jest.fn(),
     getKiLinkProps: jest.fn(() => ({ href: '', onClick: jest.fn() })),
+    getKiGraphLinkProps: jest.fn(),
     clearSelectedKi: jest.fn(),
   });
 });

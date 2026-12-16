@@ -10,6 +10,8 @@ import {
   getAiIndexSourcesPath,
   getAiIndexKnowledgeDocumentsPath,
   getKnowledgeDocumentPath,
+  getKnowledgeDocumentLocation,
+  getKnowledgeDocumentGraphLocation,
   getAiIndexSettingsPath,
 } from './paths';
 
@@ -44,5 +46,30 @@ describe('getKnowledgeDocumentPath', () => {
     expect(getKnowledgeDocumentPath('my-ai-index', 'ai-index-idx-sample')).toBe(
       '/ai_index/my-ai-index/knowledge_documents/ai-index-idx-sample'
     );
+  });
+});
+
+describe('getKnowledgeDocumentLocation', () => {
+  it('puts the index in the path and the document id in the doc param', () => {
+    expect(getKnowledgeDocumentLocation('my-ai-index', { id: 'a/b', index: 'idx' })).toEqual({
+      path: '/ai_index/my-ai-index/knowledge_documents/idx',
+      params: { doc: 'a/b' },
+    });
+  });
+
+  it('falls back to the tab path without an index', () => {
+    expect(getKnowledgeDocumentLocation('my-ai-index', { id: 'ki-1', index: '' })).toEqual({
+      path: '/ai_index/my-ai-index/knowledge_documents',
+      params: { doc: 'ki-1' },
+    });
+  });
+});
+
+describe('getKnowledgeDocumentGraphLocation', () => {
+  it('adds the graph mode param to the document location', () => {
+    expect(getKnowledgeDocumentGraphLocation('my-ai-index', { id: 'a/b', index: 'idx' })).toEqual({
+      path: '/ai_index/my-ai-index/knowledge_documents/idx',
+      params: { doc: 'a/b', mode: 'graph' },
+    });
   });
 });

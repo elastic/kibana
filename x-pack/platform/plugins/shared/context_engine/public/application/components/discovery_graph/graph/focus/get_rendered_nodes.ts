@@ -14,10 +14,13 @@ export const getRenderedNodes = ({
   layout,
   kiNodes,
   focus,
+  selectedKiKey,
 }: {
   layout: DiscoveryLayout;
   kiNodes: readonly DiscoveryNode[];
   focus: DiscoveryFocus;
+  /** The KI node (by `key`) drawn as selected, with its label. */
+  selectedKiKey?: string;
 }): RenderedNode[] => {
   const path = getFocusPath(layout, focus);
   const pathIds = new Set(path.map(({ id }) => id));
@@ -27,9 +30,11 @@ export const getRenderedNodes = ({
       // KIs load only for the focused type, so only groups and types are filtered by path.
       .filter(({ parentId }) => parentId === undefined || pathIds.has(parentId))
       .map((node) => {
-        const isSelected = node.id === focus;
+        const isSelectedKi = node.level === 'ki' && node.key === selectedKiKey;
+        const isSelected = node.id === focus || isSelectedKi;
         const { depth, isLabeledWhenFocused } = LEVELS[node.level];
-        const isLabelVisible = depth === path.length || (isSelected && isLabeledWhenFocused);
+        const isLabelVisible =
+          isSelectedKi || depth === path.length || (isSelected && isLabeledWhenFocused);
         const isDimmed = focus !== undefined && !pathIds.has(node.id) && node.parentId !== focus;
         return {
           node,

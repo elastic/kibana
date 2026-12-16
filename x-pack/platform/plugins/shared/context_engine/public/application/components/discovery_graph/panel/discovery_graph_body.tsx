@@ -12,7 +12,7 @@ import { MAX_TYPES_PER_GROUP } from '../constants';
 import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
 import { getFocusPath } from '../graph/focus/focus';
 import { getRenderedNodes } from '../graph/focus/get_rendered_nodes';
-import type { DiscoveryLayout } from '../types';
+import type { DiscoveryLayout, DiscoverySelectedKi } from '../types';
 import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
 import { DiscoveryGraphNotices } from './discovery_graph_notices';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
@@ -25,20 +25,27 @@ interface DiscoveryGraphBodyProps {
   aiIndexId: string;
   layout: DiscoveryLayout;
   notices?: readonly DiscoveryGraphNotice[];
+  /** Opens on this KI's type with its dot selected. */
+  selectedKi?: DiscoverySelectedKi;
 }
 
 export const DiscoveryGraphBody = ({
   aiIndexId,
   layout,
   notices = EMPTY_DISCOVERY_GRAPH_NOTICES,
+  selectedKi,
 }: DiscoveryGraphBodyProps): React.ReactElement => {
-  const { focus, goToFocus, focusUp, revealFromViewport } = useDiscoveryFocus(layout);
+  const { focus, goToFocus, focusUp, revealFromViewport } = useDiscoveryFocus(
+    layout,
+    selectedKi?.typeNodeId
+  );
 
   const { kiNodes, isPending, notices: kiNotices } = useDiscoveryKiNodes(aiIndexId, layout, focus);
 
+  const selectedKiKey = selectedKi?.key;
   const renderedNodes = useMemo(
-    () => getRenderedNodes({ layout, kiNodes, focus }),
-    [kiNodes, layout, focus]
+    () => getRenderedNodes({ layout, kiNodes, focus, selectedKiKey }),
+    [kiNodes, layout, focus, selectedKiKey]
   );
 
   const typesCappedNotices = useMemo((): DiscoveryGraphNotice[] => {

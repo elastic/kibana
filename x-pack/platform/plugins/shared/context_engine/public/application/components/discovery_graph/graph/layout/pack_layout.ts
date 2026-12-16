@@ -62,8 +62,12 @@ const typeToPackDatum = (
   value: Math.sqrt(count),
 });
 
+/** Key of a KI node: backing index and document id together, since ids repeat across indices. */
+export const getKiNodeKey = ({ id, index }: Pick<KiListItem, 'id' | 'index'>): string =>
+  `${index}:${id}`;
+
 const kiToPackDatum = (ki: KiListItem, groupId: GroupId, parentId: string): PackDatum => {
-  const key = `${ki.index}:${ki.id}`;
+  const key = getKiNodeKey(ki);
   return {
     info: {
       id: getNodeId('ki', key),
