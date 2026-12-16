@@ -147,7 +147,7 @@ export const SearchAndFilterBar: React.FunctionComponent<SearchAndFilterBarProps
           }}
           data-test-subj="addAgentButton"
         >
-          <FormattedMessage id="xpack.fleet.agentList.addButton" defaultMessage="Agent" />
+          <FormattedMessage id="xpack.fleet.agentList.addAgentMenuItem" defaultMessage="Agent" />
         </EuiContextMenuItem>
       );
       items.push(
