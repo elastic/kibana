@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import { differenceBy, isEqual } from 'lodash';
 import { EuiSpacer, EuiPortal } from '@elastic/eui';
 
@@ -93,6 +93,7 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
   const [agentToAddRemoveTags, setAgentToAddRemoveTags] = useState<Agent | undefined>(undefined);
   const [tagsPopoverButton, setTagsPopoverButton] = useState<HTMLElement>();
   const [showTagsAddRemove, setShowTagsAddRemove] = useState(false);
+  const closeTagsActionsMenuRef = useRef<() => void>();
   const [agentToRequestDiagnostics, setAgentToRequestDiagnostics] = useState<Agent | undefined>(
     undefined
   );
@@ -232,10 +233,11 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
         onReassignClick={() => setAgentToReassign(agent)}
         onUnenrollClick={() => setAgentToUnenroll(agent)}
         onUpgradeClick={() => setAgentToUpgrade(agent)}
-        onAddRemoveTagsClick={(button) => {
+        onAddRemoveTagsClick={(button, closeMenu) => {
           setTagsPopoverButton(button);
           setAgentToAddRemoveTags(agent);
           setShowTagsAddRemove(!showTagsAddRemove);
+          closeTagsActionsMenuRef.current = closeMenu;
         }}
         onGetUninstallCommandClick={() => setAgentToGetUninstallCommand(agent)}
         onRequestDiagnosticsClick={() => setAgentToRequestDiagnostics(agent)}
@@ -456,6 +458,8 @@ export const AgentListPage: React.FunctionComponent<{}> = () => {
           }}
           onClosePopover={() => {
             setShowTagsAddRemove(false);
+            closeTagsActionsMenuRef.current?.();
+            closeTagsActionsMenuRef.current = undefined;
           }}
         />
       )}
