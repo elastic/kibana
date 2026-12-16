@@ -906,6 +906,31 @@ describe('MobileOverview', () => {
     expect(screen.queryByTestId('digitalExperienceMobilePerformance')).toBeNull();
   });
 
+  it('shows the panels on the events, not the setup docs, when the events outlive the summaries', async () => {
+    mockBuiltSummaries();
+    jest.mocked(useMobileViews).mockReturnValue({
+      views: {
+        byUsage: [{ screen: 'Checkout', loads: 30, users: 4 }],
+        byErrors: [],
+        slowest: [],
+        crashes: [],
+        isPartial: false,
+      },
+      isLoading: false,
+      error: undefined,
+      refresh: jest.fn(),
+    });
+    fetch.mockResolvedValue({ ...KPIS, hasData: false });
+    renderPage();
+
+    // Once the KPIs say no session matched, the page leaves its KPI row
+    await waitFor(() => expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull());
+    expect(screen.getByTestId('digitalExperienceMobileViews')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceMobilePerformance')).toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceMobileEmpty')).toBeNull();
+    expect(screen.queryByTestId('digitalExperienceMobileKpis')).toBeNull();
+  });
+
   it('keeps the panels on the events when no session matches, as when excluding the entry screen', async () => {
     mockParams({ filters: { screen: [{ value: 'Departures', exclude: true }] } });
     fetch.mockResolvedValue({ ...KPIS, hasData: false });

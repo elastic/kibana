@@ -58,7 +58,7 @@ import { APP_START_TITLES, NO_APP_STARTS_LABEL, appStartTooltip } from './app_st
 import { Performance } from './performance/performance';
 import { useMobileAppStarts } from './performance/use_mobile_app_starts';
 import { useMobileRendering } from './performance/use_mobile_rendering';
-import { Views } from './views/views';
+import { isEmptyViews, Views } from './views/views';
 import { useMobileViews } from './views/use_mobile_views';
 import { ReleaseHealth } from './release_health/release_health';
 import { useMobileReleases } from './release_health/use_mobile_releases';
@@ -367,8 +367,15 @@ export function MobileOverview({
       <Views viewsState={viewsState} isQueryIgnored={Boolean(kuery)} />
     </>
   );
-  // Only an app that sends nothing has no events either.
-  const showsEventPanels = Boolean(currentKpis?.isPartial) || isFiltered || !areSummariesReady;
+  // No matching sessions doesn't mean no events: the filters, the access or the summaries' own
+  // range can leave the events out of the summaries, so only events of their own hide the panels.
+  const { views } = viewsState;
+  const { rendering } = renderingState;
+  const hasEvents =
+    (views !== undefined && !isEmptyViews(views)) ||
+    (rendering !== undefined && rendering.points.length > 0);
+  const showsEventPanels =
+    Boolean(currentKpis?.isPartial) || isFiltered || !areSummariesReady || hasEvents;
   const errorPrompt = error ? (
     <LoadErrorPrompt
       data-test-subj="digitalExperienceMobileKpisError"
@@ -447,7 +454,8 @@ export function MobileOverview({
                 titleSize="s"
                 body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
               />
-            ) : (
+            ) : // Events without sessions are outside the summaries, which the callout above tells.
+            hasEvents ? null : (
               <MobileOnboardingPrompt
                 data-test-subj="digitalExperienceMobileEmpty"
                 title={NO_DATA_TITLE}

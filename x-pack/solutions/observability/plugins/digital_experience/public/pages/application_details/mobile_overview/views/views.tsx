@@ -175,7 +175,13 @@ function ViewsTable<TRow extends ViewRow>({
   );
 }
 
-const isEmptyViews = ({ byUsage, byErrors, slowest, crashes }: MobileViewsResponse): boolean =>
+/** Whether no table of the Views section has a row. */
+export const isEmptyViews = ({
+  byUsage,
+  byErrors,
+  slowest,
+  crashes,
+}: MobileViewsResponse): boolean =>
   byUsage.length + byErrors.length + slowest.length + crashes.length === 0;
 
 /** The tables of the Views section; each row's screen filters the page to it. */

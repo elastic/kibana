@@ -1713,7 +1713,9 @@ users that needs no opt-in user id.
 `screen_names` (a keyword list) holds the distinct `app.screen.name` of the session's events, as
 sent, the first 100 in alphabetical order of at most `MAX_SCREEN_NAME_LENGTH` characters. Crash
 group summaries hold `screen_names` too: the crash-time screens of the group's crashes, bounded the
-same way (`screenNamesOf()`).
+same way (`screenNamesOf()`). The list isn't paired with `times`, so a group whose session crashed
+on two screens matches either one for its occurrences in the range, even those on the other screen,
+until each occurrence keeps its own screen.
 
 ##### Screens and rendering
 
