@@ -119,7 +119,6 @@ describe('allowedExperimentalValues', () => {
     'enablePackageRollback',
     'enableAutoInstallContentPackages',
     'enableOtelIntegrations',
-    'enableAgentStatusAlerting',
     'enableAgentPrivilegeLevelChange',
     'installIntegrationsKnowledge',
     'enableFleetPolicyRevisionsCleanupTask',
