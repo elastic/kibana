@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { AddIntegrationModalStart } from '@kbn/fleet-plugin/public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
@@ -117,6 +117,26 @@ describe('ObservabilityOnboardingCallout', () => {
     expect(modalStart.navigateToSelection).toHaveBeenCalledWith(
       { pkgName: 'nginx', pkgVersion: '1.0.0' },
       { appId: 'observability-overview', path: '/overview' }
+    );
+  });
+
+  it('shows progress and blocks the button while the picked integration opens', async () => {
+    const modalStart = createModalStart(true);
+    let resolveNavigation: () => void = () => {};
+    jest.mocked(modalStart.navigateToSelection).mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveNavigation = resolve;
+      })
+    );
+    renderCallout({ modalStart });
+    clickAddData();
+    fireEvent.click(screen.getByText('select'));
+
+    expect(screen.getByTestId('o11yObservabilityOnboardingAddDataButton')).toBeDisabled();
+
+    resolveNavigation();
+    await waitFor(() =>
+      expect(screen.getByTestId('o11yObservabilityOnboardingAddDataButton')).toBeEnabled()
     );
   });
 });

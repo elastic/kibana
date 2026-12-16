@@ -67,6 +67,8 @@ export const AddData: FC<Props> = ({ addBasePath, application, isDarkMode, isClo
   const isAddIntegrationsModalEnabled = useIsAddIntegrationsModalEnabled();
   const [isAddIntegrationsModalOpen, setIsAddIntegrationsModalOpen] = useState(false);
   const closeAddIntegrationsModal = useCallback(() => setIsAddIntegrationsModalOpen(false), []);
+  // Set while a picked integration opens, so the button shows progress and can't reopen the modal.
+  const [isAddIntegrationsNavigating, setIsAddIntegrationsNavigating] = useState(false);
 
   const canAccessIntegrations = application.capabilities.navLinks.integrations;
   const hideAnnouncements = !notifications.tours.isEnabled();
@@ -124,6 +126,8 @@ export const AddData: FC<Props> = ({ addBasePath, application, isDarkMode, isClo
                 fill={false}
                 href={addBasePath('/app/integrations/browse')}
                 iconType="plusCircle"
+                isLoading={isAddIntegrationsNavigating}
+                isDisabled={isAddIntegrationsNavigating}
                 onClick={(event: MouseEvent) => {
                   if (hasActiveModifierKey(event)) return;
                   trackUiMetric(METRIC_TYPE.CLICK, 'home_tutorial_directory');
@@ -166,7 +170,10 @@ export const AddData: FC<Props> = ({ addBasePath, application, isDarkMode, isClo
             {addIntegrationsModal &&
               isAddIntegrationsModalEnabled &&
               isAddIntegrationsModalOpen && (
-                <addIntegrationsModal.Component onClose={closeAddIntegrationsModal} />
+                <addIntegrationsModal.Component
+                  onClose={closeAddIntegrationsModal}
+                  onNavigatingChange={setIsAddIntegrationsNavigating}
+                />
               )}
           </div>
 

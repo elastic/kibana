@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 
 import { createFleetAuthzMock } from '../common/mocks';
 import type { FleetAuthz } from '../common';
@@ -53,11 +53,18 @@ describe('createHomeAddIntegrationsModal', () => {
     }
   );
 
-  it('closes and opens the selected integration, with Cancel going back to home', () => {
+  it('closes and opens the selected integration, with Cancel going back to home', async () => {
     const modalStart = createModalStart(true);
+    let resolveNavigation: () => void = () => {};
+    jest.mocked(modalStart.navigateToSelection).mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveNavigation = resolve;
+      })
+    );
     const onClose = jest.fn();
+    const onNavigatingChange = jest.fn();
     const { Component } = createHomeAddIntegrationsModal(modalStart, authzWith(true));
-    render(<Component onClose={onClose} />);
+    render(<Component onClose={onClose} onNavigatingChange={onNavigatingChange} />);
 
     fireEvent.click(screen.getByText('select'));
 
@@ -66,17 +73,24 @@ describe('createHomeAddIntegrationsModal', () => {
       { pkgName: 'apache', pkgVersion: '1.0.0', integration: 'logs' },
       { appId: 'home', path: '#/' }
     );
+    expect(onNavigatingChange).toHaveBeenCalledTimes(1);
+    expect(onNavigatingChange).toHaveBeenLastCalledWith(true);
+
+    resolveNavigation();
+    await waitFor(() => expect(onNavigatingChange).toHaveBeenLastCalledWith(false));
   });
 
   it('closes without navigating', () => {
     const modalStart = createModalStart(true);
     const onClose = jest.fn();
     const { Component } = createHomeAddIntegrationsModal(modalStart, authzWith(true));
-    render(<Component onClose={onClose} />);
+    const onNavigatingChange = jest.fn();
+    render(<Component onClose={onClose} onNavigatingChange={onNavigatingChange} />);
 
     fireEvent.click(screen.getByText('close'));
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(modalStart.navigateToSelection).not.toHaveBeenCalled();
+    expect(onNavigatingChange).not.toHaveBeenCalled();
   });
 });

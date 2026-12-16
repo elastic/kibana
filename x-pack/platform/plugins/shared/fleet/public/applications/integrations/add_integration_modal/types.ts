@@ -47,7 +47,8 @@ export interface AddIntegrationModalStart {
   /**
    * Opens the page that adds the selected integration, or its overview page when it has no add
    * integration flow. Cancel on the add integration page goes back to `returnTo`. For hosts that
-   * don't handle the selection themselves.
+   * don't handle the selection themselves. It resolves once the navigation is done, and shows an
+   * error toast instead of rejecting.
    */
   navigateToSelection: (
     selection: AddIntegrationModalSelection,

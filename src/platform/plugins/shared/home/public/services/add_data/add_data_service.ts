@@ -27,8 +27,13 @@ export type CloudConnectStatusHook = () => CloudConnectStatusResult;
 
 /** @public */
 export interface AddIntegrationsModalProps {
-  /** Called when the user closes the modal, or once a selection has been handled. */
+  /** Called when the user closes the modal, or picks an integration. */
   onClose: () => void;
+  /**
+   * Called with `true` when the modal starts opening the picked integration, and with `false` once
+   * it is done, so the button can show progress and not open the modal again in the meantime.
+   */
+  onNavigatingChange: (isNavigating: boolean) => void;
 }
 
 /**

@@ -50,13 +50,18 @@ export function ObservabilityOnboardingCallout() {
     useIsAddIntegrationModalEnabled() && Boolean(fleet?.authz.integrations.all);
   const [isAddIntegrationModalOpen, setIsAddIntegrationModalOpen] = useState(false);
   const closeAddIntegrationModal = useCallback(() => setIsAddIntegrationModalOpen(false), []);
+  // Set while a picked integration opens, so the button shows progress and can't reopen the modal.
+  const [isNavigating, setIsNavigating] = useState(false);
   const onSelectIntegration = useCallback(
-    (selection: AddIntegrationModalSelection) => {
+    async (selection: AddIntegrationModalSelection) => {
       setIsAddIntegrationModalOpen(false);
-      void addIntegrationModal?.navigateToSelection(selection, {
+      setIsNavigating(true);
+      // Shows an error toast instead of rejecting.
+      await addIntegrationModal?.navigateToSelection(selection, {
         appId: observabilityAppId,
         path: OVERVIEW_PATH,
       });
+      setIsNavigating(false);
     },
     [addIntegrationModal]
   );
@@ -110,6 +115,8 @@ export function ObservabilityOnboardingCallout() {
                 <EuiButton
                   data-test-subj="o11yObservabilityOnboardingAddDataButton"
                   size="s"
+                  isLoading={isNavigating}
+                  isDisabled={isNavigating}
                   onClick={addData}
                 >
                   <FormattedMessage

@@ -17,6 +17,7 @@ import { createAddIntegrationModalStart } from './lazy_add_integration_modal';
 
 let mockChunkLoadFails = false;
 const mockAddIntegrationModalBody = jest.fn();
+const mockNavigateToSelection = jest.fn();
 
 // A getter, so a test can make the chunk fail to load after the module mock is cached.
 jest.mock('./applications/integrations', () => ({
@@ -30,6 +31,7 @@ jest.mock('./applications/integrations', () => ({
       return <div data-test-subj="addIntegrationModalBody" />;
     };
   },
+  navigateToSelection: (...args: unknown[]) => mockNavigateToSelection(...args),
 }));
 
 describe('createAddIntegrationModalStart', () => {
@@ -135,6 +137,37 @@ describe('createAddIntegrationModalStart', () => {
       expect(screen.getByTestId('fleetAddIntegrationModal')).toBe(modal);
       expect(screen.queryByTestId('addIntegrationModalBody')).not.toBeInTheDocument();
       consoleError.mockRestore();
+    });
+  });
+
+  describe('navigateToSelection', () => {
+    const selection = { pkgName: 'nginx', pkgVersion: '1.0.0' };
+    const returnTo = { appId: 'home', path: '#/' };
+
+    it('navigates with the application service', async () => {
+      mockNavigateToSelection.mockResolvedValue(undefined);
+      const { navigateToSelection } = createAddIntegrationModalStart(services);
+
+      await navigateToSelection(selection, returnTo);
+
+      expect(mockNavigateToSelection).toHaveBeenCalledWith(
+        startServices.application,
+        selection,
+        returnTo
+      );
+      expect(startServices.notifications.toasts.addError).not.toHaveBeenCalled();
+    });
+
+    it('shows an error toast instead of rejecting when navigation fails', async () => {
+      const error = new Error('navigation failed');
+      mockNavigateToSelection.mockRejectedValue(error);
+      const { navigateToSelection } = createAddIntegrationModalStart(services);
+
+      await expect(navigateToSelection(selection, returnTo)).resolves.toBeUndefined();
+
+      expect(startServices.notifications.toasts.addError).toHaveBeenCalledWith(error, {
+        title: 'Unable to open the integration',
+      });
     });
   });
 });

@@ -53,13 +53,18 @@ export const BrowseAllIntegrationsTile = () => {
     useIsAddIntegrationModalEnabled() && Boolean(fleet?.authz.integrations.all);
   const [isAddIntegrationModalOpen, setIsAddIntegrationModalOpen] = useState(false);
   const closeAddIntegrationModal = useCallback(() => setIsAddIntegrationModalOpen(false), []);
+  // Set while a picked integration opens, so the tile can't reopen the modal in the meantime.
+  const [isNavigating, setIsNavigating] = useState(false);
   const onSelectIntegration = useCallback(
-    (selection: AddIntegrationModalSelection) => {
+    async (selection: AddIntegrationModalSelection) => {
       setIsAddIntegrationModalOpen(false);
-      void addIntegrationModal?.navigateToSelection(selection, {
+      setIsNavigating(true);
+      // Shows an error toast instead of rejecting.
+      await addIntegrationModal?.navigateToSelection(selection, {
         appId: OBSERVABILITY_ONBOARDING_APP_ID,
         path: `${pathname}${search}`,
       });
+      setIsNavigating(false);
     },
     [addIntegrationModal, pathname, search]
   );
@@ -111,6 +116,7 @@ export const BrowseAllIntegrationsTile = () => {
           { defaultMessage: 'Browse all' }
         )}
         onClick={handleClick}
+        isDisabled={isNavigating}
       />
       {addIntegrationModal && isAddIntegrationModalEnabled && isAddIntegrationModalOpen && (
         <addIntegrationModal.Component

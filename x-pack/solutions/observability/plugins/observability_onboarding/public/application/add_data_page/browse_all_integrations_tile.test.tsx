@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { coreMock } from '@kbn/core/public/mocks';
 import { OBLT_DEFAULT_CATEGORIES } from '@kbn/fleet-plugin/common';
@@ -137,5 +137,29 @@ describe('BrowseAllIntegrationsTile', () => {
       { pkgName: 'nginx', pkgVersion: '1.0.0' },
       { appId: 'observabilityOnboarding', path: '/?category=logs' }
     );
+  });
+
+  it('blocks the tile while the picked integration opens', async () => {
+    const user = userEvent.setup();
+    const modalStart = createModalStart(true);
+    let resolveNavigation: () => void = () => {};
+    jest.mocked(modalStart.navigateToSelection).mockReturnValue(
+      new Promise<void>((resolve) => {
+        resolveNavigation = resolve;
+      })
+    );
+    renderTile({ modalStart });
+
+    await user.click(screen.getByTestId('observabilityOnboardingBrowseAllIntegrationsTile'));
+    await user.click(screen.getByText('select'));
+
+    const tileButton = () =>
+      within(screen.getByTestId('observabilityOnboardingBrowseAllIntegrationsTile')).getByRole(
+        'button'
+      );
+    expect(tileButton()).toBeDisabled();
+
+    resolveNavigation();
+    await waitFor(() => expect(tileButton()).toBeEnabled());
   });
 });

@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { AddData } from './add_data';
 import { shallowWithIntl } from '@kbn/test-jest-helpers';
@@ -83,14 +83,26 @@ describe('AddData', () => {
   });
 });
 
+let mockFinishNavigation: () => void = () => {};
+
 describe('AddData Add integrations button', () => {
   const navigationHandler = jest.fn();
   const { addDataService } = jest.requireMock('../../kibana_services').getServices();
 
   const createModal = (isEnabled: boolean): AddIntegrationsModal => ({
     useIsEnabled: () => isEnabled,
-    Component: ({ onClose }) => (
+    Component: ({ onClose, onNavigatingChange }) => (
       <div data-test-subj="mockAddIntegrationsModal">
+        <button
+          type="button"
+          onClick={() => {
+            onClose();
+            onNavigatingChange(true);
+            mockFinishNavigation = () => onNavigatingChange(false);
+          }}
+        >
+          select
+        </button>
         <button type="button" onClick={onClose}>
           close
         </button>
@@ -145,5 +157,19 @@ describe('AddData Add integrations button', () => {
 
     fireEvent.click(screen.getByText('close'));
     expect(screen.queryByTestId('mockAddIntegrationsModal')).not.toBeInTheDocument();
+  });
+
+  test('shows progress and blocks the button while a picked integration opens', () => {
+    addDataService.getAddIntegrationsModal.mockReturnValue(createModal(true));
+    renderAddData();
+
+    fireEvent.click(screen.getByTestId('homeAddData'));
+    fireEvent.click(screen.getByText('select'));
+
+    expect(screen.queryByTestId('mockAddIntegrationsModal')).not.toBeInTheDocument();
+    expect(screen.getByTestId('homeAddData')).toBeDisabled();
+
+    act(() => mockFinishNavigation());
+    expect(screen.getByTestId('homeAddData')).toBeEnabled();
   });
 });

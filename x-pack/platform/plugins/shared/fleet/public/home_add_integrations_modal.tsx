@@ -28,13 +28,19 @@ export const createHomeAddIntegrationsModal = (
   { useIsEnabled, Component: AddIntegrationModal, navigateToSelection }: AddIntegrationModalStart,
   authz: FleetAuthz
 ): AddIntegrationsModal => {
-  const HomeAddIntegrationsModal: React.FC<AddIntegrationsModalProps> = ({ onClose }) => {
+  const HomeAddIntegrationsModal: React.FC<AddIntegrationsModalProps> = ({
+    onClose,
+    onNavigatingChange,
+  }) => {
     const onSelect = useCallback(
-      (selection: AddIntegrationModalSelection) => {
+      async (selection: AddIntegrationModalSelection) => {
         onClose();
-        void navigateToSelection(selection, HOME_RETURN_TO);
+        onNavigatingChange(true);
+        // Shows an error toast instead of rejecting.
+        await navigateToSelection(selection, HOME_RETURN_TO);
+        onNavigatingChange(false);
       },
-      [onClose]
+      [onClose, onNavigatingChange]
     );
     return <AddIntegrationModal onSelect={onSelect} onClose={onClose} />;
   };

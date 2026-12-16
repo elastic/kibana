@@ -40,6 +40,8 @@ exports[`AddData render 1`] = `
           fill={false}
           href="/app/integrations/browse"
           iconType="plusCircle"
+          isDisabled={false}
+          isLoading={false}
           onClick={[Function]}
         >
           <MemoizedFormattedMessage
