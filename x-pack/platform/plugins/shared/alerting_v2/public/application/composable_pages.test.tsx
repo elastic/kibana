@@ -354,7 +354,11 @@ describe('composable pages', () => {
     });
 
     it('ImportsPage renders when parent route matches', () => {
-      renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
+      renderAtRoute(
+        '/external-sources',
+        '/external-sources',
+        <AlertingV2ImportsPage {...defaultProps()} />
+      );
       expect(screen.getByTestId('externalSourcesPage')).toBeInTheDocument();
     });
 
@@ -364,7 +368,11 @@ describe('composable pages', () => {
         alerting_v2_rules: { read: false, all: false },
         alerting_v2_alerts: { read: true, all: false },
       };
-      renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
+      renderAtRoute(
+        '/external-sources',
+        '/external-sources',
+        <AlertingV2ImportsPage {...defaultProps()} />
+      );
 
       expect(screen.getByTestId('externalSourcesPage')).toBeInTheDocument();
       mockCapabilities = ALL_CAPABILITIES;
@@ -372,7 +380,11 @@ describe('composable pages', () => {
 
     it('ImportsPage asks for alerts access when the user cannot read alerts', () => {
       mockCapabilities = { ...ALL_CAPABILITIES, alerting_v2_alerts: { read: false, all: false } };
-      renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
+      renderAtRoute(
+        '/external-sources',
+        '/external-sources',
+        <AlertingV2ImportsPage {...defaultProps()} />
+      );
 
       expect(screen.queryByTestId('externalSourcesPage')).not.toBeInTheDocument();
       expect(
@@ -384,7 +396,11 @@ describe('composable pages', () => {
     it('ImportsPage renders without connector access, since the list reads external sources', () => {
       mockCanReadConnectors = false;
       mockUseBreadcrumbs.mockClear();
-      renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
+      renderAtRoute(
+        '/external-sources',
+        '/external-sources',
+        <AlertingV2ImportsPage {...defaultProps()} />
+      );
 
       expect(screen.getByTestId('externalSourcesPage')).toBeInTheDocument();
       expect(screen.queryByTestId('alertingRequiredPrivilege-actions')).not.toBeInTheDocument();
@@ -394,7 +410,11 @@ describe('composable pages', () => {
 
     it('ImportsPage redirects away when experimental features are disabled', () => {
       mockAlertingV2ExperimentalFeaturesEnabled = false;
-      renderAtRoute('/imports', '/imports', <AlertingV2ImportsPage {...defaultProps()} />);
+      renderAtRoute(
+        '/external-sources',
+        '/external-sources',
+        <AlertingV2ImportsPage {...defaultProps()} />
+      );
 
       expect(screen.queryByTestId('externalSourcesPage')).not.toBeInTheDocument();
       mockAlertingV2ExperimentalFeaturesEnabled = true;
