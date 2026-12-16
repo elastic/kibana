@@ -6,6 +6,7 @@
  */
 
 import type { CoreSetup, Logger } from '@kbn/core/server';
+import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 
 import type { InMemoryConnector } from '../types';
 import type { InboundEventsClient } from './client';
@@ -50,5 +51,11 @@ export function createInboundEventsClient(args: InboundEventsClientArgs): Inboun
       return coreStart.elasticsearch.client;
     },
     getKibanaRequestAccess: (request) => authorizeKibanaInboundRequest(request, getStartServices),
+    getUiamTokenExchange: async () => {
+      const [, plugins] = await (
+        getStartServices as CoreSetup<{ security?: SecurityPluginStart }>['getStartServices']
+      )();
+      return plugins.security?.authc.uiamTokenExchange;
+    },
   });
 }

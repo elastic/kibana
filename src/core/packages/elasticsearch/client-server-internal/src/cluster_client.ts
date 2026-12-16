@@ -49,6 +49,32 @@ export type { OnRequestHandler };
 
 const noop = () => undefined;
 
+/**
+ * Refuses a fake request that carries a UIAM bearer token together with an
+ * `x-client-authentication` header. Kibana classifies every fake request as an internal credential
+ * and attaches its own client authentication. That pair means the token was copied from a caller
+ * that vouched for it itself, and Kibana must not vouch for a token another client presented.
+ * Build the fake request from a token Kibana holds instead: the security plugin's
+ * `authc.uiamTokenExchange` exchanges a presented token for one.
+ */
+const assertNotRelayedUiamBearer = (headers: Headers) => {
+  const credential = HTTPAuthorizationHeader.parseFromRequest({ headers });
+  if (!credential || !isUiamBearerCredential(credential)) {
+    return;
+  }
+
+  const carriesClientAuthentication = Object.keys(headers).some(
+    (name) => name.toLowerCase() === ES_CLIENT_AUTHENTICATION_HEADER
+  );
+  if (carriesClientAuthentication) {
+    throw new Error(
+      `A fake request must not carry a UIAM bearer token together with an '${ES_CLIENT_AUTHENTICATION_HEADER}' header: ` +
+        `Kibana would vouch for a token that another client presented. ` +
+        `Exchange the token for one that Kibana holds before building the fake request.`
+    );
+  }
+};
+
 interface CommonFactoryRoutingOpts {
   logger: Logger;
   request?: ScopeableRequest;
@@ -229,6 +255,11 @@ export class ClusterClient implements ICustomClusterClient {
       // secret must not be attached to them. The marker is bound to the request object rather than
       // its headers, so it cannot reach Elasticsearch or be supplied by an inbound request.
       isExternalCredential = isKibanaRequest(request) && isExternalUiamCredential(request);
+      if (this.security?.uiam) {
+        // Checked on the unfiltered headers: the whitelist may drop the header, and the shared
+        // secret would then replace it without a trace.
+        assertNotRelayedUiamBearer(request?.headers ?? {});
+      }
       scopedHeaders = filterHeaders(request?.headers ?? {}, this.config.requestHeadersWhitelist);
     }
 
@@ -270,6 +301,9 @@ export class ClusterClient implements ICustomClusterClient {
     const authHeaders = isRealRequest(request)
       ? (this.authHeaders?.get(request) ?? {})
       : request.headers;
+    if (!isRealRequest(request) && this.security?.uiam) {
+      assertNotRelayedUiamBearer(authHeaders);
+    }
     const authorizationHeader = HTTPAuthorizationHeader.parseFromRequest({
       headers: authHeaders,
     });

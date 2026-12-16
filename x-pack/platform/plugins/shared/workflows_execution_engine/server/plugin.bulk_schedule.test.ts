@@ -1113,8 +1113,8 @@ describe('bulkScheduleWorkflow', () => {
     expect(taskManager.schedule).not.toHaveBeenCalled();
   });
 
-  it('schedules connector-triggered workflows with the authenticated ingress principal', async () => {
-    const authenticatedUser = 'service-account-id';
+  it('schedules connector-triggered workflows with the identity resolved from the schedule request', async () => {
+    const executedBy = 'service-account-id';
     const workflow = {
       id: 'wf-connector-event',
       name: 'Connector event workflow',
@@ -1132,24 +1132,35 @@ describe('bulkScheduleWorkflow', () => {
       valid: true,
     };
     mockGetWorkflowsSubscribedToTrigger.mockResolvedValue([workflow]);
-    (getAuthenticatedUser as jest.Mock).mockResolvedValueOnce(undefined);
+    (getAuthenticatedUser as jest.Mock).mockResolvedValueOnce({
+      executedBy,
+      user: { name: executedBy, username: executedBy },
+    });
+    // The Actions inbound route schedules with a token that Kibana holds, so the identity lookup
+    // on the schedule request is honest and no caller-supplied name is needed.
+    const scheduleRequest = {
+      headers: { authorization: 'Bearer essu_held_by_kibana' },
+    } as KibanaRequest;
 
     await pluginStart.triggerEvents.emitEvent({
       triggerId: 'connector.test',
       payload: { connectorId: 'connector-1' },
-      request: { headers: { authorization: 'Bearer essu_token' } } as KibanaRequest,
-      authenticatedUser,
+      request: scheduleRequest,
     });
 
+    expect(getAuthenticatedUser).toHaveBeenCalledWith(
+      scheduleRequest,
+      expect.anything(),
+      expect.anything()
+    );
     expect(mockCreateWorkflowExecution).toHaveBeenCalledWith(
       expect.objectContaining({
         workflowId: workflow.id,
-        executedBy: authenticatedUser,
+        executedBy,
       }),
       { refresh: false }
     );
     expect(taskManager.schedule).toHaveBeenCalledTimes(1);
-    expect(getAuthenticatedUser).not.toHaveBeenCalled();
   });
 
   it('persists bulk executions as failed and does not schedule when no identity is attached', async () => {

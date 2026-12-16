@@ -660,6 +660,7 @@ export class SecurityPlugin implements Plugin<
         getCurrentUser: this.authenticationStart.getCurrentUser,
         apiKeys: publicApiKeys,
         systemIdentity: this.authenticationStart.systemIdentity,
+        uiamTokenExchange: this.authenticationStart.uiamTokenExchange,
       },
       authz: {
         actions: this.authorizationSetup!.actions,

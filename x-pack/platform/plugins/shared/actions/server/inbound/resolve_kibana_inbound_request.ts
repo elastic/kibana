@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import type { FakeRawRequest, Headers } from '@kbn/core-http-server';
 import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import type { IClusterClient, KibanaRequest } from '@kbn/core/server';
@@ -18,6 +19,7 @@ import {
 } from '@kbn/core-security-server';
 import { brandSpaceId } from '@kbn/core-spaces-common';
 import { isUnauthorizedError } from '@kbn/es-errors';
+import type { UiamTokenExchange } from '@kbn/security-plugin-types-server';
 
 import { getUiamApiKeySecret } from './event_identity/encode_api_key';
 
@@ -118,15 +120,14 @@ const elasticsearchAccepts = async (
   }
 };
 
-const kibanaBearerRequest = (
-  authorization: string,
-  clientAuthentication: string | undefined,
-  spaceId: string
-): KibanaRequest => {
-  const requestHeaders: Headers = {
-    authorization,
-    ...(clientAuthentication ? { [ES_CLIENT_AUTHENTICATION_HEADER]: clientAuthentication } : {}),
-  };
+/**
+ * The schedule request carries only the token UIAM issued to Kibana in exchange for the caller's.
+ * It never carries the caller's token or `x-client-authentication`: Kibana holds this token, so
+ * the cluster client and the Task Manager grant attach Kibana's own client authentication, and
+ * that is accurate.
+ */
+const kibanaBearerRequest = (exchangedToken: string, spaceId: string): KibanaRequest => {
+  const requestHeaders: Headers = { authorization: `Bearer ${exchangedToken}` };
   const fakeRawRequest: FakeRawRequest = {
     headers: requestHeaders,
     spaceId: brandSpaceId(spaceId),
@@ -144,6 +145,9 @@ const kibanaBearerRequest = (
  *   authentication and is not a customer-facing option.
  * - Elasticsearch authenticates the bearer in the cloud service-account realm.
  * - The credential can access the space and the connector is an events-enabled in-memory connector.
+ * - UIAM exchanges the caller's token, with the caller's own client authentication, for a token
+ *   Kibana holds. UIAM refusing the exchange (401 or 403) is not admitted either; any other UIAM
+ *   failure is thrown, so the route answers 500 rather than 404.
  */
 const resolveServiceAccountBearer = async ({
   authorization,
@@ -151,13 +155,15 @@ const resolveServiceAccountBearer = async ({
   spaceId,
   elasticsearchClient,
   getKibanaRequestAccess,
+  getUiamTokenExchange,
 }: {
   authorization: HTTPAuthorizationHeader;
   inboundRequest: KibanaRequest;
   spaceId: string;
   elasticsearchClient: IClusterClient;
   getKibanaRequestAccess: (request: KibanaRequest) => Promise<boolean>;
-}): Promise<{ request: KibanaRequest; authenticatedUser?: string } | undefined> => {
+  getUiamTokenExchange: () => Promise<UiamTokenExchange | undefined>;
+}): Promise<{ request: KibanaRequest } | undefined> => {
   if (
     authorization.credentials.length === 0 ||
     authorization.credentials.length > MAX_API_KEY_CREDENTIAL_LENGTH
@@ -173,13 +179,11 @@ const resolveServiceAccountBearer = async ({
   }
 
   let authenticationRealmType: string | undefined;
-  let authenticatedUser: string | undefined;
   try {
     const user = await elasticsearchClient
       .asScoped(inboundRequest)
       .asCurrentUser.security.authenticate();
     authenticationRealmType = user.authentication_realm?.type;
-    authenticatedUser = user.username;
   } catch (error) {
     if (isUnauthorizedError(error)) {
       return undefined;
@@ -191,40 +195,53 @@ const resolveServiceAccountBearer = async ({
   if (authenticationRealmType !== CLOUD_SERVICE_ACCOUNT_REALM_TYPE) {
     return undefined;
   }
-  if (!authenticatedUser) {
-    return undefined;
-  }
 
   const allowed = await getKibanaRequestAccess(inboundRequest);
   if (!allowed) {
     return undefined;
   }
 
-  // The schedule request carries the same pair the grant reads. It is not used to
-  // decide admission: asScoped on this object would classify the call as internal
-  // and send Kibana's secret instead of Relay's assertion. Tracked in
-  // https://github.com/elastic/kibana/issues/305342
-  return {
-    request: kibanaBearerRequest(authorization.toString(), clientAuthentication, spaceId),
-    authenticatedUser,
-  };
+  // Kibana vouches only for a token UIAM issued to it, so the caller's token is exchanged before
+  // it goes on a fake request. Without UIAM there is nothing to exchange with, and no fake request
+  // could carry the caller's token honestly.
+  const uiamTokenExchange = await getUiamTokenExchange();
+  if (!uiamTokenExchange) {
+    return undefined;
+  }
+
+  let exchangedToken: string;
+  try {
+    exchangedToken = await uiamTokenExchange.exchangeInboundToken(inboundRequest);
+  } catch (error) {
+    if (Boom.isBoom(error) && UIAM_REFUSAL_STATUS_CODES.has(error.output.statusCode)) {
+      return undefined;
+    }
+    throw error;
+  }
+
+  return { request: kibanaBearerRequest(exchangedToken, spaceId) };
 };
+
+/** UIAM refusing the caller's token or client authentication, as opposed to UIAM failing. */
+const UIAM_REFUSAL_STATUS_CODES: ReadonlySet<number> = new Set([401, 403]);
 
 /**
  * Resolves the scheduling request when Elasticsearch accepts the caller's credential and it can
- * access the space. Service-account bearers also return the authenticated principal.
+ * access the space. A service-account bearer is exchanged for a token Kibana holds first.
  */
 export const resolveKibanaInboundRequest = async ({
   inboundRequest,
   spaceId,
   elasticsearchClient,
   getKibanaRequestAccess,
+  getUiamTokenExchange,
 }: {
   inboundRequest: KibanaRequest;
   spaceId: string;
   elasticsearchClient: IClusterClient;
   getKibanaRequestAccess: (request: KibanaRequest) => Promise<boolean>;
-}): Promise<{ request: KibanaRequest; authenticatedUser?: string } | undefined> => {
+  getUiamTokenExchange: () => Promise<UiamTokenExchange | undefined>;
+}): Promise<{ request: KibanaRequest } | undefined> => {
   const inbound = readInboundAuthorization(inboundRequest.headers);
   if (!inbound) {
     return undefined;
@@ -237,6 +254,7 @@ export const resolveKibanaInboundRequest = async ({
       spaceId,
       elasticsearchClient,
       getKibanaRequestAccess,
+      getUiamTokenExchange,
     });
   }
 

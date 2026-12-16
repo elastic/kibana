@@ -11,6 +11,7 @@ import type {
   Logger,
   SavedObjectsClientContract,
 } from '@kbn/core/server';
+import type { UiamTokenExchange } from '@kbn/security-plugin-types-server';
 
 import type { InMemoryConnector, RawAction } from '../types';
 import type { IngestInboundEventInput, IngestInboundEventResult } from './ingest';
@@ -33,6 +34,7 @@ interface InboundEventsClientInternalDeps {
   getDecryptedConnectorAttributes: (connectorId: string, spaceId: string) => Promise<RawAction>;
   getElasticsearchClient: () => Promise<IClusterClient>;
   getKibanaRequestAccess: (request: KibanaRequest) => Promise<boolean>;
+  getUiamTokenExchange: () => Promise<UiamTokenExchange | undefined>;
   inMemoryConnectors: InMemoryConnector[];
   rateLimiter: InboundEventRateLimiter;
 }
@@ -61,6 +63,7 @@ export function buildInboundEventsClient(
         getDecryptedConnectorAttributes: deps.getDecryptedConnectorAttributes,
         getElasticsearchClient: deps.getElasticsearchClient,
         getKibanaRequestAccess: deps.getKibanaRequestAccess,
+        getUiamTokenExchange: deps.getUiamTokenExchange,
         inMemoryConnectors: deps.inMemoryConnectors,
         rateLimiter: deps.rateLimiter,
       }),

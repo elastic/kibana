@@ -1652,7 +1652,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       context: Record<string, unknown>,
       defaultTriggeredBy: string,
       originalRequest: KibanaRequest,
-      options: { refresh: boolean | 'wait_for'; authenticatedUser?: string } = { refresh: false },
+      options: { refresh: boolean | 'wait_for' } = { refresh: false },
       afterPersist?: (
         workflowExecution: WorkflowExecutionForInputRendering
       ) => Promise<'proceed' | 'blocked' | 'stop'>
@@ -1690,15 +1690,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         await ensureInheritedBindingCurrent(coreStart, inheritedIdentity, spaceId);
       }
 
-      // `options.authenticatedUser` is a pre-resolved principal (e.g. a cloud service
-      // account username from the actions plugin); use it verbatim as the identity snapshot.
-      const authenticatedUser: ResolvedExecutionIdentity | undefined =
-        options.authenticatedUser != null
-          ? {
-              executedBy: options.authenticatedUser,
-              user: { name: options.authenticatedUser, username: options.authenticatedUser },
-            }
-          : await getAuthenticatedUser(request, coreStart.security, coreStart.elasticsearch.client);
+      const authenticatedUser = await getAuthenticatedUser(
+        request,
+        coreStart.security,
+        coreStart.elasticsearch.client
+      );
 
       const workflowExecution = await buildExecutionDocument({
         workflow: workflowForExecution,
@@ -1947,12 +1943,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       );
     };
 
-    const scheduleWorkflow: ScheduleWorkflow = async (
-      workflow,
-      context,
-      originalRequest,
-      options
-    ) => {
+    const scheduleWorkflow: ScheduleWorkflow = async (workflow, context, originalRequest) => {
       const request = getWorkflowOriginalRequest(originalRequest);
       await checkLicense(plugins.licensing);
 
@@ -1961,7 +1952,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         context,
         'alert',
         request,
-        { refresh: 'wait_for', authenticatedUser: options?.authenticatedUser },
+        { refresh: 'wait_for' },
         async (execution) => {
           if (execution.status === ExecutionStatus.FAILED) {
             return 'stop';
