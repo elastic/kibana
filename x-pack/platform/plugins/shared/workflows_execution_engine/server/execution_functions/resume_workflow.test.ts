@@ -240,49 +240,60 @@ describe('resumeWorkflow', () => {
           spaceId,
           status: ExecutionStatus.RUNNING,
           cancelRequested: true,
+          cancellationReason: 'User cancelled',
+          startedAt: '2025-06-01T12:00:00.000Z',
           currentNodeId: 'step_1',
           stepExecutionIds: undefined,
         },
+        persistedSteps: [],
       },
       {
-        label: 'currentNodeId is absent',
+        label: 'currentNodeId is absent with persisted non-terminal step',
         execution: {
           id: workflowRunId,
           workflowId: 'wf-1',
           spaceId,
           status: ExecutionStatus.RUNNING,
           cancelRequested: true,
+          cancellationReason: 'User cancelled',
+          startedAt: '2025-06-01T12:00:00.000Z',
           currentNodeId: undefined,
-          stepExecutionIds: ['step-exec-1'],
+          stepExecutionIds: ['step-exec-1', 'step-exec-2'],
         },
+        persistedSteps: [
+          { id: 'step-exec-1', status: ExecutionStatus.COMPLETED },
+          { id: 'step-exec-2', status: ExecutionStatus.RUNNING },
+        ],
       },
     ])(
-      'finalizes CANCELLED directly without calling resume() when cancelled and $label',
-      async ({ execution }) => {
+      'finalizes CANCELLED directly without calling resume() or overwriting currentNodeId when cancelled and $label',
+      async ({ execution, persistedSteps }) => {
         const resume = jest.fn().mockRejectedValue(new Error('should not be called'));
         const saveState = jest.fn().mockResolvedValue(undefined);
-        const takeJustFinalizedTerminalState = jest.fn().mockReturnValue(false);
-        const updateWorkflowExecution = jest.fn();
-        const flushWorkflowAndSteps = jest.fn().mockResolvedValue(undefined);
         const cursorStop = jest.fn();
         const eventQueueFlush = jest.fn().mockResolvedValue(undefined);
         const loadSecrets = jest.fn().mockResolvedValue(true);
+        const callOrder: string[] = [];
+        const updateWorkflowExecution = jest.fn().mockImplementation(async () => {
+          callOrder.push('updateWorkflowExecution');
+        });
+        const getStepExecutionsByWorkflowExecution = jest.fn().mockResolvedValue(persistedSteps);
+        const bulkUpsertSteps = jest.fn().mockImplementation(async () => {
+          callOrder.push('bulkUpsertSteps');
+        });
 
         mockSetupDependencies.mockResolvedValue({
           workflowRuntime: {
             ...nonFailedRuntimeMethods(),
             resume,
             saveState,
-            takeJustFinalizedTerminalState,
             getCurrentNode: () => (execution.currentNodeId ? { id: execution.currentNodeId } : null),
-            getWorkflowExecution: () => ({ ...execution, status: ExecutionStatus.CANCELLED }),
+            getWorkflowExecution: () => execution,
           },
           workflowExecutionCursor: { stop: cursorStop },
           stepExecutionRuntimeFactory: {},
           workflowExecutionState: {
             getWorkflowExecution: () => execution,
-            updateWorkflowExecution,
-            flushWorkflowAndSteps,
           },
           eventQueue: { flush: eventQueueFlush },
           workflowLogger: {},
@@ -307,19 +318,54 @@ describe('resumeWorkflow', () => {
           config: { logging: { console: false } } as never,
           fakeRequest,
           workflowsExecutionEngine: mockWorkflowExecutionEngine,
-          workflowExecutionRepository: mockWorkflowExecutionRepositoryForResume as any,
-          stepExecutionRepository: mockStepExecutionRepositoryForResume,
+          workflowExecutionRepository: {
+            ...mockWorkflowExecutionRepositoryForResume,
+            updateWorkflowExecution,
+          } as any,
+          stepExecutionRepository: {
+            ...mockStepExecutionRepositoryForResume,
+            getStepExecutionsByWorkflowExecution,
+            bulkUpsert: bulkUpsertSteps,
+          } as any,
         });
 
         expect(resume).not.toHaveBeenCalled();
         expect(loadSecrets).not.toHaveBeenCalled();
         expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
-        expect(updateWorkflowExecution).toHaveBeenCalledWith({
-          status: ExecutionStatus.CANCELLED,
-        });
+        expect(saveState).not.toHaveBeenCalled();
         expect(cursorStop).toHaveBeenCalled();
-        expect(saveState).toHaveBeenCalled();
-        expect(flushWorkflowAndSteps).toHaveBeenCalled();
+        expect(getStepExecutionsByWorkflowExecution).toHaveBeenCalledWith(
+          workflowRunId,
+          execution.stepExecutionIds
+        );
+
+        if (persistedSteps.length > 0) {
+          expect(bulkUpsertSteps).toHaveBeenCalledWith([
+            {
+              id: 'step-exec-2',
+              status: ExecutionStatus.CANCELLED,
+              error: {
+                type: 'WorkflowCancelled',
+                message: 'User cancelled',
+              },
+              finishedAt: expect.any(String),
+            },
+          ]);
+          expect(callOrder).toEqual(['bulkUpsertSteps', 'updateWorkflowExecution']);
+        } else {
+          expect(bulkUpsertSteps).not.toHaveBeenCalled();
+        }
+
+        expect(updateWorkflowExecution).toHaveBeenCalledWith(
+          {
+            id: workflowRunId,
+            status: ExecutionStatus.CANCELLED,
+            finishedAt: expect.any(String),
+            duration: expect.any(Number),
+          },
+          {}
+        );
+        expect(updateWorkflowExecution.mock.calls[0][0]).not.toHaveProperty('currentNodeId');
         expect(eventQueueFlush).toHaveBeenCalled();
       }
     );

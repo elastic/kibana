@@ -1341,7 +1341,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     if (workflowExecution.status === ExecutionStatus.FAILED) {
                       return false;
                     }
-                    return this.checkConcurrencyIfNeeded(workflowExecution);
+                    return this.checkConcurrencyIfNeeded(workflowExecution, fakeRequest);
                   }
                 );
                 workflowExecutionId = workflowExecution.id;
@@ -1846,7 +1846,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           if (!inputsValid) {
             return 'stop';
           }
-          const canProceed = await this.checkConcurrencyIfNeeded(execution);
+          const canProceed = await this.checkConcurrencyIfNeeded(execution, originalRequest);
           return canProceed ? 'proceed' : 'blocked';
         }
       );
@@ -1976,7 +1976,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
           if (execution.status === ExecutionStatus.FAILED) {
             return 'stop';
           }
-          const canProceed = await this.checkConcurrencyIfNeeded(execution);
+          const canProceed = await this.checkConcurrencyIfNeeded(execution, request);
           return canProceed ? 'proceed' : 'blocked';
         }
       );
@@ -2176,7 +2176,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       const passingIdx = new Set<number>();
       const checkedIdx = new Set<number>();
       const runCheck = async (p: PreparedItem) => {
-        if (await this.checkConcurrencyIfNeeded(p.workflowExecution)) {
+        if (await this.checkConcurrencyIfNeeded(p.workflowExecution, request)) {
           passingIdx.add(p.idx);
           return;
         }
@@ -2227,7 +2227,10 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   );
                   await publishFinishedWorkflowExecution(item.workflowExecution);
                   checkedIdx.add(item.idx);
-                  const proceed = await this.checkConcurrencyIfNeeded(item.workflowExecution);
+                  const proceed = await this.checkConcurrencyIfNeeded(
+                    item.workflowExecution,
+                    request
+                  );
                   if (proceed) {
                     passingIdx.add(item.idx);
                   }
@@ -2644,7 +2647,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
    * @returns Promise<boolean> - true if execution can proceed, false if it should be dropped
    */
   private async checkConcurrencyIfNeeded(
-    workflowExecution: Partial<EsWorkflowExecution>
+    workflowExecution: Partial<EsWorkflowExecution>,
+    fakeRequest?: KibanaRequest
   ): Promise<boolean> {
     // Guard check: ConcurrencyManager not initialized if task executes before start().
     // This should not occur in normal operation.
@@ -2671,7 +2675,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         workflowExecution.concurrencyGroupKey,
         workflowExecution.id,
         workflowExecution.spaceId,
-        workflowExecution
+        workflowExecution,
+        fakeRequest
       );
 
       if (!canProceed) {

@@ -32,6 +32,7 @@ describe('ConcurrencyManager', () => {
     mockWorkflowExecutionRepository = {
       getRunningExecutionsByConcurrencyGroup: jest.fn(),
       getWorkflowExecutionById: jest.fn().mockResolvedValue(null),
+      getWorkflowExecutionsByIds: jest.fn().mockResolvedValue(new Map()),
       countExecutionsByConcurrencyGroupAndStatuses: jest.fn(),
       bulkUpdateWorkflowExecutions: jest.fn().mockResolvedValue(undefined),
       updateWorkflowExecution: jest.fn(),
@@ -483,6 +484,71 @@ describe('ConcurrencyManager', () => {
           cancelledBy: 'system',
         },
       ]);
+    });
+
+    it('should preserve existing cancelledAt on repeated cancel-in-progress and pass scheduling context to forceRunIdleTasks', async () => {
+      const settings: ConcurrencySettings = {
+        key: 'server-1',
+        strategy: 'cancel-in-progress',
+        max: 1,
+      };
+      mockWorkflowExecutionRepository.getRunningExecutionsByConcurrencyGroup.mockResolvedValue([
+        'exec-1',
+        'exec-2',
+      ]);
+      mockWorkflowExecutionRepository.getWorkflowExecutionsByIds.mockResolvedValue(
+        new Map([
+          [
+            'exec-1',
+            {
+              id: 'exec-1',
+              spaceId: 'default',
+              cancelRequested: true,
+              cancelledAt: '2026-01-01T00:00:00.000Z',
+            } as never,
+          ],
+          [
+            'exec-2',
+            {
+              id: 'exec-2',
+              spaceId: 'default',
+              cancelRequested: false,
+            } as never,
+          ],
+        ])
+      );
+      const fakeRequest = { headers: {} } as never;
+
+      const result = await concurrencyManager.checkConcurrency(
+        settings,
+        'server-1',
+        'exec-3',
+        'default',
+        undefined,
+        fakeRequest
+      );
+
+      expect(result).toBe(true);
+      // exec-1 already had cancelRequested + cancelledAt, so its grace window is not reset.
+      expect(mockWorkflowExecutionRepository.bulkUpdateWorkflowExecutions).toHaveBeenCalledWith([
+        {
+          id: 'exec-2',
+          cancelRequested: true,
+          cancellationReason: 'Cancelled due to concurrency limit (max: 1)',
+          cancelledAt: expect.any(String),
+          cancelledBy: 'system',
+        },
+      ]);
+      // Both executions still get forceRunIdleTasks with scheduling context so taskless orphans
+      // have a resume task scheduled to finalize cancellation.
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-1', {
+        spaceId: 'default',
+        fakeRequest,
+      });
+      expect(mockWorkflowTaskManager.forceRunIdleTasks).toHaveBeenCalledWith('exec-2', {
+        spaceId: 'default',
+        fakeRequest,
+      });
     });
 
     it('should skip cancel-in-progress for other strategies', async () => {

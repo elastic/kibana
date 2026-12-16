@@ -565,6 +565,29 @@ describe('resolveInterruptedWorkflowResumeTask', () => {
 
     expect(workflowExecutionsDataClient.bulk).not.toHaveBeenCalled();
   });
+
+  it('returns resume_workflow when execution is running with cancelRequested on retry', async () => {
+    mockExecutionLookup(workflowExecutionsDataClient, {
+      id: 'x',
+      spaceId: 'default',
+      workflowId: 'w',
+      status: ExecutionStatus.RUNNING,
+      cancelRequested: true,
+    } as EsWorkflowExecution);
+
+    await expect(
+      resolveInterruptedWorkflowResumeTask({
+        workflowExecutionRepository: repository,
+        stepExecutionRepository,
+        workflowRunId: 'x',
+        spaceId: 'default',
+        taskAttempts: 2,
+        logger,
+      })
+    ).resolves.toEqual({ action: 'resume_workflow' });
+
+    expect(workflowExecutionsDataClient.bulk).not.toHaveBeenCalled();
+  });
 });
 
 describe('resolveExhaustedWorkflowRunTask', () => {

@@ -169,8 +169,8 @@ async function resumeWorkflowWithRequest({
 
   // An execution interrupted right after marking RUNNING (before persisting its first step)
   // or missing a resolvable currentNodeId cannot complete `workflowRuntime.resume()`. When
-  // cancellation was requested, finalize CANCELLED directly so the resume task does not throw
-  // and turn into FAILED (TaskRecoveryError) on the next attempt.
+  // cancellation was requested, finalize CANCELLED directly without touching currentNodeId so
+  // the resume task does not throw and turn into FAILED (TaskRecoveryError) on the next attempt.
   if (loadedExecution.cancelRequested) {
     const hasCompleteCheckpoint =
       typeof loadedExecution.currentNodeId === 'string' &&
@@ -178,15 +178,49 @@ async function resumeWorkflowWithRequest({
       Boolean(workflowExecutionGraph.getNode?.(loadedExecution.currentNodeId)) &&
       Array.isArray(loadedExecution.stepExecutionIds);
     if (!hasCompleteCheckpoint) {
-      workflowExecutionState.updateWorkflowExecution({
-        status: ExecutionStatus.CANCELLED,
-      });
       workflowExecutionCursor.stop();
-      await workflowRuntime.saveState();
-      await workflowExecutionState.flushWorkflowAndSteps();
-      if (workflowRuntime.takeJustFinalizedTerminalState()) {
-        await publishFinishedWorkflowExecution(workflowRuntime.getWorkflowExecution());
+      const finishedAt = new Date().toISOString();
+      const steps = await stepExecutionRepository.getStepExecutionsByWorkflowExecution(
+        loadedExecution.id,
+        loadedExecution.stepExecutionIds
+      );
+      const nonTerminalSteps = steps.filter((step) => !isTerminalStatus(step.status));
+      if (nonTerminalSteps.length > 0) {
+        await stepExecutionRepository.bulkUpsert(
+          nonTerminalSteps.map((step) => ({
+            id: step.id,
+            status: ExecutionStatus.CANCELLED,
+            error: {
+              type: 'WorkflowCancelled',
+              message: loadedExecution.cancellationReason ?? 'Workflow cancelled.',
+            },
+            finishedAt,
+          }))
+        );
       }
+
+      const startedAtMs = loadedExecution.startedAt ? Date.parse(loadedExecution.startedAt) : NaN;
+      const duration = Number.isFinite(startedAtMs)
+        ? Math.max(0, Date.parse(finishedAt) - startedAtMs)
+        : 0;
+      const refreshForQueueDrain =
+        Boolean(loadedExecution.concurrencyGroupKey) &&
+        loadedExecution.workflowDefinition?.settings?.concurrency?.strategy === 'queue';
+
+      await workflowExecutionRepository.updateWorkflowExecution(
+        {
+          id: loadedExecution.id,
+          status: ExecutionStatus.CANCELLED,
+          finishedAt,
+          duration,
+        },
+        refreshForQueueDrain ? { refresh: 'wait_for' } : {}
+      );
+      await publishFinishedWorkflowExecution(loadedExecution, {
+        status: ExecutionStatus.CANCELLED,
+        finishedAt,
+        duration,
+      });
       await eventQueue.flush({ signal });
       await handlePostExecutionLoop({
         workflowRunId,

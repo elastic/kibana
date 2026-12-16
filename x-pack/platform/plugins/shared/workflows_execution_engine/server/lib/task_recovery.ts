@@ -189,7 +189,8 @@ export async function resolveInterruptedWorkflowResumeTask({
 
   if (
     execution.status === ExecutionStatus.WAITING_FOR_INPUT ||
-    execution.status === ExecutionStatus.WAITING_FOR_CHILD
+    execution.status === ExecutionStatus.WAITING_FOR_CHILD ||
+    (execution.status === ExecutionStatus.RUNNING && execution.cancelRequested)
   ) {
     logger.warn(
       `workflow:resume retry (attempts=${taskAttempts}) for execution ${workflowRunId} still ${execution.status} - invoking resume handler again`
