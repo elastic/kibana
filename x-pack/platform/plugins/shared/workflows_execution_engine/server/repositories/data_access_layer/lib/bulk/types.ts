@@ -24,6 +24,8 @@ export interface QueueItem<TExecution extends { id: string }> {
   item: BulkItem<TExecution>;
   originalIndex: number;
   remainingRetries: number;
+  /** Set on one-shot retry after a legacy `error: text` mapping rejects a structured error object. */
+  stringifyError?: boolean;
 }
 
 export interface DocumentVersion {
