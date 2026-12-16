@@ -24,3 +24,4 @@ export { rawRuleSchema as rawRuleSchemaV14 } from './v14';
 export { rawRuleSchema as rawRuleSchemaV15 } from './v15';
 export { rawRuleSchema as rawRuleSchemaV16 } from './v16';
 export { rawRuleSchema as rawRuleSchemaV17 } from './v17';
+export { rawRuleSchema as rawRuleSchemaV18 } from './v18';

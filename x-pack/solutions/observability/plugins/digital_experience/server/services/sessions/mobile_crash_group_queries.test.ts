@@ -18,7 +18,9 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).not.toContain('traces-*.otel-*');
     expect(query).not.toContain('METADATA');
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
-    expect(query).toContain('telemetry.sdk.name IN ("android", "iOS")');
+    expect(query).toContain(
+      '`resource.attributes.telemetry.distro.name` == "elastic" AND (`resource.attributes.os.name` IN ("Android", "iOS", "iPadOS"))'
+    );
     expect(query).toContain(
       'NOT COALESCE((event_name IN ("app.crash", "crash")) AND TO_DATETIME(observed_timestamp) + 24 hours < @timestamp'
     );
@@ -61,9 +63,7 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).not.toContain('top_frame =');
     expect(query).toContain('release = LAST(crash_release, crash_time)');
     expect(query).toContain('os_version = LAST(crash_os_version, crash_time)');
-    expect(query).toContain(
-      'sdk_name = LAST(`resource.attributes.telemetry.sdk.name`, crash_time)'
-    );
+    expect(query).not.toContain('telemetry.sdk.name');
     // The identifier, as the session summaries and the device filter have it; the name to show apart
     expect(query).toContain(
       'device_model = LAST(CASE(TRIM(TO_STRING(`resource.attributes.device.model.identifier`)) IN ("", "null"), NULL, TRIM(TO_STRING(`resource.attributes.device.model.identifier`))), crash_time)'

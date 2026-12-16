@@ -8,6 +8,8 @@
 import React from 'react';
 import { act, fireEvent, waitFor, within } from '@testing-library/react';
 
+import { coreMock } from '@kbn/core/public/mocks';
+
 import type { Output } from '../../../../types';
 import { createFleetTestRendererMock } from '../../../../../../mock';
 import { useFleetStatus } from '../../../../../../hooks/use_fleet_status';
@@ -127,6 +129,8 @@ const remoteEsOutputLabels = ['Hosts', 'Service token'];
 jest.setTimeout(30_000);
 
 describe('EditOutputFlyout', () => {
+  const fleetDocLinks = coreMock.createStart().docLinks.links.fleet;
+
   const mockStartServices = (isServerlessEnabled?: boolean, managedOtlpUrl?: string) => {
     mockUseStartServices.mockReturnValue({
       notifications: {
@@ -136,7 +140,7 @@ describe('EditOutputFlyout', () => {
       },
       docLinks: {
         links: {
-          fleet: {},
+          fleet: fleetDocLinks,
           logstash: {},
           kibana: {},
           observability: {},
@@ -162,6 +166,32 @@ describe('EditOutputFlyout', () => {
 
   it('should render the flyout if there is not output provided', async () => {
     renderFlyout();
+  });
+
+  it('should update the Advanced YAML configuration link when switching output types', () => {
+    mockUseOtlpOutputEnabled.mockReturnValue(true);
+    const { utils } = renderFlyout();
+    const typeSelect = utils.getByTestId('settingsOutputsFlyout.typeInput');
+    const linkName = /^Advanced YAML configuration/;
+
+    expect(utils.getByRole('link', { name: linkName })).toHaveAttribute(
+      'href',
+      fleetDocLinks.esSettings
+    );
+
+    const selectedTypes = ['logstash', 'kafka', 'remote_elasticsearch', 'otlp', 'elasticsearch'];
+    const hrefs = selectedTypes.map((type) => {
+      fireEvent.change(typeSelect, { target: { value: type } });
+      return utils.queryByRole('link', { name: linkName })?.getAttribute('href') ?? null;
+    });
+
+    expect(hrefs).toEqual([
+      fleetDocLinks.logstashSettings,
+      fleetDocLinks.kafkaSettings,
+      fleetDocLinks.remoteESOoutput,
+      null,
+      fleetDocLinks.esSettings,
+    ]);
   });
 
   it('should render the flyout if the output provided is a ES output', async () => {
@@ -1509,9 +1539,7 @@ describe('EditOutputFlyout', () => {
   });
 
   it('should render the flyout if the output provided is a remote ES output and license is at least enterprise', async () => {
-    jest
-      .spyOn(ExperimentalFeaturesService, 'get')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
     jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
 
     mockedUseFleetStatus.mockReturnValue({
@@ -1605,9 +1633,7 @@ describe('EditOutputFlyout', () => {
   });
 
   it('should not render the flyout if the output is a remote ES output and the license is not at least enterprise', async () => {
-    jest
-      .spyOn(ExperimentalFeaturesService, 'get')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
     jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(false);
 
     mockedUseFleetStatus.mockReturnValue({
@@ -1642,9 +1668,7 @@ describe('EditOutputFlyout', () => {
   });
 
   it('should populate secret service token input with plain text value when editing remote ES output', async () => {
-    jest
-      .spyOn(ExperimentalFeaturesService, 'get')
-      .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
     jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
 
     mockedUseFleetStatus.mockReturnValue({
@@ -1885,9 +1909,7 @@ describe('EditOutputFlyout', () => {
 
     it('should show the OTel exporter configuration section for remote ES output', async () => {
       jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
-      jest
-        .spyOn(ExperimentalFeaturesService, 'get')
-        .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
 
       const { utils } = renderFlyout({
         type: 'remote_elasticsearch',
@@ -2076,9 +2098,7 @@ describe('EditOutputFlyout', () => {
       'should block saving a $type output when otel_exporter_config_yaml is invalid YAML',
       async ({ type, outputId, outputName, extra }) => {
         jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
-        jest
-          .spyOn(ExperimentalFeaturesService, 'get')
-          .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+        jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
         mockedUseFleetStatus.mockReturnValue({
           isLoading: false,
           isReady: true,
@@ -2119,9 +2139,7 @@ describe('EditOutputFlyout', () => {
 
     it('should include otel_exporter_config_yaml in the save payload when editing a remote ES output', async () => {
       jest.spyOn(licenseService, 'isEnterprise').mockReturnValue(true);
-      jest
-        .spyOn(ExperimentalFeaturesService, 'get')
-        .mockReturnValue({ enableSyncIntegrationsOnRemote: true } as any);
+      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({} as any);
       mockedUseFleetStatus.mockReturnValue({
         isLoading: false,
         isReady: true,
