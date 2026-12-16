@@ -582,6 +582,26 @@ components:
               data:
                 type: object
                 additionalProperties: true
+        unconfirmed_sse:
+          type: array
+          maxItems: 20
+          description: >-
+            Present when the request named a `report_id` and a Behavior
+            Hunt query matched rows that nothing ties to the report, on
+            a technique this run did not corroborate: one "Needs review"
+            entry per such technique, each with its own attachment id.
+            The hunt child attaches them only on a run that retires the
+            report. They never count toward `sse`, `impacted_entities`
+            or the findings packaging expects.
+          items:
+            type: object
+            required: [attachment_id, data]
+            properties:
+              attachment_id:
+                type: string
+              data:
+                type: object
+                additionalProperties: true
         impacted_entities:
           type: array
           maxItems: 50

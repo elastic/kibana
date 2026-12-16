@@ -299,4 +299,25 @@ describe('HuntCoordinatorResult excluded_report_iocs', () => {
       ).toBe(false);
     });
   });
+
+  // One entry per executed technique, and the hunt executes at most 20.
+  describe('unconfirmed_sse', () => {
+    const entries = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        attachment_id: `sse-${i}`,
+        data: { unconfirmed_technique_id: `T10${i}` },
+      }));
+
+    it('keeps 20 entries', () => {
+      expect(
+        HuntCoordinatorResult.parse({ ...baseResult, unconfirmed_sse: entries(20) }).unconfirmed_sse
+      ).toEqual(entries(20));
+    });
+
+    it('rejects a 21st entry', () => {
+      expect(
+        HuntCoordinatorResult.safeParse({ ...baseResult, unconfirmed_sse: entries(21) }).success
+      ).toBe(false);
+    });
+  });
 });

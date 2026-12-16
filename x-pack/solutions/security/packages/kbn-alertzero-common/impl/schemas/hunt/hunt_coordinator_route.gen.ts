@@ -388,6 +388,21 @@ export const HuntCoordinatorResult = lazySchema(() =>
         'Populated when `has_confirmed_hit` is true (IOC Hunt environment hits or a Behavior Hunt executed required-index hit) and the request named a `report_id`: one entry per technique this run corroborated, meaning its ES|QL executed and returned required-index rows or an IOC Hunt hit was attributed to it. A technique that was only proposed gets no entry of its own; when no technique was corroborated, a single report-scoped entry carries all of them under `hunt_result.tier2.behaviors`. The caller fans out over this array with ai.attachment.add, one call per entry; no templated fields.'
       ),
     /**
+     * Present when the request named a `report_id` and a Behavior Hunt query matched rows that nothing ties to the report, on a technique this run did not corroborate: one "Needs review" entry per such technique, each with its own attachment id. The hunt child attaches them only on a run that retires the report. They never count toward `sse`, `impacted_entities` or the findings packaging expects.
+     */
+    unconfirmed_sse: z
+      .array(
+        z.object({
+          attachment_id: z.string(),
+          data: z.object({}).catchall(z.unknown()),
+        })
+      )
+      .max(20)
+      .optional()
+      .describe(
+        'Present when the request named a `report_id` and a Behavior Hunt query matched rows that nothing ties to the report, on a technique this run did not corroborate: one "Needs review" entry per such technique, each with its own attachment id. The hunt child attaches them only on a run that retires the report. They never count toward `sse`, `impacted_entities` or the findings packaging expects.'
+      ),
+    /**
      * Present alongside `sse`: the hosts and users the SSE entries name, deduplicated across entries, ready for the investigations impact route. Ids are `host:<host.name>` or `user:<user.name>`. Capped at 50, half of what one Investigation's impact may hold, because every sweep of a report merges onto the same Investigation.
      */
     impacted_entities: z
