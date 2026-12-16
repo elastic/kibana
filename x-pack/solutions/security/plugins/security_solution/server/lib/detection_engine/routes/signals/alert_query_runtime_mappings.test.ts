@@ -17,7 +17,7 @@ const asField = (v: unknown) => v as estypes.MappingRuntimeField & { format?: st
 
 describe('buildSourceReadingRuntimeField', () => {
   // Snapshot the script body so any change to it surfaces in review. The
-  // alert status route attaches this script to `_update_by_query` and the
+  // bulk-close path attaches this script to `_update_by_query` and the
   // alerting framework's `missingFields` merge strategy is what makes it
   // resolve to a real value — both contracts depend on the exact shape.
   it('produces a stable script for a scalar runtime field type', () => {

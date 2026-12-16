@@ -66,7 +66,7 @@ export const validateRuntimeFieldsCount = (
  * because the value in `_source` doesn't match the declared runtime type —
  * e.g. a string where the caller declared `long`), it should treat that
  * document as having no value rather than failing the whole search. Without
- * this, one alert with an incorrect type stops the full `_update_by_query`.
+ * this, one badly-typed alert would abort the entire bulk close.
  *
  * TODO: `on_script_error` isn't yet declared on `MappingRuntimeField` in
  * `@elastic/elasticsearch`'s generated TS types — we widen the return
@@ -104,11 +104,11 @@ export const buildSourceReadingRuntimeField = (
 });
 
 /**
- * Build a `runtime_mappings` object from the field-name to type map that the
- * caller sends. The route adds the result to the `_update_by_query`. Each entry
- * becomes a runtime field of the given type that reads `_source`. The query can
- * then use a field that the alerts index does not map but each alert has in
- * `_source`.
+ * Build a `runtime_mappings` object from the caller-provided field-name →
+ * type map for attachment to the bulk-close `_update_by_query`. Each entry
+ * becomes a `_source`-reading runtime field of the given type, so the
+ * close query can reference fields that aren't natively mapped on the
+ * alerts index but are present on each alert's `_source`.
  *
  * Returns `undefined` for an empty/missing input so callers can pass the
  * result straight to ES without an empty `runtime_mappings: {}`.
