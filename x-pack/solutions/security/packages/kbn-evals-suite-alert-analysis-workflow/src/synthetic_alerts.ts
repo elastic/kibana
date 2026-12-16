@@ -53,6 +53,11 @@ export interface LabeledAlert {
   expected: Classification;
   /** Short human-readable summary of why this label is expected (dataset description). */
   description: string;
+  /**
+   * Fragments of `Esql.*` values that appear nowhere else in the alert, so a rationale that names
+   * one of them used the columns. They are short because a model paraphrases a value.
+   */
+  esqlEvidence?: string[];
   doc: Record<string, unknown>;
 }
 
@@ -578,12 +583,6 @@ export const INCONCLUSIVE_ALERT: LabeledAlert = {
 // ── ES|QL rule: the evidence is in the rule's own columns, not in ECS fields ────────────────
 
 /**
- * Fragments of the `Esql.*` values that appear nowhere else in the alert, so a rationale that
- * names one of them used the columns. They are short because a model paraphrases a value.
- */
-export const ESQL_EVIDENCE_VALUES = ['python-requests', '203.0.113.77', '198.51.100.20'];
-
-/**
  * An ES|QL rule alert as the detection engine writes it: the columns of the query are flat
  * `Esql.*` keys and the only ECS field is the user. Device code sign-ins from a scripted client
  * and two networks make it a true positive, but only a model that sees the columns can say so.
@@ -596,6 +595,7 @@ export const ESQL_EVIDENCE_ALERT: LabeledAlert = {
   description:
     'ES|QL rule alert: OAuth device code sign-ins from a scripted user agent and two source ' +
     'networks, all in Esql.* columns → true_positive.',
+  esqlEvidence: ['python-requests', '203.0.113.77', '198.51.100.20'],
   doc: {
     ...buildDoc({
       id: 'aa-eval-esql-device-code',

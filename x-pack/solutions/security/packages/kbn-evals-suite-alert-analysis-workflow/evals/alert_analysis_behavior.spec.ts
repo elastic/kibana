@@ -42,13 +42,13 @@ import {
   esqlEvidenceCited,
   sideEffectsConsistent,
   verdictMatchesLabel,
+  type BehaviorExpected,
   type BehaviorRecord,
   type BehaviorSettings,
 } from '../src/behavior_evaluators';
 import {
   ALERT_ANALYSIS_EVAL_ALERTS,
   ESQL_EVIDENCE_ALERT,
-  ESQL_EVIDENCE_VALUES,
   INCONCLUSIVE_ALERT,
 } from '../src/synthetic_alerts';
 import {
@@ -177,7 +177,7 @@ const recordToFile = (record: BehaviorRecord): void => {
 
 interface BehaviorExample extends Example {
   input: { alertId: string };
-  output: { classification: string; esqlEvidence?: string[] };
+  output: BehaviorExpected;
   metadata: { alertId: string; alertIndex: string; expected: string; description: string };
 }
 
@@ -232,10 +232,7 @@ const toExamples = ({ id: scenarioId, alertIds }: Scenario): BehaviorExample[] =
     return {
       id: `${scenarioId}:${alertId}`,
       input: { alertId },
-      output: {
-        classification: alert.expected,
-        ...(alertId === ESQL_EVIDENCE_ALERT.id ? { esqlEvidence: ESQL_EVIDENCE_VALUES } : {}),
-      },
+      output: { classification: alert.expected, esqlEvidence: alert.esqlEvidence },
       metadata: {
         alertId,
         alertIndex: ALERTS_INDEX,
