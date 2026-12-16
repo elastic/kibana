@@ -197,6 +197,7 @@ function buildTextBasedState(
       query: { esql: esql(conversionResult.esql).print('wrapping') },
       columns: newColumns,
       timeField: framePublicAPI.dataViews.indexPatterns[layer.indexPatternId]?.timeFieldName,
+      ...(layer.ignoreGlobalFilters ? { ignoreGlobalFilters: true } : {}),
     };
   }
 

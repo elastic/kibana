@@ -113,6 +113,16 @@ describe('getPanelQueryCondition', () => {
     ).toEqual({ success: false, reason: 'panel_query_data_view_only_field_not_supported' });
   });
 
+  it('skips a panel query that uses a data view only field for a layer that ignores global filters', () => {
+    expect(
+      getPanelQueryCondition({
+        panelQuery: { query: 'runtime_host : "web-1"', language: 'kuery' },
+        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+        ignoreGlobalFilters: true,
+      })
+    ).toEqual({ success: true });
+  });
+
   it.each<[string, Query, IndexPatternField]>([
     ['KQL', { query: 'runtime_host : "web-1"', language: 'kuery' }, runtimeField],
     ['Lucene', { query: 'scripted_host:web-1', language: 'lucene' }, scriptedField],

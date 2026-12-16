@@ -257,6 +257,34 @@ describe('useEsqlConversionCheck', () => {
     });
   });
 
+  it('does not apply the panel query to layers that ignore global filters', () => {
+    generateEsqlQueryMock.mockReturnValue(esqlSuccess);
+    mockStoreState = {
+      lens: {
+        datasourceStates: {
+          formBased: {
+            state: {
+              layers: {
+                layer1: { ...makeFormBasedLayer(), ignoreGlobalFilters: true },
+                layer2: makeFormBasedLayer(),
+              },
+            },
+          },
+        },
+        persistedDoc: undefined,
+      },
+    };
+    const attributes = attributesWithState({
+      query: { query: 'host.name : "web-1"', language: 'kuery' },
+      filters: [],
+    });
+
+    renderHook(() => useEsqlConversionCheck(true, { ...hookParams, attributes }, hookServices));
+
+    const conditions = generateEsqlQueryMock.mock.calls.map((args) => args[args.length - 1]);
+    expect(conditions).toEqual([undefined, 'KQL("""host.name : "web-1"""")']);
+  });
+
   it('disables conversion when the panel query references a runtime field', () => {
     generateEsqlQueryMock.mockReturnValue(esqlSuccess);
     const attributes = attributesWithState({
