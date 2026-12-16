@@ -2566,7 +2566,6 @@ packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-securi
 /x-pack/platform/test/encrypted_saved_objects_api_integration/ @elastic/kibana-security
 /x-pack/platform/test/functional/apps/security/ @elastic/kibana-security
 /x-pack/platform/test/security_api_integration/ @elastic/kibana-security
-/x-pack/platform/test/security_functional/ @elastic/kibana-security
 /x-pack/platform/test/spaces_api_integration/ @elastic/kibana-security
 /x-pack/platform/test/saved_object_api_integration/ @elastic/kibana-security
 /x-pack/solutions/**/test/serverless/**/test_suites/platform_security/ @elastic/kibana-security
@@ -3755,6 +3754,14 @@ x-pack/solutions/security/plugins/security_solution/public/flyout_v2/document/to
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/secrets @elastic/workflows-eng
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/saml @elastic/kibana-security
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/saml_http @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/expired_session @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/insecure_cluster_warning @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/login_selector @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/oidc_url_capture @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/oidc_url_capture_http @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/saml_url_capture @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/saml_url_capture_http @elastic/kibana-security
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/user_profiles @elastic/kibana-security
 # /security_solution/common/endpoint/ and /security_solution/server/endpoint/ children overrides
 /x-pack/solutions/security/plugins/security_solution/common/endpoint/schema/resolver.ts @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/server/endpoint/routes/resolver.ts @elastic/security-investigations

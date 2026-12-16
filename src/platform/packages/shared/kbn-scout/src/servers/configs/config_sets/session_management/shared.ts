@@ -40,11 +40,15 @@ export const preCreateSamlProvider = (order: number) => ({
   'cloud-saml-kibana': { order, realm: MOCK_IDP_REALM_NAME },
 });
 
-function saml1RealmEsArgs(config: ScoutServerConfig, order: number): string[] {
+function saml1RealmEsArgs(
+  config: ScoutServerConfig,
+  order: number,
+  idpMetadataPath: string
+): string[] {
   const { hostname, port } = config.servers.kibana;
   return [
     `xpack.security.authc.realms.saml.saml1.order=${order}`,
-    `xpack.security.authc.realms.saml.saml1.idp.metadata.path=${SAML1_IDP_METADATA_PATH}`,
+    `xpack.security.authc.realms.saml.saml1.idp.metadata.path=${idpMetadataPath}`,
     'xpack.security.authc.realms.saml.saml1.idp.entity_id=http://www.elastic.co/saml1',
     `xpack.security.authc.realms.saml.saml1.sp.entity_id=http://${hostname}:${port}`,
     `xpack.security.authc.realms.saml.saml1.sp.logout=http://${hostname}:${port}/logout`,
@@ -55,14 +59,23 @@ function saml1RealmEsArgs(config: ScoutServerConfig, order: number): string[] {
 
 export function withSaml1Realm(
   config: ScoutServerConfig,
-  options: { order: number; extraEsArgs?: string[] }
+  options: {
+    order: number;
+    extraEsArgs?: string[];
+    /** Defaults to IdP endpoints that API specs never follow. Browser logins need ones on Kibana. */
+    idpMetadataPath?: string;
+  }
 ): ScoutServerConfig['esTestCluster'] {
   return {
     ...config.esTestCluster,
     serverArgs: [
       ...config.esTestCluster.serverArgs,
       ...(options.extraEsArgs ?? []),
-      ...saml1RealmEsArgs(config, options.order),
+      ...saml1RealmEsArgs(
+        config,
+        options.order,
+        options.idpMetadataPath ?? SAML1_IDP_METADATA_PATH
+      ),
     ],
   };
 }
