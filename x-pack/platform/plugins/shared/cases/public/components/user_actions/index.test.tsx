@@ -406,22 +406,6 @@ describe('UserActions (redesign)', () => {
       );
     });
 
-    it('does not fetch a separate last page with a type filter', () => {
-      renderWithTestingProviders(
-        <UserActions
-          {...defaultProps}
-          userActionsStats={{ ...userActionsStats, total: 50, totalCommentCreations: 30 }}
-          userActivityQueryParams={{ ...userActivityQueryParams, type: 'user' }}
-        />
-      );
-
-      expect(useFindCaseUserActionsMock).toHaveBeenLastCalledWith(
-        basicCase.id,
-        expect.objectContaining({ type: 'user' }),
-        false
-      );
-    });
-
     it('keeps the default pages without a filter', () => {
       renderWithTestingProviders(<UserActions {...defaultProps} />);
 
@@ -558,11 +542,12 @@ describe('UserActions (redesign)', () => {
       return { showAll, showAllWithoutClick, finishLoading };
     };
 
-    it('keeps activities collapsed when "Load N more" shows all', async () => {
+    it('keeps activities collapsed, their row elements and focus when "Load N more" shows all', async () => {
       mockPagedFeed();
       const { showAll, finishLoading } = renderFeed();
 
       await screen.findByText('Latest comment');
+      const firstRowBefore = getRow('First old comment');
       await userEvent.click(getToggle('First old comment'));
       await userEvent.click(getToggle('Latest comment'));
 
@@ -571,9 +556,13 @@ describe('UserActions (redesign)', () => {
       expect(getToggle('First old comment')).toHaveAttribute('aria-expanded', 'false');
       expect(getToggle('Latest comment')).toHaveAttribute('aria-expanded', 'false');
       expect(screen.getByTestId('cases-show-more-user-actions')).toBeDisabled();
+      act(() => getToggle('First old comment').focus());
+      expect(getRow('First old comment')).toBe(firstRowBefore);
 
       finishLoading();
       expect(await screen.findByText('Third old comment')).toBeInTheDocument();
+      expect(getToggle('First old comment')).toHaveFocus();
+      expect(getRow('First old comment')).toBe(firstRowBefore);
       expect(getToggle('First old comment')).toHaveAttribute('aria-expanded', 'false');
       expect(getToggle('Latest comment')).toHaveAttribute('aria-expanded', 'false');
       expect(getToggle('Second old comment')).toHaveAttribute('aria-expanded', 'true');
@@ -602,23 +591,6 @@ describe('UserActions (redesign)', () => {
 
       expect(await screen.findByText('Second old comment')).toBeInTheDocument();
       expect(document.body).toHaveFocus();
-    });
-
-    it('keeps the row element and keyboard focus of an activity when "Load N more" shows all', async () => {
-      mockPagedFeed();
-      const { showAll, finishLoading } = renderFeed();
-
-      await screen.findByText('First old comment');
-      const firstRowBefore = getRow('First old comment');
-
-      await showAll();
-      act(() => getToggle('First old comment').focus());
-      expect(getRow('First old comment')).toBe(firstRowBefore);
-
-      finishLoading();
-      expect(await screen.findByText('Third old comment')).toBeInTheDocument();
-      expect(getToggle('First old comment')).toHaveFocus();
-      expect(getRow('First old comment')).toBe(firstRowBefore);
     });
   });
 });

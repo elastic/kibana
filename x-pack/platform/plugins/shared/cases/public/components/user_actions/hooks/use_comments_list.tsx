@@ -19,7 +19,7 @@ import * as i18n from '../translations';
 interface UseCommentsListArgs {
   builtInfiniteActions: EuiCommentPropsWithActionId[];
   builtLastPageActions: EuiCommentPropsWithActionId[];
-  hasNextPage: boolean | undefined;
+  hasNextPage: boolean;
   remainingActionCount: number;
   onShowAllActivities: () => void;
   isFetchingNextPage: boolean;

@@ -125,7 +125,8 @@ DisabledReason.displayName = 'DisabledReason';
 
 /**
  * The feed's collapse-all/expand-all pair. Always rendered — disabled with an explanation when there
- * is nothing to collapse, rather than disappearing.
+ * is nothing to collapse, rather than disappearing. A control that comes and goes depending on the
+ * contents of the feed reads as instability; a disabled one that says why does not.
  */
 export const ActivityCollapseControls: FC = () => {
   const context = useContext(ActivityCollapseContext);
@@ -134,12 +135,16 @@ export const ActivityCollapseControls: FC = () => {
   const collapsible = participants.filter((participant) => participant.canCollapse);
 
   const canCollapse = collapsible.length > 0;
+  // Enabled while any region is still expanded, and vice versa, so one control governs the whole
+  // column rather than only the region that happens to disagree.
   const allCollapsed = canCollapse && collapsible.every((p) => p.allCollapsed);
   const allExpanded = canCollapse && collapsible.every((p) => p.allExpanded);
   const collapseAll = () => collapsible.forEach((p) => p.collapseAll());
   const expandAll = () => collapsible.forEach((p) => p.expandAll());
 
   return (
+    /* Right-aligned and icon-led, matching the attachments tab's equivalent control so the same
+       gesture looks the same, and sits in the same place, on both tabs. */
     <EuiFlexGroup gutterSize="s" responsive={false} justifyContent="flexEnd" alignItems="center">
       {feedCount && feedCount.hidden > 0 ? (
         <EuiFlexItem grow={false}>

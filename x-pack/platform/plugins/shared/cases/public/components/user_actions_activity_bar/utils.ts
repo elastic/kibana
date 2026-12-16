@@ -26,13 +26,6 @@ export const hasNonTypeActivityFilter = (
 ): boolean => Boolean(params.search || params.authors?.length || params.sources?.length);
 
 /**
- * True when one infinite query loads the whole feed, with no separately fetched last page.
- */
-export const isSingleActivityList = (
-  params: Pick<UserActivityParams, 'showAll' | 'search' | 'authors' | 'sources'>
-): boolean => Boolean(params.showAll) || hasNonTypeActivityFilter(params);
-
-/**
  * True when `next` only turns on show all, with the same filters and sort as `prev`.
  */
 export const isShowAllSwitch = <T extends { showAll?: boolean }>(prev: T, next: T): boolean =>

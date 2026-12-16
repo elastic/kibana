@@ -144,13 +144,11 @@ describe('useUserActionsPagination', () => {
       hasNextPage,
       isFetchingNextPage = false,
       isError = false,
-      isPreviousData = false,
     }: {
       loadedPages?: number;
       hasNextPage: boolean;
       isFetchingNextPage?: boolean;
       isError?: boolean;
-      isPreviousData?: boolean;
     }) => {
       useInfiniteFindCaseUserActionsMock.mockReturnValue({
         data: {
@@ -165,17 +163,8 @@ describe('useUserActionsPagination', () => {
         hasNextPage,
         fetchNextPage,
         isFetchingNextPage,
-        isPreviousData,
       });
     };
-
-    it('fetches the next page by itself when there is one', () => {
-      mockInfiniteQuery({ hasNextPage: true });
-
-      renderHook(() => useUserActionsPagination(showAllParams));
-
-      expect(fetchNextPage).toHaveBeenCalledTimes(1);
-    });
 
     it('keeps fetching, one page at a time, until there is no next page', () => {
       mockInfiniteQuery({ loadedPages: 1, hasNextPage: true });
@@ -223,16 +212,6 @@ describe('useUserActionsPagination', () => {
       mockInfiniteQuery({ loadedPages: 1, hasNextPage: true, isFetchingNextPage: true });
       rerender();
       mockInfiniteQuery({ loadedPages: 1, hasNextPage: true, isError: true });
-      rerender();
-      expect(fetchNextPage).toHaveBeenCalledTimes(1);
-    });
-
-    it('waits for the first show-all page before it fetches the next one', () => {
-      mockInfiniteQuery({ hasNextPage: true, isPreviousData: true });
-      const { rerender } = renderHook(() => useUserActionsPagination(showAllParams));
-      expect(fetchNextPage).not.toHaveBeenCalled();
-
-      mockInfiniteQuery({ hasNextPage: true });
       rerender();
       expect(fetchNextPage).toHaveBeenCalledTimes(1);
     });

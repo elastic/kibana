@@ -261,7 +261,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
           commentRefs={commentRefs}
           handleManageQuote={handleManageQuote}
           actionsHandler={actionsHandler}
-          hasHiddenActivities={Boolean(hasNextPage)}
+          hasHiddenActivities={hasNextPage}
           onShowAllActivities={onShowAllActivities}
           rowToFocus={rowToFocus}
           onRowFocusDone={clearRowToFocus}

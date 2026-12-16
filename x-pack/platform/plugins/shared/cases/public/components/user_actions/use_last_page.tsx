@@ -10,7 +10,6 @@ import { useMemo } from 'react';
 
 import type { CaseUserActionsStats } from '../../containers/types';
 import type { UserActivityParams } from '../user_actions_activity_bar/types';
-import { isSingleActivityList } from '../user_actions_activity_bar/utils';
 
 export const useLastPage = ({
   userActivityQueryParams,
@@ -24,13 +23,9 @@ export const useLastPage = ({
       return 1;
     }
 
-    // When a non-type filter is set, `userActionsStats` no longer
-    // reflects the filtered totals, so the split pagination (infinite pages
-    // 1..N-1 + a separately fetched last page N) can't be computed from it.
-    // Returning 1 here disables the separate last-page fetch and lets the
-    // infinite query alone paginate through the filtered results using the
-    // `total` returned by the API. `showAll` asks for the same single list.
-    if (isSingleActivityList(userActivityQueryParams)) {
+    // Show all, also set for every filter, loads the whole feed in the infinite query, so there is
+    // no separately fetched last page.
+    if (userActivityQueryParams.showAll) {
       return 1;
     }
 
