@@ -786,15 +786,14 @@ describe('relaySearchMessages', () => {
     await expect(search({ query: 'rollback' }, searchMessages)).resolves.toEqual(expected);
   });
 
-  it('passes on the reason the Relay gives for a bad request', async () => {
-    const searchMessages = jest
-      .fn()
-      .mockRejectedValue(
-        relayError(400, { relayMessage: 'search cursor is not valid; search again without it' })
-      );
+  it.each([
+    { status: 400, relayMessage: 'search cursor is not valid; search again without it' },
+    { status: 403, relayMessage: 'caller is not allowed to search' },
+  ])('passes on the Relay message for a $status', async ({ status, relayMessage }) => {
+    const searchMessages = jest.fn().mockRejectedValue(relayError(status, { relayMessage }));
 
     await expect(search({ query: 'rollback', cursor: 'stale' }, searchMessages)).rejects.toThrow(
-      'search cursor is not valid; search again without it'
+      relayMessage
     );
   });
 

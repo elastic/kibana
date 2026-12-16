@@ -597,7 +597,7 @@ export async function relaySearchMessages(
     }
     ctx.log.error(`Slack searchMessages through relay failed: ${(error as Error).message}`);
     const { statusCode, relayMessage } = getRelayErrorDetails(error);
-    throw statusCode === 400
+    throw statusCode === 400 || statusCode === 403
       ? new Error(relayMessage ?? 'The Elastic Slack app rejected the search.')
       : toUserFacingError(error);
   }
