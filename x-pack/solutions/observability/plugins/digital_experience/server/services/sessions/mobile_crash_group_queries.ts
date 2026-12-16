@@ -97,6 +97,7 @@ export const mobileCrashGroupSummaryQuery: CompanionQueryOf = (
       device_model_name = LAST(${deviceModelOf()}, ${crashTime}),
       installation_id = LAST(${nonEmpty(mobileColumn('installationId'))}, ${crashTime}),
       environment = LAST(${environment}, ${crashTime}),
+      screen_names = VALUES(${cleanedValueOf(mobileColumn('screenName'))}),
       ios_reports = COUNT(*) WHERE ${isIosReport()},
       javascript_crashes = COUNT(*) WHERE ${isJavascriptCrash()}
     BY service = ${esql.col(SOURCE_SERVICE_NAME_FIELD)},

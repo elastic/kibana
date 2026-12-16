@@ -1711,10 +1711,9 @@ installation id is a random id per install that both SDKs send, so it counts ins
 users that needs no opt-in user id.
 
 `screen_names` (a keyword list) holds the distinct `app.screen.name` of the session's events, as
-sent, at most 100 of at most `MAX_SCREEN_NAME_LENGTH` characters; it was added to version 2 in
-place, without a version bump, so delete local `digital-experience-sessions-mobile-*` indices to
-rebuild them. The Overview's screen filter (`screen` in the URL) narrows every summary panel to
-the sessions whose `screen_names` has the screen.
+sent, at most 100 of at most `MAX_SCREEN_NAME_LENGTH` characters. Crash group summaries hold
+`screen_names` too: the crash-time screens of the group's crashes, bounded the same way
+(`screenNamesOf()`).
 
 ##### Screens and rendering
 
@@ -1731,9 +1730,13 @@ The Overview's Views section and its rendering charts read the raw OTel events, 
   700 ms) and `elastic.app.screen.frame.frozen.count` (over 700 ms), the first frame excluded.
   Android API 24+ and iOS 18+ send them. The Performance charts plot the share of visits with a
   frozen frame and the share of slow frames, both over the visits that sent the event only.
-- Clicking a row sets `screen`: the summary panels then count the sessions that showed the screen,
-  while the Views tables, the rendering charts and the Discover link count the events on it. The
-  Crashes tab reads crash group summaries, holds no screens and is not filtered by it.
+- The queries and their row mappers live in `common/mobile/views.ts` and
+  `common/mobile/rendering.ts`; the route handlers only run them, as for the other raw-event panels.
+- **Screen** is a regular mobile filter under **All filters**, with include and exclude, whose
+  options list the screens of `screen_names` (`MV_EXPAND`ed). Clicking a row of a Views table
+  toggles it. The summary panels then keep the sessions that showed the screen, the Crashes tab
+  the crash groups with a crash on it, and the Views tables, the rendering charts and the Discover
+  links the events on it.
 
 Summaries are keyed by the **lowercased** `session.id` (`TO_LOWER` in the query, as EDOT iOS reports
 uppercase ids), and the query filters each id as sent, lowercased and uppercased. Version 2 adds:

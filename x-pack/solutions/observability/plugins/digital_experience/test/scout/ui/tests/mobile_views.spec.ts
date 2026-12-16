@@ -17,6 +17,8 @@ import {
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
+const include = (...values: string[]) => values.map((value) => ({ value, exclude: false }));
+
 test.describe('Digital Experience mobile views', { tag: DIGITAL_EXPERIENCE_TAGS }, () => {
   test.beforeAll(async ({ apiServices }) => {
     await apiServices.core.settings(FLAG_ON_OVERRIDE);
@@ -30,7 +32,7 @@ test.describe('Digital Experience mobile views', { tag: DIGITAL_EXPERIENCE_TAGS 
     await apiServices.core.settings(FLAG_RESET_OVERRIDE);
   });
 
-  test('ranks the screens, filters the Overview to one, and keeps the filter in the URL', async ({
+  test('ranks the screens, sorts them, and filters the application to a clicked one', async ({
     page,
     pageObjects: { digitalExperience },
   }) => {
@@ -38,8 +40,11 @@ test.describe('Digital Experience mobile views', { tag: DIGITAL_EXPERIENCE_TAGS 
     const errors = page.getByTestId('digitalExperienceMobileViewsByErrors');
     const slowest = page.getByTestId('digitalExperienceMobileViewsSlowest');
     const crashes = page.getByTestId('digitalExperienceMobileViewsCrashes');
-    const sessionsKpi = page.getByTestId('digitalExperienceMobileKpiSessions');
-    const screenPill = page.getByTestId('digitalExperienceMobileToolbarPill-screen');
+    const sessionsKpi = digitalExperience.mobileKpiValue('Sessions');
+    const screenPill = digitalExperience.mobilePill('screen');
+    const crashGroup = digitalExperience.mobileCrashGroupLinks.filter({
+      hasText: 'java.lang.IllegalStateException',
+    });
 
     await test.step('lists the screens in the four tables', async () => {
       await digitalExperience.gotoApplication(SUMMARIES_VIEWS_APP, {
@@ -59,46 +64,60 @@ test.describe('Digital Experience mobile views', { tag: DIGITAL_EXPERIENCE_TAGS 
       await expect(slowest.getByText('Cart')).toBeHidden();
     });
 
+    await test.step('sorts a table by a column', async () => {
+      const screens = usage.getByRole('rowheader');
+      await expect(screens).toHaveText([SUMMARIES_VIEWS_SCREEN, 'Cart']);
+
+      await usage.getByRole('columnheader', { name: 'Loads' }).getByRole('button').click();
+
+      await expect(screens).toHaveText(['Cart', SUMMARIES_VIEWS_SCREEN]);
+    });
+
     await test.step('plots the rendering charts in Performance', async () => {
       await expect(page.getByTestId('digitalExperienceMobileFrozenVisitsChart')).toBeVisible();
       await expect(page.getByTestId('digitalExperienceMobileSlowFramesChart')).toBeVisible();
     });
 
-    await test.step('narrows the Overview to the screen of a clicked row', async () => {
-      await expect(sessionsKpi).toContainText('2');
+    await test.step('filters by the screen of a clicked row', async () => {
+      await expect(sessionsKpi).toHaveText('2');
 
-      await usage.getByText(SUMMARIES_VIEWS_SCREEN).click();
+      await usage.getByRole('button', { name: `Filter by ${SUMMARIES_VIEWS_SCREEN}` }).click();
 
-      await expect(page).toHaveURL(new RegExp(`screen=${SUMMARIES_VIEWS_SCREEN}`));
-      await expect(screenPill).toHaveText(`Sessions that showed: ${SUMMARIES_VIEWS_SCREEN}`);
-      await expect(sessionsKpi).toContainText('1');
-      await expect(sessionsKpi).not.toContainText('2');
+      await expect
+        .poll(() => digitalExperience.mobileFiltersInUrl())
+        .toStrictEqual({ screen: include(SUMMARIES_VIEWS_SCREEN) });
+      await expect(screenPill).toContainText(`Screen: ${SUMMARIES_VIEWS_SCREEN}`);
+      await expect(sessionsKpi).toHaveText('1');
     });
 
     await test.step('keeps the filter across a reload', async () => {
       await page.reload();
 
       await expect(screenPill).toBeVisible();
-      await expect(sessionsKpi).toContainText('1');
+      await expect(sessionsKpi).toHaveText('1');
     });
 
-    await test.step("says the Crashes tab isn't filtered by screen", async () => {
-      await page.getByRole('tab', { name: 'Crashes' }).click();
+    await test.step('keeps the crashes on the screen in the Crashes tab', async () => {
+      await digitalExperience.mobileCrashesTab.click();
 
-      await expect(
-        page.getByTestId('digitalExperienceMobileCrashesNotFilteredByScreen')
-      ).toBeVisible();
-      await page.getByRole('tab', { name: 'Overview' }).click();
+      await expect(crashGroup).toBeVisible();
     });
 
-    await test.step('clears the filter from its pill', async () => {
-      await screenPill
-        .getByRole('button', { name: `Remove Sessions that showed: ${SUMMARIES_VIEWS_SCREEN}` })
-        .click();
+    await test.step('clears the filter', async () => {
+      await digitalExperience.mobileClearFilters.click();
 
       await expect(screenPill).toBeHidden();
-      await expect(page).not.toHaveURL(/screen=/);
-      await expect(sessionsKpi).toContainText('2');
+      await expect(page).not.toHaveURL(/mobileFilters=/);
+    });
+
+    await test.step('leaves out the crashes on other screens', async () => {
+      await page.getByRole('tab', { name: 'Overview' }).click();
+      await usage.getByRole('button', { name: 'Filter by Cart' }).click();
+      await expect(sessionsKpi).toHaveText('1');
+
+      await digitalExperience.mobileCrashesTab.click();
+
+      await expect(digitalExperience.mobileCrashGroupLinks).toHaveCount(0);
     });
   });
 });

@@ -52,6 +52,8 @@ export interface MobileCrashGroupDocument {
   app: { installation_id: string | null };
   environment: string | null;
   platform: MobilePlatform | null;
+  /** The screens the group's crashes happened on (`app.screen.name` at crash time). */
+  screen_names: string[];
 }
 
 export const mobileCrashGroupsIndexMappings = {
@@ -76,6 +78,7 @@ export const mobileCrashGroupsIndexMappings = {
     app: { properties: { installation_id: keyword } },
     environment: keyword,
     platform: keyword,
+    screen_names: keyword,
   },
 } as const;
 

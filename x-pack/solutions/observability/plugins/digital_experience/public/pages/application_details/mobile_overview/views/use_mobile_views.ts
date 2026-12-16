@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { MobileViewsResponse } from '../../../../../common/mobile/views';
+import type { MobileViewsResponse } from '../../../../../common/types/mobile';
 import { useMobilePanelData, type MobilePanelRequest } from '../use_mobile_panel_data';
 
 export interface MobileViewsState {
@@ -17,7 +17,10 @@ export interface MobileViewsState {
 }
 
 const fetchViews: MobilePanelRequest<MobileViewsResponse> = (apiClient, options) =>
-  apiClient.fetch('GET /internal/digital_experience/mobile_applications/{serviceName}/views', options);
+  apiClient.fetch(
+    'GET /internal/digital_experience/mobile_applications/{serviceName}/views',
+    options
+  );
 
 /** A mobile application's top screens, over the URL's filters and range. */
 export const useMobileViews = (serviceName: string): MobileViewsState => {

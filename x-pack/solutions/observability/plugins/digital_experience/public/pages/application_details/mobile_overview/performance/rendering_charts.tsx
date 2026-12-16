@@ -6,17 +6,13 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import type { YDomainRange } from '@elastic/charts';
 import { EuiFlexGrid, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import {
-  frozenVisitsPercent,
-  slowFramesPercent,
-  type MobileRenderingBucket,
-  type MobileRenderingResponse,
-} from '../../../../../common/mobile/views';
+import type { HistogramBuckets } from '../../../../../common/types/applications';
+import type { MobileRenderingPoint } from '../../../../../common/types/mobile';
 import { useFormatters } from '../../../../hooks/use_formatters';
-import { useTimeRange } from '../../../../hooks/use_time_range';
+import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
+import { crashRateYDomain } from '../crash_rate_domain';
 import { MobileLineChart } from '../mobile_line_chart';
 import { MobileSectionBody } from '../mobile_section';
 import type { MobileRenderingState } from './use_mobile_rendering';
@@ -29,13 +25,10 @@ const LOADING_LABEL = i18n.translate('xpack.digitalExperience.mobile.rendering.l
   defaultMessage: 'Loading the rendering quality',
 });
 
-const NO_RENDERING_DESCRIPTION = i18n.translate(
-  'xpack.digitalExperience.mobile.rendering.empty',
-  {
-    defaultMessage:
-      'No screen visits sent frame data in this time range. Android 7 (API 24) and later and iOS 18 and later report the frames of each screen visit.',
-  }
-);
+const NO_RENDERING_DESCRIPTION = i18n.translate('xpack.digitalExperience.mobile.rendering.empty', {
+  defaultMessage:
+    'No screen visits sent frame data in this time range. Android 7 (API 24) and later and iOS 18 and later report the frames of each screen visit.',
+});
 
 const FROZEN_TITLE = i18n.translate('xpack.digitalExperience.mobile.rendering.frozenChart', {
   defaultMessage: '% of screen visits with a frozen frame',
@@ -55,93 +48,73 @@ const SLOW_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.rendering.sl
     'Frames that took over 16 ms, out of all the frames of the visits that sent frame data. The first frame of a visit is left out.',
 });
 
-/** A bucket's rates and the visits behind them. */
-interface RenderingDatum {
-  timestamp: number;
-  frozenVisitsPercent: number;
-  slowFramesPercent: number;
-  visits: number;
-}
-
-const toDatum = (bucket: MobileRenderingBucket): RenderingDatum => ({
-  timestamp: bucket.timestamp,
-  frozenVisitsPercent: frozenVisitsPercent(bucket),
-  slowFramesPercent: slowFramesPercent(bucket),
-  visits: bucket.visits,
-});
-
-/** From 0 up to the highest rate with some headroom; 1% when every rate is 0, not a centered line. */
-const rateDomain = (rates: number[]): YDomainRange => {
-  const max = Math.max(0, ...rates);
-  return { min: 0, max: max > 0 ? max * 1.1 : 1 };
-};
+const RATE_CHARTS = [
+  {
+    rate: 'frozenVisitRate',
+    title: FROZEN_TITLE,
+    tooltip: FROZEN_TOOLTIP,
+    testSubj: 'digitalExperienceMobileFrozenVisitsChart',
+  },
+  {
+    rate: 'slowFrameRate',
+    title: SLOW_TITLE,
+    tooltip: SLOW_TOOLTIP,
+    testSubj: 'digitalExperienceMobileSlowFramesChart',
+  },
+] as const;
 
 /** The two rendering charts of the Performance section, over the visits that sent frame data. */
 export function RenderingCharts({
-  buckets,
+  points,
   histogram,
-}: Pick<MobileRenderingResponse, 'buckets' | 'histogram'>) {
+  onTimeRangeSelect,
+}: {
+  points: MobileRenderingPoint[];
+  histogram: HistogramBuckets;
+  onTimeRangeSelect: TimeRangeSelect;
+}) {
   const { euiTheme } = useEuiTheme();
-  const { setTimeRange } = useTimeRange();
-  const { formatNumber } = useFormatters();
-  const data = useMemo(() => buckets.map(toDatum), [buckets]);
-  const frozenDomain = useMemo(() => rateDomain(data.map((datum) => datum.frozenVisitsPercent)), [data]);
-  const slowDomain = useMemo(() => rateDomain(data.map((datum) => datum.slowFramesPercent)), [data]);
-  const formatPercent = useCallback(
-    (value: number) => `${formatNumber(Math.round(value * 10) / 10)}%`,
-    [formatNumber]
+  const { formatPrecisePercent } = useFormatters();
+  const colors = [euiTheme.colors.vis.euiColorVis2, euiTheme.colors.vis.euiColorVis3];
+  const domains = useMemo(
+    () => RATE_CHARTS.map(({ rate }) => crashRateYDomain(points.map((point) => point[rate]))),
+    [points]
   );
   const tooltipFooter = useCallback(
-    ({ visits }: RenderingDatum) =>
-      i18n.translate('xpack.digitalExperience.mobile.rendering.visits', {
-        defaultMessage: '{visits, plural, one {# screen visit} other {# screen visits}}',
-        values: { visits },
-      }),
+    ({ visits }: MobileRenderingPoint) =>
+      visits > 0
+        ? i18n.translate('xpack.digitalExperience.mobile.rendering.visits', {
+            defaultMessage: '{visits, plural, one {# screen visit} other {# screen visits}}',
+            values: { visits },
+          })
+        : null,
     []
   );
 
   return (
     <EuiFlexGrid columns={2} gutterSize="m">
-      <EuiFlexItem>
-        <MobileLineChart
-          data-test-subj="digitalExperienceMobileFrozenVisitsChart"
-          title={FROZEN_TITLE}
-          tooltip={FROZEN_TOOLTIP}
-          hasData
-          emptyMessage={NO_RENDERING_DESCRIPTION}
-          data={data}
-          histogram={histogram}
-          onTimeRangeSelect={setTimeRange}
-          seriesId="frozenVisits"
-          seriesName={FROZEN_TITLE}
-          yAccessor="frozenVisitsPercent"
-          color={euiTheme.colors.vis.euiColorVis2}
-          yAxisId="frozenVisitsAxis"
-          yDomain={frozenDomain}
-          formatValue={formatPercent}
-          tooltipFooter={tooltipFooter}
-        />
-      </EuiFlexItem>
-      <EuiFlexItem>
-        <MobileLineChart
-          data-test-subj="digitalExperienceMobileSlowFramesChart"
-          title={SLOW_TITLE}
-          tooltip={SLOW_TOOLTIP}
-          hasData
-          emptyMessage={NO_RENDERING_DESCRIPTION}
-          data={data}
-          histogram={histogram}
-          onTimeRangeSelect={setTimeRange}
-          seriesId="slowFrames"
-          seriesName={SLOW_TITLE}
-          yAccessor="slowFramesPercent"
-          color={euiTheme.colors.vis.euiColorVis3}
-          yAxisId="slowFramesAxis"
-          yDomain={slowDomain}
-          formatValue={formatPercent}
-          tooltipFooter={tooltipFooter}
-        />
-      </EuiFlexItem>
+      {RATE_CHARTS.map(({ rate, title, tooltip, testSubj }, index) => (
+        <EuiFlexItem key={rate}>
+          <MobileLineChart
+            data-test-subj={testSubj}
+            title={title}
+            tooltip={tooltip}
+            hasData={points.some((point) => point[rate] !== null)}
+            emptyMessage={NO_RENDERING_DESCRIPTION}
+            data={points}
+            histogram={histogram}
+            onTimeRangeSelect={onTimeRangeSelect}
+            seriesId={rate}
+            seriesName={title}
+            yAccessor={rate}
+            color={colors[index]}
+            yAxisId={`${rate}Axis`}
+            yDomain={domains[index]}
+            formatValue={formatPrecisePercent}
+            tooltipFooter={tooltipFooter}
+          />
+        </EuiFlexItem>
+      ))}
     </EuiFlexGrid>
   );
 }
@@ -149,19 +122,27 @@ export function RenderingCharts({
 /** The rendering quality of screen visits over time, in its own states inside the Performance section. */
 export function Rendering({
   renderingState: { rendering: response, ...state },
+  onTimeRangeSelect,
 }: {
   renderingState: MobileRenderingState;
+  onTimeRangeSelect: TimeRangeSelect;
 }) {
   return (
     <MobileSectionBody
       state={{ response, ...state }}
-      isEmpty={({ buckets }) => buckets.length === 0}
+      isEmpty={({ points }) => points.length === 0}
       emptyMessage={NO_RENDERING_DESCRIPTION}
       loadErrorTitle={LOAD_ERROR_TITLE}
       loadingLabel={LOADING_LABEL}
       testSubjPrefix="digitalExperienceMobileRendering"
     >
-      {({ buckets, histogram }) => <RenderingCharts buckets={buckets} histogram={histogram} />}
+      {({ points, histogram }) => (
+        <RenderingCharts
+          points={points}
+          histogram={histogram}
+          onTimeRangeSelect={onTimeRangeSelect}
+        />
+      )}
     </MobileSectionBody>
   );
 }

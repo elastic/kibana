@@ -9,30 +9,37 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { MobileViewsResponse } from '../../../../../common/mobile/views';
-import { useQueryParam } from '../../../../hooks/use_query_param';
+import type { MobileFilters } from '../../../../../common/mobile/mobile_filters';
+import type { MobileViewsResponse } from '../../../../../common/types/mobile';
+import { useMobileFilters } from '../../../../hooks/use_mobile_filters';
 import { Views } from './views';
 import type { MobileViewsState } from './use_mobile_views';
 
-jest.mock('../../../../hooks/use_query_param');
+jest.mock('../../../../hooks/use_mobile_filters');
 jest.mock('../../../../hooks/use_formatters', () => ({
   useFormatters: () => ({
     formatNumber: (value: number) => value.toLocaleString('en-US'),
-    formatPercent: (share: number) => `${(share * 100).toFixed(1)}%`,
+    formatPrecisePercent: (share: number) => `${(share * 100).toFixed(2)}%`,
   }),
 }));
 
-const setScreen = jest.fn();
+const setFilter = jest.fn();
 
 const VIEWS: MobileViewsResponse = {
-  byUsage: [{ screen: 'Checkout', loads: 1200, users: 340 }],
+  byUsage: [
+    { screen: 'Checkout', loads: 1200, users: 340 },
+    { screen: 'Cart', loads: 900, users: 410 },
+  ],
   byErrors: [
-    { screen: 'Checkout', errors: 30, errorRate: 0.025 },
-    { screen: 'Orphan', errors: 2 },
+    { screen: 'Checkout', errors: 30, loads: 1200, errorRate: 0.025 },
+    { screen: 'Orphan', errors: 2, loads: 0, errorRate: null },
   ],
   slowest: [{ screen: 'Cart', loads: 80, averageLoadTimeMs: 1800 }],
   crashes: [{ screen: 'Checkout', crashes: 4 }],
 };
+
+const mockFilters = (filters: MobileFilters) =>
+  jest.mocked(useMobileFilters).mockReturnValue({ filters, setFilter } as never);
 
 const renderViews = (state: Partial<MobileViewsState>) =>
   render(
@@ -54,9 +61,14 @@ const renderViews = (state: Partial<MobileViewsState>) =>
     }
   );
 
+const screensOf = (table: HTMLElement): string[] =>
+  within(table)
+    .getAllByTestId('digitalExperienceMobileViewRow')
+    .map((link) => link.textContent ?? '');
+
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(useQueryParam).mockReturnValue({ value: undefined, setValue: setScreen } as never);
+  mockFilters({});
 });
 
 describe('Views', () => {
@@ -65,10 +77,9 @@ describe('Views', () => {
 
     expect(screen.getByRole('heading', { name: 'Views' })).toBeInTheDocument();
     const usage = screen.getByTestId('digitalExperienceMobileViewsByUsage');
-    expect(within(usage).getByText('Checkout')).toBeInTheDocument();
     expect(within(usage).getByText('1,200')).toBeInTheDocument();
     const errors = screen.getByTestId('digitalExperienceMobileViewsByErrors');
-    expect(within(errors).getByText('2.5%')).toBeInTheDocument();
+    expect(within(errors).getByText('2.50%')).toBeInTheDocument();
     expect(within(errors).getByText('Orphan')).toBeInTheDocument();
     expect(
       within(screen.getByTestId('digitalExperienceMobileViewsSlowest')).getByText(/1\.8/)
@@ -78,14 +89,40 @@ describe('Views', () => {
     ).toBeInTheDocument();
   });
 
-  it('filters the Overview to the screen of a clicked row', () => {
+  it('ranks each table by its metric, and sorts by another column on click', () => {
+    renderViews({ views: VIEWS });
+    const usage = screen.getByTestId('digitalExperienceMobileViewsByUsage');
+
+    expect(screensOf(usage)).toEqual(['Checkout', 'Cart']);
+    fireEvent.click(within(usage).getByRole('button', { name: /Users/ }));
+    expect(screensOf(usage)).toEqual(['Cart', 'Checkout']);
+  });
+
+  it('adds the screen of a clicked row to the screen filter', () => {
+    mockFilters({ screen: [{ value: 'Checkout', exclude: false }] });
     renderViews({ views: VIEWS });
 
     fireEvent.click(
       within(screen.getByTestId('digitalExperienceMobileViewsSlowest')).getByText('Cart')
     );
 
-    expect(setScreen).toHaveBeenCalledWith('Cart');
+    expect(setFilter).toHaveBeenCalledWith('screen', [
+      { value: 'Checkout', exclude: false },
+      { value: 'Cart', exclude: false },
+    ]);
+  });
+
+  it('removes a screen already in the filter when its row is clicked', () => {
+    mockFilters({ screen: [{ value: 'Cart', exclude: false }] });
+    renderViews({ views: VIEWS });
+
+    const link = within(screen.getByTestId('digitalExperienceMobileViewsSlowest')).getByText(
+      'Cart'
+    );
+    expect(link).toHaveAccessibleName('Stop filtering by Cart');
+    fireEvent.click(link);
+
+    expect(setFilter).toHaveBeenCalledWith('screen', []);
   });
 
   it('explains how screens are reported when the app sends none', () => {

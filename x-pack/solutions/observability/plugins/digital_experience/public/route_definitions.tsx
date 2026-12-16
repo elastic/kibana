@@ -23,7 +23,7 @@ import { filtersParamRt } from './utils/filters_param_rt';
 import { overviewQueryProps } from './utils/overview_filters_query';
 import { sessionDetailFocusRt } from './utils/session_detail_focus';
 import { boundedParamRt, sessionsListQueryRt } from './utils/sessions_list_query';
-import { MAX_ENVIRONMENT_LENGTH, MAX_SCREEN_NAME_LENGTH } from '../common/filter_lengths';
+import { MAX_ENVIRONMENT_LENGTH } from '../common/filter_lengths';
 
 const tabFacetsParam = (tab: FilterTab) =>
   t.refinement(t.string, (value) => decodeTabFacets(tab, value) !== undefined);
@@ -106,8 +106,6 @@ export const createDigitalExperienceRoutes = (
                 mobileFilters: filtersParamRt('MobileFiltersParam', mobileFiltersParam),
                 // Its Compare toggle: on when `true`, off when unset, so a reload or Share keeps it.
                 compare: t.literal('true'),
-                // The Overview's screen filter: set by a row of its Views tables.
-                screen: boundedParamRt(MAX_SCREEN_NAME_LENGTH),
                 // What the Crashes tab groups: freezes, or crashes when unset. Here rather than on
                 // the tab, so the page's Discover link lists what the tab does.
                 crashKind: t.literal('freezes'),

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { castArray, uniq } from 'lodash';
 import type { StartType } from '../../../common/mobile/app_starts';
 import { HANG_DURATION_BINS, type HangDurationBin } from '../../../common/mobile/freezes';
 import { MOBILE_OS_NAMES, type MobilePlatform } from '../../../common/otel_data';
@@ -15,8 +16,8 @@ import type { MobileSessionAttribute } from './mobile_summary_queries';
 import { searchValues, type EsqlRow } from './summary_documents';
 import { attributeColumn } from './summary_queries';
 
-/** Keeps a session summary small even when an app sends a screen name per record. */
-const MAX_SCREEN_NAMES_PER_SESSION = 100;
+/** Keeps a summary small even when an app sends a screen name per record. */
+const MAX_SCREEN_NAMES_PER_SUMMARY = 100;
 
 const attributeOf = (row: EsqlRow, attribute: MobileSessionAttribute): string | null =>
   stringOrNull(row[attributeColumn(attribute)]);
@@ -55,20 +56,18 @@ const requestDurationOf = (row: EsqlRow): { sum_ms: number; count: number } => (
   count: numberOr(row.http_request_duration_count, 0),
 });
 
-/** The distinct screen names of a session, as many as the Overview's screen filter accepts. */
-const screenNamesOf = (value: unknown): string[] =>
-  [
-    ...new Set(
-      (Array.isArray(value) ? value : [value]).filter(
-        (name): name is string =>
-          typeof name === 'string' &&
-          name.length > 0 &&
-          codePointLength(name) <= MAX_SCREEN_NAME_LENGTH
-      )
-    ),
-  ]
+/** The distinct screen names of a `VALUES` column the screen filter accepts, sorted and bounded. */
+export const screenNamesOf = (value: unknown): string[] =>
+  uniq(
+    castArray(value ?? []).filter(
+      (name): name is string =>
+        typeof name === 'string' &&
+        name.length > 0 &&
+        codePointLength(name) <= MAX_SCREEN_NAME_LENGTH
+    )
+  )
     .sort()
-    .slice(0, MAX_SCREEN_NAMES_PER_SESSION);
+    .slice(0, MAX_SCREEN_NAMES_PER_SUMMARY);
 
 /** One summary per row of the mobile summary query. */
 export const toMobileSessionDocuments = (rows: EsqlRow[]): MobileSessionDocument[] =>

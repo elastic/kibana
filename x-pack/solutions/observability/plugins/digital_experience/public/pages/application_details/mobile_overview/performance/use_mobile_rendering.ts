@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { MobileRenderingResponse } from '../../../../../common/mobile/views';
+import type { MobileRenderingResponse } from '../../../../../common/types/mobile';
 import { useMobilePanelData, type MobilePanelRequest } from '../use_mobile_panel_data';
 
 export interface MobileRenderingState {

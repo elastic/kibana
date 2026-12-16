@@ -10,7 +10,6 @@ import { useApiClient } from '../../../hooks/use_api_client';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { createFormatters, useFormatters } from '../../../hooks/use_formatters';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
-import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../test_utils/ui_settings_mock';
 import { useMobilePanelData, type MobilePanelRequest } from './use_mobile_panel_data';
@@ -22,7 +21,6 @@ jest.mock('../../../hooks/use_formatters', () => ({
   useFormatters: jest.fn(),
 }));
 jest.mock('../../../hooks/use_mobile_filters');
-jest.mock('../../../hooks/use_query_param');
 jest.mock('./use_mobile_kuery', () => ({
   useMobileKuery: (tab: string) => ({
     kuery: tab === 'network' ? 'host : "api.example.com"' : undefined,
@@ -63,9 +61,6 @@ beforeEach(() => {
     .mocked(useEnvironment)
     .mockReturnValue({ environment: undefined, setEnvironment: jest.fn() });
   jest.mocked(useFormatters).mockReturnValue(createFormatters(createUiSettingsMock()));
-  jest
-    .mocked(useQueryParam)
-    .mockReturnValue({ value: undefined, setValue: jest.fn() } as never);
 });
 
 describe('useMobilePanelData', () => {
@@ -88,16 +83,6 @@ describe('useMobilePanelData', () => {
     const network = renderHook(() => useMobilePanelData(request, 'shop-mobile', 'network'));
     await waitFor(() => expect(network.result.current.isLoading).toBe(false));
     expect(fetch.mock.calls[1][1].params.query.kuery).toBe('host : "api.example.com"');
-  it('sends the screen filter of the URL', async () => {
-    jest
-      .mocked(useQueryParam)
-      .mockReturnValue({ value: 'Checkout', setValue: jest.fn() } as never);
-    const { result } = renderHook(() => useMobilePanelData(request, 'shop-mobile'));
-
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(fetch.mock.calls[0][1].params.query).toEqual(
-      expect.objectContaining({ screen: 'Checkout' })
-    );
   });
 
   it('shows no response of the last filters from the render the filters change in', async () => {

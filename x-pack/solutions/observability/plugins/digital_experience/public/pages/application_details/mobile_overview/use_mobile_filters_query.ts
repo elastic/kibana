@@ -11,7 +11,6 @@ import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import type { MobileApplicationTabId } from '../../../../common/types/applications';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { toTimeRangeQuery, type TimeRangeQuery } from '../../../utils/time_range_query';
-import { useQueryParam } from '../../../hooks/use_query_param';
 import { useMobileKuery } from './use_mobile_kuery';
 
 export interface MobileFiltersQuery extends TimeRangeQuery {
@@ -19,8 +18,6 @@ export interface MobileFiltersQuery extends TimeRangeQuery {
   filters?: string;
   /** The tab's KQL query, on the fields of the data it reads. */
   kuery?: string;
-  /** Only the sessions that showed this screen, or the events on it. */
-  screen?: string;
 }
 
 export interface MobileFiltersQueryState {
@@ -42,13 +39,10 @@ export const useMobileFiltersQuery = ({
   const { environment } = useEnvironment();
   const { param: filters } = useMobileFilters();
   const { kuery } = useMobileKuery(tab);
-  // The Crashes tab reads the crash group summaries, which hold no screens
-  const { value: screenParam } = useQueryParam('screen');
-  const screen = tab === 'crashes' ? undefined : screenParam;
 
   const toQuery = useCallback(
-    () => ({ ...toTimeRangeQuery(timeRange, environment, timeZone), filters, kuery, screen }),
-    [timeRange, environment, timeZone, filters, kuery, screen]
+    () => ({ ...toTimeRangeQuery(timeRange, environment, timeZone), filters, kuery }),
+    [timeRange, environment, timeZone, filters, kuery]
   );
-  return { toQuery, key: JSON.stringify([timeRange, environment, timeZone, filters, kuery, screen]) };
+  return { toQuery, key: JSON.stringify([timeRange, environment, timeZone, filters, kuery]) };
 };

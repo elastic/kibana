@@ -30,7 +30,6 @@ import { useEnvironment } from '../../../hooks/use_environment';
 import { resolveFiltersParam } from '../../../hooks/use_filters_param';
 import type { UnsavedViewTab } from '../../../hooks/use_filter_scroll';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
-import { useQueryParam } from '../../../hooks/use_query_param';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import type { MobileViewTab } from '../../../../common/saved_views';
 import type { MobileFilterOptions } from '../../../../common/types/mobile';
@@ -98,6 +97,9 @@ const FILTER_LABELS: Readonly<Record<MobileFilterName, string>> = {
   country: i18n.translate('xpack.digitalExperience.mobile.filter.country', {
     defaultMessage: 'Country',
   }),
+  screen: i18n.translate('xpack.digitalExperience.mobile.filter.screen', {
+    defaultMessage: 'Screen',
+  }),
 };
 
 /** What a filter leaves out, shown where its values are picked; a filter that narrows all has none. */
@@ -105,6 +107,10 @@ const FILTER_NOTES: Partial<Record<MobileFilterName, string>> = {
   network: i18n.translate('xpack.digitalExperience.mobile.filter.networkNote', {
     defaultMessage:
       'Keeps the sessions last on these connections: a session that changed connection counts on its last one, and so do its crashes.',
+  }),
+  screen: i18n.translate('xpack.digitalExperience.mobile.filter.screenNote', {
+    defaultMessage:
+      'Keeps the sessions that showed these screens, the crashes that happened on them, and the events on them in the Views and rendering panels.',
   }),
 };
 
@@ -115,13 +121,17 @@ const FILTER_EBT_ELEMENTS: Readonly<Record<MobileFilterName, string>> = {
   device: MOBILE_APPLICATION_EBT_ELEMENTS.DEVICE_FILTER,
   network: MOBILE_APPLICATION_EBT_ELEMENTS.NETWORK_FILTER,
   country: MOBILE_APPLICATION_EBT_ELEMENTS.COUNTRY_FILTER,
+  screen: MOBILE_APPLICATION_EBT_ELEMENTS.SCREEN_FILTER,
 };
+
+/** The filters shown in the bar; the others are under "All filters". */
+const PINNED_FILTER_NAMES = MOBILE_FILTER_NAMES.filter((name) => name !== 'screen');
 
 const MOBILE_FACETS: FacetConfig<MobileFilterName> = {
   prefix: 'digitalExperienceMobileToolbar',
   buttonPrefix: 'digitalExperienceMobileFilter',
   names: MOBILE_FILTER_NAMES,
-  pinned: MOBILE_FILTER_NAMES,
+  pinned: PINNED_FILTER_NAMES,
   labels: FILTER_LABELS,
   elements: FILTER_EBT_ELEMENTS,
   notes: FILTER_NOTES,
@@ -158,7 +168,6 @@ const useClearMobileFilters = (tab: MobileToolbarTab): (() => void) => {
         environment: undefined,
         [MOBILE_FILTERS_URL_PARAM]: undefined,
         [MOBILE_KUERY_PARAMS[tab]]: undefined,
-        screen: undefined,
       }),
     [updateUrlQuery, tab]
   );
@@ -174,14 +183,8 @@ export const useMobileFilterState = (
   const { environment } = useEnvironment();
   const { hasActiveFilters } = useMobileFilters();
   const { kuery } = useMobileKuery(tab);
-  const { value: screen } = useQueryParam('screen');
   const clearFilters = useClearMobileFilters(tab);
-  // The Crashes tab isn't filtered by screen, but the filter stays set for the Overview
-  const isFiltered =
-    environment !== undefined ||
-    hasActiveFilters ||
-    kuery !== undefined ||
-    (tab === 'overview' && screen !== undefined);
+  const isFiltered = environment !== undefined || hasActiveFilters || kuery !== undefined;
   return {
     isFiltered,
     clearFiltersButton: isFiltered ? <ClearAllFiltersButton onClear={clearFilters} /> : undefined,
@@ -219,7 +222,6 @@ export function MobileToolbar({
   const { environment, setEnvironment } = useEnvironment();
   const { filters, param, setFilter, setFilters, clearFilters } = useMobileFilters();
   const kueryState = useMobileKuery(tab);
-  const { value: screen, setValue: setScreen } = useQueryParam('screen');
 
   return (
     <FacetToolbar<MobileFilterName>
@@ -261,17 +263,6 @@ export function MobileToolbar({
           onRemove={() => setEnvironment(undefined)}
           ebtElement={DIGITAL_EXPERIENCE_EBT_ELEMENTS.ENVIRONMENT_FILTER}
           data-test-subj="digitalExperienceMobileToolbarPill-environment"
-        />
-      )}
-      {tab === 'overview' && screen && (
-        <FilterPill
-          text={i18n.translate('xpack.digitalExperience.mobile.filter.screenPill', {
-            defaultMessage: 'Sessions that showed: {screen}',
-            values: { screen },
-          })}
-          onRemove={() => setScreen(undefined)}
-          ebtElement={MOBILE_APPLICATION_EBT_ELEMENTS.SCREEN_FILTER}
-          data-test-subj="digitalExperienceMobileToolbarPill-screen"
         />
       )}
     </FacetToolbar>

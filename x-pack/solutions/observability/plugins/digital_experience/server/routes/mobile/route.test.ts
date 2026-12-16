@@ -27,6 +27,8 @@ import { getMobileNetwork } from './get_mobile_network';
 import { getMobileRequestEnvironments } from './get_mobile_request_environments';
 import { getMobileRequestFilterOptions } from './get_mobile_request_filter_options';
 import { getMobileReleases } from './get_mobile_releases';
+import { getMobileRendering } from './get_mobile_rendering';
+import { getMobileViews } from './get_mobile_views';
 import {
   MOBILE_APP_STARTS_ENDPOINT,
   MOBILE_CRASH_RATE_ENDPOINT,
@@ -38,6 +40,8 @@ import {
   MOBILE_NETWORK_ENVIRONMENTS_ENDPOINT,
   MOBILE_NETWORK_FILTER_OPTIONS_ENDPOINT,
   MOBILE_RELEASES_ENDPOINT,
+  MOBILE_RENDERING_ENDPOINT,
+  MOBILE_VIEWS_ENDPOINT,
   mobileRouteRepository,
 } from './route';
 
@@ -51,6 +55,8 @@ jest.mock('./get_mobile_app_starts');
 jest.mock('./get_mobile_crash_rate');
 jest.mock('./get_mobile_freezes');
 jest.mock('./get_mobile_freeze_rates');
+jest.mock('./get_mobile_views');
+jest.mock('./get_mobile_rendering');
 jest.mock('../applications/get_partial_access');
 
 const START = '2021-01-18T12:00:00.000Z';
@@ -144,16 +150,6 @@ describe('mobile KPIs route', () => {
     );
   });
 
-  it('passes the screen to the KPIs', async () => {
-    await runKpisHandler({ query: { start: START, end: END, screen: 'Checkout' } });
-
-    expect(jest.mocked(getMobileKpis).mock.calls[0][0].filters).toEqual({
-      serviceName: 'shop-mobile',
-      filters: {},
-      screen: 'Checkout',
-    });
-  });
-
   it('reads the mobile summaries of every remote cluster the space searches, and checks the access to this cluster only', async () => {
     const resources = createResources({ start: START, end: END });
     const core = await resources.context.core;
@@ -218,12 +214,6 @@ describe('mobile KPIs route', () => {
       expect(isValid({ filters: TOO_LONG_RELEASE_PARAM })).toBe(false);
     });
 
-    it('takes a screen, but not an empty or too long one', () => {
-      expect(isValid({ screen: 'Checkout' })).toBe(true);
-      expect(isValid({ screen: '' })).toBe(false);
-      expect(isValid({ screen: 'x'.repeat(257) })).toBe(false);
-    });
-
     it('takes a KQL query, but not an empty one', () => {
       expect(isValid({ kuery: 'device.model : "Pixel 8"' })).toBe(true);
       expect(isValid({ kuery: '' })).toBe(false);
@@ -249,6 +239,8 @@ describe.each([
   ['crash rate', MOBILE_CRASH_RATE_ENDPOINT, getMobileCrashRate],
   ['app starts', MOBILE_APP_STARTS_ENDPOINT, getMobileAppStarts],
   ['freeze rates', MOBILE_FREEZE_RATES_ENDPOINT, getMobileFreezeRates],
+  ['views', MOBILE_VIEWS_ENDPOINT, getMobileViews],
+  ['rendering', MOBILE_RENDERING_ENDPOINT, getMobileRendering],
 ] as const)('mobile %s route', (_name, endpoint, fetchSeries) => {
   const { params, handler } = mobileRouteRepository[endpoint];
   const schema = params as unknown as {
@@ -263,8 +255,6 @@ describe.each([
     expect(isValid({ start: END, end: START })).toBe(false);
     expect(isValid({ filters: 'not rison' })).toBe(false);
     expect(isValid({ filters: TOO_LONG_RELEASE_PARAM })).toBe(false);
-    expect(isValid({ screen: 'Checkout' })).toBe(true);
-    expect(isValid({ screen: '' })).toBe(false);
     expect(isValid({ timeZone: 'America/New_York' })).toBe(true);
     expect(isValid({ timeZone: '+05:30' })).toBe(true);
     expect(isValid({ timeZone: 'Mars/Olympus' })).toBe(false);
@@ -286,7 +276,6 @@ describe.each([
         end: END,
         environment: 'production',
         filters: filtersParamOf('iOS', '1.2.3'),
-        screen: 'Checkout',
         timeZone: 'Europe/Madrid',
       })
     );
@@ -294,11 +283,7 @@ describe.each([
     expect(response).toBe(seriesResponse);
     expect(jest.mocked(fetchSeries)).toHaveBeenCalledWith(
       expect.objectContaining({
-        filters: {
-          serviceName: 'shop-mobile',
-          filters: filtersOf('iOS', '1.2.3'),
-          screen: 'Checkout',
-        },
+        filters: { serviceName: 'shop-mobile', filters: filtersOf('iOS', '1.2.3') },
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',

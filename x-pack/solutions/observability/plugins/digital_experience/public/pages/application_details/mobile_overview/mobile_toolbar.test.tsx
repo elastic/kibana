@@ -17,7 +17,6 @@ import type { MobileFilterOptions } from '../../../../common/types/mobile';
 import { MultiFacetFilter } from '../../../components/multi_facet_filter';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useMobileFilters } from '../../../hooks/use_mobile_filters';
-import { useQueryParam } from '../../../hooks/use_query_param';
 import { useUpdateUrlQuery } from '../../../hooks/use_update_url_query';
 import { OverviewSearchBar } from '../otel_overview/components/overview_search_bar';
 import { LOCAL_INDICES } from '../../../../common/indices';
@@ -34,7 +33,6 @@ jest.mock('../../../hooks/use_formatters', () => ({
   useFormatters: () => ({ formatNumber: String }),
 }));
 jest.mock('../../../hooks/use_mobile_filters');
-jest.mock('../../../hooks/use_query_param');
 jest.mock('./use_mobile_kuery', () => ({
   ...jest.requireActual('./use_mobile_kuery'),
   useMobileKuery: jest.fn(),
@@ -90,9 +88,6 @@ const mockFilters = (filters: MobileFilters, environment?: string, kuery?: strin
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest
-    .mocked(useQueryParam)
-    .mockReturnValue({ value: undefined, setValue: jest.fn() } as never);
   jest.mocked(useUpdateUrlQuery).mockReturnValue(updateUrlQuery);
   mockFilters({});
 });

@@ -212,23 +212,6 @@ describe('mobileSummariesScopeQuery', () => {
     );
   });
 
-  it('applies the screen as a term on the screen names, only when set', () => {
-    const screen = { term: { screen_names: 'Checkout' } };
-
-    expect(
-      filtersOf(mobileSummariesScopeQuery({ screen: 'Checkout', start, end, overlap: false }))
-    ).toContainEqual(screen);
-    expect(
-      filtersOf(mobileReleaseHistoryScopeQuery({ serviceName: 'shop', screen: 'Checkout' }))
-    ).toContainEqual(screen);
-    expect(JSON.stringify(mobileSummariesScopeQuery({ start, end, overlap: false }))).not.toMatch(
-      /screen_names/
-    );
-    expect(JSON.stringify(mobileReleaseHistoryScopeQuery({ serviceName: 'shop' }))).not.toMatch(
-      /screen_names/
-    );
-  });
-
   it('applies the terms only when set', () => {
     const bare = filtersOf(mobileSummariesScopeQuery({ start, end, overlap: false }));
     const full = filtersOf(
@@ -252,6 +235,32 @@ describe('mobileSummariesScopeQuery', () => {
         { terms: { 'app.version': ['1.2.0'] } },
       ])
     );
+  });
+
+  it('keeps the sessions that showed an included screen, and those that never showed an excluded one', () => {
+    const screen = [
+      { value: 'Checkout', exclude: false },
+      { value: 'Splash', exclude: true },
+    ];
+    const clauses = [
+      { terms: { screen_names: ['Checkout'] } },
+      { bool: { must_not: [{ terms: { screen_names: ['Splash'] } }] } },
+    ];
+
+    expect(
+      filtersOf(mobileSummariesScopeQuery({ filters: { screen }, start, end, overlap: false }))
+    ).toEqual(expect.arrayContaining(clauses));
+    expect(
+      filtersOf(
+        mobileCrashGroupsScopeQuery({
+          serviceName: 'shop',
+          filters: { screen },
+          start,
+          end,
+          kind: 'crashes',
+        })
+      )
+    ).toEqual(expect.arrayContaining(clauses));
   });
 
   it('filters the environment on the summaries field', () => {
@@ -400,6 +409,23 @@ describe('mobile summaries queries', () => {
     expect(query).toContain(
       `LIMIT ${MAX_RELEASE_ROWS} | SORT CASE(value RLIKE "${VERSION_PATTERN}", TO_VERSION(value), NULL) DESC NULLS LAST, value DESC`
     );
+  });
+
+  it('counts each screen of a session, one row per screen it showed', () => {
+    const { query } = mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'screen', {
+      fields: SESSION_FILTER_FIELDS,
+      count: 'COUNT(*)',
+    }).toRequest();
+
+    expect(query).toContain(
+      'EVAL value = screen_names | MV_EXPAND value | WHERE value IS NOT NULL AND value != ""'
+    );
+    expect(
+      mobileFilterOptionsQuery(mobileSessionSummaries(LOCAL_INDICES), 'device', {
+        fields: SESSION_FILTER_FIELDS,
+        count: 'COUNT(*)',
+      }).toRequest().query
+    ).not.toContain('MV_EXPAND');
   });
 
   it('leaves out the values the filter cannot take before counting, so none pushes one out', () => {

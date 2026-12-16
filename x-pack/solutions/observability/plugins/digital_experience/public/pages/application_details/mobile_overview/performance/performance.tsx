@@ -52,23 +52,23 @@ export function Performance({
         loadingLabel={LOADING_LABEL}
         testSubjPrefix="digitalExperienceMobilePerformance"
       >
-      {({ points, histogram }) => (
-        <EuiFlexGrid columns={2} gutterSize="m">
-          {START_TYPE_LIST.map((type) => (
-            <EuiFlexItem key={type}>
-              <AppStartChart
-                type={type}
-                points={points}
-                histogram={histogram}
-                onTimeRangeSelect={setTimeRange}
-              />
-            </EuiFlexItem>
-          ))}
-        </EuiFlexGrid>
-      )}
+        {({ points, histogram }) => (
+          <EuiFlexGrid columns={2} gutterSize="m">
+            {START_TYPE_LIST.map((type) => (
+              <EuiFlexItem key={type}>
+                <AppStartChart
+                  type={type}
+                  points={points}
+                  histogram={histogram}
+                  onTimeRangeSelect={setTimeRange}
+                />
+              </EuiFlexItem>
+            ))}
+          </EuiFlexGrid>
+        )}
       </MobileSectionBody>
       <EuiSpacer size="m" />
-      <Rendering renderingState={renderingState} />
+      <Rendering renderingState={renderingState} onTimeRangeSelect={setTimeRange} />
     </MobileSectionFrame>
   );
 }

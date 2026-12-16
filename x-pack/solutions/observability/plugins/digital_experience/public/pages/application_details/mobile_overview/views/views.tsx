@@ -7,24 +7,26 @@
 
 import React from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
-import { EuiBasicTable, EuiFlexGrid, EuiFlexItem, EuiLink, EuiPanel } from '@elastic/eui';
+import { EuiFlexGrid, EuiFlexItem, EuiInMemoryTable, EuiLink, EuiPanel } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
-import {
-  MOBILE_VIEWS_MIN_LOADS,
-  type MobileViewCrashes,
-  type MobileViewErrors,
-  type MobileViewLoadTime,
-  type MobileViewUsage,
-  type MobileViewsResponse,
-} from '../../../../../common/mobile/views';
+import { toggleFilterValue } from '../../../../../common/filter_values';
+import { MOBILE_VIEWS_MIN_LOADS } from '../../../../../common/mobile/views';
+import type {
+  MobileViewCrashes,
+  MobileViewErrors,
+  MobileViewLoadTime,
+  MobileViewUsage,
+  MobileViewsResponse,
+} from '../../../../../common/types/mobile';
 import {
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
   MOBILE_APPLICATION_EBT_ELEMENTS,
 } from '../../../../ebt_constants';
-import { useFormatters } from '../../../../hooks/use_formatters';
-import { useQueryParam } from '../../../../hooks/use_query_param';
+import { useFormatters, type Formatters } from '../../../../hooks/use_formatters';
+import { useMobileFilters } from '../../../../hooks/use_mobile_filters';
+import { metricColumnPreset } from '../../../../utils/column_presets';
 import { formatDurationMs } from '../../../../utils/format_duration';
 import { PanelHeader } from '../chart_panel';
 import { MobileSection } from '../mobile_section';
@@ -55,11 +57,20 @@ const SCREEN_COLUMN = i18n.translate('xpack.digitalExperience.mobile.views.scree
   defaultMessage: 'Screen',
 });
 
-const filterLabel = (screen: string) =>
-  i18n.translate('xpack.digitalExperience.mobile.views.filterLabel', {
-    defaultMessage: 'Show only the sessions that showed {screen}',
-    values: { screen },
-  });
+const LOADS_COLUMN = i18n.translate('xpack.digitalExperience.mobile.views.loadsColumn', {
+  defaultMessage: 'Loads',
+});
+
+const filterLabel = (screen: string, isSelected: boolean) =>
+  isSelected
+    ? i18n.translate('xpack.digitalExperience.mobile.views.unfilterLabel', {
+        defaultMessage: 'Stop filtering by {screen}',
+        values: { screen },
+      })
+    : i18n.translate('xpack.digitalExperience.mobile.views.filterLabel', {
+        defaultMessage: 'Filter by {screen}',
+        values: { screen },
+      });
 
 const LOAD_TIME_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.views.loadTimeTooltip', {
   defaultMessage:
@@ -81,14 +92,16 @@ const CRASHES_TOOLTIP = i18n.translate('xpack.digitalExperience.mobile.views.cra
   defaultMessage: 'The screens the app was on when it crashed.',
 });
 
-/** The screen name as a link that filters the Overview to it. */
+/** The screen name as a link that toggles the page's screen filter on it. */
 function ScreenLink({ screen }: { screen: string }) {
-  const { setValue: setScreen } = useQueryParam('screen');
+  const { filters, setFilter } = useMobileFilters();
+  const values = filters.screen ?? [];
+  const isSelected = values.some(({ value, exclude }) => value === screen && !exclude);
 
   return (
     <EuiLink
-      onClick={() => setScreen(screen)}
-      aria-label={filterLabel(screen)}
+      onClick={() => setFilter('screen', toggleFilterValue(values, screen, false))}
+      aria-label={filterLabel(screen, isSelected)}
       data-test-subj="digitalExperienceMobileViewRow"
       {...getEbtProps({
         action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
@@ -100,33 +113,58 @@ function ScreenLink({ screen }: { screen: string }) {
   );
 }
 
-const screenColumn = <TRow extends { screen: string }>(): EuiBasicTableColumn<TRow> => ({
+interface ViewRow {
+  screen: string;
+}
+
+const screenColumn = <TRow extends ViewRow>(): EuiBasicTableColumn<TRow> => ({
   field: 'screen',
   name: SCREEN_COLUMN,
   truncateText: true,
+  sortable: true,
   render: (screen: string) => <ScreenLink screen={screen} />,
 });
 
-function ViewsTable<TRow extends { screen: string }>({
+/** A sortable count column. */
+const countColumn = <TRow extends ViewRow>(
+  field: keyof TRow & string,
+  name: string,
+  { formatNumber }: Formatters
+): EuiBasicTableColumn<TRow> => ({
+  field,
+  name,
+  ...metricColumnPreset<TRow>(),
+  sortable: true,
+  render: (value: number) => formatNumber(value),
+});
+
+function ViewsTable<TRow extends ViewRow>({
   title,
   tooltip,
   items,
   columns,
+  sortField,
   'data-test-subj': dataTestSubj,
 }: {
   title: string;
   tooltip: string;
   items: TRow[];
   columns: Array<EuiBasicTableColumn<TRow>>;
+  /** The column the table ranks by, as the server does. */
+  sortField: keyof TRow & string;
   'data-test-subj': string;
 }) {
   return (
     <EuiPanel hasBorder data-test-subj={dataTestSubj}>
       <PanelHeader title={title} tooltip={tooltip} />
-      <EuiBasicTable<TRow>
+      <EuiInMemoryTable<TRow>
         tableCaption={title}
+        tableLayout="auto"
         items={items}
+        itemId="screen"
+        rowHeader="screen"
         columns={columns}
+        sorting={{ sort: { field: sortField, direction: 'desc' } }}
         noItemsMessage={NO_ROWS}
         rowProps={({ screen }) => ({ 'data-test-subj': `${dataTestSubj}Row-${screen}` })}
       />
@@ -137,79 +175,64 @@ function ViewsTable<TRow extends { screen: string }>({
 const isEmptyViews = ({ byUsage, byErrors, slowest, crashes }: MobileViewsResponse): boolean =>
   byUsage.length + byErrors.length + slowest.length + crashes.length === 0;
 
-/** The tables of the Views section; each row filters the Overview to its screen. */
+/** The tables of the Views section; each row's screen filters the page to it. */
 export function ViewsTables({ views }: { views: MobileViewsResponse }) {
-  const { formatNumber, formatPercent } = useFormatters();
-  const count = (value: number) => formatNumber(value);
+  const formatters = useFormatters();
 
   const usageColumns: Array<EuiBasicTableColumn<MobileViewUsage>> = [
-    screenColumn<MobileViewUsage>(),
-    {
-      field: 'loads',
-      name: i18n.translate('xpack.digitalExperience.mobile.views.loadsColumn', {
-        defaultMessage: 'Loads',
-      }),
-      align: 'right',
-      render: count,
-    },
-    {
-      field: 'users',
-      name: i18n.translate('xpack.digitalExperience.mobile.views.usersColumn', {
+    screenColumn(),
+    countColumn('loads', LOADS_COLUMN, formatters),
+    countColumn(
+      'users',
+      i18n.translate('xpack.digitalExperience.mobile.views.usersColumn', {
         defaultMessage: 'Users',
       }),
-      align: 'right',
-      render: count,
-    },
+      formatters
+    ),
   ];
   const errorColumns: Array<EuiBasicTableColumn<MobileViewErrors>> = [
-    screenColumn<MobileViewErrors>(),
-    {
-      field: 'errors',
-      name: i18n.translate('xpack.digitalExperience.mobile.views.errorsColumn', {
+    screenColumn(),
+    countColumn(
+      'errors',
+      i18n.translate('xpack.digitalExperience.mobile.views.errorsColumn', {
         defaultMessage: 'Errors',
       }),
-      align: 'right',
-      render: count,
-    },
+      formatters
+    ),
     {
       field: 'errorRate',
       name: i18n.translate('xpack.digitalExperience.mobile.views.errorRateColumn', {
         defaultMessage: 'Error rate',
       }),
-      align: 'right',
-      render: (errorRate: number | undefined) =>
-        errorRate === undefined ? <EmptyCellValue /> : formatPercent(errorRate),
+      ...metricColumnPreset<MobileViewErrors>(),
+      // Below any rate, so the screens without loads end up last when sorted by the highest rates
+      sortable: ({ errorRate }: MobileViewErrors) => errorRate ?? -1,
+      render: (errorRate: number | null) =>
+        errorRate === null ? <EmptyCellValue /> : formatters.formatPrecisePercent(errorRate),
     },
   ];
   const slowestColumns: Array<EuiBasicTableColumn<MobileViewLoadTime>> = [
-    screenColumn<MobileViewLoadTime>(),
+    screenColumn(),
     {
       field: 'averageLoadTimeMs',
       name: i18n.translate('xpack.digitalExperience.mobile.views.loadTimeColumn', {
         defaultMessage: 'Avg. load time',
       }),
-      align: 'right',
+      ...metricColumnPreset<MobileViewLoadTime>(),
+      sortable: true,
       render: formatDurationMs,
     },
-    {
-      field: 'loads',
-      name: i18n.translate('xpack.digitalExperience.mobile.views.loadsColumn', {
-        defaultMessage: 'Loads',
-      }),
-      align: 'right',
-      render: count,
-    },
+    countColumn('loads', LOADS_COLUMN, formatters),
   ];
   const crashColumns: Array<EuiBasicTableColumn<MobileViewCrashes>> = [
-    screenColumn<MobileViewCrashes>(),
-    {
-      field: 'crashes',
-      name: i18n.translate('xpack.digitalExperience.mobile.views.crashesColumn', {
+    screenColumn(),
+    countColumn(
+      'crashes',
+      i18n.translate('xpack.digitalExperience.mobile.views.crashesColumn', {
         defaultMessage: 'Crashes',
       }),
-      align: 'right',
-      render: count,
-    },
+      formatters
+    ),
   ];
 
   return (
@@ -222,6 +245,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           tooltip={USAGE_TOOLTIP}
           items={views.byUsage}
           columns={usageColumns}
+          sortField="loads"
           data-test-subj="digitalExperienceMobileViewsByUsage"
         />
       </EuiFlexItem>
@@ -233,6 +257,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           tooltip={ERRORS_TOOLTIP}
           items={views.byErrors}
           columns={errorColumns}
+          sortField="errors"
           data-test-subj="digitalExperienceMobileViewsByErrors"
         />
       </EuiFlexItem>
@@ -244,6 +269,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           tooltip={LOAD_TIME_TOOLTIP}
           items={views.slowest}
           columns={slowestColumns}
+          sortField="averageLoadTimeMs"
           data-test-subj="digitalExperienceMobileViewsSlowest"
         />
       </EuiFlexItem>
@@ -255,6 +281,7 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
           tooltip={CRASHES_TOOLTIP}
           items={views.crashes}
           columns={crashColumns}
+          sortField="crashes"
           data-test-subj="digitalExperienceMobileViewsCrashes"
         />
       </EuiFlexItem>
@@ -263,7 +290,11 @@ export function ViewsTables({ views }: { views: MobileViewsResponse }) {
 }
 
 /** What the application's screens do: its most used, most failing and slowest, and where it crashes. */
-export function Views({ viewsState: { views: response, ...state } }: { viewsState: MobileViewsState }) {
+export function Views({
+  viewsState: { views: response, ...state },
+}: {
+  viewsState: MobileViewsState;
+}) {
   return (
     <MobileSection
       title={TITLE}

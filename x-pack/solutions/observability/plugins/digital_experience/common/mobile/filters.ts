@@ -25,8 +25,6 @@ export interface MobilePanelFilters {
   serviceName: string;
   /** The page's filters (see `mobile_filters.ts`); none when left out. */
   filters?: MobileFilters;
-  /** Only the events on this screen (`app.screen.name`), for panels that read raw events. */
-  screen?: string;
   /**
    * The tab's KQL query, as a query on the fields of the data it reads: the summaries', which the
    * summary scopes apply, or the request spans' on the Network tab.
@@ -86,6 +84,8 @@ export const MOBILE_FILTER_VALUES: MobileFilterValues = {
     )}, ${nonEmpty(mobileColumn('otelCountryIso'))}, ${nonEmpty(
       mobileColumn('otelResourceCountryIso')
     )})`,
+  // The screen an event happened on, where the summaries keep the screens a session showed.
+  screen: () => mobileColumn('screenName'),
 };
 
 /**
@@ -111,17 +111,13 @@ export const withMobileFilters = (
 
 /** The documents of a mobile panel, filtered; the time range and environment are applied apart. */
 export const mobilePanelQuery = (
-  { serviceName, filters, screen }: MobilePanelFilters,
+  { serviceName, filters }: MobilePanelFilters,
   documents: ComposerQuery = mobileDocuments()
-): ComposerQuery => {
-  const service = documents.pipe`WHERE ${mobileColumn('serviceName')} == ${{
-    service_name: serviceName,
-  }}`;
-  const onScreen = screen
-    ? service.pipe`WHERE ${mobileColumn('screenName')} == ${{ screen_name: screen }}`
-    : service;
-  return withMobileFilters(onScreen, filters);
-};
+): ComposerQuery =>
+  withMobileFilters(
+    documents.pipe`WHERE ${mobileColumn('serviceName')} == ${{ service_name: serviceName }}`,
+    filters
+  );
 
 /** `filters` without the page filters `names`, e.g. for a picker that lists all of its values. */
 export const withoutMobileFilters = (
