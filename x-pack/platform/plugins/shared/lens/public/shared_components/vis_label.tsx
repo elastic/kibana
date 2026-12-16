@@ -11,7 +11,7 @@ import { i18n } from '@kbn/i18n';
 
 export type LabelMode = 'auto' | 'custom' | 'none';
 
-export interface Label {
+interface Label {
   mode: LabelMode;
   label: string | undefined;
 }
@@ -74,7 +74,7 @@ export function VisLabel({
           fullWidth
           compressed
           data-test-subj={`${dataTestSubj}-select`}
-          aria-label="Label"
+          aria-label={header}
           onChange={({ target }) => {
             handleChange({
               // reset title to undefined when switching mode

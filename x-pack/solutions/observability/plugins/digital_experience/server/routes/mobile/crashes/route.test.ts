@@ -7,14 +7,21 @@
 
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { OTEL_LOGS_INDEX } from '../../../../common/otel_data';
+import {
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
+} from '../../../../common/sessions';
+import { mobileFiltersParam, type MobileFilters } from '../../../../common/mobile/mobile_filters';
 import type {
   MobileCrashGroup,
   MobileCrashGroupDetailResponse,
   MobileCrashGroupsResponse,
+  MobileFilterOptions,
 } from '../../../../common/types/mobile';
 import { hasPartialReadAccess } from '../../applications/get_partial_access';
 import { getCrashGroup } from './get_crash_group';
-import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_crash_groups';
+import { getCrashFilterOptions, getCrashGroups } from './get_crash_groups';
 import {
   MOBILE_CRASH_GROUPS_ENDPOINT,
   MOBILE_CRASH_GROUP_ENDPOINT,
@@ -41,10 +48,28 @@ const GROUP: MobileCrashGroup = {
   newInRelease: '4.2.0',
 };
 
+const FILTERS: MobileFilters = {
+  os: [{ value: 'Android', exclude: false }],
+  release: [{ value: '4.2.0', exclude: false }],
+};
+const FILTERS_PARAM = mobileFiltersParam.encode(FILTERS) ?? '';
+
+const FILTER_OPTIONS: MobileFilterOptions = {
+  release: [{ key: '4.2.0', count: 3 }],
+  os: [{ key: 'Android', count: 3 }],
+  osVersion: [{ key: 'Android 14', count: 3 }],
+  device: [{ key: 'Pixel 8', count: 3 }],
+  network: [{ key: 'wifi', count: 3 }],
+  country: [],
+};
+
 const esClient = { esql: { query: jest.fn() } };
 const internalEsClient = { indices: { resolveIndex: jest.fn() } };
 
-const runHandler = (query: Record<string, string> = { start: START, end: END }) => {
+const runHandler = (
+  query: Record<string, string> = { start: START, end: END },
+  savedObjects?: { client: { get: jest.Mock } }
+) => {
   const handler = mobileCrashesRouteRepository[MOBILE_CRASH_GROUPS_ENDPOINT].handler as unknown as (
     resources: unknown
   ) => Promise<MobileCrashGroupsResponse>;
@@ -54,6 +79,7 @@ const runHandler = (query: Record<string, string> = { start: START, end: END }) 
       core: Promise.resolve({
         elasticsearch: { client: { asCurrentUser: esClient, asInternalUser: internalEsClient } },
         featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+        ...(savedObjects ? { savedObjects } : {}),
       }),
     },
     request: { events: { aborted$: NEVER } },
@@ -61,6 +87,8 @@ const runHandler = (query: Record<string, string> = { start: START, end: END }) 
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    getSessionsServices: async () => ({ taskManager: undefined }),
+    isCrossProjectSearch: () => false,
   });
 };
 
@@ -75,13 +103,9 @@ const DETAIL: Omit<MobileCrashGroupDetailResponse, 'isPartial'> = {
 beforeEach(() => {
   jest.mocked(getCrashGroups).mockReset().mockResolvedValue([GROUP]);
   jest
-    .mocked(getCrashReleases)
-    .mockReset()
-    .mockResolvedValue([{ key: '4.2.0', count: 3 }]);
-  jest
     .mocked(getCrashFilterOptions)
     .mockReset()
-    .mockResolvedValue({ osNames: [{ key: 'Android', count: 3 }], environments: ['production'] });
+    .mockResolvedValue({ filterOptions: FILTER_OPTIONS, environments: ['production'] });
   jest.mocked(getCrashGroup).mockReset().mockResolvedValue(DETAIL);
   jest.mocked(hasPartialReadAccess).mockReset().mockResolvedValue(false);
 });
@@ -92,42 +116,70 @@ describe('mobile crash groups route', () => {
       start: START,
       end: END,
       environment: 'production',
-      osName: 'Android',
-      release: '4.2.0',
+      filters: FILTERS_PARAM,
     });
 
     expect(response).toStrictEqual({
       crashGroups: [GROUP],
-      releases: [{ key: '4.2.0', count: 3 }],
-      osNames: [{ key: 'Android', count: 3 }],
+      filterOptions: FILTER_OPTIONS,
       environments: ['production'],
       isPartial: false,
     });
-    // The other pickers' options are of the crashes too, with the same search.
+    // The pickers' options are of the crashes too, with the same search.
     expect(jest.mocked(getCrashFilterOptions)).toHaveBeenCalledWith(
-      expect.objectContaining({ filters: expect.objectContaining({ osName: 'Android' }) })
-    );
-    // The picker's releases are read with the same filters, which drop the release itself.
-    expect(jest.mocked(getCrashReleases)).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filters: { serviceName: 'trailmap-android', osName: 'Android', release: '4.2.0' },
-      })
+      expect.objectContaining({ filters: { serviceName: 'trailmap-android', filters: FILTERS } })
     );
     expect(jest.mocked(getCrashGroups)).toHaveBeenCalledWith(
       expect.objectContaining({
         esClient: expect.objectContaining({ client: esClient }),
-        filters: { serviceName: 'trailmap-android', osName: 'Android', release: '4.2.0' },
+        filters: { serviceName: 'trailmap-android', filters: FILTERS },
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',
+        // No task manager, so how far back the summaries go is unknown
+        summariesFrom: null,
       })
     );
+  });
+
+  it('narrows the groups and their pickers by the KQL query, translated', async () => {
+    await runHandler({ start: START, end: END, kuery: 'kind : "crash"' });
+
+    const kuery = expect.objectContaining({ bool: expect.anything() });
+    expect(jest.mocked(getCrashGroups).mock.calls[0][0].filters.kuery).toEqual(kuery);
+    expect(jest.mocked(getCrashFilterOptions).mock.calls[0][0].filters.kuery).toEqual(kuery);
+  });
+
+  it('reads the summaries of the remote clusters the space searches, and checks the access to this cluster only', async () => {
+    const get = jest.fn().mockResolvedValue({
+      attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+    });
+
+    await runHandler({ start: START, end: END }, { client: { get } });
+
+    for (const read of [getCrashGroups, getCrashFilterOptions]) {
+      expect(jest.mocked(read)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          indices: expect.objectContaining({
+            mobileCrashGroups: `${MOBILE_CRASH_GROUPS_READ_PATTERN},*:${MOBILE_CRASH_GROUPS_READ_PATTERN}`,
+            logs: 'logs-*.otel-*,*:logs-*.otel-*',
+          }),
+        })
+      );
+    }
+    // No comparison with the previous period is read with remote clusters.
+    expect(jest.mocked(getCrashGroups)).toHaveBeenCalledWith(
+      expect.objectContaining({ summariesFrom: null })
+    );
+    await expect(
+      jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN]);
   });
 
   it('groups the freezes when asked, with every picker of the freezes too', async () => {
     await runHandler({ start: START, end: END, kind: 'freezes' });
 
-    [getCrashGroups, getCrashReleases, getCrashFilterOptions].forEach((get) =>
+    [getCrashGroups, getCrashFilterOptions].forEach((get) =>
       expect(jest.mocked(get)).toHaveBeenCalledWith(expect.objectContaining({ kind: 'freezes' }))
     );
   });
@@ -146,16 +198,37 @@ describe('mobile crash groups route', () => {
     expect(isValid({ start: END, end: START, kind: 'freezes' })).toBe(false);
   });
 
-  it("reports partial values when the user can't read every OTel logs and traces index", async () => {
-    jest.mocked(hasPartialReadAccess).mockResolvedValue(true);
+  it("reports partial values and no new group when the user can't read a summaries index", async () => {
+    jest
+      .mocked(hasPartialReadAccess)
+      .mockImplementation(async ({ getIndices }) =>
+        (await getIndices()).includes(MOBILE_CRASH_GROUPS_READ_PATTERN)
+      );
 
     const response = await runHandler();
 
-    // The newest release, which marks groups new, also comes from spans.
     expect(response.isPartial).toBe(true);
-    await expect(
-      jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    // An unreadable summaries index could hide a group's older releases, so none is new.
+    expect(response.crashGroups).toEqual([{ ...GROUP, newInRelease: null }]);
+    const indices = await Promise.all(
+      jest.mocked(hasPartialReadAccess).mock.calls.map(([{ getIndices }]) => getIndices())
+    );
+    expect(indices).toStrictEqual([
+      [MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN],
+      [OTEL_LOGS_INDEX],
+    ]);
+  });
+
+  it("reports partial values but keeps the new groups when the user can't read the logs only", async () => {
+    jest
+      .mocked(hasPartialReadAccess)
+      .mockImplementation(async ({ getIndices }) => (await getIndices()).includes(OTEL_LOGS_INDEX));
+
+    const response = await runHandler();
+
+    // The logs only hold the groups' messages and frames.
+    expect(response.isPartial).toBe(true);
+    expect(response.crashGroups).toEqual([GROUP]);
   });
 });
 
@@ -166,7 +239,7 @@ describe('mobile crash group route', () => {
     return handler({
       params: {
         path: { serviceName: 'trailmap-android', fingerprint },
-        query: { start: START, end: END, release: '4.2.0', ...query },
+        query: { start: START, end: END, filters: FILTERS_PARAM, ...query },
       },
       context: {
         core: Promise.resolve({
@@ -179,6 +252,7 @@ describe('mobile crash group route', () => {
       isServerless: false,
       isUxEnabled: true,
       logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
     });
   };
 
@@ -189,22 +263,11 @@ describe('mobile crash group route', () => {
     expect(jest.mocked(getCrashGroup)).toHaveBeenCalledWith(
       expect.objectContaining({
         fingerprint: 'npe',
-        filters: { serviceName: 'trailmap-android', osName: undefined, release: '4.2.0' },
+        filters: { serviceName: 'trailmap-android', filters: FILTERS },
         start: Date.parse(START),
         end: Date.parse(END),
       })
     );
-    expect(jest.mocked(getCrashGroup).mock.calls[0][0].crashType).toBeUndefined();
-  });
-
-  it("passes the group's type when the app knows it, an empty one as none", async () => {
-    await runDetailHandler('npe', { crashType: 'java.lang.NullPointerException' });
-    await runDetailHandler('npe', { crashType: '' });
-
-    expect(jest.mocked(getCrashGroup).mock.calls.map(([{ crashType }]) => crashType)).toEqual([
-      'java.lang.NullPointerException',
-      null,
-    ]);
   });
 
   it("reports partial values when the user can't read every logs and traces index", async () => {
@@ -215,7 +278,11 @@ describe('mobile crash group route', () => {
     expect(response.isPartial).toBe(true);
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    ).resolves.toStrictEqual([
+      MOBILE_CRASH_GROUPS_READ_PATTERN,
+      'logs-*.otel-*',
+      'traces-*.otel-*',
+    ]);
   });
 
   it("reads a freeze group's detail when asked, and takes crashes or freezes only", async () => {
@@ -242,17 +309,5 @@ describe('mobile crash group route', () => {
     expect(isValid('a'.repeat(64))).toBe(true);
     expect(isValid('')).toBe(false);
     expect(isValid('a'.repeat(257))).toBe(false);
-  });
-
-  it('bounds the crash type', () => {
-    const schema = mobileCrashesRouteRepository[MOBILE_CRASH_GROUP_ENDPOINT].params as unknown as {
-      shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
-    };
-    const isValid = (crashType: string) =>
-      schema.shape.query.safeParse({ start: START, end: END, crashType }).success;
-
-    expect(isValid('')).toBe(true);
-    expect(isValid('a'.repeat(1024))).toBe(true);
-    expect(isValid('a'.repeat(1025))).toBe(false);
   });
 });

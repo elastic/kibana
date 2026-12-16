@@ -45,11 +45,11 @@ allowBuilds:
 # deprecated `$@elastic/esql` override syntax). Must match `@elastic/esql` in
 # package.json; the renovate `esql-js` group bumps them together.
 catalog:
-  '@elastic/esql-definitions': '4.47.0'
-  '@elastic/esql-grammar': '4.47.0'
-  '@elastic/esql-promql-grammar': '4.47.0'
-  '@elastic/esql-types': '4.47.0'
-  '@elastic/pretty-printer': '4.47.0'
+  '@elastic/esql-definitions': '4.49.0'
+  '@elastic/esql-grammar': '4.49.0'
+  '@elastic/esql-promql-grammar': '4.49.0'
+  '@elastic/esql-types': '4.49.0'
+  '@elastic/pretty-printer': '4.49.0'
 overrides:
   # Generated from package.json#resolutions by `kbn bootstrap` — edit
   # resolutions, not this block (yarn keys are mapped: `**/a` -> `a`, `a/b` -> `a>b`).
@@ -104,7 +104,7 @@ overrides:
   'typescript': '6.0.3'
   'util': '0.12.5'
   'yauzl': '3.4.0'
-  'zod': '4.6.5'
+  'zod': '4.6.7'
   # END GENERATED OVERRIDES
   # pnpm-only pins: catalog: refs, drift pins, and scoped selectors with no
   # package.json#resolutions counterpart.
@@ -166,13 +166,14 @@ overrides:
   # vega-lite pulls newer copies, and pnpm fails to dedupe onto the shared line the
   # way yarn does, leaving two parallel Vega runtimes. A split runtime breaks the
   # custom kibana* expression functions (visTypeVega). Pin the whole subtree to
-  # yarn's resolved versions so there is one runtime (matches main).
+  # yarn's resolved versions so there is one runtime, with compatible updates
+  # to vega-functions and vega-time.
   'vega-crossfilter': '5.1.0'
   'vega-dataflow': '6.1.0'
   'vega-expression': '6.1.0'
   'vega-force': '5.1.0'
   'vega-format': '2.1.0'
-  'vega-functions': '6.1.1'
+  'vega-functions': '6.2.2'
   'vega-geo': '5.1.0'
   'vega-hierarchy': '5.1.0'
   'vega-label': '2.1.0'
@@ -184,7 +185,8 @@ overrides:
   'vega-scale': '8.1.0'
   'vega-scenegraph': '5.1.0'
   'vega-selections': '6.1.2'
-  'vega-time': '3.1.0'
+  # vega-functions@6.2.2 imports isoweek and utcisoweek, added in vega-time@3.3.0.
+  'vega-time': '3.3.0'
   'vega-view': '6.1.0'
   'vega-voronoi': '5.1.0'
   'vega-wordcloud': '5.1.0'
@@ -728,6 +730,7 @@ packages:
   - 'src/platform/packages/shared/controls/control-group-renderer'
   - 'src/platform/packages/shared/controls/controls-constants'
   - 'src/platform/packages/shared/controls/controls-schemas'
+  - 'src/platform/packages/shared/controls/controls-transforms'
   - 'src/platform/packages/shared/dashboard-markdown-schemas'
   - 'src/platform/packages/shared/dashboards/dashboard-constants'
   - 'src/platform/packages/shared/dashboards/dashboards-selector'
@@ -831,6 +834,7 @@ packages:
   - 'src/platform/packages/shared/kbn-entity-access-control-ui'
   - 'src/platform/packages/shared/kbn-es'
   - 'src/platform/packages/shared/kbn-es-archiver'
+  - 'src/platform/packages/shared/kbn-es-date-rounding'
   - 'src/platform/packages/shared/kbn-es-errors'
   - 'src/platform/packages/shared/kbn-es-mappings'
   - 'src/platform/packages/shared/kbn-es-query'
@@ -873,6 +877,7 @@ packages:
   - 'src/platform/packages/shared/kbn-lens-embeddable-utils'
   - 'src/platform/packages/shared/kbn-lens-test-helpers'
   - 'src/platform/packages/shared/kbn-licensing-types'
+  - 'src/platform/packages/shared/kbn-liquid-engine'
   - 'src/platform/packages/shared/kbn-lock-manager'
   - 'src/platform/packages/shared/kbn-logging'
   - 'src/platform/packages/shared/kbn-logging-mocks'
@@ -891,6 +896,7 @@ packages:
   - 'src/platform/packages/shared/kbn-management/settings/types'
   - 'src/platform/packages/shared/kbn-management/settings/utilities'
   - 'src/platform/packages/shared/kbn-management/storybook/config'
+  - 'src/platform/packages/shared/kbn-metrics-exemplars-common'
   - 'src/platform/packages/shared/kbn-monaco'
   - 'src/platform/packages/shared/kbn-object-utils'
   - 'src/platform/packages/shared/kbn-object-versioning'
@@ -1361,7 +1367,6 @@ packages:
   - 'x-pack/platform/packages/shared/kbn-fs'
   - 'x-pack/platform/packages/shared/kbn-grok-heuristics'
   - 'x-pack/platform/packages/shared/kbn-inbound-rate-limiter'
-  - 'x-pack/platform/packages/shared/kbn-inbox-common'
   - 'x-pack/platform/packages/shared/kbn-inference-cli'
   - 'x-pack/platform/packages/shared/kbn-inference-connectors'
   - 'x-pack/platform/packages/shared/kbn-inference-endpoint-ui-common'
@@ -1531,7 +1536,6 @@ packages:
   - 'x-pack/platform/plugins/shared/fleet'
   - 'x-pack/platform/plugins/shared/fleet-cypress'
   - 'x-pack/platform/plugins/shared/global_search'
-  - 'x-pack/platform/plugins/shared/inbox'
   - 'x-pack/platform/plugins/shared/index_management'
   - 'x-pack/platform/plugins/shared/inference'
   - 'x-pack/platform/plugins/shared/inference_endpoint'
@@ -1550,6 +1554,7 @@ packages:
   - 'x-pack/platform/plugins/shared/notifications'
   - 'x-pack/platform/plugins/shared/observability_ai_assistant'
   - 'x-pack/platform/plugins/shared/osquery'
+  - 'x-pack/platform/plugins/shared/package_registry'
   - 'x-pack/platform/plugins/shared/proposals'
   - 'x-pack/platform/plugins/shared/query_activity'
   - 'x-pack/platform/plugins/shared/rule_registry'
@@ -1574,10 +1579,12 @@ packages:
   - 'x-pack/platform/plugins/shared/workflows_execution_engine'
   - 'x-pack/platform/plugins/shared/workflows_extensions'
   - 'x-pack/platform/plugins/shared/workflows_management'
+  - 'x-pack/platform/plugins/shared/workflows_pages'
   - 'x-pack/platform/test'
   - 'x-pack/platform/test_plugins/agent_builder_sml_test_types'
   - 'x-pack/platform/test_plugins/cloud_integration/saml_provider'
   - 'x-pack/platform/test_plugins/encrypted_saved_objects_api_integration/plugins/api_consumer_plugin'
+  - 'x-pack/platform/test_plugins/fleet_add_integration_modal_host'
   - 'x-pack/platform/test_plugins/functional_cors/plugins/kibana_cors_test'
   - 'x-pack/platform/test_plugins/functional_embedded/iframe_embedded'
   - 'x-pack/platform/test_plugins/functional_execution_context/alerts'
@@ -1704,6 +1711,7 @@ packages:
   - 'x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery'
   - 'x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-agent-builder'
   - 'x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-fp-tp'
+  - 'x-pack/solutions/security/packages/kbn-evals-suite-attack-discovery-worker'
   - 'x-pack/solutions/security/packages/kbn-evals-suite-detection-watch-rule-creation'
   - 'x-pack/solutions/security/packages/kbn-evals-suite-endpoint'
   - 'x-pack/solutions/security/packages/kbn-evals-suite-entity-analytics'

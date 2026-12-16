@@ -34,7 +34,8 @@ export function getSectionSchema<T extends z.ZodTypeAny>(panelSchema: T) {
     })
     .strict()
     .meta({
-      description: 'A collapsible group of panels.',
+      description:
+        'A collapsible group of panels. A filter control in its `panels` filters only the panels in that section.',
       id: 'kbn-dashboard-section',
       title: 'Section',
     });

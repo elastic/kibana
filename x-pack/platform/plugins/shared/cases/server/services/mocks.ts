@@ -282,8 +282,12 @@ export const createFieldDefinitionsServiceMock = (): FieldDefinitionsServiceMock
 
 const createObservableGetterServiceMock = (): ObservableGetterServiceMock => {
   const service: PublicMethodsOf<ObservableGetter> = lazyObject({
-    getForCase: jest.fn(),
+    getForCase: jest.fn().mockImplementation(async (_caseId: string, ids: string[]) => ({
+      found: [],
+      missingIds: ids,
+    })),
     countForCase: jest.fn().mockResolvedValue(0),
+    findIdsForCases: jest.fn().mockResolvedValue([]),
     findExisting: jest.fn().mockResolvedValue([]),
     findPage: jest.fn().mockResolvedValue({ items: [], total: 0 }),
     getPreviews: jest.fn().mockResolvedValue(new Map()),
@@ -311,7 +315,12 @@ export const createObservableServiceMock = (): ObservableServiceMock => {
     getter: createObservableGetterServiceMock(),
     bulkCreate: jest.fn(),
     update: jest.fn(),
-    bulkDelete: jest.fn(),
+    bulkDelete: jest
+      .fn()
+      .mockImplementation(
+        async (observables: Parameters<ObservableService['bulkDelete']>[0]) => observables.length
+      ),
+    deleteForDeletedCases: jest.fn().mockResolvedValue(undefined),
   });
 
   return service as unknown as ObservableServiceMock;

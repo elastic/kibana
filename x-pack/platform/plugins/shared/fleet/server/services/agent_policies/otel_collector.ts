@@ -83,6 +83,7 @@ export function generateOtelcolConfig({
   proxy,
   logger,
   defaultPackageInfo,
+  standalone = false,
 }: {
   inputs: FullAgentPolicyInput[] | TemplateAgentPolicyInput[];
   dataOutput?: Output;
@@ -92,6 +93,8 @@ export function generateOtelcolConfig({
   proxy?: FleetProxy;
   logger?: Logger;
   defaultPackageInfo?: PackageInfo;
+  /** Standalone policies get API key placeholders, as Fleet Server can't inject the key. */
+  standalone?: boolean;
 }): OTelCollectorConfig {
   // Pipeline IDs grouped by the output ID they route to. Built during the per-stream pass
   // and consumed by attachOtelcolExporter to emit per-output fan-in pipelines. Sets dedupe
@@ -304,7 +307,14 @@ export function generateOtelcolConfig({
     packageOutputs,
   });
 
-  return attachOtelcolExporter(config, outputsById, pipelineIdsByOutputId, proxy, logger);
+  return attachOtelcolExporter(
+    config,
+    outputsById,
+    pipelineIdsByOutputId,
+    proxy,
+    logger,
+    standalone
+  );
 }
 
 /**
@@ -712,10 +722,11 @@ function attachOtelcolExporter(
   outputsById: Map<string, Output>,
   pipelineIdsByOutputId: Map<string, Set<OTelCollectorPipelineID>>,
   proxy?: FleetProxy,
-  logger?: Logger
+  logger?: Logger,
+  standalone = false
 ): OTelCollectorConfig {
   for (const [outputId, output] of outputsById) {
-    const { extensions, exporters } = generateOtelcolExporter(output, proxy, logger);
+    const { extensions, exporters } = generateOtelcolExporter(output, proxy, logger, standalone);
 
     config.connectors = {
       ...config.connectors,
@@ -782,7 +793,8 @@ const parseOtelExporterConfigYaml = (
 function generateOtelcolExporter(
   dataOutput: Output,
   proxy?: FleetProxy,
-  logger?: Logger
+  logger?: Logger,
+  standalone = false
 ): {
   extensions: Record<OTelCollectorComponentID, any>;
   exporters: Record<OTelCollectorComponentID, any>;
@@ -810,6 +822,19 @@ function generateOtelcolExporter(
         extraExporterConfig,
         (_dst: unknown, src: unknown) => (Array.isArray(src) ? src : undefined)
       ) as Record<string, unknown>;
+
+      // Fleet Server adds the API key to the exporter for managed agents. Standalone agents
+      // get a placeholder instead, like the `${API_KEY}` one on the Elasticsearch output.
+      // The exporter expects the base64 encoded `id:api_key` form. An `api_key` the user set in
+      // `otel_exporter_config_yaml` is kept, as it's the only way to set one for a policy
+      // downloaded through the API, which never replaces placeholders.
+      if (
+        standalone &&
+        dataOutput.type === outputType.Elasticsearch &&
+        !mergedExporterConfig.api_key
+      ) {
+        mergedExporterConfig.api_key = '${ENCODED_API_KEY}';
+      }
 
       // When otel_disable_beatsauth is set, skip the beatsauth extension entirely. The
       // output's own exporter settings still apply — beatsauth only carries transport

@@ -82,7 +82,11 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
           name: 'scorecard_pdf',
           type: 'digital-experience.renderScorecardPdf',
           if: '${{ steps.scorecard.output.should_send == true }}',
-          with: { report: '${{ steps.scorecard.output.report }}', time_zone: 'UTC' },
+          with: {
+            report: '${{ steps.scorecard.output.report }}',
+            links: '${{ steps.scorecard.output.links }}',
+            time_zone: 'UTC',
+          },
         },
         {
           name: 'send_email',
@@ -93,7 +97,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
             to: ['team@example.com'],
             subject: '{{ consts.email_subject }}',
             message: '{{ steps.scorecard.output.summary }}',
-            attachments: ['${{ steps.scorecard_pdf.output }}'],
+            attachments: '${{ steps.scorecard_pdf.output.attachments }}',
           },
         },
       ],
@@ -245,12 +249,12 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         {
           name: 'send_slack_pdf',
           type: 'slack2.uploadFile',
-          if: '${{ steps.scorecard.output.should_send == true }}',
+          if: "${{ steps.scorecard.output.should_send == true and steps.scorecard_pdf.output.detail != 'omitted' }}",
           'connector-id': 'slack-connector-1',
           with: {
             channel: 'C0123456789',
-            filename: '${{ steps.scorecard_pdf.output.filename }}',
-            content: '${{ steps.scorecard_pdf.output.content }}',
+            filename: '${{ steps.scorecard_pdf.output.attachments[0].filename }}',
+            content: '${{ steps.scorecard_pdf.output.attachments[0].content }}',
             encoding: 'base64',
           },
         },
@@ -442,10 +446,26 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         'send_slack_pdf',
         'send_teams',
       ]);
-      const [scorecard, ...gated] = parsed.steps as Array<{ if?: string }>;
+      const [scorecard, ...gated] = parsed.steps as Array<{ name: string; if?: string }>;
       expect(scorecard.if).toBeUndefined();
-      expect(gated.map((step) => step.if)).toEqual(
-        gated.map(() => '${{ steps.scorecard.output.should_send == true }}')
+      expect(
+        gated.map(({ name, if: condition }) => [
+          name,
+          condition?.startsWith('${{ steps.scorecard.output.should_send == true'),
+        ])
+      ).toEqual(gated.map(({ name }) => [name, true]));
+    });
+
+    it('uploads the PDF to Slack only when there is one, as the email goes without it when over the size limit', () => {
+      const parsed = render({
+        slack: { connectorId: 'slack-connector-1', connectorTypeId: '.slack2', channel: 'C1' },
+      });
+
+      const upload = (parsed.steps as Array<{ name: string; if?: string }>).find(
+        ({ name }) => name === 'send_slack_pdf'
+      );
+      expect(upload?.if).toBe(
+        "${{ steps.scorecard.output.should_send == true and steps.scorecard_pdf.output.detail != 'omitted' }}"
       );
     });
   });

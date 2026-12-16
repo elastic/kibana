@@ -8,7 +8,7 @@
  */
 
 import { setTlsConfigMock } from './http_server.test.mocks';
-import type { Server } from 'http';
+import { request as httpRequest, type Server } from 'http';
 import { rm, mkdtemp, readFile, writeFile } from 'fs/promises';
 import supertest from 'supertest';
 import type { Request } from '@hapi/hapi';
@@ -34,7 +34,8 @@ import {
 import { createServer } from '@kbn/server-http-tools';
 import type { HttpConfig } from './http_config';
 import { HttpServer } from './http_server';
-import { Readable } from 'stream';
+import { Readable, Transform } from 'stream';
+import { randomBytes } from 'crypto';
 import { gzipSync } from 'zlib';
 import { KBN_CERT_PATH, KBN_KEY_PATH } from '@kbn/dev-utils';
 import moment from 'moment';
@@ -125,6 +126,36 @@ beforeEach(() => {
 afterEach(async () => {
   await server.stop();
   jest.clearAllMocks();
+});
+
+describe('HTTP response log redaction', () => {
+  test.each([true, false])('httpResponseLogRedact=%s', async (redact) => {
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    router.get(
+      {
+        path: '/redirect',
+        validate: false,
+        security: { authz: { enabled: false, reason: 'test' } },
+        options: { access: 'internal', httpResponseLogRedact: redact },
+      },
+      (_context, _req, res) =>
+        res.redirected({ headers: { location: '/next?code=redirect-secret' } })
+    );
+    const { registerRouter, server: innerServer } = await server.setup({ config$ });
+    registerRouter(router);
+    await server.start();
+    jest.mocked(logger.debug).mockClear();
+
+    await supertest(innerServer.listener).get('/redirect?code=query-secret').expect(302);
+
+    const calls = JSON.stringify(jest.mocked(logger.debug).mock.calls);
+    if (redact) {
+      expect(calls).toContain('GET /redirect 302');
+      expect(calls).not.toMatch(/query-secret|redirect-secret/);
+    } else {
+      expect(calls).toMatch(/query-secret/);
+    }
+  });
 });
 
 test('log listening address after started', async () => {
@@ -1650,6 +1681,211 @@ describe('timeout options', () => {
           },
         });
     });
+
+    const sendChunkedPayload = (
+      port: number,
+      {
+        headers,
+        firstChunk,
+        secondChunk,
+        delayMs,
+      }: {
+        headers: Record<string, string>;
+        firstChunk: Buffer | string;
+        secondChunk: Buffer | string;
+        delayMs: number;
+      }
+    ): Promise<{ statusCode?: number; body?: string; errorCode?: string }> =>
+      new Promise((resolve) => {
+        let secondChunkTimer: NodeJS.Timeout | undefined;
+        let settled = false;
+        const done = (result: { statusCode?: number; body?: string; errorCode?: string }) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          if (secondChunkTimer) {
+            clearTimeout(secondChunkTimer);
+          }
+          resolve(result);
+        };
+
+        const req = httpRequest(
+          {
+            host: '127.0.0.1',
+            port,
+            path: '/',
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              'transfer-encoding': 'chunked',
+              ...headers,
+            },
+          },
+          (res) => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', (chunk) => {
+              body += chunk;
+            });
+            res.on('end', () => done({ statusCode: res.statusCode, body }));
+          }
+        );
+
+        req.on('error', (err: NodeJS.ErrnoException) =>
+          done({ errorCode: err.code ?? err.message })
+        );
+        req.write(firstChunk);
+
+        if (delayMs > 0) {
+          secondChunkTimer = setTimeout(() => {
+            if (!req.destroyed) {
+              req.write(secondChunk);
+              req.end();
+            }
+          }, delayMs);
+        } else {
+          req.write(secondChunk);
+          req.end();
+        }
+      });
+
+    test('returns 408 when a slow chunked payload exceeds maxBytes after payload timeout', async () => {
+      const { registerRouter, server: innerServer } = await server.setup({ config$ });
+      const handler = jest.fn((context, req, res) => res.ok());
+
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.post(
+        {
+          path: '/',
+          validate: false,
+          options: {
+            body: { maxBytes: 64 },
+            timeout: { payload: 100 },
+          },
+          security: {
+            authz: {
+              requiredPrivileges: ['foo'],
+            },
+          },
+        },
+        handler
+      );
+      registerRouter(router);
+      await server.start();
+
+      const result = await sendChunkedPayload(innerServer.info.port as number, {
+        headers: {},
+        firstChunk: '{"test":"',
+        secondChunk: `${'x'.repeat(256)}"}`,
+        delayMs: 300,
+      });
+
+      expect(result.statusCode).toBe(408);
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    test('returns 408 and destroys the decoder when a slow gzip chunked payload exceeds maxBytes after payload timeout', async () => {
+      const { registerRouter, server: innerServer } = await server.setup({ config$ });
+      const handler = jest.fn((context, req, res) => res.ok());
+
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.post(
+        {
+          path: '/',
+          validate: false,
+          options: {
+            body: { maxBytes: 64 },
+            timeout: { payload: 100 },
+          },
+          security: {
+            authz: {
+              requiredPrivileges: ['foo'],
+            },
+          },
+        },
+        handler
+      );
+      registerRouter(router);
+      await server.start();
+
+      let capturedDecoder: Transform | undefined;
+      innerServer.ext('onRequest', (request, h) => {
+        const pipeSpy = jest.spyOn(request.raw.req, 'pipe');
+        pipeSpy.mockImplementation(((
+          destination: NodeJS.WritableStream,
+          pipeOptions?: { end?: boolean }
+        ) => {
+          if (destination instanceof Transform) {
+            capturedDecoder = destination;
+          }
+          pipeSpy.mockRestore();
+          return request.raw.req.pipe(destination, pipeOptions);
+        }) as typeof request.raw.req.pipe);
+        return h.continue;
+      });
+
+      const compressed = gzipSync(randomBytes(1024 * 1024));
+      const result = await sendChunkedPayload(innerServer.info.port as number, {
+        headers: { 'content-encoding': 'gzip' },
+        firstChunk: compressed.subarray(0, 10),
+        secondChunk: compressed.subarray(10),
+        delayMs: 300,
+      });
+
+      expect(result.statusCode).toBe(408);
+      expect(handler).not.toHaveBeenCalled();
+      expect(capturedDecoder).toBeDefined();
+      expect(capturedDecoder!.destroyed).toBe(true);
+      expect(capturedDecoder!.writableLength).toBe(0);
+    });
+
+    test('rejects a fast chunked payload exceeding maxBytes before payload timeout', async () => {
+      const { registerRouter, server: innerServer } = await server.setup({ config$ });
+      const handler = jest.fn((context, req, res) => res.ok());
+
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.post(
+        {
+          path: '/',
+          validate: false,
+          options: {
+            body: { maxBytes: 64 },
+            timeout: { payload: 5000 },
+          },
+          security: {
+            authz: {
+              requiredPrivileges: ['foo'],
+            },
+          },
+        },
+        handler
+      );
+      registerRouter(router);
+      await server.start();
+
+      const gzipResult = await sendChunkedPayload(innerServer.info.port as number, {
+        headers: { 'content-encoding': 'gzip' },
+        firstChunk: gzipSync(JSON.stringify({ test: 'x'.repeat(512) })),
+        secondChunk: Buffer.alloc(0),
+        delayMs: 0,
+      });
+      expect(gzipResult.statusCode).toBe(413);
+
+      const plainResult = await sendChunkedPayload(innerServer.info.port as number, {
+        headers: {},
+        firstChunk: '{"test":"',
+        secondChunk: `${'x'.repeat(256)}"}`,
+        delayMs: 0,
+      });
+      // On uncompressed chunked uploads exceeding maxBytes, Wreck destroys the raw
+      // request stream, which can reset the client connection before Hapi sends 413.
+      expect(
+        plainResult.statusCode === 413 ||
+          ['ECONNRESET', 'EPIPE'].includes(plainResult.errorCode ?? '')
+      ).toBe(true);
+      expect(handler).not.toHaveBeenCalled();
+    });
   });
 
   describe('idleSocket timeout', () => {
@@ -2565,4 +2801,17 @@ describe('space extraction in onRequest', () => {
       });
     });
   }
+});
+
+test('logs when reloaded config is invalid, instead of silently stopping TLS reloads', async () => {
+  const sslConfig$ = new BehaviorSubject(configWithSSL);
+  await server.setup({ config$: sslConfig$ });
+
+  // An error terminates the subscription. Without the handler it does so silently, and TLS is
+  // never hot-reloaded again for the rest of the process lifetime.
+  sslConfig$.error(new Error('invalid config'));
+
+  expect(loggingSystemMock.collect(loggingService).error.flat().join(' ')).toContain(
+    'TLS configuration will no longer be reloaded'
+  );
 });
