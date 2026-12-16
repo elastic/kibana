@@ -6,7 +6,7 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
-import type { GetSLOSuggestionsResponse } from '@kbn/slo-schema';
+import type { TagCount } from '../../domain/models';
 
 interface AggsResponse {
   tagsAggs: {
@@ -18,25 +18,21 @@ interface AggsResponse {
 }
 
 /** Returns the tags used by the saved objects of the given type, with their usage count. */
-export const getTagSuggestions = async (
+export const findSavedObjectTagCounts = async (
   soClient: SavedObjectsClientContract,
   type: string,
   size: number
-): Promise<GetSLOSuggestionsResponse> => {
+): Promise<TagCount[]> => {
   const response = await soClient.find<{ tags: string[] }, AggsResponse>({
     type,
     perPage: 0,
     aggs: { tagsAggs: { terms: { field: `${type}.attributes.tags`, size } } },
   });
 
-  const { tagsAggs } = response.aggregations ?? {};
-
-  return {
-    tags:
-      tagsAggs?.buckets?.map(({ key, doc_count: count }) => ({
-        label: key,
-        value: key,
-        count,
-      })) ?? [],
-  };
+  return (
+    response.aggregations?.tagsAggs?.buckets?.map(({ key, doc_count: count }) => ({
+      tag: key,
+      count,
+    })) ?? []
+  );
 };

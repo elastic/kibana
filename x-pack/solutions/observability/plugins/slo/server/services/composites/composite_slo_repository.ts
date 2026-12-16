@@ -8,9 +8,14 @@
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import type { Logger } from '@kbn/core/server';
 import { compositeSloDefinitionSchema, storedCompositeSloDefinitionSchema } from '@kbn/slo-schema';
-import type { CompositeSLODefinition, StoredCompositeSLODefinition } from '../../domain/models';
+import type {
+  CompositeSLODefinition,
+  StoredCompositeSLODefinition,
+  TagCount,
+} from '../../domain/models';
 import { SLOIdConflict, SLONotFound } from '../../errors';
 import { SO_SLO_COMPOSITE_TYPE } from '../../saved_objects';
+import { findSavedObjectTagCounts } from '../utils/find_saved_object_tag_counts';
 import { findSavedObjectsByAttributeIds } from '../utils/find_saved_objects_by_attribute_ids';
 
 export interface CompositeSLORepository {
@@ -19,6 +24,7 @@ export interface CompositeSLORepository {
   findById(id: string): Promise<CompositeSLODefinition>;
   findAllByIds(ids: string[]): Promise<CompositeSLODefinition[]>;
   deleteById(id: string): Promise<void>;
+  tagCounts(): Promise<TagCount[]>;
 }
 
 /** Decodes a stored composite SLO, or returns undefined when it is invalid. */
@@ -93,6 +99,10 @@ export class DefaultCompositeSLORepository implements CompositeSLORepository {
     }
 
     await this.soClient.delete(SO_SLO_COMPOSITE_TYPE, savedObject.id);
+  }
+
+  async tagCounts(): Promise<TagCount[]> {
+    return await findSavedObjectTagCounts(this.soClient, SO_SLO_COMPOSITE_TYPE, 1000);
   }
 
   private findSavedObjects(ids: string[]) {

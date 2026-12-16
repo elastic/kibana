@@ -7,9 +7,9 @@
 
 import type { SavedObjectsClientContract } from '@kbn/core-saved-objects-api-server';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
-import { getTagSuggestions } from './get_tag_suggestions';
+import { findSavedObjectTagCounts } from './find_saved_object_tag_counts';
 
-describe('getTagSuggestions', () => {
+describe('findSavedObjectTagCounts', () => {
   let soClient: jest.Mocked<SavedObjectsClientContract>;
 
   beforeEach(() => {
@@ -19,7 +19,7 @@ describe('getTagSuggestions', () => {
   it('aggregates the tags of the given saved object type', async () => {
     soClient.find.mockResolvedValueOnce({ saved_objects: [], total: 0, per_page: 0, page: 1 });
 
-    await getTagSuggestions(soClient, 'my-type', 500);
+    await findSavedObjectTagCounts(soClient, 'my-type', 500);
 
     expect(soClient.find).toHaveBeenCalledWith({
       type: 'my-type',
@@ -28,7 +28,7 @@ describe('getTagSuggestions', () => {
     });
   });
 
-  it('maps the tag buckets to suggestions', async () => {
+  it('returns each tag with its count', async () => {
     soClient.find.mockResolvedValueOnce({
       saved_objects: [],
       total: 0,
@@ -44,17 +44,15 @@ describe('getTagSuggestions', () => {
       },
     });
 
-    await expect(getTagSuggestions(soClient, 'my-type', 500)).resolves.toEqual({
-      tags: [
-        { label: 'production', value: 'production', count: 3 },
-        { label: 'team-a', value: 'team-a', count: 1 },
-      ],
-    });
+    await expect(findSavedObjectTagCounts(soClient, 'my-type', 500)).resolves.toEqual([
+      { tag: 'production', count: 3 },
+      { tag: 'team-a', count: 1 },
+    ]);
   });
 
   it('returns no tags when the aggregation is missing', async () => {
     soClient.find.mockResolvedValueOnce({ saved_objects: [], total: 0, per_page: 0, page: 1 });
 
-    await expect(getTagSuggestions(soClient, 'my-type', 500)).resolves.toEqual({ tags: [] });
+    await expect(findSavedObjectTagCounts(soClient, 'my-type', 500)).resolves.toEqual([]);
   });
 });

@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-import { SO_SLO_TYPE } from '../saved_objects';
-import { getTagSuggestions } from '../services/get_tag_suggestions';
 import { createSloServerRoute } from './utils/create_slo_server_route';
 import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
@@ -20,11 +18,12 @@ export const getSLOSuggestionsRoute = createSloServerRoute({
   },
   handler: async ({ request, logger, plugins, getScopedClients }) => {
     await assertPlatinumLicense(plugins);
-    const { soClient } = await getScopedClients({
+    const { repository } = await getScopedClients({
       request,
       logger,
     });
 
-    return await getTagSuggestions(soClient, SO_SLO_TYPE, 10000);
+    const tagCounts = await repository.tagCounts();
+    return { tags: tagCounts.map(({ tag, count }) => ({ label: tag, value: tag, count })) };
   },
 });

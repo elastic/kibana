@@ -15,9 +15,10 @@ import type { Paginated, Pagination } from '@kbn/slo-schema';
 import { ALL_VALUE, sloDefinitionSchema, storedSloDefinitionSchema } from '@kbn/slo-schema';
 import { merge } from 'lodash';
 import { SLO_MODEL_VERSION } from '../../common/constants';
-import type { SLODefinition, StoredSLODefinition } from '../domain/models';
+import type { SLODefinition, StoredSLODefinition, TagCount } from '../domain/models';
 import { SLONotFound } from '../errors';
 import { SO_SLO_TYPE } from '../saved_objects';
+import { findSavedObjectTagCounts } from './utils/find_saved_object_tag_counts';
 import { findSavedObjectsByAttributeIds } from './utils/find_saved_objects_by_attribute_ids';
 
 interface SearchParams {
@@ -33,6 +34,7 @@ export interface SLODefinitionRepository {
   findById(id: string): Promise<SLODefinition>;
   deleteById(id: string, options?: { ignoreNotFound?: boolean }): Promise<void>;
   search({ search, pagination, filters }: SearchParams): Promise<Paginated<SLODefinition>>;
+  tagCounts(): Promise<TagCount[]>;
 }
 
 export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
@@ -130,6 +132,10 @@ export class DefaultSLODefinitionRepository implements SLODefinitionRepository {
         .map((savedObject) => this.toSLO(savedObject))
         .filter(this.isSLO),
     };
+  }
+
+  async tagCounts(): Promise<TagCount[]> {
+    return await findSavedObjectTagCounts(this.soClient, SO_SLO_TYPE, 10000);
   }
 
   private findSavedObjects(ids: string[], namespace?: string) {

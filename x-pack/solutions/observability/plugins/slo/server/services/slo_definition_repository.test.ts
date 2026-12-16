@@ -233,4 +233,24 @@ describe('DefaultSLODefinitionRepository', () => {
       await expect(repository.update(found)).resolves.toEqual(found);
     });
   });
+
+  describe('tagCounts', () => {
+    it('returns the tags of the SLOs with their count', async () => {
+      soClient.find.mockResolvedValueOnce({
+        saved_objects: [],
+        total: 0,
+        per_page: 0,
+        page: 1,
+        aggregations: { tagsAggs: { buckets: [{ key: 'production', doc_count: 2 }] } },
+      });
+
+      await expect(repository.tagCounts()).resolves.toEqual([{ tag: 'production', count: 2 }]);
+
+      expect(soClient.find).toHaveBeenCalledWith({
+        type: SO_SLO_TYPE,
+        perPage: 0,
+        aggs: { tagsAggs: { terms: { field: `${SO_SLO_TYPE}.attributes.tags`, size: 10000 } } },
+      });
+    });
+  });
 });
