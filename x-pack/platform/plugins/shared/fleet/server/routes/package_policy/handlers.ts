@@ -417,7 +417,7 @@ export const createPackagePolicyHandler: FleetRequestHandler<
   }
 };
 
-export const updatePackagePolicyHandler: FleetRequestHandler<
+const _updatePackagePolicyHandler: FleetRequestHandler<
   TypeOf<typeof UpdatePackagePolicyRequestSchema.params>,
   TypeOf<typeof UpdatePackagePolicyRequestSchema.query>,
   TypeOf<typeof UpdatePackagePolicyRequestSchema.body>
@@ -614,6 +614,14 @@ export const updatePackagePolicyHandler: FleetRequestHandler<
     throw fleetContext.authz.fleet.readAgents ? error : redactAgentVersionIncompatibleError(error);
   }
 };
+
+// One cache session for the whole save, so each package's info is read once
+export const updatePackagePolicyHandler: FleetRequestHandler<
+  TypeOf<typeof UpdatePackagePolicyRequestSchema.params>,
+  TypeOf<typeof UpdatePackagePolicyRequestSchema.query>,
+  TypeOf<typeof UpdatePackagePolicyRequestSchema.body>
+> = (context, request, response) =>
+  runWithCache(() => _updatePackagePolicyHandler(context, request, response));
 
 export const deletePackagePolicyHandler: RequestHandler<
   unknown,

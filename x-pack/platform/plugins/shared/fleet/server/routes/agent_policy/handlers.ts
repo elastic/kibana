@@ -94,6 +94,7 @@ import { getAutoUpgradeAgentsStatus } from '../../services/agents';
 import { cleanupPolicyRevisions } from '../../tasks/fleet_policy_revisions_cleanup/cleanup_policy_revisions';
 
 import { createPackagePolicyHandler } from '../package_policy/handlers';
+import { runWithCache } from '../../services/epm/packages/cache';
 import { getLatestAgentAvailableDockerImageVersion } from '../../services/agents';
 
 const deduplicateIds = (ids: string[]) => uniq(ids);
@@ -680,7 +681,7 @@ export const createAgentAndPackagePoliciesHandler: FleetRequestHandler<
   }
 };
 
-export const updateAgentPolicyHandler: FleetRequestHandler<
+const _updateAgentPolicyHandler: FleetRequestHandler<
   TypeOf<typeof UpdateAgentPolicyRequestSchema.params>,
   TypeOf<typeof UpdateAgentPolicyRequestSchema.query>,
   TypeOf<typeof UpdateAgentPolicyRequestSchema.body>
@@ -788,6 +789,14 @@ export const updateAgentPolicyHandler: FleetRequestHandler<
     throw error;
   }
 };
+
+// One cache session for the whole save, so each package's info is read once
+export const updateAgentPolicyHandler: FleetRequestHandler<
+  TypeOf<typeof UpdateAgentPolicyRequestSchema.params>,
+  TypeOf<typeof UpdateAgentPolicyRequestSchema.query>,
+  TypeOf<typeof UpdateAgentPolicyRequestSchema.body>
+> = (context, request, response) =>
+  runWithCache(() => _updateAgentPolicyHandler(context, request, response));
 
 export const copyAgentPolicyHandler: RequestHandler<
   TypeOf<typeof CopyAgentPolicyRequestSchema.params>,
