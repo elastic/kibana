@@ -207,7 +207,6 @@ export class ServiceManager {
     });
 
     const agents = this.services.agents.start({
-      spaces,
       security,
       elasticsearch,
       uiSettings,
@@ -216,7 +215,7 @@ export class ServiceManager {
       getPrincipalKey,
     });
 
-    const hooks = this.services.hooks.start({ security, spaces });
+    const hooks = this.services.hooks.start({ security });
 
     const plugins = this.services.plugins.start({
       logger: logger.get('plugins'),
@@ -237,7 +236,6 @@ export class ServiceManager {
       logger: logger.get('conversations'),
       security,
       elasticsearch,
-      spaces,
       agents,
       eventBus: conversationEventBus,
       conversationEvents,

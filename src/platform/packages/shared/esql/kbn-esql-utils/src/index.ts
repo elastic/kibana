@@ -50,6 +50,7 @@ export {
   getChangePointOutputColumnNames,
   getChangePointSeriesColumns,
   getChangePointByColumns,
+  getChangePointTableColumns,
   buildChangePointLineDataQuery,
   narrowChangePointEsqlToEntity,
   appendEntityFiltersToChangePointLineEsql,
@@ -112,9 +113,14 @@ export { extractCategorizeTokens } from './utils/extract_categorize_tokens';
 export { getLookupIndicesFromQuery } from './utils/get_lookup_indices';
 export {
   type ESQLStatsQueryMeta,
+  type ESQLStatsQueryMetaExclusionReason,
+  type NodeAggregatedValues,
   getESQLStatsQueryMeta,
   constructCascadeQuery,
   appendFilteringWhereClauseForCascadeLayout,
+  isAggregateFilteringFunction,
+  type SkippedAggregateFilter,
+  type SkippedAggregateFilterReason,
 } from './utils/cascaded_documents_helpers';
 export {
   getStatsGroupFieldType,
@@ -133,7 +139,12 @@ export {
   type QuerySourcesCheck,
   type QuerySourcesRule,
 } from './utils/validate_query_target';
-export { isComputedColumn, getQuerySummary, resolveSourceField } from './utils/get_query_summary';
+export {
+  isComputedColumn,
+  getQuerySummary,
+  getComputedColumnsInOutput,
+  resolveSourceField,
+} from './utils/get_query_summary';
 export {
   createEsqlViewsManagementClient,
   ESQL_VIEW_ALREADY_EXISTS_ERROR_TYPE,
@@ -152,7 +163,11 @@ export {
   type ESQLHighlightTags,
 } from './utils/get_columns_with_highlights';
 export { buildRenameSourceFieldMap } from './utils/build_rename_source_field_map';
-export { convertFiltersToESQLExpression } from './utils/convert_filters_to_esql';
+export {
+  convertFiltersToESQLExpression,
+  convertEsqlFiltersToESQLExpression,
+} from './utils/convert_filters_to_esql';
+export { appendEsqlFiltersToESQLQuery } from './utils/append_to_query/append_esql_filters';
 export { convertQueryToESQLExpression } from './utils/convert_query_to_esql';
 export { injectWhereClauseAfterSourceCommand } from './utils/inject_where_after_source';
 

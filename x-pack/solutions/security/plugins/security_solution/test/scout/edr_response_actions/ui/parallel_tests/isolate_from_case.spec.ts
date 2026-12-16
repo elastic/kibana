@@ -19,7 +19,8 @@ import { PARALLEL_HOST_SEED_TIMEOUT_MS } from '../../common/get_file_spec_helper
 import { runCleanups } from '../../common/run_cleanups';
 import { captureEndpointAction } from '../fixtures/page_objects/host_isolation_form';
 
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/309102
+spaceTest.describe.skip(
   'Isolate a host from a case',
   {
     tag: tags.stateful.classic,

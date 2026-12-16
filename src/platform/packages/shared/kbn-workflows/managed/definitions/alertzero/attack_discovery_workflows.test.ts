@@ -92,6 +92,9 @@ interface YamlWorkflow {
         {
           type?: string;
           maxLength?: number;
+          minimum?: number;
+          maximum?: number;
+          default?: unknown;
           enum?: string[];
           properties?: Record<string, unknown>;
           additionalProperties?: boolean;
@@ -341,6 +344,43 @@ describe('Attack Discovery worker chain', () => {
 
     it('looks back over the schedule interval', () => {
       expect(asInputs(run).lookback).toBe('{{ inputs.schedule_interval }}');
+    });
+
+    describe('optional batch_size', () => {
+      const manual = worker.triggers?.find((trigger) => trigger.type === 'manual');
+      const batchSizeInput = manual?.inputs?.properties?.batch_size;
+      const forwarded = (inputs: Record<string, unknown>): unknown =>
+        createWorkflowLiquidEngine().evalValueSync(
+          String(asInputs(run).batch_size)
+            .replace(/^\$?\{\{/, '')
+            .replace(/\}\}$/, '')
+            .trim(),
+          { inputs }
+        );
+
+      it('accepts batch_size on the runner within the same bounds as the child', () => {
+        expect({
+          type: batchSizeInput?.type,
+          minimum: batchSizeInput?.minimum,
+          maximum: batchSizeInput?.maximum,
+        }).toEqual({ type: 'integer', minimum: 50, maximum: 1000 });
+      });
+
+      it('does not require batch_size', () => {
+        expect(manual?.inputs?.required).not.toContain('batch_size');
+      });
+
+      it('has no default of its own, so the child default applies when unset', () => {
+        expect(batchSizeInput?.default).toBeUndefined();
+      });
+
+      it('forwards a set batch_size to the child unchanged', () => {
+        expect(forwarded({ schedule_interval: '1h', batch_size: 50 })).toBe(50);
+      });
+
+      it('forwards nothing when batch_size is unset', () => {
+        expect(forwarded({ schedule_interval: '1h' })).toBeUndefined();
+      });
     });
 
     it('reads one minute past the lookback so a tick covers the seam', () => {
@@ -1713,9 +1753,23 @@ describe('Attack Discovery worker chain', () => {
           expect(refresh?.with?.attachment_id).toBe('analysis-verdict');
         });
 
-        // Only on the 409 path: a first review's add already wrote this.
-        it('runs only when the add did not write the verdict', () => {
-          expect(refresh?.if).toBe('${{ steps.attach_verdict.error != null }}');
+        // Only on the 409 path: a first review's add already wrote this. And never
+        // for a `failed` verdict: that is the absence of a classification, so it must
+        // not supersede one an earlier review already attached.
+        it('runs only when the add did not write a completed verdict', () => {
+          expect(refresh?.if).toBe(
+            "${{ steps.attach_verdict.error != null and steps.resolve_analysis.output.verdict != 'failed' }}"
+          );
+        });
+
+        // `update` events default to `render_inline: false`, and the timeline draws
+        // only inline ones — so without this the refreshed version exists in the API
+        // but the analyst keeps seeing the first review's card.
+        it('renders the refreshed verdict inline, as the add does', () => {
+          expect(refresh?.with?.render_inline).toBe(true);
+          expect(refresh?.with?.render_inline).toBe(
+            stepIn(reviewSteps, 'attach_verdict')?.with?.render_inline
+          );
         });
 
         // The whole point: the refreshed payload is the one every other consumer of
@@ -1734,6 +1788,92 @@ describe('Attack Discovery worker chain', () => {
         // a reason to abandon the review that produced it.
         it('continues past a failed refresh', () => {
           expect(refresh?.['on-failure']?.continue).toBe(true);
+        });
+
+        // Evaluates the authored expressions rather than a copy of them, so an edit to
+        // the guard or to the verdict mapping is a failed test, not a comment drift.
+        describe('when the analysis fails on a re-review', () => {
+          const liquid = createWorkflowLiquidEngine();
+          const evaluate = (expression: string, context: Record<string, unknown>): unknown =>
+            liquid.evalValueSync(
+              expression
+                .replace(/^\$?\{\{/, '')
+                .replace(/\}\}$/, '')
+                .trim(),
+              context
+            );
+
+          // The verdict `resolve_analysis` produces for a given child result.
+          const resolveVerdict = (childOutput: Record<string, unknown> | undefined) =>
+            createWorkflowLiquidEngine().parseAndRender(
+              asWith(stepIn(reviewSteps, 'resolve_analysis')).verdict,
+              {
+                consts: review.consts,
+                steps: { run_fp_tp_analysis: { output: childOutput } },
+              }
+            );
+
+          // `error` is set on the 409 path of the add, and absent when the add wrote.
+          const refreshRuns = (verdict: string, addError: unknown): unknown =>
+            evaluate(String(refresh?.if), {
+              consts: review.consts,
+              steps: {
+                attach_verdict: { error: addError },
+                resolve_analysis: { output: { verdict } },
+              },
+            });
+          const CONFLICT = { message: 'Attachment already exists' };
+
+          it.each(['true_positive', 'false_positive', 'inconclusive'])(
+            'refreshes the attachment for a completed %s verdict',
+            (verdict) => {
+              expect(refreshRuns(verdict, CONFLICT)).toBe(true);
+            }
+          );
+
+          // The issue's scenario: the add 409s because a completed verdict is already
+          // attached, and the analysis failed. The attachment must be left untouched.
+          it('leaves the completed verdict untouched when the analysis failed', () => {
+            expect(refreshRuns('failed', CONFLICT)).toBe(false);
+          });
+
+          it('does not refresh when the add wrote the verdict', () => {
+            expect(refreshRuns('true_positive', null)).toBe(false);
+          });
+
+          // A failed child hands its parent nothing, so every shape of "no verdict"
+          // has to resolve to `failed` for the guard to see it.
+          it.each([
+            ['no output at all', undefined],
+            ['an empty output', {}],
+            ['an empty verdict', { verdict: '' }],
+            ['a null verdict', { verdict: null }],
+          ])('resolves %s to the failed verdict and skips the refresh', async (_name, output) => {
+            const verdict = await resolveVerdict(output);
+            expect(verdict).toBe(review.consts?.failed_verdict);
+            expect(refreshRuns(verdict, CONFLICT)).toBe(false);
+          });
+
+          it.each(['true_positive', 'false_positive', 'inconclusive'])(
+            'passes a completed %s verdict through to the refresh',
+            async (completed) => {
+              const verdict = await resolveVerdict({ verdict: completed });
+              expect(verdict).toBe(completed);
+              expect(refreshRuns(verdict, CONFLICT)).toBe(true);
+            }
+          );
+
+          // The guard compares with a literal because no `if` in these workflows
+          // compares against a const. Tying both to `consts.failed_verdict` keeps the
+          // literal and the fallback from drifting apart.
+          it('compares with the same value the failed fallback uses', () => {
+            const failed = review.consts?.failed_verdict;
+            expect(failed).toBeDefined();
+            expect(refresh?.if).toContain(`steps.resolve_analysis.output.verdict != '${failed}'`);
+            expect(asWith(stepIn(reviewSteps, 'resolve_analysis')).verdict).toContain(
+              'default: consts.failed_verdict'
+            );
+          });
         });
       });
     });
@@ -1894,10 +2034,23 @@ describe('Attack Discovery worker chain', () => {
         );
       });
 
-      it('distinguishes an expiry by the status axis', () => {
-        expect(String(decision?.with?.expired)).toContain(
-          "steps.escalation_gate.output.status == 'expired'"
-        );
+      // `aborted` means the gate stopped before its deadline: nobody decided it either, so
+      // it takes the expired arm too.
+      it.each([
+        ['expired', true],
+        ['aborted', true],
+        ['succeeded', false],
+        ['no_action', false],
+      ])('distinguishes an expiry by the status axis: %s is %s', (status, expected) => {
+        expect(
+          createWorkflowLiquidEngine().evalValueSync(
+            String(decision?.with?.expired)
+              .replace(/^\$\{\{/, '')
+              .replace(/\}\}$/, '')
+              .trim(),
+            { steps: { escalation_gate: { output: { status } } } }
+          )
+        ).toBe(expected);
       });
 
       // An approval whose handoff failed reports `approved` + `failed`, which is not
@@ -2822,6 +2975,24 @@ describe('Attack Discovery worker chain', () => {
       }
     );
 
+    // `aborted` takes the expired arm, but the note names it, as the proposal card does.
+    it.each([
+      ['expired', 'The escalation proposal expired with no decision.'],
+      ['aborted', 'The escalation proposal was aborted: its gate stopped before the deadline.'],
+    ])('records a %s escalation gate in its own words', (status, expected) => {
+      const inputs = stepIn(reviewSteps, 'journal_decision_recorded')?.with?.inputs as
+        | { message?: string }
+        | undefined;
+      const rendered = createWorkflowLiquidEngine().parseAndRenderSync(String(inputs?.message), {
+        steps: {
+          escalation_gate: { output: { status } },
+          record_decision: { output: { approved: false, declined: false, expired: true } },
+        },
+      });
+
+      expect(rendered.trim()).toBe(expected);
+    });
+
     it('renders a missed attach without calling the earlier investigation a false positive', () => {
       const inputs = stepIn(reviewSteps, 'journal_related_investigation')?.with?.inputs as
         | { message?: string }
@@ -3655,6 +3826,12 @@ describe('Attack Discovery worker chain', () => {
           'a proposal nobody decided',
           { approved: false, declined: false, expired: true },
           { status: 'expired' },
+        ],
+        [
+          'aborted',
+          'a proposal whose gate stopped before the deadline',
+          { approved: false, declined: false, expired: true },
+          { status: 'aborted' },
         ],
         [
           'approved_action_failed',

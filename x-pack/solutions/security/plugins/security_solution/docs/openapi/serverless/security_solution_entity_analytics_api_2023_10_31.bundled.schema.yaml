@@ -381,7 +381,9 @@ paths:
     post:
       deprecated: true
       description: '**Deprecated in 9.4.0.** Initializes the Privilege Monitoring
-        Engine, setting up the required resources and starting the engine.'
+        Engine, setting up the required resources and starting the engine.
+        **Retired in 9.7.0:** the engine no longer runs, so this API responds
+        with 410.'
       operationId: InitMonitoringEngine
       responses:
         '200':
@@ -395,6 +397,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/MonitoringEngineDescriptor'
           description: Successful response
+        '410':
+          content:
+            application/json:
+              examples:
+                InitMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: The privilege monitoring engine has been retired, so this API no longer
+                      does anything. Use Watchlists instead.
+                    status_code: 410
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+          description: Gone - the privilege monitoring engine has been retired
         '500':
           content:
             application/json:
@@ -415,7 +435,9 @@ paths:
     post:
       deprecated: true
       description: '**Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine
-        to run as soon as possible, triggering an immediate monitoring cycle.'
+        to run as soon as possible, triggering an immediate monitoring cycle.
+        **Retired in 9.7.0:** the engine no longer runs, so this API responds
+        with 410.'
       operationId: ScheduleMonitoringEngine
       responses:
         '200':
@@ -448,6 +470,24 @@ paths:
                     description: Error message indicating the engine is already running
                     type: string
           description: Conflict - Monitoring engine is already running
+        '410':
+          content:
+            application/json:
+              examples:
+                ScheduleMonitoringEngineRetired:
+                  summary: The engine is retired
+                  value:
+                    message: The privilege monitoring engine has been retired, so this API no longer
+                      does anything. Use Watchlists instead.
+                    status_code: 410
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  status_code:
+                    type: number
+          description: Gone - the privilege monitoring engine has been retired
       summary: Schedule the Privilege Monitoring Engine
       tags:
         - Security Entity Analytics API
@@ -805,98 +845,6 @@ paths:
                 type: array
           description: List of monitored users
       summary: List all monitored users
-      tags:
-        - Security Entity Analytics API
-  /api/entity_analytics/privileged_user_monitoring/pad/install:
-    post:
-      description: Installs the privileged access detection integration package and
-        sets up the associated ML modules required for the Entity Analytics
-        privileged user monitoring experience.
-      operationId: InstallPrivilegedAccessDetectionPackage
-      responses:
-        '200':
-          content:
-            application/json:
-              examples:
-                InstallPrivilegedAccessDetectionPackageResponse:
-                  summary: Package installed successfully
-                  value:
-                    message: Privileged access detection package installed successfully
-              schema:
-                type: object
-                properties:
-                  message:
-                    type: string
-                required:
-                  - message
-          description: Successful response
-      summary: Installs the privileged access detection package for the Entity
-        Analytics privileged user monitoring experience
-      tags:
-        - Security Entity Analytics API
-  /api/entity_analytics/privileged_user_monitoring/pad/status:
-    get:
-      description: Returns the installation and ML module setup status of the
-        privileged access detection package, along with the state of each
-        associated ML job.
-      operationId: GetPrivilegedAccessDetectionPackageStatus
-      responses:
-        '200':
-          content:
-            application/json:
-              examples:
-                GetPrivilegedAccessDetectionPackageStatusResponse:
-                  summary: Package fully installed and running
-                  value:
-                    jobs:
-                      - description: Detects high-risk login patterns
-                        job_id: pad-high-risk-login
-                        state: opened
-                      - description: Detects privilege escalation events
-                        job_id: pad-privilege-escalation
-                        state: opened
-                    ml_module_setup_status: complete
-                    package_installation_status: complete
-              schema:
-                type: object
-                properties:
-                  jobs:
-                    items:
-                      type: object
-                      properties:
-                        description:
-                          type: string
-                        job_id:
-                          type: string
-                        state:
-                          enum:
-                            - closing
-                            - closed
-                            - opened
-                            - failed
-                            - opening
-                          type: string
-                      required:
-                        - job_id
-                        - state
-                    type: array
-                  ml_module_setup_status:
-                    enum:
-                      - complete
-                      - incomplete
-                    type: string
-                  package_installation_status:
-                    enum:
-                      - complete
-                      - incomplete
-                    type: string
-                required:
-                  - package_installation_status
-                  - ml_module_setup_status
-                  - jobs
-          description: Privileged access detection status retrieved
-      summary: Gets the status of the privileged access detection package for the
-        Entity Analytics privileged user monitoring experience
       tags:
         - Security Entity Analytics API
   /api/entity_analytics/watchlists:

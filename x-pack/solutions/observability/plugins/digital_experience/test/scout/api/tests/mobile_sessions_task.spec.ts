@@ -27,14 +27,14 @@ const TRACES_INDEX = 'traces-generic.otel-default';
 /** Applications and an environment no other suite uses, so their summaries are exactly these. */
 const IOS_APP = 'dx-mobile-contract-ios';
 const ANDROID_APP = 'dx-mobile-contract-android';
-const UPSTREAM_ANDROID_APP = 'dx-mobile-contract-android-upstream';
+const LEGACY_ANDROID_APP = 'dx-mobile-contract-android-legacy';
 const BACKEND_APP = 'dx-mobile-contract-backend';
 const BROWSER_APP = 'dx-mobile-contract-browser';
-const APPS = [IOS_APP, ANDROID_APP, UPSTREAM_ANDROID_APP, BACKEND_APP, BROWSER_APP];
+const APPS = [IOS_APP, ANDROID_APP, LEGACY_ANDROID_APP, BACKEND_APP, BROWSER_APP];
 const ENVIRONMENT = 'dx-mobile-contract-env';
 const IOS_SESSION = 'DX-MOBILE-IOS-SESSION-1';
 const ANDROID_SESSION = 'dx-mobile-android-session-1';
-const UPSTREAM_ANDROID_SESSION = 'dx-mobile-android-upstream-session-1';
+const LEGACY_ANDROID_SESSION = 'dx-mobile-android-legacy-session-1';
 const CRASHING_SESSION = 'dx-mobile-android-crashing-session-1';
 const BACKEND_SESSION = 'dx-mobile-backend-session-1';
 const BROWSER_SESSION = 'dx-mobile-browser-session-1';
@@ -52,8 +52,9 @@ const iosResource = {
     'service.version': '2.3.0',
     'app.build_id': '230',
     'app.installation.id': 'DX-MOBILE-IOS-INSTALL-1',
-    'telemetry.sdk.name': 'iOS',
+    'telemetry.sdk.name': 'opentelemetry',
     'telemetry.sdk.language': 'swift',
+    'telemetry.distro.name': 'elastic',
     'deployment.environment.name': ENVIRONMENT,
     'device.model.identifier': 'iPhone15,2',
     'device.manufacturer': 'Apple',
@@ -72,29 +73,33 @@ const relaunchedIosResource = {
   },
 };
 
-const androidResource = {
-  attributes: {
-    'service.name': ANDROID_APP,
-    'service.version': '5.0.1',
-    'app.installation.id': 'dx-mobile-android-install-1',
-    'telemetry.sdk.name': 'android',
-    // As any Java backend's: the task tells them apart by the SDK name.
-    'telemetry.sdk.language': 'java',
-    'deployment.environment.name': ENVIRONMENT,
-    'device.model.identifier': 'Pixel 8',
-    'device.manufacturer': 'Google',
-    'os.name': 'Android',
-    'os.version': '15',
-  },
+const androidAttributes = {
+  'service.name': ANDROID_APP,
+  'service.version': '5.0.1',
+  'app.installation.id': 'dx-mobile-android-install-1',
+  'telemetry.sdk.name': 'opentelemetry',
+  // As any Java backend's: the task tells them apart by the distro and the OS.
+  'telemetry.sdk.language': 'java',
+  'deployment.environment.name': ENVIRONMENT,
+  'device.model.identifier': 'Pixel 8',
+  'device.manufacturer': 'Google',
+  'os.name': 'Android',
+  'os.version': '15',
 };
 
-/** EDOT Android once it reports the upstream SDK name, identifying itself by its distro. */
-const upstreamAndroidResource = {
+const androidResource = {
+  attributes: { ...androidAttributes, 'telemetry.distro.name': 'elastic' },
+};
+
+/**
+ * An EDOT Android that still names itself in `telemetry.sdk.name` and sends no distro: the task no
+ * longer reads the SDK name, so it leaves it out.
+ */
+const legacyAndroidResource = {
   attributes: {
-    ...androidResource.attributes,
-    'service.name': UPSTREAM_ANDROID_APP,
-    'telemetry.sdk.name': 'opentelemetry',
-    'telemetry.distro.name': 'elastic',
+    ...androidAttributes,
+    'service.name': LEGACY_ANDROID_APP,
+    'telemetry.sdk.name': 'android',
   },
 };
 
@@ -134,7 +139,7 @@ const CRASH_ATTRIBUTES = {
  * Three mobile sessions, a backend one and a browser one. The iOS session has two screen views, a
  * tap, two requests (a success and a 503) and a crash sent five minutes after it happened by the
  * next launch, as EDOT iOS does, with that launch's newer app and OS. The Android one has two taps
- * and a crash sent two days late, which is left out. The upstream Android one has a tap.
+ * and a crash sent two days late, which is left out. The legacy Android one, which is left out, has a tap.
  */
 const buildEvents = (startMs: number) => {
   const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
@@ -225,7 +230,7 @@ const buildEvents = (startMs: number) => {
         'exception.type': 'Hang',
         'exception.stacktrace': 'Hang\n0 App 0x1 Feed.load + 12',
       }),
-      log(upstreamAndroidResource, UPSTREAM_ANDROID_SESSION, 0, 'app.widget.click'),
+      log(legacyAndroidResource, LEGACY_ANDROID_SESSION, 0, 'app.widget.click'),
       log(backendResource, BACKEND_SESSION, 0, 'app.widget.click'),
       log(browserResource, BROWSER_SESSION, 0, 'app.widget.click'),
     ],
@@ -269,7 +274,7 @@ const runMobileSessionsTask = (kbnClient: KbnClient) =>
   });
 
 const getSummary = async (esClient: EsClient, sessionId: string) => {
-  const { hits } = await esClient.search({
+  const { hits } = await esClient.search<Record<string, unknown>>({
     index: MOBILE_SESSIONS_INDEX_PATTERN,
     ignore_unavailable: true,
     query: { term: { 'session.id': sessionId.toLowerCase() } },
@@ -355,7 +360,12 @@ apiTest.describe(
           index: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
         });
 
-        expect(await getSummary(esClient, IOS_SESSION)).toStrictEqual({
+        // The Kibana the summary was built by, which another cluster links back to, depends on
+        // where the test Kibana runs.
+        const { kibana_url: kibanaUrl, ...summary } =
+          (await getSummary(esClient, IOS_SESSION)) ?? {};
+        expect(kibanaUrl).toMatch(/^https?:\/\//);
+        expect(summary).toStrictEqual({
           session: { id: IOS_SESSION.toLowerCase() },
           service: { name: IOS_APP },
           start_time: at(0),
@@ -376,6 +386,8 @@ apiTest.describe(
           tap_count: 1,
           http_request_count: 2,
           http_failed_request_count: 1,
+          // Two requests of 10 ms each.
+          http_request_duration: { sum_ms: 20, count: 2 },
           platform: 'ios',
           environment: ENVIRONMENT,
           user: { key: 'ana@example.com' },
@@ -413,11 +425,6 @@ apiTest.describe(
           device: { model: 'Pixel 8', manufacturer: 'Google' },
           os: { name: 'Android', version: '15' },
           network: { connection_type: 'cell' },
-        });
-        expect(await getSummary(esClient, UPSTREAM_ANDROID_SESSION)).toMatchObject({
-          service: { name: UPSTREAM_ANDROID_APP },
-          tap_count: 1,
-          platform: 'android',
         });
         // Two crashes of one group and a hang: two groups, with counts 2 and 1.
         expect(await getSummary(esClient, CRASHING_SESSION)).toMatchObject({
@@ -460,6 +467,7 @@ apiTest.describe(
         expect(await getCrashGroups(esClient, ANDROID_SESSION)).toMatchObject([
           { kind: 'anr', count: 1 },
         ]);
+        expect(await getSummary(esClient, LEGACY_ANDROID_SESSION)).toBeUndefined();
         expect(await getSummary(esClient, BACKEND_SESSION)).toBeUndefined();
         expect(await getSummary(esClient, BROWSER_SESSION)).toBeUndefined();
 
