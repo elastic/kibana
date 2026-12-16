@@ -137,7 +137,7 @@ const runJudges = async ({
   evaluate,
   request,
   spaceId,
-  workflowExecutionId,
+  interactionId,
   logger,
 }: {
   input: ScoreInput;
@@ -146,8 +146,8 @@ const runJudges = async ({
   evaluate: EvaluateFn;
   request: KibanaRequest;
   spaceId: string;
-  /** Sent as each judge call's interaction id, so its EIS charge joins this score event. */
-  workflowExecutionId: string;
+  /** Sent on every judge call, so its EIS charge can be attributed. */
+  interactionId: string;
   logger: { warn(message: string): void };
 }): Promise<{ results: EvaluateResult[]; failedEvaluators: ScoreInput['evaluators'] }> => {
   try {
@@ -159,7 +159,7 @@ const runJudges = async ({
         ...evaluator,
         connector_id: judgeConnectorId,
       })),
-      interactionId: workflowExecutionId,
+      interactionId,
     });
     return { results, failedEvaluators: [] };
   } catch (error) {
@@ -261,7 +261,10 @@ export const scoreOnlineEvalsRoundStepDefinition = ({
               evaluate,
               request,
               spaceId: workflow.spaceId,
-              workflowExecutionId: execution.id,
+              // The investigation's own model calls carry its run as their interaction id, so judge
+              // charges join them directly in metering. A run started without it falls back to this
+              // scoring run, which its score event maps to the investigation.
+              interactionId: input.investigation_execution_id || execution.id,
               logger: context.logger,
             })
         );

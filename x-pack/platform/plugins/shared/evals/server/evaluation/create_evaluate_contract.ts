@@ -98,7 +98,6 @@ export const createEvaluateContract =
       );
     }
     const spaceId = params.spaceId ?? getSpaceId(request);
-    const attribution = interactionId ? { interactionId } : {};
 
     if (params.evidence) {
       const { evaluators, evidence } = parseOrThrow(
@@ -112,7 +111,7 @@ export const createEvaluateContract =
         spaceId,
         evaluators,
         evidence: { round: evidence.round, referenceData: evidence.reference_data },
-        ...attribution,
+        interactionId,
       });
     }
 
@@ -125,6 +124,6 @@ export const createEvaluateContract =
       subject,
       evaluators,
       traceReader: getTraceReader(request),
-      ...attribution,
+      interactionId,
     });
   };

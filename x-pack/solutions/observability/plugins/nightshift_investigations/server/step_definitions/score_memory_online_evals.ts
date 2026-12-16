@@ -255,8 +255,6 @@ export const scoreMemoryOnlineEvalsStepDefinition = ({
               request,
               spaceId: workflow.spaceId,
               evaluators,
-              // Joins each judge call's EIS charge to this score event's `workflow_execution_id`.
-              interactionId: execution.id,
               evidence: {
                 round: buildMemoryJudgeEvidenceRound(round),
                 reference_data: {
