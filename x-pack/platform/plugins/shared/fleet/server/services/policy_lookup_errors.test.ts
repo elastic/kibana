@@ -25,6 +25,11 @@ import {
 import { agentPolicyService } from './agent_policy';
 import { appContextService } from './app_context';
 import { packagePolicyService } from './package_policy';
+import * as spaceHelpers from './spaces/helpers';
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
 
 const policyId = 'policy-id';
 const internalMessage = 'internal Elasticsearch index and node details';
@@ -162,6 +167,39 @@ describe.each(policies)(
         }
       );
 
+      it.each([0, 1])(
+        'converts a backend HTTP 401 on preliminary space awareness read %i',
+        async (successfulReads) => {
+          const error = SavedObjectsErrorHelpers.decorateNotAuthorizedError(
+            createBackendUnauthorizedError()
+          );
+          const readSpaceAwareness = jest
+            .spyOn(spaceHelpers, 'isSpaceAwarenessEnabled')
+            .mockResolvedValue(false);
+          const rejectNextRead = () => {
+            if (successfulReads === 1) {
+              readSpaceAwareness.mockResolvedValueOnce(false);
+            }
+            readSpaceAwareness.mockRejectedValueOnce(error);
+          };
+
+          rejectNextRead();
+          await expect(lookup(soClient)).rejects.toMatchObject({ statusCode: 500, meta: error });
+          rejectNextRead();
+          await expectErrorResponse(lookup(soClient), 500, `Failed to retrieve ${kind} policy`);
+          expect(soClient.bulkGet).not.toHaveBeenCalled();
+        }
+      );
+
+      it('preserves a Kibana authentication error from a preliminary read', async () => {
+        const error = Boom.unauthorized('Kibana session expired');
+        jest.spyOn(spaceHelpers, 'isSpaceAwarenessEnabled').mockRejectedValue(error);
+
+        await expect(lookup(soClient)).rejects.toBe(error);
+        await expectErrorResponse(lookup(soClient), 401, error.message);
+        expect(soClient.bulkGet).not.toHaveBeenCalled();
+      });
+
       it('preserves a Kibana authentication error', async () => {
         const error = Boom.unauthorized('Kibana session expired');
         soClient.bulkGet.mockRejectedValue(error);
@@ -189,6 +227,21 @@ describe.each(policies)(
 
       const error = await get(soClient).catch((lookupError) => lookupError);
       expect(SavedObjectsErrorHelpers.isNotFoundError(error)).toBe(true);
+    });
+
+    it('converts a backend HTTP 401 while constructing a single lookup not-found error', async () => {
+      const error = SavedObjectsErrorHelpers.decorateNotAuthorizedError(
+        createBackendUnauthorizedError()
+      );
+      mockItemError(soClient, 404);
+      jest
+        .spyOn(spaceHelpers, 'isSpaceAwarenessEnabled')
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(false)
+        .mockRejectedValueOnce(error);
+
+      await expectErrorResponse(get(soClient), 500, `Failed to retrieve ${kind} policy`);
+      expect(soClient.bulkGet).toHaveBeenCalledTimes(1);
     });
 
     it('only skips missing results when requested in bulk lookups', async () => {
@@ -233,6 +286,42 @@ describe('policy lookup enrichment errors', () => {
       status === 401 ? 'Failed to retrieve package policy' : error.output.payload.message
     );
   });
+
+  it.each([0, 1])(
+    'converts a backend HTTP 401 on package enrichment space awareness read %i',
+    async (successfulReads) => {
+      const soClient = createSavedObjectClientMock();
+      soClient.bulkGet.mockResolvedValue({
+        saved_objects: [
+          {
+            id: policyId,
+            type: LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+            attributes: { name: 'Agent policy' },
+            references: [],
+          },
+        ],
+      });
+      const error = SavedObjectsErrorHelpers.decorateNotAuthorizedError(
+        createBackendUnauthorizedError()
+      );
+      const readSpaceAwareness = jest
+        .spyOn(spaceHelpers, 'isSpaceAwarenessEnabled')
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(false);
+      if (successfulReads === 1) {
+        readSpaceAwareness.mockResolvedValueOnce(false);
+      }
+      readSpaceAwareness.mockRejectedValueOnce(error);
+
+      await expectErrorResponse(
+        agentPolicyService.get(soClient, policyId),
+        500,
+        'Failed to retrieve package policy'
+      );
+      expect(soClient.bulkGet).toHaveBeenCalledTimes(1);
+      expect(soClient.find).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     [409, new FleetErrorWithStatusCode('nested policy conflict', 409)],

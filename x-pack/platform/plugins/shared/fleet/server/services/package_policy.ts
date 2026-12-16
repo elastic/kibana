@@ -1491,7 +1491,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       // Emulate prior implementation that threw a Saved Objects error so that backwards compatibility is maintained
       if (err instanceof PackagePolicyNotFoundError) {
         throw SavedObjectsErrorHelpers.createGenericNotFoundError(
-          await getAgentPolicySavedObjectType(),
+          await getAgentPolicySavedObjectType().catch((error) =>
+            rethrowPolicyLookupError('package', id, error, logger)
+          ),
           id
         );
       }
@@ -1530,7 +1532,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     options: PackagePolicyClientFindAllForAgentPolicyOptions = {}
   ): Promise<PackagePolicy[]> {
     const logger = this.getLogger('findAllForAgentPolicy');
-    const isSpacesEnabled = await isSpaceAwarenessEnabled();
+    const rethrowLookupError = (error: Error) =>
+      rethrowPolicyLookupError('package', `agent policy ${agentPolicyId}`, error, logger);
+    const isSpacesEnabled = await isSpaceAwarenessEnabled().catch(rethrowLookupError);
 
     logger.debug(
       () =>
@@ -1539,7 +1543,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         )}], soClient scoped to [${soClient.getCurrentNamespace()}]`
     );
 
-    const savedObjectType = await getPackagePolicySavedObjectType();
+    const savedObjectType = await getPackagePolicySavedObjectType().catch(rethrowLookupError);
     const packagePolicySO = await soClient
       .find<PackagePolicySOAttributes>({
         type: savedObjectType,
@@ -1555,9 +1559,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           `Error encountered while attempting to get all package policies for agent policy [${agentPolicyId}]`
         )
       )
-      .catch((error) =>
-        rethrowPolicyLookupError('package', `agent policy ${agentPolicyId}`, error, logger)
-      );
+      .catch(rethrowLookupError);
 
     if (!packagePolicySO) {
       logger.debug(() => `No package policies found for agent policy id [${agentPolicyId}]`);
@@ -1688,8 +1690,10 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     options: PackagePolicyClientGetByIdsOptions = {}
   ): Promise<PackagePolicy[] | PartialPackagePolicy[]> {
     const logger = this.getLogger('getByIDs');
-    const savedObjectType = await getPackagePolicySavedObjectType();
-    const isSpacesEnabled = await isSpaceAwarenessEnabled();
+    const rethrowLookupError = (error: Error) =>
+      rethrowPolicyLookupError('package', ids.join(', '), error, logger);
+    const savedObjectType = await getPackagePolicySavedObjectType().catch(rethrowLookupError);
+    const isSpacesEnabled = await isSpaceAwarenessEnabled().catch(rethrowLookupError);
 
     logger.debug(
       () =>
@@ -1710,7 +1714,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         }))
       )
       .catch(catchAndSetErrorStackTrace.withMessage('bulkGet of package policies failed'))
-      .catch((error) => rethrowPolicyLookupError('package', ids.join(', '), error, logger));
+      .catch(rethrowLookupError);
 
     const packagePolicies = packagePolicySO.saved_objects
       .map((so): PartialPackagePolicy | null => {

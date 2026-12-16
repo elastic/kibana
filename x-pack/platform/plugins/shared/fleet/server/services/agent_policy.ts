@@ -823,7 +823,9 @@ class AgentPolicyService {
       // Emulate prior implementation that threw a Saved Objects error so that backwards compatibility is maintained
       if (err instanceof AgentPolicyNotFoundError) {
         throw SavedObjectsErrorHelpers.createGenericNotFoundError(
-          await getAgentPolicySavedObjectType(),
+          await getAgentPolicySavedObjectType().catch((error) =>
+            rethrowPolicyLookupError('agent', id, error, logger)
+          ),
           id
         );
       }
@@ -866,8 +868,15 @@ class AgentPolicyService {
         )}]`
     );
 
-    const savedObjectType = await getAgentPolicySavedObjectType();
-    const isSpacesEnabled = await isSpaceAwarenessEnabled();
+    const rethrowSettingsError = (error: Error) =>
+      rethrowPolicyLookupError(
+        'agent',
+        ids.map((id) => (typeof id === 'string' ? id : id.id)).join(', '),
+        error,
+        logger
+      );
+    const savedObjectType = await getAgentPolicySavedObjectType().catch(rethrowSettingsError);
+    const isSpacesEnabled = await isSpaceAwarenessEnabled().catch(rethrowSettingsError);
 
     const objects = ids.map((id) => {
       if (typeof id === 'string') {
