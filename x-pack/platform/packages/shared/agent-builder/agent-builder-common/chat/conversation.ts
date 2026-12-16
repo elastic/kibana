@@ -502,6 +502,11 @@ export interface BackgroundExecutionState {
 
 export type ConversationWithoutRounds = Omit<Conversation, 'rounds'>;
 
+export interface ConversationListResult {
+  results: ConversationWithoutRounds[];
+  total: number;
+}
+
 export type ConversationAction = 'regenerate';
 
 // Compaction summary types

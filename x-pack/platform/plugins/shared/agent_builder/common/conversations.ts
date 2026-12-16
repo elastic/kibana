@@ -16,6 +16,9 @@ export type ConversationCreateRequest = Omit<
 
 export interface ConversationListOptions {
   agentId?: string;
+  page?: number;
+  perPage?: number;
+  sortOrder?: 'asc' | 'desc';
 }
 
 export interface ConversationGetOptions {

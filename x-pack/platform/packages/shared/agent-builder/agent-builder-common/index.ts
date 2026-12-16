@@ -137,6 +137,7 @@ export {
   type AgentCapabilities,
   type ResolvedAgentCapabilities,
   agentIdRegexp,
+  agentIdMaxLength,
   AgentExecutionMode,
   SubagentExecutionMode,
   ExecutionStatus,
@@ -254,6 +255,7 @@ export {
   createUserQuestionAskedEvent,
   createUserQuestionAnsweredEvent,
   type ConversationListOptions,
+  type ConversationListResult,
 } from './chat';
 export {
   type PublicSkillDefinition,

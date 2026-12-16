@@ -9,8 +9,8 @@ import type { ZodObject } from '@kbn/zod/v4';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type {
   Conversation,
-  ConversationWithoutRounds,
   ConversationListOptions,
+  ConversationListResult,
 } from '@kbn/agent-builder-common';
 import type { StaticToolRegistration, ToolRegistry } from './tools';
 import type { AttachmentTypeDefinition } from './attachments';
@@ -181,7 +181,7 @@ export interface ReadOnlyConversationClient {
   /**
    * List conversations for the current user, optionally filtered by agent ID.
    */
-  list(options?: ConversationListOptions): Promise<ConversationWithoutRounds[]>;
+  list(options?: ConversationListOptions): Promise<ConversationListResult>;
 }
 
 /**

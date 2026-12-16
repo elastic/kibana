@@ -8,12 +8,13 @@
 import { useCallback, useMemo } from 'react';
 import { useQueryClient } from '@kbn/react-query';
 import produce from 'immer';
-import type { Conversation, ConversationWithoutRounds } from '@kbn/agent-builder-common';
+import type { Conversation } from '@kbn/agent-builder-common';
 
 import { queryKeys } from '../query_keys';
 import { useAgentBuilderServices } from './use_agent_builder_service';
 import { useNavigation } from './use_navigation';
 import { appPaths } from '../utils/app_paths';
+import { patchConversationList } from '../utils/conversation_sidebar_list_cache';
 
 interface UseConversationListMutationsParams {
   routeConversationId: string | undefined;
@@ -64,8 +65,6 @@ export const useConversationListMutations = ({
     [conversationsService, queryClient]
   );
 
-  const listQueryKey = useMemo(() => queryKeys.conversations.byAgent(agentId), [agentId]);
-
   const updateReadStatus = useCallback(
     (conversationId: string, read: boolean) => {
       queryClient.setQueryData<Conversation>(
@@ -78,22 +77,15 @@ export const useConversationListMutations = ({
         }
       );
 
-      queryClient.setQueryData<ConversationWithoutRounds[]>(listQueryKey, (current) => {
-        if (!current) return current;
-        return produce(current, (draft) => {
-          const conv = draft.find((c) => c.id === conversationId);
-          if (conv) {
-            conv.read = read;
-          }
-        });
-      });
+      // Apply across all paged list variants via the shared helper.
+      patchConversationList({ queryClient, agentId, conversationId, values: { read } });
 
       conversationsService.updateReadStatus({ conversationId, read }).catch(() => {
         queryClient.invalidateQueries({ queryKey: queryKeys.conversations.byId(conversationId) });
-        queryClient.invalidateQueries({ queryKey: listQueryKey });
+        queryClient.invalidateQueries({ queryKey: queryKeys.conversations.list });
       });
     },
-    [conversationsService, queryClient, listQueryKey]
+    [conversationsService, queryClient, agentId]
   );
 
   const markAsRead = useCallback(

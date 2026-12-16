@@ -6,7 +6,7 @@
  */
 
 import type { HttpSetup } from '@kbn/core-http-browser';
-import type { Conversation, ConversationWithoutRounds } from '@kbn/agent-builder-common';
+import type { Conversation } from '@kbn/agent-builder-common';
 import type {
   ListConversationsResponse,
   DeleteConversationResponse,
@@ -28,16 +28,20 @@ export class ConversationsService {
     this.http = http;
   }
 
-  async list({ agentId }: ConversationListOptions): Promise<ConversationWithoutRounds[]> {
-    const response = await this.http.get<ListConversationsResponse>(
-      `${publicApiPath}/conversations`,
-      {
-        query: {
-          agent_id: agentId,
-        },
-      }
-    );
-    return response.results;
+  async list({
+    agentId,
+    page,
+    perPage,
+    sortOrder,
+  }: ConversationListOptions): Promise<ListConversationsResponse> {
+    return await this.http.get<ListConversationsResponse>(`${publicApiPath}/conversations`, {
+      query: {
+        agent_id: agentId,
+        page,
+        per_page: perPage,
+        sort_order: sortOrder,
+      },
+    });
   }
 
   async get({ conversationId }: ConversationGetOptions) {

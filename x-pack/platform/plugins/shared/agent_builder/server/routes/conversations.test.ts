@@ -145,7 +145,7 @@ describe('registerConversationRoutes', () => {
         external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
       },
     };
-    const list = jest.fn().mockResolvedValue([conversation]);
+    const list = jest.fn().mockResolvedValue({ results: [conversation], total: 1 });
 
     const router = {
       versioned: {
@@ -199,7 +199,12 @@ describe('registerConversationRoutes', () => {
       response
     );
 
-    expect(list).toHaveBeenCalledWith({ agentId: undefined });
+    expect(list).toHaveBeenCalledWith({
+      agentId: undefined,
+      page: undefined,
+      perPage: undefined,
+      sortOrder: undefined,
+    });
     expect(result.payload.results[0].origin).toEqual({
       external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
     });

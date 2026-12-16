@@ -16,6 +16,7 @@ import type {
 export const queryKeys = {
   conversations: {
     all: ['conversations'] as const,
+    list: ['conversations', 'list'] as const,
     byAgent: (agentId: string) => ['conversations', 'list', { agentId }],
     byId: (conversationId: string) => ['conversations', conversationId],
   },

@@ -60,12 +60,13 @@ describe('ReadOnlyConversationClient', () => {
       { ...createEmptyConversation({ id: 'conv-1' }), rounds: undefined },
       { ...createEmptyConversation({ id: 'conv-2' }), rounds: undefined },
     ];
-    internalClient.list.mockResolvedValue(conversations);
+    const listResult = { results: conversations, total: conversations.length };
+    internalClient.list.mockResolvedValue(listResult);
 
     const result = await readOnlyClient.list({ agentId: 'agent-1' });
 
     expect(internalClient.list).toHaveBeenCalledWith({ agentId: 'agent-1' });
-    expect(result).toEqual(conversations);
+    expect(result).toEqual(listResult);
   });
 
   it('does not expose create, update, delete, or exists methods', () => {

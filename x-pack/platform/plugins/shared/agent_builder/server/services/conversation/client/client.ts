@@ -8,7 +8,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { OccWriter, isElasticsearchWriteConflict } from '@kbn/occ';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
-import type { ConversationOrigin, ConversationWithoutRounds } from '@kbn/agent-builder-common';
+import type { ConversationOrigin } from '@kbn/agent-builder-common';
 import {
   type UserIdAndName,
   type Conversation,
@@ -34,9 +34,11 @@ import type {
   ConversationUpdatableFields,
   ConversationUpdateRequest,
   ConversationListOptions,
+  ConversationListResult,
   UpsertRoundRequest,
 } from './types';
 import { createSpaceDslFilter } from '../../../utils/spaces';
+import { MAX_CONVERSATIONS_PER_PAGE, MAX_RESULT_WINDOW } from '../../../../common/constants';
 import type { ConversationStorage } from './storage';
 import { createStorage } from './storage';
 import { reconcileAttachments, upsertRound as upsertRoundInList } from './round_writes';
@@ -68,7 +70,7 @@ export interface ConversationClient {
     request: UpsertRoundRequest,
     options?: { access: ConversationAccess }
   ): Promise<Conversation>;
-  list(options?: ConversationListOptions): Promise<ConversationWithoutRounds[]>;
+  list(options?: ConversationListOptions): Promise<ConversationListResult>;
   delete(conversationId: string): Promise<boolean>;
 }
 
@@ -116,19 +118,22 @@ class ConversationClientImpl implements ConversationClient {
     this.logger = logger;
   }
 
-  async list(options: ConversationListOptions = {}): Promise<ConversationWithoutRounds[]> {
-    const { agentId } = options;
+  async list(options: ConversationListOptions = {}): Promise<ConversationListResult> {
+    const { agentId, page = 1, perPage = MAX_CONVERSATIONS_PER_PAGE, sortOrder = 'desc' } = options;
     const accessibleAgentIds = await this.agentRegistry.getIds();
 
     if (accessibleAgentIds.length === 0 || (agentId && !accessibleAgentIds.includes(agentId))) {
-      return [];
+      return { results: [], total: 0 };
     }
 
     const agentIds = agentId ? [agentId] : accessibleAgentIds;
 
     const response = await this.storage.getClient().search({
-      track_total_hits: false,
-      size: 1000,
+      // Cap at MAX_RESULT_WINDOW: anything beyond is unreachable via offset pagination.
+      track_total_hits: MAX_RESULT_WINDOW,
+      from: (page - 1) * perPage,
+      size: perPage,
+      sort: [{ updated_at: { order: sortOrder } }, { created_at: { order: sortOrder } }],
       _source: [
         'agent_id',
         'user_id',
@@ -151,7 +156,15 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    return response.hits.hits.map((hit) => fromEsWithoutRounds(hit as Document));
+    const hitsTotal = response.hits.total;
+    const total = Math.min(
+      typeof hitsTotal === 'number' ? hitsTotal : (hitsTotal?.value ?? 0),
+      MAX_RESULT_WINDOW
+    );
+
+    const results = response.hits.hits.map((hit) => fromEsWithoutRounds(hit as Document));
+
+    return { results, total };
   }
 
   async get(conversationId: string): Promise<Conversation> {

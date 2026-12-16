@@ -5,9 +5,11 @@
  * 2.0.
  */
 
-import type { ConversationWithoutRounds } from '@kbn/agent-builder-common';
+import type { InfiniteData } from '@kbn/react-query';
 import { QueryClient } from '@kbn/react-query';
+import type { ConversationWithoutRounds } from '@kbn/agent-builder-common';
 
+import type { ListConversationsResponse } from '../../../common/http_api/conversations';
 import type { ConversationsService } from '../../services/conversations/conversations_service';
 import { queryKeys } from '../query_keys';
 import {
@@ -16,18 +18,35 @@ import {
   removeSidebarConversationListRow,
 } from './conversation_sidebar_list_cache';
 
-const buildRow = (id: string, agent_id = 'ag', title = 't'): ConversationWithoutRounds => ({
+type ConversationListCache = InfiniteData<ListConversationsResponse>;
+
+const buildItem = (id: string, agentId = 'ag', title = 't'): ConversationWithoutRounds => ({
   id,
-  agent_id,
+  agent_id: agentId,
   user: { id: 'u', username: 'kim' },
   title,
   created_at: '2020-01-01T00:00:00.000Z',
   updated_at: '2020-01-01T00:00:00.000Z',
 });
 
-const buildConversationsService = (list: ConversationWithoutRounds[] = []) =>
+const buildPage = (
+  items: ConversationWithoutRounds[],
+  page = 1,
+  total?: number
+): ListConversationsResponse => ({
+  pagination: { total: total ?? items.length, page, per_page: 50 },
+  results: items,
+});
+
+/** Wrap one or more pages in the InfiniteData envelope React Query uses. */
+const buildCache = (...pages: ListConversationsResponse[]): ConversationListCache => ({
+  pages,
+  pageParams: pages.map((_, i) => (i === 0 ? undefined : i + 1)),
+});
+
+const buildConversationsService = (response?: ListConversationsResponse) =>
   ({
-    list: jest.fn().mockResolvedValue(list),
+    list: jest.fn().mockResolvedValue(response ?? buildPage([])),
   }) as unknown as ConversationsService;
 
 describe('conversation_sidebar_list_cache', () => {
@@ -37,8 +56,8 @@ describe('conversation_sidebar_list_cache', () => {
   describe('insertSidebarConversationListRow', () => {
     it('prefetches the server list when the cache is empty, then prepends', async () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const existing = [buildRow('existing-1'), buildRow('existing-2')];
-      const conversationsService = buildConversationsService(existing);
+      const existing = [buildItem('existing-1'), buildItem('existing-2')];
+      const conversationsService = buildConversationsService(buildPage(existing, 1, 2));
 
       const inserted = await insertSidebarConversationListRow({
         queryClient,
@@ -49,14 +68,36 @@ describe('conversation_sidebar_list_cache', () => {
       });
 
       expect(inserted).toBe(true);
-      expect(conversationsService.list).toHaveBeenCalledWith({ agentId });
-      const cached = queryClient.getQueryData<ConversationWithoutRounds[]>(listKey);
-      expect(cached?.map((c) => c.id)).toEqual(['c1', 'existing-1', 'existing-2']);
+      expect(conversationsService.list).toHaveBeenCalledWith({ agentId, page: 1 });
+      const cached = queryClient.getQueryData<ConversationListCache>(listKey);
+      expect(cached?.pages[0].results.map((c) => c.id)).toEqual(['c1', 'existing-1', 'existing-2']);
+      expect(cached?.pages[0].pagination.total).toBe(3);
+    });
+
+    it('prefetch stores data in InfiniteData shape (pages / pageParams), not a flat array', async () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const conversationsService = buildConversationsService(buildPage([buildItem('e1')]));
+
+      await insertSidebarConversationListRow({
+        queryClient,
+        conversationsService,
+        agentId,
+        conversationId: 'c1',
+        title: 'New',
+      });
+
+      const cached = queryClient.getQueryData<ConversationListCache>(listKey);
+      expect(Array.isArray(cached)).toBe(false);
+      expect(cached).toHaveProperty('pages');
+      expect(cached).toHaveProperty('pageParams');
     });
 
     it('does not prefetch when the cache already has data', async () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      queryClient.setQueryData<ConversationWithoutRounds[]>(listKey, [buildRow('existing-1')]);
+      queryClient.setQueryData<ConversationListCache>(
+        listKey,
+        buildCache(buildPage([buildItem('existing-1')]))
+      );
       const conversationsService = buildConversationsService();
 
       const inserted = await insertSidebarConversationListRow({
@@ -69,13 +110,16 @@ describe('conversation_sidebar_list_cache', () => {
 
       expect(inserted).toBe(true);
       expect(conversationsService.list).not.toHaveBeenCalled();
-      const cached = queryClient.getQueryData<ConversationWithoutRounds[]>(listKey);
-      expect(cached?.map((c) => c.id)).toEqual(['c1', 'existing-1']);
+      const cached = queryClient.getQueryData<ConversationListCache>(listKey);
+      expect(cached?.pages[0].results.map((c) => c.id)).toEqual(['c1', 'existing-1']);
     });
 
     it('does not duplicate an existing row and returns false', async () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      queryClient.setQueryData<ConversationWithoutRounds[]>(listKey, [buildRow('c1')]);
+      queryClient.setQueryData<ConversationListCache>(
+        listKey,
+        buildCache(buildPage([buildItem('c1')]))
+      );
       const conversationsService = buildConversationsService();
 
       const inserted = await insertSidebarConversationListRow({
@@ -87,7 +131,8 @@ describe('conversation_sidebar_list_cache', () => {
       });
 
       expect(inserted).toBe(false);
-      expect(queryClient.getQueryData<ConversationWithoutRounds[]>(listKey)).toHaveLength(1);
+      const cached = queryClient.getQueryData<ConversationListCache>(listKey);
+      expect(cached?.pages[0].results).toHaveLength(1);
     });
 
     it('still inserts when the prefetch fails', async () => {
@@ -105,40 +150,110 @@ describe('conversation_sidebar_list_cache', () => {
       });
 
       expect(inserted).toBe(true);
-      const cached = queryClient.getQueryData<ConversationWithoutRounds[]>(listKey);
-      expect(cached?.map((c) => c.id)).toEqual(['c1']);
+      const cached = queryClient.getQueryData<ConversationListCache>(listKey);
+      expect(cached?.pages[0].results.map((c) => c.id)).toEqual(['c1']);
+    });
+
+    it('does not duplicate a row that already exists on a later loaded page', async () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      // c1 is on page 2; page 1 only contains c2.
+      queryClient.setQueryData<ConversationListCache>(
+        listKey,
+        buildCache(buildPage([buildItem('c2')], 1, 2), buildPage([buildItem('c1')], 2, 2))
+      );
+      const conversationsService = buildConversationsService();
+
+      const inserted = await insertSidebarConversationListRow({
+        queryClient,
+        conversationsService,
+        agentId,
+        conversationId: 'c1',
+        title: 'placeholder',
+      });
+
+      expect(inserted).toBe(false);
+      const cached = queryClient.getQueryData<ConversationListCache>(listKey);
+      expect(cached?.pages[0].results.map((c) => c.id)).not.toContain('c1');
+      expect(cached?.pages[0].pagination.total).toBe(2);
     });
   });
 
   describe('removeSidebarConversationListRow', () => {
-    it('removes the matching row by id', () => {
+    it('removes the matching row by id and decrements total', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      queryClient.setQueryData<ConversationWithoutRounds[]>(listKey, [
-        buildRow('c1'),
-        buildRow('c2'),
-      ]);
+      queryClient.setQueryData<ConversationListCache>(
+        listKey,
+        buildCache(buildPage([buildItem('c1'), buildItem('c2')], 1, 2))
+      );
+
+      removeSidebarConversationListRow({ queryClient, agentId, conversationId: 'c1' });
+
+      const cached = queryClient.getQueryData<ConversationListCache>(listKey);
+      expect(cached?.pages[0].results.map((c) => c.id)).toEqual(['c2']);
+      expect(cached?.pages[0].pagination.total).toBe(1);
+    });
+
+    it('applies to every list variant under the list prefix', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const otherAgentKey = queryKeys.conversations.byAgent('other');
+      queryClient.setQueryData<ConversationListCache>(
+        listKey,
+        buildCache(buildPage([buildItem('c1'), buildItem('c2')], 1, 2))
+      );
+      queryClient.setQueryData<ConversationListCache>(
+        otherAgentKey,
+        buildCache(buildPage([buildItem('c1', 'other')], 1, 1))
+      );
 
       removeSidebarConversationListRow({ queryClient, agentId, conversationId: 'c1' });
 
       expect(
-        queryClient.getQueryData<ConversationWithoutRounds[]>(listKey)?.map((c) => c.id)
+        queryClient.getQueryData<ConversationListCache>(listKey)?.pages[0].results.map((c) => c.id)
       ).toEqual(['c2']);
+      expect(
+        queryClient.getQueryData<ConversationListCache>(otherAgentKey)?.pages[0].results
+      ).toHaveLength(0);
     });
 
     it('is a no-op when the cache is empty', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       removeSidebarConversationListRow({ queryClient, agentId, conversationId: 'c1' });
-      expect(queryClient.getQueryData<ConversationWithoutRounds[]>(listKey)).toBeUndefined();
+      expect(queryClient.getQueryData<ConversationListCache>(listKey)).toBeUndefined();
+    });
+
+    it('only decrements total in the list variant that actually contained the deleted row', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const otherAgentKey = queryKeys.conversations.byAgent('other');
+      queryClient.setQueryData<ConversationListCache>(
+        listKey,
+        buildCache(buildPage([buildItem('c1'), buildItem('c2')], 1, 2))
+      );
+      queryClient.setQueryData<ConversationListCache>(
+        otherAgentKey,
+        buildCache(buildPage([buildItem('c3', 'other')], 1, 1))
+      );
+
+      removeSidebarConversationListRow({ queryClient, agentId, conversationId: 'c1' });
+
+      const mine = queryClient.getQueryData<ConversationListCache>(listKey);
+      expect(mine?.pages[0].results.map((c) => c.id)).toEqual(['c2']);
+      expect(mine?.pages[0].pagination.total).toBe(1);
+
+      const other = queryClient.getQueryData<ConversationListCache>(otherAgentKey);
+      expect(other?.pages[0].results.map((c) => c.id)).toEqual(['c3']);
+      expect(other?.pages[0].pagination.total).toBe(1);
     });
   });
 
   describe('patchConversationList', () => {
     it('updates the title of the matching row, leaves other rows alone', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      queryClient.setQueryData<ConversationWithoutRounds[]>(listKey, [
-        buildRow('A', agentId, 'placeholder'),
-        buildRow('B', agentId, 'unrelated'),
-      ]);
+      queryClient.setQueryData<ConversationListCache>(
+        listKey,
+        buildCache(
+          buildPage([buildItem('A', agentId, 'placeholder'), buildItem('B', agentId, 'unrelated')])
+        )
+      );
 
       patchConversationList({
         queryClient,
@@ -147,32 +262,33 @@ describe('conversation_sidebar_list_cache', () => {
         values: { title: 'Real title from server' },
       });
 
-      const result = queryClient.getQueryData<ConversationWithoutRounds[]>(listKey);
-      expect(result?.find((c) => c.id === 'A')?.title).toBe('Real title from server');
-      expect(result?.find((c) => c.id === 'B')?.title).toBe('unrelated');
+      const cached = queryClient.getQueryData<ConversationListCache>(listKey);
+      expect(cached?.pages[0].results.find((c) => c.id === 'A')?.title).toBe(
+        'Real title from server'
+      );
+      expect(cached?.pages[0].results.find((c) => c.id === 'B')?.title).toBe('unrelated');
     });
 
     it('is a no-op when the conversation is not in the list cache (preserves reference)', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      queryClient.setQueryData<ConversationWithoutRounds[]>(listKey, [buildRow('A')]);
-      const before = queryClient.getQueryData<ConversationWithoutRounds[]>(listKey);
+      queryClient.setQueryData<ConversationListCache>(
+        listKey,
+        buildCache(buildPage([buildItem('A')]))
+      );
+      const before = queryClient.getQueryData<ConversationListCache>(listKey);
 
-      patchConversationList({
-        queryClient,
-        agentId,
-        conversationId: 'C',
-        values: { title: 'whatever' },
-      });
+      patchConversationList({ queryClient, agentId, conversationId: 'C', values: { title: 'x' } });
 
-      expect(queryClient.getQueryData<ConversationWithoutRounds[]>(listKey)).toBe(before);
+      expect(queryClient.getQueryData<ConversationListCache>(listKey)).toBe(before);
     });
 
     it('is a no-op when the props are already up to date (preserves reference)', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      queryClient.setQueryData<ConversationWithoutRounds[]>(listKey, [
-        buildRow('A', agentId, 'already-final'),
-      ]);
-      const before = queryClient.getQueryData<ConversationWithoutRounds[]>(listKey);
+      queryClient.setQueryData<ConversationListCache>(
+        listKey,
+        buildCache(buildPage([buildItem('A', agentId, 'already-final')]))
+      );
+      const before = queryClient.getQueryData<ConversationListCache>(listKey);
 
       patchConversationList({
         queryClient,
@@ -181,7 +297,7 @@ describe('conversation_sidebar_list_cache', () => {
         values: { title: 'already-final' },
       });
 
-      expect(queryClient.getQueryData<ConversationWithoutRounds[]>(listKey)).toBe(before);
+      expect(queryClient.getQueryData<ConversationListCache>(listKey)).toBe(before);
     });
 
     it('is a no-op when the list cache is empty / undefined', () => {
@@ -192,7 +308,7 @@ describe('conversation_sidebar_list_cache', () => {
         conversationId: 'A',
         values: { title: 'whatever' },
       });
-      expect(queryClient.getQueryData<ConversationWithoutRounds[]>(listKey)).toBeUndefined();
+      expect(queryClient.getQueryData<ConversationListCache>(listKey)).toBeUndefined();
     });
   });
 });

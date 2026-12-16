@@ -77,7 +77,12 @@ export interface AddAttachmentsToLastRoundRequest {
 
 export interface ConversationListOptions {
   agentId?: string;
+  page?: number;
+  perPage?: number;
+  sortOrder?: 'asc' | 'desc';
 }
+
+export type { ConversationListResult } from '@kbn/agent-builder-common';
 
 /**
  * A version of ToolCallWithResult where 'results' is a serialized string.

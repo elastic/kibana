@@ -8,6 +8,11 @@
 import type { ConversationWithoutRounds } from '@kbn/agent-builder-common';
 
 export interface ListConversationsResponse {
+  pagination: {
+    total: number;
+    page: number;
+    per_page: number;
+  };
   results: ConversationWithoutRounds[];
 }
 

@@ -80,8 +80,9 @@ export const ConversationSidebarView: React.FC = () => {
   const lastAgentId = useLastAgentId();
   const routeAccessConfig = useRouteAccessConfig();
 
-  const { conversations = [] } = useConversationList({ agentId });
-  const hasConversations = conversations.length > 0;
+  // Enable the Search button when any conversations exist, not only on the loaded pages.
+  const { total } = useConversationList({ agentId });
+  const hasConversations = total > 0;
   const { removeAllErrors, removeError } = useStreamingContext();
 
   const isNewConversationRoute =

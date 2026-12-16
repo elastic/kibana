@@ -37,6 +37,7 @@ export {
   findTodosStep,
   carriedOverTodos,
   type ConversationWithoutRounds,
+  type ConversationListResult,
   type ConversationRoundStepMixin,
   type ToolCallStep,
   type ConversationRoundStep,

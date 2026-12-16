@@ -20,6 +20,7 @@ import { ConversationDisplayStatus, ConversationRoundStatus } from '@kbn/agent-b
 import { appPaths } from '../../../../../utils/app_paths';
 import { useStreamingContext } from '../../../../../context/streaming/streaming_context';
 import { useConversationList } from '../../../../../hooks/use_conversation_list';
+import { useInfiniteScroll } from '../../../../../hooks/use_infinite_scroll';
 import {
   createConversationListItemStyles,
   createActiveConversationListItemStyles,
@@ -68,7 +69,14 @@ export const ConversationList: React.FC<ConversationListProps> = ({
   onItemClick,
 }) => {
   const { euiTheme } = useEuiTheme();
-  const { conversations = [], isLoading } = useConversationList({ agentId });
+  const {
+    conversations = [],
+    isLoading,
+    hasNextPage,
+    fetchNextPage,
+    isFetchingNextPage,
+  } = useConversationList({ agentId });
+  const sentinelRef = useInfiniteScroll({ hasNextPage, isFetchingNextPage, fetchNextPage });
   const { activeStreams, byConversationId } = useStreamingContext();
 
   const sortedConversations = useMemo(
@@ -137,6 +145,19 @@ export const ConversationList: React.FC<ConversationListProps> = ({
           </EuiFlexItem>
         );
       })}
+
+      <EuiFlexItem grow={false}>
+        <div ref={sentinelRef} data-test-subj="agentBuilderSidebarConversationsScrollSentinel" />
+      </EuiFlexItem>
+      {isFetchingNextPage && (
+        <EuiFlexItem grow={false}>
+          <EuiFlexGroup justifyContent="center" gutterSize="none">
+            <EuiFlexItem grow={false}>
+              <EuiLoadingSpinner size="s" />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiFlexItem>
+      )}
     </EuiFlexGroup>
   );
 };
