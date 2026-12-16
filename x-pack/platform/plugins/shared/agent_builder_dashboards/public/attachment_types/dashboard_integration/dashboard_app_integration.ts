@@ -10,11 +10,14 @@ import {
   debounceTime,
   distinctUntilChanged,
   filter,
+  firstValueFrom,
   map,
   merge,
   Observable,
+  ReplaySubject,
   Subject,
   finalize,
+  takeUntil,
   takeWhile,
   tap,
 } from 'rxjs';
@@ -125,7 +128,8 @@ export const registerDashboardAppIntegration = ({
   // the user can't edit open in a new dashboard, which the origin then follows on save. One per
   // conversation started here, so switching back to an earlier conversation still finds its own.
   const unlinkedStagedAttachmentIds = new Set<string>();
-  // an existing conversation gets the dashboard only when asked, until it is sent
+  // an existing conversation gets the dashboard only when asked, until it is sent. Never cleared:
+  // sending gives the conversation a new draft id, so the request stops matching on its own.
   let attachRequest: { conversationId: string; draftAttachmentId: string } | undefined;
   const isAttachRequested = () =>
     attachRequest?.conversationId === conversationId &&
@@ -194,28 +198,23 @@ export const registerDashboardAppIntegration = ({
     return undefined;
   };
 
-  type AttachResolver = (attachmentId: string | undefined) => void;
-  const attachRequests$ = new Subject<AttachResolver>();
-  // requests still queued when the integration ends resolve without a link instead of hanging
-  const pendingAttaches = new Set<AttachResolver>();
-  let isEnded = false;
-  const requestAttach = () =>
-    new Promise<string | undefined>((resolve) => {
-      if (isEnded) {
-        resolve(undefined);
-        return;
-      }
-      pendingAttaches.add(resolve);
-      attachRequests$.next(resolve);
+  const attachRequests$ = new Subject<Subject<string | undefined>>();
+  const ended$ = new ReplaySubject<void>(1);
+  // a request made or still queued when the integration ends resolves without a link
+  const requestAttach = () => {
+    const attached$ = new Subject<string | undefined>();
+    const attached = firstValueFrom(attached$.pipe(takeUntil(ended$)), {
+      defaultValue: undefined,
     });
+    attachRequests$.next(attached$);
+    return attached;
+  };
   const attachJobs$ = attachRequests$.pipe(
-    map((resolve) => async (): Promise<JobOutcome> => {
+    map((attached$) => async (): Promise<JobOutcome> => {
       if (conversationId) {
         attachRequest = { conversationId, draftAttachmentId: draftAttachmentId.current };
       }
-      const attachmentId = await tryStageOpenDashboard();
-      pendingAttaches.delete(resolve);
-      resolve(attachmentId);
+      attached$.next(await tryStageOpenDashboard());
       return undefined;
     })
   );
@@ -322,11 +321,7 @@ export const registerDashboardAppIntegration = ({
       concatMap((job) => job()),
       // the new dashboard replaces this one
       takeWhile((outcome) => outcome !== 'opened-new-dashboard'),
-      finalize(() => {
-        isEnded = true;
-        pendingAttaches.forEach((resolve) => resolve(undefined));
-        pendingAttaches.clear();
-      })
+      finalize(() => ended$.next())
     )
     .subscribe();
 
