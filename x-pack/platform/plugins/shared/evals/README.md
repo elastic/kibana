@@ -225,7 +225,7 @@ All routes are internal (`elastic-api-version: 1`). Read routes require the `rea
   | `/internal/evals/evaluators/_validate`            | Report whether a trace carries the evidence each evaluator declares   |
   | `/internal/evals/traces/_resolve_instrumentation` | Probe which instrumentation profiles a trace matches                  |
 
-  Besides the `correctness` and `groundedness` judges, Kibana ships code evaluators that read metrics from the trace: `latency`, `input_tokens`, `output_tokens`, `tool_calls` and `estimated_cost_usd`. `estimated_cost_usd` shares its query and pricing with the `@kbn/evals` cost evaluator, pricing at Elastic Inference Service list prices from the live catalog, or the bundled snapshot when the catalog can't be read. Rather than report an understated cost, it returns `unavailable` when it can't price every model in the trace, and an `error` on partial results.
+  Besides the `correctness` and `groundedness` judges, Kibana ships code evaluators that read metrics from the trace: `latency`, `input_tokens`, `output_tokens`, `tool_calls` and `estimated_cost_usd`. `estimated_cost_usd` shares its query and pricing with the `@kbn/evals` cost evaluator, pricing at Elastic Inference Service list prices from the live catalog at `cloud.elastic.co`, refreshed daily, or the bundled snapshot when the catalog can't be read. Rather than report an understated cost, it returns `unavailable` when it can't price every model in the trace, and an `error` on partial results.
 
 - **Scores** — bulk ingestion of evaluation score documents
 - **Examples** — per-example score history across experiments

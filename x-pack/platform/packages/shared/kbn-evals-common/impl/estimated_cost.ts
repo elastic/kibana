@@ -25,7 +25,7 @@ const OUTPUT_TOKENS_FIELD = 'attributes.gen_ai.usage.output_tokens';
 const REQUEST_MODEL_FIELD = 'attributes.gen_ai.request.model';
 const RESPONSE_MODEL_FIELD = 'attributes.gen_ai.response.model';
 
-// The query always names these, so ES|QL rejects it when the cluster maps none of them.
+// The query always names these, so ES|QL rejects it when the cluster leaves any one unmapped.
 const USAGE_FIELDS = [
   INPUT_TOKENS_FIELD,
   OUTPUT_TOKENS_FIELD,

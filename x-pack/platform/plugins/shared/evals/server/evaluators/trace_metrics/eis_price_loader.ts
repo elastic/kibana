@@ -11,17 +11,18 @@ import type { Logger } from '@kbn/logging';
 /** How long live catalog prices are reused before they are fetched again. */
 export const CATALOG_PRICES_TTL_MS = 24 * 60 * 60 * 1000;
 /**
- * How long the snapshot fallback is reused before the catalog is tried again, so a deployment
- * that cannot reach it does not wait on the fetch for every evaluation.
+ * How long to wait after a failed fetch before trying the catalog again, so a deployment that
+ * cannot reach it does not wait on the fetch for every evaluation.
  */
-export const SNAPSHOT_FALLBACK_TTL_MS = 60 * 60 * 1000;
+export const FAILED_FETCH_RETRY_MS = 60 * 60 * 1000;
 
 export type EisPriceLoader = (log: Logger) => Promise<EisModelPrices>;
 
 /**
  * Loads the EIS price table the way the `@kbn/evals` cost evaluator does, from the live catalog
  * with the bundled snapshot as fallback, but refreshes it, since a Kibana server outlives a suite
- * run. Concurrent evaluations share one fetch.
+ * run. A failed refresh keeps the last catalog rather than the older snapshot. Concurrent
+ * evaluations share one fetch.
  */
 export const createEisPriceLoader = ({
   fetchPrices = getEisModelPrices,
@@ -41,17 +42,23 @@ export const createEisPriceLoader = ({
     pending ??= fetchPrices({
       onWarning: (message) => log.warn(`EIS price catalog: ${message}`),
     })
-      .then((prices) => {
-        if (prices.source === 'snapshot') {
+      .then((fetched) => {
+        // Any catalog fetched since this process started is newer than the bundled snapshot.
+        const lastCatalog = cached?.prices.source === 'catalog' ? cached.prices : undefined;
+        if (fetched.source === 'snapshot') {
           log.warn(
-            `Could not read the EIS price catalog (${prices.error}); pricing with the ${prices.snapshotDate} snapshot`
+            `Could not read the EIS price catalog (${fetched.error}); pricing with ${
+              lastCatalog
+                ? `the catalog fetched at ${lastCatalog.fetchedAt}`
+                : `the ${fetched.snapshotDate} snapshot`
+            }`
           );
         }
+        const prices = fetched.source === 'snapshot' && lastCatalog ? lastCatalog : fetched;
         cached = {
           prices,
           expiresAt:
-            now() +
-            (prices.source === 'catalog' ? CATALOG_PRICES_TTL_MS : SNAPSHOT_FALLBACK_TTL_MS),
+            now() + (fetched.source === 'catalog' ? CATALOG_PRICES_TTL_MS : FAILED_FETCH_RETRY_MS),
         };
         return prices;
       })
