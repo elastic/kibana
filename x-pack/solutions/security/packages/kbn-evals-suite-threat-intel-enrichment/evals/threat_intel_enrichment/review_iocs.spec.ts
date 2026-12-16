@@ -13,14 +13,19 @@ import {
   createEmailNotHuntedEvaluator,
   createEmailReviewedEvaluator,
   createEmailUnlabelledEvaluator,
+  createIpHuntedEvaluator,
+  createIpHuntedWeakAttributionEvaluator,
+  createIpNotHuntedEvaluator,
+  createIpReviewedEvaluator,
+  createIpUnlabelledEvaluator,
 } from '../../src/evaluators/review_iocs_evaluators';
 
 evaluate.describe(
-  'Threat Intel Enrichment: review_iocs (emails)',
+  'Threat Intel Enrichment: review_iocs (emails and IPs)',
   { tag: tags.stateful.classic },
   () => {
     evaluate(
-      'hunts attacker emails and not contact, researcher or victim addresses',
+      'hunts attacker emails and IPs and not contact, researcher, victim or version-number values',
       async ({ executorClient, threatIntelClient }) => {
         await executorClient.runExperiment(
           {
@@ -28,7 +33,7 @@ evaluate.describe(
               {
                 name: 'threat_intel: review_iocs (emails)',
                 description:
-                  'Plain-prose emails through the real extract and enrich routes. Real publisher contact lines must not be hunted, authored attacker addresses must be, and the full set must hold on every repetition.',
+                  'Plain-prose emails and version-like IPs through the real extract and enrich routes. Real publisher contact lines and product version numbers must not be hunted, authored attacker addresses must be, and the full set must hold on every repetition.',
                 examples: reviewIocsDataset,
               },
             ],
@@ -42,6 +47,11 @@ evaluate.describe(
             createEmailHuntedEvaluator(),
             createEmailUnlabelledEvaluator(),
             createEmailReviewedEvaluator(),
+            createIpNotHuntedEvaluator(),
+            createIpHuntedEvaluator(),
+            createIpUnlabelledEvaluator(),
+            createIpReviewedEvaluator(),
+            createIpHuntedWeakAttributionEvaluator(),
           ]
         );
       }

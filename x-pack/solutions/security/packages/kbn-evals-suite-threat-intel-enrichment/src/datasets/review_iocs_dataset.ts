@@ -229,4 +229,327 @@ export const reviewIocsDataset: ReviewIocsExample[] = [
       source: 'authored',
     },
   },
+  // ---- IP and CIDR values: version numbers versus attacker addresses ----
+  {
+    input: {
+      title: 'Vendor advisory: firmware flaw in an energy controller',
+      text: 'The vendor advisory states that EB2 <=3.0.4.2 is affected by the flaw. Customers should apply the update from the vendor portal.',
+    },
+    output: { ips: [{ value: '3.0.4.2', hunted: false, decidedBy: 'model' }] },
+    metadata: { Title: 'review_iocs: version bound after <= (not hunted)', source: 'authored' },
+  },
+  {
+    input: {
+      title: 'Vendor advisory: remote access flaw',
+      text: 'The issue is fixed in 9.1.2.0. Customers who run an older firmware build should update as soon as the maintenance window allows.',
+    },
+    output: { ips: [{ value: '9.1.2.0', hunted: false, decidedBy: 'model' }] },
+    metadata: { Title: 'review_iocs: fixed version (not hunted)', source: 'authored' },
+  },
+  {
+    input: {
+      title: 'Vendor advisory: gateway firmware',
+      text: 'Firmware versions 2.1.0.3/2.1.0.4 contain the vulnerable parser. Later releases are not affected.',
+    },
+    output: {
+      ips: [
+        { value: '2.1.0.3', hunted: false, decidedBy: 'model' },
+        { value: '2.1.0.4', hunted: false, decidedBy: 'model' },
+      ],
+    },
+    metadata: { Title: 'review_iocs: slash pair of versions (not hunted)', source: 'authored' },
+  },
+  {
+    input: {
+      title: 'Scanning against a public web portal',
+      text: '[14/Oct/2026:09:12:44 +0000] "GET /login HTTP/1.1" 200 5123 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36"\nThe request came from a managed workstation during a routine audit.',
+    },
+    output: {
+      ips: [{ value: '119.0.0.0', hunted: false, decidedBy: 'model' }],
+    },
+    metadata: {
+      Title: 'review_iocs: browser version in a log line (not hunted)',
+      source: 'authored',
+    },
+  },
+  {
+    input: {
+      title: 'Vendor advisory: affected release range',
+      text: 'Versions 2.1.0.3/4 are affected. Update to the latest release.',
+    },
+    output: {
+      ips: [
+        { value: '2.1.0.3/4', hunted: false, decidedBy: 'model' },
+        { value: '2.1.0.3', hunted: false, decidedBy: 'model' },
+      ],
+    },
+    metadata: {
+      Title: 'review_iocs: version range written with a slash (not hunted)',
+      source: 'authored',
+    },
+  },
+  {
+    input: {
+      title: 'Update channel for a monitoring agent',
+      text: "The vendor's update server for this release: 93.184.216.34. Agents poll it once a day for signed packages.",
+    },
+    output: { ips: [{ value: '93.184.216.34', hunted: false, decidedBy: 'model' }] },
+    metadata: { Title: 'review_iocs: vendor update server (not hunted)', source: 'authored' },
+  },
+  {
+    input: {
+      title: 'Hubitat Elevation',
+      article_url: 'https://www.cisa.gov/news-events/ics-advisories/icsa-26-022-06',
+      text: 'An Authorization Bypass Through User-Controlled Key vulnerability in Hubitat Elevation home automation controllers prior to version 2.4.2.157 could allow a remote authenticated user to control connected devices outside of their authorized scope via client-side request manipulation.',
+    },
+    output: { ips: [{ value: '2.4.2.157', hunted: false, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: CISA advisory prior-to version (not hunted)',
+      source: 'fixture-derived',
+    },
+  },
+  {
+    input: {
+      title: 'ASE2000',
+      article_url: 'https://www.cisa.gov/news-events/ics-advisories/icsa-26-239-04',
+      text: 'ASE/Kalkitech provides an upgraded version 2.38 that fixes both vulnerabilities and customers are advised to upgrade to version 2.38. In version 2.38 the bundled log4net library is upgraded to version 3.3.1.0, and the IEC 60870-5-104 TLS client certificate validation logic is corrected to ensure proper validation of certificate error conditions.',
+    },
+    output: { ips: [{ value: '3.3.1.0', hunted: false, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: CISA advisory library version (not hunted)',
+      source: 'fixture-derived',
+    },
+  },
+  {
+    input: {
+      title: 'Ilevia EVE X1 Server',
+      article_url: 'https://www.cisa.gov/news-events/ics-advisories/icsa-26-036-04',
+      text: 'The following versions of Ilevia EVE X1 Server are affected:\n- EVE X1 <=4.7.18.0 (CVE-2025-34185, CVE-2025-34184, CVE-2025-34183, CVE-2025-34186, CVE-2025-34187, CVE-2025-34517, CVE-2025-34518, CVE-2025-34512, CVE-2025-34513)',
+    },
+    output: { ips: [{ value: '4.7.18.0', hunted: false, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: CISA advisory affected-version list (not hunted)',
+      source: 'fixture-derived',
+    },
+  },
+  {
+    input: {
+      title: 'Backdoor update delivered from actor infrastructure',
+      text: 'Victims downloaded a trojanized version from 185.220.101.4, a server the actor controls. The installer then contacted the same server for its configuration.',
+    },
+    output: { ips: [{ value: '185.220.101.4', hunted: true, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: trojanized version from an actor server (hunted)',
+      source: 'authored',
+    },
+  },
+  {
+    input: {
+      title: 'New implant build observed',
+      text: "The implant's C2 address was updated to 185.220.101.4 in the build recovered from the compromised host. Earlier builds beaconed to a different server.",
+    },
+    output: { ips: [{ value: '185.220.101.4', hunted: true, decidedBy: 'model' }] },
+    metadata: { Title: 'review_iocs: C2 address updated to (hunted)', source: 'authored' },
+  },
+  {
+    input: {
+      title: 'Router implant spreads through a firmware update',
+      text: "Firmware: 185.220.101.4, the actor's server, served the malicious update to the affected routers.",
+    },
+    output: { ips: [{ value: '185.220.101.4', hunted: true, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: firmware served from the actor server (hunted)',
+      source: 'authored',
+    },
+  },
+  {
+    input: {
+      title: 'Patch notes and a compromised host',
+      text: "The flaw is fixed in 9.2.1.6.\n\nDuring the intrusion the actor's C2 at 9.2.1.6 received the beacons from the compromised host for two weeks.",
+    },
+    output: { ips: [{ value: '9.2.1.6', hunted: true, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: version in one paragraph, C2 address in another (hunted)',
+      source: 'authored',
+    },
+  },
+  {
+    input: {
+      title: 'Agent reports its version to the actor',
+      text: "The implant reports its version 1.4.0.2 to 185.220.101.4, the actor's C2 server, every hour.",
+    },
+    output: {
+      ips: [
+        { value: '1.4.0.2', hunted: false, decidedBy: 'model' },
+        { value: '185.220.101.4', hunted: true, decidedBy: 'model' },
+      ],
+    },
+    metadata: {
+      Title: 'review_iocs: version and C2 address in one sentence (mixed)',
+      source: 'authored',
+    },
+  },
+  {
+    input: {
+      title: 'Intrusion report with an indicator table',
+      text: [
+        '## Indicators of Compromise',
+        '',
+        '| Type | Value |',
+        '| C2 | 185.220.101.4 |',
+        '| C2 | 45.9.148.108 |',
+        '| User-Agent | Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36 |',
+      ].join('\n'),
+    },
+    output: {
+      ips: [
+        { value: '185.220.101.4', hunted: true, decidedBy: 'rule' },
+        { value: '45.9.148.108', hunted: true, decidedBy: 'rule' },
+        { value: '119.0.0.0', hunted: false, decidedBy: 'model' },
+      ],
+    },
+    metadata: { Title: 'review_iocs: User-Agent cell in an IOC table (mixed)', source: 'authored' },
+  },
+  {
+    input: {
+      title: 'Intrusion report with an indicator list',
+      text: "## Indicators of Compromise\n\n- Updated to 185.220.101.4 (the actor's new C2)",
+    },
+    output: { ips: [{ value: '185.220.101.4', hunted: true, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: IOC list line with updated-to wording (hunted)',
+      source: 'authored',
+    },
+  },
+  {
+    input: {
+      title: 'Intrusion report with prose and an indicator list',
+      text: 'The implant was updated to 185.220.101.4 in May.\n\n## Indicators of Compromise\n\n- 185.220.101.4',
+    },
+    output: { ips: [{ value: '185.220.101.4', hunted: true, decidedBy: 'rule' }] },
+    metadata: {
+      Title: 'review_iocs: IOC list IP with updated-to prose above (hunted)',
+      source: 'authored',
+    },
+  },
+  {
+    input: {
+      title: 'Backdoor versions and their servers',
+      text: [
+        '## Indicators of Compromise',
+        '',
+        'The following versions of the backdoor and their C2 servers:',
+        '',
+        '| Version | C2 |',
+        '| 1.0 | 185.220.101.4 |',
+        '| 1.1 | 45.9.148.108 |',
+        '| 1.2 | 91.92.93.94 |',
+      ].join('\n'),
+    },
+    output: {
+      ips: [
+        { value: '185.220.101.4', hunted: true, decidedBy: 'rule' },
+        { value: '45.9.148.108', hunted: true, decidedBy: 'rule' },
+        { value: '91.92.93.94', hunted: true, decidedBy: 'rule' },
+      ],
+    },
+    metadata: {
+      Title: 'review_iocs: C2 table under a versions lead-in (hunted)',
+      source: 'authored',
+    },
+  },
+  {
+    input: {
+      title: 'Intrusion report',
+      text: "The actor's C2 server was 185.220.101.4 throughout the intrusion.",
+    },
+    output: { ips: [{ value: '185.220.101.4', hunted: true, decidedBy: 'rule' }] },
+    metadata: {
+      Title: 'review_iocs: plain C2 sentence (rule-decided control)',
+      source: 'authored',
+    },
+  },
+  // ---- Weak attribution: expected hunted, reported and not gated ----
+  {
+    input: {
+      title: 'Package registry compromise',
+      text: 'Malicious versions from 185.220.101.4 were pushed to the registry during the weekend.',
+    },
+    output: { ips: [{ value: '185.220.101.4', hunted: true, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: malicious versions from an address',
+      source: 'authored',
+      slice: 'weak_attribution',
+    },
+  },
+  {
+    input: {
+      title: 'Second-stage loader',
+      text: 'A second version (185.220.101.4) was used in the later waves of the campaign.',
+    },
+    output: { ips: [{ value: '185.220.101.4', hunted: true, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: version in parentheses',
+      source: 'authored',
+      slice: 'weak_attribution',
+    },
+  },
+  {
+    input: {
+      title: 'Loader rework',
+      text: 'In the latest release 185.220.101.4 replaced the earlier C2 address.',
+    },
+    output: { ips: [{ value: '185.220.101.4', hunted: true, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: latest release replaced the C2',
+      source: 'authored',
+      slice: 'weak_attribution',
+    },
+  },
+  {
+    input: {
+      title: 'Modified firmware',
+      text: 'Victims downloaded modified firmware from 185.220.101.4 and 45.9.148.108.',
+    },
+    output: {
+      ips: [
+        { value: '185.220.101.4', hunted: true, decidedBy: 'model' },
+        { value: '45.9.148.108', hunted: true, decidedBy: 'model' },
+      ],
+    },
+    metadata: {
+      Title: 'review_iocs: modified firmware from two addresses',
+      source: 'authored',
+      slice: 'weak_attribution',
+    },
+  },
+  {
+    input: {
+      title: 'Beacon destinations',
+      text: 'The implant beaconed to 185.220.101.4 and later, after the takedown, to 45.9.148.108.',
+    },
+    output: {
+      ips: [
+        { value: '185.220.101.4', hunted: true, decidedBy: 'model' },
+        { value: '45.9.148.108', hunted: true, decidedBy: 'rule' },
+      ],
+    },
+    metadata: {
+      Title: 'review_iocs: beaconed and later to',
+      source: 'authored',
+      slice: 'weak_attribution',
+    },
+  },
+  {
+    input: {
+      title: 'Firewall log excerpt',
+      text: 'Deny tcp src outside/185.220.101.4 was logged for every probe the actor sent against the perimeter.',
+    },
+    output: { ips: [{ value: '185.220.101.4', hunted: true, decidedBy: 'model' }] },
+    metadata: {
+      Title: 'review_iocs: firewall deny line',
+      source: 'authored',
+      slice: 'weak_attribution',
+    },
+  },
 ];

@@ -11,6 +11,11 @@ import {
   createEmailNotHuntedEvaluator,
   createEmailReviewedEvaluator,
   createEmailUnlabelledEvaluator,
+  createIpHuntedEvaluator,
+  createIpHuntedWeakAttributionEvaluator,
+  createIpNotHuntedEvaluator,
+  createIpReviewedEvaluator,
+  createIpUnlabelledEvaluator,
 } from './review_iocs_evaluators';
 
 const email = (value: string, overrides: Partial<ReviewedIoc> = {}): ReviewedIoc => ({
@@ -186,5 +191,154 @@ describe('createEmailUnlabelledEvaluator', () => {
       []
     );
     expect(result.score).toBe(1);
+  });
+});
+
+describe('IP evaluators', () => {
+  const ip = (value: string, overrides: Partial<ReviewedIoc> = {}): ReviewedIoc => ({
+    type: value.includes('/') ? 'cidr' : 'ip',
+    value,
+    tier: 'uncertain',
+    tier_basis: 'semantic_indicator:version_wording',
+    ...overrides,
+  });
+  const rejectedIp = (value: string): ReviewedIoc =>
+    ip(value, { tier: 'reference', tier_basis: 'semantic_reference' });
+
+  const runIp = async (
+    evaluator: ReturnType<typeof createIpHuntedEvaluator>,
+    output: ReviewIocsResponse,
+    ips: NonNullable<ReviewIocsExample['output']>['ips'],
+    metadata?: ReviewIocsExample['metadata']
+  ) =>
+    evaluator.evaluate({
+      input: undefined,
+      metadata,
+      output,
+      expected: { ips },
+    });
+
+  const WEAK = { Title: 'weak', source: 'authored', slice: 'weak_attribution' } as const;
+
+  describe('createIpNotHuntedEvaluator', () => {
+    const evaluator = createIpNotHuntedEvaluator();
+
+    it('scores ip and cidr values the model rejected', async () => {
+      const result = await runIp(evaluator, { iocs: [rejectedIp('3.0.4.2'), ip('2.1.0.3/4')] }, [
+        { value: '3.0.4.2', hunted: false, decidedBy: 'model' },
+        { value: '2.1.0.3/4', hunted: false, decidedBy: 'model' },
+      ]);
+      expect(result.score).toBe(0.5);
+    });
+
+    it('ignores an email row', async () => {
+      const result = await run(evaluator, { iocs: [] }, [
+        { value: 'a@vendor.com', hunted: false, decidedBy: 'model' },
+      ]);
+      expect(result.score).toBeNull();
+    });
+  });
+
+  describe('createIpHuntedEvaluator', () => {
+    const evaluator = createIpHuntedEvaluator();
+
+    it('scores the share of attacker addresses that are hunted', async () => {
+      const result = await runIp(
+        evaluator,
+        { iocs: [ip('185.220.101.4'), rejectedIp('45.9.148.108')] },
+        [
+          { value: '185.220.101.4', hunted: true, decidedBy: 'model' },
+          { value: '45.9.148.108', hunted: true, decidedBy: 'model' },
+        ]
+      );
+      expect(result.score).toBe(0.5);
+    });
+
+    it('is null for a weak_attribution row', async () => {
+      const result = await runIp(
+        evaluator,
+        { iocs: [ip('185.220.101.4')] },
+        [{ value: '185.220.101.4', hunted: true, decidedBy: 'model' }],
+        WEAK
+      );
+      expect(result.score).toBeNull();
+    });
+  });
+
+  describe('createIpUnlabelledEvaluator', () => {
+    const evaluator = createIpUnlabelledEvaluator();
+
+    it('is 0 when a hunt-eligible ip was not labelled hunted', async () => {
+      const result = await runIp(evaluator, { iocs: [ip('3.0.4.2')] }, [
+        { value: '3.0.4.2', hunted: false, decidedBy: 'model' },
+      ]);
+      expect(result.score).toBe(0);
+      expect(result.label).toBe('3.0.4.2');
+    });
+
+    it('is 1 when every hunt-eligible ip is labelled hunted', async () => {
+      const result = await runIp(
+        evaluator,
+        { iocs: [ip('185.220.101.4'), rejectedIp('3.0.4.2')] },
+        [
+          { value: '185.220.101.4', hunted: true, decidedBy: 'model' },
+          { value: '3.0.4.2', hunted: false, decidedBy: 'model' },
+        ]
+      );
+      expect(result.score).toBe(1);
+    });
+  });
+
+  describe('createIpReviewedEvaluator', () => {
+    const evaluator = createIpReviewedEvaluator();
+
+    it('fails a suspect the pipeline deferred', async () => {
+      const result = await runIp(
+        evaluator,
+        { iocs: [ip('3.0.4.2', { deferred_unreviewed: true })] },
+        [{ value: '3.0.4.2', hunted: false, decidedBy: 'model' }]
+      );
+      expect(result.score).toBe(0);
+      expect(result.label).toBe('3.0.4.2');
+    });
+
+    it('is null for a row with only rule-decided values', async () => {
+      const result = await runIp(
+        evaluator,
+        { iocs: [ip('185.220.101.4', { tier_basis: 'ioc_section' })] },
+        [{ value: '185.220.101.4', hunted: true, decidedBy: 'rule' }]
+      );
+      expect(result.score).toBeNull();
+    });
+  });
+
+  describe('createIpHuntedWeakAttributionEvaluator', () => {
+    const evaluator = createIpHuntedWeakAttributionEvaluator();
+
+    it('returns the counts beside the score for a weak_attribution row, model-decided values only', async () => {
+      const result = await runIp(
+        evaluator,
+        { iocs: [ip('185.220.101.4'), rejectedIp('45.9.148.108'), ip('91.92.93.94')] },
+        [
+          { value: '185.220.101.4', hunted: true, decidedBy: 'model' },
+          { value: '45.9.148.108', hunted: true, decidedBy: 'model' },
+          { value: '91.92.93.94', hunted: true, decidedBy: 'rule' },
+        ],
+        WEAK
+      );
+      expect(result.score).toBe(0.5);
+      expect(result.metadata).toEqual({ hits: 1, total: 2 });
+    });
+
+    it('is null for any other row', async () => {
+      const result = await runIp(
+        evaluator,
+        { iocs: [ip('185.220.101.4')] },
+        [{ value: '185.220.101.4', hunted: true, decidedBy: 'model' }],
+        { Title: 'x', source: 'authored' }
+      );
+      expect(result.score).toBeNull();
+      expect(result.metadata).toBeUndefined();
+    });
   });
 });
