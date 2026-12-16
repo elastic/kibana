@@ -15,12 +15,14 @@ const renderTiles = ({
   severityCounts = { critical: 2, high: 1, medium: 0, low: 0 },
   presentSeverities = new Set(['critical', 'high'] as const),
   scrollableSeverities = new Set(['critical', 'high'] as const),
+  newCounts,
   onSeverityClick = jest.fn(),
 }: {
   isLoading: boolean;
   severityCounts?: { critical: number; high: number; medium: number; low: number };
   presentSeverities?: ReadonlySet<'critical' | 'high' | 'medium' | 'low'>;
   scrollableSeverities?: ReadonlySet<'critical' | 'high' | 'medium' | 'low'>;
+  newCounts?: { critical: number; high: number; medium: number; low: number };
   onSeverityClick?: jest.Mock;
 }) =>
   render(
@@ -29,6 +31,7 @@ const renderTiles = ({
         severityCounts={severityCounts}
         presentSeverities={presentSeverities}
         scrollableSeverities={scrollableSeverities}
+        newCounts={newCounts}
         isLoading={isLoading}
         onSeverityClick={onSeverityClick}
       />
@@ -87,5 +90,35 @@ describe('InvestigationSeverityTiles', () => {
 
     fireEvent.click(screen.getByTestId('nightshiftSeverityTile-medium'));
     expect(onSeverityClick).not.toHaveBeenCalled();
+  });
+
+  it('marks a tile holding new investigation results with a dot, but not a zero or loading one', () => {
+    const newCounts = { critical: 0, high: 2, medium: 1, low: 0 };
+    const { rerender } = renderTiles({
+      isLoading: false,
+      severityCounts: { critical: 2, high: 3, medium: 0, low: 0 },
+      newCounts,
+    });
+
+    expect(screen.getByTestId('nightshiftSeverityTileNew-high')).toHaveTextContent(
+      '2 new investigation results'
+    );
+    expect(screen.queryByTestId('nightshiftSeverityTileNew-critical')).toBeNull();
+    // A zero count stays muted, even when a stale new count says otherwise.
+    expect(screen.queryByTestId('nightshiftSeverityTileNew-medium')).toBeNull();
+
+    rerender(
+      <I18nProvider>
+        <InvestigationSeverityTiles
+          severityCounts={{ critical: 2, high: 3, medium: 0, low: 0 }}
+          presentSeverities={new Set(['critical', 'high'])}
+          scrollableSeverities={new Set(['critical', 'high'])}
+          newCounts={newCounts}
+          isLoading
+          onSeverityClick={jest.fn()}
+        />
+      </I18nProvider>
+    );
+    expect(screen.queryByTestId('nightshiftSeverityTileNew-high')).toBeNull();
   });
 });

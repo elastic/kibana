@@ -76,6 +76,7 @@
     "@kbn/dev-cli-runner",
     "@kbn/dev-cli-errors",
     "@kbn/tooling-log",
+    "@kbn/mcp-client",
   ],
   "exclude": [
     "target/**/*",
