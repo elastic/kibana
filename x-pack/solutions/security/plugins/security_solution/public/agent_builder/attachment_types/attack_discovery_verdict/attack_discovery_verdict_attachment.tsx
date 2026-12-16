@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiSpacer, EuiTitle, useEuiTheme } from '@elastic/eui';
+import { EuiAccordion, EuiSpacer, EuiTitle, useEuiTheme, useGeneratedHtmlId } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -65,7 +65,7 @@ const DEFAULT_LABEL = i18n.translate(
 const SUBTITLE = i18n.translate(
   'xpack.securitySolution.agentBuilder.attackDiscoveryVerdictAttachment.subtitle',
   {
-    defaultMessage: 'False positive / true positive analysis',
+    defaultMessage: 'Attack verdict',
   }
 );
 
@@ -148,6 +148,7 @@ export const AttackDiscoveryVerdictInlineContent = ({
   attachment,
 }: AttachmentRenderProps<AttackDiscoveryVerdictAttachment>) => {
   const { euiTheme } = useEuiTheme();
+  const rationaleAccordionId = useGeneratedHtmlId({ prefix: 'attackDiscoveryVerdictRationale' });
   // Markdown headings default to a size far larger than the body text; keep them at the body size.
   const markdownCss = css`
     && h1,
@@ -189,19 +190,29 @@ export const AttackDiscoveryVerdictInlineContent = ({
       {rationaleMarkdown != null && (
         <>
           <EuiSpacer size="s" />
-          <EuiTitle size="xs">
-            <h2>{RATIONALE_TITLE}</h2>
-          </EuiTitle>
-          <EuiSpacer size="s" />
-          <div css={markdownCss} data-test-subj={ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_TEST_ID}>
-            <AttackDiscoveryMarkdownFormatter
-              disableActions={true}
-              markdown={rationaleMarkdown}
-              scopeId={ATTACK_DISCOVERY_VERDICT_INLINE_SCOPE_ID}
-              textSize="s"
-              wrapFieldValues={true}
-            />
-          </div>
+          {/* Collapsed: the summary is the reason, and the rationale is the detail behind it. */}
+          <EuiAccordion
+            id={rationaleAccordionId}
+            buttonContent={
+              <EuiTitle size="xs">
+                <h2>{RATIONALE_TITLE}</h2>
+              </EuiTitle>
+            }
+            paddingSize="s"
+          >
+            <div
+              css={markdownCss}
+              data-test-subj={ATTACK_DISCOVERY_VERDICT_INLINE_RATIONALE_TEST_ID}
+            >
+              <AttackDiscoveryMarkdownFormatter
+                disableActions={true}
+                markdown={rationaleMarkdown}
+                scopeId={ATTACK_DISCOVERY_VERDICT_INLINE_SCOPE_ID}
+                textSize="s"
+                wrapFieldValues={true}
+              />
+            </div>
+          </EuiAccordion>
         </>
       )}
     </div>

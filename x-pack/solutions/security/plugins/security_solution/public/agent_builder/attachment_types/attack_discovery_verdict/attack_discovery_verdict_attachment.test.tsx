@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type {
   AttachmentServiceStartContract,
   AttachmentUIDefinition,
@@ -137,7 +137,7 @@ describe('createAttackDiscoveryVerdictAttachmentDefinition', () => {
 
   it('names the analysis in the header subtitle', () => {
     expect(definition.getHeader?.({ attachment: makeAttachment({}) }).subtitle).toBe(
-      'False positive / true positive analysis'
+      'Attack verdict'
     );
   });
 
@@ -199,7 +199,7 @@ describe('AttackDiscoveryVerdictInlineContent', () => {
 
       expect(title).toHaveTextContent('Analysis verdict');
       expect(title).toHaveTextContent('True positive');
-      expect(title).toHaveTextContent('False positive / true positive analysis');
+      expect(title).toHaveTextContent('Attack verdict');
       expect(title.compareDocumentPosition(summary)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     });
 
@@ -210,6 +210,28 @@ describe('AttackDiscoveryVerdictInlineContent', () => {
 
     it('renders the rationale markdown when the analysis produced one', () => {
       expect(mockFormatter.mock.calls[1][0].markdown).toBe(defaultData.rationale_markdown);
+    });
+
+    it('collapses the rationale by default', () => {
+      expect(screen.getByRole('button', { name: 'Rationale' })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+    });
+
+    it('expands the rationale when the analyst opens it', () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Rationale' }));
+
+      expect(screen.getByRole('button', { name: 'Rationale' })).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+    });
+
+    it('keeps the summary outside the collapsed rationale', () => {
+      const summary = screen.getByTestId(ATTACK_DISCOVERY_VERDICT_INLINE_SUMMARY_TEST_ID);
+
+      expect(summary.closest('.euiAccordion')).toBeNull();
     });
 
     it('renders the summary before the rationale', () => {

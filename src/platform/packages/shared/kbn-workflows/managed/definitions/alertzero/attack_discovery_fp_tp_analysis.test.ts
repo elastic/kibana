@@ -624,6 +624,40 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       );
     });
 
+    describe('the writing instructions', () => {
+      const message = (): string => String(analyze?.with?.message).replace(/\s+/g, ' ');
+
+      it('limits the summary to three sentences with no heading', () => {
+        expect(message()).toContain('at most three sentences, no heading');
+      });
+
+      it('has the summary say which findings backed the attack, which found nothing, and why', () => {
+        expect(message()).toContain(
+          'which findings backed the attack, which were skipped or found nothing, and why that adds up to the verdict'
+        );
+      });
+
+      it('asks an inconclusive summary for one line on what would settle it', () => {
+        expect(message()).toContain('what would settle it');
+        expect(message()).toContain('A forensic run on HOST-1 would settle it.');
+      });
+
+      it('puts the findings that decided the verdict first in the rationale', () => {
+        expect(message()).toContain('the findings that decided the verdict first');
+      });
+
+      it('keeps check names, result words, and full ids out of the text analysts read', () => {
+        expect(message()).toContain(
+          'Use plain words in summary_markdown and rationale_markdown. Do not use check names'
+        );
+        expect(message()).toContain('full ids');
+      });
+
+      it('no longer asks the summary to quote the id it rests on', () => {
+        expect(message()).not.toContain('the id it rests on');
+      });
+    });
+
     it('tells the agent a truncated entity or event list cannot clear the attack', () => {
       expect(String(analyze?.with?.message)).toContain(
         'A truncated entity or raw-event list is missing evidence and cannot clear an attack.'
@@ -1290,7 +1324,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
 
       it('says why in the summary', () => {
         expect(renderIncomplete('summary_markdown', 'false_positive', true)).toBe(
-          'Some endpoint events could not be read from every cluster, so this cannot be cleared as a false positive.'
+          'Some endpoint events from other clusters could not be read, so this cannot be cleared as a false positive.'
         );
       });
 
@@ -1334,13 +1368,15 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
               },
             }
           )
-        ).toBe('Evidence was truncated, so this cannot be cleared as a false positive.');
+        ).toBe(
+          'Only part of the related host and event data could be reviewed, so this cannot be cleared as a false positive.'
+        );
       });
     });
 
     it('replaces the summary when truncation blocks a clear', () => {
       expect(render('summary_markdown', 51, 10, 'false_positive', 'Cleared.')).toBe(
-        'Evidence was truncated, so this cannot be cleared as a false positive.'
+        'Only part of the related host and event data could be reviewed, so this cannot be cleared as a false positive.'
       );
     });
 
@@ -1366,7 +1402,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
 
       it('replaces the summary when the incomplete lookup blocks a clear', () => {
         expect(renderWithKeys('summary_markdown', 'false_positive', true)).toBe(
-          'Evidence was truncated, so this cannot be cleared as a false positive.'
+          'Only part of the related host and event data could be reviewed, so this cannot be cleared as a false positive.'
         );
       });
 
@@ -1599,7 +1635,9 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
             },
           }
         )
-      ).toBe('A cited world-check id is not in the evidence, so this cannot be classified.');
+      ).toBe(
+        'The analysis pointed to evidence that was not among the data reviewed, so it cannot be classified.'
+      );
     });
 
     it('returns the model summary when every cited id was returned', () => {
