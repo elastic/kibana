@@ -10,6 +10,7 @@ import {
   assertEsqlGroundedInReport,
   clausesOf,
   esqlHuntsExtractedIoc,
+  rewrittenColumns,
 } from './report_grounding';
 import { UNGROUNDED_QUERY_FIXTURES } from './ungrounded_query_fixtures';
 
@@ -1075,5 +1076,38 @@ describe('clausesOf', () => {
 
   it('returns an empty list when the query does not parse', () => {
     expect(clausesOf('FROM logs-* | WHERE !!!')).toEqual([]);
+  });
+});
+
+describe('rewrittenColumns', () => {
+  it.each([
+    ['an EVAL assignment', 'FROM logs-* | EVAL host.name = "web-host" | LIMIT 5', ['host.name']],
+    ['a RENAME target', 'FROM logs-* | RENAME agent.name AS host.name | LIMIT 5', ['host.name']],
+    [
+      'a STATS aggregation',
+      'FROM logs-* | STATS host.name = MAX(host.name) BY user.name',
+      ['host.name'],
+    ],
+    [
+      'a STATS grouping alias',
+      'FROM logs-* | STATS c = COUNT(*) BY user.name = TO_LOWER(user.name)',
+      ['c', 'user.name'],
+    ],
+  ])('lists the columns written by %s', (_name, query, expected) => {
+    expect([...(rewrittenColumns(query) ?? [])].sort()).toEqual(expected);
+  });
+
+  it('lists nothing for a query that only reads and filters', () => {
+    const query =
+      'FROM logs-* METADATA _id, _index | WHERE host.name == "web-host" | KEEP host.name, _id | LIMIT 5';
+    expect([...(rewrittenColumns(query) ?? [])]).toEqual([]);
+  });
+
+  it.each([
+    'FROM logs-* | GROK message "%{IP:host.name}" | LIMIT 5',
+    'FROM logs-* | DISSECT message "%{host.name}" | LIMIT 5',
+    'this is not esql',
+  ])('says every column may be rewritten when it cannot tell: %s', (query) => {
+    expect(rewrittenColumns(query)).toBeUndefined();
   });
 });

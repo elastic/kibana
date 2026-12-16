@@ -45,6 +45,7 @@ import {
   assertEsqlGroundedInReport,
   esqlHuntsExtractedIoc,
   isEvidenceQuoteGrounded,
+  rewrittenColumns,
 } from './report_grounding';
 import { invokeHuntStructured } from '../common/invoke_hunt_structured';
 import {
@@ -340,25 +341,41 @@ const viewRows = (response: EsqlRows, matchesRequired: (index: string) => boolea
   };
 };
 
-const loweredCell = (row: unknown[], column: number): string | undefined =>
-  column >= 0 ? cellAsString(row[column])?.trim().toLowerCase() || undefined : undefined;
+/** Every value of a cell, lowercased, so a multi-valued field is read whole. */
+const loweredValues = (row: unknown[], column: number): string[] => {
+  if (column < 0) return [];
+  const cell = row[column];
+  return (Array.isArray(cell) ? cell : [cell]).flatMap((value) => {
+    const text = cellAsString(value)?.trim().toLowerCase();
+    return text ? [text] : [];
+  });
+};
+
+/** Which of the returned columns still hold the document's own value, not one the query wrote. */
+interface TrustedColumns {
+  host: boolean;
+  user: boolean;
+}
 
 /**
  * Whether a returned row is on a host where IOC Hunt matched an indicator, or names no host and
  * is by a user it matched one on. A user name does not tie a row on another host: `root` is the
- * same name on every machine. A row whose host the query did not return is not tied here.
+ * same name on every machine. A row whose host the query did not return is not tied here, nor is
+ * one whose column the query wrote itself (`EVAL host.name = ...`), which says nothing about the
+ * document it came from. Any one value of a multi-valued field is enough.
  */
 const isOnIndicatorAsset = (
   row: unknown[],
   { hostCol, userCol }: RowView,
   hosts: ReadonlySet<string>,
-  users: ReadonlySet<string>
+  users: ReadonlySet<string>,
+  trusted: TrustedColumns
 ): boolean => {
-  if (hostCol < 0) return false;
-  const host = loweredCell(row, hostCol);
-  if (host) return hosts.has(host);
-  const user = loweredCell(row, userCol);
-  return user !== undefined && users.has(user);
+  if (hostCol < 0 || !trusted.host) return false;
+  const rowHosts = loweredValues(row, hostCol);
+  if (rowHosts.length > 0) return rowHosts.some((host) => hosts.has(host));
+  if (!trusted.user) return false;
+  return loweredValues(row, userCol).some((user) => users.has(user));
 };
 
 const nameTerm = (field: string, value: string): QueryDslQueryContainer => ({
@@ -548,28 +565,50 @@ const executeValidatedEsql = async ({
     if (!reportLink.queryHuntsIoc) {
       const iocHuntHosts = loweredNames(reportLink.iocHuntHosts);
       const iocHuntUsers = loweredNames(reportLink.iocHuntUsers);
+      // A column the query wrote itself (`EVAL host.name = ...`) is not the document's, and a
+      // query this cannot read may have written any of them.
+      const rewritten = rewrittenColumns(prepared);
+      const trusted: TrustedColumns = {
+        host: rewritten !== undefined && !rewritten.has('host.name'),
+        user: rewritten !== undefined && !rewritten.has('user.name'),
+      };
       linked = {
         view: asWritten,
         rows: asWritten.requiredRows.filter((row) =>
-          isOnIndicatorAsset(row, asWritten, iocHuntHosts, iocHuntUsers)
+          isOnIndicatorAsset(row, asWritten, iocHuntHosts, iocHuntUsers, trusted)
         ),
       };
       // The returned rows settle it only when they are all the matches and each shows its host
-      // and user. A query at its row cap may hold a match on an indicator host past the cap, and
-      // one that returns no host column says nothing about where its rows are, so the query runs
-      // again held to the hosts and users IOC Hunt matched.
+      // and user as the documents hold them. A query at its row cap may hold a match on an
+      // indicator host past the cap, and one that returns no host column, or a rewritten one,
+      // says nothing about where its rows are, so the query runs again held to the hosts and
+      // users IOC Hunt matched.
       const rowsSettleIt =
-        asWritten.hostCol >= 0 && asWritten.userCol >= 0 && asWritten.values.length < rowCap;
+        asWritten.hostCol >= 0 &&
+        asWritten.userCol >= 0 &&
+        trusted.host &&
+        trusted.user &&
+        asWritten.values.length < rowCap;
       if (
         asWritten.requiredRows.length > 0 &&
         linked.rows.length === 0 &&
         iocHuntHosts.size + iocHuntUsers.size > 0 &&
         !rowsSettleIt
       ) {
-        const narrowed = await run({
-          bool: { filter: [inWindow, onIndicatorAssetFilter(reportLink)] },
-        });
-        linked = { view: narrowed, rows: narrowed.requiredRows };
+        // A failed second look leaves the match as the first run found it, not tied to the
+        // report, rather than losing it to the failure.
+        try {
+          const narrowed = await run({
+            bool: { filter: [inWindow, onIndicatorAssetFilter(reportLink)] },
+          });
+          linked = { view: narrowed, rows: narrowed.requiredRows };
+        } catch (err) {
+          logger.warn(
+            `[hunt:esql] the second look at ${techniqueId} held to the hosts and users IOC Hunt ` +
+              `matched failed, so the match stays not tied to the report. ` +
+              `${((err as Error).message ?? '').slice(0, 300)}`
+          );
+        }
       }
     }
 

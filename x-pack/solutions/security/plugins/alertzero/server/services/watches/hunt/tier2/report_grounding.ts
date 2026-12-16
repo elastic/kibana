@@ -921,3 +921,61 @@ export const clausesOf = (query: string): HuntFilterClause[] => {
   }
   return out;
 };
+
+/** Commands that add columns this does not read the names of, so any column may be theirs. */
+const OPAQUE_COLUMN_COMMANDS: ReadonlySet<string> = new Set([
+  'grok',
+  'dissect',
+  'enrich',
+  'join',
+  'lookup join',
+  'completion',
+  'fork',
+]);
+
+/**
+ * The columns a query writes into rather than reads from the document: assigned by `EVAL` or
+ * `STATS`, or the target of a `RENAME`. A row's value in one of these is the query's own, so it
+ * says nothing about the document the row came from. Returns `undefined` when the query cannot
+ * be read, or uses a command that may add columns under names this cannot see, and every column
+ * should then be taken as rewritten.
+ */
+export const rewrittenColumns = (query: string): ReadonlySet<string> | undefined => {
+  const { root, errors } = Parser.parse(query);
+  if (errors.length > 0) return undefined;
+  const rewritten = new Set<string>();
+  let opaque = false;
+  Walker.walk(root, {
+    visitCommand: (command) => {
+      const name = command.name.toLowerCase();
+      if (OPAQUE_COLUMN_COMMANDS.has(name)) {
+        opaque = true;
+        return;
+      }
+      if (name === 'rename') {
+        for (const arg of command.args) {
+          const assignment = asFunction(arg);
+          if (!assignment || assignment.args.length < 2) continue;
+          const target = columnNameOf(assignment.args[assignment.args.length - 1]);
+          if (target) rewritten.add(target);
+        }
+        return;
+      }
+      if (
+        name === 'eval' ||
+        name === 'stats' ||
+        name === 'inline stats' ||
+        name === 'inlinestats'
+      ) {
+        Walker.walk(command, {
+          visitFunction: (fn) => {
+            if (fn.name !== '=' || fn.args.length < 2) return;
+            const target = columnNameOf(fn.args[0]);
+            if (target) rewritten.add(target);
+          },
+        });
+      }
+    },
+  });
+  return opaque ? undefined : rewritten;
+};
