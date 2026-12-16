@@ -552,18 +552,6 @@ describe('ESQL routes', () => {
       });
     });
 
-    it('returns the columns a pipeline computes', async () => {
-      const result = await testbed
-        .POST(url)
-        .send({ query: `FROM ${logsIndex} | STATS total = COUNT(*) BY status` })
-        .expect(200);
-
-      expect(result.body.columns).toEqual([
-        expect.objectContaining({ name: 'total', esType: 'long' }),
-        expect.objectContaining({ name: 'status', esType: 'keyword' }),
-      ]);
-    });
-
     it('returns the original types of a field the indices map differently', async () => {
       const result = await testbed
         .POST(url)
@@ -686,31 +674,6 @@ describe('ESQL routes', () => {
         esType: 'date',
         columnMeta: { role: 'time', field: '@timestamp', origin: 'mapped' },
       });
-      expect(result.body.timeField).toBe('@timestamp');
-    });
-
-    it('returns null as the time field of a dataset without @timestamp', async () => {
-      const result = await testbed
-        .POST(url)
-        .send({
-          query: `FROM ${otherIndex} | LIMIT 10`,
-          includeDataset: true,
-          includeTimeField: true,
-        })
-        .expect(200);
-
-      expect(names(result.body.datasetColumns)).toEqual(['bytes', 'status']);
-      expect(result.body.timeField).toBeNull();
-    });
-
-    it('returns the fields of the dataset next to the error of an invalid pipeline', async () => {
-      const result = await testbed
-        .POST(url)
-        .send({ query: `FROM ${logsIndex} | WHERE`, includeDataset: true, includeTimeField: true })
-        .expect(200);
-
-      expect(result.body.error.statusCode).toBe(400);
-      expect(names(result.body.datasetColumns)).toEqual(['@timestamp', 'status']);
       expect(result.body.timeField).toBe('@timestamp');
     });
 

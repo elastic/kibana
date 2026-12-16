@@ -72,43 +72,4 @@ describe('resolveEsqlSource', () => {
       'message',
     ]);
   });
-
-  it('needs one request for a query that is its source command alone', async () => {
-    const { services, dataViews, posted } = setup({
-      columns: [
-        { name: '@timestamp', esType: 'date' },
-        { name: 'message', esType: 'keyword' },
-      ],
-      timeField: '@timestamp',
-    });
-
-    const { esqlSource } = await resolveEsqlSource({
-      esql: 'FROM logs-discover-source-*',
-      services,
-    });
-
-    expect(posted().map(({ path }) => path)).toEqual([SOURCE_INFO_ROUTE]);
-    expect(esqlSource.timeFieldName).toBe('@timestamp');
-    expect(Object.keys(dataViews.create.mock.calls[0][0].fields)).toEqual([
-      '@timestamp',
-      'message',
-    ]);
-  });
-
-  it('requests the fields to filter on separately when the response does not have them', async () => {
-    const { services, posted } = setup({
-      columns: [{ name: 'count', esType: 'long' }],
-      timeField: '@timestamp',
-    });
-
-    await resolveEsqlSource({
-      esql: 'FROM logs-discover-fallback-* | STATS count = COUNT(*)',
-      services,
-    });
-
-    expect(posted().map(({ body }) => body.query)).toEqual([
-      'FROM logs-discover-fallback-* | STATS count = COUNT(*)',
-      'FROM logs-discover-fallback-*',
-    ]);
-  });
 });

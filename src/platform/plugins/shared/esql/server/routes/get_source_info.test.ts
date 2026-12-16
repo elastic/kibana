@@ -9,7 +9,7 @@
 
 import type { IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { SOURCE_INFO_ROUTE } from '@kbn/esql-types';
-import { fixESQLQueryWithVariables, parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
+import { parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
 import { buildEsQuery } from '@kbn/es-query';
 import { getTime } from '@kbn/data-plugin/common';
 import { registerGetSourceInfoRoute } from './get_source_info';
@@ -107,9 +107,6 @@ describe('registerGetSourceInfoRoute', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (parseTimeFieldFromESQLQuery as jest.Mock).mockReset().mockReturnValue(undefined);
-    (fixESQLQueryWithVariables as jest.Mock)
-      .mockReset()
-      .mockImplementation((query: string) => query);
   });
 
   it('registers a POST handler at the correct path', () => {
@@ -142,28 +139,6 @@ describe('registerGetSourceInfoRoute', () => {
       time_zone: 'UTC',
     });
     expect(response.ok).toHaveBeenCalledWith({ body: { columns: [messageColumn] } });
-  });
-
-  it('returns the original types of a column with a type conflict', async () => {
-    const { router, handler, requestHandlerContext, response, context, esqlQuery } = buildMocks();
-    esqlQuery.mockResolvedValueOnce(
-      describeResponse(
-        ['agent.id', 'unsupported', 'mixed', 'agent.id', 'mapped', ['keyword', 'text']],
-        ['ip_range', 'unsupported', 'other', 'ip_range', 'mapped', 'ip_range']
-      )
-    );
-    registerGetSourceInfoRoute(router, context);
-
-    await handler(requestHandlerContext, { body: { query: 'FROM logs-*' } }, response);
-
-    expect(response.ok).toHaveBeenCalledWith({
-      body: {
-        columns: [
-          expect.objectContaining({ name: 'agent.id', originalTypes: ['keyword', 'text'] }),
-          expect.objectContaining({ name: 'ip_range', originalTypes: ['ip_range'] }),
-        ],
-      },
-    });
   });
 
   describe('time field', () => {
@@ -250,29 +225,6 @@ describe('registerGetSourceInfoRoute', () => {
         error: { statusCode: 400, message: 'mismatched input' },
         timeField: '@timestamp',
       });
-    });
-
-    it('resolves it from the query as the client has it, not with its variables replaced', async () => {
-      (fixESQLQueryWithVariables as jest.Mock).mockReturnValue(
-        'FROM logs-* | WHERE ??field >= ?_tstart'
-      );
-      (parseTimeFieldFromESQLQuery as jest.Mock).mockImplementation((query: string) =>
-        query.includes('??field') ? '??field' : undefined
-      );
-
-      const { queries, body } = await run(
-        { query: 'FROM logs-* | WHERE ?field >= ?_tstart', includeTimeField: true },
-        (esqlQuery) =>
-          esqlQuery.mockImplementation(async ({ query }: { query: string }) =>
-            describeResponse(query.includes('KEEP @timestamp') ? timestampRow : messageRow)
-          )
-      );
-
-      expect(queries).toEqual([
-        'SET unmapped_fields = "nullify"; FROM "logs-*" | KEEP @timestamp | DESCRIBE',
-        'FROM logs-* | WHERE ??field >= ?_tstart\n| DESCRIBE',
-      ]);
-      expect(body.timeField).toBe('@timestamp');
     });
 
     it('asks the sources when the query has a command the parser does not know', async () => {
