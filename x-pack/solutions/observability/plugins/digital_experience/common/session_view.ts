@@ -28,6 +28,7 @@ const sessionViewSchema = lazySchema(() =>
       browser: text(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
       os: text(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
       country: text(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
+      appVersion: text(SESSIONS_LIST_MAX_FACET_LENGTHS.appVersion),
       entryPage: text(SESSIONS_LIST_MAX_FACET_LENGTHS.entryPage),
       facets: text(SESSION_FACETS_PARAM_MAX_LENGTH),
       duration: z.enum(['under10s', '10sTo1m', '1mTo5m', '5mTo30m', 'over30m']).optional(),

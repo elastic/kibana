@@ -313,6 +313,23 @@ describe('digitalExperienceRouter', () => {
     ).toBe('/my-app/frustration?environment=production&rangeFrom=now-7d&rangeTo=now&source=otel');
   });
 
+  it('matches the versions page below the application, and not as a tab', () => {
+    expect(
+      digitalExperienceRouter
+        .matchRoutes({ ...locationOf('/my-app/versions'), search: '?source=otel' })
+        .map(({ route }) => route.path)
+    ).toEqual(['/', '/{serviceName}', '/{serviceName}/versions']);
+  });
+
+  it('links the versions page with the source', () => {
+    expect(
+      digitalExperienceRouter.link('/{serviceName}/versions', {
+        path: { serviceName: 'my-app' },
+        query: { source: 'otel', rangeFrom: 'now-7d', rangeTo: 'now', environment: 'production' },
+      })
+    ).toBe('/my-app/versions?environment=production&rangeFrom=now-7d&rangeTo=now&source=otel');
+  });
+
   describe('rendering', () => {
     const renderAt = (url: string) =>
       render(
