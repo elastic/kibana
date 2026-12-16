@@ -415,6 +415,25 @@ describe('enrichReportCore', () => {
       expect(result.technologies?.map(({ product }) => product)).toEqual(['Engineering Studio']);
     });
 
+    it('keeps a software entry when an unsupported device entry names the same product first', async () => {
+      const result = await run([
+        entry('Gizmo PLC', 'never in the report', 'ot_ics_device'),
+        entry('Gizmo PLC', 'the Gizmo PLC', 'host_software'),
+      ]);
+      expect(result.technologies?.map(({ product, kind }) => [product, kind])).toEqual([
+        ['Gizmo PLC', 'host_software'],
+      ]);
+    });
+
+    it('keeps the non-device entry when the same product is labeled both ways, in either order', async () => {
+      const device = entry('Gizmo PLC', 'the Gizmo PLC', 'ot_ics_device');
+      const software = entry('Gizmo PLC', 'the Gizmo PLC', 'host_software');
+      const deviceFirst = await run([device, software]);
+      const softwareFirst = await run([software, device]);
+      expect(deviceFirst.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
+      expect(softwareFirst.technologies?.map(({ kind }) => kind)).toEqual(['host_software']);
+    });
+
     it('drops a device whose product is a bare category word', async () => {
       const result = await run([entry('PLC', 'the Gizmo PLC', 'ot_ics_device')]);
       expect(result.technologies).toBeNull();

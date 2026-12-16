@@ -208,7 +208,7 @@ type ReportTechnologies = NonNullable<ReportCoreModelOutput['technologies']>;
  * Only a device entry can make Hunt skip a report. So device entries must be backed by the report:
  * the quote appears in it and names the product as whole words, and the product is more than a
  * category word. Entries with no product are dropped and repeated vendor and product pairs kept
- * once. Other entries are kept as is. A non-device entry the model leaves out is not caught here:
+ * once, preferring a non-device label. Other entries are kept as is. A non-device entry the model leaves out is not caught here:
  * a reader that skips on "devices only" has to cover that itself.
  */
 const keepSupportedTechnologies = (
@@ -217,17 +217,11 @@ const keepSupportedTechnologies = (
   logger: Logger
 ): ReportTechnologies => {
   const source = comparableText(`${title ?? ''} ${text}`);
-  const seen = new Set<string>();
-  const kept = technologies.filter(({ kind, vendor, product, evidence_quote: quote }) => {
+  const isSupported = ({ kind, product, evidence_quote: quote }: ReportTechnologies[number]) => {
     const productWords = wordsOf(product);
     if (!productWords) {
       return false;
     }
-    const pair = `${wordsOf(vendor)}|${productWords}`;
-    if (seen.has(pair)) {
-      return false;
-    }
-    seen.add(pair);
     if (!isDeviceKind(kind)) {
       return true;
     }
@@ -239,7 +233,21 @@ const keepSupportedTechnologies = (
       !GENERIC_DEVICE_WORDS.has(productWords) &&
       ` ${wordsOf(quote)} `.includes(` ${productWords} `)
     );
-  });
+  };
+  // Only a supported entry claims its vendor and product pair, and when entries for the same pair
+  // disagree the non-device one wins, because that is the label that can never lead to a skip.
+  const kept: ReportTechnologies = [];
+  const positions = new Map<string, number>();
+  for (const technology of technologies.filter(isSupported)) {
+    const pair = `${wordsOf(technology.vendor)}|${wordsOf(technology.product)}`;
+    const position = positions.get(pair);
+    if (position === undefined) {
+      positions.set(pair, kept.length);
+      kept.push(technology);
+    } else if (isDeviceKind(kept[position].kind) && !isDeviceKind(technology.kind)) {
+      kept[position] = technology;
+    }
+  }
   if (kept.length < technologies.length) {
     logger.warn(
       `enrich_report_core dropped ${technologies.length - kept.length} technologies that are blank, repeated, or device entries the report does not support`
