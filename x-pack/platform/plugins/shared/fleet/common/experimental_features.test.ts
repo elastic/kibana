@@ -119,7 +119,6 @@ describe('allowedExperimentalValues', () => {
     'enableOtelIntegrations',
     'enableAgentStatusAlerting',
     'enableAgentPrivilegeLevelChange',
-    'installIntegrationsKnowledge',
     'enableFleetPolicyRevisionsCleanupTask',
     'enableFleetOrphanedPolicySweep',
     'enableAgentRollback',
