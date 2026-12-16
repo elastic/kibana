@@ -139,6 +139,7 @@ export function NightshiftApp({
   const {
     sections,
     severityCounts,
+    failedSeverityCounts,
     unfilteredSeverityCounts,
     areSeverityCountsLoading,
     areUnfilteredSeverityCountsLoading,
@@ -525,6 +526,7 @@ export function NightshiftApp({
         >
           <InvestigationSeverityTiles
             severityCounts={severityCounts}
+            failedSeverityCounts={failedSeverityCounts}
             presentSeverities={presentSeverities}
             scrollableSeverities={scrollableSeverities}
             newCounts={newSeverityCounts}

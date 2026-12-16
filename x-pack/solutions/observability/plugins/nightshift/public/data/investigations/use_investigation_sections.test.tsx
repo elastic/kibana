@@ -213,6 +213,12 @@ describe('useInvestigationSections', () => {
         version: '1',
       })
     );
+    expect(httpGet).toHaveBeenCalledWith(
+      '/internal/investigations/investigations/_severity_counts',
+      expect.objectContaining({
+        query: { in_progress: false, status: 'open', failed: true, query: 'checkout' },
+      })
+    );
   });
 
   it('fetches a no-search severity baseline while a query is active', async () => {
@@ -255,7 +261,8 @@ describe('useInvestigationSections', () => {
 
     await waitFor(() => expect(result.current.severityCounts.critical).toBe(3));
     expect(result.current.unfilteredSeverityCounts).toEqual(result.current.severityCounts);
-    expect(httpGet).toHaveBeenCalledTimes(1);
+    // The tier counts and the failed tier counts.
+    expect(httpGet).toHaveBeenCalledTimes(2);
   });
 
   it('falls back to filtered counts when the no-search baseline fails', async () => {
@@ -465,6 +472,6 @@ describe('useInvestigationSections', () => {
     expect(refetchBySeverity.low).toHaveBeenCalledTimes(1);
     expect(refetchBySeverity.none).toHaveBeenCalledTimes(1);
     expect(refetchBySeverity.closed).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(httpGet).toHaveBeenCalledTimes(2));
   });
 });

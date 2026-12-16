@@ -19,11 +19,13 @@ import {
   useResizeObserver,
 } from '@elastic/eui';
 import { ConversationMetaInfo, toPlainSummary } from '@kbn/agentic-investigations-common';
-import type { InvestigationSummary } from '../../../../common';
+import { getInvestigationFailure, type InvestigationSummary } from '../../../../common';
 import { GradientLabel } from './gradient_label';
 import { InvestigatingTypingDots } from './investigating_typing_dots';
 import { getInvestigationDisplayTitle } from './to_view_model';
 import {
+  FAILED_LABEL,
+  INCOMPLETE_LABEL,
   IN_PROGRESS_LABEL,
   NEW_RESULT_SCREEN_READER_LABEL,
   moreEntitiesLabel,
@@ -167,6 +169,26 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
       )
     : renderBaseAge;
 
+  const failure = getInvestigationFailure(investigation);
+  const failureStatus = failure ? (
+    <span
+      data-test-subj={`investigationCardFailure-${failure}`}
+      css={css`
+        display: inline-flex;
+        align-items: center;
+        gap: ${euiTheme.size.xs};
+        margin-inline-start: calc(${euiTheme.size.xs} - ${euiTheme.size.s});
+      `}
+    >
+      <EuiText size="xs" color="subdued" component="span" aria-hidden>
+        •
+      </EuiText>
+      <EuiText size="xs" color={failure === 'failed' ? 'danger' : 'warning'} component="span">
+        {failure === 'failed' ? FAILED_LABEL : INCOMPLETE_LABEL}
+      </EuiText>
+    </span>
+  ) : undefined;
+
   const hasActions = actions != null;
   const [actionsElement, setActionsElement] = useState<HTMLDivElement | null>(null);
   const { width: actionsWidth } = useResizeObserver(actionsElement, 'width');
@@ -244,7 +266,7 @@ export const InvestigationCard: React.FC<InvestigationCardProps> = ({
                 <ConversationMetaInfo
                   timestamp={timestamp === 'updated' ? updatedAt : createdAt}
                   renderAge={renderAge}
-                  inFlightStatus={inProgressStatus}
+                  inFlightStatus={inProgressStatus ?? failureStatus}
                 />
               </EuiFlexItem>
               {hasActions && (

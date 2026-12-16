@@ -165,6 +165,8 @@ export type {
 
 export { isInvestigationSeverity } from './investigations/severity';
 export { isInvestigationTitlePending } from './investigations/title';
+export { getInvestigationFailure } from './investigations/run_outcome';
+export type { InvestigationFailure } from './investigations/run_outcome';
 export {
   INVESTIGATION_RUN_FAILED_EVENT_TYPE,
   INVESTIGATION_RUN_TIMED_OUT_EVENT_TYPE,

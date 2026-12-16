@@ -6,12 +6,13 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
 import type { LiveStateSlotRenderProps } from '@kbn/agentic-investigations-common';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { GradientLabel } from '../gradient_label';
 import { InvestigatingTypingDots } from '../investigating_typing_dots';
-import { RUNNING_LABEL } from '../translations';
+import { getInvestigationFailure } from '../../../../../common';
+import { FAILED_LABEL, INCOMPLETE_LABEL, RUNNING_LABEL } from '../translations';
 
 /**
  * The flyout header's live state: a running indicator while a worker runs for the investigation.
@@ -19,6 +20,7 @@ import { RUNNING_LABEL } from '../translations';
  */
 export const InvestigationLiveState: React.FC<LiveStateSlotRenderProps> = ({ conversationId }) => {
   const { data } = useInvestigation(conversationId);
+  const failure = data ? getInvestigationFailure(data) : undefined;
 
   return (
     <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
@@ -37,6 +39,17 @@ export const InvestigationLiveState: React.FC<LiveStateSlotRenderProps> = ({ con
               <InvestigatingTypingDots />
             </EuiFlexItem>
           </EuiFlexGroup>
+        </EuiFlexItem>
+      )}
+      {failure && (
+        <EuiFlexItem grow={false}>
+          <EuiText
+            size="xs"
+            color={failure === 'failed' ? 'danger' : 'warning'}
+            data-test-subj={`investigationFailureState-${failure}`}
+          >
+            {failure === 'failed' ? FAILED_LABEL : INCOMPLETE_LABEL}
+          </EuiText>
         </EuiFlexItem>
       )}
     </EuiFlexGroup>

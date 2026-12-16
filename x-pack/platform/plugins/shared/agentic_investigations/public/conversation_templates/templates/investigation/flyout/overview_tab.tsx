@@ -22,6 +22,7 @@ import { SubjectList } from '../../../../subjects/attachments/subject_view';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { OptionalContentBoundary } from '../../../shared/optional_content_boundary';
 import { getInvestigationDisplayTitle } from '../to_view_model';
+import { FailureCallout } from './failure_callout';
 import type { InvestigationOverviewCallout } from '../../../../types';
 
 const readMetadataString = (value: unknown): string | undefined =>
@@ -152,6 +153,7 @@ export const InvestigationOverview: React.FC<
 
   return (
     <>
+      <FailureCallout summary={data} investigation={investigation} />
       {OverviewCallout && (
         <OptionalContentBoundary key={conversation.id}>
           <OverviewCallout investigationId={conversation.id} />
