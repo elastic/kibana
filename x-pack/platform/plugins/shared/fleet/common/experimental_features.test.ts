@@ -120,7 +120,6 @@ describe('allowedExperimentalValues', () => {
     'enableAgentPrivilegeLevelChange',
     'installIntegrationsKnowledge',
     'enableFleetPolicyRevisionsCleanupTask',
-    'enableFleetOrphanedPolicySweep',
     'enableAgentRollback',
     'disableAgentlessLegacyAPI',
     'enableAgentlessPoliciesUI',
