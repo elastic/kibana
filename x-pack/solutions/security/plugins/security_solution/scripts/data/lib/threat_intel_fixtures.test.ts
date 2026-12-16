@@ -503,6 +503,32 @@ describe('seeded article bodies and email join keys', () => {
   });
 });
 
+describe('seeded article bodies and version-like IP review', () => {
+  it('never flags a seeded ip join key as version_wording in a rendered body or feed', () => {
+    const offenders: string[] = [];
+    for (const scenario of Object.values(PACK_TI_SCENARIOS).flat()) {
+      const ips = scenario.joinIocs.filter((entry) => entry.type === 'ip');
+      const bodies = [
+        scenario.body,
+        ...scenario.historicArticles.map((article) => article.body),
+        decodeURIComponent(
+          buildPackArticleDataUrl(scenario).replace(/^data:text\/html;charset=utf-8,/, '')
+        ),
+      ];
+      for (const [index, body] of bodies.entries()) {
+        const extracted = extractIocs({ text: body }).iocs.filter((ioc) => ioc.type === 'ip');
+        for (const ip of ips) {
+          const ioc = extracted.find((entry) => entry.value === ip.value);
+          if (ioc?.tier_basis === 'version_wording') {
+            offenders.push(`${scenario.reportIdSlug}#${index}:${ip.value}`);
+          }
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('pack TI join contract', () => {
   it('keeps every seeded email join IOC off the placeholder-email rule so seeded hunts stay eligible', () => {
     const emails = Object.values(PACK_TI_SCENARIOS)

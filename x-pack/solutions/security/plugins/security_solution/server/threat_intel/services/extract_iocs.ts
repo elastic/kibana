@@ -46,6 +46,13 @@ type WorkingIoc = ExtractedIoc & {
   _offset?: number;
   _sectionKind?: SectionKind;
   _hasAttributionCue?: boolean;
+  _versionSuspect?: boolean;
+  _suspectInIocSection?: boolean;
+  _plainInIocSection?: boolean;
+  _plainOffset?: number;
+  _evidenceOffset?: number;
+  _iocHeadingStart?: number;
+  _iocHeadingDirectOffset?: number;
 };
 
 /** Chars of source text kept on each side of a value when building its context window. */
@@ -1027,6 +1034,22 @@ export const classifySectionSpans = (text: string): readonly SectionSpan[] => {
   return spans;
 };
 
+const sectionSpanAtOffset = (
+  offset: number,
+  spans: readonly SectionSpan[]
+): SectionSpan | undefined => {
+  let low = 0;
+  let high = spans.length - 1;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const span = spans[middle];
+    if (offset < span.start) high = middle - 1;
+    else if (offset >= span.end) low = middle + 1;
+    else return span;
+  }
+  return undefined;
+};
+
 const sectionKindAtOffset = (
   offset: number | undefined,
   spans: readonly SectionSpan[]
@@ -1091,6 +1114,7 @@ const VERS_LIST_CONTINUATION = /[ \t]*,[ \t]*\d+(?:\.\d+)+(?![A-Za-z0-9_])/y;
 interface VersionSpans {
   readonly spans: readonly Span[];
   readonly markedValues: ReadonlySet<string>;
+  readonly markedOffsets: ReadonlyMap<string, number>;
 }
 
 /** End of the `vers:` token whose `vers:scheme/` prefix ends at `from`, list continuation included. */
@@ -1114,6 +1138,7 @@ const versionSpanEnd = (text: string, from: number): number => {
 const collectVersionSpans = (text: string): VersionSpans => {
   const spans: Span[] = [];
   const markedValues = new Set<string>();
+  const markedOffsets = new Map<string, number>();
   let coveredTo = 0;
   for (const match of text.matchAll(VERS_TOKEN_START)) {
     const start = match.index ?? 0;
@@ -1123,19 +1148,188 @@ const collectVersionSpans = (text: string): VersionSpans => {
       const end = versionSpanEnd(text, start + match[0].length);
       spans.push([start, end]);
       coveredTo = end;
-      for (const quad of text.slice(start, end).match(new RegExp(IP_PATTERN.source, 'g')) ?? []) {
-        markedValues.add(quad);
+      for (const qm of text.slice(start, end).matchAll(new RegExp(IP_PATTERN.source, 'g'))) {
+        markedValues.add(qm[0]);
+        if (!markedOffsets.has(qm[0])) markedOffsets.set(qm[0], start + (qm.index ?? 0));
       }
     }
   }
-  return { spans, markedValues };
+  return { spans, markedValues, markedOffsets };
 };
 
 // Version wording before an occurrence: a version word (not preceded by a letter or digit, so
 // `product_version` counts and `server.` does not), then optionally a closing quote, `:` or `=`,
 // one filler word, and an opening quote or `(`, all on the same line.
-const VERSION_WORD_BEFORE =
-  /(?<![A-Za-z0-9])(?:versions?|ver\.)[ \t]*["']?[ \t]*[:=]?[ \t]*(?:(?:before|prior to|up to|through|from|between|including|below|above)[ \t]*)?["'(]?[ \t]*$/i;
+const VERSION_TAIL_SRC = `[ \\t]*(?:["'][ \\t]*)?(?:[:=][ \\t]*)?(?:(?:before|prior to|up to|through|from|between|including|below|above)[ \\t]*)?(?:["'(][ \\t]*)?$`;
+const VERSION_WORD_BEFORE = new RegExp(
+  `(?<![A-Za-z0-9])(?:versions?|ver\\.)${VERSION_TAIL_SRC}`,
+  'i'
+);
+const CUE_A = new RegExp(
+  `(?<![A-Za-z0-9])(?:versions?|ver\\.|releases?|builds?|firmware|fw|revisions?|rev\\.|patch(?:es)?|hotfix(?:es)?|fixed[ \\t]+in|patched[ \\t]+(?:in|to)|resolved[ \\t]+in|upgrad(?:e|ed|ing)[ \\t]+to|updat(?:e|ed|ing)[ \\t]+to|prior[ \\t]+to|earlier[ \\t]+than|later[ \\t]+than)${VERSION_TAIL_SRC}`,
+  'i'
+);
+const CUE_B_PREV = /[A-Za-z0-9_.\-="'\/]/;
+const CUE_C = /(?:^|(?<=[\s(";,\[|]))[A-Za-z][A-Za-z0-9_+-]*\/$/i;
+const CUE_D =
+  /[ \t]+(?:and|or)[ \t]+(?:prior|earlier|later|below|above|older|newer)(?:[ \t]*\r?$|[ \t]*[.,;)]|[ \t]+(?:versions|releases)\b)/imy;
+const CUE_E_JOIN =
+  /^(?:[ \t]+(?:and|or)[ \t]+(?:prior|earlier|later|below|above|older|newer))?[ \t]*(?:,[ \t]*(?:and|or)|[,\/\-–]|and|or|through|to)[ \t]*$/i;
+const AFFECTED_PATTERN =
+  /affected (?:products|versions)|versions affected|fixed versions|following (?:[a-z]+ )?versions/i;
+const LIST_ITEM = /^[ \t]*(?:[-*+•]|\d+[.)]) /;
+const TABLE_ROW = /^[ \t]*\|/;
+const LEAD_IN_CAP = 50;
+const JOIN_GAP_MAX = 96;
+
+type SuspectKind = 'marked' | 'inherited' | 'direct';
+
+/** Cue b: a comparison operator touches the value, unless the operator is part of other syntax. */
+const hasComparisonOperatorCue = (
+  text: string,
+  before: string,
+  quadStart: number,
+  lineStart: number,
+  firstNonWhitespace: number,
+  lastGreaterThan: number
+): boolean => {
+  let operatorLength = 0;
+  let bare = '';
+  if (before.endsWith('<=') || before.endsWith('>=')) operatorLength = 2;
+  else if (before.endsWith('\u2264') || before.endsWith('\u2265')) operatorLength = 1;
+  else if (before.endsWith('<') || before.endsWith('>')) {
+    operatorLength = 1;
+    bare = before[before.length - 1];
+  }
+  if (operatorLength === 0) return false;
+  const operatorStart = quadStart - operatorLength;
+  const previous = operatorStart > lineStart ? text[operatorStart - 1] : '';
+  if (previous !== '' && CUE_B_PREV.test(previous)) return false;
+  if (bare === '>' && operatorStart === firstNonWhitespace) return false;
+  if (bare === '<' && lastGreaterThan > quadStart) return false;
+  return true;
+};
+
+/** Cue d: `and earlier`, `or later` and similar directly after the value. */
+const hasTrailingRangeCue = (text: string, quadEnd: number): boolean => {
+  CUE_D.lastIndex = quadEnd;
+  return CUE_D.test(text);
+};
+
+/**
+ * Maps the start offset of every IP occurrence that reads like a product version to the kind of
+ * evidence: `direct` wording on the value, `inherited` from a joined or listed neighbour, or a
+ * `vers:` mark on the value elsewhere in the report.
+ */
+const collectVersionSuspects = (
+  text: string,
+  skipSpans: readonly Span[],
+  markedValues: ReadonlySet<string>
+): Map<number, SuspectKind> => {
+  const out = new Map<number, SuspectKind>();
+  const quads: Array<{ index: number; end: number; value: string }> = [];
+  for (const m of unconsumedMatches(text, new RegExp(IP_PATTERN.source, 'g'), skipSpans)) {
+    quads.push({ index: m.index, end: m.index + m[0].length, value: m[0] });
+  }
+  const isJoin = (leftEnd: number, rightStart: number): boolean =>
+    rightStart - leftEnd <= JOIN_GAP_MAX && CUE_E_JOIN.test(text.slice(leftEnd, rightStart));
+  let qi = 0;
+  let ls = 0;
+  let underAffectedHeading = false;
+  let awaitingFirst = false;
+  let blockOpen = false;
+  let covered = 0;
+  while (ls <= text.length) {
+    let le = text.indexOf('\n', ls);
+    if (le === -1) le = text.length;
+    const line = text.slice(ls, le);
+    let rtEnd = line.length;
+    while (
+      rtEnd > 0 &&
+      (line[rtEnd - 1] === ' ' || line[rtEnd - 1] === '\t' || line[rtEnd - 1] === '\r')
+    )
+      rtEnd--;
+    const blank = rtEnd === 0;
+    const heading = matchStructuredHeading(line);
+    const isHeadingLine = heading !== null;
+    // heading state applies to lines AFTER the heading line, up to the next ## heading line
+    const headingCue = underAffectedHeading && !isHeadingLine;
+    // lead-in block
+    let inBlock = false;
+    if (isHeadingLine) {
+      // a ## heading line ends a block and is never part of one
+      awaitingFirst = false;
+      blockOpen = false;
+    } else if (awaitingFirst) {
+      if (!blank) {
+        inBlock = true;
+        covered = 1;
+        awaitingFirst = false;
+        blockOpen = true;
+      }
+    } else if (blockOpen) {
+      if (blank || !(LIST_ITEM.test(line) || TABLE_ROW.test(line)) || covered >= LEAD_IN_CAP) {
+        blockOpen = false;
+      } else {
+        covered += 1;
+        inBlock = true;
+      }
+    }
+    if (
+      !inBlock &&
+      !awaitingFirst &&
+      rtEnd > 0 &&
+      line[rtEnd - 1] === ':' &&
+      AFFECTED_PATTERN.test(line.slice(0, rtEnd))
+    ) {
+      awaitingFirst = true;
+      blockOpen = false;
+      covered = 0;
+    }
+    // quads on this line
+    const first = qi;
+    while (qi < quads.length && quads[qi].index < le) qi++;
+    if (qi > first) {
+      const lastGtRel = line.lastIndexOf('>');
+      const lastGt = lastGtRel === -1 ? -1 : ls + lastGtRel;
+      let fnw = 0;
+      while (fnw < line.length && (line[fnw] === ' ' || line[fnw] === '\t')) fnw++;
+      const firstNonWs = ls + fnw;
+      for (let i = first; i < qi; i++) {
+        const q = quads[i];
+        const windowStart = Math.max(ls, q.index - VERSION_CONTEXT_LOOKBEHIND_CHARS);
+        const before = text.slice(windowStart, q.index);
+        const isCut = windowStart > ls;
+        const whole = (m: RegExpExecArray | null) => m !== null && (m.index > 0 || !isCut);
+        const direct =
+          whole(CUE_A.exec(before)) ||
+          hasComparisonOperatorCue(text, before, q.index, ls, firstNonWs, lastGt) ||
+          whole(CUE_C.exec(before)) ||
+          hasTrailingRangeCue(text, q.end);
+        const previous = i > first ? quads[i - 1] : undefined;
+        const inherited =
+          (previous !== undefined && out.has(previous.index) && isJoin(previous.end, q.index)) ||
+          headingCue ||
+          inBlock;
+        if (direct) out.set(q.index, 'direct');
+        else if (inherited) out.set(q.index, 'inherited');
+        else if (markedValues.has(q.value)) out.set(q.index, 'marked');
+      }
+      // backward sweep
+      for (let i = qi - 2; i >= first; i--) {
+        const q = quads[i];
+        const r = quads[i + 1];
+        const st = out.get(q.index);
+        if (st !== 'direct' && st !== 'inherited' && out.has(r.index) && isJoin(q.end, r.index)) {
+          out.set(q.index, 'inherited');
+        }
+      }
+    }
+    if (heading !== null) underAffectedHeading = AFFECTED_PATTERN.test(heading[1]);
+    ls = le + 1;
+  }
+  return out;
+};
 const QUAD_JOINED_BEFORE =
   /(\d{1,3}(?:\.\d{1,3}){3})(?:[ \t]+and[ \t]+(?:prior|earlier|later|below|above))?(?:[ \t]*[,/][ \t]*|[ \t]+(?:and|or|through|to)[ \t]+)$/i;
 const MAX_VERSION_JOIN_DEPTH = 50;
@@ -1218,6 +1412,13 @@ const sectionOverrideFor = (
     if (ioc.type === 'domain' && ioc.tier_basis === 'known_cdn') {
       return null;
     }
+    if (
+      ioc._suspectInIocSection &&
+      !ioc._plainInIocSection &&
+      ioc.tier_basis === 'version_wording'
+    ) {
+      return { tier: 'discriminating', basis: 'version_wording' };
+    }
     return { tier: 'discriminating', basis: 'ioc_section' };
   }
 
@@ -1237,6 +1438,93 @@ const applySectionOverrides = (iocs: readonly WorkingIoc[]): void => {
       ioc.tier_basis = override.basis;
     }
   }
+};
+
+interface Located {
+  readonly off: number;
+  readonly len: number;
+}
+
+type VersionWordingFields = Pick<
+  WorkingIoc,
+  | '_sectionKind'
+  | '_suspectInIocSection'
+  | '_plainInIocSection'
+  | '_plainOffset'
+  | '_evidenceOffset'
+  | '_iocHeadingStart'
+  | '_iocHeadingDirectOffset'
+>;
+
+// Two windows (the plain mention first, then the version wording) when the mentions lie further
+// apart than this, one window otherwise.
+const TWO_WINDOW_DISTANCE_CHARS = 220;
+const TWO_WINDOW_RADIUS_CHARS = 110;
+const IOC_HEADING_PREFIX_CHARS = 60;
+
+/**
+ * Context for an `ip` or `cidr` that was flagged as a possible version number: a window around
+ * its plain mention, one around the mention that carries the version wording, and, when the model
+ * is asked about a value listed under an IOC heading, that heading line in front.
+ */
+const versionWordingContext = (
+  refangedText: string,
+  markedOffsets: ReadonlyMap<string, number>,
+  ioc: ExtractedIoc,
+  fields: VersionWordingFields
+): { context?: string } => {
+  if (ioc.tier_basis !== 'version_wording') return {};
+  const own = ioc.value.length;
+  const quad = ioc.type === 'cidr' ? ioc.value.slice(0, ioc.value.indexOf('/')) : ioc.value;
+  let evidence: Located | undefined =
+    fields._evidenceOffset !== undefined ? { off: fields._evidenceOffset, len: own } : undefined;
+  const markedAt = markedOffsets.get(quad);
+  if (markedAt !== undefined) {
+    // An `ip` keeps the lower of its two evidence offsets. A `cidr` uses the network quad inside
+    // a `vers:` span only when it has no wording occurrence of its own.
+    const lowerThanEvidence =
+      ioc.type === 'ip' && evidence !== undefined && markedAt < evidence.off;
+    if (evidence === undefined || lowerThanEvidence) evidence = { off: markedAt, len: quad.length };
+  }
+  const plain: Located | undefined =
+    fields._plainOffset !== undefined ? { off: fields._plainOffset, len: own } : undefined;
+  const viaOverride =
+    fields._sectionKind === 'ioc' &&
+    fields._suspectInIocSection === true &&
+    fields._plainInIocSection !== true;
+  if (viaOverride && fields._iocHeadingDirectOffset !== undefined) {
+    evidence = { off: fields._iocHeadingDirectOffset, len: own };
+  }
+  const shown: Located[] = [];
+  let radius = CONTEXT_WINDOW_CHARS;
+  if (plain !== undefined && evidence !== undefined) {
+    if (Math.abs(plain.off - evidence.off) > TWO_WINDOW_DISTANCE_CHARS) {
+      radius = TWO_WINDOW_RADIUS_CHARS;
+      shown.push(plain, evidence);
+    } else {
+      shown.push(plain);
+    }
+  } else if (plain !== undefined || evidence !== undefined) {
+    shown.push(plain ?? (evidence as Located));
+  }
+  if (shown.length === 0) return {};
+  let prefix = '';
+  const headingStart = fields._iocHeadingStart;
+  if (viaOverride && headingStart !== undefined) {
+    // Read at most 61 characters: the heading line can be megabytes long.
+    let line = refangedText.slice(headingStart, headingStart + IOC_HEADING_PREFIX_CHARS + 1);
+    const eol = line.indexOf('\n');
+    if (eol !== -1) line = line.slice(0, eol);
+    if (line.endsWith('\r')) line = line.slice(0, -1);
+    line = line.slice(0, IOC_HEADING_PREFIX_CHARS);
+    const headingEnd = headingStart + line.length;
+    const covers = (o: Located) =>
+      Math.max(0, o.off - radius) <= headingStart &&
+      headingEnd <= Math.min(refangedText.length, o.off + o.len + radius);
+    if (!shown.some(covers)) prefix = `${line}\n…\n`;
+  }
+  const windows = shown.map((o) => windowAround(refangedText, o.off, o.len, radius));
+  return { context: prefix + windows.join('\n…\n') };
 };
 
 export const extractIocs = ({ text, defang = true }: ExtractIocsParams): ExtractIocsResult => {
@@ -1303,16 +1591,33 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
     )
   );
 
+  const suspectByOffset = new Map<number, SuspectKind>();
   const recordSectionKind = (ioc: WorkingIoc, offset: number | undefined): void => {
     const occurrenceKind = sectionKindAtOffset(offset, sectionSpans);
+    if (
+      occurrenceKind === 'ioc' &&
+      offset !== undefined &&
+      (ioc.type === 'ip' || ioc.type === 'cidr')
+    ) {
+      if (suspectByOffset.get(offset) === 'direct') {
+        ioc._suspectInIocSection = true;
+        if (ioc._iocHeadingDirectOffset === undefined || offset < ioc._iocHeadingDirectOffset) {
+          ioc._iocHeadingDirectOffset = offset;
+          ioc._iocHeadingStart = sectionSpanAtOffset(offset, sectionSpans)?.start;
+        }
+      } else {
+        ioc._plainInIocSection = true;
+      }
+    }
     if (occurrenceKind === 'ioc' || (occurrenceKind === 'references' && !ioc._sectionKind)) {
       ioc._sectionKind = occurrenceKind;
     }
   };
 
-  // Only url/domain/hash/email candidates ever reach semantic adjudication
-  // (isSemanticCandidate in adjudicate_iocs.ts), so only those need a context
-  // window tracked across duplicate occurrences.
+  // The url/domain/hash/email values that reach semantic adjudication
+  // (isSemanticCandidate in adjudicate_iocs.ts) need a context window tracked
+  // across duplicate occurrences. An ip or cidr gets its context only when it is
+  // flagged version_wording, built by versionWordingContext after extraction.
   const isContextCandidate = (ioc: WorkingIoc): boolean =>
     ioc.type === 'url' || ioc.type === 'domain' || ioc.type === 'hash' || ioc.type === 'email';
 
@@ -1330,7 +1635,19 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
     if (ioc.value.length > MAX_IOC_VALUE_LENGTH) return undefined;
     const dedupKey = iocDedupKey(ioc.type, ioc.value);
     const existing = iocByKey.get(dedupKey);
+    const noteSuspect = (target: WorkingIoc): void => {
+      if ((ioc.type !== 'ip' && ioc.type !== 'cidr') || ioc._offset === undefined) return;
+      const kind = suspectByOffset.get(ioc._offset);
+      if (kind !== undefined) target._versionSuspect = true;
+      if (kind === 'direct' || kind === 'inherited') {
+        if (target._evidenceOffset === undefined || ioc._offset < target._evidenceOffset)
+          target._evidenceOffset = ioc._offset;
+      } else if (target._plainOffset === undefined || ioc._offset < target._plainOffset) {
+        target._plainOffset = ioc._offset;
+      }
+    };
     if (existing) {
+      noteSuspect(existing);
       recordSectionKind(existing, ioc._offset);
       if (isContextCandidate(ioc) && ioc._offset !== undefined) {
         const cue = hasAttributionCue(refangedText, ioc._offset, ioc.value.length, ioc.type);
@@ -1360,6 +1677,7 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
         ioc.type
       );
     }
+    noteSuspect(ioc);
     recordSectionKind(ioc, ioc._offset);
     seen.add(dedupKey);
     iocs.push(ioc);
@@ -1489,8 +1807,14 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
   // ── Version spans ─────────────────────────────────────────────────────────
   // `vers:` tokens and the comma lists continuing them are consumed before the CIDR, socket and
   // bare-IP passes, and the dotted quads inside them are the values the report marks as versions.
-  const { spans: versionSpans, markedValues: markedVersionValues } =
-    collectVersionSpans(refangedText);
+  const {
+    spans: versionSpans,
+    markedValues: markedVersionValues,
+    markedOffsets,
+  } = collectVersionSpans(refangedText);
+  for (const [k, v] of collectVersionSuspects(refangedText, [...consumed], markedVersionValues)) {
+    suspectByOffset.set(k, v);
+  }
   consumed.push(...versionSpans);
 
   // A marked value is skipped only in a version context, never under an IOC heading, and never
@@ -1750,6 +2074,17 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
   // ── Section override post-pass ────────────────────────────────────────────
   // Runs only when the input text contains structured ## headings. Ordinary
   // plain text produces no section spans, leaving all tier assignments unchanged.
+  for (const ioc of iocs) {
+    if (
+      (ioc.type === 'ip' || ioc.type === 'cidr') &&
+      ioc._versionSuspect &&
+      (ioc.tier_basis === 'uncertain_default' ||
+        ioc.tier_basis === 'cidr_narrow' ||
+        ioc.tier_basis === 'cidr_broad')
+    ) {
+      ioc.tier_basis = 'version_wording';
+    }
+  }
   applySectionOverrides(iocs);
 
   // Sorted-set fingerprint of the anchor-eligible IOC values in this report.
@@ -1773,8 +2108,31 @@ export const extractIocs = ({ text, defang = true }: ExtractIocsParams): Extract
           .digest('hex');
 
   const cleanedIocs: ExtractedIoc[] = iocs.map(
-    ({ _offset, _sectionKind, _hasAttributionCue, ...rest }) => ({
+    ({
+      _offset,
+      _sectionKind,
+      _hasAttributionCue,
+      _versionSuspect,
+      _suspectInIocSection,
+      _plainInIocSection,
+      _plainOffset,
+      _evidenceOffset,
+      _iocHeadingStart,
+      _iocHeadingDirectOffset,
+      ...rest
+    }) => ({
       ...rest,
+      ...(rest.type === 'ip' || rest.type === 'cidr'
+        ? versionWordingContext(refangedText, markedOffsets, rest, {
+            _sectionKind,
+            _suspectInIocSection,
+            _plainInIocSection,
+            _plainOffset,
+            _evidenceOffset,
+            _iocHeadingStart,
+            _iocHeadingDirectOffset,
+          })
+        : {}),
       ...(rest.type === 'url' ||
       rest.type === 'domain' ||
       rest.type === 'hash' ||

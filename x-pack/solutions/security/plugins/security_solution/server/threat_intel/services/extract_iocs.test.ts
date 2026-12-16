@@ -2510,6 +2510,51 @@ describe('extract_iocs — example emails, Message-IDs and non-addresses', () =>
 describe('extract_iocs — version numbers are not IPs', () => {
   const ipsOf = (text: string) => ipValues(extractIocs({ text })).sort();
   const WITH_TOKEN = '- X vers:generic/<=9.2.1.6';
+  const VW = 'version_wording';
+  const UD = 'uncertain_default';
+
+  const ipLikeIocs = (text: string) =>
+    extractIocs({ text }).iocs.filter((ioc) => ioc.type === 'ip' || ioc.type === 'cidr');
+  const ipLike = (text: string, value: string) =>
+    ipLikeIocs(text).find((ioc) => ioc.value === value);
+
+  /**
+   * `expected` maps a value to its basis (or 'tier/basis'), or to null when it must be absent.
+   * With `exact`, no other ip or cidr may be emitted.
+   */
+  type ExpectedRow = Record<string, string | null>;
+  const expectRow = (text: string, expected: ExpectedRow, exact: boolean) => {
+    const iocs = ipLikeIocs(text);
+    for (const [value, want] of Object.entries(expected)) {
+      const ioc = iocs.find((candidate) => candidate.value === value);
+      if (want === null) {
+        expect(ioc).toBeUndefined();
+      } else {
+        expect(ioc).toBeDefined();
+        const actual = want.includes('/') ? `${ioc?.tier}/${ioc?.tier_basis}` : ioc?.tier_basis;
+        expect(actual).toBe(want);
+      }
+      if (want !== null) {
+        if (ioc?.tier_basis === VW) {
+          expect(ioc.context?.length ?? 0).toBeGreaterThan(0);
+          expect(ioc.context?.length ?? 0).toBeLessThanOrEqual(2528);
+        } else {
+          expect(ioc?.context).toBeUndefined();
+        }
+      }
+    }
+    for (const ioc of iocs) {
+      expect(Object.keys(ioc).filter((key) => key.startsWith('_'))).toEqual([]);
+    }
+    if (exact) {
+      expect(iocs.map((ioc) => ioc.value).sort()).toEqual(
+        Object.entries(expected)
+          .filter(([, want]) => want !== null)
+          .map(([value]) => value)
+          .sort()
+      );
+    }
+  };
 
   describe('yields no ip and no cidr', () => {
     const HITACHI = [
@@ -2572,111 +2617,188 @@ describe('extract_iocs — version numbers are not IPs', () => {
   });
 
   describe('real IPs are still emitted', () => {
-    test.each<[string, string, string[]]>([
+    test.each<[string, string, ExpectedRow, boolean]>([
       [
-        'same line as a version',
+        'A:same line as a version',
         '- TRO600 vers:TRO600/<=9.2.1.6 was seen beaconing to 185.220.101.4',
-        ['185.220.101.4'],
+        { '185.220.101.4': 'uncertain_default' },
+        true,
       ],
-      ['a marked value that also appears plainly', `${WITH_TOKEN}\nC2 at 9.2.1.6`, ['9.2.1.6']],
       [
-        'a marked value under an IOC heading',
-        `${WITH_TOKEN}\n\n## Indicators of Compromise\n\n- 9.2.1.6\n`,
-        ['9.2.1.6'],
+        'A:marked also plainly',
+        '- X vers:generic/<=9.2.1.6\nC2 at 9.2.1.6',
+        { '9.2.1.6': 'version_wording' },
+        true,
       ],
-      ['a table cell', '| 185.220.101.4 | C2 |', ['185.220.101.4']],
       [
-        'a table cell after a vers token',
+        'A:marked under IOC heading',
+        '- X vers:generic/<=9.2.1.6\n\n## Indicators of Compromise\n\n- 9.2.1.6\n',
+        { '9.2.1.6': 'discriminating/ioc_section' },
+        true,
+      ],
+      ['A:table cell', '| 185.220.101.4 | C2 |', { '185.220.101.4': 'uncertain_default' }, true],
+      [
+        'A:table cell after vers',
         '|vers:intdot/<3.20.17.1|185.220.101.4|',
-        ['185.220.101.4'],
+        { '185.220.101.4': 'uncertain_default' },
+        true,
       ],
       [
-        'a list that leaves the token through a word',
+        'A:list leaves token through a word',
         'vers:generic/<=9.1.1.0, and 185.220.101.4',
-        ['185.220.101.4'],
+        { '185.220.101.4': 'version_wording' },
+        true,
       ],
-      ['a sentence period', 'C2 was 185.220.101.4.', ['185.220.101.4']],
-      ['ip=', 'ip=185.220.101.4', ['185.220.101.4']],
-      ['an arrow', 'evil.example.cloud -> 185.220.101.4', ['185.220.101.4']],
-      ['a fat arrow', '=> 185.220.101.4', ['185.220.101.4']],
-      ['a blockquote', '> 185.220.101.4', ['185.220.101.4']],
-      ['angle brackets', '<185.220.101.4>', ['185.220.101.4']],
-      ['a bracketed socket', 'Connection from <185.220.101.4:49152> accepted', ['185.220.101.4']],
       [
-        'a bracketed list',
+        'A:sentence period',
+        'C2 was 185.220.101.4.',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      ['A:ip=', 'ip=185.220.101.4', { '185.220.101.4': 'uncertain_default' }, true],
+      [
+        'A:arrow',
+        'evil.example.cloud -> 185.220.101.4',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      ['A:fat arrow', '=> 185.220.101.4', { '185.220.101.4': 'uncertain_default' }, true],
+      ['A:blockquote', '> 185.220.101.4', { '185.220.101.4': 'uncertain_default' }, true],
+      ['A:angle brackets', '<185.220.101.4>', { '185.220.101.4': 'uncertain_default' }, true],
+      [
+        'A:bracketed socket',
+        'Connection from <185.220.101.4:49152> accepted',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      [
+        'A:bracketed list',
         'peers: <185.220.101.4, 45.9.148.108>',
-        ['185.220.101.4', '45.9.148.108'],
+        { '185.220.101.4': 'uncertain_default', '45.9.148.108': 'uncertain_default' },
+        true,
       ],
       [
-        'a spaced query filter',
+        'A:spaced query filter',
         'source.ip >= 185.220.101.0 and source.ip <= 185.220.101.255',
-        ['185.220.101.0', '185.220.101.255'],
+        { '185.220.101.0': 'uncertain_default', '185.220.101.255': 'uncertain_default' },
+        true,
       ],
       [
-        'an unspaced query filter',
+        'A:unspaced query filter',
         'destination.ip>=185.220.101.4 and destination.ip<=185.220.101.255',
-        ['185.220.101.255', '185.220.101.4'],
+        { '185.220.101.4': 'uncertain_default', '185.220.101.255': 'uncertain_default' },
+        true,
       ],
       [
-        'version wording around an unmarked IP (from)',
+        'A:version from',
         'Victims downloaded a trojanized version from 185.220.101.4',
-        ['185.220.101.4'],
+        { '185.220.101.4': 'version_wording' },
+        true,
       ],
       [
-        'version wording around an unmarked IP (colon)',
+        'A:version colon',
         'The C2 server for this version: 185.220.101.4',
-        ['185.220.101.4'],
+        { '185.220.101.4': 'version_wording' },
+        true,
       ],
       [
-        'version wording around an unmarked IP (paren)',
+        'A:version paren',
         'A second version (185.220.101.4) was used',
-        ['185.220.101.4'],
+        { '185.220.101.4': 'version_wording' },
+        true,
       ],
       [
-        'versions from an IP',
+        'A:versions from',
         'Malicious versions from 185.220.101.4 were pushed',
-        ['185.220.101.4'],
+        { '185.220.101.4': 'version_wording' },
+        true,
       ],
       [
-        'a version heading on the previous line',
+        'A:lead-in',
         'Affected versions:\n185.220.101.4 hosted the payload',
-        ['185.220.101.4'],
+        { '185.220.101.4': 'version_wording' },
+        true,
       ],
-      ['updated to', 'The C2 address was updated to 185.220.101.4', ['185.220.101.4']],
-      ['up to', 'sent up to 45.9.148.108 over FTP', ['45.9.148.108']],
       [
-        'a latest release',
+        'A:updated to',
+        'The C2 address was updated to 185.220.101.4',
+        { '185.220.101.4': 'version_wording' },
+        true,
+      ],
+      [
+        'A:up to',
+        'sent up to 45.9.148.108 over FTP',
+        { '45.9.148.108': 'uncertain_default' },
+        true,
+      ],
+      [
+        'A:latest release',
         'In the latest release 185.220.101.4 replaced the earlier C2',
-        ['185.220.101.4'],
+        { '185.220.101.4': 'version_wording' },
+        true,
       ],
       [
-        'firmware from two IPs',
+        'A:firmware from two',
         'downloaded modified firmware from 185.220.101.4 and 45.9.148.108',
-        ['185.220.101.4', '45.9.148.108'],
+        { '185.220.101.4': 'version_wording', '45.9.148.108': 'version_wording' },
+        true,
       ],
-      ['Firmware colon', 'Firmware: 185.220.101.4 served the update', ['185.220.101.4']],
-      ['a version next to an IP', 'version 9.2.1.6, 185.220.101.4', ['185.220.101.4', '9.2.1.6']],
       [
-        'a reported version and an IP',
+        'A:Firmware colon',
+        'Firmware: 185.220.101.4 served the update',
+        { '185.220.101.4': 'version_wording' },
+        true,
+      ],
+      [
+        'A:version next to IP',
+        'version 9.2.1.6, 185.220.101.4',
+        { '185.220.101.4': 'version_wording', '9.2.1.6': 'version_wording' },
+        true,
+      ],
+      [
+        'A:reported version and IP',
         'reports its version 1.4.0.2 to 185.220.101.4',
-        ['1.4.0.2', '185.220.101.4'],
+        { '1.4.0.2': 'version_wording', '185.220.101.4': 'version_wording' },
+        true,
       ],
       [
-        'and later to',
+        'A:and later to',
         'beaconed to 185.220.101.4 and later to 45.9.148.108',
-        ['185.220.101.4', '45.9.148.108'],
+        { '185.220.101.4': 'uncertain_default', '45.9.148.108': 'uncertain_default' },
+        true,
       ],
       [
-        'a comma list with a label',
+        'A:C2Servers',
         'C2Servers:185.220.101.4,45.9.148.108',
-        ['185.220.101.4', '45.9.148.108'],
+        { '185.220.101.4': 'uncertain_default', '45.9.148.108': 'uncertain_default' },
+        true,
       ],
-      ['a sentence end then an IP', 'C2 server. 185.220.101.4', ['185.220.101.4']],
-      ['a token closed by a bracket', '[vers:generic/<=9.1.1.0]185.220.101.4', ['185.220.101.4']],
-      ['a plain socket', 'beacon 185.220.101.4:443', ['185.220.101.4']],
-      ['a plain cidr', 'range 185.220.101.0/24', ['185.220.101.0']],
-    ])('%s', (_label, text, expected) => {
-      expect(ipsOf(text)).toEqual([...expected].sort());
+      [
+        'A:sentence end then IP',
+        'C2 server. 185.220.101.4',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      [
+        'A:token closed by bracket',
+        '[vers:generic/<=9.1.1.0]185.220.101.4',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      [
+        'A:plain socket',
+        'beacon 185.220.101.4:443',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      [
+        'A:plain cidr',
+        'range 185.220.101.0/24',
+        { '185.220.101.0': 'uncertain_default', '185.220.101.0/24': 'contextual/cidr_broad' },
+        true,
+      ],
+    ])('%s', (_label, text, expected, exact) => {
+      expectRow(text, expected, exact);
     });
 
     test('an existing CIDR and socket are unchanged', () => {
@@ -2752,29 +2874,1034 @@ describe('extract_iocs — version numbers are not IPs', () => {
     });
   });
 
-  describe('known gaps: nothing marks the value structurally, so it is still an IP', () => {
-    test.each<[string, string, string]>([
-      ['version wording alone', 'version 9.2.1.6', '9.2.1.6'],
-      ['a touching comparison alone', 'EB2 <=3.0.4.2', '3.0.4.2'],
-      ['fixed in', 'fixed in 9.1.2.0', '9.1.2.0'],
-      ['a User-Agent version', 'Chrome/119.0.0.0', '119.0.0.0'],
-      ['the first of a slash pair', 'Firmware versions 2.1.0.3/2.1.0.4', '2.1.0.3'],
-      ['the second of a slash pair', 'Firmware versions 2.1.0.3/2.1.0.4', '2.1.0.4'],
+  describe('version-like numbers with no ip or cidr', () => {
+    test.each<[string, string, ExpectedRow, boolean]>([
       [
-        'a four-part number whose five-part form is also written',
-        'EB2 <=3.0.4.2.0\nEB2 version 3.0.4.2',
-        '3.0.4.2',
+        'no ip',
+        '- TRO600 vers:TRO600/<=9.2.1.6, vers:TRO600/<=9.1.1.0, 9.2.2.1, 9.1.2.0 (CVE-2026-10756, CVE-2026-106087)\n## TRO600 version 9.2.1.6 and prior\nUpdate to version 9.2.2.1\nFixed in version 9.1.2.0. Update to the latest version 9.2.2.1.',
+        {},
+        true,
       ],
-    ])('%s', (_label, text, expected) => {
-      expect(ipsOf(text)).toContain(expected);
+      [
+        'no ip #2',
+        '*   Industrial Edge Device Kit - arm64 V1.26 vers:intdot/<1.26.2.1 (CVE-2026-44414, CVE-2026-44415)\n*   Industrial Edge Device Kit - arm64 V1.27 vers:intdot/<1.27.1.1 (CVE-2026-44414, CVE-2026-44415)\n*   Industrial Edge Device Kit - arm64 V1.28 vers:intdot/<1.28.0.6 (CVE-2026-44414, CVE-2026-44415)\nUpdate to V1.26.2-1 or later version',
+        {},
+        true,
+      ],
+      ['no ip #3', '- SIMATIC BRAUMAT vers:intdot/>=8.2.0.1|<8.2.0.5 (CVE-2026-1)', {}, true],
+      ['no ip #4', '- SIMATIC WinCC OA V3.20 vers:intdot/<3.20.17.1', {}, true],
+      ['no ip #5', '- EB2 <=3.0.4.2.0', {}, true],
+      ['no ip #6', '- VM1 <1.3.4.2.1', {}, true],
+      ['no ip #7', 'updated firmware (VM1 1.3.4.2.1)', {}, true],
+      ['no ip #8', '- X vers:generic/<=9.2.1.6\n"product_version": "9.2.1.6"', {}, true],
+      ['no ip #9', '- X vers:generic/<=9.2.1.6\nversion=9.2.1.6', {}, true],
+      ['no ip #10', '- X vers:generic/<=9.2.1.6\nall versions before 9.2.1.6', {}, true],
+      ['no ip #11', '- X vers:generic/<=9.2.1.6\nX <=9.2.1.6', {}, true],
+      ['no ip #12', '- X vers:generic/<=9.2.1.6\nVersions 9.2.1.6 and prior', {}, true],
+      [
+        'no ip #13',
+        '- X vers:generic/<=9.1.1.0, 9.2.1.6\nversions between 9.1.1.0 and 9.2.1.6',
+        {},
+        true,
+      ],
+      ['no ip #14', '- X vers:generic/<=2.1.0.3\nVersions 2.1.0.3/4 are affected', {}, true],
+      ['no ip #15', '- X vers:generic/<=9.2.2.1\nFixed in version 9.2.2.1:2026-10-01', {}, true],
+      ['no ip #16', 'v1.2.3.4', {}, true],
+      ['no ip #17', '3[.]0[.]4[.]2[.]0', {}, true],
+      ['no ip #18', 'Bump agent 3.0.4.2.0 > 3.0.4.2.1', {}, true],
+      ['no ip #19', '- X vers:generic/<=9.2.1.6\nversion 9[.]2[.]1[.]6', {}, true],
+      ['no ip #20', 'firmware 1.3.4.2.1:8080', {}, true],
+      ['no ip #21', 'Firmware build 1.3.4.2.1/24 is affected', {}, true],
+      ['no ip #22', 'v9.2.1.6', {}, true],
+    ])('%s', (_label, text, expected, exact) => {
+      expectRow(text, expected, exact);
+    });
+  });
+
+  describe('version-like values that are still emitted, now flagged for review', () => {
+    test.each<[string, string, ExpectedRow, boolean]>([
+      ['gap', 'version 9.2.1.6', { '9.2.1.6': 'uncertain/version_wording' }, true],
+      ['gap #2', 'EB2 <=3.0.4.2', { '3.0.4.2': 'uncertain/version_wording' }, true],
+      ['gap #3', 'fixed in 9.1.2.0', { '9.1.2.0': 'uncertain/version_wording' }, true],
+      ['gap #4', 'Chrome/119.0.0.0', { '119.0.0.0': 'uncertain/version_wording' }, true],
+      [
+        'gap #5',
+        'EB2 <=3.0.4.2.0\nEB2 version 3.0.4.2',
+        { '3.0.4.2': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'slash pair',
+        'Firmware versions 2.1.0.3/2.1.0.4',
+        { '2.1.0.3': 'uncertain/version_wording', '2.1.0.4': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'subversion far',
+        '- X vers:generic/<=9.2.1.6\nsubversion                                                                                         9.2.1.6',
+        { '9.2.1.6': 'version_wording' },
+        true,
+      ],
+      ['declared drop', 'vers:generic/<=9.1.1.0, 185.220.101.4', {}, true],
+    ])('%s', (_label, text, expected, exact) => {
+      expectRow(text, expected, exact);
+    });
+  });
+
+  describe('packet captures and defanged tokens keep their tiers', () => {
+    test.each<[string, string, ExpectedRow, boolean]>([
+      [
+        'capture',
+        'IP 10.0.0.5.51234 > 185.220.101.4.443: Flags [S]',
+        { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
+        true,
+      ],
+      [
+        'capture #2',
+        'tcp4 0 0 10.0.0.5.51234 185.220.101.4.443 ESTABLISHED',
+        { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
+        true,
+      ],
+      [
+        'capture #3',
+        '    10.0.0.5.51234 > 185.220.101.4.443: Flags [S]',
+        { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
+        true,
+      ],
+      [
+        'capture #4',
+        '... ethertype IPv4 (0x0800), length 74: 10.0.0.5.51234 > 185.220.101.4.443: Flags [S]',
+        { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
+        true,
+      ],
+      [
+        'capture #5',
+        '  tcp4  0  0  10.0.0.5.51234  185.220.101.4.443  ESTABLISHED',
+        { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
+        true,
+      ],
+      [
+        'capture #6',
+        'tcp46      0      0  10.0.0.5.51234      185.220.101.4.443      ESTABLISHED',
+        { '185.220.101.4': 'uncertain/uncertain_default', '10.0.0.5': 'reference/private_ip' },
+        true,
+      ],
+      [
+        'defanged token',
+        '- X vers:generic/<=9[.]2[.]1[.]6\nversion 9[.]2[.]1[.]6',
+        { '9.2.1.6': 'discriminating/defanged_source' },
+        true,
+      ],
+    ])('%s', (_label, text, expected, exact) => {
+      expectRow(text, expected, exact);
+    });
+  });
+
+  describe('basis precedence and IOC sections', () => {
+    test.each<[string, string, ExpectedRow, boolean]>([
+      ['cue a releases', 'releases 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a build', 'build 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a builds', 'builds 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a fw', 'fw 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a revision', 'revision 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a revisions', 'revisions 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a rev.', 'rev. 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a patch', 'patch 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a patches', 'patches 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a hotfix', 'hotfix 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a hotfixes', 'hotfixes 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a patched in', 'patched in 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a patched to', 'patched to 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a resolved in', 'resolved in 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a upgrade to', 'upgrade to 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a upgraded to', 'upgraded to 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a upgrading to', 'upgrading to 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a update to', 'update to 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a updating to', 'updating to 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a prior to', 'prior to 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a earlier than', 'earlier than 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['cue a later than', 'later than 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['fixed in:', 'fixed in: 9.1.2.0', { '9.1.2.0': 'version_wording' }, true],
+      ['patch (', 'patch (9.2.2.1)', { '9.2.2.1': 'version_wording' }, true],
+      ['subversion', 'subversion 9.2.1.6', { '9.2.1.6': 'uncertain_default' }, true],
+      [
+        '96 cut inside version',
+        'subversion                                                                                         9.2.1.6',
+        { '9.2.1.6': 'uncertain_default' },
+        true,
+      ],
+      ['cue c after "("', '(Chrome/119.0.0.0', { '119.0.0.0': 'version_wording' }, true],
+      ['cue c after "\\""', '"Chrome/119.0.0.0', { '119.0.0.0': 'version_wording' }, true],
+      ['cue c after "x;"', 'x;Chrome/119.0.0.0', { '119.0.0.0': 'version_wording' }, true],
+      ['cue c after "x,"', 'x,Chrome/119.0.0.0', { '119.0.0.0': 'version_wording' }, true],
+      ['cue c after "["', '[Chrome/119.0.0.0', { '119.0.0.0': 'version_wording' }, true],
+      ['cue c after "|"', '|Chrome/119.0.0.0', { '119.0.0.0': 'version_wording' }, true],
+      ['cue c after ""', 'Chrome/119.0.0.0', { '119.0.0.0': 'version_wording' }, true],
+      ['cue c after "x "', 'x Chrome/119.0.0.0', { '119.0.0.0': 'version_wording' }, true],
+      ['cue c table', '|Chrome/119.0.0.0|', { '119.0.0.0': 'version_wording' }, true],
+      ['cue d or older', 'EB2 3.0.4.2 or older', { '3.0.4.2': 'version_wording' }, true],
+      ['cue d and newer', 'EB2 3.0.4.2 and newer', { '3.0.4.2': 'version_wording' }, true],
+      ['cue d and prior.', 'EB2 3.0.4.2 and prior.', { '3.0.4.2': 'version_wording' }, true],
+      ['cue d and prior,', 'EB2 3.0.4.2 and prior,', { '3.0.4.2': 'version_wording' }, true],
+      ['cue d and prior;', 'EB2 3.0.4.2 and prior;', { '3.0.4.2': 'version_wording' }, true],
+      ['cue d and prior)', 'EB2 3.0.4.2 and prior)', { '3.0.4.2': 'version_wording' }, true],
+      [
+        'cue d and earlier versions',
+        'EB2 3.0.4.2 and earlier versions',
+        { '3.0.4.2': 'version_wording' },
+        true,
+      ],
+      [
+        'cue d and later releases',
+        'EB2 3.0.4.2 and later releases',
+        { '3.0.4.2': 'version_wording' },
+        true,
+      ],
+      ['cue d and prior', 'EB2 3.0.4.2 and prior', { '3.0.4.2': 'version_wording' }, true],
+      [
+        'cue f Versions affected',
+        '## Versions affected\n\n- EB2 3.0.4.2\n',
+        { '3.0.4.2': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'cue f Fixed versions',
+        '## Fixed versions\n\n- EB2 3.0.4.2\n',
+        { '3.0.4.2': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'cue f Following versions',
+        '## Following versions\n\n- EB2 3.0.4.2\n',
+        { '3.0.4.2': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'cue f 3.1 AFFECTED PRODUCTS',
+        '## 3.1 AFFECTED PRODUCTS\n\n- EB2 3.0.4.2\n',
+        { '3.0.4.2': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'cue f Affected versions',
+        '## Affected versions\n\n- EB2 3.0.4.2\n',
+        { '3.0.4.2': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'socket arrow',
+        '10.0.0.5:51234->185.220.101.4:443',
+        { '185.220.101.4': 'uncertain_default', '10.0.0.5': 'reference/private_ip' },
+        true,
+      ],
+      ['spaced cmp', 'EB2 <= 3.0.4.2', { '3.0.4.2': 'uncertain_default' }, true],
+      ['glued cmp', 'EB2<=3.0.4.2', { '3.0.4.2': 'uncertain_default' }, true],
+      ['< and >', '<3.0.4.2 and >2.0.0.0', { '3.0.4.2': 'uncertain_default' }, false],
+      ['/api/', '/api/185.220.101.4', { '185.220.101.4': 'uncertain_default' }, true],
+      [
+        'example.com/',
+        'see example.com/185.220.101.4',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      ['anchor', '<a href="x">185.220.101.4</a>', { '185.220.101.4': 'uncertain_default' }, true],
+      ['> line start', '>185.220.101.4', { '185.220.101.4': 'uncertain_default' }, true],
+      ['> indented', '   >185.220.101.4', { '185.220.101.4': 'uncertain_default' }, true],
+      [
+        'and earlier to (no word)',
+        '2.1.0.2 and earlier to 2.1.0.3',
+        { '2.1.0.2': 'uncertain_default', '2.1.0.3': 'uncertain_default' },
+        true,
+      ],
+      [
+        'and earlier are affected',
+        'EB2 3.0.4.2 and earlier are affected',
+        { '3.0.4.2': 'uncertain_default' },
+        true,
+      ],
+      ['shorter breaks chain', 'versions 2.1.0, 2.1.0.3', { '2.1.0.3': 'uncertain_default' }, true],
+      [
+        'source.ip <=',
+        'source.ip <=185.220.101.255',
+        { '185.220.101.255': 'version_wording' },
+        true,
+      ],
+      [
+        'versions and earlier to',
+        'versions 2.1.0.2 and earlier to 2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'versions a, b, and c',
+        'versions 2.1.0.3, 2.1.0.4, and 2.1.0.5',
+        {
+          '2.1.0.3': 'version_wording',
+          '2.1.0.4': 'version_wording',
+          '2.1.0.5': 'version_wording',
+        },
+        true,
+      ],
+      [
+        'versions a - b',
+        'versions 4.0.0.0 - 4.2.1.3',
+        { '4.0.0.0': 'version_wording', '4.2.1.3': 'version_wording' },
+        true,
+      ],
+      [
+        'backward',
+        '9.2.1.6, 9.2.1.7 and earlier',
+        { '9.2.1.6': 'version_wording', '9.2.1.7': 'version_wording' },
+        true,
+      ],
+      [
+        'not a neighbour',
+        '- X vers:generic/<=9.2.1.6\nhttp://9.2.1.6, 185.220.101.4',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      ['any-occ 1', 'fixed in 9.2.1.6\nC2 at 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['any-occ 2', 'C2 at 9.2.1.6\nfixed in 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      [
+        'across socket',
+        'C2 at 9.2.1.6\nfixed in 9.2.1.6:443',
+        { '9.2.1.6': 'version_wording' },
+        true,
+      ],
+      [
+        'across cidr',
+        'C2 at 2.1.0.0\nversions 2.1.0.0/24',
+        { '2.1.0.0': 'version_wording', '2.1.0.0/24': 'contextual/version_wording' },
+        true,
+      ],
+      [
+        'across cidr rhs',
+        'Firmware versions 2.1.0.2, 2.1.0.3/4',
+        {
+          '2.1.0.2': 'version_wording',
+          '2.1.0.3': 'version_wording',
+          '2.1.0.3/4': 'version_wording',
+        },
+        true,
+      ],
+      [
+        'across socket rhs',
+        'versions 2.1.0.2, 2.1.0.3:8080',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'cidr no vers',
+        'Versions 2.1.0.3/4 are affected',
+        { '2.1.0.3/4': 'contextual/version_wording', '2.1.0.3': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'socket no vers',
+        'fixed in 9.2.2.1:2026-10-01',
+        { '9.2.2.1': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        'leadin -',
+        'The following versions are affected:\n- ProdA 2.1.0.1\n- ProdB 2.1.0.2\n- ProdC 2.1.0.3\n\nlater 2.1.0.4',
+        {
+          '2.1.0.1': 'version_wording',
+          '2.1.0.2': 'version_wording',
+          '2.1.0.3': 'version_wording',
+          '2.1.0.4': 'uncertain_default',
+        },
+        true,
+      ],
+      [
+        'leadin CRLF',
+        'The following versions are affected:\r\n- ProdA 2.1.0.1\r\n- ProdB 2.1.0.2\r\n- ProdC 2.1.0.3\r\n\r\nlater 2.1.0.4',
+        {
+          '2.1.0.1': 'version_wording',
+          '2.1.0.2': 'version_wording',
+          '2.1.0.3': 'version_wording',
+          '2.1.0.4': 'uncertain_default',
+        },
+        true,
+      ],
+      [
+        'leadin *',
+        'The following versions are affected:\n*   ProdA 2.1.0.1\n*   ProdB 2.1.0.2\n*   ProdC 2.1.0.3\n\nlater 2.1.0.4',
+        {
+          '2.1.0.1': 'version_wording',
+          '2.1.0.2': 'version_wording',
+          '2.1.0.3': 'version_wording',
+          '2.1.0.4': 'uncertain_default',
+        },
+        true,
+      ],
+      [
+        'leadin 1.',
+        'The following versions are affected:\n1. ProdA 2.1.0.1\n2. ProdB 2.1.0.2\n3. ProdC 2.1.0.3\n\nlater 2.1.0.4',
+        {
+          '2.1.0.1': 'version_wording',
+          '2.1.0.2': 'version_wording',
+          '2.1.0.3': 'version_wording',
+          '2.1.0.4': 'uncertain_default',
+        },
+        true,
+      ],
+      [
+        'leadin table',
+        'The following versions are affected:\n| ProdA 2.1.0.1\n| ProdB 2.1.0.2\n| ProdC 2.1.0.3\n\nlater 2.1.0.4',
+        {
+          '2.1.0.1': 'version_wording',
+          '2.1.0.2': 'version_wording',
+          '2.1.0.3': 'version_wording',
+          '2.1.0.4': 'uncertain_default',
+        },
+        true,
+      ],
+      [
+        'cap',
+        'The following versions are affected:\n- P 3.0.0.1\n- P 3.0.0.2\n- P 3.0.0.3\n- P 3.0.0.4\n- P 3.0.0.5\n- P 3.0.0.6\n- P 3.0.0.7\n- P 3.0.0.8\n- P 3.0.0.9\n- P 3.0.0.10\n- P 3.0.0.11\n- P 3.0.0.12\n- P 3.0.0.13\n- P 3.0.0.14\n- P 3.0.0.15\n- P 3.0.0.16\n- P 3.0.0.17\n- P 3.0.0.18\n- P 3.0.0.19\n- P 3.0.0.20\n- P 3.0.0.21\n- P 3.0.0.22\n- P 3.0.0.23\n- P 3.0.0.24\n- P 3.0.0.25\n- P 3.0.0.26\n- P 3.0.0.27\n- P 3.0.0.28\n- P 3.0.0.29\n- P 3.0.0.30\n- P 3.0.0.31\n- P 3.0.0.32\n- P 3.0.0.33\n- P 3.0.0.34\n- P 3.0.0.35\n- P 3.0.0.36\n- P 3.0.0.37\n- P 3.0.0.38\n- P 3.0.0.39\n- P 3.0.0.40\n- P 3.0.0.41\n- P 3.0.0.42\n- P 3.0.0.43\n- P 3.0.0.44\n- P 3.0.0.45\n- P 3.0.0.46\n- P 3.0.0.47\n- P 3.0.0.48\n- P 3.0.0.49\n- P 3.0.0.50\n- P 3.0.0.51\n- P 3.0.0.52\n- P 3.0.0.53\n- P 3.0.0.54\n- P 3.0.0.55\n- P 3.0.0.56\n- P 3.0.0.57\n- P 3.0.0.58\n- P 3.0.0.59\n- P 3.0.0.60',
+        {
+          '3.0.0.50': 'version_wording',
+          '3.0.0.51': 'uncertain_default',
+          '3.0.0.1': 'version_wording',
+          '3.0.0.60': 'uncertain_default',
+        },
+        false,
+      ],
+      [
+        'cap with inner lead-in',
+        'The following versions are affected:\n- P 3.0.0.1\n- P 3.0.0.2\n- P 3.0.0.3\n- P 3.0.0.4\n- P 3.0.0.5\n- P 3.0.0.6\n- P 3.0.0.7\n- P 3.0.0.8\n- P 3.0.0.9\n- The following versions are affected:\n- P 3.0.0.11\n- P 3.0.0.12\n- P 3.0.0.13\n- P 3.0.0.14\n- P 3.0.0.15\n- P 3.0.0.16\n- P 3.0.0.17\n- P 3.0.0.18\n- P 3.0.0.19\n- P 3.0.0.20\n- P 3.0.0.21\n- P 3.0.0.22\n- P 3.0.0.23\n- P 3.0.0.24\n- P 3.0.0.25\n- P 3.0.0.26\n- P 3.0.0.27\n- P 3.0.0.28\n- P 3.0.0.29\n- P 3.0.0.30\n- P 3.0.0.31\n- P 3.0.0.32\n- P 3.0.0.33\n- P 3.0.0.34\n- P 3.0.0.35\n- P 3.0.0.36\n- P 3.0.0.37\n- P 3.0.0.38\n- P 3.0.0.39\n- P 3.0.0.40\n- P 3.0.0.41\n- P 3.0.0.42\n- P 3.0.0.43\n- P 3.0.0.44\n- P 3.0.0.45\n- P 3.0.0.46\n- P 3.0.0.47\n- P 3.0.0.48\n- P 3.0.0.49\n- P 3.0.0.50\n- P 3.0.0.51\n- P 3.0.0.52\n- P 3.0.0.53\n- P 3.0.0.54\n- P 3.0.0.55\n- P 3.0.0.56\n- P 3.0.0.57\n- P 3.0.0.58\n- P 3.0.0.59\n- P 3.0.0.60',
+        {
+          '3.0.0.50': 'version_wording',
+          '3.0.0.51': 'uncertain_default',
+          '3.0.0.11': 'version_wording',
+          '3.0.0.60': 'uncertain_default',
+        },
+        false,
+      ],
+      [
+        'heading list',
+        '## 3.1 AFFECTED PRODUCTS\n\n- EB2 3.0.4.2\n\n## References\n\n- x',
+        { '3.0.4.2': 'uncertain/version_wording' },
+        true,
+      ],
+      [
+        '### inside',
+        '## 3.1 AFFECTED PRODUCTS\n\n- EB2 3.0.4.2\n\n### Indicators\n\n- 185.220.101.4\n',
+        { '3.0.4.2': 'version_wording', '185.220.101.4': 'version_wording' },
+        true,
+      ],
+      [
+        'issue line 1',
+        '- TRO600 vers:TRO600/<=9.2.1.6, vers:TRO600/<=9.1.1.0, 9.2.2.1, 9.1.2.0 (CVE-2026-10756) C2 185.220.101.4',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      [
+        'issue line 2',
+        '- SIMATIC BRAUMAT vers:intdot/>=8.2.0.1|<8.2.0.5 (CVE-2026-1) C2 185.220.101.4',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      [
+        'issue line 3',
+        '- EB2 <=3.0.4.2.0 and VM1 <1.3.4.2.1 seen with 185.220.101.4',
+        { '185.220.101.4': 'uncertain_default' },
+        true,
+      ],
+      [
+        'UA in IOC table',
+        '## Indicators of Compromise\n\n| User-Agent | Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/119.0.0.0 Safari/537.36 |\n| C2 | 185.220.101.4 |',
+        {
+          '119.0.0.0': 'discriminating/version_wording',
+          '185.220.101.4': 'discriminating/ioc_section',
+        },
+        true,
+      ],
+      [
+        'Updated to in IOC',
+        '## Indicators of Compromise\n\n- Updated to 185.220.101.4',
+        { '185.220.101.4': 'discriminating/version_wording' },
+        true,
+      ],
+      [
+        'plain in IOC, cue in prose',
+        'The implant was updated to 185.220.101.4 in May.\n\n## Indicators of Compromise\n\n| 185.220.101.4 | C2 |',
+        { '185.220.101.4': 'discriminating/ioc_section' },
+        true,
+      ],
+      [
+        'Firmware private in IOC',
+        '## Indicators of Compromise\n\n| Firmware 10.2.1.6 | x |',
+        { '10.2.1.6': 'discriminating/ioc_section' },
+        true,
+      ],
+      [
+        'defanged',
+        'version 185[.]220[.]101[.]4',
+        { '185.220.101.4': 'discriminating/defanged_source' },
+        true,
+      ],
+      ['private', 'version 10.2.1.6', { '10.2.1.6': 'reference/private_ip' }, true],
+      [
+        'suspect under References',
+        '## References\n\n- version 9.2.1.6',
+        { '9.2.1.6': 'reference/references_section' },
+        true,
+      ],
+      [
+        '/29 suspect under References',
+        '## References\n\n- version 9.2.1.0/29',
+        { '9.2.1.0/29': 'discriminating/version_wording' },
+        false,
+      ],
+      [
+        'flagged defanged CIDR',
+        'version 9[.]2[.]1[.]0/24',
+        { '9.2.1.0/24': 'contextual/version_wording', '9.2.1.0': 'discriminating/defanged_source' },
+        true,
+      ],
+    ])('%s', (_label, text, expected, exact) => {
+      expectRow(text, expected, exact);
+    });
+  });
+
+  describe('cues a to f and their joiners', () => {
+    test.each<[string, string, ExpectedRow, boolean]>([
+      ['b >=', 'EB2 >=3.0.4.2', { '3.0.4.2': 'version_wording' }, true],
+      ['b \u2264', 'EB2 \u22643.0.4.2', { '3.0.4.2': 'version_wording' }, true],
+      ['b \u2265', 'EB2 \u22653.0.4.2', { '3.0.4.2': 'version_wording' }, true],
+      ['b bare <', 'EB2 <3.0.4.2', { '3.0.4.2': 'version_wording' }, true],
+      ['b bare > after word', 'EB2 >3.0.4.2', { '3.0.4.2': 'version_wording' }, true],
+      [
+        'b < and > second',
+        '<3.0.4.2 and >2.0.0.0',
+        { '3.0.4.2': 'uncertain_default', '2.0.0.0': 'version_wording' },
+        true,
+      ],
+      ['c line start', 'Chrome/119.0.0.0', { '119.0.0.0': 'version_wording' }, true],
+      [
+        'c deny tcp',
+        'Deny tcp src outside/185.220.101.4',
+        { '185.220.101.4': 'version_wording' },
+        true,
+      ],
+      ['d AND PRIOR', 'EB2 3.0.4.2 AND PRIOR', { '3.0.4.2': 'version_wording' }, true],
+      [
+        'd declared attacker',
+        'beaconed to 185.220.101.4 and later, after the takedown, to 45.9.148.108',
+        { '185.220.101.4': 'version_wording', '45.9.148.108': 'uncertain_default' },
+        true,
+      ],
+      [
+        'e joiner " \u2013 "',
+        'versions 2.1.0.2 \u2013 2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e joiner " or "',
+        'versions 2.1.0.2 or 2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e joiner ", or "',
+        'versions 2.1.0.2, or 2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e joiner " through "',
+        'versions 2.1.0.2 through 2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e joiner "\u2013"',
+        'versions 2.1.0.2\u20132.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e joiner " to "',
+        'versions 2.1.0.2 to 2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e joiner "/"',
+        'versions 2.1.0.2/2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e joiner ", and "',
+        'versions 2.1.0.2, and 2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e joiner " and "',
+        'versions 2.1.0.2 and 2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e joiner "-"',
+        'versions 2.1.0.2-2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e gap 96 joins',
+        'versions 2.1.0.2,                                                                                               2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'e gap 97 no join',
+        'versions 2.1.0.2,                                                                                                2.1.0.3',
+        { '2.1.0.2': 'version_wording', '2.1.0.3': 'uncertain_default' },
+        true,
+      ],
+      [
+        'e gap 97 backward no join',
+        '2.1.0.2,                                                                                                2.1.0.3 and earlier',
+        { '2.1.0.2': 'uncertain_default', '2.1.0.3': 'version_wording' },
+        true,
+      ],
+      [
+        'f quad on matching heading line',
+        '## Affected products at 185.220.101.4\n\n- EB2 3.0.4.2',
+        { '185.220.101.4': 'uncertain_default', '3.0.4.2': 'version_wording' },
+        true,
+      ],
+      [
+        'f quad on next heading line after matching heading',
+        '## Affected versions\n\n- EB2 3.0.4.2\n\n## Timeline 185.220.101.4\n\n45.9.148.108',
+        {
+          '3.0.4.2': 'version_wording',
+          '185.220.101.4': 'uncertain_default',
+          '45.9.148.108': 'uncertain_default',
+        },
+        true,
+      ],
+      [
+        'lead-in then ## then bullets',
+        'The following versions are affected:\n## Details\n- ProdA 2.1.0.1\n- ProdB 2.1.0.2',
+        { '2.1.0.1': 'uncertain_default', '2.1.0.2': 'uncertain_default' },
+        true,
+      ],
+      [
+        'lead-in, blank, ## then bullets',
+        'The following versions are affected:\n\n## Details\n- ProdA 2.1.0.1\n- ProdB 2.1.0.2',
+        { '2.1.0.1': 'uncertain_default', '2.1.0.2': 'uncertain_default' },
+        true,
+      ],
+      [
+        'lead-in two blanks',
+        'The following versions are affected:\n\n\n- ProdA 2.1.0.1\n- ProdB 2.1.0.2',
+        { '2.1.0.1': 'version_wording', '2.1.0.2': 'version_wording' },
+        true,
+      ],
+      [
+        'P1 UA table',
+        '## Indicators of Compromise\n\n| Type | Value |\n|---|---|\n| User-Agent | Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36 |',
+        { '119.0.0.0': 'discriminating/version_wording' },
+        true,
+      ],
+      [
+        'P2 Updated to',
+        '## Indicators of Compromise\n\n- Updated to 185.220.101.4',
+        { '185.220.101.4': 'discriminating/version_wording' },
+        true,
+      ],
+      [
+        'P3 plain in IOC, cue in prose',
+        'The C2 was updated to 185.220.101.4 in May.\n\n## Indicators of Compromise\n\n- 185.220.101.4',
+        { '185.220.101.4': 'discriminating/ioc_section' },
+        true,
+      ],
+      [
+        'P4 plain row 1, updated to row 2',
+        '## Indicators of Compromise\n\n| 185.220.101.4 | C2 |\n| note | updated to 185.220.101.4 in May |',
+        { '185.220.101.4': 'discriminating/ioc_section' },
+        true,
+      ],
+      [
+        'P4b reverse order',
+        '## Indicators of Compromise\n\n| note | updated to 185.220.101.4 in May |\n| 185.220.101.4 | C2 |',
+        { '185.220.101.4': 'discriminating/ioc_section' },
+        true,
+      ],
+      [
+        'P5 lead-in in IOC',
+        '## Indicators of Compromise\n\nThe following versions of the backdoor and their C2 servers:\n\n| 185.220.101.4 |\n| 45.9.148.108 |\n| 91.92.93.94 |',
+        {
+          '185.220.101.4': 'discriminating/ioc_section',
+          '45.9.148.108': 'discriminating/ioc_section',
+          '91.92.93.94': 'discriminating/ioc_section',
+        },
+        true,
+      ],
+      [
+        'P6 Firmware: private, public',
+        '## Indicators of Compromise\n\n- Firmware: 10.2.1.6, 185.220.101.4',
+        { '185.220.101.4': 'discriminating/ioc_section', '10.2.1.6': 'discriminating/ioc_section' },
+        true,
+      ],
+      [
+        'P7 Firmware private table',
+        '## Indicators of Compromise\n\n| Firmware 10.2.1.6 | x |',
+        { '10.2.1.6': 'discriminating/ioc_section' },
+        true,
+      ],
+      [
+        'D1a cost Updated to 185.220.101.4',
+        '## Indicators of Compromise\n\n- Updated to 185.220.101.4',
+        { '185.220.101.4': 'discriminating/version_wording' },
+        true,
+      ],
+      [
+        'D1a cost TCP/185.220.101.4',
+        '## Indicators of Compromise\n\n- TCP/185.220.101.4',
+        { '185.220.101.4': 'discriminating/version_wording' },
+        true,
+      ],
+      [
+        'D1a cost FW: 185.220.101.4',
+        '## Indicators of Compromise\n\n- FW: 185.220.101.4',
+        { '185.220.101.4': 'discriminating/version_wording' },
+        true,
+      ],
+      [
+        'marked plain under IOC',
+        '- X vers:generic/<=9.2.1.6\n\n## Indicators of Compromise\n\n- 9.2.1.6\n',
+        { '9.2.1.6': 'discriminating/ioc_section' },
+        true,
+      ],
+    ])('%s', (_label, text, expected, exact) => {
+      expectRow(text, expected, exact);
+    });
+  });
+
+  describe('cue edge cases', () => {
+    test.each<[string, string, ExpectedRow, boolean]>([
+      [
+        'R11 a fires on a heading line',
+        '## Affected versions 185.220.101.4\n\n- EB2 3.0.4.2',
+        { '185.220.101.4': 'version_wording', '3.0.4.2': 'version_wording' },
+        true,
+      ],
+      ['R13 a ver.', 'EB2 ver. 9.2.1.6 is affected', { '9.2.1.6': 'version_wording' }, true],
+      ['R13 a range word before', 'build before 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      [
+        'R13 a range word prior to',
+        'build prior to 9.2.1.6',
+        { '9.2.1.6': 'version_wording' },
+        true,
+      ],
+      ['R13 a range word up to', 'build up to 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['R13 a range word through', 'build through 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['R13 a range word between', 'build between 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      [
+        'R13 a range word including',
+        'build including 9.2.1.6',
+        { '9.2.1.6': 'version_wording' },
+        true,
+      ],
+      ['R13 a range word below', 'build below 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['R13 a range word above', 'build above 9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['R13 a equals', 'build=9.2.1.6', { '9.2.1.6': 'version_wording' }, true],
+      ['R13 a quoted', 'version "9.2.1.6"', { '9.2.1.6': 'version_wording' }, true],
+      ['R13 d or below', 'EB2 3.0.4.2 or below', { '3.0.4.2': 'version_wording' }, true],
+      ['R13 d and above.', 'EB2 3.0.4.2 and above.', { '3.0.4.2': 'version_wording' }, true],
+      ['R13 b excluded after x_', 'x_<=8.8.4.4', { '8.8.4.4': 'uncertain_default' }, true],
+      ['R13 b excluded after x.', 'x.<=8.8.4.4', { '8.8.4.4': 'uncertain_default' }, true],
+      ['R13 b excluded after x1', 'x1<=8.8.4.4', { '8.8.4.4': 'uncertain_default' }, true],
+      ["R13 b excluded after x'", "x'<=8.8.4.4", { '8.8.4.4': 'uncertain_default' }, true],
+      ['R13 b excluded after x=', 'x=<=8.8.4.4', { '8.8.4.4': 'uncertain_default' }, true],
+      ['R13 b excluded after x/', 'x/<=8.8.4.4', { '8.8.4.4': 'uncertain_default' }, true],
+      ['R13 b declared \u00e9<=8.8.4.4', '\u00e9<=8.8.4.4', { '8.8.4.4': 'version_wording' }, true],
+      ['R13 b declared (x)>8.8.4.4', '(x)>8.8.4.4', { '8.8.4.4': 'version_wording' }, true],
+      ['R13 b declared ip:>8.8.4.4', 'ip:>8.8.4.4', { '8.8.4.4': 'version_wording' }, true],
+      [
+        'R13 f bullet needs a space',
+        'Affected versions:\n- a 9.2.1.6\n-\tb 9.2.1.7',
+        { '9.2.1.6': 'version_wording', '9.2.1.7': 'uncertain_default' },
+        true,
+      ],
+      [
+        'R13 declared real IP joined to a marked plain mention',
+        '- X vers:generic/<=9.2.1.6\nC2 185.220.101.4, 9.2.1.6',
+        { '185.220.101.4': 'version_wording', '9.2.1.6': 'version_wording' },
+        true,
+      ],
+      [
+        'R13 f a ## line with a carriage return inside is not a heading',
+        '## Affected versions\rx\n- ProdA 9.2.1.6',
+        { '9.2.1.6': 'uncertain_default' },
+        true,
+      ],
+      [
+        'R13 f a ## line ending in a line separator is not a heading',
+        '## Affected versions\u2028\n- ProdA 9.2.1.6',
+        { '9.2.1.6': 'uncertain_default' },
+        true,
+      ],
+      [
+        'R13 f CRLF heading still a heading',
+        '## Affected versions\r\n- ProdA 9.2.1.6',
+        { '9.2.1.6': 'version_wording' },
+        true,
+      ],
+      [
+        'R15 a no-break space line is not blank',
+        'Affected versions:\n\u00a0\n8.8.4.4',
+        { '8.8.4.4': 'uncertain_default' },
+        true,
+      ],
+      [
+        'R15 a no-break space before a bare > is not leading whitespace',
+        '\u00a0>8.8.4.4',
+        { '8.8.4.4': 'version_wording' },
+        true,
+      ],
+      [
+        'R13 declared first line after a lead-in',
+        'The following versions are affected:\n\nThe actor C2 was 185.220.101.4.',
+        { '185.220.101.4': 'version_wording' },
+        true,
+      ],
+      [
+        'R17 lead-in with one word before versions',
+        'The following product versions have been fixed:\n- ProdA 3.5.21.20\n- ProdB 3.5.21.21',
+        { '3.5.21.20': 'version_wording', '3.5.21.21': 'version_wording' },
+        true,
+      ],
+      [
+        'R17 lead-in with two words before versions is not a lead-in',
+        'The following two new product versions have been fixed:\n- ProdA 3.5.21.20',
+        { '3.5.21.20': 'uncertain_default' },
+        true,
+      ],
+      [
+        'R16 cue c after a no-break space',
+        'x\u00a0Chrome/119.0.0.0',
+        { '119.0.0.0': 'version_wording' },
+        true,
+      ],
+      [
+        'R16 cue c after an em space',
+        'x\u2003Chrome/119.0.0.0',
+        { '119.0.0.0': 'version_wording' },
+        true,
+      ],
+      [
+        'R16 cue d before a mid-line carriage return',
+        '8.8.4.4 and earlier\rare safe hosts',
+        { '8.8.4.4': 'version_wording' },
+        true,
+      ],
+      [
+        'R16 cue d control, text follows on the line',
+        '8.8.4.4 and earlier are safe hosts',
+        { '8.8.4.4': 'uncertain_default' },
+        true,
+      ],
+    ])('%s', (_label, text, expected, exact) => {
+      expectRow(text, expected, exact);
+    });
+  });
+
+  describe('version_wording context windows', () => {
+    const IP = '185.220.101.4';
+    const H = '## Indicators of Compromise';
+    const contextOf = (text: string, value: string) => ipLike(text, value)?.context ?? '';
+
+    test.each([60, 150, 205, 219, 220, 221, 300, 600])(
+      'an IOC-section override with a plain mention %i characters back keeps the heading and both mentions',
+      (distance) => {
+        const lead = `The actor's C2 server was ${IP} in March. `;
+        const pad = 'x'.repeat(
+          Math.max(
+            0,
+            distance - lead.length + lead.indexOf(IP) - (H.length + 2 + '- Updated to '.length)
+          )
+        );
+        const text = `${lead}${pad}\n${H}\n\n- Updated to ${IP}\n`;
+        const ioc = ipLike(text, IP);
+        const context = ioc?.context ?? '';
+        expect(ioc?.tier).toBe('discriminating');
+        expect(ioc?.tier_basis).toBe(VW);
+        expect(context).toContain(H);
+        expect(context).toContain(`Updated to ${IP}`);
+        expect(context).toContain(`C2 server was ${IP}`);
+        expect(context.split(H).length - 1).toBe(1);
+        expect(context.length).toBeLessThanOrEqual(550 + IP.length);
+      }
+    );
+
+    test('CRLF line endings leave no carriage return in the heading prefix', () => {
+      const text = `The actor's C2 server was ${IP} in March.\r\n${'y'.repeat(
+        700
+      )}\r\n${H}\r\n\r\n- Updated to ${IP}\r\n`;
+      const context = contextOf(text, IP);
+      expect(context.startsWith(`${H}\n…\n`) || !context.startsWith(H)).toBe(true);
+      expect(context.startsWith(`${H}\r`)).toBe(false);
     });
 
-    test('a marked value far after a word that only ends in "version"', () => {
-      expect(ipsOf(`${WITH_TOKEN}\nsubversion${' '.repeat(89)}9.2.1.6`)).toContain('9.2.1.6');
+    test('a lead-in mention far above and a direct IOC-section mention use the IOC line as evidence', () => {
+      const text = `Affected versions:\n- ${IP}\n${'z'.repeat(480)}\n${H}\n\n- TCP/${IP}\n`;
+      const ioc = ipLike(text, IP);
+      expect(ioc?.tier_basis).toBe(VW);
+      expect(ioc?.tier).toBe('discriminating');
+      expect(ioc?.context).toContain(`- TCP/${IP}`);
     });
 
-    test('a real IP directly in a comma list after a vers token is dropped (declared cost)', () => {
-      expect(ipsOf('vers:generic/<=9.1.1.0, 185.220.101.4')).toEqual([]);
+    test('a single mention far below its IOC heading gets the heading once as a prefix', () => {
+      const text = `${'w'.repeat(900)}\n${H}\n${'v'.repeat(400)}\n- Updated to ${IP}\n`;
+      const context = contextOf(text, IP);
+      expect(context.startsWith(`${H}\n…\n`)).toBe(true);
+      expect(context.length).toBeLessThanOrEqual(550 + IP.length);
+    });
+
+    test('a URL host plus a cued mention under an IOC heading is reviewed', () => {
+      const text = `${H}\n\n| URL | http://${IP}/gate.php |\n| Note | C2 updated to ${IP} in May |\n`;
+      expect(ipLike(text, IP)?.tier_basis).toBe(VW);
+    });
+
+    test('a plain IP stays ioc_section while its cued CIDR is reviewed', () => {
+      const text = `${H}\n\n- ${IP}\n- updated to ${IP}/24\n`;
+      expect(ipLike(text, IP)?.tier_basis).toBe('ioc_section');
+      expect(ipLike(text, `${IP}/24`)?.tier_basis).toBe(VW);
+    });
+
+    test('a value whose only mention follows >> is reviewed', () => {
+      expect(ipLike(`${H}\n\n>>${IP}\n`, IP)?.tier_basis).toBe(VW);
+    });
+
+    test.each([IP, '45.9.148.108', '91.92.93.94'])('declared comparison cue for %s', (value) => {
+      const text = `Notes\n>>${IP}\n> >45.9.148.108\n<td >91.92.93.94</td>\n`;
+      expect(ipLike(text, value)?.tier_basis).toBe(VW);
+    });
+
+    test('a value mentioned twice within one window shows the text once', () => {
+      const text = 'C2 at 9.2.1.6. Fixed in 9.2.1.6.';
+      expect(contextOf(text, '9.2.1.6')).toBe(text);
+    });
+
+    test('two windows put the plain mention first', () => {
+      const text = `The actor's C2 at 9.2.1.6 received the beacons.\n${'q'.repeat(
+        500
+      )}\nThe flaw is fixed in 9.2.1.6.`;
+      const context = contextOf(text, '9.2.1.6');
+      expect(context.indexOf('C2 at 9.2.1.6')).toBeLessThan(context.indexOf('fixed in 9.2.1.6'));
+      expect(context).toContain('\n…\n');
+    });
+
+    describe('the evidence offset is the lower of the wording occurrence and the vers: offset', () => {
+      const Q = 'q'.repeat(500);
+
+      test('wording first', () => {
+        const text = `The flaw is fixed in 9.2.1.6.\n${Q}\n- X vers:generic/<=9.2.1.6\n${Q}\nThe actor C2 at 9.2.1.6 received beacons.`;
+        const context = contextOf(text, '9.2.1.6');
+        expect(context).toContain('C2 at 9.2.1.6');
+        expect(context).toContain('fixed in 9.2.1.6');
+        expect(context).not.toContain('vers:generic');
+        expect(context.indexOf('C2 at 9.2.1.6')).toBeLessThan(context.indexOf('fixed in 9.2.1.6'));
+      });
+
+      test('vers: first', () => {
+        const text = `- X vers:generic/<=9.2.1.6\n${Q}\nThe flaw is fixed in 9.2.1.6.\n${Q}\nThe actor C2 at 9.2.1.6 received beacons.`;
+        const context = contextOf(text, '9.2.1.6');
+        expect(context).toContain('C2 at 9.2.1.6');
+        expect(context).toContain('vers:generic/<=9.2.1.6');
+        expect(context).not.toContain('fixed in');
+      });
+    });
+
+    test('a plain mention far above the heading and a direct mention far below it prefix the heading once', () => {
+      const rows = Array.from({ length: 20 }, (_, i) => `| host-${i}.example.org | staging |`).join(
+        '\n'
+      );
+      const text = `The actor's C2 server was ${IP} in March.\n${'x'.repeat(
+        600
+      )}\n${H}\n\n${rows}\n- Updated to ${IP}\n`;
+      const ioc = ipLike(text, IP);
+      const context = ioc?.context ?? '';
+      expect(ioc?.tier).toBe('discriminating');
+      expect(ioc?.tier_basis).toBe(VW);
+      expect(context.startsWith(`${H}\n…\n`)).toBe(true);
+      expect(context.split(H).length - 1).toBe(1);
+      expect(context.indexOf('C2 server was')).toBeGreaterThan(0);
+      expect(context.indexOf('C2 server was')).toBeLessThan(context.indexOf('Updated to'));
+      expect(context.length).toBeLessThanOrEqual(550 + IP.length);
+    });
+
+    test('a heading line longer than 60 characters is cut to 60', () => {
+      const text = `## IOCs (${'k'.repeat(200)})\n${'v'.repeat(400)}\n- Updated to ${IP}\n`;
+      expect(contextOf(text, IP).startsWith(`${text.slice(0, 60)}\n…\n`)).toBe(true);
+    });
+
+    test.each([220, 221])('mentions %i characters apart', (gap) => {
+      const tail = ' and the C2 was ';
+      const fill = 'x'.repeat(gap - IP.length - 1 - tail.length);
+      const text = `${'p'.repeat(400)} Updated to ${IP} ${fill}${tail}${IP} today. ${'q'.repeat(400)}`;
+      expect(text.lastIndexOf(IP) - text.indexOf(IP)).toBe(gap);
+      expect(contextOf(text, IP).split('…').length - 1).toBe(gap > 220 ? 1 : 0);
+    });
+  });
+
+  describe('no output field leaks past the declared mapping', () => {
+    test('an extracted ip never carries a field that is neither mapped nor prompt-only', () => {
+      const allowed = new Set([
+        'type',
+        'value',
+        'defanged',
+        'tier',
+        'tier_heuristic',
+        'tier_basis',
+        'port',
+        'deferred_unreviewed',
+        'context',
+      ]);
+      const text = `${WITH_TOKEN}\n\n## Indicators of Compromise\n\n- Updated to 185.220.101.4:443\n- 9.2.1.0/24 versions\nChrome/119.0.0.0`;
+      for (const ioc of extractIocs({ text }).iocs) {
+        expect(Object.keys(ioc).filter((key) => !allowed.has(key))).toEqual([]);
+      }
+    });
+
+    test.each<[string, string, string]>([
+      [
+        'wording only',
+        'EB2 version 9.2.1.6 and prior are affected. Fixed in 9.1.2.0. Chrome/119.0.0.0',
+        'ebc0aece16c3ac98d56dc9e383e948847053008974d9f829697c2d367810a7a8',
+      ],
+      [
+        'an IOC table with a User-Agent',
+        '## Indicators of Compromise\n\n| User-Agent | Mozilla/5.0 Chrome/119.0.0.0 Safari/537.36 |\n| C2 | 185.220.101.4 |',
+        '18bb091c480ac6e76cd0faf22d710e197acc6f2e06e26ee1fe4e048af3ee6cda',
+      ],
+      [
+        'an IOC table with a private firmware address',
+        '## Indicators of Compromise\n\n| Firmware 10.2.1.6 | x |\n| C2 | 185.220.101.4 |',
+        '52b267df5f5e5d56efde3f19a13c5c7deb71ce1077400660607c0bec7b07f250',
+      ],
+    ])('ioc_set_hash is unchanged for %s', (_label, text, hash) => {
+      expect(extractIocs({ text }).ioc_set_hash).toBe(hash);
+    });
+
+    test('the three advisory lines from the issue keep the real IP at uncertain_default with no context', () => {
+      const text = [
+        '- TRO600 vers:TRO600/<=9.2.1.6 was seen beaconing to 185.220.101.4',
+        '| 185.220.101.4 | C2 |',
+        'C2 was 185.220.101.4.',
+      ].join('\n');
+      const ioc = ipLike(text, '185.220.101.4');
+      expect(ioc?.tier_basis).toBe(UD);
+      expect(ioc?.context).toBeUndefined();
     });
   });
 });
@@ -2839,5 +3966,125 @@ describe('extract_iocs — long single-line input stays linear', () => {
     );
     expect(ipValues(result)).toEqual(['9.2.1.6']);
     expect(elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+  });
+  describe('version-like IP scan', () => {
+    const MAX_VERSION_SCAN_MS = 15_000;
+    const quads = (count = 20_000) =>
+      Array.from(
+        { length: count },
+        (_, i) => `${20 + (i % 80)}.${Math.floor(i / 80) % 250}.${7 + Math.floor(i / 20_000)}.9`
+      );
+    const quadAt = (i: number) =>
+      `${20 + (i % 80)}.${Math.floor(i / 80) % 250}.${Math.floor(i / 20_000) % 250}.9`;
+    const SPACES_2M = ' '.repeat(2_000_000);
+    const wordingCount = (result: ReturnType<typeof extractIocs>) =>
+      result.iocs.filter((ioc) => ioc.tier_basis === 'version_wording').length;
+
+    test.each<[string, () => string, number]>([
+      ['a comma-joined run of plain values', () => quads().join(', '), 0],
+      ['a joined run of suspects', () => `versions ${quads().join(', ')}`, 5000],
+      [
+        'a joined run of suspects ending in a port',
+        () => `versions ${quads().join(', ')}:443`,
+        5000,
+      ],
+      [
+        'a joined run of suspects ending in a mask',
+        () => `versions ${quads().join(', ')}/24`,
+        5000,
+      ],
+      [
+        'values prefixed with < and no >',
+        () =>
+          quads()
+            .map((v) => `<${v}`)
+            .join(' '),
+        5000,
+      ],
+      [
+        'a 120-character token before each slash',
+        () =>
+          quads()
+            .map((v) => `${'a'.repeat(120)}/${v}`)
+            .join(' '),
+        0,
+      ],
+      [
+        'the word version, 86 spaces, then a stray word',
+        () =>
+          quads()
+            .map((v) => `version${' '.repeat(86)}x ${v}`)
+            .join(' '),
+        0,
+      ],
+      [
+        'fixed in with 80 spaces and a stray word',
+        () =>
+          quads()
+            .map((v) => `fixed   in${' '.repeat(80)}x ${v}`)
+            .join(' '),
+        0,
+      ],
+      [
+        'a lead-in line before each value',
+        () =>
+          quads()
+            .map((v) => `The following versions are affected:\n${v}`)
+            .join('\n'),
+        5000,
+      ],
+      [
+        'URLs mixed with plain values',
+        () =>
+          quads()
+            .map((v, i) => (i % 4 === 0 ? `http://${v}/a ` : '') + v)
+            .join(' '),
+        0,
+      ],
+      [
+        'a lead-in, two million spaces, a stray word, then a value',
+        () => `Affected versions${SPACES_2M}x:\n185.220.101.4`,
+        1,
+      ],
+      [
+        'a value and prior, then two million spaces',
+        () => `185.220.101.4 and prior${SPACES_2M}x`,
+        0,
+      ],
+      [
+        'a suspect, two million spaces, a stray word, then a value',
+        () => `version 9.2.1.6${SPACES_2M}x 185.220.101.4`,
+        1,
+      ],
+    ])('%s', (_label, build, expectedWording) => {
+      const { result, elapsedMs } = timedExtract(build());
+      expect(wordingCount(result)).toBe(expectedWording);
+      expect(elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+    });
+
+    test.each<[string, () => string, number]>([
+      [
+        '230,000 IOC sections with a direct cue each',
+        () => Array.from({ length: 230_000 }, (_, i) => `## IOCs\nfw ${quadAt(i)}`).join('\n'),
+        5000,
+      ],
+      [
+        'a 2.5 million character IOC heading line and 180,000 direct cues',
+        () =>
+          `## IOCs${':'.repeat(2_500_000)}\n${Array.from(
+            { length: 180_000 },
+            (_, i) => `fw ${quadAt(i)}`
+          ).join('\n')}`,
+        5000,
+      ],
+    ])(
+      '%s',
+      (_label, build, expectedWording) => {
+        const { result, elapsedMs } = timedExtract(build());
+        expect(wordingCount(result)).toBe(expectedWording);
+        expect(elapsedMs).toBeLessThan(MAX_VERSION_SCAN_MS);
+      },
+      MAX_VERSION_SCAN_MS
+    );
   });
 });
