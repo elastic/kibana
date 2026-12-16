@@ -49,12 +49,9 @@ steps:
 `;
     const result = getWorkflowSteps(yaml);
     const steps = 'steps' in result ? result.steps : [];
-    expect(
-      findUnsafeSteps(steps).map(({ step, risk }) => [
-        step.stepId,
-        risk,
-      ])
-    ).toEqual([['ask_in_slack', { safe: false, destructive: false }]]);
+    expect(findUnsafeSteps(steps).map(({ step, risk }) => [step.stepId, risk])).toEqual([
+      ['ask_in_slack', { safe: false, destructive: false }],
+    ]);
   });
 });
 

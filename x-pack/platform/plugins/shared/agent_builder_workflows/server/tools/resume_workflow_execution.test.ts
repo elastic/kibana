@@ -300,7 +300,6 @@ describe('resumeWorkflowExecutionTool', () => {
       expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
       expect(result.results[0].type).toBe('error');
     });
-
   });
   describe('with no live user', () => {
     const agentContext = () => ({
@@ -322,6 +321,5 @@ describe('resumeWorkflowExecutionTool', () => {
       expect(result.results[0].type).toBe('error');
       expect(JSON.stringify(result.results[0])).toContain('no user can confirm it');
     });
-
   });
 });

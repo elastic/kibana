@@ -76,7 +76,7 @@ describe('executeWorkflowTool', () => {
           prompt: { type: 'confirmation', ...definition },
         })),
       },
-    } as any);
+    }) as any;
 
   beforeEach(() => {
     executeWorkflowMock.mockReset();
@@ -350,7 +350,7 @@ steps:
             actions: { api: { get: (a: string) => `api:${a}` } },
             checkPrivilegesWithRequest: () => ({ atSpace }),
           },
-        } as any);
+        }) as any;
       const tool = executeWorkflowTool({
         workflowsManagement: { management: { getWorkflow } } as any,
         getSecurity: executeOnlySecurity,
@@ -456,7 +456,7 @@ steps:
               actions: { api: { get: (a: string) => `api:${a}` } },
               checkPrivilegesWithRequest: () => ({ atSpace }),
             },
-          } as any),
+          }) as any,
       });
 
       const result = (await tool.handler(
@@ -523,6 +523,5 @@ steps:
       expect(executeWorkflowMock).not.toHaveBeenCalled();
       expect(result.prompt.message).toContain('Workflow YAML has a recursive alias.');
     });
-
   });
 });

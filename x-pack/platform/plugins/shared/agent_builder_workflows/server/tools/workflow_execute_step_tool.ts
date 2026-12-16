@@ -91,10 +91,7 @@ const getDescendantStepIds = (stepId: string, allSteps: Record<string, StepInfo>
  * A step is safe only if its own type and every descendant's type are safe.
  * Returns the steps that need confirmation (self first, then descendants).
  */
-const findUnsafeStepsIn = (
-  stepId: string,
-  allSteps: Record<string, StepInfo>
-): UnsafeStep[] => {
+const findUnsafeStepsIn = (stepId: string, allSteps: Record<string, StepInfo>): UnsafeStep[] => {
   const step = allSteps[stepId];
   if (!step) return [];
 
