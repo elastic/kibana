@@ -17,6 +17,18 @@ describe('parseSources', () => {
     stopParseWorker();
   });
 
+  it('resolves undefined for a call in flight when the worker is terminated, then recovers', async () => {
+    const { parseSources, killParseWorkerForTest, stopParseWorker } = await import(
+      './parse_worker'
+    );
+    expect((await parseSources('FROM a'))?.sources).toEqual(['a']);
+    const slow = parseSources('FROM logs-* | WHERE ' + 'x AND '.repeat(300) + 'x');
+    await killParseWorkerForTest();
+    expect(await slow).toBeUndefined();
+    expect((await parseSources('FROM b'))?.sources).toEqual(['b']);
+    stopParseWorker();
+  });
+
   it('resolves undefined when the worker cannot be created', async () => {
     jest.doMock('worker_threads', () => ({
       Worker: jest.fn(() => {

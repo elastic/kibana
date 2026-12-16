@@ -30,7 +30,7 @@ const MAX_QUERY_LENGTH = 2000;
 const PARSER_HAZARD_PATTERN = /(?:[-+*/]\s*){50,}|(?:\bNOT\s+){50,}/i;
 const MAX_OPERATOR_CHARS = 600;
 const MAX_PAREN_DEPTH = 6;
-const PARSE_BUDGET_MS = 500;
+const PARSE_BUDGET_MS = 2000;
 
 // Parens inside string literals count too: over-skipping is safe.
 const exceedsParenDepth = (query: string): boolean => {

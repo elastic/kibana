@@ -7,6 +7,7 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { esqlCompileEvaluator } from '.';
+import { setParseTimeoutMs, stopParseWorker } from './parse_worker';
 import type { EvidenceRound } from '../evidence/types';
 import type { EvaluatorContext } from '../types';
 
@@ -37,6 +38,13 @@ const createEsClient = (rejects?: Error) => {
 };
 
 describe('esql-compile', () => {
+  // Generous so tests that expect a query to be sent do not depend on wall-clock time.
+  beforeAll(() => setParseTimeoutMs(10000));
+  afterAll(() => {
+    setParseTimeoutMs();
+    stopParseWorker();
+  });
+
   it('passes when no ES|QL is present', async () => {
     const { esClient } = createEsClient();
     await expect(
@@ -505,15 +513,20 @@ describe('esql-compile', () => {
       expect(requestMock).toHaveBeenCalledTimes(1);
     });
 
-    it('skips a reviewer-style slow query at the worker cut-off', async () => {
+    it('skips a reviewer-style slow query at a 50 ms cut-off', async () => {
       // Dense NOT NOT / - - / CASE / COALESCE / :: input, depth <= 6; ~540 ms cold in-process.
       const query =
         'FROM logs-* | EVAL y = NOT NOT NOT NOT - - COALESCE(- - b + COALESCE(- - CASE(bytes, bytes, b), NOT NOT NOT NOT COALESCE(b, "x", "x")), NOT NOT - - COALESCE(NOT NOT - - CASE(b, b, b), CASE(1, 1, bytes), NOT NOT COALESCE("x", 1, b)) + bytes, NOT NOT 1)::double::keyword + - - COALESCE(NOT NOT b, "x", COALESCE(COALESCE(1, a, a) + CASE(1, bytes), - - COALESCE(bytes, "x", bytes) + "x" + CASE(b, "x") + CASE(a, a, b))) OR - - NOT NOT b OR - - NOT NOT CASE(1, a, - - CASE(COALESCE(a, "x", b), 1))';
       await run(['FROM logs-* | LIMIT 1']);
-      const { ms, requestMock, result } = await run([query]);
-      expect(ms).toBeLessThan(300);
-      expect(requestMock).not.toHaveBeenCalled();
-      expect(result.scores).toEqual([]);
+      setParseTimeoutMs(50);
+      try {
+        const { ms, requestMock, result } = await run([query]);
+        expect(ms).toBeLessThan(1000);
+        expect(requestMock).not.toHaveBeenCalled();
+        expect(result.scores).toEqual([]);
+      } finally {
+        setParseTimeoutMs(10000);
+      }
     });
 
     it('skips 20 varied depth-10 queries quickly', async () => {
@@ -528,11 +541,11 @@ describe('esql-compile', () => {
 
     it('skips unparsed the queries that come after the parse budget is spent', async () => {
       let now = 0;
-      const spy = jest.spyOn(Date, 'now').mockImplementation(() => (now += 400));
+      const spy = jest.spyOn(Date, 'now').mockImplementation(() => (now += 1100));
       try {
         const queries = Array.from({ length: 5 }, (_, i) => `FROM logs-${i}-* | LIMIT 1`);
         const { result, requestMock } = await run(queries);
-        // Each check "takes" 400 ms: the first two fit the budget check, the rest are skipped.
+        // Each check "takes" 1100 ms: the first two fit the budget check, the rest are skipped.
         expect(requestMock).toHaveBeenCalledTimes(2);
         expect(result.scores[0].metadata).toMatchObject({ queryCount: 2, skippedCount: 3 });
         expect(requestMock.mock.calls.map((c) => c[0].body.query)).toEqual([

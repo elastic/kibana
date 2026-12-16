@@ -18,6 +18,9 @@ export interface ParsedSources {
 const WORKER_SOURCE = `
 const { parentPort, workerData } = require('worker_threads');
 const { Parser, Walker } = require(workerData.esqlPath);
+try {
+  Parser.parse('FROM logs-* | WHERE a == 1 AND b > 2 | EVAL c = TO_LOWER(d) | STATS n = COUNT(*) BY c | LIMIT 5');
+} catch (e) {}
 parentPort.on('message', ({ id, query }) => {
   try {
     const { root, errors } = Parser.parse(query);
@@ -32,7 +35,13 @@ parentPort.postMessage({ ready: true });
 `;
 
 const STARTUP_TIMEOUT_MS = 5000;
-export const PARSE_TIMEOUT_MS = 200;
+const DEFAULT_PARSE_TIMEOUT_MS = 1000;
+let parseTimeoutMs = DEFAULT_PARSE_TIMEOUT_MS;
+
+/** Overrides the parse cut-off; tests only. Call without an argument to restore the default. */
+export const setParseTimeoutMs = (ms: number = DEFAULT_PARSE_TIMEOUT_MS): void => {
+  parseTimeoutMs = ms;
+};
 
 interface Reply {
   ready?: boolean;
@@ -50,8 +59,8 @@ interface Slot {
 
 let slot: Slot | undefined;
 let nextId = 0;
-// Settles the request in flight when the worker dies or is terminated.
-let failPending: (() => void) | undefined;
+// Settles the requests in flight when the worker dies or is terminated.
+const pending = new Set<() => void>();
 
 const createSlot = (): Slot => {
   const worker = new Worker(WORKER_SOURCE, {
@@ -68,7 +77,7 @@ const createSlot = (): Slot => {
   const dispose = () => {
     clearTimeout(timer);
     if (slot?.worker === worker) slot = undefined;
-    failPending?.();
+    [...pending].forEach((fail) => fail());
     worker.removeAllListeners();
     worker.on('error', () => {});
     worker.terminate().catch(() => {});
@@ -109,7 +118,7 @@ export const parseSources = async (
       const finish = (value?: ParsedSources) => {
         clearTimeout(timer);
         current.worker.off('message', onMessage);
-        failPending = undefined;
+        pending.delete(fail);
         resolve(value);
       };
       const onMessage = (m: Reply) => {
@@ -118,12 +127,13 @@ export const parseSources = async (
           m.failed ? undefined : { sources: m.sources ?? [], hasErrors: Boolean(m.hasErrors) }
         );
       };
+      const fail = () => finish(undefined);
       const timer = setTimeout(() => {
-        onIssue(`ES|QL parse exceeded ${PARSE_TIMEOUT_MS} ms; query skipped`);
+        onIssue(`ES|QL parse exceeded ${parseTimeoutMs} ms; query skipped`);
         finish(undefined);
         current.dispose();
-      }, PARSE_TIMEOUT_MS);
-      failPending = () => finish(undefined);
+      }, parseTimeoutMs);
+      pending.add(fail);
       current.worker.on('message', onMessage);
       current.worker.postMessage({ id, query });
     });
@@ -133,6 +143,9 @@ export const parseSources = async (
     return undefined;
   }
 };
+
+/** Terminates the shared worker without disposing it, as a crash would (tests only). */
+export const killParseWorkerForTest = (): Promise<number> | undefined => slot?.worker.terminate();
 
 /** Stops the shared worker (used by tests to simulate a cold start). */
 export const stopParseWorker = (): void => slot?.dispose();
